@@ -20,22 +20,22 @@ sve-carddb = "sve_carddb.cli:main"
 [project.optional-dependencies]
 cli = [
     "rich>=15.0.0",
-    "loguru>=0.7.3",
+    "loguru>=0.8.0",
     "python-dotenv>=1.2.4",
-    "pydantic-settings>=2.16.2",
+    "pydantic-settings>=2.16.3",
     "ruamel-yaml>=0.19.1",
-    "httpx>=0.28.1",
+    "httpx>=0.29.0",
     "selectolax>=1.0.2",
-    "stamina>=26.1.0",
-    "typer>=0.28.0",
+    "stamina>=26.2.0",
+    "typer>=0.29.3",
     "pillow==13.0.0",
-    "pyyaml>=6.0.3",
+    "pyyaml>=6.0.4",
     "psutil>=7.2.2",
     "yamlrocks==0.7.1",
 ]
 
 art-matching = [
-    "numpy>=2.4,<3",
+    "numpy>=2.5.5,<3",
     "opencv-python-headless==5.0.0.93",
 ]
 
@@ -43,15 +43,15 @@ art-matching = [
 cli = ["sve-carddb[cli]"]
 
 dev = [
-    "ruff>=0.17.4",
+    "ruff>=0.17.6",
     "mypy>=2.4.1",
-    "commitizen>=4.19.3",
+    "commitizen>=4.20.1",
     "cz-conventional-gitmoji>=0.7.0",
     "taplo>=0.9.3",
     "types-jsonschema>=4.26.0.20261006",
-    "types-pyyaml>=6.0.12.20261103",
+    "types-pyyaml>=6.0.12.20261122",
     "brotli-stubs>=1.2.1",
-    "types-psutil>=7.2.2.20260906",
+    "types-psutil>=7.2.2.20261122",
     "vulture>=2.16",
 ]
 
@@ -63,7 +63,7 @@ pyright = [
 test = [
     # pytest 9.2 breaks xdist 3.8 loadgroup: pytest-dev/pytest#15303.
     "pytest==9.1.1",
-    "pytest-asyncio>=1.4.1.post1",
+    "pytest-asyncio>=1.5.0",
     "pytest-mock>=3.17.0",
     "pytest-xdist>=3.8.0",
     "pytest-dotenv>=0.5.2",
@@ -74,7 +74,7 @@ test = [
     "pytest-clarity>=1.0.1",
     "pytest-random-order>=1.2.0",
     "opencv-python-headless==5.0.0.93",
-    "numpy>=2.5.4",
+    "numpy>=2.5.5",
 ]
 
 [tool.uv]

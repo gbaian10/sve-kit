@@ -52,7 +52,7 @@ repos:
         args: [-o, array_auto_collapse=false, -o, "indent_string=    "] # 4 spaces
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.5
+    rev: v0.17.6
     hooks:
       # Limit these hooks to Python source and stubs. Markdown has its own lint hook.
       # Ruff uses the nearest project config and defaults for Python outside configured directories.
@@ -63,7 +63,7 @@ repos:
         types_or: [python, pyi]
 
   - repo: https://github.com/DavidAnson/markdownlint-cli2
-    rev: v0.24.1
+    rev: v0.24.2
     hooks:
       # The Node hook installs the exact version pinned by `rev` (the Docker image tag was mutable);
       # a pinned Node (same as mise.toml) keeps it off whatever `node` happens to be on PATH.
@@ -106,7 +106,7 @@ repos:
         stages: [manual]
 
   - repo: https://github.com/astral-sh/uv-pre-commit
-    rev: 0.13.9
+    rev: 0.13.10
     hooks:
       - id: uv-lock
         files: ^(pyproject\.toml|uv\.lock|(carddb|publish)/pyproject\.toml)$
@@ -118,12 +118,12 @@ repos:
       - id: actionlint
 
   - repo: https://github.com/zizmorcore/zizmor-pre-commit
-    rev: v1.32.0
+    rev: v1.33.1
     hooks:
       - id: zizmor
 
   - repo: https://github.com/commitizen-tools/commitizen
-    rev: v4.19.3
+    rev: v4.20.1
     hooks:
       - id: commitizen
         stages: [commit-msg]

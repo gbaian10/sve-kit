@@ -6,11 +6,11 @@ license = "Apache-2.0"
 requires-python = ">=3.14.10,<3.15"
 dependencies = [
     "sve-carddb",
-    "boto3>=1.43.125",
+    "boto3>=1.44.13",
     "jsonschema>=4.26.0",
     # Match carddb's pin for the RootModel regex regression since 2.14.2.
     "pydantic==2.14.1",
-    "typer>=0.28.0",
+    "typer>=0.29.3",
 ]
 
 [project.scripts]
@@ -21,9 +21,9 @@ sve-carddb = { workspace = true }
 
 [dependency-groups]
 dev = [
-    "ruff>=0.17.4",
+    "ruff>=0.17.6",
     "mypy>=2.4.1",
-    "types-boto3[s3]>=1.43.125",
+    "types-boto3[s3]>=1.44.13",
     "types-jsonschema>=4.26.0.20261006",
     "brotli-stubs>=1.2.1",
 ]
@@ -34,8 +34,8 @@ test = [
     "pytest==9.1.1",
     "pytest-xdist>=3.8.0",
     "pytest-cov>=7.1.0",
-    "pytest-asyncio>=1.4.1.post1",
-    "httpx>=0.28.1",
+    "pytest-asyncio>=1.5.0",
+    "httpx>=0.29.0",
 ]
 
 [tool.uv]
