@@ -28,6 +28,8 @@ dev = [
     "brotli-stubs>=1.2.1",
 ]
 test = [
+    # Synthetic publisher fixtures use the real preview writer.
+    "sve-carddb[cli]",
     # Share carddb's xdist-compatible runner until pytest-dev/pytest#15303 is fixed.
     "pytest==9.1.1",
     "pytest-xdist>=3.8.0",

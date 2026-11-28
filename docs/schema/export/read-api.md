@@ -1,0 +1,73 @@
+# Python 卡表快照讀取
+
+外部專案以完整 commit SHA 固定 `sve-carddb`。請在下列指令填入已驗證的 SHA：
+
+```bash
+uv add 'sve-carddb @ git+https://github.com/gbaian10/sve-kit.git@<commit-sha>#subdirectory=carddb'
+```
+
+基本安裝提供讀取、JSON 與 Schema 驗證所需的依賴。Pydantic 固定為 `==2.14.1`，
+使用同一個 Python 環境的應用程式也須遵守此版本限制。若需要爬取、建置、匯出等 CLI
+指令，將依賴名稱改成 `sve-carddb[cli]`。使用 repo 的 uv workspace 開發時，預設
+群組已包含 CLI。
+
+## 從本機讀取
+
+```python
+from pathlib import Path
+
+from sve_carddb.export.read_api import load_published_snapshot
+
+snapshot = load_published_snapshot(Path("/data/sve-snapshot"))
+print(snapshot.manifest["data_version"], len(snapshot.tables["printing"]))
+```
+
+根目錄使用絕對路徑，並保留 CDN 的目錄結構。讀取器從
+`snapshots/versions/index.json` 選定 `current`，查驗它指向的快照清單，再按清單讀取
+原始 JSON blobs，包含有宣告時的變更摘要。傳入 `version="previous"` 可明確選擇上一版。
+選定版本失敗會回報錯誤。開發桶的版本索引也能使用同一入口。
+
+本機匯出的 preview 根使用 `load_snapshot(root)`，由
+`snapshots/preview/current.json` 尋找快照，並查驗有宣告的 Brotli 表示。
+`load_published_snapshot` 使用原始 JSON，即使快照清單也列出 Brotli 表示。
+
+## 從 CDN 下載
+
+```python
+from pathlib import Path
+from urllib.request import Request, urlopen
+
+from sve_carddb.export.read_api import download_snapshot
+
+cdn_root = "https://cdn.example.org/"
+
+def fetch(key: str) -> bytes:
+    request = Request(cdn_root + key, headers={"Cache-Control": "no-cache"})
+    with urlopen(request, timeout=30) as response:
+        return response.read()
+
+snapshot = download_snapshot(Path("/data/sve-run-001"), fetch)
+```
+
+以實際的 CDN 根 URL 取代範例網址。HTTP callback 接收公開相對路徑並回傳解碼後的
+回應 bytes。HTTP 客戶端由呼叫端選擇，授權標頭、逾時與重試也由呼叫端提供。
+目的地必須是現有目錄下的新路徑。下載只存版本索引、選定版本的快照清單和它引用的
+JSON blobs，並在驗證成功後將暫存目錄移到目的地。之後可用相同的 `version` 呼叫
+`load_published_snapshot` 重新讀取。下載與讀取都會完整驗證並組合資料列，排程可依
+`(snapshot.manifest["data_version"], snapshot.manifest_sha256)` 快取自己的衍生結果。
+
+## 回傳值與錯誤
+
+這三個讀取入口皆回傳 `Snapshot`，提供 `manifest`、`manifest_sha256`（帶
+`sha256:` 前綴）、`tables`（按公開表名分組的邏輯資料列）及 `trigger_icons`。
+欄位請依[卡表快照格式](snapshot-format.md)與已固定的格式版號解讀。
+
+以下例外皆可用 `ExportError` 捕捉：
+
+| 例外                       | 原因                                                         |
+| -------------------------- | ------------------------------------------------------------ |
+| `UnsupportedSnapshotError` | 版本索引格式、快照格式、最低 reader 版本或必要能力不受支援   |
+| `SnapshotFileError`        | 檔案缺漏、無法存取、長度或雜湊不符，或下載 callback 發生例外 |
+| `SnapshotValidationError`  | 索引、快照清單、資料結構或關聯未通過公開契約驗證             |
+
+錯誤訊息會標明失敗階段，在適用時附上公開檔案鍵。排程可依例外型別決定處理方式。
