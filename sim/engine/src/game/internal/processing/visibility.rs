@@ -83,7 +83,7 @@ pub(in crate::game::internal) fn disclose_played_source(game: &Game, execution: 
 }
 
 fn disclose_public(game: &Game, execution: &mut Execution, stage: ProcessingStage) {
-    // Match fact_log::event_source's frozen public-holder gate, not current source visibility.
+    // A private play stays concealed until its source has an authorized public disclosure.
     // Plays without an ability check the card's visibility while it is in Resolution.
     let public = execution
         .source_information

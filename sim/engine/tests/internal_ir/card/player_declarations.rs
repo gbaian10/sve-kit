@@ -317,6 +317,7 @@ fn player_declarations_rng_does_not_choose_intents_or_run_the_spell_body() {
                 EventKind::Movement { .. }
                 | EventKind::Action(_)
                 | EventKind::Phase(_)
+                | EventKind::TurnStarted(_)
                 | EventKind::Result { .. } => None,
             })
             .collect::<Vec<_>>();

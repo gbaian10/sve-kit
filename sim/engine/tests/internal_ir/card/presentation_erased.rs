@@ -144,13 +144,9 @@ fn an_erased_token_never_seen_on_a_handed_board_is_not_shown_early() {
     for viewer in SEATS {
         let kinds = shown(&mut game, viewer);
         assert!(
-            acts(&kinds, ActionKind::AbilityPlay),
-            "the played ability names only the amulet, which is on the board now: {kinds:?}"
-        );
-        assert!(
-            !destroys(&kinds) && !acts(&kinds, ActionKind::Erase),
-            "the erased token is on no board this seat was handed, although the authority \
-             still holds its handle: {kinds:?}"
+            kinds.is_empty(),
+            "the target declaration names a token this seat was never handed, so it and \
+             the later batches wait for commitment: {kinds:?}"
         );
     }
     assert_eq!(
@@ -159,11 +155,17 @@ fn an_erased_token_never_seen_on_a_handed_board_is_not_shown_early() {
         "the remaining token is chosen and the ability resolves"
     );
     for viewer in SEATS {
-        assert_eq!(
-            committed(&game, viewer, ActionKind::Erase),
-            vec![false],
-            "the erasure still commits as ordinary history"
-        );
+        for kind in [
+            ActionKind::TargetsDeclared,
+            ActionKind::AbilityPlay,
+            ActionKind::Erase,
+        ] {
+            assert_eq!(
+                committed(&game, viewer, kind),
+                vec![false],
+                "{kind:?} commits once as ordinary history"
+            );
+        }
     }
 }
 
@@ -173,9 +175,11 @@ fn an_erased_token_from_the_previously_handed_board_is_still_shown() {
     for viewer in SEATS {
         let kinds = shown(&mut game, viewer);
         assert!(
-            destroys(&kinds) && acts(&kinds, ActionKind::Erase),
-            "the seat saw this token on its previous board, so its destruction and erasure \
-             are shown before the choice: {kinds:?}"
+            acts(&kinds, ActionKind::TargetsDeclared)
+                && destroys(&kinds)
+                && acts(&kinds, ActionKind::Erase),
+            "the seat saw this token on its previous board, so targeting, destruction and \
+             erasure are shown before the choice: {kinds:?}"
         );
     }
     assert_eq!(

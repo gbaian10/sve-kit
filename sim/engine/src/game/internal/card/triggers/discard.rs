@@ -333,6 +333,12 @@ impl Game {
                                 kind: ZoneKind::Cemetery,
                             }
                     });
+                    if let Some(disclosed) = occurrence.movement_after {
+                        occurrence
+                            .information
+                            .disclose_move(self, &occurrence.holder, disclosed);
+                        occurrence.origin = occurrence.information.origin().clone();
+                    }
                 }
                 occurrence.timing = Some(EventPayload::Discard {
                     event: event.clone(),
