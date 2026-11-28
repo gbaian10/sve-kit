@@ -205,7 +205,7 @@ def _walk(node: JsonValue, path: PathParts, context: _Context, found: _Found) ->
             _grant(value, here, context, found, "keywords")
         elif key == "keywords" and isinstance(value, dict):
             _grant(value, here, context, found, "list")
-        elif key == "keyword":
+        elif key in {"keyword", "not_keyword"}:
             found.add(here, value, "counts" if context.counting else "refers")
         else:
             if key in _SEMANTIC:
