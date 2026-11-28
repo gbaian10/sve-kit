@@ -13,6 +13,13 @@ const PR_STYLE_ORDER: readonly string[] = [
   "none",
   "unknown",
 ]
+// The PR detail list moves GBF to just before the unlabelled entry, like the badge row.
+const PR_STYLE_CHIP_ORDER = [
+  ...PR_STYLE_ORDER.filter((style) => style !== "gbf" && style !== "none" && style !== "unknown"),
+  "gbf",
+  "none",
+  "unknown",
+]
 
 /** What the rarity filter reads from one printing. */
 interface RarityFilterInput {
@@ -61,9 +68,9 @@ export function orderRarities<T extends { readonly code: string }>(rarities: rea
   return rarities.toSorted((a, b) => rank(a.code) - rank(b.code))
 }
 
-/** The PR appearance tokens (`pr:<style>`) the panel offers, in ladder order. */
+/** The PR appearance tokens (`pr:<style>`) the panel offers, GBF last before the unlabelled ones. */
 export function prStyleTokens(styles: readonly string[]): string[] {
-  return PR_STYLE_ORDER.filter((style) => styles.includes(style)).map((style) => `pr:${style}`)
+  return PR_STYLE_CHIP_ORDER.filter((style) => styles.includes(style)).map((style) => `pr:${style}`)
 }
 
 /** Selected rarity tokens in ladder order, with their PR appearances grouped together. */

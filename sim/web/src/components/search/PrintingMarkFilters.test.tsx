@@ -93,7 +93,7 @@ it.each(
       unlisted: "官方未收錄",
       sve: "SVE 專屬",
       sveHint: "線上版沒有這張圖的版次（含線上版沒有的卡）",
-      premium: "碎閃",
+      premium: "Premium（碎閃）",
       stampHint: "只有 PR 卡有",
       serialHint: "卡面印有序號牌",
       unlistedHint: "官方卡表沒有的 EP／SEP 等",

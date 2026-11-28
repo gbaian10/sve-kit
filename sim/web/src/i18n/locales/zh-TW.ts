@@ -410,7 +410,7 @@ const zhTW = {
     unknown: "待確認",
   },
   rarityBadge: {
-    premium: "碎閃",
+    premium: "Premium（碎閃）",
     premiumHint: "只有 BR、SR、GR 與無分類有碎閃；PR 的碎閃尚未收錄",
     unrated: "無分類",
     unratedHint:
