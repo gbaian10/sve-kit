@@ -5,8 +5,8 @@ import { classStyle } from "../../domain/classes"
 import {
   CLASS_MECHANISM_GROUPS,
   COLLAB_MECHANISM_GROUPS,
-  MECHANISM_LINE_BREAKS,
   isAbbreviatedMechanism,
+  MECHANISM_LINE_BREAKS,
   type MechanismOptions,
   type PrintedMechanism,
 } from "../../domain/printedMechanisms"
