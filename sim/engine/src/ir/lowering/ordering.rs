@@ -57,9 +57,20 @@ impl BodyContext<'_> {
         if let ast::Step::Discard(value) = step
             && let Some(name) = &value.result
         {
-            if !matches!(value.who, None | Some(ast::Side::Controller))
+            let random_one = value.random == Some(true)
+                && value.fixed_n() == Some(1)
+                && match &value.who {
+                    None | Some(ast::Side::Controller) => true,
+                    Some(ast::Side::Bound(player)) => {
+                        self.players.get(player).copied() == self.procedure_player
+                            && self.procedure_player.is_some()
+                    }
+                    Some(ast::Side::Opponent | ast::Side::All) => false,
+                };
+            if (!random_one
+                && (!matches!(value.who, None | Some(ast::Side::Controller))
+                    || value.random == Some(true)))
                 || value.all.is_some()
-                || value.random == Some(true)
             {
                 return Err(unsupported(path));
             }

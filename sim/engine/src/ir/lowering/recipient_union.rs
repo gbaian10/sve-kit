@@ -7,6 +7,7 @@ fn contains_source(recipients: &ast::Recipients) -> bool {
         ast::Recipients::Role { .. }
         | ast::Recipients::Field(_)
         | ast::Recipients::Leader { .. }
+        | ast::Recipients::ProcedureLeader { .. }
         | ast::Recipients::LeaderOf { .. }
         | ast::Recipients::Leaders { .. } => false,
     }

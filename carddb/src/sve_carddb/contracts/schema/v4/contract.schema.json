@@ -31133,6 +31133,9 @@
               "$ref": "#/$defs/DSLNodes.A.cost.material"
             },
             {
+              "$ref": "#/$defs/DSLNodes.A.cost.discard-x"
+            },
+            {
               "$ref": "#/$defs/DSLNodes.A.cost.discard-random"
             },
             {
@@ -32029,6 +32032,35 @@
       },
       "required": [
         "ref"
+      ],
+      "additionalProperties": false
+    },
+    "DSLNodes.A.cost.discard-x": {
+      "type": "object",
+      "properties": {
+        "n": {
+          "const": "x"
+        },
+        "sel": {
+          "type": "object",
+          "properties": {
+            "who": {
+              "const": "self"
+            },
+            "zone": {
+              "const": "hand"
+            }
+          },
+          "required": [
+            "who",
+            "zone"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "n",
+        "sel"
       ],
       "additionalProperties": false
     },
@@ -33419,6 +33451,18 @@
     },
     "DSLNodes.A.effect-recipient": {
       "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "leader": {
+              "$ref": "#/$defs/DSLNodes.BindingName"
+            }
+          },
+          "required": [
+            "leader"
+          ],
+          "additionalProperties": false
+        },
         {
           "$ref": "#/$defs/DSLNodes.A.ref"
         },

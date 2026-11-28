@@ -1,7 +1,8 @@
 //! Hand cost choices are collected before any cost is committed.
 use super::play::PlayState;
 use super::{Execution, Game, Result, invalid, seat_name, unsupported};
-use crate::game::internal::{InstructionOutcome, Wait, contains, search};
+use crate::game::internal::{InstructionOutcome, Slot, Wait, contains, search};
+use crate::ir::x_pp;
 
 mod choices;
 use crate::ir::{
@@ -57,7 +58,7 @@ fn selection(action: &Action) -> Result<HandSelection<'_>> {
     };
     if constraint.disjoint != Disjointness::Disjoint
         || constraint.distinct_by.is_some()
-        || !constraint.aggregate_bounds.is_empty()
+        || (!constraint.aggregate_bounds.is_empty() && x_pp::discard_amount(action).is_none())
     {
         return Err(unsupported("hand cost cardinality"));
     }
@@ -84,6 +85,23 @@ fn selection(action: &Action) -> Result<HandSelection<'_>> {
         groups,
         cardinality,
         source,
+    })
+}
+
+fn payment_count(
+    execution: &Execution,
+    action: &Action,
+    printed: Cardinality,
+) -> Result<Cardinality> {
+    let Some(binding) = x_pp::discard_amount(action) else {
+        return Ok(printed);
+    };
+    let Some(Slot::Natural(value)) = execution.slots.get(&binding.key()) else {
+        return Err(invalid("missing declared hand payment X"));
+    };
+    Ok(Cardinality {
+        minimum: *value,
+        maximum: Some(*value),
     })
 }
 
@@ -147,8 +165,12 @@ pub(super) fn single_additional(costs: &CostSpec) -> bool {
     let [step] = steps.as_slice() else {
         return false;
     };
+    single_additional_step(&step.instruction.action)
+}
+
+pub(super) fn single_additional_step(action: &Action) -> bool {
     // The Spell source is already in Resolution when its extra hand material is chosen.
-    selection(&step.instruction.action).is_ok_and(|plan| {
+    selection(action).is_ok_and(|plan| {
         !plan.source
             && plan.groups.len() == 1
             && plan.cardinality
@@ -239,7 +261,7 @@ impl Game {
                 .remove(&instruction.receipt)
                 .ok_or_else(|| invalid("missing hand cost selection"))?;
             if !contains(
-                plan.cardinality,
+                payment_count(execution, &instruction.action, plan.cardinality)?,
                 Nat(u64::try_from(members.len()).map_err(invalid)?),
             ) {
                 return Err(invalid("incomplete hand cost selection"));

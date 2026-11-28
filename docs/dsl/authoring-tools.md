@@ -772,7 +772,19 @@ BP18-007 的 Fanfare 以 `not: {entered_from: {ref: this, from: hand}}` 判斷�
 
 牌庫送墓用 `moved: {from: {who: opp, zone: deck}, to: cemetery}`，例如 BP05-029 的「自分のターン中、相手のデッキ1枚が墓場に置かれたとき」再加 `during: {turn: self}`。每張從牌庫移到墓場的卡各觸發一次；被移動的卡沒有場上資訊，`who` 必填，`ref`、`sel` 與其他目的地拒絕。這個訂閱只由場上的卡觀察。
 
-`discard: {any: true, who: self, result: discarded}` 讓控制者從自己的現有手牌選任意張數（含零），透過私有選擇問題回答。`count_of: discarded` 讀取實際捨棄成功的張數，可用 `draw: {n: {plus: [{count_of: discarded}, 1]}}` 接續抽牌。效果本文的 `discard: {who: self, n: 1, result: discarded}` 也可讀取成功張數：幼狼奮闘以 `optional` 包住捨棄，再用 `count_of: discarded` 等於 1 決定是否堆墓；空手牌接受時仍是零張，拒絕時不執行分支。單張回條也沿用既有 `count: {in: {objects_of: discarded, view: before}, kind: spell}` 的牌面條件計數，空回條為零；這不是保證支付的一張成本，不能用 `cost_of` 讀原費。多張固定數量、隨機、全捨或對手棄牌不接受結果命名。
+`discard: {any: true, who: self, result: discarded}` 讓控制者從自己的現有手牌選任意張數（含零），透過私有選擇問題回答。`count_of: discarded` 讀取實際捨棄成功的張數，可用 `draw: {n: {plus: [{count_of: discarded}, 1]}}` 接續抽牌。效果本文的 `discard: {who: self, n: 1, result: discarded}` 也可讀取成功張數：幼狼奮闘以 `optional` 包住捨棄，再用 `count_of: discarded` 等於 1 決定是否堆墓；空手牌接受時仍是零張，拒絕時不執行分支。單張回條也沿用既有 `count: {in: {objects_of: discarded, view: before}, kind: spell}` 的牌面條件計數，空回條為零；這不是保證支付的一張成本，不能用 `cost_of` 讀原費。多張固定數量、全捨或對手棄牌不接受結果命名。
+
+固定隨機棄一張時，可用 `discard: {n: 1, random: true, result: discarded}` 為控制者建立回條。
+`each_player` 可寫 `who: player`，為程序當前的玩家建立各自的單張隨機棄牌回條。
+後續 `count: {in: {objects_of: discarded, view: before}, orig_cost_ge: 7}` 讀棄牌前的原費，空手牌得到空回條。
+`damage.to: {leader: player}` 指向這段程序綁定的玩家主戰者（Frenzied Drake）。
+
+入場曲可用 `x: {}` 及 `cost.discard: {n: x, sel: {who: self, zone: hand}}` 宣告一次 X。
+上限為控制者當時可棄的手牌張數，正式目標可用 `upto: x`，付款時由控制者私下選恰好 X 張。
+X 為零時可執行本文，省略棄牌題。費用付足才進入本文。
+
+Golem Squad 在一組 `play.additional_cost.steps` 內依序支付指定的場上從者送墓、主戰者防禦和一張手牌。
+先確定三項均可支付，再收取材料並正式結算。場上送墓沿用一般移動及離場誘發，手牌沿用棄牌事件。
 
 本文可先由 `choose.from: {who: self, zone: hand, ...}` 私下篩選，再以 `discard: {ref: chosen, result: discarded}` 命名捨棄回條。`upto: 1` 允許不選；只有仍在自己手牌的選取世代能捨棄，`count_of: discarded` 依實際成功的張數決定後續指示（CP05-104 的搜尋）。這個回條的張數上限未定，不開放保證單張的屬性讀取。
 

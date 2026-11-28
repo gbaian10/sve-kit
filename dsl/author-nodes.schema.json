@@ -10470,6 +10470,35 @@
         }
       ]
     },
+    "A.cost.discard-x": {
+      "type": "object",
+      "properties": {
+        "n": {
+          "const": "x"
+        },
+        "sel": {
+          "type": "object",
+          "properties": {
+            "who": {
+              "const": "self"
+            },
+            "zone": {
+              "const": "hand"
+            }
+          },
+          "required": [
+            "who",
+            "zone"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "n",
+        "sel"
+      ],
+      "additionalProperties": false
+    },
     "A.cost.discard-random": {
       "type": "object",
       "properties": {
@@ -10954,6 +10983,9 @@
           "anyOf": [
             {
               "$ref": "#/$defs/A.cost.material"
+            },
+            {
+              "$ref": "#/$defs/A.cost.discard-x"
             },
             {
               "$ref": "#/$defs/A.cost.discard-random"
@@ -12546,6 +12578,16 @@
     },
     "A.effect-recipient": {
       "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "leader": {
+              "$ref": "#/$defs/BindingName"
+            }
+          },
+          "required": ["leader"],
+          "additionalProperties": false
+        },
         {
           "$ref": "#/$defs/A.ref"
         },
