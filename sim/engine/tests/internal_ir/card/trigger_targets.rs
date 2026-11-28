@@ -1,5 +1,7 @@
 use super::*;
+use sve_battle_contract::Seat;
 use sve_battle_contract::event::{EventBody, PendingCancelReason};
+use sve_battle_contract::observation::TriggerTiming;
 use sve_engine::game::internal::{DamageShare, InputDomain, ResumeStage};
 use sve_engine::game::player::Viewer;
 
@@ -221,15 +223,15 @@ fn phase_targets_precede_head_payment_and_failed_declarations_cancel() {
         );
         game.advance_player_input();
         for viewer in [Viewer::P1, Viewer::P2] {
-            let events = super::wire_event_values::bodies(&game, viewer);
+            let events = wire_event_values::bodies(&game, viewer);
             let pending = events
                 .iter()
                 .position(|event| {
                     matches!(
                         event,
                         EventBody::TriggerPending {
-                            controller: sve_battle_contract::Seat::P1,
-                            timing: Some(sve_battle_contract::observation::TriggerTiming::Phase),
+                            controller: Seat::P1,
+                            timing: Some(TriggerTiming::Phase),
                             ..
                         }
                     )
@@ -237,7 +239,7 @@ fn phase_targets_precede_head_payment_and_failed_declarations_cancel() {
                 .expect("the phase-triggered ability must enter the queue");
             let targets = events.iter().position(|event| {
                 matches!(event, EventBody::TargetsDeclared {
-                player: sve_battle_contract::Seat::P1, source: Some(_), targets,
+                player: Seat::P1, source: Some(_), targets,
             } if targets.len() == 1)
             });
             let cancelled = events

@@ -225,7 +225,7 @@ fn private_grant(actor: Viewer, number: &str, secret: &str) -> Game {
 #[test]
 fn private_pending_sources_preserve_both_complete_views_in_both_seats() {
     use sve_battle_contract::{SourceRef, event::EventBody};
-    let events = super::super::wire_event_values::bodies;
+    let events = wire_event_values::bodies;
     let references = &board_fixture::fixture().unwrap().references;
     for actor in [Viewer::P1, Viewer::P2] {
         let left = private_grant(actor, "unit-follower", "unit-spell");
