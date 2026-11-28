@@ -21,6 +21,7 @@ pub(super) struct SourceInformation {
     // Formal completion still compares the starting source after Fusion moves it.
     binding: ObjectRef,
     holder: ObjectRef,
+    event_holder: ObjectRef,
     zone: String,
     publicly_identified: bool,
     departed: Option<SourceSnapshot>,
@@ -427,6 +428,23 @@ impl Execution {
 }
 
 impl SourceInformation {
+    pub(super) const fn event_holder(&self) -> ObjectRef {
+        self.event_holder
+    }
+
+    // A producer can follow a proven move for disclosure without changing rules reads or LKI.
+    pub(super) fn disclose_move(&mut self, game: &Game, id: &str, after: ObjectRef) {
+        if game.player_knows_object(Viewer::P1, id) && game.player_knows_object(Viewer::P2, id) {
+            self.event_holder = after;
+            self.publicly_identified = true;
+            *self.origin =
+                self.origin
+                    .as_ref()
+                    .clone()
+                    .for_followed_source(game, id, after.generation.0);
+        }
+    }
+
     pub(super) fn origin(&self) -> &EffectOrigin {
         &self.origin
     }
@@ -470,6 +488,7 @@ impl SourceInformation {
         Ok(Self {
             binding: source.holder,
             holder: source.holder,
+            event_holder: source.holder,
             zone: game.object(id)?.zone.clone(),
             publicly_identified: game.player_knows_object(Viewer::P1, id)
                 && game.player_knows_object(Viewer::P2, id),
@@ -506,6 +525,7 @@ impl SourceInformation {
             .map(|(id, _)| id.as_str())
             .ok_or_else(|| invalid("missing followed source identity"))?;
         self.holder = after;
+        self.event_holder = after;
         self.zone.clone_from(&game.object(id)?.zone);
         self.publicly_identified =
             game.player_knows_object(Viewer::P1, id) && game.player_knows_object(Viewer::P2, id);

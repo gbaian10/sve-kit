@@ -162,7 +162,7 @@ jobs:
           cache-dependency-glob: uv.lock
       - name: Validate admitted inputs and preserve base history
         run: |
-          uv run --directory carddb --locked --no-default-groups sve-carddb parsed-cards validate \
+          uv run --directory carddb --locked --no-default-groups --extra cli sve-carddb parsed-cards validate \
             "$GITHUB_WORKSPACE/card-data" --previous "$GITHUB_WORKSPACE/.card-data-base/card-data"
 
   repo:
@@ -200,7 +200,7 @@ jobs:
       - name: Every hook has a CI owner and every job reaches ci-ok
         run: |
           uv run .github/ci/hooks.py check
-          uv run --project carddb --locked --no-default-groups python -m unittest discover -s .github/ci -p 'test_*.py'
+          uv run --project carddb --locked --no-default-groups --extra cli python -m unittest discover -s .github/ci -p 'test_*.py'
       - name: prek (repo-wide hooks, including the gitleaks commit-range scan)
         env:
           BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
@@ -358,12 +358,14 @@ jobs:
             prek run --config .pre-commit-config.yaml --all-files --hook-stage "$stage" --show-diff-on-failure
             echo "::endgroup::"
           done
-      - name: Installed carddb wheel smoke
+      - name: Installed carddb reader and CLI wheel smokes
         run: |
           uv build --wheel carddb --out-dir "${RUNNER_TEMP}/carddb-wheel"
           UV_PROJECT_ENVIRONMENT="${RUNNER_TEMP}/carddb-wheel-env" uv sync --package sve-carddb --locked --no-default-groups --no-install-workspace
           uv pip install --no-deps --python "${RUNNER_TEMP}/carddb-wheel-env/bin/python" "${RUNNER_TEMP}"/carddb-wheel/*.whl
           "${RUNNER_TEMP}/carddb-wheel-env/bin/python" -I -B .github/ci/carddb_wheel_smoke.py "$GITHUB_WORKSPACE/tests/fixtures/snapshot-contract/v3"
+          UV_PROJECT_ENVIRONMENT="${RUNNER_TEMP}/carddb-wheel-env" uv sync --package sve-carddb --locked --no-default-groups --no-install-workspace --extra cli
+          uv pip install --no-deps --python "${RUNNER_TEMP}/carddb-wheel-env/bin/python" "${RUNNER_TEMP}"/carddb-wheel/*.whl
           "${RUNNER_TEMP}/carddb-wheel-env/bin/sve-carddb" --help > /dev/null
       - name: Installed publish wheel smoke
         run: |

@@ -12,8 +12,9 @@ mod fixture;
 use core::array::from_fn;
 use serde_json::{Value, json};
 use std::{env::var_os, fs::read_to_string, path::PathBuf, sync::OnceLock};
+use sve_battle_contract::event::{EventBody, EventDelivery};
 use sve_battle_contract::question::{MainIntent, Question, QuestionShape, ShapeKind};
-use sve_battle_contract::{Answer, ClientMessage, Command};
+use sve_battle_contract::{Answer, ClientMessage, Command, Nat};
 use sve_battle_host::wire::{
     BattleInput, BattleUpdate, HostMessage, ReceiptResult, RequestId, Seat, Submit,
 };
@@ -164,6 +165,100 @@ fn play_out(session: &mut LocalSession) -> [Option<BattleUpdate>; 2] {
         absorb(&out, &mut latest);
     }
     panic!("match did not finish");
+}
+
+#[test]
+fn opening_delivers_first_player_both_mulligans_and_the_first_turn_to_both_seats() {
+    let mut session = session([SeatControl::Player, SeatControl::Player]);
+    let mut latest = [None, None];
+    let mut opening = [Vec::new(), Vec::new()];
+    absorb(&session.start(), &mut latest);
+    for request in 0..3_u8 {
+        let (seat, question) = latest
+            .iter()
+            .flatten()
+            .find_map(|update| {
+                if let BattleInput::Question { question } = &update.input {
+                    Some((update.viewer, question.clone()))
+                } else {
+                    None
+                }
+            })
+            .unwrap();
+        let answer = if let QuestionShape::Mulligan { hand } = &question.shape
+            && request == 1
+        {
+            Answer::Mulligan {
+                redraw: true,
+                bottom_order: hand.iter().map(|card| card.id.clone()).collect(),
+            }
+        } else {
+            fixture::passive(&question)
+        };
+        let message = ClientMessage::Submit(Submit {
+            request_id: RequestId::new(format!("opening{request}")),
+            command: Command::Answer {
+                answer,
+                question_id: question.id,
+            },
+        });
+        let name = if seat == Seat::P1 { "p1" } else { "p2" };
+        let out = session.submit_named(name, &serde_json::to_string(&message).unwrap());
+        absorb(&out, &mut latest);
+        for delivery in out {
+            let HostMessage::Update(update) = delivery.message else {
+                continue;
+            };
+            let EventDelivery::Available { batches, .. } = update.events else {
+                panic!("the opening feed must be available");
+            };
+            let index = usize::from(delivery.seat == Seat::P2);
+            opening[index].extend(
+                batches
+                    .into_iter()
+                    .flat_map(|batch| batch.events)
+                    .map(|event| event.body)
+                    .filter(|body| {
+                        matches!(
+                            body,
+                            EventBody::GameStarted { .. }
+                                | EventBody::Mulligan { .. }
+                                | EventBody::TurnStarted { .. }
+                        )
+                    }),
+            );
+        }
+    }
+    for events in opening {
+        let [
+            EventBody::GameStarted { first_player },
+            EventBody::Mulligan {
+                player: redraw,
+                redrawn,
+            },
+            EventBody::Mulligan {
+                player: keep,
+                redrawn: kept,
+            },
+            EventBody::TurnStarted { turn },
+        ] = events.as_slice()
+        else {
+            panic!("the opening milestones arrive in rules order");
+        };
+        assert_eq!(first_player, redraw);
+        assert_ne!(redraw, keep);
+        assert_eq!(*redrawn, Nat::from(4_u32));
+        assert_eq!(*kept, Nat::ZERO);
+        assert_eq!(turn.active, Some(*first_player));
+        assert_eq!(turn.first_player, Some(*first_player));
+        assert_eq!(
+            turn.elapsed_turns
+                .iter()
+                .map(|turns| turns.get())
+                .sum::<u64>(),
+            1
+        );
+    }
 }
 
 #[test]

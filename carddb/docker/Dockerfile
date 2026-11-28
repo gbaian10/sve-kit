@@ -20,7 +20,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=uv.lock,target=uv.lock \
     --mount=type=bind,source=carddb/pyproject.toml,target=carddb/pyproject.toml \
     --mount=type=bind,source=publish/pyproject.toml,target=publish/pyproject.toml \
-    uv sync --package sve-carddb --locked --no-install-workspace --no-default-groups
+    uv sync --package sve-carddb --locked --no-install-workspace --no-default-groups --extra cli
 # Profiling is available without adding a runtime import dependency.
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv pip install --python /opt/venv/bin/python py-spy

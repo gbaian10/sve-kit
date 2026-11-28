@@ -66,6 +66,7 @@ fn plays(kinds: &[&EventKind]) -> Vec<ActionKind> {
             EventKind::Action(_)
             | EventKind::Movement { .. }
             | EventKind::Phase(_)
+            | EventKind::TurnStarted(_)
             | EventKind::Result { .. } => None,
         })
         .collect()

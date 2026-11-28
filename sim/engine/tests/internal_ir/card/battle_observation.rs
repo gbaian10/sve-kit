@@ -225,6 +225,7 @@ fn damage_occurrences(game: &Game, viewer: Viewer) -> Vec<(DamageFlags, Option<V
             EventKind::Movement { .. }
             | EventKind::Action(_)
             | EventKind::Phase(_)
+            | EventKind::TurnStarted(_)
             | EventKind::Result { .. } => None,
         })
         .collect()

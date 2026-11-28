@@ -13,7 +13,7 @@ use super::ProjectionError;
 use crate::game::player::Viewer;
 use crate::game::player::events::{
     ActionDetails, ActionEvent, ActionKind, EventCard, EventKind, EventLocation, EventSubject,
-    MovementMethod, NumberFacet,
+    MovementMethod, NumberFacet, PendingCancelReason,
 };
 use crate::game::player::observation::{EffectSource, ObservedZone, TurnObservation};
 use crate::ir::{
@@ -322,6 +322,9 @@ impl<O: EventObjects> Projection<'_, O> {
                 })
             }
             EventKind::Action(action) => self.action(action),
+            EventKind::TurnStarted(turn) => Ok(EventBody::TurnStarted {
+                turn: self.objects.turn(turn)?,
+            }),
             EventKind::Phase(turn) => Ok(EventBody::PhaseStarted {
                 turn: self.objects.turn(turn)?,
             }),
@@ -378,6 +381,47 @@ impl<O: EventObjects> Projection<'_, O> {
             ActionKind::Dice => dice(action),
             ActionKind::Declare => declared(action),
             ActionKind::Shuffle => shuffled(action),
+            ActionKind::GameStart => Ok(EventBody::GameStarted {
+                first_player: player(action)?,
+            }),
+            ActionKind::Mulligan => Ok(EventBody::Mulligan {
+                player: player(action)?,
+                redrawn: nat(number(action)?.amount)?,
+            }),
+            ActionKind::TargetsDeclared => Ok(EventBody::TargetsDeclared {
+                player: player(action)?,
+                source: self.source(action)?,
+                targets: action
+                    .subjects
+                    .iter()
+                    .map(|slot| {
+                        self.subject(slot.as_ref())?
+                            .ok_or(ProjectionError::Unavailable)
+                    })
+                    .collect::<Result<_, _>>()?,
+            }),
+            ActionKind::TriggerPending => {
+                let Some(ActionDetails::TriggerPending(timing)) = action.details else {
+                    return Err(ProjectionError::Unavailable);
+                };
+                Ok(EventBody::TriggerPending {
+                    controller: player(action)?,
+                    source: self.source(action)?.ok_or(ProjectionError::Unavailable)?,
+                    timing: timing.map(super::pending::timing),
+                })
+            }
+            ActionKind::PendingCancelled => {
+                let Some(ActionDetails::PendingCancelled(reason)) = action.details else {
+                    return Err(ProjectionError::Unavailable);
+                };
+                Ok(EventBody::PendingCancelled {
+                    source: self.source(action)?.ok_or(ProjectionError::Unavailable)?,
+                    reason: match reason {
+                        PendingCancelReason::UnpaidCost => wire::PendingCancelReason::UnpaidCost,
+                        PendingCancelReason::Rule => wire::PendingCancelReason::Rule,
+                    },
+                })
+            }
             ActionKind::TurnSkipped => turn_skipped(action),
             ActionKind::Control => self.control(action),
         }

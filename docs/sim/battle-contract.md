@@ -349,11 +349,17 @@ body 的 CardRef／位置／原因／數量及事件存在性都須授權；不�
 | attack_declared／damage | 攻擊者／目標、Ability／Attack／Combat、實際量、動作後 life；零傷害不冒充命中 |
 | life_changed／stats_changed／resource_changed／counter_changed／posture_changed | 主體、資源或特徵、before／after／delta、實際姿態 |
 | destroy_attempted／banish_attempted／replacement_applied／erased | 嘗試、替代與成功離場分開；失敗破壞不播死亡語音 |
-| evolved／equipped／relationship_changed | 普通／超進化與 normal／effect 角色、卡面及已授權關聯雙端 |
+| evolved／equipped | 普通／超進化與 normal／effect 角色、卡面及已授權裝備雙端 |
 | fusion／race／drive_gained／drive_trigger／drive_checked | 公開材料／數量、主體、icon、是否接受、目的地；不公開私有 receipt |
 | payment／dice／shuffled | 已完成付款及公開成分／最終接受骰值／區域；不帶排列或 seed |
 | control_changed／phase_started／turn_started／turn_skipped／result | 控制權與 owner 分開、公開階段及回合、正常勝負／平手／投降原因 |
-| game_started／mulligan、choice_declared／targets_declared、trigger_pending／pending_cancelled | 公開先攻／換牌張數、已公開宣告（效果要求宣告的數值是 number／free，卡名是 name／rules_name）、待機來源與有限取消原因；須有 producer，不能用盤面 diff 補造 |
+| game_started／mulligan、choice_declared／targets_declared、trigger_pending／pending_cancelled | 公開先攻／換牌張數、已公開宣告（效果要求宣告的數值是 number／free，卡名是 name／rules_name）、已授權待機來源、誘發時機與有限取消原因；須由規則流程記錄 |
+
+`targets_declared` 只記錄正式使用時接受的對象宣告，且該次選擇的對象須全為雙方已辨識的場上卡片。
+`trigger_pending` 和 `pending_cancelled` 只送給有權辨識待機來源的席位。
+
+`relationship_changed` 保留為 wire 詞彙。目前讀端從 `equipped` 取得裝備成立的雙端，並從觀察取得當下關聯。
+通用關聯事件待有讀端需要獨立的建立或解除紀錄時再加入規則產生端。
 
 當步 after 值由 producer 完成動作時凍結，不用最後盤面回填。晉升不得新增當時未授權的資訊。
 歷史卡面不連回新 handle；中途曾公開又失知者，若缺獨立觀看證據不得提前披露未提交歷史。

@@ -1,5 +1,9 @@
 use super::*;
+use sve_battle_contract::Seat;
+use sve_battle_contract::event::{EventBody, PendingCancelReason};
+use sve_battle_contract::observation::TriggerTiming;
 use sve_engine::game::internal::{DamageShare, InputDomain, ResumeStage};
+use sve_engine::game::player::Viewer;
 
 fn tree(head: &str, body: Value) -> Value {
     let mut tree = fanfare::expanded::tree().clone();
@@ -146,6 +150,64 @@ fn program(head: &str, body: Value) -> WellFormedCardProgram {
         .unwrap()
 }
 
+/// Both seats see the phase occurrence queue, then either its public targets before the
+/// play or its cancellation with the reason the rules gave.
+fn assert_occurrence_events(game: &Game, accept: bool, has_target: bool) {
+    for viewer in [Viewer::P1, Viewer::P2] {
+        let events = wire_event_values::bodies(game, viewer);
+        let Some(pending) = events.iter().position(|event| {
+            matches!(
+                event,
+                EventBody::TriggerPending {
+                    controller: Seat::P1,
+                    timing: Some(TriggerTiming::Phase),
+                    ..
+                }
+            )
+        }) else {
+            panic!("the phase-triggered ability must enter the queue");
+        };
+        let targets = events.iter().position(|event| {
+            matches!(event, EventBody::TargetsDeclared {
+                player: Seat::P1, source: Some(_), targets,
+            } if targets.len() == 1)
+        });
+        let cancelled = events.iter().enumerate().find_map(|(index, event)| {
+            if let EventBody::PendingCancelled { reason, .. } = event {
+                Some((index, *reason))
+            } else {
+                None
+            }
+        });
+        if accept && has_target {
+            let played = events
+                .iter()
+                .position(|event| matches!(event, EventBody::AbilityPlayed { .. }))
+                .unwrap();
+            assert!(
+                targets.is_some_and(|declared| pending < declared && declared < played),
+                "public targets are declared after queueing and before the play"
+            );
+            assert_eq!(cancelled, None, "a played occurrence is not cancelled");
+        } else {
+            assert_eq!(targets, None, "a cancelled occurrence declares no targets");
+            let Some((index, reason)) = cancelled else {
+                panic!("the occurrence must be cancelled");
+            };
+            assert!(pending < index, "only a queued occurrence can be cancelled");
+            assert_eq!(
+                reason,
+                if has_target {
+                    PendingCancelReason::UnpaidCost
+                } else {
+                    PendingCancelReason::Rule
+                },
+                "declining the head cost and lacking a target have different reasons"
+            );
+        }
+    }
+}
+
 #[test]
 fn phase_targets_precede_head_payment_and_failed_declarations_cancel() {
     let program = program(
@@ -174,6 +236,7 @@ fn phase_targets_precede_head_payment_and_failed_declarations_cancel() {
         )
         .unwrap();
         game.load_internal_card("unit-follower", &program).unwrap();
+        game.advance_player_input();
         game.internal_rule_action(&json!({"do":"end-phase"}))
             .unwrap();
         let pending = game.internal_pending_choice().unwrap().unwrap();
@@ -216,6 +279,8 @@ fn phase_targets_precede_head_payment_and_failed_declarations_cancel() {
             game.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
             3 - u8::from(accept && has_target)
         );
+        game.advance_player_input();
+        assert_occurrence_events(&game, accept, has_target);
     }
 }
 
