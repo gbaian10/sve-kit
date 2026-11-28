@@ -13,6 +13,7 @@ use crate::game::internal::{InstructionOutcome, player_id};
 use crate::game::internal::{PlayPhase, TargetDeclaration};
 use crate::game::knowledge::PublishedKnowledge;
 use crate::game::legal::subsets;
+use crate::game::player::events::PendingCancelReason;
 use crate::ir::flip_cost as flip_payment;
 use crate::ir::material_sets;
 use crate::ir::quick::{is_printed_quick, printed_activation};
@@ -1672,11 +1673,7 @@ impl Game {
         let progress = match self.answer_internal_step(actor, token, answer, validated) {
             Err(crate::EngineFailure::IllegalPlay(_)) if occurrence.is_some() => {
                 let (id, checkpoint) = occurrence.ok_or_else(|| invalid("missing occurrence"))?;
-                self.internal_cancel_occurrence(
-                    id,
-                    checkpoint,
-                    crate::game::player::events::PendingCancelReason::Rule,
-                );
+                self.internal_cancel_occurrence(id, checkpoint, PendingCancelReason::Rule);
                 return Ok(CardPlay::Cancelled);
             }
             result => result?,

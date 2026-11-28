@@ -868,16 +868,20 @@ impl PendingOccurrence {
     ) -> Option<EventKind> {
         let mut source = self.visible_source(game, viewer)?;
         source.holder = None;
-        let (kind, details) = match cancelled {
-            Some(reason) => (
-                ActionKind::PendingCancelled,
-                ActionDetails::PendingCancelled(reason),
-            ),
-            None => (
-                ActionKind::TriggerPending,
-                ActionDetails::TriggerPending(self.observed_timing()),
-            ),
-        };
+        let (kind, details) = cancelled.map_or_else(
+            || {
+                (
+                    ActionKind::TriggerPending,
+                    ActionDetails::TriggerPending(self.observed_timing()),
+                )
+            },
+            |reason| {
+                (
+                    ActionKind::PendingCancelled,
+                    ActionDetails::PendingCancelled(reason),
+                )
+            },
+        );
         Some(EventKind::Action(ActionEvent {
             kind,
             player: super::super::fact_log::viewer(self.source.controller),
