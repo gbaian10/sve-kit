@@ -7,7 +7,9 @@ use crate::ir::reveal_cost as reveal_payment;
 use crate::ir::{
     AbilityKind, Bool, CostOverride, FaceId, Located, PlayCostExchangeChange, PlayCostPayment,
 };
-use crate::ir::{AbilityOrigin, AbilitySource, CostSpec, ObjectOperand};
+use crate::ir::{
+    AbilityOrigin, AbilitySource, Action, CostSpec, NumericChange, ObjectOperand, PlaySpec,
+};
 use crate::ir::{CostChange, Expr, Int, Nat, PlayerRef, Selector, SourceSpan};
 use alloc::collections::BTreeSet;
 
@@ -132,6 +134,36 @@ fn check_target_condition(
     Ok(())
 }
 
+fn public_material(action: &Action, play: &PlaySpec) -> bool {
+    super::material::check_cost(action, play)
+        && matches!(
+            super::material::cost_objects(action),
+            Some(Selector::Bound { .. })
+        )
+}
+
+pub(super) fn mixed_spell_life_delta(play: &PlaySpec) -> Option<i64> {
+    let CostSpec::Ordered { steps } = &play.costs else {
+        return None;
+    };
+    let [public, life, private] = steps.as_slice() else {
+        return None;
+    };
+    let Action::Life {
+        player: PlayerRef::Controller {},
+        change: NumericChange::Add {
+            amount: Expr::Literal(Int(amount)),
+        },
+    } = &life.instruction.action
+    else {
+        return None;
+    };
+    (*amount < 0
+        && public_material(&public.instruction.action, play)
+        && super::hand_payment::single_additional_step(&private.instruction.action))
+    .then_some(*amount)
+}
+
 fn check_additional(
     game: &Game,
     card_no: &str,
@@ -199,15 +231,15 @@ fn check_additional(
     let CostSpec::Ordered { steps } = &payment.node.play.costs else {
         return Err(unsupported("additional ordered costs"));
     };
+    let mixed_spell = !quick
+        && matches!(kind, Some("スペル" | "スペル・トークン"))
+        && mixed_spell_life_delta(&payment.node.play).is_some();
     if !hand
+        && !mixed_spell
         && (steps.is_empty()
-            || steps.iter().any(|step| {
-                !super::material::check_cost(&step.instruction.action, &payment.node.play)
-                    || !matches!(
-                        super::material::cost_objects(&step.instruction.action),
-                        Some(Selector::Bound { .. })
-                    )
-            }))
+            || steps
+                .iter()
+                .any(|step| !public_material(&step.instruction.action, &payment.node.play)))
     {
         return Err(unsupported("additional public material costs"));
     }

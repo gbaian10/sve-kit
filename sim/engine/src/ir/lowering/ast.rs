@@ -257,7 +257,7 @@ pub(super) enum PpAmount {
     Variable(PpVariable),
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(super) enum PpVariable {
     X,
@@ -352,6 +352,11 @@ pub(super) struct RevealedSelection {
 #[derive(Deserialize)]
 #[serde(untagged, deny_unknown_fields)]
 pub(super) enum DiscardCost {
+    Variable {
+        n: PpVariable,
+        #[serde(rename = "sel")]
+        _sel: OwnHand,
+    },
     Material(Box<HandMaterial>),
     Random(RandomDiscardCost),
     Groups(Box<HandMaterialGroups>),
@@ -1953,6 +1958,7 @@ pub(super) enum Recipients {
     Union { any_of: Vec<Self> },
     Field(Box<ObjectQuery>),
     Leader { leader: LeaderSide },
+    ProcedureLeader { leader: String },
     LeaderOf { leader_of: String },
     Leaders { leaders: LeaderGroup },
     Target(String),

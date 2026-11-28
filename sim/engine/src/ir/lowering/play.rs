@@ -1048,6 +1048,11 @@ impl BodyContext<'_> {
                     },
                 }],
             },
+            ast::Recipients::ProcedureLeader { leader } => RecipientSet::Explicit {
+                recipients: vec![DamageRecipient::Leader {
+                    player: self.named_player(leader, path)?,
+                }],
+            },
             ast::Recipients::Leaders { leaders } => RecipientSet::Leaders {
                 players: PlayerSet {
                     relation: match leaders {

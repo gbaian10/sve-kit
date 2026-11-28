@@ -1744,6 +1744,12 @@ impl Game {
             return Ok(());
         };
         play.waive_original_costs(execution)?;
+        if let Some((_, payment)) = play.additional.as_deref()
+            && let Some(delta) = super::costs::mixed_spell_life_delta(&payment.play)
+        {
+            self.internal_check_life_payment(execution.context.controller, delta)?;
+            self.internal_probe_hand_costs(&mut execution.clone(), &payment.play.costs)?;
+        }
         if self.internal_optional_decision(execution, &mut play)?
             || self.internal_resource_entry_question(execution, &play)?
             || self.internal_exchange_decision(execution, &play)?
