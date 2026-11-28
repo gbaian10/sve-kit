@@ -97,6 +97,8 @@ pub enum TriggerTiming {
     Banish,
     /// Cards are drawn.
     Draw,
+    /// A player searched their deck.
+    DeckSearched,
     /// Drive is acquired.
     DriveGained,
     /// A Drive check completes.

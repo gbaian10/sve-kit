@@ -1,6 +1,7 @@
 use super::CardDeckRule;
 use crate::ir::{CardKind, Stat, ZoneKind};
 use alloc::collections::{BTreeMap, BTreeSet};
+use core::num::NonZeroU64;
 use core::slice::from_ref;
 use serde::Deserialize;
 use serde::de::IgnoredAny;
@@ -481,6 +482,8 @@ pub(super) enum Step {
     If(Conditional),
     ByKind(ByKind),
     EachPlayer(EachPlayer),
+    #[serde(rename = "summon_revealed")]
+    SummonRevealed(SummonRevealed),
     Choice(Choice),
     Either(Either),
     Choose(Choose),
@@ -2800,6 +2803,11 @@ pub(super) enum PhaseSubscription {
     Targeted(TargetedSubscription),
     #[serde(rename = "drew")]
     Drew(DrawSubscription),
+    #[serde(rename = "searched")]
+    Searched {
+        #[serde(rename = "who")]
+        _who: EveryDrawPlayer,
+    },
     #[serde(rename = "drive_checked")]
     DriveChecked(DriveCheckedSubscription),
     #[serde(rename = "drive_trigger")]
@@ -3697,10 +3705,24 @@ pub(super) struct DamageDuring {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Reveal {
+    pub each_hand: Option<HandRevealFilter>,
     pub r#ref: Option<RevealRef>,
     pub top: Option<DeckTop>,
     pub bind: String,
     pub random: Option<RandomSample>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum HandRevealFilter {
+    NonSpell,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct SummonRevealed {
+    pub from: String,
+    pub cost_rank: NonZeroU64,
 }
 
 #[derive(Deserialize)]

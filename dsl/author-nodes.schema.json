@@ -9130,6 +9130,23 @@
       ],
       "type": "object"
     },
+    "A.event.searched": {
+      "additionalProperties": false,
+      "properties": {
+        "searched": {
+          "additionalProperties": false,
+          "properties": {
+            "who": {
+              "const": "all"
+            }
+          },
+          "required": ["who"],
+          "type": "object"
+        }
+      },
+      "required": ["searched"],
+      "type": "object"
+    },
     "A.event.drew-payload": {
       "additionalProperties": false,
       "properties": {
@@ -9816,6 +9833,9 @@
         },
         {
           "$ref": "#/$defs/A.event.drew"
+        },
+        {
+          "$ref": "#/$defs/A.event.searched"
         },
         {
           "$ref": "#/$defs/A.event.equipped"
@@ -15067,8 +15087,29 @@
         }
       ]
     },
+    "A.act.reveal-hand-picks": {
+      "type": "object",
+      "properties": {
+        "each_hand": {"const": "non_spell"},
+        "bind": {"$ref": "#/$defs/BindingName"}
+      },
+      "required": ["each_hand", "bind"],
+      "additionalProperties": false
+    },
+    "A.act.summon-revealed": {
+      "type": "object",
+      "properties": {
+        "from": {"$ref": "#/$defs/BindingName"},
+        "cost_rank": {"type": "integer", "minimum": 1}
+      },
+      "required": ["from", "cost_rank"],
+      "additionalProperties": false
+    },
     "A.act.reveal": {
       "anyOf": [
+        {
+          "$ref": "#/$defs/A.act.reveal-hand-picks"
+        },
         {
           "$ref": "#/$defs/A.act.observe-ref"
         },
@@ -16697,6 +16738,9 @@
         },
         "reveal": {
           "$ref": "#/$defs/A.act.reveal"
+        },
+        "summon_revealed": {
+          "$ref": "#/$defs/A.act.summon-revealed"
         },
         "reveal_until": {
           "$ref": "#/$defs/A.act.reveal-until"

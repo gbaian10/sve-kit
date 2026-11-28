@@ -3,7 +3,7 @@ use super::receipt_members::{
     MemberCard, MemberView, distinct_cost_receipt, local_receipt, members,
 };
 use super::{Execution, Game, Result, invalid, unsupported};
-use crate::ir::observation_selection::private_look_choice;
+use crate::ir::observation_selection::{HandPickSeat, private_look_choice};
 use crate::ir::receipt_reads;
 use crate::ir::{
     AbilitiesRead, Binding, Bool, Capture, CardName, CharacteristicPatch, CharacteristicView,
@@ -14,7 +14,7 @@ use crate::ir::{
 };
 use crate::ir::{Action, ChoiceDomain, Control, DecisionKind, ScopeId, Selector, ZoneKind};
 use crate::ir::{DamageAmount, MoveDestination, Nat, NatOperation, OwnerZone, PlayerRef};
-use alloc::collections::BTreeSet;
+use alloc::collections::{BTreeMap, BTreeSet};
 use core::convert::identity;
 
 /// Discards and Fusion costs have public before-members. Deck moves need a checked producer.
@@ -69,11 +69,14 @@ pub(super) struct ReceiptReads {
     observations: BTreeSet<ReceiptId>,
     published: BTreeSet<ReceiptId>,
     revealed: BTreeSet<ReceiptId>,
+    hand_picks: BTreeMap<(ScopeId, u64), HandPickSeat>,
+    joint_reveals: BTreeSet<ReceiptId>,
 }
 
 impl ReceiptReads {
     /// Keeps producer evidence in program order, separate from the member data.
     pub(super) fn record(&mut self, node: &Node) {
+        self.record_joint_reveal(node);
         self.record_burial(node);
         match node {
             Node::Decision { decision } if private_look_choice(decision) => {
@@ -167,9 +170,52 @@ impl ReceiptReads {
         }
     }
 
+    fn record_joint_reveal(&mut self, node: &Node) {
+        match node {
+            Node::Decision { decision } => {
+                if let ChoiceDomain::Objects { binding, .. } = &decision.domain
+                    && let Some(seat) = HandPickSeat::choice(decision)
+                {
+                    self.hand_picks.insert(binding.key(), seat);
+                }
+            }
+            Node::Instruction { instruction } if instruction.precondition.is_none() => {
+                if let Action::Reveal { objects } = &instruction.action
+                    && let Some(picks) = super::reveal::hand_pick_pair(objects)
+                    && self.valid_hand_pick_pair(picks)
+                {
+                    self.joint_reveals.insert(instruction.receipt);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn valid_hand_pick_pair(&self, [active, non_active]: [Binding<Selector>; 2]) -> bool {
+        self.hand_picks.get(&active.key()) == Some(&HandPickSeat::Active)
+            && self.hand_picks.get(&non_active.key()) == Some(&HandPickSeat::NonActive)
+    }
+
     /// Masks reads only after their deck movement producers are proven.
     pub(super) fn mask(&self, node: &Node) -> Result<Node> {
+        if let Node::Instruction { instruction } = node
+            && let Action::Reveal { objects } = &instruction.action
+            && let Some(picks) = super::reveal::hand_pick_pair(objects)
+            && !self.valid_hand_pick_pair(picks)
+        {
+            return Err(unsupported(
+                "simultaneous reveal needs one choice from each hand",
+            ));
+        }
         let mut inspected = node.clone();
+        if let Node::Instruction { instruction } = &inspected
+            && let Action::SummonRevealed { ranked, .. } = &instruction.action
+            && !matches!(ranked.location(), ReceiptLocation::Local { id } if self.joint_reveals.contains(id))
+        {
+            return Err(unsupported(
+                "cost-ranked summon needs a simultaneous hand reveal",
+            ));
+        }
         self.mask_published_numbers(&mut inspected)?;
         if let Node::Control {
             control: Control::If { condition, .. },

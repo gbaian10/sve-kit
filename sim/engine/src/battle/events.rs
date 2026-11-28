@@ -422,6 +422,9 @@ impl<O: EventObjects> Projection<'_, O> {
                     },
                 })
             }
+            ActionKind::DeckSearch => Ok(EventBody::DeckSearched {
+                player: player(action)?,
+            }),
             ActionKind::TurnSkipped => turn_skipped(action),
             ActionKind::Control => self.control(action),
         }

@@ -198,6 +198,7 @@ pub(super) fn public_event(event: &Event, position: u64) -> Result<String> {
         Event::HandReveal { .. } => Ok("HandReveal".into()),
         Event::Banish { .. } => Ok("Banish".into()),
         Event::Draw { .. } => Ok("Draw".into()),
+        Event::DeckSearched { .. } => Ok("DeckSearched".into()),
         Event::DriveChecked { .. } => Ok("DriveChecked".into()),
         Event::DriveTrigger { .. } => Ok("DriveTrigger".into()),
         Event::Dice { event } => Ok(format!("Dice {}", ir_dice::value(event.value))),

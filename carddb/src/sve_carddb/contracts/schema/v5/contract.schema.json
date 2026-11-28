@@ -29060,12 +29060,31 @@
     "DSLNodes.A.act.reveal": {
       "anyOf": [
         {
+          "$ref": "#/$defs/DSLNodes.A.act.reveal-hand-picks"
+        },
+        {
           "$ref": "#/$defs/DSLNodes.A.act.observe-ref"
         },
         {
           "$ref": "#/$defs/DSLNodes.A.act.observe-top"
         }
       ]
+    },
+    "DSLNodes.A.act.reveal-hand-picks": {
+      "type": "object",
+      "properties": {
+        "each_hand": {
+          "const": "non_spell"
+        },
+        "bind": {
+          "$ref": "#/$defs/DSLNodes.BindingName"
+        }
+      },
+      "required": [
+        "each_hand",
+        "bind"
+      ],
+      "additionalProperties": false
     },
     "DSLNodes.A.act.reveal-until": {
       "type": "object",
@@ -29340,6 +29359,23 @@
           "$ref": "#/$defs/DSLNodes.A.act.object-ref"
         }
       ]
+    },
+    "DSLNodes.A.act.summon-revealed": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/DSLNodes.BindingName"
+        },
+        "cost_rank": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "from",
+        "cost_rank"
+      ],
+      "additionalProperties": false
     },
     "DSLNodes.A.act.transform": {
       "type": "object",
@@ -34709,6 +34745,9 @@
           "$ref": "#/$defs/DSLNodes.A.event.drew"
         },
         {
+          "$ref": "#/$defs/DSLNodes.A.event.searched"
+        },
+        {
           "$ref": "#/$defs/DSLNodes.A.event.equipped"
         },
         {
@@ -35983,6 +36022,27 @@
       },
       "required": [
         "raced"
+      ],
+      "type": "object"
+    },
+    "DSLNodes.A.event.searched": {
+      "additionalProperties": false,
+      "properties": {
+        "searched": {
+          "additionalProperties": false,
+          "properties": {
+            "who": {
+              "const": "all"
+            }
+          },
+          "required": [
+            "who"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "searched"
       ],
       "type": "object"
     },
@@ -43942,6 +44002,9 @@
         },
         "reveal": {
           "$ref": "#/$defs/DSLNodes.A.act.reveal"
+        },
+        "summon_revealed": {
+          "$ref": "#/$defs/DSLNodes.A.act.summon-revealed"
         },
         "reveal_until": {
           "$ref": "#/$defs/DSLNodes.A.act.reveal-until"

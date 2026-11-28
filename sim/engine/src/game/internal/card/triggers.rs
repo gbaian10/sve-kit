@@ -43,6 +43,7 @@ mod equipment;
 mod fusion;
 mod hand_reveal;
 mod limit_break;
+mod search;
 pub(in crate::game::internal) use banish::hand_header as hand_banish;
 pub(in crate::game::internal) use discard::cemetery_header as cemetery_discard;
 pub(in crate::game::internal) use discard::hand_header as hand_discard;
@@ -154,6 +155,7 @@ pub(super) fn check_header(ability: &Ability) -> Result<()> {
         || discard::check_header(ability)?
         || hand_reveal::check_header(ability)?
         || draw::check_header(ability)?
+        || search::check_header(ability)?
         || drive::check_header(ability)?
         || dice::check_header(ability)?
         || equipment::check_header(ability)?
@@ -1088,6 +1090,7 @@ const fn trigger_timing(event: &EventPayload) -> TriggerTiming {
         EventPayload::HandReveal { .. } => TriggerTiming::HandReveal,
         EventPayload::Banish { .. } => TriggerTiming::Banish,
         EventPayload::Draw { .. } => TriggerTiming::Draw,
+        EventPayload::DeckSearched { .. } => TriggerTiming::DeckSearched,
         EventPayload::DriveGained { .. } => TriggerTiming::DriveGained,
         EventPayload::DriveChecked { .. } => TriggerTiming::DriveChecked,
         EventPayload::DriveTrigger { .. } => TriggerTiming::DriveTrigger,

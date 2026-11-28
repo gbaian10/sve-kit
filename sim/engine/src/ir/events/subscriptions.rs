@@ -21,6 +21,7 @@ pub(crate) const fn view(pattern: &EventPattern) -> EventSnapshotPolicy {
         | EventPattern::EnterField { .. }
         | EventPattern::EnterEx { .. }
         | EventPattern::Draw { .. }
+        | EventPattern::DeckSearched {}
         | EventPattern::Damage { .. }
         | EventPattern::StatChange { .. }
         | EventPattern::LifeChange { .. }

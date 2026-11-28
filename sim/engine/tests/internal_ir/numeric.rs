@@ -63,6 +63,7 @@ fn changes(progress: &Progress) -> Vec<&StatChangeFact> {
             | Fact::Damage(_)
             | Fact::Movement(_)
             | Fact::Posture(_)
+            | Fact::DeckSearched { .. }
             | Fact::Shuffled { .. }
             | Fact::Dice(_)
             | Fact::Fused(_)

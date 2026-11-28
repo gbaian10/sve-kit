@@ -1,0 +1,27 @@
+format: 2
+kind: ruling
+id: R-0026
+revision: 1
+question: 當效果算出的搜尋上限為零時，Free-Spirited Elf 會放置 dream counter 嗎？
+decision: 搜尋開始前即確定上限為零時略過該搜尋程序，不產生搜尋事件或洗牌。已進行搜尋才找不到牌、選零張或找到後未移動時，仍完成搜尋並洗牌。
+evidence:
+  - ref: Q2202
+    kind: supporting
+    url: https://en.shadowverse-evolve.com/cards/?cardno=GFE01-001EN
+    note: 已搜尋牌庫後找不到牌或未移動找到的卡，仍觸發能力。沒有明確說明起始上限為零時如何處理。
+  - ref: CR 5.8
+    kind: supporting
+    version: "1.28.0"
+    url: https://en.shadowverse-evolve.com/wordpress/wp-content/uploads/2026/11/26163033/SVEE-Comprehensive-Rules_v1.28.0_261119.pdf
+    note: 搜尋是查閱牌庫並找牌的程序，已搜尋後即使未找到適合的牌也要洗牌。
+  - ref: project
+    kind: project
+    date: "2026-11-29"
+    reason: 已知零上限時沿用引擎略過搜尋的既有處理。只有實際執行搜尋才觸發。
+strength: inferred
+decided_on: "2026-11-29"
+applies_to: [I.search]
+hint:
+  zh-TW: 起始搜尋上限為零時略過搜尋和洗牌。已搜尋但未取得卡，仍觸發能力。
+  ja: 最初から上限が0枚ならサーチもシャッフルも行いません。サーチしてカードを得なかった場合は誘発します。
+  en: A search capped at zero is skipped. A performed search still triggers without moving a card.

@@ -275,6 +275,7 @@ impl Checker {
             Action::FlipDown { .. } => self.revoked = true,
             Action::Reveal { .. }
             | Action::Move { .. }
+            | Action::SummonRevealed { .. }
             | Action::Destroy { .. }
             | Action::Banish { .. }
             | Action::InstallEffect { .. }

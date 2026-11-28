@@ -549,6 +549,11 @@ pub enum Fact {
     },
     /// A successful individual draw.
     Draw(DrawEvent),
+    /// A completed search decision. Cards remain in the applicable private or reveal record.
+    DeckSearched {
+        /// The player who searched their deck.
+        player: PlayerId,
+    },
     /// A positive damage application.
     Damage(DamageEvent),
     /// One roll with its accepted value; reroll attempts are not separate facts.
@@ -1895,6 +1900,9 @@ impl Game {
             Action::Delay { .. } => self.internal_install_delay(execution, &instruction)?,
             Action::Reveal { objects } => {
                 self.internal_reveal(execution, &instruction, objects)?;
+            }
+            Action::SummonRevealed { .. } => {
+                self.internal_summon_revealed(execution, &instruction)?;
             }
             Action::Dice { .. } => self.internal_dice(execution, &instruction)?,
             Action::FlipUp { objects, .. } => {

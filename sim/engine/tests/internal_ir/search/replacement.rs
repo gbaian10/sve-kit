@@ -79,9 +79,11 @@ fn found_is_proved_before_the_new_question_and_both_choices_shuffle_once() {
             execute(&mut game, seat, replacement(cost_condition()));
             let search_token = game.internal_decision(view(seat)).unwrap().token;
             let progress = answer(&mut game, seat, SearchAnswer::Ungrouped(vec![1]));
-            assert!(
-                !progress.complete && progress.facts.is_empty() && progress.receipts.is_empty()
-            );
+            assert!(!progress.complete && progress.receipts.is_empty());
+            assert!(matches!(
+                progress.facts.as_slice(),
+                [Fact::DeckSearched { player }] if player.seat == seat
+            ));
             let question = game.internal_decision(view(seat)).unwrap();
             assert_eq!(question.domain, InputDomain::SearchReplacement);
             assert_eq!(question.token.decision, DecisionId(11));
@@ -129,7 +131,11 @@ fn found_is_proved_before_the_new_question_and_both_choices_shuffle_once() {
                 }
             );
             assert_eq!(moved.actual_to, Some(moved.requested_to));
-            assert_eq!(result.facts.len(), 2);
+            assert!(matches!(
+                result.facts.as_slice(),
+                [Fact::DeckSearched { player }, Fact::Movement(_), Fact::Shuffled { .. }]
+                    if player.seat == seat
+            ));
             assert_eq!(shuffles(&result), 1);
             if choice == SearchReplacementAnswer::Original {
                 assert!(

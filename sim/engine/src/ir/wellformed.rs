@@ -836,6 +836,7 @@ impl Checker {
             | Action::Reveal { objects }
             | Action::FlipDown { objects }
             | Action::Posture { objects, .. } => self.selector(objects),
+            Action::SummonRevealed { ranked, .. } => self.receipt(ranked),
             Action::Transform {
                 objects,
                 into: super::TokenAllocation::Single { .. },
@@ -1277,7 +1278,7 @@ const fn outcome(action: &Action) -> TypeId {
         Action::FlipDown { .. } | Action::FlipUp { .. } => TypeId::of::<FlipOutcome>(),
         Action::Damage { .. } => TypeId::of::<super::DamageQuantityOutcome>(),
         Action::Token { .. } => TypeId::of::<super::TokenOutcome>(),
-        Action::Move { .. } => TypeId::of::<super::MoveOutcome>(),
+        Action::Move { .. } | Action::SummonRevealed { .. } => TypeId::of::<super::MoveOutcome>(),
         Action::Destroy { .. } => TypeId::of::<super::DestroyOutcome>(),
         Action::Banish { .. } => TypeId::of::<super::BanishOutcome>(),
         Action::Transform { .. } => TypeId::of::<super::TransformOutcome>(),

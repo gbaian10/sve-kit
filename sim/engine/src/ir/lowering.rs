@@ -80,6 +80,7 @@ mod quick;
 mod search;
 mod selection;
 mod shuffle;
+mod simultaneous_reveal;
 mod tokens;
 mod transfer;
 mod transform;
@@ -1192,6 +1193,7 @@ fn lowered_subscription(
                 predicate: super::events::drive::triggered(binding, trigger.during.is_some()),
             })
         }
+        ast::PhaseSubscription::Searched { .. } => Ok(EventPattern::DeckSearched {}),
         ast::PhaseSubscription::Drew(draw) => {
             let event = Binding::new(event_id, scope);
             let predicate = match draw {
@@ -1405,6 +1407,7 @@ fn lowered_change(
         | ast::PhaseSubscription::DriveChecked(_)
         | ast::PhaseSubscription::DriveTrigger(_)
         | ast::PhaseSubscription::Drew(_)
+        | ast::PhaseSubscription::Searched { .. }
         | ast::PhaseSubscription::Discarded(_)
         | ast::PhaseSubscription::HandRevealed(_)
         | ast::PhaseSubscription::LifeChanged(_)
@@ -1526,6 +1529,7 @@ fn nested_targets(steps: &[ast::Step]) -> BTreeSet<String> {
 struct ReceiptReads {
     paid_names: BTreeMap<String, super::ObjectReceipt>,
     published_looks: BTreeSet<ReceiptId>,
+    hand_picks: BTreeSet<ReceiptId>,
     evolutions: BTreeMap<String, ReceiptId>,
     paid_materials: BTreeMap<String, ReceiptId>,
     paid_material_acts: BTreeMap<String, ReceiptId>,
@@ -2305,6 +2309,12 @@ impl<'definitions> BodyContext<'definitions> {
                 continue;
             }
             if let ast::Step::Reveal(value) = step
+                && value.each_hand.is_some()
+            {
+                steps.extend(self.reveal_hand_picks(value, &step_path, source, ability_source)?);
+                continue;
+            }
+            if let ast::Step::Reveal(value) = step
                 && value.random.is_some()
             {
                 steps.extend(self.random_reveal(step, &step_path, source, ability_source)?);
@@ -2455,6 +2465,7 @@ impl<'definitions> BodyContext<'definitions> {
             ast::Step::PlayerEffect(value) => self.player_effect(value, source, path),
             ast::Step::Search(value) => self.search(value, path),
             ast::Step::Reveal(value) => self.reveal(value, path),
+            ast::Step::SummonRevealed(value) => self.summon_revealed(value, path),
             ast::Step::RevealUntil(value) => reveal_until::lower(self, value, path),
             ast::Step::Create(value) => self.create(value, path),
             ast::Step::Pilot(value) => numeric::pilot(value, path),

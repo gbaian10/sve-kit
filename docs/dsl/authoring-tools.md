@@ -1617,6 +1617,17 @@ BP13-072／BP13-SL16 的謝幕使用明示 `simultaneous.do`，內含依序兩�
 不配置物件。EX 已滿時兩項都不進入；兩格以上則一起提交。
 本體沿原移區語義到擁有者 EX，token 到謝幕控制者 EX；兩位玩家不同時各自計算容量。
 
+## 搜尋牌庫事件及同時揭示手牌
+
+`auto.on: { searched: { who: all } }` 讓場上印刷能力觀察任一玩家的一次搜尋。完成搜尋時只公開搜尋者；候選和找到的卡依原搜尋指示的可見性處理。找不到牌或目的地無法接收時，仍產生搜尋事件和洗牌。開始前算出的上限為零時略過程序（Free-Spirited Elf，Q2202、R-0026）。
+
+```yaml
+- reveal: { each_hand: non_spell, bind: shown }
+- summon_revealed: { from: shown, cost_rank: 2 }
+```
+
+依回合玩家、非回合玩家的順序，各自選擇自己的零至一張非法術卡。選擇只向選牌玩家顯示，收齊後一次揭示。`summon_revealed` 從同一個已公開回條的實際揭示牌依費用由高至低計算名次，相同費用各佔一個位置。達該費用的牌同時召喚到各自擁有者的場上，並各自檢查場上空位。沒有對應名次時略過召喚（Genesis of Legend，Q781～Q783、R-0027）。
+
 ## 單次私有手牌與牌庫邊界選擇
 
 `choose.position: top_or_bottom` 與緊接的 `move.position: {chosen: 同一 bind}`

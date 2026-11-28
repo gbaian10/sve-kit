@@ -140,6 +140,7 @@ fn success_projections_preserve_old_and_new_generations_without_chasing_later_mo
                 | Fact::AbilityPlayed { .. }
                 | Fact::Payment { .. }
                 | Fact::AbilityResolved { .. }
+                | Fact::DeckSearched { .. }
                 | Fact::Shuffled { .. }
                 | Fact::Draw(_)
                 | Fact::Discard(_)

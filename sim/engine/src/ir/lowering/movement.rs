@@ -118,6 +118,7 @@ pub(super) fn subscription(
         | ast::PhaseSubscription::DriveChecked(_)
         | ast::PhaseSubscription::DriveTrigger(_)
         | ast::PhaseSubscription::Drew(_)
+        | ast::PhaseSubscription::Searched { .. }
         | ast::PhaseSubscription::Discarded(_)
         | ast::PhaseSubscription::HandRevealed(_)
         | ast::PhaseSubscription::DiceRolled(_)

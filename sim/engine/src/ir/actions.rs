@@ -2,10 +2,11 @@ use super::{
     Ability, AbilityOperand, AbilityPredicate, AbilitySource, AssociationId, BatchPolicy, Binding,
     Bool, Capture, CardName, CardSnapshot, Cardinality, CharacteristicPatch, CostSpec, CounterKind,
     Decision, DecisionId, Duration, Effect, EffectReference, Expr, FaceId, Holder, Int, KeywordId,
-    Nat, ObjectOperand, ObjectRef, ObjectView, PlaySpec, PlayerRef, PlayerSet, Position, Posture,
-    Program, RandomnessPolicy, RollId, RuleId, ScheduleAnchor, ScheduleToken, SelectionConstraint,
-    Selector, TextProvider, TimestampBasis, TokenTemplateId, TriggerSpec, UsageReference,
-    Visibility, Visitor, Walk, ZoneKind, ZoneRef,
+    Nat, ObjectOperand, ObjectRef, ObjectView, PlaySpec, PlayerRef, PlayerSet, Position,
+    PositiveNat, Posture, Program, RandomnessPolicy, ReceiptReference, RevealOutcome, RollId,
+    RuleId, ScheduleAnchor, ScheduleToken, SelectionConstraint, Selector, TextProvider,
+    TimestampBasis, TokenTemplateId, TriggerSpec, UsageReference, Visibility, Visitor, Walk,
+    ZoneKind, ZoneRef,
 };
 
 // I.swap remains rule-only; there is deliberately no constructible variant.
@@ -22,6 +23,7 @@ variants!(@visit Action {
     Look { viewer: PlayerRef, zone: ZoneRef, count: Expr<Nat>, mode: StepwiseMode, purpose: LookPurpose } => ["action.look"],
     Search { decision: DecisionId, player: PlayerRef, deck: PlayerRef, candidate: Binding<ObjectRef>, filter: Expr<Bool>, cardinality: Cardinality, groups: Option<SelectionConstraint>, destination: Option<SearchDestination>, continuation: SearchContinuation } => ["action.search", "receipt.move-after"],
     Reveal { objects: Selector } => ["action.reveal"],
+    SummonRevealed { ranked: ReceiptReference<RevealOutcome>, cost_rank: PositiveNat } => ["action.summon-revealed"],
     RevealUntil { deck: PlayerRef, candidate: Binding<ObjectRef>, predicate: Expr<Bool>, required: Expr<Nat> } => ["action.reveal-until"],
     Shuffle { deck: PlayerRef, scope: ShuffleScope, randomness: RandomnessPolicy } => ["action.shuffle"],
     Order { decision: DecisionId, cards: Selector, destinations: Vec<Placement>, chooser: PlayerRef, visibility: Visibility } => ["action.order", "receipt.move-after"],
