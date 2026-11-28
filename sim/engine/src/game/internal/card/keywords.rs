@@ -37,8 +37,13 @@ impl Game {
             self.require_internal_abilities(holder, "keyword availability")?;
             self.require_ability_sources("keyword availability")?;
         }
-        let (card, _) = self.internal_effective_print(holder)?;
-        if !self.card_runtime.is_loaded(&card) {
+        let object = self.object(holder)?;
+        let card = if let Some(copied) = &object.copied_characteristics {
+            &copied.print.card
+        } else {
+            &self.information_source(holder)?.card
+        };
+        if !self.card_runtime.is_loaded(card) {
             return Ok(None);
         }
         let mut keywords = BTreeSet::new();

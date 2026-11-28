@@ -1,6 +1,7 @@
 use super::event_cemetery::finish_checks;
 use super::union_burst_batch1::{finish, pending, question};
 use super::*;
+use sve_engine::game::player::observation::ObservedZone;
 
 fn copy_position(enemy: Value) -> Value {
     let mut setup = draw_position();
@@ -62,6 +63,18 @@ fn hamsa_replaces_printed_characteristics_without_copying_effects_on_the_target(
     );
     assert_eq!(hamsa["power"], 5_u8, "temporary attack does not copy");
     assert_eq!(hamsa["hp"], 5_u8, "opposing boosts and damage do not copy");
+    for viewer in [Viewer::P1, Viewer::P2] {
+        let observation = board.observe(viewer).unwrap();
+        let field = observation.players[0]
+            .zones
+            .iter()
+            .find(|zone| zone.kind == ObservedZone::Field)
+            .unwrap();
+        let observed = &field.cards[0].card;
+        assert_eq!(observed.physical.card, "GFE02-018EN");
+        assert_eq!(observed.properties.card, "BP01-037");
+        assert_eq!(observed.properties.face, 0);
+    }
     assert!(
         board.internal_pending_choice().unwrap().is_none(),
         "there is no On Evolve ability to choose"
