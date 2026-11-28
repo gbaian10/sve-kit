@@ -1666,6 +1666,12 @@ ECP01-037 及其全部日文印刷依 [R-0017](../../authored/rules/rulings/R-00
 
 `auto.on.moved: {from: {who: self, zone: ex}, during: your_turn}` 搭配 `aggregation: batch`，每次實際移區指示只產生一次待機。本文的 `{event: amount}` 讀取該批符合玩家及目的地的成功離開數，包含離開後消去的 token，不包含未移動或其他區域的卡；該值在移區提交時保存，不受後續 EX 內容影響。省略 `to` 觀察所有目的地，正式打出從 EX 到解決區也會觸發。
 
+## 場上從者送墓前的防禦
+
+Laina 由對手在結算時選擇自己場上的從者送墓，能選有 Aura 的從者（Q771）。
+`agg: {of: {in: gone}, attr: hp, fn: sum}` 可讀單一場上從者送墓的具名移動結果，
+加總實際送墓之前的有效防禦。送墓失敗、改往其他區域或沒有選到從者時，總和為零。
+
 ## 放到場上的卡不能使用入場曲
 
 `move` 到場上時可加 `entry_effects: [{cannot: {what: play_ability, ability: {keyword: fanfare}}}]`，
@@ -1771,10 +1777,6 @@ counter 為 0 時加值為 0。安裝型（`apply`、`player_effect`）的 `dama
 
 由另一位玩家執行的結算選取（如 Date Masamune 的第二次破壞，Q1381）不受能力的強制目標要求。
 `choose.from.not_keyword` 可排除目前具有指定關鍵字的場上物件，與 `other: true` 的排除來源條件可以並用。
-
-Laina 由對手在結算時選擇自己場上的從者送墓，能選有 Aura 的從者（Q771）。
-`agg: {of: {in: gone}, attr: hp, fn: sum}` 可讀單一場上從者送墓的具名移動結果，
-加總實際送墓之前的有效防禦。送墓失敗、改往其他區域或沒有選到從者時，總和為零。
 
 ## EX 容量的逐次移動與共用一次打出折扣
 
