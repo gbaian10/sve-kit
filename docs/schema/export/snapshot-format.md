@@ -15,7 +15,7 @@
 四層翻譯的來源政策已改依[翻譯契約 §1／§7.2](../domains/translation-contract.md#1-來源與顯示原則)：
 有效且已確認同卡同面的 JP 可供繁中，divergence 不構成此顯示門檻。
 本文的 basis、annotation 與改動欄序依 [4.0.0 公開 annotation 契約](public-annotation.md)。
-文字欄序使用 4.0.0 profile；4.1.0 使用 `dsl-programs-v1`，最低 reader 為 4.1.1。作者建置使用 4.2.0 供應程式及其永久版次關聯，最低 reader 為 4.2.0。4.2.0 沿用 4.1.0 的非程式資料封套，程式封套見傳輸 §3.4。已接線四層建置、annotation、每包每區基本目錄及固定背景帶。詳情字典按檔局部化，JP 來源正文譯文固定共用，來源呈現按一跳載入；容量與記憶體效能依 [size-budget](size-budget.md) 分別驗收。
+文字欄序使用 4.0.0 profile；4.1.0 使用 `dsl-programs-v1`，最低 reader 為 4.1.2。作者建置使用 4.2.0 供應程式及其永久版次關聯，最低 reader 為 4.2.1。4.2.0 沿用 4.1.0 的非程式資料封套，程式封套見傳輸 §3.4。已接線四層建置、annotation、每包每區基本目錄及固定背景帶。詳情字典按檔局部化，JP 來源正文譯文固定共用，來源呈現按一跳載入；容量與記憶體效能依 [size-budget](size-budget.md) 分別驗收。
 
 ## 1. 快照清單（manifest）、版本與容器
 
