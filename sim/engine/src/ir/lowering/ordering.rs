@@ -150,6 +150,12 @@ impl BodyContext<'_> {
         if super::super::receipt_reads::field_cemetery(action) {
             self.receipt_reads.field_cemetery.insert(receipt);
         }
+        if let ast::Step::Move(value) = step
+            && value.result.is_some()
+            && self.single_follower_burial(value)
+        {
+            self.receipt_reads.buried_followers.insert(receipt);
+        }
         let saved = match step {
             ast::Step::FlipDown(
                 ast::FlipDown::Selected(ast::ObjectAction::Long {
@@ -1174,6 +1180,13 @@ impl BodyContext<'_> {
         })
     }
 
+    fn single_follower_burial(&self, value: &ast::Move) -> bool {
+        matches!(value.to, ast::Destination::Cemetery)
+            && matches!(&value.r#ref, Some(ast::MoveObjects::Field(ast::Objects::Bound(name)))
+                if self.targets.get(name).is_some_and(|binding|
+                    self.receipt_reads.field_follower_choices.contains(&binding.key())))
+    }
+
     fn supports_move_result(
         &self,
         value: &ast::Move,
@@ -1187,6 +1200,7 @@ impl BodyContext<'_> {
         value.result.is_none()
             || matches!(value.to, ast::Destination::Ex)
             || (matches!(value.to, ast::Destination::Cemetery) && own_field)
+            || self.single_follower_burial(value)
             || matches!(objects, Some(ast::Objects::Bound(name))
                 if self.observed_targets.contains(name)
                     && matches!(value.to, ast::Destination::Hand | ast::Destination::Cemetery))

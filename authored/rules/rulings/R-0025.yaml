@@ -1,0 +1,27 @@
+format: 2
+kind: ruling
+id: R-0025
+revision: 1
+question: Date Masamune 的第二次破壞會排除哪張卡？首次破壞被防止時，第二次還會處理嗎？
+decision: 第二次選擇排除 Date Masamune 自身。第一個正式目標仍合法但無法被破壞時，由該目標原控制者繼續選擇第二次要破壞的從者。
+evidence:
+  - ref: Q1381
+    kind: supporting
+    url: https://en.shadowverse-evolve.com/cards/?cardno=GFD02-021EN
+    note: 官方只確認第二次選擇沒有 Diamond Master 的強制指定要求。
+  - ref: CR 10.6.2.8.2
+    kind: supporting
+    version: "1.28.0"
+    url: https://en.shadowverse-evolve.com/wordpress/wp-content/uploads/2026/11/26163033/SVEE-Comprehensive-Rules_v1.28.0_261119.pdf
+    note: 依印刷順序處理指示。
+  - ref: project
+    kind: project
+    date: "2026-11-29"
+    reason: 卡文以第一個目標的控制者指定執行者，並未把成功破壞寫成後續條件。末句的 this one 指能力來源。
+strength: inferred
+decided_on: "2026-11-29"
+applies_to: [I.destroy]
+hint:
+  zh-TW: 第二次選擇排除 Date Masamune。第一個合法目標免於破壞時，仍由其原控制者處理第二次選擇。
+  ja: 2回目は伊達政宗を選べません。最初の適正な対象が破壊されなくても、その元のコントローラーが2回目の選択を行います。
+  en: Exclude Date Masamune from the second choice. The first target's original controller still chooses if the legal first target survives.

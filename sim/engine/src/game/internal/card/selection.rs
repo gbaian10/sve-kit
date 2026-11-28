@@ -1596,11 +1596,13 @@ impl Game {
         let on_field_at_capture = characteristics
             .iter()
             .all(|(_, saved)| saved.zone == "field");
-        let requirements = self.target_requirements(
-            execution,
-            execution.player(self, &decision.actor)?,
-            &members,
-        )?;
+        let actor = execution.player(self, &decision.actor)?;
+        // An instructed opponent does not declare targets for this ability (Q1381).
+        let requirements = if allow_resolution_zones && actor != execution.context.controller {
+            Vec::new()
+        } else {
+            self.target_requirements(execution, actor, &members)?
+        };
         let distinct_classes = (constraint.distinct_by == Some(ObjectProperty::Class))
             .then(|| {
                 members

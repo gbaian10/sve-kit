@@ -43520,6 +43520,9 @@
         "keyword": {
           "$ref": "#/$defs/DSLNodes.NonemptyText"
         },
+        "not_keyword": {
+          "$ref": "#/$defs/DSLNodes.NonemptyText"
+        },
         "has_trigger": {
           "const": true,
           "type": "boolean"
