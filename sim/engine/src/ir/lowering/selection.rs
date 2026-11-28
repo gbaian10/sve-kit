@@ -148,20 +148,8 @@ impl BodyContext<'_> {
                 .holders
                 .insert(binding.key(), actor.clone());
         }
-        if matches!(domain, super::super::ChoiceDomain::Objects { .. })
-            && cardinality.maximum == Some(super::Nat(1))
-            && union.is_none()
-            && from.observation.is_none()
-            && matches!(
-                from.zone,
-                Some(ast::TargetZone::Single(ast::TargetSingleZone::Field))
-            )
-            && matches!(from.kind, Some(ast::SearchKind::Follower))
-            && let Some(binding) = self.targets.get(&choice.bind)
-        {
-            self.receipt_reads
-                .field_follower_choices
-                .insert(binding.key());
+        if union.is_none() {
+            self.remember_field_follower_choice(from, &domain);
         }
         let visibility = self.choice_visibility(target.from.observation.as_deref(), hand, &actor);
         let mut located = source.clone();
@@ -187,6 +175,30 @@ impl BodyContext<'_> {
                 },
             },
         })
+    }
+
+    fn remember_field_follower_choice(
+        &mut self,
+        from: &ast::TargetQuery,
+        domain: &super::super::ChoiceDomain,
+    ) {
+        if let super::super::ChoiceDomain::Objects {
+            binding,
+            constraint,
+            ..
+        } = domain
+            && constraint.cardinality.maximum == Some(super::Nat(1))
+            && from.observation.is_none()
+            && matches!(
+                from.zone,
+                Some(ast::TargetZone::Single(ast::TargetSingleZone::Field))
+            )
+            && matches!(from.kind, Some(ast::SearchKind::Follower))
+        {
+            self.receipt_reads
+                .field_follower_choices
+                .insert(binding.key());
+        }
     }
 
     pub(super) fn public_binding(&self, name: &str) -> bool {

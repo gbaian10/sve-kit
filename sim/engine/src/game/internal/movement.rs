@@ -22,7 +22,7 @@ use crate::ir::{
     MovementEvent, Nat, NatOperation, Node, ObjectOperand, ObjectRef, OwnerZone, PlayerId,
     PlayerRef, PlayerRelation, Polarity, Position, PositiveNat, Posture, ResultMember,
     ResultMemberId, RuntimeObjectView, RuntimeZoneRef, SelectionView, Selector, SliceDirection,
-    SnapshotId, TimeAnchor, ZoneKind,
+    SnapshotId, Stat, TimeAnchor, ZoneKind,
 };
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::num::{NonZeroU32, NonZeroU64};
@@ -1303,7 +1303,7 @@ impl Game {
                 && !banish_replaced
                 && self.object_type(&id)?.contains("フォロワー")
             {
-                Some(self.internal_numeric_stat(&id, crate::ir::Stat::Life)?)
+                Some(self.internal_numeric_stat(&id, Stat::Life)?)
             } else {
                 None
             };

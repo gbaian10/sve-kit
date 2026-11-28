@@ -12,7 +12,7 @@ use crate::ir::{
     ObjectReceipt, ObjectView, Predicate, ReceiptId, ReceiptLocation, RuntimeObjectView,
     TraitsRead,
 };
-use crate::ir::{Action, ChoiceDomain, Control, DecisionKind, Selector, ZoneKind};
+use crate::ir::{Action, ChoiceDomain, Control, DecisionKind, ScopeId, Selector, ZoneKind};
 use crate::ir::{DamageAmount, MoveDestination, Nat, NatOperation, OwnerZone, PlayerRef};
 use alloc::collections::BTreeSet;
 use core::convert::identity;
@@ -61,7 +61,7 @@ pub(super) struct ReceiptReads {
     looks: Vec<Binding<Selector>>,
     moves: BTreeSet<ReceiptId>,
     field_cemetery: BTreeSet<ReceiptId>,
-    field_follower_choices: BTreeSet<(crate::ir::ScopeId, u64)>,
+    field_follower_choices: BTreeSet<(ScopeId, u64)>,
     buried_followers: BTreeSet<ReceiptId>,
     cemetery: BTreeSet<ReceiptId>,
     ex: BTreeSet<ReceiptId>,
@@ -74,35 +74,14 @@ pub(super) struct ReceiptReads {
 impl ReceiptReads {
     /// Keeps producer evidence in program order, separate from the member data.
     pub(super) fn record(&mut self, node: &Node) {
+        self.record_burial(node);
         match node {
             Node::Decision { decision } if private_look_choice(decision) => {
                 if let ChoiceDomain::Objects { binding, .. } = &decision.domain {
                     self.looks.push(*binding);
                 }
             }
-            Node::Decision { decision }
-                if matches!(decision.kind, DecisionKind::ResolutionChoice { .. }) =>
-            {
-                if let ChoiceDomain::Objects {
-                    constraint,
-                    binding,
-                    ..
-                } = &decision.domain
-                    && constraint.cardinality.maximum == Some(Nat(1))
-                    && let [group] = constraint.groups.as_slice()
-                    && super::aggregates::check(&group.selector, NumericProperty::Life).is_ok()
-                {
-                    self.field_follower_choices.insert(binding.key());
-                }
-            }
             Node::Instruction { instruction } => {
-                if instruction.precondition.is_none()
-                    && let Some(Selector::Bound { reference }) =
-                        receipt_reads::cemetery_put(&instruction.action)
-                    && self.field_follower_choices.contains(&reference.key())
-                {
-                    self.buried_followers.insert(instruction.receipt);
-                }
                 if instruction.precondition.is_none()
                     && receipt_reads::field_cemetery(&instruction.action)
                 {
@@ -152,6 +131,36 @@ impl ReceiptReads {
                     {
                         self.cemetery.insert(instruction.receipt);
                     }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn record_burial(&mut self, node: &Node) {
+        match node {
+            Node::Decision { decision }
+                if matches!(decision.kind, DecisionKind::ResolutionChoice { .. }) =>
+            {
+                if let ChoiceDomain::Objects {
+                    constraint,
+                    binding,
+                    ..
+                } = &decision.domain
+                    && constraint.cardinality.maximum == Some(Nat(1))
+                    && let [group] = constraint.groups.as_slice()
+                    && super::aggregates::check(&group.selector, NumericProperty::Life).is_ok()
+                {
+                    self.field_follower_choices.insert(binding.key());
+                }
+            }
+            Node::Instruction { instruction } => {
+                if instruction.precondition.is_none()
+                    && let Some(Selector::Bound { reference }) =
+                        receipt_reads::cemetery_put(&instruction.action)
+                    && self.field_follower_choices.contains(&reference.key())
+                {
+                    self.buried_followers.insert(instruction.receipt);
                 }
             }
             _ => {}
@@ -243,29 +252,9 @@ impl ReceiptReads {
                                 },
                             projection: MemberProjection::Before,
                         },
-                    property: NumericProperty::OriginalCost,
+                    property: property @ (NumericProperty::OriginalCost | NumericProperty::Life),
                 } => {
-                    if !self.cemetery.contains(&local_receipt(receipt)?) {
-                        return Err(unsupported(
-                            "original cost sum without deck-to-cemetery movement",
-                        ));
-                    }
-                    *number = Expr::Literal(Int(0));
-                }
-                IntOperation::Sum {
-                    objects:
-                        Selector::ReceiptMembers {
-                            receipt:
-                                receipt @ ObjectReceipt::Movement {
-                                    receipt: MovementReceipt::Move { .. },
-                                },
-                            projection: MemberProjection::Before,
-                        },
-                    property: NumericProperty::Life,
-                } => {
-                    if !self.buried_followers.contains(&local_receipt(receipt)?) {
-                        return Err(unsupported("defense sum without a checked burial"));
-                    }
+                    self.check_move_sum(receipt, *property)?;
                     *number = Expr::Literal(Int(0));
                 }
                 IntOperation::FromNat {
@@ -332,6 +321,25 @@ impl ReceiptReads {
                 }
                 _ => {}
             }
+        }
+        Ok(())
+    }
+
+    fn check_move_sum(&self, receipt: &ObjectReceipt, property: NumericProperty) -> Result<()> {
+        let id = local_receipt(receipt)?;
+        let (producers, error) = if property == NumericProperty::Life {
+            (
+                &self.buried_followers,
+                "defense sum without a checked burial",
+            )
+        } else {
+            (
+                &self.cemetery,
+                "original cost sum without deck-to-cemetery movement",
+            )
+        };
+        if !producers.contains(&id) {
+            return Err(unsupported(error));
         }
         Ok(())
     }

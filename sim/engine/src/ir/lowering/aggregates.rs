@@ -1,5 +1,8 @@
 use super::{Binding, BodyContext, Expr, Int, LoweringError, Selector, ast, unsupported};
-use crate::ir::{ExtremumKind, FollowPermission, IntOperation, MovementReceipt, NumericProperty};
+use crate::ir::{
+    ExtremumKind, FollowPermission, IntOperation, MemberProjection, MovementReceipt,
+    NumericProperty, ObjectReceipt, ReceiptLocation,
+};
 
 const fn property(attribute: ast::AggregateAttribute) -> NumericProperty {
     match attribute {
@@ -25,17 +28,17 @@ impl BodyContext<'_> {
             ast::AggregateOf::Observed(query) => {
                 if matches!(aggregate.attr, ast::AggregateAttribute::Hp)
                     && let Some(
-                        receipt @ crate::ir::ObjectReceipt::Movement {
+                        receipt @ ObjectReceipt::Movement {
                             receipt: MovementReceipt::Move { receipt: reference },
                         },
                     ) = self.observations.get(&query.r#in)
-                    && matches!(reference.location(), crate::ir::ReceiptLocation::Local { id }
+                    && matches!(reference.location(), ReceiptLocation::Local { id }
                         if self.receipt_reads.buried_followers.contains(id))
                 {
                     return Ok(Expr::Compute(Box::new(IntOperation::Sum {
                         objects: Selector::ReceiptMembers {
                             receipt: receipt.clone(),
-                            projection: crate::ir::MemberProjection::Before,
+                            projection: MemberProjection::Before,
                         },
                         property: NumericProperty::Life,
                     })));
