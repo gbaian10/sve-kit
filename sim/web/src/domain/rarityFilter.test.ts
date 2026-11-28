@@ -7,6 +7,7 @@ import {
   matchesRaritySelection,
   orderRarityTokens,
   PREMIUM_RARITY,
+  prStyleTokens,
   toggleFacet,
 } from "./rarityFilter"
 
@@ -102,5 +103,18 @@ describe("PR pack printings without an official rarity", () => {
       expect(matchesRaritySelection(printing, ["unrated"])).toBe(true)
       expect(matchesRaritySelection(printing, ["pr"])).toBe(false)
     }
+  })
+})
+
+describe("prStyleTokens", () => {
+  it("lists GBF last, just before the unlabelled PR entries", () => {
+    expect(prStyleTokens(["none", "gbf", "sp", "br", "sl", "unknown"])).toEqual([
+      "pr:br",
+      "pr:sl",
+      "pr:sp",
+      "pr:gbf",
+      "pr:none",
+      "pr:unknown",
+    ])
   })
 })

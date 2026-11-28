@@ -75,7 +75,7 @@ describe("rarity chips", () => {
       pr,
     )
     expect(screen.getByRole("button", { name: "無分類" })).toHaveTextContent("無分類")
-    expect(screen.getByText("碎閃", { exact: true })).toBeInTheDocument()
+    expect(screen.getByText("Premium（碎閃）", { exact: true })).toBeInTheDocument()
     unmount()
     await renderInRouter(<Harness edition="en" />)
     expect(screen.getByRole("button", { name: "BR" }).querySelector("img")).toHaveAttribute(
@@ -103,7 +103,7 @@ describe("rarity chips", () => {
 
   it("renders premium as a switch after the ordinary rarity filters", async () => {
     await renderInRouter(<Harness />)
-    const premium = screen.getByRole("switch", { name: "碎閃" })
+    const premium = screen.getByRole("switch", { name: "Premium（碎閃）" })
     const unrated = screen.getByRole("button", { name: "無分類" })
     expect(premium).toHaveAccessibleDescription("只有 BR、SR、GR 與無分類有碎閃；PR 的碎閃尚未收錄")
     expect(unrated.compareDocumentPosition(premium) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -111,7 +111,7 @@ describe("rarity chips", () => {
   })
 
   it.each([
-    ["zh-TW", "碎閃", "只有 BR、SR、GR 與無分類有碎閃；PR 的碎閃尚未收錄"],
+    ["zh-TW", "Premium（碎閃）", "只有 BR、SR、GR 與無分類有碎閃；PR 的碎閃尚未收錄"],
     [
       "ja",
       "プレミアム",
@@ -131,7 +131,7 @@ describe("rarity chips", () => {
 
   it("toggles the premium condition without changing other rarity selections", async () => {
     await renderInRouter(<Harness initial={["sr"]} />)
-    const premium = screen.getByRole("switch", { name: "碎閃" })
+    const premium = screen.getByRole("switch", { name: "Premium（碎閃）" })
     expect(premium).not.toBeChecked()
     await userEvent.click(premium)
     expect(premium).toBeChecked()
@@ -143,7 +143,7 @@ describe("rarity chips", () => {
 
   it("clears the premium condition with the rarity section", async () => {
     await renderInRouter(<Harness />)
-    await userEvent.click(screen.getByRole("switch", { name: "碎閃" }))
+    await userEvent.click(screen.getByRole("switch", { name: "Premium（碎閃）" }))
     expect(screen.getByLabelText("selection")).toHaveTextContent("premium")
     await userEvent.click(screen.getByRole("button", { name: "清除稀有度" }))
     expect(screen.getByLabelText("selection")).toBeEmptyDOMElement()
