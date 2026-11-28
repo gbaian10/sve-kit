@@ -350,8 +350,12 @@ pub(super) fn burial_defense(execution: &Execution, receipt: &ObjectReceipt) -> 
                     .facts
                     .iter()
                     .find_map(|fact| match fact {
-                        Fact::Movement(fact) if fact.movement == *movement => {
-                            fact.life_before_burial
+                        Fact::Movement(fact)
+                            if fact.movement == *movement
+                                && fact.from.kind == ZoneKind::Field
+                                && fact.method == MoveMethod::Put =>
+                        {
+                            Some(fact.life_before_burial.unwrap_or_default())
                         }
                         _ => None,
                     })

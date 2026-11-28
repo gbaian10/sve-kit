@@ -109,7 +109,7 @@ fn date_masamune_q1381_leaves_the_second_choice_to_the_first_targets_controller(
     resolved(pick(&mut game, &second, "BP01-037"));
     finish_checks(&mut game);
     let view = game.projection(View::Referee).unwrap();
-    assert_eq!(view["objects"]["first"]["zone"], "field");
+    assert!(view["P2"]["field"].as_array().unwrap().contains(&json!("first")));
     assert_eq!(view["P1"]["cemetery"], json!(["second"]));
     assert_eq!(view["P1"]["field"], json!(["date", "diamond"]));
 }

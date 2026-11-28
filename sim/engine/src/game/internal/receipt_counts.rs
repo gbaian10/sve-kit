@@ -12,7 +12,7 @@ use crate::ir::{
     ObjectReceipt, ObjectView, Predicate, ReceiptId, ReceiptLocation, RuntimeObjectView,
     TraitsRead,
 };
-use crate::ir::{Action, ChoiceDomain, Control, Selector, ZoneKind};
+use crate::ir::{Action, ChoiceDomain, Control, DecisionKind, Selector, ZoneKind};
 use crate::ir::{DamageAmount, MoveDestination, Nat, NatOperation, OwnerZone, PlayerRef};
 use alloc::collections::BTreeSet;
 use core::convert::identity;
@@ -61,6 +61,8 @@ pub(super) struct ReceiptReads {
     looks: Vec<Binding<Selector>>,
     moves: BTreeSet<ReceiptId>,
     field_cemetery: BTreeSet<ReceiptId>,
+    field_follower_choices: BTreeSet<(crate::ir::ScopeId, u64)>,
+    buried_followers: BTreeSet<ReceiptId>,
     cemetery: BTreeSet<ReceiptId>,
     ex: BTreeSet<ReceiptId>,
     field: BTreeSet<ReceiptId>,
@@ -78,7 +80,29 @@ impl ReceiptReads {
                     self.looks.push(*binding);
                 }
             }
+            Node::Decision { decision }
+                if matches!(decision.kind, DecisionKind::ResolutionChoice { .. }) =>
+            {
+                if let ChoiceDomain::Objects {
+                    constraint,
+                    binding,
+                    ..
+                } = &decision.domain
+                    && constraint.cardinality.maximum == Some(Nat(1))
+                    && let [group] = constraint.groups.as_slice()
+                    && super::aggregates::check(&group.selector, NumericProperty::Life).is_ok()
+                {
+                    self.field_follower_choices.insert(binding.key());
+                }
+            }
             Node::Instruction { instruction } => {
+                if instruction.precondition.is_none()
+                    && let Some(Selector::Bound { reference }) =
+                        receipt_reads::cemetery_put(&instruction.action)
+                    && self.field_follower_choices.contains(&reference.key())
+                {
+                    self.buried_followers.insert(instruction.receipt);
+                }
                 if instruction.precondition.is_none()
                     && receipt_reads::field_cemetery(&instruction.action)
                 {
@@ -225,6 +249,22 @@ impl ReceiptReads {
                         return Err(unsupported(
                             "original cost sum without deck-to-cemetery movement",
                         ));
+                    }
+                    *number = Expr::Literal(Int(0));
+                }
+                IntOperation::Sum {
+                    objects:
+                        Selector::ReceiptMembers {
+                            receipt:
+                                receipt @ ObjectReceipt::Movement {
+                                    receipt: MovementReceipt::Move { .. },
+                                },
+                            projection: MemberProjection::Before,
+                        },
+                    property: NumericProperty::Life,
+                } => {
+                    if !self.buried_followers.contains(&local_receipt(receipt)?) {
+                        return Err(unsupported("defense sum without a checked burial"));
                     }
                     *number = Expr::Literal(Int(0));
                 }

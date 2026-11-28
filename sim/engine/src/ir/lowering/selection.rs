@@ -157,8 +157,11 @@ impl BodyContext<'_> {
                 Some(ast::TargetZone::Single(ast::TargetSingleZone::Field))
             )
             && matches!(from.kind, Some(ast::SearchKind::Follower))
+            && let Some(binding) = self.targets.get(&choice.bind)
         {
-            self.follower_targets.insert(choice.bind.clone());
+            self.receipt_reads
+                .field_follower_choices
+                .insert(binding.key());
         }
         let visibility = self.choice_visibility(target.from.observation.as_deref(), hand, &actor);
         let mut located = source.clone();
@@ -356,6 +359,7 @@ impl BodyContext<'_> {
                 .as_ref()
                 .is_some_and(|kind| groups.iter().any(|group| group.kind.as_ref() != Some(kind)))
             || from.keyword.is_some()
+            || from.not_keyword.is_some()
             || from.r#trait.is_some()
             || !from.traits_all.is_empty()
             || from.traits_any.is_some()
