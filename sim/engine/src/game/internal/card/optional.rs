@@ -823,7 +823,11 @@ impl Game {
             .clone();
         let published = self.published_knowledge();
         self.restore_player_state(origin, &published)?;
-        self.internal_cancel_occurrence(id, checkpoint);
+        self.internal_cancel_occurrence(
+            id,
+            checkpoint,
+            crate::game::player::events::PendingCancelReason::UnpaidCost,
+        );
         Ok(true)
     }
 

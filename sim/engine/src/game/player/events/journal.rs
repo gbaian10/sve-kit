@@ -1,3 +1,4 @@
+use super::super::observation::TurnObservation;
 use super::presentation::{Presentation, PresentationCursor, PresentationEntry};
 use super::{
     ActionKind, EventError, EventId, EventKind, EventLocation, PlayerEvent, PlayerEventBatch,
@@ -482,6 +483,13 @@ impl Game {
         }
     }
 
+    pub(in crate::game) fn record_player_pending_views(
+        &mut self,
+        views: [Result<Option<EventKind>, EventError>; 2],
+    ) {
+        self.record_player_fact_views(views, &serde_json::json!({"rule":"pending"}), None);
+    }
+
     pub(in crate::game) fn record_player_fact_views(
         &mut self,
         views: [Result<Option<EventKind>, EventError>; 2],
@@ -517,12 +525,20 @@ impl Game {
     }
 
     pub(in crate::game) fn record_player_phase(&mut self) {
+        self.record_turn_state(EventKind::Phase);
+    }
+
+    pub(in crate::game) fn record_player_turn_started(&mut self) {
+        self.record_turn_state(EventKind::TurnStarted);
+    }
+
+    fn record_turn_state(&mut self, event: fn(TurnObservation) -> EventKind) {
         if !self.player_events.active {
             return;
         }
         let views = [Viewer::P1, Viewer::P2].map(|viewer| {
             self.observe(viewer)
-                .map(|observation| Some(EventKind::Phase(observation.turn)))
+                .map(|observation| Some(event(observation.turn)))
                 .map_err(|_authority_error| EventError::ProjectionGap)
         });
         let serial = self.player_events.serial;

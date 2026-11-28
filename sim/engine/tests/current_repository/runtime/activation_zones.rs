@@ -52,6 +52,47 @@ fn named_material_game(initial: &Value) -> Game {
 }
 
 #[test]
+fn hand_activation_events_name_the_discarded_source_to_both_seats() {
+    use sve_engine::game::player::Viewer;
+    use sve_engine::game::player::events::{ActionKind, EventKind, EventSubject};
+
+    let mut initial = draw_position();
+    initial["players"]["P1"]["zones"]["hand"] = json!([
+        {"id":"source","card":"BP21-070"}, {"id":"copy","card":"BP21-070"}
+    ]);
+    initial["players"]["P1"]["zones"]["deck"] = json!([{"id":"drawn","card":"BP01-037"}]);
+    let mut board = game(&initial);
+    board.advance_player_input();
+    resolved(board.activate_internal_card(
+        "source", definition("BP21-070", ZoneKind::Hand), PlayerId { seat: 1 },
+    ).unwrap());
+    board.advance_player_input();
+
+    for viewer in [Viewer::P1, Viewer::P2] {
+        let mut moved = None;
+        let mut abilities = Vec::new();
+        for event in board.events(viewer, None).unwrap() {
+            match &event.kind {
+                EventKind::Movement { after, .. } if after.card.as_ref().is_some_and(|card| card.properties.card == "BP21-070") => {
+                    moved = after.card.as_ref().and_then(|card| card.handle.as_ref());
+                }
+                EventKind::Action(action) if matches!(action.kind, ActionKind::AbilityPlay | ActionKind::AbilityResolve) => {
+                    assert_eq!(action.source.as_ref().map(|source| source.card.as_str()), Some("BP21-070"));
+                    let [Some(EventSubject::Card(holder))] = action.subjects.as_slice() else {
+                        panic!("ability lacks its holder");
+                    };
+                    assert!(moved.is_some());
+                    assert_eq!(holder.handle.as_ref(), moved);
+                    abilities.push(action.kind);
+                }
+                _ => {}
+            }
+        }
+        assert_eq!(abilities, [ActionKind::AbilityPlay, ActionKind::AbilityResolve]);
+    }
+}
+
+#[test]
 fn bp21_070_discards_the_activated_copy_and_draws_after_payment() {
     for (seat, number) in [("P1", "BP21-070"), ("P2", "PR-589")] {
         let actor = PlayerId {

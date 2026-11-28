@@ -94,6 +94,7 @@ pub(super) fn key(view: &Result<Option<EventKind>, EventError>) -> EventKey {
                 })
                 .collect(),
         ),
-        Ok(Some(EventKind::Phase(_) | EventKind::Result { .. })) | Err(_) => EventKey::Fixed,
+        Ok(Some(EventKind::Phase(_) | EventKind::TurnStarted(_) | EventKind::Result { .. }))
+        | Err(_) => EventKey::Fixed,
     }
 }

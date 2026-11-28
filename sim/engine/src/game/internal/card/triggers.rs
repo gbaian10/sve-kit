@@ -4,6 +4,10 @@ use super::super::history_turn::subject_count_at;
 use super::super::observation::EffectOrigin;
 use crate::game::player::PendingChoice;
 use crate::game::player::Viewer;
+use crate::game::player::events::{
+    ActionDetails, ActionEvent, ActionKind, EventKind, PendingCancelReason,
+};
+use crate::game::player::observation::EffectSource;
 use crate::game::player::observation::PendingTrigger;
 use crate::game::player::observation::TriggerTiming;
 use crate::ir::events::fusion::material_filter;
@@ -816,17 +820,36 @@ impl Game {
             let high = self.state.ir_epoch;
             *self = before;
             self.state.ir_epoch = self.state.ir_epoch.max(high);
-            self.card_runtime
-                .pending
-                .retain(|candidate| candidate.id != id);
-            self.card_runtime.question = None;
-            self.card_runtime.checkpoint = Some(token.execution);
+            self.internal_cancel_occurrence(id, token.execution, PendingCancelReason::Rule);
             return Ok(CardPlay::Cancelled);
         }
         self.finish_card_attempt(before, result)
     }
 
-    pub(super) fn internal_cancel_occurrence(&mut self, id: u64, checkpoint: ExecutionId) {
+    pub(super) fn internal_cancel_occurrence(
+        &mut self,
+        id: u64,
+        checkpoint: ExecutionId,
+        reason: PendingCancelReason,
+    ) {
+        if self.player_events.active() {
+            let restored = self
+                .typed
+                .as_ref()
+                .and_then(|execution| execution.origin.as_deref())
+                .unwrap_or(self);
+            let occurrence = self
+                .card_runtime
+                .pending
+                .iter()
+                .chain(&restored.card_runtime.pending)
+                .find(|candidate| candidate.id == id);
+            if let Some(occurrence) = occurrence {
+                let views = [Viewer::P1, Viewer::P2]
+                    .map(|viewer| Ok(occurrence.event(self, viewer, Some(reason))));
+                self.record_player_pending_views(views);
+            }
+        }
         self.typed = None;
         self.card_runtime
             .pending
@@ -837,23 +860,60 @@ impl Game {
 }
 
 impl PendingOccurrence {
+    fn event(
+        &self,
+        game: &Game,
+        viewer: Viewer,
+        cancelled: Option<PendingCancelReason>,
+    ) -> Option<EventKind> {
+        let mut source = self.visible_source(game, viewer)?;
+        source.holder = None;
+        let (kind, details) = match cancelled {
+            Some(reason) => (
+                ActionKind::PendingCancelled,
+                ActionDetails::PendingCancelled(reason),
+            ),
+            None => (
+                ActionKind::TriggerPending,
+                ActionDetails::TriggerPending(self.observed_timing()),
+            ),
+        };
+        Some(EventKind::Action(ActionEvent {
+            kind,
+            player: super::super::fact_log::viewer(self.source.controller),
+            subjects: Vec::new(),
+            source: Some(source),
+            numbers: Vec::new(),
+            name: None,
+            face_up: None,
+            details: Some(details),
+        }))
+    }
+
+    fn visible_source(&self, game: &Game, perspective: Viewer) -> Option<EffectSource> {
+        if perspective.player() != self.source.controller && !self.information.publicly_identified()
+        {
+            return None;
+        }
+        self.origin.observed(game, perspective)
+    }
+
+    fn observed_timing(&self) -> Option<TriggerTiming> {
+        self.timing
+            .as_ref()
+            .map(trigger_timing)
+            .or_else(|| self.leave.map(|_| TriggerTiming::LeaveField))
+    }
+
     fn observed(
         &self,
         game: &Game,
         perspective: Viewer,
         remaining: Option<u64>,
     ) -> Option<Result<PendingTrigger>> {
-        use crate::game::player::observation::{PendingTrigger, TriggerTiming, viewer};
-        if perspective.player() != self.source.controller && !self.information.publicly_identified()
-        {
-            return None;
-        }
-        let source = self.origin.observed(game, perspective)?;
-        let timing = self
-            .timing
-            .as_ref()
-            .map(trigger_timing)
-            .or_else(|| self.leave.map(|_| TriggerTiming::LeaveField));
+        use crate::game::player::observation::viewer;
+        let source = self.visible_source(game, perspective)?;
+        let timing = self.observed_timing();
         Some((|| {
             Ok(PendingTrigger {
                 source,

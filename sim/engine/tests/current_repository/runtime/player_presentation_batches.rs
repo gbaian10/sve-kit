@@ -57,7 +57,8 @@ fn shape(batches: &[ProvisionalBatch]) -> Vec<Vec<ActionKind>> {
                 .iter()
                 .filter_map(|event| match &event.kind {
                     EventKind::Action(action) => Some(action.kind),
-                    EventKind::Movement { .. } | EventKind::Phase(_) | EventKind::Result { .. } => {
+                    EventKind::Movement { .. } | EventKind::Phase(_)
+                | EventKind::TurnStarted(_) | EventKind::Result { .. } => {
                         None
                     }
                 })

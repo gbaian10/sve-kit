@@ -11,7 +11,9 @@ pub use presentation::{
     ProvisionalEvent, ScopeId,
 };
 
-use super::observation::{CardProperties, EffectSource, ObservedZone, TurnObservation};
+use super::observation::{
+    CardProperties, EffectSource, ObservedZone, TriggerTiming, TurnObservation,
+};
 use super::{ObjectHandle, Viewer};
 use crate::catalog::Catalog;
 use crate::game::Game;
@@ -153,6 +155,16 @@ pub enum ActionKind {
     AbilityPlay,
     /// Completed ability resolution.
     AbilityResolve,
+    /// The first player was chosen.
+    GameStart,
+    /// An opening hand was kept or redrawn.
+    Mulligan,
+    /// A play declared its public targets.
+    TargetsDeclared,
+    /// A trigger entered the pending queue.
+    TriggerPending,
+    /// Rules cancelled a pending occurrence.
+    PendingCancelled,
     /// A scheduled turn was skipped.
     TurnSkipped,
     /// A public controller change trace.
@@ -192,6 +204,10 @@ pub enum ActionDetails {
     Evolution(EvolutionState),
     /// Proper-play qualification, including Fusion and Union Burst.
     Ability(AbilityQualification),
+    /// The completed rules timing that made an occurrence pending.
+    TriggerPending(Option<TriggerTiming>),
+    /// Public reason a pending occurrence failed to become a play.
+    PendingCancelled(PendingCancelReason),
     /// A publicly skipped normal or additional turn.
     TurnSkipped {
         /// Whether this was an additional turn.
@@ -206,6 +222,15 @@ pub enum ActionDetails {
         /// Its controller after.
         after: Viewer,
     },
+}
+
+/// Rules reasons that may be disclosed without exposing payment inputs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PendingCancelReason {
+    /// A required payment was declined or could not be made.
+    UnpaidCost,
+    /// Rules prevented the occurrence from becoming a play.
+    Rule,
 }
 
 /// An authorized participant; hidden cards have no placeholder identity.
@@ -272,6 +297,8 @@ pub enum EventKind {
     Action(ActionEvent),
     /// Entry into a rules phase, before its associated automatic actions.
     Phase(TurnObservation),
+    /// Entry into an actual turn, before its first phase actions.
+    TurnStarted(TurnObservation),
     /// A rules win or loss, including concession and simultaneous defeat.
     Result {
         /// Player declared winner by this source, if applicable.

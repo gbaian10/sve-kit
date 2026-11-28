@@ -385,6 +385,7 @@ impl Game {
         self.state.flow = json!({"kind":"main"});
         self.state.turn["elapsed_turns"][&seat] =
             json!(int(&self.state.turn["elapsed_turns"][&seat]).saturating_add(1));
+        self.record_player_turn_started();
         self.record_player_phase();
         self.internal_reset_turn_counters_and_facts();
         self.internal_reset_object_turn_marks();

@@ -541,6 +541,7 @@ fn counter_names(game: &Game, viewer: Viewer) -> Vec<Option<String>> {
             EventKind::Action(_)
             | EventKind::Movement { .. }
             | EventKind::Phase(_)
+            | EventKind::TurnStarted(_)
             | EventKind::Result { .. } => None,
         })
         .collect()
@@ -561,6 +562,7 @@ fn a_stack_removed_instead_of_leaving_states_the_count_before_and_after() {
                 EventKind::Action(_)
                 | EventKind::Movement { .. }
                 | EventKind::Phase(_)
+                | EventKind::TurnStarted(_)
                 | EventKind::Result { .. } => None,
             })
             .collect::<Vec<_>>();

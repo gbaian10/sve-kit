@@ -1,5 +1,7 @@
 use super::*;
+use sve_battle_contract::event::{EventBody, PendingCancelReason};
 use sve_engine::game::internal::{DamageShare, InputDomain, ResumeStage};
+use sve_engine::game::player::Viewer;
 
 fn tree(head: &str, body: Value) -> Value {
     let mut tree = fanfare::expanded::tree().clone();
@@ -174,6 +176,7 @@ fn phase_targets_precede_head_payment_and_failed_declarations_cancel() {
         )
         .unwrap();
         game.load_internal_card("unit-follower", &program).unwrap();
+        game.advance_player_input();
         game.internal_rule_action(&json!({"do":"end-phase"}))
             .unwrap();
         let pending = game.internal_pending_choice().unwrap().unwrap();
@@ -216,6 +219,55 @@ fn phase_targets_precede_head_payment_and_failed_declarations_cancel() {
             game.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
             3 - u8::from(accept && has_target)
         );
+        game.advance_player_input();
+        for viewer in [Viewer::P1, Viewer::P2] {
+            let events = super::wire_event_values::bodies(&game, viewer);
+            let pending = events
+                .iter()
+                .position(|event| {
+                    matches!(
+                        event,
+                        EventBody::TriggerPending {
+                            controller: sve_battle_contract::Seat::P1,
+                            timing: Some(sve_battle_contract::observation::TriggerTiming::Phase),
+                            ..
+                        }
+                    )
+                })
+                .expect("the phase-triggered ability must enter the queue");
+            let targets = events.iter().position(|event| {
+                matches!(event, EventBody::TargetsDeclared {
+                player: sve_battle_contract::Seat::P1, source: Some(_), targets,
+            } if targets.len() == 1)
+            });
+            let cancelled = events
+                .iter()
+                .enumerate()
+                .find_map(|(index, event)| match event {
+                    EventBody::PendingCancelled { reason, .. } => Some((index, *reason)),
+                    _ => None,
+                });
+            if accept && has_target {
+                let played = events
+                    .iter()
+                    .position(|event| matches!(event, EventBody::AbilityPlayed { .. }))
+                    .unwrap();
+                assert!(targets.is_some_and(|declared| pending < declared && declared < played));
+                assert_eq!(cancelled, None);
+            } else {
+                assert_eq!(targets, None);
+                let (index, reason) = cancelled.expect("the occurrence must be cancelled");
+                assert!(pending < index);
+                assert_eq!(
+                    reason,
+                    if has_target {
+                        PendingCancelReason::UnpaidCost
+                    } else {
+                        PendingCancelReason::Rule
+                    }
+                );
+            }
+        }
     }
 }
 

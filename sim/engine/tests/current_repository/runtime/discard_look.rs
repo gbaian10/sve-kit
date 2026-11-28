@@ -234,6 +234,45 @@ fn geno_discard_may_take_a_levin_card_and_otherwise_leaves_the_single_card_on_to
 }
 
 #[test]
+fn geno_discard_events_name_the_public_source_to_both_seats() {
+    use sve_engine::game::player::Viewer;
+    use sve_engine::game::player::events::{ActionKind, EventKind, EventSubject};
+
+    let mut initial = position("SD07-012");
+    initial["players"]["P1"]["zones"]["deck"] = json!([{"id":"seen","card":"BP13-033"}]);
+    let mut board = game(&initial);
+    board.advance_player_input();
+    discard_with_ritual(&mut board, "SD07-012");
+    let trigger = pending(&mut board, "SD07-012", 1);
+    finish_look(&mut board, trigger, Some("BP13-033"), false);
+    board.advance_player_input();
+
+    for viewer in [Viewer::P1, Viewer::P2] {
+        let mut moved = None;
+        let mut occurrences = Vec::new();
+        for event in board.events(viewer, None).unwrap() {
+            match &event.kind {
+                EventKind::Movement { after, .. } if after.card.as_ref().is_some_and(|card| card.properties.card == "SD07-012") => {
+                    moved = after.card.as_ref().and_then(|card| card.handle.as_ref());
+                }
+                EventKind::Action(action) if action.source.as_ref().is_some_and(|source| source.card == "SD07-012" && source.line == Some(1)) => {
+                    if matches!(action.kind, ActionKind::AbilityPlay | ActionKind::AbilityResolve) {
+                        let [Some(EventSubject::Card(holder))] = action.subjects.as_slice() else {
+                            panic!("the discard ability must identify the public holder");
+                        };
+                        assert!(moved.is_some());
+                        assert_eq!(holder.handle.as_ref(), moved);
+                    }
+                    occurrences.push(action.kind);
+                }
+                _ => {}
+            }
+        }
+        assert_eq!(occurrences, [ActionKind::TriggerPending, ActionKind::AbilityPlay, ActionKind::AbilityResolve]);
+    }
+}
+
+#[test]
 fn geno_counts_only_own_cemetery_levin_cards_including_spells_for_storm() {
     for count in [0_u8, 4, 5] {
         let mut initial = position("SD07-012");
