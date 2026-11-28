@@ -88,7 +88,7 @@ pub struct MovementFact {
     /// Immutable base printing, retained even when a token is erased on departure.
     pub card_before: String,
     /// Effective defense immediately before a follower is buried.
-    pub(super) life_before_burial: Option<i64>,
+    pub life_before_burial: Option<i64>,
 }
 
 /// Well-formedness admits only the exact Fanfare restriction as a movement's entry effect, and
