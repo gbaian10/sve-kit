@@ -252,11 +252,23 @@ fn geno_discard_events_name_the_public_source_to_both_seats() {
         let mut occurrences = Vec::new();
         for event in board.events(viewer, None).unwrap() {
             match &event.kind {
-                EventKind::Movement { after, .. } if after.card.as_ref().is_some_and(|card| card.properties.card == "SD07-012") => {
+                EventKind::Movement { after, .. }
+                    if after
+                        .card
+                        .as_ref()
+                        .is_some_and(|card| card.properties.card == "SD07-012") =>
+                {
                     moved = after.card.as_ref().and_then(|card| card.handle.as_ref());
                 }
-                EventKind::Action(action) if action.source.as_ref().is_some_and(|source| source.card == "SD07-012" && source.line == Some(1)) => {
-                    if matches!(action.kind, ActionKind::AbilityPlay | ActionKind::AbilityResolve) {
+                EventKind::Action(action)
+                    if action.source.as_ref().is_some_and(|source| {
+                        source.card == "SD07-012" && source.line == Some(1)
+                    }) =>
+                {
+                    if matches!(
+                        action.kind,
+                        ActionKind::AbilityPlay | ActionKind::AbilityResolve
+                    ) {
                         let [Some(EventSubject::Card(holder))] = action.subjects.as_slice() else {
                             panic!("the discard ability must identify the public holder");
                         };
@@ -268,7 +280,14 @@ fn geno_discard_events_name_the_public_source_to_both_seats() {
                 _ => {}
             }
         }
-        assert_eq!(occurrences, [ActionKind::TriggerPending, ActionKind::AbilityPlay, ActionKind::AbilityResolve]);
+        assert_eq!(
+            occurrences,
+            [
+                ActionKind::TriggerPending,
+                ActionKind::AbilityPlay,
+                ActionKind::AbilityResolve
+            ]
+        );
     }
 }
 

@@ -177,17 +177,23 @@ fn opening_delivers_first_player_both_mulligans_and_the_first_turn_to_both_seats
         let (seat, question) = latest
             .iter()
             .flatten()
-            .find_map(|update| match &update.input {
-                BattleInput::Question { question } => Some((update.viewer, question.clone())),
-                _ => None,
+            .find_map(|update| {
+                if let BattleInput::Question { question } = &update.input {
+                    Some((update.viewer, question.clone()))
+                } else {
+                    None
+                }
             })
             .unwrap();
-        let answer = match &question.shape {
-            QuestionShape::Mulligan { hand } if request == 1 => Answer::Mulligan {
+        let answer = if let QuestionShape::Mulligan { hand } = &question.shape
+            && request == 1
+        {
+            Answer::Mulligan {
                 redraw: true,
                 bottom_order: hand.iter().map(|card| card.id.clone()).collect(),
-            },
-            _ => fixture::passive(&question),
+            }
+        } else {
+            fixture::passive(&question)
         };
         let message = ClientMessage::Submit(Submit {
             request_id: RequestId::new(format!("opening{request}")),
@@ -211,11 +217,14 @@ fn opening_delivers_first_player_both_mulligans_and_the_first_turn_to_both_seats
                 batches
                     .into_iter()
                     .flat_map(|batch| batch.events)
-                    .filter_map(|event| match event.body {
-                        EventBody::GameStarted { .. }
-                        | EventBody::Mulligan { .. }
-                        | EventBody::TurnStarted { .. } => Some(event.body),
-                        _ => None,
+                    .map(|event| event.body)
+                    .filter(|body| {
+                        matches!(
+                            body,
+                            EventBody::GameStarted { .. }
+                                | EventBody::Mulligan { .. }
+                                | EventBody::TurnStarted { .. }
+                        )
                     }),
             );
         }

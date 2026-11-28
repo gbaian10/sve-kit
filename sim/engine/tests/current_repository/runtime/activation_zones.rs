@@ -63,9 +63,15 @@ fn hand_activation_events_name_the_discarded_source_to_both_seats() {
     initial["players"]["P1"]["zones"]["deck"] = json!([{"id":"drawn","card":"BP01-037"}]);
     let mut board = game(&initial);
     board.advance_player_input();
-    resolved(board.activate_internal_card(
-        "source", definition("BP21-070", ZoneKind::Hand), PlayerId { seat: 1 },
-    ).unwrap());
+    resolved(
+        board
+            .activate_internal_card(
+                "source",
+                definition("BP21-070", ZoneKind::Hand),
+                PlayerId { seat: 1 },
+            )
+            .unwrap(),
+    );
     board.advance_player_input();
 
     for viewer in [Viewer::P1, Viewer::P2] {
@@ -73,11 +79,24 @@ fn hand_activation_events_name_the_discarded_source_to_both_seats() {
         let mut abilities = Vec::new();
         for event in board.events(viewer, None).unwrap() {
             match &event.kind {
-                EventKind::Movement { after, .. } if after.card.as_ref().is_some_and(|card| card.properties.card == "BP21-070") => {
+                EventKind::Movement { after, .. }
+                    if after
+                        .card
+                        .as_ref()
+                        .is_some_and(|card| card.properties.card == "BP21-070") =>
+                {
                     moved = after.card.as_ref().and_then(|card| card.handle.as_ref());
                 }
-                EventKind::Action(action) if matches!(action.kind, ActionKind::AbilityPlay | ActionKind::AbilityResolve) => {
-                    assert_eq!(action.source.as_ref().map(|source| source.card.as_str()), Some("BP21-070"));
+                EventKind::Action(action)
+                    if matches!(
+                        action.kind,
+                        ActionKind::AbilityPlay | ActionKind::AbilityResolve
+                    ) =>
+                {
+                    assert_eq!(
+                        action.source.as_ref().map(|source| source.card.as_str()),
+                        Some("BP21-070")
+                    );
                     let [Some(EventSubject::Card(holder))] = action.subjects.as_slice() else {
                         panic!("ability lacks its holder");
                     };
@@ -88,7 +107,10 @@ fn hand_activation_events_name_the_discarded_source_to_both_seats() {
                 _ => {}
             }
         }
-        assert_eq!(abilities, [ActionKind::AbilityPlay, ActionKind::AbilityResolve]);
+        assert_eq!(
+            abilities,
+            [ActionKind::AbilityPlay, ActionKind::AbilityResolve]
+        );
     }
 }
 
