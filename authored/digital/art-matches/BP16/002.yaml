@@ -933,8 +933,7 @@ records:
     face_id: f:ac52aa09a25d5c90b6f43f2511465252
     game: svwb
     state: not_found
-    same_card_targets:
-      - "10144120"
+    same_card_targets: []
     witness:
       printing_id: p:2381040fd1325eaf9b13c5cfa7347d16
       face_id: f:ac52aa09a25d5c90b6f43f2511465252
@@ -946,53 +945,26 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "10144120"
-        phase: evolved
-        style_key: alternate-001
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/6e1bd63f3284463ea7d37b4a969a2ec0.png
-        image_sha256: sha256:cb26605b28bce6f4bac3863ecdd8b64eb2a366d23cfc26be1ac15e806cf54d00
-        crop:
-          - 63
-          - 151
-          - 495
-          - 475
-        inliers: 0
-      - official_id: "10144120"
-        phase: evolved
-        style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/20ea78a2c0cb45fc9c2aae647b67196f.png
-        image_sha256: sha256:c811ffd1ac32651fac36e36579b1ceaf6442130a3a23ba861626ab4a4c2e26d3
-        crop:
-          - 63
-          - 151
-          - 495
-          - 475
-        inliers: 0
-      - official_id: "10144120"
-        phase: normal
-        style_key: alternate-001
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/16e25406e3814709bede6d1ac8699723.png
-        image_sha256: sha256:970b22eccdd90728bc36b4c75f67db8e1b4f9d4fe9f45b72e7fcc41ef3592a74
-        crop:
-          - 63
-          - 151
-          - 495
-          - 475
-        inliers: 0
-      - official_id: "10144120"
+      - official_id: "10244120"
         phase: normal
         style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/5782e3e51afb4d9a8d4ecc365c70905a.png
-        image_sha256: sha256:9d3e620a03745c62a0c717622ec911127e079f505a89458f872ecd010284e13b
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/4419a8589e1e427e8520f6da9a947ccc.png
+        image_sha256: sha256:7e6dfc93711ec452d5686cf5521b679aab27f04a8720b3a1a0bb48e767c1e4a3
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 0
+        inliers: 8
     complete: true
     review_level: model_reviewed
-    reason: 已列同卡連結的正常、進化與異畫候選全部低於 10 inliers；機械採納，僅表示此來源範圍未找到同圖。
+    reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
+    scope: catalogue
+    as_of: "2026-11-29"
+    shortlist:
+      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
+      compared: 100
+      max_inliers: 8
   - art_id: a:76353370bf235b2983358472e0d8b481
     card_id: c:a63de02b51ae5eadaa4df27ca5926a93
     face_id: f:2239692c57dd5a9e9b513944e2eb173c

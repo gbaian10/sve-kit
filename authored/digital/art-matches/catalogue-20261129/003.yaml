@@ -2183,7 +2183,7 @@ records:
     card_id: c:94ecdd859e6a5462a0811bc32db6ce34
     face_id: f:fe7433d2803c5e85a444d7734a432e4b
     game: sv1
-    state: matched
+    state: unknown
     same_card_targets: []
     witness:
       printing_id: p:d28ad274d4e15c729dcdf7dc2ce8aa6d
@@ -2219,15 +2219,15 @@ records:
           - 463
         inliers: 124
     complete: false
-    review_level: model_reviewed
-    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    review_level: sampled
+    reason: 高分候選目視為異圖。保留可核對的原始比較，等待其餘候選覆蓋。
     scope: catalogue
     as_of: "2026-11-29"
   - art_id: a:cf2f58dba9015acaad0b2e65b860ae0f
     card_id: c:94ecdd859e6a5462a0811bc32db6ce34
     face_id: f:fe7433d2803c5e85a444d7734a432e4b
     game: svwb
-    state: matched
+    state: unknown
     same_card_targets: []
     witness:
       printing_id: p:d28ad274d4e15c729dcdf7dc2ce8aa6d
@@ -2263,8 +2263,8 @@ records:
           - 475
         inliers: 106
     complete: false
-    review_level: model_reviewed
-    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    review_level: sampled
+    reason: 高分候選目視為異圖。保留可核對的原始比較，等待其餘候選覆蓋。
     scope: catalogue
     as_of: "2026-11-29"
   - art_id: a:d0d557bee1e053dea591689cb4dbf809

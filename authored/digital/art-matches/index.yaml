@@ -116,3 +116,58 @@ includes:
   - digital/art-matches/catalogue-20261129/002.yaml
   - digital/art-matches/catalogue-20261129/003.yaml
   - digital/art-matches/catalogue-20261129/004.yaml
+  - digital/art-matches/shortlist-20261129/001.yaml
+  - digital/art-matches/shortlist-20261129/002.yaml
+  - digital/art-matches/shortlist-20261129/003.yaml
+  - digital/art-matches/shortlist-20261129/004.yaml
+  - digital/art-matches/shortlist-20261129/005.yaml
+  - digital/art-matches/shortlist-20261129/006.yaml
+  - digital/art-matches/shortlist-20261129/007.yaml
+  - digital/art-matches/shortlist-20261129/008.yaml
+  - digital/art-matches/shortlist-20261129/009.yaml
+  - digital/art-matches/shortlist-20261129/010.yaml
+  - digital/art-matches/shortlist-20261129/011.yaml
+  - digital/art-matches/shortlist-20261129/012.yaml
+  - digital/art-matches/shortlist-20261129/013.yaml
+  - digital/art-matches/shortlist-20261129/014.yaml
+  - digital/art-matches/shortlist-20261129/015.yaml
+  - digital/art-matches/shortlist-20261129/016.yaml
+  - digital/art-matches/shortlist-20261129/017.yaml
+  - digital/art-matches/shortlist-20261129/018.yaml
+  - digital/art-matches/shortlist-20261129/019.yaml
+  - digital/art-matches/shortlist-20261129/020.yaml
+  - digital/art-matches/shortlist-20261129/021.yaml
+  - digital/art-matches/shortlist-20261129/022.yaml
+  - digital/art-matches/shortlist-20261129/023.yaml
+  - digital/art-matches/shortlist-20261129/024.yaml
+  - digital/art-matches/shortlist-20261129/025.yaml
+  - digital/art-matches/shortlist-20261129/026.yaml
+  - digital/art-matches/shortlist-20261129/027.yaml
+  - digital/art-matches/shortlist-20261129/028.yaml
+  - digital/art-matches/shortlist-20261129/029.yaml
+  - digital/art-matches/shortlist-20261129/030.yaml
+  - digital/art-matches/shortlist-20261129/031.yaml
+  - digital/art-matches/shortlist-20261129/032.yaml
+shortlist_runs:
+  sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d:
+    game: svwb
+    catalogue_sha256: sha256:a7e52ec58d31c4afa9cedeba0b3253423aea82e483cd7c428e80ec4cdb884aa0
+    recipe: sift800-ratio075-ransac5-v1
+    top_k: 100
+    known_pairs: 374
+    known_top50: 373
+    known_top100: 374
+    cross_scope_pairs: 50
+    cross_scope_max_rank: 30
+    cross_scope_over_50: 0
+  sha256:2f8d95974b8f7daaa9bd2aadcaf2746bc74919c6361718456a19c1a4f1956e03:
+    game: sv1
+    catalogue_sha256: sha256:265f9757a1f11d58f6c961c6d583dfd1dc22059ea440bef11ddf1e2518f1466d
+    recipe: sift800-ratio075-ransac5-v1
+    top_k: 100
+    known_pairs: 2710
+    known_top50: 2706
+    known_top100: 2708
+    cross_scope_pairs: 539
+    cross_scope_max_rank: 88
+    cross_scope_over_50: 4

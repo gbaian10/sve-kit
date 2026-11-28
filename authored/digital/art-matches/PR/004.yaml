@@ -713,8 +713,7 @@ records:
     face_id: f:eb5a7480308357f0a698193c73c06bad
     game: svwb
     state: not_found
-    same_card_targets:
-      - "90071110"
+    same_card_targets: []
     witness:
       printing_id: p:29483afd752554788ee80b03a4db8e2b
       face_id: f:eb5a7480308357f0a698193c73c06bad
@@ -726,53 +725,26 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "90071110"
+      - official_id: "10202110"
         phase: evolved
         style_key: alternate-001
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/619ef0b02b1f4eceb9a0782ea31f34e5.png
-        image_sha256: sha256:cc465d7f41feca387ca4d82de9770d0dd0a4dc7fd1330b1271dd2170a58feb0a
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/aeff003e0d4e447595d653da4a17c0ca.png
+        image_sha256: sha256:37b92b77c781827909e1d7f051e0765bb5e3b9dbbf1e8f105c4abd789ed67e75
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 0
-      - official_id: "90071110"
-        phase: evolved
-        style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/3aa0d02ce0bc40bf8907e233ebc7dfc9.png
-        image_sha256: sha256:cef3ce43acc098bd2334b602cc6107f36926431cd296b3b0a9fe13c5aace3ed7
-        crop:
-          - 63
-          - 151
-          - 495
-          - 475
-        inliers: 0
-      - official_id: "90071110"
-        phase: normal
-        style_key: alternate-001
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/e3195cc265ff4279be5498d20f1ce067.png
-        image_sha256: sha256:3439cda45a7aa7f3ff7a91794f59d4730725a4d206d32eadf0827a2627a18b26
-        crop:
-          - 63
-          - 151
-          - 495
-          - 475
-        inliers: 0
-      - official_id: "90071110"
-        phase: normal
-        style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/cd5eddaf74094051b9510886df7e0b25.png
-        image_sha256: sha256:43f69f7c30520ad5c05970a3f48995bf305f092bf546137db6889cf92678a0aa
-        crop:
-          - 63
-          - 151
-          - 495
-          - 475
-        inliers: 0
+        inliers: 9
     complete: true
     review_level: model_reviewed
-    reason: 已列同卡連結的正常、進化與異畫候選全部低於 10 inliers；機械採納，僅表示此來源範圍未找到同圖。
+    reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
+    scope: catalogue
+    as_of: "2026-11-29"
+    shortlist:
+      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
+      compared: 100
+      max_inliers: 9
   - art_id: a:d969e9f9cda95a26920fe81f96f7d357
     card_id: c:dee39190e5d35ae8af3476da12c37395
     face_id: f:353ccad8c7ff5c30bafe4c7152322169
@@ -1225,9 +1197,8 @@ records:
     card_id: c:a23a8f3ccf595ce0b42d90e1d819d0c6
     face_id: f:9039081e5a875680bcb89e54e8e7b8ce
     game: sv1
-    state: not_found
-    same_card_targets:
-      - "122613010"
+    state: matched
+    same_card_targets: []
     witness:
       printing_id: p:0c59b98bd6a35c8696376bc0bffc8e36
       face_id: f:9039081e5a875680bcb89e54e8e7b8ce
@@ -1239,20 +1210,29 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "122613010"
+      - official_id: "713614010"
         phase: normal
         style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_122613010.png
-        image_sha256: sha256:548b9594a012b449530db23da1b8a7f3a8b1603eb28e29da099daee18bc322f7
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_713614010.png
+        image_sha256: sha256:14d54f4caa8258f1ab54aff1047cf72f031d6b8e63fea975c5070f963cde16bf
         crop:
           - 75
           - 160
           - 479
           - 463
-        inliers: 0
-    complete: true
-    review_level: model_reviewed
-    reason: 已列同卡連結的正常、進化與異畫候選全部低於 10 inliers；機械採納，僅表示此來源範圍未找到同圖。
+        inliers: 152
+    complete: false
+    review_level: confirmed
+    reason: 協調者複核新舊配對，裁決採納同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+    manual_review:
+      source: 協調者複核新舊配對，裁決採納同圖。
+      reviewed_on: "2026-11-29"
+      matched_candidates:
+        - official_id: "713614010"
+          phase: normal
+          style_key: base
   - art_id: a:ec7f1a2500aa527783b207d6b7701be1
     card_id: c:e0c43203bb315e22b600f6a0f4d291f4
     face_id: f:eaf297b6840559e58a6557bc89e830d3

@@ -684,8 +684,7 @@ records:
     face_id: f:e264b9370e8a5911b0d2526e5449e90f
     game: svwb
     state: not_found
-    same_card_targets:
-      - "10364110"
+    same_card_targets: []
     witness:
       printing_id: p:09aa9a23c4b7569e90e5b55e935818b8
       face_id: f:e264b9370e8a5911b0d2526e5449e90f
@@ -697,31 +696,26 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "10364110"
-        phase: evolved
-        style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/3ef946ea4c7f4d9b824c8c3c497f5672.png
-        image_sha256: sha256:d09e02706d4a744b121039c88f3cc18ec740398c2a199e6689053c7f67f7ba59
-        crop:
-          - 63
-          - 151
-          - 495
-          - 475
-        inliers: 0
-      - official_id: "10364110"
+      - official_id: "10543310"
         phase: normal
-        style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/9c65a5b8d9e846c597c6c1261c8c4440.png
-        image_sha256: sha256:d57ec121292e99c186a0797a10bb38eb8ca4c39d8a25413e3086bea22ad251f9
+        style_key: alternate-001
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/a00eec22fa7145e6a1fb60fad0230ff4.png
+        image_sha256: sha256:820f518e850afce4860e57fa6efe36abb487f3c8cd809771dac649707caf8168
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 0
+        inliers: 6
     complete: true
     review_level: model_reviewed
-    reason: 已列同卡連結的正常、進化與異畫候選全部低於 10 inliers；機械採納，僅表示此來源範圍未找到同圖。
+    reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
+    scope: catalogue
+    as_of: "2026-11-29"
+    shortlist:
+      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
+      compared: 100
+      max_inliers: 6
   - art_id: a:71ab4d297598559f95c6e80f93bccf57
     card_id: c:5d1f46fb5d745940ba22223536e3335d
     face_id: f:c9bf9c9993f2510a8a09ce417c28bc37
@@ -1511,8 +1505,7 @@ records:
     face_id: f:20ce7ecc7b9d54b2b6f1dbd38dce396c
     game: svwb
     state: not_found
-    same_card_targets:
-      - "10314110"
+    same_card_targets: []
     witness:
       printing_id: p:7e1273cd2f9253ee995a742505d96a2a
       face_id: f:20ce7ecc7b9d54b2b6f1dbd38dce396c
@@ -1524,31 +1517,26 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "10314110"
-        phase: evolved
-        style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/85120756f45c4dfda70d557c3e34fb4b.png
-        image_sha256: sha256:a1ce58e217bc8b86de4e0eeaf4049553b4a665ee763028556f72148a899af60c
-        crop:
-          - 63
-          - 151
-          - 495
-          - 475
-        inliers: 0
-      - official_id: "10314110"
+      - official_id: "10472110"
         phase: normal
         style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/6bd5e5009eea48dbb2dc105e049b797c.png
-        image_sha256: sha256:58b5b473cc5079c8f0aec18b353cd32eae8d25154874ec0bb92a23afc3f976bd
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/8895c7eeedeb4477af77e4907fc3c34d.png
+        image_sha256: sha256:5c6a6c4721a74bcfe5f177a2627cd685d4736ad5a180576f35573612feef1396
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 4
+        inliers: 5
     complete: true
     review_level: model_reviewed
-    reason: 已列同卡連結的正常、進化與異畫候選全部低於 10 inliers；機械採納，僅表示此來源範圍未找到同圖。
+    reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
+    scope: catalogue
+    as_of: "2026-11-29"
+    shortlist:
+      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
+      compared: 100
+      max_inliers: 5
   - art_id: a:929397e36641552a9c36e2280ab40ec9
     card_id: c:8b4580644bbc5da78c2bd348a783cd30
     face_id: f:55d2ff74452e5edbaffcfeafe777b530

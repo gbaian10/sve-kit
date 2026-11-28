@@ -5,9 +5,8 @@ records:
     card_id: c:dbe63f1999f35868ac0210d2aa48a372
     face_id: f:d1aa70cdbb6f5de3a2db7decead5410a
     game: svwb
-    state: not_found
-    same_card_targets:
-      - "10174110"
+    state: matched
+    same_card_targets: []
     witness:
       printing_id: p:e8878265aeba5a6d85622fe0ac37d57c
       face_id: f:d1aa70cdbb6f5de3a2db7decead5410a
@@ -19,31 +18,29 @@ records:
         - 683
         - 613
     candidates:
-      - official_id: "10174110"
-        phase: evolved
-        style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/11c40f5ef60c4efb9ddb0005649f081d.png
-        image_sha256: sha256:6cbde35d4bfecee6766d5e15f81a9fb3d259185ddf6efec3cc1058b3608a9ab4
-        crop:
-          - 63
-          - 151
-          - 495
-          - 475
-        inliers: 7
-      - official_id: "10174110"
+      - official_id: "10874120"
         phase: normal
-        style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/2dd473f055524c65b30b1ffd46bc7059.png
-        image_sha256: sha256:9bb801a39d4b8feba63de5e09455a11bc6357177debaeda8ba465ed8efb8451d
+        style_key: alternate-001
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/e88f8e925c0a4e23a8b0cc3affc82a3e.png
+        image_sha256: sha256:56b7a6d45fb1b0700c2ef50c5352a7f082d47b5057046f2f99b791f65508cf21
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 0
-    complete: true
-    review_level: model_reviewed
-    reason: 已列同卡連結的正常、進化與異畫候選全部低於 10 inliers；機械採納，僅表示此來源範圍未找到同圖。
+        inliers: 165
+    complete: false
+    review_level: confirmed
+    reason: 協調者複核新舊配對，裁決採納同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+    manual_review:
+      source: 協調者複核新舊配對，裁決採納同圖。
+      reviewed_on: "2026-11-29"
+      matched_candidates:
+        - official_id: "10874120"
+          phase: normal
+          style_key: alternate-001
   - art_id: a:853ad111f8255887b7de8a6a2f5a5834
     card_id: c:c41a6d3b42485e77ac0c8e2889b2727c
     face_id: f:1245a7b4b1d65161b0ba22c66549fc7b
@@ -91,9 +88,8 @@ records:
     card_id: c:5ff546e9284a54e38e3ee79ce6ca00fe
     face_id: f:2e78d628603f53cbb86f939815ce18af
     game: svwb
-    state: not_found
-    same_card_targets:
-      - "10234110"
+    state: matched
+    same_card_targets: []
     witness:
       printing_id: p:ff0c3d5df3275c7ca57a0b08ab1237be
       face_id: f:2e78d628603f53cbb86f939815ce18af
@@ -105,28 +101,26 @@ records:
         - 683
         - 613
     candidates:
-      - official_id: "10234110"
-        phase: evolved
-        style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/6353c702ef6d42e8bf4d8872b4edb37f.png
-        image_sha256: sha256:abb4652a68119c9acbd171bc85b066244e3cd85ba273ff4a74e6b42f812eb823
-        crop:
-          - 63
-          - 151
-          - 495
-          - 475
-        inliers: 5
-      - official_id: "10234110"
+      - official_id: "10734110"
         phase: normal
-        style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/18e5e660787d4c70a6251fc43123f900.png
-        image_sha256: sha256:981738787b25b6fcecd310c1a58549858c54dbeee027c043080da22d00c2fa29
+        style_key: alternate-002
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/82b3487e47b740328b3874b9a119114e.png
+        image_sha256: sha256:7ad3736064e4688807c63d208444f771cc609bae53b801f6e9683eb9581cff0d
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 6
-    complete: true
-    review_level: model_reviewed
-    reason: 已列同卡連結的正常、進化與異畫候選全部低於 10 inliers；機械採納，僅表示此來源範圍未找到同圖。
+        inliers: 225
+    complete: false
+    review_level: confirmed
+    reason: 協調者複核新舊配對，裁決採納同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+    manual_review:
+      source: 協調者複核新舊配對，裁決採納同圖。
+      reviewed_on: "2026-11-29"
+      matched_candidates:
+        - official_id: "10734110"
+          phase: normal
+          style_key: alternate-002
