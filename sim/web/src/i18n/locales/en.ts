@@ -307,7 +307,7 @@ export default {
     unlistedOnlyHint: "EP/SEP and similar cards missing from the official card list",
     sveOnly: "SVE exclusive",
     sveOnlyHint:
-      "Printings confirmed to have no matching artwork on any face in either digital card catalogue. Results may be empty while verification is incomplete.",
+      "Printings whose faces passed the verification criteria and had no matching artwork in either digital card catalogue. Results may be empty while verification is incomplete.",
     jpOnly: "Japanese exclusive",
     jpOnlyHint: "Cards with no English printing (excluding sets not yet released in English)",
     enOnly: "English exclusive",
