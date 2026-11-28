@@ -330,6 +330,38 @@ pub(super) fn original_cost_sum(
     .map(Int)
 }
 
+pub(super) fn burial_defense(execution: &Execution, receipt: &ObjectReceipt) -> Result<Int> {
+    let Some(InstructionOutcome::Move(outcome)) = execution.receipts.get(&local_receipt(receipt)?)
+    else {
+        return Err(invalid("missing burial outcome"));
+    };
+    super::aggregates::checked_sum(
+        outcome
+            .moved
+            .iter()
+            .filter(|movement| {
+                movement.after.is_some()
+                    && movement
+                        .actual_to
+                        .is_some_and(|to| to.kind == ZoneKind::Cemetery)
+            })
+            .map(|movement| {
+                execution
+                    .facts
+                    .iter()
+                    .find_map(|fact| match fact {
+                        Fact::Movement(fact) if fact.movement == *movement => {
+                            fact.life_before_burial
+                        }
+                        _ => None,
+                    })
+                    .ok_or_else(|| invalid("missing buried follower defense"))
+            }),
+        "burial defense sum overflow",
+    )
+    .map(Int)
+}
+
 fn successful_move_members(
     game: &Game,
     execution: &Execution,

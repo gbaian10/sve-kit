@@ -23,6 +23,23 @@ impl BodyContext<'_> {
         }
         let objects = match &aggregate.of {
             ast::AggregateOf::Observed(query) => {
+                if matches!(aggregate.attr, ast::AggregateAttribute::Hp)
+                    && let Some(
+                        receipt @ crate::ir::ObjectReceipt::Movement {
+                            receipt: MovementReceipt::Move { receipt: reference },
+                        },
+                    ) = self.observations.get(&query.r#in)
+                    && matches!(reference.location(), crate::ir::ReceiptLocation::Local { id }
+                        if self.receipt_reads.buried_followers.contains(id))
+                {
+                    return Ok(Expr::Compute(Box::new(IntOperation::Sum {
+                        objects: Selector::ReceiptMembers {
+                            receipt: receipt.clone(),
+                            projection: crate::ir::MemberProjection::Before,
+                        },
+                        property: NumericProperty::Life,
+                    })));
+                }
                 if !matches!(
                     aggregate.attr,
                     ast::AggregateAttribute::Cost | ast::AggregateAttribute::OrigCost

@@ -64,6 +64,7 @@ struct PlannedMove {
     evolution: Option<(String, u64)>,
     stack_replaced: bool,
     banish_replaced: bool,
+    life_before_burial: Option<i64>,
 }
 
 struct MovementPlan {
@@ -86,6 +87,8 @@ pub struct MovementFact {
     pub controller_before: PlayerId,
     /// Immutable base printing, retained even when a token is erased on departure.
     pub card_before: String,
+    /// Effective defense immediately before a follower is buried.
+    pub(super) life_before_burial: Option<i64>,
 }
 
 /// Well-formedness admits only the exact Fanfare restriction as a movement's entry effect, and
@@ -1293,6 +1296,18 @@ impl Game {
                 banish_replaced,
             )?;
 
+            let life_before_burial = if kind == ZoneKind::Cemetery
+                && method == MoveMethod::Put
+                && from_kind == ZoneKind::Field
+                && !stack_replaced
+                && !banish_replaced
+                && self.object_type(&id)?.contains("フォロワー")
+            {
+                Some(self.internal_numeric_stat(&id, crate::ir::Stat::Life)?)
+            } else {
+                None
+            };
+
             plans.push(PlannedMove {
                 result_index: moves.len().saturating_sub(1),
                 id,
@@ -1302,6 +1317,7 @@ impl Game {
                 evolution,
                 stack_replaced,
                 banish_replaced,
+                life_before_burial,
             });
         }
         Ok(MovementPlan { moves, plans })
@@ -1617,6 +1633,7 @@ impl Game {
             evolution,
             stack_replaced,
             banish_replaced,
+            life_before_burial,
         } in plans
         {
             self.check_evolution_return(evolution.as_ref())?;
@@ -1677,6 +1694,7 @@ impl Game {
                     },
                     controller_before,
                     card_before: previous.card.clone(),
+                    life_before_burial,
                 })),
             );
             if matches!(

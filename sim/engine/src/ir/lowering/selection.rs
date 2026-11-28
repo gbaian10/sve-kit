@@ -148,6 +148,18 @@ impl BodyContext<'_> {
                 .holders
                 .insert(binding.key(), actor.clone());
         }
+        if matches!(domain, super::super::ChoiceDomain::Objects { .. })
+            && cardinality.maximum == Some(super::Nat(1))
+            && union.is_none()
+            && from.observation.is_none()
+            && matches!(
+                from.zone,
+                Some(ast::TargetZone::Single(ast::TargetSingleZone::Field))
+            )
+            && matches!(from.kind, Some(ast::SearchKind::Follower))
+        {
+            self.follower_targets.insert(choice.bind.clone());
+        }
         let visibility = self.choice_visibility(target.from.observation.as_deref(), hand, &actor);
         let mut located = source.clone();
         path.clone_into(&mut located.author_path);
@@ -470,6 +482,7 @@ pub(super) struct ObjectFilter<'query> {
     /// 「…カウンターがN個以上」: the candidate's own counter of this name against a bound.
     pub counter: Option<(&'query str, ast::PowerBound, u64)>,
     pub keyword: Option<super::super::KeywordId>,
+    pub not_keyword: Option<super::super::KeywordId>,
     pub has_evolve: bool,
     pub has_trigger: Option<&'query ast::True>,
     /// これと同名を除く: the candidate shares no name with the ability holder.
@@ -518,6 +531,7 @@ impl<'query> From<&'query ast::TargetQuery> for ObjectFilter<'query> {
             face_up: query.face_up,
             kind: query.kind.as_ref().map(super::search::card_kind),
             keyword: query.keyword.map(|keyword| keyword.0),
+            not_keyword: query.not_keyword.map(|keyword| keyword.0),
             has_evolve: query.has_evolve.is_some(),
             has_trigger: query.has_trigger.as_ref(),
             trait_id: query.r#trait.as_deref(),
@@ -838,26 +852,37 @@ pub(super) fn view_filter(
     }
     predicates.extend(state_filters(filter, &object));
     predicates.extend(numeric_limits(filter, &object));
-    for keyword in filter.keyword.into_iter().chain(
-        filter
-            .has_evolve
-            .then_some(super::super::KeywordId::Evolution),
-    ) {
-        predicates.push(super::Expr::Compute(Box::new(
-            super::Predicate::HasAbility {
-                abilities: super::Expr::Live(Box::new(super::super::AbilitiesRead::Abilities {
-                    object: object.clone(),
-                    view: CharacteristicView::Effective,
-                })),
-                predicate: Box::new(super::super::AbilityPredicate {
-                    kind: None,
-                    keyword: Some(keyword),
-                    except: vec![],
-                    holder: None,
-                    origin: None,
-                }),
-            },
-        )));
+    for (keyword, negate) in [
+        (filter.keyword, false),
+        (filter.not_keyword, true),
+        (
+            filter
+                .has_evolve
+                .then_some(super::super::KeywordId::Evolution),
+            false,
+        ),
+    ] {
+        let Some(keyword) = keyword else {
+            continue;
+        };
+        let predicate = super::Expr::Compute(Box::new(super::Predicate::HasAbility {
+            abilities: super::Expr::Live(Box::new(super::super::AbilitiesRead::Abilities {
+                object: object.clone(),
+                view: CharacteristicView::Effective,
+            })),
+            predicate: Box::new(super::super::AbilityPredicate {
+                kind: None,
+                keyword: Some(keyword),
+                except: vec![],
+                holder: None,
+                origin: None,
+            }),
+        }));
+        predicates.push(if negate {
+            super::Expr::Compute(Box::new(super::Predicate::Not { predicate }))
+        } else {
+            predicate
+        });
     }
     if filter.not_same_name_as_this {
         predicates.push(holder_name_exclusion(object.clone()));

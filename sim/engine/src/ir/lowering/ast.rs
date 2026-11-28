@@ -2164,6 +2164,7 @@ pub(super) struct TargetQuery {
     pub leader_or: bool,
     pub kind: Option<SearchKind>,
     pub keyword: Option<FilterKeyword>,
+    pub not_keyword: Option<FilterKeyword>,
     pub r#trait: Option<String>,
     #[serde(default)]
     pub traits_all: Vec<String>,

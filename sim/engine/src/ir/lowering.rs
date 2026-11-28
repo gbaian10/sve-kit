@@ -1536,6 +1536,7 @@ struct ReceiptReads {
     deck_moves: BTreeSet<ReceiptId>,
     deck_cemetery: BTreeSet<ReceiptId>,
     field_cemetery: BTreeSet<ReceiptId>,
+    buried_followers: BTreeSet<ReceiptId>,
     /// Whole-zone returns expose successful counts without private before-member selection.
     whole_returns: BTreeSet<ReceiptId>,
 }

@@ -150,6 +150,14 @@ impl BodyContext<'_> {
         if super::super::receipt_reads::field_cemetery(action) {
             self.receipt_reads.field_cemetery.insert(receipt);
         }
+        if let ast::Step::Move(value) = step
+            && matches!(value.to, ast::Destination::Cemetery)
+            && value.result.is_some()
+            && matches!(&value.r#ref, Some(ast::MoveObjects::Field(ast::Objects::Bound(name)))
+                if self.targets.contains_key(name) && self.follower_targets.contains(name))
+        {
+            self.receipt_reads.buried_followers.insert(receipt);
+        }
         let saved = match step {
             ast::Step::FlipDown(
                 ast::FlipDown::Selected(ast::ObjectAction::Long {
