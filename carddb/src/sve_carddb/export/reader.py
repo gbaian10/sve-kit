@@ -30,7 +30,6 @@ from sve_carddb.core.json import (
     parse,
     string,
 )
-from sve_carddb.export.errors import SnapshotFileError, UnsupportedSnapshotError
 from sve_carddb.export.reader_media import validate_digital, validate_media
 from sve_carddb.export.reader_sources import (
     validate_local_dictionaries,
@@ -51,6 +50,14 @@ if TYPE_CHECKING:
 
 type Row = dict[str, JsonValue]
 type View = dict[str, list[Row]]
+
+
+class SnapshotCompatibilityError(ValueError):
+    """The wire format or declared reader requirements are unsupported."""
+
+
+class PayloadIntegrityError(ValueError):
+    """Payload bytes differ from their manifest description."""
 
 
 @dataclass
@@ -138,7 +145,9 @@ def _payload(file: Row, data: bytes) -> JsonValue:
 def verify_payload_bytes(file: Row, data: bytes) -> None:
     """Check bytes against a validated public file description."""
     if digest(data) != file["sha256"] or len(data) != file["bytes"]:
-        raise SnapshotFileError("Blob hash or length mismatch: " + string(file["path"]))
+        raise PayloadIntegrityError(
+            "Blob hash or length mismatch: " + string(file["path"])
+        )
 
 
 def _container(file: Row, value: Row) -> list[Fragment]:
@@ -687,13 +696,15 @@ def validate_manifest(manifest_value: JsonValue) -> None:
     try:
         selected = profile(version)
     except ValueError:
-        raise UnsupportedSnapshotError("Unsupported snapshot format profile") from None
+        raise SnapshotCompatibilityError(
+            "Unsupported snapshot format profile"
+        ) from None
     minimum = string(manifest["min_reader_version"])
     capabilities = set(map(string, array(manifest["required_capabilities"])))
     if minimum != selected.min_reader_version or capabilities != set(
         selected.capabilities
     ):
-        raise UnsupportedSnapshotError("Unsupported reader version or capability")
+        raise SnapshotCompatibilityError("Unsupported reader version or capability")
     validate("Manifest", manifest, selected.version)
     files = _files(manifest)
     _metadata(manifest, files)

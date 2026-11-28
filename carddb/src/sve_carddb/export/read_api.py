@@ -23,12 +23,6 @@ from sve_carddb.core.json import (
 )
 from sve_carddb.export import construction_index
 from sve_carddb.export.battle_input import BattleInputs, build_battle_inputs
-from sve_carddb.export.errors import (
-    ExportError,
-    SnapshotFileError,
-    SnapshotValidationError,
-    UnsupportedSnapshotError,
-)
 from sve_carddb.export.image_scope import ImageScope
 from sve_carddb.export.image_upload import (
     IMAGE_KEY,
@@ -39,6 +33,8 @@ from sve_carddb.export.image_upload import (
 from sve_carddb.export.media_urls import display_url
 from sve_carddb.export.publication import require_preview
 from sve_carddb.export.reader import (
+    PayloadIntegrityError,
+    SnapshotCompatibilityError,
     compatible,
     join_payloads,
     read_snapshot,
@@ -116,6 +112,22 @@ _ENTRY = (
     "required_capabilities",
     "engine_support_target",
 )
+
+
+class ExportError(ValueError):
+    """A redacted local contract or publication error safe for operator logs."""
+
+
+class UnsupportedSnapshotError(ExportError):
+    """The reader cannot handle the snapshot format or its requirements."""
+
+
+class SnapshotFileError(ExportError):
+    """A required file is missing, inaccessible, or fails byte integrity checks."""
+
+
+class SnapshotValidationError(ExportError):
+    """Snapshot metadata or content violates the public contract."""
 
 
 def read_member(root: Path, key: str) -> bytes:
@@ -453,7 +465,9 @@ def _load(
             blobs[path] = read(path)
         raw = blobs[path]
         if is_changes_ref:
-            verify_payload_bytes(row, raw)
+            _check_content(
+                "Invalid snapshot changes file", verify_payload_bytes, row, raw
+            )
             if manifest["format_version"] == PROGRAM_DEPENDENCIES:
                 value = _check_content(
                     "Invalid snapshot changes JSON: " + path, parse, raw
@@ -551,12 +565,16 @@ def _check_content[T, **P](
 ) -> T:
     try:
         return check(*args, **kwargs)
+    except PayloadIntegrityError as error:
+        failure: ExportError = SnapshotFileError(str(error))
+    except SnapshotCompatibilityError as error:
+        failure = UnsupportedSnapshotError(str(error))
     except SnapshotFileError, SnapshotValidationError, UnsupportedSnapshotError:
         raise
     except ValueError, KeyError, TypeError, RecursionError, SchemaError:
-        pass
+        failure = SnapshotValidationError(message)
     # The original error can contain rejected input, even in a chained traceback.
-    raise SnapshotValidationError(message)
+    raise failure
 
 
 def _file_call[T, **P](

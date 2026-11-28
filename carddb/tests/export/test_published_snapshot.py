@@ -7,6 +7,7 @@ import pytest
 
 from sve_carddb.export.read_api import (
     INDEX,
+    POINTER,
     ExportError,
     SnapshotFileError,
     SnapshotValidationError,
@@ -16,6 +17,7 @@ from sve_carddb.export.read_api import (
     digest,
     download_snapshot,
     load_published_snapshot,
+    load_snapshot,
     object_value,
     parse,
     string,
@@ -125,6 +127,19 @@ def test_unsupported_release_is_rejected_before_fetching_its_manifest(
     with pytest.raises(UnsupportedSnapshotError):
         download_snapshot(destination, {INDEX: canonical(index)}.__getitem__)
     assert not list(tmp_path.iterdir())
+
+
+def test_preview_reports_an_unsupported_manifest_format(tmp_path: Path) -> None:
+    manifest = object_value(fixture("manifest.json"))
+    manifest["format_version"] = "99.0.0"
+    remote: dict[str, bytes] = {}
+    entry = _entry(remote, manifest)
+    remote[POINTER] = canonical(
+        {key: entry[key] for key in ("manifest_path", "manifest_sha256")}
+    )
+    _write(tmp_path, remote)
+    with pytest.raises(UnsupportedSnapshotError, match="Unsupported snapshot format"):
+        load_snapshot(tmp_path)
 
 
 @pytest.mark.parametrize("remove", [True, False], ids=["missing", "bad-hash"])
