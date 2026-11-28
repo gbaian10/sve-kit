@@ -435,12 +435,26 @@ fn single_body_discard_result_counts_only_successful_cards() {
 }
 
 #[test]
+fn single_body_discard_result_accepts_one_random_card_from_the_controllers_hand() {
+    lowerer()
+        .lower(&tree(
+            json!({"pp":0}),
+            json!([
+                {"discard":{"who":"self","n":1,"random":true,"result":"discarded"}},
+                {"draw":{"n":{"count_of":"discarded"}}}
+            ]),
+        ))
+        .unwrap();
+}
+
+#[test]
 fn single_body_discard_result_rejects_unadmitted_producers_and_escaping_bindings() {
     let read = json!({"draw":{"n":{"count_of":"discarded"}}});
     for discard in [
         json!({"who":"opp","n":1,"result":"discarded"}),
         json!({"who":"self","n":2,"result":"discarded"}),
-        json!({"who":"self","n":1,"random":true,"result":"discarded"}),
+        json!({"who":"self","n":2,"random":true,"result":"discarded"}),
+        json!({"who":"opp","n":1,"random":true,"result":"discarded"}),
         json!({"who":"self","all":true,"result":"discarded"}),
     ] {
         lowerer()
