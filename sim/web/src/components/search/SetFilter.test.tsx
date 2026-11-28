@@ -67,8 +67,8 @@ function Harness({
   )
 }
 
-async function openFilter(items = sets, quick = quickSets) {
-  await renderInRouter(<Harness items={items} quick={quick} />)
+async function openFilter(items = sets, quick = quickSets, initial: string[] = []) {
+  await renderInRouter(<Harness items={items} quick={quick} initial={initial} />)
   const button = screen.getByRole("button", { name: /^卡包/u })
   await userEvent.click(button)
   return document.getElementById(button.getAttribute("aria-controls") ?? "")
@@ -137,8 +137,8 @@ it("omits empty groups without leaving extra separators", async () => {
   expect(within(dropdown as HTMLElement).getAllByRole("separator")).toHaveLength(3)
 })
 
-it("selects every set to exclude one, then clears back to all", async () => {
-  const dropdown = (await openFilter()) as HTMLElement
+it("replaces an unavailable set on select all, then allows exclusion and clearing", async () => {
+  const dropdown = (await openFilter(sets, quickSets, ["old-pack"])) as HTMLElement
   const url = () => decodeURIComponent(screen.getByLabelText("url").textContent)
   const summary = () => screen.getByRole("button", { name: /^卡包/u }).textContent
   await userEvent.click(within(dropdown).getByRole("button", { name: "全選" }))

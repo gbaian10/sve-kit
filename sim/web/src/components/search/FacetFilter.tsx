@@ -104,7 +104,7 @@ export function FacetFilter({
     .filter((items) => items.length > 0)
   const nothingMatches = needle !== "" && !groups.some((items) => items.some(matches))
   const options = groups.flat()
-  // While searching, the button acts on the matches only, so "search CP, select all" works.
+  // Bulk actions skip selected nonmatches, which stay visible for individual removal.
   const targets = selectAll
     ? options.filter((item) => needle === "" || matches(item)).map((item) => item.code)
     : []
@@ -127,12 +127,12 @@ export function FacetFilter({
       disabled={!counts || targets.length === 0}
       onClick={() => {
         if (!targetsSelected) {
-          onChange([...new Set([...selected, ...targets])].sort())
+          onChange((needle === "" ? targets : [...new Set([...selected, ...targets])]).toSorted())
           return
         }
         onChange(needle === "" ? [] : selected.filter((code) => !targets.includes(code)))
       }}
-      className="h-9 shrink-0 rounded-control border border-border bg-surface-1 px-2.5 text-13 font-semibold whitespace-nowrap text-text-2 hover:bg-surface-2 disabled:cursor-not-allowed disabled:text-text-3"
+      className="min-h-11 min-w-11 shrink-0 rounded-control border border-border bg-surface-1 px-2.5 text-13 font-semibold whitespace-nowrap text-text-2 hover:bg-surface-2 disabled:cursor-not-allowed disabled:text-text-3"
     >
       {needle === ""
         ? t(targetsSelected ? "filters.deselectAll" : "filters.selectAll")
@@ -166,7 +166,7 @@ export function FacetFilter({
               onChange={(event) => {
                 setFilter(event.target.value)
               }}
-              className="h-9 min-w-0 flex-1 rounded-control border border-border bg-surface-1 px-2 text-13 text-text-1 placeholder:text-text-3"
+              className="min-h-9 min-w-0 flex-1 rounded-control border border-border bg-surface-1 px-2 text-13 text-text-1 placeholder:text-text-3"
             />
           )}
           {selectAllButton}

@@ -408,7 +408,7 @@ export default {
     deselectAll: "Deselect all",
     selectMatches: "Select matches",
     deselectMatches: "Deselect matches",
-    allSelected: "All ({{count}} selected)",
+    allSelected: "All ({{count, number}} selected)",
     allExcept: "All except {{names, list}}",
     setsCondition: "Sets: {{summary}}",
     display: "Display",

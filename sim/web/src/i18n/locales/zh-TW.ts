@@ -383,7 +383,7 @@ const zhTW = {
     deselectAll: "全部取消",
     selectMatches: "全選符合項目",
     deselectMatches: "取消符合項目",
-    allSelected: "全部（已勾選 {{count}} 項）",
+    allSelected: "全部（已勾選 {{count, number}} 項）",
     allExcept: "全部，除了 {{names, list}}",
     setsCondition: "卡包：{{summary}}",
     display: "顯示方式",

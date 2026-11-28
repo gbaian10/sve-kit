@@ -397,7 +397,7 @@ export default {
     deselectAll: "すべて解除",
     selectMatches: "該当項目をすべて選択",
     deselectMatches: "該当項目の選択を解除",
-    allSelected: "すべて（{{count}}件選択中）",
+    allSelected: "すべて（{{count, number}}件選択中）",
     allExcept: "すべて（除外：{{names, list}}）",
     setsCondition: "カードセット：{{summary}}",
     display: "表示方法",
