@@ -12,6 +12,7 @@ from sve_carddb.domains.digital.art_matches.models import (
     Index,
     Record,
     Shard,
+    ShortlistRun,
     Witness,
 )
 from sve_carddb.domains.digital.links.importer import populate_links
@@ -83,7 +84,9 @@ def art_record(
     )
 
 
-def entry(root: Path, records: tuple[Record, ...]) -> Snapshot:
+def entry(
+    root: Path, records: tuple[Record, ...], *, run: ShortlistRun | None = None
+) -> Snapshot:
     path = "digital/art-matches/synthetic/001.yaml"
     shard = Shard(format=1, kind="digital_art_match_shard", records=records)
     target = root / path
@@ -95,6 +98,7 @@ def entry(root: Path, records: tuple[Record, ...]) -> Snapshot:
         opencv_version="synthetic",
         as_of="2026-11-16",
         includes=(path,),
+        shortlist_runs={run.key(): run} if run is not None else {},
     )
     (root / "digital/art-matches/index.yaml").write_bytes(encode(index))
     result = load(root)
@@ -153,6 +157,10 @@ def publish_art(db: Database, fixture: Fixture) -> None:
         ("stale", "not_found", "unknown"),
         ("missing_pages", "not_found", "unknown"),
         ("wrong_image_url", "not_found", "unknown"),
+        ("shortlist_pass", "not_found", "not_found"),
+        ("shortlist_late", "not_found", "unknown"),
+        ("shortlist_stale", "not_found", "unknown"),
+        ("shortlist_weak_calibration", "not_found", "unknown"),
     ],
 )
 def test_catalogue_scope_uses_frozen_images_without_a_card_link(
@@ -191,6 +199,22 @@ def test_catalogue_scope_uses_frozen_images_without_a_card_link(
         candidate = candidate.model_copy(
             update={"image_url": candidate.image_url.replace("/card/", "/other/")}
         )
+    run = None
+    if evidence.startswith("shortlist_"):
+        run = ShortlistRun(
+            game="svwb",
+            catalogue_sha256=HASH
+            if evidence == "shortlist_stale"
+            else catalogue_sha256,
+            recipe="sift800-ratio075-ransac5-v1",
+            top_k=100,
+            known_pairs=100,
+            known_top50=98 if evidence == "shortlist_weak_calibration" else 99,
+            known_top100=100,
+            cross_scope_pairs=20,
+            cross_scope_max_rank=51 if evidence == "shortlist_late" else 30,
+            cross_scope_over_50=1 if evidence == "shortlist_late" else 0,
+        )
     record = Record.model_validate(
         row.model_dump()
         | {
@@ -203,11 +227,14 @@ def test_catalogue_scope_uses_frozen_images_without_a_card_link(
                 "catalogue_sha256": HASH if evidence == "stale" else catalogue_sha256,
                 "max_inliers": 0,
             }
-            if state == "not_found"
+            if state == "not_found" and run is None
+            else None,
+            "shortlist": {"run": run.key(), "compared": 100, "max_inliers": 0}
+            if run is not None
             else None,
         }
     )
-    adopted = entry(tmp_path, (record,))
+    adopted = entry(tmp_path, (record,), run=run)
     config = object_value(parse(baseline.build.configuration.encode()))
     context = baseline.changed(config | adopted.configuration())
     sources = Sources({"test-store": baseline.store}, baseline.root, context)

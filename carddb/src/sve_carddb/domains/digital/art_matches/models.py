@@ -5,6 +5,7 @@ from urllib.parse import urlsplit
 
 from pydantic import Field, field_validator, model_validator
 
+from sve_carddb.core.json import canonical, digest
 from sve_carddb.core.models import Date, Hash, RecordData, Text, UInt
 from sve_carddb.domains.digital.links.models import Game, Phase
 from sve_carddb.domains.registry.records import CardId, FaceId, PrintingId
@@ -13,6 +14,8 @@ from sve_carddb.images.art_matching import RECIPE, REVIEW_MAX, REVIEW_MIN
 
 type Box = tuple[UInt, UInt, UInt, UInt]
 type StyleKey = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]*\Z")]
+
+RANK_CUTOFF = 50
 
 
 class Witness(RecordData):
@@ -58,6 +61,46 @@ class CatalogueCoverage(RecordData):
     max_inliers: UInt
 
 
+class ShortlistRun(RecordData):
+    game: Game
+    catalogue_sha256: Hash
+    recipe: Literal["sift800-ratio075-ransac5-v1"]
+    top_k: Literal[100]
+    known_pairs: Annotated[int, Field(gt=0)]
+    known_top50: UInt
+    known_top100: UInt
+    cross_scope_pairs: Annotated[int, Field(gt=0)]
+    cross_scope_max_rank: Annotated[int, Field(ge=1, le=100)]
+    cross_scope_over_50: UInt
+
+    def key(self) -> str:
+        """Include the ranking and calibration measurements in the decision identity."""
+        return digest(canonical(self.model_dump(mode="json")))
+
+    def qualified(self) -> bool:
+        """The ranking validation is per digital game."""
+        return (
+            self.known_top50 * 100 >= self.known_pairs * 99
+            and self.cross_scope_over_50 == 0
+        )
+
+    @model_validator(mode="after")
+    def _rank_counts(self) -> ShortlistRun:
+        if not self.known_top50 <= self.known_top100 <= self.known_pairs:
+            raise ValueError("Invalid shortlist calibration counts")
+        if self.cross_scope_over_50 > self.cross_scope_pairs or (
+            bool(self.cross_scope_over_50) != (self.cross_scope_max_rank > RANK_CUTOFF)
+        ):
+            raise ValueError("Invalid cross-scope rank measurements")
+        return self
+
+
+class ShortlistEvidence(RecordData):
+    run: Hash
+    compared: Annotated[int, Field(ge=100)]
+    max_inliers: UInt
+
+
 class Record(RecordData):
     art_id: ArtId
     card_id: CardId
@@ -75,6 +118,9 @@ class Record(RecordData):
     )
     as_of: Date | None = Field(default=None, exclude_if=lambda value: value is None)
     catalogue_coverage: CatalogueCoverage | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    shortlist: ShortlistEvidence | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
     manual_review: ManualReview | None = Field(
@@ -105,7 +151,9 @@ class Record(RecordData):
     def _validate_catalogue(self) -> None:
         coverage = self.catalogue_coverage
         if (coverage is not None) != (
-            self.scope == "catalogue" and self.state == "not_found"
+            self.scope == "catalogue"
+            and self.state == "not_found"
+            and self.shortlist is None
         ):
             raise ValueError("Catalogue absence requires complete catalogue evidence")
         if (self.scope == "catalogue") != (self.as_of is not None):
@@ -114,6 +162,23 @@ class Record(RecordData):
             candidate.inliers for candidate in self.candidates
         ):
             raise ValueError("Catalogue evidence must retain a highest scoring image")
+
+    def _validate_shortlist(self) -> None:
+        shortlist = self.shortlist
+        if shortlist is None:
+            return
+        if self.scope != "catalogue" or self.state == "matched" or self.manual_review:
+            raise ValueError(
+                "Shortlist evidence records absence or unresolved coverage"
+            )
+        if not self.candidates or self.witness is None or not self.complete:
+            raise ValueError(
+                "Shortlist evidence requires the completed shortlist and its witness"
+            )
+        if shortlist.max_inliers != max(
+            candidate.inliers for candidate in self.candidates
+        ):
+            raise ValueError("Shortlist evidence must retain a highest scoring image")
 
     @model_validator(mode="after")
     def _comparison(self) -> Record:
@@ -140,6 +205,7 @@ class Record(RecordData):
         if self.state != "unknown" and (self.witness is None or not self.candidates):
             raise ValueError("Art conclusions require images and a witness")
         self._validate_catalogue()
+        self._validate_shortlist()
         if self.state == "not_found" and (
             not self.complete
             or (
@@ -177,6 +243,15 @@ class Index(RecordData):
     opencv_version: Text
     as_of: Date
     includes: tuple[str, ...]
+    shortlist_runs: dict[Hash, ShortlistRun] = Field(
+        default_factory=dict, exclude_if=lambda value: not value
+    )
+
+    @model_validator(mode="after")
+    def _run_keys(self) -> Index:
+        if any(key != run.key() for key, run in self.shortlist_runs.items()):
+            raise ValueError("Invalid shortlist run identity")
+        return self
 
 
 class Shard(RecordData):

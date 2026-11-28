@@ -15,7 +15,11 @@ if TYPE_CHECKING:
 
     from sve_carddb.build import Database, Value
     from sve_carddb.domains.digital.art_matches.loader import Snapshot
-    from sve_carddb.domains.digital.art_matches.models import Candidate, Record
+    from sve_carddb.domains.digital.art_matches.models import (
+        Candidate,
+        Record,
+        ShortlistRun,
+    )
     from sve_carddb.domains.digital.links.importer import Result as LinkResult
     from sve_carddb.domains.translations.sources import Sources
 
@@ -108,6 +112,7 @@ def _current_images(
     record: Record,
     catalogue: dict[tuple[str, str], dict[str, JsonValue]],
     catalogue_digests: dict[str, str],
+    shortlist_run: ShortlistRun | None,
 ) -> bool:
     required = set()
     for official in record.same_card_targets:
@@ -126,10 +131,11 @@ def _current_images(
         present.add(key)
     if record.state != "not_found":
         return True
-    if record.catalogue_coverage is not None:
-        return record.catalogue_coverage.catalogue_sha256 == catalogue_digests.get(
-            record.game
-        )
+    coverage = record.catalogue_coverage or shortlist_run
+    if coverage is not None:
+        return (
+            shortlist_run is None or shortlist_run.qualified()
+        ) and coverage.catalogue_sha256 == catalogue_digests.get(record.game)
     return bool(required and required <= present)
 
 
@@ -274,7 +280,14 @@ def _fresh(
         witness = record.witness
         valid = (
             (record.scope == "catalogue" or set(record.same_card_targets) == current)
-            and _current_images(record, catalogue, catalogue_digests)
+            and _current_images(
+                record,
+                catalogue,
+                catalogue_digests,
+                snapshot.index.shortlist_runs[record.shortlist.run]
+                if record.shortlist is not None
+                else None,
+            )
             and (
                 witness is not None
                 and witness.face_id == record.face_id
