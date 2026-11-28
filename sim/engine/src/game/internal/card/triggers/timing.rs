@@ -7,6 +7,7 @@ use super::{
 use crate::game::Frame;
 #[cfg(feature = "runner")]
 use crate::game::Step;
+use crate::game::damage::damage_flags;
 use crate::game::internal::conditions::subject as subject_condition;
 use crate::game::internal::grant;
 use crate::game::internal::source::SourceSnapshot;
@@ -474,13 +475,7 @@ impl Game {
                 NonZeroU64::new(u64::try_from(int(&hit["amount"])).map_err(invalid)?)
                     .ok_or_else(|| invalid("nonpositive actual damage"))?,
             ),
-            flags: if string(&hit["target"]).ends_with(".leader") {
-                DamageFlags::Attack
-            } else if hit["attack"] == true {
-                DamageFlags::AttackCombat
-            } else {
-                DamageFlags::Combat
-            },
+            flags: damage_flags(hit),
             controller: player_id(&self.object(source)?.controller)?,
         })
     }

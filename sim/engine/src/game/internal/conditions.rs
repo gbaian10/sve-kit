@@ -391,6 +391,7 @@ fn boolean_atom(
                 | BooleanState::Racing
                 | BooleanState::EnteredThisTurn
                 | BooleanState::Boxed
+                | BooleanState::AttackingOpposingLeader
         )
     {
         return Some(BooleanProperty::State(*property));

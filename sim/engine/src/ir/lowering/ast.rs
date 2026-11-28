@@ -468,6 +468,15 @@ where
 #[derive(Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(super) enum Step {
+    #[serde(rename = "redirect_attack")]
+    RedirectAttack {
+        r#ref: String,
+    },
+    #[serde(rename = "copy_original")]
+    CopyOriginal {
+        r#ref: String,
+        may_play_evolve_time: Option<True>,
+    },
     #[serde(rename = "shuffle")]
     Shuffle(Shuffle),
     Delayed(Delayed),
@@ -2174,6 +2183,7 @@ pub(super) struct TargetQuery {
     pub kind: Option<SearchKind>,
     pub keyword: Option<FilterKeyword>,
     pub not_keyword: Option<FilterKeyword>,
+    pub attacking_own_leader: Option<True>,
     pub r#trait: Option<String>,
     #[serde(default)]
     pub traits_all: Vec<String>,
@@ -4051,6 +4061,7 @@ pub(super) struct Static {
 #[derive(Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(super) enum StaticEffect {
+    TakeLeaderDamage(True),
     MakeType(TypeEffect),
     MustTarget(MustTarget),
     EntersActed(EntryPosture),

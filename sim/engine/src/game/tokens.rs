@@ -91,6 +91,7 @@ impl Game {
                 controller: controller.into(),
                 zone: "void".into(),
                 generation: 0,
+                copied_characteristics: None,
                 state,
             },
         );

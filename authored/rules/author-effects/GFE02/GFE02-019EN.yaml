@@ -1,0 +1,19 @@
+cards:
+  GFE02-019EN:
+    abilities:
+      - evolve_time:
+          do:
+            - copy_original:
+                may_play_evolve_time: true
+                ref: enemy
+          targets:
+            - bind: enemy
+              from:
+                kind: follower
+                who: opp
+                zone: field
+              n: 1
+        line: 1
+    admission: light
+format: 2
+kind: author_effect_set

@@ -1,12 +1,15 @@
 use super::{BindingKind, Checked, Checker, Expr, WellFormedReason};
 use crate::ir::{
-    BatchPolicy, DamageAmount, DamageFlags, DamageRecipient, ObjectView, RecipientSet,
+    BatchPolicy, DamageAmount, DamageFlags, DamageRecipient, ObjectView, RecipientSet, Selector,
     TokenDestination, TokenInitialState, TokenSpec, TokenTemplate, ZoneKind, ZoneOperation,
 };
 
 impl Checker {
     pub(super) fn recipients(&mut self, recipients: &RecipientSet) -> Checked {
         match recipients {
+            RecipientSet::AttackRedirects { attacker } => self.selector(&Selector::Bound {
+                reference: *attacker,
+            }),
             RecipientSet::Objects { objects } => self.selector(objects),
             RecipientSet::Leaders { players } => self.players(players),
             RecipientSet::Union { sets } => {

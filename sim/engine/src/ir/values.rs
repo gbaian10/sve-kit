@@ -565,6 +565,7 @@ tags!(SpellCountTime {
 tags!(PhysicalSourceZone { Field, Ex });
 variants!(BoolRead {
     PhysicalSourceInZone { zone: PhysicalSourceZone } => ["read.physical-source-in-zone"],
+    CopiedEvolutionTime {} => ["read.copied-evolution-time"],
     FieldEntryOrigin { object: ObjectOperand, zone: ZoneKind } => ["read.field-entry-origin"],
     FieldEntryMethod { object: ObjectOperand, method: EntryMethod } => ["read.field-entry-method"],
     CardPlayOrigin { zone: ZoneKind, execution: ExecutionRef } => ["read.card-play-origin"],
@@ -584,6 +585,7 @@ variants!(PlayTargetMatch {
     NameContains { fragment: CardName } => []
 });
 tags!(BooleanState {
+    AttackingOpposingLeader,
     TokenStatus,
     HasTrigger,
     FaceUp,

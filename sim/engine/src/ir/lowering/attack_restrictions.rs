@@ -201,6 +201,7 @@ fn permission(
         | ast::StaticEffect::Grant(_)
         | ast::StaticEffect::Cannot(_)
         | ast::StaticEffect::Prevent(_)
+        | ast::StaticEffect::TakeLeaderDamage(_)
         | ast::StaticEffect::DamageMod(_)
         | ast::StaticEffect::DamageCap(_)
         | ast::StaticEffect::NoTrigger(_) => return Err(unsupported(path)),

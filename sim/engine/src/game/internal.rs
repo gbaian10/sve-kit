@@ -65,6 +65,7 @@ mod battle_damage_basis;
 mod by_kind;
 mod card;
 pub(super) use card::prevention::Label;
+mod copied_print;
 mod cost;
 mod counters;
 mod declaration;
@@ -719,6 +720,7 @@ pub(super) struct Execution {
     card_payment: Option<(FaceId, ReceiptId)>,
     play_counts: BTreeMap<u32, (Nat, Nat)>,
     ward_entries: Vec<(ObjectRef, bool)>,
+    copied_holder: Option<ObjectRef>,
     creating: Option<tokens::Creation>,
     nested: Option<Box<card::nested::Continuation>>,
     cost_override: Option<CostOverride>,
@@ -916,6 +918,7 @@ impl Game {
                 card_payment: None,
                 play_counts: BTreeMap::new(),
                 ward_entries: Vec::new(),
+                copied_holder: None,
                 creating: None,
                 nested: None,
                 cost_override: None,
@@ -1871,6 +1874,12 @@ impl Game {
     ) -> Result<()> {
         match &instruction.action {
             Action::GameResult { .. } => self.internal_game_result(execution, &instruction)?,
+            Action::RedirectAttack { attacker, target } => {
+                self.internal_attack_redirect(execution, *attacker, *target)?;
+            }
+            Action::CopyOriginal { objects } => {
+                self.internal_copy_original(execution, objects)?;
+            }
             Action::Transfer { .. } => self.internal_transfer(execution, &instruction)?,
             Action::ScheduleTurn { .. } => self.internal_schedule_turn(execution, &instruction)?,
             Action::PlayCard { .. } => self.internal_nested_card(execution, &instruction)?,

@@ -70,6 +70,7 @@ tags!(DamageKind {
     Ability
 });
 variants!(EventRewrite {
+    DamageToHolder {} => ["replacement.damage.to-holder"],
     RedirectMove { to: MoveDestination, position: Option<Position> } => ["replacement.move.redirect"],
     PreventDamage { recipient: Option<RecipientPredicate>, source: Option<SourcePredicate>, kind: DamageKind } => ["replacement.damage.prevent"],
     AddDamage { amount: Expr<Int> } => ["replacement.damage.add"],

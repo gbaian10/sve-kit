@@ -4,11 +4,12 @@
 )]
 
 use crate::game::effects::RevealAccess;
+use core::slice;
 use serde_json::{Value, json};
 
 use super::{Frame, Game, int, scalar, string};
 use crate::ir::evolution_destination::Destination;
-use crate::ir::{Ability, SnapshotId};
+use crate::ir::{Ability, Position, SnapshotId};
 use crate::{EngineFailure, Result, invalid};
 
 impl Game {
@@ -38,8 +39,19 @@ impl Game {
     pub(in crate::game) fn can_receive_evolution(&self, source: &str) -> Result<bool> {
         let object = self.object(source)?;
         Ok(object.zone == "field"
-            && object.state["evolved"] != true
+            && (object.state["evolved"] != true || self.copy_replaced_resource(source)?.is_some())
             && !string(&self.face(source)?["card_type"]).contains("エボルヴ"))
+    }
+
+    fn copy_replaced_resource(&self, source: &str) -> Result<Option<&str>> {
+        let object = self.object(source)?;
+        let Some(copy) = &object.copied_characteristics else {
+            return Ok(None);
+        };
+        Ok(copy
+            .replaced_form
+            .as_deref()
+            .filter(|resource| object.state["evolved_with"] == *resource))
     }
 
     pub(in crate::game) fn evolution_resource_matches(
@@ -180,7 +192,12 @@ impl Game {
         let typed_evolution = self.internal_before_evolution(source, evolve, face)?;
         let evolution_cause = frame.cause.clone();
         let old = self.face(source)?.clone();
-        let new = self.catalog.face(&self.object(evolve)?.card, face)?.clone();
+        let returned = self.copy_replaced_resource(source)?.map(str::to_owned);
+        let new = if self.object(source)?.copied_characteristics.is_some() {
+            old.clone()
+        } else {
+            self.catalog.face(&self.object(evolve)?.card, face)?.clone()
+        };
         let printed_delta = |field: &str| {
             scalar(&new[field])
                 .checked_sub(scalar(&old[field]))
@@ -194,6 +211,18 @@ impl Game {
         }
         self.object_mut(source)?.state["evolved_with"] = json!(evolve);
         self.object_mut(source)?.state["face"] = json!(face);
+        if let Some(form) = returned {
+            self.move_objects(
+                slice::from_ref(&form),
+                "evolve_deck",
+                None,
+                Some(Position::Top {}),
+                frame,
+            )?;
+            if let Some(copy) = &mut self.object_mut(source)?.copied_characteristics {
+                copy.replaced_form = None;
+            }
+        }
         self.numeric_add_base(source, printed_delta("power")?, printed_delta("hp")?)?;
         // Base replacement is not a stat-change event; only super evolution's explicit +1/+1 counts.
         let previous = self.object(source)?.clone();

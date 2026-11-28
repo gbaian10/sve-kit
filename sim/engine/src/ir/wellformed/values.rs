@@ -303,7 +303,8 @@ impl Checker {
                     execution: ExecutionRef::Current {},
                     ..
                 }
-                | BoolRead::PhysicalSourceInZone { .. } => Ok(()),
+                | BoolRead::PhysicalSourceInZone { .. }
+                | BoolRead::CopiedEvolutionTime {} => Ok(()),
                 BoolRead::State { object, .. } => self.view(object),
                 BoolRead::FieldEntryOrigin { object, .. }
                 | BoolRead::FieldEntryMethod { object, .. }

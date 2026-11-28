@@ -36,6 +36,21 @@ fn check_choice_shape(
     resolution: bool,
     path: &str,
 ) -> Result<bool, LoweringError> {
+    if target.from.attacking_own_leader.is_some()
+        && (resolution
+            || !matches!(target.n, Some(ast::NumericArgument::Literal(1)))
+            || !matches!(
+                target.from.zone,
+                Some(ast::TargetZone::Single(ast::TargetSingleZone::Field))
+            )
+            || !matches!(target.from.who, Some(ast::Side::Opponent))
+            || !matches!(target.from.kind, Some(ast::SearchKind::Follower))
+            || target.groups.is_some()
+            || target.roles.is_some()
+            || target.any_of.is_some())
+    {
+        return Err(unsupported(path));
+    }
     if target.from.not_keyword.is_some()
         && (!matches!(
             target.from.zone,
@@ -1890,6 +1905,7 @@ const fn bare_query(query: &ast::TargetQuery) -> bool {
         kind: None,
         keyword: None,
         not_keyword: None,
+        attacking_own_leader: None,
         r#trait: None,
         traits_all,
         traits_any: None,

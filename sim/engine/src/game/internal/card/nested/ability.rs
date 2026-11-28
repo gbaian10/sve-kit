@@ -101,7 +101,7 @@ pub(in crate::game::internal) fn check_choice(decision: &Decision) -> Result<()>
 
 fn matches(ability: &Ability, filter: AbilityChoiceKind) -> bool {
     match filter {
-        AbilityChoiceKind::EvolutionTime => {
+        AbilityChoiceKind::EvolutionTime | AbilityChoiceKind::CopiedEvolutionTime => {
             ability.kind == AbilityKind::Triggered
                 && matches!(
                     ability.source.origin,
@@ -144,15 +144,23 @@ impl Game {
             return Ok(vec![]);
         }
         let mut candidates = vec![];
+        if filter == AbilityChoiceKind::CopiedEvolutionTime
+            && execution.copied_holder != Some(holder)
+        {
+            return Ok(candidates);
+        }
         for ability in self.internal_effective_abilities(physical)? {
             if !matches(&ability.node, filter)
+                || (filter == AbilityChoiceKind::CopiedEvolutionTime && ability.grant.is_some())
                 || self.internal_ability_forbidden(physical, &ability.node)?
             {
                 continue;
             }
             let source = self.internal_effective_source(physical, &ability)?;
-            if filter == AbilityChoiceKind::EvolutionTime
-                && let Some(limit) = ability.node.play.as_ref().and_then(|play| play.limit)
+            if matches!(
+                filter,
+                AbilityChoiceKind::EvolutionTime | AbilityChoiceKind::CopiedEvolutionTime
+            ) && let Some(limit) = ability.node.play.as_ref().and_then(|play| play.limit)
                 && !self.card_runtime.quota_available(
                     source.instance,
                     TurnId(self.state.schedule.current()?),
@@ -242,14 +250,7 @@ impl Game {
             return Err(invalid("missing effective ability choice"));
         };
         let filter = *filter;
-        if !matches!(
-            (filter, policy),
-            (AbilityChoiceKind::EvolutionTime, AbilityCostPolicy::Normal)
-                | (
-                    AbilityChoiceKind::UnionBurst,
-                    AbilityCostPolicy::WaiveOriginal
-                )
-        ) {
+        if !ability_play::compatible_cost(filter, policy) {
             return Err(unsupported("ability choice cost policy"));
         }
         let Some(source) = *source else {
