@@ -54,8 +54,19 @@ SV1 框為 left=14%w、top=23%h、width=76%w；SVWB 為 12%w、22%h、82%w，
 | not_found | 完整候選全部 <10，或人工確認完整候選全不同；只表示此 as_of、此 scope 的候選範圍未找到同圖 |
 | unknown   | 缺資料、灰區或尚未核對；缺列同樣為 unknown                                                |
 
-在全卡片圖庫比對中，Top K 未找到同圖仍為 unknown。完整負面須逐張驗證該遊戲的
-凍結卡片 API 圖片，也涵蓋可用的 SV1 替代圖。比對範圍限於卡片圖庫。
+全卡片圖庫比對可保存完整負面或短名單判定。完整負面須逐張驗證該遊戲的凍結卡片 API 圖片，
+也涵蓋可用的 SV1 替代圖。比對範圍限於卡片圖庫。
+
+短名單用拍卡模型 cosine 排名，每代各驗前 100 名並加驗已採納的正面候選。
+索引的 `shortlist_runs` 保存遊戲、圖庫指紋、SIFT recipe、已知配對分母與 Top 50／100 命中數，
+以及跨舊同卡範圍新命中的配對數、最晚排名和晚於第 50 名的數量。run 的鍵是該筆資料的
+canonical JSON SHA-256。每筆插畫的 `shortlist` 指向 run，並保存實際比對數與最高 inliers，
+`candidates` 留最高分證據。短名單的 `complete: true` 表示已驗完整短名單。
+
+短名單負面要求執行完整候選、最高分低於 10、已知 Top 50 召回率至少 99%，且該代跨卡片
+新命中沒有晚於第 50 名的案例。建置重算當前圖庫指紋，驗回相同來源和候選。失去資格時
+匯出 unknown。10～99 分的候選可由人工選定同圖，人工判讀前三候選皆為不同圖時，
+圖庫結果保持 unknown。原始分數始終保存。
 
 完整的全卡片圖庫負面記 `complete: true` 與 `catalogue_coverage`。其中
 `catalogue_sha256` 是下列陣列依 canonical JSON 計算的 SHA-256。
@@ -104,7 +115,8 @@ purpose 分片；既有 digital_art_link 保留正面關聯與實際 review_leve
 reader 拒絕 matched 與正面 link 不一致的 coverage。
 
 前端讀取版次各面的 art_id。任一遊戲有同圖即有數位圖；各面須在 SV1 與 SVWB
-皆有全卡片圖庫 `not_found` 才列為 SVE 專屬。Unknown 或僅有同卡範圍的負面都留待查核。
+皆有符合採納條件的圖庫 `not_found` 才列為 SVE 專屬。公開的 `scope: catalogue` 涵蓋
+採納的完整或短名單證據，原始範圍細節保存在 authored。Unknown 或僅有同卡範圍的負面都留待查核。
 
 ## 卡片頁連結去重
 
