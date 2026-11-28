@@ -70,8 +70,8 @@ resolutions from its text, the moves onto a field or into a cemetery, and the ev
 placed it. Counts use identities the host disclosed in committed events. The tool takes the
 larger count from the two feeds for each printing, event kind and playing or destination seat
 where available. Both triggered and activated abilities count in `abilities` when their
-play is established and in `resolved` when they finish. The host sends no pending-trigger
-events. `built` and `failed` count a card at most once per match.
+play is established and in `resolved` when they finish. `triggered` counts occurrences
+admitted to the pending queue, including ones later cancelled. `built` and `failed` count a card at most once per match.
 
 `replay <inputs.json> <programs.json> <records.jsonl> <timings.jsonl>` submits each record's
 commands again and writes the cost of every submission. A record holds the host's setup and
