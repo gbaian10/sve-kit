@@ -69,7 +69,7 @@ reader 編譯具型別 accessor，詳情分片保留 tuples＋ID→row 索引；
 | `digital_art` | `id, digital_card_id, phase, style_key` | 數位進化面/styles/異畫對照 |
 | `digital_link` | `card_id, face_id?, digital_card_id, digital_phase?, relation, effect_similarity?, review_level` | 複合 `PK(全部欄)`；區分 `same_card/same_character/name_only/same_name`；`same_name` 待能力實作，本批不產生；`model_reviewed` 只供瀏覽、不供名 |
 | `digital_art_link` | `art_id, digital_art_id, relation, review_level` | 複合 `PK(art_id,digital_art_id)`；實體圖對數位圖 |
-| `digital_art_coverage` | `art_id, game, state, as_of` | 複合 `PK(art_id,game)`；matched/not_found/unknown，缺列為未知；not_found 僅限已審同卡候選範圍 |
+| `digital_art_coverage` | `art_id, game, state, scope, as_of` | 複合 `PK(art_id,game)`；matched/not_found/unknown，缺列為未知；scope 為 same_card 或 catalogue |
 | `digital_link_coverage` | `card_id, game, state, as_of` | 複合 `PK(card_id,game)`；尚未核對與核對無結果分開 |
 | `voice` | `id, digital_card_id, digital_phase?, lang, kind_code, variant?, interaction_target_id?, label_raw?, source_url, asset_path?, mime?, bytes?, duration_ms?, availability` | 語音瀏覽與來源切換；不預載音檔 |
 | `card_voice` | `card_id, voice_id, usage` | 複合 `PK(card_id,voice_id,usage)`；可播放的已採納對照/場景 |
