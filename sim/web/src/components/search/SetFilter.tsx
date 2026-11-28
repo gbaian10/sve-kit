@@ -72,6 +72,7 @@ export function SetFilter({
       selected={selected}
       onChange={onChange}
       searchable
+      selectAll
       quickOptions={
         <>
           {recent && (

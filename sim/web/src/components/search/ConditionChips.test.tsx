@@ -14,7 +14,13 @@ const GROUPS = {
   leader: ["leader:gold", "leader:white"],
 }
 
-function Harness({ initial }: { readonly initial: string }) {
+function Harness({
+  initial,
+  sets = [],
+}: {
+  readonly initial: string
+  readonly sets?: readonly string[]
+}) {
   const [query, setQuery] = useState<QueryState>(() => parseQuery(new URLSearchParams(initial)))
   return (
     <>
@@ -27,6 +33,7 @@ function Harness({ initial }: { readonly initial: string }) {
         traitLabel={(code) => ({ pixie: "妖精" })[code] ?? code}
         artistLabel={(id) => ({ "y:a": "Hisakata" })[id] ?? id}
         setLabel={(code) => code}
+        sets={sets}
         keywordLabel={(id) => id}
         groups={GROUPS}
         onChange={setQuery}
@@ -132,4 +139,30 @@ it("ignores the removed PR condition and keeps remaining chips removable", async
   await userEvent.click(screen.getByRole("button", { name: "移除條件：SVE 專屬" }))
   expect(chips()).toEqual(["標誌卡"])
   expect(url()).toBe("stamp=1")
+})
+
+describe("condition chips for sets", () => {
+  const sets = ["bp01", "bp02", "bp03", "bp04", "bp05"]
+
+  it("reads every set as one chip that clears back to all", async () => {
+    await renderInRouter(<Harness initial={`set=${sets.join(",")}`} sets={sets} />)
+    expect(chips()).toEqual(["卡包：全部（已勾選 5 項）"])
+    await userEvent.click(
+      screen.getByRole("button", { name: "移除條件：卡包：全部（已勾選 5 項）" }),
+    )
+    expect(url()).toBe("")
+  })
+
+  it("names the few sets left out", async () => {
+    await renderInRouter(<Harness initial="set=bp01,bp02,bp04,bp05" sets={sets} />)
+    expect(chips()).toEqual(["卡包：全部，除了 bp03"])
+  })
+
+  it("keeps an unavailable set removable and lists exactly half set by set", async () => {
+    await renderInRouter(<Harness initial="set=bp01,bp02,old-pack" sets={sets.slice(0, 4)} />)
+    expect(chips()).toEqual(["bp01", "bp02", "old-pack"])
+    await userEvent.click(screen.getByRole("button", { name: "移除條件：old-pack" }))
+    expect(chips()).toEqual(["bp01", "bp02"])
+    expect(url()).toBe("set=bp01,bp02")
+  })
 })

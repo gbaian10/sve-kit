@@ -84,6 +84,7 @@ function Harness({ textLang = "zh-Hant" }: { readonly textLang?: TextLang }) {
         traitLabel={(code) => code}
         artistLabel={(id) => id}
         setLabel={(code) => code}
+        sets={[]}
         keywordLabel={(id) =>
           vocabularyOptionLabel(
             keywords.find((keyword) => keyword.id === id)?.name ?? {

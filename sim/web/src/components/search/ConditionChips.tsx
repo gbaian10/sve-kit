@@ -11,6 +11,7 @@ import { Chip } from "../ui/Chip"
 import { locationLabel } from "./facet-labels"
 import { mechanicConditionLabel } from "./mechanic-labels"
 import { prBadgeVisual, prStyleLabel, prStyleVisual, rarityBadgeVisual } from "./rarityVisuals"
+import { selectionSummary } from "./selection-summary"
 
 export interface ConditionChipsProps {
   readonly query: QueryState
@@ -23,6 +24,7 @@ export interface ConditionChipsProps {
   readonly traitLabel: (code: string) => string
   readonly artistLabel: (id: string) => string
   readonly setLabel: (code: string) => string
+  readonly sets: readonly string[]
   /** The sub-values the panel offers under each parent (`pr`, `token`, `leader`), as tokens. */
   readonly groups: Readonly<Record<string, readonly string[]>>
   readonly onChange: (next: QueryState) => void
@@ -56,11 +58,28 @@ export function ConditionChips({
   artistLabel,
   keywordLabel,
   setLabel,
+  sets,
   groups,
   onChange,
   onClear,
 }: ConditionChipsProps) {
   const { t } = useTranslation()
+  const setConditions = (): Condition[] => {
+    const summary = selectionSummary(t, sets, query.sets, setLabel)
+    if (!summary)
+      return query.sets.map((code) => ({
+        key: `set:${code}`,
+        label: setLabel(code),
+        without: { ...query, sets: query.sets.filter((other) => other !== code) },
+      }))
+    return [
+      {
+        key: "sets",
+        label: t("filters.setsCondition", { summary }),
+        without: { ...query, sets: [] },
+      },
+    ]
+  }
   const parentOf = (token: string) =>
     Object.keys(groups).find((parent) => token === parent || token.startsWith(`${parent}:`))
   const whole = (selected: readonly string[], parent: string) => {
@@ -174,11 +193,7 @@ export function ConditionChips({
         without: { ...query, [field]: query[field].filter((other) => other !== code) },
       })),
     ),
-    ...query.sets.map((code) => ({
-      key: `set:${code}`,
-      label: setLabel(code),
-      without: { ...query, sets: query.sets.filter((other) => other !== code) },
-    })),
+    ...setConditions(),
     ...(query.restrictionsOnly
       ? [
           {

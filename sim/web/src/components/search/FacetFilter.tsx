@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next"
 
 import { normalizeText } from "../../domain/normalize"
 import { FilterDropdown } from "./FilterDropdown"
+import { selectionSummary } from "./selection-summary"
 
 interface FacetOption {
   readonly code: string
@@ -63,6 +64,7 @@ export function FacetFilter({
   isChecked,
   onToggle,
   labelOf,
+  selectAll = false,
 }: {
   readonly label: string
   readonly groups: readonly (readonly FacetOption[])[]
@@ -79,6 +81,7 @@ export function FacetFilter({
   readonly onToggle?: (code: string) => void
   /** Names a selected token the list does not carry (a reserved choice) in the closed summary. */
   readonly labelOf?: (code: string) => string | undefined
+  readonly selectAll?: boolean
 }) {
   const { t } = useTranslation()
   const [filter, setFilter] = useState("")
@@ -100,23 +103,48 @@ export function FacetFilter({
     )
     .filter((items) => items.length > 0)
   const nothingMatches = needle !== "" && !groups.some((items) => items.some(matches))
+  const options = groups.flat()
+  // While searching, the button acts on the matches only, so "search CP, select all" works.
+  const targets = selectAll
+    ? options.filter((item) => needle === "" || matches(item)).map((item) => item.code)
+    : []
+  const targetsSelected = targets.length > 0 && targets.every((code) => selected.includes(code))
+  const nameOf = (code: string) =>
+    options.find((item) => item.code === code)?.label ?? labelOf?.(code) ?? code
+  const compactSummary = selectAll
+    ? selectionSummary(
+        t,
+        options.map((item) => item.code),
+        selected,
+        nameOf,
+      )
+    : undefined
+  const summary =
+    compactSummary ?? (selected.length > 0 ? selected.map(nameOf).join("、") : t("rarityBadge.all"))
+  const selectAllButton = selectAll && (
+    <button
+      type="button"
+      disabled={!counts || targets.length === 0}
+      onClick={() => {
+        if (!targetsSelected) {
+          onChange([...new Set([...selected, ...targets])].sort())
+          return
+        }
+        onChange(needle === "" ? [] : selected.filter((code) => !targets.includes(code)))
+      }}
+      className="h-9 shrink-0 rounded-control border border-border bg-surface-1 px-2.5 text-13 font-semibold whitespace-nowrap text-text-2 hover:bg-surface-2 disabled:cursor-not-allowed disabled:text-text-3"
+    >
+      {needle === ""
+        ? t(targetsSelected ? "filters.deselectAll" : "filters.selectAll")
+        : t(targetsSelected ? "filters.deselectMatches" : "filters.selectMatches")}
+    </button>
+  )
   return (
     <FilterDropdown
       label={label}
       disabled={!counts}
       selectedCount={selected.length}
-      summary={
-        selected.length > 0
-          ? selected
-              .map(
-                (code) =>
-                  groups.flat().find((item) => item.code === code)?.label ??
-                  labelOf?.(code) ??
-                  code,
-              )
-              .join("、")
-          : t("rarityBadge.all")
-      }
+      summary={summary}
       onClear={() => {
         onChange([])
       }}
@@ -124,20 +152,25 @@ export function FacetFilter({
       {quickOptions && (
         <div className="mb-3 flex flex-wrap gap-2 border-b border-border pb-3">{quickOptions}</div>
       )}
-      {searchable && (
-        <input
-          id={searchId}
-          type="search"
-          value={filter}
-          disabled={!counts}
-          aria-label={t("filters.searchIn", { label })}
-          placeholder={t("filters.searchIn", { label })}
-          autoComplete="off"
-          onChange={(event) => {
-            setFilter(event.target.value)
-          }}
-          className="mb-2 h-9 w-full rounded-control border border-border bg-surface-1 px-2 text-13 text-text-1 placeholder:text-text-3"
-        />
+      {(searchable || selectAllButton) && (
+        <div className="mb-2 flex gap-2">
+          {searchable && (
+            <input
+              id={searchId}
+              type="search"
+              value={filter}
+              disabled={!counts}
+              aria-label={t("filters.searchIn", { label })}
+              placeholder={t("filters.searchIn", { label })}
+              autoComplete="off"
+              onChange={(event) => {
+                setFilter(event.target.value)
+              }}
+              className="h-9 min-w-0 flex-1 rounded-control border border-border bg-surface-1 px-2 text-13 text-text-1 placeholder:text-text-3"
+            />
+          )}
+          {selectAllButton}
+        </div>
       )}
       <fieldset disabled={!counts}>
         <legend className="sr-only">{label}</legend>

@@ -482,6 +482,7 @@ export function CardBrowser({
         const option = sets?.find((item) => item.code === code)
         return option ? setCaption(option, textLang).text : code
       }}
+      sets={sets?.map((item) => item.code) ?? []}
       groups={{
         pr: prStyleTokens(printingOptions?.rarity.styles ?? []),
         token: tokenKindTokens(printingOptions?.location.counts ?? {}),

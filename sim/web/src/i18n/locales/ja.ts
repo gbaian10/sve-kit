@@ -393,6 +393,13 @@ export default {
     artistUncredited: "公式表記なし",
     searchIn: "{{label}}を検索",
     noMatch: "該当する項目はありません",
+    selectAll: "すべて選択",
+    deselectAll: "すべて解除",
+    selectMatches: "該当項目をすべて選択",
+    deselectMatches: "該当項目の選択を解除",
+    allSelected: "すべて（{{count}}件選択中）",
+    allExcept: "すべて（除外：{{names, list}}）",
+    setsCondition: "カードセット：{{summary}}",
     display: "表示方法",
     displayUnit: {
       printing: "版ごとに表示",

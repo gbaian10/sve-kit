@@ -43,11 +43,13 @@ const quickSets: SearchOptions["quickSets"] = {
 function Harness({
   items = sets,
   quick = quickSets,
+  initial = [],
 }: {
   readonly items?: typeof sets
   readonly quick?: SearchOptions["quickSets"]
+  readonly initial?: string[]
 }) {
-  const [selected, setSelected] = useState<string[]>([])
+  const [selected, setSelected] = useState(initial)
   return (
     <>
       <SetFilter
@@ -133,4 +135,54 @@ it("omits empty groups without leaving extra separators", async () => {
   )
   expect(within(dropdown as HTMLElement).getAllByRole("list")).toHaveLength(4)
   expect(within(dropdown as HTMLElement).getAllByRole("separator")).toHaveLength(3)
+})
+
+it("selects every set to exclude one, then clears back to all", async () => {
+  const dropdown = (await openFilter()) as HTMLElement
+  const url = () => decodeURIComponent(screen.getByLabelText("url").textContent)
+  const summary = () => screen.getByRole("button", { name: /^卡包/u }).textContent
+  await userEvent.click(within(dropdown).getByRole("button", { name: "全選" }))
+  expect(
+    within(dropdown)
+      .getAllByRole("checkbox")
+      .every((box) => box.matches(":checked")),
+  ).toBe(true)
+  expect(url()).toBe(
+    `set=${sets
+      .map((set) => set.code)
+      .sort()
+      .join(",")}`,
+  )
+  expect(summary()).toContain("全部（已勾選 12 項）")
+
+  await userEvent.click(within(dropdown).getByRole("checkbox", { name: "CX02 譯名合作乙" }))
+  expect(url()).not.toContain("collab-b")
+  expect(summary()).toContain("全部，除了 CX02 譯名合作乙")
+
+  await userEvent.click(within(dropdown).getByRole("button", { name: "全選" }))
+  await userEvent.click(within(dropdown).getByRole("button", { name: "全部取消" }))
+  expect(url()).toBe("")
+  expect(summary()).toContain("全部")
+})
+
+it("selects and clears only the sets the search matches", async () => {
+  const dropdown = (await openFilter()) as HTMLElement
+  const url = () => decodeURIComponent(screen.getByLabelText("url").textContent)
+  await userEvent.click(within(dropdown).getByRole("checkbox", { name: "SD01 譯名牌組SD" }))
+  await userEvent.type(within(dropdown).getByRole("searchbox"), "合作")
+  await userEvent.click(within(dropdown).getByRole("button", { name: "全選符合項目" }))
+  expect(url()).toBe("set=collab-a,collab-b,deck-sd")
+
+  await userEvent.click(within(dropdown).getByRole("button", { name: "取消符合項目" }))
+  expect(url()).toBe("set=deck-sd")
+})
+
+it("clears a set code from another edition when deselecting all", async () => {
+  const items = sets.slice(0, 2)
+  await renderInRouter(
+    <Harness items={items} quick={{}} initial={["old-pack", ...items.map((set) => set.code)]} />,
+  )
+  await userEvent.click(screen.getByRole("button", { name: /^卡包/u }))
+  await userEvent.click(screen.getByRole("button", { name: "全部取消" }))
+  expect(screen.getByLabelText("url")).toBeEmptyDOMElement()
 })
