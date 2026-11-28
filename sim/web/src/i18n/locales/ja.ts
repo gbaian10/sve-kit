@@ -297,7 +297,8 @@ export default {
     unlistedOnly: "公式未収録",
     unlistedOnlyHint: "公式カードリストにないEP／SEPなど",
     sveOnly: "SVE限定",
-    sveOnlyHint: "デジタル版に同じイラストがない版（デジタル版にないカードも含む）",
+    sveOnlyHint:
+      "すべての面について、両デジタル版のカードに同じイラストがないと確認済みの版。確認が終わるまでは、該当する版が表示されない場合があります。",
     jpOnly: "日本語版限定",
     jpOnlyHint: "英語版がないカード（英語版が未発売のパックは除く）",
     enOnly: "英語版限定",

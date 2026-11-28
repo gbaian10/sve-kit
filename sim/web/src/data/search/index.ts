@@ -206,6 +206,7 @@ const PRINTING_COLUMNS = [
   "serial",
   "unlisted",
   "art",
+  "faceArts",
   "alt",
   "artists",
   "sveOnly",
@@ -218,7 +219,7 @@ const seal = <T extends string>(columns: Record<T, number[]>): Record<T, Uint32A
   ) as Record<T, Uint32Array>
 
 /** Bump when the stored layout or derived data changes, so older images are rebuilt. */
-export const INDEX_IMAGE_FORMAT = 44
+export const INDEX_IMAGE_FORMAT = 45
 
 // Card-level special kinds, packed into the `kinds` column; Token stays per printing.
 const KIND_EVOLVE = 1
@@ -483,12 +484,11 @@ function artOf(row: JsonObject | undefined): string {
   return first ? stringValue(objectValue(first)["art_id"] ?? "") : ""
 }
 
-/** Every face's art: a double-faced printing is credited to the artists of both faces. */
-function artsOf(row: JsonObject | undefined): string[] {
+function faceArtsOf(row: JsonObject | undefined): string[] {
   const faces = Array.isArray(row?.["faces"]) ? row["faces"] : []
-  return faces.flatMap((face) => {
+  return faces.map((face) => {
     const art = objectValue(face)["art_id"]
-    return typeof art === "string" && art !== "" ? [art] : []
+    return typeof art === "string" ? art : ""
   })
 }
 
@@ -593,31 +593,22 @@ function mechanicMembership(bootstrap: BootstrapColumns, edition: Region) {
   }
 }
 
-function sveExclusive(bootstrap: BootstrapColumns): (cardId: string, artId: string) => boolean {
-  const digitalGames = new Map(
-    bootstrap.rows("digital_card").map((row) => [stringValue(row["id"]), stringValue(row["game"])]),
-  )
-  const games = new Map<string, Set<string>>()
-  for (const link of bootstrap.rows("digital_link")) {
-    if (link["relation"] !== "same_card") continue
-    const card = stringValue(link["card_id"])
-    const required = games.get(card) ?? new Set<string>()
-    // An unresolved target must stay unknown, rather than making a partial negative complete.
-    required.add(digitalGames.get(stringValue(link["digital_card_id"])) ?? "")
-    games.set(card, required)
-  }
-  const coverage = new Map(
+function sveExclusive(bootstrap: BootstrapColumns): (arts: readonly JsonValue[]) => boolean {
+  const absent = new Set(
     bootstrap
       .rows("digital_art_coverage")
-      .map((row) => [`${stringValue(row["art_id"])}/${stringValue(row["game"])}`, row["state"]]),
+      .filter((row) => row["state"] === "not_found" && row["scope"] === "catalogue")
+      .map((row) => `${stringValue(row["art_id"])}/${stringValue(row["game"])}`),
   )
-  return (card, art) => {
-    const required = games.get(card)
-    return (
-      !required ||
-      [...required].every((game) => game !== "" && coverage.get(`${art}/${game}`) === "not_found")
+  return (arts) =>
+    arts.length > 0 &&
+    arts.every(
+      (art) =>
+        typeof art === "string" &&
+        art !== "" &&
+        absent.has(`${art}/sv1`) &&
+        absent.has(`${art}/svwb`),
     )
-  }
 }
 
 function build(
@@ -699,6 +690,7 @@ function build(
       const summary = summaries.find((value) => value.printingId === printing.id)
       const fullPrinting = index.printing(printing.id)
       const art = artOf(fullPrinting)
+      const faceArts = faceArtsOf(fullPrinting)
       const defaultArt = artOf(index.printing(entry.defaultPrinting[edition] ?? ""))
       const printingType = printingTypeCode(fullPrinting, revision) ?? ""
       printings.type.push(intern(printingType))
@@ -725,9 +717,10 @@ function build(
       )
       printings.badge.push(intern(prBadgeFilterStyle(fullPrinting)))
       printings.art.push(intern(art || printing.id))
-      printings.sveOnly.push(Number(exclusive(entry.cardId, art)))
+      printings.faceArts.push(pool.encode(faceArts))
+      printings.sveOnly.push(Number(exclusive(faceArts)))
       const credited = [
-        ...new Set(artsOf(fullPrinting).flatMap((value) => artistsByArt.get(value) ?? [])),
+        ...new Set(faceArts.flatMap((value) => artistsByArt.get(value) ?? [])),
       ].sort()
       printings.artists.push(pool.encode(credited))
       tally(artistCounts, credited.length ? [...credited, CREDITED_ARTIST] : [UNCREDITED_ARTIST])
@@ -968,12 +961,8 @@ export class SearchIndex {
   completeSveOnly(bootstrap: BootstrapColumns): void {
     const exclusive = sveExclusive(bootstrap)
     for (let printing = 0; printing < this.printings.id.length; printing++) {
-      const card = this.printings.card[printing] ?? 0
       this.printings.sveOnly[printing] = Number(
-        exclusive(
-          this.pool.get(this.cards.id[card] ?? 0),
-          this.pool.get(this.printings.art[printing] ?? 0),
-        ),
+        exclusive(arrayValue(this.pool.decode(this.printings.faceArts[printing] ?? 0) ?? [])),
       )
     }
     this.sveOnlyReadyValue = true
@@ -1060,6 +1049,7 @@ export class SearchIndex {
         const preferred = preferredIds[card]
         const art = artOf(row),
           defaultArt = artOf(index.printing(typeof preferred === "string" ? preferred : ""))
+        const faceArts = faceArtsOf(row)
         const frame =
           typeof row["leader_name_frame"] === "string" ? row["leader_name_frame"] : "unknown"
         const official = typeof row["rarity_code"] === "string" ? row["rarity_code"] : ""
@@ -1089,8 +1079,9 @@ export class SearchIndex {
         printings.rarity[ordinal] = intern(official)
         printings.badge[ordinal] = intern(prBadgeFilterStyle(row))
         printings.art[ordinal] = intern(art || id)
+        printings.faceArts[ordinal] = this.pool.encode(faceArts)
         printings.alt[ordinal] = Number(!!art && !!defaultArt && art !== defaultArt)
-        const credited = [...new Set(artsOf(row).flatMap((value) => artistsByArt.get(value) ?? []))]
+        const credited = [...new Set(faceArts.flatMap((value) => artistsByArt.get(value) ?? []))]
         printings.artists[ordinal] = this.pool.encode(credited.sort())
         tally(artistCounts, credited.length ? [...credited, CREDITED_ARTIST] : [UNCREDITED_ARTIST])
         const bits = this.cards.kinds[card] ?? 0
