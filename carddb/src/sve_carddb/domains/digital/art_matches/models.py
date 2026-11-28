@@ -53,18 +53,30 @@ class ManualReview(RecordData):
         return value
 
 
+class CatalogueCoverage(RecordData):
+    catalogue_sha256: Hash
+    max_inliers: UInt
+
+
 class Record(RecordData):
     art_id: ArtId
     card_id: CardId
     face_id: FaceId
     game: Game
     state: Literal["matched", "not_found", "unknown"]
-    same_card_targets: Annotated[tuple[Text, ...], Field(min_length=1)]
+    same_card_targets: tuple[Text, ...]
     witness: Witness | None
     candidates: tuple[Candidate, ...]
     complete: bool
     review_level: Literal["model_reviewed", "sampled", "confirmed"]
     reason: Text
+    scope: Literal["same_card", "catalogue"] = Field(
+        default="same_card", exclude_if=lambda value: value == "same_card"
+    )
+    as_of: Date | None = Field(default=None, exclude_if=lambda value: value is None)
+    catalogue_coverage: CatalogueCoverage | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     manual_review: ManualReview | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
@@ -90,8 +102,23 @@ class Record(RecordData):
         if (self.state == "matched") != bool(selected):
             raise ValueError("Manual art review matches must agree with its state")
 
+    def _validate_catalogue(self) -> None:
+        coverage = self.catalogue_coverage
+        if (coverage is not None) != (
+            self.scope == "catalogue" and self.state == "not_found"
+        ):
+            raise ValueError("Catalogue absence requires complete catalogue evidence")
+        if (self.scope == "catalogue") != (self.as_of is not None):
+            raise ValueError("Catalogue evidence requires a comparison date")
+        if coverage is not None and coverage.max_inliers != max(
+            candidate.inliers for candidate in self.candidates
+        ):
+            raise ValueError("Catalogue evidence must retain a highest scoring image")
+
     @model_validator(mode="after")
     def _comparison(self) -> Record:
+        if (self.scope == "same_card") != bool(self.same_card_targets):
+            raise ValueError("Only same-card scope requires same-card targets")
         if tuple(sorted(set(self.same_card_targets))) != self.same_card_targets:
             raise ValueError("Art targets must be sorted and unique")
         identifiers = (
@@ -112,6 +139,7 @@ class Record(RecordData):
         self._validate_manual_review(keys)
         if self.state != "unknown" and (self.witness is None or not self.candidates):
             raise ValueError("Art conclusions require images and a witness")
+        self._validate_catalogue()
         if self.state == "not_found" and (
             not self.complete
             or (

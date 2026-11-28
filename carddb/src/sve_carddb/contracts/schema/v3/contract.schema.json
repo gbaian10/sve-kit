@@ -6666,16 +6666,23 @@
           ]
         },
         {
+          "enum": [
+            "same_card",
+            "catalogue"
+          ]
+        },
+        {
           "$ref": "#/$defs/Date"
         }
       ],
       "items": false,
-      "minItems": 4,
-      "maxItems": 4,
+      "minItems": 5,
+      "maxItems": 5,
       "x-columns": [
         "art_id",
         "game",
         "state",
+        "scope",
         "as_of"
       ],
       "x-types": [
@@ -6693,6 +6700,12 @@
             "matched",
             "not_found",
             "unknown"
+          ]
+        },
+        {
+          "enum": [
+            "same_card",
+            "catalogue"
           ]
         },
         {
@@ -13599,16 +13612,23 @@
           ]
         },
         {
+          "enum": [
+            "same_card",
+            "catalogue"
+          ]
+        },
+        {
           "$ref": "#/$defs/Date"
         }
       ],
       "items": false,
-      "minItems": 4,
-      "maxItems": 4,
+      "minItems": 5,
+      "maxItems": 5,
       "x-columns": [
         "art_id",
         "game",
         "state",
+        "scope",
         "as_of"
       ],
       "x-types": [
@@ -13626,6 +13646,12 @@
             "matched",
             "not_found",
             "unknown"
+          ]
+        },
+        {
+          "enum": [
+            "same_card",
+            "catalogue"
           ]
         },
         {
@@ -18469,7 +18495,8 @@
             "4.0.0",
             "4.0.1",
             "4.0.2",
-            "4.0.3"
+            "4.0.3",
+            "4.0.4"
           ]
         },
         "required_capabilities": {
@@ -21195,6 +21222,7 @@
                         "art_id",
                         "game",
                         "state",
+                        "scope",
                         "as_of"
                       ]
                     },
@@ -23630,6 +23658,7 @@
                         "art_id",
                         "game",
                         "state",
+                        "scope",
                         "as_of"
                       ]
                     },
@@ -26019,6 +26048,7 @@
                         "art_id",
                         "game",
                         "state",
+                        "scope",
                         "as_of"
                       ]
                     },

@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING, Literal
 
 import pytest
 
-from sve_carddb.core.json import canonical, object_value, parse
+from sve_carddb.core.json import canonical, digest, object_value, parse
 from sve_carddb.domains.digital.art_matches.importer import populate
 from sve_carddb.domains.digital.art_matches.loader import load
 from sve_carddb.domains.digital.art_matches.models import (
@@ -17,6 +17,7 @@ from sve_carddb.domains.digital.art_matches.models import (
 from sve_carddb.domains.digital.links.importer import populate_links
 from sve_carddb.domains.registry.storage import encode
 from sve_carddb.domains.translations.sources import Sources
+from sve_carddb.parse.pages import official_svwb
 
 from ...support.digital_link_import_fixtures import Fixture, make_fixture
 from ...support.translation_fixtures import HASH, template
@@ -141,6 +142,102 @@ def publish_art(db: Database, fixture: Fixture) -> None:
                 "printed_text_state": "unknown",
                 "source_id": "source",
             },
+        )
+
+
+@pytest.mark.parametrize(
+    ("evidence", "state", "published"),
+    [
+        ("shortlist", "matched", "matched"),
+        ("full", "not_found", "not_found"),
+        ("stale", "not_found", "unknown"),
+        ("missing_pages", "not_found", "unknown"),
+        ("wrong_image_url", "not_found", "unknown"),
+    ],
+)
+def test_catalogue_scope_uses_frozen_images_without_a_card_link(
+    baseline: Fixture,
+    tmp_path: Path,
+    evidence: str,
+    state: Literal["matched", "not_found"],
+    published: str,
+) -> None:
+    if evidence == "missing_pages":
+        baseline = make_fixture(
+            tmp_path / "partial-source",
+            art=True,
+            catalogue_count=official_svwb.PAGE_SIZE + 1,
+        )
+    row = art_record(baseline, state)
+    pages = [baseline.sources().document(ref) for ref in baseline.refs]
+    jp_source = next(source for lang, _, source in pages if lang == "ja")
+    catalogue_sha256 = digest(
+        canonical(
+            [
+                "digital-art-catalogue-v1",
+                "svwb",
+                [[official_svwb.list_url("ja", 0), jp_source.sha256]],
+                [
+                    ["evolved", "b" * 32],
+                    ["evolved", "d" * 32],
+                    ["normal", "a" * 32],
+                    ["normal", "c" * 32],
+                ],
+            ]
+        )
+    )
+    candidate = row.candidates[0]
+    if evidence == "wrong_image_url":
+        candidate = candidate.model_copy(
+            update={"image_url": candidate.image_url.replace("/card/", "/other/")}
+        )
+    record = Record.model_validate(
+        row.model_dump()
+        | {
+            "scope": "catalogue",
+            "as_of": "2026-11-29",
+            "same_card_targets": (),
+            "candidates": row.matches() if state == "matched" else (candidate,),
+            "complete": state == "not_found",
+            "catalogue_coverage": {
+                "catalogue_sha256": HASH if evidence == "stale" else catalogue_sha256,
+                "max_inliers": 0,
+            }
+            if state == "not_found"
+            else None,
+        }
+    )
+    adopted = entry(tmp_path, (record,))
+    config = object_value(parse(baseline.build.configuration.encode()))
+    context = baseline.changed(config | adopted.configuration())
+    sources = Sources({"test-store": baseline.store}, baseline.root, context)
+    with template(("digital_art",)).copy() as db:
+        publish_art(db, baseline)
+        existing_links = db.rows("digital_link")
+        with db.transaction():
+            result = populate(
+                db, adopted, revision=baseline.authored, links=None, sources=sources
+            )
+        assert result[published] == 1
+        assert sum(result.values()) == 1
+        assert db.rows("digital_link") == existing_links
+        assert bool(db.rows("digital_art_link")) == (state == "matched")
+        coverage = db.rows("digital_art_coverage")[0].values
+        assert coverage["state"] == published
+        assert coverage["scope"] == "catalogue"
+        assert coverage["as_of"] == "2026-11-29"
+
+
+def test_catalogue_absence_rejects_a_shortlist(baseline: Fixture) -> None:
+    row = art_record(baseline, "not_found")
+    with pytest.raises(ValueError, match="requires complete catalogue evidence"):
+        Record.model_validate(
+            row.model_dump()
+            | {
+                "scope": "catalogue",
+                "as_of": "2026-11-29",
+                "same_card_targets": (),
+            }
         )
 
 

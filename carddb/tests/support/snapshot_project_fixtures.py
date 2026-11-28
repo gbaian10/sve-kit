@@ -97,6 +97,7 @@ def extras() -> dict[str, dict[str, Value]]:
             "art_id": "art",
             "game": "sv1",
             "state": "matched",
+            "scope": "same_card",
             "as_of": "2026-09-29",
             "decision_id": "decision",
         },
