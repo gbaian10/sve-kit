@@ -53,7 +53,8 @@ impl Game {
         query: &str,
     ) -> Result<()> {
         // Every admitted print has a validated base face.
-        if !object.state["evolved_with"].is_string()
+        if object.copied_characteristics.is_none()
+            && !object.state["evolved_with"].is_string()
             && object.state["face"] == 0_u64
             && self.card_runtime.is_loaded(&object.card)
         {
@@ -120,6 +121,10 @@ impl Game {
             .ok_or_else(|| invalid("missing printed face"))?;
         let face = usize::try_from(face).map_err(invalid)?;
         self.catalog.face(&effective.card, face)?;
+        if let Some(copied) = &object.copied_characteristics {
+            self.catalog.face(&copied.print.card, copied.print.face)?;
+            return Ok((&copied.print.card, copied.print.face));
+        }
         Ok((&effective.card, face))
     }
 
@@ -372,12 +377,18 @@ impl Game {
             self.card_traits(holder)?.into_iter().map(TraitId).collect()
         };
         let class = Some(ClassId(text(&printed["card_class"])?.into()));
+        let title_print = if object.copied_characteristics.is_some() {
+            let (physical_card, physical_face) = self.physical_information_print(holder)?;
+            self.catalog.face(physical_card, physical_face)?
+        } else {
+            &printed
+        };
         let title = self
             .catalog
             .rule_bindings
             .title_code(
-                printed["title_code"].as_str().unwrap_or_default(),
-                printed["title"].as_str().unwrap_or_default(),
+                title_print["title_code"].as_str().unwrap_or_default(),
+                title_print["title"].as_str().unwrap_or_default(),
             )?
             .map(TitleId);
         let controller = player_id(&object.controller)?;

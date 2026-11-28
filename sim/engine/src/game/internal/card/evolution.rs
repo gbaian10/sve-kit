@@ -259,8 +259,8 @@ impl Game {
     fn run_internal_evolution(&mut self, decision: &Value, probe: bool) -> Result<bool> {
         let holder = string(&decision["source"]);
         let object = self.object(holder)?;
-        if object.state["evolved_with"].is_string()
-            || object.state["face"] != 0_i64
+        if !self.can_receive_evolution(holder)?
+            || (object.copied_characteristics.is_none() && object.state["face"] != 0_i64)
             || decision.get("ability").is_some()
         {
             return Ok(false);
@@ -359,14 +359,21 @@ pub(in crate::game::internal) fn resource_association(
     let object = game.object(base)?;
     let form_object = game.object(form)?;
     let face = usize::try_from(super::int(&form_object.state["face"])).map_err(invalid)?;
-    let base_name = game.catalog.rules_label(&object.card, 0)?;
+    let copied = object
+        .copied_characteristics
+        .as_ref()
+        .filter(|copy| copy.replaced_form.as_deref() != Some(form));
+    let (base_card, base_face) = copied.map_or((object.card.as_str(), 0), |copy| {
+        (copy.print.card.as_str(), copy.print.face)
+    });
+    let base_name = game.catalog.rules_label(base_card, base_face)?;
     let form_name = game.catalog.rules_label(&form_object.card, face)?;
     let is_evolve_follower =
         game.catalog.face(&form_object.card, face)?["card_type"] == "フォロワー・エボルヴ";
     if base_name == form_name {
         return Ok(true);
     }
-    let Some(program) = game.card_runtime.definitions.cards.get(&object.card) else {
+    let Some(program) = game.card_runtime.definitions.cards.get(base_card) else {
         return Ok(false);
     };
     let destinations = program
@@ -383,7 +390,7 @@ pub(in crate::game::internal) fn resource_association(
         return Ok(true);
     }
     // The association survives ability loss after the evolution choice was made.
-    let base_names = game.printed_card_names(&object.card, 0, "field")?;
+    let base_names = game.printed_card_names(base_card, base_face, "field")?;
     let form_names = game.printed_card_names(&form_object.card, face, "evolve_deck")?;
     Ok(form_names.iter().any(|candidate_form_name| {
         base_names.iter().any(|candidate_base_name| {

@@ -1,16 +1,16 @@
 //! Internal structural invariants for lowered IR, Quick procedures and checked Rust test fixtures.
 
 use super::{
-    AbilityChoiceKind, AbilityCostPolicy, AbilityOperand, AbilityOrigin, AbilitySource,
-    AbilityTriggerPolicy, Action, Arithmetic, BatchOutcome, Binding, Bool, BoolRead, Capture,
-    CaptureTime, CardQuantityOutcome, Cardinality, Control, CounterOperation,
-    CounterQuantityOutcome, Declaration, DiceOperation, Expr, FlipOutcome, Holder, Instruction,
-    InstructionBatch, InstructionContext, InstructionId, Int, IntFrozen, IntOperation, IntRead,
-    IterationCheck, Located, LookOutcome, MeasuredReceipt, MeasuredReceiptList, Nat, NatFrozen,
-    NatOperation, NatRead, Node, ObjectOperand, ObjectReceipt, ObjectReceiptList, ObjectRef,
-    ObjectView, PlayerRef, PlayerRelation, PlayerSet, Predicate, Program, ReceiptExport, ReceiptId,
-    ReceiptList, ReceiptLocation, ReceiptReference, RepeatBody, ResourceOperation, ScopeId,
-    SelectionView, Selector, SourceSpan, StepwiseMode, Termination,
+    AbilityChoiceKind, AbilityOperand, AbilityOrigin, AbilitySource, AbilityTriggerPolicy, Action,
+    Arithmetic, BatchOutcome, Binding, Bool, BoolRead, Capture, CaptureTime, CardQuantityOutcome,
+    Cardinality, Control, CounterOperation, CounterQuantityOutcome, Declaration, DiceOperation,
+    Expr, FlipOutcome, Holder, Instruction, InstructionBatch, InstructionContext, InstructionId,
+    Int, IntFrozen, IntOperation, IntRead, IterationCheck, Located, LookOutcome, MeasuredReceipt,
+    MeasuredReceiptList, Nat, NatFrozen, NatOperation, NatRead, Node, ObjectOperand, ObjectReceipt,
+    ObjectReceiptList, ObjectRef, ObjectView, PlayerRef, PlayerRelation, PlayerSet, Predicate,
+    Program, ReceiptExport, ReceiptId, ReceiptList, ReceiptLocation, ReceiptReference,
+    RecipientSet, RepeatBody, ResourceOperation, ScopeId, SelectionView, Selector, SourceSpan,
+    StepwiseMode, Termination,
 };
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::any::TypeId;
@@ -226,7 +226,7 @@ struct Environment {
     private_choice: bool,
     choice_candidates: BTreeSet<Key>,
     destroyed_before: BTreeSet<Key>,
-    distributions: BTreeMap<Key, super::RecipientSet>,
+    distributions: BTreeMap<Key, RecipientSet>,
     access: BTreeMap<Key, super::Visibility>,
     /// Public answers naming at most one field or EX card for current board statistics.
     public_board_singles: BTreeSet<Key>,
@@ -765,10 +765,15 @@ impl Checker {
                 if instruction_actor != &(PlayerRef::Controller {}) {
                     return self.reject();
                 }
-                let filter = match cost_policy {
-                    AbilityCostPolicy::Normal => AbilityChoiceKind::EvolutionTime,
-                    AbilityCostPolicy::WaiveOriginal => AbilityChoiceKind::UnionBurst,
+                let Some(slot) = self.env.bindings.get(&selection.key()) else {
+                    return Err(self.error(WellFormedReason::UnavailableBinding));
                 };
+                let BindingKind::Ability(filter) = slot.kind else {
+                    return Err(self.error(WellFormedReason::BindingType));
+                };
+                if !super::ability_play::compatible_cost(filter, *cost_policy) {
+                    return Err(self.error(WellFormedReason::BindingType));
+                }
                 self.reference(*selection, BindingKind::Ability(filter))
             }
             Action::DriveCheck { player, source, .. } => {
@@ -791,6 +796,14 @@ impl Checker {
             } => {
                 self.selector(population)?;
                 self.visibility(visibility)
+            }
+            Action::RedirectAttack { attacker, target } => {
+                self.selector(&Selector::Bound {
+                    reference: *attacker,
+                })?;
+                self.recipients(&RecipientSet::Bound {
+                    recipients: *target,
+                })
             }
             Action::RevealUntil {
                 deck,
@@ -834,6 +847,7 @@ impl Checker {
             Action::Destroy { objects }
             | Action::Banish { objects }
             | Action::Reveal { objects }
+            | Action::CopyOriginal { objects }
             | Action::FlipDown { objects }
             | Action::Posture { objects, .. } => self.selector(objects),
             Action::SummonRevealed { ranked, .. } => self.receipt(ranked),
@@ -1306,6 +1320,8 @@ const fn outcome(action: &Action) -> TypeId {
         | Action::Declare { .. }
         | Action::ScheduleTurn { .. }
         | Action::GameResult { .. }
+        | Action::RedirectAttack { .. }
+        | Action::CopyOriginal { .. }
         | Action::BoxPilot { .. } => TypeId::of::<OpaqueOutcome>(),
     }
 }

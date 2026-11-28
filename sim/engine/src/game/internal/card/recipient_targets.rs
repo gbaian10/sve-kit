@@ -8,6 +8,7 @@ use crate::game::player::QuestionPurpose;
 use crate::game::player::SelectionQuestion;
 use crate::game::player::Viewer;
 use crate::ir::ObjectRef;
+use crate::ir::Selector;
 use crate::ir::{
     Binding, Cardinality, ChoiceDomain, DamageRecipient, Decision, DecisionId, PlayerId, PlayerRef,
     RecipientSet, RuntimeDamageRecipient,
@@ -33,6 +34,15 @@ pub(super) fn check(candidates: &RecipientSet, bounds: Cardinality) -> Result<()
     }
     match candidates {
         RecipientSet::Leaders { players } if players.relative_to == (PlayerRef::Controller {}) => {
+            Ok(())
+        }
+        RecipientSet::AttackRedirects { .. }
+            if bounds
+                == (Cardinality {
+                    minimum: Nat(0),
+                    maximum: Some(Nat(1)),
+                }) =>
+        {
             Ok(())
         }
         RecipientSet::Objects { objects } => super::selection::field_selector(objects),
@@ -189,11 +199,15 @@ impl Game {
                 RuntimeDamageRecipient::Leader { .. } => None,
             })
             .collect::<Vec<_>>();
-        let requirements = self.target_requirements(
-            execution,
-            execution.player(self, &decision.actor)?,
-            &objects,
-        )?;
+        let requirements = if matches!(candidates, RecipientSet::AttackRedirects { .. }) {
+            vec![]
+        } else {
+            self.target_requirements(
+                execution,
+                execution.player(self, &decision.actor)?,
+                &objects,
+            )?
+        };
         let mut scores = requirements
             .iter()
             .map(|(_, count)| *count)
@@ -203,16 +217,9 @@ impl Game {
             usize::try_from(n.0).unwrap_or(usize::MAX)
         });
         let required_score = scores.into_iter().take(maximum).sum();
-        let saved = members
+        let saved = objects
             .iter()
-            .filter_map(|member| {
-                if let RuntimeDamageRecipient::Object { object } = member {
-                    Some(*object)
-                } else {
-                    None
-                }
-            })
-            .map(|object| Ok((object, characteristics(self, execution.object_id(object)?)?)))
+            .map(|&object| Ok((object, characteristics(self, execution.object_id(object)?)?)))
             .collect::<Result<Vec<_>>>()?;
         let public = members
             .iter()
@@ -280,6 +287,9 @@ impl Game {
         members: &mut Vec<RuntimeDamageRecipient>,
     ) -> Result<()> {
         match candidates {
+            RecipientSet::AttackRedirects { attacker } => {
+                self.attack_redirect_candidates(execution, *attacker, members)?;
+            }
             RecipientSet::Leaders { .. } => {
                 for member in execution.recipients(self, candidates)?.members() {
                     if !members.contains(member) {
@@ -361,5 +371,91 @@ impl Game {
         // This direct formal wait always replaces its stage; no branch may keep the prior one.
         execution.question_stage = Some(QuestionStage::Target);
         Ok(())
+    }
+}
+
+impl Game {
+    fn attack_redirect_candidates(
+        &self,
+        execution: &Execution,
+        attacker: Binding<Selector>,
+        members: &mut Vec<RuntimeDamageRecipient>,
+    ) -> Result<()> {
+        let defender = execution.context.controller;
+        let Some(attacking_id) = self.live_redirect_attacker(execution, attacker)? else {
+            return Ok(());
+        };
+        let opposing = self.object(attacking_id)?.controller.as_str();
+        let attacking_seat = player_id(opposing)?;
+        if attacking_seat == defender {
+            return Err(invalid("redirect attacker controller"));
+        }
+        members.push(RuntimeDamageRecipient::Leader {
+            player: attacking_seat,
+        });
+        for id in self.field_ids() {
+            if id != attacking_id && self.object_type(&id)?.contains("フォロワー") {
+                members.push(RuntimeDamageRecipient::Object {
+                    object: execution.reference(self, &id)?,
+                });
+            }
+        }
+        Ok(())
+    }
+
+    fn live_redirect_attacker<'game>(
+        &'game self,
+        execution: &Execution,
+        attacker: Binding<Selector>,
+    ) -> Result<Option<&'game str>> {
+        let current = self.attacker_against_leader(seat_name(execution.context.controller)?)?;
+        let Some(current) = current else {
+            return Ok(None);
+        };
+        let selected = execution.objects(
+            self,
+            &Selector::Bound {
+                reference: attacker,
+            },
+        )?;
+        let [selected] = selected.as_slice() else {
+            return Ok(None);
+        };
+        Ok((execution.object_id(*selected)? == current
+            && self.object(current)?.generation == selected.generation.0)
+            .then_some(current))
+    }
+
+    pub(in crate::game::internal) fn internal_attack_redirect(
+        &mut self,
+        execution: &Execution,
+        attacker: Binding<Selector>,
+        target: Binding<Vec<DamageRecipient>>,
+    ) -> Result<()> {
+        let Some(current) = self
+            .live_redirect_attacker(execution, attacker)?
+            .map(str::to_owned)
+        else {
+            return Ok(());
+        };
+        let recipients = execution.recipients(self, &RecipientSet::Bound { recipients: target })?;
+        let [recipient] = recipients.members() else {
+            return Ok(());
+        };
+        let (target_id, generation) = match recipient {
+            RuntimeDamageRecipient::Leader { player } => {
+                (format!("{}.leader", seat_name(*player)?), None)
+            }
+            RuntimeDamageRecipient::Object { object } => (
+                execution.object_id(*object)?.to_owned(),
+                Some(object.generation.0),
+            ),
+        };
+        self.retarget_leader_attack(
+            seat_name(execution.context.controller)?,
+            &current,
+            &target_id,
+            generation,
+        )
     }
 }

@@ -1,0 +1,27 @@
+format: 2
+kind: ruling
+id: R-0029
+revision: 1
+question: Athena 代受本來要給主戰者的攻擊傷害時，會與攻擊者戰鬥並因必殺被破壞嗎？
+decision: Athena 代受同一個傷害事件，不更換攻擊目標。它不會反擊，也不會因攻擊者的必殺被破壞。依實際傷害照常處理防禦降至零的規則。
+evidence:
+  - ref: Q780
+    kind: supporting
+    url: https://en.shadowverse-evolve.com/cards/?cardno=GFB01d-025EN
+    note: 有多張直立的 Athena 時，玩家選一張代受傷害。
+  - ref: CR 8.4.9.2、12.14.2.1
+    kind: supporting
+    version: "1.28.0"
+    url: https://en.shadowverse-evolve.com/wordpress/wp-content/uploads/2026/11/26163033/SVEE-Comprehensive-Rules_v1.28.0_261119.pdf
+    note: 必殺要求與該從者戰鬥，代受傷害不改變進行中戰鬥的攻擊對象。
+  - ref: project
+    kind: project
+    date: "2026-11-29"
+    reason: 傷害取代與戰鬥事實各自依其對象記錄。
+strength: inferred
+decided_on: "2026-11-29"
+applies_to: [I.damage]
+hint:
+  zh-TW: Athena 代受傷害，不和攻擊者戰鬥。
+  ja: アテナは代わりにダメージを受けますが、攻撃したフォロワーと交戦しません。
+  en: Athena receives the redirected damage without fighting the attacking follower.

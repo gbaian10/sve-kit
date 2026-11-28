@@ -1472,6 +1472,7 @@ impl Game {
             trigger_occurrence: None,
             play_counts: BTreeMap::new(),
             ward_entries: Vec::new(),
+            copied_holder: None,
             creating: None,
             nested: None,
             cost_override: None,

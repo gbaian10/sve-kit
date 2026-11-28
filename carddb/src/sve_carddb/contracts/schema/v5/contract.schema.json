@@ -43678,6 +43678,9 @@
         "not_keyword": {
           "$ref": "#/$defs/DSLNodes.NonemptyText"
         },
+        "attacking_own_leader": {
+          "const": true
+        },
         "has_trigger": {
           "const": true,
           "type": "boolean"
@@ -43900,6 +43903,18 @@
     "DSLNodes.A.static-effect": {
       "anyOf": [
         {
+          "type": "object",
+          "properties": {
+            "take_leader_damage": {
+              "const": true
+            }
+          },
+          "required": [
+            "take_leader_damage"
+          ],
+          "additionalProperties": false
+        },
+        {
           "$ref": "#/$defs/DSLNodes.A.effect"
         },
         {
@@ -44049,6 +44064,33 @@
         },
         "summon_revealed": {
           "$ref": "#/$defs/DSLNodes.A.act.summon-revealed"
+        },
+        "redirect_attack": {
+          "type": "object",
+          "properties": {
+            "ref": {
+              "$ref": "#/$defs/DSLNodes.BindingName"
+            }
+          },
+          "required": [
+            "ref"
+          ],
+          "additionalProperties": false
+        },
+        "copy_original": {
+          "type": "object",
+          "properties": {
+            "ref": {
+              "$ref": "#/$defs/DSLNodes.BindingName"
+            },
+            "may_play_evolve_time": {
+              "const": true
+            }
+          },
+          "required": [
+            "ref"
+          ],
+          "additionalProperties": false
         },
         "reveal_until": {
           "$ref": "#/$defs/DSLNodes.A.act.reveal-until"

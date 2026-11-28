@@ -1821,6 +1821,9 @@
         "not_keyword": {
           "$ref": "#/$defs/NonemptyText"
         },
+        "attacking_own_leader": {
+          "const": true
+        },
         "has_trigger": {
           "const": true,
           "type": "boolean"
@@ -16784,6 +16787,25 @@
         "summon_revealed": {
           "$ref": "#/$defs/A.act.summon-revealed"
         },
+        "redirect_attack": {
+          "type": "object",
+          "properties": {
+            "ref": {
+              "$ref": "#/$defs/BindingName"
+            }
+          },
+          "required": ["ref"],
+          "additionalProperties": false
+        },
+        "copy_original": {
+          "type": "object",
+          "properties": {
+            "ref": { "$ref": "#/$defs/BindingName" },
+            "may_play_evolve_time": { "const": true }
+          },
+          "required": ["ref"],
+          "additionalProperties": false
+        },
         "reveal_until": {
           "$ref": "#/$defs/A.act.reveal-until"
         },
@@ -20152,6 +20174,14 @@
     },
     "A.static-effect": {
       "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "take_leader_damage": { "const": true }
+          },
+          "required": ["take_leader_damage"],
+          "additionalProperties": false
+        },
         {
           "$ref": "#/$defs/A.effect"
         },

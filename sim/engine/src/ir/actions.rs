@@ -14,6 +14,7 @@ variants!(@visit Action {
     InstallEffect { subjects: InstallationSubjects, capture: InstallationTime, effect: Box<Effect>, duration: Duration } => ["action.install-effect"],
     Move { objects: Selector, movement: MoveSpec, reason: MoveReason } => ["action.move", "receipt.move-after"],
     Destroy { objects: Selector } => ["action.destroy", "receipt.move-after"],
+    RedirectAttack { attacker: Binding<Selector>, target: Binding<Vec<DamageRecipient>> } => ["action.redirect-attack"],
     Banish { objects: Selector } => ["action.banish", "receipt.move-after"],
     Discard { player: PlayerRef, mode: DiscardMode } => ["action.discard", "receipt.move-after"],
     Transfer { objects: Selector, destination_controller: PlayerRef } => ["action.transfer"],
@@ -24,6 +25,7 @@ variants!(@visit Action {
     Search { decision: DecisionId, player: PlayerRef, deck: PlayerRef, candidate: Binding<ObjectRef>, filter: Expr<Bool>, cardinality: Cardinality, groups: Option<SelectionConstraint>, destination: Option<SearchDestination>, continuation: SearchContinuation } => ["action.search", "receipt.move-after"],
     Reveal { objects: Selector } => ["action.reveal"],
     SummonRevealed { ranked: ReceiptReference<RevealOutcome>, cost_rank: PositiveNat } => ["action.summon-revealed"],
+    CopyOriginal { objects: Selector } => ["action.copy-original"],
     RevealUntil { deck: PlayerRef, candidate: Binding<ObjectRef>, predicate: Expr<Bool>, required: Expr<Nat> } => ["action.reveal-until"],
     Shuffle { deck: PlayerRef, scope: ShuffleScope, randomness: RandomnessPolicy } => ["action.shuffle"],
     Order { decision: DecisionId, cards: Selector, destinations: Vec<Placement>, chooser: PlayerRef, visibility: Visibility } => ["action.order", "receipt.move-after"],
@@ -241,6 +243,7 @@ pub enum SearchFound {}
 pub enum SearchRevealed {}
 
 variants!(RecipientSet {
+    AttackRedirects { attacker: Binding<Selector> } => ["recipient.attack-redirects"],
     Objects { objects: Selector } => ["recipient.objects"],
     Leaders { players: PlayerSet } => ["recipient.leaders"],
     Union { sets: Vec<RecipientSet> } => ["recipient.union"],

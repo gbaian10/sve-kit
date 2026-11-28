@@ -1696,6 +1696,8 @@ fn check_instruction(
             | Action::Declare { .. }
             | Action::Reveal { .. }
             | Action::SummonRevealed { .. }
+            | Action::RedirectAttack { .. }
+            | Action::CopyOriginal { .. }
             | Action::Random { .. }
             | Action::PlayCard { .. }
             | Action::PlayAbility { .. }

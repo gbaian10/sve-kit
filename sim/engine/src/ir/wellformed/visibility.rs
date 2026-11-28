@@ -282,6 +282,8 @@ impl Checker {
             | Action::Discard { .. }
             | Action::Transfer { .. }
             | Action::Damage { .. }
+            | Action::RedirectAttack { .. }
+            | Action::CopyOriginal { .. }
             | Action::Life { .. }
             | Action::Draw { .. }
             | Action::Search { .. }

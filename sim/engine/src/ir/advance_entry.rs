@@ -304,7 +304,8 @@ pub(crate) fn selection(decision: &Decision) -> Option<AdvanceSelection> {
         | BooleanState::Boxed
         | BooleanState::Racing
         | BooleanState::AdvanceSpell
-        | BooleanState::EnteredThisTurn => return None,
+        | BooleanState::EnteredThisTurn
+        | BooleanState::AttackingOpposingLeader => return None,
     };
     let selection = AdvanceSelection { name, kind };
     (*decision == choice(&keys, &selection)).then_some(selection)

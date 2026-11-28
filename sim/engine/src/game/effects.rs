@@ -197,7 +197,14 @@ impl Game {
             object.controller.clone_from(owner);
             if previous.zone != destination || previous.controller != *owner {
                 object.generation = object.generation.saturating_add(1);
+                object.copied_characteristics = None;
                 object.state = Self::moved_attributes(previous, &printed, destination)?;
+            }
+            if previous.zone == "evolution"
+                && destination == "evolve_deck"
+                && position == Some(Position::Top {})
+            {
+                object.state["face_up"] = json!(true);
             }
             let from = format!("{}.{}", previous.controller, previous.zone);
             if destination == "field" {

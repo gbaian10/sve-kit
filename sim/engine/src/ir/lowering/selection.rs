@@ -499,6 +499,7 @@ pub(super) struct ObjectFilter<'query> {
     pub counter: Option<(&'query str, ast::PowerBound, u64)>,
     pub keyword: Option<super::super::KeywordId>,
     pub not_keyword: Option<super::super::KeywordId>,
+    pub attacking_own_leader: Option<&'query ast::True>,
     pub has_evolve: bool,
     pub has_trigger: Option<&'query ast::True>,
     /// これと同名を除く: the candidate shares no name with the ability holder.
@@ -548,6 +549,7 @@ impl<'query> From<&'query ast::TargetQuery> for ObjectFilter<'query> {
             kind: query.kind.as_ref().map(super::search::card_kind),
             keyword: query.keyword.map(|keyword| keyword.0),
             not_keyword: query.not_keyword.map(|keyword| keyword.0),
+            attacking_own_leader: query.attacking_own_leader.as_ref(),
             has_evolve: query.has_evolve.is_some(),
             has_trigger: query.has_trigger.as_ref(),
             trait_id: query.r#trait.as_deref(),
@@ -958,6 +960,10 @@ fn state_filters(
     let mut predicates = Vec::new();
     for (expected, property) in [
         (filter.token, super::super::BooleanState::TokenStatus),
+        (
+            filter.attacking_own_leader.map(|_| true),
+            super::super::BooleanState::AttackingOpposingLeader,
+        ),
         (
             filter.has_trigger.map(|_| true),
             super::super::BooleanState::HasTrigger,

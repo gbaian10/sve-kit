@@ -509,6 +509,11 @@ impl Execution {
         recipients: &RecipientSet,
     ) -> Result<ResolvedRecipients> {
         let values = match recipients {
+            RecipientSet::AttackRedirects { .. } => {
+                return Err(unsupported(
+                    "attack redirect candidates outside their choice",
+                ));
+            }
             RecipientSet::Objects { objects } => {
                 self.check_damage_capture(objects)?;
                 self.objects(game, objects)?
@@ -1402,6 +1407,9 @@ impl Execution {
     }
 
     fn live_boolean(&self, game: &Game, read: &BoolRead) -> Result<Bool> {
+        if matches!(read, BoolRead::CopiedEvolutionTime {}) {
+            return Ok(Bool(game.internal_copied_evolve_time(self)?));
+        }
         match read {
             BoolRead::PhysicalSourceInZone { zone } => {
                 use crate::ir::PhysicalSourceZone;
