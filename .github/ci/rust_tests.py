@@ -182,6 +182,8 @@ def generate(
             str(ROOT / "carddb"),
             "--locked",
             "--no-default-groups",
+            "--extra",
+            "cli",
             "python",
             "-m",
             "tests.support.repository_current",

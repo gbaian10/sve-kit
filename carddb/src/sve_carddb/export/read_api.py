@@ -1,9 +1,11 @@
-"""Select and verify only the public closure of one export-offline preview root."""
+"""Read and verify public snapshot closures and related publication metadata."""
 
 import re
 import stat
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from typing import TYPE_CHECKING, Literal
 
 from jsonschema import ValidationError as SchemaError
 
@@ -30,14 +32,24 @@ from sve_carddb.export.image_upload import (
 )
 from sve_carddb.export.media_urls import display_url
 from sve_carddb.export.publication import require_preview
-from sve_carddb.export.reader import read_snapshot
+from sve_carddb.export.reader import (
+    PayloadIntegrityError,
+    SnapshotCompatibilityError,
+    compatible,
+    join_payloads,
+    read_snapshot,
+    validate_manifest,
+    verify_payload_bytes,
+)
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    from collections.abc import Callable
 
     from pydantic import JsonValue
 
     from sve_carddb.export.reader import Row
+
+type Release = Literal["current", "previous"]
 
 # JSON boundary helpers are part of the public reader contract for remote index consumers.
 __all__ = [
@@ -55,7 +67,11 @@ __all__ = [
     "ImageScope",
     "ImageUpload",
     "Member",
+    "Release",
     "Snapshot",
+    "SnapshotFileError",
+    "SnapshotValidationError",
+    "UnsupportedSnapshotError",
     "array",
     "canonical",
     "closure",
@@ -63,12 +79,14 @@ __all__ = [
     "current_image_keys",
     "digest",
     "directory",
+    "download_snapshot",
     "image_files",
     "integer",
     "load_battle_inputs",
     "load_export",
     "load_image_scope",
     "load_image_upload",
+    "load_published_snapshot",
     "load_snapshot",
     "object_value",
     "parse",
@@ -84,6 +102,8 @@ POINTER = "snapshots/preview/current.json"
 INDEX = "snapshots/versions/index.json"
 JSON_KEY = re.compile(r"snapshots/(?:blobs|manifests)/[0-9a-f]{64}\.json(?:\.br)?\Z")
 CONSTRUCTION_KEY = re.compile(r"construction/[0-9a-f]{64}/(?:jp|en)\.json\Z")
+_MANIFEST_HASH = re.compile(r"sha256:[0-9a-f]{64}\Z")
+_INDEX_FORMAT = 2
 _ENTRY = (
     "data_version",
     "published_at",
@@ -96,6 +116,18 @@ _ENTRY = (
 
 class ExportError(ValueError):
     """A redacted local contract or publication error safe for operator logs."""
+
+
+class UnsupportedSnapshotError(ExportError):
+    """The reader cannot handle the snapshot format or its requirements."""
+
+
+class SnapshotFileError(ExportError):
+    """A required file is missing, inaccessible, or fails byte integrity checks."""
+
+
+class SnapshotValidationError(ExportError):
+    """Snapshot metadata or content violates the public contract."""
 
 
 def read_member(root: Path, key: str) -> bytes:
@@ -137,7 +169,7 @@ class Export:
 def directory(root: Path) -> None:
     """Keep explicit input paths from following symlink aliases."""
     if not root.is_absolute() or root.resolve() != root or not root.is_dir():
-        raise ExportError("Explicit existing non-symlink directory required")
+        raise SnapshotFileError("Explicit existing non-symlink directory required")
 
 
 def construction_keys(
@@ -261,8 +293,68 @@ class Snapshot:
 
 
 def load_snapshot(root: Path) -> Snapshot:
-    """The same closure check as `load_export`, keeping the rows instead of the bytes."""
+    """Read an offline preview, including its declared Brotli representations."""
     _path, raw, manifest, members, tables = _verified(root)
+    return _snapshot(raw, manifest, members, tables)
+
+
+def load_published_snapshot(root: Path, *, version: Release = "current") -> Snapshot:
+    """Read current or previous from a local copy of the public version index and JSON."""
+    _snapshot_directory(root)
+    return _published_snapshot(lambda key: _read_local(root, key), version)
+
+
+def download_snapshot(
+    root: Path, fetch: Callable[[str], bytes], *, version: Release = "current"
+) -> Snapshot:
+    """Fetch one release's JSON into a new directory and return its verified rows.
+
+    The callback receives public keys relative to the CDN root and returns decoded
+    HTTP response bytes. It owns request headers, timeouts, and retry policy.
+    """
+    _snapshot_directory(root.parent)
+    if root.exists() or root.is_symlink():
+        raise SnapshotFileError("Download requires a new snapshot directory")
+    try:
+        with TemporaryDirectory(dir=root.parent) as temporary:
+            staging = Path(temporary)
+            snapshot = _published_snapshot(
+                lambda key: _download_member(staging, fetch, key), version
+            )
+            _file_call(
+                "Cannot move the verified snapshot into place", staging.rename, root
+            )
+    except OSError:
+        pass
+    else:
+        return snapshot
+    raise SnapshotFileError("Cannot prepare or close the snapshot download directory")
+
+
+def _download_member(staging: Path, fetch: Callable[[str], bytes], key: str) -> bytes:
+    raw = _fetch_member(fetch, key)
+    target = staging / key
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(raw)
+    except OSError:
+        pass
+    else:
+        return raw
+    raise SnapshotFileError("Cannot write snapshot member: " + key)
+
+
+def _fetch_member(fetch: Callable[[str], bytes], key: str) -> bytes:
+    try:
+        return fetch(key)
+    except Exception:  # ruff: ignore[blind-except, try-except-pass] -- transport exceptions can include credentials
+        pass
+    raise SnapshotFileError("Cannot fetch snapshot member: " + key)
+
+
+def _snapshot(
+    raw: bytes, manifest: Row, members: tuple[Member, ...], tables: dict[str, list[Row]]
+) -> Snapshot:
     icons: Row = {}
     if manifest["format_version"] == PROGRAM_DEPENDENCIES:
         programs = next(
@@ -291,20 +383,64 @@ def load_battle_inputs(
 def _verified(
     root: Path,
 ) -> tuple[str, bytes, dict[str, JsonValue], tuple[Member, ...], dict[str, list[Row]]]:
-    directory(root)
-    try:
-        return _load(root)
-    except ExportError:
-        raise
-    except ValueError, OSError, KeyError, TypeError, SchemaError:
-        raise ExportError("Export validation failed") from None
+    _snapshot_directory(root)
+
+    def read(key: str) -> bytes:
+        return _read_local(root, key)
+
+    path, hashed = _check_content(
+        "Invalid preview pointer", _preview_ref, read(POINTER)
+    )
+    raw, manifest = _read_manifest(read, path, hashed)
+    _check_content(
+        "Invalid preview snapshot version or regions",
+        require_preview,
+        manifest,
+        regions=tuple(map(string, array(manifest["regions"]))),
+    )
+    compressed_manifest = (root / (path + ".br")).exists()
+    members, tables = _load(read, manifest, include_brotli=True)
+    manifest_members = _encoded(read, path, raw, br=compressed_manifest)
+    return (
+        path,
+        raw,
+        manifest,
+        tuple(sorted(members + manifest_members, key=lambda m: m.key)),
+        tables,
+    )
+
+
+def _preview_ref(raw: bytes) -> tuple[str, str]:
+    pointer = object_value(parse(raw))
+    if set(pointer) != {"manifest_path", "manifest_sha256"}:
+        raise SnapshotValidationError("Invalid preview pointer")
+    return string(pointer["manifest_path"]), string(pointer["manifest_sha256"])
+
+
+def _published_snapshot(read: Callable[[str], bytes], version: Release) -> Snapshot:
+    if version not in {"current", "previous"}:
+        raise SnapshotValidationError("Snapshot version must be current or previous")
+    index = read_index(read(INDEX))
+    if index[version] is None:
+        raise SnapshotFileError("No previous snapshot in the public version index")
+    entry = object_value(index[version])
+    if not compatible(entry):
+        raise UnsupportedSnapshotError(
+            "Unsupported snapshot format, reader version or capability in the public version index"
+        )
+    path = string(entry["manifest_path"])
+    hashed = string(entry["manifest_sha256"])
+    raw, manifest = _read_manifest(read, path, hashed)
+    if any(manifest[key] != entry[key] for key in _ENTRY):
+        raise SnapshotValidationError("Manifest differs from its index entry")
+    members, tables = _load(read, manifest, include_brotli=False)
+    return _snapshot(raw, manifest, members, tables)
 
 
 def _load(
-    root: Path,
-) -> tuple[str, bytes, dict[str, JsonValue], tuple[Member, ...], dict[str, list[Row]]]:
-    path, raw, manifest = _manifest(root)
-    members = list(_encoded(root, path, raw, br=(root / (path + ".br")).exists()))
+    read: Callable[[str], bytes], manifest: Row, *, include_brotli: bool
+) -> tuple[tuple[Member, ...], dict[str, list[Row]]]:
+    members: dict[str, Member] = {}
     blobs: dict[str, bytes] = {}
     changes_ref = (
         object_value(manifest["changes_ref"])
@@ -314,62 +450,85 @@ def _load(
     file_paths = {
         string(object_value(file)["path"]) for file in array(manifest["files"])
     }
-    for row in _descriptions(manifest):
-        # changes_ref is not passed to read_snapshot, so it needs its own integrity check.
+    descriptions = _check_content(
+        "Invalid snapshot file descriptions", _descriptions, manifest
+    )
+    for row in descriptions:
+        # The change summary is outside the joined row payloads.
         is_changes_ref = (
             changes_ref is not None
             and string(row["path"]) == string(changes_ref["path"])
             and string(row["path"]) not in file_paths
         )
-        blobs[string(row["path"])], encoded = _blob(
-            root, row, verify_integrity=is_changes_ref
-        )
-        if is_changes_ref and manifest["format_version"] == PROGRAM_DEPENDENCIES:
-            validate("Changes", parse(blobs[string(row["path"])]), PROGRAM_DEPENDENCIES)
-        members += encoded
+        path = string(row["path"])
+        if path not in blobs:
+            blobs[path] = read(path)
+        raw = blobs[path]
+        if is_changes_ref:
+            _check_content(
+                "Invalid snapshot changes file", verify_payload_bytes, row, raw
+            )
+            if manifest["format_version"] == PROGRAM_DEPENDENCIES:
+                value = _check_content(
+                    "Invalid snapshot changes JSON: " + path, parse, raw
+                )
+                _check_content(
+                    "Invalid snapshot changes content: " + path,
+                    validate,
+                    "Changes",
+                    value,
+                    PROGRAM_DEPENDENCIES,
+                )
+        if include_brotli:
+            encoded = _blob_representations(read, row, raw)
+        else:
+            encoded = (Member(path, raw),)
+        members.update((item.key, item) for item in encoded)
     payloads = {
         string(f["key"]): blobs[string(f["path"])]
         for f in map(object_value, array(manifest["files"]))
     }
-    tables = read_snapshot(manifest, payloads)
-    unique = {m.key: m for m in members}
-    if set(unique) - {path + ".br"} != closure(path, manifest):
-        raise ExportError("Export members differ from the manifest closure")
-    return path, raw, manifest, tuple(unique[k] for k in sorted(unique)), tables
+    tables = _check_content(
+        "Snapshot payload content failed validation", join_payloads, manifest, payloads
+    )
+    return tuple(members[k] for k in sorted(members)), tables
 
 
-def _manifest(root: Path) -> tuple[str, bytes, dict[str, JsonValue]]:
-    pointer = object_value(parse(read_member(root, POINTER)))
-    if set(pointer) != {"manifest_path", "manifest_sha256"}:
-        raise ExportError("Invalid preview pointer")
-    path = string(pointer["manifest_path"])
-    raw = read_member(root, path)
+def _read_manifest(
+    read: Callable[[str], bytes], path: str, hashed: str
+) -> tuple[bytes, Row]:
+    if not _MANIFEST_HASH.fullmatch(hashed) or path != _manifest_path(hashed):
+        raise SnapshotValidationError("Manifest path differs from its SHA-256")
+    raw = read(path)
+    if digest(raw) != hashed:
+        raise SnapshotFileError("Manifest hash mismatch: " + path)
+    manifest = _check_content(
+        "Snapshot manifest failed validation: " + path, _parse_manifest, raw
+    )
+    return raw, manifest
+
+
+def _parse_manifest(raw: bytes) -> Row:
     manifest = object_value(parse(raw))
-    hashed = digest(raw)
-    if (
-        hashed != pointer["manifest_sha256"]
-        or path != "snapshots/manifests/" + hashed[7:] + ".json"
-        or canonical(manifest) != raw
-    ):
-        raise ExportError("Manifest differs from the preview pointer")
-    require_preview(manifest, regions=tuple(map(string, array(manifest["regions"]))))
-    profile(string(manifest["format_version"]))
-    return path, raw, manifest
+    if canonical(manifest) != raw:
+        raise ValueError("Noncanonical snapshot manifest")
+    validate_manifest(manifest)
+    return manifest
 
 
-def _blob(
-    root: Path, row: dict[str, JsonValue], *, verify_integrity: bool
-) -> tuple[bytes, tuple[Member, ...]]:
+def _manifest_path(hashed: str) -> str:
+    return "snapshots/manifests/" + hashed[7:] + ".json"
+
+
+def _blob_representations(
+    read: Callable[[str], bytes], row: Row, raw: bytes
+) -> tuple[Member, ...]:
     path = string(row["path"])
-    raw = read_member(root, path)
-    if verify_integrity and (digest(raw) != row["sha256"] or len(raw) != row["bytes"]):
-        raise ExportError("Export payload differs from its manifest")
-    lengths = object_value(row["compressed_bytes"])
-    encoded = _encoded(root, path, raw, br=lengths["br"] is not None)
-    actual = {m.key.removeprefix(path): len(m.raw) for m in encoded}
-    if actual.get(".br") != lengths["br"]:
-        raise ExportError("Export encoded length differs from its manifest")
-    return raw, encoded
+    br_size = object_value(row["compressed_bytes"])["br"]
+    encoded = _encoded(read, path, raw, br=br_size is not None)
+    if br_size is not None and len(encoded[-1].raw) != br_size:
+        raise SnapshotFileError("Brotli length mismatch: " + path + ".br")
+    return encoded
 
 
 def _descriptions(manifest: dict[str, JsonValue]) -> list[dict[str, JsonValue]]:
@@ -385,13 +544,61 @@ def _descriptions(manifest: dict[str, JsonValue]) -> list[dict[str, JsonValue]]:
     return rows
 
 
-def _encoded(root: Path, path: str, raw: bytes, *, br: bool) -> tuple[Member, ...]:
-    result = [Member(path, raw)]
-    if br:
-        encoded = read_member(root, path + ".br")
+def _encoded(
+    read: Callable[[str], bytes], path: str, raw: bytes, *, br: bool
+) -> tuple[Member, ...]:
+    plain = Member(path, raw)
+    if not br:
+        return (plain,)
+    encoded = read(path + ".br")
+    try:
         verify_brotli(encoded, raw)
-        result.append(Member(path + ".br", encoded, "br"))
-    return tuple(result)
+    except ValueError:
+        pass
+    else:
+        return (plain, Member(path + ".br", encoded, "br"))
+    raise SnapshotFileError("Invalid Brotli representation: " + path + ".br")
+
+
+def _check_content[T, **P](
+    message: str, check: Callable[P, T], /, *args: P.args, **kwargs: P.kwargs
+) -> T:
+    try:
+        return check(*args, **kwargs)
+    except PayloadIntegrityError as error:
+        failure: ExportError = SnapshotFileError(str(error))
+    except SnapshotCompatibilityError as error:
+        failure = UnsupportedSnapshotError(str(error))
+    except SnapshotFileError, SnapshotValidationError, UnsupportedSnapshotError:
+        raise
+    except ValueError, KeyError, TypeError, RecursionError, SchemaError:
+        failure = SnapshotValidationError(message)
+    # The original error can contain rejected input, even in a chained traceback.
+    raise failure
+
+
+def _file_call[T, **P](
+    message: str, access: Callable[P, T], /, *args: P.args, **kwargs: P.kwargs
+) -> T:
+    try:
+        return access(*args, **kwargs)
+    except OSError:
+        pass
+    raise SnapshotFileError(message)
+
+
+def _snapshot_directory(root: Path) -> None:
+    _file_call(
+        "Explicit existing non-symlink snapshot directory required", directory, root
+    )
+
+
+def _read_local(root: Path, key: str) -> bytes:
+    try:
+        return read_member(root, key)
+    except OSError, ExportError:
+        pass
+    raise SnapshotFileError("Cannot read snapshot member: " + key)
 
 
 def validate_index(value: dict[str, JsonValue]) -> None:
@@ -401,13 +608,17 @@ def validate_index(value: dict[str, JsonValue]) -> None:
 
 def read_index(raw: bytes) -> dict[str, JsonValue]:
     """Read canonical version index bytes independently of transport metadata."""
-    try:
-        value = object_value(parse(raw))
-        validate_index(value)
-    except ValueError, TypeError, KeyError, SchemaError:
-        raise ExportError("Invalid public version index") from None
+    return _check_content("Invalid public version index", _parse_index, raw)
+
+
+def _parse_index(raw: bytes) -> Row:
+    value = object_value(parse(raw))
+    index_format = integer(value["index_format"])
+    if index_format != _INDEX_FORMAT:
+        raise UnsupportedSnapshotError("Unsupported public version index format")
+    validate_index(value)
     if raw != canonical(value):
-        raise ExportError("Version index is not canonical")
+        raise SnapshotValidationError("Version index is not canonical")
     return value
 
 
