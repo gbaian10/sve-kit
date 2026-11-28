@@ -476,6 +476,11 @@ pub enum EventBody {
         /// Accepted value.
         value: Nat,
     },
+    /// A completed deck search.
+    DeckSearched {
+        /// The searching player. Card identities are only in separate authorized records.
+        player: Seat,
+    },
     /// A zone was shuffled; no order is disclosed.
     Shuffled {
         /// Owner of the zone.

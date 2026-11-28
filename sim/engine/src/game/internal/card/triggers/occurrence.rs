@@ -57,6 +57,12 @@ pub(super) fn player_event_context(pending: &PendingOccurrence) -> Option<Pendin
         Some(EventPayload::HandReveal { .. }) => (PendingEvent::HandReveal, false),
         Some(EventPayload::Banish { .. }) => (PendingEvent::Banish, false),
         Some(EventPayload::Draw { .. }) => (PendingEvent::Draw, false),
+        Some(EventPayload::DeckSearched { player }) => (
+            PendingEvent::DeckSearched {
+                player: event_viewer(*player)?,
+            },
+            false,
+        ),
         Some(EventPayload::DriveChecked { .. }) => (PendingEvent::DriveChecked, false),
         Some(EventPayload::DriveTrigger { .. }) => (PendingEvent::DriveTrigger, false),
         Some(EventPayload::Dice { event }) => (

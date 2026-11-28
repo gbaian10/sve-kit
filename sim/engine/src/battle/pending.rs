@@ -79,6 +79,7 @@ pub(super) const fn timing(value: native::TriggerTiming) -> wire::TriggerTiming 
         native::TriggerTiming::HandReveal => wire::TriggerTiming::HandReveal,
         native::TriggerTiming::Banish => wire::TriggerTiming::Banish,
         native::TriggerTiming::Draw => wire::TriggerTiming::Draw,
+        native::TriggerTiming::DeckSearched => wire::TriggerTiming::DeckSearched,
         native::TriggerTiming::DriveGained => wire::TriggerTiming::DriveGained,
         native::TriggerTiming::DriveChecked => wire::TriggerTiming::DriveChecked,
         native::TriggerTiming::DriveTrigger => wire::TriggerTiming::DriveTrigger,

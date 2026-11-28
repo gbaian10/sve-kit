@@ -218,7 +218,7 @@ fn player_events_unknown_draws_ignore_private_prints_and_physical_ids() {
 }
 
 #[test]
-fn player_events_unconditional_private_search_publishes_only_anonymous_move_and_shuffle() {
+fn player_events_private_search_names_the_searcher_and_keeps_movement_anonymous() {
     let mut game = game(1, 3);
     game.advance_player_input();
     game.execute_internal(
@@ -243,12 +243,20 @@ fn player_events_unconditional_private_search_publishes_only_anonymous_move_and_
         SubmissionKind::Applied
     );
     let events = history(&game, Viewer::P2);
-    assert_eq!(events.len(), 2);
+    assert_eq!(events.len(), 3);
+    let projected = project_batch([&events[0].kind], &NoLookups).unwrap();
+    assert!(matches!(
+        projected.as_slice(),
+        [ProjectedEvent {
+            body: EventBody::DeckSearched { player: Seat::P1 },
+            ..
+        }]
+    ));
     assert!(
-        matches!(&events[0].kind, EventKind::Movement { before, after, .. } if before.card.is_none() && after.card.is_none())
+        matches!(&events[1].kind, EventKind::Movement { before, after, .. } if before.card.is_none() && after.card.is_none())
     );
     assert!(
-        matches!(&events[1].kind, EventKind::Action(action) if action.kind == ActionKind::Shuffle)
+        matches!(&events[2].kind, EventKind::Action(action) if action.kind == ActionKind::Shuffle)
     );
 }
 

@@ -133,6 +133,8 @@ pub enum ActionKind {
     Dice,
     /// A performed shuffle, without a permutation.
     Shuffle,
+    /// A deck search without any private cards.
+    DeckSearch,
     /// Fusion result.
     Fusion,
     /// Race result.

@@ -32,6 +32,9 @@ pub(super) fn project(event: &PendingEvent) -> Result<TriggerEvent, ProjectionEr
         PendingEvent::HandReveal => TriggerEvent::HandReveal,
         PendingEvent::Banish => TriggerEvent::Banish,
         PendingEvent::Draw => TriggerEvent::Draw,
+        PendingEvent::DeckSearched { player } => TriggerEvent::DeckSearched {
+            player: super::common::seat(*player),
+        },
         PendingEvent::DriveChecked => TriggerEvent::DriveChecked,
         PendingEvent::DriveTrigger => TriggerEvent::DriveTrigger,
         PendingEvent::Dice { value } => TriggerEvent::Dice {

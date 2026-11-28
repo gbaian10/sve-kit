@@ -208,6 +208,10 @@ impl Execution {
                 action.kind = ActionKind::Shuffle;
                 action.player = viewer(*player);
             }
+            Fact::DeckSearched { player } => {
+                action.kind = ActionKind::DeckSearch;
+                action.player = viewer(*player);
+            }
             Fact::Declared { player, value } => {
                 action.kind = ActionKind::Declare;
                 action.player = viewer(*player);

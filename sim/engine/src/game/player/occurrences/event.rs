@@ -49,6 +49,11 @@ pub enum PendingEvent {
     Banish,
     /// Cards were drawn.
     Draw,
+    /// A player searched their deck.
+    DeckSearched {
+        /// The searching player.
+        player: Viewer,
+    },
     /// A Drive check completed.
     DriveChecked,
     /// A Drive trigger completed.
