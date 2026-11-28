@@ -60,6 +60,8 @@ pub(crate) fn load(paths: &[&str]) -> Vec<Value> {
         .args([
             "--locked",
             "--no-default-groups",
+            "--extra",
+            "cli",
             "python",
             "-c",
             "
