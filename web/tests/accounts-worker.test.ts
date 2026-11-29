@@ -197,7 +197,10 @@ describe("Worker accounts", () => {
       call(`/api/account/identities/${provider}`, { method: "DELETE" }, google)
     expect((await unlink("discord")).status).toBe(200)
     expect((await sessionRequest(discord)).account).toBeNull()
+    const laptop = await signIn("google", "player")
+    expect((await unlink("discord")).status).toBe(409)
     expect((await unlink("google")).status).toBe(409)
+    expect((await sessionRequest(laptop)).account?.id).toBe(google.account)
     expect(
       (await sessionRequest(google)).account?.identities.map(({ provider }) => provider),
     ).toEqual(["google"])

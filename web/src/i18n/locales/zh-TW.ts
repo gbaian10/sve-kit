@@ -721,6 +721,8 @@ const zhTW = {
       saving: "正在同步牌組…",
       error: "目前無法同步雲端牌組。",
       importing: "正在搬移本機牌組…",
+      importFull: "雲端牌組已達上限。本機牌組會保留，清出空間後可重試。",
+      sessionExpired: "草稿已保留在這個分頁。請在新分頁登入原本的帳號，再回到這裡。",
       importError: "部分本機牌組尚未搬移，可以重試。",
       conflict: "其他裝置已變更這副牌組。請檢查雲端版本。",
       draft: "草稿「{{name}}」尚未儲存。",

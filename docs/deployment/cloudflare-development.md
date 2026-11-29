@@ -513,11 +513,12 @@ bun x wrangler d1 migrations apply DB --remote --config wrangler.dev.jsonc
 本機 OAuth 用 `https://localhost:8787`，同樣需要逐一登記兩個完整回呼 URI。
 從 `web/` 先套用本機 migration，以忽略於 Git 的 `.dev.vars` 提供本機憑證，並啟用 HTTPS。
 瀏覽器在首次測試前需信任開發用自簽憑證。
+設定檔有 `routes`，不加 `--host` 時 Worker 收到的 `request.url` 仍是開發站網域，來源檢查會回 404。
 
 ```bash
 bun x wrangler d1 migrations apply DB --local --config wrangler.dev.jsonc
 bun x wrangler dev --config wrangler.dev.jsonc --local --ip localhost --port 8787 \
-  --local-protocol https --var SITE_ORIGIN:https://localhost:8787
+  --host localhost:8787 --local-protocol https --var SITE_ORIGIN:https://localhost:8787
 ```
 
 [Google Web Server OAuth](https://developers.google.com/identity/protocols/oauth2/web-server) ·

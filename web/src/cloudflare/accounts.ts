@@ -120,26 +120,27 @@ async function accountRequest(
   }
   const linkedProvider = providerOf(provider)
   if (method === "DELETE" && path.length === 2 && action === "identities" && linkedProvider) {
+    const unlinkable = `${activeSession}
+      AND EXISTS (SELECT 1 FROM account_identities WHERE account_id = ? AND provider = ?)
+      AND (SELECT count(*) FROM account_identities WHERE account_id = ?) > 1`
+    const unlinkArgs = [...sessionArgs(session), session.id, linkedProvider, session.id] as const
+    // Both statements test the identities before removal, so a refused unlink keeps other sessions.
     const remaining = await db.batch([
       db
         .prepare(
-          `
-        DELETE FROM account_identities WHERE account_id = ? AND provider = ? AND ${activeSession}
-          AND (SELECT count(*) FROM account_identities WHERE account_id = ?) > 1
-        RETURNING provider
-      `,
+          `DELETE FROM account_sessions WHERE account_id = ? AND token_hash <> ? AND ${unlinkable}`,
         )
-        .bind(session.id, linkedProvider, ...sessionArgs(session), session.id),
+        .bind(session.id, session.hash, ...unlinkArgs),
       db
         .prepare(
           `
-        DELETE FROM account_sessions WHERE account_id = ? AND token_hash <> ? AND ${activeSession}
-          AND NOT EXISTS (SELECT 1 FROM account_identities WHERE account_id = ? AND provider = ?)
+        DELETE FROM account_identities WHERE account_id = ? AND provider = ? AND ${unlinkable}
+        RETURNING provider
       `,
         )
-        .bind(session.id, session.hash, ...sessionArgs(session), session.id, linkedProvider),
+        .bind(session.id, linkedProvider, ...unlinkArgs),
     ])
-    const result = remaining[0] as { results: unknown[] }
+    const result = remaining[1] as { results: unknown[] }
     return result.results.length === 0 ? problem(409) : json(null)
   }
   if (action === "decks") {

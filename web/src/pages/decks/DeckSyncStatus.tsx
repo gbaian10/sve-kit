@@ -2,6 +2,7 @@ import { useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { Button } from "../../components/ui/Button"
+import { Link } from "../../components/ui/Link"
 import { Notice } from "../../components/ui/Notice"
 import { duplicateDeck } from "../../domain/deck/model"
 import { decksStore, type DeckSync } from "../../settings"
@@ -12,6 +13,8 @@ const STATUS = {
   error: "error",
   importing: "importing",
   "import-error": "importError",
+  "import-full": "importFull",
+  "session-expired": "sessionExpired",
   conflict: "conflict",
 } as const
 
@@ -20,7 +23,11 @@ export function DeckSyncStatus({ sync }: { readonly sync: DeckSync }) {
   const [saving, setSaving] = useState(false)
   const [copyError, setCopyError] = useState(false)
   const warning =
-    sync.status === "error" || sync.status === "import-error" || sync.status === "conflict"
+    sync.status === "error" ||
+    sync.status === "import-error" ||
+    sync.status === "import-full" ||
+    sync.status === "conflict" ||
+    sync.status === "session-expired"
   return (
     <div className="flex flex-col gap-2">
       {warning ? (
@@ -28,13 +35,19 @@ export function DeckSyncStatus({ sync }: { readonly sync: DeckSync }) {
           tone="warning"
           role="status"
           actions={
-            <Button
-              onClick={() => {
-                void decksStore.retrySync()
-              }}
-            >
-              {t("status.retry")}
-            </Button>
+            sync.status === "session-expired" ? (
+              <Link to="/account" target="_blank" rel="noopener noreferrer">
+                {t("account.login.signIn")}
+              </Link>
+            ) : (
+              <Button
+                onClick={() => {
+                  void decksStore.retrySync()
+                }}
+              >
+                {t("status.retry")}
+              </Button>
+            )
           }
         >
           {t(`decks.cloud.${STATUS[sync.status]}`)}
@@ -51,7 +64,7 @@ export function DeckSyncStatus({ sync }: { readonly sync: DeckSync }) {
           actions={
             <div className="flex flex-wrap gap-2">
               <Button
-                disabled={saving}
+                disabled={saving || sync.status === "session-expired"}
                 onClick={() => {
                   setSaving(true)
                   setCopyError(false)

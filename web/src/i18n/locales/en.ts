@@ -762,6 +762,10 @@ export default {
       saving: "Syncing decks…",
       error: "Cloud decks could not sync.",
       importing: "Moving local decks…",
+      importFull:
+        "Cloud storage is full. Your local decks are still here. Free some space and try again.",
+      sessionExpired:
+        "Your draft is kept in this tab. Sign in to the same account in the new tab, then come back here.",
       importError: "Some local decks still need to be moved. You can retry.",
       conflict: "Another device changed this deck. Check the cloud version.",
       draft: "Draft “{{name}}” is unsaved.",

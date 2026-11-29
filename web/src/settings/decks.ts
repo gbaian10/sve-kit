@@ -6,7 +6,15 @@ import { accountSession, hadCloudSession } from "./account-api"
 import { deleteDeck, readDecks, removeImportedDeck, writeDeck } from "./decks-db"
 
 export interface DeckSync {
-  status: "ready" | "saving" | "error" | "importing" | "import-error" | "conflict"
+  status:
+    | "ready"
+    | "saving"
+    | "error"
+    | "importing"
+    | "import-error"
+    | "import-full"
+    | "conflict"
+    | "session-expired"
   drafts: readonly Deck[]
 }
 
@@ -31,7 +39,8 @@ function createDecksStore() {
   let generation = 0
   let transportError = false
   let cloudLoaded = false
-  let importStatus: "ready" | "importing" | "import-error" = "ready"
+  let sessionExpired = false
+  let importStatus: "ready" | "importing" | "import-error" | "import-full" = "ready"
   let conflict = false
   const pending: Change[] = []
   const versions = new WeakMap<Deck, Version>()
@@ -49,8 +58,9 @@ function createDecksStore() {
       publish({ status: "ready", decks: sorted })
       return
     }
-    const status =
-      pending.length > 0
+    const status = sessionExpired
+      ? "session-expired"
+      : pending.length > 0
         ? "saving"
         : conflict
           ? "conflict"
@@ -70,12 +80,16 @@ function createDecksStore() {
       publish({ status: "unavailable" })
     }
   }
-  const refreshCloud = async (id: string) => {
+  const refreshCloud = async (id: string): Promise<void> => {
     if (pending.length > 0) return
     const before = generation
     try {
       const rows = await cloudDeckApi.list(id)
-      if (before !== generation) return
+      if (before !== generation) {
+        // A write landed meantime and its follow-up refresh joined this one, so read again.
+        if (pending.length === 0) await refreshCloud(id)
+        return
+      }
       confirmed = rows.map(({ deck, version }) => {
         versions.set(deck, { token: version })
         const draft = drafts.get(deck.id)
@@ -84,17 +98,21 @@ function createDecksStore() {
         return deck
       })
       cloudLoaded = true
+      sessionExpired = false
       transportError = false
       show()
     } catch (error) {
-      if (before !== generation) return
+      if (before !== generation) {
+        if (pending.length === 0) await refreshCloud(id)
+        return
+      }
       transportError = true
       if (error instanceof AccountRequestError && error.status === 401) {
-        // A different account may now own this browser's cookie.
+        // Keep drafts in the tab while requiring the same account to sign in again.
         confirmed = []
-        drafts.clear()
-        window.location.reload()
-        return
+        cloudLoaded = false
+        sessionExpired = true
+        if (drafts.size === 0) window.location.reload()
       }
       show()
     }
@@ -123,8 +141,11 @@ function createDecksStore() {
       }
       channel?.postMessage("changed")
       importStatus = "ready"
-    } catch {
-      importStatus = "import-error"
+    } catch (error) {
+      importStatus =
+        error instanceof AccountRequestError && error.status === 422
+          ? "import-full"
+          : "import-error"
     }
     await refresh()
     show()
@@ -262,7 +283,7 @@ function createDecksStore() {
       if (account === null) {
         loading = undefined
         await load()
-      } else if (importStatus === "import-error") {
+      } else if (importStatus === "import-error" || importStatus === "import-full") {
         await migrate(account)
       } else {
         conflict = false

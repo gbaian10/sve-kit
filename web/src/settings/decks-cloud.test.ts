@@ -24,6 +24,7 @@ it("moves local decks only after confirmation and preserves queued edits after a
   let imported = false
   let uploads = 0
   let writeCalls = 0
+  let authorized = true
   let reply: ((response: Response) => void) | undefined
   vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
     if (url === "/api/account") {
@@ -43,7 +44,10 @@ it("moves local decks only after confirmation and preserves queued edits after a
       imported = true
       return Promise.resolve(Response.json({ id: local.id }))
     }
-    if (url === "/api/account/decks") return Promise.resolve(Response.json(imported ? [cloud] : []))
+    if (url === "/api/account/decks")
+      return Promise.resolve(
+        authorized ? Response.json(imported ? [cloud] : []) : new Response(null, { status: 401 }),
+      )
     if (init?.method === "PUT") {
       writeCalls += 1
       return new Promise<Response>((resolve) => {
@@ -85,6 +89,19 @@ it("moves local decks only after confirmation and preserves queued edits after a
       })
     })
     expect(writeCalls).toBe(1)
+    authorized = false
+    await decksStore.reload()
+    expect(decksStore.get()).toMatchObject({
+      status: "unavailable",
+      cloud: { status: "session-expired", drafts: [second] },
+    })
+    authorized = true
+    await decksStore.reload()
+    expect(decksStore.get()).toMatchObject({
+      status: "ready",
+      decks: [cloud.deck],
+      cloud: { drafts: [second] },
+    })
     expect(await readDecks()).toEqual([])
   } finally {
     unsubscribe()

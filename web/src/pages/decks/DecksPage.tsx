@@ -89,7 +89,7 @@ export function DecksPage() {
           {t("decks.listHint")} <Link to="/account">{t("account.login.signIn")}</Link>
         </p>
       )}
-      {state.status === "unavailable" && (
+      {state.status === "unavailable" && state.cloud === undefined && (
         <Notice tone="warning" role="alert">
           {t("decks.unavailable")}
         </Notice>
