@@ -13,6 +13,7 @@ from sve_carddb.domains.digital.art_matches.models import Index, Record, Shard
 from sve_carddb.domains.registry.storage import read_yaml
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
     from pathlib import Path
 
 
@@ -48,10 +49,11 @@ def _model[T: RecordData](model: type[T], value: JsonValue) -> T:
         raise ValueError("Invalid art match fields") from None
 
 
-def _images(
-    shard: Shard, known: dict[tuple[str, str, str, str], tuple[str, str]]
+def check_images(
+    records: Iterable[Record], known: dict[tuple[str, str, str, str], tuple[str, str]]
 ) -> None:
-    for record in shard.records:
+    """Require every reference to a permanent style to agree on its image."""
+    for record in records:
         for image in record.candidates:
             key = record.game, image.official_id, image.phase, image.style_key
             source = image.image_url, image.image_sha256
@@ -59,8 +61,8 @@ def _images(
                 raise ValueError("Digital art style has conflicting image evidence")
 
 
-def load(root: Path) -> Snapshot | None:
-    """An absent entry is unknown; a malformed or incomplete entry fails closed."""
+def load(root: Path, *, installing: frozenset[str] = frozenset()) -> Snapshot | None:
+    """Verify closure, allowing only the writer's exact unindexed retry paths."""
     directory = root / "digital/art-matches"
     if not directory.exists() and not directory.is_symlink():
         return None
@@ -75,7 +77,8 @@ def load(root: Path) -> Snapshot | None:
         for p in files
         if not p.is_dir() and p != index_path
     }
-    if present != set(index.includes):
+    indexed = set(index.includes)
+    if indexed - present or present - indexed != installing - indexed:
         raise ValueError("Art match indexed file closure differs from disk")
     shards = []
     subjects = set()
@@ -91,7 +94,7 @@ def load(root: Path) -> Snapshot | None:
         raw = file.read_bytes()
         value = read_yaml(file)
         shard = _model(Shard, value)
-        _images(shard, images)
+        check_images(shard.records, images)
         for record in shard.records:
             if record.shortlist is not None:
                 run = index.shortlist_runs.get(record.shortlist.run)

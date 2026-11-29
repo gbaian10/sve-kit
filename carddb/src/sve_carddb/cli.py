@@ -99,6 +99,7 @@ from sve_carddb.parse.pages import official_sv1 as sv1
 from sve_carddb.parse.pages import official_svwb as svwb
 from sve_carddb.parse.pages.official_jp import parse_list_first
 from sve_carddb.workflows.authoring_commands import app as author_app
+from sve_carddb.workflows.digital_art.commands import app as digital_art_matches_app
 from sve_carddb.workflows.export import app as snapshot_app
 from sve_carddb.workflows.extract import extract_cards
 from sve_carddb.workflows.image_index import app as images_app
@@ -109,6 +110,7 @@ if TYPE_CHECKING:
 
 app = typer.Typer(no_args_is_help=True, help="Crawl and build the SVE card database.")
 app.add_typer(digital_links_app, name="digital-links")
+app.add_typer(digital_art_matches_app, name="digital-art-matches")
 app.add_typer(digital_name_policies_app, name="digital-name-policies")
 app.add_typer(parsed_cards_app, name="parsed-cards")
 app.add_typer(registry_app, name="registry")
