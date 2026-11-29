@@ -82,6 +82,15 @@ class TextPlan:
         """Keep raw source observations immutable while exposing corrected candidates."""
         return corrected_observations(self.observations, self.corrections)
 
+    def printing_formats(self) -> dict[str, str]:
+        """Keep the official EN Format at the printing identity it was observed on."""
+        return {
+            item.printing_id: format_value
+            for item in self.observations
+            if item.region == "en"
+            and (format_value := item.card.official_format) is not None
+        }
+
     def publication_identity(self) -> PreviewPlan:
         """Unresolved active corrections block output; pending wording is still visible."""
         return close_preview(

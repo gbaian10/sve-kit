@@ -3549,11 +3549,18 @@
             "unknown",
             null
           ]
+        },
+        {
+          "enum": [
+            "Any",
+            "Gloryfinder",
+            null
+          ]
         }
       ],
       "items": false,
-      "minItems": 30,
-      "maxItems": 30,
+      "minItems": 31,
+      "maxItems": 31,
       "x-columns": [
         "id",
         "card_id",
@@ -3584,7 +3591,8 @@
         "manual_name_unit_id",
         "manual_type_code",
         "manual_available_on",
-        "manual_date_precision"
+        "manual_date_precision",
+        "official_format"
       ],
       "x-types": [
         {
@@ -3739,6 +3747,14 @@
               "day",
               "month",
               "unknown"
+            ]
+          }
+        },
+        {
+          "nullable": {
+            "enum": [
+              "Any",
+              "Gloryfinder"
             ]
           }
         }
@@ -9293,11 +9309,18 @@
             "unknown",
             null
           ]
+        },
+        {
+          "enum": [
+            "Any",
+            "Gloryfinder",
+            null
+          ]
         }
       ],
       "items": false,
-      "minItems": 30,
-      "maxItems": 30,
+      "minItems": 31,
+      "maxItems": 31,
       "x-columns": [
         "id",
         "card_id",
@@ -9328,7 +9351,8 @@
         "manual_name_unit_id",
         "manual_type_code",
         "manual_available_on",
-        "manual_date_precision"
+        "manual_date_precision",
+        "official_format"
       ],
       "x-types": [
         {
@@ -9483,6 +9507,14 @@
               "day",
               "month",
               "unknown"
+            ]
+          }
+        },
+        {
+          "nullable": {
+            "enum": [
+              "Any",
+              "Gloryfinder"
             ]
           }
         }
@@ -19078,7 +19110,8 @@
                         "manual_name_unit_id",
                         "manual_type_code",
                         "manual_available_on",
-                        "manual_date_precision"
+                        "manual_date_precision",
+                        "official_format"
                       ]
                     },
                     "maxItems": 0
@@ -21470,7 +21503,8 @@
                         "manual_name_unit_id",
                         "manual_type_code",
                         "manual_available_on",
-                        "manual_date_precision"
+                        "manual_date_precision",
+                        "official_format"
                       ]
                     },
                     "minItems": 1,
@@ -23906,7 +23940,8 @@
                         "manual_name_unit_id",
                         "manual_type_code",
                         "manual_available_on",
-                        "manual_date_precision"
+                        "manual_date_precision",
+                        "official_format"
                       ]
                     },
                     "maxItems": 0

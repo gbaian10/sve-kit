@@ -45,6 +45,7 @@ class Decisions:
     active_scopes: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
     aligned_regions: frozenset[tuple[str, str]] = frozenset()
     supplemental_restrictions: tuple[CardExtrasRestriction, ...] = ()
+    printing_formats: Mapping[str, str] = field(default_factory=dict)
 
     def with_text_views(
         self,

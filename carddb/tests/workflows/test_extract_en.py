@@ -81,6 +81,7 @@ def test_static_synthetic_page_has_an_independent_full_record(
     stats = {"cost": expected["cost"], "power": "3", "hp": "3"}
     [face] = record.faces
     assert record.number == number
+    assert record.official_format == "Any"
     assert face.name == name
     assert face.info == info
     assert face.stats == stats

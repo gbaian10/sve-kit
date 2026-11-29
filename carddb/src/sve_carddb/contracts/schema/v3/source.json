@@ -5880,6 +5880,23 @@
               ]
             }
           }
+        },
+        "official_format": {
+          "schema": {
+            "enum": [
+              "Any",
+              "Gloryfinder",
+              null
+            ]
+          },
+          "descriptor": {
+            "nullable": {
+              "enum": [
+                "Any",
+                "Gloryfinder"
+              ]
+            }
+          }
         }
       },
       "constraints": {
@@ -10209,6 +10226,9 @@
           "from": "printing"
         },
         "manual_date_precision": {
+          "from": "printing"
+        },
+        "official_format": {
           "from": "printing"
         }
       },

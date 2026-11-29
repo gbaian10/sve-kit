@@ -926,6 +926,7 @@ def build(  # ruff: ignore[too-many-locals, complex-structure, too-many-statemen
             else name_result.card_name_targets,
             related_regions=applicable_reskin_regions(db, texts, vocabulary=vocabulary),
             supplemental_restrictions=restrictions,
+            printing_formats=texts.printing_formats(),
             display_bindings=(
                 *(() if name_result is None else name_result.bindings),
                 *display_bindings(
