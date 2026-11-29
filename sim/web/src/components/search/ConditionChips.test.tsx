@@ -7,6 +7,7 @@ import { formatQuery, parseQuery } from "../../domain/query/codec"
 import { DEFAULT_QUERY, type QueryState } from "../../domain/query/model"
 import { renderInRouter } from "../../test-utils"
 import { ConditionChips } from "./ConditionChips"
+import type { SelectionGroup } from "./selection-summary"
 
 const GROUPS = {
   pr: ["pr:br", "pr:gr", "pr:unknown"],
@@ -19,7 +20,7 @@ function Harness({
   sets = [],
 }: {
   readonly initial: string
-  readonly sets?: readonly string[]
+  readonly sets?: readonly SelectionGroup[]
 }) {
   const [query, setQuery] = useState<QueryState>(() => parseQuery(new URLSearchParams(initial)))
   return (
@@ -33,7 +34,7 @@ function Harness({
         traitLabel={(code) => ({ pixie: "妖精" })[code] ?? code}
         artistLabel={(id) => ({ "y:a": "Hisakata" })[id] ?? id}
         setLabel={(code) => code}
-        sets={sets}
+        setSections={sets}
         keywordLabel={(id) => id}
         groups={GROUPS}
         onChange={setQuery}
@@ -142,10 +143,11 @@ it("ignores the removed PR condition and keeps remaining chips removable", async
 })
 
 describe("condition chips for sets", () => {
-  const sets = ["bp01", "bp02", "bp03", "bp04", "bp05"]
+  const codes = ["bp01", "bp02", "bp03", "bp04", "bp05"]
+  const sets = [{ key: "booster", title: "補充包", codes }]
 
   it("reads every set as one chip that clears back to all", async () => {
-    await renderInRouter(<Harness initial={`set=${sets.join(",")}`} sets={sets} />)
+    await renderInRouter(<Harness initial={`set=${codes.join(",")}`} sets={sets} />)
     expect(chips()).toEqual(["卡包：全部（已勾選 5 項）"])
     await userEvent.click(
       screen.getByRole("button", { name: "移除條件：卡包：全部（已勾選 5 項）" }),
@@ -159,10 +161,27 @@ describe("condition chips for sets", () => {
   })
 
   it("keeps an unavailable set removable and lists exactly half set by set", async () => {
-    await renderInRouter(<Harness initial="set=bp01,bp02,old-pack" sets={sets.slice(0, 4)} />)
+    await renderInRouter(
+      <Harness
+        initial="set=bp01,bp02,old-pack"
+        sets={[{ key: "booster", title: "補充包", codes: codes.slice(0, 4) }]}
+      />,
+    )
     expect(chips()).toEqual(["bp01", "bp02", "old-pack"])
     await userEvent.click(screen.getByRole("button", { name: "移除條件：old-pack" }))
     expect(chips()).toEqual(["bp01", "bp02"])
     expect(url()).toBe("set=bp01,bp02")
+  })
+
+  it("reads a whole section as one chip that clears only that section", async () => {
+    const sections = [
+      { key: "booster", title: "補充包", codes: ["bp01", "bp02"] },
+      { key: "collaboration", title: "合作包", codes: ["cp01", "cp02", "cp03"] },
+      { key: "deck", title: "牌組", codes: ["sd01", "sd02", "sd03", "sd04"] },
+    ]
+    await renderInRouter(<Harness initial="set=cp01,cp02,cp03,sd01" sets={sections} />)
+    expect(chips()).toEqual(["合作包（全部）", "sd01"])
+    await userEvent.click(screen.getByRole("button", { name: "移除條件：合作包（全部）" }))
+    expect(url()).toBe("set=sd01")
   })
 })

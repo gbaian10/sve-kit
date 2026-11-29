@@ -42,7 +42,7 @@ export function ArtistFilter({
   return (
     <FacetFilter
       label={t("filters.artists")}
-      groups={[items]}
+      sections={[{ key: "all", lists: [items] }]}
       counts={counts}
       selected={selected}
       onChange={onChange}

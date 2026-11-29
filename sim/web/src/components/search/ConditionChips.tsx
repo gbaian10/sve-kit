@@ -11,7 +11,7 @@ import { Chip } from "../ui/Chip"
 import { locationLabel } from "./facet-labels"
 import { mechanicConditionLabel } from "./mechanic-labels"
 import { prBadgeVisual, prStyleLabel, prStyleVisual, rarityBadgeVisual } from "./rarityVisuals"
-import { selectionSummary } from "./selection-summary"
+import { type SelectionGroup, selectionParts, selectionSummary } from "./selection-summary"
 
 export interface ConditionChipsProps {
   readonly query: QueryState
@@ -24,7 +24,8 @@ export interface ConditionChipsProps {
   readonly traitLabel: (code: string) => string
   readonly artistLabel: (id: string) => string
   readonly setLabel: (code: string) => string
-  readonly sets: readonly string[]
+  /** The set dropdown's sections; a fully selected one reads as one chip. */
+  readonly setSections: readonly SelectionGroup[]
   /** The sub-values the panel offers under each parent (`pr`, `token`, `leader`), as tokens. */
   readonly groups: Readonly<Record<string, readonly string[]>>
   readonly onChange: (next: QueryState) => void
@@ -58,19 +59,20 @@ export function ConditionChips({
   artistLabel,
   keywordLabel,
   setLabel,
-  sets,
+  setSections,
   groups,
   onChange,
   onClear,
 }: ConditionChipsProps) {
   const { t } = useTranslation()
   const setConditions = (): Condition[] => {
-    const summary = selectionSummary(t, sets, query.sets, setLabel)
+    const offered = setSections.flatMap((section) => section.codes)
+    const summary = selectionSummary(t, offered, query.sets, setLabel)
     if (!summary)
-      return query.sets.map((code) => ({
-        key: `set:${code}`,
-        label: setLabel(code),
-        without: { ...query, sets: query.sets.filter((other) => other !== code) },
+      return selectionParts(t, setSections, query.sets, setLabel).map((part) => ({
+        key: `set:${part.key}`,
+        label: part.label,
+        without: { ...query, sets: query.sets.filter((code) => !part.codes.includes(code)) },
       }))
     return [
       {

@@ -30,6 +30,7 @@ import { LocationFilter } from "../../components/search/LocationFilter"
 import { PrintedMechanismFilter } from "../../components/search/PrintedMechanismFilter"
 import { RarityFilter } from "../../components/search/RarityFilter"
 import { SearchBar } from "../../components/search/SearchBar"
+import { setSections } from "../../components/search/set-sections"
 import { SetFilter } from "../../components/search/SetFilter"
 import { TraitFilter } from "../../components/search/TraitFilter"
 import { TypeFilter } from "../../components/search/TypeFilter"
@@ -482,7 +483,11 @@ export function CardBrowser({
         const option = sets?.find((item) => item.code === code)
         return option ? setCaption(option, textLang).text : code
       }}
-      sets={sets?.map((item) => item.code) ?? []}
+      setSections={setSections(t, sets ?? []).map((section) => ({
+        key: section.key,
+        title: section.title,
+        codes: section.lists.flat().map((item) => item.code),
+      }))}
       groups={{
         pr: prStyleTokens(printingOptions?.rarity.styles ?? []),
         token: tokenKindTokens(printingOptions?.location.counts ?? {}),
@@ -588,6 +593,17 @@ export function CardBrowser({
             </div>
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
               {toolbarStart}
+              {hasVisibleConditions && (
+                // The chips share the toolbar line and scroll sideways instead of wrapping, so
+                // adding a condition never pushes the results down. The negative margin keeps the
+                // chips' vertical hit areas inside the scroller without making the line taller.
+                <div
+                  data-condition-scroll=""
+                  className="-my-2 min-w-0 flex-1 overflow-x-auto py-2 [&>[role=group]]:w-max [&>[role=group]]:flex-nowrap [&>[role=group]>*]:shrink-0"
+                >
+                  {conditionChips}
+                </div>
+              )}
               {total !== null && (
                 <div className="ml-auto flex shrink-0 items-center gap-3">
                   {viewSwitch}
@@ -595,15 +611,6 @@ export function CardBrowser({
                 </div>
               )}
             </div>
-            {hasVisibleConditions && (
-              // Chip hit areas extend vertically; reserve room so the row has no vertical overflow.
-              <div
-                data-condition-scroll=""
-                className="min-w-0 overflow-x-auto py-2 [&>[role=group]]:flex-nowrap [&>[role=group]>*]:shrink-0"
-              >
-                {conditionChips}
-              </div>
-            )}
           </div>
           {!sidebar.layout && (
             <FilterSheet

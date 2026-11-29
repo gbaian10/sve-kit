@@ -49,7 +49,7 @@ function Harness({ sidebar }: { readonly sidebar: boolean }) {
         traitLabel={(code) => code}
         artistLabel={(code) => code}
         setLabel={(code) => code}
-        sets={[]}
+        setSections={[]}
         groups={{}}
         onChange={setQuery}
         onClear={() => {

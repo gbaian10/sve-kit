@@ -6,6 +6,7 @@ import type { TextLang } from "../../domain/search"
 import { setCaption, setLabel } from "../../domain/sets"
 import { FacetFilter } from "./FacetFilter"
 import { Toggle } from "./FilterControls"
+import { setSections } from "./set-sections"
 
 interface SetOption {
   readonly code: string
@@ -37,24 +38,7 @@ export function SetFilter({
     label: setCaption(set, textLang).text,
     fullWidth: true,
   }))
-  const kindOrder = ["booster", "collaboration", "special_pack", "promo", "deck", "special"]
-  const groups = kindOrder.flatMap((kind) => {
-    const kindSets = options.filter((set) => set.kind === kind)
-    if (kind !== "deck") return kindSets.length ? [kindSets] : []
-
-    // This is display grouping only; card ownership always comes from home_set_id. The data has no deck-series field yet, so use that authored field if one is added.
-    const deckGroups = new Map<string, typeof kindSets>()
-    for (const set of kindSets) {
-      const prefix = /^[A-Za-z]+/u.exec(set.publicCode)?.[0] ?? ""
-      const group = deckGroups.get(prefix) ?? []
-      group.push(set)
-      deckGroups.set(prefix, group)
-    }
-    return [...deckGroups.values()]
-  })
-  const knownKinds = new Set(kindOrder)
-  const unknownSets = options.filter((set) => !knownKinds.has(set.kind ?? ""))
-  if (unknownSets.length) groups.push(unknownSets)
+  const sections = setSections(t, options)
   const toggleSet = (code: string) => {
     onChange(
       selected.includes(code)
@@ -67,7 +51,7 @@ export function SetFilter({
   return (
     <FacetFilter
       label={t("filters.sets")}
-      groups={groups}
+      sections={sections}
       counts={counts}
       selected={selected}
       onChange={onChange}
