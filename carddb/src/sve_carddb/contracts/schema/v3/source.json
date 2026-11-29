@@ -5354,6 +5354,14 @@
               "scalar": "Region"
             }
           }
+        },
+        "engine_supported": {
+          "schema": {
+            "$ref": "#/$defs/Bool"
+          },
+          "descriptor": {
+            "scalar": "Bool"
+          }
         }
       },
       "constraints": {
@@ -5869,6 +5877,23 @@
                 "day",
                 "month",
                 "unknown"
+              ]
+            }
+          }
+        },
+        "official_format": {
+          "schema": {
+            "enum": [
+              "Any",
+              "Gloryfinder",
+              null
+            ]
+          },
+          "descriptor": {
+            "nullable": {
+              "enum": [
+                "Any",
+                "Gloryfinder"
               ]
             }
           }
@@ -10071,6 +10096,9 @@
               "scalar": "Region"
             }
           }
+        },
+        "engine_supported": {
+          "from": "card"
         }
       },
       "constraints": {}
@@ -10198,6 +10226,9 @@
           "from": "printing"
         },
         "manual_date_precision": {
+          "from": "printing"
+        },
+        "official_format": {
           "from": "printing"
         }
       },

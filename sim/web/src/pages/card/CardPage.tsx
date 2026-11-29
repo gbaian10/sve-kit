@@ -39,6 +39,7 @@ import { Button } from "../../components/ui/Button"
 import { cn } from "../../components/ui/cn"
 import { Dialog } from "../../components/ui/Dialog"
 import { Link } from "../../components/ui/Link"
+import { Notice } from "../../components/ui/Notice"
 import { useToast } from "../../components/ui/toast-context"
 import {
   arrayValue,
@@ -896,6 +897,11 @@ export function CardView({
             <CardReleaseDate date={releaseDate} />
             {cardId && catalog && (
               <CardRestrictions client={client} cardId={cardId} region={region} />
+            )}
+            {card?.["engine_supported"] === false && (
+              <Notice tone="warning" className="mb-4">
+                {t("card.engineUnsupported")}
+              </Notice>
             )}
             {views.map(({ faceId, ordinal, wording, revision, faceSummary, name }) => {
               const basics =

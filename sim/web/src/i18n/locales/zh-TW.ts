@@ -272,6 +272,8 @@ const zhTW = {
     updatingResults: "更新結果中…",
     restrictionsSynthetic: "合成測試資料，非官方禁限",
     restrictionsOnly: "只顯示禁限卡",
+    gloryfinderOnly: "只顯示 Gloryfinder 卡",
+    gloryfinderOnlyHint: "卡名下方印有 GLORYFINDER，只能用於 Gloryfinder 賽制",
     restrictionsSyntheticDate: "Standard · 以 {{date}} 合成一覽為準",
     restrictionsDate: "Standard · 以 {{date}} 官方一覽為準",
     restrictionsUnknown: "禁限資料未確認，無法篩選",
@@ -539,6 +541,7 @@ const zhTW = {
     imageUnfetched: "卡圖未抓取",
     imageDownloading: "卡圖載入中",
     noEffect: "這張卡沒有效果文字",
+    engineUnsupported: "對戰引擎尚未支援這張卡的效果，含這張卡的牌組不能進大廳對戰。",
     noTranslation: "尚無譯名",
   },
   status: {
@@ -624,6 +627,7 @@ const zhTW = {
     },
   },
   cardPage: {
+    engineUnsupported: "引擎尚未支援",
     releaseDate: "發行日：",
     anniversaryStamp: "週年標誌",
     unknownStamp: "標誌種類未確認",
@@ -675,6 +679,7 @@ const zhTW = {
     notFoundHint: "卡號可能打錯了，或這張卡還沒收錄。",
   },
   decks: {
+    engineUnsupported: "含引擎尚未支援的卡",
     pageTitle: "我的牌組",
     listHint: "牌組存在這個瀏覽器裡；之後登入後可搬進帳號。",
     loading: "正在讀取牌組…",
@@ -1078,6 +1083,7 @@ const zhTW = {
   },
   play: {
     practice: {
+      engineUnsupported: "牌組含引擎尚未支援的卡，無法開始對局。",
       attack: "以{{name}}攻擊{{target}}",
       opponentLeader: "對手主戰者",
       resolve: "結算{{name}}的能力",

@@ -45,6 +45,10 @@ Schema 驗欄序、tuple 長度、required-nullable、額外欄及 enum。跨值
 
 日期、時間、版本及 HTTPS URL 使用明確的 pattern，不依賴可選的 `format` assertion 或驗證器外掛。數字限定 ASCII；日期驗 Gregorian 閏年與月日，UTC 時間驗 00–23 時、00–59 分秒。URL 驗 URI 字元、percent encoding 與 authority（含 IPv6），Unicode 文字須先編碼為 URI；不得以瀏覽器的容錯正規化代替驗證。
 
+`card.engine_supported` 是基本目錄內的布林值。任一地區的卡面有非空效果文字時，卡片須有已准入的 DSL 才標為支援。效果文字取當前版，尚未確認當前版時參考該面該區的待決候選。所有卡面皆無效果文字時標為支援。`card_engine_support` 仍記錄 DSL 狀態與地區阻擋原因。
+
+`printing.official_format` 保留英版官網卡片頁 `Format` 的原值（`Any` 或 `Gloryfinder`）。日版和沒有該來源欄位的版次為 `null`。同一張卡的不同版次可以有不同的官方 Format。
+
 ## Schema 產生與維護
 
 `contract.schema.json` 是提交並隨套件發布的產生結果，不直接手改。`schema/v3/source.json` 保存物件定義、tuple 欄位與約束；欄位的 `from` 指向完整邏輯 tuple，讓分割列共用型別與 descriptor。產生器 `sve_carddb.contracts.generate_schema` 展開固定長度、欄序、Types、fragment 與 changes 的主鍵／欄位白名單；`schema_patterns.py` 組合日期與 URI pattern，來源中的 `pattern: {use: ...}` 只供產生器使用，不會出現在公開 Schema。

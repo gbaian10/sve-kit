@@ -286,6 +286,8 @@ export default {
     updatingResults: "結果を更新中…",
     restrictionsSynthetic: "合成テストデータ（公式の制限情報ではありません）",
     restrictionsOnly: "禁止・制限カードのみ",
+    gloryfinderOnly: "Gloryfinder カードのみ",
+    gloryfinderOnlyHint: "カード名の下に GLORYFINDER と印刷された、Gloryfinder 専用のカード",
     restrictionsSyntheticDate: "Standard · {{date}} 時点の合成テスト一覧",
     restrictionsDate: "Standard · {{date}} 時点の公式一覧",
     restrictionsUnknown: "禁止・制限データが未確認のため絞り込めません",
@@ -558,6 +560,8 @@ export default {
     imageUnfetched: "画像未取得",
     imageDownloading: "画像を読み込み中",
     noEffect: "このカードに効果テキストはありません",
+    engineUnsupported:
+      "このカードの効果は対戦エンジンが未対応です。このカードを含むデッキはロビーで対戦できません。",
     noTranslation: "訳名なし",
   },
   status: {
@@ -644,6 +648,7 @@ export default {
     },
   },
   cardPage: {
+    engineUnsupported: "対戦エンジン未対応",
     releaseDate: "発行日：",
     anniversaryStamp: "周年ロゴ",
     unknownStamp: "ロゴの種類未確認",
@@ -696,6 +701,7 @@ export default {
     notFoundHint: "番号が違うか、まだ収録されていません。",
   },
   decks: {
+    engineUnsupported: "対戦エンジン未対応のカードを含む",
     pageTitle: "マイデッキ",
     listHint: "デッキはこのブラウザに保存されます。ログイン機能ができたらアカウントへ移せます。",
     loading: "デッキを読み込んでいます…",
@@ -1128,6 +1134,8 @@ export default {
   },
   play: {
     practice: {
+      engineUnsupported:
+        "対戦エンジン未対応のカードがデッキに含まれているため、対戦を開始できません。",
       attack: "{{name}}で{{target}}を攻撃",
       opponentLeader: "相手のリーダー",
       resolve: "{{name}}の能力を解決",

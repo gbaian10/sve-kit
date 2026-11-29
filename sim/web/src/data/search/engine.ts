@@ -211,6 +211,7 @@ export class SearchEngine {
               request.query.state.stampOnly ||
               request.query.state.serialOnly ||
               request.query.state.unlistedOnly ||
+              (request.query.edition === "en" && request.query.state.gloryfinderOnly) ||
               // A merged cell's representative needs every printing's rarity and art (#781).
               request.query.state.unit !== "printing")
           )

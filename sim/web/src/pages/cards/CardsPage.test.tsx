@@ -693,3 +693,20 @@ it("shows the unknown restriction notice for a restored URL even with the filter
       .some((notice) => notice.textContent.includes("禁限資料未確認，無法篩選")),
   ).toBe(true)
 })
+
+it("filters English printings by official Gloryfinder format and clears on changing edition", async () => {
+  const { router } = await open("/cards?ed=en")
+  const user = userEvent.setup()
+  const label = "只顯示 Gloryfinder 卡"
+  await user.click(await screen.findByRole("switch", { name: label }))
+  await expectCount(1)
+  expect(router.state.location.search).toBe("?glory=1&ed=en")
+  const chip = await screen.findByRole("button", { name: `移除條件：${label}` })
+  expect(chip).toBeVisible()
+  expect(screen.getByRole("link", { name: /BP01EN-090/u })).toBeVisible()
+  const editions = await screen.findByRole("group", { name: "卡面版本" })
+  await user.click(within(editions).getByRole("button", { name: "日版" }))
+  expect(router.state.location.search).toBe("")
+  expect(screen.queryByRole("switch", { name: label })).not.toBeInTheDocument()
+  expect(screen.queryByRole("button", { name: `移除條件：${label}` })).not.toBeInTheDocument()
+}, 15_000)

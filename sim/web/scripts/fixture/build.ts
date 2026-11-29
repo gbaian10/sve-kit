@@ -956,6 +956,7 @@ async function addPrintings(ctx: CardContext, faces: FaceRevisions): Promise<voi
       manual_type_code: null,
       manual_available_on: null,
       manual_date_precision: null,
+      official_format: printing.region === "en" ? (printing.officialFormat ?? "Any") : null,
       rarity_raw:
         printing.rarity === null
           ? ""
@@ -1031,6 +1032,9 @@ async function addCard(ctx: CardContext): Promise<void> {
     layout: card.layout,
     identity_state: "confirmed",
     home_set_id: card.set,
+    engine_supported:
+      card.engine !== "missing_dsl" ||
+      !card.faces.some((face) => face.effect.ja.trim() || face.effect.en?.trim()),
     faces: card.faces.map((face) => face.id),
     regions: sortRows(regions, ["region"]),
     // Leading packs are the exporter's rule; here every single-region card is exclusive.

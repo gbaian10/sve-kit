@@ -205,6 +205,7 @@ const PRINTING_COLUMNS = [
   "stamp",
   "serial",
   "unlisted",
+  "gloryfinder",
   "art",
   "faceArts",
   "alt",
@@ -219,7 +220,7 @@ const seal = <T extends string>(columns: Record<T, number[]>): Record<T, Uint32A
   ) as Record<T, Uint32Array>
 
 /** Bump when the stored layout or derived data changes, so older images are rebuilt. */
-export const INDEX_IMAGE_FORMAT = 45
+export const INDEX_IMAGE_FORMAT = 47
 
 // Card-level special kinds, packed into the `kinds` column; Token stays per printing.
 const KIND_EVOLVE = 1
@@ -705,6 +706,7 @@ function build(
       printings.stamp.push(Number(fullPrinting?.["stamp"] != null))
       printings.serial.push(Number(fullPrinting?.["serial"] === true))
       printings.unlisted.push(Number(isUnlistedPrinting(fullPrinting)))
+      printings.gloryfinder.push(Number(fullPrinting?.["official_format"] === "Gloryfinder"))
       // A locator row has no classification yet; a full row without a code has none at all.
       printings.rarity.push(
         intern(
@@ -1076,6 +1078,7 @@ export class SearchIndex {
         printings.stamp[ordinal] = Number(row["stamp"] != null)
         printings.serial[ordinal] = Number(row["serial"] === true)
         printings.unlisted[ordinal] = Number(isUnlistedPrinting(row))
+        printings.gloryfinder[ordinal] = Number(row["official_format"] === "Gloryfinder")
         printings.rarity[ordinal] = intern(official)
         printings.badge[ordinal] = intern(prBadgeFilterStyle(row))
         printings.art[ordinal] = intern(art || id)
@@ -1394,6 +1397,9 @@ export class SearchIndex {
       (!state.stampOnly || this.printings.stamp[printing] === 1) &&
       (!state.serialOnly || this.printings.serial[printing] === 1) &&
       (!state.unlistedOnly || this.printings.unlisted[printing] === 1) &&
+      (this.edition !== "en" ||
+        !state.gloryfinderOnly ||
+        this.printings.gloryfinder[printing] === 1) &&
       (!state.sveOnly || this.printings.sveOnly[printing] === 1) &&
       // A merged-by-card cell stands for every printing, so hiding reprints cannot apply there.
       (state.reprints === "all" ||

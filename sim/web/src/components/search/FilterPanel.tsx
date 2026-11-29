@@ -289,6 +289,25 @@ export function FilterPanel({
           </p>
         </div>
       </div>
+      {edition === "en" && (
+        <div className="flex items-center gap-2">
+          <Switch
+            size="sm"
+            checked={query.gloryfinderOnly}
+            label={t("filters.gloryfinderOnly")}
+            describedBy={`${id}-gloryfinder-hint`}
+            onChange={(checked) => {
+              onChange({ ...query, gloryfinderOnly: checked })
+            }}
+          />
+          <div>
+            <div className="text-13 text-text-1">{t("filters.gloryfinderOnly")}</div>
+            <p id={`${id}-gloryfinder-hint`} className="text-12 text-text-3">
+              {t("filters.gloryfinderOnlyHint")}
+            </p>
+          </div>
+        </div>
+      )}
     </>
   )
   const group = (title: string, children: ReactNode) => (

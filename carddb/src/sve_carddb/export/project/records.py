@@ -8,6 +8,8 @@ from sve_carddb.export.image_index import MEDIA_TABLES
 from sve_carddb.export.project.source import Record, Source, json_list, pick
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from pydantic import JsonValue
 
 
@@ -146,7 +148,9 @@ def text_records(source: Source, view: dict[str, list[Record]]) -> None:
             row["translations"] = []
 
 
-def printing_records(source: Source, view: dict[str, list[Record]]) -> None:
+def printing_records(
+    source: Source, view: dict[str, list[Record]], printing_formats: Mapping[str, str]
+) -> None:
     """Join integer allocations, reviewed references and physical face metadata."""
     integers = {
         row["printing_id"]: row["int_id"]
@@ -156,6 +160,11 @@ def printing_records(source: Source, view: dict[str, list[Record]]) -> None:
     ordinals = {row["id"]: integer(row["ordinal"]) for row in view["face"]}
     badges = source.index("printing", "id,rarity_badge_style,rarity_badge_text")
     for printing in view["printing"]:
+        printing["official_format"] = (
+            printing_formats.get(string(printing["id"]))
+            if printing["region"] == "en"
+            else None
+        )
         badge = badges[string(printing["id"])]
         appearance: Record = {"style": badge["rarity_badge_style"]}
         if badge["rarity_badge_text"] is not None:

@@ -66,6 +66,7 @@ export interface CardSummary {
   readonly rarity?: NameSource
   readonly rarityBadge?: RarityBadge | null
   readonly wordingPending?: boolean
+  readonly engineUnsupported?: boolean
 }
 
 export interface Catalog {
@@ -323,6 +324,7 @@ function* catalogCardCursor(
         }
         summaries.push({
           cardId,
+          engineUnsupported: card["engine_supported"] === false,
           ...(rarityName ? { rarity: rarityName } : {}),
           rarityBadge: printedRarity.badge,
           rarityCode:

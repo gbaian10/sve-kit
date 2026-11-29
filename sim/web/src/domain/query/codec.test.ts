@@ -38,6 +38,7 @@ describe("query codec", () => {
       regionOnly: false,
       errataOnly: false,
       restrictionsOnly: false,
+      gloryfinderOnly: false,
       reprints: "only",
       unit: "art",
       representative: "high",
@@ -211,23 +212,24 @@ describe("query codec", () => {
   })
 })
 
-it("round trips independent stamp, serial and unlisted filters and rejects other flag values", () => {
+it("round trips independent printing filters and rejects other flag values", () => {
   const state = {
     ...DEFAULT_QUERY,
     stampOnly: true,
     serialOnly: true,
     unlistedOnly: true,
+    gloryfinderOnly: true,
   }
-  expect(querySearch(state)).toBe("?stamp=1&serial=1&unlisted=1")
+  expect(querySearch(state)).toBe("?stamp=1&serial=1&unlisted=1&glory=1")
   expect(parseQuery(formatQuery(state))).toEqual(state)
-  expect(activeFilterCount(state)).toBe(3)
+  expect(activeFilterCount(state)).toBe(4)
   expect(parseQuery(new URLSearchParams("unlisted=1"))).toEqual({
     ...DEFAULT_QUERY,
     unlistedOnly: true,
   })
-  expect(parseQuery(new URLSearchParams("stamp=true&serial=0&unlisted=yes&pr=true"))).toEqual(
-    DEFAULT_QUERY,
-  )
+  expect(
+    parseQuery(new URLSearchParams("stamp=true&serial=0&unlisted=yes&pr=true&glory=0")),
+  ).toEqual(DEFAULT_QUERY)
 })
 
 it("round trips independent ability and keyword matching modes and drops unknown ability names", () => {

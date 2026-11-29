@@ -22,7 +22,7 @@ from sve_carddb.domains.registry.records import Observation
 from sve_carddb.domains.registry.review import observation
 from sve_carddb.domains.text_observations.archive import en_face, jp_face
 from sve_carddb.domains.text_observations.models import TextCard
-from sve_carddb.parse.pages import extract_jp
+from sve_carddb.parse.pages import extract_en, extract_jp
 
 if TYPE_CHECKING:
     from sve_carddb.core.provenance import Source
@@ -120,6 +120,9 @@ def replay(value: ParsedObservation, source: Source) -> physical_sources.Physica
         image_src=tuple(f.image for f in record.faces),
         date_raw=record.release_date,
         has_errata_link=record.errata_url is not None,
+        official_format=record.official_format
+        if isinstance(record, extract_en.CardRecord)
+        else None,
         effect_presence=value.layout.presence,
     )
     text.accept_extraction(value.layout.whitespace)

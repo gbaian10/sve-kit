@@ -26,6 +26,7 @@ import {
 import { CardTypeBadge } from "../card/CardTypeBadge"
 import { CLASS_ICON } from "../card/classIcons"
 import { DeckLocationBadges } from "../card/DeckLocationBadges"
+import { EngineUnsupportedBadge } from "../card/EngineUnsupportedBadge"
 import { InlineText } from "../card/InlineText"
 import { listedCardNo } from "../card/listedCardNo"
 import { RarityBadges } from "../card/RarityBadges"
@@ -266,6 +267,7 @@ const TableRow = memo(function TableRow({
             <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-11 text-text-3 tabular-nums">
               {listedCardNo(cell.summary)}
               {cell.summary.unlisted && <UnlistedBadge />}
+              {cell.summary.engineUnsupported && <EngineUnsupportedBadge />}
               <RarityBadges {...cell.summary} />
               <RestrictionBadge restrictions={cell.summary.restrictions} />
               <DeckLocationBadges locations={cell.summary.deckLocations} />
@@ -411,6 +413,9 @@ const ListRow = memo(function ListRow({
       }}
     >
       <RestrictionBadge restrictions={cell.summary.restrictions} className="mr-1" />
+      {cell.summary.engineUnsupported && (
+        <EngineUnsupportedBadge compact className="mr-1 align-middle" />
+      )}
       {cell.summary.unlisted ? (
         // The name gives way, so a long name never pushes the tag out of its narrow column.
         <span className="flex items-center gap-2">

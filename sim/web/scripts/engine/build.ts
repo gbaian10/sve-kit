@@ -157,6 +157,7 @@ function writeBattleInputs(exportRoot: string, engine: Uint8Array): void {
     }
     const build: BattleBuild = {
       manifest,
+      region: references.region,
       programs: { key, path: programPath, sha256: programHash, bytes },
       leaders: { p1: printing("BP01-LD03"), p2: printing("BP05-LD02") },
       options: { decks: [deck, deck], control: ["player", "policy"], max_submissions: 300 },

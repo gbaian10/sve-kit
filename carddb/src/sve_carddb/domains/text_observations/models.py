@@ -11,6 +11,7 @@ from sve_carddb.core.regions import Region
 from sve_carddb.domains.registry.records import Observation
 from sve_carddb.domains.text_observations.presence import EffectPresence
 from sve_carddb.parse.html import parse, select_all, select_one
+from sve_carddb.parse.pages.extract_en import OfficialFormat
 
 
 class FaceContent(RecordData):
@@ -64,31 +65,45 @@ class TextCard(RecordData):
     image_src: tuple[str, ...] = ()
     date_raw: str | None = None
     has_errata_link: bool = False
+    official_format: OfficialFormat | None = None
     effect_presence: tuple[EffectPresence, ...] = ()
     raw: bytes | None = Field(default=None, exclude=True)
 
     _verified: (
-        tuple[Source, Observation, tuple[FaceContent, ...], tuple[EffectPresence, ...]]
+        tuple[
+            Source,
+            Observation,
+            tuple[FaceContent, ...],
+            tuple[EffectPresence, ...],
+            OfficialFormat | None,
+        ]
         | None
     ) = PrivateAttr(default=None)
     _whitespace: tuple[str | None, ...] = PrivateAttr(default=())
 
     def accept_extraction(self, whitespace: tuple[str | None, ...]) -> None:
         """Retain the verified projection, allowing raw bytes and DOM to be released."""
-        self._verified = self.source, self.observation, self.faces, self.effect_presence
+        self._verified = (
+            self.source,
+            self.observation,
+            self.faces,
+            self.effect_presence,
+            self.official_format,
+        )
         self._whitespace = whitespace
 
     def verify_extraction(self) -> bool:
         """Compare a reused projection with the values accepted at its source boundary."""
         if self._verified is None:
             return False
-        source, observation, faces, presence = self._verified
-        if (
+        source = self._verified[0]
+        if self._verified != (
             self.source.model_copy(update={"parser_version": source.parser_version}),
             self.observation,
             self.faces,
             self.effect_presence,
-        ) != (source, observation, faces, presence):
+            self.official_format,
+        ):
             raise ValueError("Effect presence/extraction cannot be reproduced")
         return True
 

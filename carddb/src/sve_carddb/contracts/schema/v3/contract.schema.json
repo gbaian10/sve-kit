@@ -2760,11 +2760,14 @@
           "items": {
             "$ref": "#/$defs/Region"
           }
+        },
+        {
+          "$ref": "#/$defs/Bool"
         }
       ],
       "items": false,
-      "minItems": 7,
-      "maxItems": 7,
+      "minItems": 8,
+      "maxItems": 8,
       "x-columns": [
         "id",
         "layout",
@@ -2772,7 +2775,8 @@
         "home_set_id",
         "faces",
         "regions",
-        "exclusive_regions"
+        "exclusive_regions",
+        "engine_supported"
       ],
       "x-types": [
         {
@@ -2808,6 +2812,9 @@
           "array": {
             "scalar": "Region"
           }
+        },
+        {
+          "scalar": "Bool"
         }
       ],
       "x-primary-key": [
@@ -3542,11 +3549,18 @@
             "unknown",
             null
           ]
+        },
+        {
+          "enum": [
+            "Any",
+            "Gloryfinder",
+            null
+          ]
         }
       ],
       "items": false,
-      "minItems": 30,
-      "maxItems": 30,
+      "minItems": 31,
+      "maxItems": 31,
       "x-columns": [
         "id",
         "card_id",
@@ -3577,7 +3591,8 @@
         "manual_name_unit_id",
         "manual_type_code",
         "manual_available_on",
-        "manual_date_precision"
+        "manual_date_precision",
+        "official_format"
       ],
       "x-types": [
         {
@@ -3732,6 +3747,14 @@
               "day",
               "month",
               "unknown"
+            ]
+          }
+        },
+        {
+          "nullable": {
+            "enum": [
+              "Any",
+              "Gloryfinder"
             ]
           }
         }
@@ -8883,11 +8906,14 @@
           "items": {
             "$ref": "#/$defs/Region"
           }
+        },
+        {
+          "$ref": "#/$defs/Bool"
         }
       ],
       "items": false,
-      "minItems": 7,
-      "maxItems": 7,
+      "minItems": 8,
+      "maxItems": 8,
       "x-columns": [
         "id",
         "layout",
@@ -8895,7 +8921,8 @@
         "home_set_id",
         "faces",
         "regions",
-        "exclusive_regions"
+        "exclusive_regions",
+        "engine_supported"
       ],
       "x-types": [
         {
@@ -8931,6 +8958,9 @@
           "array": {
             "scalar": "Region"
           }
+        },
+        {
+          "scalar": "Bool"
         }
       ]
     },
@@ -9279,11 +9309,18 @@
             "unknown",
             null
           ]
+        },
+        {
+          "enum": [
+            "Any",
+            "Gloryfinder",
+            null
+          ]
         }
       ],
       "items": false,
-      "minItems": 30,
-      "maxItems": 30,
+      "minItems": 31,
+      "maxItems": 31,
       "x-columns": [
         "id",
         "card_id",
@@ -9314,7 +9351,8 @@
         "manual_name_unit_id",
         "manual_type_code",
         "manual_available_on",
-        "manual_date_precision"
+        "manual_date_precision",
+        "official_format"
       ],
       "x-types": [
         {
@@ -9469,6 +9507,14 @@
               "day",
               "month",
               "unknown"
+            ]
+          }
+        },
+        {
+          "nullable": {
+            "enum": [
+              "Any",
+              "Gloryfinder"
             ]
           }
         }
@@ -18886,7 +18932,8 @@
                         "home_set_id",
                         "faces",
                         "regions",
-                        "exclusive_regions"
+                        "exclusive_regions",
+                        "engine_supported"
                       ]
                     },
                     "maxItems": 0
@@ -18998,7 +19045,8 @@
                         "manual_name_unit_id",
                         "manual_type_code",
                         "manual_available_on",
-                        "manual_date_precision"
+                        "manual_date_precision",
+                        "official_format"
                       ]
                     },
                     "maxItems": 0
@@ -21275,7 +21323,8 @@
                         "home_set_id",
                         "faces",
                         "regions",
-                        "exclusive_regions"
+                        "exclusive_regions",
+                        "engine_supported"
                       ]
                     },
                     "minItems": 1,
@@ -21389,7 +21438,8 @@
                         "manual_name_unit_id",
                         "manual_type_code",
                         "manual_available_on",
-                        "manual_date_precision"
+                        "manual_date_precision",
+                        "official_format"
                       ]
                     },
                     "minItems": 1,
@@ -23712,7 +23762,8 @@
                         "home_set_id",
                         "faces",
                         "regions",
-                        "exclusive_regions"
+                        "exclusive_regions",
+                        "engine_supported"
                       ]
                     },
                     "maxItems": 0
@@ -23824,7 +23875,8 @@
                         "manual_name_unit_id",
                         "manual_type_code",
                         "manual_available_on",
-                        "manual_date_precision"
+                        "manual_date_precision",
+                        "official_format"
                       ]
                     },
                     "maxItems": 0
