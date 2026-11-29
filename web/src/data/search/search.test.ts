@@ -124,9 +124,11 @@ function origin() {
     },
     replaceManifest(manifest: JsonObject) {
       const bytes = canonical(manifest)
-      const path = `snapshots/manifests/${digest(bytes).slice(7)}.json`
+      const hash = digest(bytes)
+      const path = `snapshots/manifests/${hash.slice(7)}.json`
       files.set(path, bytes)
-      pointer = canonical({ manifest_path: path, manifest_sha256: digest(bytes) })
+      pointer = canonical({ manifest_path: path, manifest_sha256: hash })
+      return { path, hash }
     },
     update(number: number) {
       const manifest = objectValue(JSON.parse(JSON.stringify(built.manifest)) as JsonObject)
@@ -395,6 +397,117 @@ it("an index entry that differs from its manifest is an error, also for a stored
       expect(h.events.some((event) => event.kind === "ready")).toBe(false)
     }
   }
+})
+
+it("reports a compatible previous version on load and on recheck", async () => {
+  const served = origin()
+  const path = "snapshots/versions/index.json"
+  const index = objectValue(
+    JSON.parse(new TextDecoder().decode(served.files.get(path))) as JsonObject,
+  )
+  const previous = objectValue(index["current"])
+  const storage = memoryCache()
+  const open = harness(served, storage)
+  open.session.load(base, "jp", "index")
+  await open.settled()
+  const initialGeneration = open.status().generation
+  expect(open.status().entrySource).toBe("current")
+
+  // A format this reader does not support, so the index admits `previous` (format §4.1).
+  const newer = {
+    data_version: "20261005T010000Z-0001",
+    format_version: "4.0.1",
+    published_at: "2026-10-05T01:00:00Z",
+  }
+  const { path: manifestPath, hash } = served.replaceManifest({ ...built.manifest, ...newer })
+  const current = { ...previous, ...newer, manifest_path: manifestPath, manifest_sha256: hash }
+  const revision = integerValue(index["revision"]) + 1
+  served.files.set(path, canonical({ ...index, current, previous, revision }))
+  const active = {
+    phase: "ready",
+    dataVersion: previous["data_version"],
+    manifestHash: previous["manifest_sha256"],
+    publishedAt: previous["published_at"],
+    formatVersion: previous["format_version"],
+  }
+  const confirmed = { ...active, entrySource: "previous", unconfirmed: false }
+
+  const cold = harness(served)
+  cold.session.load(base, "jp", "index")
+  await cold.settled()
+  expect(cold.status()).toMatchObject(confirmed)
+
+  const release = served.hold(path)
+  const restored = harness(served, storage)
+  restored.session.load(base, "jp", "index")
+  let restoredGeneration: number | null
+  try {
+    await expect.poll(() => restored.status().unconfirmed, POLL).toBe(true)
+    expect(restored.status()).toMatchObject({ ...active, unconfirmed: true })
+    expect(restored.status().entrySource).toBeUndefined()
+    restoredGeneration = restored.status().generation
+  } finally {
+    release()
+  }
+  await restored.settled()
+  expect(restored.status()).toMatchObject({ ...confirmed, generation: restoredGeneration })
+
+  open.session.load(base, "jp", "index")
+  await open.settled()
+  expect(open.status()).toMatchObject(confirmed)
+  expect(open.status().generation).not.toBe(initialGeneration)
+
+  await storage.delete(`sve-search-selection:${encodeURIComponent(base)}`)
+  const stored = harness(served, storage)
+  stored.session.load(base, "jp", "index")
+  await stored.settled()
+  expect(stored.status()).toMatchObject(confirmed)
+  expect(
+    stored.events.some(
+      (event) =>
+        event.kind === "ready" && event.metrics.restored && event.entrySource === "previous",
+    ),
+  ).toBe(true)
+})
+
+it("reports an offline restored version as unconfirmed", async () => {
+  const storage = memoryCache()
+  const served = origin()
+  const first = harness(served, storage)
+  first.session.load(base, "jp", "preview")
+  await first.settled()
+
+  const offline = harness(
+    { ...served, fetcher: () => Promise.reject(new TypeError("offline")) },
+    storage,
+  )
+  offline.session.load(base, "jp", "preview")
+  await offline.settled()
+  expect(offline.status()).toMatchObject({
+    phase: "ready",
+    updating: false,
+    unconfirmed: true,
+    error: { kind: "load-failed" },
+    dataVersion: built.manifest["data_version"],
+    publishedAt: built.manifest["published_at"],
+    formatVersion: built.manifest["format_version"],
+  })
+})
+
+it("keeps a readable preview active when its publication date is missing", async () => {
+  const served = origin()
+  const { published_at: _publishedAt, ...manifest } = built.manifest
+  const { hash } = served.replaceManifest(manifest)
+  const h = harness(served)
+  h.session.load(base, "jp", "preview")
+  await h.settled()
+  expect(h.status()).toMatchObject({
+    phase: "ready",
+    dataVersion: manifest["data_version"],
+    formatVersion: manifest["format_version"],
+    manifestHash: hash,
+  })
+  expect(h.status().publishedAt).toBeUndefined()
 })
 
 it("set filters follow the printing owner dictionary and open a matching printing", async () => {
@@ -694,13 +807,23 @@ it("a cached generation replaced by a newer network version re-queries its compl
   const first = harness(served, storage)
   first.session.load(base, "jp", "preview")
   await first.settled()
-  served.update(2)
+  const version = "20261005T010000Z-0001"
+  const publishedAt = "2026-10-05T01:00:00Z"
+  const { hash } = served.replaceManifest({
+    ...built.manifest,
+    data_version: version,
+    published_at: publishedAt,
+  })
   const warm = harness(served, storage)
   warm.channel.view({ ...query, limit: 60 })
   warm.session.load(base, "jp", "preview")
   await warm.settled()
   // The cached view came from the old manifest; the list must follow the version now active.
-  expect(warm.status().dataVersion).toBe("20261004T010002Z-0001")
+  expect(warm.status()).toMatchObject({
+    dataVersion: version,
+    publishedAt,
+    manifestHash: hash,
+  })
   await expect
     .poll(() => {
       const result = warm.status().result

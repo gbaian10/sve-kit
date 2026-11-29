@@ -15,10 +15,10 @@ export interface RulesBundle {
   readonly translations: ReadonlyMap<string, TranslationEntry>
 }
 
-const versionOf = (path: string) => path.split("/").at(-2) ?? ""
+export const versionOf = (path: string) => path.split("/").at(-2) ?? ""
 const fileOf = (path: string) => path.split("/").at(-1) ?? ""
 
-function newest(versions: readonly string[]): string | undefined {
+export function newest(versions: readonly string[]): string | undefined {
   const parts = (version: string) => version.split(".").map(Number)
   return versions
     .toSorted((a, b) => {

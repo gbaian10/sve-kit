@@ -116,7 +116,12 @@ type WorkerEvent =
       readonly channelId: number
       readonly queryId: number
     })
-  | { readonly kind: "checking"; readonly generation: number; readonly error?: string }
+  | {
+      readonly kind: "checking"
+      readonly generation: number
+      readonly entrySource?: "current" | "previous"
+      readonly error?: string
+    }
   | {
       readonly kind: "progress"
       readonly generation: number
@@ -132,9 +137,14 @@ type WorkerEvent =
       readonly dataVersion: string
       readonly manifestHash: string
       readonly manifestPath?: string
+      /** The manifest's `published_at` (when present) and `format_version`, for the about block. */
+      readonly publishedAt?: string
+      readonly formatVersion: string
       readonly metrics: SearchMetrics
       readonly searchReady?: boolean
       readonly unconfirmed?: boolean
+      /** The version-index entry in use; `previous` means this reader cannot read `current`. */
+      readonly entrySource?: "current" | "previous"
     }
   | {
       readonly kind: "result"

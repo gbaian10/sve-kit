@@ -4,7 +4,7 @@ import { cn } from "./cn"
 
 export interface SettingRowProps {
   readonly label: string
-  readonly hint?: string
+  readonly hint?: ReactNode
   /** A HelpTip beside the label; its panel opens under the row, so the row is its anchor. */
   readonly help?: ReactNode
   readonly size?: "sm" | "md"

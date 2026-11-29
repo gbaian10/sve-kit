@@ -11,6 +11,9 @@ import { renderInRouter } from "../../test-utils"
 import { memoryCache } from "../../test-utils/cache"
 import { SettingsPage } from "./SettingsPage"
 
+// The about block reads the app's active snapshot, which needs the search Worker; it has its own tests.
+vi.mock("../../app/snapshot", () => ({ useActiveSnapshot: () => ({ status: { state: "idle" } }) }))
+
 afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
@@ -70,6 +73,7 @@ it("groups settings by purpose, with the reset button above every group", async 
     "預先下載",
     "背景下載",
     "儲存空間",
+    "關於",
   ])
   const text = within(screen.getByRole("region", { name: "卡文翻譯顯示" }))
   for (const name of ["卡名顯示", "效果文字", "風味文字", "Q&A"])

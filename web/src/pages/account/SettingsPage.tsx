@@ -23,6 +23,7 @@ import {
   usePrefs,
 } from "../../settings"
 import { PageTitle } from "../PageTitle"
+import { AboutSettings } from "./AboutSettings"
 import { DownloadSettings } from "./DownloadSettings"
 import {
   FieldPreview,
@@ -308,6 +309,7 @@ export function SettingsPage() {
       </Group>
       <DownloadSettings />
       <StorageSettings />
+      <AboutSettings />
       <Dialog
         open={resetting}
         onClose={() => {
