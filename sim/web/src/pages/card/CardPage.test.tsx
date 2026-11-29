@@ -630,7 +630,7 @@ describe("original card titles", () => {
     state.engineSupported = false
     state.originalName = true
     state.summary = true
-    await renderRoutes([{ path: "/cards/:cardNo", ...card }], {
+    await renderRoutes([{ path: "/cards/:cardNo/:slug?", ...card }], {
       initialEntries: ["/cards/BP-SYNTHETIC"],
       language: "en",
     })
