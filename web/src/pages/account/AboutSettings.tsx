@@ -67,12 +67,16 @@ export function AboutSettings() {
   const { status } = useActiveSnapshot()
   const shownRules = rulesRegionFor(currentUiLanguage(prefs.uiLanguage))
   const ready = status.state === "ready" ? status : undefined
-  // A failed reload keeps the active snapshot in use.
-  const snapshotHint = ready?.updateError ? (
-    <span className="text-warning">{t("settings.about.updateFailed")}</span>
-  ) : ready?.unconfirmed ? (
-    t("settings.about.unconfirmed")
-  ) : undefined
+  const snapshotHint =
+    ready && (ready.updating || ready.updateError || ready.unconfirmed) ? (
+      <>
+        {ready.updating && <div>{t("settings.about.updating")}</div>}
+        {ready.updateError && (
+          <div className="text-warning">{t("settings.about.updateFailed")}</div>
+        )}
+        {ready.unconfirmed && <div>{t("settings.about.unconfirmed")}</div>}
+      </>
+    ) : undefined
 
   const copy = async () => {
     try {
@@ -95,20 +99,7 @@ export function AboutSettings() {
           <code className="font-mono text-14">{SITE_BUILD.commit.slice(0, 7)}</code>
         </span>
       </SettingRow>
-      <SettingRow
-        className={ROW}
-        label={t("settings.about.cards")}
-        hint={
-          ready?.updating ? (
-            <>
-              <div>{t("settings.about.updating")}</div>
-              {snapshotHint}
-            </>
-          ) : (
-            snapshotHint
-          )
-        }
-      >
+      <SettingRow className={ROW} label={t("settings.about.cards")} hint={snapshotHint}>
         {ready ? (
           <SnapshotValue status={ready} />
         ) : status.state === "loading" ? (

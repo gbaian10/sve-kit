@@ -77,6 +77,18 @@ describe("AboutSettings", () => {
     expect(about()).toHaveTextContent(text)
   })
 
+  it("shows that cached data is unconfirmed after a failed update check", async () => {
+    await show({
+      ...PREVIEW,
+      outdated: true,
+      unconfirmed: true,
+      updateError: { kind: "network", detail: "offline" },
+    })
+    expect(about()).toHaveTextContent("preview 2026-11-29 · schema 4.2.0")
+    expect(about()).toHaveTextContent("無法更新卡表，目前仍使用此版本")
+    expect(about()).toHaveTextContent("尚未向伺服器確認此版本是否最新")
+  })
+
   it("shows the active version while it updates", async () => {
     await show({ ...PREVIEW, updating: "manifest" })
     expect(about()).toHaveTextContent("preview 2026-11-29 · schema 4.2.0")

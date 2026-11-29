@@ -416,6 +416,7 @@ it("reports an offline restored version as unconfirmed", async () => {
     phase: "ready",
     updating: false,
     unconfirmed: true,
+    error: { kind: "load-failed" },
     dataVersion: built.manifest["data_version"],
     publishedAt: built.manifest["published_at"],
     formatVersion: built.manifest["format_version"],
