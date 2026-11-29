@@ -61,7 +61,7 @@ class Role:
     official_id: str
     phase: Phase
     label: str
-    card_page: bool = False
+    card_page_sha256: str = ""
 
 
 @dataclass(frozen=True)
@@ -176,41 +176,40 @@ def _sv1_extra_roles(
         official_sv1.resolve_image(
             "/" + path.relative_to(image_dir.parent.parent).as_posix()
         )
-        for path in image_dir.rglob("*.png")
+        for path in image_dir.rglob("*")
+        if path.is_file() and path.suffix.lower() in {".png", ".jpg", ".jpeg"}
     }
-    extra = present - roles.keys()
-    if not extra:
-        return
-    _sv1_fallback_roles(cards, root, extra, roles)
-    if extra - roles.keys():
+    pages = root / "raw/sv1/card"
+    for path in sorted(pages.glob("*.html.zst")):
+        official = path.name.removesuffix(".html.zst")
+        if official in cards:
+            page = resolve_within(root, official_sv1.card_path(int(official)))
+            _sv1_page_roles(official, cards[official], page, present, roles)
+    if present - roles.keys():
         raise ValueError(
             "SV1 library contains images absent from the API and frozen card pages"
         )
 
 
-def _sv1_fallback_roles(
-    cards: dict[str, dict[str, JsonValue]],
-    root: Path,
-    extra: set[str],
+def _sv1_page_roles(
+    official: str,
+    card: dict[str, JsonValue],
+    path: Path,
+    present: set[str],
     roles: dict[str, set[Role]],
 ) -> None:
-    for official, card in cards.items():
-        page = resolve_within(root, official_sv1.card_path(int(official)))
-        if not page.is_file():
-            continue
-        urls = official_sv1.parse_card_images(decompress(page.read_bytes())).urls
-        if urls and urls[0] in extra:
-            roles[urls[0]].add(
-                Role(urls[0], official, "normal", "base", card_page=True)
-            )
-        if (
-            len(urls) > 1
-            and card["char_type"] == official_sv1.FOLLOWER
-            and urls[1] in extra
+    raw = decompress(path.read_bytes())
+    urls = official_sv1.parse_card_images(raw).urls
+    phases: tuple[Phase, ...] = (
+        ("normal", "evolved")
+        if card["char_type"] == official_sv1.FOLLOWER
+        else ("normal",)
+    )
+    for phase, url in zip(phases, urls, strict=False):
+        if url in present and not any(
+            role.official_id == official and role.phase == phase for role in roles[url]
         ):
-            roles[urls[1]].add(
-                Role(urls[1], official, "evolved", "base", card_page=True)
-            )
+            roles[url].add(Role(url, official, phase, "base", digest(raw)))
 
 
 def _svwb_roles(cards: dict[str, dict[str, JsonValue]]) -> dict[str, set[Role]]:

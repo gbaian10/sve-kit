@@ -162,7 +162,7 @@ class Styles:
             image_sha256=render.bitmap.sha256,
             crop=render.bitmap.crop,
             inliers=score,
-            sv1_card_page=role.card_page,
+            sv1_card_page_sha256=role.card_page_sha256 or None,
         )
         self._remember(game, item)
         return item

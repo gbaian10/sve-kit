@@ -41,7 +41,9 @@ class Candidate(CandidateKey):
     image_sha256: Hash
     crop: Box
     inliers: UInt
-    sv1_card_page: bool = Field(default=False, exclude_if=lambda value: not value)
+    sv1_card_page_sha256: Hash | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
 
 class ManualReview(RecordData):
@@ -285,8 +287,12 @@ class Record(RecordData):
         ):
             raise ValueError("Art match requires a decisive candidate")
         host = "shadowverse-portal.com" if self.game == "sv1" else "shadowverse-wb.com"
-        if self.game != "sv1" and any(c.sv1_card_page for c in self.candidates):
-            raise ValueError("Card-page fallback evidence applies only to SV1")
+        if any(c.sv1_card_page_sha256 for c in self.candidates) and (
+            self.game != "sv1"
+            or self.catalogue_coverage is None
+            or self.catalogue_coverage.compared is None
+        ):
+            raise ValueError("Card-page fallback requires an exhaustive SV1 comparison")
         if any(
             urlsplit(c.image_url).scheme != "https"
             or urlsplit(c.image_url).hostname != host

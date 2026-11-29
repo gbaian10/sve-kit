@@ -35,7 +35,7 @@ if TYPE_CHECKING:
 
 SV1_CARD = 123456789
 SVE_URL = "https://shadowverse-evolve.com/synthetic.png"
-FALLBACK = "https://shadowverse-portal.com/image/card/alternate/synthetic.png"
+FALLBACK = "https://shadowverse-portal.com/image/card/alternate/synthetic.jpg"
 
 
 def archive_inputs(fixture: Fixture, art: bytes) -> tuple[str, SourceRef]:
@@ -81,7 +81,8 @@ def archive_inputs(fixture: Fixture, art: bytes) -> tuple[str, SourceRef]:
 def write_bitmaps(digital: Path, same: bytes, blank: bytes) -> Path:
     fallback = digital / official_sv1.image_path(FALLBACK)
     fallback.parent.mkdir(parents=True)
-    fallback.write_bytes(same)
+    with Image.open(BytesIO(same)) as image:
+        image.save(fallback, format="JPEG")
     page = digital / official_sv1.card_path(SV1_CARD)
     page.parent.mkdir(parents=True)
     page.write_bytes(
@@ -222,7 +223,7 @@ def test_compare_pack_with_frozen_catalogues(tmp_path: Path) -> None:
     ]
     sv1_finding, svwb_finding = report.findings
     assert sv1_finding.candidates[0].image_url == FALLBACK
-    assert sv1_finding.candidates[0].sv1_card_page
+    assert sv1_finding.candidates[0].sv1_card_page_sha256 is not None
     assert sv1_finding.coverage.compared == svwb_finding.coverage.compared == 1
     assert (
         sv1_finding.coverage.image_set_sha256 != svwb_finding.coverage.image_set_sha256

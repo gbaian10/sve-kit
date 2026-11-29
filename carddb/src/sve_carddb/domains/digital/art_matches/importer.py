@@ -174,7 +174,7 @@ def _image_key(
     if record.scope == "same_card":
         key = candidate.phase, candidate.official_id
         return key if key in known else None
-    if candidate.sv1_card_page:
+    if candidate.sv1_card_page_sha256 is not None:
         return _card_page_key(candidate, known)
     return _sv1_template_key(candidate, known)
 
