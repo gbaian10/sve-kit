@@ -1,5 +1,6 @@
 import { redirect, type RouteObject } from "react-router"
 
+import { AccountPage } from "../pages/account/AccountPage"
 import { SettingsPage } from "../pages/account/SettingsPage"
 import { CardPage } from "../pages/card/CardPage"
 import { CardsPage } from "../pages/cards/CardsPage"
@@ -42,6 +43,7 @@ export const routes: RouteObject[] = [
           return redirect(`/cards${url.search}${url.hash}`)
         },
       },
+      { path: "account", Component: AccountPage },
       { path: "settings", Component: SettingsPage },
       { path: "decks", Component: DecksPage },
       { path: "decks/import", Component: DeckImportPage },

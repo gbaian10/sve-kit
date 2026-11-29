@@ -1,17 +1,22 @@
 import { useSyncExternalStore } from "react"
 
+import { AccountRequestError, cloudDeckApi } from "../data"
 import type { Deck } from "../domain/deck/types"
-import { deleteDeck, readDecks, writeDeck } from "./decks-db"
+import { accountSession, hadCloudSession } from "./account-api"
+import { deleteDeck, readDecks, removeImportedDeck, writeDeck } from "./decks-db"
 
-/** `unavailable`: the browser has no usable IndexedDB (private mode, blocked storage). */
+export interface DeckSync {
+  status: "ready" | "saving" | "error" | "importing" | "import-error" | "conflict"
+  drafts: readonly Deck[]
+}
+
 export type DecksState =
-  | { readonly status: "loading" | "unavailable" }
-  | { readonly status: "ready"; readonly decks: readonly Deck[] }
+  | { readonly status: "loading" | "unavailable"; readonly cloud?: DeckSync }
+  | { readonly status: "ready"; readonly decks: readonly Deck[]; readonly cloud?: DeckSync }
 
 const CHANNEL = "sve-kit-decks"
-
 type Change = (decks: readonly Deck[]) => readonly Deck[]
-
+type Version = { token: string | null }
 const newestFirst = (a: Deck, b: Deck) =>
   b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id)
 
@@ -19,22 +24,45 @@ function createDecksStore() {
   let state: DecksState = { status: "loading" }
   let loading: Promise<void> | undefined
   let channel: BroadcastChannel | undefined
+  let account: string | null = null
+  let syncing: Promise<void> | undefined
+  let confirmed: readonly Deck[] = []
+  let writes: Promise<void> = Promise.resolve()
+  let generation = 0
+  let transportError = false
+  let cloudLoaded = false
+  let importStatus: "ready" | "importing" | "import-error" = "ready"
+  let conflict = false
+  const pending: Change[] = []
+  const versions = new WeakMap<Deck, Version>()
+  const drafts = new Map<string, Deck>()
   const listeners = new Set<() => void>()
 
   const publish = (next: DecksState) => {
     state = next
     for (const listener of listeners) listener()
   }
-  // The list is what storage last confirmed with the changes still on their way laid over it.
-  // Each change replaces or removes whole decks, so laying one over a read that already holds it
-  // changes nothing; a read in the middle of a run of edits therefore never shows an older deck.
-  let confirmed: readonly Deck[] = []
-  const pending: Change[] = []
   const show = () => {
     const decks = pending.reduce<readonly Deck[]>((list, change) => change(list), confirmed)
-    publish({ status: "ready", decks: decks.toSorted(newestFirst) })
+    const sorted = decks.toSorted(newestFirst)
+    if (account === null) {
+      publish({ status: "ready", decks: sorted })
+      return
+    }
+    const status =
+      pending.length > 0
+        ? "saving"
+        : conflict
+          ? "conflict"
+          : transportError
+            ? "error"
+            : importStatus
+    const cloud = { status, drafts: Array.from(drafts.values()) } satisfies DeckSync
+    publish(
+      cloudLoaded ? { status: "ready", decks: sorted, cloud } : { status: "unavailable", cloud },
+    )
   }
-  const refresh = async () => {
+  const refreshLocal = async () => {
     try {
       confirmed = await readDecks()
       show()
@@ -42,62 +70,207 @@ function createDecksStore() {
       publish({ status: "unavailable" })
     }
   }
+  const refreshCloud = async (id: string) => {
+    if (pending.length > 0) return
+    const before = generation
+    try {
+      const rows = await cloudDeckApi.list(id)
+      if (before !== generation) return
+      confirmed = rows.map(({ deck, version }) => {
+        versions.set(deck, { token: version })
+        const draft = drafts.get(deck.id)
+        if (draft !== undefined && JSON.stringify(draft) === JSON.stringify(deck))
+          drafts.delete(deck.id)
+        return deck
+      })
+      cloudLoaded = true
+      transportError = false
+      show()
+    } catch (error) {
+      if (before !== generation) return
+      transportError = true
+      if (error instanceof AccountRequestError && error.status === 401) {
+        // A different account may now own this browser's cookie.
+        confirmed = []
+        drafts.clear()
+        window.location.reload()
+        return
+      }
+      show()
+    }
+  }
+  const refresh = async () => {
+    if (account === null) return refreshLocal()
+    const id = account
+    syncing ??= refreshCloud(id).finally(() => {
+      syncing = undefined
+    })
+    return syncing
+  }
+  const migrate = async (id: string) => {
+    const local = await readDecks().catch(() => [])
+    if (local.length === 0) {
+      importStatus = "ready"
+      show()
+      return
+    }
+    importStatus = "importing"
+    show()
+    try {
+      for (const deck of local) {
+        await cloudDeckApi.import(id, deck)
+        await removeImportedDeck(deck)
+      }
+      channel?.postMessage("changed")
+      importStatus = "ready"
+    } catch {
+      importStatus = "import-error"
+    }
+    await refresh()
+    show()
+  }
   const load = () => {
     if (loading) return loading
-    if (typeof BroadcastChannel !== "undefined") {
+    if (channel === undefined && typeof BroadcastChannel !== "undefined") {
       channel = new BroadcastChannel(CHANNEL)
       channel.onmessage = () => {
         void refresh()
       }
     }
-    loading = refresh()
+    loading = accountSession()
+      .catch(() => null)
+      .then(async (session) => {
+        if (session === null && hadCloudSession()) {
+          publish({ status: "unavailable", cloud: { status: "error", drafts: [] } })
+          return
+        }
+        account = session?.account?.id ?? null
+        await refresh()
+        if (account !== null && cloudLoaded) await migrate(account)
+      })
     return loading
   }
-  // Writes reach storage one at a time in the order they were made; a failed one leaves storage as
-  // it was, so its change is simply dropped from the list.
-  let writes: Promise<void> = Promise.resolve()
-  const write = async (change: Change, store: () => Promise<void>) => {
+
+  const write = async (
+    change: Change,
+    local: () => Promise<void>,
+    cloud: (id: string) => Promise<unknown>,
+    draft?: Deck,
+  ) => {
     if (state.status === "loading") await load()
-    if (state.status !== "ready") throw new Error("Decks cannot be saved in this browser")
+    if (state.status !== "ready") throw new Error("Decks are unavailable")
+    const id = account
+    const done = writes.then(() => (id === null ? local() : cloud(id)))
+    writes = done.then(
+      () => undefined,
+      () => undefined,
+    )
+    generation += 1
     pending.push(change)
     show()
-    const done = writes.then(store)
-    writes = done.catch(() => undefined)
-    let failure: { readonly error: unknown } | undefined
     try {
       await done
       confirmed = change(confirmed)
+      channel?.postMessage("changed")
     } catch (error) {
-      failure = { error }
+      if (id !== null) {
+        conflict ||= error instanceof AccountRequestError && error.status === 409
+        transportError = true
+        if (draft !== undefined) drafts.set(draft.id, draft)
+      }
+      throw error
+    } finally {
+      pending.splice(pending.indexOf(change), 1)
+      show()
+      if (id !== null && pending.length === 0 && transportError) void refresh()
     }
-    pending.splice(pending.indexOf(change), 1)
-    show()
-    if (failure) throw failure.error
-    channel?.postMessage("changed")
   }
 
+  const send = async (deck: Deck, previous?: Deck) => {
+    const result: Version = { token: null }
+    versions.set(deck, result)
+    const base = previous === undefined ? undefined : versions.get(previous)
+    await write(
+      (decks) => [...decks.filter((item) => item.id !== deck.id), deck],
+      () => writeDeck(deck),
+      async (id) => {
+        const token = base?.token
+        if (previous !== undefined && !token) throw new AccountRequestError(409)
+        result.token = (await cloudDeckApi.save(id, deck, token ?? null)).version
+      },
+      deck,
+    )
+  }
+
+  const visible = () => {
+    if (document.visibilityState !== "visible") return
+    if (account !== null) void refresh()
+    else if (window.location.protocol === "https:" && hadCloudSession())
+      void accountSession(true).then(
+        ({ account: active }) => {
+          if (active !== null) window.location.reload()
+        },
+        () => undefined,
+      )
+  }
+  let timer: ReturnType<typeof setInterval> | undefined
   return {
     get: () => state,
     subscribe: (listener: () => void) => {
       listeners.add(listener)
-      void load()
+      void load().then(() => {
+        if (listeners.size === 0 || timer !== undefined) return
+        timer = setInterval(visible, 30000)
+        window.addEventListener("focus", visible)
+        document.addEventListener("visibilitychange", visible)
+      })
       return () => {
         listeners.delete(listener)
+        if (listeners.size !== 0) return
+        clearInterval(timer)
+        timer = undefined
+        window.removeEventListener("focus", visible)
+        document.removeEventListener("visibilitychange", visible)
       }
     },
-    /** Adds the deck or replaces the stored one with the same id. */
-    save: (deck: Deck) =>
-      write(
-        (decks) => [...decks.filter((item) => item.id !== deck.id), deck],
-        () => writeDeck(deck),
-      ),
-    remove: (id: string) =>
-      write(
+    save: send,
+    remove: (deck: Deck | string) => {
+      const id = typeof deck === "string" ? deck : deck.id
+      const base = typeof deck === "string" ? undefined : versions.get(deck)
+      return write(
         (decks) => decks.filter((item) => item.id !== id),
         () => deleteDeck(id),
-      ),
-    /** Reads storage again; for a browser where another tab changed it without telling. */
+        async (owner) => {
+          if (!base?.token) throw new AccountRequestError(409)
+          await cloudDeckApi.remove(owner, id, base.token)
+        },
+      )
+    },
+    share: async (deck: Deck) => {
+      const token = versions.get(deck)?.token
+      if (account === null || !token)
+        throw new Error("Cannot share a deck without a saved cloud version")
+      return (await cloudDeckApi.share(account, deck.id, token)).code
+    },
+    clearDraft: (id: string) => {
+      drafts.delete(id)
+      if (drafts.size === 0) conflict = false
+      show()
+    },
     reload: refresh,
+    retrySync: async () => {
+      if (account === null) {
+        loading = undefined
+        await load()
+      } else if (importStatus === "import-error") {
+        await migrate(account)
+      } else {
+        conflict = false
+        const loaded = cloudLoaded
+        await refresh()
+        if (!loaded && cloudLoaded) await migrate(account)
+      }
+    },
   }
 }
 

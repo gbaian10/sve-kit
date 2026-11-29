@@ -220,3 +220,7 @@ mise.local.toml
 ### Local tools ###
 .claude/settings.local.json
 .playwright-mcp/
+
+# Wrangler local secrets.
+.dev.vars
+.dev.vars.*

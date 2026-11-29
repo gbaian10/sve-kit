@@ -69,3 +69,21 @@ export async function writeDeck(deck: Deck): Promise<void> {
 export async function deleteDeck(id: string): Promise<void> {
   await transact("readwrite", (store) => store.delete(id))
 }
+
+export async function removeImportedDeck(deck: Deck): Promise<void> {
+  const database = await open()
+  await new Promise<void>((resolve, reject) => {
+    const transaction = database.transaction(STORE, "readwrite")
+    const store = transaction.objectStore(STORE)
+    const found = store.get(deck.id) as IDBRequest<unknown>
+    found.onsuccess = () => {
+      if (JSON.stringify(parseDeck(found.result)) === JSON.stringify(deck)) store.delete(deck.id)
+    }
+    transaction.oncomplete = () => {
+      resolve()
+    }
+    transaction.onerror = transaction.onabort = () => {
+      reject(transaction.error ?? new Error("Cannot remove migrated deck"))
+    }
+  })
+}

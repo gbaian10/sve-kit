@@ -493,3 +493,34 @@ Worker 測試用同一份設定的本機 D1（`getPlatformProxy`，不寫檔）�
 ```bash
 bun run test:all tests/decklog-worker.test.ts src/domain/decklog.test.ts src/domain/deck/import.test.ts
 ```
+
+## 13. 開發站 OAuth 與雲端牌組
+
+帳號沿用開發 D1 的 `DB` 綁定。維護者在功能部署前從 `web/` 套用 migration。
+
+```bash
+bun x wrangler d1 migrations apply DB --remote --config wrangler.dev.jsonc
+```
+
+維護者在 Google 與 Discord 的 OAuth 應用程式登記
+`https://dev.svekit.app/api/auth/google/callback` 與
+`https://dev.svekit.app/api/auth/discord/callback`。Worker secrets 為
+`GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET`、`DISCORD_CLIENT_ID` 與
+`DISCORD_CLIENT_SECRET`。從 `web/` 執行
+`bun x wrangler secret put <名稱> --config wrangler.dev.jsonc` 會立即部署新的 Worker 版本。
+也可用 `wrangler versions secret put` 在同一次開發站部署中安排版本。
+
+本機 OAuth 用 `https://localhost:8787`，同樣需要逐一登記兩個完整回呼 URI。
+從 `web/` 先套用本機 migration，以忽略於 Git 的 `.dev.vars` 提供本機憑證，並啟用 HTTPS。
+瀏覽器在首次測試前需信任開發用自簽憑證。
+
+```bash
+bun x wrangler d1 migrations apply DB --local --config wrangler.dev.jsonc
+bun x wrangler dev --config wrangler.dev.jsonc --local --ip localhost --port 8787 \
+  --local-protocol https --var SITE_ORIGIN:https://localhost:8787
+```
+
+[Google Web Server OAuth](https://developers.google.com/identity/protocols/oauth2/web-server) ·
+[Discord OAuth2](https://docs.discord.com/developers/topics/oauth2) ·
+[Workers Secrets](https://developers.cloudflare.com/workers/configuration/secrets/) ·
+[帳號與牌組契約](../web/accounts.md)

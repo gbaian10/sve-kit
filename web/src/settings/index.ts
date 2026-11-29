@@ -1,10 +1,11 @@
+export { accountSession, forgetAccount } from "./account-api"
 export {
   clearBattleMatPicture,
   saveBattleMatPicture,
   useBattleMatPicture,
 } from "./battle-mat-picture"
 export { getCacheClearResult, requestColdStart, runRequestedColdStart } from "./clear-local"
-export { decksStore, useDecks } from "./decks"
+export { decksStore, type DeckSync, useDecks } from "./decks"
 export {
   LIST_MIN_WIDTHS,
   type ListColumn,

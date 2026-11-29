@@ -9,7 +9,8 @@ import { Link } from "../../components/ui/Link"
 import { Notice } from "../../components/ui/Notice"
 import { Segmented } from "../../components/ui/Segmented"
 import { useToast } from "../../components/ui/toast-context"
-import { type DeckLogResult, fetchDeckLogDeck } from "../../data"
+import { cloudDeckApi, type DeckLogResult, fetchDeckLogDeck } from "../../data"
+import { type SharedDeck, SHORT_CODE } from "../../domain/accounts"
 import { DeckCodeError } from "../../domain/deck/code"
 import {
   type ImportedDeck,
@@ -42,6 +43,24 @@ function readSafely(text: string, read: () => ImportedDeck): ImportedDeck | "bad
   }
 }
 
+function shortCodeOf(text: string): string | null {
+  const normalized = text.trim().toUpperCase()
+  if (SHORT_CODE.test(normalized)) return normalized
+  try {
+    const url = new URL(text)
+    const code = url.searchParams.get("s")?.toUpperCase() ?? ""
+    if (
+      url.origin === window.location.origin &&
+      url.pathname === "/decks/import" &&
+      SHORT_CODE.test(code)
+    )
+      return code
+  } catch {
+    // Plain lists and other share codes are handled by their own import readers.
+  }
+  return null
+}
+
 interface DeckLogLookup {
   readonly key: string
   readonly result: DeckLogResult | "loading"
@@ -56,7 +75,30 @@ export function DeckImportPage() {
   const toast = useToast()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
-  const [text, setText] = useState(() => params.get(CODE_PARAM) ?? "")
+  const sharedParam = params.get("s")
+  const [text, setText] = useState(() => sharedParam ?? params.get(CODE_PARAM) ?? "")
+  const [requestedShare, setRequestedShare] = useState<string | null>(null)
+  const [shortResult, setShortResult] = useState<{ code: string; deck: SharedDeck | null } | null>(
+    null,
+  )
+  const shortCode = shortCodeOf(text)
+  const lookupCode = requestedShare ?? sharedParam?.toUpperCase() ?? null
+  useEffect(() => {
+    if (lookupCode === null) return
+    let live = true
+    cloudDeckApi.readShare(lookupCode).then(
+      (deck) => {
+        if (live) setShortResult({ code: lookupCode, deck })
+      },
+      () => {
+        if (live) setShortResult({ code: lookupCode, deck: null })
+      },
+    )
+    return () => {
+      live = false
+    }
+  }, [lookupCode])
+  const shared = shortResult?.code === lookupCode ? shortResult.deck : null
   // A code names its edition; a list is read in the page's edition (`ed`), which the user picks.
   const codeEdition = useMemo(() => {
     try {
@@ -67,11 +109,11 @@ export function DeckImportPage() {
   }, [text])
   // DeckLog runs one system per edition: a link says which, a bare code is read in the page's edition.
   const deckLog = useMemo(
-    () => (codeEdition === undefined ? deckLogReferenceOf(text) : undefined),
-    [codeEdition, text],
+    () => (codeEdition === undefined && lookupCode === null ? deckLogReferenceOf(text) : undefined),
+    [codeEdition, lookupCode, text],
   )
   const routeEdition = useRouteEdition()
-  const edition: Region = codeEdition ?? deckLog?.region ?? routeEdition
+  const edition: Region = shared?.edition ?? codeEdition ?? deckLog?.region ?? routeEdition
   useEffect(() => {
     if (edition === routeEdition) return
     const next = new URLSearchParams(params)
@@ -115,8 +157,9 @@ export function DeckImportPage() {
       () => undefined,
     )
   }
-  const preview = useMemo(() => {
-    if (facts === null) return null
+  const preview = useMemo<ImportedDeck | "bad-code" | null>(() => {
+    if (shared) return { ...shared, unknown: [], extraLeaders: [], unrecognized: [] }
+    if (lookupCode !== null || facts === null) return null
     const importLookup: ImportLookup = {
       printingByCardNo: (cardNo) => facts.printingByCardNo(cardNo),
       printingByIntId: (intId) => facts.printingByIntId(intId),
@@ -127,7 +170,7 @@ export function DeckImportPage() {
         ? readDeckLogImport(deckLogState.deck, importLookup)
         : null
     return readSafely(text, () => readImport(text, importLookup))
-  }, [text, facts, deckLog, deckLogState])
+  }, [text, facts, deckLog, deckLogState, shared, lookupCode])
   const deckLogDeck =
     deckLogState !== null && deckLogState !== "loading" && "deck" in deckLogState
       ? deckLogState.deck
@@ -222,6 +265,13 @@ export function DeckImportPage() {
         value={text}
         onChange={(event) => {
           setText(event.target.value)
+          setRequestedShare(null)
+          setShortResult(null)
+          if (sharedParam !== null) {
+            const next = new URLSearchParams(params)
+            next.delete("s")
+            setParams(next, { replace: true })
+          }
         }}
         rows={8}
         autoCapitalize="none"
@@ -231,9 +281,27 @@ export function DeckImportPage() {
         placeholder={t("decks.importPlaceholder")}
         className="w-full rounded-button border border-border bg-surface-1 p-3 font-mono text-13 text-text-1"
       />
+      {shortCode !== null && lookupCode === null && (
+        <Button
+          className="self-start"
+          onClick={() => {
+            setRequestedShare(shortCode)
+          }}
+        >
+          {t("decks.cloud.readShort")}
+        </Button>
+      )}
+      {lookupCode !== null && shortResult?.code !== lookupCode && (
+        <p role="status">{t("decks.cloud.readingShort")}</p>
+      )}
+      {lookupCode !== null && shortResult?.code === lookupCode && shortResult.deck === null && (
+        <Notice tone="warning" role="alert">
+          {t("decks.cloud.shortMissing")}
+        </Notice>
+      )}
       <div className="flex flex-wrap items-center gap-2 text-13 text-text-2">
         <span>{t("account.cardEdition")}</span>
-        {codeEdition === undefined && deckLog?.region === undefined ? (
+        {shared === null && codeEdition === undefined && deckLog?.region === undefined ? (
           <Segmented
             label={t("account.cardEdition")}
             value={edition}
