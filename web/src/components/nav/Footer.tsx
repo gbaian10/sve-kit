@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next"
+import { Link } from "react-router"
 
 import { formatDataVersion } from "../../domain/dataVersion"
 
@@ -10,12 +11,17 @@ export function Footer({ dataVersion }: { readonly dataVersion?: string | undefi
     <footer className="mx-auto w-full max-w-320 px-4 py-6 text-12 text-text-3 lg:px-6">
       <p className="text-pretty">{t("footer.unofficial")}</p>
       <p className="mt-1" title={dataVersion}>
-        {t("footer.dataVersion", {
-          version:
-            dataVersion === undefined
-              ? t("footer.dataVersionUnknown")
-              : formatDataVersion(dataVersion),
-        })}
+        {dataVersion === undefined ? (
+          t("footer.dataVersion", { version: t("footer.dataVersionUnknown") })
+        ) : (
+          // The same date as the settings page's About section, which explains it in full.
+          <Link
+            to="/settings#settings-about"
+            className="underline-offset-2 hover:text-text-2 hover:underline"
+          >
+            {t("footer.dataVersion", { version: formatDataVersion(dataVersion) })}
+          </Link>
+        )}
       </p>
     </footer>
   )

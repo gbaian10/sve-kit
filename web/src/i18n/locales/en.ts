@@ -247,9 +247,10 @@ export default {
       title: "About",
       site: "Site version",
       siteDev: "Development",
+      siteLocal: "Local build",
       cards: "Card data",
-      previewDate: "preview {{date}}",
-      schema: "schema {{version}}",
+      preview: "preview",
+      format: "format {{version}}",
       loading: "Loading…",
       updating: "Updating card data…",
       notLoaded: "Not loaded",
@@ -265,6 +266,7 @@ export default {
       editionEn: "English edition",
       copy: "Copy version info",
       copyHint: "Paste it into bug reports so we know which version you saw.",
+      copyWaiting: "You can copy once the card data has loaded.",
       copied: "Version info copied",
       copyFailed: "Could not copy version info",
     },
@@ -1055,7 +1057,7 @@ export default {
   footer: {
     unofficial:
       "sve-kit is an unofficial fan site with no affiliation to Cygames or Bushiroad. Card images and text belong to their respective owners; card images are reproduced under the official guidelines.",
-    dataVersion: "Data version: {{version}}",
+    dataVersion: "Card data: {{version}}",
     dataVersionUnknown: "not loaded",
   },
   dialog: {

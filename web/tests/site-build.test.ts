@@ -9,7 +9,8 @@ const SHA = "0123456789abcdef0123456789abcdef01234567"
 describe("site build identity", () => {
   it("defaults to a dev build of the checked-out commit", () => {
     const commit = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim()
-    expect(siteBuild({})).toEqual({ deploy: "dev", version: "", commit })
+    expect(siteBuild({})).toEqual({ deploy: "local", version: "", commit })
+    expect(siteBuild({ SVE_SITE_DEPLOY: "dev" })).toEqual({ deploy: "dev", version: "", commit })
   })
 
   it("takes a prod release's calendar version and an explicit commit", () => {
@@ -32,7 +33,7 @@ describe("site build identity", () => {
   })
 
   it("rejects other deploy targets and short commits", () => {
-    expect(() => siteBuild({ SVE_SITE_DEPLOY: "staging" })).toThrow("dev or prod")
+    expect(() => siteBuild({ SVE_SITE_DEPLOY: "staging" })).toThrow("local, dev or prod")
     expect(() => siteBuild({ SVE_SITE_COMMIT: "f8b70b0" })).toThrow("full SHA-1")
   })
 })

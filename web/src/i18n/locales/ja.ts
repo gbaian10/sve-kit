@@ -240,9 +240,10 @@ export default {
       title: "このサイトについて",
       site: "サイトバージョン",
       siteDev: "開発版",
+      siteLocal: "ローカル開発",
       cards: "カードデータ",
-      previewDate: "preview {{date}}",
-      schema: "schema {{version}}",
+      preview: "preview",
+      format: "format {{version}}",
       loading: "読み込み中…",
       updating: "カードデータを更新中…",
       notLoaded: "未読み込み",
@@ -258,6 +259,7 @@ export default {
       editionEn: "英語版",
       copy: "バージョン情報をコピー",
       copyHint: "不具合を報告するときに貼り付けてください。",
+      copyWaiting: "カードデータの読み込みが終わるとコピーできます。",
       copied: "バージョン情報をコピーしました",
       copyFailed: "バージョン情報をコピーできませんでした",
     },
@@ -1041,7 +1043,7 @@ export default {
   footer: {
     unofficial:
       "sve-kit は非公式のファンサイトで、Cygames・ブシロードとは関係ありません。カード画像とテキストの著作権は各権利者に帰属し、カード画像は公式ガイドラインに従って転載しています。",
-    dataVersion: "データバージョン：{{version}}",
+    dataVersion: "カードデータ：{{version}}",
     dataVersionUnknown: "未読み込み",
   },
   dialog: {
