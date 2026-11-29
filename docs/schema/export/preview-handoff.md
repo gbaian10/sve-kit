@@ -116,9 +116,8 @@ Brotli 2 MiB 為分界，略超報精確差額、明顯超出才交維護者；r
 只載可見面的卡包 media 與圖片；全域來源詳情按需，不全量預取圖片或建立全庫影像索引。
 未完成的下載須標進度，CacheStorage 已驗 bytes 保存成功且未清除時，暖頁 metadata 不向外重抓。
 
-正式發布閘門尚未實作（#34）；目前僅支援開發桶的 preview 上傳。正式發布的閘門與
-current／previous 版本索引依 snapshot-format §4.1，屬 #34 的發布工作；上傳僅接受受支援的 preview；改掉前綴不能把 preview
-直接升為正式發布，正式批次須重新建置並通過完整發布閘門。
+現行上傳入口只接受受支援的開發桶 preview。正式批次須重新建置並通過完整發布閘門，
+正式版本索引與下游交接依[發版規則](../../operations/releases.md#卡表發布與回放)。
 
 Cloudflare 開發部署、R2 2.0 發布與未登入入口驗收，見
 [Cloudflare 開發環境設定清單](../../deployment/cloudflare-development.md)。

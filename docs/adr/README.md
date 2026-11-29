@@ -35,6 +35,7 @@
 | [ADR-0021](0021-direct-effect-admission.md) | 以直接作者准入取代機器錨點與巨集資格 |
 | [ADR-0022](0022-battle-contract.md) | 本機與線上共用有型別的對戰契約 |
 | [ADR-0023](0023-publish-expanded-ast.md) | 公開 DSL 程式包承載展開後的 AST |
+| [ADR-0024](0024-independent-release-tags.md) | 網站與套件以獨立 tag 發版 |
 
 現行公開 DSL 程式包依 [DSL 承載契約 §7](../dsl/author-contract-1.0.md#7-公開-dsl-程式包與引擎能力)。
 

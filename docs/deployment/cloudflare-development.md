@@ -3,7 +3,8 @@
 部署分工與回放儲存邊界見 [部署文件索引](README.md)。
 
 前端使用 **Workers 靜態資源**，建置與部署為 Vite build → Wrangler deploy。
-本清單由維護者親手操作；agent、CI 不取得 Cloudflare 憑證，不執行真實部署或上傳。
+開發環境部署與資料上傳由維護者親手操作。開發環境的 Cloudflare 憑證留在本機，
+正式網站 CI 部署另依[發版規則](../operations/releases.md#網站)。
 資料契約見 [preview 建置與接線](../schema/export/preview-handoff.md)。
 
 第 5 節配置已查核官方文件並以 Wrangler 離線打包驗證，未部署；其餘維護者提供
@@ -244,7 +245,7 @@ JSON hash／大小／Schema、br 解碼、reader join 與引用閉包，列出�
 
 ## 7. 當次授權與上傳
 
-所有真實 Cloudflare 請求都由維護者當次同意後親手執行，agent 與 CI 不代跑。
+本節的開發桶寫入由維護者當次同意後親手執行。
 核對目標桶、當次 key pair 與離線數字後，依序執行；僅文字更新可省圖片步驟：
 
 ```bash
