@@ -28,8 +28,8 @@
 
 維護者在確認要交付的變更後選 `0.x.y`。在 `0.x` 期間，破壞性變更升 minor，其餘升 patch。
 套件發布使用 `carddb-v<X.Y.Z>`，同一 commit 上可以同時有網站 tag 和套件 tag。
-套件建置須由 hatch-vcs 從 `carddb-v*` tag 取得發版版號。同一 commit 的 `web-*` tag 與套件版號無關。
-現有安裝方式見 [Python 卡表快照讀取](../schema/export/read-api.md)。
+套件建置由 hatch-vcs 從 `carddb-v*` tag 取得發版版號。套件版號忽略 `web-*` tag，
+未加套件 tag 的 checkout 產生 `dev` 版號。下游固定版本的安裝指令見 [Python 卡表快照讀取](../schema/export/read-api.md)。
 
 ## 卡表發布與回放
 

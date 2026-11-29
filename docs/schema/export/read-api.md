@@ -1,10 +1,12 @@
 # Python 卡表快照讀取
 
-外部專案以完整 commit SHA 固定 `sve-carddb`。請在下列指令填入已驗證的 SHA：
+外部專案以 Git tag 固定 `sve-carddb` 的發行版。執行前將 `carddb-v0.x.y` 換成已發布的套件 tag。
 
 ```bash
-uv add 'sve-carddb @ git+https://github.com/gbaian10/sve-kit.git@<commit-sha>#subdirectory=carddb'
+uv add 'sve-carddb @ git+https://github.com/gbaian10/sve-kit@carddb-v0.x.y#subdirectory=carddb'
 ```
+
+套件在 `0.x` 期間，破壞性變更升 minor，其餘升 patch。升級時改用要採用的 tag，並提交更新後的 `uv.lock`。
 
 基本安裝提供讀取、JSON 與 Schema 驗證所需的依賴。Pydantic 固定為 `==2.14.1`，
 使用同一個 Python 環境的應用程式也須遵守此版本限制。若需要爬取、建置、匯出等 CLI
