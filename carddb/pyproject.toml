@@ -86,24 +86,26 @@ cache-keys = [
 default-groups = ["cli", "dev", "test"]
 
 [build-system]
-requires = ["hatchling", "hatch-vcs"]
+requires = ["hatchling", "hatch-vcs", "setuptools-scm>=9.2.2"]
 build-backend = "hatchling.build"
 
-# Single version source: git tags (v1.2.3). Untagged local builds look like 0.1.dev3+g1a2b3c4.
 # <https://github.com/ofek/hatch-vcs>
 [tool.hatch.version]
 source = "vcs"
 
 [tool.hatch.version.raw-options]
 root = ".." # monorepo: this project lives in carddb/, .git is one level up
-git_describe_command = [
+
+[tool.hatch.version.raw-options.scm.git]
+# Filter before Git chooses a tag, including when web and carddb tags share a commit.
+describe_command = [
     "git",
     "describe",
     "--dirty",
     "--tags",
     "--long",
     "--match",
-    "v*",
+    "carddb-v[0-9]*",
 ]
 
 [tool.hatch.build.hooks.vcs]
