@@ -28,7 +28,7 @@ export function TraitFilter({
   return (
     <FacetFilter
       label={t("filters.traits")}
-      groups={[items]}
+      sections={[{ key: "all", lists: [items] }]}
       counts={options?.counts}
       selected={selected}
       onChange={onChange}

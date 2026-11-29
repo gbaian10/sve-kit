@@ -30,6 +30,7 @@ import { LocationFilter } from "../../components/search/LocationFilter"
 import { PrintedMechanismFilter } from "../../components/search/PrintedMechanismFilter"
 import { RarityFilter } from "../../components/search/RarityFilter"
 import { SearchBar } from "../../components/search/SearchBar"
+import { setSections } from "../../components/search/set-sections"
 import { SetFilter } from "../../components/search/SetFilter"
 import { TraitFilter } from "../../components/search/TraitFilter"
 import { TypeFilter } from "../../components/search/TypeFilter"
@@ -482,6 +483,11 @@ export function CardBrowser({
         const option = sets?.find((item) => item.code === code)
         return option ? setCaption(option, textLang).text : code
       }}
+      setSections={setSections(t, sets ?? []).map((section) => ({
+        key: section.key,
+        title: section.title,
+        codes: section.lists.flat().map((item) => item.code),
+      }))}
       groups={{
         pr: prStyleTokens(printingOptions?.rarity.styles ?? []),
         token: tokenKindTokens(printingOptions?.location.counts ?? {}),
@@ -587,22 +593,24 @@ export function CardBrowser({
             </div>
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
               {toolbarStart}
-              {total !== null && (
-                <div className="ml-auto flex shrink-0 items-center gap-3">
-                  {viewSwitch}
-                  {resultCount}
-                </div>
-              )}
-            </div>
-            {hasVisibleConditions && (
-              // Chip hit areas extend vertically; reserve room so the row has no vertical overflow.
-              <div
-                data-condition-scroll=""
-                className="min-w-0 overflow-x-auto py-2 [&>[role=group]]:flex-nowrap [&>[role=group]>*]:shrink-0"
-              >
-                {conditionChips}
+              <div className="flex min-w-0 flex-1 basis-80 items-center justify-end gap-3">
+                {hasVisibleConditions && (
+                  // Keep tap padding while preventing a horizontal scrollbar from growing the row.
+                  <div
+                    data-condition-scroll=""
+                    className="-my-2 min-w-0 flex-1 [scrollbar-width:none] overflow-x-auto py-2 [&>[role=group]]:w-max [&>[role=group]]:flex-nowrap [&>[role=group]>*]:shrink-0"
+                  >
+                    {conditionChips}
+                  </div>
+                )}
+                {total !== null && (
+                  <div className="flex shrink-0 items-center gap-3">
+                    {viewSwitch}
+                    {resultCount}
+                  </div>
+                )}
               </div>
-            )}
+            </div>
           </div>
           {!sidebar.layout && (
             <FilterSheet
