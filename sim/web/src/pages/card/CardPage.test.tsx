@@ -629,6 +629,7 @@ describe("original card titles", () => {
   it("shows the unsupported-engine notice above the card name", async () => {
     state.engineSupported = false
     state.originalName = true
+    state.summary = true
     await renderRoutes([{ path: "/cards/:cardNo", ...card }], {
       initialEntries: ["/cards/BP-SYNTHETIC"],
       language: "en",
