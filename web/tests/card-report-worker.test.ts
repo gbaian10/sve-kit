@@ -174,7 +174,10 @@ it("opens a labeled issue with literal user text and keeps contact details in pr
             "https://en.shadowverse-evolve.com/cards/?cardno=BP03-LD%E2%93%8801EN",
           ),
         )
-        expect(payload).toHaveProperty("body", expect.stringContaining("聯絡方式：有（私下保存）"))
+        expect(payload).toHaveProperty(
+          "body",
+          expect.stringContaining("聯絡方式：已提供（不公開）"),
+        )
         expect(JSON.stringify(payload)).not.toContain("card@example.com")
         return Response.json({ number: 987 }, { status: 201 })
       default:
@@ -208,7 +211,7 @@ it("allows the 100th report, blocks another source, and opens again at midnight 
   expect(kv.put).toHaveBeenCalledExactlyOnceWith("daily:2026-11-29", "100", {
     expirationTtl: 172_800,
   })
-  expect(upstream.mock.calls[2]?.[1]?.body).toEqual(expect.stringContaining("聯絡方式：無"))
+  expect(upstream.mock.calls[2]?.[1]?.body).toEqual(expect.stringContaining("聯絡方式：未提供"))
 
   upstream.mockClear().mockResolvedValueOnce(Response.json({ success: true }))
   const blocked = await send(report, "192.0.2.2")

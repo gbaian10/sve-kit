@@ -215,7 +215,7 @@ async function createIssue(report: CardReportInput, accessToken: string): Promis
     `- Interface language: ${report.uiLanguage}`,
     `- Data version: ${report.dataVersion}`,
     `- Issue type: ${report.type}`,
-    `- 聯絡方式：${report.contact ? "有（私下保存）" : "無"}`,
+    `- 聯絡方式：${report.contact ? "已提供（不公開）" : "未提供"}`,
     ...(report.cardNo === null
       ? []
       : [`- Official card page: ${officialCardUrl(report.edition, report.cardNo)}`]),

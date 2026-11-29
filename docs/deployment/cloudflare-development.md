@@ -367,7 +367,7 @@ CORS error，須先個別登入該網域，工作階段到期後也須重新登�
 送出成功會在 `gbaian10/sve-kit` 建立公開 issue，包含資料版本、卡號、版次、介面語言、
 問題類型、說明，以及該版次的官方卡片頁連結。
 未收錄印刷品以永久印刷 ID 識別，官方頁面連結由 Worker 組出。
-表單可選填聯絡方式，公開 issue 只顯示「聯絡方式：有（私下保存）」或「聯絡方式：無」。
+表單可選填聯絡方式，公開 issue 只顯示「聯絡方式：已提供（不公開）」或「聯絡方式：未提供」。
 Worker 取得 issue 編號後，以該編號為鍵，將 `{contact, createdAt}` 寫入私有 KV，
 由維護者查閱，60 天後自動刪除。聯絡方式寫入失敗時仍回傳成功，日誌只記 `card-report: contact-store`。
 
@@ -437,7 +437,7 @@ bun run test:all tests/card-report-worker.test.ts src/pages/card/CardReport.test
 維護者完成 dev 設定並部署後，用 Access 登入開發站，從有機翻的單卡頁開啟「回報譯文問題」，
 確認預選「翻譯」且顯示目前卡號與版本。用明確標為測試的說明與合成聯絡方式送出一筆，
 確認成功畫面的連結指向帶 `card-report` 標籤的 issue，公開內文只標示有聯絡方式，
-再用 issue 編號查到私下保存的值。換用 Cloudflare 的 always-fail 測試 secret 可驗證
+再用 issue 編號查到不公開保存的值。換用 Cloudflare 的 always-fail 測試 secret 可驗證
 人機驗證錯誤，再恢復 always-pass 測試 secret。Worker 測試另驗超頻與缺少 secret 的拒絕。
 送出失敗時可在 Workers Logs 查找 `card-report:`，以固定的階段名稱定位問題。
 
