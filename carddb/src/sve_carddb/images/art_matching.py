@@ -119,8 +119,9 @@ def compare_art(
     previous: ArtCandidates | None = None,
 ) -> ArtComparison:
     """Compare only new pairs; changed/removed inputs require a fresh full run."""
-    from sve_carddb.images.art_sift import opencv_version  # ruff: ignore[import-outside-top-level] -- keep optional OpenCV out of ordinary CLI imports
+    from sve_carddb.images.art_sift import opencv_version, single_thread  # ruff: ignore[import-outside-top-level] -- keep optional OpenCV out of ordinary CLI imports
 
+    single_thread()
     ordered = sorted(inputs, key=lambda item: (item.member.int_id, item.member.ordinal))
     members = tuple(item.member for item in ordered)
     cache = _previous(previous, members, opencv_version())

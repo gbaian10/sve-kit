@@ -41,12 +41,14 @@ class Candidate(CandidateKey):
     image_sha256: Hash
     crop: Box
     inliers: UInt
+    sv1_card_page: bool = Field(default=False, exclude_if=lambda value: not value)
 
 
 class ManualReview(RecordData):
     source: Text
     reviewed_on: Date
     matched_candidates: tuple[CandidateKey, ...]
+    remaining_different: bool = Field(default=False, exclude_if=lambda value: not value)
 
     @field_validator("source")
     @classmethod
@@ -59,9 +61,20 @@ class ManualReview(RecordData):
 class CatalogueCoverage(RecordData):
     catalogue_sha256: Hash
     max_inliers: UInt
+    image_set_sha256: Hash | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     compared: Annotated[int, Field(gt=0)] | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
+
+    @model_validator(mode="after")
+    def _image_set(self) -> CatalogueCoverage:
+        if (self.compared is None) != (self.image_set_sha256 is None):
+            raise ValueError(
+                "Exact gallery evidence requires both the image-set hash and compared count"
+            )
+        return self
 
 
 class ShortlistRun(RecordData):
@@ -272,6 +285,8 @@ class Record(RecordData):
         ):
             raise ValueError("Art match requires a decisive candidate")
         host = "shadowverse-portal.com" if self.game == "sv1" else "shadowverse-wb.com"
+        if self.game != "sv1" and any(c.sv1_card_page for c in self.candidates):
+            raise ValueError("Card-page fallback evidence applies only to SV1")
         if any(
             urlsplit(c.image_url).scheme != "https"
             or urlsplit(c.image_url).hostname != host

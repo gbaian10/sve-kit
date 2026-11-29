@@ -3,7 +3,15 @@
 from typing import TYPE_CHECKING
 
 from sve_carddb.build.rows import insert_exact
-from sve_carddb.core.json import array, canonical, digest, integer, object_value, parse
+from sve_carddb.core.json import (
+    array,
+    canonical,
+    digest,
+    integer,
+    object_value,
+    parse,
+    string,
+)
 from sve_carddb.core.provenance import SourceUse
 from sve_carddb.domains.digital.links.evidence import configured_refs
 from sve_carddb.domains.translations.digital import import_digital
@@ -21,6 +29,7 @@ if TYPE_CHECKING:
         ShortlistRun,
     )
     from sve_carddb.domains.digital.links.importer import Result as LinkResult
+    from sve_carddb.domains.digital.links.models import Phase
     from sve_carddb.domains.translations.sources import Sources
 
 
@@ -97,16 +106,25 @@ def _images(game: str, item: dict[str, JsonValue]) -> set[tuple[str, str]]:
                 ("normal", "evolved") if item["char_type"] == 1 else ("normal",)
             )
         }
-    common = object_value(item["common"])
-    hashes = {("normal", str(common["card_image_hash"]))}
+    return {(phase, key) for phase, key, _ in svwb_renders(item)}
+
+
+def svwb_renders(item: dict[str, JsonValue]) -> tuple[tuple[Phase, str, str], ...]:
+    """Share the API's render coverage and its normal/evolved style pairing."""
+    images: list[tuple[Phase, str, str]] = [
+        ("normal", string(object_value(item["common"])["card_image_hash"]), "base")
+    ]
     if item["evo"]:
-        hashes.add(("evolved", str(object_value(item["evo"])["card_image_hash"])))
-    for raw in array(item["style_card_list"]):
+        images.append(
+            ("evolved", string(object_value(item["evo"])["card_image_hash"]), "base")
+        )
+    for number, raw in enumerate(array(item["style_card_list"]), 1):
         style = object_value(raw)
-        hashes.add(("normal", str(style["hash"])))
+        label = f"style-{number}"
+        images.append(("normal", string(style["hash"]), label))
         if style["evo_hash"]:
-            hashes.add(("evolved", str(style["evo_hash"])))
-    return hashes
+            images.append(("evolved", string(style["evo_hash"]), label))
+    return tuple(images)
 
 
 def _current_images(
@@ -156,6 +174,26 @@ def _image_key(
     if record.scope == "same_card":
         key = candidate.phase, candidate.official_id
         return key if key in known else None
+    if candidate.sv1_card_page:
+        return _card_page_key(candidate, known)
+    return _sv1_template_key(candidate, known)
+
+
+def _card_page_key(
+    candidate: Candidate, known: set[tuple[str, str]]
+) -> tuple[str, str] | None:
+    if not any(phase == candidate.phase for phase, _ in known):
+        return None
+    try:
+        official_sv1.image_path(candidate.image_url)
+    except ValueError:
+        return None
+    return candidate.phase, candidate.image_url
+
+
+def _sv1_template_key(
+    candidate: Candidate, known: set[tuple[str, str]]
+) -> tuple[str, str] | None:
     face = (
         official_sv1.Face.BASE
         if candidate.phase == "normal"

@@ -1,7 +1,6 @@
 """Score each ordered pair and retain completed query rows across interruptions."""
 
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict
 from functools import partial
 from typing import TYPE_CHECKING, cast
 
@@ -110,21 +109,7 @@ def _plan(run: Run, adopted: str | None) -> bytes:
         ]
         for query in run.queries
     ]
-    libraries: list[JsonValue] = [
-        [
-            gallery.game,
-            gallery.sha256,
-            [
-                [
-                    render.bitmap.sha256,
-                    list(render.bitmap.crop),
-                    [asdict(role) for role in render.roles],
-                ]
-                for render in gallery.renders
-            ],
-        ]
-        for gallery in run.galleries
-    ]
+    libraries: list[JsonValue] = [gallery.inventory for gallery in run.galleries]
     return canonical(
         {
             "recipe": RECIPE,
@@ -175,7 +160,7 @@ def compare(
     progress: Callable[[str], None],
 ) -> Report:
     """Resume under the same input plan and produce a private findings report."""
-    cv2.setNumThreads(1)
+    art_sift.single_thread()
     adopted = load(authored)
     plan = _plan(run, None if adopted is None else adopted.index_hash)
     plan_path = output / "plan.json"

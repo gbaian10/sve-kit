@@ -16,7 +16,7 @@ from sve_carddb.core.authored import check_path
 from sve_carddb.core.json import digest
 from sve_carddb.core.models import Date, Hash, RecordData, Text, UInt
 from sve_carddb.core.yaml import MAX_BYTES
-from sve_carddb.domains.digital.art_matches.loader import load
+from sve_carddb.domains.digital.art_matches.loader import check_images, load
 from sve_carddb.domains.digital.art_matches.models import (
     Candidate,
     CandidateKey,
@@ -81,6 +81,7 @@ class Decisions(RecordData):
     source: Text
     reviewed_on: Date
     verdicts: dict[str, dict[str, Verdict]] = Field(default_factory=dict)
+    remaining_different: tuple[str, ...] = ()
 
 
 class Styles:
@@ -133,7 +134,9 @@ class Styles:
             label for i in count(1) if (label := f"alternate-{i:03d}") not in occupied
         )
 
-    def candidate(self, game: Game, render: Render, score: int) -> Candidate:
+    def candidate(
+        self, game: Game, render: Render, score: int, *, linked: tuple[Role, ...] = ()
+    ) -> Candidate:
         """Keep established style identifiers when a deduplicated bitmap has aliases."""
 
         def order(role: Role) -> tuple[bool, bool, bool, Role]:
@@ -147,7 +150,7 @@ class Styles:
                 role,
             )
 
-        role = min(render.roles, key=order)
+        role = min(linked or render.roles, key=order)
         known = self.by_url.get((game, role.official_id, role.phase, role.url))
         if known is not None and known[1] != render.bitmap.sha256:
             raise ValueError("Frozen digital bitmap conflicts with an adopted style")
@@ -159,6 +162,7 @@ class Styles:
             image_sha256=render.bitmap.sha256,
             crop=render.bitmap.crop,
             inliers=score,
+            sv1_card_page=role.card_page,
         )
         self._remember(game, item)
         return item
@@ -187,12 +191,17 @@ def classify(
     panels = {}
     for index, (position, score) in enumerate(ranked, 1):
         render = gallery.renders[position]
-        candidate = styles.candidate(gallery.game, render, score)
-        candidates.append(candidate)
-        same_card = any(
-            role.official_id in query.targets[gallery.game] for role in render.roles
+        linked = tuple(
+            role
+            for role in render.roles
+            if role.official_id in query.targets[gallery.game]
         )
-        if score >= CROSS_CARD_MIN or (score >= REVIEW_MAX and same_card):
+        within_scope = REVIEW_MAX <= score < CROSS_CARD_MIN and bool(linked)
+        candidate = styles.candidate(
+            gallery.game, render, score, linked=linked if within_scope else ()
+        )
+        candidates.append(candidate)
+        if score >= CROSS_CARD_MIN or within_scope:
             automatic.append(index)
         elif score >= REVIEW_MIN:
             key = str(index)
@@ -207,6 +216,7 @@ def classify(
             witness=query.witness,
             coverage=CatalogueCoverage(
                 catalogue_sha256=gallery.sha256,
+                image_set_sha256=gallery.fingerprint,
                 compared=len(scores),
                 max_inliers=ranked[0][1],
             ),
@@ -222,12 +232,17 @@ def classify(
 def _record(finding: Finding, as_of: str, decisions: Decisions | None) -> Record:
     manual = None
     automatic: tuple[CandidateKey, ...] = ()
+    candidates = finding.candidates
     state = finding.state
     if finding.pending:
-        if (
-            decisions is None
-            or decisions.verdicts.get(finding.subject, {}).keys()
-            != finding.pending.keys()
+        if decisions is None:
+            raise ValueError(
+                f"Supply every pending candidate verdict for {finding.subject}"
+            )
+        verdicts = decisions.verdicts.get(finding.subject, {})
+        remaining = finding.subject in decisions.remaining_different
+        if verdicts.keys() - finding.pending.keys() or (
+            verdicts.keys() != finding.pending.keys() and not (remaining and verdicts)
         ):
             raise ValueError(
                 f"Supply every pending candidate verdict for {finding.subject}"
@@ -236,19 +251,22 @@ def _record(finding: Finding, as_of: str, decisions: Decisions | None) -> Record
             CandidateKey(
                 official_id=item.official_id, phase=item.phase, style_key=item.style_key
             )
-            for item in finding.candidates
+            for item in candidates
         )
         automatic = tuple(keys[i - 1] for i in finding.automatic)
         matched = tuple(
-            keys[int(index) - 1]
-            for index, value in decisions.verdicts[finding.subject].items()
-            if value == "same"
+            keys[int(i) - 1] for i, value in verdicts.items() if value == "same"
         )
         state = "matched" if matched or automatic else "not_found"
         manual = ManualReview(
             source=decisions.source,
             reviewed_on=decisions.reviewed_on,
             matched_candidates=matched,
+            remaining_different=remaining,
+        )
+        retained = {1, *finding.automatic, *(int(i) for i in verdicts)}
+        candidates = tuple(
+            item for i, item in enumerate(candidates, 1) if i in retained
         )
     return Record(
         art_id=finding.art_id,
@@ -260,7 +278,7 @@ def _record(finding: Finding, as_of: str, decisions: Decisions | None) -> Record
         same_card_targets=(),
         as_of=as_of,
         witness=finding.witness,
-        candidates=finding.candidates,
+        candidates=candidates,
         complete=True,
         catalogue_coverage=finding.coverage,
         manual_review=manual,
@@ -289,21 +307,6 @@ def _shards(records: tuple[Record, ...]) -> list[bytes]:
     return result
 
 
-def _check_styles(records: tuple[Record, ...], old: tuple[Record, ...]) -> None:
-    styles = {
-        (r.game, *c.key()): (c.image_url, c.image_sha256)
-        for r in old
-        for c in r.candidates
-    }
-    for record in records:
-        for item in record.candidates:
-            image = item.image_url, item.image_sha256
-            if styles.setdefault((record.game, *item.key()), image) != image:
-                raise ValueError(
-                    "Art style conflicts with the current authored index; compare again"
-                )
-
-
 def adopt(
     authored: Path, report_path: Path, decisions_path: Path | None, filing: str
 ) -> int:
@@ -317,9 +320,11 @@ def adopt(
         if decisions_path is None
         else Decisions.model_validate_json(decisions_path.read_bytes())
     )
+    pending = {f.subject for f in report.findings if f.pending}
     if decisions is not None and (
         decisions.findings_sha256 != digest(raw)
-        or decisions.verdicts.keys() - {f.subject for f in report.findings if f.pending}
+        or decisions.verdicts.keys() - pending
+        or set(decisions.remaining_different) - pending
     ):
         raise ValueError("Decisions do not refer to this findings report")
     records = tuple(_record(f, report.as_of, decisions) for f in report.findings)
@@ -381,7 +386,7 @@ def _install(
         (r.art_id, r.game) for r in old
     ):
         raise ValueError("Art subject is already adopted")
-    _check_styles(records, old)
+    check_images((*old, *records), {})
     includes = tuple(sorted(indexed | planned))
     new_index = encode(index.model_copy(update={"includes": includes}))
     if len(new_index) >= MAX_BYTES:

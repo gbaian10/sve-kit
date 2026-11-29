@@ -2,28 +2,20 @@
 
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
-from functools import partial
+from dataclasses import asdict, dataclass
+from functools import cached_property, partial
 from io import BytesIO
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Literal
 
 from PIL import Image
-from pydantic import TypeAdapter
+from pydantic import JsonValue, TypeAdapter
 
 from sve_carddb.build.database import open_database
 from sve_carddb.build.t1 import compile_build
-from sve_carddb.core.json import (
-    array,
-    canonical,
-    digest,
-    integer,
-    object_value,
-    parse,
-    string,
-)
+from sve_carddb.core.json import canonical, digest, integer, object_value, parse, string
 from sve_carddb.core.provenance import BuildContext
-from sve_carddb.domains.digital.art_matches.importer import read_catalogue
+from sve_carddb.domains.digital.art_matches.importer import read_catalogue, svwb_renders
 from sve_carddb.domains.digital.art_matches.loader import load
 from sve_carddb.domains.digital.art_matches.models import Witness
 from sve_carddb.domains.translations.sources import Sources
@@ -31,13 +23,11 @@ from sve_carddb.export.image_index import ImageIndex
 from sve_carddb.images.crops import load_image_crops
 from sve_carddb.images.variants import CropBox, crop_box
 from sve_carddb.ingest.archive.frozen_sources import FrozenSources
-from sve_carddb.ingest.archive.store import resolve_within
+from sve_carddb.ingest.archive.store import decompress, resolve_within
 from sve_carddb.parse.pages import official_sv1, official_svwb
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
-
-    from pydantic import JsonValue
 
     from sve_carddb.build import Database, Row
     from sve_carddb.core.regions import Region
@@ -71,6 +61,7 @@ class Role:
     official_id: str
     phase: Phase
     label: str
+    card_page: bool = False
 
 
 @dataclass(frozen=True)
@@ -84,6 +75,30 @@ class Gallery:
     game: Game
     sha256: str
     renders: tuple[Render, ...]
+    omissions: tuple[tuple[str, str], ...] = ()
+
+    @cached_property
+    def inventory(self) -> JsonValue:
+        """Bind the API and the exact ordered, deduplicated library to the result."""
+        return [
+            "digital-art-image-set-v1",
+            self.game,
+            self.sha256,
+            [list[JsonValue](omission) for omission in self.omissions],
+            [
+                [
+                    render.bitmap.sha256,
+                    list[JsonValue](render.bitmap.crop),
+                    [asdict(role) for role in render.roles],
+                ]
+                for render in self.renders
+            ],
+        ]
+
+    @cached_property
+    def fingerprint(self) -> str:
+        """Identify the actual library independently of local file paths."""
+        return digest(canonical(self.inventory))
 
 
 @dataclass(frozen=True)
@@ -149,28 +164,60 @@ def _sv1_roles(
             f"SV1 omissions differ from review (missing {len(missing)}, declared {len(exclusions)}): "
             + ", ".join(sorted(missing - exclusions.keys()))
         )
+    _sv1_extra_roles(cards, root, roles)
     return roles
+
+
+def _sv1_extra_roles(
+    cards: dict[str, dict[str, JsonValue]], root: Path, roles: dict[str, set[Role]]
+) -> None:
+    image_dir = root / "media/images/sv1/image/card"
+    present = {
+        official_sv1.resolve_image(
+            "/" + path.relative_to(image_dir.parent.parent).as_posix()
+        )
+        for path in image_dir.rglob("*.png")
+    }
+    extra = present - roles.keys()
+    if not extra:
+        return
+    _sv1_fallback_roles(cards, root, extra, roles)
+    if extra - roles.keys():
+        raise ValueError(
+            "SV1 library contains images absent from the API and frozen card pages"
+        )
+
+
+def _sv1_fallback_roles(
+    cards: dict[str, dict[str, JsonValue]],
+    root: Path,
+    extra: set[str],
+    roles: dict[str, set[Role]],
+) -> None:
+    for official, card in cards.items():
+        page = resolve_within(root, official_sv1.card_path(int(official)))
+        if not page.is_file():
+            continue
+        urls = official_sv1.parse_card_images(decompress(page.read_bytes())).urls
+        if urls and urls[0] in extra:
+            roles[urls[0]].add(
+                Role(urls[0], official, "normal", "base", card_page=True)
+            )
+        if (
+            len(urls) > 1
+            and card["char_type"] == official_sv1.FOLLOWER
+            and urls[1] in extra
+        ):
+            roles[urls[1]].add(
+                Role(urls[1], official, "evolved", "base", card_page=True)
+            )
 
 
 def _svwb_roles(cards: dict[str, dict[str, JsonValue]]) -> dict[str, set[Role]]:
     roles: dict[str, set[Role]] = defaultdict(set)
     for official, card in cards.items():
-        common = object_value(card["common"])
-        images: list[tuple[Phase, JsonValue, str]] = [
-            ("normal", common["card_image_hash"], "base")
-        ]
-        if card["evo"]:
-            images.append(
-                ("evolved", object_value(card["evo"])["card_image_hash"], "base")
-            )
-        for number, raw in enumerate(array(card["style_card_list"]), 1):
-            style = object_value(raw)
-            label = f"style-{number}"
-            images.append(("normal", style["hash"], label))
-            if style["evo_hash"]:
-                images.append(("evolved", style["evo_hash"], label))
-        for phase, key, label in images:
-            url = official_svwb.image_url(string(key))
+        for phase, key, label in svwb_renders(card):
+            url = official_svwb.image_url(key)
             roles[url].add(Role(url, official, phase, label))
     return roles
 
@@ -208,7 +255,10 @@ def galleries(
                 )
         if not unique:
             raise ValueError(f"Empty frozen {game} bitmap library")
-        result.append(Gallery(game, fingerprints[game], tuple(unique.values())))
+        omissions = tuple(sorted(exclusions.items())) if game == "sv1" else ()
+        result.append(
+            Gallery(game, fingerprints[game], tuple(unique.values()), omissions)
+        )
     return tuple(result)
 
 
@@ -482,8 +532,14 @@ def prepare(
     """Reopen the same offline build inputs so a retry can verify the score plan."""
     build = object_value(parse((inputs.bundle / "inputs.json").read_bytes()))
     context = BuildContext.model_validate_json(canonical(build["context"]))
-    index = ImageIndex.read(inputs.image_index)
     configuration = object_value(parse(context.configuration.encode()))
+    if context.program_revision != recipe.revision or configuration.get(
+        "offline_recipe"
+    ) != recipe.model_dump(
+        mode="json", exclude={"repo", "archive", "registry_review_inputs"}
+    ):
+        raise ValueError("Offline bundle does not pin this build recipe")
+    index = ImageIndex.read(inputs.image_index)
     if configuration.get("image_index") != digest(index.content()):
         raise ValueError("Offline build does not pin this image index")
     adopted = load(recipe.repo / "authored")

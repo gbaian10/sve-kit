@@ -95,7 +95,7 @@ def assert_review_and_resume(
 ) -> None:
     [panel] = grey.pending.values()
     with Image.open(work / panel) as rendered:
-        assert rendered.width == 2 * 360
+        assert rendered.width > rendered.height
     score_paths = sorted((work / "scores").glob("*.bin"))
     saved = score_paths[0].stat().st_ino
     score_paths[1].unlink()
@@ -234,6 +234,7 @@ def test_same_card_scope_includes_deduplicated_aliases(comparison: Run) -> None:
     finding = classify(linked, expanded, [100], styles).finding
     assert finding.state == "matched"
     assert finding.pending == {}
+    assert finding.candidates[0].official_id == alias.official_id
 
 
 def test_review_records_keep_automatic_and_human_matches_distinct(
@@ -269,7 +270,8 @@ def test_review_records_keep_automatic_and_human_matches_distinct(
                 "findings_sha256": digest(raw),
                 "source": "Synthetic review",
                 "reviewed_on": AS_OF,
-                "verdicts": {finding.subject: {"2": "different", "3": "same"}},
+                "verdicts": {finding.subject: {"3": "same"}},
+                "remaining_different": [finding.subject],
             }
         )
     )
@@ -280,5 +282,6 @@ def test_review_records_keep_automatic_and_human_matches_distinct(
     [record] = snapshot.records()
     assert [candidate.inliers for candidate in record.matches()] == [220, 37]
     assert record.manual_review is not None
+    assert record.manual_review.remaining_different
     [manual] = record.manual_review.matched_candidates
     assert manual.official_id == "22345673"
