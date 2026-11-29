@@ -71,3 +71,12 @@ JSON blobs，並在驗證成功後將暫存目錄移到目的地。之後可用�
 | `SnapshotValidationError`  | 索引、快照清單、資料結構或關聯未通過公開契約驗證             |
 
 不相容錯誤標明索引封套、所選索引 entry 或快照清單，並提供收到的版號、支援的確切格式與拒絕原因。檔案錯誤在適用時附上公開檔案鍵。排程可依例外型別決定處理方式。
+
+快照清單的 Schema 錯誤附上格式版、資料版及拒絕的欄位路徑。例如
+`Snapshot manifest failed validation (format_version=4.2.0, data_version=preview-20261129T010203Z-0001): unexpected field min_reader_version`。
+缺少或格式錯誤的版號以 `unavailable` 表示。正式版索引的 Schema 錯誤附上索引格式及欄位路徑，
+例如 `Invalid public version index (index_format=2): unexpected field previous.min_reader_version`。
+訊息只使用版號、欄位或路徑及拒絕類別，省略其餘欄位值與原始例外。
+
+格式版與必要能力已通過相容判斷時，退休欄位仍按 Schema 視為額外欄位，讀取入口回報
+`SnapshotValidationError`。索引、快照清單或資料列的其他契約錯誤也沿用此類別。
