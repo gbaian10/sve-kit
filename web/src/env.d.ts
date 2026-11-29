@@ -10,4 +10,10 @@ interface ImportMetaEnv {
   readonly SVE_CDN_IS_FIXTURE?: string
   /** Injected by vite.config: JSON of the ONNX Runtime version and the pinned binaries' hashes. */
   readonly SVE_SCAN_RUNTIME_PINS: string
+  /** Injected by vite.config: "dev" or "prod" (SVE_SITE_DEPLOY, default dev). */
+  readonly SVE_SITE_DEPLOY: "dev" | "prod"
+  /** Injected by vite.config: the release's `YY.M.D` on prod builds, empty on dev. */
+  readonly SVE_SITE_VERSION: string
+  /** Injected by vite.config: the full commit the site was built from. */
+  readonly SVE_SITE_COMMIT: string
 }

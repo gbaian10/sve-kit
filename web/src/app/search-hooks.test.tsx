@@ -90,6 +90,8 @@ function ready(version = "v1") {
     root: "/cdn",
     dataVersion: version,
     manifestHash: `sha256:${version}`,
+    publishedAt: "2026-10-04T01:00:00Z",
+    formatVersion: "4.2.0",
     metrics,
   })
 }

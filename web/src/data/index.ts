@@ -81,6 +81,7 @@ export {
 } from "./rules/localize"
 export type { RuleContext, RulesRegion } from "./rules/model"
 export { findRuleReferences, resolveRuleReference } from "./rules/references"
+export { RULES_VERSIONS } from "./rules/versions"
 export { appScanModels, loadScanCardImage, scanCardImage } from "./scan"
 export {
   type InstalledScanModels,
