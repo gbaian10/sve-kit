@@ -956,6 +956,7 @@ async function addPrintings(ctx: CardContext, faces: FaceRevisions): Promise<voi
       manual_type_code: null,
       manual_available_on: null,
       manual_date_precision: null,
+      official_format: printing.region === "en" ? "Any" : null,
       rarity_raw:
         printing.rarity === null
           ? ""
