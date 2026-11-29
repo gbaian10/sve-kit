@@ -24,7 +24,6 @@ export interface ConditionChipsProps {
   readonly traitLabel: (code: string) => string
   readonly artistLabel: (id: string) => string
   readonly setLabel: (code: string) => string
-  /** The set dropdown's sections; a fully selected one reads as one chip. */
   readonly setSections: readonly SelectionGroup[]
   /** The sub-values the panel offers under each parent (`pr`, `token`, `leader`), as tokens. */
   readonly groups: Readonly<Record<string, readonly string[]>>

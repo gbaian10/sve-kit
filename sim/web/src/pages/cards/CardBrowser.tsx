@@ -593,23 +593,23 @@ export function CardBrowser({
             </div>
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
               {toolbarStart}
-              {hasVisibleConditions && (
-                // The chips share the toolbar line and scroll sideways instead of wrapping, so
-                // adding a condition never pushes the results down. The negative margin keeps the
-                // chips' vertical hit areas inside the scroller without making the line taller.
-                <div
-                  data-condition-scroll=""
-                  className="-my-2 min-w-0 flex-1 overflow-x-auto py-2 [&>[role=group]]:w-max [&>[role=group]]:flex-nowrap [&>[role=group]>*]:shrink-0"
-                >
-                  {conditionChips}
-                </div>
-              )}
-              {total !== null && (
-                <div className="ml-auto flex shrink-0 items-center gap-3">
-                  {viewSwitch}
-                  {resultCount}
-                </div>
-              )}
+              <div className="flex min-w-0 flex-1 basis-80 items-center justify-end gap-3">
+                {hasVisibleConditions && (
+                  // Keep tap padding while preventing a horizontal scrollbar from growing the row.
+                  <div
+                    data-condition-scroll=""
+                    className="-my-2 min-w-0 flex-1 [scrollbar-width:none] overflow-x-auto py-2 [&>[role=group]]:w-max [&>[role=group]]:flex-nowrap [&>[role=group]>*]:shrink-0"
+                  >
+                    {conditionChips}
+                  </div>
+                )}
+                {total !== null && (
+                  <div className="flex shrink-0 items-center gap-3">
+                    {viewSwitch}
+                    {resultCount}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
           {!sidebar.layout && (

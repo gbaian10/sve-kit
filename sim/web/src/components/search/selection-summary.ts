@@ -29,7 +29,6 @@ export interface SelectionPart {
   readonly codes: readonly string[]
 }
 
-/** The selection in order, with each fully selected titled group of two or more read as one part. */
 export function selectionParts(
   t: TFunction,
   groups: readonly SelectionGroup[],
@@ -46,7 +45,7 @@ export function selectionParts(
   const parts: SelectionPart[] = []
   for (const code of selected) {
     const group = whole.find((item) => item.codes.includes(code))
-    if (!group) parts.push({ key: code, label: labelOf(code), codes: [code] })
+    if (!group) parts.push({ key: `code:${code}`, label: labelOf(code), codes: [code] })
     else if (!parts.some((part) => part.key === `group:${group.key}`))
       parts.push({
         key: `group:${group.key}`,

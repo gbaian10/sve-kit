@@ -399,7 +399,7 @@ export default {
     deselectMatches: "該当項目の選択を解除",
     selectSection: "この区分を選択",
     sectionAction: "{{action}}：{{section}}",
-    sectionSize: "{{count}} 件",
+    sectionSize: "{{count, number}} 件",
     wholeSection: "{{section}}（すべて）",
     allSelected: "すべて（{{count, number}}件選択中）",
     allExcept: "すべて（除外：{{names, list}}）",

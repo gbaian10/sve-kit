@@ -385,7 +385,7 @@ const zhTW = {
     deselectMatches: "取消符合項目",
     selectSection: "全選此區",
     sectionAction: "{{action}}：{{section}}",
-    sectionSize: "共 {{count}} 項",
+    sectionSize: "共 {{count, number}} 項",
     wholeSection: "{{section}}（全部）",
     allSelected: "全部（已勾選 {{count, number}} 項）",
     allExcept: "全部，除了 {{names, list}}",

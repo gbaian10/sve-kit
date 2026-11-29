@@ -190,14 +190,16 @@ it("clears a set code from another edition when deselecting all", async () => {
 it("titles each kind section and selects or clears one section at a time", async () => {
   const dropdown = (await openFilter()) as HTMLElement
   const url = () => decodeURIComponent(screen.getByLabelText("url").textContent)
-  const titles = [...dropdown.querySelectorAll("[role=group][aria-labelledby]")].map(
-    (group) => document.getElementById(group.getAttribute("aria-labelledby") ?? "")?.textContent,
+  const titles = ["補充包", "合作包", "特殊卡包", "PR", "牌組", "特別商品", "其他商品"]
+  const checklist = within(within(dropdown).getByRole("group", { name: "卡包" }))
+  expect(checklist.getAllByRole("group")).toEqual(
+    titles.map((name) => checklist.getByRole("group", { name })),
   )
-  expect(titles).toEqual(["補充包", "合作包", "特殊卡包", "PR", "牌組", "特別商品", "其他商品"])
   const deck = () => within(dropdown).getByRole("checkbox", { name: "全選此區：牌組" })
   const booster = () => within(dropdown).getByRole("checkbox", { name: "全選此區：補充包" })
   await userEvent.click(within(dropdown).getByRole("checkbox", { name: "SD01 譯名牌組SD" }))
   expect(deck()).toBePartiallyChecked()
+  expect((deck() as HTMLInputElement).indeterminate).toBe(true)
   await userEvent.click(deck())
   expect(deck()).toBeChecked()
   expect(deck()).not.toBePartiallyChecked()

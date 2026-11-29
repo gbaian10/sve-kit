@@ -179,9 +179,11 @@ describe("condition chips for sets", () => {
       { key: "collaboration", title: "合作包", codes: ["cp01", "cp02", "cp03"] },
       { key: "deck", title: "牌組", codes: ["sd01", "sd02", "sd03", "sd04"] },
     ]
-    await renderInRouter(<Harness initial="set=cp01,cp02,cp03,sd01" sets={sections} />)
-    expect(chips()).toEqual(["合作包（全部）", "sd01"])
-    await userEvent.click(screen.getByRole("button", { name: "移除條件：合作包（全部）" }))
-    expect(url()).toBe("set=sd01")
+    await renderInRouter(
+      <Harness initial="set=cp01,group:deck,sd01,sd02,sd03,sd04" sets={sections} />,
+    )
+    expect(chips()).toEqual(["cp01", "group:deck", "牌組（全部）"])
+    await userEvent.click(screen.getByRole("button", { name: "移除條件：牌組（全部）" }))
+    expect(url()).toBe("set=cp01,group:deck")
   })
 })

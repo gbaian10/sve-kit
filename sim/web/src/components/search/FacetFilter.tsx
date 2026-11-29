@@ -1,3 +1,4 @@
+import { Check } from "lucide-react"
 import { type ReactNode, useId, useState } from "react"
 import { useTranslation } from "react-i18next"
 
@@ -14,9 +15,7 @@ interface FacetOption {
 
 export interface FacetSection {
   readonly key: string
-  /** A heading above the section; with `selectAll` it also gets a button for just this section. */
   readonly title?: string | undefined
-  /** Lists inside the section, each after a light rule. */
   readonly lists: readonly (readonly FacetOption[])[]
 }
 
@@ -155,8 +154,6 @@ export function FacetFilter({
   const summary =
     compactSummary ??
     (parts.length > 0 ? parts.map((part) => part.label).join("、") : t("rarityBadge.all"))
-  const bulkButtonClass =
-    "min-h-11 min-w-11 shrink-0 rounded-control border border-border bg-surface-1 px-2.5 text-13 font-semibold whitespace-nowrap text-text-2 hover:bg-surface-2 disabled:cursor-not-allowed disabled:text-text-3"
   const selectAllButton = selectAll && (
     <button
       type="button"
@@ -166,7 +163,7 @@ export function FacetFilter({
         if (needle === "") onChange(targetsSelected ? [] : targets.toSorted())
         else addOrRemove(targets)
       }}
-      className={bulkButtonClass}
+      className="min-h-11 min-w-11 shrink-0 rounded-control border border-border bg-surface-1 px-2.5 text-13 font-semibold whitespace-nowrap text-text-2 hover:bg-surface-2 disabled:cursor-not-allowed disabled:text-text-3"
     >
       {needle === ""
         ? t(targetsSelected ? "filters.deselectAll" : "filters.selectAll")
@@ -268,33 +265,42 @@ function FacetSectionView({
     | undefined
   readonly renderItem: (item: FacetOption) => ReactNode
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const headingId = useId()
   const ticked = bulk ? bulk.targets.filter((code) => bulk.selected.includes(code)).length : 0
   const all = bulk !== undefined && ticked > 0 && ticked === bulk.targets.length
   const some = ticked > 0 && !all
   const titled = section.title !== undefined
-  // A partly selected section shows a muted tick (not the usual dash) and is announced as mixed.
+  // Keep native mixed-state accessibility while drawing the requested muted tick.
   const toggle = bulk && (
-    <input
-      type="checkbox"
-      checked={all || some}
-      aria-checked={some ? "mixed" : all}
-      disabled={bulk.targets.length === 0}
-      aria-label={t("filters.sectionAction", {
-        action: t("filters.selectSection"),
-        section: section.title ?? "",
-      })}
-      onChange={() => {
-        bulk.onToggle(bulk.targets)
-      }}
-      className={cn("size-4 shrink-0", some ? "accent-text-3" : "accent-accent")}
-    />
+    <span className="relative flex size-4 shrink-0">
+      <input
+        type="checkbox"
+        checked={all}
+        ref={(input) => {
+          if (input) input.indeterminate = some
+        }}
+        aria-checked={some ? "mixed" : all}
+        disabled={bulk.targets.length === 0}
+        aria-label={t("filters.sectionAction", {
+          action: t("filters.selectSection"),
+          section: section.title ?? "",
+        })}
+        onChange={() => {
+          bulk.onToggle(bulk.targets)
+        }}
+        className={cn("size-4", some ? "accent-text-3" : "accent-accent")}
+      />
+      {some && (
+        <Check
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 size-4 rounded-[3px] bg-text-3 p-0.5 text-surface-1"
+        />
+      )}
+    </span>
   )
   const sizeTitle = t("filters.sectionSize", { count: size })
-  // The heading sticks to the top of the scrolling panel while its section is in view, so long lists
-  // keep their section name visible. Its backdrop covers the panel's padding (p-3) with side shadows
-  // rather than negative margins, which would widen the layout. The pill's hit area grows 4px up and down.
+  // Side shadows cover the panel's padding without increasing its scroll width.
   const heading = (
     <div className="sticky -top-3 z-10 flex min-h-9 items-center bg-surface-1 shadow-[-12px_0_var(--color-surface-1),12px_0_var(--color-surface-1)]">
       <label
@@ -309,7 +315,7 @@ function FacetSectionView({
           {section.title}
         </span>
         <span title={sizeTitle} className="font-semibold text-text-3 tabular-nums">
-          {size}
+          {new Intl.NumberFormat(i18n.resolvedLanguage).format(size)}
         </span>
       </label>
     </div>
@@ -324,7 +330,6 @@ function FacetSectionView({
         <hr className="my-2 border-0 border-t border-dashed border-border-strong" />
       )}
       {titled && heading}
-      {/* The guide line under the heading's checkbox marks the rows as the section's members. */}
       <div className={cn(titled && "mt-1 ml-4 border-l border-border-strong")}>
         {section.lists.map((items, index) => (
           <div key={items.at(0)?.code ?? index}>

@@ -31,14 +31,16 @@ export function SetFilter({
   readonly onChange: (selected: string[]) => void
 }) {
   const { t } = useTranslation()
-  const options = (sets ?? []).map((set) => ({
-    code: set.code,
-    publicCode: set.publicCode ?? set.code,
-    kind: set.kind,
-    label: setCaption(set, textLang).text,
-    fullWidth: true,
+  const sections = setSections(t, sets ?? []).map((section) => ({
+    ...section,
+    lists: section.lists.map((items) =>
+      items.map((set) => ({
+        code: set.code,
+        label: setCaption(set, textLang).text,
+        fullWidth: true,
+      })),
+    ),
   }))
-  const sections = setSections(t, options)
   const toggleSet = (code: string) => {
     onChange(
       selected.includes(code)

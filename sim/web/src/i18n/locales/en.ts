@@ -410,7 +410,7 @@ export default {
     deselectMatches: "Deselect matches",
     selectSection: "Select section",
     sectionAction: "{{action}}: {{section}}",
-    sectionSize: "Items: {{count}}",
+    sectionSize: "Items: {{count, number}}",
     wholeSection: "All {{section}}",
     allSelected: "All ({{count, number}} selected)",
     allExcept: "All except {{names, list}}",
