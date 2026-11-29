@@ -85,7 +85,6 @@ export function v3Version(
     "data_version",
     "published_at",
     "format_version",
-    "min_reader_version",
     "required_capabilities",
     "engine_support_target",
   ])

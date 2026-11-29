@@ -345,6 +345,31 @@ it.each(["{", "{}"])(
   },
 )
 
+it.each([
+  { index_format: 3, detail: "unsupported public version index: index_format=3" },
+  {
+    index_format: 2,
+    detail: "index admission rejected (index_format=2): current: format_version=4.0.1",
+  },
+])(
+  "distinguishes index envelope and profile failures ($index_format)",
+  async ({ index_format, detail }) => {
+    const served = origin()
+    const path = "snapshots/versions/index.json"
+    const index = objectValue(
+      JSON.parse(new TextDecoder().decode(served.files.get(path))) as JsonObject,
+    )
+    const current = { ...objectValue(index["current"]), format_version: "4.0.1" }
+    served.files.set(path, canonical({ ...index, index_format, current }))
+    const h = harness(served)
+    h.session.load(base, "jp", "index")
+    await h.settled()
+    expect(h.status()).toMatchObject({ phase: "error", generation: null })
+    expect(h.status().error?.message).toContain(detail)
+    expect(h.status().error?.message).toContain("4.0.0, 4.1.0, 4.2.0")
+  },
+)
+
 it("an index entry that differs from its manifest is an error, also for a stored image", async () => {
   const storage = memoryCache()
   const served = origin()

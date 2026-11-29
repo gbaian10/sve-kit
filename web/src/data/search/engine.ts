@@ -13,8 +13,14 @@ import {
   parseJson,
   stringValue,
 } from "../format-v3/json"
-import { catalogKeys, isCompatible } from "../format-v3/reader"
-import { checkEntry, entryFields, indexEntries } from "../index-entry"
+import { catalogKeys, isCompatible, requireManifestShape } from "../format-v3/reader"
+import {
+  checkEntry,
+  chooseIndexEntry,
+  entryFields,
+  indexEntries,
+  requireIndexFormat,
+} from "../index-entry"
 import { transferDigest } from "../integrity"
 import { RESTRICTION_TABLES, restrictionKeys, selectRestrictions } from "../restrictions"
 import { VerifiedCache } from "../verified-cache"
@@ -44,10 +50,13 @@ function readRecord(bytes: Uint8Array, edition: Region) {
   const [image] = arrays
   if (arrays.length !== 1 || !(image instanceof Uint8Array))
     throw new Error("stored search record has the wrong layout")
+  const manifestFields = objectValue(record["manifestFields"])
+  requireManifestShape(manifestFields)
+  if (!isCompatible(manifestFields)) throw new Error("stored search record needs another reader")
   return {
     index: new SearchIndex(image, edition),
     dataVersion: stringValue(record["dataVersion"]),
-    manifestFields: objectValue(record["manifestFields"]),
+    manifestFields,
     files: integerValue(record["files"]),
     mediaFiles: new Map(
       arrayValue(record["mediaFiles"]).map((value) => {
@@ -523,13 +532,10 @@ export class SearchEngine {
       ),
     )
     if (request.entry === "preview") return pointer
-    if (integerValue(pointer["index_format"]) !== 2)
-      throw new SnapshotError("unsupported-version", "unsupported index format")
-    const { current, previous } = indexEntries(pointer)
-    const compatible = [current, previous].find((candidate) => candidate && isCompatible(candidate))
-    if (!compatible) throw new SnapshotError("unsupported-version", "no compatible snapshot")
+    requireIndexFormat(pointer)
+    const { chosen } = chooseIndexEntry(indexEntries(pointer))
     return {
-      ...compatible,
+      ...chosen,
       __revision: integerValue(pointer["revision"]),
       __signature: canonicalText(pointer),
     }
@@ -728,7 +734,12 @@ export class SearchEngine {
         this.active.request.entry === request.entry
       if (adopted && !sameSource()) {
         try {
-          cachedEntry = objectValue(parseJson(adopted))
+          const candidate = objectValue(parseJson(adopted))
+          const manifestFields = objectValue(candidate["manifestFields"])
+          requireManifestShape(manifestFields)
+          if (!isCompatible(manifestFields))
+            throw new Error("stored search selection needs another reader")
+          cachedEntry = candidate
           // Each edition keeps its own selection; an older one must not lower the revision floor.
           const revision = integerValue(cachedEntry["revision"])
           if (revision > this.revision) {
