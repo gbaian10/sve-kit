@@ -406,6 +406,13 @@ it("reports a compatible previous version on load and on recheck", async () => {
     JSON.parse(new TextDecoder().decode(served.files.get(path))) as JsonObject,
   )
   const previous = objectValue(index["current"])
+  const storage = memoryCache()
+  const open = harness(served, storage)
+  open.session.load(base, "jp", "index")
+  await open.settled()
+  const initialGeneration = open.status().generation
+  expect(open.status().entrySource).toBe("current")
+
   // A format this reader does not support, so the index admits `previous` (format §4.1).
   const newer = {
     data_version: "20261005T010000Z-0001",
@@ -414,19 +421,53 @@ it("reports a compatible previous version on load and on recheck", async () => {
   }
   const { path: manifestPath, hash } = served.replaceManifest({ ...built.manifest, ...newer })
   const current = { ...previous, ...newer, manifest_path: manifestPath, manifest_sha256: hash }
-  served.files.set(path, canonical({ ...index, current, previous }))
-  const storage = memoryCache()
-  for (const h of [harness(served, storage), harness(served, storage)]) {
-    h.session.load(base, "jp", "index")
-    await h.settled()
-    expect(h.status()).toMatchObject({
-      phase: "ready",
-      entrySource: "previous",
-      dataVersion: previous["data_version"],
-      manifestHash: previous["manifest_sha256"],
-      publishedAt: previous["published_at"],
-    })
+  const revision = integerValue(index["revision"]) + 1
+  served.files.set(path, canonical({ ...index, current, previous, revision }))
+  const active = {
+    phase: "ready",
+    dataVersion: previous["data_version"],
+    manifestHash: previous["manifest_sha256"],
+    publishedAt: previous["published_at"],
+    formatVersion: previous["format_version"],
   }
+  const confirmed = { ...active, entrySource: "previous", unconfirmed: false }
+
+  const cold = harness(served)
+  cold.session.load(base, "jp", "index")
+  await cold.settled()
+  expect(cold.status()).toMatchObject(confirmed)
+
+  const release = served.hold(path)
+  const restored = harness(served, storage)
+  restored.session.load(base, "jp", "index")
+  let restoredGeneration: number | null
+  try {
+    await expect.poll(() => restored.status().unconfirmed, POLL).toBe(true)
+    expect(restored.status()).toMatchObject({ ...active, unconfirmed: true })
+    expect(restored.status().entrySource).toBeUndefined()
+    restoredGeneration = restored.status().generation
+  } finally {
+    release()
+  }
+  await restored.settled()
+  expect(restored.status()).toMatchObject({ ...confirmed, generation: restoredGeneration })
+
+  open.session.load(base, "jp", "index")
+  await open.settled()
+  expect(open.status()).toMatchObject(confirmed)
+  expect(open.status().generation).not.toBe(initialGeneration)
+
+  await storage.delete(`sve-search-selection:${encodeURIComponent(base)}`)
+  const stored = harness(served, storage)
+  stored.session.load(base, "jp", "index")
+  await stored.settled()
+  expect(stored.status()).toMatchObject(confirmed)
+  expect(
+    stored.events.some(
+      (event) =>
+        event.kind === "ready" && event.metrics.restored && event.entrySource === "previous",
+    ),
+  ).toBe(true)
 })
 
 it("reports an offline restored version as unconfirmed", async () => {

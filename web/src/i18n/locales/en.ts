@@ -206,7 +206,7 @@ export default {
       loading: "Loading…",
       updating: "Updating card data…",
       notLoaded: "Not loaded",
-      newerData: "Newer card data is available. Reload the site to apply it",
+      newerData: "Newer card data is available. This version is still in use",
       updateFailed: "Card data could not be updated. This version is still in use",
       unconfirmed: "The server has yet to confirm whether this version is current",
       failed: "Card data failed to load",

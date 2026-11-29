@@ -53,12 +53,6 @@ function manifestLabel(fields: JsonObject): { publishedAt?: string; formatVersio
 
 type EntrySource = "current" | "previous"
 
-/** Which version-index entry was admitted; preview pointers have none (format §4.1). */
-function entrySourceOf(entry: JsonObject): { entrySource?: EntrySource } {
-  const source = entry["__source"]
-  return source === "current" || source === "previous" ? { entrySource: source } : {}
-}
-
 /** A stored index with what the ready event and the index entry check need from its manifest. */
 function readRecord(bytes: Uint8Array, edition: Region) {
   const { header, arrays } = unpack(bytes)
@@ -537,7 +531,10 @@ export class SearchEngine {
     await active.sveOnly
   }
 
-  private async resolve(request: LoadRequest, signal: AbortSignal): Promise<JsonObject> {
+  private async resolve(
+    request: LoadRequest,
+    signal: AbortSignal,
+  ): Promise<{ entry: JsonObject; entrySource?: EntrySource }> {
     const pointer = objectValue(
       parseJson(
         await fetchBytes(
@@ -547,14 +544,16 @@ export class SearchEngine {
         ),
       ),
     )
-    if (request.entry === "preview") return pointer
+    if (request.entry === "preview") return { entry: pointer }
     requireIndexFormat(pointer)
     const { chosen, source } = chooseIndexEntry(indexEntries(pointer))
     return {
-      ...chosen,
-      __revision: integerValue(pointer["revision"]),
-      __signature: canonicalText(pointer),
-      __source: source,
+      entry: {
+        ...chosen,
+        __revision: integerValue(pointer["revision"]),
+        __signature: canonicalText(pointer),
+      },
+      entrySource: source,
     }
   }
 
@@ -671,7 +670,10 @@ export class SearchEngine {
       void entryPromise.catch(() => undefined)
       const adopted = await selection.read(`${request.entry}-${request.edition}`, "active")
       let cachedEntry: JsonObject | undefined
-      const publishStored = async (entry: JsonObject, cached: boolean): Promise<boolean> => {
+      const publishStored = async (
+        entry: JsonObject,
+        status: { unconfirmed: boolean; entrySource?: EntrySource },
+      ): Promise<boolean> => {
         const hash = stringValue(entry["manifest_sha256"])
         const fallbackQuery = (await views.readCurrent(request.edition, hash)) ?? {
           state: DEFAULT_QUERY,
@@ -706,7 +708,7 @@ export class SearchEngine {
           this.ready(
             request,
             { ...emptyMetrics, wallMs: performance.now() - start },
-            { searchReady: false, unconfirmed: cached, ...entrySourceOf(entry) },
+            { searchReady: false, ...status },
           )
         }
         const bytes = await stored.read(request.edition, hash)
@@ -742,7 +744,7 @@ export class SearchEngine {
             wallMs: performance.now() - start,
             ...record.index.allocation(),
           },
-          { unconfirmed: cached, ...entrySourceOf(entry) },
+          status,
         )
         return true
       }
@@ -765,12 +767,12 @@ export class SearchEngine {
             this.revision = revision
             this.signature = stringValue(cachedEntry["signature"])
           }
-          await publishStored(objectValue(cachedEntry["entry"]), true)
+          await publishStored(objectValue(cachedEntry["entry"]), { unconfirmed: true })
         } catch {
           cachedEntry = undefined
         }
       }
-      const entry = await entryPromise
+      const { entry, ...entryStatus } = await entryPromise
       if (request.entry === "index") {
         const revision = integerValue(entry["__revision"])
         const signature = stringValue(entry["__signature"])
@@ -795,19 +797,16 @@ export class SearchEngine {
         if (request.entry === "index") checkEntry(entry, this.active.manifestFields)
         signal.throwIfAborted()
         if (this.active.generation === request.generation)
-          this.emit({ kind: "checking", generation: request.generation, ...entrySourceOf(entry) })
+          this.emit({ kind: "checking", generation: request.generation, ...entryStatus })
         else {
           // A later check of an unchanged version carries the index over instead of rebuilding.
           this.adopt({ ...this.active, generation: request.generation, request })
-          this.ready(
-            request,
-            { ...emptyMetrics, wallMs: performance.now() - start },
-            entrySourceOf(entry),
-          )
+          this.ready(request, { ...emptyMetrics, wallMs: performance.now() - start }, entryStatus)
         }
         return
       }
-      if (!sameSource() && (await publishStored(entry, false))) return
+      if (!sameSource() && (await publishStored(entry, { unconfirmed: false, ...entryStatus })))
+        return
       const {
         manifest,
         manifestHash,
@@ -987,7 +986,7 @@ export class SearchEngine {
           stagingStringBytes: stagingAllocation.stringBytes,
           ...index.allocation(),
         },
-        entrySourceOf(entry),
+        entryStatus,
       )
       const backgroundBlobs = new SearchBlobs(request.base, this.backgroundFetch, this.storage)
       const backgroundFiles = [...files.values()].filter((file) => {

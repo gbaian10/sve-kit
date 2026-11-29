@@ -67,16 +67,11 @@ export function AboutSettings() {
   const { status } = useActiveSnapshot()
   const shownRules = rulesRegionFor(currentUiLanguage(prefs.uiLanguage))
   const ready = status.state === "ready" ? status : undefined
+  const hasNewerData = ready?.entrySource === "previous" && !ready.unconfirmed
   const snapshotHint =
-    ready &&
-    (ready.updating ||
-      ready.updateError ||
-      ready.unconfirmed ||
-      ready.entrySource === "previous") ? (
+    ready && (ready.updating || ready.updateError || ready.unconfirmed || hasNewerData) ? (
       <>
-        {ready.entrySource === "previous" && (
-          <div className="text-warning">{t("settings.about.newerData")}</div>
-        )}
+        {hasNewerData && <div className="text-warning">{t("settings.about.newerData")}</div>}
         {ready.updating && <div>{t("settings.about.updating")}</div>}
         {ready.updateError && (
           <div className="text-warning">{t("settings.about.updateFailed")}</div>
