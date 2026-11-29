@@ -154,6 +154,7 @@ def publish_art(db: Database, fixture: Fixture) -> None:
     [
         ("shortlist", "matched", "matched"),
         ("full", "not_found", "not_found"),
+        ("full_reviewed", "not_found", "not_found"),
         ("stale", "not_found", "unknown"),
         ("missing_pages", "not_found", "unknown"),
         ("wrong_image_url", "not_found", "unknown"),
@@ -195,6 +196,8 @@ def test_catalogue_scope_uses_frozen_images_without_a_card_link(
         )
     )
     candidate = row.candidates[0]
+    if evidence == "full_reviewed":
+        candidate = candidate.model_copy(update={"inliers": 44})
     if evidence == "wrong_image_url":
         candidate = candidate.model_copy(
             update={"image_url": candidate.image_url.replace("/card/", "/other/")}
@@ -223,9 +226,19 @@ def test_catalogue_scope_uses_frozen_images_without_a_card_link(
             "same_card_targets": (),
             "candidates": row.matches() if state == "matched" else (candidate,),
             "complete": state == "not_found",
+            "review_level": "confirmed"
+            if evidence == "full_reviewed"
+            else row.review_level,
+            "manual_review": {
+                "source": "Synthetic visual comparison",
+                "reviewed_on": "2026-11-29",
+                "matched_candidates": (),
+            }
+            if evidence == "full_reviewed"
+            else None,
             "catalogue_coverage": {
                 "catalogue_sha256": HASH if evidence == "stale" else catalogue_sha256,
-                "max_inliers": 0,
+                "max_inliers": candidate.inliers,
             }
             if state == "not_found" and run is None
             else None,

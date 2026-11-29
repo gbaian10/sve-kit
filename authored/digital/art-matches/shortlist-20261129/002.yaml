@@ -286,7 +286,7 @@ records:
     card_id: c:2275354fd1f95b808a6032d1e8f0dae4
     face_id: f:d8c35435941651ec96bc5e84fa4e8781
     game: sv1
-    state: unknown
+    state: not_found
     same_card_targets: []
     witness:
       printing_id: p:f3d65a04ca3751bc8509b03ece078f85
@@ -299,26 +299,29 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "721841010"
+      - official_id: "109621010"
         phase: normal
         style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_721841010.png
-        image_sha256: sha256:f4e6a4f12ef62f3e594b21723f2b11cc00f4c2a1f292e6928e0654c884f835ff
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_109621010.png
+        image_sha256: sha256:ec2e8bb1467b7810491c8c7ee35a279242a878249e6b9b04d0c21c51d0221cfb
         crop:
           - 75
           - 160
           - 479
           - 463
-        inliers: 7
+        inliers: 10
     complete: true
-    review_level: model_reviewed
-    reason: 跨卡片排名驗證有配對晚於第 50 名，保留短名單為未知。
+    review_level: confirmed
+    reason: 一代 8,512 張圖逐對驗證。目視判定前 3 名內的灰區候選為異圖，裁決涵蓋分數更低的候選。
     scope: catalogue
     as_of: "2026-11-29"
-    shortlist:
-      run: sha256:2f8d95974b8f7daaa9bd2aadcaf2746bc74919c6361718456a19c1a4f1956e03
-      compared: 100
-      max_inliers: 7
+    catalogue_coverage:
+      catalogue_sha256: sha256:265f9757a1f11d58f6c961c6d583dfd1dc22059ea440bef11ddf1e2518f1466d
+      max_inliers: 10
+    manual_review:
+      source: 2026-11-29 一代全圖庫灰區複核，協調者裁決
+      reviewed_on: "2026-11-29"
+      matched_candidates: []
   - art_id: a:08f25cf1bcfe5fc28f03170341bccd45
     card_id: c:2275354fd1f95b808a6032d1e8f0dae4
     face_id: f:d8c35435941651ec96bc5e84fa4e8781
@@ -530,7 +533,7 @@ records:
     card_id: c:5e54c9d8d2d254ba814bcb94fcc2b072
     face_id: f:258c2e0b21ce503586cef804ce9aa651
     game: sv1
-    state: unknown
+    state: not_found
     same_card_targets: []
     witness:
       printing_id: p:b86c43d98bf557c58dafb4ed61f958e9
@@ -543,26 +546,25 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "126311030"
-        phase: evolved
+      - official_id: "108834010"
+        phase: normal
         style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/E_126311030.png
-        image_sha256: sha256:8058533abeaee69982f0805f7495535732247f6d4ed024111783c1fe133f3090
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_108834010.png
+        image_sha256: sha256:72b831b9b87970e26898ddde509cfa4c64271630d156339788acb36c4a5dcfa1
         crop:
           - 75
           - 160
           - 479
           - 463
-        inliers: 5
+        inliers: 6
     complete: true
     review_level: model_reviewed
-    reason: 跨卡片排名驗證有配對晚於第 50 名，保留短名單為未知。
+    reason: 一代 8,512 張圖逐對驗證，全部低於 10。
     scope: catalogue
     as_of: "2026-11-29"
-    shortlist:
-      run: sha256:2f8d95974b8f7daaa9bd2aadcaf2746bc74919c6361718456a19c1a4f1956e03
-      compared: 100
-      max_inliers: 5
+    catalogue_coverage:
+      catalogue_sha256: sha256:265f9757a1f11d58f6c961c6d583dfd1dc22059ea440bef11ddf1e2518f1466d
+      max_inliers: 6
   - art_id: a:0918e82ded04515e853e50f40936b040
     card_id: c:5e54c9d8d2d254ba814bcb94fcc2b072
     face_id: f:258c2e0b21ce503586cef804ce9aa651
@@ -715,7 +717,7 @@ records:
     card_id: c:b2597f3968cb5f2abbca715d13029cc0
     face_id: f:a4aff31a75f75b6fb76e08b57d31d9cd
     game: sv1
-    state: unknown
+    state: not_found
     same_card_targets: []
     witness:
       printing_id: p:e7becdab06615887b06cd4240e652683
@@ -728,26 +730,25 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "128611020"
+      - official_id: "101641030"
         phase: normal
         style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_128611020.png
-        image_sha256: sha256:04bd5b34261eb66617151848a5e7c535867429394a0b40b45d682cffad9dda2a
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_101641030.png
+        image_sha256: sha256:3e53a0d821403660ae91a151c0ec78ffe82be3fac7eed62f4a91802adbf92b70
         crop:
           - 75
           - 160
           - 479
           - 463
-        inliers: 5
+        inliers: 8
     complete: true
     review_level: model_reviewed
-    reason: 跨卡片排名驗證有配對晚於第 50 名，保留短名單為未知。
+    reason: 一代 8,512 張圖逐對驗證，全部低於 10。
     scope: catalogue
     as_of: "2026-11-29"
-    shortlist:
-      run: sha256:2f8d95974b8f7daaa9bd2aadcaf2746bc74919c6361718456a19c1a4f1956e03
-      compared: 100
-      max_inliers: 5
+    catalogue_coverage:
+      catalogue_sha256: sha256:265f9757a1f11d58f6c961c6d583dfd1dc22059ea440bef11ddf1e2518f1466d
+      max_inliers: 8
   - art_id: a:0936c61c01bb5497a65fe92287a2fbb0
     card_id: c:b2597f3968cb5f2abbca715d13029cc0
     face_id: f:a4aff31a75f75b6fb76e08b57d31d9cd
@@ -863,7 +864,7 @@ records:
     card_id: c:f7ba1336fbc35f1faaf405f907f7aec6
     face_id: f:183fa752b4635046a832ce8c1596a5b2
     game: sv1
-    state: unknown
+    state: not_found
     same_card_targets: []
     witness:
       printing_id: p:d4b238369d155515a79683dd908ff40e
@@ -876,26 +877,51 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "900841240"
-        phase: normal
+      - official_id: "126731010"
+        phase: evolved
         style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_900841240.png
-        image_sha256: sha256:aa2eb7f25d61937e445e7ddb42e033a5a213ebb05c8e6da5c966dd0cbf380ebd
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/E_126731010.png
+        image_sha256: sha256:bc529034603e408e80f162acd8cf040c5289f6136da9451d0757e492c7adbc3b
         crop:
           - 75
           - 160
           - 479
           - 463
-        inliers: 6
+        inliers: 11
+      - official_id: "113441020"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_113441020.png
+        image_sha256: sha256:79fb987cae4bccef7a55b24c5b29d8880cca188420e926424d8d8c9ddd5557bf
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 10
+      - official_id: "900034010"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_900034010.png
+        image_sha256: sha256:30e8b2a079900dc25fa81849fdb1f0dfbf9bc0194c6faa0a2f0d3e54e11fdad8
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 10
     complete: true
-    review_level: model_reviewed
-    reason: 跨卡片排名驗證有配對晚於第 50 名，保留短名單為未知。
+    review_level: confirmed
+    reason: 一代 8,512 張圖逐對驗證。目視判定前 3 名內的灰區候選為異圖，裁決涵蓋分數更低的候選。
     scope: catalogue
     as_of: "2026-11-29"
-    shortlist:
-      run: sha256:2f8d95974b8f7daaa9bd2aadcaf2746bc74919c6361718456a19c1a4f1956e03
-      compared: 100
-      max_inliers: 6
+    catalogue_coverage:
+      catalogue_sha256: sha256:265f9757a1f11d58f6c961c6d583dfd1dc22059ea440bef11ddf1e2518f1466d
+      max_inliers: 11
+    manual_review:
+      source: 2026-11-29 一代全圖庫灰區複核，協調者裁決
+      reviewed_on: "2026-11-29"
+      matched_candidates: []
   - art_id: a:09adda5f15745c06b8bab3916d182362
     card_id: c:f7ba1336fbc35f1faaf405f907f7aec6
     face_id: f:183fa752b4635046a832ce8c1596a5b2
@@ -1011,7 +1037,7 @@ records:
     card_id: c:3a0ae88c63015b4f8f2a325ed2be1ba2
     face_id: f:7632faf948c95115b6e18ff52584dc91
     game: sv1
-    state: unknown
+    state: not_found
     same_card_targets: []
     witness:
       printing_id: p:77134c5ba8cb557cba96c992fd1c1ea2
@@ -1024,26 +1050,25 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "129141010"
+      - official_id: "900034010"
         phase: normal
         style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_129141010.png
-        image_sha256: sha256:d9af6e622e0309fc515db3981b5d0bdef33d8805a081a9a24c4e5ff77c202d22
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_900034010.png
+        image_sha256: sha256:30e8b2a079900dc25fa81849fdb1f0dfbf9bc0194c6faa0a2f0d3e54e11fdad8
         crop:
           - 75
           - 160
           - 479
           - 463
-        inliers: 7
+        inliers: 9
     complete: true
     review_level: model_reviewed
-    reason: 跨卡片排名驗證有配對晚於第 50 名，保留短名單為未知。
+    reason: 一代 8,512 張圖逐對驗證，全部低於 10。
     scope: catalogue
     as_of: "2026-11-29"
-    shortlist:
-      run: sha256:2f8d95974b8f7daaa9bd2aadcaf2746bc74919c6361718456a19c1a4f1956e03
-      compared: 100
-      max_inliers: 7
+    catalogue_coverage:
+      catalogue_sha256: sha256:265f9757a1f11d58f6c961c6d583dfd1dc22059ea440bef11ddf1e2518f1466d
+      max_inliers: 9
   - art_id: a:09e13f8f1dd35675ae5a8466bd532296
     card_id: c:d2ace021399b576082a2dea07d8b38cd
     face_id: f:89d5b02960405be6a0e37db07fd37180
@@ -1196,7 +1221,7 @@ records:
     card_id: c:714c97c837105b3f8c3fc546e0a1c200
     face_id: f:0c2e921277485a999cb2bd0dee83fdf1
     game: sv1
-    state: unknown
+    state: not_found
     same_card_targets: []
     witness:
       printing_id: p:dbd6215b05985a7f9b88e11972668bbc
@@ -1209,26 +1234,25 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "130721020"
-        phase: evolved
+      - official_id: "130241030"
+        phase: normal
         style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/E_130721020.png
-        image_sha256: sha256:0a1be374af9f38265de58655c53cd9e03a64ac4bed735376f1f4e538e11a39e6
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_130241030.png
+        image_sha256: sha256:488ee4c16e4281373c54928ac27d889f625c7848fc7b8c043202d53952c8fec0
         crop:
           - 75
           - 160
           - 479
           - 463
-        inliers: 6
+        inliers: 8
     complete: true
     review_level: model_reviewed
-    reason: 跨卡片排名驗證有配對晚於第 50 名，保留短名單為未知。
+    reason: 一代 8,512 張圖逐對驗證，全部低於 10。
     scope: catalogue
     as_of: "2026-11-29"
-    shortlist:
-      run: sha256:2f8d95974b8f7daaa9bd2aadcaf2746bc74919c6361718456a19c1a4f1956e03
-      compared: 100
-      max_inliers: 6
+    catalogue_coverage:
+      catalogue_sha256: sha256:265f9757a1f11d58f6c961c6d583dfd1dc22059ea440bef11ddf1e2518f1466d
+      max_inliers: 8
   - art_id: a:0a06d8cd47df5716a23c0d3e4223e10c
     card_id: c:714c97c837105b3f8c3fc546e0a1c200
     face_id: f:0c2e921277485a999cb2bd0dee83fdf1
@@ -1270,7 +1294,7 @@ records:
     card_id: c:d488159728a25608b7e2efe2e010fc2d
     face_id: f:6ab97b798f915274ad185912eb043196
     game: sv1
-    state: unknown
+    state: not_found
     same_card_targets: []
     witness:
       printing_id: p:e3d33d522d9f534fbf01ddcc533fb3f1
@@ -1283,26 +1307,25 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "122711020"
+      - official_id: "124041020"
         phase: evolved
         style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/E_122711020.png
-        image_sha256: sha256:e2495b3130a1ab2ca28981bf6d3de859023aa02e177049b3822a03443aed99ba
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/E_124041020.png
+        image_sha256: sha256:6cc9e0556600b3ede6f59b74a2f40a9b29b33a96cfabd26f88c23ca11461cb24
         crop:
           - 75
           - 160
           - 479
           - 463
-        inliers: 6
+        inliers: 8
     complete: true
     review_level: model_reviewed
-    reason: 跨卡片排名驗證有配對晚於第 50 名，保留短名單為未知。
+    reason: 一代 8,512 張圖逐對驗證，全部低於 10。
     scope: catalogue
     as_of: "2026-11-29"
-    shortlist:
-      run: sha256:2f8d95974b8f7daaa9bd2aadcaf2746bc74919c6361718456a19c1a4f1956e03
-      compared: 100
-      max_inliers: 6
+    catalogue_coverage:
+      catalogue_sha256: sha256:265f9757a1f11d58f6c961c6d583dfd1dc22059ea440bef11ddf1e2518f1466d
+      max_inliers: 8
   - art_id: a:0a0a9bec160550c3906e5ff69ca79271
     card_id: c:d488159728a25608b7e2efe2e010fc2d
     face_id: f:6ab97b798f915274ad185912eb043196
@@ -1344,7 +1367,7 @@ records:
     card_id: c:566b797f6fa2586bac0d025c8466837c
     face_id: f:db038b8ac490580ca68775c326baf2e1
     game: sv1
-    state: unknown
+    state: not_found
     same_card_targets: []
     witness:
       printing_id: p:c6ba11353373589fabaa5b61ef9c49fe
@@ -1357,26 +1380,25 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "126441030"
+      - official_id: "118234010"
         phase: normal
         style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_126441030.png
-        image_sha256: sha256:0106289888daa6cda60daa5f42c0e6dc455e5084035ea593066383d7fdaebe0e
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_118234010.png
+        image_sha256: sha256:21f1c3f622ef35f771ea2da6d1a393d6b26554c697adda260a8d0aeb48d7af1c
         crop:
           - 75
           - 160
           - 479
           - 463
-        inliers: 6
+        inliers: 7
     complete: true
     review_level: model_reviewed
-    reason: 跨卡片排名驗證有配對晚於第 50 名，保留短名單為未知。
+    reason: 一代 8,512 張圖逐對驗證，全部低於 10。
     scope: catalogue
     as_of: "2026-11-29"
-    shortlist:
-      run: sha256:2f8d95974b8f7daaa9bd2aadcaf2746bc74919c6361718456a19c1a4f1956e03
-      compared: 100
-      max_inliers: 6
+    catalogue_coverage:
+      catalogue_sha256: sha256:265f9757a1f11d58f6c961c6d583dfd1dc22059ea440bef11ddf1e2518f1466d
+      max_inliers: 7
   - art_id: a:0a36e70626365da6aa0c4e6a59e5864f
     card_id: c:566b797f6fa2586bac0d025c8466837c
     face_id: f:db038b8ac490580ca68775c326baf2e1
@@ -1418,7 +1440,7 @@ records:
     card_id: c:fe15409f81715a359bed01cbce26b75c
     face_id: f:ad96d4c89cf65c999acbf32bc4a9b76e
     game: sv1
-    state: unknown
+    state: not_found
     same_card_targets: []
     witness:
       printing_id: p:6716aa34b3c55d088cc3a8272275bcb0
@@ -1431,26 +1453,25 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "100811060"
-        phase: evolved
+      - official_id: "114641030"
+        phase: normal
         style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/E_100811060.png
-        image_sha256: sha256:52b0020a5bd722fdf943a9887f6fc14b6e64c1be6543db7028d2b2a4e13da763
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_114641030.png
+        image_sha256: sha256:53fd4a674357bc7f2cd0bf82c6d3c3bdcf317a24e01ff059fe39d77b1b2d47b4
         crop:
           - 75
           - 160
           - 479
           - 463
-        inliers: 5
+        inliers: 8
     complete: true
     review_level: model_reviewed
-    reason: 跨卡片排名驗證有配對晚於第 50 名，保留短名單為未知。
+    reason: 一代 8,512 張圖逐對驗證，全部低於 10。
     scope: catalogue
     as_of: "2026-11-29"
-    shortlist:
-      run: sha256:2f8d95974b8f7daaa9bd2aadcaf2746bc74919c6361718456a19c1a4f1956e03
-      compared: 100
-      max_inliers: 5
+    catalogue_coverage:
+      catalogue_sha256: sha256:265f9757a1f11d58f6c961c6d583dfd1dc22059ea440bef11ddf1e2518f1466d
+      max_inliers: 8
   - art_id: a:0a5c17d12e5b5ed481e2dd853a1c2411
     card_id: c:fe15409f81715a359bed01cbce26b75c
     face_id: f:ad96d4c89cf65c999acbf32bc4a9b76e
@@ -1492,7 +1513,7 @@ records:
     card_id: c:ad3d28fda80a584dbdcbd5dde771a911
     face_id: f:c95de687ad995ce4966d1a3939d587b5
     game: sv1
-    state: unknown
+    state: not_found
     same_card_targets: []
     witness:
       printing_id: p:2dec95b7d2e15de7ae53bf9a55bccb6b
@@ -1505,26 +1526,25 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "129831020"
-        phase: normal
+      - official_id: "117241020"
+        phase: evolved
         style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_129831020.png
-        image_sha256: sha256:20a63969dceb256e6d44b68452c844a934eb80f509e1a6e0d73df51c433adb55
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/E_117241020.png
+        image_sha256: sha256:be5e3cbf991ae7c993428964a0d712089e4a796138aa58afc749a01ea1db74cc
         crop:
           - 75
           - 160
           - 479
           - 463
-        inliers: 6
+        inliers: 8
     complete: true
     review_level: model_reviewed
-    reason: 跨卡片排名驗證有配對晚於第 50 名，保留短名單為未知。
+    reason: 一代 8,512 張圖逐對驗證，全部低於 10。
     scope: catalogue
     as_of: "2026-11-29"
-    shortlist:
-      run: sha256:2f8d95974b8f7daaa9bd2aadcaf2746bc74919c6361718456a19c1a4f1956e03
-      compared: 100
-      max_inliers: 6
+    catalogue_coverage:
+      catalogue_sha256: sha256:265f9757a1f11d58f6c961c6d583dfd1dc22059ea440bef11ddf1e2518f1466d
+      max_inliers: 8
   - art_id: a:0a7df61121ce5384ba9bd01f5bdf0eee
     card_id: c:ad3d28fda80a584dbdcbd5dde771a911
     face_id: f:c95de687ad995ce4966d1a3939d587b5
@@ -1640,7 +1660,7 @@ records:
     card_id: c:99797c98b62d54339cd65d449b4858bf
     face_id: f:9f35eb92e618593bbc73eb83ef7be7ad
     game: sv1
-    state: unknown
+    state: not_found
     same_card_targets: []
     witness:
       printing_id: p:b6eb8f6f78b85e57a0f5f05b19d95e34
@@ -1653,26 +1673,25 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "114221020"
+      - official_id: "102041010"
         phase: normal
         style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_114221020.png
-        image_sha256: sha256:f50beb2dcc650d778d2ab0845151bf85b13ba642b08636a2a7d299729a8f54f4
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_102041010.png
+        image_sha256: sha256:4a8889282e2b48b52be38b04df725619a82e92fc9fd5fd77a47c61983a411916
         crop:
           - 75
           - 160
           - 479
           - 463
-        inliers: 6
+        inliers: 8
     complete: true
     review_level: model_reviewed
-    reason: 跨卡片排名驗證有配對晚於第 50 名，保留短名單為未知。
+    reason: 一代 8,512 張圖逐對驗證，全部低於 10。
     scope: catalogue
     as_of: "2026-11-29"
-    shortlist:
-      run: sha256:2f8d95974b8f7daaa9bd2aadcaf2746bc74919c6361718456a19c1a4f1956e03
-      compared: 100
-      max_inliers: 6
+    catalogue_coverage:
+      catalogue_sha256: sha256:265f9757a1f11d58f6c961c6d583dfd1dc22059ea440bef11ddf1e2518f1466d
+      max_inliers: 8
   - art_id: a:0a95c18624395df298cc5647e2be7f15
     card_id: c:99797c98b62d54339cd65d449b4858bf
     face_id: f:9f35eb92e618593bbc73eb83ef7be7ad
@@ -1921,7 +1940,7 @@ records:
     card_id: c:25ab617002bb58029cba1eb0625e0b4a
     face_id: f:4f50e1bc4fab5f889c975dad37bae007
     game: sv1
-    state: unknown
+    state: not_found
     same_card_targets: []
     witness:
       printing_id: p:0773c5ee55bf52bb9918186fcf3a2cee
@@ -1934,26 +1953,25 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "130711010"
-        phase: evolved
+      - official_id: "120731010"
+        phase: normal
         style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/E_130711010.png
-        image_sha256: sha256:60888574cd702a3aa173986ce5ea1527f422caf500c61b819288f1b38c2a553a
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_120731010.png
+        image_sha256: sha256:b663ee4aa44460037819574007b8080dea99b1af607005c7c20602cb6110a13c
         crop:
           - 75
           - 160
           - 479
           - 463
-        inliers: 5
+        inliers: 8
     complete: true
     review_level: model_reviewed
-    reason: 跨卡片排名驗證有配對晚於第 50 名，保留短名單為未知。
+    reason: 一代 8,512 張圖逐對驗證，全部低於 10。
     scope: catalogue
     as_of: "2026-11-29"
-    shortlist:
-      run: sha256:2f8d95974b8f7daaa9bd2aadcaf2746bc74919c6361718456a19c1a4f1956e03
-      compared: 100
-      max_inliers: 5
+    catalogue_coverage:
+      catalogue_sha256: sha256:265f9757a1f11d58f6c961c6d583dfd1dc22059ea440bef11ddf1e2518f1466d
+      max_inliers: 8
   - art_id: a:0ad2337676705063bcd9aaf29224b450
     card_id: c:25ab617002bb58029cba1eb0625e0b4a
     face_id: f:4f50e1bc4fab5f889c975dad37bae007
@@ -1995,7 +2013,7 @@ records:
     card_id: c:b9c04eb5f12b5c6f87bae0e44fec1e30
     face_id: f:69e791647e5a5381a6e3e08d576630a0
     game: sv1
-    state: unknown
+    state: not_found
     same_card_targets: []
     witness:
       printing_id: p:c2a31eb2360e5f479befa82091ce3dfc
@@ -2008,11 +2026,11 @@ records:
         - 524
         - 330
     candidates:
-      - official_id: "128021010"
-        phase: evolved
+      - official_id: "101324010"
+        phase: normal
         style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/E_128021010.png
-        image_sha256: sha256:ea7b583a7b86ee5b0c0966744389b79c0da851b2c6170a09bb1bc057636f1ef0
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_101324010.png
+        image_sha256: sha256:4d6582ccdea948131de9f3ff46b8f388024609859c1c8bb682c4e90a323f51e1
         crop:
           - 75
           - 160
@@ -2021,12 +2039,11 @@ records:
         inliers: 8
     complete: true
     review_level: model_reviewed
-    reason: 跨卡片排名驗證有配對晚於第 50 名，保留短名單為未知。
+    reason: 一代 8,512 張圖逐對驗證，全部低於 10。
     scope: catalogue
     as_of: "2026-11-29"
-    shortlist:
-      run: sha256:2f8d95974b8f7daaa9bd2aadcaf2746bc74919c6361718456a19c1a4f1956e03
-      compared: 100
+    catalogue_coverage:
+      catalogue_sha256: sha256:265f9757a1f11d58f6c961c6d583dfd1dc22059ea440bef11ddf1e2518f1466d
       max_inliers: 8
   - art_id: a:0ae8bacefb615c358c1c82e001d07db7
     card_id: c:b9c04eb5f12b5c6f87bae0e44fec1e30
@@ -2180,7 +2197,7 @@ records:
     card_id: c:daf1a3bc3edd58b88eb4434c04a6e500
     face_id: f:31c7d998836b5d858f4c4510c849dcfe
     game: sv1
-    state: unknown
+    state: not_found
     same_card_targets: []
     witness:
       printing_id: p:b2ad770a588c547da09bffce71edde4b
@@ -2193,26 +2210,25 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "119221010"
+      - official_id: "104241010"
         phase: normal
         style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_119221010.png
-        image_sha256: sha256:78d82f37ce8e11edd8443f0fd7ff456ff52777402ad9f6df480e24888fe246aa
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_104241010.png
+        image_sha256: sha256:32a2af44bdc0be7d8c731aa88dbdbbce95cbe1d4f37749a090e8750e8283b423
         crop:
           - 75
           - 160
           - 479
           - 463
-        inliers: 7
+        inliers: 9
     complete: true
     review_level: model_reviewed
-    reason: 跨卡片排名驗證有配對晚於第 50 名，保留短名單為未知。
+    reason: 一代 8,512 張圖逐對驗證，全部低於 10。
     scope: catalogue
     as_of: "2026-11-29"
-    shortlist:
-      run: sha256:2f8d95974b8f7daaa9bd2aadcaf2746bc74919c6361718456a19c1a4f1956e03
-      compared: 100
-      max_inliers: 7
+    catalogue_coverage:
+      catalogue_sha256: sha256:265f9757a1f11d58f6c961c6d583dfd1dc22059ea440bef11ddf1e2518f1466d
+      max_inliers: 9
   - art_id: a:0b5a84f28cf75057a01e770eef2c8120
     card_id: c:daf1a3bc3edd58b88eb4434c04a6e500
     face_id: f:31c7d998836b5d858f4c4510c849dcfe
@@ -2291,7 +2307,7 @@ records:
     card_id: c:daf1a3bc3edd58b88eb4434c04a6e500
     face_id: f:31c7d998836b5d858f4c4510c849dcfe
     game: sv1
-    state: unknown
+    state: not_found
     same_card_targets: []
     witness:
       printing_id: p:fde9aafceecf5c65b1f95a04e37f9f01
@@ -2304,26 +2320,25 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "130841010"
-        phase: evolved
+      - official_id: "117211010"
+        phase: normal
         style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/E_130841010.png
-        image_sha256: sha256:e6c5bd8a11656095a38204a28361ce7197575ac199e1605aeada05979eabce2e
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_117211010.png
+        image_sha256: sha256:9bcd6e1d29631a504ffe61dee72e808e145477d9ebd52c4611cdaf856925d2d1
         crop:
           - 75
           - 160
           - 479
           - 463
-        inliers: 0
+        inliers: 8
     complete: true
     review_level: model_reviewed
-    reason: 跨卡片排名驗證有配對晚於第 50 名，保留短名單為未知。
+    reason: 一代 8,512 張圖逐對驗證，全部低於 10。
     scope: catalogue
     as_of: "2026-11-29"
-    shortlist:
-      run: sha256:2f8d95974b8f7daaa9bd2aadcaf2746bc74919c6361718456a19c1a4f1956e03
-      compared: 100
-      max_inliers: 0
+    catalogue_coverage:
+      catalogue_sha256: sha256:265f9757a1f11d58f6c961c6d583dfd1dc22059ea440bef11ddf1e2518f1466d
+      max_inliers: 8
   - art_id: a:0b7e5f75340f5a509efb5433e5ba1989
     card_id: c:daf1a3bc3edd58b88eb4434c04a6e500
     face_id: f:31c7d998836b5d858f4c4510c849dcfe
@@ -2572,7 +2587,7 @@ records:
     card_id: c:5c05f08be69b588ebbc3b1c247585867
     face_id: f:2655263cc8b8542799af908dc3fd6d0a
     game: sv1
-    state: unknown
+    state: not_found
     same_card_targets: []
     witness:
       printing_id: p:0d5b972e7cd4561b93b29bab85397df0
@@ -2585,26 +2600,25 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "114234010"
+      - official_id: "107713010"
         phase: normal
         style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_114234010.png
-        image_sha256: sha256:8cf52a442704ff4668ffdd4926f86527a5543b34ac56fc369ee74f216ed6d845
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_107713010.png
+        image_sha256: sha256:f006cc8b15c3554c4223449ef33b8fec9479e2f0aa72ce91abdca83f29110e23
         crop:
           - 75
           - 160
           - 479
           - 463
-        inliers: 5
+        inliers: 8
     complete: true
     review_level: model_reviewed
-    reason: 跨卡片排名驗證有配對晚於第 50 名，保留短名單為未知。
+    reason: 一代 8,512 張圖逐對驗證，全部低於 10。
     scope: catalogue
     as_of: "2026-11-29"
-    shortlist:
-      run: sha256:2f8d95974b8f7daaa9bd2aadcaf2746bc74919c6361718456a19c1a4f1956e03
-      compared: 100
-      max_inliers: 5
+    catalogue_coverage:
+      catalogue_sha256: sha256:265f9757a1f11d58f6c961c6d583dfd1dc22059ea440bef11ddf1e2518f1466d
+      max_inliers: 8
   - art_id: a:0bd5fc49ebd9558d90190b86bb030036
     card_id: c:5c05f08be69b588ebbc3b1c247585867
     face_id: f:2655263cc8b8542799af908dc3fd6d0a
@@ -2720,7 +2734,7 @@ records:
     card_id: c:a36914d16aa650c5bf9f4ccc6ff23171
     face_id: f:c9b3b7e1c0d15cf6a3f75ee39d0d2dca
     game: sv1
-    state: unknown
+    state: not_found
     same_card_targets: []
     witness:
       printing_id: p:6749278e37ef5c0987f3b494cc0be068
@@ -2733,26 +2747,25 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "128841010"
-        phase: evolved
+      - official_id: "102324030"
+        phase: normal
         style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/E_128841010.png
-        image_sha256: sha256:4accf513bafa38e0c36ebd786fc2c262126870718e97d76e248ca7ecbc2806ec
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_102324030.png
+        image_sha256: sha256:579eb54a3db75e6388b5b850785ef677a1603f5c746d4a42e846d481d92d3143
         crop:
           - 75
           - 160
           - 479
           - 463
-        inliers: 7
+        inliers: 8
     complete: true
     review_level: model_reviewed
-    reason: 跨卡片排名驗證有配對晚於第 50 名，保留短名單為未知。
+    reason: 一代 8,512 張圖逐對驗證，全部低於 10。
     scope: catalogue
     as_of: "2026-11-29"
-    shortlist:
-      run: sha256:2f8d95974b8f7daaa9bd2aadcaf2746bc74919c6361718456a19c1a4f1956e03
-      compared: 100
-      max_inliers: 7
+    catalogue_coverage:
+      catalogue_sha256: sha256:265f9757a1f11d58f6c961c6d583dfd1dc22059ea440bef11ddf1e2518f1466d
+      max_inliers: 8
   - art_id: a:0bfab67b0a795d60a2ea3becb21ee428
     card_id: c:f616c78fd5b95da387f9b3940e72565d
     face_id: f:ebfd0de0a1c75dcea752c3ec79a753f0
@@ -2905,7 +2918,7 @@ records:
     card_id: c:6bb55c733c7b5a7caec1c636d58ec45b
     face_id: f:8ecb8e04b4c95d2089aeb3be816e7647
     game: sv1
-    state: unknown
+    state: not_found
     same_card_targets: []
     witness:
       printing_id: p:6d22df54137c590680fdbd054657104b
@@ -2918,26 +2931,25 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "706641010"
+      - official_id: "123221030"
         phase: normal
         style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_706641010.png
-        image_sha256: sha256:d8c40d762fe2e4597e72687ce67778f0f5e9082455d8c12e4e52aca74fed45b5
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_123221030.png
+        image_sha256: sha256:8a4435a4e8dd9a416bd50850122648b12ec529f9cf9abf3357f546c4a3e98656
         crop:
           - 75
           - 160
           - 479
           - 463
-        inliers: 6
+        inliers: 8
     complete: true
     review_level: model_reviewed
-    reason: 跨卡片排名驗證有配對晚於第 50 名，保留短名單為未知。
+    reason: 一代 8,512 張圖逐對驗證，全部低於 10。
     scope: catalogue
     as_of: "2026-11-29"
-    shortlist:
-      run: sha256:2f8d95974b8f7daaa9bd2aadcaf2746bc74919c6361718456a19c1a4f1956e03
-      compared: 100
-      max_inliers: 6
+    catalogue_coverage:
+      catalogue_sha256: sha256:265f9757a1f11d58f6c961c6d583dfd1dc22059ea440bef11ddf1e2518f1466d
+      max_inliers: 8
   - art_id: a:0c4e799750175fc697d814629b5b0a20
     card_id: c:6bb55c733c7b5a7caec1c636d58ec45b
     face_id: f:8ecb8e04b4c95d2089aeb3be816e7647
@@ -3149,7 +3161,7 @@ records:
     card_id: c:5388f8b80e705dba8beac8a78d768495
     face_id: f:40080633917e5dd6be116345bde64d6e
     game: sv1
-    state: unknown
+    state: not_found
     same_card_targets: []
     witness:
       printing_id: p:16f47ab12e2559c5bc5d30143fc720bf
@@ -3162,26 +3174,25 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "121341020"
+      - official_id: "121611020"
         phase: normal
         style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_121341020.png
-        image_sha256: sha256:2197914ac77ce787d8f895380a75d1df3159a13b83c0139963ca95c4a6475391
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_121611020.png
+        image_sha256: sha256:c71890e044a4ca64f9ac9f8af5679e69724bf4fa16acc2a760204dd4d1c6f295
         crop:
           - 75
           - 160
           - 479
           - 463
-        inliers: 5
+        inliers: 8
     complete: true
     review_level: model_reviewed
-    reason: 跨卡片排名驗證有配對晚於第 50 名，保留短名單為未知。
+    reason: 一代 8,512 張圖逐對驗證，全部低於 10。
     scope: catalogue
     as_of: "2026-11-29"
-    shortlist:
-      run: sha256:2f8d95974b8f7daaa9bd2aadcaf2746bc74919c6361718456a19c1a4f1956e03
-      compared: 100
-      max_inliers: 5
+    catalogue_coverage:
+      catalogue_sha256: sha256:265f9757a1f11d58f6c961c6d583dfd1dc22059ea440bef11ddf1e2518f1466d
+      max_inliers: 8
   - art_id: a:0c75964cf77f5492aef8a0f12064a9f4
     card_id: c:5388f8b80e705dba8beac8a78d768495
     face_id: f:40080633917e5dd6be116345bde64d6e
@@ -3223,7 +3234,7 @@ records:
     card_id: c:0ee6834bffe958f299122d6eaa015efe
     face_id: f:a66d1eaaf6ec5b2682cde3dd6f3e83ca
     game: sv1
-    state: unknown
+    state: not_found
     same_card_targets: []
     witness:
       printing_id: p:f3b6f1be41525885bee03e69264d6698
@@ -3236,26 +3247,25 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "106721020"
-        phase: evolved
+      - official_id: "115421030"
+        phase: normal
         style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/E_106721020.png
-        image_sha256: sha256:c2290d4b97a929cc743aebd30d0dca0e104980ac9e309e3b11ec3fb31d027d3e
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_115421030.png
+        image_sha256: sha256:7417f1df41346ad13376e4fbd4de2a4ab8172d40b0b91fb6cc379bdf5e67fb42
         crop:
           - 75
           - 160
           - 479
           - 463
-        inliers: 6
+        inliers: 7
     complete: true
     review_level: model_reviewed
-    reason: 跨卡片排名驗證有配對晚於第 50 名，保留短名單為未知。
+    reason: 一代 8,512 張圖逐對驗證，全部低於 10。
     scope: catalogue
     as_of: "2026-11-29"
-    shortlist:
-      run: sha256:2f8d95974b8f7daaa9bd2aadcaf2746bc74919c6361718456a19c1a4f1956e03
-      compared: 100
-      max_inliers: 6
+    catalogue_coverage:
+      catalogue_sha256: sha256:265f9757a1f11d58f6c961c6d583dfd1dc22059ea440bef11ddf1e2518f1466d
+      max_inliers: 7
   - art_id: a:0c88b6526112536ba7f6dd29fbbf5daf
     card_id: c:421a9eb28258510090cda60b0ad79298
     face_id: f:a57362310a4d56dca0ad6b75626190c9
@@ -3297,7 +3307,7 @@ records:
     card_id: c:2b776febef53542fb769c90384942fd1
     face_id: f:f4e365287e4e5fd08c9b3c2750b83e9c
     game: sv1
-    state: unknown
+    state: not_found
     same_card_targets: []
     witness:
       printing_id: p:4b9c48d7014b5c32bd81adff4a1b3626
@@ -3310,26 +3320,51 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "101611060"
-        phase: evolved
+      - official_id: "101111010"
+        phase: normal
         style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/E_101611060.png
-        image_sha256: sha256:23e7515093ee180a1fc985ae58b47e8ce7f6e34b9a3172dd92b854dcba5c7f33
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_101111010.png
+        image_sha256: sha256:ee38e8dbf6f4d41cab2f1f22710b161fb6ed82bce77de5fa4eef91f3ec0742c1
         crop:
           - 75
           - 160
           - 479
           - 463
-        inliers: 6
+        inliers: 11
+      - official_id: "101713010"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_101713010.png
+        image_sha256: sha256:48467e927e42f5d1d02170f5c72f09d184216e2b125e75ac1dcf1241caecaddd
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 11
+      - official_id: "109834010"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_109834010.png
+        image_sha256: sha256:27732c0be0af42f8cc939f547ce46040d6929e835ff6ab9533bff90cc033f057
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 11
     complete: true
-    review_level: model_reviewed
-    reason: 跨卡片排名驗證有配對晚於第 50 名，保留短名單為未知。
+    review_level: confirmed
+    reason: 一代 8,512 張圖逐對驗證。目視判定前 3 名內的灰區候選為異圖，裁決涵蓋分數更低的候選。
     scope: catalogue
     as_of: "2026-11-29"
-    shortlist:
-      run: sha256:2f8d95974b8f7daaa9bd2aadcaf2746bc74919c6361718456a19c1a4f1956e03
-      compared: 100
-      max_inliers: 6
+    catalogue_coverage:
+      catalogue_sha256: sha256:265f9757a1f11d58f6c961c6d583dfd1dc22059ea440bef11ddf1e2518f1466d
+      max_inliers: 11
+    manual_review:
+      source: 2026-11-29 一代全圖庫灰區複核，協調者裁決
+      reviewed_on: "2026-11-29"
+      matched_candidates: []
   - art_id: a:0c909358a84854feb8ad6a7afe556132
     card_id: c:2b776febef53542fb769c90384942fd1
     face_id: f:f4e365287e4e5fd08c9b3c2750b83e9c
@@ -3630,7 +3665,7 @@ records:
     card_id: c:42fd1814900c5697abd05484ba1718cd
     face_id: f:12326e2892b75bf1b896d50a47a55431
     game: sv1
-    state: unknown
+    state: not_found
     same_card_targets: []
     witness:
       printing_id: p:4de62e2f37655339b9cafb1c2205ee87
@@ -3643,26 +3678,29 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "100511040"
-        phase: normal
+      - official_id: "717841010"
+        phase: evolved
         style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_100511040.png
-        image_sha256: sha256:65fd5ef1562714267f436388d9b7ef3bdd9596fbf18957b21df2dc5cfee3616b
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/E_717841010.png
+        image_sha256: sha256:5cdaa63fe9b7ceb530160eb8beb08e5107c1ea6d3680ba1b1ad1e8fffe09879c
         crop:
           - 75
           - 160
           - 479
           - 463
-        inliers: 6
+        inliers: 10
     complete: true
-    review_level: model_reviewed
-    reason: 跨卡片排名驗證有配對晚於第 50 名，保留短名單為未知。
+    review_level: confirmed
+    reason: 一代 8,512 張圖逐對驗證。目視判定前 3 名內的灰區候選為異圖，裁決涵蓋分數更低的候選。
     scope: catalogue
     as_of: "2026-11-29"
-    shortlist:
-      run: sha256:2f8d95974b8f7daaa9bd2aadcaf2746bc74919c6361718456a19c1a4f1956e03
-      compared: 100
-      max_inliers: 6
+    catalogue_coverage:
+      catalogue_sha256: sha256:265f9757a1f11d58f6c961c6d583dfd1dc22059ea440bef11ddf1e2518f1466d
+      max_inliers: 10
+    manual_review:
+      source: 2026-11-29 一代全圖庫灰區複核，協調者裁決
+      reviewed_on: "2026-11-29"
+      matched_candidates: []
   - art_id: a:0d22a520b9cc5992ac78dbc0eaec4b92
     card_id: c:42fd1814900c5697abd05484ba1718cd
     face_id: f:12326e2892b75bf1b896d50a47a55431
@@ -3874,7 +3912,7 @@ records:
     card_id: c:e6e3cd4bd2ba543490ed3d624acc612d
     face_id: f:4b8e9f77565f57839415c3de1656f822
     game: sv1
-    state: unknown
+    state: not_found
     same_card_targets: []
     witness:
       printing_id: p:4ac461288a03521f8f200052d6430173
@@ -3887,26 +3925,51 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "101114030"
-        phase: normal
+      - official_id: "115431010"
+        phase: evolved
         style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_101114030.png
-        image_sha256: sha256:4826881049d8431c6e0afb790121d44aed07e005fc7ba88dbdc792b0444eda30
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/E_115431010.png
+        image_sha256: sha256:8032a1643f4a33c6f70e400b4c6d6a8c8d1cea37674227abac83f508de729bed
         crop:
           - 75
           - 160
           - 479
           - 463
-        inliers: 8
+        inliers: 11
+      - official_id: "100611030"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_100611030.png
+        image_sha256: sha256:ff3a42f18791947761a29c6d0a6f689d782449842f16043458b8d89b0b2e2f83
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 10
+      - official_id: "108131010"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_108131010.png
+        image_sha256: sha256:b7a9e6119b7519d588449dba0a9f8241427ad84fe852f2ee8b0ca18fa16414f2
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 10
     complete: true
-    review_level: model_reviewed
-    reason: 跨卡片排名驗證有配對晚於第 50 名，保留短名單為未知。
+    review_level: confirmed
+    reason: 一代 8,512 張圖逐對驗證。目視判定前 3 名內的灰區候選為異圖，裁決涵蓋分數更低的候選。
     scope: catalogue
     as_of: "2026-11-29"
-    shortlist:
-      run: sha256:2f8d95974b8f7daaa9bd2aadcaf2746bc74919c6361718456a19c1a4f1956e03
-      compared: 100
-      max_inliers: 8
+    catalogue_coverage:
+      catalogue_sha256: sha256:265f9757a1f11d58f6c961c6d583dfd1dc22059ea440bef11ddf1e2518f1466d
+      max_inliers: 11
+    manual_review:
+      source: 2026-11-29 一代全圖庫灰區複核，協調者裁決
+      reviewed_on: "2026-11-29"
+      matched_candidates: []
   - art_id: a:0d7a54008ce650bc971be9d9f5b77b97
     card_id: c:e6e3cd4bd2ba543490ed3d624acc612d
     face_id: f:4b8e9f77565f57839415c3de1656f822
@@ -3985,7 +4048,7 @@ records:
     card_id: c:14aa1b1e5bad5e77bae87b3168ca878f
     face_id: f:5e53a1e91d2d50498d361df68375d6f9
     game: sv1
-    state: unknown
+    state: not_found
     same_card_targets: []
     witness:
       printing_id: p:809d4c9bd8115880bddc88ae1c8918f2
@@ -3998,26 +4061,29 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "113021010"
+      - official_id: "107833010"
         phase: normal
         style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_113021010.png
-        image_sha256: sha256:7572b9e97f90e789a7fdb646e7d2ecf4889ccf5f834d183b9cd5cc2f25aedec6
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_107833010.png
+        image_sha256: sha256:6db0af5b647d8ec2e52e7fbb6921f18fc856d8e24869025591873d1b74dca629
         crop:
           - 75
           - 160
           - 479
           - 463
-        inliers: 8
+        inliers: 11
     complete: true
-    review_level: model_reviewed
-    reason: 跨卡片排名驗證有配對晚於第 50 名，保留短名單為未知。
+    review_level: confirmed
+    reason: 一代 8,512 張圖逐對驗證。目視判定前 3 名內的灰區候選為異圖，裁決涵蓋分數更低的候選。
     scope: catalogue
     as_of: "2026-11-29"
-    shortlist:
-      run: sha256:2f8d95974b8f7daaa9bd2aadcaf2746bc74919c6361718456a19c1a4f1956e03
-      compared: 100
-      max_inliers: 8
+    catalogue_coverage:
+      catalogue_sha256: sha256:265f9757a1f11d58f6c961c6d583dfd1dc22059ea440bef11ddf1e2518f1466d
+      max_inliers: 11
+    manual_review:
+      source: 2026-11-29 一代全圖庫灰區複核，協調者裁決
+      reviewed_on: "2026-11-29"
+      matched_candidates: []
   - art_id: a:0d86fbe7051953e8bc71cb52644d1ad4
     card_id: c:14aa1b1e5bad5e77bae87b3168ca878f
     face_id: f:5e53a1e91d2d50498d361df68375d6f9
@@ -4096,7 +4162,7 @@ records:
     card_id: c:fa42b7aa26725d8caf22ef19316d3a30
     face_id: f:2eb0531c9e1c5f70a277d972c8bddfb5
     game: sv1
-    state: unknown
+    state: not_found
     same_card_targets: []
     witness:
       printing_id: p:71dc32afca1e54229600e3f8500f7664
@@ -4109,26 +4175,25 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "120831010"
+      - official_id: "114711030"
         phase: normal
         style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_120831010.png
-        image_sha256: sha256:75da3d4db57d439145dadb3edbe45010eec47cb7ca89a679e248865cdcf22e81
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_114711030.png
+        image_sha256: sha256:cd5372b1f58f1bbcf895a3dff97f30f2c6b1966e1853b564b48fd54bd9d36ca3
         crop:
           - 75
           - 160
           - 479
           - 463
-        inliers: 5
+        inliers: 8
     complete: true
     review_level: model_reviewed
-    reason: 跨卡片排名驗證有配對晚於第 50 名，保留短名單為未知。
+    reason: 一代 8,512 張圖逐對驗證，全部低於 10。
     scope: catalogue
     as_of: "2026-11-29"
-    shortlist:
-      run: sha256:2f8d95974b8f7daaa9bd2aadcaf2746bc74919c6361718456a19c1a4f1956e03
-      compared: 100
-      max_inliers: 5
+    catalogue_coverage:
+      catalogue_sha256: sha256:265f9757a1f11d58f6c961c6d583dfd1dc22059ea440bef11ddf1e2518f1466d
+      max_inliers: 8
   - art_id: a:0dae38f36e575c8db43bb9cc5c218e3a
     card_id: c:fa42b7aa26725d8caf22ef19316d3a30
     face_id: f:2eb0531c9e1c5f70a277d972c8bddfb5
@@ -4207,7 +4272,7 @@ records:
     card_id: c:dbe63f1999f35868ac0210d2aa48a372
     face_id: f:d1aa70cdbb6f5de3a2db7decead5410a
     game: sv1
-    state: unknown
+    state: not_found
     same_card_targets: []
     witness:
       printing_id: p:b85c23959f80540d81d9e995ec88f973
@@ -4220,26 +4285,25 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "113231010"
+      - official_id: "104341020"
         phase: normal
         style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_113231010.png
-        image_sha256: sha256:c9c9817001d5989f213bc4b8a0d314e745c62a611e860f2d9a3400961cfba468
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_104341020.png
+        image_sha256: sha256:d66b368b91edffc5d967ec795a8d58e66662828c72d07888cd0b77440ae0ffcd
         crop:
           - 75
           - 160
           - 479
           - 463
-        inliers: 6
+        inliers: 7
     complete: true
     review_level: model_reviewed
-    reason: 跨卡片排名驗證有配對晚於第 50 名，保留短名單為未知。
+    reason: 一代 8,512 張圖逐對驗證，全部低於 10。
     scope: catalogue
     as_of: "2026-11-29"
-    shortlist:
-      run: sha256:2f8d95974b8f7daaa9bd2aadcaf2746bc74919c6361718456a19c1a4f1956e03
-      compared: 100
-      max_inliers: 6
+    catalogue_coverage:
+      catalogue_sha256: sha256:265f9757a1f11d58f6c961c6d583dfd1dc22059ea440bef11ddf1e2518f1466d
+      max_inliers: 7
   - art_id: a:0de8fceb65445f00b0abd0a5e7d39afa
     card_id: c:d638e5dd6df652a28d737fd2e362acdf
     face_id: f:b83bd1be47cf5f2fa596128e6674be76
@@ -4281,7 +4345,7 @@ records:
     card_id: c:8d8629e880de593997b4e03291ef71f5
     face_id: f:7836d740ad2259cead2fa0e254412d80
     game: sv1
-    state: unknown
+    state: not_found
     same_card_targets: []
     witness:
       printing_id: p:85189b976b8556cb85e26a10bd3975b4
@@ -4294,26 +4358,40 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "100031010"
+      - official_id: "900144100"
         phase: normal
         style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_100031010.png
-        image_sha256: sha256:0929ea49eb467978d1c3fd72ebfef9ed852033ce3bcaddafd719298f5f56de03
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_900144100.png
+        image_sha256: sha256:dc0779df4073a6a2ebff452fedf7cbeb66f6e7a8ecabae11a3c461cde1df8f9a
         crop:
           - 75
           - 160
           - 479
           - 463
-        inliers: 8
+        inliers: 15
+      - official_id: "114541010"
+        phase: evolved
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/E_114541010.png
+        image_sha256: sha256:a0e2b05ee72d551de3491b75cd9b4630bcc0e43e499995bc2ccec1e7eea96ea9
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 12
     complete: true
-    review_level: model_reviewed
-    reason: 跨卡片排名驗證有配對晚於第 50 名，保留短名單為未知。
+    review_level: confirmed
+    reason: 一代 8,512 張圖逐對驗證。目視判定前 3 名內的灰區候選為異圖，裁決涵蓋分數更低的候選。
     scope: catalogue
     as_of: "2026-11-29"
-    shortlist:
-      run: sha256:2f8d95974b8f7daaa9bd2aadcaf2746bc74919c6361718456a19c1a4f1956e03
-      compared: 100
-      max_inliers: 8
+    catalogue_coverage:
+      catalogue_sha256: sha256:265f9757a1f11d58f6c961c6d583dfd1dc22059ea440bef11ddf1e2518f1466d
+      max_inliers: 15
+    manual_review:
+      source: 2026-11-29 一代全圖庫灰區複核，協調者裁決
+      reviewed_on: "2026-11-29"
+      matched_candidates: []
   - art_id: a:0df106d3675055a0a3403b67dfad55fc
     card_id: c:8d8629e880de593997b4e03291ef71f5
     face_id: f:7836d740ad2259cead2fa0e254412d80
@@ -4392,7 +4470,7 @@ records:
     card_id: c:8366ad768e675b97809b2c3f472f0fd1
     face_id: f:7b3adbefdc0e56fd8779eaf283bb1b67
     game: sv1
-    state: unknown
+    state: not_found
     same_card_targets: []
     witness:
       printing_id: p:0836d58bc5e956f7823ae09d065da86d
@@ -4405,26 +4483,25 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "120641020"
+      - official_id: "900841100"
         phase: evolved
         style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/E_120641020.png
-        image_sha256: sha256:4e83f5f585c1032f06b1ded8cfefa914f3c968fa4989c84810d8cdfbb2175384
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/E_900841100.png
+        image_sha256: sha256:e0669553b23a71afa06b9ee9241cb64a25668bd970f012f7e28b223f095056e1
         crop:
           - 75
           - 160
           - 479
           - 463
-        inliers: 6
+        inliers: 7
     complete: true
     review_level: model_reviewed
-    reason: 跨卡片排名驗證有配對晚於第 50 名，保留短名單為未知。
+    reason: 一代 8,512 張圖逐對驗證，全部低於 10。
     scope: catalogue
     as_of: "2026-11-29"
-    shortlist:
-      run: sha256:2f8d95974b8f7daaa9bd2aadcaf2746bc74919c6361718456a19c1a4f1956e03
-      compared: 100
-      max_inliers: 6
+    catalogue_coverage:
+      catalogue_sha256: sha256:265f9757a1f11d58f6c961c6d583dfd1dc22059ea440bef11ddf1e2518f1466d
+      max_inliers: 7
   - art_id: a:0df2a7b6b40a5fc88f2ebad7190b84c0
     card_id: c:8366ad768e675b97809b2c3f472f0fd1
     face_id: f:7b3adbefdc0e56fd8779eaf283bb1b67
@@ -4540,7 +4617,7 @@ records:
     card_id: c:3f5ab0cd218b50698be974c1f0f3d9c9
     face_id: f:54a6db3ed2b55b2eb3a5859cccfcf267
     game: sv1
-    state: unknown
+    state: not_found
     same_card_targets: []
     witness:
       printing_id: p:b4cbd00f345c5695ac262075b64d4a2e
@@ -4553,26 +4630,25 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "113311020"
+      - official_id: "111211010"
         phase: evolved
         style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/E_113311020.png
-        image_sha256: sha256:1afb7d84edc2bdb510ca60c33700e8d5edd3aac4cc4c1f6c4ba8cf131da9b55b
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/E_111211010.png
+        image_sha256: sha256:f4cb542196b348bae2fbb19f7cffb94c2edc8c8ceb2aa6c57331d50823ec71bb
         crop:
           - 75
           - 160
           - 479
           - 463
-        inliers: 7
+        inliers: 9
     complete: true
     review_level: model_reviewed
-    reason: 跨卡片排名驗證有配對晚於第 50 名，保留短名單為未知。
+    reason: 一代 8,512 張圖逐對驗證，全部低於 10。
     scope: catalogue
     as_of: "2026-11-29"
-    shortlist:
-      run: sha256:2f8d95974b8f7daaa9bd2aadcaf2746bc74919c6361718456a19c1a4f1956e03
-      compared: 100
-      max_inliers: 7
+    catalogue_coverage:
+      catalogue_sha256: sha256:265f9757a1f11d58f6c961c6d583dfd1dc22059ea440bef11ddf1e2518f1466d
+      max_inliers: 9
   - art_id: a:0e193823837f57f189c84ac13d0626e5
     card_id: c:3f5ab0cd218b50698be974c1f0f3d9c9
     face_id: f:54a6db3ed2b55b2eb3a5859cccfcf267
@@ -4769,7 +4845,7 @@ records:
     card_id: c:daf1a3bc3edd58b88eb4434c04a6e500
     face_id: f:31c7d998836b5d858f4c4510c849dcfe
     game: sv1
-    state: unknown
+    state: not_found
     same_card_targets: []
     witness:
       printing_id: p:27a4a4279bd453c89fa4b407d5c27e52
@@ -4782,26 +4858,29 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "128314010"
-        phase: normal
-        style_key: ts-rotation
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/ts_rotation/C_128314010.png
-        image_sha256: sha256:e2a2e2a704831f38816aeda89fad15967a49f41213dc38d62fcb3a062bf064f5
+      - official_id: "107041020"
+        phase: evolved
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/E_107041020.png
+        image_sha256: sha256:43ce479cd3065d5d60521917feb65797084051a5949a96b7d752ca845584099a
         crop:
           - 75
           - 160
           - 479
           - 463
-        inliers: 7
+        inliers: 11
     complete: true
-    review_level: model_reviewed
-    reason: 跨卡片排名驗證有配對晚於第 50 名，保留短名單為未知。
+    review_level: confirmed
+    reason: 一代 8,512 張圖逐對驗證。目視判定前 3 名內的灰區候選為異圖，裁決涵蓋分數更低的候選。
     scope: catalogue
     as_of: "2026-11-29"
-    shortlist:
-      run: sha256:2f8d95974b8f7daaa9bd2aadcaf2746bc74919c6361718456a19c1a4f1956e03
-      compared: 100
-      max_inliers: 7
+    catalogue_coverage:
+      catalogue_sha256: sha256:265f9757a1f11d58f6c961c6d583dfd1dc22059ea440bef11ddf1e2518f1466d
+      max_inliers: 11
+    manual_review:
+      source: 2026-11-29 一代全圖庫灰區複核，協調者裁決
+      reviewed_on: "2026-11-29"
+      matched_candidates: []
   - art_id: a:0e5384975216579a9a6802145e851ef1
     card_id: c:daf1a3bc3edd58b88eb4434c04a6e500
     face_id: f:31c7d998836b5d858f4c4510c849dcfe
@@ -5161,7 +5240,7 @@ records:
     card_id: c:683c818a57015864895680d450fb1379
     face_id: f:08e7407721cc58359afff43469d788ad
     game: sv1
-    state: unknown
+    state: not_found
     same_card_targets: []
     witness:
       printing_id: p:1912f827923954f59d06b427bf9cf6b1
@@ -5174,26 +5253,25 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "900842020"
+      - official_id: "107322010"
         phase: normal
         style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_900842020.png
-        image_sha256: sha256:dd0b328d47258d8e914adbed0c3aae01ac9d982f031d1fdb404395039c00ba6f
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_107322010.png
+        image_sha256: sha256:265872478c5000d6e161440d4783359ec3ac9ad2a04c4bbd117fdc6ae76f438e
         crop:
           - 75
           - 160
           - 479
           - 463
-        inliers: 7
+        inliers: 8
     complete: true
     review_level: model_reviewed
-    reason: 跨卡片排名驗證有配對晚於第 50 名，保留短名單為未知。
+    reason: 一代 8,512 張圖逐對驗證，全部低於 10。
     scope: catalogue
     as_of: "2026-11-29"
-    shortlist:
-      run: sha256:2f8d95974b8f7daaa9bd2aadcaf2746bc74919c6361718456a19c1a4f1956e03
-      compared: 100
-      max_inliers: 7
+    catalogue_coverage:
+      catalogue_sha256: sha256:265f9757a1f11d58f6c961c6d583dfd1dc22059ea440bef11ddf1e2518f1466d
+      max_inliers: 8
   - art_id: a:0eeb19ed4f4856478d00c2d152cf946a
     card_id: c:683c818a57015864895680d450fb1379
     face_id: f:08e7407721cc58359afff43469d788ad
@@ -5309,7 +5387,7 @@ records:
     card_id: c:13946577e53154a38cf3ec3451035cd5
     face_id: f:630ed80baba0559490eb3a080d51d748
     game: sv1
-    state: unknown
+    state: not_found
     same_card_targets: []
     witness:
       printing_id: p:521e44991ae651f09fcd3b8ec4bc4f8c
@@ -5322,26 +5400,40 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "900711140"
-        phase: evolved
+      - official_id: "128841020"
+        phase: normal
         style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/E_900711140.png
-        image_sha256: sha256:ec6c772ee855cba5c9e6e31cec3b7e6ea2def048ef1222c10a7457c98e3648b3
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_128841020.png
+        image_sha256: sha256:20633816cfaa75287fb2efb808e3b796e168d07edf517394651ee4699f3f1059
         crop:
           - 75
           - 160
           - 479
           - 463
-        inliers: 6
+        inliers: 12
+      - official_id: "115631010"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_115631010.png
+        image_sha256: sha256:ad01d149ae500820a68ef39e34fa3e235747803e05804b9da45b15a593e09118
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 10
     complete: true
-    review_level: model_reviewed
-    reason: 跨卡片排名驗證有配對晚於第 50 名，保留短名單為未知。
+    review_level: confirmed
+    reason: 一代 8,512 張圖逐對驗證。目視判定前 3 名內的灰區候選為異圖，裁決涵蓋分數更低的候選。
     scope: catalogue
     as_of: "2026-11-29"
-    shortlist:
-      run: sha256:2f8d95974b8f7daaa9bd2aadcaf2746bc74919c6361718456a19c1a4f1956e03
-      compared: 100
-      max_inliers: 6
+    catalogue_coverage:
+      catalogue_sha256: sha256:265f9757a1f11d58f6c961c6d583dfd1dc22059ea440bef11ddf1e2518f1466d
+      max_inliers: 12
+    manual_review:
+      source: 2026-11-29 一代全圖庫灰區複核，協調者裁決
+      reviewed_on: "2026-11-29"
+      matched_candidates: []
   - art_id: a:0f05758209955e259c43eb65218efa34
     card_id: c:13946577e53154a38cf3ec3451035cd5
     face_id: f:630ed80baba0559490eb3a080d51d748
@@ -5457,7 +5549,7 @@ records:
     card_id: c:70a6fa0385e25032bdc95d2b5185a905
     face_id: f:d3ee6bd11a8b58ce99900fb97a6b1a67
     game: sv1
-    state: unknown
+    state: not_found
     same_card_targets: []
     witness:
       printing_id: p:c6c00e6c28d354d994199da7af3b627f
@@ -5470,26 +5562,51 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "102111010"
-        phase: evolved
+      - official_id: "123741010"
+        phase: normal
         style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/E_102111010.png
-        image_sha256: sha256:a9200109acb411e55493c2d67db9a2717fea729723946eb2a0724d3a6704f9b8
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_123741010.png
+        image_sha256: sha256:8920a43b3010279df9c642d14454ded42c06f70ac5148e023d0dd3ba0eac3cc3
         crop:
           - 75
           - 160
           - 479
           - 463
-        inliers: 9
+        inliers: 16
+      - official_id: "120811020"
+        phase: evolved
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/E_120811020.png
+        image_sha256: sha256:cc8a07674e814ba9d9b051fe7ac51970c834cebe054165d8ff57e629abe9f58a
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 16
+      - official_id: "107234010"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_107234010.png
+        image_sha256: sha256:e144cee0ddd3644bde3ebf3acdaf86e77493d256dafe610dd0a97c0f9668813e
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 14
     complete: true
-    review_level: model_reviewed
-    reason: 跨卡片排名驗證有配對晚於第 50 名，保留短名單為未知。
+    review_level: confirmed
+    reason: 一代 8,512 張圖逐對驗證。目視判定前 3 名內的灰區候選為異圖，裁決涵蓋分數更低的候選。
     scope: catalogue
     as_of: "2026-11-29"
-    shortlist:
-      run: sha256:2f8d95974b8f7daaa9bd2aadcaf2746bc74919c6361718456a19c1a4f1956e03
-      compared: 100
-      max_inliers: 9
+    catalogue_coverage:
+      catalogue_sha256: sha256:265f9757a1f11d58f6c961c6d583dfd1dc22059ea440bef11ddf1e2518f1466d
+      max_inliers: 16
+    manual_review:
+      source: 2026-11-29 一代全圖庫灰區複核，協調者裁決
+      reviewed_on: "2026-11-29"
+      matched_candidates: []
   - art_id: a:0f20e4aa1b045dcea45100ac6202790d
     card_id: c:70a6fa0385e25032bdc95d2b5185a905
     face_id: f:d3ee6bd11a8b58ce99900fb97a6b1a67
@@ -5753,7 +5870,7 @@ records:
     card_id: c:41d8fa69f04c502d91b379ba8535570e
     face_id: f:902653b76520591cad2e6b79f002be2b
     game: sv1
-    state: unknown
+    state: not_found
     same_card_targets: []
     witness:
       printing_id: p:9ba8be82e8e25987912b6356c91da631
@@ -5766,26 +5883,25 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "115631020"
-        phase: normal
+      - official_id: "111221010"
+        phase: evolved
         style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_115631020.png
-        image_sha256: sha256:1d22ea4cdb027d9d850ae40de2910c0c41bab9c4c0beadb083ddd0176144261a
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/E_111221010.png
+        image_sha256: sha256:aa983a0b0973ad97f3ef7f6c7c95bdeb887a892be1b0f4d65938c08437900b8f
         crop:
           - 75
           - 160
           - 479
           - 463
-        inliers: 6
+        inliers: 8
     complete: true
     review_level: model_reviewed
-    reason: 跨卡片排名驗證有配對晚於第 50 名，保留短名單為未知。
+    reason: 一代 8,512 張圖逐對驗證，全部低於 10。
     scope: catalogue
     as_of: "2026-11-29"
-    shortlist:
-      run: sha256:2f8d95974b8f7daaa9bd2aadcaf2746bc74919c6361718456a19c1a4f1956e03
-      compared: 100
-      max_inliers: 6
+    catalogue_coverage:
+      catalogue_sha256: sha256:265f9757a1f11d58f6c961c6d583dfd1dc22059ea440bef11ddf1e2518f1466d
+      max_inliers: 8
   - art_id: a:0fb0c40f644c52eabad10c93d217822d
     card_id: c:41d8fa69f04c502d91b379ba8535570e
     face_id: f:902653b76520591cad2e6b79f002be2b
@@ -5901,7 +6017,7 @@ records:
     card_id: c:de937d89ee3c591998410d492c72926e
     face_id: f:09b527c425c75ad984f2159c0127aed8
     game: sv1
-    state: unknown
+    state: not_found
     same_card_targets: []
     witness:
       printing_id: p:762c19a8d6bf5a7bbfae7893ebb4ef25
@@ -5914,26 +6030,25 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "121224010"
+      - official_id: "115441030"
         phase: normal
         style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_121224010.png
-        image_sha256: sha256:7ddb6cf8628ce669eb82c9d63c4898cae0c38720ebc2b9cbcae96ccb3316dd41
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_115441030.png
+        image_sha256: sha256:793f8c6432159314835051d508084136d41dc9aae28d5996b1d5d8c2aec9dbd6
         crop:
           - 75
           - 160
           - 479
           - 463
-        inliers: 7
+        inliers: 9
     complete: true
     review_level: model_reviewed
-    reason: 跨卡片排名驗證有配對晚於第 50 名，保留短名單為未知。
+    reason: 一代 8,512 張圖逐對驗證，全部低於 10。
     scope: catalogue
     as_of: "2026-11-29"
-    shortlist:
-      run: sha256:2f8d95974b8f7daaa9bd2aadcaf2746bc74919c6361718456a19c1a4f1956e03
-      compared: 100
-      max_inliers: 7
+    catalogue_coverage:
+      catalogue_sha256: sha256:265f9757a1f11d58f6c961c6d583dfd1dc22059ea440bef11ddf1e2518f1466d
+      max_inliers: 9
   - art_id: a:0fccf7388c145410a65d75dd4e9de77f
     card_id: c:de937d89ee3c591998410d492c72926e
     face_id: f:09b527c425c75ad984f2159c0127aed8
@@ -6012,7 +6127,7 @@ records:
     card_id: c:e75f000b43435f038359abbde6b33d6a
     face_id: f:7394d45645f458ce973ef4aa23376316
     game: sv1
-    state: unknown
+    state: not_found
     same_card_targets: []
     witness:
       printing_id: p:8228a90c24cb58d9a7edbf0fc70cafc8
@@ -6025,26 +6140,25 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "109721020"
+      - official_id: "101421010"
         phase: normal
         style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_109721020.png
-        image_sha256: sha256:ee2f9518e48ff4aedb119f6f7d0e23687e70f7003049d7a7e423f645f0f6bbd7
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_101421010.png
+        image_sha256: sha256:cba268e9e1c58ffcc2d8dac48baef38bb30cc0350a87572b7d00117a4c72f62d
         crop:
           - 75
           - 160
           - 479
           - 463
-        inliers: 5
+        inliers: 6
     complete: true
     review_level: model_reviewed
-    reason: 跨卡片排名驗證有配對晚於第 50 名，保留短名單為未知。
+    reason: 一代 8,512 張圖逐對驗證，全部低於 10。
     scope: catalogue
     as_of: "2026-11-29"
-    shortlist:
-      run: sha256:2f8d95974b8f7daaa9bd2aadcaf2746bc74919c6361718456a19c1a4f1956e03
-      compared: 100
-      max_inliers: 5
+    catalogue_coverage:
+      catalogue_sha256: sha256:265f9757a1f11d58f6c961c6d583dfd1dc22059ea440bef11ddf1e2518f1466d
+      max_inliers: 6
   - art_id: a:0fe4c64eee065fd683108761f7e25d08
     card_id: c:e75f000b43435f038359abbde6b33d6a
     face_id: f:7394d45645f458ce973ef4aa23376316
@@ -6086,7 +6200,7 @@ records:
     card_id: c:0dae4d5d0720591eac8eeea0ccd4841e
     face_id: f:97f5d0517f5d5009a27b8537414013e4
     game: sv1
-    state: unknown
+    state: not_found
     same_card_targets: []
     witness:
       printing_id: p:d8751ade80125d3c922ca4d3ae4edf8f
@@ -6099,26 +6213,40 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "100314070"
+      - official_id: "900434030"
         phase: normal
         style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_100314070.png
-        image_sha256: sha256:1c3d83660c97c311136e6fa3973f3457d13183e2469ab5c38c605a45e51115a4
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_900434030.png
+        image_sha256: sha256:5ce7f61825fcec66b675e3560f15171ed99305ffabf380af6e7eb67a83844624
         crop:
           - 75
           - 160
           - 479
           - 463
-        inliers: 6
+        inliers: 11
+      - official_id: "122844010"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_122844010.png
+        image_sha256: sha256:a27cb217780b4872a8d11221079a234fa3901310a507d1c05885c2bcb5d5d38a
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 10
     complete: true
-    review_level: model_reviewed
-    reason: 跨卡片排名驗證有配對晚於第 50 名，保留短名單為未知。
+    review_level: confirmed
+    reason: 一代 8,512 張圖逐對驗證。目視判定前 3 名內的灰區候選為異圖，裁決涵蓋分數更低的候選。
     scope: catalogue
     as_of: "2026-11-29"
-    shortlist:
-      run: sha256:2f8d95974b8f7daaa9bd2aadcaf2746bc74919c6361718456a19c1a4f1956e03
-      compared: 100
-      max_inliers: 6
+    catalogue_coverage:
+      catalogue_sha256: sha256:265f9757a1f11d58f6c961c6d583dfd1dc22059ea440bef11ddf1e2518f1466d
+      max_inliers: 11
+    manual_review:
+      source: 2026-11-29 一代全圖庫灰區複核，協調者裁決
+      reviewed_on: "2026-11-29"
+      matched_candidates: []
   - art_id: a:0fee29841bdb5ea28bfb3702c8c3ebf2
     card_id: c:0dae4d5d0720591eac8eeea0ccd4841e
     face_id: f:97f5d0517f5d5009a27b8537414013e4
@@ -6463,7 +6591,7 @@ records:
     card_id: c:590db19b18125325bd8ce192d709786e
     face_id: f:fa7eb2837bea53088903efca57420635
     game: sv1
-    state: unknown
+    state: not_found
     same_card_targets: []
     witness:
       printing_id: p:2f05764e7eb55f108572a7ca1bc2ba62
@@ -6476,26 +6604,25 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "702324010"
+      - official_id: "109611010"
         phase: normal
         style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_702324010.png
-        image_sha256: sha256:b81e44c3d34e75f39cf06978cf49cfb3cef9de8e04c7a6a76aa9d11cdcec0424
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_109611010.png
+        image_sha256: sha256:9524b78b1500811026c167e086c5e36871496bcfbb033d37729a23547f9c004f
         crop:
           - 75
           - 160
           - 479
           - 463
-        inliers: 5
+        inliers: 7
     complete: true
     review_level: model_reviewed
-    reason: 跨卡片排名驗證有配對晚於第 50 名，保留短名單為未知。
+    reason: 一代 8,512 張圖逐對驗證，全部低於 10。
     scope: catalogue
     as_of: "2026-11-29"
-    shortlist:
-      run: sha256:2f8d95974b8f7daaa9bd2aadcaf2746bc74919c6361718456a19c1a4f1956e03
-      compared: 100
-      max_inliers: 5
+    catalogue_coverage:
+      catalogue_sha256: sha256:265f9757a1f11d58f6c961c6d583dfd1dc22059ea440bef11ddf1e2518f1466d
+      max_inliers: 7
   - art_id: a:1072b3b78bcd52bcaf98e4c4edd6814a
     card_id: c:590db19b18125325bd8ce192d709786e
     face_id: f:fa7eb2837bea53088903efca57420635
@@ -6648,7 +6775,7 @@ records:
     card_id: c:01cbf55d77d65ec4931881cfbf53e1de
     face_id: f:9120dec35a1f5b0c9f794987f2d852f8
     game: sv1
-    state: unknown
+    state: not_found
     same_card_targets: []
     witness:
       printing_id: p:e75e1dde3e515d4db1b187eecbfc5dfb
@@ -6661,26 +6788,51 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "124221010"
+      - official_id: "717334020"
         phase: normal
         style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_124221010.png
-        image_sha256: sha256:3bee2bf71b680090739b8a7a7e0dd3a33245629c9eed966ba208d084109d61cb
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_717334020.png
+        image_sha256: sha256:0dc7072d3b58c917106bb30f91ac32ff951f3997fcc60378d7d86cc8ef3299de
         crop:
           - 75
           - 160
           - 479
           - 463
-        inliers: 7
+        inliers: 11
+      - official_id: "107824010"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_107824010.png
+        image_sha256: sha256:73d005cf3a94aaa920c6b49fb0b8752dda97e9fdcdfd96c880521cbde343f8a1
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 10
+      - official_id: "116341010"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_116341010.png
+        image_sha256: sha256:3f6952e73454fada8168c15ce60c9cce2a9e03cabae16cd51e9e6602f79b8ec2
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 10
     complete: true
-    review_level: model_reviewed
-    reason: 跨卡片排名驗證有配對晚於第 50 名，保留短名單為未知。
+    review_level: confirmed
+    reason: 一代 8,512 張圖逐對驗證。目視判定前 3 名內的灰區候選為異圖，裁決涵蓋分數更低的候選。
     scope: catalogue
     as_of: "2026-11-29"
-    shortlist:
-      run: sha256:2f8d95974b8f7daaa9bd2aadcaf2746bc74919c6361718456a19c1a4f1956e03
-      compared: 100
-      max_inliers: 7
+    catalogue_coverage:
+      catalogue_sha256: sha256:265f9757a1f11d58f6c961c6d583dfd1dc22059ea440bef11ddf1e2518f1466d
+      max_inliers: 11
+    manual_review:
+      source: 2026-11-29 一代全圖庫灰區複核，協調者裁決
+      reviewed_on: "2026-11-29"
+      matched_candidates: []
   - art_id: a:10b14ff50c465719a3418475b79648aa
     card_id: c:01cbf55d77d65ec4931881cfbf53e1de
     face_id: f:9120dec35a1f5b0c9f794987f2d852f8
@@ -6722,7 +6874,7 @@ records:
     card_id: c:c39a813aed605c0585ac25cb6d3dee5b
     face_id: f:49498846d54958ada6b39ae5e8e7114e
     game: sv1
-    state: unknown
+    state: not_found
     same_card_targets: []
     witness:
       printing_id: p:83fde77107e55318bc502796d4e3ae9a
@@ -6735,26 +6887,25 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "129241010"
-        phase: evolved
+      - official_id: "120821010"
+        phase: normal
         style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/E_129241010.png
-        image_sha256: sha256:f2abaa92058b638506496bfa5318614912e8dbaeb777f0cf9e71d86ef2d02851
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_120821010.png
+        image_sha256: sha256:58083b324389121b0d18f7c2c8f3f439417f14b27168fb41d95bca79e88bc262
         crop:
           - 75
           - 160
           - 479
           - 463
-        inliers: 5
+        inliers: 7
     complete: true
     review_level: model_reviewed
-    reason: 跨卡片排名驗證有配對晚於第 50 名，保留短名單為未知。
+    reason: 一代 8,512 張圖逐對驗證，全部低於 10。
     scope: catalogue
     as_of: "2026-11-29"
-    shortlist:
-      run: sha256:2f8d95974b8f7daaa9bd2aadcaf2746bc74919c6361718456a19c1a4f1956e03
-      compared: 100
-      max_inliers: 5
+    catalogue_coverage:
+      catalogue_sha256: sha256:265f9757a1f11d58f6c961c6d583dfd1dc22059ea440bef11ddf1e2518f1466d
+      max_inliers: 7
   - art_id: a:10bc4c0ad7165aaf94abac28b5768c3c
     card_id: c:c39a813aed605c0585ac25cb6d3dee5b
     face_id: f:49498846d54958ada6b39ae5e8e7114e
@@ -6796,7 +6947,7 @@ records:
     card_id: c:52a6d229d1f65c3daf2f2e778734ccf7
     face_id: f:d1f0085abefb54f8a5ddb675dce11b5b
     game: sv1
-    state: unknown
+    state: not_found
     same_card_targets: []
     witness:
       printing_id: p:b2e9b8625a8a5ce8895444474ce26c91
@@ -6809,26 +6960,25 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "900631020"
-        phase: evolved
+      - official_id: "105534010"
+        phase: normal
         style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/E_900631020.png
-        image_sha256: sha256:0a0b3ae9b941ad00313031e3b304898d59ebd14d772268e191ee08286321b712
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_105534010.png
+        image_sha256: sha256:0cd658548ad9842e9b430f88290aa52e46d7ff6ba3861a6fa6f5af06168b8261
         crop:
           - 75
           - 160
           - 479
           - 463
-        inliers: 0
+        inliers: 6
     complete: true
     review_level: model_reviewed
-    reason: 跨卡片排名驗證有配對晚於第 50 名，保留短名單為未知。
+    reason: 一代 8,512 張圖逐對驗證，全部低於 10。
     scope: catalogue
     as_of: "2026-11-29"
-    shortlist:
-      run: sha256:2f8d95974b8f7daaa9bd2aadcaf2746bc74919c6361718456a19c1a4f1956e03
-      compared: 100
-      max_inliers: 0
+    catalogue_coverage:
+      catalogue_sha256: sha256:265f9757a1f11d58f6c961c6d583dfd1dc22059ea440bef11ddf1e2518f1466d
+      max_inliers: 6
   - art_id: a:10dc045202f654fabcfe2a27df336843
     card_id: c:52a6d229d1f65c3daf2f2e778734ccf7
     face_id: f:d1f0085abefb54f8a5ddb675dce11b5b

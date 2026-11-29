@@ -943,8 +943,7 @@ records:
     face_id: f:0577edc6c18253ffb3fd2f348c3b306b
     game: sv1
     state: not_found
-    same_card_targets:
-      - "107041020"
+    same_card_targets: []
     witness:
       printing_id: p:bb8f331e1af555e6a7fcbc8d5986f320
       face_id: f:0577edc6c18253ffb3fd2f348c3b306b
@@ -956,31 +955,29 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "107041020"
-        phase: evolved
-        style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/E_107041020.png
-        image_sha256: sha256:43ce479cd3065d5d60521917feb65797084051a5949a96b7d752ca845584099a
-        crop:
-          - 75
-          - 160
-          - 479
-          - 463
-        inliers: 0
-      - official_id: "107041020"
+      - official_id: "111034010"
         phase: normal
         style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_107041020.png
-        image_sha256: sha256:113f68cb5937d06b76aa9f637bef14bbda49642219eebe22a9ff6630bee34222
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_111034010.png
+        image_sha256: sha256:28259777fe81ea34f8fbf214254b5eef0b1961ca6d2d12e62ae66ff8612f3d81
         crop:
           - 75
           - 160
           - 479
           - 463
-        inliers: 0
+        inliers: 10
     complete: true
-    review_level: model_reviewed
-    reason: 已列同卡連結的正常、進化與異畫候選全部低於 10 inliers；機械採納，僅表示此來源範圍未找到同圖。
+    review_level: confirmed
+    reason: 一代 8,512 張圖逐對驗證。目視判定前 3 名內的灰區候選為異圖，裁決涵蓋分數更低的候選。
+    scope: catalogue
+    as_of: "2026-11-29"
+    catalogue_coverage:
+      catalogue_sha256: sha256:265f9757a1f11d58f6c961c6d583dfd1dc22059ea440bef11ddf1e2518f1466d
+      max_inliers: 10
+    manual_review:
+      source: 2026-11-29 一代全圖庫灰區複核，協調者裁決
+      reviewed_on: "2026-11-29"
+      matched_candidates: []
   - art_id: a:d0cc8c8c1ffd5d4c91ba46e64c4500a6
     card_id: c:bb74c2a2370a50b5914133343cc66f4d
     face_id: f:b5170ae3d60b513ab8fb139aa9f78dab

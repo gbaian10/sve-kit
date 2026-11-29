@@ -92,7 +92,8 @@ it.each(
       serial: "編號卡",
       unlisted: "官方未收錄",
       sve: "SVE 專屬",
-      sveHint: "線上版沒有這張圖的版次（含線上版沒有的卡）",
+      sveHint:
+        "只顯示各卡面皆通過查核條件，且在兩代線上版卡片圖庫查無同圖的版次。查核未完成時，結果可能為空。",
       premium: "Premium（碎閃）",
       stampHint: "只有 PR 卡有",
       serialHint: "卡面印有序號牌",
@@ -107,7 +108,8 @@ it.each(
       serial: "シリアルナンバー入りカード",
       unlisted: "公式未収録",
       sve: "SVE限定",
-      sveHint: "デジタル版に同じイラストがない版（デジタル版にないカードも含む）",
+      sveHint:
+        "すべての面について、検証基準を満たし、両デジタル版のカードから同じイラストが見つからなかった版。確認が終わるまでは、該当する版が表示されない場合があります。",
       premium: "プレミアム",
       stampHint: "PRカードのみ",
       serialHint: "カードにシリアルナンバーが印字されている",
@@ -123,7 +125,7 @@ it.each(
       unlisted: "Not in official database",
       sve: "SVE exclusive",
       sveHint:
-        "Printings with no matching digital artwork, including cards absent from the digital games",
+        "Printings whose faces passed the verification criteria and had no matching artwork in either digital card catalogue. Results may be empty while verification is incomplete.",
       premium: "Premium",
       stampHint: "Only PR cards have stamps.",
       serialHint: "Printed with a serial-number plate",

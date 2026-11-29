@@ -613,8 +613,7 @@ records:
     face_id: f:6e1d6398a625504f8961223e12b56697
     game: sv1
     state: not_found
-    same_card_targets:
-      - "112041010"
+    same_card_targets: []
     witness:
       printing_id: p:fd6b7c215c405eb9b6a3b5b1d03f3ccf
       face_id: f:6e1d6398a625504f8961223e12b56697
@@ -626,31 +625,40 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "112041010"
+      - official_id: "102641010"
         phase: evolved
         style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/E_112041010.png
-        image_sha256: sha256:a168af88e061479e3210df811c2f454a42271185eea015cb6b38976ef5051d99
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/E_102641010.png
+        image_sha256: sha256:0e3f37c163bc90c509c110f47e3aa64831c6e0772c894c2313e41eef8108de17
         crop:
           - 75
           - 160
           - 479
           - 463
-        inliers: 0
-      - official_id: "112041010"
+        inliers: 11
+      - official_id: "118031020"
         phase: normal
         style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_112041010.png
-        image_sha256: sha256:2cf30c6d04b81551a8db6c2a220de2ff0cadd84204f370f42b665056831e7278
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_118031020.png
+        image_sha256: sha256:d50b7ec8d79623e6be30ec36183e0ff1cdd0a1dce0046f4bc8b72bc10698a5f2
         crop:
           - 75
           - 160
           - 479
           - 463
-        inliers: 0
+        inliers: 10
     complete: true
-    review_level: model_reviewed
-    reason: 已列同卡連結的正常、進化與異畫候選全部低於 10 inliers；機械採納，僅表示此來源範圍未找到同圖。
+    review_level: confirmed
+    reason: 一代 8,512 張圖逐對驗證。目視判定前 3 名內的灰區候選為異圖，裁決涵蓋分數更低的候選。
+    scope: catalogue
+    as_of: "2026-11-29"
+    catalogue_coverage:
+      catalogue_sha256: sha256:265f9757a1f11d58f6c961c6d583dfd1dc22059ea440bef11ddf1e2518f1466d
+      max_inliers: 11
+    manual_review:
+      source: 2026-11-29 一代全圖庫灰區複核，協調者裁決
+      reviewed_on: "2026-11-29"
+      matched_candidates: []
   - art_id: a:6c7631c680755266bd318d46e2b57463
     card_id: c:b564948911d7556fa61f96cf0a8cdd97
     face_id: f:2c4829a1b516582c81ba55a0bba16e84

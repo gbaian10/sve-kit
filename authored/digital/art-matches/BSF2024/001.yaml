@@ -6,9 +6,7 @@ records:
     face_id: f:ad384d25af7b5da38a6fd23184b59770
     game: sv1
     state: not_found
-    same_card_targets:
-      - "103041010"
-      - "810041100"
+    same_card_targets: []
     witness:
       printing_id: p:9eb7d15d753e55b18bf6d5401e066194
       face_id: f:ad384d25af7b5da38a6fd23184b59770
@@ -20,50 +18,22 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "103041010"
+      - official_id: "125541010"
         phase: evolved
         style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/E_103041010.png
-        image_sha256: sha256:374e312d689110ea6ffc82fa67abbb961e7320b7302a35e769cf25d6b30b2ecd
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/E_125541010.png
+        image_sha256: sha256:0da1fc8824683e07cb73a9df1b00d3d29c01019f86d699242e5ebd5f8276aa01
         crop:
           - 75
           - 160
           - 479
           - 463
-        inliers: 0
-      - official_id: "103041010"
-        phase: evolved
-        style_key: ts-rotation
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/ts_rotation/E_103041010.png
-        image_sha256: sha256:c864ff06df183e6cf1f348417b9962f909e3283880b8b2f8fe6d2bd5983698b6
-        crop:
-          - 75
-          - 160
-          - 479
-          - 463
-        inliers: 0
-      - official_id: "103041010"
-        phase: normal
-        style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_103041010.png
-        image_sha256: sha256:1c82abfb7ea06fd45efc7b29a62768b137d361380dbe333bb2c00ee6f94d29ac
-        crop:
-          - 75
-          - 160
-          - 479
-          - 463
-        inliers: 4
-      - official_id: "103041010"
-        phase: normal
-        style_key: ts-rotation
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/ts_rotation/C_103041010.png
-        image_sha256: sha256:340c7953628230edacff5aa1a48eb7e76aa23aec3fb51afd54f8475842b1f551
-        crop:
-          - 75
-          - 160
-          - 479
-          - 463
-        inliers: 4
+        inliers: 7
     complete: true
     review_level: model_reviewed
-    reason: 已列同卡連結的正常、進化與異畫候選全部低於 10 inliers；機械採納，僅表示此來源範圍未找到同圖。
+    reason: 一代 8,512 張圖逐對驗證，全部低於 10。
+    scope: catalogue
+    as_of: "2026-11-29"
+    catalogue_coverage:
+      catalogue_sha256: sha256:265f9757a1f11d58f6c961c6d583dfd1dc22059ea440bef11ddf1e2518f1466d
+      max_inliers: 7
