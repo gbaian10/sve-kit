@@ -61,8 +61,8 @@ publish these files as a project decision is not a sublicense from the source
 rights holders.
 
 Official content in documents and test programs is likewise excluded. In
-particular, real-card examples and quotations in `docs/dsl/` and `docs/sim/` are not
-covered by the project's Apache grant. Synthetic test
+particular, real-card examples and quotations in `docs/dsl/`, `docs/sim/`, and `docs/web/`
+are not covered by the project's Apache grant. Synthetic test
 content follows its path's project license. Any official or other third-party
 source expression embedded in test programs remains excluded from that grant.
 

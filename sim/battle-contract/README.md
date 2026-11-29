@@ -9,8 +9,8 @@ validator in `web` come from that schema; nothing generated is committed.
 
 ```bash
 cargo run --locked -p sve-battle-contract -- schema   # print the JSON Schema
-cd web && bun run generate:contract               # write the TypeScript types and the validator
-cd web && bun run check:contract                  # reproducible generation and the round trip
+cd web && bun run generate:contract                   # write the TypeScript types and the validator
+cd web && bun run check:contract                      # reproducible generation and the round trip
 ```
 
 - `encode` and `decode` are the boundary: `decode` accepts only text that states a message exactly
