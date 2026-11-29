@@ -266,6 +266,7 @@ export default {
       editionEn: "English edition",
       copy: "Copy version info",
       copyHint: "Paste it into bug reports so we know which version you saw.",
+      copyWaiting: "You can copy once the card data has loaded.",
       copied: "Version info copied",
       copyFailed: "Could not copy version info",
     },

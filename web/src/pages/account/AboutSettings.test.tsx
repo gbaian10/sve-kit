@@ -122,6 +122,12 @@ describe("AboutSettings", () => {
     expect(scrollIntoView).toHaveBeenCalledWith({ block: "start" })
   })
 
+  it("holds the copy button until the snapshot has loaded", async () => {
+    await show({ state: "loading", phase: "index" })
+    expect(screen.getByRole("button", { name: "複製版本資訊" })).toBeDisabled()
+    expect(about()).toHaveTextContent("卡表載入完成後即可複製")
+  })
+
   it("copies the full version info with fixed English keys", async () => {
     const user = userEvent.setup()
     await show(PREVIEW)
@@ -141,10 +147,13 @@ describe("AboutSettings", () => {
 
   it("copies the snapshot state when nothing is loaded and reports a failed copy", async () => {
     const user = userEvent.setup()
-    await show({ state: "loading", phase: "index" }, { deploy: "prod", version: "26.11.29" })
+    await show(
+      { state: "error", kind: "network", detail: "offline" },
+      { deploy: "prod", version: "26.11.29" },
+    )
     await user.click(screen.getByRole("button", { name: "複製版本資訊" }))
     expect(await navigator.clipboard.readText()).toContain(
-      "site: 26.11.29\n" + `commit: ${COMMIT}\ndata_version: (loading)`,
+      "site: 26.11.29\n" + `commit: ${COMMIT}\ndata_version: (card data failed to load)`,
     )
     vi.spyOn(navigator.clipboard, "writeText").mockImplementationOnce(() => {
       throw new TypeError("clipboard unavailable")

@@ -21,7 +21,14 @@ type ReadySnapshot = Extract<SnapshotStatus, { state: "ready" }>
 /** The lines pasted into bug reports: fixed English keys, whatever the interface language. */
 function versionReport(status: SnapshotStatus): string {
   const ready = status.state === "ready" ? status : undefined
-  const value = (field: string | undefined) => field ?? `(${status.state})`
+  // Spell out why a field is missing, so a pasted report reads correctly on its own.
+  const missing =
+    status.state === "error"
+      ? "(card data failed to load)"
+      : status.state === "ready"
+        ? "(not in this snapshot)"
+        : "(card data not loaded)"
+  const value = (field: string | undefined) => field ?? missing
   return [
     `site: ${SITE_BUILD.deploy === "prod" ? SITE_BUILD.version : SITE_BUILD.deploy}`,
     `commit: ${SITE_BUILD.commit}`,
@@ -68,6 +75,9 @@ export function AboutSettings() {
   }, [hash])
   const shownRules = rulesRegionFor(currentUiLanguage(prefs.uiLanguage))
   const ready = status.state === "ready" ? status : undefined
+  // Copying mid-load would paste "(loading)" into a report; a failed or idle state is still worth
+  // copying, since that is exactly what the report is about.
+  const loading = status.state === "loading"
   const hasNewerData = ready?.entrySource === "previous" && !ready.unconfirmed
   const snapshotHint =
     ready && (ready.updating || ready.updateError || ready.unconfirmed || hasNewerData) ? (
@@ -140,9 +150,12 @@ export function AboutSettings() {
           </span>
         </span>
       </SettingRow>
-      <p className="mt-3 text-13 text-pretty text-text-3">{t("settings.about.copyHint")}</p>
+      <p className="mt-3 text-13 text-pretty text-text-3">
+        {loading ? t("settings.about.copyWaiting") : t("settings.about.copyHint")}
+      </p>
       <div className="mt-3 flex flex-wrap gap-2">
         <Button
+          disabled={loading}
           onClick={() => {
             void copy()
           }}

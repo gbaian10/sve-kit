@@ -242,6 +242,7 @@ const zhTW = {
       editionEn: "英文版",
       copy: "複製版本資訊",
       copyHint: "回報問題時貼上，方便確認你看到的是哪一版。",
+      copyWaiting: "卡表載入完成後即可複製。",
       copied: "已複製版本資訊",
       copyFailed: "無法複製版本資訊",
     },

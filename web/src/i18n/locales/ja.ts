@@ -259,6 +259,7 @@ export default {
       editionEn: "英語版",
       copy: "バージョン情報をコピー",
       copyHint: "不具合を報告するときに貼り付けてください。",
+      copyWaiting: "カードデータの読み込みが終わるとコピーできます。",
       copied: "バージョン情報をコピーしました",
       copyFailed: "バージョン情報をコピーできませんでした",
     },
