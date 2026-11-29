@@ -69,6 +69,7 @@ export interface SearchStatus {
   readonly manifestPath?: string
   readonly publishedAt?: string
   readonly formatVersion?: string
+  readonly entrySource?: "current" | "previous"
 }
 export interface SearchTransport {
   readonly send: (request: SearchRequest) => void
@@ -459,6 +460,7 @@ export class SearchSession {
       this.publish({
         ...this.status,
         unconfirmed: !!event.error,
+        ...(event.entrySource ? { entrySource: event.entrySource } : {}),
         updating: false,
         ...(event.error ? { error: { kind: "load-failed", message: event.error } } : {}),
       })
@@ -483,6 +485,7 @@ export class SearchSession {
         formatVersion: event.formatVersion,
         searchReady: event.searchReady ?? true,
         unconfirmed: event.unconfirmed ?? false,
+        ...(event.entrySource ? { entrySource: event.entrySource } : {}),
       })
       this.refreshChannels()
       this.onMetrics?.(event.metrics)

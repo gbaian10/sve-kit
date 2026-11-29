@@ -71,6 +71,7 @@ describe("AboutSettings", () => {
       "無法更新卡表，目前仍使用此版本",
     ],
     [{ ...PREVIEW, unconfirmed: true }, "尚未向伺服器確認此版本是否最新"],
+    [{ ...PREVIEW, entrySource: "previous" }, "已有較新的卡表，重新整理網站後套用"],
     [{ state: "ready", dataVersion: "x" }, "尚未載入"],
   ])("reports the snapshot state %#", async (status, text) => {
     await show(status)

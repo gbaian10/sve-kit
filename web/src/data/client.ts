@@ -54,6 +54,8 @@ export type SnapshotStatus =
       readonly manifestHash?: string
       readonly publishedAt?: string
       readonly formatVersion?: string
+      /** `previous`: the version index's current entry needs a newer reader than this site. */
+      readonly entrySource?: "current" | "previous"
       readonly updating?: LoadPhase
       readonly updateError?: LoadFailure
       readonly outdated?: boolean

@@ -102,6 +102,7 @@ function workerOf(root: SnapshotRoot): ActiveWorker {
             ...(next.manifestHash ? { manifestHash: next.manifestHash } : {}),
             ...(next.publishedAt ? { publishedAt: next.publishedAt } : {}),
             ...(next.formatVersion ? { formatVersion: next.formatVersion } : {}),
+            ...(next.entrySource ? { entrySource: next.entrySource } : {}),
             unconfirmed: next.unconfirmed ?? false,
             ...(next.updating ? { updating: next.step ?? ("index" as const) } : {}),
             ...(next.error

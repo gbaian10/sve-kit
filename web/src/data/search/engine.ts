@@ -51,6 +51,14 @@ function manifestLabel(fields: JsonObject): { publishedAt?: string; formatVersio
   }
 }
 
+type EntrySource = "current" | "previous"
+
+/** Which version-index entry was admitted; preview pointers have none (format §4.1). */
+function entrySourceOf(entry: JsonObject): { entrySource?: EntrySource } {
+  const source = entry["__source"]
+  return source === "current" || source === "previous" ? { entrySource: source } : {}
+}
+
 /** A stored index with what the ready event and the index entry check need from its manifest. */
 function readRecord(bytes: Uint8Array, edition: Region) {
   const { header, arrays } = unpack(bytes)
@@ -541,11 +549,12 @@ export class SearchEngine {
     )
     if (request.entry === "preview") return pointer
     requireIndexFormat(pointer)
-    const { chosen } = chooseIndexEntry(indexEntries(pointer))
+    const { chosen, source } = chooseIndexEntry(indexEntries(pointer))
     return {
       ...chosen,
       __revision: integerValue(pointer["revision"]),
       __signature: canonicalText(pointer),
+      __source: source,
     }
   }
 
@@ -599,7 +608,7 @@ export class SearchEngine {
   private ready(
     request: LoadRequest,
     metrics: SearchMetrics,
-    status: { searchReady?: boolean; unconfirmed?: boolean } = {},
+    status: { searchReady?: boolean; unconfirmed?: boolean; entrySource?: EntrySource } = {},
   ): void {
     const active = this.active
     if (!active) return
@@ -697,7 +706,7 @@ export class SearchEngine {
           this.ready(
             request,
             { ...emptyMetrics, wallMs: performance.now() - start },
-            { searchReady: false, unconfirmed: cached },
+            { searchReady: false, unconfirmed: cached, ...entrySourceOf(entry) },
           )
         }
         const bytes = await stored.read(request.edition, hash)
@@ -733,7 +742,7 @@ export class SearchEngine {
             wallMs: performance.now() - start,
             ...record.index.allocation(),
           },
-          { unconfirmed: cached },
+          { unconfirmed: cached, ...entrySourceOf(entry) },
         )
         return true
       }
@@ -786,11 +795,15 @@ export class SearchEngine {
         if (request.entry === "index") checkEntry(entry, this.active.manifestFields)
         signal.throwIfAborted()
         if (this.active.generation === request.generation)
-          this.emit({ kind: "checking", generation: request.generation })
+          this.emit({ kind: "checking", generation: request.generation, ...entrySourceOf(entry) })
         else {
           // A later check of an unchanged version carries the index over instead of rebuilding.
           this.adopt({ ...this.active, generation: request.generation, request })
-          this.ready(request, { ...emptyMetrics, wallMs: performance.now() - start })
+          this.ready(
+            request,
+            { ...emptyMetrics, wallMs: performance.now() - start },
+            entrySourceOf(entry),
+          )
         }
         return
       }
@@ -959,19 +972,23 @@ export class SearchEngine {
         controller,
       }
       this.adopt(active)
-      this.ready(request, {
-        restored: false,
-        files: keys.length,
-        maxRawBytes,
-        parseMs,
-        buildMs,
-        wallMs: performance.now() - start,
-        firstFileMs,
-        firstSetMs,
-        stagingArrayBuffers: stagingAllocation.arrayBuffers,
-        stagingStringBytes: stagingAllocation.stringBytes,
-        ...index.allocation(),
-      })
+      this.ready(
+        request,
+        {
+          restored: false,
+          files: keys.length,
+          maxRawBytes,
+          parseMs,
+          buildMs,
+          wallMs: performance.now() - start,
+          firstFileMs,
+          firstSetMs,
+          stagingArrayBuffers: stagingAllocation.arrayBuffers,
+          stagingStringBytes: stagingAllocation.stringBytes,
+          ...index.allocation(),
+        },
+        entrySourceOf(entry),
+      )
       const backgroundBlobs = new SearchBlobs(request.base, this.backgroundFetch, this.storage)
       const backgroundFiles = [...files.values()].filter((file) => {
         if (file["region"] !== null && file["region"] !== request.edition) return false

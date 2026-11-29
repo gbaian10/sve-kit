@@ -116,7 +116,12 @@ type WorkerEvent =
       readonly channelId: number
       readonly queryId: number
     })
-  | { readonly kind: "checking"; readonly generation: number; readonly error?: string }
+  | {
+      readonly kind: "checking"
+      readonly generation: number
+      readonly entrySource?: "current" | "previous"
+      readonly error?: string
+    }
   | {
       readonly kind: "progress"
       readonly generation: number
@@ -138,6 +143,8 @@ type WorkerEvent =
       readonly metrics: SearchMetrics
       readonly searchReady?: boolean
       readonly unconfirmed?: boolean
+      /** The version-index entry in use; `previous` means this reader cannot read `current`. */
+      readonly entrySource?: "current" | "previous"
     }
   | {
       readonly kind: "result"

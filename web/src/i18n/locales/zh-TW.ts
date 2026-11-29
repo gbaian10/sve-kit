@@ -186,6 +186,7 @@ const zhTW = {
       loading: "載入中…",
       updating: "卡表更新中…",
       notLoaded: "尚未載入",
+      newerData: "已有較新的卡表，重新整理網站後套用",
       updateFailed: "無法更新卡表，目前仍使用此版本",
       unconfirmed: "尚未向伺服器確認此版本是否最新",
       failed: "卡表載入失敗",

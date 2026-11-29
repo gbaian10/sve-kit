@@ -399,6 +399,36 @@ it("an index entry that differs from its manifest is an error, also for a stored
   }
 })
 
+it("reports a compatible previous version on load and on recheck", async () => {
+  const served = origin()
+  const path = "snapshots/versions/index.json"
+  const index = objectValue(
+    JSON.parse(new TextDecoder().decode(served.files.get(path))) as JsonObject,
+  )
+  const previous = objectValue(index["current"])
+  // A format this reader does not support, so the index admits `previous` (format §4.1).
+  const newer = {
+    data_version: "20261005T010000Z-0001",
+    format_version: "4.0.1",
+    published_at: "2026-10-05T01:00:00Z",
+  }
+  const { path: manifestPath, hash } = served.replaceManifest({ ...built.manifest, ...newer })
+  const current = { ...previous, ...newer, manifest_path: manifestPath, manifest_sha256: hash }
+  served.files.set(path, canonical({ ...index, current, previous }))
+  const storage = memoryCache()
+  for (const h of [harness(served, storage), harness(served, storage)]) {
+    h.session.load(base, "jp", "index")
+    await h.settled()
+    expect(h.status()).toMatchObject({
+      phase: "ready",
+      entrySource: "previous",
+      dataVersion: previous["data_version"],
+      manifestHash: previous["manifest_sha256"],
+      publishedAt: previous["published_at"],
+    })
+  }
+})
+
 it("reports an offline restored version as unconfirmed", async () => {
   const storage = memoryCache()
   const served = origin()
