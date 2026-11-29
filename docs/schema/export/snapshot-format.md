@@ -524,7 +524,7 @@ digital_face／digital_text 留建置端，沒有資產採納就不出 digital a
 
 | 驗收反例 | 結果 |
 | --- | --- |
-| 未支援的格式，或缺該格式必要 capability／reader 契約版本不足 | 拒絕整份快照，不能丟掉列後降版；4.0 依完整八個能力檢查 |
+| 未支援的格式，或缺該格式必要 capability | 拒絕整份快照，不能丟掉列後降版；4.0 依完整八個能力檢查 |
 | 因零配對／空 annotation 省必要 capability，或 config／fragment／programs 版本與 manifest 不一致 | 拒絕，不因空列放寬准入，依 4.0.0 固定配置驗證 |
 | same_name 帶面／phase、effect_similarity、sampled／confirmed review | producer 與 Python reader 各自拒絕 |
 | same_name 因不同面或 phase 重複出列，或同組真人與規則並存 | 拒絕重複規則列；建置端保留全部匹配來源，真人精確面的合法多筆沿自己的 subject |

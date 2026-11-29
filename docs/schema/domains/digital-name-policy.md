@@ -103,7 +103,7 @@ reason 非空。排除在目錄找不到對應的日文名稱或卡對時，建�
 來源文字／選詞／取名語義改變則重算。只用名字不要求發布 digital_link／圖或整份數位目錄。
 
 same_name 啟用前由程式 PR 同步 DDL、公開 relation 白名單、projector、fixtures 與 reader，
-新增枚舉以 minor＋`digital-same-name-links-v1` required capability／min_reader 拒舊讀者；改欄序或既有意義需 major。
+新增枚舉以 minor＋`digital-same-name-links-v1` required capability 拒舊讀者；改欄序或既有意義需 major。
 純名字政策不要求發布數位卡／圖／link；同名瀏覽才啟用最小 digital_card／digital_face／digital_text／
 digital_link／digital_endpoint 閉包，不因查整份目錄把所有數位內容公開。
 

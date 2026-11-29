@@ -59,7 +59,7 @@ unsafe integers, booleans, strings, floats and unknown sizes.
 `index-cases.json` embeds each Index and its supplied `manifests` map, keyed by
 hash. Canonicalize each supplied manifest to bytes before invoking the full
 Index reader. Successful cases specify `selected_data_version` (null means none
-compatible). Future format, unknown capabilities and higher minimum versions
+compatible). Unregistered formats and unknown capabilities
 must fall back without treating the Index as damaged; do not fetch the
 incompatible current manifest. An `error` case checks path/hash disagreement.
 Both the full Index validation and compatibility selection must be exercised.
@@ -131,6 +131,5 @@ Python projection assertions cover self references, duplicates, withheld targets
 sections, historical versions and selected Japanese source annotations for English.
 
 Global detail with null region uses width 4 (16 bands); regional global detail
-stays at width 8. Old previews with reader minimum 4.0.0/4.0.1 are skipped by
-index negotiation and must be rebuilt. The mixed window supplies only the
-readable current manifest; its older previous entry is never fetched.
+stays at width 8. Old previews must be rebuilt. The mixed window pairs a 4.1.0
+current with a 4.0.0 previous and supplies both readable manifests.
