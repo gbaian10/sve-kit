@@ -27,9 +27,13 @@ def opencv_version() -> str:
     return cv2.__version__
 
 
+def single_thread() -> None:
+    """Configure OpenCV before launching any comparison workers."""
+    cv2.setNumThreads(1)
+
+
 def features(raw: bytes) -> Features:
     """Extract the session's SIFT recipe from a checked art_s bitmap."""
-    cv2.setNumThreads(1)
     image = cv2.imdecode(np.frombuffer(raw, dtype=np.uint8), cv2.IMREAD_GRAYSCALE)
     if image is None:
         raise ValueError("Cannot decode art bitmap")
