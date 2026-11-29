@@ -36,6 +36,7 @@ runtime_variants!(EventPayload {
     LeaveField { event: LeaveFieldEvent },
     EnterEx { event: EnterExEvent },
     Draw { event: DrawEvent },
+    DeckSearched { player: PlayerId },
     Discard { event: DiscardEvent },
     HandReveal { card: ObjectRef, player: PlayerId },
     Destroy { event: DestroyEvent },

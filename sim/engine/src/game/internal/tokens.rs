@@ -47,6 +47,7 @@ pub(super) fn paid_x(ability: &Ability) -> Option<PaidX> {
                 player: PlayerRef::Controller {}, resource: Resource::PpCurrent,
                 operation: ResourceOperation::Pay, amount,
             } if x_pp::amount(amount) == Some(binding))
+                || x_pp::discard_amount(&step.instruction.action) == Some(binding)
         }))
     };
     (backed(&play.costs)

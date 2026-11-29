@@ -123,7 +123,7 @@ fn battle_damage_names_both_fighters_whether_or_not_anything_observes_damage() {
 }
 
 /// Every committed wire body of this viewer, in order.
-fn bodies(game: &Game, viewer: Viewer) -> Vec<EventBody> {
+pub(super) fn bodies(game: &Game, viewer: Viewer) -> Vec<EventBody> {
     wire(game, viewer)
         .into_iter()
         .flatten()
@@ -261,6 +261,7 @@ fn a_turn_change_stands_the_new_players_cards_and_draws_by_rule_before_its_main_
         let stood = fielded(&game, viewer, Viewer::P2);
         let [
             EventBody::PhaseStarted { turn: ending },
+            EventBody::TurnStarted { turn: new_turn },
             EventBody::PhaseStarted { turn: starting },
             EventBody::ResourceChanged {
                 player: Seat::P2,
@@ -289,6 +290,7 @@ fn a_turn_change_stands_the_new_players_cards_and_draws_by_rule_before_its_main_
                 "end phase, start phase, maximum PP, PP, stand, rule draw, main phase: {bodies:?}"
             );
         };
+        assert_eq!(new_turn, starting);
         assert_eq!(
             (raised, refilled),
             (&changed(2, 3), &changed(0, 3)),

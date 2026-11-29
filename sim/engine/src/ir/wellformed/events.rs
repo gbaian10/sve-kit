@@ -632,6 +632,7 @@ impl Checker {
             | EventPattern::Payment { .. }
             | EventPattern::Move { .. }
             | EventPattern::Draw { .. }
+            | EventPattern::DeckSearched {}
             | EventPattern::StatChange { .. }
             | EventPattern::Posture { .. }
             | EventPattern::CounterChange { .. }
@@ -755,6 +756,12 @@ impl Checker {
             }
             EventPattern::EnterEx { binding, predicate } => {
                 event!(binding, predicate, EventSnapshotPolicy::AfterEntry)
+            }
+            EventPattern::DeckSearched {} => {
+                if view.is_some_and(|view| view != EventSnapshotPolicy::AfterEntry) {
+                    return Err(self.error(WellFormedReason::InvalidEntry));
+                }
+                Ok(())
             }
             EventPattern::Draw { binding, predicate } => {
                 event!(binding, predicate, EventSnapshotPolicy::AfterEntry)

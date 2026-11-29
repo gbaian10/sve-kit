@@ -694,6 +694,35 @@ pub(super) fn lower_at_source(
                 )?);
                 continue;
             }
+            ast::StaticEffect::TakeLeaderDamage(_) => {
+                if zone != ZoneKind::Field || head.r#while.is_some() {
+                    return Err(unsupported(path));
+                }
+                let recipient = context.prevention_recipients(
+                    Some(&ast::Recipients::Leader {
+                        leader: ast::LeaderSide::Controller,
+                    }),
+                    numeric::holder(),
+                    path,
+                )?;
+                let mut effect = context.damage_prevention(
+                    ProposedEventPattern::Damage {
+                        recipient: Some(recipient),
+                        source: None,
+                        kind: DamageKind::Any,
+                    },
+                    &origin,
+                    super::super::prevention::holder_standing(),
+                    numeric::duration(None, path)?,
+                    path,
+                )?;
+                let Effect::Replacement { rewrite, .. } = &mut effect else {
+                    return Err(unsupported(path));
+                };
+                *rewrite = EventRewrite::DamageToHolder {};
+                declarations.push(effect);
+                continue;
+            }
             ast::StaticEffect::Prevent(shape) => {
                 if shape.next_only == Some(true) {
                     return Err(unsupported(path));

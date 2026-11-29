@@ -1,0 +1,67 @@
+cards:
+  GFE01-002EN:
+    abilities:
+      - evolve_time:
+          do:
+            - search:
+                n: 1
+                result: searched_card
+                sel:
+                  name: 財宝の地図
+                  who: self
+                  zone: deck
+                to: ex
+            - apply:
+                effect:
+                  cost_mod:
+                    delta: -3
+                    when_playing:
+                      in: affected
+                on:
+                  follow: searched_card
+                until: turn
+        line: 1
+      - auto:
+          do:
+            - counter:
+                delta: 1
+                name: dream_counter
+                on: this
+          on:
+            searched:
+              who: all
+        line: 2
+      - activate:
+          cost:
+            counter:
+              n: 3
+              name: dream_counter
+              on: this
+          do:
+            - search:
+                n: 1
+                result: searched_card
+                sel:
+                  who: self
+                  zone: deck
+                to: ex
+            - if:
+                cond:
+                  leader_class: エルフ
+                then:
+                  - apply:
+                      effect:
+                        cost_mod:
+                          delta: -7
+                          when_playing:
+                            in: affected
+                      on:
+                        follow: searched_card
+                      until: turn
+        line: 3
+    admission: light
+    meta:
+      rulings:
+        - R-0026
+format: 2
+kind: author_effect_set

@@ -74,6 +74,16 @@ fn allocate(game: &mut Game, seat: u32, handles: Vec<u64>) -> Progress {
         .unwrap()
 }
 
+fn assert_first_partial_movement(progress: &Progress, seat: u32) {
+    assert!(
+        matches!(
+            progress.facts.as_slice(),
+            [Fact::DeckSearched { player }, Fact::Movement(_)] if player.seat == seat
+        ),
+        "the search records its actor once before the first destination commits"
+    );
+}
+
 #[test]
 #[expect(
     clippy::cognitive_complexity,
@@ -143,7 +153,7 @@ fn zero_one_and_two_found_follow_printed_order_and_shuffle_only_at_the_end() {
             let result = if count == 2 {
                 assert!(!progress.complete && progress.receipts.is_empty());
                 assert_eq!(shuffles(&progress), 0);
-                assert_eq!(progress.facts.len(), 1);
+                assert_first_partial_movement(&progress, seat);
                 let (second, remaining, bounds) = question(&game, seat);
                 assert_eq!(second.decision, DecisionId(12));
                 assert_eq!(second.execution, first.execution);
@@ -628,7 +638,7 @@ fn failed_final_nonempty_segment_restores_even_the_prior_hand_movement() {
         answer(&mut game, seat, SearchAnswer::Ungrouped(vec![0, 1]));
         let (_, first, _) = question(&game, seat);
         let progress = allocate(&mut game, seat, vec![first[0]]);
-        assert_eq!(progress.facts.len(), 1);
+        assert_first_partial_movement(&progress, seat);
         assert_eq!(shuffles(&progress), 0);
         let (token, remaining, _) = question(&game, seat);
         assert_eq!(token.decision, DecisionId(12));

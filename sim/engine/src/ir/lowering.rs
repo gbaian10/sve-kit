@@ -57,6 +57,7 @@ mod prevention;
 mod public_reveal;
 mod receipt_counts;
 mod recipient_union;
+mod redirect_attack;
 mod repeated_moves;
 mod resource_entry;
 mod reveal_cost;
@@ -80,6 +81,7 @@ mod quick;
 mod search;
 mod selection;
 mod shuffle;
+mod simultaneous_reveal;
 mod tokens;
 mod transfer;
 mod transform;
@@ -435,6 +437,68 @@ fn face_play_costs(
         })
 }
 
+type StaticLowerer = fn(
+    &mut Allocator,
+    &CardCoordinates<'_>,
+    &str,
+    &ast::Ability,
+    ScopeId,
+) -> Result<Located<Ability>, LoweringError>;
+
+fn static_lowerer(declaration: &ast::Static, path: &str) -> Result<StaticLowerer, LoweringError> {
+    Ok(if quick::supports(declaration) {
+        quick::lower_static
+    } else if static_declarations::supports(declaration) {
+        static_declarations::lower
+    } else {
+        match declaration.effects.first() {
+            Some(ast::StaticEffect::UnlimitedEvolve(_)) => evolution::unlimited,
+            Some(ast::StaticEffect::ChoiceAny(_)) => choice_rules::lower,
+            Some(ast::StaticEffect::RuleOverride(BattleDamageBasis(_))) => lower_battle,
+            Some(ast::StaticEffect::RuleOverride(CounterCap(_))) => counter_caps::lower,
+            Some(ast::StaticEffect::RuleOverride(SpellChainPopulation(_))) => lower_chain,
+            Some(ast::StaticEffect::Reroll(_)) => dice::reroll,
+            Some(ast::StaticEffect::NoTrigger(_)) => trigger_restrictions::lower,
+            Some(effect) if static_keywords::grant(effect).is_some() => static_keywords::lower,
+            Some(ast::StaticEffect::AlsoNamed(_)) => name_aliases::lower,
+            Some(ast::StaticEffect::CostMod(_) | ast::StaticEffect::EvolveCostMod(_)) => {
+                other_costs::lower
+            }
+            Some(
+                ast::StaticEffect::Prevent(_)
+                | ast::StaticEffect::DamageMod(_)
+                | ast::StaticEffect::DamageCap(_),
+            ) => prevention::lower,
+            Some(ast::StaticEffect::If(_))
+                if declaration.effects.iter().any(|effect| {
+                    matches!(effect, ast::StaticEffect::Cannot(ast::Cannot::Removal(_)))
+                }) =>
+            {
+                prevention::lower
+            }
+            Some(ast::StaticEffect::Cannot(ast::Cannot::Draw(_))) => draw_restrictions::lower,
+            Some(
+                ast::StaticEffect::Cannot(_)
+                | ast::StaticEffect::IgnoreWard(_)
+                | ast::StaticEffect::MustAttack(_),
+            ) => attack_restrictions::lower,
+            Some(
+                ast::StaticEffect::MakeType(_)
+                | ast::StaticEffect::If(_)
+                | ast::StaticEffect::Grant(_)
+                | ast::StaticEffect::BanishInstead(_)
+                | ast::StaticEffect::MustTarget(_)
+                | ast::StaticEffect::EntersActed(_)
+                | ast::StaticEffect::ExtraTrigger(_)
+                | ast::StaticEffect::TakeLeaderDamage(_),
+            )
+            | None => {
+                return Err(unsupported(path));
+            }
+        }
+    })
+}
+
 fn check_lowered_card(
     card: CardProgram,
     path: &str,
@@ -525,60 +589,7 @@ impl Allocator {
         abilities: &mut Vec<Located<Ability>>,
     ) -> Result<bool, LoweringError> {
         if let Some(declaration) = &entry.r#static {
-            let lower = if quick::supports(declaration) {
-                quick::lower_static
-            } else if static_declarations::supports(declaration) {
-                static_declarations::lower
-            } else {
-                match declaration.effects.first() {
-                    Some(ast::StaticEffect::UnlimitedEvolve(_)) => evolution::unlimited,
-                    Some(ast::StaticEffect::ChoiceAny(_)) => choice_rules::lower,
-                    Some(ast::StaticEffect::RuleOverride(BattleDamageBasis(_))) => lower_battle,
-                    Some(ast::StaticEffect::RuleOverride(CounterCap(_))) => counter_caps::lower,
-                    Some(ast::StaticEffect::RuleOverride(SpellChainPopulation(_))) => lower_chain,
-                    Some(ast::StaticEffect::Reroll(_)) => dice::reroll,
-                    Some(ast::StaticEffect::NoTrigger(_)) => trigger_restrictions::lower,
-                    Some(effect) if static_keywords::grant(effect).is_some() => {
-                        static_keywords::lower
-                    }
-                    Some(ast::StaticEffect::AlsoNamed(_)) => name_aliases::lower,
-                    Some(ast::StaticEffect::CostMod(_) | ast::StaticEffect::EvolveCostMod(_)) => {
-                        other_costs::lower
-                    }
-                    Some(
-                        ast::StaticEffect::Prevent(_)
-                        | ast::StaticEffect::DamageMod(_)
-                        | ast::StaticEffect::DamageCap(_),
-                    ) => prevention::lower,
-                    Some(ast::StaticEffect::If(_))
-                        if declaration.effects.iter().any(|effect| {
-                            matches!(effect, ast::StaticEffect::Cannot(ast::Cannot::Removal(_)))
-                        }) =>
-                    {
-                        prevention::lower
-                    }
-                    Some(ast::StaticEffect::Cannot(ast::Cannot::Draw(_))) => {
-                        draw_restrictions::lower
-                    }
-                    Some(
-                        ast::StaticEffect::Cannot(_)
-                        | ast::StaticEffect::IgnoreWard(_)
-                        | ast::StaticEffect::MustAttack(_),
-                    ) => attack_restrictions::lower,
-                    Some(
-                        ast::StaticEffect::MakeType(_)
-                        | ast::StaticEffect::If(_)
-                        | ast::StaticEffect::Grant(_)
-                        | ast::StaticEffect::BanishInstead(_)
-                        | ast::StaticEffect::MustTarget(_)
-                        | ast::StaticEffect::EntersActed(_)
-                        | ast::StaticEffect::ExtraTrigger(_),
-                    )
-                    | None => {
-                        return Err(unsupported(path));
-                    }
-                }
-            };
+            let lower = static_lowerer(declaration, path)?;
             abilities.push(lower(self, key, path, entry, entry_scope(index, path)?)?);
             return Ok(true);
         }
@@ -1192,6 +1203,7 @@ fn lowered_subscription(
                 predicate: super::events::drive::triggered(binding, trigger.during.is_some()),
             })
         }
+        ast::PhaseSubscription::Searched { .. } => Ok(EventPattern::DeckSearched {}),
         ast::PhaseSubscription::Drew(draw) => {
             let event = Binding::new(event_id, scope);
             let predicate = match draw {
@@ -1405,6 +1417,7 @@ fn lowered_change(
         | ast::PhaseSubscription::DriveChecked(_)
         | ast::PhaseSubscription::DriveTrigger(_)
         | ast::PhaseSubscription::Drew(_)
+        | ast::PhaseSubscription::Searched { .. }
         | ast::PhaseSubscription::Discarded(_)
         | ast::PhaseSubscription::HandRevealed(_)
         | ast::PhaseSubscription::LifeChanged(_)
@@ -1526,6 +1539,7 @@ fn nested_targets(steps: &[ast::Step]) -> BTreeSet<String> {
 struct ReceiptReads {
     paid_names: BTreeMap<String, super::ObjectReceipt>,
     published_looks: BTreeSet<ReceiptId>,
+    hand_picks: BTreeSet<ReceiptId>,
     evolutions: BTreeMap<String, ReceiptId>,
     paid_materials: BTreeMap<String, ReceiptId>,
     paid_material_acts: BTreeMap<String, ReceiptId>,
@@ -1536,6 +1550,8 @@ struct ReceiptReads {
     deck_moves: BTreeSet<ReceiptId>,
     deck_cemetery: BTreeSet<ReceiptId>,
     field_cemetery: BTreeSet<ReceiptId>,
+    field_follower_choices: BTreeSet<(ScopeId, u64)>,
+    buried_followers: BTreeSet<ReceiptId>,
     /// Whole-zone returns expose successful counts without private before-member selection.
     whole_returns: BTreeSet<ReceiptId>,
 }
@@ -2122,6 +2138,38 @@ impl<'definitions> BodyContext<'definitions> {
     }
 
     #[expect(
+        clippy::wildcard_enum_match_arm,
+        reason = "The main step list handles every other instruction shape."
+    )]
+    fn compound_step(
+        &mut self,
+        step: &ast::Step,
+        path: &str,
+        source: &SourceSpan,
+        ability_source: &AbilitySource,
+    ) -> Option<Result<Vec<Located<Node>>, LoweringError>> {
+        match step {
+            ast::Step::RedirectAttack { r#ref } => {
+                Some(self.redirect_attack(r#ref, path, source, ability_source))
+            }
+            ast::Step::CopyOriginal {
+                r#ref,
+                may_play_evolve_time,
+            } => Some(self.copy_original(
+                r#ref,
+                may_play_evolve_time.is_some(),
+                path,
+                source,
+                ability_source,
+            )),
+            ast::Step::PlayAbility(value) => {
+                Some(self.ability_play(value, path, source, ability_source))
+            }
+            _ => None,
+        }
+    }
+
+    #[expect(
         clippy::too_many_lines,
         reason = "Step dispatch shares one binding and receipt environment."
     )]
@@ -2176,8 +2224,8 @@ impl<'definitions> BodyContext<'definitions> {
                 continue;
             }
             self.field_entry.adjacent = choice_before(author_steps, index);
-            if let ast::Step::PlayAbility(value) = step {
-                steps.extend(self.ability_play(value, &step_path, source, ability_source)?);
+            if let Some(compound) = self.compound_step(step, &step_path, source, ability_source) {
+                steps.extend(compound?);
                 continue;
             }
             if let ast::Step::Counter(value) = step
@@ -2303,6 +2351,12 @@ impl<'definitions> BodyContext<'definitions> {
                 continue;
             }
             if let ast::Step::Reveal(value) = step
+                && value.each_hand.is_some()
+            {
+                steps.extend(self.reveal_hand_picks(value, &step_path, source, ability_source)?);
+                continue;
+            }
+            if let ast::Step::Reveal(value) = step
                 && value.random.is_some()
             {
                 steps.extend(self.random_reveal(step, &step_path, source, ability_source)?);
@@ -2420,7 +2474,9 @@ impl<'definitions> BodyContext<'definitions> {
             | ast::Step::EachPlayer(_)
             | ast::Step::Repeat(_)
             | ast::Step::Simultaneous(_)
-            | ast::Step::Evolve(_) => Err(unsupported(path)),
+            | ast::Step::Evolve(_)
+            | ast::Step::RedirectAttack { .. }
+            | ast::Step::CopyOriginal { .. } => Err(unsupported(path)),
             ast::Step::Destroy(value) => Ok(Action::Destroy {
                 objects: match value {
                     ast::ObjectAction::Short(objects)
@@ -2453,6 +2509,7 @@ impl<'definitions> BodyContext<'definitions> {
             ast::Step::PlayerEffect(value) => self.player_effect(value, source, path),
             ast::Step::Search(value) => self.search(value, path),
             ast::Step::Reveal(value) => self.reveal(value, path),
+            ast::Step::SummonRevealed(value) => self.summon_revealed(value, path),
             ast::Step::RevealUntil(value) => reveal_until::lower(self, value, path),
             ast::Step::Create(value) => self.create(value, path),
             ast::Step::Pilot(value) => numeric::pilot(value, path),

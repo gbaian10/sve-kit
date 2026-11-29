@@ -55,6 +55,44 @@ const fn number(amount: i64) -> NumberFacet {
 }
 
 impl Execution {
+    pub(super) fn record_public_target_declarations(&self, game: &mut Game) {
+        if !game.player_events.active() || self.probing_declaration() {
+            return;
+        }
+        for declaration in &self.target_declarations {
+            if declaration.objects.is_empty()
+                || declaration.objects.iter().any(|reference| {
+                    !self.object_id(*reference).is_ok_and(|id| {
+                        game.object(id).is_ok_and(|object| {
+                            object.zone == "field" && object.generation == reference.generation.0
+                        }) && game.player_knows_object(Viewer::P1, id)
+                            && game.player_knows_object(Viewer::P2, id)
+                    })
+                })
+            {
+                continue;
+            }
+            let views = [Viewer::P1, Viewer::P2].map(|perspective| {
+                let subjects = declaration
+                    .objects
+                    .iter()
+                    .map(|object| self.event_member(game, perspective, *object))
+                    .collect::<Result<Vec<_>, _>>()?;
+                Ok(Some(EventKind::Action(ActionEvent {
+                    kind: ActionKind::TargetsDeclared,
+                    player: viewer(declaration.player),
+                    subjects,
+                    source: self.event_source(game, perspective, false),
+                    numbers: Vec::new(),
+                    name: None,
+                    face_up: None,
+                    details: None,
+                })))
+            });
+            game.record_player_fact_views(views, &self.frame().cause, None);
+        }
+    }
+
     pub(super) fn record_fact(&mut self, game: &mut Game, fact: Fact) {
         if game.player_events.active() {
             let views = [Viewer::P1, Viewer::P2]
@@ -87,9 +125,15 @@ impl Execution {
         game.player_event_subject(perspective, id)
     }
 
-    fn event_source(&self, game: &Game, perspective: Viewer) -> Option<EffectSource> {
+    fn event_source(
+        &self,
+        game: &Game,
+        perspective: Viewer,
+        ability_source_visible: bool,
+    ) -> Option<EffectSource> {
         let information = self.source_information.as_ref()?;
-        if self.ability.is_none() || !information.publicly_identified() {
+        if self.ability.is_none() || !(information.publicly_identified() || ability_source_visible)
+        {
             return None;
         }
         let origin = information.origin();
@@ -162,6 +206,10 @@ impl Execution {
             }
             Fact::Shuffled { player } => {
                 action.kind = ActionKind::Shuffle;
+                action.player = viewer(*player);
+            }
+            Fact::DeckSearched { player } => {
+                action.kind = ActionKind::DeckSearch;
                 action.player = viewer(*player);
             }
             Fact::Declared { player, value } => {
@@ -266,19 +314,34 @@ impl Execution {
                 action.details = Some(ActionDetails::Ability(*qualification));
                 action.kind = ActionKind::AbilityPlay;
                 action.player = viewer(source.controller);
-                action
-                    .subjects
-                    .push(self.event_member(game, perspective, source.holder)?);
+                action.subjects.push(self.event_member(
+                    game,
+                    perspective,
+                    self.source_information.as_ref().map_or(
+                        source.holder,
+                        super::source::SourceInformation::event_holder,
+                    ),
+                )?);
             }
             Fact::AbilityResolved { source, .. } => {
                 action.kind = ActionKind::AbilityResolve;
                 action.player = viewer(source.controller);
-                action
-                    .subjects
-                    .push(self.event_member(game, perspective, source.holder)?);
+                action.subjects.push(self.event_member(
+                    game,
+                    perspective,
+                    self.source_information.as_ref().map_or(
+                        source.holder,
+                        super::source::SourceInformation::event_holder,
+                    ),
+                )?);
             }
         }
-        action.source = self.event_source(game, perspective);
+        let ability_source_visible = matches!(
+            action.kind,
+            ActionKind::AbilityPlay | ActionKind::AbilityResolve
+        ) && (action.player == Some(perspective)
+            || action.subjects.first().is_some_and(Option::is_some));
+        action.source = self.event_source(game, perspective, ability_source_visible);
         Ok(Some(EventKind::Action(action)))
     }
 }

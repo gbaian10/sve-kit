@@ -3,7 +3,7 @@ use super::super::observation::{EffectOrigin, ObjectLink};
 use super::super::source::SourceSnapshot;
 use super::super::{Execution, InstructionOutcome, Slot, admission, player_id, seat_name};
 use super::{Ability, Game, Located, Result, unsupported};
-use crate::game::damage::DamageReplacement;
+use crate::game::damage::{DamageReplacement, damage_flags};
 use crate::game::internal::duration::{EffectEnd, TurnInterval};
 use crate::game::player::ObjectHandle;
 use crate::game::player::Viewer;
@@ -95,15 +95,11 @@ impl Kind {
     fn matches(self, hit: &Value) -> bool {
         match self {
             Self::Any => true,
-            Self::Attack => {
-                hit["attack"] == true
-                    && hit["target"]
-                        .as_str()
-                        .is_some_and(|target| target.ends_with(".leader"))
-            }
-            Self::Combat => {
-                hit["battle"] == true && !hit["target"].as_str().unwrap_or("").ends_with(".leader")
-            }
+            Self::Attack => damage_flags(hit) == DamageFlags::Attack,
+            Self::Combat => matches!(
+                damage_flags(hit),
+                DamageFlags::Combat | DamageFlags::AttackCombat
+            ),
             Self::Ability => hit["battle"] != true,
         }
     }
@@ -269,6 +265,13 @@ pub(super) fn check(located: &Located<Ability>, declarations: &[Effect]) -> Resu
     for effect in declarations {
         let shape = projection(effect).ok_or_else(|| unsupported("static damage prevention"))?;
         check_static_source(&shape, &ability.source)?;
+        if matches!(shape.rewrite, EventRewrite::DamageToHolder {})
+            && ability.active_zones != [ZoneKind::Field]
+        {
+            return Err(unsupported(
+                "damage replacement holder must be on the field",
+            ));
+        }
         let equipment = ability.active_zones == [ZoneKind::Equipment];
         if equipment {
             check_equipment(&shape)?;
@@ -806,6 +809,7 @@ impl Game {
                     multiply: None,
                     cap,
                     prevent,
+                    redirect: None,
                     consumption: effect
                         .remaining
                         .filter(|remaining| *remaining > 0)
@@ -845,6 +849,7 @@ impl Game {
         self.granted_prevention_label(located, &mut label, &mut reference)?;
         let (delta, multiply, cap, prevent) = match rewrite {
             EventRewrite::PreventDamage { .. } => (0, None, None, true),
+            EventRewrite::DamageToHolder {} => (0, None, None, false),
             EventRewrite::AddDamage {
                 amount: Expr::Literal(amount),
             } => (amount.0, None, None, false),
@@ -879,6 +884,8 @@ impl Game {
             cap,
             prevent,
             consumption: None,
+            redirect: matches!(rewrite, EventRewrite::DamageToHolder {})
+                .then(|| (provider.to_owned(), generation)),
         })
     }
 

@@ -108,6 +108,7 @@ typed facts 保留在權威 Progress。傷害分類透過實際 emit 回傳的 S
 | typed LifeChange、StatChange | 直接生命變化與明示的非零數值 facets |
 | typed Fused、Raced、DriveGained、DriveTrigger、DriveChecked | 必要的完成結果，排除執行與關聯 ID |
 | typed Payment、Shuffled、AbilityPlayed、AbilityResolved | 費用、洗牌與能力打出／解決結果 |
+| typed DeckSearched | 每次完成的搜尋各一筆，只帶搜尋者 |
 | 回復、PP最大値変化、EP変化、体力増加、カウンター | 公開資源／計數器結果 |
 | PP 的支付（打出、起動、進化）；回合開始的最大 PP +1（7.2.1）與 PP 補滿（7.2.2） | 各一筆公開資源結果，帶前後值；由改動 PP 的地方直接記錄，不經 Step；值沒有改變就不發 |
 | 公開、表向き／裏向き、攻撃 | 依發生時授權的揭露、翻面與攻擊宣告 |
@@ -131,7 +132,7 @@ typed 成員只能從同一未提交交易內、已授權的確切來源快照�
 當時允許的短暫公開資訊。
 
 對手的未知抽牌只顯示公開的移區，不帶牌面、私有位置或固定代號；私有 Look
-沒有額外的 Step／Fact 來源。Search 只交付其實際公開的揭露、移動及洗牌結果。
+沒有額外的 Step／Fact 來源。Search 交付一筆只帶搜尋者的 DeckSearched，以及實際公開的揭露、移動與洗牌結果。
 同時揭露的牌與同一私有移動批次依觀看者已獲授權的資料穩定排序，未知同區重排不產生事件。
 公開程序或卡文明示的數量仍可見。
 

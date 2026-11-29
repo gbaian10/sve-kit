@@ -1,0 +1,24 @@
+cards:
+  GFB01c-024EN:
+    abilities:
+      - line: 1
+        static:
+          effects:
+            - take_leader_damage: true
+      - lastword:
+          do:
+            - damage:
+                n: 3
+                to: enemy
+          targets:
+            - bind: enemy
+              from:
+                leader: opp
+              n: 1
+        line: 2
+    admission: light
+    meta:
+      rulings:
+        - R-0029
+format: 2
+kind: author_effect_set

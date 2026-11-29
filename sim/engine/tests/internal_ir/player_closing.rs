@@ -108,7 +108,10 @@ fn player_closing_expires_turn_effects_refreshes_and_draws_before_main_input() {
         .iter()
         .filter_map(|event| match &event.kind {
             EventKind::Phase(turn) => turn.phase,
-            EventKind::Movement { .. } | EventKind::Action(_) | EventKind::Result { .. } => None,
+            EventKind::Movement { .. }
+            | EventKind::Action(_)
+            | EventKind::TurnStarted(_)
+            | EventKind::Result { .. } => None,
         })
         .collect::<Vec<_>>();
     assert_eq!(phases, vec![Phase::End, Phase::Start, Phase::Main]);

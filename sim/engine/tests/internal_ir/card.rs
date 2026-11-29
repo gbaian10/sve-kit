@@ -633,6 +633,7 @@ fn multiple_supported_abilities_keep_distinct_instances_and_effect_producers() {
                     | Fact::AbilityPlayed { .. }
                     | Fact::Payment { .. }
                     | Fact::AbilityResolved { .. }
+                    | Fact::DeckSearched { .. }
                     | Fact::Shuffled { .. }
                     | Fact::Dice(_)
                     | Fact::Draw(_)

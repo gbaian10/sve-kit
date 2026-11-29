@@ -3,21 +3,20 @@
 use super::{Execution, Fact, Game, InstructionOutcome, Result, invalid, seat_name, unsupported};
 use crate::EngineFailure;
 use crate::ir::{
-    Action, Expr, Instruction, Int, LifeChangeEvent, NumericChange, PlayerRef, Quantity,
+    Action, Expr, Instruction, Int, LifeChangeEvent, NumericChange, PlayerId, PlayerRef, Quantity,
     QuantityUnit, SnapshotId,
 };
 
 impl Game {
-    pub(super) fn internal_pay_life(
-        &mut self,
-        execution: &mut Execution,
-        instruction: &Instruction,
+    pub(in crate::game::internal) fn internal_check_life_payment(
+        &self,
+        controller: PlayerId,
         delta: i64,
-    ) -> Result<Quantity> {
+    ) -> Result<i64> {
         let amount = delta
             .checked_neg()
             .ok_or_else(|| invalid("life cost overflow"))?;
-        let payer = self.player(seat_name(execution.context.controller)?)?;
+        let payer = self.player(seat_name(controller)?)?;
         if amount > 0 && payer.defense_protected {
             return Err(EngineFailure::IllegalPlay(
                 "leader cannot lose defense".into(),
@@ -33,6 +32,16 @@ impl Game {
                 "insufficient leader life".into(),
             ));
         }
+        Ok(amount)
+    }
+
+    pub(super) fn internal_pay_life(
+        &mut self,
+        execution: &mut Execution,
+        instruction: &Instruction,
+        delta: i64,
+    ) -> Result<Quantity> {
+        let amount = self.internal_check_life_payment(execution.context.controller, delta)?;
         self.internal_life(execution, instruction)?;
         Ok(Quantity {
             amount: Int(amount),

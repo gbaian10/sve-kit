@@ -271,6 +271,36 @@ impl Game {
         }
     }
 
+    pub(in crate::game) fn record_player_opening(&mut self, seat: &str, redrawn: Option<i64>) {
+        if !self.player_events.active() {
+            return;
+        }
+        let view = viewer(seat)
+            .map(|player| {
+                let mut event = action(if redrawn.is_some() {
+                    ActionKind::Mulligan
+                } else {
+                    ActionKind::GameStart
+                });
+                event.player = Some(player);
+                if let Some(amount) = redrawn {
+                    event.numbers.push(NumberFacet {
+                        stat: None,
+                        before: None,
+                        after: None,
+                        amount,
+                    });
+                }
+                Some(EventKind::Action(event))
+            })
+            .map_err(|_authority_error| EventError::ProjectionGap);
+        self.record_player_fact_views(
+            [view.clone(), view],
+            &serde_json::json!({"rule":"opening"}),
+            None,
+        );
+    }
+
     pub(in crate::game) fn record_player_opening_reveal(&mut self, ids: &[String]) {
         if !self.player_events.active() {
             return;
@@ -362,6 +392,7 @@ impl Game {
                 EventKind::Movement { .. }
                 | EventKind::Action(_)
                 | EventKind::Phase(_)
+                | EventKind::TurnStarted(_)
                 | EventKind::Result { .. } => None,
             };
             if let Some(card) = card {

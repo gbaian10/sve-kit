@@ -194,19 +194,25 @@ fn presentation_shows_each_completed_batch_once_before_the_next_question() {
     for (viewer, batches) in SEATS.into_iter().zip(&shown) {
         let kinds = kinds(batches);
         let resolution = position_of(&kinds, enters_resolution);
+        let targets = position_of(&kinds, |kind| is_action(kind, ActionKind::TargetsDeclared));
         let paid = position_of(&kinds, |kind| is_action(kind, ActionKind::Resource));
         let played = position_of(&kinds, |kind| is_action(kind, ActionKind::Play));
         let damage = position_of(&kinds, |kind| is_action(kind, ActionKind::Damage));
         let drawn = position_of(&kinds, is_draw);
         assert!(
-            resolution < paid
+            resolution < targets
+                && targets < paid
                 && paid < played
                 && played < damage
                 && damage < drawn
-                && kinds.len() == 5,
-            "the first presentation shows declaration, payment, play, damage and draw in rules order: {kinds:?}"
+                && kinds.len() == 6,
+            "the first presentation shows entry into resolution, targets, payment, play, damage and draw in rules order: {kinds:?}"
         );
-        assert_eq!(batches.len(), 5, "sequential results are separate batches");
+        assert_eq!(
+            batches.len(),
+            kinds.len(),
+            "sequential results are separate batches"
+        );
         assert_ne!(
             batches[0].scope, batches[1].scope,
             "every complete batch opens its own scope"
@@ -232,10 +238,10 @@ fn presentation_shows_each_completed_batch_once_before_the_next_question() {
 
     let again = present(&mut game, &mut cursors);
     assert_eq!(again, [vec![], vec![]], "a batch is shown to a viewer once");
-    for viewer in SEATS {
+    for (viewer, batches) in SEATS.into_iter().zip(&shown) {
         assert_eq!(
             recorded(&game, viewer, None).0.len(),
-            5,
+            batches.len(),
             "the record keeps every delivered step in order"
         );
     }

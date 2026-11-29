@@ -158,7 +158,7 @@ fn cards(kind: &EventKind) -> Vec<&EventCard> {
                 EventSubject::Leader(_) => None,
             })
             .collect(),
-        EventKind::Phase(_) | EventKind::Result { .. } => Vec::new(),
+        EventKind::Phase(_) | EventKind::TurnStarted(_) | EventKind::Result { .. } => Vec::new(),
     }
 }
 
@@ -183,7 +183,10 @@ impl Presentation {
                     .source
                     .as_ref()
                     .and_then(|source| source.holder.as_ref()),
-                EventKind::Movement { .. } | EventKind::Phase(_) | EventKind::Result { .. } => None,
+                EventKind::Movement { .. }
+                | EventKind::Phase(_)
+                | EventKind::TurnStarted(_)
+                | EventKind::Result { .. } => None,
             };
             cards(kind)
                 .into_iter()

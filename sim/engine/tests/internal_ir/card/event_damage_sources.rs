@@ -385,6 +385,7 @@ fn player_events_departed_source_cannot_reconnect_to_a_newly_revealed_hand_ident
             EventKind::Action(_)
             | EventKind::Movement { .. }
             | EventKind::Phase(_)
+            | EventKind::TurnStarted(_)
             | EventKind::Result { .. } => None,
         })
         .collect::<Vec<_>>();

@@ -13,6 +13,7 @@ use crate::game::internal::{InstructionOutcome, player_id};
 use crate::game::internal::{PlayPhase, TargetDeclaration};
 use crate::game::knowledge::PublishedKnowledge;
 use crate::game::legal::subsets;
+use crate::game::player::events::PendingCancelReason;
 use crate::ir::flip_cost as flip_payment;
 use crate::ir::material_sets;
 use crate::ir::quick::{is_printed_quick, printed_activation};
@@ -1471,6 +1472,7 @@ impl Game {
             trigger_occurrence: None,
             play_counts: BTreeMap::new(),
             ward_entries: Vec::new(),
+            copied_holder: None,
             creating: None,
             nested: None,
             cost_override: None,
@@ -1672,7 +1674,7 @@ impl Game {
         let progress = match self.answer_internal_step(actor, token, answer, validated) {
             Err(crate::EngineFailure::IllegalPlay(_)) if occurrence.is_some() => {
                 let (id, checkpoint) = occurrence.ok_or_else(|| invalid("missing occurrence"))?;
-                self.internal_cancel_occurrence(id, checkpoint);
+                self.internal_cancel_occurrence(id, checkpoint, PendingCancelReason::Rule);
                 return Ok(CardPlay::Cancelled);
             }
             result => result?,
@@ -1743,6 +1745,12 @@ impl Game {
             return Ok(());
         };
         play.waive_original_costs(execution)?;
+        if let Some((_, payment)) = play.additional.as_deref()
+            && let Some(delta) = super::costs::mixed_spell_life_delta(&payment.play)
+        {
+            self.internal_check_life_payment(execution.context.controller, delta)?;
+            self.internal_probe_hand_costs(&mut execution.clone(), &payment.play.costs)?;
+        }
         if self.internal_optional_decision(execution, &mut play)?
             || self.internal_resource_entry_question(execution, &play)?
             || self.internal_exchange_decision(execution, &play)?
@@ -1889,6 +1897,7 @@ impl Game {
 
     fn finish_play_payment(&mut self, execution: &mut Execution, play: PlayState) -> Result<()> {
         let targets = self.internal_targeted_occurrences(execution)?;
+        execution.record_public_target_declarations(self);
         enter_play_phase(execution, PlayPhase::Pay)?;
         let (quoted, consumed) = if play.quick_activation {
             self.internal_quick_activation_payment(execution, &play.costs)?
@@ -1900,6 +1909,18 @@ impl Game {
         } else {
             (Cow::Borrowed(&play.costs), vec![])
         };
+        let hand_source = execution
+            .source_information
+            .as_ref()
+            .and_then(|information| {
+                self.object(&execution.context.source)
+                    .ok()
+                    .filter(|object| {
+                        object.zone == "hand"
+                            && object.generation == information.event_holder().generation.0
+                    })
+                    .map(|_| information.event_holder())
+            });
         let previous = self.card_runtime.active_source;
         self.card_runtime.active_source = execution.ability;
         let payment = if play.resource_entry.is_some() {
@@ -1932,6 +1953,16 @@ impl Game {
             } else {
                 Ok(())
             };
+        }
+        if let Some(before) = hand_source
+            && let Some(information) = &mut execution.source_information
+        {
+            let id = &execution.context.source;
+            if let Ok(after) = self.internal_current_reference(id)
+                && before != after
+            {
+                information.disclose_move(self, id, after);
+            }
         }
         self.internal_consume_player_costs(&consumed);
         self.internal_commit_targeted(targets)?;

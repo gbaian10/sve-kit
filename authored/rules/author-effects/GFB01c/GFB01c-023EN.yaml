@@ -1,0 +1,25 @@
+cards:
+  GFB01c-023EN:
+    abilities:
+      - keywords:
+          - quick
+        line: 1
+      - line: 2
+        spell:
+          do:
+            - redirect_attack:
+                ref: attacker
+          targets:
+            - bind: attacker
+              from:
+                attacking_own_leader: true
+                kind: follower
+                who: opp
+                zone: field
+              n: 1
+    admission: light
+    meta:
+      rulings:
+        - R-0028
+format: 2
+kind: author_effect_set

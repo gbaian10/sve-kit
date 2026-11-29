@@ -2,7 +2,7 @@
     clippy::indexing_slicing,
     reason = "Validated JSON uses total read indexing; writes target constructed objects."
 )]
-use super::{Frame, Game, Object, int, list, scalar, string};
+use super::{Frame, Game, Object, list, scalar, string};
 use crate::ir::{Position, SnapshotId};
 use crate::{Result, invalid};
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -244,9 +244,8 @@ impl Game {
     }
 
     pub(super) fn card_names(&self, id: &str) -> Result<Vec<String>> {
-        let source = self.information_source(id)?;
-        let face = usize::try_from(int(&source.state["face"])).map_err(invalid)?;
-        self.card_names_for_print(id, &source.card, face)
+        let (card, face) = self.information_print(id)?;
+        self.card_names_for_print(id, card, face)
     }
 
     pub(super) fn card_names_for_print(
@@ -268,9 +267,8 @@ impl Game {
         id: &str,
         predicate: impl Fn(&str) -> bool,
     ) -> Result<bool> {
-        let source = self.information_source(id)?;
-        let face = usize::try_from(int(&source.state["face"])).map_err(invalid)?;
-        self.card_name_matches_print(id, &source.card, face, predicate)
+        let (card, face) = self.information_print(id)?;
+        self.card_name_matches_print(id, card, face, predicate)
     }
 
     pub(super) fn card_name_matches_print(
@@ -313,9 +311,8 @@ impl Game {
     }
 
     pub(super) fn card_name(&self, id: &str) -> Result<String> {
-        let object = self.information_source(id)?;
-        let face = usize::try_from(int(&object.state["face"])).map_err(invalid)?;
-        self.catalog.rules_label(&object.card, face)
+        let (card, face) = self.information_print(id)?;
+        self.catalog.rules_label(card, face)
     }
 
     pub(super) fn movement_destinations(

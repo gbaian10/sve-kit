@@ -15,6 +15,8 @@ impl Checker {
             || shape.duration.anchor != (TimeAnchor::Installation {})
             || shape.duration.usage.is_some()
             || shape.usage.is_some()
+            || (matches!(shape.rewrite, EventRewrite::DamageToHolder {})
+                && zones != [ZoneKind::Field])
             || !shape.duration.intervals.is_empty()
             || (matches!(shape.damage_source, Some(DamageSource::OpponentController))
                 && zones != [ZoneKind::Field])
@@ -68,7 +70,9 @@ impl Checker {
                 self.natural(threshold)?;
                 self.natural(replacement)?;
             }
-            EventRewrite::PreventDamage { .. } | EventRewrite::MultiplyDamage { .. } => {}
+            EventRewrite::PreventDamage { .. }
+            | EventRewrite::MultiplyDamage { .. }
+            | EventRewrite::DamageToHolder {} => {}
             EventRewrite::RedirectMove { .. }
             | EventRewrite::EntryPosture { .. }
             | EventRewrite::EvolutionCost { .. }
@@ -103,6 +107,7 @@ impl Checker {
             _ => false,
         };
         if !captured
+            || matches!(shape.rewrite, EventRewrite::DamageToHolder {})
             || shape.kind == DamageKind::Attack
             || *shape.condition != Expr::Literal(Bool(true))
         {

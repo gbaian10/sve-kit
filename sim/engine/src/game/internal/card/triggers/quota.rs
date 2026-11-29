@@ -240,6 +240,11 @@ impl Game {
             {
                 self.referee_trace_pending(pending.id, &pending.holder, line.0, cause);
             }
+            if self.player_events.active() {
+                let views =
+                    [Viewer::P1, Viewer::P2].map(|viewer| Ok(pending.event(self, viewer, None)));
+                self.record_player_pending_views(views);
+            }
             self.card_runtime.pending.push(pending);
         }
         Ok(())

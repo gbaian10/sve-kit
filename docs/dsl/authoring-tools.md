@@ -772,7 +772,19 @@ BP18-007 的 Fanfare 以 `not: {entered_from: {ref: this, from: hand}}` 判斷�
 
 牌庫送墓用 `moved: {from: {who: opp, zone: deck}, to: cemetery}`，例如 BP05-029 的「自分のターン中、相手のデッキ1枚が墓場に置かれたとき」再加 `during: {turn: self}`。每張從牌庫移到墓場的卡各觸發一次；被移動的卡沒有場上資訊，`who` 必填，`ref`、`sel` 與其他目的地拒絕。這個訂閱只由場上的卡觀察。
 
-`discard: {any: true, who: self, result: discarded}` 讓控制者從自己的現有手牌選任意張數（含零），透過私有選擇問題回答。`count_of: discarded` 讀取實際捨棄成功的張數，可用 `draw: {n: {plus: [{count_of: discarded}, 1]}}` 接續抽牌。效果本文的 `discard: {who: self, n: 1, result: discarded}` 也可讀取成功張數：幼狼奮闘以 `optional` 包住捨棄，再用 `count_of: discarded` 等於 1 決定是否堆墓；空手牌接受時仍是零張，拒絕時不執行分支。單張回條也沿用既有 `count: {in: {objects_of: discarded, view: before}, kind: spell}` 的牌面條件計數，空回條為零；這不是保證支付的一張成本，不能用 `cost_of` 讀原費。多張固定數量、隨機、全捨或對手棄牌不接受結果命名。
+`discard: {any: true, who: self, result: discarded}` 讓控制者從自己的現有手牌選任意張數（含零），透過私有選擇問題回答。`count_of: discarded` 讀取實際捨棄成功的張數，可用 `draw: {n: {plus: [{count_of: discarded}, 1]}}` 接續抽牌。效果本文的 `discard: {who: self, n: 1, result: discarded}` 也可讀取成功張數：幼狼奮闘以 `optional` 包住捨棄，再用 `count_of: discarded` 等於 1 決定是否堆墓；空手牌接受時仍是零張，拒絕時不執行分支。單張回條也沿用既有 `count: {in: {objects_of: discarded, view: before}, kind: spell}` 的牌面條件計數，空回條為零；這不是保證支付的一張成本，不能用 `cost_of` 讀原費。多張固定數量、全捨或對手棄牌不接受結果命名。
+
+固定隨機棄一張時，可用 `discard: {n: 1, random: true, result: discarded}` 為控制者建立回條。
+`each_player` 可寫 `who: player`，為程序當前的玩家建立各自的單張隨機棄牌回條。
+後續 `count: {in: {objects_of: discarded, view: before}, orig_cost_ge: 7}` 讀棄牌前的原費，空手牌得到空回條。
+`damage.to: {leader: player}` 指向這段程序綁定的玩家主戰者（Frenzied Drake）。
+
+入場曲可用 `x: {}` 及 `cost.discard: {n: x, sel: {who: self, zone: hand}}` 宣告一次 X。
+上限為控制者當時可棄的手牌張數，正式目標可用 `upto: x`，付款時由控制者私下選恰好 X 張。
+X 為零時可執行本文，省略棄牌題。費用付足才進入本文。
+
+Golem Squad 在一組 `play.additional_cost.steps` 內依序支付指定的場上從者送墓、主戰者防禦和一張手牌。
+先確定三項均可支付，再收取材料並正式結算。場上送墓沿用一般移動及離場誘發，手牌沿用棄牌事件。
 
 本文可先由 `choose.from: {who: self, zone: hand, ...}` 私下篩選，再以 `discard: {ref: chosen, result: discarded}` 命名捨棄回條。`upto: 1` 允許不選；只有仍在自己手牌的選取世代能捨棄，`count_of: discarded` 依實際成功的張數決定後續指示（CP05-104 的搜尋）。這個回條的張數上限未定，不開放保證單張的屬性讀取。
 
@@ -1617,6 +1629,17 @@ BP13-072／BP13-SL16 的謝幕使用明示 `simultaneous.do`，內含依序兩�
 不配置物件。EX 已滿時兩項都不進入；兩格以上則一起提交。
 本體沿原移區語義到擁有者 EX，token 到謝幕控制者 EX；兩位玩家不同時各自計算容量。
 
+## 搜尋牌庫事件及同時揭示手牌
+
+`auto.on: { searched: { who: all } }` 讓場上印刷能力觀察任一玩家的一次搜尋。完成搜尋時只公開搜尋者；候選和找到的卡依原搜尋指示的可見性處理。找不到牌或目的地無法接收時，仍產生搜尋事件和洗牌。開始前算出的上限為零時略過程序（Free-Spirited Elf，Q2202、R-0026）。
+
+```yaml
+- reveal: { each_hand: non_spell, bind: shown }
+- summon_revealed: { from: shown, cost_rank: 2 }
+```
+
+依回合玩家、非回合玩家的順序，各自選擇自己的零至一張非法術卡。選擇只向選牌玩家顯示，收齊後一次揭示。`summon_revealed` 從同一個已公開回條的實際揭示牌依費用由高至低計算名次，相同費用各佔一個位置。達該費用的牌同時召喚到各自擁有者的場上，並各自檢查場上空位。沒有對應名次時略過召喚（Genesis of Legend，Q781～Q783、R-0027）。
+
 ## 單次私有手牌與牌庫邊界選擇
 
 `choose.position: top_or_bottom` 與緊接的 `move.position: {chosen: 同一 bind}`
@@ -1666,6 +1689,12 @@ ECP01-037 及其全部日文印刷依 [R-0017](../../authored/rules/rulings/R-00
 
 `auto.on.moved: {from: {who: self, zone: ex}, during: your_turn}` 搭配 `aggregation: batch`，每次實際移區指示只產生一次待機。本文的 `{event: amount}` 讀取該批符合玩家及目的地的成功離開數，包含離開後消去的 token，不包含未移動或其他區域的卡；該值在移區提交時保存，不受後續 EX 內容影響。省略 `to` 觀察所有目的地，正式打出從 EX 到解決區也會觸發。
 
+## 場上從者送墓前的防禦
+
+Laina 由對手在結算時選擇自己場上的從者送墓，能選有 Aura 的從者（Q771）。
+`agg: {of: {in: gone}, attr: hp, fn: sum}` 可讀單一場上從者送墓的具名移動結果，
+加總實際送墓之前的有效防禦。送墓失敗、改往其他區域或沒有選到從者時，總和為零。
+
 ## 放到場上的卡不能使用入場曲
 
 `move` 到場上時可加 `entry_effects: [{cannot: {what: play_ability, ability: {keyword: fanfare}}}]`，
@@ -1676,12 +1705,29 @@ BP04-038 接著用 `apply: {on: {follow: entered}, effect: {cannot: {what: attac
 
 `move` 與單一場上目的地的 `search` 另接受 `entry_effects: [{no_trigger: {on: entering, kinds: [fanfare]}}]`，表示「それの{ファンファーレ}能力は誘発しない」（CP04-088、Q2465）。`entering` 指本次成功進場的新世代，只阻止它自己的入場曲建立待機，不影響其他入場觀察者，也不留下持續禁令。搜尋可以分組，兩組共用候選快照並禁止重複選同一張卡；部分容量的分配仍保留不誘發設定，未能進場的卡不取得限制，零張搜尋仍洗牌。其他種類的 entry effects、非場上目的地及分區搜尋仍未接通。
 
+## 進行中攻擊與傷害的改向
+
+Relinquish Reason 用 `attacking_own_leader: true` 篩選正在攻擊控制者主戰者的敵方從者。
+`redirect_attack: {ref: attacker}` 讓控制者選一位其他主戰者、場上從者或放棄。
+結算時重驗兩個物件的世代與攻擊流程，新對象略過一般可攻擊條件。這次戰鬥照新對象結算，宣告事件仍記原對象（R-0028）。
+
+Athena 的場上常在效果 `take_leader_damage: true` 讓直立的持有者代受自己主戰者的傷害。
+多個效果可取代時，受影響的玩家決定順序。對象改變後再檢查適用於實際傷害對象的效果。
+傷害保留原來源與類別，原戰鬥的攻擊對象保持原樣（R-0029）。
+
 ## 持續傷害加值讀來源 counter
 
 場上常在的 `damage_mod.delta` 除常值外，也接受 `{times: [{counter: {on: this, name: …}}, N]}`（N 為正整數），
 在每次提出傷害時讀能力持有者目前的 counter 數乘以 N。BP20-021「これの融合カウンター1個につき、これが与える能力ダメージを+2する」
 寫成 `damage_mod: {source: this, kind: ability, delta: {times: [{counter: {on: this, name: 融合カウンター}}, 2]}}`；
 counter 為 0 時加值為 0。安裝型（`apply`、`player_effect`）的 `damage_mod` 仍只接受常值。
+
+## 複製場上從者的原始資訊
+
+`copy_original: {ref: enemy, may_play_evolve_time: true}` 讓來源複製同一個有效正式目標的原始卡片資訊。
+讀原始名稱、職業、種類、特徵、原費、攻擊、防禦與能力文字。實體版次與構築用的作品資訊沿用原卡，持有效果及傷害留在各自物件。
+覆寫與持有者的場上世代綁定，離場時解除。持有者可選擇打出一個已複製的進化時能力，照常宣告目標及支付費用。
+依 Q2465，使用複製來的《進化》時以符合名稱的進化牌取代原本的進化牌，原牌表向回到自己進化牌庫頂，覆寫繼續適用。
 
 ## 進場主體排除同名並成為進化對象
 
@@ -1768,6 +1814,9 @@ counter 為 0 時加值為 0。安裝型（`apply`、`player_effect`）的 `dama
 例如有一張強制目標時，「最多一張」不能選零；「最多兩張」可選該張，或該張加另一張。三張強制目標而上限兩張時，任選其中兩張（Q511、Q2460）。
 若 Aura 或該次條件使它不能成為合法目標，就不產生該次要求。含領袖的選擇也適用；不能用選領袖避開能選到的強制目標。
 這項能力只在場上生效，不限制模式選擇或攻擊，也不要求優先選取手牌、EX 或墓場中的同一張卡；失去能力時不再提供要求。
+
+由另一位玩家執行的結算選取（如 Date Masamune 的第二次破壞，Q1381）不受能力的強制目標要求。
+`choose.from.not_keyword` 可排除目前具有指定關鍵字的場上物件，與 `other: true` 的排除來源條件可以並用。
 
 ## EX 容量的逐次移動與共用一次打出折扣
 

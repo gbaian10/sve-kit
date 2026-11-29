@@ -7,7 +7,10 @@ use super::{
 };
 use crate::ir::events::discard::DiscardFilter;
 use crate::ir::events::discard::{DiscardCard, DiscardSource};
-use crate::ir::{BatchPolicy, ClassId, ObjectRef, TraitId, TriggerAggregation};
+use crate::ir::{
+    AggregateBound, BatchPolicy, ClassId, Comparison, NumericProperty, ObjectRef, TraitId,
+    TriggerAggregation,
+};
 use alloc::collections::BTreeSet;
 
 fn hand_zone(player: &PlayerRef, binding: Binding<ObjectRef>) -> Selector {
@@ -34,6 +37,40 @@ impl BodyContext<'_> {
             player,
             Binding::new(self.allocator.id(path)?, self.scope),
         ))
+    }
+
+    pub(super) fn chosen_discard_cost(
+        &mut self,
+        count: Expr<Int>,
+        path: &str,
+    ) -> Result<Action, LoweringError> {
+        let player = PlayerRef::Controller {};
+        let cardinality = Cardinality {
+            minimum: Nat(0),
+            maximum: None,
+        };
+        Ok(Action::Discard {
+            mode: DiscardMode::Chosen {
+                constraint: SelectionConstraint {
+                    groups: vec![SelectionGroup {
+                        selector: hand_zone(
+                            &player,
+                            Binding::new(1, self.card_allocator.scope(path)?),
+                        ),
+                        cardinality,
+                    }],
+                    cardinality,
+                    distinct_by: None,
+                    disjoint: Disjointness::Disjoint,
+                    aggregate_bounds: vec![AggregateBound {
+                        property: NumericProperty::Count,
+                        comparison: Comparison::Equal,
+                        value: count,
+                    }],
+                },
+            },
+            player,
+        })
     }
 
     pub(super) fn random_discard_cost(

@@ -223,6 +223,63 @@ impl Game {
         Ok(true)
     }
 
+    pub(in crate::game) fn attacker_against_leader(&self, defender: &str) -> Result<Option<&str>> {
+        let flow = &self.state.flow;
+        if flow["kind"] != "battle"
+            || flow["target"]
+                .as_str()
+                .and_then(|target| target.strip_suffix(".leader"))
+                != Some(defender)
+        {
+            return Ok(None);
+        }
+        let attacker = string(&flow["attacker"]);
+        let current = self.object(attacker)?;
+        if current.zone != "field"
+            || Some(current.generation) != flow["attacker_generation"].as_u64()
+            || current.controller == defender
+            || !self.object_type(attacker)?.contains("フォロワー")
+        {
+            return Ok(None);
+        }
+        Ok(Some(attacker))
+    }
+
+    pub(in crate::game) fn attacking_opposing_leader(&self, attacker: &str) -> Result<bool> {
+        let controller = &self.object(attacker)?.controller;
+        Ok(self.attacker_against_leader(other(controller))? == Some(attacker))
+    }
+
+    pub(in crate::game) fn retarget_leader_attack(
+        &mut self,
+        defender: &str,
+        attacker: &str,
+        target: &str,
+        generation: Option<u64>,
+    ) -> Result<()> {
+        if self.attacker_against_leader(defender)? != Some(attacker) || attacker == target {
+            return Ok(());
+        }
+        if let Some(leader) = target.strip_suffix(".leader") {
+            if leader == defender || generation.is_some() {
+                return Ok(());
+            }
+            self.player(leader)?;
+        } else {
+            let object = self.object(target)?;
+            if object.zone != "field"
+                || Some(object.generation) != generation
+                || !self.object_type(target)?.contains("フォロワー")
+            {
+                return Ok(());
+            }
+        }
+        // The original declaration remains the history and cause of this battle.
+        self.state.flow["target"] = json!(target);
+        self.state.flow["target_generation"] = json!(generation);
+        Ok(())
+    }
+
     fn pass(&mut self) -> Result<()> {
         match string(&self.state.flow["kind"]) {
             "battle" => {
@@ -385,6 +442,7 @@ impl Game {
         self.state.flow = json!({"kind":"main"});
         self.state.turn["elapsed_turns"][&seat] =
             json!(int(&self.state.turn["elapsed_turns"][&seat]).saturating_add(1));
+        self.record_player_turn_started();
         self.record_player_phase();
         self.internal_reset_turn_counters_and_facts();
         self.internal_reset_object_turn_marks();

@@ -481,6 +481,7 @@ fn player_events_equipment_has_one_result_with_its_actor_and_authorized_endpoint
             EventKind::Action(_)
             | EventKind::Movement { .. }
             | EventKind::Phase(_)
+            | EventKind::TurnStarted(_)
             | EventKind::Result { .. } => None,
         })
         .collect::<Vec<_>>();

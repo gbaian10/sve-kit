@@ -1,13 +1,15 @@
 """Exercise installed wheel resources and the public reader on synthetic fixtures."""
 
 import sys
+from importlib.metadata import PackageNotFoundError, version
 from importlib.resources import files
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from sve_carddb.contracts.generate_schema import generate
 from sve_carddb.contracts.snapshot import schema
-from sve_carddb.core.json import array, canonical, object_value, parse, string
-from sve_carddb.export.read_api import current_image_keys, read_index
+from sve_carddb.core.json import array, canonical, digest, object_value, parse, string
+from sve_carddb.export.read_api import INDEX, current_image_keys, download_snapshot
 from sve_carddb.export.reader import read_snapshot
 
 
@@ -18,6 +20,12 @@ def main() -> None:
     assert "site-packages" in str(resource)
     assert schema()["$id"] == "urn:sve-kit:snapshot:4.0.0"
     assert generate() == resource.read_bytes()
+    for name in ("typer", "pillow", "loguru", "selectolax", "httpx", "pyyaml"):
+        try:
+            version(name)
+        except PackageNotFoundError:
+            continue
+        raise AssertionError(f"Reader-only installation includes {name}")
     assert not any(
         name == prefix or name.startswith(prefix + ".")
         for name in sys.modules
@@ -41,14 +49,34 @@ def main() -> None:
     }
     assert read_snapshot(manifest, payloads)
     current_image_keys(manifest, payloads)
-    index_case = next(
-        object_value(case)["value"]
-        for case in array(parse((fixture / "schema-valid.json").read_bytes()))
-        if object_value(case)["schema"] == "Index"
+    raw = canonical(manifest)
+    hashed = digest(raw)
+    manifest_path = "snapshots/manifests/" + hashed[7:] + ".json"
+    entry = {
+        key: manifest[key]
+        for key in (
+            "data_version",
+            "published_at",
+            "format_version",
+            "min_reader_version",
+            "required_capabilities",
+            "engine_support_target",
+        )
+    } | {"manifest_path": manifest_path, "manifest_sha256": hashed}
+    remote = {
+        string(row["path"]): payloads[string(row["key"])]
+        for row in map(object_value, array(manifest["files"]))
+    }
+    remote[manifest_path] = raw
+    remote[INDEX] = canonical(
+        {"index_format": 2, "revision": 1, "current": entry, "previous": None}
     )
-    index = read_index(canonical(index_case))
-    index_format = 2
-    assert index["index_format"] == index_format
+    with TemporaryDirectory() as directory:
+        snapshot = download_snapshot(
+            Path(directory).resolve() / "snapshot", remote.__getitem__
+        )
+        assert snapshot.manifest_sha256 == hashed
+        assert snapshot.tables["card"]
     sys.stdout.write("Installed wheel schemas and public reader passed\n")
 
 

@@ -10,6 +10,18 @@ use crate::ir::{DamageEvent, DamageFlags, SnapshotId};
 use crate::{EngineFailure, Result, invalid};
 use serde_json::{Value, json};
 
+pub(super) fn damage_flags(hit: &Value) -> DamageFlags {
+    let combat = hit["battle"] == true
+        && hit["redirected"] != true
+        && !string(&hit["target"]).ends_with(".leader");
+    match (combat, hit["attack"] == true) {
+        (true, true) => DamageFlags::AttackCombat,
+        (true, false) => DamageFlags::Combat,
+        (false, true) => DamageFlags::Attack,
+        (false, false) => DamageFlags::Ability,
+    }
+}
+
 #[derive(Clone, Debug)]
 pub(super) struct DamageReplacement {
     pub(super) reference: Value,
@@ -18,6 +30,7 @@ pub(super) struct DamageReplacement {
     pub(super) multiply: Option<i64>,
     pub(super) cap: Option<(i64, i64)>,
     pub(super) prevent: bool,
+    pub(super) redirect: Option<(String, u64)>,
     pub(super) consumption: Option<u64>,
 }
 
@@ -124,15 +137,7 @@ impl Game {
         if let Some(event) = event {
             self.player_step_actor(step, &format!("P{}", event.controller.seat));
         }
-        let flags = event.map_or_else(
-            || match (hit["battle"] == true, hit["attack"] == true) {
-                (true, true) => DamageFlags::AttackCombat,
-                (true, false) => DamageFlags::Combat,
-                (false, true) => DamageFlags::Attack,
-                (false, false) => DamageFlags::Ability,
-            },
-            |event| event.flags,
-        );
+        let flags = event.map_or_else(|| damage_flags(hit), |event| event.flags);
         self.enrich_player_step(step, None, &ActionDetails::Damage(flags), &[]);
     }
 
@@ -197,9 +202,17 @@ impl Game {
     }
 }
 
+pub(super) struct ReplacedDamage {
+    pub(super) amount: i64,
+    pub(super) uses: Vec<u64>,
+    pub(super) applied: Vec<Value>,
+    pub(super) redirect: Option<(String, u64)>,
+}
+
 impl DamageReplacement {
-    pub(super) fn fold_order(mut amount: i64, mut ordered: Vec<Self>) -> Result<(i64, Vec<u64>)> {
+    pub(super) fn fold_order(mut amount: i64, mut ordered: Vec<Self>) -> Result<ReplacedDamage> {
         let mut uses = Vec::new();
+        let mut applied = Vec::new();
         while amount > 0 {
             let Some(index) = ordered
                 .iter()
@@ -212,8 +225,22 @@ impl DamageReplacement {
                 uses.push(use_index);
             }
             amount = replacement.apply(amount)?;
+            applied.push(replacement.reference);
+            if replacement.redirect.is_some() {
+                return Ok(ReplacedDamage {
+                    amount,
+                    uses,
+                    applied,
+                    redirect: replacement.redirect,
+                });
+            }
         }
-        Ok((amount.max(0), uses))
+        Ok(ReplacedDamage {
+            amount: amount.max(0),
+            uses,
+            applied,
+            redirect: None,
+        })
     }
 
     pub(super) fn applies(&self, amount: i64) -> bool {

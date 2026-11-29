@@ -125,8 +125,9 @@ translation 僅輸出上述欄位，用 `text_unit_id` 取譯文；同一 chosen
 producer／reader／合成 fixture 同步更新，既有 preview 必須重新匯出，不新增相容路徑。
 商品代碼先與已確認卡包代碼作不分大小寫的精確比對；複合碼全部成分都能對應時取其聯集。
 集合商品可取同代碼加單一小寫字母尾碼的已確認子卡包，例如 DSD01→DSD01a、DSD01b。
-其餘沿明示家族或同區 `printing_product` 的 `printing.home_set_id` 推導，
-不拿 `card.home_set_id` 判斷再錄商品，也不推算新的商品收錄關係。
+其餘由 producer 沿明示家族或同區 `printing_product` 所連版次的建置所有權推導，沿用已登錄的收錄關係。
+公開快照在 `product.family_ids` 提供推導結果。版次的所有權保存在分片的 `owner`，
+參見[傳輸契約的擁有者規則](snapshot-transport.md#5-永久-owner-與固定背景-band)。
 首頁可沿 `family_ids` 與 `product_family.kind`，取得每區商品發售日；商品型別的原採納規則不變。
 
 官方版次的 `rarity_raw` 保持原值，`rarity_code` 使用以下共用代碼；字典標籤是 JP 卡面標籤（即代碼的大寫）：

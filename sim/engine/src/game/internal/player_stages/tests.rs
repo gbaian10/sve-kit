@@ -94,6 +94,7 @@ fn execution(game: &mut Game) -> Execution {
         card_payment: None,
         play_counts: BTreeMap::new(),
         ward_entries: Vec::new(),
+        copied_holder: None,
         creating: None,
         nested: None,
         cost_override: None,

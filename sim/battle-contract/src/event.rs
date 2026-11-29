@@ -394,6 +394,9 @@ pub enum EventBody {
         bearer: Option<Subject>,
     },
     /// A typed link between two cards changed.
+    ///
+    /// Reserved for consumers that need a separate link history. Equipment uses `Equipped`
+    /// and current links are carried by the observation.
     RelationshipChanged {
         /// Kind of link.
         relationship: RelationshipKind,
@@ -472,6 +475,11 @@ pub enum EventBody {
         player: Seat,
         /// Accepted value.
         value: Nat,
+    },
+    /// A completed deck search.
+    DeckSearched {
+        /// The searching player. Card identities are only in separate authorized records.
+        player: Seat,
     },
     /// A zone was shuffled; no order is disclosed.
     Shuffled {

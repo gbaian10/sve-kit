@@ -1,8 +1,9 @@
 //! PP-backed X reuses the existing typed integer decision and payment expression.
 use super::{
-    Action, Binding, Cardinality, ChoiceDomain, CostSpec, Decision, DecisionKind, ExecutionRef,
-    Expr, InputMode, InstructionContext, Int, IntOperation, Nat, PlaySlot, PlayerRef, Resource,
-    ResourceOperation, SelectionSnapshot, Visibility,
+    Action, AggregateBound, Binding, Cardinality, ChoiceDomain, Comparison, CostSpec, Decision,
+    DecisionKind, DiscardMode, ExecutionRef, Expr, InputMode, InstructionContext, Int,
+    IntOperation, Nat, NumericProperty, PlaySlot, PlayerRef, Resource, ResourceOperation,
+    SelectionSnapshot, Visibility,
 };
 
 pub(crate) fn parameter(decision: &Decision) -> Option<Binding<Nat>> {
@@ -46,6 +47,40 @@ pub(crate) fn amount(value: &Expr<Int>) -> Option<Binding<Nat>> {
 
 pub(crate) fn cost_amount(value: &Expr<Int>) -> bool {
     matches!(value, Expr::Literal(Int(n)) if *n >= 0) || amount(value).is_some()
+}
+
+pub(crate) fn discard_amount(action: &Action) -> Option<Binding<Nat>> {
+    let Action::Discard {
+        player: PlayerRef::Controller {},
+        mode: DiscardMode::Chosen { constraint },
+    } = action
+    else {
+        return None;
+    };
+    let [
+        AggregateBound {
+            property: NumericProperty::Count,
+            comparison: Comparison::Equal,
+            value,
+        },
+    ] = constraint.aggregate_bounds.as_slice()
+    else {
+        return None;
+    };
+    let [group] = constraint.groups.as_slice() else {
+        return None;
+    };
+    if constraint.cardinality
+        != (Cardinality {
+            minimum: Nat(0),
+            maximum: None,
+        })
+        || group.cardinality != constraint.cardinality
+        || !super::public_numbers::hand_count(&group.selector)
+    {
+        return None;
+    }
+    amount(value)
 }
 
 pub(crate) fn payment(costs: &CostSpec) -> bool {

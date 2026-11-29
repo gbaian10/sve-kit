@@ -125,7 +125,10 @@ impl Game {
         for id in ids {
             let previous = self.object(id)?.clone();
             let destination = destinations.get(id).cloned().unwrap_or_default();
-            if position.is_some() && destination != "deck" {
+            let returning_form = position == Some(Position::Top {})
+                && previous.zone == "evolution"
+                && destination == "evolve_deck";
+            if position.is_some() && destination != "deck" && !returning_form {
                 return Err(EngineFailure::Unsupported(
                     "ordered placement outside the deck".into(),
                 ));

@@ -1,0 +1,27 @@
+format: 2
+kind: ruling
+id: R-0028
+revision: 1
+question: Relinquish Reason 可以把攻擊改向攻擊者自身嗎？改向是否算新的攻擊宣告？
+decision: 攻擊者自身與當前攻擊目標均非改向候選。改向只更換本次戰鬥的結算對象，攻擊宣告和宣告時捕捉的對象維持原本紀錄。
+evidence:
+  - ref: GFB01c-023EN
+    kind: supporting
+    url: https://en.shadowverse-evolve.com/cards/?cardno=GFB01c-023EN
+    note: 卡文更換正在進行的攻擊目標，並允許選通常不可被攻擊的對象。
+  - ref: CR 8.4
+    kind: supporting
+    version: "1.28.0"
+    url: https://en.shadowverse-evolve.com/wordpress/wp-content/uploads/2026/11/26163033/SVEE-Comprehensive-Rules_v1.28.0_261119.pdf
+    note: 攻擊宣告與進入戰鬥分階段，從者互相戰鬥會互相造成傷害。
+  - ref: project
+    kind: project
+    date: "2026-11-29"
+    reason: 改向保留一次攻擊與原宣告。以兩個不同從者的戰鬥規則排除攻擊者自身。
+strength: inferred
+decided_on: "2026-11-29"
+applies_to: [I.redirect_attack]
+hint:
+  zh-TW: 可改向其他主戰者或場上從者，排除攻擊者自身。只宣告一次攻擊。
+  ja: 攻撃先は別のリーダーか、攻撃したフォロワー以外の別のフォロワーに変更できます。
+  en: Redirect to another leader or field follower other than the attacker. This does not redeclare the attack.

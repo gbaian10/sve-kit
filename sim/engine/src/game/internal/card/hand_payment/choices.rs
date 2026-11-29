@@ -1,8 +1,8 @@
 //! Every pending hand cost shares the same physical pool before payment.
 
 use super::{
-    Execution, Game, Result, invalid, seat_name, selection, source_discard, source_to_ex,
-    unsupported,
+    Execution, Game, Result, invalid, payment_count, seat_name, selection, source_discard,
+    source_to_ex, unsupported,
 };
 use crate::game::internal::card::selection::groups::GroupConstraints;
 use crate::game::internal::conditions::{ConditionPlan, Policy};
@@ -138,6 +138,7 @@ impl Game {
         reserved: bool,
     ) -> Result<Choice> {
         let plan = selection(&instruction.action)?;
+        let cardinality = payment_count(execution, &instruction.action, plan.cardinality)?;
         let seat = seat_name(execution.context.controller)?;
         if plan.source {
             let source = self.object(&execution.context.source)?;
@@ -199,18 +200,13 @@ impl Game {
         }
         let links = CandidateLinks::capture(self, execution, members.iter().copied())?;
         let wait = if plan.groups.len() == 1 {
-            HandWait::strict(
-                links,
-                Box::new(instruction.clone()),
-                members,
-                plan.cardinality,
-            )
+            HandWait::strict(links, Box::new(instruction.clone()), members, cardinality)
         } else {
             HandWait::grouped(
                 links,
                 Box::new(instruction.clone()),
                 members,
-                plan.cardinality,
+                cardinality,
                 groups,
             )
         };
@@ -218,7 +214,7 @@ impl Game {
             wait,
             domain: TargetDomain {
                 members: candidates,
-                cardinality: plan.cardinality,
+                cardinality,
                 distinct_names: false,
                 original_costs: None,
                 roles: vec![],

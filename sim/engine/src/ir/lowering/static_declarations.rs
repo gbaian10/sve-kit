@@ -28,6 +28,7 @@ fn provider(effect: &ast::StaticEffect) -> Option<Lower> {
         ast::StaticEffect::Prevent(_)
         | ast::StaticEffect::DamageMod(_)
         | ast::StaticEffect::DamageCap(_)
+        | ast::StaticEffect::TakeLeaderDamage(_)
         | ast::StaticEffect::If(_) => Some(prevention::lower_at_source),
         ast::StaticEffect::CostMod(_) | ast::StaticEffect::EvolveCostMod(_) => {
             Some(other_costs::lower_at_source)

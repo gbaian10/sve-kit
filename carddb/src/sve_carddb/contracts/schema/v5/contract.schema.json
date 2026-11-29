@@ -29089,12 +29089,31 @@
     "DSLNodes.A.act.reveal": {
       "anyOf": [
         {
+          "$ref": "#/$defs/DSLNodes.A.act.reveal-hand-picks"
+        },
+        {
           "$ref": "#/$defs/DSLNodes.A.act.observe-ref"
         },
         {
           "$ref": "#/$defs/DSLNodes.A.act.observe-top"
         }
       ]
+    },
+    "DSLNodes.A.act.reveal-hand-picks": {
+      "type": "object",
+      "properties": {
+        "each_hand": {
+          "const": "non_spell"
+        },
+        "bind": {
+          "$ref": "#/$defs/DSLNodes.BindingName"
+        }
+      },
+      "required": [
+        "each_hand",
+        "bind"
+      ],
+      "additionalProperties": false
     },
     "DSLNodes.A.act.reveal-until": {
       "type": "object",
@@ -29369,6 +29388,23 @@
           "$ref": "#/$defs/DSLNodes.A.act.object-ref"
         }
       ]
+    },
+    "DSLNodes.A.act.summon-revealed": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/DSLNodes.BindingName"
+        },
+        "cost_rank": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "from",
+        "cost_rank"
+      ],
+      "additionalProperties": false
     },
     "DSLNodes.A.act.transform": {
       "type": "object",
@@ -31177,6 +31213,9 @@
               "$ref": "#/$defs/DSLNodes.A.cost.material"
             },
             {
+              "$ref": "#/$defs/DSLNodes.A.cost.discard-x"
+            },
+            {
               "$ref": "#/$defs/DSLNodes.A.cost.discard-random"
             },
             {
@@ -32073,6 +32112,35 @@
       },
       "required": [
         "ref"
+      ],
+      "additionalProperties": false
+    },
+    "DSLNodes.A.cost.discard-x": {
+      "type": "object",
+      "properties": {
+        "n": {
+          "const": "x"
+        },
+        "sel": {
+          "type": "object",
+          "properties": {
+            "who": {
+              "const": "self"
+            },
+            "zone": {
+              "const": "hand"
+            }
+          },
+          "required": [
+            "who",
+            "zone"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "n",
+        "sel"
       ],
       "additionalProperties": false
     },
@@ -33464,6 +33532,18 @@
     "DSLNodes.A.effect-recipient": {
       "anyOf": [
         {
+          "type": "object",
+          "properties": {
+            "leader": {
+              "$ref": "#/$defs/DSLNodes.BindingName"
+            }
+          },
+          "required": [
+            "leader"
+          ],
+          "additionalProperties": false
+        },
+        {
           "$ref": "#/$defs/DSLNodes.A.ref"
         },
         {
@@ -34736,6 +34816,9 @@
         },
         {
           "$ref": "#/$defs/DSLNodes.A.event.drew"
+        },
+        {
+          "$ref": "#/$defs/DSLNodes.A.event.searched"
         },
         {
           "$ref": "#/$defs/DSLNodes.A.event.equipped"
@@ -36012,6 +36095,27 @@
       },
       "required": [
         "raced"
+      ],
+      "type": "object"
+    },
+    "DSLNodes.A.event.searched": {
+      "additionalProperties": false,
+      "properties": {
+        "searched": {
+          "additionalProperties": false,
+          "properties": {
+            "who": {
+              "const": "all"
+            }
+          },
+          "required": [
+            "who"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "searched"
       ],
       "type": "object"
     },
@@ -43600,6 +43704,12 @@
         "keyword": {
           "$ref": "#/$defs/DSLNodes.NonemptyText"
         },
+        "not_keyword": {
+          "$ref": "#/$defs/DSLNodes.NonemptyText"
+        },
+        "attacking_own_leader": {
+          "const": true
+        },
         "has_trigger": {
           "const": true,
           "type": "boolean"
@@ -43822,6 +43932,18 @@
     "DSLNodes.A.static-effect": {
       "anyOf": [
         {
+          "type": "object",
+          "properties": {
+            "take_leader_damage": {
+              "const": true
+            }
+          },
+          "required": [
+            "take_leader_damage"
+          ],
+          "additionalProperties": false
+        },
+        {
           "$ref": "#/$defs/DSLNodes.A.effect"
         },
         {
@@ -43968,6 +44090,36 @@
         },
         "reveal": {
           "$ref": "#/$defs/DSLNodes.A.act.reveal"
+        },
+        "summon_revealed": {
+          "$ref": "#/$defs/DSLNodes.A.act.summon-revealed"
+        },
+        "redirect_attack": {
+          "type": "object",
+          "properties": {
+            "ref": {
+              "$ref": "#/$defs/DSLNodes.BindingName"
+            }
+          },
+          "required": [
+            "ref"
+          ],
+          "additionalProperties": false
+        },
+        "copy_original": {
+          "type": "object",
+          "properties": {
+            "ref": {
+              "$ref": "#/$defs/DSLNodes.BindingName"
+            },
+            "may_play_evolve_time": {
+              "const": true
+            }
+          },
+          "required": [
+            "ref"
+          ],
+          "additionalProperties": false
         },
         "reveal_until": {
           "$ref": "#/$defs/DSLNodes.A.act.reveal-until"

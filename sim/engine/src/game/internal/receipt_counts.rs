@@ -3,7 +3,7 @@ use super::receipt_members::{
     MemberCard, MemberView, distinct_cost_receipt, local_receipt, members,
 };
 use super::{Execution, Game, Result, invalid, unsupported};
-use crate::ir::observation_selection::private_look_choice;
+use crate::ir::observation_selection::{HandPickSeat, private_look_choice};
 use crate::ir::receipt_reads;
 use crate::ir::{
     AbilitiesRead, Binding, Bool, Capture, CardName, CharacteristicPatch, CharacteristicView,
@@ -12,9 +12,9 @@ use crate::ir::{
     ObjectReceipt, ObjectView, Predicate, ReceiptId, ReceiptLocation, RuntimeObjectView,
     TraitsRead,
 };
-use crate::ir::{Action, ChoiceDomain, Control, Selector, ZoneKind};
+use crate::ir::{Action, ChoiceDomain, Control, DecisionKind, ScopeId, Selector, ZoneKind};
 use crate::ir::{DamageAmount, MoveDestination, Nat, NatOperation, OwnerZone, PlayerRef};
-use alloc::collections::BTreeSet;
+use alloc::collections::{BTreeMap, BTreeSet};
 use core::convert::identity;
 
 /// Discards and Fusion costs have public before-members. Deck moves need a checked producer.
@@ -61,17 +61,23 @@ pub(super) struct ReceiptReads {
     looks: Vec<Binding<Selector>>,
     moves: BTreeSet<ReceiptId>,
     field_cemetery: BTreeSet<ReceiptId>,
+    field_follower_choices: BTreeSet<(ScopeId, u64)>,
+    buried_followers: BTreeSet<ReceiptId>,
     cemetery: BTreeSet<ReceiptId>,
     ex: BTreeSet<ReceiptId>,
     field: BTreeSet<ReceiptId>,
     observations: BTreeSet<ReceiptId>,
     published: BTreeSet<ReceiptId>,
     revealed: BTreeSet<ReceiptId>,
+    hand_picks: BTreeMap<(ScopeId, u64), HandPickSeat>,
+    joint_reveals: BTreeSet<ReceiptId>,
 }
 
 impl ReceiptReads {
     /// Keeps producer evidence in program order, separate from the member data.
     pub(super) fn record(&mut self, node: &Node) {
+        self.record_joint_reveal(node);
+        self.record_burial(node);
         match node {
             Node::Decision { decision } if private_look_choice(decision) => {
                 if let ChoiceDomain::Objects { binding, .. } = &decision.domain {
@@ -134,9 +140,82 @@ impl ReceiptReads {
         }
     }
 
+    fn record_burial(&mut self, node: &Node) {
+        match node {
+            Node::Decision { decision }
+                if matches!(decision.kind, DecisionKind::ResolutionChoice { .. }) =>
+            {
+                if let ChoiceDomain::Objects {
+                    constraint,
+                    binding,
+                    ..
+                } = &decision.domain
+                    && constraint.cardinality.maximum == Some(Nat(1))
+                    && let [group] = constraint.groups.as_slice()
+                    && super::aggregates::check(&group.selector, NumericProperty::Life).is_ok()
+                {
+                    self.field_follower_choices.insert(binding.key());
+                }
+            }
+            Node::Instruction { instruction } => {
+                if instruction.precondition.is_none()
+                    && let Some(Selector::Bound { reference }) =
+                        receipt_reads::cemetery_put(&instruction.action)
+                    && self.field_follower_choices.contains(&reference.key())
+                {
+                    self.buried_followers.insert(instruction.receipt);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn record_joint_reveal(&mut self, node: &Node) {
+        match node {
+            Node::Decision { decision } => {
+                if let ChoiceDomain::Objects { binding, .. } = &decision.domain
+                    && let Some(seat) = HandPickSeat::choice(decision)
+                {
+                    self.hand_picks.insert(binding.key(), seat);
+                }
+            }
+            Node::Instruction { instruction } if instruction.precondition.is_none() => {
+                if let Action::Reveal { objects } = &instruction.action
+                    && let Some(picks) = super::reveal::hand_pick_pair(objects)
+                    && self.valid_hand_pick_pair(picks)
+                {
+                    self.joint_reveals.insert(instruction.receipt);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn valid_hand_pick_pair(&self, [active, non_active]: [Binding<Selector>; 2]) -> bool {
+        self.hand_picks.get(&active.key()) == Some(&HandPickSeat::Active)
+            && self.hand_picks.get(&non_active.key()) == Some(&HandPickSeat::NonActive)
+    }
+
     /// Masks reads only after their deck movement producers are proven.
     pub(super) fn mask(&self, node: &Node) -> Result<Node> {
+        if let Node::Instruction { instruction } = node
+            && let Action::Reveal { objects } = &instruction.action
+            && let Some(picks) = super::reveal::hand_pick_pair(objects)
+            && !self.valid_hand_pick_pair(picks)
+        {
+            return Err(unsupported(
+                "simultaneous reveal needs one choice from each hand",
+            ));
+        }
         let mut inspected = node.clone();
+        if let Node::Instruction { instruction } = &inspected
+            && let Action::SummonRevealed { ranked, .. } = &instruction.action
+            && !matches!(ranked.location(), ReceiptLocation::Local { id } if self.joint_reveals.contains(id))
+        {
+            return Err(unsupported(
+                "cost-ranked summon needs a simultaneous hand reveal",
+            ));
+        }
         self.mask_published_numbers(&mut inspected)?;
         if let Node::Control {
             control: Control::If { condition, .. },
@@ -219,13 +298,9 @@ impl ReceiptReads {
                                 },
                             projection: MemberProjection::Before,
                         },
-                    property: NumericProperty::OriginalCost,
+                    property: property @ (NumericProperty::OriginalCost | NumericProperty::Life),
                 } => {
-                    if !self.cemetery.contains(&local_receipt(receipt)?) {
-                        return Err(unsupported(
-                            "original cost sum without deck-to-cemetery movement",
-                        ));
-                    }
+                    self.check_move_sum(receipt, *property)?;
                     *number = Expr::Literal(Int(0));
                 }
                 IntOperation::FromNat {
@@ -292,6 +367,25 @@ impl ReceiptReads {
                 }
                 _ => {}
             }
+        }
+        Ok(())
+    }
+
+    fn check_move_sum(&self, receipt: &ObjectReceipt, property: NumericProperty) -> Result<()> {
+        let id = local_receipt(receipt)?;
+        let (producers, error) = if property == NumericProperty::Life {
+            (
+                &self.buried_followers,
+                "defense sum without a checked burial",
+            )
+        } else {
+            (
+                &self.cemetery,
+                "original cost sum without deck-to-cemetery movement",
+            )
+        };
+        if !producers.contains(&id) {
+            return Err(unsupported(error));
         }
         Ok(())
     }

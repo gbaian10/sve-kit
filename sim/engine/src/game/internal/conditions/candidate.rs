@@ -115,6 +115,9 @@ impl Reader for Candidate<'_> {
                 Ok(self.game.object_type(self.id)?.contains("トークン"))
             }
             BooleanProperty::State(BooleanState::Boxed) => Ok(self.game.internal_boxed(self.id)),
+            BooleanProperty::State(BooleanState::AttackingOpposingLeader) => {
+                self.game.attacking_opposing_leader(self.id)
+            }
             BooleanProperty::State(BooleanState::Racing) => {
                 let object = self.game.object(self.id)?;
                 Ok(object.zone == "field"

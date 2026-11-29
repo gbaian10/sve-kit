@@ -288,7 +288,11 @@ fn conditional_found_proof_and_movement_keep_distinct_generations() {
         assert_eq!(moved.after.unwrap().generation, Generation(1));
         assert_eq!(moved.actual_to.unwrap().kind, ZoneKind::Hand);
         assert_eq!(shuffles(&result), 1);
-        assert_eq!(result.facts.len(), 2);
+        assert!(matches!(
+            result.facts.as_slice(),
+            [Fact::DeckSearched { player }, Fact::Movement(_), Fact::Shuffled { .. }]
+                if player.seat == seat
+        ));
         let packet = game.projection(view(3 - seat)).unwrap();
         assert!(packet["objects"].get("d1").is_none());
         assert!(
