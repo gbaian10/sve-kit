@@ -1,0 +1,29 @@
+format: 2
+kind: author_effect_set
+cards:
+  GFB01d-001EN:
+    admission: light
+    lint_exceptions:
+      - rule: required_choose_use_targets
+        line: 3
+        path: /fanfare/do/0/choose
+        reason: The opponent chooses a follower to bury during resolution (Q771).
+    abilities:
+      - line: 1
+        evolve:
+          cost: { pp: 1 }
+      - line: 2
+        keywords: [ward]
+      - line: 3
+        fanfare:
+          do:
+            - choose:
+                bind: buried
+                by: opp
+                from: { who: opp, zone: field, kind: follower }
+                n: 1
+            - move: { ref: buried, to: cemetery, result: gone }
+            - life:
+                who: self
+                delta:
+                  agg: { of: { in: gone }, attr: hp, fn: sum }

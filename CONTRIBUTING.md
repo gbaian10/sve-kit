@@ -365,6 +365,10 @@ uv sync --all-packages --all-groups
 cargo install --locked cargo-deny cargo-machete cargo-llvm-cov cargo-mutants
 ```
 
+The carddb member defaults include the `cli` group. Standalone installs that
+run `sve-carddb` commands use the `sve-carddb[cli]` extra. The base package
+supports the [Python snapshot reader](docs/schema/export/read-api.md).
+
 To install prek separately from mise, use `uv tool install prek`.
 Run `prek install` if Git does not already run prek through global hooks.
 
@@ -612,8 +616,8 @@ After changing either member's dependencies (including Dependabot updates), run
 `uv --directory publish ...` commands select that member's project settings and
 working directory; both install its `dev` and `test` groups by default. `uv run`
 only adds missing packages, but `uv sync` is exact: syncing one member removes the
-other member's tools from the shared `.venv`. Use `uv sync --all-packages` to install
-both members together. Python must satisfy
+other member's tools from the shared `.venv`. Use `uv sync --all-packages --all-groups`
+to install both members' development tools together. Python must satisfy
 both members' Python 3.14.10 minimum; CI selects that patch explicitly.
 `scan/` remains an independent uv project outside this workspace.
 

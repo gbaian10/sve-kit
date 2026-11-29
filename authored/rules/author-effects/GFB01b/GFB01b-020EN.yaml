@@ -1,0 +1,54 @@
+cards:
+  GFB01b-020EN:
+    abilities:
+      - line: 1
+        play:
+          additional_cost:
+            steps:
+              - to_cemetery:
+                  n: 1
+                  sel:
+                    kind: follower
+                    orig_cost_ge: 5
+                    who: self
+                    zone: field
+              - leader_life: 3
+              - discard:
+                  n: 1
+                  sel:
+                    who: self
+                    zone: hand
+      - line: 1
+        section: 1
+        spell:
+          do:
+            - look:
+                bind: seen
+                top:
+                  n: 7
+                  who: self
+            - choose:
+                bind: picked
+                from:
+                  in: seen
+                  kind: follower
+                upto: 1
+            - move:
+                ref: picked
+                result: entered
+                to: field
+            - move:
+                order: chooser
+                position: bottom
+                ref:
+                  except:
+                    in:
+                      objects_of: entered
+                      view: before
+                  in: seen
+                to: deck
+    admission: light
+    rule_sections:
+      - section: 1
+format: 2
+kind: author_effect_set

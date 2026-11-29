@@ -52,6 +52,14 @@ type Row = dict[str, JsonValue]
 type View = dict[str, list[Row]]
 
 
+class SnapshotCompatibilityError(ValueError):
+    """The wire format or declared reader requirements are unsupported."""
+
+
+class PayloadIntegrityError(ValueError):
+    """Payload bytes differ from their manifest description."""
+
+
 @dataclass
 class Fragment:
     """A validated fragment and its exact source file."""
@@ -125,14 +133,21 @@ def _files(manifest: Row) -> dict[str, Row]:
 
 
 def _payload(file: Row, data: bytes) -> JsonValue:
-    if digest(data) != file["sha256"] or len(data) != file["bytes"]:
-        raise ValueError("Blob hash or length mismatch")
     if file["path"] != "snapshots/blobs/" + string(file["sha256"])[7:] + ".json":
         raise ValueError("Blob path does not match hash")
+    verify_payload_bytes(file, data)
     value = parse(data)
     if canonical(value) != data:
         raise ValueError("Noncanonical payload bytes")
     return value
+
+
+def verify_payload_bytes(file: Row, data: bytes) -> None:
+    """Check bytes against a validated public file description."""
+    if digest(data) != file["sha256"] or len(data) != file["bytes"]:
+        raise PayloadIntegrityError(
+            "Blob hash or length mismatch: " + string(file["path"])
+        )
 
 
 def _container(file: Row, value: Row) -> list[Fragment]:
@@ -677,12 +692,20 @@ def read_snapshot(manifest_value: JsonValue, payloads: Mapping[str, bytes]) -> V
 def validate_manifest(manifest_value: JsonValue) -> None:
     """Validate the complete manifest independently of payload decoding."""
     manifest = object_value(manifest_value)
-    validate("Manifest", manifest, string(manifest["format_version"]))
-    selected = profile(string(manifest["format_version"]))
-    if manifest["min_reader_version"] != selected.min_reader_version or set(
-        map(string, array(manifest["required_capabilities"]))
-    ) != set(selected.capabilities):
-        raise ValueError("Unsupported reader version or capability")
+    version = string(manifest["format_version"])
+    try:
+        selected = profile(version)
+    except ValueError:
+        raise SnapshotCompatibilityError(
+            "Unsupported snapshot format profile"
+        ) from None
+    minimum = string(manifest["min_reader_version"])
+    capabilities = set(map(string, array(manifest["required_capabilities"])))
+    if minimum != selected.min_reader_version or capabilities != set(
+        selected.capabilities
+    ):
+        raise SnapshotCompatibilityError("Unsupported reader version or capability")
+    validate("Manifest", manifest, selected.version)
     files = _files(manifest)
     _metadata(manifest, files)
     configs = [file for file in files.values() if file["role"] == "config"]

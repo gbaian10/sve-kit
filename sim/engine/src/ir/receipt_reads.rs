@@ -25,13 +25,27 @@ const fn local<T>(receipt: &ReceiptReference<T>) -> Option<ReceiptId> {
 }
 
 pub(crate) fn field_cemetery(action: &Action) -> bool {
-    matches!(action, Action::Move { objects, movement, reason: MoveReason::Put }
-        if own_field(objects)
-            && movement.to == (MoveDestination::Owners { zone: OwnerZone::Cemetery })
-            && movement.position.is_none()
-            && movement.order.is_none()
-            && movement.initial_posture.is_none()
-            && movement.entry_effects.is_empty())
+    cemetery_put(action).is_some_and(own_field)
+}
+
+pub(crate) fn cemetery_put(action: &Action) -> Option<&Selector> {
+    let Action::Move {
+        objects,
+        movement,
+        reason: MoveReason::Put,
+    } = action
+    else {
+        return None;
+    };
+    (movement.to
+        == (MoveDestination::Owners {
+            zone: OwnerZone::Cemetery,
+        })
+        && movement.position.is_none()
+        && movement.order.is_none()
+        && movement.initial_posture.is_none()
+        && movement.entry_effects.is_empty())
+    .then_some(objects)
 }
 
 fn own_field(objects: &Selector) -> bool {

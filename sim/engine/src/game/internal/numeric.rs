@@ -531,6 +531,23 @@ impl Game {
         self.commit_numeric_state(id, state)
     }
 
+    pub(super) fn numeric_replace_base(&mut self, id: &str, attack: i64, life: i64) -> Result<()> {
+        let object = self.object(id)?;
+        let mut state = self
+            .numeric_state(id)
+            .cloned()
+            .unwrap_or_else(|| NumericState {
+                generation: object.generation,
+                attack,
+                life,
+                effects: Vec::new(),
+                pilot: None,
+            });
+        state.attack = attack;
+        state.life = life;
+        self.commit_numeric_state(id, state)
+    }
+
     pub(in crate::game) fn numeric_damage(&mut self, id: &str, amount: i64) -> Result<()> {
         let object = self.object(id)?;
         let maximum = number(&object.state, "max_hp")?;

@@ -274,7 +274,10 @@ pub(crate) fn projection(effect: &Effect) -> Option<Prevention<'_>> {
         }
     ) || matches!(rewrite, EventRewrite::AddDamage { amount } if usage.is_none() && holder_counter_step(amount).is_some())
         || matches!(rewrite, EventRewrite::CapDamage { threshold: Expr::Literal(threshold), replacement: Expr::Literal(replacement) } if threshold.0 > replacement.0 && threshold.0 <= i64::MAX.unsigned_abs());
-    if !supported && damage_multiplier(rewrite).is_none() {
+    if !supported
+        && damage_multiplier(rewrite).is_none()
+        && !matches!(rewrite, EventRewrite::DamageToHolder {})
+    {
         return None;
     }
     if recipient.is_none() && damage_source.is_none() {
@@ -313,6 +316,27 @@ pub(crate) fn projection(effect: &Effect) -> Option<Prevention<'_>> {
         duration,
         usage: usage.as_ref(),
     })
+    .filter(valid_holder_redirection)
+}
+
+fn valid_holder_redirection(shape: &Prevention<'_>) -> bool {
+    !matches!(shape.rewrite, EventRewrite::DamageToHolder {})
+        || (shape.kind == DamageKind::Any
+            && matches!(&shape.recipients, Some(Recipients::Leaders(players)) if **players == own_leader())
+            && shape.damage_source.is_none()
+            && *shape.condition == holder_standing())
+}
+
+pub(crate) fn holder_standing() -> Expr<Bool> {
+    use super::{ObjectView, Posture, PostureRead};
+    Expr::Compute(Box::new(Predicate::PostureEquals {
+        left: Expr::Live(Box::new(PostureRead::Posture {
+            object: ObjectView::Current {
+                object: Box::new(ObjectOperand::SourceHolder {}),
+            },
+        })),
+        right: Expr::Literal(Posture::Standing),
+    }))
 }
 
 pub(crate) const fn own_leader() -> PlayerSet {

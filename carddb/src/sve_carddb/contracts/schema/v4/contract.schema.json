@@ -2760,11 +2760,14 @@
           "items": {
             "$ref": "#/$defs/Region"
           }
+        },
+        {
+          "$ref": "#/$defs/Bool"
         }
       ],
       "items": false,
-      "minItems": 7,
-      "maxItems": 7,
+      "minItems": 8,
+      "maxItems": 8,
       "x-columns": [
         "id",
         "layout",
@@ -2772,7 +2775,8 @@
         "home_set_id",
         "faces",
         "regions",
-        "exclusive_regions"
+        "exclusive_regions",
+        "engine_supported"
       ],
       "x-types": [
         {
@@ -2808,6 +2812,9 @@
           "array": {
             "scalar": "Region"
           }
+        },
+        {
+          "scalar": "Bool"
         }
       ],
       "x-primary-key": [
@@ -3542,11 +3549,18 @@
             "unknown",
             null
           ]
+        },
+        {
+          "enum": [
+            "Any",
+            "Gloryfinder",
+            null
+          ]
         }
       ],
       "items": false,
-      "minItems": 30,
-      "maxItems": 30,
+      "minItems": 31,
+      "maxItems": 31,
       "x-columns": [
         "id",
         "card_id",
@@ -3577,7 +3591,8 @@
         "manual_name_unit_id",
         "manual_type_code",
         "manual_available_on",
-        "manual_date_precision"
+        "manual_date_precision",
+        "official_format"
       ],
       "x-types": [
         {
@@ -3732,6 +3747,14 @@
               "day",
               "month",
               "unknown"
+            ]
+          }
+        },
+        {
+          "nullable": {
+            "enum": [
+              "Any",
+              "Gloryfinder"
             ]
           }
         }
@@ -6666,16 +6689,23 @@
           ]
         },
         {
+          "enum": [
+            "same_card",
+            "catalogue"
+          ]
+        },
+        {
           "$ref": "#/$defs/Date"
         }
       ],
       "items": false,
-      "minItems": 4,
-      "maxItems": 4,
+      "minItems": 5,
+      "maxItems": 5,
       "x-columns": [
         "art_id",
         "game",
         "state",
+        "scope",
         "as_of"
       ],
       "x-types": [
@@ -6693,6 +6723,12 @@
             "matched",
             "not_found",
             "unknown"
+          ]
+        },
+        {
+          "enum": [
+            "same_card",
+            "catalogue"
           ]
         },
         {
@@ -8870,11 +8906,14 @@
           "items": {
             "$ref": "#/$defs/Region"
           }
+        },
+        {
+          "$ref": "#/$defs/Bool"
         }
       ],
       "items": false,
-      "minItems": 7,
-      "maxItems": 7,
+      "minItems": 8,
+      "maxItems": 8,
       "x-columns": [
         "id",
         "layout",
@@ -8882,7 +8921,8 @@
         "home_set_id",
         "faces",
         "regions",
-        "exclusive_regions"
+        "exclusive_regions",
+        "engine_supported"
       ],
       "x-types": [
         {
@@ -8918,6 +8958,9 @@
           "array": {
             "scalar": "Region"
           }
+        },
+        {
+          "scalar": "Bool"
         }
       ]
     },
@@ -9266,11 +9309,18 @@
             "unknown",
             null
           ]
+        },
+        {
+          "enum": [
+            "Any",
+            "Gloryfinder",
+            null
+          ]
         }
       ],
       "items": false,
-      "minItems": 30,
-      "maxItems": 30,
+      "minItems": 31,
+      "maxItems": 31,
       "x-columns": [
         "id",
         "card_id",
@@ -9301,7 +9351,8 @@
         "manual_name_unit_id",
         "manual_type_code",
         "manual_available_on",
-        "manual_date_precision"
+        "manual_date_precision",
+        "official_format"
       ],
       "x-types": [
         {
@@ -9456,6 +9507,14 @@
               "day",
               "month",
               "unknown"
+            ]
+          }
+        },
+        {
+          "nullable": {
+            "enum": [
+              "Any",
+              "Gloryfinder"
             ]
           }
         }
@@ -13599,16 +13658,23 @@
           ]
         },
         {
+          "enum": [
+            "same_card",
+            "catalogue"
+          ]
+        },
+        {
           "$ref": "#/$defs/Date"
         }
       ],
       "items": false,
-      "minItems": 4,
-      "maxItems": 4,
+      "minItems": 5,
+      "maxItems": 5,
       "x-columns": [
         "art_id",
         "game",
         "state",
+        "scope",
         "as_of"
       ],
       "x-types": [
@@ -13626,6 +13692,12 @@
             "matched",
             "not_found",
             "unknown"
+          ]
+        },
+        {
+          "enum": [
+            "same_card",
+            "catalogue"
           ]
         },
         {
@@ -18465,7 +18537,10 @@
           "uniqueItems": true
         },
         "min_reader_version": {
-          "const": "4.1.1"
+          "enum": [
+            "4.1.1",
+            "4.1.2"
+          ]
         },
         "required_capabilities": {
           "const": [
@@ -18874,7 +18949,8 @@
                         "home_set_id",
                         "faces",
                         "regions",
-                        "exclusive_regions"
+                        "exclusive_regions",
+                        "engine_supported"
                       ]
                     },
                     "maxItems": 0
@@ -18986,7 +19062,8 @@
                         "manual_name_unit_id",
                         "manual_type_code",
                         "manual_available_on",
-                        "manual_date_precision"
+                        "manual_date_precision",
+                        "official_format"
                       ]
                     },
                     "maxItems": 0
@@ -21210,6 +21287,7 @@
                         "art_id",
                         "game",
                         "state",
+                        "scope",
                         "as_of"
                       ]
                     },
@@ -21262,7 +21340,8 @@
                         "home_set_id",
                         "faces",
                         "regions",
-                        "exclusive_regions"
+                        "exclusive_regions",
+                        "engine_supported"
                       ]
                     },
                     "minItems": 1,
@@ -21376,7 +21455,8 @@
                         "manual_name_unit_id",
                         "manual_type_code",
                         "manual_available_on",
-                        "manual_date_precision"
+                        "manual_date_precision",
+                        "official_format"
                       ]
                     },
                     "minItems": 1,
@@ -23645,6 +23725,7 @@
                         "art_id",
                         "game",
                         "state",
+                        "scope",
                         "as_of"
                       ]
                     },
@@ -23698,7 +23779,8 @@
                         "home_set_id",
                         "faces",
                         "regions",
-                        "exclusive_regions"
+                        "exclusive_regions",
+                        "engine_supported"
                       ]
                     },
                     "maxItems": 0
@@ -23810,7 +23892,8 @@
                         "manual_name_unit_id",
                         "manual_type_code",
                         "manual_available_on",
-                        "manual_date_precision"
+                        "manual_date_precision",
+                        "official_format"
                       ]
                     },
                     "maxItems": 0
@@ -26034,6 +26117,7 @@
                         "art_id",
                         "game",
                         "state",
+                        "scope",
                         "as_of"
                       ]
                     },
@@ -29009,12 +29093,31 @@
     "DSLNodes.A.act.reveal": {
       "anyOf": [
         {
+          "$ref": "#/$defs/DSLNodes.A.act.reveal-hand-picks"
+        },
+        {
           "$ref": "#/$defs/DSLNodes.A.act.observe-ref"
         },
         {
           "$ref": "#/$defs/DSLNodes.A.act.observe-top"
         }
       ]
+    },
+    "DSLNodes.A.act.reveal-hand-picks": {
+      "type": "object",
+      "properties": {
+        "each_hand": {
+          "const": "non_spell"
+        },
+        "bind": {
+          "$ref": "#/$defs/DSLNodes.BindingName"
+        }
+      },
+      "required": [
+        "each_hand",
+        "bind"
+      ],
+      "additionalProperties": false
     },
     "DSLNodes.A.act.reveal-until": {
       "type": "object",
@@ -29289,6 +29392,23 @@
           "$ref": "#/$defs/DSLNodes.A.act.object-ref"
         }
       ]
+    },
+    "DSLNodes.A.act.summon-revealed": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/DSLNodes.BindingName"
+        },
+        "cost_rank": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "from",
+        "cost_rank"
+      ],
+      "additionalProperties": false
     },
     "DSLNodes.A.act.transform": {
       "type": "object",
@@ -31097,6 +31217,9 @@
               "$ref": "#/$defs/DSLNodes.A.cost.material"
             },
             {
+              "$ref": "#/$defs/DSLNodes.A.cost.discard-x"
+            },
+            {
               "$ref": "#/$defs/DSLNodes.A.cost.discard-random"
             },
             {
@@ -31993,6 +32116,35 @@
       },
       "required": [
         "ref"
+      ],
+      "additionalProperties": false
+    },
+    "DSLNodes.A.cost.discard-x": {
+      "type": "object",
+      "properties": {
+        "n": {
+          "const": "x"
+        },
+        "sel": {
+          "type": "object",
+          "properties": {
+            "who": {
+              "const": "self"
+            },
+            "zone": {
+              "const": "hand"
+            }
+          },
+          "required": [
+            "who",
+            "zone"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "n",
+        "sel"
       ],
       "additionalProperties": false
     },
@@ -33384,6 +33536,18 @@
     "DSLNodes.A.effect-recipient": {
       "anyOf": [
         {
+          "type": "object",
+          "properties": {
+            "leader": {
+              "$ref": "#/$defs/DSLNodes.BindingName"
+            }
+          },
+          "required": [
+            "leader"
+          ],
+          "additionalProperties": false
+        },
+        {
           "$ref": "#/$defs/DSLNodes.A.ref"
         },
         {
@@ -34656,6 +34820,9 @@
         },
         {
           "$ref": "#/$defs/DSLNodes.A.event.drew"
+        },
+        {
+          "$ref": "#/$defs/DSLNodes.A.event.searched"
         },
         {
           "$ref": "#/$defs/DSLNodes.A.event.equipped"
@@ -35932,6 +36099,27 @@
       },
       "required": [
         "raced"
+      ],
+      "type": "object"
+    },
+    "DSLNodes.A.event.searched": {
+      "additionalProperties": false,
+      "properties": {
+        "searched": {
+          "additionalProperties": false,
+          "properties": {
+            "who": {
+              "const": "all"
+            }
+          },
+          "required": [
+            "who"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "searched"
       ],
       "type": "object"
     },
@@ -43520,6 +43708,12 @@
         "keyword": {
           "$ref": "#/$defs/DSLNodes.NonemptyText"
         },
+        "not_keyword": {
+          "$ref": "#/$defs/DSLNodes.NonemptyText"
+        },
+        "attacking_own_leader": {
+          "const": true
+        },
         "has_trigger": {
           "const": true,
           "type": "boolean"
@@ -43742,6 +43936,18 @@
     "DSLNodes.A.static-effect": {
       "anyOf": [
         {
+          "type": "object",
+          "properties": {
+            "take_leader_damage": {
+              "const": true
+            }
+          },
+          "required": [
+            "take_leader_damage"
+          ],
+          "additionalProperties": false
+        },
+        {
           "$ref": "#/$defs/DSLNodes.A.effect"
         },
         {
@@ -43888,6 +44094,36 @@
         },
         "reveal": {
           "$ref": "#/$defs/DSLNodes.A.act.reveal"
+        },
+        "summon_revealed": {
+          "$ref": "#/$defs/DSLNodes.A.act.summon-revealed"
+        },
+        "redirect_attack": {
+          "type": "object",
+          "properties": {
+            "ref": {
+              "$ref": "#/$defs/DSLNodes.BindingName"
+            }
+          },
+          "required": [
+            "ref"
+          ],
+          "additionalProperties": false
+        },
+        "copy_original": {
+          "type": "object",
+          "properties": {
+            "ref": {
+              "$ref": "#/$defs/DSLNodes.BindingName"
+            },
+            "may_play_evolve_time": {
+              "const": true
+            }
+          },
+          "required": [
+            "ref"
+          ],
+          "additionalProperties": false
         },
         "reveal_until": {
           "$ref": "#/$defs/DSLNodes.A.act.reveal-until"

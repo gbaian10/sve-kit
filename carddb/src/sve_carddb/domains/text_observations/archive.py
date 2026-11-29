@@ -60,16 +60,17 @@ def verify_card(card: TextCard) -> None:
     region, number = card.observation.region, card.observation.card_no
     if digest(card.raw) != card.source.sha256:
         raise ValueError("Effect presence frozen source hash mismatch")
-    faces = (
-        tuple(
-            jp_face(face)
-            for face in official_jp.extract_card(card.raw, number=number).faces
-        )
+    record = (
+        official_jp.extract_card(card.raw, number=number)
         if region == "jp"
-        else tuple(
-            en_face(face)
-            for face in official_en.extract_card(card.raw, number=number).faces
-        )
+        else official_en.extract_card(card.raw, number=number)
+    )
+    faces = tuple(
+        jp_face(face) if isinstance(face, official_jp.Face) else en_face(face)
+        for face in record.faces
+    )
+    official_format = (
+        record.official_format if isinstance(record, official_en.CardRecord) else None
     )
     expected = tuple(
         detect_presence(
@@ -77,7 +78,11 @@ def verify_card(card: TextCard) -> None:
         )
         for index in range(len(faces))
     )
-    if card.faces != faces or card.effect_presence != expected:
+    if (card.faces, card.effect_presence, card.official_format) != (
+        faces,
+        expected,
+        official_format,
+    ):
         raise ValueError("Effect presence/extraction cannot be reproduced")
 
 

@@ -10,6 +10,7 @@ from sve_carddb.export.read_api import (
     INDEX,
     POINTER,
     ExportError,
+    SnapshotValidationError,
     array,
     canonical,
     closure,
@@ -85,7 +86,7 @@ def test_new_export_rejects_the_old_errata_shape(
     (roots.preview / POINTER).write_bytes(
         canonical({"manifest_path": path, "manifest_sha256": digest(raw)})
     )
-    with pytest.raises(ExportError, match="Export validation failed"):
+    with pytest.raises(SnapshotValidationError, match="Snapshot manifest failed"):
         load_export(roots.preview)
 
 

@@ -343,6 +343,10 @@ fn lower_operations(
             ast::CostOperation::BanishSelf(true) => Action::Banish {
                 objects: numeric::holder(),
             },
+            ast::CostOperation::Discard(ast::DiscardCost::Variable { n, .. }) => {
+                let count = context.pp_amount(&ast::PpAmount::Variable(*n), path)?;
+                context.chosen_discard_cost(count, path)?
+            }
             ast::CostOperation::Discard(ast::DiscardCost::Material(material)) => {
                 super::hand_payment::lower(context.card_allocator, material, path)?
             }

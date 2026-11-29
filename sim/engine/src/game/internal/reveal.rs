@@ -6,11 +6,12 @@ use crate::game::effects::RevealAccess;
 use crate::game::player::Viewer;
 use crate::game::player::observation::face_up;
 use crate::ir::observation::{self, Consumer, LeafKind, Position, Shape};
+use crate::ir::observation_selection::HandPickSeat;
 use crate::ir::perspective;
 use crate::ir::{
-    Action, Bool, Expr, Instruction, MemberProjection, Nat, Node, NumericProperty, ObjectReceipt,
-    ObjectRef, PlayerRelation, Position as DeckPosition, ReceiptId, ReceiptLocation, SelectionView,
-    Selector, SnapshotId, ZoneKind,
+    Action, Binding, Bool, Expr, Instruction, MemberProjection, Nat, Node, NumericProperty,
+    ObjectReceipt, ObjectRef, PlayerRelation, Position as DeckPosition, ReceiptId, ReceiptLocation,
+    SelectionView, Selector, SnapshotId, ZoneKind,
 };
 use core::mem::take;
 
@@ -63,10 +64,25 @@ pub(super) struct PublicReveal {
     top_placement: Option<ReceiptId>,
 }
 
+pub(super) fn hand_pick_pair(objects: &Selector) -> Option<[Binding<Selector>; 2]> {
+    let Selector::Union { sets } = objects else {
+        return None;
+    };
+    let [
+        Selector::Bound { reference: first },
+        Selector::Bound { reference: second },
+    ] = sets.as_slice()
+    else {
+        return None;
+    };
+    (first != second).then_some([*first, *second])
+}
+
 pub(super) fn check_objects(objects: &Selector) -> Result<()> {
     if matches!(objects, Selector::Bound { .. })
         || look_receipt(objects).is_some()
         || super::random_sample::receipt(objects).is_some()
+        || hand_pick_pair(objects).is_some()
     {
         return Ok(());
     }
@@ -166,6 +182,10 @@ impl Game {
             }
             return self.internal_reveal_members(execution, instruction, &members, None);
         }
+        if let Some(picks) = hand_pick_pair(objects) {
+            let cards = self.simultaneous_hand_picks(execution, picks)?;
+            return self.internal_reveal_members(execution, instruction, &cards, None);
+        }
         let (members, selected) = match objects {
             Selector::Zone { players, .. } => {
                 let mut members = Vec::new();
@@ -194,6 +214,45 @@ impl Game {
             &members,
             selected.then_some(objects),
         )
+    }
+
+    fn simultaneous_hand_picks(
+        &self,
+        execution: &Execution,
+        picks: [Binding<Selector>; 2],
+    ) -> Result<Vec<ObjectRef>> {
+        let mut cards = Vec::new();
+        for (reference, expected_seat) in picks
+            .into_iter()
+            .zip([HandPickSeat::Active, HandPickSeat::NonActive])
+        {
+            let wait = execution
+                .targets
+                .get(&reference.key())
+                .ok_or_else(|| invalid("missing simultaneous hand pick"))?;
+            if HandPickSeat::choice(&wait.decision) != Some(expected_seat) {
+                return Err(unsupported(
+                    "simultaneous reveal requires each player's own hand pick",
+                ));
+            }
+            let chosen = execution.objects(self, &Selector::Bound { reference })?;
+            if chosen.len() > 1 {
+                return Err(unsupported("one revealed card per hand"));
+            }
+            let seat = seat_name(execution.player(self, &wait.decision.actor)?)?;
+            for member in chosen {
+                let object = self.object(execution.object_id(member)?)?;
+                if object.generation == member.generation.0
+                    && object.zone == "hand"
+                    && object.controller == seat
+                    && object.owner == seat
+                    && !self.object_type(&object.id)?.contains("スペル")
+                {
+                    cards.push(member);
+                }
+            }
+        }
+        Ok(cards)
     }
 
     pub(super) fn internal_reveal_members(

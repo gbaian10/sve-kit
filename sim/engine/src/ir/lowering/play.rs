@@ -36,6 +36,34 @@ fn check_choice_shape(
     resolution: bool,
     path: &str,
 ) -> Result<bool, LoweringError> {
+    if target.from.attacking_own_leader.is_some()
+        && (resolution
+            || !matches!(target.n, Some(ast::NumericArgument::Literal(1)))
+            || !matches!(
+                target.from.zone,
+                Some(ast::TargetZone::Single(ast::TargetSingleZone::Field))
+            )
+            || !matches!(target.from.who, Some(ast::Side::Opponent))
+            || !matches!(target.from.kind, Some(ast::SearchKind::Follower))
+            || target.groups.is_some()
+            || target.roles.is_some()
+            || target.any_of.is_some())
+    {
+        return Err(unsupported(path));
+    }
+    if target.from.not_keyword.is_some()
+        && (!matches!(
+            target.from.zone,
+            Some(ast::TargetZone::Single(ast::TargetSingleZone::Field))
+        ) || target.from.observation.is_some()
+            || target.from.alias.is_some()
+            || target.from.r#where.is_some()
+            || target.from.leader.is_some()
+            || target.from.leaders.is_some()
+            || target.from.leader_or)
+    {
+        return Err(unsupported(path));
+    }
     if target.roles.is_some()
         && (resolution
             || target.from.leader.is_some()
@@ -1035,6 +1063,11 @@ impl BodyContext<'_> {
                     },
                 }],
             },
+            ast::Recipients::ProcedureLeader { leader } => RecipientSet::Explicit {
+                recipients: vec![DamageRecipient::Leader {
+                    player: self.named_player(leader, path)?,
+                }],
+            },
             ast::Recipients::Leaders { leaders } => RecipientSet::Leaders {
                 players: PlayerSet {
                     relation: match leaders {
@@ -1871,6 +1904,8 @@ const fn bare_query(query: &ast::TargetQuery) -> bool {
         leader_or: false,
         kind: None,
         keyword: None,
+        not_keyword: None,
+        attacking_own_leader: None,
         r#trait: None,
         traits_all,
         traits_any: None,

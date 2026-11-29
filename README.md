@@ -79,6 +79,9 @@ using `sve-publish images upload` / `sve-publish images gc` for card images and
 Both upload commands default to an offline dry-run; formal release gates remain
 unimplemented (#34).
 
+Python applications can install the reader from a pinned Git commit and load a
+snapshot from disk or the CDN. See the [Python snapshot reader guide](docs/schema/export/read-api.md).
+
 The authoritative game server (`sim/server/`) is planned and does not exist yet.
 The engine, scenario runner, and web client already exist; their presence does
 not imply that the complete battle service or public deployment is ready.

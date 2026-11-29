@@ -2011,113 +2011,28 @@ it.each(["jp", "en"] as const)(
   },
 )
 
-it.each(["jp", "en"] as const)(
-  "filters SVE-exclusive %s cards using only same-card links, across every printing and restored index",
-  async (edition) => {
-    const client = createSnapshotClient(base, { fetch: origin().fetcher, region: edition })
-    await client.load()
-    const initial = client.snapshot()
-    if (!initial) throw new Error("missing initial snapshot")
-    await client.prefetchPrintings?.()
-    const snapshot = client.snapshot()
-    const template = snapshot?.bootstrap[0]
-    if (!snapshot || !template) throw new Error("missing snapshot")
-    const links = [
-      { card_id: "c:bp01-001", digital_card_id: "d:sv1", relation: "same_card" },
-      { card_id: "c:bp01-002", digital_card_id: "d:sv1", relation: "same_character" },
-      { card_id: "c:bp01-003", digital_card_id: "d:svwb", relation: "same_card" },
-      { card_id: "c:bp01-010", digital_card_id: "d:sv1", relation: "same_character" },
-      { card_id: "c:bp01-010", digital_card_id: "d:svwb", relation: "same_card" },
-      { card_id: "c:bp01-020", digital_card_id: "d:sv1", relation: "name_only" },
-      { card_id: "c:sd01-001", digital_card_id: "d:sv1", relation: "same_name" },
-      {
-        card_id: "c:bp01-021",
-        face_id: "f:bp01-021",
-        digital_card_id: "d:svwb",
-        relation: "same_card",
-      },
-    ]
-    const full = new BootstrapColumns()
-    full.ingest([
-      ...snapshot.bootstrap,
-      {
-        ...template,
-        table: "digital_link",
-        identity: "synthetic-digital-links",
-        value: { ...template.value, purpose: "engine" },
-        rows: links,
-      },
-    ])
-    full.seal()
-    const local = new BootstrapColumns()
-    local.ingest(initial.bootstrap)
-    local.seal()
-    const completed = new SearchIndex(local, edition)
-    completed.completePrintings(full)
-    completed.completeMechanics(full)
-    completed.completeSveOnly(full)
-    const created = new SearchIndex(full, edition)
-    const excluded = new Set(["c:bp01-001", "c:bp01-003", "c:bp01-010", "c:bp01-021"])
-    for (const index of [
-      created,
-      new SearchIndex(created.encode(), edition),
-      completed,
-      new SearchIndex(completed.encode(), edition),
-    ]) {
-      for (const unit of ["printing", "art", "card"] as const) {
-        const search = (change: Partial<typeof DEFAULT_QUERY>) =>
-          index.search({
-            ...query,
-            edition,
-            limit: 1000,
-            state: { ...DEFAULT_QUERY, unit, ...change },
-          })
-        const all = search({}).items
-        expect(all.some((item) => item.summary?.cardId === "c:bp01-001")).toBe(true)
-        expect(search({ sveOnly: true }).items).toEqual(
-          all.filter((item) => !excluded.has(item.summary?.cardId ?? "")),
-        )
-        for (const card of ["c:bp01-002", "c:bp01-020", "c:sd01-001"])
-          expect(
-            search({ sveOnly: true }).items.some((item) => item.summary?.cardId === card),
-          ).toBe(true)
-        expect(search({ sveOnly: true, types: ["follower"] }).items).toEqual(
-          search({ types: ["follower"] }).items.filter(
-            (item) => !excluded.has(item.summary?.cardId ?? ""),
-          ),
-        )
-      }
-    }
-  },
-)
-
 function sveArtOrigin() {
   const served = origin()
   const manifest = structuredClone(built.manifest)
   const added = [
     {
-      table: "digital_link",
-      purpose: "engine",
-      rows: [
-        {
-          card_id: "c:bp01-002",
-          digital_card_id: "d:art-test",
-          relation: "same_card",
-          review_level: "model_reviewed",
-        },
-      ],
-    },
-    {
-      table: "digital_card",
-      purpose: "engine",
-      rows: [{ id: "d:art-test", game: "sv1", official_id: "synthetic" }],
-    },
-    {
       table: "digital_art_coverage",
       purpose: "print",
       rows: [
-        { art_id: "art:bp01-002:0", game: "sv1", state: "unknown", as_of: "2026-11-17" },
-        { art_id: "art:bp01-002-alt:0", game: "sv1", state: "not_found", as_of: "2026-11-17" },
+        {
+          art_id: "art:bp01-002:0",
+          game: "sv1",
+          state: "unknown",
+          scope: "catalogue",
+          as_of: "2026-11-17",
+        },
+        ...["sv1", "svwb"].map((game) => ({
+          art_id: "art:bp01-002-alt:0",
+          game,
+          state: "not_found",
+          scope: "catalogue",
+          as_of: "2026-11-17",
+        })),
       ],
     },
   ].map(({ table, purpose, rows }) => {
@@ -2156,9 +2071,9 @@ function sveArtOrigin() {
   })
   manifest["files"] = [...arrayValue(manifest["files"]), ...added]
   served.replaceManifest(manifest)
-  const digitalCards = added.find((file) => stringValue(file["key"]).endsWith("digital_card"))
-  if (!digitalCards) throw new Error("missing digital cards file")
-  return { ...served, digitalPath: stringValue(digitalCards["path"]) }
+  const coverage = added.find((file) => stringValue(file["key"]).endsWith("digital_art_coverage"))
+  if (!coverage) throw new Error("missing digital art coverage file")
+  return { ...served, digitalPath: stringValue(coverage["path"]) }
 }
 
 it("loads extra digital-art data only on SVE queries and reuses completed results across reloads", async () => {

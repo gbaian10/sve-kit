@@ -10,6 +10,8 @@ from sve_carddb.export.read_api import (
     INDEX,
     POINTER,
     ExportError,
+    SnapshotFileError,
+    SnapshotValidationError,
     canonical,
     digest,
     load_export,
@@ -268,7 +270,7 @@ def test_local_export_checks_qa_index_against_the_published_rows(
     (roots.preview / POINTER).write_bytes(
         canonical({"manifest_path": path, "manifest_sha256": hashed})
     )
-    with pytest.raises(ExportError, match=r"^Export validation failed$"):
+    with pytest.raises(SnapshotValidationError, match="Snapshot payload content"):
         load_export(roots.preview)
 
 
@@ -295,7 +297,7 @@ def test_interrupted_image_overwrite_leaves_no_pointer_to_upload(
     with pytest.raises(OSError, match=r"^synthetic interruption$"):
         export(art_changed, roots, step=1, library=art_changed.library)
     assert not (roots.preview / POINTER).exists()
-    with pytest.raises(ExportError, match=r"^Export validation failed$"):
+    with pytest.raises(SnapshotFileError, match=POINTER):
         load_export(roots.preview)
 
 
@@ -315,9 +317,7 @@ def test_manifest_filename_must_match_its_content_hash(
             }
         )
     )
-    with pytest.raises(
-        ExportError, match=r"^Manifest differs from the preview pointer$"
-    ):
+    with pytest.raises(SnapshotValidationError, match="Manifest path differs"):
         load_export(roots.preview)
 
 

@@ -35,7 +35,7 @@ pub(crate) fn choice(
         && matches!(
             (filter, holder),
             (
-                AbilityChoiceKind::EvolutionTime,
+                AbilityChoiceKind::EvolutionTime | AbilityChoiceKind::CopiedEvolutionTime,
                 ObjectOperand::SourceHolder {}
             ) | (
                 AbilityChoiceKind::UnionBurst,
@@ -58,4 +58,17 @@ pub(crate) const fn selection(
         return None;
     };
     Some((*selection, *cost_policy))
+}
+
+pub(crate) const fn compatible_cost(filter: AbilityChoiceKind, cost: AbilityCostPolicy) -> bool {
+    matches!(
+        (filter, cost),
+        (
+            AbilityChoiceKind::EvolutionTime | AbilityChoiceKind::CopiedEvolutionTime,
+            AbilityCostPolicy::Normal,
+        ) | (
+            AbilityChoiceKind::UnionBurst,
+            AbilityCostPolicy::WaiveOriginal
+        )
+    )
 }

@@ -152,6 +152,7 @@ def make_fixture(  # ruff: ignore[complex-structure,too-many-statements,too-many
     *,
     dual: bool = False,
     art: bool = False,
+    catalogue_count: int = 1,
 ) -> Fixture:
     repository = Path(__file__).resolve().parents[3]
     for name in RUNTIME:
@@ -170,7 +171,7 @@ def make_fixture(  # ruff: ignore[complex-structure,too-many-statements,too-many
             {
                 "data_headers": {"result_code": 1},
                 "data": {
-                    "count": 1,
+                    "count": catalogue_count,
                     "cards": {"22345678": {}},
                     "card_details": {
                         "22345678": {

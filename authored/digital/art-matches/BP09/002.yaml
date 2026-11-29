@@ -525,8 +525,7 @@ records:
     face_id: f:26ee78ef45d9570ab51d707628b84e1f
     game: sv1
     state: not_found
-    same_card_targets:
-      - "108441010"
+    same_card_targets: []
     witness:
       printing_id: p:580c80e06bf05f16952fdb133ae1d6bc
       face_id: f:26ee78ef45d9570ab51d707628b84e1f
@@ -538,31 +537,25 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "108441010"
-        phase: evolved
-        style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/E_108441010.png
-        image_sha256: sha256:691925c7d5acdd753dc03c034154b37f122bfba1453a1b9d4d7c1cfd7ce41596
-        crop:
-          - 75
-          - 160
-          - 479
-          - 463
-        inliers: 5
-      - official_id: "108441010"
+      - official_id: "115741030"
         phase: normal
         style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_108441010.png
-        image_sha256: sha256:baf3d7154a2df38fe6360b18f808263c8db535350bf2dc77de098524b4c68cd9
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_115741030.png
+        image_sha256: sha256:2dde0123606a2acd39b1c6e80081d8aba70f590cf4e7a200d85aba2ae706bff9
         crop:
           - 75
           - 160
           - 479
           - 463
-        inliers: 0
+        inliers: 9
     complete: true
     review_level: model_reviewed
-    reason: 已列同卡連結的正常、進化與異畫候選全部低於 10 inliers；機械採納，僅表示此來源範圍未找到同圖。
+    reason: 一代 8,512 張圖逐對驗證，全部低於 10。
+    scope: catalogue
+    as_of: "2026-11-29"
+    catalogue_coverage:
+      catalogue_sha256: sha256:265f9757a1f11d58f6c961c6d583dfd1dc22059ea440bef11ddf1e2518f1466d
+      max_inliers: 9
   - art_id: a:603891678dd557638ae8cd78604f2870
     card_id: c:eb04ea2d87595ef4aabb3fcce77d1f0b
     face_id: f:3a198d7dd7ee5d5898c1aa03bfbdd393

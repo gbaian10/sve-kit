@@ -292,6 +292,30 @@ def region_views(
     _exclusive_regions(source, view, by_card["printing"])
 
 
+def _cards_with_effect_text(view: dict[str, list[Record]]) -> set[str]:
+    nonempty = {row["id"] for row in view["text_unit"] if string(row["text"]).strip()}
+    effects = {
+        row["id"] for row in view["face_revision"] if row["effect_unit_id"] in nonempty
+    }
+    cards: set[str] = set()
+    for face in view["face"]:
+        current = {
+            item["region"]: item["revision_id"]
+            for item in map(object_value, array(face["current"]))
+        }
+        candidates = (
+            object_value(candidate)["revision_id"]
+            for wording in map(object_value, array(face["wording"]))
+            if wording["region"] not in current
+            for candidate in array(wording["candidates"])
+        )
+        if effects.intersection(current.values()) or any(
+            item in effects for item in candidates
+        ):
+            cards.add(string(face["card_id"]))
+    return cards
+
+
 def support(
     source: Source, view: dict[str, list[Record]], decisions: Decisions
 ) -> None:
@@ -302,6 +326,7 @@ def support(
             "dsl_document", "id,card_id,dsl_version,status,program_hash"
         )
     }
+    cards_with_effect_text = _cards_with_effect_text(view)
     states = {
         (string(row["card_id"]), string(row["region"])): row
         for row in source.rows(
@@ -330,16 +355,20 @@ def support(
     for face in view["face"]:
         faces_by_card.setdefault(string(face["card_id"]), []).append(face)
     for card in view["card"]:
+        card_id = string(card["id"])
         blocks: list[Record] = []
-        faces = faces_by_card.get(string(card["id"]), [])
+        faces = faces_by_card.get(card_id, [])
         for raw in array(card["regions"]):
             region = object_value(raw)
-            code = string(region["region"])
             reasons = _region_reasons(source, card, faces, region, decisions)
             if reasons:
-                blocks.append({"region": code, "reasons": json_list(sorted(reasons))})
-        selected = documents.get(string(card["id"]))
-        card_id = string(card["id"])
+                blocks.append(
+                    {"region": region["region"], "reasons": json_list(sorted(reasons))}
+                )
+        selected = documents.get(card_id)
+        card["engine_supported"] = (
+            selected is not None or card_id not in cards_with_effect_text
+        )
         state = states.get((card_id, "jp" if card_id in japanese else "en"))
         if selected is not None and (
             state is None

@@ -1,6 +1,7 @@
 use super::CardDeckRule;
 use crate::ir::{CardKind, Stat, ZoneKind};
 use alloc::collections::{BTreeMap, BTreeSet};
+use core::num::NonZeroU64;
 use core::slice::from_ref;
 use serde::Deserialize;
 use serde::de::IgnoredAny;
@@ -256,7 +257,7 @@ pub(super) enum PpAmount {
     Variable(PpVariable),
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(super) enum PpVariable {
     X,
@@ -351,6 +352,11 @@ pub(super) struct RevealedSelection {
 #[derive(Deserialize)]
 #[serde(untagged, deny_unknown_fields)]
 pub(super) enum DiscardCost {
+    Variable {
+        n: PpVariable,
+        #[serde(rename = "sel")]
+        _sel: OwnHand,
+    },
     Material(Box<HandMaterial>),
     Random(RandomDiscardCost),
     Groups(Box<HandMaterialGroups>),
@@ -462,6 +468,15 @@ where
 #[derive(Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(super) enum Step {
+    #[serde(rename = "redirect_attack")]
+    RedirectAttack {
+        r#ref: String,
+    },
+    #[serde(rename = "copy_original")]
+    CopyOriginal {
+        r#ref: String,
+        may_play_evolve_time: Option<True>,
+    },
     #[serde(rename = "shuffle")]
     Shuffle(Shuffle),
     Delayed(Delayed),
@@ -481,6 +496,8 @@ pub(super) enum Step {
     If(Conditional),
     ByKind(ByKind),
     EachPlayer(EachPlayer),
+    #[serde(rename = "summon_revealed")]
+    SummonRevealed(SummonRevealed),
     Choice(Choice),
     Either(Either),
     Choose(Choose),
@@ -1950,6 +1967,7 @@ pub(super) enum Recipients {
     Union { any_of: Vec<Self> },
     Field(Box<ObjectQuery>),
     Leader { leader: LeaderSide },
+    ProcedureLeader { leader: String },
     LeaderOf { leader_of: String },
     Leaders { leaders: LeaderGroup },
     Target(String),
@@ -2164,6 +2182,8 @@ pub(super) struct TargetQuery {
     pub leader_or: bool,
     pub kind: Option<SearchKind>,
     pub keyword: Option<FilterKeyword>,
+    pub not_keyword: Option<FilterKeyword>,
+    pub attacking_own_leader: Option<True>,
     pub r#trait: Option<String>,
     #[serde(default)]
     pub traits_all: Vec<String>,
@@ -2799,6 +2819,11 @@ pub(super) enum PhaseSubscription {
     Targeted(TargetedSubscription),
     #[serde(rename = "drew")]
     Drew(DrawSubscription),
+    #[serde(rename = "searched")]
+    Searched {
+        #[serde(rename = "who")]
+        _who: EveryDrawPlayer,
+    },
     #[serde(rename = "drive_checked")]
     DriveChecked(DriveCheckedSubscription),
     #[serde(rename = "drive_trigger")]
@@ -3696,10 +3721,24 @@ pub(super) struct DamageDuring {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Reveal {
+    pub each_hand: Option<HandRevealFilter>,
     pub r#ref: Option<RevealRef>,
     pub top: Option<DeckTop>,
     pub bind: String,
     pub random: Option<RandomSample>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum HandRevealFilter {
+    NonSpell,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct SummonRevealed {
+    pub from: String,
+    pub cost_rank: NonZeroU64,
 }
 
 #[derive(Deserialize)]
@@ -4022,6 +4061,7 @@ pub(super) struct Static {
 #[derive(Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(super) enum StaticEffect {
+    TakeLeaderDamage(True),
     MakeType(TypeEffect),
     MustTarget(MustTarget),
     EntersActed(EntryPosture),

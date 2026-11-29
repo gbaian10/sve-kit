@@ -1,0 +1,80 @@
+cards:
+  GFE02-003EN:
+    abilities:
+      - fanfare:
+          cost:
+            discard:
+              n: x
+              sel:
+                who: self
+                zone: hand
+          do:
+            - damage:
+                n: 5
+                to: victims
+            - draw:
+                n: 1
+                who: self
+          targets:
+            - bind: victims
+              from:
+                kind: follower
+                who: opp
+                zone: field
+              upto: x
+          x: {}
+        line: 1
+      - auto:
+          do:
+            - if:
+                cond:
+                  leader_class: ドラゴン
+                then:
+                  - each_player:
+                      as: player
+                      stages:
+                        - - discard:
+                              n: 1
+                              random: true
+                              result: discarded
+                              who: player
+                          - if:
+                              cond:
+                                cmp:
+                                  left:
+                                    count:
+                                      in:
+                                        objects_of: discarded
+                                        view: before
+                                      orig_cost_ge: 7
+                                  op: ge
+                                  right: 1
+                              else:
+                                - if:
+                                    cond:
+                                      cmp:
+                                        left:
+                                          count:
+                                            in:
+                                              objects_of: discarded
+                                              view: before
+                                            orig_cost_ge: 0
+                                        op: ge
+                                        right: 1
+                                    then:
+                                      - damage:
+                                          n: 4
+                                          to:
+                                            leader: player
+                              then:
+                                - draw:
+                                    n: 2
+                                    who: player
+          on:
+            phase:
+              which: end
+              whose: self
+        line: 2
+    admission: light
+format: 2
+kind: author_effect_set

@@ -211,6 +211,7 @@ def test_support_exactly_once_including_tombstone_and_always_manual(
     db: Database,
 ) -> None:
     result = projected(db)
+    assert one(result, "card", "card")["engine_supported"] is False
     assert [row["card_id"] for row in result.tables["card_engine_support"]] == [
         "card",
         "old_card",
@@ -1050,6 +1051,7 @@ def test_empty_effect_is_public_exact_text_and_available_observation(
         )
         db.update("face_revision", {"id": "revision"}, {"effect_unit_id": empty})
     result = projected(db)
+    assert one(result, "card", "card")["engine_supported"] is True
     assert one(result, "face_revision")["effect_unit_id"] == empty
     text = one(result, "text_unit", empty)["text"]
     assert isinstance(text, str)
@@ -2267,6 +2269,7 @@ def test_art_intake_does_not_enable_voice_assets(db: Database) -> None:
                 "art_id": "art",
                 "game": "sv1",
                 "state": "matched",
+                "scope": "same_card",
                 "as_of": "2026-09-29",
                 "decision_id": "decision",
             },
@@ -2279,6 +2282,7 @@ def test_art_intake_does_not_enable_voice_assets(db: Database) -> None:
         "art_id": "art",
         "game": "sv1",
         "state": "matched",
+        "scope": "same_card",
         "as_of": "2026-09-29",
     }
     assert result.tables["digital_art_link"]

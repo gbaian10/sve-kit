@@ -45,6 +45,7 @@ export interface Printing {
   readonly premium?: boolean
   /** A registered reprint printing; unregistered printings carry null on the wire. */
   readonly reprint?: boolean
+  readonly officialFormat?: "Any" | "Gloryfinder"
   readonly product: string
   readonly stamp?: string
   /** Image state for the front face; back faces reuse it. */
@@ -852,7 +853,7 @@ export const CARDS: readonly Card[] = [
         effect: { ja: "", en: "Fanfare: Give an allied Officer follower +1/+0." },
       },
     ],
-    printings: [bp("bp01en-090", "en", 90)],
+    printings: [bp("bp01en-090", "en", 90, { officialFormat: "Gloryfinder" })],
     keywords: [{ code: "fanfare", relation: "has" }],
     coverage: "none",
   },

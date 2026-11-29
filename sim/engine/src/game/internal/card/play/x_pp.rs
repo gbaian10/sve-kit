@@ -149,7 +149,8 @@ impl Game {
             }
         }
         let counter_maximum = super::counter_budget::maximum(self, execution, binding, &costs)?;
-        if budget.copies == 0 && counter_maximum.is_none() {
+        let hand_maximum = self.discard_x_maximum(execution, binding, &costs)?;
+        if budget.copies == 0 && counter_maximum.is_none() && hand_maximum.is_none() {
             return Ok(None);
         }
         let current = int(&self.player(seat_name(execution.context.controller)?)?.pp["current"]);
@@ -171,11 +172,44 @@ impl Game {
                     .ok_or_else(|| invalid("X PP copies"))?,
             )
         };
-        let maximum = match (pp_maximum, counter_maximum) {
-            (Some(pp), Some(counters)) => pp.min(counters),
-            (Some(value), None) | (None, Some(value)) => value,
-            (None, None) => return Err(invalid("missing X payment")),
-        };
-        Ok(Some(Nat(maximum)))
+        Ok([pp_maximum, counter_maximum, hand_maximum]
+            .into_iter()
+            .flatten()
+            .min()
+            .map(Nat))
+    }
+
+    fn discard_x_maximum(
+        &self,
+        execution: &Execution,
+        binding: Binding<Nat>,
+        costs: &[&CostSpec],
+    ) -> Result<Option<u64>> {
+        let mut variable = 0_usize;
+        let mut others = false;
+        for cost in costs {
+            let CostSpec::Ordered { steps } = cost else {
+                return Err(unsupported("X hand cost alternatives"));
+            };
+            for step in steps {
+                if x_pp::discard_amount(&step.instruction.action) == Some(binding) {
+                    variable = variable.saturating_add(1);
+                    continue;
+                }
+                others |= matches!(step.instruction.action, Action::Discard { .. });
+            }
+        }
+        match (variable, others) {
+            (0, _) => Ok(None),
+            (1, false) => {
+                let seat = seat_name(execution.context.controller)?;
+                Ok(Some(
+                    u64::try_from(self.zone_count(seat, "hand")).map_err(invalid)?,
+                ))
+            }
+            _ => Err(unsupported(
+                "X must be the only hand cost for this declaration",
+            )),
+        }
     }
 }

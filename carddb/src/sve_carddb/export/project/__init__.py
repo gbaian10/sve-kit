@@ -189,7 +189,7 @@ def project(
         ]
     select_regions(view, regions)
     text_records(source, view)
-    printing_records(source, view)
+    printing_records(source, view, decisions.printing_formats)
     ancillary_records(source, view)
     art_records(source, view)
     digital_records(source, view)

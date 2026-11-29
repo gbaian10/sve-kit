@@ -1818,6 +1818,12 @@
         "keyword": {
           "$ref": "#/$defs/NonemptyText"
         },
+        "not_keyword": {
+          "$ref": "#/$defs/NonemptyText"
+        },
+        "attacking_own_leader": {
+          "const": true
+        },
         "has_trigger": {
           "const": true,
           "type": "boolean"
@@ -9127,6 +9133,23 @@
       ],
       "type": "object"
     },
+    "A.event.searched": {
+      "additionalProperties": false,
+      "properties": {
+        "searched": {
+          "additionalProperties": false,
+          "properties": {
+            "who": {
+              "const": "all"
+            }
+          },
+          "required": ["who"],
+          "type": "object"
+        }
+      },
+      "required": ["searched"],
+      "type": "object"
+    },
     "A.event.drew-payload": {
       "additionalProperties": false,
       "properties": {
@@ -9815,6 +9838,9 @@
           "$ref": "#/$defs/A.event.drew"
         },
         {
+          "$ref": "#/$defs/A.event.searched"
+        },
+        {
           "$ref": "#/$defs/A.event.equipped"
         },
         {
@@ -10447,6 +10473,35 @@
         }
       ]
     },
+    "A.cost.discard-x": {
+      "type": "object",
+      "properties": {
+        "n": {
+          "const": "x"
+        },
+        "sel": {
+          "type": "object",
+          "properties": {
+            "who": {
+              "const": "self"
+            },
+            "zone": {
+              "const": "hand"
+            }
+          },
+          "required": [
+            "who",
+            "zone"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "n",
+        "sel"
+      ],
+      "additionalProperties": false
+    },
     "A.cost.discard-random": {
       "type": "object",
       "properties": {
@@ -10931,6 +10986,9 @@
           "anyOf": [
             {
               "$ref": "#/$defs/A.cost.material"
+            },
+            {
+              "$ref": "#/$defs/A.cost.discard-x"
             },
             {
               "$ref": "#/$defs/A.cost.discard-random"
@@ -12523,6 +12581,16 @@
     },
     "A.effect-recipient": {
       "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "leader": {
+              "$ref": "#/$defs/BindingName"
+            }
+          },
+          "required": ["leader"],
+          "additionalProperties": false
+        },
         {
           "$ref": "#/$defs/A.ref"
         },
@@ -15064,8 +15132,29 @@
         }
       ]
     },
+    "A.act.reveal-hand-picks": {
+      "type": "object",
+      "properties": {
+        "each_hand": {"const": "non_spell"},
+        "bind": {"$ref": "#/$defs/BindingName"}
+      },
+      "required": ["each_hand", "bind"],
+      "additionalProperties": false
+    },
+    "A.act.summon-revealed": {
+      "type": "object",
+      "properties": {
+        "from": {"$ref": "#/$defs/BindingName"},
+        "cost_rank": {"type": "integer", "minimum": 1}
+      },
+      "required": ["from", "cost_rank"],
+      "additionalProperties": false
+    },
     "A.act.reveal": {
       "anyOf": [
+        {
+          "$ref": "#/$defs/A.act.reveal-hand-picks"
+        },
         {
           "$ref": "#/$defs/A.act.observe-ref"
         },
@@ -16694,6 +16783,28 @@
         },
         "reveal": {
           "$ref": "#/$defs/A.act.reveal"
+        },
+        "summon_revealed": {
+          "$ref": "#/$defs/A.act.summon-revealed"
+        },
+        "redirect_attack": {
+          "type": "object",
+          "properties": {
+            "ref": {
+              "$ref": "#/$defs/BindingName"
+            }
+          },
+          "required": ["ref"],
+          "additionalProperties": false
+        },
+        "copy_original": {
+          "type": "object",
+          "properties": {
+            "ref": { "$ref": "#/$defs/BindingName" },
+            "may_play_evolve_time": { "const": true }
+          },
+          "required": ["ref"],
+          "additionalProperties": false
         },
         "reveal_until": {
           "$ref": "#/$defs/A.act.reveal-until"
@@ -20063,6 +20174,14 @@
     },
     "A.static-effect": {
       "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "take_leader_damage": { "const": true }
+          },
+          "required": ["take_leader_damage"],
+          "additionalProperties": false
+        },
         {
           "$ref": "#/$defs/A.effect"
         },

@@ -146,11 +146,14 @@ fn own_hand_zone(selector: &Selector, holder: &PlayerRef) -> bool {
     } if held_by(players, holder))
 }
 
-/// Whether `players` names exactly one player: the controller, its opponent, or a procedure's
-/// player.
+/// A single holder resolves to one seat through the controller, a procedure, or turn order.
 pub(crate) fn single_holder(players: &super::PlayerSet) -> bool {
     match players.relation {
-        PlayerRelation::SelfPlayer => super::perspective::readable(&players.relative_to),
+        PlayerRelation::SelfPlayer => {
+            super::perspective::readable(&players.relative_to)
+                || players.relative_to == (PlayerRef::Active {})
+                || players.relative_to == super::events::timing::opponent_of(PlayerRef::Active {})
+        }
         PlayerRelation::Opponents => players.relative_to == (PlayerRef::Controller {}),
         PlayerRelation::All | PlayerRelation::Bound => false,
     }
@@ -211,4 +214,40 @@ pub(crate) fn private_hand_choice(decision: &Decision) -> bool {
         && matches!(constraint.distinct_by, None | Some(ObjectProperty::Class))
         && constraint.aggregate_bounds.is_empty()
         && constraint.disjoint == Disjointness::Disjoint
+}
+
+/// A simultaneous reveal records at most one optional choice by each turn-order seat.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum HandPickSeat {
+    Active,
+    NonActive,
+}
+
+impl HandPickSeat {
+    pub(crate) fn choice(decision: &Decision) -> Option<Self> {
+        let ChoiceDomain::Objects {
+            constraint,
+            target_roles: None,
+            ..
+        } = &decision.domain
+        else {
+            return None;
+        };
+        if constraint.cardinality
+            != (Cardinality {
+                minimum: Nat(0),
+                maximum: Some(Nat(1)),
+            })
+            || !private_hand_choice(decision)
+        {
+            return None;
+        }
+        if decision.actor == (PlayerRef::Active {}) {
+            Some(Self::Active)
+        } else if decision.actor == super::events::timing::opponent_of(PlayerRef::Active {}) {
+            Some(Self::NonActive)
+        } else {
+            None
+        }
+    }
 }

@@ -3,7 +3,7 @@
 import re
 from dataclasses import dataclass
 from pathlib import PurePosixPath
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 from urllib.parse import urlsplit
 
 from sve_carddb.ingest.http.validate import ValidationError, decode_html
@@ -63,6 +63,22 @@ class CardRecord:
     qa: list[QA]
     products: list[ProductHint]
     related_cards: list[RelatedHint]
+
+    @property
+    def official_format(self) -> OfficialFormat | None:
+        """Read the same printing-level value from either physical face."""
+        values = {face.info["Format"] for face in self.faces if "Format" in face.info}
+        if len(values) > 1:
+            raise ValidationError(f"Conflicting EN Format values for {self.number}")
+        value = next(iter(values), None)
+        match value:
+            case None | "Any" | "Gloryfinder":
+                return value
+            case _:
+                raise ValidationError(f"Unknown EN Format value for {self.number}")
+
+
+type OfficialFormat = Literal["Any", "Gloryfinder"]
 
 
 def extract_card(body: bytes, *, number: str) -> CardRecord:

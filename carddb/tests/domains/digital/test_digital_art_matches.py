@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING, Literal
 
 import pytest
 
-from sve_carddb.core.json import canonical, object_value, parse
+from sve_carddb.core.json import canonical, digest, object_value, parse
 from sve_carddb.domains.digital.art_matches.importer import populate
 from sve_carddb.domains.digital.art_matches.loader import load
 from sve_carddb.domains.digital.art_matches.models import (
@@ -12,11 +12,13 @@ from sve_carddb.domains.digital.art_matches.models import (
     Index,
     Record,
     Shard,
+    ShortlistRun,
     Witness,
 )
 from sve_carddb.domains.digital.links.importer import populate_links
 from sve_carddb.domains.registry.storage import encode
 from sve_carddb.domains.translations.sources import Sources
+from sve_carddb.parse.pages import official_svwb
 
 from ...support.digital_link_import_fixtures import Fixture, make_fixture
 from ...support.translation_fixtures import HASH, template
@@ -82,7 +84,9 @@ def art_record(
     )
 
 
-def entry(root: Path, records: tuple[Record, ...]) -> Snapshot:
+def entry(
+    root: Path, records: tuple[Record, ...], *, run: ShortlistRun | None = None
+) -> Snapshot:
     path = "digital/art-matches/synthetic/001.yaml"
     shard = Shard(format=1, kind="digital_art_match_shard", records=records)
     target = root / path
@@ -94,6 +98,7 @@ def entry(root: Path, records: tuple[Record, ...]) -> Snapshot:
         opencv_version="synthetic",
         as_of="2026-11-16",
         includes=(path,),
+        shortlist_runs={run.key(): run} if run is not None else {},
     )
     (root / "digital/art-matches/index.yaml").write_bytes(encode(index))
     result = load(root)
@@ -141,6 +146,138 @@ def publish_art(db: Database, fixture: Fixture) -> None:
                 "printed_text_state": "unknown",
                 "source_id": "source",
             },
+        )
+
+
+@pytest.mark.parametrize(
+    ("evidence", "state", "published"),
+    [
+        ("shortlist", "matched", "matched"),
+        ("full", "not_found", "not_found"),
+        ("full_reviewed", "not_found", "not_found"),
+        ("stale", "not_found", "unknown"),
+        ("missing_pages", "not_found", "unknown"),
+        ("wrong_image_url", "not_found", "unknown"),
+        ("shortlist_pass", "not_found", "not_found"),
+        ("shortlist_late", "not_found", "unknown"),
+        ("shortlist_stale", "not_found", "unknown"),
+        ("shortlist_weak_calibration", "not_found", "unknown"),
+    ],
+)
+def test_catalogue_scope_uses_frozen_images_without_a_card_link(
+    baseline: Fixture,
+    tmp_path: Path,
+    evidence: str,
+    state: Literal["matched", "not_found"],
+    published: str,
+) -> None:
+    if evidence == "missing_pages":
+        baseline = make_fixture(
+            tmp_path / "partial-source",
+            art=True,
+            catalogue_count=official_svwb.PAGE_SIZE + 1,
+        )
+    row = art_record(baseline, state)
+    pages = [baseline.sources().document(ref) for ref in baseline.refs]
+    jp_source = next(source for lang, _, source in pages if lang == "ja")
+    catalogue_sha256 = digest(
+        canonical(
+            [
+                "digital-art-catalogue-v1",
+                "svwb",
+                [[official_svwb.list_url("ja", 0), jp_source.sha256]],
+                [
+                    ["evolved", "b" * 32],
+                    ["evolved", "d" * 32],
+                    ["normal", "a" * 32],
+                    ["normal", "c" * 32],
+                ],
+            ]
+        )
+    )
+    candidate = row.candidates[0]
+    if evidence == "full_reviewed":
+        candidate = candidate.model_copy(update={"inliers": 44})
+    if evidence == "wrong_image_url":
+        candidate = candidate.model_copy(
+            update={"image_url": candidate.image_url.replace("/card/", "/other/")}
+        )
+    run = None
+    if evidence.startswith("shortlist_"):
+        run = ShortlistRun(
+            game="svwb",
+            catalogue_sha256=HASH
+            if evidence == "shortlist_stale"
+            else catalogue_sha256,
+            recipe="sift800-ratio075-ransac5-v1",
+            top_k=100,
+            known_pairs=100,
+            known_top50=98 if evidence == "shortlist_weak_calibration" else 99,
+            known_top100=100,
+            cross_scope_pairs=20,
+            cross_scope_max_rank=51 if evidence == "shortlist_late" else 30,
+            cross_scope_over_50=1 if evidence == "shortlist_late" else 0,
+        )
+    record = Record.model_validate(
+        row.model_dump()
+        | {
+            "scope": "catalogue",
+            "as_of": "2026-11-29",
+            "same_card_targets": (),
+            "candidates": row.matches() if state == "matched" else (candidate,),
+            "complete": state == "not_found",
+            "review_level": "confirmed"
+            if evidence == "full_reviewed"
+            else row.review_level,
+            "manual_review": {
+                "source": "Synthetic visual comparison",
+                "reviewed_on": "2026-11-29",
+                "matched_candidates": (),
+            }
+            if evidence == "full_reviewed"
+            else None,
+            "catalogue_coverage": {
+                "catalogue_sha256": HASH if evidence == "stale" else catalogue_sha256,
+                "max_inliers": candidate.inliers,
+            }
+            if state == "not_found" and run is None
+            else None,
+            "shortlist": {"run": run.key(), "compared": 100, "max_inliers": 0}
+            if run is not None
+            else None,
+        }
+    )
+    adopted = entry(tmp_path, (record,), run=run)
+    config = object_value(parse(baseline.build.configuration.encode()))
+    context = baseline.changed(config | adopted.configuration())
+    sources = Sources({"test-store": baseline.store}, baseline.root, context)
+    with template(("digital_art",)).copy() as db:
+        publish_art(db, baseline)
+        existing_links = db.rows("digital_link")
+        with db.transaction():
+            result = populate(
+                db, adopted, revision=baseline.authored, links=None, sources=sources
+            )
+        assert result[published] == 1
+        assert sum(result.values()) == 1
+        assert db.rows("digital_link") == existing_links
+        assert bool(db.rows("digital_art_link")) == (state == "matched")
+        coverage = db.rows("digital_art_coverage")[0].values
+        assert coverage["state"] == published
+        assert coverage["scope"] == "catalogue"
+        assert coverage["as_of"] == "2026-11-29"
+
+
+def test_catalogue_absence_rejects_a_shortlist(baseline: Fixture) -> None:
+    row = art_record(baseline, "not_found")
+    with pytest.raises(ValueError, match="requires complete catalogue evidence"):
+        Record.model_validate(
+            row.model_dump()
+            | {
+                "scope": "catalogue",
+                "as_of": "2026-11-29",
+                "same_card_targets": (),
+            }
         )
 
 

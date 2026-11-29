@@ -101,7 +101,7 @@ def test_programs_require_the_new_minor_profile_and_preserve_manual_support(
     packed: Snapshot, admitted: tuple[Projection, Ownership]
 ) -> None:
     assert packed.manifest["format_version"] == "4.1.0"
-    assert packed.manifest["min_reader_version"] == "4.1.1"
+    assert packed.manifest["min_reader_version"] == "4.1.2"
     assert "dsl-programs-v1" in array(packed.manifest["required_capabilities"])
     packed.verify(admitted[0])
     payload = object_value(parse(packed.payloads["programs"].raw))
@@ -113,6 +113,12 @@ def test_programs_require_the_new_minor_profile_and_preserve_manual_support(
         }
     ]
     rows = admitted[0].tables["card_engine_support"]
+    assert (
+        next(row for row in admitted[0].tables["card"] if row["id"] == "card")[
+            "engine_supported"
+        ]
+        is True
+    )
     support = next(row for row in rows if row["card_id"] == "card")["shared"]
     assert object_value(support)["status"] == "draft"
     assert object_value(support)["reasons"] == ["engine_unassigned"]

@@ -656,7 +656,7 @@
         "ja",
         "zh-Hant"
       ],
-      "min_reader_version": "4.0.3",
+      "min_reader_version": "4.0.4",
       "required_capabilities": [
         "column-partition-v1",
         "digital-same-name-links-v1",
@@ -669,9 +669,9 @@
       ],
       "files": [
         {
-          "path": "snapshots/blobs/ac7ddbb0d83c15a6cbf57a206fbb27ef53777c60a73a354ccd78271349f11c90.json",
-          "sha256": "sha256:ac7ddbb0d83c15a6cbf57a206fbb27ef53777c60a73a354ccd78271349f11c90",
-          "bytes": 6833,
+          "path": "snapshots/blobs/edbcfbd8856455dbeb2276c79f09149a0c065c761d89c716fdcd770dad8cf989.json",
+          "sha256": "sha256:edbcfbd8856455dbeb2276c79f09149a0c065c761d89c716fdcd770dad8cf989",
+          "bytes": 6877,
           "key": "catalog/en/family-BP02/0",
           "role": "bootstrap",
           "purpose": "catalog",
@@ -731,9 +731,9 @@
           }
         },
         {
-          "path": "snapshots/blobs/b785aff4441f04b8a1140557b6f8e3e061caf630d563e16ac9e1d710b30651b5.json",
-          "sha256": "sha256:b785aff4441f04b8a1140557b6f8e3e061caf630d563e16ac9e1d710b30651b5",
-          "bytes": 6809,
+          "path": "snapshots/blobs/68da439cd8c78c2794c28b0353be6a44f27913834af6abbe2e6354673078a937.json",
+          "sha256": "sha256:68da439cd8c78c2794c28b0353be6a44f27913834af6abbe2e6354673078a937",
+          "bytes": 6853,
           "key": "catalog/jp/family-BP02/0",
           "role": "bootstrap",
           "purpose": "catalog",
@@ -850,8 +850,8 @@
           }
         },
         {
-          "path": "snapshots/blobs/3a82a2c53158d8b5c6b34bdf4678b6d3643809777daf81bb7d1ee08d211a4435.json",
-          "sha256": "sha256:3a82a2c53158d8b5c6b34bdf4678b6d3643809777daf81bb7d1ee08d211a4435",
+          "path": "snapshots/blobs/d52170d9ccb672ebc42641d6cb3dc8261501c9c95fac2d51ee2e91d6a59a6a79.json",
+          "sha256": "sha256:d52170d9ccb672ebc42641d6cb3dc8261501c9c95fac2d51ee2e91d6a59a6a79",
           "bytes": 3236,
           "key": "detail/en/family-BP02/0",
           "role": "text",
@@ -887,7 +887,7 @@
           "dependencies": [
             {
               "key": "catalog/en/family-BP02/0",
-              "sha256": "sha256:ac7ddbb0d83c15a6cbf57a206fbb27ef53777c60a73a354ccd78271349f11c90"
+              "sha256": "sha256:edbcfbd8856455dbeb2276c79f09149a0c065c761d89c716fdcd770dad8cf989"
             },
             {
               "key": "catalog/shared/shared/0",
@@ -901,19 +901,19 @@
           "source_refs": [
             {
               "key": "catalog/en/family-BP02/0",
-              "sha256": "sha256:ac7ddbb0d83c15a6cbf57a206fbb27ef53777c60a73a354ccd78271349f11c90"
+              "sha256": "sha256:edbcfbd8856455dbeb2276c79f09149a0c065c761d89c716fdcd770dad8cf989"
             },
             {
               "key": "catalog/jp/family-BP02/0",
-              "sha256": "sha256:b785aff4441f04b8a1140557b6f8e3e061caf630d563e16ac9e1d710b30651b5"
+              "sha256": "sha256:68da439cd8c78c2794c28b0353be6a44f27913834af6abbe2e6354673078a937"
             },
             {
               "key": "detail/en/family-BP02/0",
-              "sha256": "sha256:3a82a2c53158d8b5c6b34bdf4678b6d3643809777daf81bb7d1ee08d211a4435"
+              "sha256": "sha256:d52170d9ccb672ebc42641d6cb3dc8261501c9c95fac2d51ee2e91d6a59a6a79"
             },
             {
               "key": "detail/jp/family-BP02/0",
-              "sha256": "sha256:40be95b362448e1a65ce377e7e55397713a435feccc73a0b85d854c2c9af9a24"
+              "sha256": "sha256:4659dc3e7c8cae58923b1fd3cf1c6259864db9b8a1c4e07414c41d752d6a40e6"
             },
             {
               "key": "history/jp/family-BP02/0",
@@ -925,8 +925,8 @@
           }
         },
         {
-          "path": "snapshots/blobs/40be95b362448e1a65ce377e7e55397713a435feccc73a0b85d854c2c9af9a24.json",
-          "sha256": "sha256:40be95b362448e1a65ce377e7e55397713a435feccc73a0b85d854c2c9af9a24",
+          "path": "snapshots/blobs/4659dc3e7c8cae58923b1fd3cf1c6259864db9b8a1c4e07414c41d752d6a40e6.json",
+          "sha256": "sha256:4659dc3e7c8cae58923b1fd3cf1c6259864db9b8a1c4e07414c41d752d6a40e6",
           "bytes": 3185,
           "key": "detail/jp/family-BP02/0",
           "role": "text",
@@ -962,7 +962,7 @@
           "dependencies": [
             {
               "key": "catalog/jp/family-BP02/0",
-              "sha256": "sha256:b785aff4441f04b8a1140557b6f8e3e061caf630d563e16ac9e1d710b30651b5"
+              "sha256": "sha256:68da439cd8c78c2794c28b0353be6a44f27913834af6abbe2e6354673078a937"
             },
             {
               "key": "catalog/shared/shared/0",
@@ -976,15 +976,15 @@
           "source_refs": [
             {
               "key": "catalog/en/family-BP02/0",
-              "sha256": "sha256:ac7ddbb0d83c15a6cbf57a206fbb27ef53777c60a73a354ccd78271349f11c90"
+              "sha256": "sha256:edbcfbd8856455dbeb2276c79f09149a0c065c761d89c716fdcd770dad8cf989"
             },
             {
               "key": "catalog/jp/family-BP02/0",
-              "sha256": "sha256:b785aff4441f04b8a1140557b6f8e3e061caf630d563e16ac9e1d710b30651b5"
+              "sha256": "sha256:68da439cd8c78c2794c28b0353be6a44f27913834af6abbe2e6354673078a937"
             },
             {
               "key": "detail/jp/family-BP02/0",
-              "sha256": "sha256:40be95b362448e1a65ce377e7e55397713a435feccc73a0b85d854c2c9af9a24"
+              "sha256": "sha256:4659dc3e7c8cae58923b1fd3cf1c6259864db9b8a1c4e07414c41d752d6a40e6"
             },
             {
               "key": "history/en/family-BP02/0",
@@ -1102,8 +1102,8 @@
           }
         },
         {
-          "path": "snapshots/blobs/0b2afaa5bb6e006da3ef11a959c97911e53203c4e9b7b5f3e6dada77684ffb64.json",
-          "sha256": "sha256:0b2afaa5bb6e006da3ef11a959c97911e53203c4e9b7b5f3e6dada77684ffb64",
+          "path": "snapshots/blobs/487167f60c12af856f00c2900b748ad6caf92a4c1d054944d2dc4e9ad4edc099.json",
+          "sha256": "sha256:487167f60c12af856f00c2900b748ad6caf92a4c1d054944d2dc4e9ad4edc099",
           "bytes": 2729,
           "key": "print-detail/en/family-BP02/0",
           "role": "text",
@@ -1123,7 +1123,7 @@
           "dependencies": [
             {
               "key": "catalog/en/family-BP02/0",
-              "sha256": "sha256:ac7ddbb0d83c15a6cbf57a206fbb27ef53777c60a73a354ccd78271349f11c90"
+              "sha256": "sha256:edbcfbd8856455dbeb2276c79f09149a0c065c761d89c716fdcd770dad8cf989"
             },
             {
               "key": "catalog/shared/shared/0",
@@ -1136,8 +1136,8 @@
           }
         },
         {
-          "path": "snapshots/blobs/d4337dbfe8672ecb070a2e6e14068c6cc7013987bb538ecebc274591e4d2d8ca.json",
-          "sha256": "sha256:d4337dbfe8672ecb070a2e6e14068c6cc7013987bb538ecebc274591e4d2d8ca",
+          "path": "snapshots/blobs/63fb0ad802df6e68fa09e914907afb6ec1bbcc4df6a524029e1f5698e36b5464.json",
+          "sha256": "sha256:63fb0ad802df6e68fa09e914907afb6ec1bbcc4df6a524029e1f5698e36b5464",
           "bytes": 2729,
           "key": "print-detail/jp/family-BP02/0",
           "role": "text",
@@ -1157,7 +1157,7 @@
           "dependencies": [
             {
               "key": "catalog/jp/family-BP02/0",
-              "sha256": "sha256:b785aff4441f04b8a1140557b6f8e3e061caf630d563e16ac9e1d710b30651b5"
+              "sha256": "sha256:68da439cd8c78c2794c28b0353be6a44f27913834af6abbe2e6354673078a937"
             },
             {
               "key": "catalog/shared/shared/0",
@@ -1600,7 +1600,8 @@
                       "unknown"
                     ]
                   ],
-                  []
+                  [],
+                  false
                 ],
                 [
                   "matrix-card:low_confidence",
@@ -1625,7 +1626,8 @@
                       "unknown"
                     ]
                   ],
-                  []
+                  [],
+                  false
                 ],
                 [
                   "matrix-card:missing",
@@ -1650,7 +1652,8 @@
                       "unknown"
                     ]
                   ],
-                  []
+                  [],
+                  false
                 ],
                 [
                   "matrix-card:no_counterpart",
@@ -1675,7 +1678,8 @@
                       "unknown"
                     ]
                   ],
-                  []
+                  [],
+                  false
                 ]
               ]
             ]
@@ -1885,6 +1889,7 @@
                   null,
                   null,
                   null,
+                  null,
                   null
                 ],
                 [
@@ -1920,6 +1925,7 @@
                       []
                     ]
                   ],
+                  null,
                   null,
                   null,
                   null,
@@ -1971,6 +1977,7 @@
                   null,
                   null,
                   null,
+                  null,
                   null
                 ],
                 [
@@ -2006,6 +2013,7 @@
                       []
                     ]
                   ],
+                  null,
                   null,
                   null,
                   null,
@@ -2502,7 +2510,8 @@
                       "unknown"
                     ]
                   ],
-                  []
+                  [],
+                  false
                 ],
                 [
                   "matrix-card:low_confidence",
@@ -2527,7 +2536,8 @@
                       "unknown"
                     ]
                   ],
-                  []
+                  [],
+                  false
                 ],
                 [
                   "matrix-card:missing",
@@ -2552,7 +2562,8 @@
                       "unknown"
                     ]
                   ],
-                  []
+                  [],
+                  false
                 ],
                 [
                   "matrix-card:no_counterpart",
@@ -2577,7 +2588,8 @@
                       "unknown"
                     ]
                   ],
-                  []
+                  [],
+                  false
                 ]
               ]
             ]
@@ -2779,6 +2791,7 @@
                   null,
                   null,
                   null,
+                  null,
                   null
                 ],
                 [
@@ -2814,6 +2827,7 @@
                       []
                     ]
                   ],
+                  null,
                   null,
                   null,
                   null,
@@ -2865,6 +2879,7 @@
                   null,
                   null,
                   null,
+                  null,
                   null
                 ],
                 [
@@ -2900,6 +2915,7 @@
                       []
                     ]
                   ],
+                  null,
                   null,
                   null,
                   null,
@@ -3374,7 +3390,7 @@
               {
                 "file": {
                   "key": "catalog/en/family-BP02/0",
-                  "sha256": "sha256:ac7ddbb0d83c15a6cbf57a206fbb27ef53777c60a73a354ccd78271349f11c90"
+                  "sha256": "sha256:edbcfbd8856455dbeb2276c79f09149a0c065c761d89c716fdcd770dad8cf989"
                 },
                 "owner": {
                   "id": "BP02",
@@ -3747,7 +3763,7 @@
               {
                 "file": {
                   "key": "catalog/jp/family-BP02/0",
-                  "sha256": "sha256:b785aff4441f04b8a1140557b6f8e3e061caf630d563e16ac9e1d710b30651b5"
+                  "sha256": "sha256:68da439cd8c78c2794c28b0353be6a44f27913834af6abbe2e6354673078a937"
                 },
                 "owner": {
                   "id": "BP02",
@@ -4912,7 +4928,7 @@
               {
                 "file": {
                   "key": "catalog/en/family-BP02/0",
-                  "sha256": "sha256:ac7ddbb0d83c15a6cbf57a206fbb27ef53777c60a73a354ccd78271349f11c90"
+                  "sha256": "sha256:edbcfbd8856455dbeb2276c79f09149a0c065c761d89c716fdcd770dad8cf989"
                 },
                 "owner": {
                   "id": "BP02",
@@ -5266,7 +5282,7 @@
               {
                 "file": {
                   "key": "catalog/jp/family-BP02/0",
-                  "sha256": "sha256:b785aff4441f04b8a1140557b6f8e3e061caf630d563e16ac9e1d710b30651b5"
+                  "sha256": "sha256:68da439cd8c78c2794c28b0353be6a44f27913834af6abbe2e6354673078a937"
                 },
                 "owner": {
                   "id": "BP02",

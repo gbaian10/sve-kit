@@ -34,12 +34,12 @@ const TABLES = new Set([
 ])
 
 const FIELDS: Readonly<Record<string, readonly string[]>> = {
-  card: ["id", "home_set_id", "regions", "exclusive_regions"],
+  card: ["id", "home_set_id", "regions", "exclusive_regions", "engine_supported"],
   keyword: ["id", "code", "kind", "name_unit_id", "translations"],
   card_engine_support: ["card_id", "region_blocks"],
   digital_link: ["card_id", "digital_card_id", "relation"],
   digital_card: ["id", "game"],
-  digital_art_coverage: ["art_id", "game", "state"],
+  digital_art_coverage: ["art_id", "game", "state", "scope"],
   art: ["id", "artists"],
   artist: ["id", "display_name"],
   face: ["id", "card_id", "ordinal", "current", "wording"],
@@ -51,6 +51,7 @@ const FIELDS: Readonly<Record<string, readonly string[]>> = {
     "int_id",
     "home_set_id",
     "card_no_state",
+    "official_format",
     "catalog_state",
     "printed_code",
     "manual_name_unit_id",

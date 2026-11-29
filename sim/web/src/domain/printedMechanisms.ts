@@ -14,6 +14,9 @@ export const COLLAB_MECHANISM_GROUPS = [
     mechanisms: ["starting_amulet", "single_drive", "twin_drive"],
   },
 ] as const
+// Mechanisms that start a new line within their row: the Vanguard drives sit together on the
+// second line rather than splitting after the start amulet.
+export const MECHANISM_LINE_BREAKS: ReadonlySet<string> = new Set(["single_drive"])
 export type ClassMechanism = (typeof CLASS_MECHANISM_GROUPS)[number]["mechanisms"][number]
 export type CollabMechanism = (typeof COLLAB_MECHANISM_GROUPS)[number]["mechanisms"][number]
 export const CLASS_MECHANISMS: readonly ClassMechanism[] = CLASS_MECHANISM_GROUPS.flatMap(

@@ -91,6 +91,11 @@ def test_default_parsed_build_without_sve_archive(tmp_path: Path) -> None:  # ru
             "jp" if region == SourceRegion.JP else "en",
             '<div class="detail">Synthetic native card effect</div>',
         ).replace(b"SYN-01", number.encode())
+        if region == SourceRegion.EN:
+            raw = raw.replace(
+                b"<dt>Class</dt>",
+                b"<dt>Format</dt><dd>Gloryfinder</dd></dl><dl><dt>Class</dt>",
+            )
         resource = replace(
             _resource(
                 adapter.card_url(number), f"raw/{region.value}.html", raw, Kind.CARD
@@ -185,9 +190,12 @@ def test_default_parsed_build_without_sve_archive(tmp_path: Path) -> None:  # ru
     expected = offline.build(archived)
     store.root.rename(tmp_path / "unmounted-archive")
     actual = offline.build(recipe, bundle_dir=tmp_path / "bundle")
-    assert {row["region"] for row in actual.projection.tables["printing"]} == {
-        "en",
-        "jp",
+    assert {
+        row["region"]: row["official_format"]
+        for row in actual.projection.tables["printing"]
+    } == {
+        "en": "Gloryfinder",
+        "jp": None,
     }
     assert actual.projection.tables == expected.projection.tables
     assert (

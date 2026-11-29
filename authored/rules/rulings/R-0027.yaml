@@ -1,0 +1,30 @@
+format: 2
+kind: ruling
+id: R-0027
+revision: 1
+question: Genesis of Legend 只揭示零張或一張卡時，是否召喚其中任何一張？
+decision: 少於兩張時沒有第二個費用位置，因此略過召喚。兩張同費用時，每張各佔一個位置，擁有該費用的卡均適用召喚指示。
+evidence:
+  - ref: Q781
+    kind: supporting
+    url: https://en.shadowverse-evolve.com/cards/?cardno=GFB01a-023EN
+    note: 手牌只有咒術時沒有合法可公開的卡片。
+  - ref: Q782
+    kind: supporting
+    url: https://en.shadowverse-evolve.com/cards/?cardno=GFB01a-023EN
+    note: 最高費用有兩張時各佔一個位置，兩張均符合第二個位置的費用。
+  - ref: Q783
+    kind: supporting
+    url: https://en.shadowverse-evolve.com/cards/?cardno=GFB01a-023EN
+    note: 公開卡片的費用都相同時，各玩家召喚各自公開的卡片。
+  - ref: project
+    kind: project
+    date: "2026-11-29"
+    reason: 按官方相同費用的例子排列實際公開的卡片。少於兩張時沒有第二個位置可讀取。
+strength: inferred
+decided_on: "2026-11-29"
+applies_to: [I.reveal]
+hint:
+  zh-TW: 顯示少於兩張卡時略過召喚。兩張同費用時均適用召喚指示。
+  ja: 公開したカードが2枚未満なら召喚しません。コストが同じなら両方が召喚の対象です。
+  en: Skip the summon with fewer than two revealed cards. Both copies of a tied cost qualify.

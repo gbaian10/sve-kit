@@ -7,6 +7,7 @@ import type { CardSummary, ImageIndex } from "../../data"
 import { copyLimit } from "../../domain/copyLimit"
 import type { DisplayedName } from "../../domain/nameDisplay"
 import { CardImage } from "../card/CardImage"
+import { EngineUnsupportedBadge } from "../card/EngineUnsupportedBadge"
 import { listedCardNo } from "../card/listedCardNo"
 import { RestrictionBadge } from "../card/RestrictionBadge"
 import { UnlistedBadge } from "../card/UnlistedBadge"
@@ -127,6 +128,7 @@ const CardCell = memo(function CardCell({
           </span>
         )}
         {cell.summary.unlisted && <UnlistedBadge className="mt-1 self-start" />}
+        {cell.summary.engineUnsupported && <EngineUnsupportedBadge className="mt-1 self-start" />}
         {cell.summary.wordingPending && (
           <Badge className="mt-1 self-start">{labels.wordingPending}</Badge>
         )}

@@ -950,6 +950,7 @@ fn player_events_evolution_stages_preserve_the_actor_and_final_super_state() {
                 EventKind::Action(_)
                 | EventKind::Movement { .. }
                 | EventKind::Phase(_)
+                | EventKind::TurnStarted(_)
                 | EventKind::Result { .. } => None,
             })
             .collect::<Vec<_>>();

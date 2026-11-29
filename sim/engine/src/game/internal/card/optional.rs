@@ -5,6 +5,7 @@ use crate::game::internal::{
     Answer, CostPaymentPurpose, DecisionToken, InputDomain, InstructionOutcome, PlayDeclaration,
     QuestionStage, Wait,
 };
+use crate::game::player::events::PendingCancelReason;
 use crate::ir::events::discard as discard_header;
 use crate::ir::reveal_cost as reveal_payment;
 use crate::ir::shuffle;
@@ -823,7 +824,7 @@ impl Game {
             .clone();
         let published = self.published_knowledge();
         self.restore_player_state(origin, &published)?;
-        self.internal_cancel_occurrence(id, checkpoint);
+        self.internal_cancel_occurrence(id, checkpoint, PendingCancelReason::UnpaidCost);
         Ok(true)
     }
 

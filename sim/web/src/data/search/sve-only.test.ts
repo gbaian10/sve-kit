@@ -19,10 +19,13 @@ function fragment(table: string, rows: JsonObject[]): Fragment {
 }
 
 const cases = [
-  { card: "unlinked", arts: ["matched", "unknown"] },
-  { card: "linked", arts: ["matched", "exclusive", "unknown", "missing", "partial", "exclusive"] },
+  { card: "unlinked", arts: ["matched", "unknown", "exclusive"] },
+  {
+    card: "linked",
+    arts: ["matched", "exclusive", "unknown", "missing", "partial", "exclusive", "scoped"],
+  },
   { card: "single-game", arts: ["partial"] },
-  { card: "unresolved-target", arts: ["exclusive"] },
+  { card: "two-faces", arts: ["exclusive"] },
   { card: "character-only", arts: ["matched"] },
 ]
 
@@ -83,28 +86,26 @@ function bootstrap(catalogOnly = false): BootstrapColumns {
             region,
             card_no: `BP01-${card}-${String(i)}${region === "en" ? "EN" : ""}`,
             rarity_code: "gr",
-            ...(catalogOnly ? {} : { faces: [{ face_id: `f:${card}`, art_id: `${card}:${art}` }] }),
+            ...(catalogOnly
+              ? {}
+              : {
+                  faces: [
+                    { face_id: `f:${card}`, art_id: `${card}:${art}` },
+                    ...(card === "two-faces"
+                      ? [{ face_id: "f:back", art_id: "two-faces:matched" }]
+                      : []),
+                  ],
+                }),
           })),
         ),
       ),
     ]),
+    fragment("face", [
+      { id: "f:back", card_id: "two-faces", ordinal: 1, current: [], wording: [] },
+    ]),
     ...(catalogOnly
       ? []
       : [
-          fragment("digital_card", [
-            { id: "d:1", game: "sv1" },
-            { id: "d:2", game: "svwb" },
-          ]),
-          fragment("digital_link", [
-            ...["d:1", "d:2"].map((digital_card_id) => ({
-              card_id: "linked",
-              digital_card_id,
-              relation: "same_card",
-            })),
-            { card_id: "single-game", digital_card_id: "d:1", relation: "same_card" },
-            { card_id: "unresolved-target", digital_card_id: "missing", relation: "same_card" },
-            { card_id: "character-only", digital_card_id: "d:1", relation: "same_character" },
-          ]),
           fragment(
             "digital_art_coverage",
             cases.flatMap(({ card }) =>
@@ -116,7 +117,13 @@ function bootstrap(catalogOnly = false): BootstrapColumns {
                 { art_id: "unknown", game: "sv1", state: "not_found" },
                 { art_id: "unknown", game: "svwb", state: "unknown" },
                 { art_id: "partial", game: "sv1", state: "not_found" },
-              ].map((row) => ({ ...row, art_id: `${card}:${row.art_id}` })),
+                { art_id: "scoped", game: "sv1", state: "not_found" },
+                { art_id: "scoped", game: "svwb", state: "not_found" },
+              ].map((row) => ({
+                ...row,
+                art_id: `${card}:${row.art_id}`,
+                scope: row.art_id === "scoped" ? "same_card" : "catalogue",
+              })),
             ),
           ),
         ]),
@@ -136,9 +143,9 @@ it.each(["jp", "en"] as const)(
     completed.completeMechanics(full)
     completed.completeSveOnly(full)
     expect(completed.sveOnlyReady).toBe(true)
-    const eligible = ["unlinked", "linked", "single-game", "character-only"]
+    const eligible = ["unlinked", "linked"]
     const printings = eligible.flatMap((card) => {
-      const positions = card === "unlinked" ? [0, 1] : card === "linked" ? [1, 5] : [0]
+      const positions = card === "unlinked" ? [2] : [1, 5]
       return positions.map((i) => `${card}:${edition}:${String(i)}`)
     })
     for (const index of [
@@ -160,8 +167,8 @@ it.each(["jp", "en"] as const)(
           (unit === "card"
             ? eligible
             : unit === "art"
-              ? ["unlinked", "unlinked", "linked", "single-game", "character-only"]
-              : ["unlinked", "unlinked", "linked", "linked", "single-game", "character-only"]
+              ? ["unlinked", "linked"]
+              : ["unlinked", "linked", "linked"]
           ).sort(),
         )
         for (const item of result.items) expect(printings).toContain(item.summary?.printingId)

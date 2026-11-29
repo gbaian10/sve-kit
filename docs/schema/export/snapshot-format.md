@@ -15,7 +15,7 @@
 四層翻譯的來源政策已改依[翻譯契約 §1／§7.2](../domains/translation-contract.md#1-來源與顯示原則)：
 有效且已確認同卡同面的 JP 可供繁中，divergence 不構成此顯示門檻。
 本文的 basis、annotation 與改動欄序依 [4.0.0 公開 annotation 契約](public-annotation.md)。
-文字欄序使用 4.0.0 profile；4.1.0 使用 `dsl-programs-v1`，最低 reader 為 4.1.1。作者建置使用 4.2.0 供應程式及其永久版次關聯，最低 reader 為 4.2.0。4.2.0 沿用 4.1.0 的非程式資料封套，程式封套見傳輸 §3.4。已接線四層建置、annotation、每包每區基本目錄及固定背景帶。詳情字典按檔局部化，JP 來源正文譯文固定共用，來源呈現按一跳載入；容量與記憶體效能依 [size-budget](size-budget.md) 分別驗收。
+文字欄序使用 4.0.0 profile；4.1.0 使用 `dsl-programs-v1`，最低 reader 為 4.1.2。作者建置使用 4.2.0 供應程式及其永久版次關聯，最低 reader 為 4.2.1。4.2.0 沿用 4.1.0 的非程式資料封套，程式封套見傳輸 §3.4。已接線四層建置、annotation、每包每區基本目錄及固定背景帶。詳情字典按檔局部化，JP 來源正文譯文固定共用，來源呈現按一跳載入；容量與記憶體效能依 [size-budget](size-budget.md) 分別驗收。
 
 ## 1. 快照清單（manifest）、版本與容器
 
@@ -37,9 +37,9 @@ reader 編譯具型別 accessor，詳情分片保留 tuples＋ID→row 索引；
 
 | 集合 | 公開欄位 | 鍵與玩家用途（未註明 PK 者以首欄 `id` 為 PK） |
 | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `card` | `id, layout, identity_state, home_set_id, faces:[face_id], regions:[RegionView], exclusive_regions:[region]` | 每卡一格、各區預設入口、發行/對照狀態；`exclusive_regions` 是這張卡的限定地區（日版限定／英版限定，最多一區）：卡只在該區有版次（含人工版次），且已審查確認另一區無對應卡（`confirmed_none`），或它在該區所有版次的卡包（`printing.home_set_id`）另一區都已有版次。卡包另一區尚未有版次時是領先發售，不算限定。各區目錄只帶自己的 RegionView，前端只讀這欄 |
+| `card` | `id, layout, identity_state, home_set_id, faces:[face_id], regions:[RegionView], exclusive_regions:[region], engine_supported:Bool` | 每卡一格、各區預設入口、發行/對照狀態；`engine_supported` 是對戰引擎支援標記。`exclusive_regions` 是這張卡的限定地區（日版限定／英版限定，最多一區）：卡只在該區有版次（含人工版次），且已審查確認另一區無對應卡（`confirmed_none`），或它在該區所有版次的卡包（`printing.home_set_id`）另一區都已有版次。卡包另一區尚未有版次時是領先發售，不算限定。各區目錄只帶自己的 RegionView，前端只讀這欄 |
 | `face` | `id, card_id, ordinal, side, current:[{region,revision_id,basis}], wording:[WordingView]` | 雙面切換，兩面算同一實物 |
-| `printing` | `id, card_id, region, card_no, card_no_state, catalog_state, listing_confidence?, review_level, reference_urls:[url], variant_key, rarity_code?, rarity_badge?, rarity_raw, premium?, serial_total?, int_id, decklog_available, decklog_verification:unverified/verified, decklog_source_url?, decklog_checked_on?, faces:[PrintingFace], leader_name_frame:gold/white?, reprint?, stamp:{kind:Text?,year:Text?}?, serial:Bool?, printed_code?, manual_name_unit_id?, manual_type_code:ep/sep?, manual_available_on?, manual_date_precision:day/month/unknown?` | 每版次一格、版本區、分享碼解碼、圖像定位；`card_no_state=none` 時 `card_no` 為空字串，末五欄只供人工版次使用；日期值在 unknown 時為 null |
+| `printing` | `id, card_id, region, card_no, card_no_state, catalog_state, listing_confidence?, review_level, reference_urls:[url], variant_key, rarity_code?, rarity_badge?, rarity_raw, premium?, serial_total?, int_id, decklog_available, decklog_verification:unverified/verified, decklog_source_url?, decklog_checked_on?, faces:[PrintingFace], leader_name_frame:gold/white?, reprint?, stamp:{kind:Text?,year:Text?}?, serial:Bool?, printed_code?, manual_name_unit_id?, manual_type_code:ep/sep?, manual_available_on?, manual_date_precision:day/month/unknown?, official_format:Any/Gloryfinder?` | 每版次一格、版本區、分享碼解碼、圖像定位；`card_no_state=none` 時 `card_no` 為空字串，`printed_code` 到 `manual_date_precision` 五欄只供人工版次使用；日期值在 unknown 時為 null。`official_format` 保留英版卡片頁原值，日版或缺少來源值時為 null，並隨 printing bootstrap 匯出，供英版 Gloryfinder 篩選 |
 | `product_family` | `id, code, public_code, kind, name_unit_id, translations:[FieldTranslation]` | /sets 與 set 搜尋 |
 | `product` | `id, family_ids:[ID], region, product_code?, name_unit_id, product_type?, released_on?, date_precision, date_raw?, translations:[FieldTranslation]` | 單卡頁補充的商品名稱與日期 |
 | `printing_product` | `printing_id, product_id, available_on?, date_precision?, date_raw?, inclusion_kind, note_unit_id?, first_inclusion_state` | 複合 `PK(printing_id,product_id)`；單卡頁列出 PR／再錄收錄；初收錄（首次／再錄）篩選 |
@@ -69,7 +69,7 @@ reader 編譯具型別 accessor，詳情分片保留 tuples＋ID→row 索引；
 | `digital_art` | `id, digital_card_id, phase, style_key` | 數位進化面/styles/異畫對照 |
 | `digital_link` | `card_id, face_id?, digital_card_id, digital_phase?, relation, effect_similarity?, review_level` | 複合 `PK(全部欄)`；區分 `same_card/same_character/name_only/same_name`；`same_name` 待能力實作，本批不產生；`model_reviewed` 只供瀏覽、不供名 |
 | `digital_art_link` | `art_id, digital_art_id, relation, review_level` | 複合 `PK(art_id,digital_art_id)`；實體圖對數位圖 |
-| `digital_art_coverage` | `art_id, game, state, as_of` | 複合 `PK(art_id,game)`；matched/not_found/unknown，缺列為未知；not_found 僅限已審同卡候選範圍 |
+| `digital_art_coverage` | `art_id, game, state, scope, as_of` | 複合 `PK(art_id,game)`；matched/not_found/unknown，缺列為未知；scope 為 same_card 或 catalogue |
 | `digital_link_coverage` | `card_id, game, state, as_of` | 複合 `PK(card_id,game)`；尚未核對與核對無結果分開 |
 | `voice` | `id, digital_card_id, digital_phase?, lang, kind_code, variant?, interaction_target_id?, label_raw?, source_url, asset_path?, mime?, bytes?, duration_ms?, availability` | 語音瀏覽與來源切換；不預載音檔 |
 | `card_voice` | `card_id, voice_id, usage` | 複合 `PK(card_id,voice_id,usage)`；可播放的已採納對照/場景 |
@@ -125,8 +125,9 @@ translation 僅輸出上述欄位，用 `text_unit_id` 取譯文；同一 chosen
 producer／reader／合成 fixture 同步更新，既有 preview 必須重新匯出，不新增相容路徑。
 商品代碼先與已確認卡包代碼作不分大小寫的精確比對；複合碼全部成分都能對應時取其聯集。
 集合商品可取同代碼加單一小寫字母尾碼的已確認子卡包，例如 DSD01→DSD01a、DSD01b。
-其餘沿明示家族或同區 `printing_product` 的 `printing.home_set_id` 推導，
-不拿 `card.home_set_id` 判斷再錄商品，也不推算新的商品收錄關係。
+其餘由 producer 沿明示家族或同區 `printing_product` 所連版次的建置所有權推導，沿用已登錄的收錄關係。
+公開快照在 `product.family_ids` 提供推導結果。版次的所有權保存在分片的 `owner`，
+參見[傳輸契約的擁有者規則](snapshot-transport.md#5-永久-owner-與固定背景-band)。
 首頁可沿 `family_ids` 與 `product_family.kind`，取得每區商品發售日；商品型別的原採納規則不變。
 
 官方版次的 `rarity_raw` 保持原值，`rarity_code` 使用以下共用代碼；字典標籤是 JP 卡面標籤（即代碼的大寫）：
@@ -437,7 +438,7 @@ art.regions 由實際 `printing_face→printing.region` 唯一推導，`[en]` �
 
 `printing.int_id` 所有出貨列必填，發布後永久不改；依地區分段配發（[authored-layout.md](../domains/authored-layout.md) §3.2），但號段只是配號容量安排，地區一律讀 `printing.region`，不從號碼推算；解碼時一律查表取得版次，查無對應（含保留或未分配號段）即依下述未知 int 處理。`catalog_state/card_no_state/identity_state` 是獨立軸。`review_level=unreviewed/model_reviewed/sampled/confirmed`，由適用的 decision 推導，官方直抓未另審為 unreviewed，不把官方來源當人工確認。unlisted 才出已審可公開 `reference_urls`（至少一個，基本 EP／SEP 例外為空）；official 為 []，一般來源圖網址另在影像清單。信心 `listing_confidence` 不等於 `review_level`。暫定或無卡號的版次用 `/cards/_provisional/{int_id}`；官方 raw `card_no` 用 exact route；兩者改號 alias 分 namespace。非官方圖依 [build-db.md](../build/build-db.md) §17 採 `mirror_reviewed`，人工版次母檔的逐張核可依 [manual-printings §6](../domains/manual-printings.md#6-卡圖)；卡表快照 printing_image 的 `publication_state` 為 pending/approved，待確認不能出 variant/path；來源 URL 保留在 image_asset。建牌准入採 `regional_decklog`：依 printing.region 與 `decklog_available` 判斷，provisional 卡號/身分不擋加入、分享或匯出。verified 必有 `decklog_source_url` 與 `decklog_checked_on`；unverified 的日期為 null，available 依 `catalog_state=official` 預設 true，unlisted 預設 false，來源 URL 可空且 UI 明示未查證。建置資料庫的來源 FK 投影成可公開來源網址，不出完整稽核紀錄。Decklog 證據覆蓋預設，日英不得互相套用。這四欄屬 printing 頂層啟動包主儲存，詳情分片不重複，邏輯欄位白名單必填 Bool 與 verification，nullable 來源/日期依上述約束。
 
-官方資料庫未收錄的人工版次沿 [manual-printings-v1](../domains/manual-printings.md#7-建置與匯出)：版次掛在 registry 既有的 EP／SEP card／face 下，`card_no_state=none` 時 `card_no=""`，`printed_code` 是卡面印字、`manual_name_unit_id` 是人工卡名的 text_unit、`manual_type_code` 是人工種類 ep／sep，`manual_available_on`／`manual_date_precision` 為發放日期與精度（五欄為 printing 末尾的 nullable 欄，官方版次均為 null），印刷原文狀態 unknown，不以人工名稱造官方文字或 current。人工版次的面沒有觀測，不參與表記比較，該面的 current 與 wording 照官方版次決定；`reference_urls` 可為空只限基本 EP／SEP。官方 PR（含 PR-442）照常顯示卡文。
+官方資料庫未收錄的人工版次沿 [manual-printings-v1](../domains/manual-printings.md#7-建置與匯出)：版次掛在 registry 既有的 EP／SEP card／face 下，`card_no_state=none` 時 `card_no=""`，`printed_code` 是卡面印字、`manual_name_unit_id` 是人工卡名的 text_unit、`manual_type_code` 是人工種類 ep／sep，`manual_available_on`／`manual_date_precision` 為發放日期與精度（上述五欄可為 null，官方版次均為 null），印刷原文狀態 unknown，不以人工名稱造官方文字或 current。人工版次的面沒有觀測，不參與表記比較，該面的 current 與 wording 照官方版次決定；`reference_urls` 可為空只限基本 EP／SEP。官方 PR（含 PR-442）照常顯示卡文。
 
 舊碼照常解碼，既有牌組照常開啟保留原 `int_id`/數量/區域/位置；目前 unavailable 顯示 `decklog_unavailable` 警告與可用同地區同名版次替換建議，不能自動換卡/丟行。所有區域禁止新加入 unavailable 版次；新的分享碼與任何牌組匯出拒絕整次操作，舊解碼及本機牌組開啟/編輯不受此拒絕。未知 int 顯示 `needs_update` 並保留，不能猜版次後輸出。反向恢復可用即可再加入/分享/匯出；其他牌組合法性另驗。永久 `int_id` 不因此移除。
 

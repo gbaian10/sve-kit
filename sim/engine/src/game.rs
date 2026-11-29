@@ -91,6 +91,19 @@ pub struct Step {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+struct PrintedFace {
+    card: String,
+    face: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct CopiedCharacteristics {
+    print: PrintedFace,
+    cost: PrintedFace,
+    replaced_form: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 struct Object {
     id: String,
     card: String,
@@ -99,6 +112,8 @@ struct Object {
     zone: String,
     generation: u64,
     state: Value,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    copied_characteristics: Option<CopiedCharacteristics>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -460,6 +475,7 @@ impl Game {
                                 zone: zone.into(),
                                 generation: 0,
                                 state: attrs,
+                                copied_characteristics: None,
                             },
                         )
                         .is_some()
@@ -739,12 +755,25 @@ impl Game {
             .and_then(|evolved_id| self.state.objects.get(evolved_id))
             .unwrap_or(object))
     }
-    fn face(&self, id: &str) -> Result<&Value> {
+    fn information_print(&self, id: &str) -> Result<(&str, usize)> {
+        let object = self.object(id)?;
+        if let Some(copied) = &object.copied_characteristics {
+            return Ok((&copied.print.card, copied.print.face));
+        }
+        self.physical_information_print(id)
+    }
+
+    fn physical_information_print(&self, id: &str) -> Result<(&str, usize)> {
         let source = self.information_source(id)?;
-        self.catalog.face(
+        Ok((
             &source.card,
             usize::try_from(int(&source.state["face"])).map_err(invalid)?,
-        )
+        ))
+    }
+
+    fn face(&self, id: &str) -> Result<&Value> {
+        let (card, face) = self.information_print(id)?;
+        self.catalog.face(card, face)
     }
     fn object_type(&self, id: &str) -> Result<&str> {
         if let Some(kind) = self.internal_effective_kind(id)? {

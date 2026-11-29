@@ -3,8 +3,9 @@ use super::{
 };
 use crate::ir::{
     AbilityChoiceKind, AbilityCostPolicy, AbilityOperand, AbilityTriggerPolicy, Action, Binding,
-    Cardinality, ChoiceDomain, Decision, DecisionId, DecisionKind, Declinable, Instruction,
-    InstructionContext, InstructionId, Nat, ObjectOperand, PlayerRef, ReceiptId, Visibility,
+    BoolRead, Cardinality, ChoiceDomain, Control, Decision, DecisionId, DecisionKind, Declinable,
+    Expr, Instruction, InstructionContext, InstructionId, Nat, ObjectOperand, PlayerRef, Program,
+    ReceiptId, Selector, Visibility,
 };
 
 impl BodyContext<'_> {
@@ -41,6 +42,18 @@ impl BodyContext<'_> {
                 return Err(unsupported(path));
             }
         };
+        self.ability_play_nodes(holder, filter, cost_policy, path, span, source)
+    }
+
+    fn ability_play_nodes(
+        &mut self,
+        holder: ObjectOperand,
+        filter: AbilityChoiceKind,
+        cost_policy: AbilityCostPolicy,
+        path: &str,
+        span: &SourceSpan,
+        source: &AbilitySource,
+    ) -> Result<Vec<Located<Node>>, LoweringError> {
         let binding = Binding::new(self.allocator.id(path)?, self.scope);
         let decision = Decision {
             id: DecisionId(self.card_allocator.id(path)?),
@@ -86,5 +99,106 @@ impl BodyContext<'_> {
                 },
             ),
         ])
+    }
+}
+
+impl BodyContext<'_> {
+    pub(super) fn copy_original(
+        &mut self,
+        name: &str,
+        may_play: bool,
+        path: &str,
+        span: &SourceSpan,
+        source: &AbilitySource,
+    ) -> Result<Vec<Located<Node>>, LoweringError> {
+        if !self.follower_targets.contains(name) {
+            return Err(unsupported(path));
+        }
+        let reference = *self.targets.get(name).ok_or_else(|| unsupported(path))?;
+        let id = self.card_allocator.id(path)?;
+        let instruction = Instruction {
+            id: InstructionId(id),
+            receipt: ReceiptId(id),
+            actor: PlayerRef::Controller {},
+            source: source.clone(),
+            precondition: None,
+            context: InstructionContext::Effect,
+            action: Action::CopyOriginal {
+                objects: Selector::Bound { reference },
+            },
+        };
+        let mut steps = vec![Self::located_step(
+            span,
+            path,
+            Node::Instruction {
+                instruction: Box::new(instruction),
+            },
+        )];
+        if may_play {
+            let follow_up = self.optional_copied_evolve(path, span, source)?;
+            steps.push(Self::located_step(span, path, follow_up));
+        }
+        Ok(steps)
+    }
+
+    fn optional_copied_evolve(
+        &mut self,
+        path: &str,
+        span: &SourceSpan,
+        source: &AbilitySource,
+    ) -> Result<Node, LoweringError> {
+        let parent = self.scope;
+        let scope = self.card_allocator.scope(path)?;
+        let body_scope = self.card_allocator.scope(path)?;
+        self.scope = body_scope;
+        let body = self.ability_play_nodes(
+            ObjectOperand::SourceHolder {},
+            AbilityChoiceKind::CopiedEvolutionTime,
+            AbilityCostPolicy::Normal,
+            path,
+            span,
+            source,
+        );
+        self.scope = parent;
+        let body = Program {
+            scope: body_scope,
+            steps: body?,
+        };
+        let bounds = Cardinality {
+            minimum: Nat(0),
+            maximum: Some(Nat(1)),
+        };
+        let id = self.card_allocator.id(path)?;
+        let question = Node::Control {
+            control: Control::May {
+                body,
+                receipt: ReceiptId(id),
+                choice: Decision {
+                    id: DecisionId(id),
+                    captures: vec![],
+                    actor: PlayerRef::Controller {},
+                    domain: ChoiceDomain::Integer {
+                        cardinality: bounds,
+                        binding: Binding::new(self.allocator.id(path)?, body_scope),
+                    },
+                    kind: DecisionKind::ResolutionChoice {
+                        may: Declinable::MayDecline,
+                        cardinality: bounds,
+                        precondition: None,
+                    },
+                    visibility: Visibility::Public {},
+                },
+            },
+        };
+        Ok(Node::Control {
+            control: Control::If {
+                condition: Expr::Live(Box::new(BoolRead::CopiedEvolutionTime {})),
+                then_body: Program {
+                    scope,
+                    steps: vec![Self::located_step(span, path, question)],
+                },
+                else_body: None,
+            },
+        })
     }
 }

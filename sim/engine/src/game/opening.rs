@@ -145,6 +145,7 @@ impl Game {
             "choose-first" => {
                 self.state.turn["first_player"] = decision["first"].clone();
                 self.state.turn["active"] = decision["first"].clone();
+                self.record_player_opening(string(&decision["first"]), None);
                 for controller in ["P1", "P2"] {
                     let frame = Frame {
                         controller: controller.into(),
@@ -157,6 +158,7 @@ impl Game {
                 self.state.flow["mulligan_by"] = decision["first"].clone();
             }
             "mulligan" => {
+                let mut redrawn = 0;
                 if decision["redo"] == true {
                     let frame = Frame {
                         controller: seat.into(),
@@ -167,9 +169,11 @@ impl Game {
                         .iter()
                         .map(|id| string(id).into())
                         .collect::<Vec<_>>();
+                    redrawn = i64::try_from(order.len()).map_err(invalid)?;
                     self.move_objects(&order, "deck", None, Some(Position::Bottom {}), &frame)?;
                     self.deal_opening(seat, &frame)?;
                 }
+                self.record_player_opening(seat, Some(redrawn));
                 if self.state.turn["first_player"] == seat {
                     self.state.flow["mulligan_by"] = json!(other(seat));
                 } else {
@@ -267,6 +271,8 @@ impl Game {
             self.record_player_opening_reveal(&public);
         }
         self.state.turn["elapsed_turns"][&first] = json!(1_i64);
+        self.state.turn["phase"] = json!("main");
+        self.record_player_turn_started();
         self.start_main()
     }
 

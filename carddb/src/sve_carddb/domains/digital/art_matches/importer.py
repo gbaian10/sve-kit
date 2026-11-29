@@ -1,25 +1,44 @@
-"""Materialize current art assertions only against this build's fresh same-card scope."""
+"""Materialize art assertions against the build's pinned digital sources."""
 
 from typing import TYPE_CHECKING
 
 from sve_carddb.build.rows import insert_exact
-from sve_carddb.core.json import array, canonical, digest, integer, object_value, parse
+from sve_carddb.core.json import (
+    array,
+    canonical,
+    digest,
+    integer,
+    object_value,
+    parse,
+    string,
+)
 from sve_carddb.core.provenance import SourceUse
 from sve_carddb.domains.digital.links.evidence import configured_refs
 from sve_carddb.domains.translations.digital import import_digital
+from sve_carddb.ingest.urls import canonicalize
+from sve_carddb.parse.pages import official_sv1, official_svwb
 
 if TYPE_CHECKING:
     from pydantic import JsonValue
 
     from sve_carddb.build import Database, Value
     from sve_carddb.domains.digital.art_matches.loader import Snapshot
-    from sve_carddb.domains.digital.art_matches.models import Record
+    from sve_carddb.domains.digital.art_matches.models import (
+        Candidate,
+        Record,
+        ShortlistRun,
+    )
     from sve_carddb.domains.digital.links.importer import Result as LinkResult
+    from sve_carddb.domains.digital.links.models import Phase
     from sve_carddb.domains.translations.sources import Sources
 
 
-def _catalogue(sources: Sources) -> dict[tuple[str, str], dict[str, JsonValue]]:
+def read_catalogue(
+    sources: Sources, negative_games: set[str]
+) -> tuple[dict[tuple[str, str], dict[str, JsonValue]], dict[str, str]]:
+    """Read the pinned Japanese catalogue and fingerprint complete API scopes."""
     result = {}
+    pages: dict[str, dict[str, tuple[int, str]]] = {}
     for ref in configured_refs(sources):
         lang, document, source = sources.document(ref)
         if lang != "ja":
@@ -36,11 +55,46 @@ def _catalogue(sources: Sources) -> dict[tuple[str, str], dict[str, JsonValue]]:
             if game == "sv1"
             else object_value(data["card_details"]).values()
         )
+        if game in negative_games:
+            count = len(entries) if game == "sv1" else data.get("count")
+            if type(count) is int:
+                pages.setdefault(game, {})[canonicalize(source.url)] = (
+                    count,
+                    source.sha256,
+                )
         for raw in entries:
             item = object_value(raw)
             common = item if game == "sv1" else object_value(item["common"])
             result[game, str(integer(common["card_id"]))] = item
-    return result
+    required = {}
+    for game, game_pages in pages.items():
+        cards = [item for (g, _), item in result.items() if g == game]
+        count = len(cards)
+        expected_urls = (
+            {official_sv1.api_url("ja")}
+            if game == "sv1"
+            else {
+                official_svwb.list_url("ja", offset)
+                for offset in range(0, count, official_svwb.PAGE_SIZE)
+            }
+        )
+        if (
+            count
+            and game_pages.keys() == expected_urls
+            and {total for total, _ in game_pages.values()} == {count}
+        ):
+            images = set().union(*(_images(game, item) for item in cards))
+            required[game] = digest(
+                canonical(
+                    [
+                        "digital-art-catalogue-v1",
+                        game,
+                        [[url, sha] for url, (_, sha) in sorted(game_pages.items())],
+                        [list(key) for key in sorted(images)],
+                    ]
+                )
+            )
+    return result, required
 
 
 def _images(game: str, item: dict[str, JsonValue]) -> set[tuple[str, str]]:
@@ -52,20 +106,32 @@ def _images(game: str, item: dict[str, JsonValue]) -> set[tuple[str, str]]:
                 ("normal", "evolved") if item["char_type"] == 1 else ("normal",)
             )
         }
-    common = object_value(item["common"])
-    hashes = {("normal", str(common["card_image_hash"]))}
+    return {(phase, key) for phase, key, _ in svwb_renders(item)}
+
+
+def svwb_renders(item: dict[str, JsonValue]) -> tuple[tuple[Phase, str, str], ...]:
+    """Share the API's render coverage and its normal/evolved style pairing."""
+    images: list[tuple[Phase, str, str]] = [
+        ("normal", string(object_value(item["common"])["card_image_hash"]), "base")
+    ]
     if item["evo"]:
-        hashes.add(("evolved", str(object_value(item["evo"])["card_image_hash"])))
-    for raw in array(item["style_card_list"]):
+        images.append(
+            ("evolved", string(object_value(item["evo"])["card_image_hash"]), "base")
+        )
+    for number, raw in enumerate(array(item["style_card_list"]), 1):
         style = object_value(raw)
-        hashes.add(("normal", str(style["hash"])))
+        label = f"style-{number}"
+        images.append(("normal", string(style["hash"]), label))
         if style["evo_hash"]:
-            hashes.add(("evolved", str(style["evo_hash"])))
-    return hashes
+            images.append(("evolved", string(style["evo_hash"]), label))
+    return tuple(images)
 
 
 def _current_images(
-    record: Record, catalogue: dict[tuple[str, str], dict[str, JsonValue]]
+    record: Record,
+    catalogue: dict[tuple[str, str], dict[str, JsonValue]],
+    catalogue_digests: dict[str, str],
+    shortlist_run: ShortlistRun | None,
 ) -> bool:
     required = set()
     for official in record.same_card_targets:
@@ -78,16 +144,74 @@ def _current_images(
         item = catalogue.get((record.game, candidate.official_id))
         if item is None:
             return False
-        image = (
-            candidate.official_id
-            if record.game == "sv1"
-            else candidate.image_url.rsplit("/", 1)[-1].removesuffix(".png")
-        )
-        key = candidate.phase, image
-        if key not in _images(record.game, item):
+        key = _image_key(record, candidate, item)
+        if key is None:
             return False
         present.add(key)
-    return record.state != "not_found" or required <= present
+    if record.state != "not_found":
+        return True
+    coverage = record.catalogue_coverage or shortlist_run
+    if coverage is not None:
+        return (
+            shortlist_run is None or shortlist_run.qualified()
+        ) and coverage.catalogue_sha256 == catalogue_digests.get(record.game)
+    return bool(required and required <= present)
+
+
+def _image_key(
+    record: Record, candidate: Candidate, item: dict[str, JsonValue]
+) -> tuple[str, str] | None:
+    known = _images(record.game, item)
+    if record.game != "sv1":
+        image = candidate.image_url.rsplit("/", 1)[-1].removesuffix(".png")
+        key = candidate.phase, image
+        if key in known and (
+            record.scope == "same_card"
+            or candidate.image_url == official_svwb.image_url(image)
+        ):
+            return key
+        return None
+    if record.scope == "same_card":
+        key = candidate.phase, candidate.official_id
+        return key if key in known else None
+    if candidate.sv1_card_page_sha256 is not None:
+        return _card_page_key(candidate, known)
+    return _sv1_template_key(candidate, known)
+
+
+def _card_page_key(
+    candidate: Candidate, known: set[tuple[str, str]]
+) -> tuple[str, str] | None:
+    if not any(phase == candidate.phase for phase, _ in known):
+        return None
+    try:
+        official_sv1.image_path(candidate.image_url)
+    except ValueError:
+        return None
+    return candidate.phase, candidate.image_url
+
+
+def _sv1_template_key(
+    candidate: Candidate, known: set[tuple[str, str]]
+) -> tuple[str, str] | None:
+    face = (
+        official_sv1.Face.BASE
+        if candidate.phase == "normal"
+        else official_sv1.Face.EVOLVED
+    )
+    if not official_sv1.is_template(candidate.image_url, face):
+        return None
+    identifier = candidate.image_url.rsplit("/", 1)[-1][2:-4]
+    key = candidate.phase, identifier
+    if key not in known and (
+        identifier != candidate.official_id
+        or not any(phase == candidate.phase for phase, _ in known)
+    ):
+        return None
+    # The rotation image does not cover the corresponding standard image.
+    return candidate.phase, (
+        candidate.image_url if "/ts_rotation/" in candidate.image_url else identifier
+    )
 
 
 def _source(db: Database, path: str, sha256: str, revision: str) -> str:
@@ -158,7 +282,18 @@ def _fresh(
     sources: Sources,
 ) -> list[tuple[Record, str]]:
     art = {str(r.values["id"]): r.values for r in db.rows("art")}
-    catalogue = {} if links is None else _catalogue(sources)
+    art_records = snapshot.records()
+    negative_games: set[str] = {
+        record.game
+        for record in art_records
+        if record.scope == "catalogue" and record.state == "not_found"
+    }
+    catalogue, catalogue_digests = (
+        read_catalogue(sources, negative_games)
+        if links is not None
+        or any(record.scope == "catalogue" for record in art_records)
+        else ({}, {})
+    )
     uses = {
         (r.values["printing_id"], r.values["face_id"]): r.values["art_id"]
         for r in db.rows("printing_face")
@@ -172,7 +307,7 @@ def _fresh(
                         link.subject.official_id
                     )
     fresh: list[tuple[Record, str]] = []
-    for record in snapshot.records():
+    for record in art_records:
         parent = art.get(record.art_id)
         if parent is None:
             continue
@@ -183,8 +318,15 @@ def _fresh(
         )
         witness = record.witness
         valid = (
-            set(record.same_card_targets) == current
-            and _current_images(record, catalogue)
+            (record.scope == "catalogue" or set(record.same_card_targets) == current)
+            and _current_images(
+                record,
+                catalogue,
+                catalogue_digests,
+                snapshot.index.shortlist_runs[record.shortlist.run]
+                if record.shortlist is not None
+                else None,
+            )
             and (
                 witness is not None
                 and witness.face_id == record.face_id
@@ -274,7 +416,8 @@ def populate(
                 "art_id": record.art_id,
                 "game": record.game,
                 "state": state,
-                "as_of": snapshot.index.as_of,
+                "scope": record.scope,
+                "as_of": record.as_of or snapshot.index.as_of,
                 "decision_id": decision,
             },
             ("art_id", "game"),

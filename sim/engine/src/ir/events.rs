@@ -115,6 +115,7 @@ variants!(EventPattern {
     LeaveField { binding: Binding<LeaveFieldEvent>, predicate: Expr<Bool> } => ["event.match.LeaveField"],
     EnterEx { binding: Binding<EnterExEvent>, predicate: Expr<Bool> } => ["event.match.EnterEx"],
     Draw { binding: Binding<DrawEvent>, predicate: Expr<Bool> } => ["event.match.Draw"],
+    DeckSearched {} => ["event.match.DeckSearched"],
     Discard { binding: Binding<DiscardEvent>, predicate: Expr<Bool> } => ["event.match.Discard"],
     Destroy { binding: Binding<DestroyEvent>, predicate: Expr<Bool> } => ["event.match.Destroy"],
     Banish { binding: Binding<BanishEvent>, predicate: Expr<Bool> } => ["event.match.Banish"],

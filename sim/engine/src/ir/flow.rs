@@ -89,6 +89,7 @@ variants!(AbilityOperand {
     Selected { selection: Binding<RuntimeAbilityReference> } => []
 });
 tags!(AbilityChoiceKind {
+    CopiedEvolutionTime,
     EvolutionTime,
     UnionBurst
 });

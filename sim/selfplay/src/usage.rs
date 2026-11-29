@@ -14,6 +14,8 @@ pub struct Uses {
     pub abilities: u64,
     /// Abilities from its text that finished resolving, triggered ones included.
     pub resolved: u64,
+    /// Trigger occurrences that entered the pending queue.
+    pub triggered: u64,
     /// Moves onto a field.
     pub entered: u64,
     /// Moves into a cemetery.
@@ -28,6 +30,7 @@ impl Uses {
             Kind::Played => &mut self.played,
             Kind::Ability => &mut self.abilities,
             Kind::Resolved => &mut self.resolved,
+            Kind::Triggered => &mut self.triggered,
             Kind::Entered => &mut self.entered,
             Kind::Cemetery => &mut self.cemetery,
             Kind::Evolved => &mut self.evolved,
@@ -39,6 +42,7 @@ impl Uses {
         self.played = self.played.saturating_add(other.played);
         self.abilities = self.abilities.saturating_add(other.abilities);
         self.resolved = self.resolved.saturating_add(other.resolved);
+        self.triggered = self.triggered.saturating_add(other.triggered);
         self.entered = self.entered.saturating_add(other.entered);
         self.cemetery = self.cemetery.saturating_add(other.cemetery);
         self.evolved = self.evolved.saturating_add(other.evolved);
@@ -48,6 +52,7 @@ impl Uses {
         self.played = self.played.max(other.played);
         self.abilities = self.abilities.max(other.abilities);
         self.resolved = self.resolved.max(other.resolved);
+        self.triggered = self.triggered.max(other.triggered);
         self.entered = self.entered.max(other.entered);
         self.cemetery = self.cemetery.max(other.cemetery);
         self.evolved = self.evolved.max(other.evolved);
@@ -59,6 +64,7 @@ enum Kind {
     Played,
     Ability,
     Resolved,
+    Triggered,
     Entered,
     Cemetery,
     Evolved,
@@ -99,6 +105,12 @@ fn counted(body: &EventBody) -> Option<(&str, Kind, Option<Seat>)> {
     } = body
     {
         return Some((text_printing(source), Kind::Resolved, Some(*player)));
+    }
+    if let EventBody::TriggerPending {
+        controller, source, ..
+    } = body
+    {
+        return Some((text_printing(source), Kind::Triggered, Some(*controller)));
     }
     if let EventBody::Evolved {
         form: Some(card), ..
@@ -195,10 +207,15 @@ mod tests {
     }
 
     #[test]
-    fn a_resolution_both_seats_saw_counts_once() {
+    fn triggered_and_resolved_occurrences_both_seats_saw_count_once() {
         let resolved: EventDelivery = serde_json::from_value(json!({
             "status": "available", "animate": [], "batches": [{"id": "b", "events": [{
                 "id": "e1", "cause": "c", "parent": null, "about": [], "presentation_id": null,
+                "body": {"kind": "trigger_pending", "controller": "p2", "timing": "enter_field",
+                    "source": {"kind": "card", "printing_id": "test-follower", "face": null,
+                        "line": null, "holder": null}}
+            }, {
+                "id": "e2", "cause": "c", "parent": null, "about": [], "presentation_id": null,
                 "body": {"kind": "ability_resolved", "player": "p2", "holder": null,
                     "source": {"kind": "card", "printing_id": "test-follower", "face": null,
                         "line": null, "holder": null},
@@ -213,6 +230,7 @@ mod tests {
             tally.merged().get("test-follower"),
             Some(&Uses {
                 resolved: 1,
+                triggered: 1,
                 ..Uses::default()
             })
         );

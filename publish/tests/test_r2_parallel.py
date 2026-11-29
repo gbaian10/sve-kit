@@ -160,7 +160,7 @@ def test_invalid_jobs_are_rejected_before_export_or_credentials(
     result = CliRunner().invoke(app, ["snapshot", "upload", "--jobs", str(jobs)])
     assert result.exit_code != 0
     assert "--jobs" in result.output
-    assert "range" in result.output
+    assert "greater than or equal to 1" in result.output
     export(images, roots, step=0)
     fake = DelayedS3()
     with memory_store(fake) as store:

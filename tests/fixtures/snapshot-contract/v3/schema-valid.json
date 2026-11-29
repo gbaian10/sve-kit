@@ -12,7 +12,8 @@
       [],
       [
         "jp"
-      ]
+      ],
+      false
     ]
   },
   {
@@ -61,6 +62,7 @@
       null,
       null,
       null,
+      null,
       null
     ]
   },
@@ -90,6 +92,7 @@
       [],
       null,
       true,
+      null,
       null,
       null,
       null,
@@ -134,7 +137,8 @@
       "t:ja:c011ad4340c14396",
       "ep",
       null,
-      "unknown"
+      "unknown",
+      null
     ],
     "name": "unnumbered-manual"
   },
@@ -1678,7 +1682,7 @@
         "zh-Hant"
       ],
       "mechanic_universe_id": "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-      "min_reader_version": "4.0.3",
+      "min_reader_version": "4.0.4",
       "partitioning": {
         "algorithm": "sha256-mod-v1",
         "bucket_count": 64
@@ -1814,7 +1818,7 @@
         "data_version": "20260929T010203Z-0001",
         "published_at": "2026-09-29T01:02:03Z",
         "format_version": "4.0.0",
-        "min_reader_version": "4.0.3",
+        "min_reader_version": "4.0.4",
         "required_capabilities": [
           "column-partition-v1",
           "digital-same-name-links-v1",
@@ -1984,7 +1988,7 @@
         "data_version": "preview-20260929T010203Z-0001",
         "published_at": "2026-09-29T01:02:03Z",
         "format_version": "4.0.0",
-        "min_reader_version": "4.0.3",
+        "min_reader_version": "4.0.4",
         "required_capabilities": [
           "column-partition-v1",
           "digital-same-name-links-v1",
@@ -2201,7 +2205,8 @@
       null,
       null,
       "2025-07-03",
-      "day"
+      "day",
+      null
     ]
   },
   {
@@ -2239,7 +2244,8 @@
       null,
       null,
       "2025-09",
-      "month"
+      "month",
+      null
     ]
   },
   {
@@ -2277,7 +2283,8 @@
       null,
       null,
       null,
-      "unknown"
+      "unknown",
+      null
     ]
   },
   {
@@ -2286,6 +2293,7 @@
       "art:synthetic",
       "sv1",
       "matched",
+      "catalogue",
       "2026-11-16"
     ]
   },
@@ -2295,6 +2303,7 @@
       "art:synthetic",
       "sv1",
       "not_found",
+      "catalogue",
       "2026-11-16"
     ]
   },
@@ -2304,6 +2313,7 @@
       "art:synthetic",
       "sv1",
       "unknown",
+      "catalogue",
       "2026-11-16"
     ]
   }

@@ -825,17 +825,26 @@ impl Game {
         id: &str,
     ) -> Result<CardProperties> {
         let object = self.object(id)?;
-        let source = self.information_source(id)?;
+        let (card, face) = if let Some(copied) = &object.copied_characteristics {
+            (
+                &copied.print.card,
+                u64::try_from(copied.print.face).map_err(invalid)?,
+            )
+        } else {
+            let source = self.information_source(id)?;
+            let face = source.state["face"]
+                .as_u64()
+                .ok_or_else(|| invalid("unknown effective card face"))?;
+            (&source.card, face)
+        };
         let public_state = !matches!(object.zone.as_str(), "hand" | "deck" | "evolve_deck")
             || (object.controller == seat(perspective) && object.zone != "deck");
         let state = public_state
             .then(|| self.observed_card_state(perspective, id, object))
             .transpose()?;
         Ok(CardProperties {
-            card: source.card.clone(),
-            face: source.state["face"]
-                .as_u64()
-                .ok_or_else(|| invalid("unknown effective card face"))?,
+            card: card.clone(),
+            face,
             names: self.card_names(id)?,
             kind: self.object_type(id)?.into(),
             traits: self.card_traits(id)?.into_iter().collect(),

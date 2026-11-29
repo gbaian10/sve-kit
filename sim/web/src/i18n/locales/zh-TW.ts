@@ -272,6 +272,8 @@ const zhTW = {
     updatingResults: "更新結果中…",
     restrictionsSynthetic: "合成測試資料，非官方禁限",
     restrictionsOnly: "只顯示禁限卡",
+    gloryfinderOnly: "只顯示 Gloryfinder 卡",
+    gloryfinderOnlyHint: "卡名下方印有 GLORYFINDER，只能用於 Gloryfinder 賽制",
     restrictionsSyntheticDate: "Standard · 以 {{date}} 合成一覽為準",
     restrictionsDate: "Standard · 以 {{date}} 官方一覽為準",
     restrictionsUnknown: "禁限資料未確認，無法篩選",
@@ -283,7 +285,8 @@ const zhTW = {
     unlistedOnly: "官方未收錄",
     unlistedOnlyHint: "官方卡表沒有的 EP／SEP 等",
     sveOnly: "SVE 專屬",
-    sveOnlyHint: "線上版沒有這張圖的版次（含線上版沒有的卡）",
+    sveOnlyHint:
+      "只顯示各卡面皆通過查核條件，且在兩代線上版卡片圖庫查無同圖的版次。查核未完成時，結果可能為空。",
     jpOnly: "日版限定卡",
     jpOnlyHint: "這張卡沒有英版（不含英版尚未發售的卡包）",
     enOnly: "英版限定卡",
@@ -421,7 +424,7 @@ const zhTW = {
     unknown: "待確認",
   },
   rarityBadge: {
-    premium: "碎閃",
+    premium: "Premium（碎閃）",
     premiumHint: "只有 BR、SR、GR 與無分類有碎閃；PR 的碎閃尚未收錄",
     unrated: "無分類",
     unratedHint:
@@ -549,6 +552,7 @@ const zhTW = {
     imageUnfetched: "卡圖未抓取",
     imageDownloading: "卡圖載入中",
     noEffect: "這張卡沒有效果文字",
+    engineUnsupported: "對戰引擎尚未支援這張卡的效果，含這張卡的牌組不能進大廳對戰。",
     noTranslation: "尚無譯名",
   },
   status: {
@@ -634,6 +638,7 @@ const zhTW = {
     },
   },
   cardPage: {
+    engineUnsupported: "引擎尚未支援",
     releaseDate: "發行日：",
     anniversaryStamp: "週年標誌",
     unknownStamp: "標誌種類未確認",
@@ -685,6 +690,7 @@ const zhTW = {
     notFoundHint: "卡號可能打錯了，或這張卡還沒收錄。",
   },
   decks: {
+    engineUnsupported: "含引擎尚未支援的卡",
     pageTitle: "我的牌組",
     listHint: "牌組存在這個瀏覽器裡；之後登入後可搬進帳號。",
     loading: "正在讀取牌組…",
@@ -1088,6 +1094,7 @@ const zhTW = {
   },
   play: {
     practice: {
+      engineUnsupported: "牌組含引擎尚未支援的卡，無法開始對局。",
       attack: "以{{name}}攻擊{{target}}",
       opponentLeader: "對手主戰者",
       resolve: "結算{{name}}的能力",

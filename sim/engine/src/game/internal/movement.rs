@@ -20,9 +20,9 @@ use crate::ir::{
     DestroyOutcome, DurationEnd, Effect, EffectId, EffectSource, Expr, Generation, Instruction,
     InstructionContext, MoveDestination, MoveMethod, MoveOutcome, MoveReason, MoveResult, MoveSpec,
     MovementEvent, Nat, NatOperation, Node, ObjectOperand, ObjectRef, OwnerZone, PlayerId,
-    PlayerRef, PlayerRelation, Polarity, Position, PositiveNat, Posture, ResultMember,
-    ResultMemberId, RuntimeObjectView, RuntimeZoneRef, SelectionView, Selector, SliceDirection,
-    SnapshotId, TimeAnchor, ZoneKind,
+    PlayerRef, PlayerRelation, Polarity, Position, PositiveNat, Posture, ReceiptLocation,
+    ResultMember, ResultMemberId, RuntimeObjectView, RuntimeZoneRef, SelectionView, Selector,
+    SliceDirection, SnapshotId, Stat, TimeAnchor, ZoneKind,
 };
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::num::{NonZeroU32, NonZeroU64};
@@ -64,6 +64,7 @@ struct PlannedMove {
     evolution: Option<(String, u64)>,
     stack_replaced: bool,
     banish_replaced: bool,
+    life_before_burial: Option<i64>,
 }
 
 struct MovementPlan {
@@ -86,6 +87,8 @@ pub struct MovementFact {
     pub controller_before: PlayerId,
     /// Immutable base printing, retained even when a token is erased on departure.
     pub card_before: String,
+    /// Effective defense immediately before a follower is buried.
+    pub life_before_burial: Option<i64>,
 }
 
 /// Well-formedness admits only the exact Fanfare restriction as a movement's entry effect, and
@@ -1021,6 +1024,96 @@ impl Game {
         }
     }
 
+    pub(super) fn internal_summon_revealed(
+        &mut self,
+        execution: &mut Execution,
+        instruction: &Instruction,
+    ) -> Result<()> {
+        let Action::SummonRevealed { ranked, cost_rank } = &instruction.action else {
+            return Err(invalid("missing cost-ranked summon"));
+        };
+        let ReceiptLocation::Local { id: reveal } = ranked.location() else {
+            return Err(unsupported("cost-ranked summon needs one reveal receipt"));
+        };
+        let Some(InstructionOutcome::Revealed(cards)) = execution.receipts.get(reveal) else {
+            return Err(invalid("missing simultaneous reveal result"));
+        };
+        let at = usize::try_from(cost_rank.0.get() - 1).map_err(invalid)?;
+        let members = self.revealed_rank(execution, cards, at)?;
+
+        for member in &members {
+            let id = execution.object_id(*member)?.to_owned();
+            if self.internal_ward_entry_choice(execution, &id, None)? {
+                execution.todo.push_front(
+                    Node::Instruction {
+                        instruction: Box::new(instruction.clone()),
+                    }
+                    .into(),
+                );
+                return Ok(());
+            }
+        }
+        // All qualifying hands reveal first, even when one player's field has no space.
+        let (moved, _) = self.internal_move_members(
+            execution,
+            &members,
+            "field",
+            ZoneKind::Field,
+            MoveMethod::Put,
+            true,
+            None,
+            None,
+        )?;
+        for card in &moved {
+            if card.after.is_some() {
+                self.internal_ward_entry_posture(execution, card.before)?;
+            }
+        }
+        execution.receipts.insert(
+            instruction.receipt,
+            InstructionOutcome::Move(MoveOutcome { moved }),
+        );
+        Ok(())
+    }
+
+    fn revealed_rank(
+        &self,
+        execution: &Execution,
+        cards: &[ObjectRef],
+        index: usize,
+    ) -> Result<Vec<ObjectRef>> {
+        let costed = cards
+            .iter()
+            .map(|&card| {
+                let id = execution.object_id(card)?;
+                let cost = super::cost::printed_cost(&self.internal_cost_print(id)?["cost"])?;
+                Ok((card, cost))
+            })
+            .collect::<Result<Vec<_>>>()?;
+        let mut costs = costed.iter().map(|(_, cost)| *cost).collect::<Vec<_>>();
+        costs.sort_unstable_by(|first, second| second.cmp(first));
+        let Some(&cutoff) = costs.get(index) else {
+            return Ok(vec![]);
+        };
+        let mut winners = Vec::new();
+        for (card, cost) in costed {
+            if cost != cutoff {
+                continue;
+            }
+            let id = execution.object_id(card)?;
+            let current = self.object(id)?;
+            if current.generation == card.generation.0
+                && current.zone == "hand"
+                && current.owner == current.controller
+                && self.publicly_located(id)
+                && self.zone_count(&current.controller, "field") < FIELD_CAPACITY
+            {
+                winners.push(card);
+            }
+        }
+        Ok(winners)
+    }
+
     fn internal_field_entry(
         &mut self,
         execution: &mut Execution,
@@ -1293,6 +1386,18 @@ impl Game {
                 banish_replaced,
             )?;
 
+            let life_before_burial = if kind == ZoneKind::Cemetery
+                && method == MoveMethod::Put
+                && from_kind == ZoneKind::Field
+                && !stack_replaced
+                && !banish_replaced
+                && self.object_type(&id)?.contains("フォロワー")
+            {
+                Some(self.internal_numeric_stat(&id, Stat::Life)?)
+            } else {
+                None
+            };
+
             plans.push(PlannedMove {
                 result_index: moves.len().saturating_sub(1),
                 id,
@@ -1302,6 +1407,7 @@ impl Game {
                 evolution,
                 stack_replaced,
                 banish_replaced,
+                life_before_burial,
             });
         }
         Ok(MovementPlan { moves, plans })
@@ -1617,6 +1723,7 @@ impl Game {
             evolution,
             stack_replaced,
             banish_replaced,
+            life_before_burial,
         } in plans
         {
             self.check_evolution_return(evolution.as_ref())?;
@@ -1677,6 +1784,7 @@ impl Game {
                     },
                     controller_before,
                     card_before: previous.card.clone(),
+                    life_before_burial,
                 })),
             );
             if matches!(

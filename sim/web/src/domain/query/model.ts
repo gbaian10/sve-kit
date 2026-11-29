@@ -72,6 +72,7 @@ export interface QueryState {
   readonly regionOnly: boolean
   readonly errataOnly: boolean
   readonly restrictionsOnly: boolean
+  readonly gloryfinderOnly: boolean
   /** Filters on registered reprint printings; a merged-by-card list ignores it. */
   readonly reprints: ReprintMode
   readonly unit: QueryUnit
@@ -114,6 +115,7 @@ export const DEFAULT_QUERY: QueryState = {
   regionOnly: false,
   errataOnly: false,
   restrictionsOnly: false,
+  gloryfinderOnly: false,
   reprints: "all",
   unit: "printing",
   representative: "low",
@@ -148,6 +150,7 @@ export function activeFilterCount(state: QueryState): number {
     (state.regionOnly ? 1 : 0) +
     (state.errataOnly ? 1 : 0) +
     (state.restrictionsOnly ? 1 : 0) +
+    (state.gloryfinderOnly ? 1 : 0) +
     (state.reprints !== DEFAULT_QUERY.reprints ? 1 : 0) +
     (state.unit !== DEFAULT_QUERY.unit ? 1 : 0)
   )

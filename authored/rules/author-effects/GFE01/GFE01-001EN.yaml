@@ -1,0 +1,23 @@
+cards:
+  GFE01-001EN:
+    abilities:
+      - evolve:
+          cost:
+            pp: 1
+        line: 1
+      - auto:
+          do:
+            - counter:
+                delta: 1
+                name: dream_counter
+                on: this
+          on:
+            searched:
+              who: all
+        line: 2
+    admission: light
+    meta:
+      rulings:
+        - R-0026
+format: 2
+kind: author_effect_set

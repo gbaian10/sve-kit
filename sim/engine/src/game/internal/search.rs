@@ -807,6 +807,13 @@ impl Game {
             .iter()
             .map(|&object| execution.object_id(object).map(str::to_owned))
             .collect::<Result<Vec<_>>>()?;
+        self.internal_search_event(execution, wait.player)?;
+        execution.record_fact(
+            self,
+            Fact::DeckSearched {
+                player: wait.player,
+            },
+        );
         if wait.conditional {
             self.reveal(
                 &ids,

@@ -1874,7 +1874,8 @@
             "4.0.0",
             "4.0.1",
             "4.0.2",
-            "4.0.3"
+            "4.0.3",
+            "4.0.4"
           ]
         },
         "required_capabilities": {
@@ -5353,6 +5354,14 @@
               "scalar": "Region"
             }
           }
+        },
+        "engine_supported": {
+          "schema": {
+            "$ref": "#/$defs/Bool"
+          },
+          "descriptor": {
+            "scalar": "Bool"
+          }
         }
       },
       "constraints": {
@@ -5868,6 +5877,23 @@
                 "day",
                 "month",
                 "unknown"
+              ]
+            }
+          }
+        },
+        "official_format": {
+          "schema": {
+            "enum": [
+              "Any",
+              "Gloryfinder",
+              null
+            ]
+          },
+          "descriptor": {
+            "nullable": {
+              "enum": [
+                "Any",
+                "Gloryfinder"
               ]
             }
           }
@@ -10070,6 +10096,9 @@
               "scalar": "Region"
             }
           }
+        },
+        "engine_supported": {
+          "from": "card"
         }
       },
       "constraints": {}
@@ -10197,6 +10226,9 @@
           "from": "printing"
         },
         "manual_date_precision": {
+          "from": "printing"
+        },
+        "official_format": {
           "from": "printing"
         }
       },
@@ -13327,6 +13359,20 @@
             ]
           }
         },
+        "scope": {
+          "schema": {
+            "enum": [
+              "same_card",
+              "catalogue"
+            ]
+          },
+          "descriptor": {
+            "enum": [
+              "same_card",
+              "catalogue"
+            ]
+          }
+        },
         "as_of": {
           "schema": {
             "$ref": "#/$defs/Date"
@@ -13352,6 +13398,9 @@
           "from": "digital_art_coverage"
         },
         "state": {
+          "from": "digital_art_coverage"
+        },
+        "scope": {
           "from": "digital_art_coverage"
         },
         "as_of": {

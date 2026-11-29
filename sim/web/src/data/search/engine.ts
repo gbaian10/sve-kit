@@ -211,6 +211,7 @@ export class SearchEngine {
               request.query.state.stampOnly ||
               request.query.state.serialOnly ||
               request.query.state.unlistedOnly ||
+              (request.query.edition === "en" && request.query.state.gloryfinderOnly) ||
               // A merged cell's representative needs every printing's rarity and art (#781).
               request.query.state.unit !== "printing")
           )
@@ -457,7 +458,7 @@ export class SearchEngine {
       // Let background writes finish so shared shards can be read from the verified cache.
       await Promise.all([active.printings, active.mechanics])
       signal.throwIfAborted()
-      const tables = new Set(["digital_link", "digital_card", "digital_art_coverage"])
+      const tables = new Set(["digital_art_coverage"])
       const files = [...active.files.values()].filter((file) =>
         arrayValue(file["row_counts"]).some((count) =>
           tables.has(stringValue(arrayValue(count)[0])),
@@ -961,19 +962,22 @@ export class SearchEngine {
       })
       void this.flushQueries()
       const backgroundBlobs = new SearchBlobs(request.base, this.backgroundFetch, this.storage)
-      const backgroundFiles = [...files.values()].filter(
-        (file) =>
-          (["print", "product"].includes(stringValue(file["purpose"])) ||
-            arrayValue(file["row_counts"]).some((count) =>
-              [
-                "mechanic_projection",
-                "card_mechanic_coverage",
-                "card_engine_support",
-                "digital_link",
-              ].includes(stringValue(arrayValue(count)[0])),
-            )) &&
-          (file["region"] === null || file["region"] === request.edition),
-      )
+      const backgroundFiles = [...files.values()].filter((file) => {
+        if (file["region"] !== null && file["region"] !== request.edition) return false
+        const tables = arrayValue(file["row_counts"]).map((count) =>
+          stringValue(arrayValue(count)[0]),
+        )
+        if (["print", "product"].includes(stringValue(file["purpose"])))
+          return tables.some((table) => table !== "digital_art_coverage")
+        return tables.some((table) =>
+          [
+            "mechanic_projection",
+            "card_mechanic_coverage",
+            "card_engine_support",
+            "digital_link",
+          ].includes(table),
+        )
+      })
       let completed = false
       try {
         for (const purpose of ["printings", "mechanics"] as const) {

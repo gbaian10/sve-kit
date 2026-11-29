@@ -39,7 +39,10 @@
           "uniqueItems": true
         },
         "min_reader_version": {
-          "const": "4.1.1"
+          "enum": [
+            "4.1.1",
+            "4.1.2"
+          ]
         },
         "required_capabilities": {
           "const": [

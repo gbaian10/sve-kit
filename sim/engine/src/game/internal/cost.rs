@@ -197,12 +197,20 @@ impl Game {
     }
 
     pub(super) fn internal_cost_print(&self, id: &str) -> Result<&Value> {
+        let (card, face) = self.internal_cost_coordinate(id)?;
+        self.catalog.face(card, face)
+    }
+
+    pub(super) fn internal_cost_coordinate(&self, id: &str) -> Result<(&str, usize)> {
         let object = self.object(id)?;
+        if let Some(copied) = &object.copied_characteristics {
+            return Ok((&copied.cost.card, copied.cost.face));
+        }
         if object.state["evolved_with"].is_string() {
             self.internal_effective_print(id)?;
-            self.catalog.face(&object.card, 0)
+            Ok((&object.card, 0))
         } else {
-            self.face(id)
+            self.information_print(id)
         }
     }
 

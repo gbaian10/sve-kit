@@ -60,6 +60,7 @@ pub(super) struct DamageRun {
     remaining: Vec<(RuntimeDamageRecipient, Value)>,
     hits: Vec<Value>,
     consumed: BTreeMap<u64, i64>,
+    applied: Vec<Value>,
     facts: Vec<DamageOccurrence>,
     choices: Vec<DamageReplacement>,
     choice_links: BTreeMap<u64, super::observation::ObjectLink>,
@@ -73,6 +74,7 @@ impl DamageRun {
             remaining,
             hits: vec![],
             consumed: BTreeMap::new(),
+            applied: vec![],
             facts: vec![],
             choices: vec![],
             choice_links: BTreeMap::new(),
@@ -133,7 +135,7 @@ fn order_independent(replacements: &[DamageReplacement]) -> bool {
     if replacements.len() > 1
         && replacements
             .iter()
-            .any(|replacement| replacement.consumption.is_some())
+            .any(|replacement| replacement.consumption.is_some() || replacement.redirect.is_some())
     {
         return false;
     }
@@ -286,6 +288,44 @@ impl Game {
             .collect()
     }
 
+    fn ask_damage_replacements(
+        &mut self,
+        execution: &mut Execution,
+        mut run: DamageRun,
+        recipient: RuntimeDamageRecipient,
+        hit: Value,
+        replacements: Vec<DamageReplacement>,
+    ) -> Result<()> {
+        let actor = match recipient {
+            RuntimeDamageRecipient::Leader { player } => player,
+            RuntimeDamageRecipient::Object { object } => {
+                player_id(&self.object(execution.object_id(object)?)?.controller)?
+            }
+        };
+        let options = Self::damage_replacement_options(&replacements);
+        run.remaining.push((recipient, hit));
+        run.choice_origins = replacements
+            .iter()
+            .map(|choice| self.player_replacement_origin(&choice.reference))
+            .collect::<Result<_>>()?;
+        run.choice_links = replacements
+            .iter()
+            .zip(0_u64..)
+            .filter_map(|(choice, handle)| {
+                self.player_replacement_link(&choice.reference)
+                    .map(|link| (handle, link))
+            })
+            .collect();
+        run.choices = replacements;
+        self.internal_wait(
+            execution,
+            DecisionId(0),
+            actor,
+            InputDomain::DamageReplacements(options),
+            Wait::DamageReplacements(Box::new(run)),
+        )
+    }
+
     pub(super) fn continue_damage(
         &mut self,
         execution: &mut Execution,
@@ -298,7 +338,7 @@ impl Game {
         };
         let mut selected = order;
         while let Some((recipient, mut hit)) = run.remaining.pop() {
-            let replacements = if let Some(chosen) = selected.take() {
+            let mut replacements = if let Some(chosen) = selected.take() {
                 chosen
             } else {
                 self.damage_replacements_with_source(
@@ -307,41 +347,14 @@ impl Game {
                     ability.map(|ability| &ability.source),
                 )?
             };
+            replacements.retain(|effect| !run.applied.contains(&effect.reference));
             if !order_independent(&replacements) && run.choices.is_empty() {
-                let actor = match recipient {
-                    RuntimeDamageRecipient::Leader { player } => player,
-                    RuntimeDamageRecipient::Object { object } => {
-                        player_id(&self.object(execution.object_id(object)?)?.controller)?
-                    }
-                };
-                let options = Self::damage_replacement_options(&replacements);
-                run.remaining.push((recipient, hit));
-                run.choice_origins = replacements
-                    .iter()
-                    .map(|choice| self.player_replacement_origin(&choice.reference))
-                    .collect::<Result<_>>()?;
-                run.choice_links = replacements
-                    .iter()
-                    .zip(0_u64..)
-                    .filter_map(|(choice, handle)| {
-                        self.player_replacement_link(&choice.reference)
-                            .map(|link| (handle, link))
-                    })
-                    .collect();
-                run.choices = replacements;
-                self.internal_wait(
-                    execution,
-                    DecisionId(0),
-                    actor,
-                    InputDomain::DamageReplacements(options),
-                    Wait::DamageReplacements(Box::new(run)),
-                )?;
-                return Ok(());
+                return self.ask_damage_replacements(execution, run, recipient, hit, replacements);
             }
             run.choices.clear();
             let ordered = if replacements
                 .iter()
-                .any(|effect| effect.consumption.is_some())
+                .any(|effect| effect.consumption.is_some() || effect.redirect.is_some())
             {
                 replacements
             } else {
@@ -351,11 +364,27 @@ impl Game {
                     .cloned()
                     .map_or(replacements, |prevention| vec![prevention])
             };
-            let (actual, uses) = DamageReplacement::fold_order(int(&hit["amount"]), ordered)?;
-            for usage in uses {
+            let replaced = DamageReplacement::fold_order(int(&hit["amount"]), ordered)?;
+            for usage in replaced.uses {
                 let count = run.consumed.entry(usage).or_default();
                 *count = count.saturating_add(1);
             }
+            if let Some((target, generation)) = replaced.redirect {
+                let current = self.object(&target)?;
+                if current.zone != "field" || current.generation != generation {
+                    return Err(invalid("stale damage replacement follower"));
+                }
+                let object = execution.reference(self, &target)?;
+                hit["target"] = json!(target);
+                hit["amount"] = json!(replaced.amount);
+                hit["redirected"] = json!(true);
+                run.applied.extend(replaced.applied);
+                run.remaining
+                    .push((RuntimeDamageRecipient::Object { object }, hit));
+                continue;
+            }
+            run.applied.clear();
+            let actual = replaced.amount;
             if actual == 0 {
                 continue;
             }

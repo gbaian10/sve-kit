@@ -6,6 +6,7 @@ import {
   CLASS_MECHANISM_GROUPS,
   COLLAB_MECHANISM_GROUPS,
   isAbbreviatedMechanism,
+  MECHANISM_LINE_BREAKS,
   type MechanismOptions,
   type PrintedMechanism,
 } from "../../domain/printedMechanisms"
@@ -14,6 +15,17 @@ import { CLASS_ICON } from "../card/classIcons"
 import { Toggle } from "./FilterControls"
 import { FilterDropdown } from "./FilterDropdown"
 import { MatchModeControl } from "./MatchModeControl"
+
+/** Splits a row's mechanisms into lines at the declared line breaks. */
+function mechanismLines(codes: readonly PrintedMechanism[]): PrintedMechanism[][] {
+  const lines: PrintedMechanism[][] = []
+  for (const code of codes) {
+    const last = lines.at(-1)
+    if (!last || MECHANISM_LINE_BREAKS.has(code)) lines.push([code])
+    else last.push(code)
+  }
+  return lines
+}
 
 export function PrintedMechanismFilter({
   group,
@@ -93,40 +105,40 @@ export function PrintedMechanismFilter({
         onChange={onMatchChange}
       />
       {/* One row per class or title, its name in a shared first column. A row that cannot fit
-          scrolls sideways on its own; the padding keeps the focus outline inside the scroller. */}
+          wraps onto more lines instead of scrolling sideways inside the small panel. */}
       <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-1.5 gap-y-1">
         {rows.map((row) => (
           <Fragment key={row.key}>
             {row.heading}
-            <div
-              role="group"
-              {...row.groupLabel}
-              className="-m-1 flex gap-1.5 overflow-x-auto overscroll-x-contain p-1"
-            >
-              {row.mechanisms.map((code: PrintedMechanism) => (
-                <Toggle
-                  key={code}
-                  pressed={selected.includes(code)}
-                  disabled={disabled}
-                  title={
-                    isAbbreviatedMechanism(code)
-                      ? t(`filters.printedMechanismAbbreviations.${code}`)
-                      : undefined
-                  }
-                  className="shrink-0 px-2! text-12!"
-                  onClick={() => {
-                    onChange(
-                      selected.includes(code)
-                        ? selected.filter((item) => item !== code)
-                        : [...selected, code].sort(),
-                    )
-                  }}
-                >
-                  {t(`filters.printedMechanismNames.${code}`)}
-                  {options?.counts[code] !== undefined && (
-                    <span className="ml-1 text-11 text-text-3">{options.counts[code]}</span>
-                  )}
-                </Toggle>
+            <div role="group" {...row.groupLabel} className="flex min-w-0 flex-col gap-1.5">
+              {mechanismLines(row.mechanisms).map((line) => (
+                <div key={line[0]} className="flex flex-wrap gap-1.5">
+                  {line.map((code: PrintedMechanism) => (
+                    <Toggle
+                      key={code}
+                      pressed={selected.includes(code)}
+                      disabled={disabled}
+                      title={
+                        isAbbreviatedMechanism(code)
+                          ? t(`filters.printedMechanismAbbreviations.${code}`)
+                          : undefined
+                      }
+                      className="shrink-0 px-2! text-12!"
+                      onClick={() => {
+                        onChange(
+                          selected.includes(code)
+                            ? selected.filter((item) => item !== code)
+                            : [...selected, code].sort(),
+                        )
+                      }}
+                    >
+                      {t(`filters.printedMechanismNames.${code}`)}
+                      {options?.counts[code] !== undefined && (
+                        <span className="ml-1 text-11 text-text-3">{options.counts[code]}</span>
+                      )}
+                    </Toggle>
+                  ))}
+                </div>
               ))}
             </div>
           </Fragment>

@@ -198,6 +198,9 @@ def _text(
         image_src=tuple(face.image for face in record.faces),
         date_raw=record.release_date,
         has_errata_link=record.errata_url is not None,
+        official_format=record.official_format
+        if isinstance(record, extract_en.CardRecord)
+        else None,
         effect_presence=tuple(
             presence_tree(
                 tree,

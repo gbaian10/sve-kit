@@ -125,9 +125,8 @@ impl Game {
     fn main_evolution_entries(&self, holder: &str, actor: Viewer) -> Result<Vec<Ability>> {
         let object = self.object(holder)?;
         if object.controller != seat(actor)
-            || object.zone != "field"
-            || object.state["evolved_with"].is_string()
-            || object.state["face"] != 0_i64
+            || !self.can_receive_evolution(holder)?
+            || (object.copied_characteristics.is_none() && object.state["face"] != 0_i64)
             || !self.card_runtime.is_loaded(&object.card)
         {
             return Ok(vec![]);

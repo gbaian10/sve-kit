@@ -959,6 +959,34 @@
           "position": 0
         },
         "cost": null
+      },
+      {
+        "id": "c35",
+        "value": {
+          "kind": "occurrence",
+          "source": {
+            "kind": "text",
+            "text": {
+              "card": {
+                "printing_id": "SYN01-001",
+                "face": 0
+              },
+              "wording_revision": "r1",
+              "section": "effect",
+              "line": 2,
+              "step": null,
+              "granted_by": null,
+              "holder": "o1"
+            }
+          },
+          "controller": "p1",
+          "event": {
+            "kind": "deck_searched",
+            "player": "p2"
+          },
+          "position": null
+        },
+        "cost": null
       }
     ],
     "bounds": {

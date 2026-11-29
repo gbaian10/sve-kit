@@ -295,6 +295,8 @@ export default {
     updatingResults: "Updating results…",
     restrictionsSynthetic: "Synthetic test data; not official restrictions",
     restrictionsOnly: "Only show restricted cards",
+    gloryfinderOnly: "Only show Gloryfinder cards",
+    gloryfinderOnlyHint: "Printed with GLORYFINDER under the name; Gloryfinder format only",
     restrictionsSyntheticDate: "Standard · Synthetic list as of {{date}}",
     restrictionsDate: "Standard · Official list as of {{date}}",
     restrictionsUnknown: "Restriction data is unconfirmed; filtering unavailable",
@@ -307,7 +309,7 @@ export default {
     unlistedOnlyHint: "EP/SEP and similar cards missing from the official card list",
     sveOnly: "SVE exclusive",
     sveOnlyHint:
-      "Printings with no matching digital artwork, including cards absent from the digital games",
+      "Printings whose faces passed the verification criteria and had no matching artwork in either digital card catalogue. Results may be empty while verification is incomplete.",
     jpOnly: "Japanese exclusive",
     jpOnlyHint: "Cards with no English printing (excluding sets not yet released in English)",
     enOnly: "English exclusive",
@@ -580,6 +582,8 @@ export default {
     imageUnfetched: "Image not fetched",
     imageDownloading: "Loading image",
     noEffect: "This card has no effect text",
+    engineUnsupported:
+      "The battle engine doesn't support this card's effect yet. Decks with this card can't enter lobby battles.",
     noTranslation: "No translation yet",
   },
   status: {
@@ -669,6 +673,7 @@ export default {
     },
   },
   cardPage: {
+    engineUnsupported: "Engine support pending",
     releaseDate: "Release date:",
     anniversaryStamp: "Anniversary stamp",
     unknownStamp: "Unconfirmed stamp kind",
@@ -724,6 +729,7 @@ export default {
     notFoundHint: "The number may be wrong, or this card is not in this snapshot yet.",
   },
   decks: {
+    engineUnsupported: "Contains cards the engine doesn’t support yet",
     pageTitle: "My decks",
     listHint: "Decks are kept in this browser; once sign-in exists they can move into an account.",
     loading: "Loading decks…",
@@ -1149,6 +1155,8 @@ export default {
   },
   play: {
     practice: {
+      engineUnsupported:
+        "This deck contains cards the engine doesn’t support yet. The match cannot start.",
       attack: "Attack {{target}} with {{name}}",
       opponentLeader: "opposing leader",
       resolve: "Resolve {{name}}",
