@@ -90,7 +90,9 @@ describe("CardsPage", () => {
     const user = userEvent.setup()
     await user.type(screen.getByRole("combobox", { name: "搜尋卡片" }), "bp01")
     const list = await screen.findByRole("listbox", {}, { timeout: 4000 })
-    await waitFor(() => expect(list).toHaveAttribute("aria-busy", "false"))
+    await waitFor(() => {
+      expect(list).toHaveAttribute("aria-busy", "false")
+    })
     await user.keyboard("{Enter}")
     expect(router.state.location.pathname).toBe("/cards")
     expect(router.state.location.search).toBe("?q=bp01&sort=cost%3Aasc%2Cno%3Aasc")
@@ -105,7 +107,9 @@ describe("CardsPage", () => {
       await user.type(screen.getByRole("combobox", { name: "搜尋卡片" }), "bp01-051")
       if (!early) {
         const list = await screen.findByRole("listbox", {}, { timeout: 4000 })
-        await waitFor(() => expect(list).toHaveAttribute("aria-busy", "false"))
+        await waitFor(() => {
+          expect(list).toHaveAttribute("aria-busy", "false")
+        })
       }
       await user.keyboard("{Enter}")
       await waitFor(() => {
@@ -148,7 +152,9 @@ describe("CardsPage", () => {
     const input = screen.getByRole("combobox", { name: "搜尋卡片" })
     await user.type(input, "bp01")
     const list = await screen.findByRole("listbox", {}, { timeout: 4000 })
-    await waitFor(() => expect(list).toHaveAttribute("aria-busy", "false"))
+    await waitFor(() => {
+      expect(list).toHaveAttribute("aria-busy", "false")
+    })
     fireEvent.keyDown(input, { key: "Enter", isComposing: true })
     expect(router.state.location.pathname).toBe("/cards")
     expect(router.state.location.search).toBe("")
@@ -257,9 +263,19 @@ describe("CardsPage", () => {
         ],
       })
       const cell = () => document.querySelector('a[data-result-key="p:bp01-002"]')
-      await waitFor(() => expect(cell()).toHaveFocus(), { timeout: 5000 })
+      await waitFor(
+        () => {
+          expect(cell()).toHaveFocus()
+        },
+        { timeout: 5000 },
+      )
       expect(cell()).toHaveClass("ring-text-1")
-      await waitFor(() => expect(cell()).not.toHaveClass("ring-text-1"), { timeout: 3000 })
+      await waitFor(
+        () => {
+          expect(cell()).not.toHaveClass("ring-text-1")
+        },
+        { timeout: 3000 },
+      )
     },
     15_000,
   )
@@ -668,7 +684,9 @@ describe("CardsPage", () => {
       await userEvent.click(screen.getByRole("button", { name: /^關鍵字/u }))
       const group = screen.getByRole("group", { name: "關鍵字" })
       const ward = await within(group).findByRole("button", { name: "守護" })
-      await waitFor(() => expect(ward).toBeEnabled())
+      await waitFor(() => {
+        expect(ward).toBeEnabled()
+      })
       await userEvent.click(ward)
       await expectCount(3)
       expect(router.state.location.search).toBe("?mech=kw%3Award")
@@ -676,7 +694,9 @@ describe("CardsPage", () => {
       expect(within(group).getByRole("status")).toHaveTextContent(/\d+ 張卡的「自身」尚無法判定/u)
       expect(screen.getAllByText(/\d+ 張卡的「自身」尚無法判定/u)).toHaveLength(2)
       await userEvent.selectOptions(screen.getByRole("combobox", { name: "顯示方式" }), "card")
-      await waitFor(() => expect(resultCount("張卡片")).toHaveTextContent("3 張卡片"))
+      await waitFor(() => {
+        expect(resultCount("張卡片")).toHaveTextContent("3 張卡片")
+      })
       expect(router.state.location.search).toBe("?mech=kw%3Award&unit=card")
       await userEvent.click(screen.getByRole("button", { name: "移除條件：關鍵字：守護" }))
       expect(router.state.location.search).toBe("?unit=card")

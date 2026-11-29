@@ -57,7 +57,9 @@ describe("filter panel", () => {
       act(() => {
         prefsStore.set({ uiLanguage: language })
       })
-      await waitFor(() => expect(alert).toHaveTextContent(notice))
+      await waitFor(() => {
+        expect(alert).toHaveTextContent(notice)
+      })
       expect(screen.getByRole("alert")).toBe(alert)
     }
     expect(indexRequests).toBe(initialIndexRequests)

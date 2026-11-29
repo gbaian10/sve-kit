@@ -156,7 +156,9 @@ it.each(["latest", "printed"] as const)(
     act(() => {
       rejectRequest?.(new Error("Synthetic section load failure"))
     })
-    await waitFor(() => expect(within(region).getByRole("alert")).toBeVisible())
+    await waitFor(() => {
+      expect(within(region).getByRole("alert")).toBeVisible()
+    })
     expect(within(region).getByText(otherText)).toBeVisible()
     expect(within(region).getByText("Printed fifth")).toBeVisible()
   },

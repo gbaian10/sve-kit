@@ -120,7 +120,9 @@ it("waits for the pinned catalogue and a player's opening question, then submits
         resolve(event.data)
       }
     })
-    await waitFor(() => expect(start).toBeEnabled())
+    await waitFor(() => {
+      expect(start).toBeEnabled()
+    })
     await user.click(start)
     const group = await screen.findByRole("group", { name: "對局操作" })
     await user.click(within(group).getByRole("button", { name: "選擇先攻" }))

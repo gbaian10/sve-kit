@@ -94,9 +94,9 @@ describe("CardImage", () => {
       expect(document.querySelector("img")).not.toBeNull()
     })
     rerender(<Viewer id={1} />)
-    await waitFor(() =>
-      expect(document.querySelector("img")).toHaveAttribute("src", "/cdn/images/card_l/2.webp?v=1"),
-    )
+    await waitFor(() => {
+      expect(document.querySelector("img")).toHaveAttribute("src", "/cdn/images/card_l/2.webp?v=1")
+    })
     const reads = read.mock.calls.length
     rerender(<Viewer id={0} />)
     expect(document.querySelector("img")).toHaveAttribute("src", "/cdn/images/card_l/1.webp?v=1")

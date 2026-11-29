@@ -51,7 +51,9 @@ it("submits a translation report with read-only card details and links to the cr
   expect(description).toHaveValue("")
   await user.type(description, "The translation is missing an instruction.")
   const button = dialog.getByRole("button", { name: "送出回報" })
-  await waitFor(() => expect(button).toBeEnabled())
+  await waitFor(() => {
+    expect(button).toBeEnabled()
+  })
   await user.click(button)
 
   expect(await dialog.findByRole("link", { name: /前往 GitHub 查看 issue/ })).toHaveAttribute(
