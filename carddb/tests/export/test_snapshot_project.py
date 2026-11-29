@@ -2329,11 +2329,14 @@ def test_section_only_correction_does_not_mark_unchanged_effect(db: Database) ->
     assert object_value(markers[0])["corrected_from"] == "Synthetic extra section."
 
 
-def test_a_printing_with_its_own_name_ships_it_beside_the_shared_current() -> None:
-    def face(revision: str) -> dict[str, JsonValue]:
+@pytest.mark.parametrize("token", [False, True], ids=["regular", "token"])
+def test_a_printing_with_its_own_name_ships_it_beside_the_shared_current(
+    token: bool,
+) -> None:
+    def face(*revisions: str) -> dict[str, JsonValue]:
         return {
             "face_id": "f:a",
-            "observations": [{"revision_id": revision}],
+            "observations": [{"revision_id": revision} for revision in revisions],
             "name_unit_id": None,
             "name_translations": [],
         }
@@ -2342,7 +2345,10 @@ def test_a_printing_with_its_own_name_ships_it_beside_the_shared_current() -> No
         "face": [
             {
                 "id": "f:a",
-                "current": [{"region": "jp", "revision_id": "r:card"}],
+                "current": [
+                    {"region": "jp", "revision_id": "r:card"},
+                    {"region": "en", "revision_id": "r:en"},
+                ],
                 "wording": [],
             }
         ],
@@ -2350,15 +2356,45 @@ def test_a_printing_with_its_own_name_ships_it_beside_the_shared_current() -> No
         "printing": [
             {"id": "p:card", "region": "jp", "faces": [face("r:card")]},
             {"id": "p:collab", "region": "jp", "faces": [face("r:collab")]},
+            {"id": "p:unknown", "region": "jp", "faces": [face()]},
+            {
+                "id": "p:ambiguous",
+                "region": "jp",
+                "faces": [face("r:card", "r:collab")],
+            },
+            {"id": "p:en", "region": "en", "faces": [face("r:en")]},
         ],
     }
     name: dict[str, JsonValue] = {"field": "name", "translation_id": "tr:collab"}
+    card_name: dict[str, JsonValue] = {"field": "name", "translation_id": "tr:card"}
     effect: dict[str, JsonValue] = {"field": "effect", "translation_id": "tr:effect"}
+    kinds: list[JsonValue] = ["token"] if token else []
     revisions: dict[str, dict[str, JsonValue]] = {
-        "r:card": {"name_unit_id": "t:card", "translations": []},
-        "r:collab": {"name_unit_id": "t:collab", "translations": [name, effect]},
+        "r:card": {
+            "name_unit_id": "t:card",
+            "translations": [card_name, effect],
+            "special_kinds": kinds,
+        },
+        "r:collab": {
+            "name_unit_id": "t:collab",
+            "translations": [name, effect],
+            "special_kinds": kinds,
+        },
+        "r:en": {"name_unit_id": "t:en", "translations": [], "special_kinds": kinds},
     }
     printed_names(view, revisions)
     faces = [object_value(array(row["faces"])[0]) for row in view["printing"]]
-    assert [face["name_unit_id"] for face in faces] == [None, "t:collab"]
-    assert [face["name_translations"] for face in faces] == [[], [name]]
+    assert [face["name_unit_id"] for face in faces] == [
+        "t:card" if token else None,
+        "t:collab",
+        None,
+        None,
+        None,
+    ]
+    assert [face["name_translations"] for face in faces] == [
+        [card_name] if token else [],
+        [name],
+        [],
+        [],
+        [],
+    ]

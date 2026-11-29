@@ -1,5 +1,6 @@
 """Project frozen observations and externally adopted wording without choosing chronology."""
 
+from collections import defaultdict
 from typing import TYPE_CHECKING
 
 from sve_carddb.core.json import array, canonical, object_value, string
@@ -80,14 +81,9 @@ def observations(
     printed_names(view, revisions)
 
 
-def printed_names(view: dict[str, list[Record]], revisions: dict[str, Record]) -> None:
-    """Name a printing by its own text where it differs from its face's display name.
-
-    A merged card shows one current text, but a collab or other printing still prints
-    its own name; catalog lists need that name without loading printing details.
-    """
+def _display_revisions(faces: list[Record]) -> dict[tuple[str, str], str]:
     shown: dict[tuple[str, str], str] = {}
-    for face in view["face"]:
+    for face in faces:
         for raw in array(face["current"]):
             item = object_value(raw)
             shown[string(face["id"]), string(item["region"])] = string(
@@ -100,6 +96,13 @@ def printed_names(view: dict[str, list[Record]], revisions: dict[str, Record]) -
                 shown.setdefault(
                     (string(face["id"]), string(wording["region"])), string(display)
                 )
+    return shown
+
+
+def printed_names(view: dict[str, list[Record]], revisions: dict[str, Record]) -> None:
+    """Keep distinct printing names and every observed name in a multi-name token family."""
+    shown = _display_revisions(view["face"])
+    named: dict[tuple[str, str], list[tuple[Record, Record]]] = defaultdict(list)
     for printing in view["printing"]:
         for raw in array(printing["faces"]):
             face = object_value(raw)
@@ -108,18 +111,29 @@ def printed_names(view: dict[str, list[Record]], revisions: dict[str, Record]) -
                 for item in map(object_value, array(face["observations"]))
                 if item["revision_id"] is not None
             }
-            display = shown.get((string(face["face_id"]), string(printing["region"])))
-            if len(own) != 1 or display is None:
+            key = string(face["face_id"]), string(printing["region"])
+            if len(own) != 1 or key not in shown:
                 continue
-            revision = revisions[own.pop()]
-            if revision["name_unit_id"] != revisions[display]["name_unit_id"]:
-                face["name_unit_id"] = revision["name_unit_id"]
-                # The name keeps its own translations; the card's name keeps the card's.
-                face["name_translations"] = [
-                    dict(object_value(item))
-                    for item in array(revision["translations"])
-                    if object_value(item)["field"] == "name"
-                ]
+            named[key].append((face, revisions[own.pop()]))
+    for key, printing_faces in named.items():
+        display_name = revisions[shown[key]]["name_unit_id"]
+        token_names = {
+            string(revision["name_unit_id"])
+            for _, revision in printing_faces
+            if "token" in array(revision["special_kinds"])
+        }
+        for face, revision in printing_faces:
+            name = revision["name_unit_id"]
+            if name == display_name and (
+                len(token_names) <= 1 or "token" not in array(revision["special_kinds"])
+            ):
+                continue
+            face["name_unit_id"] = name
+            face["name_translations"] = [
+                dict(object_value(item))
+                for item in array(revision["translations"])
+                if object_value(item)["field"] == "name"
+            ]
 
 
 def _candidates(
