@@ -378,7 +378,9 @@ describe("opening a card beside the results", () => {
       expect(new URLSearchParams(router.state.location.search).get("card")).toBe("BP01-002a")
     })
     const next = await within(aside).findByRole("button", { name: "下一張" })
-    await waitFor(() => expect(next).toBeEnabled())
+    await waitFor(() => {
+      expect(next).toBeEnabled()
+    })
     await user.click(next)
     expect(router.state.historyAction).toBe("REPLACE")
     expect(router.state.location.state).toMatchObject({ overlay: { previous: "p:bp01-002" } })
@@ -446,7 +448,9 @@ describe("opening a card beside the results", () => {
       const aside = panel()
       await within(aside).findByRole("heading", { name: "試作見習兵" }, { timeout: 5000 })
       const next = await within(aside).findByRole("button", { name: "下一張" }, { timeout: 5000 })
-      await waitFor(() => expect(next).toBeEnabled())
+      await waitFor(() => {
+        expect(next).toBeEnabled()
+      })
       await user.click(next)
       await within(aside).findByRole("heading", { name: "試作隊長" }, { timeout: 5000 })
       await user.click(screen.getByRole("button", { name: "篩選" }))
@@ -531,7 +535,9 @@ describe("opening a card beside the results", () => {
     const aside = panel()
     await within(aside).findByRole("heading", { name: "試作見習兵" }, { timeout: 5000 })
     const next = await within(aside).findByRole("button", { name: "下一張" })
-    await waitFor(() => expect(next).toBeEnabled())
+    await waitFor(() => {
+      expect(next).toBeEnabled()
+    })
     await user.click(next)
     expect(router.state.historyAction).toBe("REPLACE")
     expect(router.state.location.pathname).toBe("/cards")
@@ -707,9 +713,14 @@ describe("opening a suggested card", () => {
     const input = screen.getByRole("combobox", { name: "搜尋卡片" })
     await user.clear(input)
     await user.type(input, text)
-    await waitFor(() => expect(screen.getByRole("listbox")).toHaveAttribute("aria-busy", "false"), {
-      timeout: 4000,
-    })
+    await waitFor(
+      () => {
+        expect(screen.getByRole("listbox")).toHaveAttribute("aria-busy", "false")
+      },
+      {
+        timeout: 4000,
+      },
+    )
     await user.keyboard("{ArrowDown}{Enter}")
     return input
   }

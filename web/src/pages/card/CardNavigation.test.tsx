@@ -177,9 +177,9 @@ async function setup(pendingCandidate = false, blockBackground = false) {
     },
   )
   await screen.findByRole("heading", { name: "試作見習兵" }, { timeout: 5000 })
-  await waitFor(() =>
-    expect(document.querySelector("article")).toHaveAttribute("aria-busy", "false"),
-  )
+  await waitFor(() => {
+    expect(document.querySelector("article")).toHaveAttribute("aria-busy", "false")
+  })
   // The page keeps reading after it is shown (printing metadata, related cards, thumbnails); a
   // hold placed by a test must catch the navigation's read, not one of these.
   await act(async () => {
@@ -418,9 +418,9 @@ describe("history stack", () => {
   }
   const settled = async (name: string) => {
     await screen.findByRole("heading", { name })
-    await waitFor(() =>
-      expect(document.querySelector("article")).toHaveAttribute("aria-busy", "false"),
-    )
+    await waitFor(() => {
+      expect(document.querySelector("article")).toHaveAttribute("aria-busy", "false")
+    })
   }
 
   // Entries reached by a link are replaced once by the canonical address, so they are told apart

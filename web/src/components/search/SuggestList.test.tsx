@@ -47,10 +47,11 @@ describe("current translation notices in suggestions", () => {
       )
       expect(screen.getByText(quality)).toBeVisible()
       expect(screen.getByText(source)).toBeVisible()
-      expect(screen.getByRole("option")).toHaveAccessibleName(expect.stringContaining(quality))
-      expect(screen.getByRole("option")).toHaveAccessibleName(
-        expect.stringContaining("Synthetic original"),
-      )
+      expect(
+        screen.getByRole("option", {
+          name: (name) => name.includes(quality) && name.includes("Synthetic original"),
+        }),
+      ).toBeInTheDocument()
       expect(screen.getByText(source).closest(".truncate")).toBeNull()
     },
   )

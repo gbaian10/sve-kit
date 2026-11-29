@@ -36,7 +36,9 @@ it("keeps recent and suggested rows with the image error label when metadata fai
   await renderRoutes(routes, { initialEntries: ["/"] })
   const recent = within(screen.getByRole("region", { name: "最近查看" }))
   const link = await recent.findByRole("link", {}, { timeout: 4000 })
-  await waitFor(() => expect(link).toHaveTextContent("卡圖資訊載入失敗"))
+  await waitFor(() => {
+    expect(link).toHaveTextContent("卡圖資訊載入失敗")
+  })
   expect(link).toHaveTextContent("BP01-001")
   expect(link.querySelector("img")).toBeNull()
   await userEvent.type(screen.getByRole("combobox"), "bp01-001")
