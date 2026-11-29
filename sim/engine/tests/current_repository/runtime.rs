@@ -84,7 +84,7 @@ fn battle_references() -> &'static BattleReferences {
     })
 }
 
-fn assert_battle_counter(game: &Game, card_no: &str, name: &str, amount: u32) {
+fn assert_battle_counter(game: &Game, printing_id: &str, name: &str, amount: u32) {
     let references = battle_references();
     let objects = game.battle_objects(Viewer::P1, references).unwrap();
     let expected = Counter {
@@ -93,13 +93,13 @@ fn assert_battle_counter(game: &Game, card_no: &str, name: &str, amount: u32) {
     };
     assert!(
         objects.values().any(|object| {
-            object.card.printing_id == card_no
+            object.card.printing_id == printing_id
                 && object
                     .state
                     .as_ref()
                     .is_some_and(|state| state.counters.contains(&expected))
         }),
-        "expected {amount} {name} on {card_no}"
+        "expected {amount} {name} on {printing_id}"
     );
 }
 
