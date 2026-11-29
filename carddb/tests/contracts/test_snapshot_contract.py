@@ -356,13 +356,10 @@ def test_matching_member_hash_cannot_bypass_payload_schema(member: str) -> None:
         snapshot.verify(Projection({}, {}, {}))
 
 
-@pytest.mark.parametrize(
-    "minimum", ["0.9.0", "4.0.5", "4.0.0", "4.0.1", "4.0.2", "4.0.3"]
-)
-def test_reader_minimum_version_must_be_supported(minimum: str) -> None:
+def test_manifest_rejects_an_obsolete_envelope_field() -> None:
     manifest = object_value(fixture("manifest.json"))
-    manifest["min_reader_version"] = minimum
-    with pytest.raises((ValidationError, ValueError)):
+    manifest["reader_version"] = "4.0.4"
+    with pytest.raises(ValidationError):
         read_snapshot(manifest, payloads())
 
 

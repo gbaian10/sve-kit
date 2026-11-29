@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Literal
 from jsonschema import ValidationError as SchemaError
 
 from sve_carddb.contracts.profiles import MEDIA, PROGRAM_DEPENDENCIES, profile
-from sve_carddb.contracts.snapshot import validate
+from sve_carddb.contracts.snapshot import definition, validate
 from sve_carddb.core.compression import verify_brotli
 from sve_carddb.core.json import (
     array,
@@ -33,11 +33,13 @@ from sve_carddb.export.image_upload import (
 from sve_carddb.export.media_urls import display_url
 from sve_carddb.export.publication import require_preview
 from sve_carddb.export.reader import (
+    INDEX_FORMAT,
     PayloadIntegrityError,
     SnapshotCompatibilityError,
-    compatible,
+    incompatibility,
     join_payloads,
     read_snapshot,
+    require_index_format,
     validate_manifest,
     verify_payload_bytes,
 )
@@ -103,12 +105,10 @@ INDEX = "snapshots/versions/index.json"
 JSON_KEY = re.compile(r"snapshots/(?:blobs|manifests)/[0-9a-f]{64}\.json(?:\.br)?\Z")
 CONSTRUCTION_KEY = re.compile(r"construction/[0-9a-f]{64}/(?:jp|en)\.json\Z")
 _MANIFEST_HASH = re.compile(r"sha256:[0-9a-f]{64}\Z")
-_INDEX_FORMAT = 2
 _ENTRY = (
     "data_version",
     "published_at",
     "format_version",
-    "min_reader_version",
     "required_capabilities",
     "engine_support_target",
 )
@@ -424,9 +424,9 @@ def _published_snapshot(read: Callable[[str], bytes], version: Release) -> Snaps
     if index[version] is None:
         raise SnapshotFileError("No previous snapshot in the public version index")
     entry = object_value(index[version])
-    if not compatible(entry):
+    if (reason := incompatibility(entry)) is not None:
         raise UnsupportedSnapshotError(
-            "Unsupported snapshot format, reader version or capability in the public version index"
+            f"Index admission rejected {version} (index_format={INDEX_FORMAT}): {reason}"
         )
     path = string(entry["manifest_path"])
     hashed = string(entry["manifest_sha256"])
@@ -603,7 +603,14 @@ def _read_local(root: Path, key: str) -> bytes:
 
 def validate_index(value: dict[str, JsonValue]) -> None:
     """Validate the public current/previous version index shape."""
-    validate("Index", value, MEDIA)
+    try:
+        require_index_format(value)
+    except SnapshotCompatibilityError as error:
+        failure = UnsupportedSnapshotError(str(error))
+    else:
+        validate("Index", value, MEDIA)
+        return
+    raise failure
 
 
 def read_index(raw: bytes) -> dict[str, JsonValue]:
@@ -613,9 +620,6 @@ def read_index(raw: bytes) -> dict[str, JsonValue]:
 
 def _parse_index(raw: bytes) -> Row:
     value = object_value(parse(raw))
-    index_format = integer(value["index_format"])
-    if index_format != _INDEX_FORMAT:
-        raise UnsupportedSnapshotError("Unsupported public version index format")
     validate_index(value)
     if raw != canonical(value):
         raise SnapshotValidationError("Version index is not canonical")
@@ -629,9 +633,12 @@ def retained_manifest(raw: bytes, entry: dict[str, JsonValue]) -> dict[str, Json
         raise ExportError("Retained manifests must be intact")
     manifest = object_value(parse(raw))
     try:
-        profile(string(manifest["format_version"]))
+        selected = profile(string(manifest["format_version"]))
     except ValueError:
         raise ExportError("Unsupported retained snapshot format") from None
+    properties = object_value(definition("Manifest", selected.version)["properties"])
+    if manifest.keys() - properties.keys():
+        raise ExportError("Retained manifest has unexpected fields")
     path = string(entry["manifest_path"])
     if (
         raw != canonical(manifest)

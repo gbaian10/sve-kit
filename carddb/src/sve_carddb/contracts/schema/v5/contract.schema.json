@@ -18536,9 +18536,6 @@
           "minItems": 1,
           "uniqueItems": true
         },
-        "min_reader_version": {
-          "const": "4.2.1"
-        },
         "required_capabilities": {
           "const": [
             "column-partition-v1",
@@ -18661,7 +18658,6 @@
         "data_as_of",
         "regions",
         "languages",
-        "min_reader_version",
         "required_capabilities",
         "engine_support_target",
         "files",
@@ -26675,9 +26671,6 @@
         "format_version": {
           "$ref": "#/$defs/Version"
         },
-        "min_reader_version": {
-          "$ref": "#/$defs/Version"
-        },
         "required_capabilities": {
           "type": "array",
           "items": {
@@ -26699,7 +26692,6 @@
         "data_version",
         "published_at",
         "format_version",
-        "min_reader_version",
         "required_capabilities",
         "manifest_path",
         "manifest_sha256",

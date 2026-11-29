@@ -170,7 +170,6 @@ def projection_input(
             "data_as_of",
             "regions",
             "languages",
-            "min_reader_version",
             "required_capabilities",
         }
     }

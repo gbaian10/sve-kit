@@ -42,6 +42,13 @@ def build_battle_inputs(
     snapshot: Snapshot, region: str, *, published: bool = False
 ) -> BattleInputs:
     """Keep the entire region's catalogue independently of decks or selected programs."""
+    if published and (
+        region != "jp"
+        or snapshot.manifest.get("format_version") != PROGRAM_DEPENDENCIES
+    ):
+        raise ValueError(
+            f"Published battle inputs require format_version={PROGRAM_DEPENDENCIES} and region=jp"
+        )
     try:
         return _build(snapshot, region, published=published)
     except ValueError, KeyError, TypeError:
@@ -286,10 +293,6 @@ def _build(snapshot: Snapshot, region: str, *, published: bool = False) -> Battl
         or re.fullmatch(r"sha256:[0-9a-f]{64}", snapshot.manifest_sha256) is None
     ):
         raise ValueError("Battle snapshot background mismatch")
-    if published and (
-        region != "jp" or snapshot.manifest["format_version"] != PROGRAM_DEPENDENCIES
-    ):
-        raise ValueError("Published battle inputs require a 4.2.0 JP snapshot")
     projection = _Projection(snapshot, region, published=published)
     records: dict[str, bytes] = {}
     faces: list[JsonValue] = []

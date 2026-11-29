@@ -27,7 +27,6 @@ class Profile:
     resource: str
     buckets: int
     capabilities: tuple[str, ...]
-    min_reader_version: str
     text_bands: Bands
     image_bands: Bands
     global_detail_width: int
@@ -62,7 +61,6 @@ PROFILES: tuple[Profile, ...] = (
             "public-annotation-v1",
             "rules-name-on-demand-v1",
         ),
-        min_reader_version="4.0.4",
         text_bands=Bands(family=64, shared=8, overrides=(("BP01", 32), ("CP04", 32))),
         image_bands=Bands(family=32, shared=1),
         global_detail_width=4,
@@ -74,7 +72,6 @@ PROFILES += (
         "v4",
         PROFILES[0].buckets,
         tuple(sorted((*PROFILES[0].capabilities, "dsl-programs-v1"))),
-        min_reader_version="4.1.2",
         text_bands=PROFILES[0].text_bands,
         image_bands=PROFILES[0].image_bands,
         global_detail_width=PROFILES[0].global_detail_width,
@@ -88,7 +85,6 @@ PROFILES += (
         "v5",
         PROFILES[1].buckets,
         tuple(sorted((*PROFILES[1].capabilities, "dsl-program-dependencies-v1"))),
-        min_reader_version="4.2.1",
         text_bands=PROFILES[1].text_bands,
         image_bands=PROFILES[1].image_bands,
         global_detail_width=PROFILES[1].global_detail_width,

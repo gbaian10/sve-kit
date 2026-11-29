@@ -20,6 +20,7 @@ from sve_carddb.export.read_api import (
     load_snapshot,
     object_value,
     parse,
+    read_index,
     string,
 )
 
@@ -45,7 +46,6 @@ def _entry(
         "data_version": manifest["data_version"],
         "published_at": manifest["published_at"],
         "format_version": manifest["format_version"],
-        "min_reader_version": manifest["min_reader_version"],
         "required_capabilities": manifest["required_capabilities"],
         "engine_support_target": manifest["engine_support_target"],
         "manifest_path": path,
@@ -96,6 +96,8 @@ def test_download_previous_release_persists_readable_public_json(
 ) -> None:
     index = object_value(parse(remote[INDEX]))
     previous = object_value(index["previous"])
+    object_value(index["current"])["format_version"] = "4.2.1"
+    remote[INDEX] = canonical(index)
     path = string(previous["manifest_path"])
     current_path = string(object_value(index["current"])["manifest_path"])
     del remote[current_path]
@@ -111,35 +113,86 @@ def test_download_previous_release_persists_readable_public_json(
 
 
 @pytest.mark.parametrize(
-    ("field", "value"),
+    ("field", "value", "format_version", "reason"),
     [
-        ("format_version", "99.0.0"),
-        ("min_reader_version", "99.0.0"),
-        ("required_capabilities", ["some-other-capability"]),
+        ("format_version", "4.0.1", "4.0.1", "unregistered format profile"),
+        (
+            "required_capabilities",
+            ["some-other-capability"],
+            "4.0.0",
+            "unsupported required_capabilities",
+        ),
     ],
 )
 def test_unsupported_release_is_rejected_before_fetching_its_manifest(
-    tmp_path: Path, remote: dict[str, bytes], field: str, value: JsonValue
+    tmp_path: Path,
+    remote: dict[str, bytes],
+    field: str,
+    value: JsonValue,
+    format_version: str,
+    reason: str,
 ) -> None:
     index = object_value(parse(remote[INDEX]))
     object_value(index["current"])[field] = value
     destination = tmp_path / "snapshot"
-    with pytest.raises(UnsupportedSnapshotError):
+    with pytest.raises(UnsupportedSnapshotError) as caught:
         download_snapshot(destination, {INDEX: canonical(index)}.__getitem__)
+    assert str(caught.value) == (
+        f"Index admission rejected current (index_format=2): format_version={format_version} "
+        f"(supported profiles: 4.0.0, 4.1.0, 4.2.0): {reason}"
+    )
     assert not list(tmp_path.iterdir())
 
 
-def test_preview_reports_an_unsupported_manifest_format(tmp_path: Path) -> None:
-    manifest = object_value(fixture("manifest.json"))
-    manifest["format_version"] = "99.0.0"
+@pytest.mark.parametrize(
+    ("change", "version", "reason"),
+    [
+        ({"format_version": "99.0.0"}, "99.0.0", "unregistered format profile"),
+        (
+            {"required_capabilities": ["future-capability"]},
+            "4.0.0",
+            "unsupported required_capabilities",
+        ),
+    ],
+)
+def test_preview_reports_manifest_admission_failures(
+    tmp_path: Path, change: dict[str, JsonValue], version: str, reason: str
+) -> None:
+    manifest = object_value(fixture("manifest.json")) | change
     remote: dict[str, bytes] = {}
     entry = _entry(remote, manifest)
     remote[POINTER] = canonical(
         {key: entry[key] for key in ("manifest_path", "manifest_sha256")}
     )
     _write(tmp_path, remote)
-    with pytest.raises(UnsupportedSnapshotError, match="Unsupported snapshot format"):
+    with pytest.raises(UnsupportedSnapshotError) as caught:
         load_snapshot(tmp_path)
+    assert str(caught.value) == (
+        f"Manifest admission rejected format_version={version} "
+        f"(supported profiles: 4.0.0, 4.1.0, 4.2.0): {reason}"
+    )
+
+
+def test_unknown_index_format_is_reported_before_entry_validation() -> None:
+    with pytest.raises(UnsupportedSnapshotError) as caught:
+        read_index(canonical({"index_format": 3, "entries": []}))
+    assert str(caught.value) == (
+        "Unsupported public version index: index_format=3 "
+        "(supported index_format=2; profiles: 4.0.0, 4.1.0, 4.2.0)"
+    )
+
+
+def test_load_selected_manifest_requires_index_agreement(
+    tmp_path: Path, remote: dict[str, bytes]
+) -> None:
+    index = object_value(parse(remote[INDEX]))
+    object_value(index["current"])["data_version"] = "20261130T010203Z-0001"
+    remote[INDEX] = canonical(index)
+    _write(tmp_path, remote)
+    with pytest.raises(
+        SnapshotValidationError, match="Manifest differs from its index entry"
+    ):
+        load_published_snapshot(tmp_path)
 
 
 @pytest.mark.parametrize("remove", [True, False], ids=["missing", "bad-hash"])

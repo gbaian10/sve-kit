@@ -159,6 +159,16 @@ def test_published_input_uses_an_adopted_face_for_missing_printed_wording() -> N
         build_battle_inputs(snapshot, "jp", published=True)
 
 
+@pytest.mark.parametrize("version", ["4.0.0", "4.1.0", "4.2.1"])
+def test_published_battle_input_requires_the_exact_dependency_profile(
+    version: str,
+) -> None:
+    snapshot = source()
+    snapshot.manifest["format_version"] = version
+    with pytest.raises(ValueError, match=r"require format_version=4\.2\.0"):
+        build_battle_inputs(snapshot, "jp", published=True)
+
+
 def test_battle_input_preserves_all_faces_and_exact_native_bytes() -> None:
     result = build_battle_inputs(source(), "jp")
     rows = [object_value(parse(line)) for line in result.snapshot.splitlines()]
