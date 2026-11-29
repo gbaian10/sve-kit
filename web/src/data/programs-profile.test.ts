@@ -53,6 +53,18 @@ describe("DSL program snapshot profile", () => {
       /^shape: manifest \(format_version=4\.0\.0, data_version=unavailable\): missing field files$/u,
     )
   })
+
+  it("judges admission before fields an unregistered format may have dropped", () => {
+    const manifest = objectValue(v3Fixture("manifest.json"))
+    delete manifest["files"]
+    expect(() => readManifest({ ...manifest, format_version: "9.0.0" })).toThrow(
+      /^unsupported-version: manifest admission rejected format_version=9\.0\.0 /u,
+    )
+    delete manifest["required_capabilities"]
+    expect(() => readManifest(manifest)).toThrow(
+      /^shape: manifest \(format_version=4\.0\.0, data_version=[^)]+\): missing field required_capabilities$/u,
+    )
+  })
 })
 
 describe("DSL profile tuple decoding", () => {

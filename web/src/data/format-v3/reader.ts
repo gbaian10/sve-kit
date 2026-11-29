@@ -17,6 +17,7 @@ const MANIFEST_FIELDS = objectValue(definition("Manifest")["properties"])
 const MANIFEST_REQUIRED = arrayValue(definition("Manifest")["required"]).map((item) =>
   stringValue(item),
 )
+const ADMISSION_FIELDS = new Set(["format_version", "required_capabilities"])
 const FORMAT_VERSION = /^[0-9]{1,16}(?:\.[0-9]{1,16}){2}$(?![\s\S])/u
 const DATA_VERSION = new RegExp(stringValue(definition("DataVersion")["pattern"]), "u")
 
@@ -82,10 +83,13 @@ export function isCompatible(value: JsonObject): boolean {
 /** Decode an already hash-verified published manifest. */
 export function readManifest(value: JsonValue): { manifest: JsonObject; files: Files } {
   const manifest = objectValue(value)
-  const missing = MANIFEST_REQUIRED.find((field) => !Object.hasOwn(manifest, field))
-  if (missing !== undefined) manifestShapeError(manifest, `missing field ${missing}`)
+  const missing = MANIFEST_REQUIRED.filter((field) => !Object.hasOwn(manifest, field))
+  // Only admission fields come first: another format may have dropped the rest.
+  const admission = missing.find((field) => ADMISSION_FIELDS.has(field))
+  if (admission !== undefined) manifestShapeError(manifest, `missing field ${admission}`)
   const reason = incompatibility(manifest)
   if (reason) fail("unsupported-version", `manifest admission rejected ${reason}`)
+  if (missing[0] !== undefined) manifestShapeError(manifest, `missing field ${missing[0]}`)
   requireManifestShape(manifest)
   const files = new Map(
     arrayValue(manifest["files"]).map((item) => {
