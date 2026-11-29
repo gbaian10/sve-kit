@@ -1,7 +1,7 @@
 # 卡表快照格式（4.0.0／4.1.0／4.2.0 候選）
 
 本文的格式與一致性「驗證／拒絕」由 carddb 匯出、Python 完整 reader 與上傳前離線檢查執行。
-瀏覽器 runtime 信任這些已驗的自有公開 JSON，只在下載／快取邊界以 WebCrypto 驗未壓縮 bytes 的 SHA-256（同一份 bytes 不在 decoder 重算），並核對檔案長度；仍保留格式版本、最低 reader 版本與必要能力的准入，以及版本索引的常數成本一致性核對（§4.1）。
+瀏覽器 runtime 信任這些已驗的自有公開 JSON，只在下載／快取邊界以 WebCrypto 驗未壓縮 bytes 的 SHA-256（同一份 bytes 不在 decoder 重算），並核對檔案長度；仍保留已登錄格式與必要能力的准入，以及版本索引的常數成本一致性核對（§4.1）。
 瀏覽器使用原生 `JSON.parse`，不重做嚴格 token 掃描、canonical 重編碼、Schema、descriptor、分片位置／bucket 或跨表一致性驗證。
 固定 schema 欄序只用於 tuple 解碼，內部 hash bucket 只用於固定 band 分配與按需定位；JSON 語法錯誤與必要欄位使用時的例外均轉成資料載入失敗，更新失敗保留舊 active。
 
@@ -15,15 +15,15 @@
 四層翻譯的來源政策已改依[翻譯契約 §1／§7.2](../domains/translation-contract.md#1-來源與顯示原則)：
 有效且已確認同卡同面的 JP 可供繁中，divergence 不構成此顯示門檻。
 本文的 basis、annotation 與改動欄序依 [4.0.0 公開 annotation 契約](public-annotation.md)。
-文字欄序使用 4.0.0 profile；4.1.0 使用 `dsl-programs-v1`，最低 reader 為 4.1.2。作者建置使用 4.2.0 供應程式及其永久版次關聯，最低 reader 為 4.2.1。4.2.0 沿用 4.1.0 的非程式資料封套，程式封套見傳輸 §3.4。已接線四層建置、annotation、每包每區基本目錄及固定背景帶。詳情字典按檔局部化，JP 來源正文譯文固定共用，來源呈現按一跳載入；容量與記憶體效能依 [size-budget](size-budget.md) 分別驗收。
+文字欄序使用 4.0.0 profile；4.1.0 使用 `dsl-programs-v1`。作者建置使用 4.2.0 供應程式及其永久版次關聯。4.2.0 沿用 4.1.0 的非程式資料封套，程式封套見傳輸 §3.4。已接線四層建置、annotation、每包每區基本目錄及固定背景帶。詳情字典按檔局部化，JP 來源正文譯文固定共用，來源呈現按一跳載入；容量與記憶體效能依 [size-budget](size-budget.md) 分別驗收。
 
 ## 1. 快照清單（manifest）、版本與容器
 
-`format_version` 是傳輸格式 SemVer；`data_version` 是資料批次識別，正式版表示 UTC 發布批次，`preview-` 前綴保留給不發布的預覽批次、不得用於正式版；`dsl_version` 是 DSL 主版.次版，不能混用。快照清單一份釘住 `format_version,data_version,published_at,data_as_of,regions,languages,min_reader_version,required_capabilities,engine_support_target,files,config_ref,partitioning,coverage,mechanic_universe_id,restriction_coverage,source_windows,qa_card_ids,errata_card_ids,changes_ref`；完整型別及命名規則見 [傳輸契約 §1–2](snapshot-transport.md#2-快照清單與檔案描述)。
+`format_version` 是傳輸格式 SemVer；`data_version` 是資料批次識別，正式版表示 UTC 發布批次，`preview-` 前綴保留給不發布的預覽批次、不得用於正式版；`dsl_version` 是 DSL 主版.次版，不能混用。快照清單一份釘住 `format_version,data_version,published_at,data_as_of,regions,languages,required_capabilities,engine_support_target,files,config_ref,partitioning,coverage,mechanic_universe_id,restriction_coverage,source_windows,qa_card_ids,errata_card_ids,changes_ref`；完整型別及命名規則見 [傳輸契約 §1–2](snapshot-transport.md#2-快照清單與檔案描述)。
 
 `engine_support_target` 恰含 `engine_version,engine_build_hash,validation_policy_id`，三欄全 null 或全有值；逐卡狀態不重複它。files 的完整形狀、hash／壓縮大小及依賴規則見 [傳輸契約 §2](snapshot-transport.md#2-快照清單與檔案描述)。
 
-傳輸容器採 `{format_version,types,tables:{table_name:[Fragment]}}`；wire Fragment 為固定 tuple `[OwnerTuple,partition,segment,base,rows]`，File 明示 purpose／region／segment；root row 欄序與型別由 format 的固定 `(table,partition)` schema 決定，容器 types 只保存用到的巢狀 tuple descriptor，精確身分與欄序見 [傳輸契約 §4](snapshot-transport.md#4-fragment-容器與-join)。這是具名 schema 的 row tuple 編碼，不是欄式分析資料庫。邏輯欄位仍以下表為權威。§2 是 join 後邏輯白名單；實際 columns 必須符合 §3.1 固定的啟動包／詳情分片欄位分割，不可任意省略 required/null 欄。4.0 manifest 的 `format_version/min_reader_version` 及完整八個 `required_capabilities` 依[公開 annotation §1](public-annotation.md#1-版本與驗證邊界)；缺能力或未知版本即拒絕。
+傳輸容器採 `{format_version,types,tables:{table_name:[Fragment]}}`；wire Fragment 為固定 tuple `[OwnerTuple,partition,segment,base,rows]`，File 明示 purpose／region／segment；root row 欄序與型別由 format 的固定 `(table,partition)` schema 決定，容器 types 只保存用到的巢狀 tuple descriptor，精確身分與欄序見 [傳輸契約 §4](snapshot-transport.md#4-fragment-容器與-join)。這是具名 schema 的 row tuple 編碼，不是欄式分析資料庫。邏輯欄位仍以下表為權威。§2 是 join 後邏輯白名單；實際 columns 必須符合 §3.1 固定的啟動包／詳情分片欄位分割，不可任意省略 required/null 欄。4.0 manifest 的 `format_version` 及完整八個 `required_capabilities` 依[公開 annotation §1](public-annotation.md#1-版本與驗證邊界)；缺能力或未知版本即拒絕。
 
 巢狀的 RegionView/PrintingFace/Section/FieldTranslation/Correction/Support 等記錄同樣用 tuple，types 以具名型別→columns 順序及引用型別描述（固定於 format）供載入器驗列長度；producer 以本文件的具名型別作型別名。`parameter_schema/corrected_from` 等值保持受限 JSON，不轉成位置陣列，值域依 [傳輸契約 §3.2–3.3](snapshot-transport.md#32-公開參數宣告)。純 ID/code 陣列亦保持原樣。每個容器只附用到的巢狀 types，各型別一份，producer 驗其與 format 定義一致；consumer 不執行資料提供的轉換程式。
 
@@ -121,7 +121,7 @@ translation 僅輸出上述欄位，用 `text_unit_id` 取譯文；同一 chosen
 
 候選契約將 `product.family_id?` 改為 `family_ids:[ID]`；啟動包的同一欄位位置改存陣列，
 元素為已存在的 `product_family.id`，排序且不重複，空陣列表示未能對應並列入私人建置報告。
-依[候選期規則](snapshot-contract.md)，`format_version/min_reader_version` 維持 4.0.0；
+依[候選期規則](snapshot-contract.md)，`format_version` 維持 4.0.0；
 producer／reader／合成 fixture 同步更新，既有 preview 必須重新匯出，不新增相容路徑。
 商品代碼先與已確認卡包代碼作不分大小寫的精確比對；複合碼全部成分都能對應時取其聯集。
 集合商品可取同代碼加單一小寫字母尾碼的已確認子卡包，例如 DSD01→DSD01a、DSD01b。
@@ -353,7 +353,7 @@ card images 依完整 URL（含 v）快取或供已選牌組離線使用；啟�
 reader 先移除被指名的有效事件再解析修復圖；原事件與撤回事件皆保留，不改舊快照。
 format `4.0.0` 仍為候選時，依 [機器契約的候選期規則](snapshot-contract.md) 在候選內同步修訂
 Schema、欄序、golden 與 reader，不要求額外升版；正式凍結後才至少升 minor、加入
-`identity-revert-v1` capability 並提高 min_reader_version。未支援的 reader 依 §4 只選 current／previous 或本機 active 的相容版，否則提示更新。
+`identity-revert-v1` capability。未支援的 reader 依 §4 只選 current／previous 或本機 active 的相容版，否則提示更新。
 不將 decision、完整移轉清單或逐列稽核 hash 出貨。
 
 ### 4.1 發布窗口、圖片新鮮度與回收
@@ -362,8 +362,8 @@ Schema、欄序、golden 與 reader，不要求額外升版；正式凍結後才
 
 **卡圖 WebP 僅提供當前圖片，不保存歷史圖片版本。** previous 或更舊 metadata 中的圖片引用不使舊 WebP 成為必留資產；其 image hash／bytes 不構成永遠可取得同一圖片的承諾。圖片產製、來源核可、格式／尺寸／內容檢查仍在發布前驗證。新版快照須提供足以選取新圖片的版本 token 或新 path；client 啟用新版後，瀏覽器／CDN／SW 不得以舊版本圖片作快取回退。未完成下載顯示載入狀態，失敗明示，不以舊圖充作新版圖。
 
-版本入口是可更新的 current／previous 發布索引，revision 單調增加，不維護 append-only 全歷史 pages 或每代索引的公開歸檔。每個 entry 指向不可變 manifest 的 path／hash，並提供格式、最低 reader 版本與所需能力等准入資訊。data_version 不重用，同一版號不可改指另一份 manifest；上傳只能對照遠端 current／previous，不保存更早的歷史。索引必在新版所需內容及圖片新鮮度驗證完成後，以條件寫入原子切換；索引不得設為 immutable 快取。
-revision 的遞增與 entry／manifest 一致性由發布端產生並保證；瀏覽器另做不需逐列掃描的索引核對，不符即載入失敗，更新時保留舊 active。snapshot client 在同一工作階段內拒絕 revision 倒退及同 revision 的索引內容改變；client 與搜尋 Worker 都拒絕 current／previous 的 data_version 相同或 published_at 倒序，以及所選 entry 的 data_version、published_at、format_version、min_reader_version、required_capabilities、engine_support_target 與其 manifest（或本機沿用紀錄）不一致。這些只擋得住工作階段內的回退與 index／manifest 不同步；首次載入就拿到整份自洽的舊索引時，內容雜湊與上述核對都無法察覺，索引仍以 no-cache 取得。
+版本入口是可更新的 current／previous 發布索引，revision 單調增加，不維護 append-only 全歷史 pages 或每代索引的公開歸檔。每個 entry 指向不可變 manifest 的 path／hash，並提供格式與所需能力等准入資訊。data_version 不重用，同一版號不可改指另一份 manifest；上傳只能對照遠端 current／previous，不保存更早的歷史。索引必在新版所需內容及圖片新鮮度驗證完成後，以條件寫入原子切換；索引不得設為 immutable 快取。
+revision 的遞增與 entry／manifest 一致性由發布端產生並保證；瀏覽器另做不需逐列掃描的索引核對，不符即載入失敗，更新時保留舊 active。snapshot client 在同一工作階段內拒絕 revision 倒退及同 revision 的索引內容改變；client 與搜尋 Worker 都拒絕 current／previous 的 data_version 相同或 published_at 倒序，以及所選 entry 的 data_version、published_at、format_version、required_capabilities、engine_support_target 與其 manifest（或本機沿用紀錄）不一致。這些只擋得住工作階段內的回退與 index／manifest 不同步；首次載入就拿到整份自洽的舊索引時，內容雜湊與上述核對都無法察覺，索引仍以 no-cache 取得。
 
 客戶端由 current 更新；若其本機版本恰為 previous，可使用對應 changes 摘要及未變 hash 重用分片。落後多版、所需舊片已回收或缺少相容前版時，直接取得 current 的完整所需閉包，不要求補齊歷史鏈；未知格式／能力時提示更新 reader，不猜讀。previous 是有限的過渡退路，不保證永遠有可供舊 reader 下載的相容版本。裝置已有的完整快照可在更新失敗時保留為本機 active 並明示時效，但不使伺服器延長歷史保留。
 
@@ -373,7 +373,7 @@ revision 的遞增與 entry／manifest 一致性由發布端產生並保證；�
 
 索引入口為 `snapshots/versions/index.json`，形狀恰為
 `{index_format:2,revision:UInt,current:Entry,previous:Entry|null}`。
-Entry 恰含 `data_version,published_at,format_version,min_reader_version,required_capabilities,manifest_path,manifest_sha256,engine_support_target`，型別沿 manifest；
+Entry 恰含 `data_version,published_at,format_version,required_capabilities,manifest_path,manifest_sha256,engine_support_target`，型別沿 manifest；
 manifest_path 為 `snapshots/manifests/<64hex>.json`，manifest_sha256 為其 canonical bytes 的 Hash。
 payload 沿 `snapshots/blobs/<64hex>.json` 及 `.br`；兩版共用 blob 只存一次。
 revision 是正安全整數，current／previous 的 data_version 不同，previous 恰為直接前一發布版；首版為 null。

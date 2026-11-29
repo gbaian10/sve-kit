@@ -79,7 +79,7 @@ fixture 未按公開排序保存是為了固定 mutation 位置；裝檔時按 P
 
 | group／operation | 覆蓋與比對責任 |
 | --- | --- |
-| PA-01／admission、envelope_versions、read_projection | 未知 major／minor、舊格式、最低 reader、未知／缺少／重複／亂序能力、容器混版；空內容不減少能力 |
+| PA-01／admission、envelope_versions、read_projection | 未知 major／minor、舊格式、未知／缺少／重複／亂序能力、容器混版；空內容不減少能力 |
 | PA-02／schema、descriptor、canonical_bytes | 各新／改 tuple 的 valid／少格／多格、未知及退役 basis、品質型別、私有鍵、descriptor 換欄、JSON 原始表示 |
 | PA-03／annotation_identity、shared_annotation、read_projection | exact hash、同文字不同概念或 bold、同 set 多 owner、錯 source／target text；獨立固定完整 ann hash |
 | PA-04／unicode_ranges、read_projection | 負值／空／逆序／越界／不安全整數／Bool、UTF-16 錯座標、range／occurrence 重疊、跳 ordinal、多次／多段引用 |
