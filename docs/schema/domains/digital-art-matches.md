@@ -89,7 +89,7 @@ canonical JSON SHA-256。每筆插畫的 `shortlist` 指向 run，並保存實�
 
 全圖庫逐對比對後，灰區可依採納的人工裁決記為完整負面。裁決若明示適用於其餘候選，
 分片保存實際目視的候選和最高分，並在 `manual_review` 記錄裁決來源及空的同圖清單。
-指令寫入 `remaining_different: true` 標示該適用範圍。
+指令在 `reason` 註明該適用範圍。
 
 既有工具 >=40 可合組，但 10～99 同時仍是 review；本入口不將這段直接採為 matched。
 首批機械結果保持 `model_reviewed`，不冒稱真人 sampled/confirmed；灰區留 unknown。

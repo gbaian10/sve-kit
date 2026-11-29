@@ -50,7 +50,6 @@ class ManualReview(RecordData):
     source: Text
     reviewed_on: Date
     matched_candidates: tuple[CandidateKey, ...]
-    remaining_different: bool = Field(default=False, exclude_if=lambda value: not value)
 
     @field_validator("source")
     @classmethod

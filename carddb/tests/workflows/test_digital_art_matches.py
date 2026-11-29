@@ -281,7 +281,7 @@ def test_review_records_keep_automatic_and_human_matches_distinct(
     assert snapshot is not None
     [record] = snapshot.records()
     assert [candidate.inliers for candidate in record.matches()] == [220, 37]
+    assert [candidate.inliers for candidate in record.candidates] == [220, 37]
     assert record.manual_review is not None
-    assert record.manual_review.remaining_different
     [manual] = record.manual_review.matched_candidates
     assert manual.official_id == "22345673"

@@ -1,7 +1,5 @@
 """Project frozen scores into review evidence and append validated authored shards."""
 
-import fcntl
-import os
 import re
 from collections import defaultdict
 from dataclasses import dataclass
@@ -231,6 +229,7 @@ def classify(
 
 def _record(finding: Finding, as_of: str, decisions: Decisions | None) -> Record:
     manual = None
+    remaining = False
     automatic: tuple[CandidateKey, ...] = ()
     candidates = finding.candidates
     state = finding.state
@@ -262,7 +261,6 @@ def _record(finding: Finding, as_of: str, decisions: Decisions | None) -> Record
             source=decisions.source,
             reviewed_on=decisions.reviewed_on,
             matched_candidates=matched,
-            remaining_different=remaining,
         )
         retained = {1, *finding.automatic, *(int(i) for i in verdicts)}
         candidates = tuple(
@@ -285,7 +283,13 @@ def _record(finding: Finding, as_of: str, decisions: Decisions | None) -> Record
         automatic_candidates=automatic,
         review_level="model_reviewed" if manual is None else "confirmed",
         reason=f"以固定 SIFT recipe 逐對驗證 {finding.coverage.compared} 張凍結圖庫圖片。"
-        + ("" if manual is None else "人工裁決涵蓋所有待審候選。"),
+        + (
+            ""
+            if manual is None
+            else "人工裁決明示其餘待審候選皆為異圖。"
+            if remaining
+            else "人工裁決涵蓋所有待審候選。"
+        ),
     )
 
 
@@ -333,12 +337,7 @@ def adopt(
     directory = authored / "digital/art-matches"
     check_path(authored, directory)
     directory.parent.mkdir(parents=True, exist_ok=True)
-    descriptor = os.open(directory.parent, os.O_RDONLY | os.O_DIRECTORY)
-    try:
-        fcntl.flock(descriptor, fcntl.LOCK_EX)
-        _install(authored, filing, records, report)
-    finally:
-        os.close(descriptor)
+    _install(authored, filing, records, report)
     return len(records)
 
 
