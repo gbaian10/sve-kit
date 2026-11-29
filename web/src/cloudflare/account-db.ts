@@ -11,7 +11,8 @@ interface Statement {
 
 export interface AccountDb {
   prepare(query: string): Statement
-  batch(statements: Statement[]): Promise<unknown[]>
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters -- D1 supplies the selected row shape.
+  batch<Row = unknown>(statements: Statement[]): Promise<{ results: Row[] }[]>
 }
 
 export function accountDb(binding: unknown): AccountDb | null {

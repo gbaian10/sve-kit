@@ -6,13 +6,15 @@
 
 | D1 資料表              | 內容與不變量                                                                                                |
 | ---------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `accounts`             | 帳號 UUID 與建立時間。                                                                                      |
+| `accounts`             | 服務自行產生的帳號 UUID 主鍵、暱稱與建立時間。                                                              |
 | `account_identities`   | 供應商、穩定主體 ID、顯示名稱及有提供時的 email。每帳號每種供應商至多一筆，每個供應商主體至多屬於一個帳號。 |
 | `account_sessions`     | 隨機 session token 的 SHA-256、帳號及到期時間。                                                             |
 | `account_oauth_flows`  | 一次性 state 與瀏覽器證明的 SHA-256、PKCE verifier、供應商、到期時間及綁定時的 session。                    |
 | `account_decks`        | 帳號、牌組 ID、伺服器同步版本與牌組內容。牌組內容沿用建牌器格式。                                           |
 | `account_deck_imports` | 帳號及已搬移的本機牌組內容指紋，保證搬移重試時只匯入一次。                                                  |
 | `account_deck_shares`  | 伺服器短碼、所有者、來源牌組 ID 與版本、不可變的公開內容。                                                  |
+
+登入連結的主鍵是 `(provider, subject)`，也就是供應商與該供應商的穩定主體 ID。每筆連結用 `account_id` 指向 D1 的 `accounts.id`，帳號 ID 由 Worker 產生 UUID 後寫入 D1。同一帳號可以同時連結 Google 和 Discord，兩邊的 email 可以不同。email 只作為顯示資料，從不作為主鍵、登入查找或帳號合併的依據。
 
 帳號資料依目前 session 限定至該帳號。讀寫皆檢查仍有效的 session。帳號管理及牌組 API 回應禁止快取；分享讀取只回傳明確公開的牌組內容。
 
@@ -40,7 +42,9 @@ OAuth 使用授權碼、S256 PKCE 和 10 分鐘的一次性 state。state 同時
 
 Session 為 30 天固定效期，cookie 採用 `__Host-`、`HttpOnly`、`Secure`、`SameSite=Lax` 及 `Path=/`。每次登入發行新的 session，登出撤銷目前的 session。解綁在單次原子寫入中確認仍有其他登入方式，成功後撤銷其他 session。回呼使用固定同源目的地與 `Referrer-Policy: no-referrer`。會改變狀態的其他 API 皆要求精確同源 Origin。
 
-匯出以 JSON 提供自己的帳號資料、登入方式、雲端牌組及分享。刪除帳號會撤銷所有 session，同時刪除登入方式、雲端牌組、搬移紀錄及分享，已發出的伺服器短碼隨即失效。
+帳號建立時，D1 產生並保存由 `Player`、空格及四位數字組成的暱稱，如 `Player 4821`。遷移也會為既有帳號產生並保存預設值。帳號頁可透過 `PATCH /api/account` 設定未來在對戰大廳顯示的暱稱。輸入不得含控制字元，去除首尾空白後須有 1 至 32 個 Unicode 碼位。暱稱可重複。
+
+匯出以 JSON 提供自己的帳號資料（含暱稱）、登入方式、雲端牌組及分享。刪除帳號前，三語介面均要求逐字輸入 `DELETE`，Worker 也會比對確認字串。刪除會撤銷所有 session，同時刪除帳號、登入方式、雲端牌組、搬移紀錄及分享，已發出的伺服器短碼隨即失效。瀏覽器 IndexedDB 內仍存在的本機牌組會保留。
 
 ## 牌組
 

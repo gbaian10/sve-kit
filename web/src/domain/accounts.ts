@@ -15,7 +15,16 @@ export interface Identity {
 
 export interface Account {
   id: string
+  nickname: string
   identities: Identity[]
+}
+
+export const ACCOUNT_DELETE_CONFIRMATION = "DELETE"
+
+export function normalizedNickname(value: unknown): string | null {
+  if (typeof value !== "string" || /\p{Cc}/u.test(value)) return null
+  const nickname = value.trim()
+  return /^.{1,32}$/su.test(nickname) ? nickname : null
 }
 
 export interface CloudDeck {

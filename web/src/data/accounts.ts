@@ -55,8 +55,11 @@ async function request<T>(
 export const accountApi = {
   unlink: (id: string, provider: Provider) =>
     request<null>(`${ACCOUNT_PATH}/identities/${provider}`, id, "DELETE"),
+  saveNickname: (id: string, nickname: string) =>
+    request<{ nickname: string }>(ACCOUNT_PATH, id, "PATCH", { nickname }),
   logout: (id: string) => request<null>(`${ACCOUNT_PATH}/logout`, id, "POST"),
-  delete: (id: string) => request<null>(ACCOUNT_PATH, id, "DELETE"),
+  delete: (id: string, confirmation: string) =>
+    request<null>(ACCOUNT_PATH, id, "DELETE", { confirmation }),
   export: (id: string) => request<unknown>(`${ACCOUNT_PATH}/export`, id, "GET"),
 }
 

@@ -5,11 +5,15 @@ import { DatabaseSync, type SQLInputValue } from "node:sqlite"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import worker from "../src/cloudflare/worker"
-import type { CloudDeck, Provider } from "../src/domain/accounts"
+import type { Account, CloudDeck, Provider } from "../src/domain/accounts"
 import { createDeck, renameDeck } from "../src/domain/deck/model"
 
 const ORIGIN = "https://dev.svekit.app"
 const MIGRATION = readFileSync(new URL("../migrations/0002_accounts.sql", import.meta.url), "utf8")
+const NICKNAMES = readFileSync(
+  new URL("../migrations/0003_account_nicknames.sql", import.meta.url),
+  "utf8",
+)
 type Env = Parameters<typeof worker.fetch>[1]
 type Device = { cookie: string; account: string }
 type Result = { version: string }
@@ -18,10 +22,12 @@ let env: Env
 
 function statement(query: string, args: SQLInputValue[] = []) {
   const rows = () => sqlite.prepare(query).all(...args)
+  const result = () => ({ results: rows() })
   return {
     bind: (...values: SQLInputValue[]) => statement(query, values),
+    result,
     first: () => Promise.resolve(rows()[0] ?? null),
-    all: () => Promise.resolve({ results: rows() }),
+    all: () => Promise.resolve(result()),
     run: () => Promise.resolve(sqlite.prepare(query).run(...args)),
   }
 }
@@ -45,9 +51,7 @@ async function json<T>(response: Response): Promise<T> {
 }
 
 const sessionRequest = (device?: Device) =>
-  call("/api/account", {}, device).then(
-    json<{ account: { id: string; identities: { provider: Provider }[] } | null }>,
-  )
+  call("/api/account", {}, device).then(json<{ account: Account | null }>)
 const cookieOf = (response: Response, name: string) =>
   response.headers
     .getSetCookie()
@@ -75,7 +79,12 @@ async function authorization(provider: Provider, device?: Device) {
   return { callback, headers, authorize }
 }
 
-async function finish(provider: Provider, subject: string, device?: Device) {
+async function finish(
+  provider: Provider,
+  subject: string,
+  device?: Device,
+  email = "shared@example.test",
+) {
   const { callback, headers, authorize } = await authorization(provider, device)
   let exchangeVerified = false
   vi.stubGlobal("fetch", async (input: string, init: RequestInit) => {
@@ -97,7 +106,7 @@ async function finish(provider: Provider, subject: string, device?: Device) {
       id: subject,
       name: subject,
       username: subject,
-      email: "shared@example.test",
+      email,
     })
   })
   callback.searchParams.set("code", "synthetic-authorization")
@@ -125,14 +134,15 @@ function deck(name: string) {
 beforeEach(() => {
   sqlite = new DatabaseSync(":memory:")
   sqlite.exec(MIGRATION)
+  sqlite.exec(NICKNAMES)
   const DB = {
     prepare: statement,
-    batch: async (statements: ReturnType<typeof statement>[]) => {
+    batch: (statements: ReturnType<typeof statement>[]) => {
       sqlite.exec("BEGIN")
       try {
-        const result = await Promise.all(statements.map((item) => item.all()))
+        const result = statements.map((item) => item.result())
         sqlite.exec("COMMIT")
-        return result
+        return Promise.resolve(result)
       } catch (error) {
         sqlite.exec("ROLLBACK")
         throw error
@@ -188,9 +198,13 @@ describe("Worker accounts", () => {
     expect((await finish("discord", "other", google)).headers.get("Location")).toBe(
       "/account?result=link-conflict",
     )
-    expect((await finish("discord", "player", google)).headers.get("Location")).toBe(
-      "/account?result=linked",
-    )
+    expect(
+      (await finish("discord", "player", google, "discord@example.test")).headers.get("Location"),
+    ).toBe("/account?result=linked")
+    expect((await sessionRequest(google)).account?.identities.map(({ email }) => email)).toEqual([
+      "discord@example.test",
+      "shared@example.test",
+    ])
     const discord = await signIn("discord", "player")
     expect(discord.account).toBe(google.account)
     const unlink = (provider: Provider) =>
@@ -198,12 +212,84 @@ describe("Worker accounts", () => {
     expect((await unlink("discord")).status).toBe(200)
     expect((await sessionRequest(discord)).account).toBeNull()
     const laptop = await signIn("google", "player")
-    expect((await unlink("discord")).status).toBe(409)
+    expect((await unlink("discord")).status).toBe(404)
     expect((await unlink("google")).status).toBe(409)
     expect((await sessionRequest(laptop)).account?.id).toBe(google.account)
     expect(
       (await sessionRequest(google)).account?.identities.map(({ provider }) => provider),
     ).toEqual(["google"])
+  })
+
+  it("keeps one provider when both unlink requests arrive together", async () => {
+    const owner = await signIn("google", "player")
+    expect((await finish("discord", "player", owner)).headers.get("Location")).toBe(
+      "/account?result=linked",
+    )
+    const responses = await Promise.all(
+      ["google", "discord"].map((provider) =>
+        call(`/api/account/identities/${provider}`, { method: "DELETE" }, owner),
+      ),
+    )
+    expect(responses.map(({ status }) => status).sort()).toEqual([200, 409])
+    expect((await sessionRequest(owner)).account?.identities).toHaveLength(1)
+  })
+
+  it("backfills nicknames without replacing existing accounts or their identities", () => {
+    const db = new DatabaseSync(":memory:")
+    try {
+      db.exec(MIGRATION)
+      db.exec(`
+        INSERT INTO accounts (id, created_at) VALUES ('existing', 42);
+        INSERT INTO account_identities (provider, subject, account_id, name)
+          VALUES ('google', 'before-migration', 'existing', 'Original');
+      `)
+      db.exec(NICKNAMES)
+      const row = db
+        .prepare(
+          `
+        SELECT accounts.id, accounts.created_at, accounts.nickname, account_identities.subject
+        FROM accounts JOIN account_identities ON account_identities.account_id = accounts.id
+      `,
+        )
+        .get()
+      expect(row).toMatchObject({
+        id: "existing",
+        created_at: 42,
+        subject: "before-migration",
+      })
+      expect(row?.["nickname"]).toMatch(/^Player [0-9]{4}$/u)
+    } finally {
+      db.close()
+    }
+  })
+
+  it("persists the default and validates, saves and exports a custom nickname", async () => {
+    const player = await signIn("google", "player")
+    const secondDevice = await signIn("google", "player")
+    const defaultName = (await sessionRequest(player)).account?.nickname
+    expect(defaultName).toMatch(/^Player [0-9]{4}$/u)
+    expect((await sessionRequest(secondDevice)).account?.nickname).toBe(defaultName)
+
+    const rename = (nickname: unknown, device = player) =>
+      call("/api/account", { method: "PATCH", body: JSON.stringify({ nickname }) }, device)
+    for (const nickname of ["", "  ", "A".repeat(33), "\tPlayer", "A\u0085B", "Nul\u0000", 42]) {
+      expect((await rename(nickname)).status).toBe(400)
+    }
+    const stranger = await signIn("discord", "stranger")
+    expect((await rename("Wrong account", { ...stranger, account: player.account })).status).toBe(
+      401,
+    )
+    expect((await sessionRequest(player)).account?.nickname).toBe(defaultName)
+
+    const nickname = "𠮷".repeat(32)
+    expect(await json(await rename(`  ${nickname}  `))).toEqual({ nickname })
+    expect((await sessionRequest(secondDevice)).account?.nickname).toBe(nickname)
+    expect(await json(await rename(nickname, stranger))).toEqual({ nickname })
+    const exported = await call("/api/account/export", {}, player).then(json)
+    expect(exported).toMatchObject({ account: { id: player.account, nickname } })
+    expect((await sessionRequest(await signIn("google", "player"))).account?.nickname).toBe(
+      nickname,
+    )
   })
 
   it("accepts one of two devices writing the same version and keeps private decks isolated", async () => {
@@ -282,7 +368,14 @@ describe("Worker accounts", () => {
       (await call("/api/account/export", {}, owner).then(json<{ decks: unknown[] }>)).decks,
     ).toHaveLength(2)
     const otherSession = await signIn("google", "owner")
-    expect((await call("/api/account", { method: "DELETE" }, owner)).status).toBe(200)
+    const removeAccount = (confirmation: string) =>
+      call("/api/account", { method: "DELETE", body: JSON.stringify({ confirmation }) }, owner)
+    expect((await call("/api/account", { method: "DELETE" }, owner)).status).toBe(400)
+    expect((await removeAccount("delete")).status).toBe(400)
+    expect((await removeAccount("DELETE ")).status).toBe(400)
+    expect((await list(owner)).length).toBe(2)
+    expect((await call(`/api/deck-shares/${firstShare.code}`)).status).toBe(200)
+    expect((await removeAccount("DELETE")).status).toBe(200)
     expect((await sessionRequest(otherSession)).account).toBeNull()
     expect((await call(`/api/deck-shares/${firstShare.code}`)).status).toBe(404)
     expect(await list(await signIn("google", "owner"))).toEqual([])

@@ -32,6 +32,7 @@ it("moves local decks only after confirmation and preserves queued edits after a
         Response.json({
           account: {
             id: "synthetic-account",
+            nickname: "Player 4821",
             identities: [{ provider: "google", name: "Player", email: null }],
           },
           providers: ["google"],

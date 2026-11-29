@@ -255,8 +255,9 @@ async function signIn(db: AccountDb, provider: Provider, profile: Profile): Prom
     db
       .prepare(
         `
-      INSERT INTO accounts (id, created_at)
-      SELECT ?, ? WHERE NOT EXISTS (SELECT 1 FROM account_identities WHERE provider = ? AND subject = ?)
+      INSERT INTO accounts (id, created_at, nickname)
+      SELECT ?, ?, printf('Player %04d', abs(random() % 10000))
+      WHERE NOT EXISTS (SELECT 1 FROM account_identities WHERE provider = ? AND subject = ?)
     `,
       )
       .bind(accountId, now, provider, profile.subject),
