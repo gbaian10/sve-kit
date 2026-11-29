@@ -189,7 +189,8 @@ async function providerJson(
   // eslint-disable-next-line no-restricted-globals -- OAuth exchanges run inside the Worker.
   const response = await fetch(url, {
     ...init,
-    redirect: "error",
+    // Workers reject redirect: "error" with a TypeError; with "manual" a 3xx is not ok and fails below.
+    redirect: "manual",
     signal: AbortSignal.timeout(8000),
   })
   if (!response.ok) {

@@ -89,6 +89,8 @@ async function finish(
   let exchangeVerified = false
   vi.stubGlobal("fetch", async (input: string, init: RequestInit) => {
     const target = new URL(input)
+    // Workers throw on redirect: "error", so provider requests must stay on "manual".
+    expect(init.redirect).toBe("manual")
     if (target.pathname.endsWith("/token")) {
       const params = init.body as URLSearchParams
       expect(params.get("redirect_uri")).toBe(`${ORIGIN}${callback.pathname}`)
