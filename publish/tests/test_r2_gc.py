@@ -312,7 +312,7 @@ def test_cli_dry_run_lists_and_execute_deletes(
 
 
 @pytest.mark.parametrize("slot", ["current", "previous"])
-def test_json_retention_accepts_old_preview_but_image_gc_requires_readable_current(
+def test_json_retention_keeps_a_profile_with_unsupported_capabilities(
     images: PublicImages,
     roots: Roots,
     remote: tuple[R2Store, ServerState, Loopback],
@@ -323,13 +323,18 @@ def test_json_retention_accepts_old_preview_but_image_gc_requires_readable_curre
     index = object_value(parse(state.objects[INDEX].raw))
     entry = object_value(index[slot])
     manifest = object_value(parse(state.objects[string(entry["manifest_path"])].raw))
-    manifest["min_reader_version"] = "4.0.0"
+    manifest["required_capabilities"] = [
+        *array(manifest["required_capabilities"]),
+        "z-future-capability-v1",
+    ]
     raw = canonical(manifest)
     path = "snapshots/manifests/" + digest(raw)[7:] + ".json"
     entry.update(
-        min_reader_version="4.0.0", manifest_path=path, manifest_sha256=digest(raw)
+        required_capabilities=manifest["required_capabilities"],
+        manifest_path=path,
+        manifest_sha256=digest(raw),
     )
-    state.objects[path] = Stored(raw, '"legacy-minimum"', JSON_HEADERS)
+    state.objects[path] = Stored(raw, '"unknown-capability"', JSON_HEADERS)
     state.objects[INDEX] = Stored(canonical(index), '"mixed-window"', INDEX_HEADERS)
 
     missing = missing_members(store, index, current.members)
