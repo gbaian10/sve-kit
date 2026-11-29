@@ -26,6 +26,10 @@ export function DeckProblems({
   const labels = useDeckLabels()
   const [expanded, setExpanded] = useState(false)
   const problems = editor.problems
+  const { leader, main, evolve } = editor.deck
+  const unsupported = [leader, ...main, ...evolve].find(
+    (entry) => entry !== null && editor.facts?.factsOf(entry.cardId)?.engineUnsupported === true,
+  )
   const describe = (problem: DeckProblem): string => {
     const values: Record<string, string | number> = { ...problem.values }
     for (const key of ["cardClass", "deckClass", "leaderClass"]) {
@@ -75,6 +79,18 @@ export function DeckProblems({
               : t("decks.restrictionsDate", { date: restrictionStatus.onDate })}
         </span>
       </div>
+      {unsupported && (
+        <button
+          type="button"
+          onClick={() => {
+            editor.focusCard(unsupported.cardId)
+          }}
+          className="flex items-start gap-2 rounded-button px-1.5 py-1 text-start hover:bg-surface-2"
+        >
+          <Info className="mt-0.5 size-4 shrink-0 text-info" aria-hidden="true" />
+          <span className="text-13 text-text-1">{t("decks.engineUnsupported")}</span>
+        </button>
+      )}
       {problems.length > 0 && (
         <ul className="flex flex-col gap-1">
           {shown.map((problem, index) => {

@@ -658,6 +658,7 @@ export default {
     },
   },
   cardPage: {
+    engineUnsupported: "Engine support pending",
     releaseDate: "Release date:",
     anniversaryStamp: "Anniversary stamp",
     unknownStamp: "Unconfirmed stamp kind",
@@ -713,6 +714,7 @@ export default {
     notFoundHint: "The number may be wrong, or this card is not in this snapshot yet.",
   },
   decks: {
+    engineUnsupported: "Contains cards the engine doesn’t support yet",
     pageTitle: "My decks",
     listHint: "Decks are kept in this browser; once sign-in exists they can move into an account.",
     loading: "Loading decks…",
@@ -1138,6 +1140,8 @@ export default {
   },
   play: {
     practice: {
+      engineUnsupported:
+        "This deck contains cards the engine doesn’t support yet. The match cannot start.",
       attack: "Attack {{target}} with {{name}}",
       opponentLeader: "opposing leader",
       resolve: "Resolve {{name}}",

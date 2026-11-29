@@ -118,6 +118,20 @@ describe("DeckBuilderPage", () => {
     expect(screen.queryByRole("dialog", { name: "牌組" })).not.toBeInTheDocument()
   }, 60_000)
 
+  it("keeps unsupported cards buildable and reports them alongside construction checks", async () => {
+    const deck = await openBuilder("elf")
+    const user = userEvent.setup()
+    const card = await screen.findByRole("link", { name: /BP01-010/u })
+    expect(card).toHaveTextContent("引擎尚未支援")
+    await user.click(await screen.findByRole("button", { name: "加一張 試作の妖精" }))
+    await waitFor(() => {
+      expect(stored(deck.id)?.main).toEqual([{ cardId: "c:bp01-010", count: 1 }])
+    })
+    await user.click(screen.getByRole("button", { name: "打開牌組" }))
+    expect(await screen.findByRole("button", { name: "含引擎尚未支援的卡" })).toBeVisible()
+    expect(await screen.findByText("主牌組 1 張，要 40～50 張。")).toBeVisible()
+  })
+
   it("sets the leader from the pool and keeps other classes out by default", async () => {
     const deck = await openBuilder()
     const user = userEvent.setup()

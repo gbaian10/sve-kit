@@ -29,6 +29,7 @@ import { CardNameHeading, PlainNameHeading } from "../../components/card/CardNam
 import { CardTypeBadge } from "../../components/card/CardTypeBadge"
 import { CLASS_ICON } from "../../components/card/classIcons"
 import { DeckLocationBadges } from "../../components/card/DeckLocationBadges"
+import { EngineUnsupportedBadge } from "../../components/card/EngineUnsupportedBadge"
 import { PrintingMarks } from "../../components/card/PrintingMarks"
 import { RarityBadges } from "../../components/card/RarityBadges"
 import { StatCells } from "../../components/card/StatCells"
@@ -968,6 +969,9 @@ export function CardView({
                         </div>
                         {unlisted && ordinal === 0 && <UnlistedBadge />}
                       </div>
+                      {ordinal === 0 && faceSummary.engineUnsupported && (
+                        <EngineUnsupportedBadge className="self-start" />
+                      )}
                       {treatedAs && (
                         <p data-card-treated-as="" className="text-13 text-text-2">
                           {/* The card's name follows the card-name setting like any other name. */}

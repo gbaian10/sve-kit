@@ -23,6 +23,7 @@ interface PrintingFact {
 interface DeckCardFacts extends DeckCardInfo {
   readonly attack: number | null
   readonly defense: number | null
+  readonly engineUnsupported: boolean
   readonly defaultPrintingId: string | undefined
   /** The default printing's summary (names, stats, badges) for rows and images. */
   readonly summary: CardSummary | undefined
@@ -125,6 +126,7 @@ export function createDeckFacts(catalog: Catalog, edition: Region): DeckFacts {
       summary?.treatedAs ?? summary?.name ?? (revision ? nameOf(index, revision) : undefined)
     const facts: DeckCardFacts = {
       cardId,
+      engineUnsupported: card["engine_supported"] === false,
       name: nameSource?.original.text ?? summary?.cardNo ?? cardId,
       classCode:
         summary?.classCode ??

@@ -8,7 +8,7 @@ import { BATTLE_CDN } from "../../battle/engine/assets"
 import { startLocalBattle } from "../../battle/engine/client"
 import type { BattleBuild } from "../../battle/engine/protocol"
 import type { BattleSource } from "../../battle/source"
-import { createSnapshotClient } from "../../data"
+import { catalogOf, createSnapshotClient, stringValue } from "../../data"
 import { BattleScreen } from "./BattleScreen"
 
 export function PracticeMatch({ build }: { readonly build: BattleBuild }) {
@@ -16,13 +16,51 @@ export function PracticeMatch({ build }: { readonly build: BattleBuild }) {
   const [source, setSource] = useState<BattleSource>()
   const [opened, setOpened] = useState(false)
   const [failed, setFailed] = useState(false)
-  const [catalogueReady, setCatalogueReady] = useState(false)
+  const [catalogue, setCatalogue] = useState<"loading" | "ready" | "unsupported">("loading")
   const client = useMemo(
-    () => createSnapshotClient(BATTLE_CDN, { region: "jp", pinnedManifest: build.manifest }),
-    [build.manifest],
+    () =>
+      createSnapshotClient(BATTLE_CDN, { region: build.region, pinnedManifest: build.manifest }),
+    [build.manifest, build.region],
   )
 
   useEffect(() => {
+    let mounted = true
+    const loadCatalogue = async () => {
+      await client.load()
+      if (client.status().state !== "ready") throw new Error("match manifest is unavailable")
+      await client.prefetchPrintings?.()
+      const snapshot = client.snapshot()
+      if (snapshot?.manifestHash !== build.manifest || snapshot.printingReady !== true) {
+        throw new Error("match printing catalogue is incomplete")
+      }
+      if (!mounted) return
+      const { index } = catalogOf(snapshot)
+      const printingIds = new Set([
+        build.leaders.p1.printing_id,
+        build.leaders.p2.printing_id,
+        ...build.options.decks.flatMap(({ main, evolve }) => [...main, ...evolve]),
+      ])
+      for (const id of printingIds) {
+        const printing = index.printing(id)
+        const card = printing && index.card(stringValue(printing["card_id"]))
+        if (card?.["engine_supported"] === false) {
+          setCatalogue("unsupported")
+          return
+        }
+        if (card?.["engine_supported"] !== true) throw new Error("match card is unavailable")
+      }
+      setCatalogue("ready")
+    }
+    void loadCatalogue().catch(() => {
+      if (mounted) setFailed(true)
+    })
+    return () => {
+      mounted = false
+    }
+  }, [build, client])
+
+  useEffect(() => {
+    if (catalogue !== "ready") return
     // The first question is prepared while the match is in the lobby. Nothing answers it
     // until the player enters. The policy seat never has a main-thread port.
     const battle = startLocalBattle(build.options)
@@ -63,28 +101,13 @@ export function PracticeMatch({ build }: { readonly build: BattleBuild }) {
       }
       if (message.kind === "update" && message.input.kind === "question") setSource(source)
     })
-    let mounted = true
-    const loadCatalogue = async () => {
-      await client.load()
-      if (client.status().state !== "ready") throw new Error("match manifest is unavailable")
-      await client.prefetchPrintings?.()
-      const snapshot = client.snapshot()
-      if (snapshot?.manifestHash !== build.manifest || snapshot.printingReady !== true) {
-        throw new Error("match printing catalogue is incomplete")
-      }
-      if (mounted) setCatalogueReady(true)
-    }
-    void loadCatalogue().catch(() => {
-      if (mounted) setFailed(true)
-    })
     return () => {
-      mounted = false
       unsubscribe()
       source.close()
     }
-  }, [build, client])
+  }, [build, catalogue])
 
-  const ready = source !== undefined && catalogueReady && !failed
+  const ready = source !== undefined && catalogue === "ready" && !failed
   const leave = (
     <Link to="/" className="bp-chip-link">
       <ArrowLeft aria-hidden="true" className="bp-chip-icon" />
@@ -115,7 +138,9 @@ export function PracticeMatch({ build }: { readonly build: BattleBuild }) {
             >
               {t("play.practice.start")}
             </button>
-            {failed ? (
+            {catalogue === "unsupported" ? (
+              <span role="alert">{t("play.practice.engineUnsupported")}</span>
+            ) : failed ? (
               <span role="alert">{t("play.stopped")}</span>
             ) : !ready ? (
               <span role="status">{t("play.loading")}</span>

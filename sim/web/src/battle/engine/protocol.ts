@@ -6,6 +6,7 @@ import type {
   Command,
   HostMessage,
   Receipt,
+  Region,
   Seat,
   Submit,
 } from "../contract"
@@ -36,6 +37,7 @@ export interface MatchOptions {
 
 export interface BattleBuild {
   readonly manifest: string
+  readonly region: Region
   readonly programs: {
     readonly key: string
     readonly path: string

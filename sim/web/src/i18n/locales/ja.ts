@@ -644,6 +644,7 @@ export default {
     },
   },
   cardPage: {
+    engineUnsupported: "対戦エンジン未対応",
     releaseDate: "発行日：",
     anniversaryStamp: "周年ロゴ",
     unknownStamp: "ロゴの種類未確認",
@@ -696,6 +697,7 @@ export default {
     notFoundHint: "番号が違うか、まだ収録されていません。",
   },
   decks: {
+    engineUnsupported: "対戦エンジン未対応のカードを含む",
     pageTitle: "マイデッキ",
     listHint: "デッキはこのブラウザに保存されます。ログイン機能ができたらアカウントへ移せます。",
     loading: "デッキを読み込んでいます…",
@@ -1128,6 +1130,8 @@ export default {
   },
   play: {
     practice: {
+      engineUnsupported:
+        "対戦エンジン未対応のカードがデッキに含まれているため、対戦を開始できません。",
       attack: "{{name}}で{{target}}を攻撃",
       opponentLeader: "相手のリーダー",
       resolve: "{{name}}の能力を解決",

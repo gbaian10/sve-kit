@@ -624,6 +624,7 @@ const zhTW = {
     },
   },
   cardPage: {
+    engineUnsupported: "引擎尚未支援",
     releaseDate: "發行日：",
     anniversaryStamp: "週年標誌",
     unknownStamp: "標誌種類未確認",
@@ -675,6 +676,7 @@ const zhTW = {
     notFoundHint: "卡號可能打錯了，或這張卡還沒收錄。",
   },
   decks: {
+    engineUnsupported: "含引擎尚未支援的卡",
     pageTitle: "我的牌組",
     listHint: "牌組存在這個瀏覽器裡；之後登入後可搬進帳號。",
     loading: "正在讀取牌組…",
@@ -1078,6 +1080,7 @@ const zhTW = {
   },
   play: {
     practice: {
+      engineUnsupported: "牌組含引擎尚未支援的卡，無法開始對局。",
       attack: "以{{name}}攻擊{{target}}",
       opponentLeader: "對手主戰者",
       resolve: "結算{{name}}的能力",
