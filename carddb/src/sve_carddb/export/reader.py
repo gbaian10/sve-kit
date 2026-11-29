@@ -697,9 +697,15 @@ def read_snapshot(manifest_value: JsonValue, payloads: Mapping[str, bytes]) -> V
 def validate_manifest(manifest_value: JsonValue) -> None:
     """Validate the complete manifest independently of payload decoding."""
     manifest = object_value(manifest_value)
-    if (reason := incompatibility(manifest)) is not None:
+    try:
+        reason = incompatibility(manifest)
+    except KeyError, TypeError:
+        # The schema diagnoses missing or mistyped admission fields.
+        reason = None
+    if reason is not None:
         raise SnapshotCompatibilityError(f"Manifest admission rejected {reason}")
-    validate("Manifest", manifest, string(manifest["format_version"]))
+    version = manifest.get("format_version")
+    validate("Manifest", manifest, version if isinstance(version, str) else MEDIA)
     files = _files(manifest)
     _metadata(manifest, files)
     configs = [file for file in files.values() if file["role"] == "config"]

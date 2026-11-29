@@ -1,7 +1,9 @@
 """Load wheel-packaged schemas and decode only fixed format descriptors."""
 
+import re
 from functools import cache
 from importlib.resources import files
+from typing import TYPE_CHECKING
 
 import jsonschema_rs
 from jsonschema import ValidationError
@@ -9,6 +11,11 @@ from pydantic import JsonValue
 
 from sve_carddb.contracts.profiles import MEDIA, profile
 from sve_carddb.core.json import array, canonical, object_value, parse, string
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+_FIELD_NAME = re.compile(r"[a-zA-Z0-9_-]{1,64}")
 
 
 @cache
@@ -60,22 +67,49 @@ def _error_locations(error: jsonschema_rs.ValidationError) -> str:
     return message
 
 
+def _field_path(path: list[str | int]) -> str:
+    parts: list[str] = []
+    for part in path:
+        if isinstance(part, int):
+            parts.append(f"[{part}]")
+        else:
+            name = part if _FIELD_NAME.fullmatch(part) else "<redacted>"
+            parts.append(("." if parts else "") + name)
+    return "".join(parts) or "<root>"
+
+
+def _field_diagnostic(error: jsonschema_rs.ValidationError) -> str:
+    path = error.instance_path
+    kind = error.kind
+    if isinstance(kind, jsonschema_rs.ValidationErrorKind.Required):
+        return f"missing field {_field_path([*path, kind.property])}"
+    if isinstance(kind, jsonschema_rs.ValidationErrorKind.AdditionalProperties):
+        return f"unexpected field {_field_path([*path, min(kind.unexpected)])}"
+    if isinstance(kind, jsonschema_rs.ValidationErrorKind.AnyOf):
+        # A nullable field's null branch adds a type error even for a malformed object.
+        for branch in kind.context:
+            for child in branch:
+                if child.instance_path != path or child.kind.name != "type":
+                    return _field_diagnostic(child)
+    return f"invalid field {_field_path(path)} ({kind.name})"
+
+
 def validate_schema(
     validator: jsonschema_rs.Draft202012Validator,
     value: JsonValue,
     *,
-    hide_instance: bool = False,
+    error_detail: Callable[[jsonschema_rs.ValidationError], str] | None = None,
 ) -> None:
     """Preserve the existing exception contract without revalidating failures."""
     try:
         validator.validate(value)
     except jsonschema_rs.ValidationError as error:
         failure = ValidationError(
-            _error_locations(error) if hide_instance else error.message,
+            error_detail(error) if error_detail is not None else error.message,
             path=error.instance_path,
             schema_path=error.schema_path,
             validator=error.kind.name,
-            instance=None if hide_instance else error.instance,
+            instance=None if error_detail is not None else error.instance,
         )
     else:
         return
@@ -95,8 +129,15 @@ def validate(name: str, value: JsonValue, format_version: str = MEDIA) -> None:
     """Validate shape and primitive boundaries against a fixed definition."""
     canonical(value)
     validate_schema(
-        _validator(name, format_version), value, hide_instance=name == "Container"
+        _validator(name, format_version), value, error_detail=_REDACTED_ERRORS.get(name)
     )
+
+
+_REDACTED_ERRORS = {
+    "Container": _error_locations,
+    "Index": _field_diagnostic,
+    "Manifest": _field_diagnostic,
+}
 
 
 def columns(name: str, format_version: str = MEDIA) -> list[str]:

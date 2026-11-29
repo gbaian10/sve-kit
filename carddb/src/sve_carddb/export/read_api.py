@@ -105,6 +105,8 @@ INDEX = "snapshots/versions/index.json"
 JSON_KEY = re.compile(r"snapshots/(?:blobs|manifests)/[0-9a-f]{64}\.json(?:\.br)?\Z")
 CONSTRUCTION_KEY = re.compile(r"construction/[0-9a-f]{64}/(?:jp|en)\.json\Z")
 _MANIFEST_HASH = re.compile(r"sha256:[0-9a-f]{64}\Z")
+_FORMAT_VERSION = re.compile(r"[0-9]{1,16}(?:\.[0-9]{1,16}){2}")
+_DATA_VERSION = re.compile(string(definition("DataVersion")["pattern"]))
 _ENTRY = (
     "data_version",
     "published_at",
@@ -512,8 +514,24 @@ def _parse_manifest(raw: bytes) -> Row:
     manifest = object_value(parse(raw))
     if canonical(manifest) != raw:
         raise ValueError("Noncanonical snapshot manifest")
-    validate_manifest(manifest)
-    return manifest
+    try:
+        validate_manifest(manifest)
+    except SchemaError as error:
+        format_version = _version_label(manifest.get("format_version"), _FORMAT_VERSION)
+        data_version = _version_label(manifest.get("data_version"), _DATA_VERSION)
+        failure = SnapshotValidationError(
+            "Snapshot manifest failed validation "
+            f"(format_version={format_version}, data_version={data_version}): {error.message}"
+        )
+    else:
+        return manifest
+    raise failure
+
+
+def _version_label(value: JsonValue, pattern: re.Pattern[str]) -> str:
+    return (
+        value if isinstance(value, str) and pattern.fullmatch(value) else "unavailable"
+    )
 
 
 def _manifest_path(hashed: str) -> str:
@@ -620,10 +638,22 @@ def read_index(raw: bytes) -> dict[str, JsonValue]:
 
 def _parse_index(raw: bytes) -> Row:
     value = object_value(parse(raw))
-    validate_index(value)
-    if raw != canonical(value):
-        raise SnapshotValidationError("Version index is not canonical")
-    return value
+    if type(value.get("index_format")) is not int:
+        detail = "invalid field" if "index_format" in value else "missing field"
+        raise SnapshotValidationError(
+            f"Invalid public version index: {detail} index_format"
+        )
+    try:
+        validate_index(value)
+    except SchemaError as error:
+        failure = SnapshotValidationError(
+            f"Invalid public version index (index_format={INDEX_FORMAT}): {error.message}"
+        )
+    else:
+        if raw != canonical(value):
+            raise SnapshotValidationError("Version index is not canonical")
+        return value
+    raise failure
 
 
 def retained_manifest(raw: bytes, entry: dict[str, JsonValue]) -> dict[str, JsonValue]:
