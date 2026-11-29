@@ -46,11 +46,17 @@ afterEach(() => {
 
 describe("AboutSettings", () => {
   it("names the dev site by its commit and marks a preview snapshot", async () => {
+    // The date follows data_version (as the footer does), not published_at.
     await show({ ...PREVIEW, publishedAt: "2026-11-30T23:30:00Z" })
     expect(about()).toHaveTextContent("開發版 · f8b70b0")
-    expect(about()).toHaveTextContent("preview 2026-11-30 · schema 4.2.0")
+    expect(about()).toHaveTextContent("preview2026-11-29format 4.2.0")
     expect(about()).toHaveTextContent(/日文版 ver\. [\d.]+ · 英文版 ver\. [\d.]+/)
     expect(about()).toHaveTextContent("規則頁目前顯示日文版")
+  })
+
+  it("names a build nobody deployed as a local build", async () => {
+    await show(PREVIEW, { deploy: "local" })
+    expect(about()).toHaveTextContent("本機開發 · f8b70b0")
   })
 
   it("shows a prod release's version and a published snapshot's date only", async () => {
@@ -59,7 +65,7 @@ describe("AboutSettings", () => {
       { deploy: "prod", version: "26.11.29" },
     )
     expect(about()).toHaveTextContent("26.11.29 · f8b70b0")
-    expect(about()).toHaveTextContent("卡表資料2026-11-29 · schema 4.2.0")
+    expect(about()).toHaveTextContent("卡表資料2026-11-29format 4.2.0")
   })
 
   it.each<[SnapshotStatus, string]>([
@@ -86,7 +92,7 @@ describe("AboutSettings", () => {
       unconfirmed: true,
       updateError: { kind: "network", detail: "offline" },
     })
-    expect(about()).toHaveTextContent("preview 2026-11-29 · schema 4.2.0")
+    expect(about()).toHaveTextContent("preview2026-11-29format 4.2.0")
     expect(about()).toHaveTextContent("無法更新卡表，目前仍使用此版本")
     expect(about()).toHaveTextContent("尚未向伺服器確認此版本是否最新")
     expect(about()).not.toHaveTextContent("已有較新的卡表")
@@ -94,7 +100,7 @@ describe("AboutSettings", () => {
 
   it("shows the active version while it updates", async () => {
     await show({ ...PREVIEW, updating: "manifest" })
-    expect(about()).toHaveTextContent("preview 2026-11-29 · schema 4.2.0")
+    expect(about()).toHaveTextContent("preview2026-11-29format 4.2.0")
     expect(about()).toHaveTextContent("卡表更新中")
   })
 
@@ -103,7 +109,7 @@ describe("AboutSettings", () => {
     ["ja", "このサイトについて", "ルールページは日本語版を表示中"],
   ] as const)("shows the rules page's edition in %s", async (language, title, rules) => {
     await show(PREVIEW, {}, language)
-    expect(about(title)).toHaveTextContent("preview 2026-11-29 · schema 4.2.0")
+    expect(about(title)).toHaveTextContent("preview2026-11-29format 4.2.0")
     expect(about(title)).toHaveTextContent(rules)
   })
 
@@ -112,11 +118,10 @@ describe("AboutSettings", () => {
     await show(PREVIEW)
     await user.click(screen.getByRole("button", { name: "複製版本資訊" }))
     const text = await navigator.clipboard.readText()
-    expect(text.split("\n")).toHaveLength(7)
-    expect(text.split("\n").slice(0, 6)).toEqual([
+    expect(text.split("\n")).toHaveLength(6)
+    expect(text.split("\n").slice(0, 5)).toEqual([
       "site: dev",
       `commit: ${COMMIT}`,
-      "deploy: dev",
       "data_version: preview-20261129T050147Z-0001",
       "format_version: 4.2.0",
       "manifest: sha256:f94b",
@@ -130,7 +135,7 @@ describe("AboutSettings", () => {
     await show({ state: "loading", phase: "index" }, { deploy: "prod", version: "26.11.29" })
     await user.click(screen.getByRole("button", { name: "複製版本資訊" }))
     expect(await navigator.clipboard.readText()).toContain(
-      "site: 26.11.29\n" + `commit: ${COMMIT}\ndeploy: prod\ndata_version: (loading)`,
+      "site: 26.11.29\n" + `commit: ${COMMIT}\ndata_version: (loading)`,
     )
     vi.spyOn(navigator.clipboard, "writeText").mockImplementationOnce(() => {
       throw new TypeError("clipboard unavailable")

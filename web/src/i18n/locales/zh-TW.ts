@@ -223,9 +223,10 @@ const zhTW = {
       title: "關於",
       site: "網站版本",
       siteDev: "開發版",
+      siteLocal: "本機開發",
       cards: "卡表資料",
-      previewDate: "preview {{date}}",
-      schema: "schema {{version}}",
+      preview: "preview",
+      format: "format {{version}}",
       loading: "載入中…",
       updating: "卡表更新中…",
       notLoaded: "尚未載入",
@@ -992,7 +993,7 @@ const zhTW = {
   footer: {
     unofficial:
       "sve-kit 是非官方的粉絲網站，與 Cygames、Bushiroad 無關。卡片圖片與文字的版權屬各權利人，卡圖依官方指引轉載。",
-    dataVersion: "資料版本：{{version}}",
+    dataVersion: "卡表資料：{{version}}",
     dataVersionUnknown: "尚未載入",
   },
   dialog: {

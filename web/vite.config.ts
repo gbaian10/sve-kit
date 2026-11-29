@@ -191,8 +191,9 @@ export function snapshotRoots(environment: NodeJS.ProcessEnv): { cdn: string; pr
 }
 
 export interface SiteBuild {
-  readonly deploy: "dev" | "prod"
-  /** `YY.M.D` for a production release; empty on the development site. */
+  /** `local` for a build nobody deployed (the dev server, CI); `dev` and `prod` name the site. */
+  readonly deploy: "local" | "dev" | "prod"
+  /** `YY.M.D` for a production release; empty everywhere else. */
   readonly version: string
   readonly commit: string
 }
@@ -211,14 +212,14 @@ function isReleaseDate(version: string): boolean {
 }
 
 export function siteBuild(environment: NodeJS.ProcessEnv): SiteBuild {
-  const deploy = environment["SVE_SITE_DEPLOY"] || "dev"
-  if (deploy !== "dev" && deploy !== "prod")
-    throw new Error(`SVE_SITE_DEPLOY must be dev or prod, got ${deploy}`)
+  const deploy = environment["SVE_SITE_DEPLOY"] || "local"
+  if (deploy !== "local" && deploy !== "dev" && deploy !== "prod")
+    throw new Error(`SVE_SITE_DEPLOY must be local, dev or prod, got ${deploy}`)
   const version = environment["SVE_SITE_VERSION"] ?? ""
   if (deploy === "prod" && !isReleaseDate(version))
     throw new Error(`SVE_SITE_VERSION must be YY.M.D for a prod build, got ${version || "nothing"}`)
-  if (deploy === "dev" && version !== "")
-    throw new Error("SVE_SITE_VERSION is only for prod builds; the dev site shows its commit")
+  if (deploy !== "prod" && version !== "")
+    throw new Error("SVE_SITE_VERSION is only for prod builds; other builds show their commit")
   const commit = (
     environment["SVE_SITE_COMMIT"] ||
     execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" })

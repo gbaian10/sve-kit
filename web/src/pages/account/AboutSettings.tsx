@@ -1,4 +1,6 @@
+import { useEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
+import { useLocation } from "react-router"
 
 import { SITE_BUILD } from "../../app/site-build"
 import { useActiveSnapshot } from "../../app/snapshot"
@@ -6,16 +8,13 @@ import { Button } from "../../components/ui/Button"
 import { SettingRow } from "../../components/ui/SettingRow"
 import { useToast } from "../../components/ui/toast-context"
 import { RULES_VERSIONS, rulesRegionFor, type SnapshotStatus } from "../../data"
+import { formatDataVersion } from "../../domain/dataVersion"
 import { parseDataVersion } from "../../domain/parseDataVersion"
 import { currentUiLanguage } from "../../i18n"
 import { usePrefs } from "../../settings"
 
 const ROW = "min-h-14 border-b border-border py-2"
 const SEPARATOR = <span className="text-text-3"> · </span>
-const SNAPSHOT_DATE = new Intl.DateTimeFormat("sv-SE", {
-  dateStyle: "short",
-  timeZone: "UTC",
-})
 
 type ReadySnapshot = Extract<SnapshotStatus, { state: "ready" }>
 
@@ -24,9 +23,8 @@ function versionReport(status: SnapshotStatus): string {
   const ready = status.state === "ready" ? status : undefined
   const value = (field: string | undefined) => field ?? `(${status.state})`
   return [
-    `site: ${SITE_BUILD.deploy === "prod" ? SITE_BUILD.version : "dev"}`,
+    `site: ${SITE_BUILD.deploy === "prod" ? SITE_BUILD.version : SITE_BUILD.deploy}`,
     `commit: ${SITE_BUILD.commit}`,
-    `deploy: ${SITE_BUILD.deploy}`,
     `data_version: ${value(ready?.dataVersion)}`,
     `format_version: ${value(ready?.formatVersion)}`,
     `manifest: ${value(ready?.manifestHash)}`,
@@ -34,27 +32,24 @@ function versionReport(status: SnapshotStatus): string {
   ].join("\n")
 }
 
+// The date comes from data_version, like the footer's, so both always show the same day.
 function SnapshotValue({ status }: { readonly status: ReadySnapshot }) {
   const { t } = useTranslation()
-  const { publishedAt, formatVersion } = status
+  const { formatVersion } = status
   if (formatVersion === undefined)
     return <span className="text-text-3">{t("settings.about.notLoaded")}</span>
-  const timestamp = Date.parse(publishedAt ?? "")
-  const date = Number.isFinite(timestamp) ? SNAPSHOT_DATE.format(timestamp) : undefined
   return (
-    <span className="text-right tabular-nums">
-      {date && (
-        <>
-          <span className="whitespace-nowrap">
-            {parseDataVersion(status.dataVersion)?.preview
-              ? t("settings.about.previewDate", { date })
-              : date}
+    <span className="flex flex-col items-end text-right tabular-nums">
+      <span className="flex items-center gap-1.5 whitespace-nowrap">
+        {parseDataVersion(status.dataVersion)?.preview && (
+          <span className="rounded-pill border border-border px-1.5 text-12 text-text-2">
+            {t("settings.about.preview")}
           </span>
-          {SEPARATOR}
-        </>
-      )}
-      <span className="whitespace-nowrap">
-        {t("settings.about.schema", { version: formatVersion })}
+        )}
+        {formatDataVersion(status.dataVersion)}
+      </span>
+      <span className="text-13 whitespace-nowrap text-text-3">
+        {t("settings.about.format", { version: formatVersion })}
       </span>
     </span>
   )
@@ -65,6 +60,12 @@ export function AboutSettings() {
   const toast = useToast()
   const prefs = usePrefs()
   const { status } = useActiveSnapshot()
+  const { hash } = useLocation()
+  const sectionRef = useRef<HTMLElement>(null)
+  // The footer links here; the router does not scroll to a hash on its own.
+  useEffect(() => {
+    if (hash === "#settings-about") sectionRef.current?.scrollIntoView({ block: "start" })
+  }, [hash])
   const shownRules = rulesRegionFor(currentUiLanguage(prefs.uiLanguage))
   const ready = status.state === "ready" ? status : undefined
   const hasNewerData = ready?.entrySource === "previous" && !ready.unconfirmed
@@ -90,13 +91,21 @@ export function AboutSettings() {
   }
 
   return (
-    <section aria-labelledby="settings-about" className="mt-4 rounded-block bg-surface-1 px-4 pb-4">
+    <section
+      ref={sectionRef}
+      aria-labelledby="settings-about"
+      className="mt-4 rounded-block bg-surface-1 px-4 pb-4"
+    >
       <h2 id="settings-about" className="pt-3 text-13 font-semibold text-text-3">
         {t("settings.about.title")}
       </h2>
       <SettingRow className={ROW} label={t("settings.about.site")}>
         <span className="tabular-nums" title={SITE_BUILD.commit}>
-          {SITE_BUILD.deploy === "prod" ? SITE_BUILD.version : t("settings.about.siteDev")}
+          {SITE_BUILD.deploy === "prod"
+            ? SITE_BUILD.version
+            : SITE_BUILD.deploy === "dev"
+              ? t("settings.about.siteDev")
+              : t("settings.about.siteLocal")}
           {SEPARATOR}
           <code className="font-mono text-14">{SITE_BUILD.commit.slice(0, 7)}</code>
         </span>
