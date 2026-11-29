@@ -24,9 +24,10 @@ if TYPE_CHECKING:
     from sve_carddb.domains.translations.sources import Sources
 
 
-def _catalogue(
+def read_catalogue(
     sources: Sources, negative_games: set[str]
 ) -> tuple[dict[tuple[str, str], dict[str, JsonValue]], dict[str, str]]:
+    """Read the pinned Japanese catalogue and fingerprint complete API scopes."""
     result = {}
     pages: dict[str, dict[str, tuple[int, str]]] = {}
     for ref in configured_refs(sources):
@@ -250,7 +251,7 @@ def _fresh(
         if record.scope == "catalogue" and record.state == "not_found"
     }
     catalogue, catalogue_digests = (
-        _catalogue(sources, negative_games)
+        read_catalogue(sources, negative_games)
         if links is not None
         or any(record.scope == "catalogue" for record in art_records)
         else ({}, {})

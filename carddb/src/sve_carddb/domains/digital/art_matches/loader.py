@@ -59,8 +59,8 @@ def _images(
                 raise ValueError("Digital art style has conflicting image evidence")
 
 
-def load(root: Path) -> Snapshot | None:
-    """An absent entry is unknown; a malformed or incomplete entry fails closed."""
+def load(root: Path, *, installing: frozenset[str] = frozenset()) -> Snapshot | None:
+    """Verify closure, allowing only the writer's exact unindexed retry paths."""
     directory = root / "digital/art-matches"
     if not directory.exists() and not directory.is_symlink():
         return None
@@ -75,7 +75,8 @@ def load(root: Path) -> Snapshot | None:
         for p in files
         if not p.is_dir() and p != index_path
     }
-    if present != set(index.includes):
+    indexed = set(index.includes)
+    if indexed - present or present - indexed != installing - indexed:
         raise ValueError("Art match indexed file closure differs from disk")
     shards = []
     subjects = set()
