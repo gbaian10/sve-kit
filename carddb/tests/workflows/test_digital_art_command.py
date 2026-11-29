@@ -9,8 +9,12 @@ from typer.testing import CliRunner
 
 from sve_carddb.cli import app
 from sve_carddb.core.json import canonical, digest, object_value, parse
+from sve_carddb.core.provenance import BuildContext
 from sve_carddb.core.regions import SourceRegion
 from sve_carddb.domains.catalog.adoption_models import SourceRef
+from sve_carddb.domains.digital.art_matches.importer import populate
+from sve_carddb.domains.digital.art_matches.loader import load
+from sve_carddb.domains.translations.sources import Sources
 from sve_carddb.export.image_index import ImageIndex, ImagePin
 from sve_carddb.ingest.archive.frozen_sources import FrozenSources
 from sve_carddb.ingest.archive.manifest import Kind
@@ -228,3 +232,46 @@ def test_compare_pack_with_frozen_catalogues(tmp_path: Path) -> None:
     assert (
         sv1_finding.coverage.image_set_sha256 != svwb_finding.coverage.image_set_sha256
     )
+    assert_build_accepts_adoption(fixture, bundle, output)
+
+
+def assert_build_accepts_adoption(fixture: Fixture, bundle: Path, output: Path) -> None:
+    result = CliRunner().invoke(
+        app,
+        [
+            "digital-art-matches",
+            "adopt",
+            "--repo",
+            str(fixture.root),
+            "--output",
+            str(output),
+            "--filing",
+            "synthetic",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    snapshot = load(fixture.root / "authored")
+    assert snapshot is not None
+    build = object_value(parse((bundle / "inputs.json").read_bytes()))
+    context = BuildContext.model_validate_json(canonical(build["context"]))
+    sources = Sources(
+        {"test-store": fixture.store},
+        fixture.root,
+        fixture.changed(
+            object_value(parse(context.configuration.encode()))
+            | snapshot.configuration()
+        ),
+    )
+    with database_template(("digital_art",)).copy() as db:
+        publish_art(db, fixture)
+        with db.transaction():
+            populate(
+                db, snapshot, revision=fixture.authored, links=None, sources=sources
+            )
+        assert {
+            row.values["game"]: row.values["state"]
+            for row in db.rows("digital_art_coverage")
+        } == {
+            "sv1": "not_found",
+            "svwb": "not_found",
+        }
