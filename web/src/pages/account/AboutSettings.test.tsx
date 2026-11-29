@@ -132,8 +132,8 @@ describe("AboutSettings", () => {
       "site: dev",
       `commit: ${COMMIT}`,
       "data_version: preview-20261129T050147Z-0001",
-      "format_version: 4.2.0",
       "manifest: sha256:f94b",
+      "format_version: 4.2.0",
     ])
     expect(text).toMatch(/\nrules: jp [\d.]+ \/ en [\d.]+$/)
     expect(await screen.findByText("已複製版本資訊")).toBeInTheDocument()

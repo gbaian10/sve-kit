@@ -26,8 +26,8 @@ function versionReport(status: SnapshotStatus): string {
     `site: ${SITE_BUILD.deploy === "prod" ? SITE_BUILD.version : SITE_BUILD.deploy}`,
     `commit: ${SITE_BUILD.commit}`,
     `data_version: ${value(ready?.dataVersion)}`,
-    `format_version: ${value(ready?.formatVersion)}`,
     `manifest: ${value(ready?.manifestHash)}`,
+    `format_version: ${value(ready?.formatVersion)}`,
     `rules: jp ${RULES_VERSIONS.jp} / en ${RULES_VERSIONS.en}`,
   ].join("\n")
 }
