@@ -99,7 +99,8 @@ export default {
       signInHint:
         "Sign in to access decks across devices and move this browser’s decks to your account.",
       continueLocal: "Continue with local decks",
-      continue: "Continue with {{provider}}",
+      google: "Sign in with Google",
+      discord: "Sign in with Discord",
       connect: "Link {{provider}}",
       disconnect: "Unlink",
       methods: "Sign-in methods",

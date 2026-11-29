@@ -3,7 +3,9 @@ import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { useSearchParams } from "react-router"
 
+import { DiscordSignInMark, GoogleSignInMark } from "../../assets/sign-in/provider-marks"
 import { Button } from "../../components/ui/Button"
+import { cn } from "../../components/ui/cn"
 import { Dialog } from "../../components/ui/Dialog"
 import { Link } from "../../components/ui/Link"
 import { Notice } from "../../components/ui/Notice"
@@ -12,6 +14,7 @@ import { AUTH_PATH, type Provider, PROVIDERS } from "../../domain/accounts"
 import { accountSession, forgetAccount, useDecks } from "../../settings"
 import { DeckSyncStatus } from "../decks/DeckSyncStatus"
 import { PageTitle } from "../PageTitle"
+import signIn from "./sign-in.module.css"
 
 const PROVIDER_NAME = { google: "Google", discord: "Discord" } as const
 const RESULT = {
@@ -26,26 +29,39 @@ const RESULT = {
   rate: "rateLimited",
 } as const
 
-function ProviderAction({
+function ProviderSignIn({ provider }: { readonly provider: Provider }) {
+  const { t } = useTranslation()
+  const google = provider === "google"
+  return (
+    <form action={`${AUTH_PATH}/${provider}/login`} method="post">
+      <button
+        type="submit"
+        data-sign-in-provider={provider}
+        className={cn(signIn["button"], google ? signIn["google"] : signIn["discord"])}
+      >
+        {google ? <GoogleSignInMark /> : <DiscordSignInMark />}
+        {google ? t("account.login.google") : t("account.login.discord")}
+      </button>
+    </form>
+  )
+}
+
+function ProviderLink({
   provider,
   owner,
 }: {
   readonly provider: Provider
-  readonly owner?: string
+  readonly owner: string
 }) {
   const { t } = useTranslation()
-  const action = owner === undefined ? "login" : `link?account=${encodeURIComponent(owner)}`
   return (
-    <form action={`${AUTH_PATH}/${provider}/${action}`} method="post">
-      <Button
-        type="submit"
-        variant={owner === undefined ? "primary" : "secondary"}
-        className="w-full"
-      >
+    <form
+      action={`${AUTH_PATH}/${provider}/link?account=${encodeURIComponent(owner)}`}
+      method="post"
+    >
+      <Button type="submit" className="w-full">
         <Link2 aria-hidden="true" className="size-4" />
-        {owner === undefined
-          ? t("account.login.continue", { provider: PROVIDER_NAME[provider] })
-          : t("account.login.connect", { provider: PROVIDER_NAME[provider] })}
+        {t("account.login.connect", { provider: PROVIDER_NAME[provider] })}
       </Button>
     </form>
   )
@@ -161,7 +177,7 @@ export function AccountPage() {
           ) : (
             <div className="grid gap-2 md:grid-cols-2">
               {session.providers.map((provider) => (
-                <ProviderAction key={provider} provider={provider} />
+                <ProviderSignIn key={provider} provider={provider} />
               ))}
             </div>
           )}
@@ -208,7 +224,7 @@ export function AccountPage() {
                       </Button>
                     ) : (
                       session.providers.includes(provider) && (
-                        <ProviderAction provider={provider} owner={account.id} />
+                        <ProviderLink provider={provider} owner={account.id} />
                       )
                     )}
                   </li>

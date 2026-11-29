@@ -31,10 +31,12 @@ it("recovers an unavailable sign-in screen and exposes both provider forms", asy
   expect(await screen.findByRole("alert")).toHaveTextContent("帳號操作失敗")
   pending = false
   await userEvent.click(screen.getByRole("button", { name: "重試" }))
-  const google = await screen.findByRole("button", { name: "使用 Google 登入" })
+  const google = await screen.findByRole("button", { name: "使用 Google 帳戶登入" })
   const discord = screen.getByRole("button", { name: "使用 Discord 登入" })
   expect(providerForm(google)).toHaveAttribute("action", "/api/auth/google/login")
   expect(providerForm(google)).toHaveAttribute("method", "post")
+  expect(google.querySelector("svg")).toBeInTheDocument()
+  expect(discord.querySelector("svg")).toBeInTheDocument()
   expect(providerForm(discord)).toHaveAttribute("action", "/api/auth/discord/login")
   expect(screen.getByRole("link", { name: "繼續使用本機牌組" })).toHaveAttribute("href", "/decks")
 })

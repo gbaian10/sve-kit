@@ -581,3 +581,17 @@
   --accent-text: #f58a8a;
   --accent-soft: rgb(242 109 109 / 16%);
 }
+
+/* Provider brand colors use the same color-scheme as the rest of the site. */
+[data-sign-in-provider="google"] {
+  --google-sign-in-background: light-dark(#fff, #131314);
+  --google-sign-in-text: light-dark(#1f1f1f, #e3e3e3);
+  --google-sign-in-border: light-dark(#747775, #8e918f);
+  --google-sign-in-hover-background: light-dark(#f2f2f2, #131314);
+  --google-sign-in-hover-border: light-dark(transparent, #8e918f);
+}
+
+[data-sign-in-provider="discord"] {
+  --discord-sign-in-background: #5865f2;
+  --discord-sign-in-text: #fff;
+}

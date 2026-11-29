@@ -89,7 +89,8 @@ export default {
       signInHint:
         "ログインすると、端末間でデッキを利用できます。このブラウザーのデッキはクラウドに移行します。",
       continueLocal: "ローカルデッキを使い続ける",
-      continue: "{{provider}} でログイン",
+      google: "Google でログイン",
+      discord: "Discord でログイン",
       connect: "{{provider}} と連携",
       disconnect: "連携を解除",
       methods: "ログイン方法",
