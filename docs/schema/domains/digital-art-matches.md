@@ -82,11 +82,14 @@ canonical JSON SHA-256。每筆插畫的 `shortlist` 指向 run，並保存實�
 使用的資源 ID，二代是各面的 API 圖片 hash。`max_inliers` 記完整比較最高分，
 `candidates` 至少保留一張最高分圖的 URL、hash、裁框與分數，分片只需保存供審查的證據。
 全圖庫比對指令產生的圖庫結果另記 `catalogue_coverage.compared`，表示該遊戲此次實際逐對比過的
-去重圖檔數。建置由完整凍結 API 重算圖庫指紋，並檢查列出的圖仍屬圖庫。採納審查核對完整分數表
+去重圖檔數。
+`image_set_sha256` 另釘住實際圖庫的去重圖檔、裁框、卡片別名及缺圖紀錄，供完整分數表驗回。
+建置由完整凍結 API 重算圖庫指紋，並檢查列出的圖仍屬圖庫。採納審查核對完整分數表
 與額外變體圖。離線建置使用釘住的 API 與 authored 證據。
 
 全圖庫逐對比對後，灰區可依採納的人工裁決記為完整負面。裁決若明示適用於其餘候選，
 分片保存實際目視的候選和最高分，並在 `manual_review` 記錄裁決來源及空的同圖清單。
+指令寫入 `remaining_different: true` 標示該適用範圍。
 
 既有工具 >=40 可合組，但 10～99 同時仍是 review；本入口不將這段直接採為 matched。
 首批機械結果保持 `model_reviewed`，不冒稱真人 sampled/confirmed；灰區留 unknown。
@@ -99,6 +102,7 @@ SV1 非零 `resource_card_id` 先解析為圖片資源 ID，0 回自身 card_id�
 沒有 SV1 的沿用語義，不能套同規則；依 common/evo/styles 列圖。
 `style_key` 是保存於 authored 的永久標籤；base、SV1 的 ts-rotation 與首次配發的 alternate 標籤保留，
 不能隨 API styles 重排重配，也不以圖片 hash 作永久身分。
+SV1 的替代原圖若取自凍結卡片頁的圖片欄位，候選另標 `sv1_card_page: true`。
 同遊戲／ID／phase／style_key 不得指向不同 URL 或圖片 hash，跨分片亦會檢查。
 
 ## 建置與公開

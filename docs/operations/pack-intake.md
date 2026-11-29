@@ -423,13 +423,13 @@ AI 的判定標 `method: ai`，只是供審閱的依據，合併前要維護者�
 
 3. **線上版卡圖**。完成數位連結與同圖分組後，以本輪的建置配方、含 `inputs.json` 與 `build.sqlite`
    的離線建置 bundle，以及該 bundle 釘住的 SVE 圖片索引比對本輪新增插畫。SV1 與 SVWB 圖庫使用
-   凍結的原圖，維持爬取目錄的 `media/images/sv1/` 與 `media/images/svwb/` 結構。
+   凍結的原圖，維持爬取目錄的 `media/images/sv1/` 與 `media/images/svwb/` 結構。SV1 若有卡片頁提供的替代原圖，同一目錄亦須提供對應的凍結 `raw/sv1/card/` 頁。
    凍結 API、SVE 原圖與裁框沿建置配方、來源歸檔及 authored 覆寫。
 
    ```bash
    uv --directory carddb run --extra art-matching sve-carddb digital-art-matches compare \
      --inputs /private/run/recipe.json --bundle /private/run/bundle \
-     --image-index /private/image-state/image-index/<sha256>.json \
+     --image-index /private/image-state/image-index/index-sha256.json \
      --digital-images /private/frozen-digital-images --output /private/work/digital-art \
      --workers 4
    ```
@@ -437,18 +437,20 @@ AI 的判定標 `method: ai`，只是供審閱的依據，合併前要維護者�
    預設選未出現在既有卡圖採納索引的插畫，包括沒有同卡連結的卡。可重複指定 `--pack` 或
    `--art-id` 核對特定插畫。工具按圖檔內容去重，保留相同圖檔的卡片身分供同卡範圍判定。
    SV1 如缺 API 宣告的原圖，先核對官方卡片頁資源，把確定屬於本批範圍的缺圖以「圖片 URL → 缺圖原因」
-   的 JSON 字典交給 `--sv1-omissions`。逐對結果適用於此次實際比對的圖庫。
+   的 JSON 字典交給 `--sv1-omissions`。實際圖庫指紋涵蓋去重原圖、別名與缺圖記錄。
    若中斷，以相同指令與私人輸出目錄續跑。輸入內容改變時使用新的輸出目錄。
 
    `findings.json` 列各幅在兩代的最高分、比對數與候選。`review/` 有待裁決候選的插畫並排圖。
    依[線上版卡圖採納](../schema/domains/digital-art-matches.md)核對待審候選，把 `decisions.template.json`
-   複製成 `decisions.json`，填入 `source`、`reviewed_on` 及每個候選的 `same` 或 `different`。
+   複製成 `decisions.json`，填入 `source`、`reviewed_on` 及候選的 `same` 或 `different`。
+   若人工裁決明示其餘候選皆為異圖，保留已目視的候選裁決，刪除其餘空白欄，並將該插畫及遊戲的鍵加入
+   頂層 `remaining_different` 陣列。
    100～199 分的候選只有在既有同卡範圍內才會自動採用，跨卡候選與 10～99 分的候選須裁決。
    全部低於 10 的完整比對可直接記為負面。「SVE 專屬」須每面在兩代均有符合採納條件的負面。
 
    ```bash
    uv --directory carddb run sve-carddb digital-art-matches adopt \
-     --repo /absolute/checkout --output /private/work/digital-art --filing <代號> \
+     --repo /absolute/checkout --output /private/work/digital-art --filing BP21 \
      --decisions /private/work/digital-art/decisions.json
    ```
 
