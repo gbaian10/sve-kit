@@ -12,6 +12,7 @@ import type { ImageIndex } from "../../data"
 import { type DeckCodeCard, encodeDeckCode } from "../../domain/deck/code"
 import { deckToText } from "../../domain/deck/text"
 import type { DeckEntry } from "../../domain/deck/types"
+import { decksStore, useDecks } from "../../settings"
 import { useDeckEditor } from "./deck-editor"
 import {
   canvasEncoder,
@@ -94,6 +95,25 @@ export function ExportDialog({
     onClose()
   })
   const [tab, setTab] = useState<Tab>("text")
+  const cloud = useDecks().cloud
+  const [short, setShort] = useState<{ readonly code: string; readonly deckKey: string } | null>(
+    null,
+  )
+  const [sharing, setSharing] = useState(false)
+  const [shareFailed, setShareFailed] = useState(false)
+  const deckKey = JSON.stringify(deck)
+  const shortCode = short?.deckKey === deckKey ? short.code : null
+  const createShortCode = async () => {
+    setSharing(true)
+    setShareFailed(false)
+    try {
+      setShort({ code: await decksStore.share(deck), deckKey })
+    } catch {
+      setShareFailed(true)
+    } finally {
+      setSharing(false)
+    }
+  }
   const [copied, setCopied] = useState<Copied>(null)
   useEffect(() => {
     if (copied === null) return
@@ -258,6 +278,38 @@ export function ExportDialog({
               </Button>
             </div>
           </>
+        )}
+        {tab === "share" && cloud && (
+          <section className="flex flex-col gap-2 rounded-button border border-border bg-surface-1 p-3">
+            <p className="text-13 text-text-2">{t("decks.cloud.shareHint")}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                disabled={sharing || cloud.status === "saving"}
+                onClick={() => {
+                  void createShortCode()
+                }}
+              >
+                {t("decks.cloud.publish")}
+              </Button>
+              {shortCode && (
+                <>
+                  <output className="font-mono font-semibold">{shortCode}</output>
+                  <Button
+                    onClick={() => {
+                      copy("link", `${window.location.origin}/decks/import?s=${shortCode}`)
+                    }}
+                  >
+                    {copied === "link" ? t("decks.copied") : t("decks.copyLink")}
+                  </Button>
+                </>
+              )}
+            </div>
+            {shareFailed && (
+              <Notice tone="warning" role="alert">
+                {t("decks.cloud.shareError")}
+              </Notice>
+            )}
+          </section>
         )}
         {facts !== null && tab === "share" && (
           <>

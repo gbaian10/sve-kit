@@ -170,10 +170,17 @@ export function AccountMenuPanel({ onNavigate }: { readonly onNavigate?: () => v
   }))
   return (
     <div className="flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-1 p-4">
-      <p className="flex items-center gap-2 text-13 text-text-3">
+      <button
+        type="button"
+        onClick={() => {
+          onNavigate?.()
+          void navigate("/account")
+        }}
+        className="flex h-11 items-center gap-2 rounded-button px-2 text-14 font-semibold text-accent-text hover:bg-surface-2"
+      >
         <UserRound className="size-4" aria-hidden="true" />
-        {t("account.notSignedIn")}
-      </p>
+        {t("account.login.title")}
+      </button>
       <SettingRow size="sm" label={t("account.cardEdition")}>
         <Segmented
           size="sm"

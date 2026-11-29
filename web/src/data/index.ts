@@ -1,6 +1,13 @@
 // Public API of the data layer: pages import from here only (lint enforces it). Pending exports
 // remain tagged until their consumer is confirmed or the maintainer removes them.
 export {
+  accountApi,
+  AccountRequestError,
+  type AccountSession,
+  cloudDeckApi,
+  fetchAccountSession,
+} from "./accounts"
+export {
   type AnnotatedText,
   type AnnotatedTextResolver,
   peekAnnotatedTextResolver,

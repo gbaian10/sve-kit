@@ -24,6 +24,21 @@
   ],
   "ratelimits": [
     {
+      "name": "ACCOUNT_AUTH_LIMITER",
+      "namespace_id": "19904",
+      "simple": { "limit": 20, "period": 60 },
+    },
+    {
+      "name": "ACCOUNT_WRITE_LIMITER",
+      "namespace_id": "19905",
+      "simple": { "limit": 120, "period": 60 },
+    },
+    {
+      "name": "DECK_SHARE_READ_LIMITER",
+      "namespace_id": "19906",
+      "simple": { "limit": 30, "period": 60 },
+    },
+    {
       "name": "CARD_REPORT_LIMITER",
       "namespace_id": "19901",
       "simple": { "limit": 3, "period": 60 },
@@ -39,7 +54,8 @@
       "simple": { "limit": 30, "period": 60 },
     },
   ],
-  "observability": { "enabled": true },
+  // OAuth callbacks carry single-use codes and state in their URLs.
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } },
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",

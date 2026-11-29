@@ -20,6 +20,7 @@ import { currentUiLanguage } from "../../i18n"
 import { decksStore, useDecks, usePrefs } from "../../settings"
 import { PageTitle } from "../PageTitle"
 import { useDeckLabels } from "./deck-labels"
+import { DeckSyncStatus } from "./DeckSyncStatus"
 import { NewDeckDialog } from "./NewDeckDialog"
 
 export function DecksPage() {
@@ -81,8 +82,14 @@ export function DecksPage() {
           {newButton}
         </div>
       </div>
-      <p className="text-13 text-text-2">{t("decks.listHint")}</p>
-      {state.status === "unavailable" && (
+      {state.cloud ? (
+        <DeckSyncStatus sync={state.cloud} />
+      ) : (
+        <p className="text-13 text-text-2">
+          {t("decks.listHint")} <Link to="/account">{t("account.login.signIn")}</Link>
+        </p>
+      )}
+      {state.status === "unavailable" && state.cloud === undefined && (
         <Notice tone="warning" role="alert">
           {t("decks.unavailable")}
         </Notice>
@@ -219,7 +226,7 @@ export function DecksPage() {
             <Button
               variant="danger"
               onClick={() => {
-                if (deleting) persist(decksStore.remove(deleting.id))
+                if (deleting) persist(decksStore.remove(deleting))
                 closeDelete()
               }}
             >
@@ -248,7 +255,7 @@ export function DecksPage() {
               onClick={() => {
                 const name = renameValue.trim()
                 if (renaming && name !== "" && name !== renaming.name)
-                  persist(decksStore.save(renameDeck(renaming, name, new Date())))
+                  persist(decksStore.save(renameDeck(renaming, name, new Date()), renaming))
                 closeRename()
               }}
             >

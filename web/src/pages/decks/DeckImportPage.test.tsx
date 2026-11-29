@@ -38,6 +38,44 @@ async function openImport(path = "/decks/import") {
 }
 
 describe("DeckImportPage", () => {
+  it("loads a server share link and lets a guest keep a copy in the browser", async () => {
+    const code = "ABC234"
+    routeFixtureFetch((url) => {
+      if (url !== `/api/deck-shares/${code}`) return undefined
+      return Promise.resolve(
+        Response.json({
+          name: "分享牌組",
+          edition: "jp",
+          format: "standard",
+          basis: { kind: "class", classCode: "royal" },
+          leader: null,
+          main: [{ cardId: "c:bp01-002", count: 2 }],
+          evolve: [],
+          side: [],
+        }),
+      )
+    })
+    try {
+      const { router } = await openImport(`/decks/import?s=${code}`)
+      const preview = await screen.findByRole("region", { name: "辨識結果" })
+      expect(within(preview).getByText("主牌組 2 張・進化牌組 0 張・候補 0 張")).toBeVisible()
+      const create = screen.getByRole("button", { name: "建立牌組" })
+      await waitFor(() => {
+        expect(create).toBeEnabled()
+      })
+      await userEvent.click(create)
+      await waitFor(() => {
+        expect(router.state.location.pathname).toMatch(/^\/decks\/[a-f0-9-]{36}$/u)
+      })
+      expect(storedDecks()[0]).toMatchObject({
+        name: "分享牌組",
+        main: [{ cardId: "c:bp01-002", count: 2 }],
+      })
+    } finally {
+      routeFixtureFetch(undefined)
+    }
+  })
+
   it("previews a pasted list, lists what it cannot use, and creates the deck", async () => {
     const { router } = await openImport()
     fireEvent.change(screen.getByRole("textbox", { name: "牌組文字、分享碼或 DeckLog 代碼" }), {

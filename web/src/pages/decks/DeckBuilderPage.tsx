@@ -23,6 +23,7 @@ import { CountStepper } from "./CountStepper"
 import { createDeckEditor, DeckEditorContext, useDeckEditor } from "./deck-editor"
 import { DeckPanel } from "./DeckPanel"
 import { DeckSummaryBar } from "./DeckSummaryBar"
+import { DeckSyncStatus } from "./DeckSyncStatus"
 import { useDeckData, useDeckImages } from "./useDeckData"
 
 const HIGHLIGHT_MS = 1600
@@ -38,6 +39,8 @@ export function DeckBuilderPage() {
       </p>
     )
   const deck = state.status === "ready" ? state.decks.find((item) => item.id === deckId) : undefined
+  if (!deck && state.cloud && state.status === "unavailable")
+    return <DeckSyncStatus sync={state.cloud} />
   if (!deck)
     return (
       <div className="mx-auto flex max-w-lg flex-col items-center gap-3 py-10 text-center">
@@ -46,7 +49,16 @@ export function DeckBuilderPage() {
         <Link to="/decks">{t("decks.backToList")}</Link>
       </div>
     )
-  return <DeckBuilder key={deck.id} deck={deck} />
+  return (
+    <>
+      {state.cloud && (
+        <div className="py-2">
+          <DeckSyncStatus sync={state.cloud} />
+        </div>
+      )}
+      <DeckBuilder key={deck.id} deck={deck} />
+    </>
+  )
 }
 
 /** The open card's control in its bottom bar: the stepper, or the leader button. */
@@ -198,7 +210,7 @@ function DeckBuilder({ deck }: { readonly deck: Deck }) {
           },
         },
         (next) => {
-          decksStore.save(next).catch(() => {
+          decksStore.save(next, deck).catch(() => {
             toast.show({ message: t("decks.saveFailed") })
           })
         },
