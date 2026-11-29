@@ -733,6 +733,9 @@ export default {
     descriptionRequired: "Please describe the issue.",
     translationHint:
       "If you suggest a translation, say whether it’s your own, from the official digital game, or used by the community. Include a source link if available.",
+    contact: "Contact details (optional)",
+    contactHint:
+      "Only the maintainer can see your contact details. They are automatically deleted after 60 days.",
     submit: "Send report",
     sent: "Report sent",
     sending: "Sending report…",
@@ -741,7 +744,8 @@ export default {
     errors: {
       verification: "Verification failed. Complete it again and resend your report.",
       rate: "Too many reports. Wait a minute before trying again.",
-      invalid: "The report details are invalid. Check your description or reload the card page.",
+      dailyLimit: "This site has reached its daily report limit. Please try again tomorrow.",
+      invalid: "The report details are invalid. Check the form fields or reload the card page.",
       unavailable: "The reporting service isn’t configured for this site.",
       server: "The report service couldn’t confirm submission. Please try again later.",
     },

@@ -2,6 +2,8 @@ import {
   CARD_REPORT_REPOSITORY,
   CARD_REPORT_TYPES,
   type CardReportInput,
+  REPORT_CONTACT_LIMIT,
+  REPORT_DAILY_LIMIT_ERROR,
   REPORT_DESCRIPTION_LIMIT,
   REPORT_TURNSTILE_ACTION,
 } from "../domain/card-report"
@@ -15,6 +17,10 @@ export interface CardReportEnv {
   readonly REPORT_GITHUB_INSTALLATION_ID?: string
   readonly REPORT_GITHUB_PRIVATE_KEY?: string
   readonly CARD_REPORT_LIMITER?: { limit(input: { key: string }): Promise<{ success: boolean }> }
+  readonly CARD_REPORT_KV?: {
+    get(key: string): Promise<string | null>
+    put(key: string, value: string, options: { expirationTtl: number }): Promise<void>
+  }
 }
 
 const SITEVERIFY = "https://challenges.cloudflare.com/turnstile/v0/siteverify"
@@ -26,6 +32,8 @@ const GITHUB_HEADERS = {
   "X-GitHub-Api-Version": "2022-11-28",
 }
 const MAX_BODY_BYTES = 32 * 1024
+const DAILY_LIMIT = 100
+const DAY_SECONDS = 24 * 60 * 60
 const CARD_NO = /^[A-Z0-9][A-Za-z0-9]*-(?:[A-ZⓈ]*[0-9]+[A-Za-z0-9Ⓢ]*|S?EP)$/u
 const DATA_VERSION = /^(?:preview-)?[0-9]{8}T[0-9]{6}Z-[0-9]{4}$/u
 // eslint-disable-next-line no-control-regex -- Reports permit tabs and line breaks within otherwise visible text.
@@ -38,6 +46,7 @@ type FailureStage =
   | "configuration"
   | "siteverify"
   | "rate-limit"
+  | "daily-limit"
   | "github-jwt"
   | "github-installation"
   | "github-issue"
@@ -61,8 +70,17 @@ async function readReport(request: Request): Promise<CardReportInput | null> {
   try {
     const value = await readJsonBody(request.body, MAX_BODY_BYTES)
     if (typeof value !== "object" || value === null || Array.isArray(value)) return null
-    const { cardNo, printingIntId, edition, uiLanguage, dataVersion, type, description, token } =
-      value as Record<string, unknown>
+    const {
+      cardNo,
+      printingIntId,
+      edition,
+      uiLanguage,
+      dataVersion,
+      type,
+      description,
+      contact = "",
+      token,
+    } = value as Record<string, unknown>
     const reportType = CARD_REPORT_TYPES.find((candidate) => candidate === type)
     if (
       (cardNo !== null &&
@@ -82,6 +100,10 @@ async function readReport(request: Request): Promise<CardReportInput | null> {
       description.length > REPORT_DESCRIPTION_LIMIT ||
       !description.trim() ||
       DISALLOWED_TEXT.test(description) ||
+      typeof contact !== "string" ||
+      contact.length > REPORT_CONTACT_LIMIT ||
+      DISALLOWED_TEXT.test(contact) ||
+      /[\r\n\t]/u.test(contact) ||
       typeof token !== "string" ||
       token.length > 2048 ||
       !token.trim() ||
@@ -96,6 +118,7 @@ async function readReport(request: Request): Promise<CardReportInput | null> {
       dataVersion,
       type: reportType,
       description: description.trim(),
+      contact: contact.trim(),
       token,
     }
   } catch {
@@ -192,6 +215,7 @@ async function createIssue(report: CardReportInput, accessToken: string): Promis
     `- Interface language: ${report.uiLanguage}`,
     `- Data version: ${report.dataVersion}`,
     `- Issue type: ${report.type}`,
+    `- 聯絡方式：${report.contact ? "已提供（不公開）" : "未提供"}`,
     ...(report.cardNo === null
       ? []
       : [`- Official card page: ${officialCardUrl(report.edition, report.cardNo)}`]),
@@ -232,6 +256,7 @@ export async function submitCardReport(request: Request, env: CardReportEnv): Pr
   const installationId = env.REPORT_GITHUB_INSTALLATION_ID
   const privateKey = env.REPORT_GITHUB_PRIVATE_KEY
   const limiter = env.CARD_REPORT_LIMITER
+  const kv = env.CARD_REPORT_KV
   const testSecret = secret === TEST_TURNSTILE_SECRET
   if (
     !secret?.trim() ||
@@ -241,6 +266,7 @@ export async function submitCardReport(request: Request, env: CardReportEnv): Pr
     !/^[0-9]+$/u.test(installationId) ||
     !privateKey?.trim() ||
     !limiter ||
+    !kv ||
     (testSecret && url.hostname !== "dev.svekit.app")
   )
     return failure("configuration", "not-configured", 503)
@@ -264,12 +290,34 @@ export async function submitCardReport(request: Request, env: CardReportEnv): Pr
     stage = "rate-limit"
     const limit = await limiter.limit({ key: await sourceKey(request, secret) })
     if (!limit.success) return failure(stage, "rate-limited", 429)
+    stage = "daily-limit"
+    const dayKey = `daily:${new Date().toISOString().slice(0, 10)}`
+    const count = Number((await kv.get(dayKey)) ?? "0")
+    if (!Number.isSafeInteger(count) || count < 0) throw new Error("Invalid daily report count")
+    if (count >= DAILY_LIMIT) return failure(stage, REPORT_DAILY_LIMIT_ERROR, 429)
     stage = "github-jwt"
     const jwt = await signAppJwt(appId, privateKey)
     stage = "github-installation"
     const accessToken = await exchangeInstallationToken(jwt, installationId)
     stage = "github-issue"
-    return json({ issueNumber: await createIssue(report, accessToken) }, 201)
+    const issueNumber = await createIssue(report, accessToken)
+    await Promise.all([
+      kv.put(dayKey, String(count + 1), { expirationTtl: 2 * DAY_SECONDS }).catch(() => {
+        console.error("card-report: daily-count-store")
+      }),
+      report.contact
+        ? kv
+            .put(
+              String(issueNumber),
+              JSON.stringify({ contact: report.contact, createdAt: new Date().toISOString() }),
+              { expirationTtl: 60 * DAY_SECONDS },
+            )
+            .catch(() => {
+              console.error("card-report: contact-store")
+            })
+        : undefined,
+    ])
+    return json({ issueNumber }, 201)
   } catch {
     return failure(stage, "server-error", 502)
   }

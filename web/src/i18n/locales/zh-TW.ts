@@ -694,6 +694,8 @@ const zhTW = {
     descriptionPlaceholder: "哪裡有問題？你看到的內容和預期有什麼不同？",
     descriptionRequired: "請填寫問題說明。",
     translationHint: "如有建議譯名，請註明是自譯、數位版官方譯名或社群用語。有來源連結也可以附上。",
+    contact: "聯絡方式（選填）",
+    contactHint: "聯絡方式不會公開，只有維護者看得到，60 天後自動刪除。",
     submit: "送出回報",
     sent: "已送出",
     sending: "正在送出回報…",
@@ -702,7 +704,8 @@ const zhTW = {
     errors: {
       verification: "人機驗證失敗。請重新完成驗證後再送出。",
       rate: "短時間內送出太多回報，請稍等一分鐘再試。",
-      invalid: "回報資料不合法。請檢查問題說明，或重新載入卡片頁面。",
+      dailyLimit: "本站今日回報已達上限，請明天再試。",
+      invalid: "回報資料不合法。請檢查表單欄位，或重新載入卡片頁面。",
       unavailable: "這個網站的回報服務尚未設定。",
       server: "回報服務無法確認送出結果，請稍後再試。",
     },

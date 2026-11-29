@@ -12,6 +12,7 @@
     "REPORT_GITHUB_INSTALLATION_ID": "184135707",
   },
   "r2_buckets": [{ "binding": "PREVIEW_BUCKET", "bucket_name": "svekit-dev" }],
+  "kv_namespaces": [{ "binding": "CARD_REPORT_KV", "id": "bc552d70de584b40832e56bb5425e967" }],
   // The development D1 database, shared by every Worker feature (one table per feature); DeckLog
   // lookups use it today (docs/deployment/cloudflare-development.md §12).
   "d1_databases": [

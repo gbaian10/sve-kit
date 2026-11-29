@@ -1,8 +1,14 @@
-import { CARD_REPORT_PATH, type CardReportInput } from "../domain/card-report"
+import {
+  CARD_REPORT_PATH,
+  type CardReportInput,
+  REPORT_DAILY_LIMIT_ERROR,
+} from "../domain/card-report"
 
 export type CardReportResult =
   | { readonly issueNumber: number }
-  | { readonly error: "verification" | "rate" | "invalid" | "unavailable" | "server" }
+  | {
+      readonly error: "verification" | "rate" | "dailyLimit" | "invalid" | "unavailable" | "server"
+    }
 
 export async function sendCardReport(report: CardReportInput): Promise<CardReportResult> {
   try {
@@ -19,8 +25,15 @@ export async function sendCardReport(report: CardReportInput): Promise<CardRepor
         return { error: "invalid" }
       case 403:
         return { error: "verification" }
-      case 429:
-        return { error: "rate" }
+      case 429: {
+        const body: unknown = await response.json().catch(() => null)
+        return {
+          error:
+            (body as { error?: unknown } | null)?.error === REPORT_DAILY_LIMIT_ERROR
+              ? "dailyLimit"
+              : "rate",
+        }
+      }
       case 503:
         return { error: "unavailable" }
       case 201: {
