@@ -27,6 +27,14 @@ function fixture(configured = true) {
   const upstream = vi.fn<typeof fetch>()
   vi.stubGlobal("fetch", upstream)
   const log = vi.spyOn(console, "error").mockImplementation(() => undefined)
+  const entries = new Map<string, string>()
+  const kv = {
+    get: vi.fn((key: string) => Promise.resolve(entries.get(key) ?? null)),
+    put: vi.fn((key: string, value: string, _options: { expirationTtl: number }) => {
+      entries.set(key, value)
+      return Promise.resolve()
+    }),
+  }
   const env: Parameters<typeof worker.fetch>[1] = {
     PREVIEW_BUCKET: {
       get: () => Promise.reject(new Error("Unexpected bucket access")),
@@ -38,28 +46,42 @@ function fixture(configured = true) {
     REPORT_GITHUB_INSTALLATION_ID: "456",
     REPORT_GITHUB_PRIVATE_KEY: privateKey.export({ type: "pkcs8", format: "pem" }),
     CARD_REPORT_LIMITER: { limit },
+    CARD_REPORT_KV: kv,
   }
-  const send = (body: object = report) =>
+  const send = (body: object = report, source = "192.0.2.1") =>
     worker.fetch(
       new Request("https://dev.svekit.app/api/card-reports", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "CF-Connecting-IP": "192.0.2.1" },
+        headers: { "Content-Type": "application/json", "CF-Connecting-IP": source },
         body: JSON.stringify(body),
       }),
       env,
       { waitUntil: () => undefined },
     )
-  return { limit, log, send, upstream }
+  return { entries, kv, limit, log, send, upstream }
+}
+
+function mockGitHubIssue(upstream: ReturnType<typeof fixture>["upstream"], number: number) {
+  upstream
+    .mockResolvedValueOnce(Response.json({ success: true }))
+    .mockResolvedValueOnce(Response.json({ token: "test-installation-token" }, { status: 201 }))
+    .mockResolvedValueOnce(Response.json({ number }, { status: 201 }))
 }
 
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
+  vi.useRealTimers()
 })
 
 it("rejects invalid fields before calling external services", async () => {
   const { log, send, upstream } = fixture()
-  const invalidFields = [{ cardNo: "../BP03-001" }, { description: "Unexpected\u0000NUL" }]
+  const invalidFields = [
+    { cardNo: "../BP03-001" },
+    { description: "Unexpected\u0000NUL" },
+    { contact: "card@example.com\u202e" },
+    { contact: "x".repeat(201) },
+  ]
   for (const fields of invalidFields) {
     const response = await send({ ...report, ...fields })
     expect(response.status).toBe(400)
@@ -106,8 +128,9 @@ it("reports missing secrets without calling external services", async () => {
   expect(log).toHaveBeenCalledExactlyOnceWith("card-report: configuration")
 })
 
-it("opens a labeled issue with validated metadata and literal user text, ignoring legacy contact", async () => {
-  const { send, upstream, limit } = fixture()
+it("opens a labeled issue with literal user text and keeps contact details in private KV", async () => {
+  const { send, upstream, limit, kv } = fixture()
+  vi.setSystemTime(new Date("2026-11-29T14:30:00Z"))
   upstream.mockImplementation(async (url, init) => {
     const request = new Request(url, init)
     const payload: unknown = await request.json()
@@ -151,8 +174,8 @@ it("opens a labeled issue with validated metadata and literal user text, ignorin
             "https://en.shadowverse-evolve.com/cards/?cardno=BP03-LD%E2%93%8801EN",
           ),
         )
-        expect(payload).not.toHaveProperty("body", expect.stringContaining("Contact or nickname"))
-        expect(payload).not.toHaveProperty("body", expect.stringContaining("card@example.com"))
+        expect(payload).toHaveProperty("body", expect.stringContaining("聯絡方式：有（私下保存）"))
+        expect(JSON.stringify(payload)).not.toContain("card@example.com")
         return Response.json({ number: 987 }, { status: 201 })
       default:
         throw new Error("Unexpected upstream request")
@@ -162,10 +185,93 @@ it("opens a labeled issue with validated metadata and literal user text, ignorin
   const response = await send({
     ...report,
     description: "@example\r\n![image](https://example.com/image.png)\r<img\tsrc=x>",
-    contact: "card@example.com\u202e",
+    contact: " card@example.com ",
   })
 
   expect(response.status).toBe(201)
   expect(await response.json()).toEqual({ issueNumber: 987 })
   expect(limit.mock.calls[0]?.[0].key).toMatch(/^[A-Za-z0-9_-]{43}$/u)
+  expect(kv.put).toHaveBeenCalledWith(
+    "987",
+    JSON.stringify({ contact: "card@example.com", createdAt: "2026-11-29T14:30:00.000Z" }),
+    { expirationTtl: 5_184_000 },
+  )
+})
+
+it("allows the 100th report, blocks another source, and opens again at midnight UTC", async () => {
+  const { entries, kv, send, upstream } = fixture()
+  vi.setSystemTime(new Date("2026-11-29T23:59:59Z"))
+  entries.set("daily:2026-11-29", "99")
+  mockGitHubIssue(upstream, 987)
+
+  expect((await send()).status).toBe(201)
+  expect(kv.put).toHaveBeenCalledExactlyOnceWith("daily:2026-11-29", "100", {
+    expirationTtl: 172_800,
+  })
+  expect(upstream.mock.calls[2]?.[1]?.body).toEqual(expect.stringContaining("聯絡方式：無"))
+
+  upstream.mockClear().mockResolvedValueOnce(Response.json({ success: true }))
+  const blocked = await send(report, "192.0.2.2")
+  expect(blocked.status).toBe(429)
+  expect(await blocked.json()).toEqual({ error: "daily-limit-reached" })
+  expect(upstream).toHaveBeenCalledExactlyOnceWith(siteverify, expect.anything())
+
+  vi.setSystemTime(new Date("2026-11-30T00:00:00Z"))
+  mockGitHubIssue(upstream, 988)
+  expect((await send()).status).toBe(201)
+  expect(entries.get("daily:2026-11-30")).toBe("1")
+})
+
+it("keeps the issue and counts the report when storing contact fails", async () => {
+  const { entries, kv, log, send, upstream } = fixture()
+  vi.setSystemTime(new Date("2026-11-29T14:30:00Z"))
+  mockGitHubIssue(upstream, 987)
+  kv.put.mockImplementation((key, value) => {
+    if (key === "987")
+      return Promise.reject(new Error("Storage failed for contact card@example.com"))
+    entries.set(key, value)
+    return Promise.resolve()
+  })
+
+  const response = await send({ ...report, contact: "card@example.com" })
+  expect(response.status).toBe(201)
+  expect(await response.json()).toEqual({ issueNumber: 987 })
+  expect(entries.get("daily:2026-11-29")).toBe("1")
+  expect(log).toHaveBeenCalledExactlyOnceWith("card-report: contact-store")
+})
+
+it("keeps the issue and its contact details when updating the count fails", async () => {
+  const { entries, kv, log, send, upstream } = fixture()
+  mockGitHubIssue(upstream, 987)
+  kv.put.mockImplementation((key, value) => {
+    if (key.startsWith("daily:")) return Promise.reject(new Error("Counter write unavailable"))
+    entries.set(key, value)
+    return Promise.resolve()
+  })
+
+  const response = await send({ ...report, contact: "card@example.com" })
+  expect(response.status).toBe(201)
+  expect(await response.json()).toEqual({ issueNumber: 987 })
+  expect(entries.get("987")).toEqual(expect.stringContaining("card@example.com"))
+  expect(log).toHaveBeenCalledExactlyOnceWith("card-report: daily-count-store")
+})
+
+it("does not contact GitHub if the daily count cannot be read", async () => {
+  const { kv, send, upstream } = fixture()
+  upstream.mockResolvedValueOnce(Response.json({ success: true }))
+  kv.get.mockRejectedValueOnce(new Error("Counter read unavailable"))
+
+  expect((await send()).status).toBe(502)
+  expect(upstream).toHaveBeenCalledExactlyOnceWith(siteverify, expect.anything())
+})
+
+it("does not store report data if opening the issue fails", async () => {
+  const { kv, send, upstream } = fixture()
+  upstream
+    .mockResolvedValueOnce(Response.json({ success: true }))
+    .mockResolvedValueOnce(Response.json({ token: "test-installation-token" }, { status: 201 }))
+    .mockResolvedValueOnce(new Response(null, { status: 502 }))
+
+  expect((await send({ ...report, contact: "card@example.com" })).status).toBe(502)
+  expect(kv.put).not.toHaveBeenCalled()
 })

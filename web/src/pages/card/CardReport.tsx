@@ -9,6 +9,7 @@ import {
   CARD_REPORT_REPOSITORY,
   CARD_REPORT_TYPES,
   type CardReportMetadata,
+  REPORT_CONTACT_LIMIT,
   REPORT_DESCRIPTION_LIMIT,
   type ReportType,
   TEST_TURNSTILE_SITE_KEY,
@@ -49,6 +50,7 @@ function CardReportForm({ initialType, metadata }: CardReportDraft) {
   const { t } = useTranslation()
   const id = useId()
   const descriptionField = useRef<HTMLTextAreaElement>(null)
+  const contactField = useRef<HTMLInputElement>(null)
   const issueLink = useRef<HTMLAnchorElement>(null)
   const [type, setType] = useState(initialType)
   const [token, setToken] = useState<string | null>(null)
@@ -85,6 +87,7 @@ function CardReportForm({ initialType, metadata }: CardReportDraft) {
       ...metadata,
       type,
       description,
+      contact: contactField.current?.value.trim() ?? "",
       token,
     })
     setSending(false)
@@ -185,6 +188,22 @@ function CardReportForm({ initialType, metadata }: CardReportDraft) {
               {t("cardReport.translationHint")}
             </p>
           )}
+        </div>
+        <div>
+          <label htmlFor={`${id}-contact`} className="mb-1 block text-14 font-semibold">
+            {t("cardReport.contact")}
+          </label>
+          <input
+            ref={contactField}
+            id={`${id}-contact`}
+            type="text"
+            maxLength={REPORT_CONTACT_LIMIT}
+            aria-describedby={`${id}-contact-hint`}
+            className={FIELD}
+          />
+          <p id={`${id}-contact-hint`} className="mt-1 text-13 text-text-2">
+            {t("cardReport.contactHint")}
+          </p>
         </div>
       </fieldset>
       {SITE_KEY && (

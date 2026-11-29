@@ -366,8 +366,10 @@ CORS error，須先個別登入該網域，工作階段到期後也須重新登�
 同源 `POST /api/card-reports` 由 Worker 處理。開發端點也受第 4 節的 Access 保護。
 送出成功會在 `gbaian10/sve-kit` 建立公開 issue，包含資料版本、卡號、版次、介面語言、
 問題類型、說明，以及該版次的官方卡片頁連結。
-未收錄印刷品以永久印刷 ID 識別。表單只送出上述欄位與人機驗證權杖，官方頁面連結由 Worker 組出。
-Worker 會忽略舊版表單送來的 `contact` 欄位。
+未收錄印刷品以永久印刷 ID 識別，官方頁面連結由 Worker 組出。
+表單可選填聯絡方式，公開 issue 只顯示「聯絡方式：有（私下保存）」或「聯絡方式：無」。
+Worker 取得 issue 編號後，以該編號為鍵，將 `{contact, createdAt}` 寫入私有 KV，
+由維護者查閱，60 天後自動刪除。聯絡方式寫入失敗時仍回傳成功，日誌只記 `card-report: contact-store`。
 
 維護者前置設定如下。
 
@@ -406,6 +408,25 @@ Worker 會忽略舊版表單送來的 `contact` 欄位。
    Cloudflare 按位置計數，維護者須確認 `namespace_id` 在帳號內未被占用。
    計數鍵使用來源 IP 的 HMAC，原始 IP 不寫入 issue、應用程式日誌或送往 Siteverify。
    參考 [Workers Rate Limiting binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)。
+5. 在 `web` 建立開發站的 KV namespace，再把回傳的 ID 填入 `web/wrangler.dev.jsonc` 中
+   `kv_namespaces` 的 `CARD_REPORT_KV` 項目。正式站的同名 binding 使用獨立 namespace，
+   由 [#2738](https://github.com/gbaian10/sve-kit/issues/2738) 處理。
+
+   ```bash
+   bun x wrangler kv namespace create CARD_REPORT_KV --config wrangler.dev.jsonc
+   ```
+
+   維護者可用以下指令查閱開發站的聯絡方式，將 `1234` 換成 issue 編號。
+
+   ```bash
+   bun x wrangler kv key get 1234 --binding CARD_REPORT_KV --remote --text --config wrangler.dev.jsonc
+   ```
+
+每個站點的全站回報以 UTC 日曆日計算，每日 00:00 UTC 切換，當日軟上限為 100 則。
+Worker 在開 issue 前查同一個 KV 的 `daily:YYYY-MM-DD`，達上限傳回 HTTP 429，
+前端依介面語言提示明天再試。開 issue 成功後更新計數，計數鍵在最後一次寫入後兩天到期。
+KV 採最終一致性，短時間並行送出可能超過 100 則。計數寫入失敗仍回傳已建立的 issue，
+並記 `card-report: daily-count-store`。讀取計數失敗時暫停建立 issue。
 
 本機可在 `web` 用下列指令驗證。測試模擬 Siteverify 與 GitHub 的回應。
 
@@ -414,8 +435,9 @@ bun run test:all tests/card-report-worker.test.ts src/pages/card/CardReport.test
 ```
 
 維護者完成 dev 設定並部署後，用 Access 登入開發站，從有機翻的單卡頁開啟「回報譯文問題」，
-確認預選「翻譯」且顯示目前卡號與版本。用明確標為測試的說明送出一筆，確認成功畫面的連結
-指向帶 `card-report` 標籤的 issue。換用 Cloudflare 的 always-fail 測試 secret 可驗證
+確認預選「翻譯」且顯示目前卡號與版本。用明確標為測試的說明與合成聯絡方式送出一筆，
+確認成功畫面的連結指向帶 `card-report` 標籤的 issue，公開內文只標示有聯絡方式，
+再用 issue 編號查到私下保存的值。換用 Cloudflare 的 always-fail 測試 secret 可驗證
 人機驗證錯誤，再恢復 always-pass 測試 secret。Worker 測試另驗超頻與缺少 secret 的拒絕。
 送出失敗時可在 Workers Logs 查找 `card-report:`，以固定的階段名稱定位問題。
 
