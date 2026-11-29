@@ -67,8 +67,9 @@ export function AboutSettings() {
   const { status } = useActiveSnapshot()
   const shownRules = rulesRegionFor(currentUiLanguage(prefs.uiLanguage))
   const ready = status.state === "ready" ? status : undefined
-  const snapshotHint = ready?.outdated ? (
-    <span className="text-warning">{t("settings.about.outdated")}</span>
+  // A failed reload keeps the active snapshot in use.
+  const snapshotHint = ready?.updateError ? (
+    <span className="text-warning">{t("settings.about.updateFailed")}</span>
   ) : ready?.unconfirmed ? (
     t("settings.about.unconfirmed")
   ) : undefined

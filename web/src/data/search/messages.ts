@@ -110,23 +110,13 @@ type WorkerEvent =
       readonly done: number
       readonly total: number
     }
-  | {
-      readonly kind: "stage"
-      readonly generation: number
-      readonly step: SearchStage
-      readonly outdated?: boolean
-    }
+  | { readonly kind: "stage"; readonly generation: number; readonly step: SearchStage }
   | (PurposeResult & {
       readonly generation: number
       readonly channelId: number
       readonly queryId: number
     })
-  | {
-      readonly kind: "checking"
-      readonly generation: number
-      readonly outdated?: boolean
-      readonly error?: string
-    }
+  | { readonly kind: "checking"; readonly generation: number; readonly error?: string }
   | {
       readonly kind: "progress"
       readonly generation: number
@@ -142,12 +132,12 @@ type WorkerEvent =
       readonly dataVersion: string
       readonly manifestHash: string
       readonly manifestPath?: string
+      /** The manifest's `published_at` (when present) and `format_version`, for the about block. */
       readonly publishedAt?: string
       readonly formatVersion: string
       readonly metrics: SearchMetrics
       readonly searchReady?: boolean
       readonly unconfirmed?: boolean
-      readonly outdated?: boolean
     }
   | {
       readonly kind: "result"

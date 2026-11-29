@@ -399,43 +399,6 @@ it("an index entry that differs from its manifest is an error, also for a stored
   }
 })
 
-it("marks a compatible previous version as outdated on load and recheck", async () => {
-  const served = origin()
-  const path = "snapshots/versions/index.json"
-  const index = objectValue(
-    JSON.parse(new TextDecoder().decode(served.files.get(path))) as JsonObject,
-  )
-  const previous = objectValue(index["current"])
-  const newer = {
-    data_version: "20261005T010000Z-0001",
-    format_version: "4.0.1",
-    published_at: "2026-10-05T01:00:00Z",
-  }
-  const { path: manifestPath, hash } = served.replaceManifest({ ...built.manifest, ...newer })
-  const current = {
-    ...previous,
-    ...newer,
-    manifest_path: manifestPath,
-    manifest_sha256: hash,
-  }
-  served.files.set(path, canonical({ ...index, current, previous }))
-  const storage = memoryCache()
-  for (const h of [harness(served, storage), harness(served, storage)]) {
-    h.session.load(base, "jp", "index")
-    await h.settled()
-    expect(h.status()).toMatchObject({
-      phase: "ready",
-      updating: false,
-      unconfirmed: false,
-      outdated: true,
-      dataVersion: previous["data_version"],
-      manifestHash: previous["manifest_sha256"],
-      publishedAt: previous["published_at"],
-      formatVersion: previous["format_version"],
-    })
-  }
-})
-
 it("reports an offline restored version as unconfirmed", async () => {
   const storage = memoryCache()
   const served = origin()
@@ -457,7 +420,6 @@ it("reports an offline restored version as unconfirmed", async () => {
     publishedAt: built.manifest["published_at"],
     formatVersion: built.manifest["format_version"],
   })
-  expect(offline.status().outdated).not.toBe(true)
 })
 
 it("keeps a readable preview active when its publication date is missing", async () => {
@@ -775,32 +737,17 @@ it("a cached generation replaced by a newer network version re-queries its compl
   await first.settled()
   const version = "20261005T010000Z-0001"
   const publishedAt = "2026-10-05T01:00:00Z"
-  const { path, hash } = served.replaceManifest({
+  const { hash } = served.replaceManifest({
     ...built.manifest,
     data_version: version,
     published_at: publishedAt,
   })
-  const release = served.hold(path)
   const warm = harness(served, storage)
   warm.channel.view({ ...query, limit: 60 })
   warm.session.load(base, "jp", "preview")
-  try {
-    await expect.poll(() => warm.status().outdated, POLL).toBe(true)
-    expect(warm.status()).toMatchObject({
-      updating: true,
-      dataVersion: built.manifest["data_version"],
-      publishedAt: built.manifest["published_at"],
-      manifestHash: first.status().manifestHash,
-    })
-  } finally {
-    release()
-  }
   await warm.settled()
   // The cached view came from the old manifest; the list must follow the version now active.
   expect(warm.status()).toMatchObject({
-    updating: false,
-    outdated: false,
-    unconfirmed: false,
     dataVersion: version,
     publishedAt,
     manifestHash: hash,

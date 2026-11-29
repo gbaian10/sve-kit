@@ -58,7 +58,6 @@ export interface SearchStatus {
   readonly updating: boolean
   readonly searchReady?: boolean
   readonly unconfirmed?: boolean
-  readonly outdated?: boolean
   readonly error?: LoadFailure
   readonly progress?: {
     readonly done: number
@@ -457,14 +456,10 @@ export class SearchSession {
     }
     if (event.kind === "checking") {
       if (event.generation !== this.status.generation) return
-      if (event.generation === this.staging) this.staging = null
-      const { error: _error, loading, ...previous } = this.status
       this.publish({
-        ...previous,
+        ...this.status,
         unconfirmed: !!event.error,
-        updating: this.staging !== null,
-        ...(this.staging !== null && loading ? { loading } : {}),
-        ...(event.outdated === undefined ? {} : { outdated: event.outdated }),
+        updating: false,
         ...(event.error ? { error: { kind: "load-failed", message: event.error } } : {}),
       })
       return
@@ -472,8 +467,7 @@ export class SearchSession {
     if (event.kind === "ready") {
       // A ready can cross a cancel or a newer load; follow the generation the Worker actually uses.
       if (this.status.generation !== null && event.generation < this.status.generation) return
-      // A locally restored generation can serve queries while its network check is still running.
-      if (event.generation === this.staging && !event.unconfirmed) this.staging = null
+      if (event.generation === this.staging) this.staging = null
       const { progress, loading } = this.status
       this.publish({
         phase: "ready",
@@ -489,7 +483,6 @@ export class SearchSession {
         formatVersion: event.formatVersion,
         searchReady: event.searchReady ?? true,
         unconfirmed: event.unconfirmed ?? false,
-        ...(event.outdated === undefined ? {} : { outdated: event.outdated }),
       })
       this.refreshChannels()
       this.onMetrics?.(event.metrics)
@@ -497,11 +490,7 @@ export class SearchSession {
     }
     if (event.generation !== this.staging) return
     if (event.kind === "stage") {
-      this.publish({
-        ...this.status,
-        step: event.step,
-        ...(event.outdated === undefined ? {} : { outdated: event.outdated }),
-      })
+      this.publish({ ...this.status, step: event.step })
     } else if (event.kind === "progress") {
       this.publish({
         ...this.status,
@@ -514,7 +503,6 @@ export class SearchSession {
         ...previous,
         phase: previous.generation === null ? "error" : "ready",
         updating: false,
-        ...(previous.generation === null ? {} : { unconfirmed: true }),
         error: { kind: "load-failed", message: event.message },
       })
       if (previous.generation === null) this.refreshChannels()

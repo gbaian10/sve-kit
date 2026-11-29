@@ -105,20 +105,6 @@ it("starts one Worker, follows app selections and preferences, and rate limits f
     })
   })
   expect(appBackgroundDownloads.getStatus().selection?.base).toBe(result.current.client.base)
-  built.files.delete("snapshots/preview/current.json")
-  act(() => {
-    void result.current.client.reload()
-  })
-  await waitFor(() => {
-    expect(result.current.status).toMatchObject({
-      state: "ready",
-      dataVersion: preview.data_version,
-      unconfirmed: true,
-      updateError: { kind: "network" },
-    })
-  })
-  const status = result.current.status
-  expect(status.state === "ready" && status.outdated).not.toBe(true)
   act(() => {
     setActiveSnapshotRoot("cdn")
     prefsStore.set(DEFAULT_PREFS)

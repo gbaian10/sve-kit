@@ -66,7 +66,10 @@ describe("AboutSettings", () => {
     [{ state: "idle" }, "尚未載入"],
     [{ state: "loading", phase: "bootstrap" }, "載入中…"],
     [{ state: "error", kind: "network", detail: "offline" }, "卡表載入失敗"],
-    [{ ...PREVIEW, outdated: true }, "已有較新的卡表，目前仍使用此版本"],
+    [
+      { ...PREVIEW, outdated: true, updateError: { kind: "network", detail: "offline" } },
+      "無法更新卡表，目前仍使用此版本",
+    ],
     [{ ...PREVIEW, unconfirmed: true }, "尚未向伺服器確認此版本是否最新"],
     [{ state: "ready", dataVersion: "x" }, "尚未載入"],
   ])("reports the snapshot state %#", async (status, text) => {
