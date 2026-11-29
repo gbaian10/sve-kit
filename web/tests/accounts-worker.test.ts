@@ -450,6 +450,27 @@ describe("account boundary", () => {
     expect((await call("/api/account/export", {}, device)).status).toBe(401)
   })
 
+  it("logs why a provider refused the exchange without echoing its body", async () => {
+    const { callback, headers } = await authorization("google")
+    vi.stubGlobal("fetch", () =>
+      Promise.resolve(
+        Response.json(
+          { error: "invalid_client", error_description: "secret-ish" },
+          { status: 401 },
+        ),
+      ),
+    )
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined)
+    callback.searchParams.set("code", "synthetic-authorization")
+    const response = await call(callback.pathname + callback.search, { headers })
+    expect(response.headers.get("Location")).toBe("/account?result=provider")
+    expect(logged).toHaveBeenCalledWith(
+      "oauth: google token rejected status=401 error=invalid_client",
+    )
+    expect(JSON.stringify(logged.mock.calls)).not.toContain("secret-ish")
+    logged.mockRestore()
+  })
+
   it("distinguishes OAuth unavailability, rate limiting and invalid share codes", async () => {
     delete env.DISCORD_CLIENT_SECRET
     const session = await call("/api/account").then(json<{ providers: Provider[] }>)

@@ -168,14 +168,36 @@ function record(value: unknown): Record<string, unknown> {
   return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {}
 }
 
-async function providerJson(url: string, init: RequestInit): Promise<Record<string, unknown>> {
+/** A provider refusal, carrying only what is safe to log: the step, HTTP status and OAuth error code. */
+class ProviderError extends Error {
+  readonly step: "token" | "identity"
+  readonly status: number
+  readonly code: string
+  constructor(step: "token" | "identity", status: number, code: string) {
+    super(`OAuth ${step} request rejected`)
+    this.step = step
+    this.status = status
+    this.code = code
+  }
+}
+
+async function providerJson(
+  step: "token" | "identity",
+  url: string,
+  init: RequestInit,
+): Promise<Record<string, unknown>> {
   // eslint-disable-next-line no-restricted-globals -- OAuth exchanges run inside the Worker.
   const response = await fetch(url, {
     ...init,
     redirect: "error",
     signal: AbortSignal.timeout(8000),
   })
-  if (!response.ok) throw new Error("OAuth provider rejected the request")
+  if (!response.ok) {
+    // RFC 6749 error codes (invalid_client, invalid_grant…) name the cause without echoing secrets.
+    const body = record(await readJsonBody(response.body, 32 * 1024).catch(() => null))
+    const code = typeof body["error"] === "string" ? body["error"] : ""
+    throw new ProviderError(step, response.status, /^[a-z_]{1,40}$/.test(code) ? code : "unknown")
+  }
   return record(await readJsonBody(response.body, 32 * 1024))
 }
 
@@ -193,7 +215,7 @@ async function exchange(
   verifier: string,
 ): Promise<Profile> {
   const endpoints = providers[provider]
-  const token = await providerJson(endpoints.token, {
+  const token = await providerJson("token", endpoints.token, {
     method: "POST",
     body: new URLSearchParams({
       client_id: client.id,
@@ -206,7 +228,7 @@ async function exchange(
   })
   const access = token["access_token"]
   if (typeof access !== "string" || access === "") throw new Error("Missing access token")
-  const profile = await providerJson(endpoints.identity, {
+  const profile = await providerJson("identity", endpoints.identity, {
     headers: { Authorization: `Bearer ${access}` },
   })
   const subject = profile[provider === "google" ? "sub" : "id"]
@@ -322,7 +344,13 @@ export async function finishOAuth(
   let profile: Profile
   try {
     profile = await exchange(url, provider, client, code, flow.verifier)
-  } catch {
+  } catch (error) {
+    // The browser only sees a generic failure; the log keeps the cause, never the code or secrets.
+    console.error(
+      error instanceof ProviderError
+        ? `oauth: ${provider} ${error.step} rejected status=${String(error.status)} error=${error.code}`
+        : `oauth: ${provider} exchange failed: ${error instanceof Error ? error.name : "unknown"}`,
+    )
     return oauthResult("provider", cleared)
   }
   if (session !== null) {
