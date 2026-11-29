@@ -170,12 +170,14 @@ function record(value: unknown): Record<string, unknown> {
 
 /** A provider refusal, carrying only what is safe to log: the step, HTTP status and OAuth error code. */
 class ProviderError extends Error {
-  constructor(
-    readonly step: "token" | "identity",
-    readonly status: number,
-    readonly code: string,
-  ) {
+  readonly step: "token" | "identity"
+  readonly status: number
+  readonly code: string
+  constructor(step: "token" | "identity", status: number, code: string) {
     super(`OAuth ${step} request rejected`)
+    this.step = step
+    this.status = status
+    this.code = code
   }
 }
 
