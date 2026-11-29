@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import {
   createReadStream,
@@ -189,6 +190,35 @@ export function snapshotRoots(environment: NodeJS.ProcessEnv): { cdn: string; pr
   }
 }
 
+export interface SiteBuild {
+  readonly deploy: "dev" | "prod"
+  /** `YY.M.D` for a production release; empty on the development site. */
+  readonly version: string
+  readonly commit: string
+}
+
+// docs/operations/releases.md: production builds carry the release's YY.M.D (Asia/Taipei, no
+// zero padding); the development site is identified by its commit alone.
+const SITE_VERSION = /^\d{2}\.(?:[1-9]|1[0-2])\.(?:[1-9]|[12]\d|3[01])$/
+const COMMIT = /^[0-9a-f]{40}$/
+
+export function siteBuild(
+  environment: NodeJS.ProcessEnv,
+  headCommit: () => string = () => execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }),
+): SiteBuild {
+  const deploy = environment["SVE_SITE_DEPLOY"] || "dev"
+  if (deploy !== "dev" && deploy !== "prod")
+    throw new Error(`SVE_SITE_DEPLOY must be dev or prod, got ${deploy}`)
+  const version = environment["SVE_SITE_VERSION"] ?? ""
+  if (deploy === "prod" && !SITE_VERSION.test(version))
+    throw new Error(`SVE_SITE_VERSION must be YY.M.D for a prod build, got ${version || "nothing"}`)
+  if (deploy === "dev" && version !== "")
+    throw new Error("SVE_SITE_VERSION is only for prod builds; the dev site shows its commit")
+  const commit = (environment["SVE_SITE_COMMIT"] || headCommit()).trim()
+  if (!COMMIT.test(commit)) throw new Error(`site commit must be a full SHA-1, got ${commit}`)
+  return { deploy, version, commit }
+}
+
 // Tests never ship, so editing one must not discard results cached by the browser.
 const isTestFile = (file: string) =>
   /\.test\.[cm]?[jt]sx?$/.test(file) ||
@@ -273,6 +303,7 @@ export function inlineThemeBoot(): Plugin {
 }
 
 const { cdn: cdnDir, preview: previewDir } = snapshotRoots(process.env)
+const site = siteBuild(process.env)
 const devHttps = process.env["SVE_DEV_HTTPS"] === "1"
 const tlsCertPath = process.env["SVE_DEV_TLS_CERT"]
 const tlsKeyPath = process.env["SVE_DEV_TLS_KEY"]
@@ -319,11 +350,14 @@ export default defineConfig({
   build: { license: { fileName: "third-party-licenses.md" } },
   // Only these values reach browser code: dev starts on the preview root when a preview is
   // configured and /cdn is still the fixture (src/app/dev-root.ts); the scanner pins the ONNX
-  // Runtime binaries it downloads (src/data/scan-runtime.ts).
+  // Runtime binaries it downloads (src/data/scan-runtime.ts); settings show the site build.
   define: {
     "import.meta.env.SVE_PREVIEW_CONFIGURED": JSON.stringify(previewDir === undefined ? "" : "1"),
     "import.meta.env.SVE_CDN_IS_FIXTURE": JSON.stringify(cdnDir === FIXTURE_ROOT ? "1" : ""),
     "import.meta.env.SVE_SCAN_RUNTIME_PINS": JSON.stringify(scanRuntimePins()),
+    "import.meta.env.SVE_SITE_DEPLOY": JSON.stringify(site.deploy),
+    "import.meta.env.SVE_SITE_VERSION": JSON.stringify(site.version),
+    "import.meta.env.SVE_SITE_COMMIT": JSON.stringify(site.commit),
   },
   plugins: [
     buildIdPlugin(BUILD_INPUTS),

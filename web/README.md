@@ -49,6 +49,14 @@ export still run the fixture scenes.
 
 Set `SVE_DEV_TLS_CERT` and `SVE_DEV_TLS_KEY` to absolute paths to use a certificate issued by a locally trusted CA, such as a mkcert certificate for a LAN IP. For example: `SVE_DEV_TLS_CERT=/path/to/cert.pem SVE_DEV_TLS_KEY=/path/to/key.pem bun run dev:lan`.
 
+### Site version
+
+`vite.config.ts` injects the site build shown in the settings page's about block
+([release rules](../docs/operations/releases.md#網站)). `SVE_SITE_DEPLOY` is `dev` (the default,
+which `deploy:dev` passes explicitly) or `prod`. A `prod` build needs `SVE_SITE_VERSION` in
+`YY.M.D`, while a `dev` build refuses one, so the development site never shows a calendar version.
+The commit is `SVE_SITE_COMMIT` when set (a full SHA-1), otherwise `git rev-parse HEAD`.
+
 ### Real data (4.0.0 preview export)
 
 Screens are developed and accepted against a real `4.0.0` preview export with real WebP images,

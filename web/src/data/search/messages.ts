@@ -132,6 +132,9 @@ type WorkerEvent =
       readonly dataVersion: string
       readonly manifestHash: string
       readonly manifestPath?: string
+      /** The manifest's `published_at` and `format_version`, for the settings page's about block. */
+      readonly publishedAt: string
+      readonly formatVersion: string
       readonly metrics: SearchMetrics
       readonly searchReady?: boolean
       readonly unconfirmed?: boolean

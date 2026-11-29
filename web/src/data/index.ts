@@ -73,6 +73,7 @@ export {
 } from "./roots"
 export type { RulesBundle } from "./rules/bundle"
 export { loadComprehensiveRules, rulesRegionFor } from "./rules/load"
+export { RULES_VERSIONS } from "./rules/versions"
 export {
   type LocalizedNode,
   type LocalizedText,

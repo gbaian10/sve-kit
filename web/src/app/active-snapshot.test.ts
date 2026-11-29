@@ -55,6 +55,13 @@ it("starts one Worker, follows app selections and preferences, and rate limits f
   await waitFor(() => {
     expect(result.current.status.state).toBe("ready")
   })
+  // The settings page's about block reads the active manifest's identity from this status.
+  const current = objectValue(objectValue(parseJson(pointer))["current"])
+  expect(result.current.status).toMatchObject({
+    manifestHash: current["manifest_sha256"],
+    publishedAt: current["published_at"],
+    formatVersion: current["format_version"],
+  })
   await waitFor(() => {
     expect(appBackgroundDownloads.getStatus().selection?.edition).toBe("jp")
   })

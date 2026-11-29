@@ -67,6 +67,8 @@ export interface SearchStatus {
   readonly dataVersion?: string
   readonly manifestHash?: string
   readonly manifestPath?: string
+  readonly publishedAt?: string
+  readonly formatVersion?: string
 }
 export interface SearchTransport {
   readonly send: (request: SearchRequest) => void
@@ -477,6 +479,8 @@ export class SearchSession {
         dataVersion: event.dataVersion,
         manifestHash: event.manifestHash,
         ...(event.manifestPath ? { manifestPath: event.manifestPath } : {}),
+        publishedAt: event.publishedAt,
+        formatVersion: event.formatVersion,
         searchReady: event.searchReady ?? true,
         unconfirmed: event.unconfirmed ?? false,
       })

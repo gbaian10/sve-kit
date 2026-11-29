@@ -43,6 +43,13 @@ import { completeImages, type CompleteView, completeView, ViewCache, viewSlot } 
 const defaultPlan: BootstrapPlan = (manifest, files, region) => [
   ...new Set([...catalogKeys(files, region), ...restrictionKeys(manifest, files, region)]),
 ]
+function manifestLabel(fields: JsonObject): { publishedAt: string; formatVersion: string } {
+  return {
+    publishedAt: stringValue(fields["published_at"]),
+    formatVersion: stringValue(fields["format_version"]),
+  }
+}
+
 /** A stored index with what the ready event and the index entry check need from its manifest. */
 function readRecord(bytes: Uint8Array, edition: Region) {
   const { header, arrays } = unpack(bytes)
@@ -604,6 +611,7 @@ export class SearchEngine {
       dataVersion: active.dataVersion,
       manifestHash: active.hash,
       manifestPath: active.manifestPath,
+      ...manifestLabel(active.manifestFields),
       searchReady,
       unconfirmed,
       metrics,
@@ -957,6 +965,7 @@ export class SearchEngine {
         dataVersion,
         manifestHash,
         manifestPath: active.manifestPath,
+        ...manifestLabel(manifestFields),
         metrics: {
           restored: false,
           files: keys.length,

@@ -50,6 +50,10 @@ export type SnapshotStatus =
   | {
       readonly state: "ready"
       readonly dataVersion: string
+      /** Set by the search worker's status: the active manifest, for the about block. */
+      readonly manifestHash?: string
+      readonly publishedAt?: string
+      readonly formatVersion?: string
       readonly updating?: LoadPhase
       readonly updateError?: LoadFailure
       readonly outdated?: boolean
