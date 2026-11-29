@@ -291,3 +291,85 @@ describe("Worker accounts", () => {
     }
   })
 })
+
+describe("account boundary", () => {
+  it("rejects a valid link flow from a different session before contacting the provider", async () => {
+    const original = await signIn("google", "owner")
+    const other = await signIn("google", "stranger")
+    const { callback, headers } = await authorization("discord", original)
+    const browserCookie = headers.Cookie.split(";")[0] ?? ""
+    const upstream = vi.fn()
+    vi.stubGlobal("fetch", upstream)
+    callback.searchParams.set("code", "synthetic-link-code")
+    const response = await call(callback.pathname + callback.search, {
+      headers: { Cookie: `${browserCookie}; ${other.cookie}` },
+    })
+    expect(response.headers.get("Location")).toBe("/account?result=session")
+    expect(upstream).not.toHaveBeenCalled()
+    expect((await sessionRequest(original)).account?.identities).toHaveLength(1)
+  })
+
+  it("checks the owner on mutations and invalidates the current session on sign-out", async () => {
+    const device = await signIn("google", "owner")
+    const copy = deck("Private")
+    const { version } = await json<Result>(await save(device, copy, null))
+    const removePath = `/api/account/decks/${copy.id}`
+    expect((await call(removePath, { method: "DELETE", body: "{}" }, device)).status).toBe(400)
+    expect(
+      (
+        await call(
+          removePath,
+          {
+            method: "DELETE",
+            body: JSON.stringify({ previous: version }),
+            headers: { Origin: "https://example.test" },
+          },
+          device,
+        )
+      ).status,
+    ).toBe(403)
+    expect(
+      (
+        await call(
+          removePath,
+          {
+            method: "DELETE",
+            body: JSON.stringify({ previous: version }),
+          },
+          { ...device, account: "incorrect-owner" },
+        )
+      ).status,
+    ).toBe(401)
+    expect(await list(device)).toHaveLength(1)
+    await json<null>(
+      await call(
+        removePath,
+        {
+          method: "DELETE",
+          body: JSON.stringify({ previous: version }),
+        },
+        device,
+      ),
+    )
+    const logout = await call("/api/account/logout", { method: "POST" }, device)
+    expect(logout.headers.get("Set-Cookie")).toContain("Max-Age=0")
+    expect((await sessionRequest(device)).account).toBeNull()
+    expect((await call("/api/account/export", {}, device)).status).toBe(401)
+  })
+
+  it("distinguishes OAuth unavailability, rate limiting and invalid share codes", async () => {
+    delete env.DISCORD_CLIENT_SECRET
+    const session = await call("/api/account").then(json<{ providers: Provider[] }>)
+    expect(session.providers).toEqual(["google"])
+    const discord = await call("/api/auth/discord/login", { method: "POST" })
+    expect(discord.headers.get("Location")).toBe("/account?result=unavailable")
+    expect((await call("/api/auth/unknown/login", { method: "POST" })).status).toBe(404)
+    expect((await call("/api/auth/google/login")).status).toBe(405)
+    expect((await call("/api/deck-shares/invalid")).status).toBe(404)
+    env.ACCOUNT_AUTH_LIMITER = { limit: () => Promise.resolve({ success: false }) }
+    env.DECK_SHARE_READ_LIMITER = { limit: () => Promise.resolve({ success: false }) }
+    const limited = await call("/api/auth/google/login", { method: "POST" })
+    expect(limited.headers.get("Location")).toBe("/account?result=rate")
+    expect((await call("/api/deck-shares/ABC234")).status).toBe(429)
+  })
+})
