@@ -2760,11 +2760,14 @@
           "items": {
             "$ref": "#/$defs/Region"
           }
+        },
+        {
+          "$ref": "#/$defs/Bool"
         }
       ],
       "items": false,
-      "minItems": 7,
-      "maxItems": 7,
+      "minItems": 8,
+      "maxItems": 8,
       "x-columns": [
         "id",
         "layout",
@@ -2772,7 +2775,8 @@
         "home_set_id",
         "faces",
         "regions",
-        "exclusive_regions"
+        "exclusive_regions",
+        "engine_supported"
       ],
       "x-types": [
         {
@@ -2808,6 +2812,9 @@
           "array": {
             "scalar": "Region"
           }
+        },
+        {
+          "scalar": "Bool"
         }
       ],
       "x-primary-key": [
@@ -8883,11 +8890,14 @@
           "items": {
             "$ref": "#/$defs/Region"
           }
+        },
+        {
+          "$ref": "#/$defs/Bool"
         }
       ],
       "items": false,
-      "minItems": 7,
-      "maxItems": 7,
+      "minItems": 8,
+      "maxItems": 8,
       "x-columns": [
         "id",
         "layout",
@@ -8895,7 +8905,8 @@
         "home_set_id",
         "faces",
         "regions",
-        "exclusive_regions"
+        "exclusive_regions",
+        "engine_supported"
       ],
       "x-types": [
         {
@@ -8931,6 +8942,9 @@
           "array": {
             "scalar": "Region"
           }
+        },
+        {
+          "scalar": "Bool"
         }
       ]
     },
@@ -18951,7 +18965,8 @@
                         "home_set_id",
                         "faces",
                         "regions",
-                        "exclusive_regions"
+                        "exclusive_regions",
+                        "engine_supported"
                       ]
                     },
                     "maxItems": 0
@@ -21340,7 +21355,8 @@
                         "home_set_id",
                         "faces",
                         "regions",
-                        "exclusive_regions"
+                        "exclusive_regions",
+                        "engine_supported"
                       ]
                     },
                     "minItems": 1,
@@ -23777,7 +23793,8 @@
                         "home_set_id",
                         "faces",
                         "regions",
-                        "exclusive_regions"
+                        "exclusive_regions",
+                        "engine_supported"
                       ]
                     },
                     "maxItems": 0

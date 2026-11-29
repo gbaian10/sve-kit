@@ -5354,6 +5354,14 @@
               "scalar": "Region"
             }
           }
+        },
+        "engine_supported": {
+          "schema": {
+            "$ref": "#/$defs/Bool"
+          },
+          "descriptor": {
+            "scalar": "Bool"
+          }
         }
       },
       "constraints": {
@@ -10071,6 +10079,9 @@
               "scalar": "Region"
             }
           }
+        },
+        "engine_supported": {
+          "from": "card"
         }
       },
       "constraints": {}
