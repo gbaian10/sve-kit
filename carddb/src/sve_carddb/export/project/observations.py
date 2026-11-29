@@ -100,7 +100,12 @@ def _display_revisions(faces: list[Record]) -> dict[tuple[str, str], str]:
 
 
 def printed_names(view: dict[str, list[Record]], revisions: dict[str, Record]) -> None:
-    """Keep distinct printing names and every observed name in a multi-name token family."""
+    """Name a printing by its own text where it differs from its face's display name.
+
+    Catalog lists need a collab or merged printing's own name without loading printing
+    details. Printings of a token family that print different names share one face, so
+    each of them names itself, including the one that matches the display name.
+    """
     shown = _display_revisions(view["face"])
     named: dict[tuple[str, str], list[tuple[Record, Record]]] = defaultdict(list)
     for printing in view["printing"]:
@@ -129,6 +134,7 @@ def printed_names(view: dict[str, list[Record]], revisions: dict[str, Record]) -
             ):
                 continue
             face["name_unit_id"] = name
+            # The name keeps its own translations; the card's name keeps the card's.
             face["name_translations"] = [
                 dict(object_value(item))
                 for item in array(revision["translations"])
