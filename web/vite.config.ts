@@ -199,22 +199,30 @@ export interface SiteBuild {
 
 // docs/operations/releases.md: production builds carry the release's YY.M.D (Asia/Taipei, no
 // zero padding); the development site is identified by its commit alone.
-const SITE_VERSION = /^\d{2}\.(?:[1-9]|1[0-2])\.(?:[1-9]|[12]\d|3[01])$/
+const SITE_VERSION = /^(\d{2})\.([1-9]|1[0-2])\.([1-9]|[12]\d|3[01])$/
 const COMMIT = /^[0-9a-f]{40}$/
 
-export function siteBuild(
-  environment: NodeJS.ProcessEnv,
-  headCommit: () => string = () => execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }),
-): SiteBuild {
+function isReleaseDate(version: string): boolean {
+  const parts = SITE_VERSION.exec(version)
+  if (!parts) return false
+  const [, year, month, day] = parts
+  const lastDay = new Date(Date.UTC(2000 + Number(year), Number(month), 0)).getUTCDate()
+  return Number(day) <= lastDay
+}
+
+export function siteBuild(environment: NodeJS.ProcessEnv): SiteBuild {
   const deploy = environment["SVE_SITE_DEPLOY"] || "dev"
   if (deploy !== "dev" && deploy !== "prod")
     throw new Error(`SVE_SITE_DEPLOY must be dev or prod, got ${deploy}`)
   const version = environment["SVE_SITE_VERSION"] ?? ""
-  if (deploy === "prod" && !SITE_VERSION.test(version))
+  if (deploy === "prod" && !isReleaseDate(version))
     throw new Error(`SVE_SITE_VERSION must be YY.M.D for a prod build, got ${version || "nothing"}`)
   if (deploy === "dev" && version !== "")
     throw new Error("SVE_SITE_VERSION is only for prod builds; the dev site shows its commit")
-  const commit = (environment["SVE_SITE_COMMIT"] || headCommit()).trim()
+  const commit = (
+    environment["SVE_SITE_COMMIT"] ||
+    execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" })
+  ).trim()
   if (!COMMIT.test(commit)) throw new Error(`site commit must be a full SHA-1, got ${commit}`)
   return { deploy, version, commit }
 }

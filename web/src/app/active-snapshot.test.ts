@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto"
+
 import { act, renderHook, waitFor } from "@testing-library/react"
 import { createElement, type ReactNode } from "react"
 import { MemoryRouter } from "react-router"
@@ -19,9 +21,20 @@ it("starts one Worker, follows app selections and preferences, and rate limits f
   const built = await buildSnapshot({ encodeImage: () => Promise.resolve(new Uint8Array([1])) })
   const pointer = built.files.get("snapshots/versions/index.json")
   if (!pointer) throw new Error("index missing")
+  const preview = {
+    ...built.manifest,
+    data_version: "preview-20261129T050147Z-0001",
+    published_at: "2026-11-29T05:01:47Z",
+  }
+  const previewBytes = new TextEncoder().encode(JSON.stringify(preview))
+  const previewHash = createHash("sha256").update(previewBytes).digest("hex")
+  const previewPath = `snapshots/manifests/${previewHash}.json`
+  built.files.set(previewPath, previewBytes)
   built.files.set(
     "snapshots/preview/current.json",
-    new TextEncoder().encode(JSON.stringify(objectValue(parseJson(pointer))["current"])),
+    new TextEncoder().encode(
+      JSON.stringify({ manifest_path: previewPath, manifest_sha256: `sha256:${previewHash}` }),
+    ),
   )
   prefsStore.set(DEFAULT_PREFS)
   vi.stubGlobal("caches", memoryCache())
@@ -83,10 +96,29 @@ it("starts one Worker, follows app selections and preferences, and rate limits f
   })
   expect(appBackgroundDownloads.getStatus().selection).toBeUndefined()
   await waitFor(() => {
-    expect(result.current.status.state).toBe("ready")
     expect(result.current.root).toBe("preview")
+    expect(result.current.status).toMatchObject({
+      state: "ready",
+      dataVersion: preview.data_version,
+      publishedAt: preview.published_at,
+      manifestHash: `sha256:${previewHash}`,
+    })
   })
   expect(appBackgroundDownloads.getStatus().selection?.base).toBe(result.current.client.base)
+  built.files.delete("snapshots/preview/current.json")
+  act(() => {
+    void result.current.client.reload()
+  })
+  await waitFor(() => {
+    expect(result.current.status).toMatchObject({
+      state: "ready",
+      dataVersion: preview.data_version,
+      unconfirmed: true,
+      updateError: { kind: "network" },
+    })
+  })
+  const status = result.current.status
+  expect(status.state === "ready" && status.outdated).not.toBe(true)
   act(() => {
     setActiveSnapshotRoot("cdn")
     prefsStore.set(DEFAULT_PREFS)

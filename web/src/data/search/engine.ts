@@ -43,9 +43,10 @@ import { completeImages, type CompleteView, completeView, ViewCache, viewSlot } 
 const defaultPlan: BootstrapPlan = (manifest, files, region) => [
   ...new Set([...catalogKeys(files, region), ...restrictionKeys(manifest, files, region)]),
 ]
-function manifestLabel(fields: JsonObject): { publishedAt: string; formatVersion: string } {
+function manifestLabel(fields: JsonObject): { publishedAt?: string; formatVersion: string } {
+  const publishedAt = fields["published_at"]
   return {
-    publishedAt: stringValue(fields["published_at"]),
+    ...(typeof publishedAt === "string" && publishedAt ? { publishedAt } : {}),
     formatVersion: stringValue(fields["format_version"]),
   }
 }
@@ -540,17 +541,17 @@ export class SearchEngine {
     )
     if (request.entry === "preview") return pointer
     requireIndexFormat(pointer)
-    const { chosen } = chooseIndexEntry(indexEntries(pointer))
+    const { chosen, source } = chooseIndexEntry(indexEntries(pointer))
     return {
       ...chosen,
       __revision: integerValue(pointer["revision"]),
       __signature: canonicalText(pointer),
+      __outdated: source === "previous",
     }
   }
 
   private async prepare(request: LoadRequest, entry: JsonObject, signal: AbortSignal) {
     const manifestHash = stringValue(entry["manifest_sha256"])
-    this.emit({ kind: "stage", generation: request.generation, step: "manifest" })
     const manifestBytes = await fetchBytes(
       this.fetcher,
       `${request.base}/${stringValue(entry["manifest_path"])}`,
@@ -598,8 +599,7 @@ export class SearchEngine {
   private ready(
     request: LoadRequest,
     metrics: SearchMetrics,
-    searchReady: boolean,
-    unconfirmed = false,
+    status: { searchReady?: boolean; unconfirmed?: boolean; outdated?: boolean } = {},
   ): void {
     const active = this.active
     if (!active) return
@@ -612,8 +612,7 @@ export class SearchEngine {
       manifestHash: active.hash,
       manifestPath: active.manifestPath,
       ...manifestLabel(active.manifestFields),
-      searchReady,
-      unconfirmed,
+      ...status,
       metrics,
     })
     void this.flushQueries()
@@ -670,6 +669,7 @@ export class SearchEngine {
           edition: request.edition,
           limit: 60,
         }
+        const outdated = request.entry === "index" && entry["__outdated"] === true
         const view = await views.read(fallbackQuery, hash)
         const controller = new AbortController()
         const context = {
@@ -695,7 +695,11 @@ export class SearchEngine {
           context.manifestFields = objectValue(cachedEntry["manifestFields"])
           context.memory.set(viewSlot(fallbackQuery), { view, stored: Promise.resolve() })
           this.adopt(context)
-          this.ready(request, { ...emptyMetrics, wallMs: performance.now() - start }, false, cached)
+          this.ready(
+            request,
+            { ...emptyMetrics, wallMs: performance.now() - start },
+            { searchReady: false, unconfirmed: cached, outdated },
+          )
         }
         const bytes = await stored.read(request.edition, hash)
         if (!bytes) return false
@@ -730,8 +734,7 @@ export class SearchEngine {
             wallMs: performance.now() - start,
             ...record.index.allocation(),
           },
-          true,
-          cached,
+          { unconfirmed: cached, outdated },
         )
         return true
       }
@@ -771,6 +774,7 @@ export class SearchEngine {
         this.revision = revision
         this.signature = signature
       }
+      const outdated = request.entry === "index" && entry["__outdated"] === true
       // A new load aborts the previous background download, so only a complete index carries over.
       if (
         this.active?.index &&
@@ -784,15 +788,25 @@ export class SearchEngine {
         if (request.entry === "index") checkEntry(entry, this.active.manifestFields)
         signal.throwIfAborted()
         if (this.active.generation === request.generation)
-          this.emit({ kind: "checking", generation: request.generation })
+          this.emit({ kind: "checking", generation: request.generation, outdated })
         else {
           // A later check of an unchanged version carries the index over instead of rebuilding.
           this.adopt({ ...this.active, generation: request.generation, request })
-          this.ready(request, { ...emptyMetrics, wallMs: performance.now() - start }, true)
+          this.ready(request, { ...emptyMetrics, wallMs: performance.now() - start }, { outdated })
         }
         return
       }
       if (!sameSource() && (await publishStored(entry, false))) return
+      signal.throwIfAborted()
+      this.emit({
+        kind: "stage",
+        generation: request.generation,
+        step: "manifest",
+        ...(this.active?.request.base === request.base &&
+        this.active.request.entry === request.entry
+          ? { outdated: outdated || this.active.hash !== stringValue(entry["manifest_sha256"]) }
+          : {}),
+      })
       const {
         manifest,
         manifestHash,
@@ -957,16 +971,9 @@ export class SearchEngine {
         controller,
       }
       this.adopt(active)
-      this.emit({
-        kind: "ready",
-        generation: request.generation,
-        edition: request.edition,
-        root: request.base,
-        dataVersion,
-        manifestHash,
-        manifestPath: active.manifestPath,
-        ...manifestLabel(manifestFields),
-        metrics: {
+      this.ready(
+        request,
+        {
           restored: false,
           files: keys.length,
           maxRawBytes,
@@ -979,8 +986,8 @@ export class SearchEngine {
           stagingStringBytes: stagingAllocation.stringBytes,
           ...index.allocation(),
         },
-      })
-      void this.flushQueries()
+        { outdated },
+      )
       const backgroundBlobs = new SearchBlobs(request.base, this.backgroundFetch, this.storage)
       const backgroundFiles = [...files.values()].filter((file) => {
         if (file["region"] !== null && file["region"] !== request.edition) return false

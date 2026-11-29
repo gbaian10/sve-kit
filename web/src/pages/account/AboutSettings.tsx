@@ -12,6 +12,10 @@ import { usePrefs } from "../../settings"
 
 const ROW = "min-h-14 border-b border-border py-2"
 const SEPARATOR = <span className="text-text-3"> · </span>
+const SNAPSHOT_DATE = new Intl.DateTimeFormat("sv-SE", {
+  dateStyle: "short",
+  timeZone: "UTC",
+})
 
 type ReadySnapshot = Extract<SnapshotStatus, { state: "ready" }>
 
@@ -33,18 +37,22 @@ function versionReport(status: SnapshotStatus): string {
 function SnapshotValue({ status }: { readonly status: ReadySnapshot }) {
   const { t } = useTranslation()
   const { publishedAt, formatVersion } = status
-  if (publishedAt === undefined || formatVersion === undefined)
+  if (formatVersion === undefined)
     return <span className="text-text-3">{t("settings.about.notLoaded")}</span>
-  // `published_at` is UTC, like the date in `data_version` that the footer shows.
-  const date = publishedAt.slice(0, 10)
+  const timestamp = Date.parse(publishedAt ?? "")
+  const date = Number.isFinite(timestamp) ? SNAPSHOT_DATE.format(timestamp) : undefined
   return (
     <span className="text-right tabular-nums">
-      <span className="whitespace-nowrap">
-        {parseDataVersion(status.dataVersion)?.preview
-          ? t("settings.about.previewDate", { date })
-          : date}
-      </span>
-      {SEPARATOR}
+      {date && (
+        <>
+          <span className="whitespace-nowrap">
+            {parseDataVersion(status.dataVersion)?.preview
+              ? t("settings.about.previewDate", { date })
+              : date}
+          </span>
+          {SEPARATOR}
+        </>
+      )}
       <span className="whitespace-nowrap">
         {t("settings.about.schema", { version: formatVersion })}
       </span>
@@ -52,8 +60,6 @@ function SnapshotValue({ status }: { readonly status: ReadySnapshot }) {
   )
 }
 
-// The rules page picks its edition from the interface language; both editions are listed,
-// Japanese first, with a note saying which one that page shows.
 export function AboutSettings() {
   const { t } = useTranslation()
   const toast = useToast()
@@ -67,15 +73,13 @@ export function AboutSettings() {
     t("settings.about.unconfirmed")
   ) : undefined
 
-  const copy = () => {
-    navigator.clipboard.writeText(versionReport(status)).then(
-      () => {
-        toast.show({ message: t("settings.about.copied") })
-      },
-      () => {
-        toast.show({ message: t("settings.about.copyFailed") })
-      },
-    )
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(versionReport(status))
+      toast.show({ message: t("settings.about.copied") })
+    } catch {
+      toast.show({ message: t("settings.about.copyFailed") })
+    }
   }
 
   return (
@@ -90,7 +94,20 @@ export function AboutSettings() {
           <code className="font-mono text-14">{SITE_BUILD.commit.slice(0, 7)}</code>
         </span>
       </SettingRow>
-      <SettingRow className={ROW} label={t("settings.about.cards")} hint={snapshotHint}>
+      <SettingRow
+        className={ROW}
+        label={t("settings.about.cards")}
+        hint={
+          ready?.updating ? (
+            <>
+              <div>{t("settings.about.updating")}</div>
+              {snapshotHint}
+            </>
+          ) : (
+            snapshotHint
+          )
+        }
+      >
         {ready ? (
           <SnapshotValue status={ready} />
         ) : status.state === "loading" ? (
@@ -122,7 +139,13 @@ export function AboutSettings() {
       </SettingRow>
       <p className="mt-3 text-13 text-pretty text-text-3">{t("settings.about.copyHint")}</p>
       <div className="mt-3 flex flex-wrap gap-2">
-        <Button onClick={copy}>{t("settings.about.copy")}</Button>
+        <Button
+          onClick={() => {
+            void copy()
+          }}
+        >
+          {t("settings.about.copy")}
+        </Button>
       </div>
     </section>
   )

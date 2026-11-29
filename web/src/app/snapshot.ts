@@ -103,11 +103,11 @@ function workerOf(root: SnapshotRoot): ActiveWorker {
             ...(next.publishedAt ? { publishedAt: next.publishedAt } : {}),
             ...(next.formatVersion ? { formatVersion: next.formatVersion } : {}),
             unconfirmed: next.unconfirmed ?? false,
+            ...(next.outdated ? { outdated: true } : {}),
             ...(next.updating ? { updating: next.step ?? ("index" as const) } : {}),
             ...(next.error
               ? {
                   updateError: { kind: "network" as const, detail: next.error.message },
-                  outdated: true,
                 }
               : {}),
           }

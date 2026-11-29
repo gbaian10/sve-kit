@@ -73,7 +73,6 @@ export {
 } from "./roots"
 export type { RulesBundle } from "./rules/bundle"
 export { loadComprehensiveRules, rulesRegionFor } from "./rules/load"
-export { RULES_VERSIONS } from "./rules/versions"
 export {
   type LocalizedNode,
   type LocalizedText,
@@ -82,6 +81,7 @@ export {
 } from "./rules/localize"
 export type { RuleContext, RulesRegion } from "./rules/model"
 export { findRuleReferences, resolveRuleReference } from "./rules/references"
+export { RULES_VERSIONS } from "./rules/versions"
 export { appScanModels, loadScanCardImage, scanCardImage } from "./scan"
 export {
   type InstalledScanModels,
