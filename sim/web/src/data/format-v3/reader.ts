@@ -26,12 +26,12 @@ const CAPABILITIES: readonly string[] = [
 
 /** Minimum reader versions belong to the wire profiles (transport §1.1). */
 const FORMAT_PROFILES = new Map([
-  ["4.0.0", { reader: "4.0.3", capabilities: CAPABILITIES }],
-  ["4.1.0", { reader: "4.1.1", capabilities: [...CAPABILITIES, "dsl-programs-v1"] }],
+  ["4.0.0", { reader: "4.0.4", capabilities: CAPABILITIES }],
+  ["4.1.0", { reader: "4.1.2", capabilities: [...CAPABILITIES, "dsl-programs-v1"] }],
   [
     "4.2.0",
     {
-      reader: "4.2.0",
+      reader: "4.2.1",
       capabilities: [...CAPABILITIES, "dsl-programs-v1", "dsl-program-dependencies-v1"],
     },
   ],

@@ -39,7 +39,7 @@ const FIELDS: Readonly<Record<string, readonly string[]>> = {
   card_engine_support: ["card_id", "region_blocks"],
   digital_link: ["card_id", "digital_card_id", "relation"],
   digital_card: ["id", "game"],
-  digital_art_coverage: ["art_id", "game", "state"],
+  digital_art_coverage: ["art_id", "game", "state", "scope"],
   art: ["id", "artists"],
   artist: ["id", "display_name"],
   face: ["id", "card_id", "ordinal", "current", "wording"],

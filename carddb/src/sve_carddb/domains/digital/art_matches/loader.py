@@ -93,6 +93,12 @@ def load(root: Path) -> Snapshot | None:
         shard = _model(Shard, value)
         _images(shard, images)
         for record in shard.records:
+            if record.shortlist is not None:
+                run = index.shortlist_runs.get(record.shortlist.run)
+                if run is None or run.game != record.game:
+                    raise ValueError(
+                        "Art comparison requires its indexed shortlist run"
+                    )
             key = record.art_id, record.game
             if key in subjects:
                 raise ValueError("Duplicate art match subject")

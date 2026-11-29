@@ -404,7 +404,7 @@ AI 的判定標 `method: ai`，只是供審閱的依據，合併前要維護者�
 
 ### 步驟 11　數位連結、同圖分組、線上版卡圖、標誌卡
 
-有先後：新增數位連結會讓線上版卡圖的舊記錄退回未知，標誌偵測要用同圖分組當參照。
+有先後：新增數位連結會讓同卡範圍的舊插畫記錄退回未知，標誌偵測要用同圖分組當參照。
 
 1. **數位連結**。`sve-carddb digital-links candidates` 不會自己找候選，它重播一份私人研究草稿並做機械分層
    （[數位對應採納 §8.1](../schema/domains/digital-link-adoption.md#81-候選工具)）：先從本輪新卡與凍結的數位版資料整理出草稿與建置 context，
@@ -421,11 +421,14 @@ AI 的判定標 `method: ai`，只是供審閱的依據，合併前要維護者�
    分數落在灰區的逐對看圖；同圖的結論要人工確認，工具不推定。新組手寫進 `authored/registry/art/<代號>/`；新版次加入既有組用
    `sve-carddb registry extend-art --inputs … --decisions … --write`（[既有 art 擴組](../schema/domains/registry-renewal.md#既有-art-擴組)）。
 
-3. **線上版卡圖**。依[線上版卡圖採納](../schema/domains/digital-art-matches.md)的固定 recipe 比對，寫
+3. **線上版卡圖**。逐幅比對本輪新增插畫，包括沒有同名連結的新卡。用拍卡模型的插畫向量對凍結的
+   SV1 與 SVWB 全卡片圖庫各取候選，再以[線上版卡圖採納](../schema/domains/digital-art-matches.md)
+   的固定 SIFT recipe 核對普通、進化、異畫與 styles。寫
    `authored/digital/art-matches/<代號>/`，並把新分片的路徑列進上一層 `authored/digital/art-matches/index.yaml` 的 `includes`，漏列會被 loader 拒絕。
    產生分片的程式不在 repo；灰區由人裁決並記在 `manual_review`。
-   前端的「SVE 專屬」篩選讀這份資料：沒有同卡數位連結的卡本來就算專屬；有連結的卡要每個數位版遊戲的卡圖狀態都確認為找不到才算。
-   所以新卡加了連結卻沒做這一步，就不會出現在篩選結果裡。
+   「SVE 專屬」要求各面在兩代卡片圖庫都有符合採納條件的負面。短名單全數低於 10 且通過該代的
+   召回率與跨卡片排名驗證時才可採納，記錄短名單來源與測量值。未具合格證據時保持未知，
+   可改以全圖庫逐對比對取得完整證據。完整比對的灰區須記錄人工裁決及其適用範圍，待裁決期間保持未知。
 4. **標誌卡與編號卡**（PR 卡）。同圖登錄完成後才跑，工具才有比對參照；沒有參照時只剩金色區域偵測，會漏掉銀色或彩色的標誌：
 
    ```bash
@@ -656,6 +659,8 @@ PR 卡和卡包的流程幾乎相同，照 [§4](#4-逐步) 做，差別如下�
   相關進度見 [#2353](https://github.com/gbaian10/sve-kit/issues/2353)。
 - 同卡數位連結使用凍結的日文名稱證據。英版獨有卡缺這項證據時，數位連結保留未知
   （見[數位對應採納](../schema/domains/digital-link-adoption.md)）。
+- 本輪新增的英版插畫依步驟 11 各比一次 SV1、SVWB 全卡片圖庫。即使英版獨有卡缺日文名稱證據，
+  仍可採納經 SIFT 驗證的同圖。
 
 ### 分批發布
 

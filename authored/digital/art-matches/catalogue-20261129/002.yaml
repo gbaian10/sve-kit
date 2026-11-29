@@ -1,0 +1,3457 @@
+format: 1
+kind: digital_art_match_shard
+records:
+  - art_id: a:4a197170fdb555e1a46a2612299b06a0
+    card_id: c:f44d1f8aaed45490933662e29140866e
+    face_id: f:57d7a22e8a9a52bea0fa076302c9c8ac
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:0fd599cede7c518b86150e7e7592a71c
+      face_id: f:57d7a22e8a9a52bea0fa076302c9c8ac
+      image_url: https://en.shadowverse-evolve.com/wordpress/wp-content/images/cardlist/GFE01/GFE01-004EN.png
+      image_sha256: sha256:327938fb0121a1e385b574b62dfea43fec53989e87c882fce28d569a3217513f
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "900241110"
+        phase: evolved
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/E_900241110.png
+        image_sha256: sha256:a3e711094dbc751776f196f5e5c00e1a420c2cd09c73998f048a9407cc978b55
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 384
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:4a1cf86c5a3d5230bbfe4cf4469c1c4e
+    card_id: c:47861e69903c51cea4e6b0e228998969
+    face_id: f:41a0ed059e955da68f13d1686be37b00
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:8e8b7d61ca88549d80038aba70495d54
+      face_id: f:41a0ed059e955da68f13d1686be37b00
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/BP12/bp12-102.png
+      image_sha256: sha256:5a677473e6293421df66f425b1de63fd339b8aa501173b3d9231b67dfa70db29
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "112713010"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_112713010.png
+        image_sha256: sha256:7acbd45410e00f741780b77cbbf7d0e32db79397c7d25ea625ee98e12813d9c1
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 489
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:4ac08d630f535436aa6f90e3f3a65323
+    card_id: c:1b45ac08ad145b929d77f4231b2b1e43
+    face_id: f:7d0089270c6f5f61a189ab1c9edc6dde
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:9001709a30a4543699d967c91c3acf71
+      face_id: f:7d0089270c6f5f61a189ab1c9edc6dde
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/BP05/bp05-078.png
+      image_sha256: sha256:daf9d2a9797f27dd8da9d13ad620f53674446c0e647114ccfca3f5dd1d129666
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "110624010"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_110624010.png
+        image_sha256: sha256:e954f02893cf020fd4292786f12a93bb94acdf9051c125ebe0deba646f988bbc
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 395
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:4c0181f1a7c357f98461c3d72dc445b8
+    card_id: c:b195275b18fc54529e70f0460d35cdc3
+    face_id: f:65c583d7a14157d2be6dcd0c54e4383d
+    game: svwb
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:58ecc5cdc6625f439375c519e630c829
+      face_id: f:65c583d7a14157d2be6dcd0c54e4383d
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/PR/PR-443.png
+      image_sha256: sha256:a3f76da2d096015470e998b4ad7c7a7b3f76c8f4ab4677f54cb899063f3db4b3
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "10111310"
+        phase: normal
+        style_key: alternate-001
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/45b15cf7200a4e108390b1a295bcd1dc.png
+        image_sha256: sha256:eeb244e0ad5655185e9a34dee78b63bcd39808d2a00c0b4256bac982394fe90e
+        crop:
+          - 63
+          - 151
+          - 495
+          - 475
+        inliers: 341
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:4f648f972b7257bc9ad683f2a3378bb5
+    card_id: c:d5e4e5d1cb675d29947ff588ca720d6a
+    face_id: f:a1a4a1733d435c0b8cd897a98106ab38
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:3a350bbe1e8e580cae381e5f828c72c2
+      face_id: f:a1a4a1733d435c0b8cd897a98106ab38
+      image_url: https://en.shadowverse-evolve.com/wordpress/wp-content/images/cardlist/GFE02/GFE02-016EN.png
+      image_sha256: sha256:d26acf33d7bbe2f10a4043287ab194608693a175517881638763167848ec75c5
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "104514010"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_104514010.png
+        image_sha256: sha256:302e5c848d2254f2f9635152dc0bcd45046eff7a399253595f177c8240925323
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 401
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:4f752a2709db5a30ac9e27d052c68867
+    card_id: c:3fd0f45dfdc6531eae36affe1182d61c
+    face_id: f:9c52a3d8b36450f4bf6952b4edfd93bd
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:7fc84d929b9e59f6a8275bf0ead50ec3
+      face_id: f:9c52a3d8b36450f4bf6952b4edfd93bd
+      image_url: https://en.shadowverse-evolve.com/wordpress/wp-content/images/cardlist/GFD01/GFD01-021EN.png
+      image_sha256: sha256:4651cc077a58ffdf63b80336d1a0e12b0b7bd9618420181d0fb18b7e16d986ec
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "119124010"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_119124010.png
+        image_sha256: sha256:92ade385b3fab18cdb33b66bc64a42f0046669175e7c62c9d041402b10d15b20
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 460
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:4f9699be35a55fa1bf1e34c31e697efa
+    card_id: c:57424522a7c759dd812436cf2f080c69
+    face_id: f:eaec81a0449d51d0b068d5fd85941877
+    game: svwb
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:66b8704e535659b18ffbb3e9e55f8b8b
+      face_id: f:eaec81a0449d51d0b068d5fd85941877
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/BP20/bp20-p66.png
+      image_sha256: sha256:899faff6f1accf7e9152eb2b3b803674f2a5b64544d2c0d5515d1702cf4a522c
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "10364120"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/38a27d8bcad746deb87c6095ed0c5a01.png
+        image_sha256: sha256:06223ff15ddbcc4b4ffbdaa4111504cf7b32f061b19f23713c2ed6c16ecdb5da
+        crop:
+          - 63
+          - 151
+          - 495
+          - 475
+        inliers: 409
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:4fdf0cc7693e5468966e61c747ce63bc
+    card_id: c:09906139d85b566899807b7515f940e8
+    face_id: f:e507ce86c8a95f7891377df9366680ae
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:727085a88ec75a9d971244da86db1449
+      face_id: f:e507ce86c8a95f7891377df9366680ae
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/BP04/bp04-067.png
+      image_sha256: sha256:15d764a5f30340fc30bd4470845144493cd96906e01b85bd695fe3802d7f8b27
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "713624010"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_713624010.png
+        image_sha256: sha256:9d532a6e6c5bd6e56e8bd9ed795ba470f90c296234ff34752f59135940bf37ce
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 335
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:4fec15bc90aa5a4285a08b9af3f4917f
+    card_id: c:b57fa69c628d5d129f2a6af12877d3be
+    face_id: f:6af66f8dff2758f9b7b1dc42074a2a2e
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:e7bceb4e9891512783e716f6728a4de0
+      face_id: f:6af66f8dff2758f9b7b1dc42074a2a2e
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/BP05/bp05-ld01.png
+      image_sha256: sha256:318b23d95d32b48c566ec99f857689a902bfa0c47812ee1dca61965f3c1721bb
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "711141010"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_711141010.png
+        image_sha256: sha256:a6a87095aced0cf7d0fcebe8c5672e298a40f0ee6791a9594f66deb98cdea2cd
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 390
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:504e276e988453d7b0f4e01e349680a3
+    card_id: c:b030361bcc245166bf02494ce3cfb3f7
+    face_id: f:6728adbe091e5f48a0670fbd392fb84b
+    game: svwb
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:9ba3eaacbaa35f3bb32e5d4a7696b501
+      face_id: f:6728adbe091e5f48a0670fbd392fb84b
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/BP20/bp20-p69.png
+      image_sha256: sha256:28f85dcf58c5397cf008229e3d82167c97ed4fe8da0d30bee4d07c6006706e8f
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "10362110"
+        phase: evolved
+        style_key: base
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/191388f586304d1b8ba97e9811355f32.png
+        image_sha256: sha256:0c97dca29f12042a2e3da8625ed368ba5956910150a5b4c78d5abb6f0674aa69
+        crop:
+          - 63
+          - 151
+          - 495
+          - 475
+        inliers: 360
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:5166c798fb235950a6fc48c45079e6e2
+    card_id: c:b51667f567655fb29f47009426797b15
+    face_id: f:e1fa64b531e254c0865c6b24cd5a3256
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:151ac4fab4835de0b4ae01894421812e
+      face_id: f:e1fa64b531e254c0865c6b24cd5a3256
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/BP11/bp11-045.png
+      image_sha256: sha256:db8d5459d54dc987463b737b2e3b029771107b53e738112ebab2cc3eaf0c8754
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "900344080"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_900344080.png
+        image_sha256: sha256:c865978e82065444a957c23a54c602bd0b198f7f94d96ccb3504fb3ff6774658
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 415
+      - official_id: "900344080"
+        phase: normal
+        style_key: ts-rotation
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/ts_rotation/C_900344080.png
+        image_sha256: sha256:be2268914dc3b0139a1ad1961050bee49ccb761a2ebc5b28da313064cb555b4a
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 417
+      - official_id: "900344190"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_900344190.png
+        image_sha256: sha256:f7f54be8951b30c96d6bdc90a4afef8fe8f12ac22593c84ae718b94325247739
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 415
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:5182008d7e7c500e8dd01c96a924977a
+    card_id: c:d0c0018c083257e0bd9a4c3b6e0e1c41
+    face_id: f:637a47ff40195cf48992b9027a9b7fc5
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:b2b7e5979c5e5b4bba2ded5b7a3c1ef0
+      face_id: f:637a47ff40195cf48992b9027a9b7fc5
+      image_url: https://en.shadowverse-evolve.com/wordpress/wp-content/images/cardlist/GFE02/GFE02-014EN.png
+      image_sha256: sha256:074b68b0b3f948c808474522ae526c7d69d98cc5bd088fcc74be5152c3dd4e6c
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "110531030"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_110531030.png
+        image_sha256: sha256:a3ebc911233e853bdbb48227c956eb3b05a47c315aeddc0f54cfd2c4dcd11ac3
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 355
+      - official_id: "110531030"
+        phase: normal
+        style_key: ts-rotation
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/ts_rotation/C_110531030.png
+        image_sha256: sha256:2329b32cf9190008ec7af1d003d8f3f2d1e1b7dd7f27573157b1968eb67a18e8
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 353
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:51c3637fe547504ca8ce1b9f5ba07f45
+    card_id: c:dabda2e5a16c56ff91f761c5b91c03bc
+    face_id: f:02d4b0104c2458afb57f7be43c19e714
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:41e249783f1a53c58c01e76dfc5ec729
+      face_id: f:02d4b0104c2458afb57f7be43c19e714
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/PR/PR-623.png
+      image_sha256: sha256:054734f086b8f0bc255382373cd349244271c121e57d9bcbd2eda52a9c4ad057
+      crop:
+        - 59
+        - 145
+        - 683
+        - 613
+    candidates:
+      - official_id: "705314010"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_705314010.png
+        image_sha256: sha256:798935490b7342e4ca294a03c24e5d1c5930cf22497f84e528537975693ff78b
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 198
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:53e4fd3f34305ea99164dd1ce59ced27
+    card_id: c:f8b167142e3857d3b0a59385dad25d22
+    face_id: f:ad16b15897165044b85b37869ef5d3fa
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:7c8eb2f1e692515e93be491a280add67
+      face_id: f:ad16b15897165044b85b37869ef5d3fa
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/BP01/bp01_150.png
+      image_sha256: sha256:5bab3258aae2550b04b98ec633e20c2b06f56ab14a2aa5bc65dc19fe8927dbbf
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "101723020"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_101723020.png
+        image_sha256: sha256:c7eea902970baf1ea4b665b36b166101387ff767f30eb134acef17345a06f1ce
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 409
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:54c4cb63e9465ccba5c4ca1bda5266a8
+    card_id: c:9750f1700a305c1f9a97595e518bf1f5
+    face_id: f:c5a6c8e257ee5e0caf42ad4c104c53f2
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:08e916a37be054f5ba6bb637af589f50
+      face_id: f:c5a6c8e257ee5e0caf42ad4c104c53f2
+      image_url: https://en.shadowverse-evolve.com/wordpress/wp-content/images/cardlist/GFE01/GFE01-006EN.png
+      image_sha256: sha256:5b881e16718dac45f0ea534594e60e88f126bde8d3e2a25e489fae41d285f786
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "900241120"
+        phase: evolved
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/E_900241120.png
+        image_sha256: sha256:e7dd1114791246b3ad67ef5c0591035b609b7aa913f88cf232dbb48c771a421b
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 386
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:553a35bab7265a85b7e9ae4f012e70ad
+    card_id: c:cb00dc320e3353e48fae6d4390e5d586
+    face_id: f:3d0972577ff75ccc81f28a41829ca656
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:b3c8271beb145469a4e2174b99eda7ac
+      face_id: f:3d0972577ff75ccc81f28a41829ca656
+      image_url: https://en.shadowverse-evolve.com/wordpress/wp-content/images/cardlist/GFB01/GFB01b-006EN.png
+      image_sha256: sha256:973e0fcb11cfc7ebb04639a8157a7fd46a9b8609dd307272af85ee8b429cc396
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "109841030"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_109841030.png
+        image_sha256: sha256:da8cc386a4eb735585a3030a3ba55b3a94b7964cd756fe9e85eb651c35d6ba12
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 383
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:5596f7d35f9451b493923449e69940a0
+    card_id: c:b8a8a17184dc57f0b684af970832f9b0
+    face_id: f:0740f495841750b2a007013ec7f53354
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:8e0ad0f152655f7ea2749c74e088202e
+      face_id: f:0740f495841750b2a007013ec7f53354
+      image_url: https://en.shadowverse-evolve.com/wordpress/wp-content/images/cardlist/GFB01/GFB01a-023EN.png
+      image_sha256: sha256:0519ba41c957266f43dfab0de45c805b8f09d04b53e472d7b399c72168d23023
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "109023010"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_109023010.png
+        image_sha256: sha256:55c1f316b20b498ebb022911cee5c52b8f54bf357cdf562a1b769d99abcde9c0
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 212
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:5626d3e620495ef594b0debc322fde39
+    card_id: c:680b4da25f87584482275e39e28ce38c
+    face_id: f:0cfeb7bccc9b5a88b9a48c29c4c5c507
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:8de501f00fa555e4a1b460eb2efcfd80
+      face_id: f:0cfeb7bccc9b5a88b9a48c29c4c5c507
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/BP15/bp15-090.png
+      image_sha256: sha256:2a5b1add8a5cc0e088a54be8608d366c4c5cfffb7d200d9b8fbb82a48638f967
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "123611010"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_123611010.png
+        image_sha256: sha256:290b3b251bedc27cabc7ae94f159f2587cc6809b166455abdc7f1718311dcf55
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 261
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:5773792e641454afa6e04c6c2ffa1d67
+    card_id: c:e3da55fe08395d01be6b11b6a7d6d0e3
+    face_id: f:8b7eb4b6bd37596faa3eedb70f5fb722
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:557b35bf33d955b392cb230fbf26ecec
+      face_id: f:8b7eb4b6bd37596faa3eedb70f5fb722
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/SD06/SD06-016.png
+      image_sha256: sha256:b5ee10ff6c3fecac5d365242b223bc9dc202d28731066ac28e03f73de03d274b
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "100713010"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_100713010.png
+        image_sha256: sha256:ca76c6e4c8e748b171ab7306da95c3e52ff718dfa6d130ca6ccdaa5b9333d8ef
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 411
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:57c24d662ef457d0bbca0761b660cca3
+    card_id: c:1b8e971cb76b5447bd78a076df386f73
+    face_id: f:5a6aa591527e50a89d4675e4355b88ee
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:46199bd7ec105a178e26fa44f3dbfdaa
+      face_id: f:5a6aa591527e50a89d4675e4355b88ee
+      image_url: https://en.shadowverse-evolve.com/wordpress/wp-content/images/cardlist/GFB01/GFB01b-002EN.png
+      image_sha256: sha256:22b22d4b87d9017abe55c124b417ff80ef29002852ed25a284c478e0f6862ade
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "900841110"
+        phase: evolved
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/E_900841110.png
+        image_sha256: sha256:8d7eeb0d85c0d1badc90fb63b7cc4534b8a3281cceccd6cd70d21b3c29002d13
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 418
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:57ebf59b8ed2509d9a5b11048a4ce86b
+    card_id: c:a489cc375a6256dd820f95c2194ce8dc
+    face_id: f:2d3b7c42b4fc5a27be896bb4510916fe
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:046d3065a55e5e0fa6146318af944348
+      face_id: f:2d3b7c42b4fc5a27be896bb4510916fe
+      image_url: https://en.shadowverse-evolve.com/wordpress/wp-content/images/cardlist/GFB01/GFB01b-003EN.png
+      image_sha256: sha256:89c379f24c8d3f452ed6098c306eedd551fc9bc89f5f7e68b321d9a2373fa176
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "900841120"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_900841120.png
+        image_sha256: sha256:6914770d5c77ba836c28dae1e2dfc4c8521a7e2da23ba07fc229a1d03bbac94e
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 423
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:59d49d2f8d575272aa7237748bf0baa3
+    card_id: c:776562bf7efc5294963c1b3c991347ce
+    face_id: f:9b25ae7211c250f0a422480d231b05f3
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:5952fe574ecc5a8fb7f2e0dd7df00e49
+      face_id: f:9b25ae7211c250f0a422480d231b05f3
+      image_url: https://en.shadowverse-evolve.com/wordpress/wp-content/images/cardlist/GFB01/GFB01c-005EN.png
+      image_sha256: sha256:5bc78070dce178d361bb988faca2d2ca086dab7881e4b0a7cfeac5b7bba4c4a7
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "105641020"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_105641020.png
+        image_sha256: sha256:0a1aa480f3e8aede975d7dcf63ecb5adb4291638fa788237e9c03d380d51d296
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 461
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:5b1109a66b905fd2becc0180f728217a
+    card_id: c:0354bd9a205250be958580f4b74b9c44
+    face_id: f:52514f7234215c8b8721679092b102b6
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:4e4830d64faa5bc291b22a3fb4f4af38
+      face_id: f:52514f7234215c8b8721679092b102b6
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/BP01/bp01_141.png
+      image_sha256: sha256:afe1776380f5da2bc1271b1853bf34e1121ea9cd7c01271173fd1f35127ca1ed
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "101733020"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_101733020.png
+        image_sha256: sha256:a66b2c0a587434cf3c82cc7d849caa4ca0cd00538aef8e70a1f8deef17224b7c
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 410
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:5bac93be3d915c738e1b9f482286f69f
+    card_id: c:8fe8e94b40b55e7d9235afeaf45c1d5d
+    face_id: f:e36450a8d724571582c04e294ed778e5
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:4037ad01e9f35233bbf622c9230edd9a
+      face_id: f:e36450a8d724571582c04e294ed778e5
+      image_url: https://en.shadowverse-evolve.com/wordpress/wp-content/images/cardlist/GFB01/GFB01b-018EN.png
+      image_sha256: sha256:beaafcd755d5741d13d0ec23c89199ed601f855fb786f3d8bb0b918ee852bcdc
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "107821030"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_107821030.png
+        image_sha256: sha256:e6d8c946080802416b7f38bc13d25bf9051668d698d96e69ebc30b5d907620da
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 396
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:5c4a85798be8536db91085aef7a605cd
+    card_id: c:a44a442dcdfb5eb18c181443f169cecc
+    face_id: f:d8c5407bb0b456a594c387c9ba0c47e2
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:daebe9c7750c52b6a28321853dbef1e5
+      face_id: f:d8c5407bb0b456a594c387c9ba0c47e2
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/BP09/bp09-090.png
+      image_sha256: sha256:4cda683d42834f37c51efe608d8a61e3f06d3ef27ab94b4cece717aa4b2dc55a
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "900741010"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_900741010.png
+        image_sha256: sha256:19a6856afa89f99bd64f24308d9e178a5daf476cee96d4555bd89c55e9439596
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 471
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:5d741357037e516cbdb59a8bd5a6e952
+    card_id: c:edd9d175b3a9557d8c05636f45391735
+    face_id: f:a3328d1abc6252d587a726d5901dfb9e
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:983bbf34bea4511daed50f233750e54f
+      face_id: f:a3328d1abc6252d587a726d5901dfb9e
+      image_url: https://en.shadowverse-evolve.com/wordpress/wp-content/images/cardlist/GFB01/GFB01c-004EN.png
+      image_sha256: sha256:d1ef2b6d8d251fb3d89b75893bcb2e48e5ec8a574400fa2e83457512c95082f6
+      crop:
+        - 118
+        - 291
+        - 1366
+        - 1227
+    candidates:
+      - official_id: "109641020"
+        phase: evolved
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/E_109641020.png
+        image_sha256: sha256:c2b4b6e7207a7f5e257ab248fcfe362638b4774630f56a9f991afcc40c8745be
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 184
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:5f160d1063d455ee9684505a0090a5dd
+    card_id: c:c3abd57858cd57b6a873d7dfe112fae9
+    face_id: f:cd1df7e1d2b95fd4859df3c6fe914841
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:2e6b0d588e9c551f98e779ad387104b9
+      face_id: f:cd1df7e1d2b95fd4859df3c6fe914841
+      image_url: https://en.shadowverse-evolve.com/wordpress/wp-content/images/cardlist/GFD01/GFD01-006EN.png
+      image_sha256: sha256:a6893859bfdd10df0eee6b196f365c9e3375382eb633b889d9949f9be6133138
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "112141030"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_112141030.png
+        image_sha256: sha256:a7c3ece221476c9e7875c2218fb99ad7a943572313f349c8b66452e702bd6cee
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 200
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:5fa51e993e7e516a804e710ee1de52be
+    card_id: c:1716adf866a259259254bbbf362b38d4
+    face_id: f:2045714d732b516eb2e24f6d45917ade
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:ea32a44e95cd5377b9422a21f98ab81b
+      face_id: f:2045714d732b516eb2e24f6d45917ade
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/PR/pr-296.png
+      image_sha256: sha256:e41118a33cb4f9cca908a03c13aa79d7958f57c2b6e958ac32a001ce89b17167
+      crop:
+        - 79
+        - 194
+        - 911
+        - 818
+    candidates:
+      - official_id: "101733010"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_101733010.png
+        image_sha256: sha256:1d0896a6e7806f900c47666ea8f1c9b36c1c012383498b75f67aea2431783079
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 151
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:6025d84dcb555a229d247998a4d03a35
+    card_id: c:3cbcfa54caba550eb268541fdd8cd04f
+    face_id: f:d97850b9e80b50069723b5537770165e
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:bb42d1e9e68d5e4ca48ed57e73d927ad
+      face_id: f:d97850b9e80b50069723b5537770165e
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/CP05/cp05-087.png
+      image_sha256: sha256:6508ebbc8ac4ee18a427e7cbac324e33442e04dd73d8a11c084303fbd869ee99
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "713524020"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_713524020.png
+        image_sha256: sha256:91b8eea214a40308f525517f5ea56a233fdbdab48a9ef906344352c9baf4ccbd
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 486
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:62fc03b1096c55069ad1f417e774f3bc
+    card_id: c:b774b1d3be8556ae872521c2220b6cba
+    face_id: f:9fed2de8186b538f839f89046c6f39ce
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:b6ae0b4ac4b456bfa112eb57a03bb526
+      face_id: f:9fed2de8186b538f839f89046c6f39ce
+      image_url: https://en.shadowverse-evolve.com/wordpress/wp-content/images/cardlist/GFD02/GFD02-020EN.png
+      image_sha256: sha256:8f509a09968debbec500cbdc33f32d7666ff2caa7c6f7f32f75e6c117508924f
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "103431030"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_103431030.png
+        image_sha256: sha256:a9c79d5141edbedb07b4aba5ec2c40fd88d502effe1ce65089ad6afc6acf9998
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 496
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:636655e670b75f8e95638d827a932625
+    card_id: c:1c1df3db02625a6688c3a79f1f4628bb
+    face_id: f:89a38e1914ab5cc2bce839f71f55d9ca
+    game: svwb
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:dea96718f94e5792a8586f624c99c318
+      face_id: f:89a38e1914ab5cc2bce839f71f55d9ca
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/BP01/bp01_005.png
+      image_sha256: sha256:52e1e91a3e746bb47fb71c307314a8cdd0eeed921e505ca55e8885006d4c0f08
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "10113140"
+        phase: evolved
+        style_key: alternate-001
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/6026dc1ab0004cc6bb4723f510003599.png
+        image_sha256: sha256:89236fa5a07d0f60ab16a9ebbc31117803aaeccad11bc5d05d30340736f8dc05
+        crop:
+          - 63
+          - 151
+          - 495
+          - 475
+        inliers: 363
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:64933f1b4cbe596e8e472b09ea35726b
+    card_id: c:49c9d7aba5a658cebf585241a55ea7f4
+    face_id: f:32d75c2ab75f5fcf9ce2ccc158f0625d
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:14a7f885ebbc509eaeb685cca875db50
+      face_id: f:32d75c2ab75f5fcf9ce2ccc158f0625d
+      image_url: https://en.shadowverse-evolve.com/wordpress/wp-content/images/cardlist/GFE02/GFE02-007EN.png
+      image_sha256: sha256:1da37c1664c5c32afe5a190ad5d3341335d477feb69da7458f17c084a04c287f
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "104641020"
+        phase: evolved
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/E_104641020.png
+        image_sha256: sha256:0a92f6c5c595fb9e35f29b83a0820fd45082f5ac2bd136f6a982f3b3cd882c8f
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 439
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:649728d5599e5719be88d104e783b6fd
+    card_id: c:f404487267355cacbe046ba0946c2914
+    face_id: f:96d6bb71a5775447b945a07e25cfb5e5
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:d57836d13ea0553eac989fd6c9574bbc
+      face_id: f:96d6bb71a5775447b945a07e25cfb5e5
+      image_url: https://en.shadowverse-evolve.com/wordpress/wp-content/images/cardlist/GFE01/GFE01-005EN.png
+      image_sha256: sha256:478700797f953f55a8aa1f8b5857ab7b4d9e4ba91583e98e0f3c6fc5043d1602
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "900241120"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_900241120.png
+        image_sha256: sha256:dfab936448780d284f553d32beefdaa34e2fa0839d71cdf4dcf5fa7885520691
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 332
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:651ae41d50e75ce583d7219c2a38274b
+    card_id: c:221acf0ca48c5adc8f7ac5ad58507459
+    face_id: f:47c86c37557d57ada4068a29f4903e8a
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:5c659a224b815b09be673aba4f720723
+      face_id: f:47c86c37557d57ada4068a29f4903e8a
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/BP11/bp11-096.png
+      image_sha256: sha256:39aa47aba2f24239f8bf53424d89f06c036212a451fcfd384a2bb83e6465851f
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "900744020"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_900744020.png
+        image_sha256: sha256:442246cd97e41d7574bb897732d44b3139d1be6bbbf7e43c4faf592d48460ab3
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 425
+      - official_id: "900744070"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_900744070.png
+        image_sha256: sha256:cad4b74868d4db2c35711542bbebf003cc214116d089ee6d9903961d64c6a375
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 423
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:66433599f72f5633b2895c4f8a02e10c
+    card_id: c:97209fc8b45250aeb770e368de6d626b
+    face_id: f:4fdbfa8713985083ade21726506a141e
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:6ff51fa62cb35364a1bbec6dbff13095
+      face_id: f:4fdbfa8713985083ade21726506a141e
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/BP01/bp01_133.png
+      image_sha256: sha256:6f71492fc998eb7c7f7fd634e37f7d4529bf1bed5c8ba00e83a0bcedf725e865
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "101713020"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_101713020.png
+        image_sha256: sha256:cefa47d0b5f5f3867a562b76127c6ec0695275a0619e1cc8e764852a5629221e
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 417
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:66d00268c71856a9bf7186eb5d372c37
+    card_id: c:47626d66ee915e578daa93068dc8c529
+    face_id: f:1fdae3da85fb5703a7748f23f45f74be
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:d3e602f718575d9f9882b985894d91af
+      face_id: f:1fdae3da85fb5703a7748f23f45f74be
+      image_url: https://en.shadowverse-evolve.com/wordpress/wp-content/images/cardlist/GFE01/GFE01-013EN.png
+      image_sha256: sha256:ff0243dab803fce014eb5fe425e09183ffc76484643be76ded468098931f41bd
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "104211040"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_104211040.png
+        image_sha256: sha256:d3a0d500cd846b823e1362cc2ca2c0703cab7a460f71b84865b9f59dab758d19
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 473
+      - official_id: "104211040"
+        phase: normal
+        style_key: ts-rotation
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/ts_rotation/C_104211040.png
+        image_sha256: sha256:77d697090dbc6a161e9eaa9ce03b6d3ceb56f53d085546f4ee2a0852e625e09d
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 471
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:6728d4683ef0547fa52dd517a6220aad
+    card_id: c:63a7606446685898862f424a6acbfd5f
+    face_id: f:78d2f379bb665ca4923a2281d5e4a52d
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:5e7c9c6b6a0951ae8920f63ce7761a0e
+      face_id: f:78d2f379bb665ca4923a2281d5e4a52d
+      image_url: https://en.shadowverse-evolve.com/wordpress/wp-content/images/cardlist/GFB01/GFB01c-006EN.png
+      image_sha256: sha256:55ba3bf12cf5296ced9ba7ba555a572f006b1fd303e2b14fcc5a300668b7b24c
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "105641020"
+        phase: evolved
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/E_105641020.png
+        image_sha256: sha256:1ecf6c186dc4e98a8bc83189a93a51404f8df1c90ffaf940d61e842732e3173e
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 443
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:6843c01940305258ad0bae63558cb058
+    card_id: c:322d977f885b5f3ba0efe06a7b4534c5
+    face_id: f:948a71c560f55a48b9e88f5a29715e6c
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:b7d62219b821572fb46b2be2ee322b1f
+      face_id: f:948a71c560f55a48b9e88f5a29715e6c
+      image_url: https://en.shadowverse-evolve.com/wordpress/wp-content/images/cardlist/GFE02/GFE02-012EN.png
+      image_sha256: sha256:9af0b902e04923554c25cc358d2de3f2aaead67f5338bd03ecb148852fc59353
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "104621020"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_104621020.png
+        image_sha256: sha256:83e2ab9e68ebb4b773facceeb6679a99926cc05abee0a88c9921191591ec42f3
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 407
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:6a6e88998fde50298e9fd36a91382390
+    card_id: c:e593a702742a52f5acf3c515a452a641
+    face_id: f:77675483331d551f864def24ede834d5
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:ba87c6f9d954556cb8644568ab60eedf
+      face_id: f:77675483331d551f864def24ede834d5
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/BP10/bp10-110.png
+      image_sha256: sha256:ffa335ff7ef6e4cf774b85b14984d41c1c5773eb57c22b33030254e442ea638b
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "117041010"
+        phase: evolved
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/E_117041010.png
+        image_sha256: sha256:887b3be44bc7abe791b469c9380a144986ec57dc982c9a603f367419decd0185
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 344
+      - official_id: "117041010"
+        phase: evolved
+        style_key: ts-rotation
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/ts_rotation/E_117041010.png
+        image_sha256: sha256:fe4f2d596ef5c30f768d331a8f2102372ae7d7504e43ed44bfbb014c9d9059af
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 344
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:6ac61971cdc454c08bf065a6523e905e
+    card_id: c:ad01922d5cb659559363a0a8b1c103a8
+    face_id: f:08741b34035451f0a4f82d295a530e6f
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:ae15642a329a547e9378f74dc272658e
+      face_id: f:08741b34035451f0a4f82d295a530e6f
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/BP08/bp08-003_front.png
+      image_sha256: sha256:36063510ff4f65d93170cad1c8946787c6a8e73776b525a02fd428852def6499
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "900841020"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_900841020.png
+        image_sha256: sha256:2023f6ecbe0e5be93cc0f90a59feca25cf92e7a138f78bf1703854e91afc30c6
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 435
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:6b29a17832885c6ab54f4e62153dde74
+    card_id: c:6cc8646ed0b658219e9f5a8fe8988840
+    face_id: f:dcca09c505c45bccb03c99bbd9e6f204
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:ce1e9c1e3b3557e881bb5b469f68193e
+      face_id: f:dcca09c505c45bccb03c99bbd9e6f204
+      image_url: https://en.shadowverse-evolve.com/wordpress/wp-content/images/cardlist/GFB01/GFB01d-007EN.png
+      image_sha256: sha256:765730e9a978a6cc59034254526125a0e20456a6fcc67252a0cfdc2a7845a902
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "111741030"
+        phase: evolved
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/E_111741030.png
+        image_sha256: sha256:7427e637b4fe5106cc5db1687be5122e6388e53a9cfe6fe4231f60b3653d00e0
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 431
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:6c605a5a4f8d58d9b115c79ab771611b
+    card_id: c:f2122836abad524bad59ca5839476784
+    face_id: f:aad100dcdd80570693c89a5a98593279
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:4665027006005716a79ee592057a0cea
+      face_id: f:aad100dcdd80570693c89a5a98593279
+      image_url: https://en.shadowverse-evolve.com/wordpress/wp-content/images/cardlist/GFB01/GFB01d-002EN.png
+      image_sha256: sha256:8b20759b0cd49a92f8fe36c4b934f93e487d49067b969eb12a47fd431e651ea6
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "111741010"
+        phase: evolved
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/E_111741010.png
+        image_sha256: sha256:c0070c6d02dabe8624560ed6eccc63445bc37f67a8240a95f943bccb5b2226f6
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 424
+      - official_id: "131741020"
+        phase: evolved
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/E_131741020.png
+        image_sha256: sha256:77f95485badd8487b5f479dd348ba595858fe8fa6c3eb9fa094dc82f7e6af337
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 384
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:6d4d37c6f2315eee8230a0f5dfe759e1
+    card_id: c:e6d66ff13d925d6a8f2ba915063f0e3c
+    face_id: f:6ba2c32f607f523697a7d6618f19417d
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:2ebe00a08f0354ae8e48dbc56d845e98
+      face_id: f:6ba2c32f607f523697a7d6618f19417d
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/BP13/bp13-060.png
+      image_sha256: sha256:ab8faa4635ad9d85ef8c88fbbfe8066e0c69d428c444a02b2ae05b6cad16a84c
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "900444030"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_900444030.png
+        image_sha256: sha256:cef8c04c50906f604d30036f80570fb87b5b385bfb7df1f63146bd9a0bafe1f1
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 514
+      - official_id: "900444090"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_900444090.png
+        image_sha256: sha256:fc1270846fa17c7b5a926bb0668543fe8d72b3a7f24120cc6e62e7d10e66ca9b
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 503
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:6dc303e3cc675d328b00d09b2be86ab8
+    card_id: c:01a9471507e95f7e9a1674867c8866d2
+    face_id: f:d71c45f867c753de982fc6b67b788d54
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:6ad6a71840ee5d7d8f24fcf8be291195
+      face_id: f:d71c45f867c753de982fc6b67b788d54
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/CP01/cp01-053.png
+      image_sha256: sha256:99e7bbcbfbd422fc9137fcee0620497e828465175d3c770a5afe9709430e181e
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "717624010"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_717624010.png
+        image_sha256: sha256:187bbaf33e5371c4828cf7e17834c3d8cd92be7ef38a2eb81f68ce60e5c23643
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 228
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:70e4eba7f76754e9b453e6f07e89fac5
+    card_id: c:b1f8ceaef7bf516a8d7adde54fd24f9f
+    face_id: f:8ee1db40632d59efaacf852fdb786b98
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:b4622fada9295e21bc85d3bc06dd10d6
+      face_id: f:8ee1db40632d59efaacf852fdb786b98
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/PR/pr-051.png
+      image_sha256: sha256:48786e13c55fc3d2cbf3b637c2922ff8edcd4aa5374dac41fc26f4c5c6a961e7
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "704141010"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_704141010.png
+        image_sha256: sha256:1069f1cd3e249839cdb0be620ed763c3174e6ee87285a4f0d0dd8f5212852322
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 364
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:714834b9ef2f59c1800f949d6483ec5d
+    card_id: c:8c46cb623c4c500785228978feb31019
+    face_id: f:3b71f4a3fae055d8a27c44efaca801a1
+    game: svwb
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:9d691005651359eea075d86af91c071f
+      face_id: f:3b71f4a3fae055d8a27c44efaca801a1
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/BP20/bp20-p61.png
+      image_sha256: sha256:2a2a6a4e2016f68f9e20331e7c38097708ce7e2af07898e524d8a2520ae0b117
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "10324120"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/30985c71f9e24efb96444f3a6c2227f1.png
+        image_sha256: sha256:5a22a1046959bdc83026d9fe1ac805161e683aec8fe6b716a2aeef133649404c
+        crop:
+          - 63
+          - 151
+          - 495
+          - 475
+        inliers: 383
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:72c86691a38b5840a3f9dd93d2dc1f14
+    card_id: c:c75174f8443e515e9b3ddb22ce1e0ca4
+    face_id: f:72c5cb65563f51e6b17b4d1df4a71551
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:24355d5b8ce654689a5f7fbbd10539e5
+      face_id: f:72c5cb65563f51e6b17b4d1df4a71551
+      image_url: https://en.shadowverse-evolve.com/wordpress/wp-content/images/cardlist/GFB01/GFB01a-007EN.png
+      image_sha256: sha256:001e224dc2238be8434dbbb3915284bccbcc3648daa72678fdb7c4ca26eb4e21
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "108241020"
+        phase: evolved
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/E_108241020.png
+        image_sha256: sha256:6d870993d46294756b7b10ab2c7939b6bc9a9e46b33166cc8d83695342725731
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 405
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:736d87aa77475ad6b9f7e61600204462
+    card_id: c:bc5abbe88c5a50b9b9fb34b5dd520aa6
+    face_id: f:9f31cfe5f4065f74b5ea0cbbef6bb7a5
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:9cfcd8e3d2205544a92c211eaa2d27e1
+      face_id: f:9f31cfe5f4065f74b5ea0cbbef6bb7a5
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/CP01/cp01-027.png
+      image_sha256: sha256:fa8535209c024ba8214d851e248a8c8d94d99241a8221835c68f52682674c3d4
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "717334010"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_717334010.png
+        image_sha256: sha256:bf141af458128e6cdf0bd732692acbf406d04e61208c5aecf5a27604cc2ee623
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 316
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:7397e24149bf5463991c9a7b55fe64ae
+    card_id: c:c9d3e31edd7e53e8a6e0041edefd28a1
+    face_id: f:2019f08de2405571ab6b3949c4f1c82d
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:b3649619d7955fc9af5728374a9bc1df
+      face_id: f:2019f08de2405571ab6b3949c4f1c82d
+      image_url: https://en.shadowverse-evolve.com/wordpress/wp-content/images/cardlist/GFB01/GFB01d-021EN.png
+      image_sha256: sha256:af0d7cd526cf18bbf25909e43e562693b6803b16d4a0515ee44993ea4ee56db6
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "100721010"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_100721010.png
+        image_sha256: sha256:d86ca886255745651cf5cbe54f408dac3833759bb8aacd4adc7c7217ce9e6f75
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 413
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:73f09a223a3659d4a16659bbf52c25d3
+    card_id: c:22883926e93152aaa8867c1a8067b111
+    face_id: f:03455036da5d5afe9186e3301344f529
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:41153032bfd8506e92a64c9a685e62e3
+      face_id: f:03455036da5d5afe9186e3301344f529
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/BP21/bp21-pr10.png
+      image_sha256: sha256:dbdb9697a8e98c3521afe495254d700e1193e05ba76968951f78ad44ce21af67
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "900334050"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_900334050.png
+        image_sha256: sha256:eb878b0d16ffd9298f42dfb2a773fd50186653b7f267b63018c380138d447abd
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 510
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:754985d7a6a35f2199513ea947e51f3c
+    card_id: c:eacaa53248a1541ca97df4e54e5fc0a5
+    face_id: f:d0a3ca45e0b85c6faa872f50474ebac3
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:e9959cadb77d50a3aa13009c3c2c6e8c
+      face_id: f:d0a3ca45e0b85c6faa872f50474ebac3
+      image_url: https://en.shadowverse-evolve.com/wordpress/wp-content/images/cardlist/GFB01/GFB01a-008EN.png
+      image_sha256: sha256:b884304ecc02d45f70e4a9ed28e4fa0510e9017151f5b50b7482ef7771e3f204
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "102041020"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_102041020.png
+        image_sha256: sha256:737befb5e71291a262e6fdfc274beb01ab3192bee0d11492afe52467eb1cd700
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 223
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:754dab02591f57c0affb185bd225ac2f
+    card_id: c:641ca4645cfb5e68af810854846a946b
+    face_id: f:45b4c25ab5c750a9b99fe438cabb6723
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:6bff7b3d9acb5cd09f2e571f42a0bc0e
+      face_id: f:45b4c25ab5c750a9b99fe438cabb6723
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/BP09/bp09-109.png
+      image_sha256: sha256:8cb80e81ea852c7d666ac3f021ce5468d79ae4a8a20f7a2f1cae4dbeece1c5b0
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "900041050"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_900041050.png
+        image_sha256: sha256:2cc354cb0770ace011416c379caceec5bf57932b7015856a966df2da788a88b6
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 364
+      - official_id: "900041210"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_900041210.png
+        image_sha256: sha256:8a7cefaea1a5e94d17865cd7204190854befec45315b69c44819f9bdc111f57a
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 393
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:76c447405d4e5145b07f1aa306ef6c45
+    card_id: c:9f94478fa11c521884b70c3e77240e56
+    face_id: f:94f1913c3b3a5d8c8e2edb62948e737c
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:44552ba49fc5584888051368a2dbb59b
+      face_id: f:94f1913c3b3a5d8c8e2edb62948e737c
+      image_url: https://en.shadowverse-evolve.com/wordpress/wp-content/images/cardlist/GFD02/GFD02-028EN.png
+      image_sha256: sha256:f17d4a2e9d22c38508a03df67a41dc4012bbf0486fbc68bf364e4f9b5aa3b795
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "112011020"
+        phase: evolved
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/E_112011020.png
+        image_sha256: sha256:a5b5a6a0e0be4a4dc59eda01ef9a10bdf8510fcacde6b6949d60dfad6a960ed4
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 456
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:77b03696b8925793ba771b956cf597af
+    card_id: c:5a2fe8b62398598abda788c4d9aea21c
+    face_id: f:ddc677c915115d4587a6fd4dc4c80bf3
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:f37279acb6d051f0beb7beca6cbaf11c
+      face_id: f:ddc677c915115d4587a6fd4dc4c80bf3
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/CP04/cp04-018.png
+      image_sha256: sha256:d09ea5b215f6e2e9d3a894010aefbeff8135bd75ca904c0d2756bffa8f92b95b
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "709114010"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_709114010.png
+        image_sha256: sha256:fc5e597dca6cd3cc5b511d654414086afe0bac55294494d6453aef5d234f9d54
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 451
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:780530c676a258e99dd0fa550e3109eb
+    card_id: c:5a318640bed1522c8c835f5bea9d4c41
+    face_id: f:4f93e044d5025d49bd86ec2e200ad408
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:4729cb76de7d5af89a0db8405f051220
+      face_id: f:4f93e044d5025d49bd86ec2e200ad408
+      image_url: https://en.shadowverse-evolve.com/wordpress/wp-content/images/cardlist/GFE02/GFE02-T02EN.png
+      image_sha256: sha256:27743240131d6d570da65af6c5bdaa4885bb8ff634df026fec2fb5f04a030fe2
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "900541020"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_900541020.png
+        image_sha256: sha256:3b631c6d77e30d540842e25ddccd2252f08333a0fe557d2a4674c02b188fa6ba
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 456
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:7a1658c54f645885a32022993ea63779
+    card_id: c:b4b4bc966e24533db596fe5d122bddac
+    face_id: f:0cbcb8a20ede5ada9c453beb7f04ad0e
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:7015cc4e03bc503ea3771fee24ba2542
+      face_id: f:0cbcb8a20ede5ada9c453beb7f04ad0e
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/BP12/bp12-031.png
+      image_sha256: sha256:af82bd2b9c88f59e6f976876902df4152d125e42e9ba00bbafb27e3763bc9e64
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "900231090"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_900231090.png
+        image_sha256: sha256:76d128faa19128b3f6eb76bc6153e2faca3352d8fb6b9b0a8626c3652dfbd74e
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 452
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:7a3b43142c525d29aadbbf5603bd4054
+    card_id: c:6316af6ae3ee584f905896c1f36bf3c2
+    face_id: f:8ee8d7150b995e3e98007af71faee7b0
+    game: svwb
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:bbfe79991d8c5dfcb614c45ed86f65b4
+      face_id: f:8ee8d7150b995e3e98007af71faee7b0
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/PR/PR-514.png
+      image_sha256: sha256:fcdd99890ccc53ebc7c98b965f141d042ab277132f8ea524efbce3f7866073ef
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "10974110"
+        phase: normal
+        style_key: alternate-001
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/6eb96958fc654f7e8e165603c9ce76b0.png
+        image_sha256: sha256:c77111e03bf0747128f7995b62ef3362a6803e9b2f00b0fcbdf6da269f7d0394
+        crop:
+          - 63
+          - 151
+          - 495
+          - 475
+        inliers: 306
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:7aae122dcff757e391f0d6cbb59074aa
+    card_id: c:3544731068f856919328d721e2340024
+    face_id: f:44c8c8fdb12855d9b2822d9490175883
+    game: svwb
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:e67f9010e4e75b929b31d4897b906730
+      face_id: f:44c8c8fdb12855d9b2822d9490175883
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/BP20/bp20-p70.png
+      image_sha256: sha256:87c054c03bde34ecc8ba6c867848cc34b4b251de2d0bcc757b553a96c9fe00f0
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "10304110"
+        phase: evolved
+        style_key: base
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/c2ef86ddef35439a8a3519aac9ee42c2.png
+        image_sha256: sha256:68eeefe67de2ffbeed4ba7ac2bbba85c4f2e457b59daa3d0beffc79170cfc1f4
+        crop:
+          - 63
+          - 151
+          - 495
+          - 475
+        inliers: 392
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:7b0a475bba065b4c87b471708d77adb5
+    card_id: c:4d01faa5d7095bbe8db4b2dd1aed2b6a
+    face_id: f:3e5e08ae1d8852f09c727f91b996ba2f
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:a9a47ae5b0695054a0f4b3520ba59e2a
+      face_id: f:3e5e08ae1d8852f09c727f91b996ba2f
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/BP17/bp17-062.png
+      image_sha256: sha256:50ef22c7fdfc82ad94339f88cbfb87dab1e8af90ed928060f42def6108e723a0
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "900443020"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_900443020.png
+        image_sha256: sha256:1ebc39e811a8a7f13cd35e0c006e8127a6bf608f2591b66fd32d52bb8498adae
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 325
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:7cd50b36db645485b15406f495f96a9c
+    card_id: c:c3e674438a035c38924efea97131b575
+    face_id: f:833c0a552817536695cbd4d330316f9f
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:1f4969f6f31f535dba4cefeeec709c3f
+      face_id: f:833c0a552817536695cbd4d330316f9f
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/BP04/bp04-062.png
+      image_sha256: sha256:c078ad15649cb23296b410a80277352a2f7a964877a9c353c6f12fb46a54f3ad
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "910441030"
+        phase: evolved
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/E_910441030.png
+        image_sha256: sha256:06153234e61fb8931f4f890b68c64b4de3cbfd0e524ddd189ba267b362825ee6
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 291
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:7d587065ffa956c99316bb1b2df537d7
+    card_id: c:4d44b4e3823356d2ab38c752233ae712
+    face_id: f:372ffda8c85c5651af8471bbfaef837c
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:a56413e8e4d65482983ba60ea3702cf2
+      face_id: f:372ffda8c85c5651af8471bbfaef837c
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/BP07/bp07-079.png
+      image_sha256: sha256:98b1831f7c2bf0969e28e79041405d563101796abda38eb6fc76ac748b2a74e9
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "900534020"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_900534020.png
+        image_sha256: sha256:5624ddc28ba868f5d112532536ecf2982117adf633c7c5a6b06ff03068e56ec0
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 382
+      - official_id: "900534060"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_900534060.png
+        image_sha256: sha256:021f2d70c0b4f450b84dbb7537566e76cd728200cefa25661b8dd22862c4b26e
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 393
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:7efe747f6db753bb97e6b9584a32154b
+    card_id: c:75d1f1c519aa5b7893344861faccee60
+    face_id: f:53ee82a08aec5265ac62e613f7e89730
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:92aa1b699eaa58a18c6e73762ab7182c
+      face_id: f:53ee82a08aec5265ac62e613f7e89730
+      image_url: https://en.shadowverse-evolve.com/wordpress/wp-content/images/cardlist/GFD01/GFD01-024EN.png
+      image_sha256: sha256:2d7604b6430447a839dd7bf1551b74eb058fa3236ee77b1337102d4a7033799c
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "121731020"
+        phase: evolved
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/E_121731020.png
+        image_sha256: sha256:4765ea1e71a3315e5d57784f0942f336a0345ac9abf0b914b6ddd92bdd70ff97
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 491
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:7f6cc178078e541cb842ab94173a7324
+    card_id: c:bb6648a104b6583383ead39552ac7414
+    face_id: f:e77e49368a1056f88392f04daffdcf11
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:824e3e84549b5e1e9f5e8b27f77c4726
+      face_id: f:e77e49368a1056f88392f04daffdcf11
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/BP01/bp01_154.png
+      image_sha256: sha256:91a00a6f122f1330cc05c9db46a7399c3857156191e4436f77c2960fa5f39421
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "900041030"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_900041030.png
+        image_sha256: sha256:0c6b5c508ead43f85db3da444183286b1c13f5d23b366dcc7430325e1ebde7e9
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 301
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:80986be656595d70882379aec866727b
+    card_id: c:58d04aa573a75583afd341c6cc40bf56
+    face_id: f:1873c8782f1c50c886e76ec16300dde2
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:a4bbdc678f5a568aa3de5bb444746ec2
+      face_id: f:1873c8782f1c50c886e76ec16300dde2
+      image_url: https://en.shadowverse-evolve.com/wordpress/wp-content/images/cardlist/GFD01/GFD01-004EN.png
+      image_sha256: sha256:ecd4c5857be1cfe645d416261bb83e97654652373e9653f7b6ae81b46f070ebc
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "113141010"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_113141010.png
+        image_sha256: sha256:30a1da5e43076ec4ef24e4551aa68c0b7875c6298d25e96eec8a7bd53708a81e
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 383
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:81454605a4da568fb66233e4f90d910d
+    card_id: c:6be572d901655e8f8e7abdc395c0b49a
+    face_id: f:c5c6b0388bdc585d84963282cafb86b2
+    game: svwb
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:1c6e65281784525dbdb4fe6ccd3a6571
+      face_id: f:c5c6b0388bdc585d84963282cafb86b2
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/PR/PR-559.png
+      image_sha256: sha256:624dd5fd0d6622bab32a886d603f33364b290fb69bbf1472f4dc3ffa988af07a
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "10224110"
+        phase: evolved
+        style_key: alternate-001
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/8b32feea7db444269951628b0dff6087.png
+        image_sha256: sha256:a2d38e6012a4b4d6300cd10adb8abacc6ed7d77d437ade2bc708283010b7f36d
+        crop:
+          - 63
+          - 151
+          - 495
+          - 475
+        inliers: 266
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:83016ce161eb5da79d615c4f48173bcb
+    card_id: c:135b5b74336a5c6c9b2bd6fabdc9857a
+    face_id: f:c65921451f145417ab483a54b0b5bd33
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:43f22e9a922e53928610611d298bdd78
+      face_id: f:c65921451f145417ab483a54b0b5bd33
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/BP10/bp10-108.png
+      image_sha256: sha256:5b40afca3df789a8fa6e2e6e777c863466777b9221500a92c799a24f93b1634f
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "117713010"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_117713010.png
+        image_sha256: sha256:4f7dead0cbd5935c3078d50a8db27569ed0484f48a402b0116caf6525eed5962
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 276
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:836dcebeda2355799b87d2e93561d474
+    card_id: c:ff816ebc7d40517d9b087e6c40330d42
+    face_id: f:2f3f5079ad6852719c3bab6a567132b6
+    game: svwb
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:8b327d1f6b595716ad47053f8868796a
+      face_id: f:2f3f5079ad6852719c3bab6a567132b6
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/BP20/bp20-p68.png
+      image_sha256: sha256:b16a23e3f98f069e1812abd8ec37721da445c40a152fdde09bbd64631b765117
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "10363110"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/717c67d417044075bd4c225a9c122029.png
+        image_sha256: sha256:8f04b7185eb35068f77684b838864ea20ebf1c9a9d901bc2b433fa679e542c13
+        crop:
+          - 63
+          - 151
+          - 495
+          - 475
+        inliers: 411
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:838d21156a2c5d57a83a7c4d725cae9a
+    card_id: c:d87ba452bd86530a9b3721f84decaf3c
+    face_id: f:0bea3289f5ca5717a32a5eb374cf2023
+    game: svwb
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:0281197e2f555b1d93fbab50487bf0b6
+      face_id: f:0bea3289f5ca5717a32a5eb374cf2023
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/BP20/bp20-p65.png
+      image_sha256: sha256:180aa5cc7ddb8ca7715ad75d3f3f26226975e5fd5d3b608a4cd07ac8d42de4d1
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "10354110"
+        phase: evolved
+        style_key: base
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/6eea46a5c5b2499ba805a7c8e54fa26a.png
+        image_sha256: sha256:bd9b7a9037f9d3ae3595770228bff8251314e6f3de0e9861d8d5319f76f65fca
+        crop:
+          - 63
+          - 151
+          - 495
+          - 475
+        inliers: 388
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:84489e24af7d53f59cc6efc9548e4aba
+    card_id: c:032478d0aeb55f8ea6bbc78a330876d5
+    face_id: f:8c062a39cff7590289c96c13de7a0a0c
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:1462030eccb55582b8c88218521ef46e
+      face_id: f:8c062a39cff7590289c96c13de7a0a0c
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/BP02/bp02_099.png
+      image_sha256: sha256:a42fc019ad93a7131f0807d7b3ec7f4db3dfebf5c69d96272b58e9d0ab38ff4d
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "102723010"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_102723010.png
+        image_sha256: sha256:a7e5a255b569596cb496c4061a3a76b41132edbc3cc46d1f31c9226e64f55aaa
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 409
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:853ad111f8255887b7de8a6a2f5a5834
+    card_id: c:c41a6d3b42485e77ac0c8e2889b2727c
+    face_id: f:1245a7b4b1d65161b0ba22c66549fc7b
+    game: svwb
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:9d2ef2222df75914b2e1be2fb42d90b4
+      face_id: f:1245a7b4b1d65161b0ba22c66549fc7b
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/PCS02/pcs02-002.png
+      image_sha256: sha256:7af4a5b8d567c2a97df542e3be5afcb12860866c7b97176e282ddc0f361a3e23
+      crop:
+        - 59
+        - 145
+        - 683
+        - 613
+    candidates:
+      - official_id: "10834120"
+        phase: normal
+        style_key: alternate-001
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/681f4d4c5b4e40be84623ddc7b5b040d.png
+        image_sha256: sha256:756161f54b894fc2b2c9cb6f353f3ea0c36f3bd7c2f72d9a99440beb5e487abc
+        crop:
+          - 63
+          - 151
+          - 495
+          - 475
+        inliers: 176
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:85768da3fc3551a48c5ab0c849273dd2
+    card_id: c:24aea5130c155cea901bb1971870e1f2
+    face_id: f:44c077fb51fc590fbf32dc1d99d9e21c
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:b4f0f0bf4aae5f439d3ce0fc4a73ff9d
+      face_id: f:44c077fb51fc590fbf32dc1d99d9e21c
+      image_url: https://en.shadowverse-evolve.com/wordpress/wp-content/images/cardlist/GFD02/GFD02-026EN.png
+      image_sha256: sha256:fe95afe0141410c5ead8eb8d64df1f7f5bf1abf02aa5178b74ab8d7e1400db2c
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "112021020"
+        phase: evolved
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/E_112021020.png
+        image_sha256: sha256:c5411d503ea617d6f3ec66b14624dbc38244fb710780e6e7571b3a79243e8574
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 448
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:878b7fe7625556f5b7f45ee5f10bf876
+    card_id: c:b1f8ceaef7bf516a8d7adde54fd24f9f
+    face_id: f:8ee1db40632d59efaacf852fdb786b98
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:e3cc68a0ae355758a25687d3a64aa2d9
+      face_id: f:8ee1db40632d59efaacf852fdb786b98
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/SD01/SD01-001.png
+      image_sha256: sha256:115735ea2efa7a556a7f006cc7bd8748c3e99d22e1fcb4c0258fb6cb9907fe1a
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "101141010"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_101141010.png
+        image_sha256: sha256:7ba985941dfbbf704aee18a5618c5af599697768e43f91f4ce41f555a1dfee5f
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 330
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:89668c0190695ed6a2f13b642ebc1ed5
+    card_id: c:81c47dc281ea59e694dc3ad747ef7d79
+    face_id: f:5444f5180b6250428e9fb508b7181475
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:82aaf7175b285eeebd3746d13567cdb7
+      face_id: f:5444f5180b6250428e9fb508b7181475
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/BP12/bp12-082.png
+      image_sha256: sha256:b2becb23d40d70632770496c8265aec58b1ffab161bf8c27843361a6fc8ef9fc
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "900541090"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_900541090.png
+        image_sha256: sha256:0da39200e190a90e232a5dd7b3d69b36fdbfc58cb323e6e9606af17e8aa77585
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 448
+      - official_id: "900541210"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_900541210.png
+        image_sha256: sha256:1fb59a6cf91705dfaede4090a8d94a2c184d560f477a5ff3f5d21cc2064ac8e8
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 451
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:8a49b0829be95b20a266265bca3a2ba6
+    card_id: c:d75707fa41c75ac59db8315c1a9ce2e6
+    face_id: f:f18eb98020e65aeeab5fbd23e82f9141
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:b89581a4c5d554cc9280114f6d5efb4f
+      face_id: f:f18eb98020e65aeeab5fbd23e82f9141
+      image_url: https://en.shadowverse-evolve.com/wordpress/wp-content/images/cardlist/GFD02/GFD02-008EN.png
+      image_sha256: sha256:d1b2ccb750e4c0c4385e77c5a63129fee978b575948cb7c85c9e1fd7fc96743a
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "114041020"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_114041020.png
+        image_sha256: sha256:6df428f8948567b55636c8562146138b2e4b92d6d95d8e8e5b6c1c10ac067a9c
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 442
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:8bbdd6eb9aa2545197d4490d956f2f72
+    card_id: c:3d9b4503939759b09d7fa2b574ac58a1
+    face_id: f:731906d231db5fd7b727506af8e29a19
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:97bd8b5384f45c8eac4899536bad7ced
+      face_id: f:731906d231db5fd7b727506af8e29a19
+      image_url: https://en.shadowverse-evolve.com/wordpress/wp-content/images/cardlist/GFB01/GFB01c-023EN.png
+      image_sha256: sha256:2e83d7a298dcaf2b041de3b30cf55ae648a6b3b70fcc7d278d6399108b3dd77a
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "111634010"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_111634010.png
+        image_sha256: sha256:4bc31b06d53dfd4983c015c6b97942613627117f4fc637fd86727f53506a9583
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 293
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:8be00089bf6a557a8fe24fc59d72db99
+    card_id: c:29fcdc3a37545a3b9f8ce12e8060ee29
+    face_id: f:5ed536ea4b0951278f19f93373147f8d
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:0f5dc4cd3df55d8db9d8ac37918dd44b
+      face_id: f:5ed536ea4b0951278f19f93373147f8d
+      image_url: https://en.shadowverse-evolve.com/wordpress/wp-content/images/cardlist/GFE01/GFE01-012EN.png
+      image_sha256: sha256:377a0d5da541fb3fcb8b8ba044fb3699e5f5e215562683ab7ad64898eadeb6f6
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "109231020"
+        phase: evolved
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/E_109231020.png
+        image_sha256: sha256:2c81c813d11d9b77d0cd3eaeb0e8c03a455f95cdea27e5c31a36b79bd34f063a
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 395
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:8c1d2a60a61458bca0d8d5401a973fee
+    card_id: c:a9e5c038ba545eee9856fa8d0a981e23
+    face_id: f:b186d016268e5a2593ef7e8effe65fc1
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:3518497c55cb5692a66bcec18f6c680d
+      face_id: f:b186d016268e5a2593ef7e8effe65fc1
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/BP09/bp09-005_ura.png
+      image_sha256: sha256:210e359e2b50358a498c32c0eda3bf0f52127d4ce6eb0acb1e24acbf35324cef
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "900131030"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_900131030.png
+        image_sha256: sha256:739c4da15c20e230589eceab6d65c4e13130d150e16cbf1af4e458f646051fc2
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 493
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:8c544ea976f550ae9cc9b5c276d0658d
+    card_id: c:04e2f74691dd56f68de8fcfd7e270f33
+    face_id: f:5408ad7ee5e25d7fa71a3f0da723418f
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:7cedd5fbeaca52369ae988f27c8ee587
+      face_id: f:5408ad7ee5e25d7fa71a3f0da723418f
+      image_url: https://en.shadowverse-evolve.com/wordpress/wp-content/images/cardlist/GFB01/GFB01a-022EN.png
+      image_sha256: sha256:57914db91d9798aa48d95a8ed8536232e13d7ce44dd04ff354f36eee696ffae0
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "107021010"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_107021010.png
+        image_sha256: sha256:0d7b495ef39708c550a5dd1b654ed5ef2719bb46051fde5dc0dfca732bbae4c7
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 395
+      - official_id: "131021020"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_131021020.png
+        image_sha256: sha256:2604125dd0387213afa1333101ca81c662b3ac862e7015044d74b9e553e35268
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 384
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:8d0c002f1c11511395ed5c8ef64c64e7
+    card_id: c:214988a657785cc18572a503c463e43a
+    face_id: f:30b47966f78c59d58a5613d0eca9cf8b
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:974fd370d34d5aa09bbc480f4133acb5
+      face_id: f:30b47966f78c59d58a5613d0eca9cf8b
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/BP04/bp04-009.png
+      image_sha256: sha256:97dd5c425a43b4e2ceb356b30c92af034795f1620ea848cf42801906c10e9ab5
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "713124020"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_713124020.png
+        image_sha256: sha256:ee8c4103cb3f455f16630f581634c2718741c092b43dd61f50c1408448722275
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 416
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:8d1ec373fe075f989481d7983cd31afd
+    card_id: c:350f1491757a5aeea5e903732096ef02
+    face_id: f:8a561cecbc885f52a71a10e57a5a1944
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:4bf85c9d25a252a2bf8f898bb9c93436
+      face_id: f:8a561cecbc885f52a71a10e57a5a1944
+      image_url: https://en.shadowverse-evolve.com/wordpress/wp-content/images/cardlist/GFB01/GFB01a-001EN.png
+      image_sha256: sha256:77cfc266ca488d3fef6fe188be81520233f779c60389ad7d5845fc6798e44e50
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "110241030"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_110241030.png
+        image_sha256: sha256:e55dbf7af02c40acc84d1c28a57983cfefe16beb4718c99f0ff6c503583f8c95
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 416
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:8d4b8e54a4f054e9bcbf650a64ee229b
+    card_id: c:e4686b79aa7f5223b7a416cecf6bab64
+    face_id: f:973465146570585b92a982c947891bfd
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:5c850d68f9675c99a1da60a700a1da79
+      face_id: f:973465146570585b92a982c947891bfd
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/BP09/bp09-100.png
+      image_sha256: sha256:37db3d8d500a66a01e2768ff66dd515aa263cc3e2fed19e7b656680569eb0e70
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "900721020"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_900721020.png
+        image_sha256: sha256:cf54467a27852ebbfb8c4e5da284bcf6d1b7d5cafbc29ce3ffecfef04187b9d5
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 490
+      - official_id: "900721060"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_900721060.png
+        image_sha256: sha256:b97c2b37db0ada6b703239f81659574821368484b4e884ddd62e4473be89acc9
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 446
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:8d6a2d84ddc35b16b32f42364134927f
+    card_id: c:1fabab6833765e318dac71444ae60f4a
+    face_id: f:a7220171d96d5e8fb341456f98d59c5c
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:e815ea6a0d555af8b54a2f0fb89cba71
+      face_id: f:a7220171d96d5e8fb341456f98d59c5c
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/BP17/bp17-008.png
+      image_sha256: sha256:674b1332410db62c665056a16cd0f2d6b3e45cb0743378ed8e0b2d1020b70f89
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "900143010"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_900143010.png
+        image_sha256: sha256:5dbea15ad2f04d86a701364934ce5956e8ff349645669f0ec36ba4ce8b4ebe9e
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 145
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:8d7c45499fed5db1973d27332489c579
+    card_id: c:663229821dda51d9ad1ab722774ad56d
+    face_id: f:ed1b8d2f3f895e4e91e96f5f6f17c5d5
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:51df6dbed9a05f63ba06b18244022812
+      face_id: f:ed1b8d2f3f895e4e91e96f5f6f17c5d5
+      image_url: https://en.shadowverse-evolve.com/wordpress/wp-content/images/cardlist/GFB01/GFB01b-023EN.png
+      image_sha256: sha256:0547c1d6dae8719880a150c5d7c9c140e6a116256d22fde1cfc4a90b0fb637fe
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "107434010"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_107434010.png
+        image_sha256: sha256:a98365b87cfd066668eaa8815b462db9d054d7883149ec549cf2dd5ebba6fb28
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 449
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:8ed76b7d7a40502f9749ac5e5d76e800
+    card_id: c:a38ee44a408a5d20a120431f1bf50970
+    face_id: f:f48ca69e35a7579ba86930ef6e164ce6
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:ad56c718db2e57148450655501c5dc88
+      face_id: f:f48ca69e35a7579ba86930ef6e164ce6
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/PR/pr-117.png
+      image_sha256: sha256:f6f12ac94246cf57c6101e5ae20e45ed59003d69df69b88269d9ddeacf86cf99
+      crop:
+        - 79
+        - 194
+        - 911
+        - 818
+    candidates:
+      - official_id: "900711020"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_900711020.png
+        image_sha256: sha256:bd9bf84dac0eb0163d120d7ac9cd9d69777a4d2e2566979ca84d533cb72fe43c
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 162
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:8f814791ceca547e8a1472a5fe0ee37f
+    card_id: c:8d2051ffa3f95bf49a3baf392e7a44cd
+    face_id: f:43cb55bc10e85b49947959c1298b1eb4
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:30ae4e5dfcc15bf3ab73c5f146094870
+      face_id: f:43cb55bc10e85b49947959c1298b1eb4
+      image_url: https://en.shadowverse-evolve.com/wordpress/wp-content/images/cardlist/GFB01/GFB01c-007EN.png
+      image_sha256: sha256:2c0fe8dac2be417db483bd7fb489d761f1cf0b4e2478a3a256b93723f62a69b3
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "111843010"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_111843010.png
+        image_sha256: sha256:e9066ee3e74f51669ab866808c66e4a554378b96fac518b8c74c3be9a5e84570
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 449
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:900c33520b7e5488a805964407a405db
+    card_id: c:dd502e2fa95d501597013f4f6f04bb23
+    face_id: f:68eae802ba2559a58ade6ff68880206d
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:d344e7f7065e5a0cbdeaad2b19df8ebf
+      face_id: f:68eae802ba2559a58ade6ff68880206d
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/BP06/bp06-t01.png
+      image_sha256: sha256:6107fe667be8158f6ea270287945175df7f72879df476942810a852b757706b4
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "900341020"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_900341020.png
+        image_sha256: sha256:ff6d62e362342c7ffea4854ef28539b80f4b3369537d3d59399bbefb48a2a0fe
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 383
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:900c33520b7e5488a805964407a405db
+    card_id: c:dd502e2fa95d501597013f4f6f04bb23
+    face_id: f:68eae802ba2559a58ade6ff68880206d
+    game: svwb
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:d344e7f7065e5a0cbdeaad2b19df8ebf
+      face_id: f:68eae802ba2559a58ade6ff68880206d
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/BP06/bp06-t01.png
+      image_sha256: sha256:6107fe667be8158f6ea270287945175df7f72879df476942810a852b757706b4
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "90034110"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/79a34fbfa3904b39959685d7e7353f46.png
+        image_sha256: sha256:120a7542dbfa87b98c75acf9c53987b8611d64204d9e680b447532ecac2c311f
+        crop:
+          - 63
+          - 151
+          - 495
+          - 475
+        inliers: 321
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:915f3ac399da57df8c68b155b6fc309d
+    card_id: c:6be6d89dd588569f98af99d02726a54a
+    face_id: f:5fd3536956085e67b00eaa7dbf27601e
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:adbdd0608e175c009c813ca4ab35b74d
+      face_id: f:5fd3536956085e67b00eaa7dbf27601e
+      image_url: https://en.shadowverse-evolve.com/wordpress/wp-content/images/cardlist/GFD02/GFD02-023EN.png
+      image_sha256: sha256:063824af072f0a06cd01a797ac58ddacc9ef495a42d3fa4e0e0dc486f2ca334d
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "123641020"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_123641020.png
+        image_sha256: sha256:3bd84726584c36077fe015edfe5476c329fd1144c56ac2df29dde820a2c7faa0
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 427
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:91c93ca9441c5b088d8c69949daf7036
+    card_id: c:509bad02833a5d87b8b1492f1767c28c
+    face_id: f:5a25f9a81f4f55048088fe5a7dbef9ab
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:933dd526d6525da38706570cba54b798
+      face_id: f:5a25f9a81f4f55048088fe5a7dbef9ab
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/BP13/bp13-008.png
+      image_sha256: sha256:87608ca7a9278831813d89efcfc0987825afec54718d3d5702750867fdc48606
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "900144080"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_900144080.png
+        image_sha256: sha256:e947a7a750b76fd84f418cec4795c895868445ade8a0e928510238ddc199d2eb
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 546
+      - official_id: "900144150"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_900144150.png
+        image_sha256: sha256:e4f45dd530497bd1f53e47dfb8c05f39a8b87e783a00c51ef074f0b219b91914
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 526
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:9209cd22573f56b9ba5d3685662d670b
+    card_id: c:6374b5f5a20359f0b57713383e1f6b84
+    face_id: f:63f3fcfa513757f2873bf643af0ec1f3
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:6c8c63f14f015398945d65affae669ce
+      face_id: f:63f3fcfa513757f2873bf643af0ec1f3
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/BP13/bp13-039.png
+      image_sha256: sha256:6308146d9b0313f35ab8630af7cd2b05d38efff4ceec96b87ca92df25a669351
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "900344100"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_900344100.png
+        image_sha256: sha256:0c74d4cd9d94d07b78e6c4f4d1591ea750ed3f6f89b36eb149df88ad4e0ae5ab
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 475
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:92a52b09ce2153ca980b9051db5a0b0b
+    card_id: c:8ee908ae6e745c8c97a1d7645224aa9a
+    face_id: f:17d22a37412a5691b1b42849eb635720
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:6634c5cda7485aa28cb8ba5110a57633
+      face_id: f:17d22a37412a5691b1b42849eb635720
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/SD06/SD06-015.png
+      image_sha256: sha256:1db027af44f29fae18e49e3d6c72140aeceaa8bd4e3f83f9a3ce35e361348302
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "101713010"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_101713010.png
+        image_sha256: sha256:48467e927e42f5d1d02170f5c72f09d184216e2b125e75ac1dcf1241caecaddd
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 435
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:92d66f4fb9f257e4bd31272907806b45
+    card_id: c:0580c8f05e6d53f8b88e0b71bd6018b7
+    face_id: f:70e3d3a62cc8551389c7b71a950eedbb
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:76d001230a9457b88c501bd2862ccb1f
+      face_id: f:70e3d3a62cc8551389c7b71a950eedbb
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/SD03/SD03-016.png
+      image_sha256: sha256:8613c18a8fe07982d10b6bb95bccda7d41362021f057cb0990632cf8328d3de6
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "100314030"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_100314030.png
+        image_sha256: sha256:b9a83ce5949411a5e270b4cfddb5789b9c6f8fcaa6f7e03191b2ae75f0b9b69c
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 361
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:92e5c5428fa853cda76eb48f5cbd7bd7
+    card_id: c:3a9acb2a492d501a9f82649c7b37944c
+    face_id: f:c74a32cfbbd853aab00b8adeb26cf9c5
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:1fb4b9e170265b6f9ea9deeeee7f9269
+      face_id: f:c74a32cfbbd853aab00b8adeb26cf9c5
+      image_url: https://en.shadowverse-evolve.com/wordpress/wp-content/images/cardlist/GFE01/GFE01-T01EN.png
+      image_sha256: sha256:7ba54886419e110220877716489b57b22f86548cacdcf274806d507d0f7c3365
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "900721040"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_900721040.png
+        image_sha256: sha256:09590b787068dbd436364f4376ed2159ef3af0420b7c84c1728fc32d619251e0
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 152
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:9453f9784bed55af9842eca803c66dad
+    card_id: c:9b6d087960305a599db61f7cc0756d17
+    face_id: f:2043e5ece2ac5390b6fa84934c5d928c
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:f3d5e763c91450e9adf1aaac31519316
+      face_id: f:2043e5ece2ac5390b6fa84934c5d928c
+      image_url: https://en.shadowverse-evolve.com/wordpress/wp-content/images/cardlist/GFD02/GFD02-005EN.png
+      image_sha256: sha256:4163e311f29b1e27bc5217b8e0d10c60dcaa539102488ff5ee567d6c615a97cb
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "111441010"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_111441010.png
+        image_sha256: sha256:1f2976214955c39461975f9b57d9fef45583fbc30427d10d0d0bce36bd37cf64
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 396
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:94b50736649c55f8b2ef634134f809a2
+    card_id: c:6e5009170172592f9c1f1f2e0f50e08c
+    face_id: f:bb31670cf96c5acea013d6c5173faebe
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:aa86fa6ce65f5284b63f026e9a2b4a1c
+      face_id: f:bb31670cf96c5acea013d6c5173faebe
+      image_url: https://en.shadowverse-evolve.com/wordpress/wp-content/images/cardlist/GFD02/GFD02-027EN.png
+      image_sha256: sha256:31c197292fa80a5c69629b8ca4aa4b74c8df0258790c887bbe24ffc1a127b416
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "112011020"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_112011020.png
+        image_sha256: sha256:59e4d59f6c271c0ea01c593650c142c4cc80b10fe0cd3ddc42ef90b7fef569c6
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 442
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:94c9487753aa56abb2975907b13c58b3
+    card_id: c:a65f02d50ded5a1d9cec0598033c3201
+    face_id: f:4fe19ece202f5ff7b90b253f0d5fe50a
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:6f07eaf4f9af5bec9da9b9a1e44e18cf
+      face_id: f:4fe19ece202f5ff7b90b253f0d5fe50a
+      image_url: https://en.shadowverse-evolve.com/wordpress/wp-content/images/cardlist/GFD02/GFD02-025EN.png
+      image_sha256: sha256:5290fe73dd47f406aaa5a1204b1c7da4a31573936058cbe9ac9f4f9e37aa6682
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "112021020"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_112021020.png
+        image_sha256: sha256:d29cdcf327e2c8422e2983e4b76b8750d9321d883d920681dedb5c22b74789a9
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 426
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:95b423669b855e42ae309d0d990588a1
+    card_id: c:5aa3918c11175da99edd1bbe5fa6c3ed
+    face_id: f:efea2182a7505f4bb0b86a285b6f54d1
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:20a41442f0b6518bb76d6a6a3426d153
+      face_id: f:efea2182a7505f4bb0b86a285b6f54d1
+      image_url: https://en.shadowverse-evolve.com/wordpress/wp-content/images/cardlist/GFB01/GFB01c-018EN.png
+      image_sha256: sha256:e28d461bb014fe18781e07abc969e7d834654b68c4b03084a52900491e04c504
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "105631010"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_105631010.png
+        image_sha256: sha256:614d999af971c203958ac095097c2953c09cfd76453531fc6f2cd90dc640d838
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 384
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:97c79a77f51d5524ba0fc8f7cf93a246
+    card_id: c:8799f6d6e6905c85ae1b617fde047b89
+    face_id: f:04742dbbccd35364a7f9529177b594ba
+    game: svwb
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:9249dde0d4c65bc0bf0a16f37f52746a
+      face_id: f:04742dbbccd35364a7f9529177b594ba
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/BP20/bp20-p64.png
+      image_sha256: sha256:51c04cb5ced8331c981d73e3a2cfa2aa5f027607e25879db9c2933f78d3a1e2d
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "10344120"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/2faaaa0e600e442b8da7103cb7a16b0c.png
+        image_sha256: sha256:456186b817c8b35206b56ef14e94e66f86c49e924492894721a89f59ff556d4c
+        crop:
+          - 63
+          - 151
+          - 495
+          - 475
+        inliers: 430
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:981b6b5914365e78b0232abf53f502ba
+    card_id: c:5aa28feaf37d53538d65e62ff1f1ef02
+    face_id: f:e894e280f3a05b2d8acc0235e9eddb03
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:41445eabd422525e85a21d32d93addf0
+      face_id: f:e894e280f3a05b2d8acc0235e9eddb03
+      image_url: https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/BP10/bp10-020.png
+      image_sha256: sha256:90522a0e035ee63def8f80deeefc66d1b46b8b6769411771780424bb482a1787
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "900241070"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_900241070.png
+        image_sha256: sha256:b09ed110952c56aad6ecbc0a1176dd9d2618e844e76c3cc807f7176ad9e3e747
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 368
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"
+  - art_id: a:984515242d8256c3b44d9e901dae9bba
+    card_id: c:6e9b63df42415270a627648b6b7aa3fd
+    face_id: f:474ccbfc716e5ea6af68531f75ad8a7e
+    game: sv1
+    state: matched
+    same_card_targets: []
+    witness:
+      printing_id: p:7e232bf1eaaf595bbf7ed8b77e0fd86a
+      face_id: f:474ccbfc716e5ea6af68531f75ad8a7e
+      image_url: https://en.shadowverse-evolve.com/wordpress/wp-content/images/cardlist/GFB01/GFB01c-021EN.png
+      image_sha256: sha256:4809b85537ef96df2292979444427b41a4e50eaddafb5b15fa4562cebe3daf90
+      crop:
+        - 36
+        - 89
+        - 420
+        - 377
+    candidates:
+      - official_id: "100624010"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_100624010.png
+        image_sha256: sha256:f8439058f7db3fe72b582f7f57709b28adc2a8414df10556165310c93bb2b9b3
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 412
+    complete: false
+    review_level: model_reviewed
+    reason: 凍結卡片圖庫經拍卡模型初篩，並以原生插畫裁框和既定 SIFT recipe 核對同圖。
+    scope: catalogue
+    as_of: "2026-11-29"

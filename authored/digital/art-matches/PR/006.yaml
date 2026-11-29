@@ -6,8 +6,7 @@ records:
     face_id: f:6e1d110133205ee99c4447dc815c4614
     game: svwb
     state: not_found
-    same_card_targets:
-      - "10324120"
+    same_card_targets: []
     witness:
       printing_id: p:4abbe330ef1d5829b67b32e180739f02
       face_id: f:6e1d110133205ee99c4447dc815c4614
@@ -19,28 +18,23 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "10324120"
-        phase: evolved
-        style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/9cabd8c959e04428b9dcc3bfae040fbe.png
-        image_sha256: sha256:f60505263241dcee12e25af30ae37e0a6ac12ae84c3674e626b05acd9dbfff9c
-        crop:
-          - 63
-          - 151
-          - 495
-          - 475
-        inliers: 0
-      - official_id: "10324120"
+      - official_id: "90021120"
         phase: normal
-        style_key: base
-        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/30985c71f9e24efb96444f3a6c2227f1.png
-        image_sha256: sha256:5a22a1046959bdc83026d9fe1ac805161e683aec8fe6b716a2aeef133649404c
+        style_key: alternate-001
+        image_url: https://shadowverse-wb.com/uploads/card_image/jpn/card/26b2380160be4a05a79de24e917956b1.png
+        image_sha256: sha256:0b763597dc6a0e1fdc428adfbb3d17dd8df8fcfdc6b50b3f0c8ef31b9681c7b5
         crop:
           - 63
           - 151
           - 495
           - 475
-        inliers: 0
+        inliers: 5
     complete: true
     review_level: model_reviewed
-    reason: 依固定 SIFT recipe 核對既有同卡目標的普通及進化卡圖。兩張候選皆為 0 inliers。
+    reason: 短名單判定。全體候選低於 10，參照索引的召回率與跨卡片排名驗證。
+    scope: catalogue
+    as_of: "2026-11-29"
+    shortlist:
+      run: sha256:7d463aa1beeeb84bd943ccaa7014ed64a0488913203f73cb1af1daf1d443ae6d
+      compared: 100
+      max_inliers: 5

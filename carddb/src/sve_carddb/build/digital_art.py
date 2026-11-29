@@ -64,6 +64,7 @@ TABLES = (
             Column("art_id", Kind.ID),
             Column("game", Kind.TEXT, choices=("sv1", "svwb")),
             Column("state", Kind.TEXT, choices=("matched", "not_found", "unknown")),
+            Column("scope", Kind.TEXT, choices=("same_card", "catalogue")),
             Column("as_of", Kind.TEXT, pattern=DATE),
             Column("decision_id", Kind.ID),
         ),

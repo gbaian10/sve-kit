@@ -254,9 +254,7 @@ records:
     face_id: f:aed628962b985e79b0f3e11571d6ed6c
     game: sv1
     state: not_found
-    same_card_targets:
-      - "124441010"
-      - "810441040"
+    same_card_targets: []
     witness:
       printing_id: p:d564a6eb7b2258a7882a2963baf8fcfa
       face_id: f:aed628962b985e79b0f3e11571d6ed6c
@@ -268,53 +266,25 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "124441010"
-        phase: evolved
-        style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/E_124441010.png
-        image_sha256: sha256:ed690135a48c9894a9fb216061a8b8a8ff8c00260c3bc77d8712a6ba07fa0d8e
-        crop:
-          - 75
-          - 160
-          - 479
-          - 463
-        inliers: 6
-      - official_id: "124441010"
-        phase: evolved
-        style_key: ts-rotation
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/ts_rotation/E_124441010.png
-        image_sha256: sha256:2a18f3f8c0ecb14fce1ada8894cebf37d6e879ac9cb8bb8b4d5ac6249ce5ebf9
-        crop:
-          - 75
-          - 160
-          - 479
-          - 463
-        inliers: 0
-      - official_id: "124441010"
+      - official_id: "112811020"
         phase: normal
         style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_124441010.png
-        image_sha256: sha256:054f1fba2ebb32ed4a60a899d229fb5aca9aa977da27ca50dca1b1379eaefa89
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_112811020.png
+        image_sha256: sha256:d02e5ea21bbc856e2fa98a42da2d98a560b3bad325483220d9834ba5f22d81b6
         crop:
           - 75
           - 160
           - 479
           - 463
-        inliers: 4
-      - official_id: "124441010"
-        phase: normal
-        style_key: ts-rotation
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/ts_rotation/C_124441010.png
-        image_sha256: sha256:a67ba744705beeda809c92837489cbd539adeefda9fa84dbafdcf4ee4ad60938
-        crop:
-          - 75
-          - 160
-          - 479
-          - 463
-        inliers: 0
+        inliers: 8
     complete: true
     review_level: model_reviewed
-    reason: 已列同卡連結的正常、進化與異畫候選全部低於 10 inliers；機械採納，僅表示此來源範圍未找到同圖。
+    reason: 一代 8,512 張圖逐對驗證，全部低於 10。
+    scope: catalogue
+    as_of: "2026-11-29"
+    catalogue_coverage:
+      catalogue_sha256: sha256:265f9757a1f11d58f6c961c6d583dfd1dc22059ea440bef11ddf1e2518f1466d
+      max_inliers: 8
   - art_id: a:b38908b7b98855b3920682a33b9cf26a
     card_id: c:f2257e07303a5614a13bdeeb3b9f691e
     face_id: f:29fea960f10d54888c9d7dab38ba51b2

@@ -307,8 +307,7 @@ records:
     face_id: f:16087914d2dd55d48257d73dc88b6353
     game: sv1
     state: not_found
-    same_card_targets:
-      - "900211030"
+    same_card_targets: []
     witness:
       printing_id: p:4af5d10052c85cd8bf9672c5ab688f6b
       face_id: f:16087914d2dd55d48257d73dc88b6353
@@ -320,31 +319,40 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "900211030"
-        phase: evolved
-        style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/E_900211030.png
-        image_sha256: sha256:b7908ccbb6fd69dab178d3c77144c64c766f9672d05ce9b013406a017c4f8730
-        crop:
-          - 75
-          - 160
-          - 479
-          - 463
-        inliers: 0
-      - official_id: "900211030"
+      - official_id: "112811020"
         phase: normal
         style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_900211030.png
-        image_sha256: sha256:25851e10575c3c22caedf50225932e92a90e074829d653b75d1f7c6e0f8f2e97
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_112811020.png
+        image_sha256: sha256:d02e5ea21bbc856e2fa98a42da2d98a560b3bad325483220d9834ba5f22d81b6
         crop:
           - 75
           - 160
           - 479
           - 463
-        inliers: 0
+        inliers: 12
+      - official_id: "127121020"
+        phase: normal
+        style_key: base
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_127121020.png
+        image_sha256: sha256:6b002b3d297bd6a11c6674e939c49c60c89b311cbb9bdd99d30358bddaff0609
+        crop:
+          - 75
+          - 160
+          - 479
+          - 463
+        inliers: 11
     complete: true
-    review_level: model_reviewed
-    reason: 已列同卡連結的正常、進化與異畫候選全部低於 10 inliers；機械採納，僅表示此來源範圍未找到同圖。
+    review_level: confirmed
+    reason: 一代 8,512 張圖逐對驗證。目視判定前 3 名內的灰區候選為異圖，裁決涵蓋其餘候選，包含同分。
+    scope: catalogue
+    as_of: "2026-11-29"
+    catalogue_coverage:
+      catalogue_sha256: sha256:265f9757a1f11d58f6c961c6d583dfd1dc22059ea440bef11ddf1e2518f1466d
+      max_inliers: 12
+    manual_review:
+      source: 2026-11-29 一代全圖庫灰區複核，協調者裁決
+      reviewed_on: "2026-11-29"
+      matched_candidates: []
   - art_id: a:97f7ff48919455d4838e3835485e94fd
     card_id: c:7267d7f95ff95d90a7b661d3aa67b285
     face_id: f:16087914d2dd55d48257d73dc88b6353

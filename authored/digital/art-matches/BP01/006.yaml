@@ -243,8 +243,7 @@ records:
     face_id: f:b609b80cc9f655ae8995a70776743fb6
     game: sv1
     state: not_found
-    same_card_targets:
-      - "101631060"
+    same_card_targets: []
     witness:
       printing_id: p:635363a7ec6c5d30b33d9f17ccb828ff
       face_id: f:b609b80cc9f655ae8995a70776743fb6
@@ -256,31 +255,29 @@ records:
         - 420
         - 377
     candidates:
-      - official_id: "101631060"
+      - official_id: "102411050"
         phase: evolved
         style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/E_101631060.png
-        image_sha256: sha256:e51365a0154ee4fb2acda59af9f02d1b1dc5d0ca88aced5d9e76126609270550
+        image_url: https://shadowverse-portal.com/image/card/phase2/common/E/E_102411050.png
+        image_sha256: sha256:fcae88078210db4d1b03bc5aac39d4033a443cdb92888f31ff30286216b4fe27
         crop:
           - 75
           - 160
           - 479
           - 463
-        inliers: 4
-      - official_id: "101631060"
-        phase: normal
-        style_key: base
-        image_url: https://shadowverse-portal.com/image/card/phase2/common/C/C_101631060.png
-        image_sha256: sha256:604f866b3f1f347c0a4b9c913cd213c49fa14f039691f097f729688c3c134348
-        crop:
-          - 75
-          - 160
-          - 479
-          - 463
-        inliers: 0
+        inliers: 10
     complete: true
-    review_level: model_reviewed
-    reason: 已列同卡連結的正常、進化與異畫候選全部低於 10 inliers；機械採納，僅表示此來源範圍未找到同圖。
+    review_level: confirmed
+    reason: 一代 8,512 張圖逐對驗證。目視判定前 3 名內的灰區候選為異圖，裁決涵蓋其餘候選，包含同分。
+    scope: catalogue
+    as_of: "2026-11-29"
+    catalogue_coverage:
+      catalogue_sha256: sha256:265f9757a1f11d58f6c961c6d583dfd1dc22059ea440bef11ddf1e2518f1466d
+      max_inliers: 10
+    manual_review:
+      source: 2026-11-29 一代全圖庫灰區複核，協調者裁決
+      reviewed_on: "2026-11-29"
+      matched_candidates: []
   - art_id: a:fe157e816ef759d39096948e0acaeefe
     card_id: c:bcf2ca13d83252188db0e7494b818c61
     face_id: f:0f96bf816a9457ebba62516d58a4bb6e

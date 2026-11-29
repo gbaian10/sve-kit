@@ -15,7 +15,7 @@
 四層翻譯的來源政策已改依[翻譯契約 §1／§7.2](../domains/translation-contract.md#1-來源與顯示原則)：
 有效且已確認同卡同面的 JP 可供繁中，divergence 不構成此顯示門檻。
 本文的 basis、annotation 與改動欄序依 [4.0.0 公開 annotation 契約](public-annotation.md)。
-文字欄序使用 4.0.0 profile；4.1.0 使用 `dsl-programs-v1`，最低 reader 為 4.1.1。作者建置使用 4.2.0 供應程式及其永久版次關聯，最低 reader 為 4.2.0。4.2.0 沿用 4.1.0 的非程式資料封套，程式封套見傳輸 §3.4。已接線四層建置、annotation、每包每區基本目錄及固定背景帶。詳情字典按檔局部化，JP 來源正文譯文固定共用，來源呈現按一跳載入；容量與記憶體效能依 [size-budget](size-budget.md) 分別驗收。
+文字欄序使用 4.0.0 profile；4.1.0 使用 `dsl-programs-v1`，最低 reader 為 4.1.2。作者建置使用 4.2.0 供應程式及其永久版次關聯，最低 reader 為 4.2.1。4.2.0 沿用 4.1.0 的非程式資料封套，程式封套見傳輸 §3.4。已接線四層建置、annotation、每包每區基本目錄及固定背景帶。詳情字典按檔局部化，JP 來源正文譯文固定共用，來源呈現按一跳載入；容量與記憶體效能依 [size-budget](size-budget.md) 分別驗收。
 
 ## 1. 快照清單（manifest）、版本與容器
 
@@ -69,7 +69,7 @@ reader 編譯具型別 accessor，詳情分片保留 tuples＋ID→row 索引；
 | `digital_art` | `id, digital_card_id, phase, style_key` | 數位進化面/styles/異畫對照 |
 | `digital_link` | `card_id, face_id?, digital_card_id, digital_phase?, relation, effect_similarity?, review_level` | 複合 `PK(全部欄)`；區分 `same_card/same_character/name_only/same_name`；`same_name` 待能力實作，本批不產生；`model_reviewed` 只供瀏覽、不供名 |
 | `digital_art_link` | `art_id, digital_art_id, relation, review_level` | 複合 `PK(art_id,digital_art_id)`；實體圖對數位圖 |
-| `digital_art_coverage` | `art_id, game, state, as_of` | 複合 `PK(art_id,game)`；matched/not_found/unknown，缺列為未知；not_found 僅限已審同卡候選範圍 |
+| `digital_art_coverage` | `art_id, game, state, scope, as_of` | 複合 `PK(art_id,game)`；matched/not_found/unknown，缺列為未知；scope 為 same_card 或 catalogue |
 | `digital_link_coverage` | `card_id, game, state, as_of` | 複合 `PK(card_id,game)`；尚未核對與核對無結果分開 |
 | `voice` | `id, digital_card_id, digital_phase?, lang, kind_code, variant?, interaction_target_id?, label_raw?, source_url, asset_path?, mime?, bytes?, duration_ms?, availability` | 語音瀏覽與來源切換；不預載音檔 |
 | `card_voice` | `card_id, voice_id, usage` | 複合 `PK(card_id,voice_id,usage)`；可播放的已採納對照/場景 |

@@ -2129,7 +2129,7 @@ export async function buildSnapshot(options: BuildOptions): Promise<BuiltSnapsho
     data_as_of: options.dataAsOf ?? AS_OF,
     regions,
     languages,
-    min_reader_version: "4.0.3",
+    min_reader_version: "4.0.4",
     required_capabilities: [
       "column-partition-v1",
       "digital-same-name-links-v1",
@@ -2209,7 +2209,7 @@ export async function buildSnapshot(options: BuildOptions): Promise<BuiltSnapsho
     data_version: dataVersion,
     published_at: publishedAt,
     format_version: FORMAT,
-    min_reader_version: "4.0.3",
+    min_reader_version: "4.0.4",
     required_capabilities: [
       "column-partition-v1",
       "digital-same-name-links-v1",

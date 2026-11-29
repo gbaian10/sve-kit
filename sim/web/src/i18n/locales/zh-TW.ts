@@ -283,7 +283,8 @@ const zhTW = {
     unlistedOnly: "官方未收錄",
     unlistedOnlyHint: "官方卡表沒有的 EP／SEP 等",
     sveOnly: "SVE 專屬",
-    sveOnlyHint: "線上版沒有這張圖的版次（含線上版沒有的卡）",
+    sveOnlyHint:
+      "只顯示各卡面皆通過查核條件，且在兩代線上版卡片圖庫查無同圖的版次。查核未完成時，結果可能為空。",
     jpOnly: "日版限定卡",
     jpOnlyHint: "這張卡沒有英版（不含英版尚未發售的卡包）",
     enOnly: "英版限定卡",
