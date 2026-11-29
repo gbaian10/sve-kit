@@ -153,7 +153,7 @@ Rust lowering 保存已核對的型別資料，不產生對局能力。
 違規透過持有者可見的 `DeckRuleViolation` 缺口拒絕開局。
 牌組總張數、普通同名上限、職業與賽制仍由 host 的構築驗證器檢查。
 建牌器可透過 Rust／WASM 呼叫同一純函式，或依相同 DSL 語義驗證；
-既有前端 `sim/web/src/domain/deck/construction.ts` 的 `singletonExcept` 已對應本卡
+既有前端 `web/src/domain/deck/construction.ts` 的 `singletonExcept` 已對應本卡
 每區同名一張的語義，資料來自快照構築索引。前端整合另行處理，伺服器 strict 仍須重驗。
 
 場上的 `extra_trigger` 靜態效果依 `phase` 與 `who`，在階段開始時為符合控制者的原誘發能力增加 `n` 個獨立待處理項目。多個來源的增加次數相加；每個項目保留原能力的來源、控制者、條件與付款，結束階段的能力也涵蓋在對手結束階段誘發的己方 EX 能力。提供者須在事件發生時仍有效，已成立的待處理項目不因提供者離場而取消。

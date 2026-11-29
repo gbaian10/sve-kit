@@ -56,7 +56,7 @@ Japanese and English editions independently.
    and records the SHA-256 of the PDF it used.
 
    ```bash
-   uv run --locked sim/web/scripts/rules/parse_pdf.py "$pdf" "$new_rules" \
+   uv run --locked web/scripts/rules/parse_pdf.py "$pdf" "$new_rules" \
      --region jp --page-url "$page_url" --source-url "$source_url"
    bun fmt "$new_rules"
    ```
@@ -73,8 +73,8 @@ Japanese and English editions independently.
    and C keys use block order, so inserting a block can shift the keys of later blocks.
 
    ```bash
-   bun run --cwd sim/web rules:revision diff "$old_rules" "$new_rules"
-   bun run --cwd sim/web rules:revision diff "$old_rules" "$new_rules" --json > changes.json
+   bun run --cwd web rules:revision diff "$old_rules" "$new_rules"
+   bun run --cwd web rules:revision diff "$old_rules" "$new_rules" --json > changes.json
    ```
 
 3. **Carry and translate.** For Japanese rules, use the previous Traditional Chinese translation
@@ -82,7 +82,7 @@ Japanese and English editions independently.
    carry command takes a new output directory and reports the node keys to translate.
 4. **Stamp and test.** Stamp the translated entries and run the rules data tests. Commit the new
    source JSON and the reviewed translations for the new version, and update the applicable rules
-   bundle in `sim/web/src/data/rules/` so the site loads it. Include the changes found by the
+   bundle in `web/src/data/rules/` so the site loads it. Include the changes found by the
    comparison in the PR.
 
 [translations]: ../../translations/comprehensive-rules/README.md#updating-a-translation

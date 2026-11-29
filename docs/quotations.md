@@ -36,7 +36,7 @@
 | [DSL 語法](dsl/author-syntax-1.0.md) | 每段卡文區塊前標明官方引用；下方 YAML 與降低說明是專案表達，內嵌官方名稱仍排除。 |
 | [IR 詞彙](dsl/ir-vocabulary-1.0.md) | 真實卡例欄混有日文原文片段與中文解讀；前者是引用，型別與語義設計是專案內容。CR／Q 編號保留在依據欄。 |
 | [ADR](adr/README.md) | 只以卡號、CR／Q 編號定位來源，不轉載原文；中文推導與架構決定屬專案。 |
-| [資料 schema](schema/README.md)、[Web 架構](sim/web-architecture.md) | 真實卡名、商品名、原始詞彙及卡文片段是來源內容；資料欄位、合成例子、投影／驗證規則與介面文案是專案設計。 |
+| [資料 schema](schema/README.md)、[Web 架構](web/architecture.md) | 真實卡名、商品名、原始詞彙及卡文片段是來源內容；資料欄位、合成例子、投影／驗證規則與介面文案是專案設計。 |
 | [AI profile 範例與 schema](ai/README.md) | 日文職業名稱沿用官方詞彙；JSON 結構與 AI 參數是專案設計，卡號只作對照定位。 |
 
 新增或修改引用時，只保留說明規格所需的片段，附可辨識的來源；不要因已有排除聲明而增加整頁轉載。

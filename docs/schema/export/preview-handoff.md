@@ -128,12 +128,12 @@ Cloudflare 開發部署、R2 2.0 發布與未登入入口驗收，見
 ```bash
 SVE_EXPORT_DIR=/explicit/formal/cdn \
 SVE_PREVIEW_DIR=/explicit/isolated/preview \
-mise exec -- bun run --cwd sim/web dev
+mise exec -- bun run --cwd web dev
 ```
 
 前端 dev server 以 `/cdn-preview` 提供唯讀檔案。設定 `SVE_PREVIEW_DIR` 且 `/cdn` 仍是合成 fixture
-時，dev 啟動即以 preview root 開始（`sim/web/src/app/dev-root.ts`）；畫面內已無切換入口，
-要換資料根需重啟 dev server 並調整環境變數（見 `sim/web/README.md`）。client 讀
+時，dev 啟動即以 preview root 開始（`web/src/app/dev-root.ts`）；畫面內已無切換入口，
+要換資料根需重啟 dev server 並調整環境變數（見 `web/README.md`）。client 讀
 `snapshots/preview/current.json`，驗清單 hash，載入 config 與 bootstrap，卡片詳情再取 detail。
 preview root 使用獨立 client 與記憶體狀態，不修改正式選版、永久分享或回放 pin。
 正式 CDN 可以仍指向合成 fixture。

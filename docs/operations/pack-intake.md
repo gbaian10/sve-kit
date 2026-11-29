@@ -519,14 +519,14 @@ DSL 不擋卡表發布。還沒寫的卡在建置裡是缺 DSL：查卡、卡文
    （[構築索引 §1](../schema/export/construction-index.md#1-產出)）。
 4. 看報告：新卡包的版次全部在快照裡、`excluded_printings` 沒有新版次、譯文回歸為零。
    容量照[容量與記憶體預算](../schema/export/size-budget.md)；卡包特別大時，單一家族的文字檔可能超過門檻，
-   要調整該卡包的文字分段設定（`carddb/src/sve_carddb/contracts/profiles.py` 的 `text_bands` 與前端 `sim/web/src/data/locator.ts`
+   要調整該卡包的文字分段設定（`carddb/src/sve_carddb/contracts/profiles.py` 的 `text_bands` 與前端 `web/src/data/locator.ts`
    的對應清單要一起改），前端要跟著部署。
 5. 離線對帳：不帶範圍的 `sve-publish images upload --dry-run` 與 `sve-publish snapshot upload --dry-run` 完全離線，不讀憑證
    （[Cloudflare 開發環境 §6](../deployment/cloudflare-development.md#6-分開的卡圖與快照離線對帳)）。
    帶 `--scope` 的卡圖 dry-run 要同時給 `--scope-manifest`，而且預設會連 R2 讀遠端清單；要離線就再給 `--remote-inventory <已下載的清單>`，
    完整範例見 [Scoped image upload](../../publish/README.md#scoped-image-upload)，並看輸出裡範圍外的差異。
    手上沒有清單副本時，這個 dry-run 屬於步驟 15、由維護者執行。
-6. 本機預覽：在寫入 R2 之前用前端實際載入這份快照（[sim/web README〈Real data〉](../../sim/web/README.md#real-data-400-preview-export)）。
+6. 本機預覽：在寫入 R2 之前用前端實際載入這份快照（[web README〈Real data〉](../../web/README.md#real-data-400-preview-export)）。
    預覽根要同時有本輪的 `snapshots/` 與成功的圖片建置輸出的 `images/`；兩者不在同一個目錄時，另建一個預覽根把它們放在一起。
    啟動時 `SVE_PREVIEW_DIR` 指向預覽根，並把 `SVE_EXPORT_DIR` 設成空值，否則前端會選到正式資料根。
    先確認 `/cdn-preview/snapshots/preview/current.json` 指向本輪的快照清單，再看新卡包頁、新卡、再錄版次、來源更正的卡與 PR 卡，卡圖要是本輪的實圖。
@@ -539,7 +539,7 @@ DSL 不擋卡表發布。還沒寫的卡在建置裡是缺 DSL：查卡、卡文
 - 順序固定：卡圖上傳 → 快照上傳 → 視需要回收。只有文字更新時可以省略卡圖。圖片建置、上傳與回收不能並行。
 - 只上傳本輪卡包的卡圖時用 `--scope` 與 `--scope-manifest`（[Scoped image upload](../../publish/README.md#scoped-image-upload)）。
   快照上傳仍要求遠端卡圖清單完整相符，範圍外有差異就要擴大範圍。
-- 快照格式指紋有變時，上傳後緊接著部署前端（`sim/web` 的 `deploy:dev`），否則線上的舊前端讀不懂新快照。
+- 快照格式指紋有變時，上傳後緊接著部署前端（`web` 的 `deploy:dev`），否則線上的舊前端讀不懂新快照。
 - 部署後登入開發環境，再看一次步驟 14 預覽過的那幾類頁面。
 
 ### 步驟 16　拍卡索引

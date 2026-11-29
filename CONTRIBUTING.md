@@ -92,7 +92,7 @@ adds it for you. Messages that start with `Merge`, `Revert`, `Pull request`, `fi
 
 ```text
 ✨ feat(carddb): add Japanese card list crawler
-🐛 fix(sim/web): 修正長按選單
+🐛 fix(web): 修正長按選單
 📝 docs: 新增 ADR 0001
 ```
 
@@ -106,7 +106,7 @@ Use the component as the scope, so `git log --grep '(carddb)'` shows one compone
 | `sim/battle-contract` | Battle wire contract                         |
 | `sim/engine`          | Rules engine                                 |
 | `sim/server`          | Game server                                  |
-| `sim/web`             | Web client                                   |
+| `web`                 | Web client                                   |
 | `docs`                | ADRs and design docs                         |
 | _(none)_              | CI, tools, top-level docs (`ci` issue label) |
 
@@ -294,7 +294,7 @@ Install these tools with their own installers (each is one command; see the link
 | [uv](https://docs.astral.sh/uv/) | Python (`carddb`, `tools/schema-er`)                           | `curl -LsSf https://astral.sh/uv/install.sh \| sh`                |
 | [mise](https://mise.jdx.dev)     | Bun, Node.js, prek and shared project environment variables    | `curl https://mise.run \| sh`, then `mise install` in the repo    |
 
-`sim/web` needs both mise and rustup: its scripts generate the battle contract's TypeScript types and
+`web` needs both mise and rustup: its scripts generate the battle contract's TypeScript types and
 validator from the Rust types in `sim/battle-contract` with cargo, and nothing generated is committed.
 
 mise manages Bun, Node.js and prek versions and shared project environment variables.
@@ -381,7 +381,7 @@ publish has its own 92% combined line and branch coverage gate, including fork P
 and requires no private test data.
 Direct `pytest` runs do not enable coverage, so you can run selected files or tests without the
 full-suite gate; use the Python manual hook for the complete coverage check.
-Web tests enforce 85% branch coverage (`coverage.thresholds` in `sim/web/vite.config.ts`) when CI runs
+Web tests enforce 85% branch coverage (`coverage.thresholds` in `web/vite.config.ts`) when CI runs
 Vitest with `--coverage`; local `vitest` runs do not enable it.
 
 carddb and publish tests each use their own session-wide isolation guard. It supplies a temporary
@@ -435,7 +435,7 @@ Run them yourself when you change the code they cover:
 prek run --hook-stage manual pytest-publish # publish tests with a separate 92% gate
 prek run --hook-stage manual pytest       # carddb tests with the 90% combined line/branch gate
 prek run --hook-stage manual cargo-test   # engine tests with the 90% line-coverage gate
-prek run --hook-stage manual web-test     # sim/web Vitest (CI runs test:prepared after generation)
+prek run --hook-stage manual web-test     # web Vitest (CI runs test:prepared after generation)
 ```
 
 ### CI tests and summaries
@@ -474,7 +474,7 @@ Codecov statuses are informational; the gates above stay in the test and coverag
 slow upload never fails the job (each upload step has its own timeout).
 The carddb pytest results go to Codecov Test Analytics only after `.github/ci/junit_public.py` rewrites them:
 parameters become a short hash, failure messages and captured output are dropped, because the raw JUnit
-can hold card wording. The Web results come from `sim/web/scripts/ci/public-junit-reporter.ts`, which names
+can hold card wording. The Web results come from `web/scripts/ci/public-junit-reporter.ts`, which names
 a case by a hash of its title and records each Vitest retry as a failed attempt, so tests that pass only on
 retry show up as flaky (`--retry=2` hides them from the built-in reports).
 
@@ -601,7 +601,7 @@ that identifies the caller.
 | Rust and Python (`carddb`, `publish`) dependencies                  | Dependabot, weekly, one grouped pull request per ecosystem (version updates)                        |
 | Python dependencies of `scan/` except PyTorch                       | Dependabot, weekly, one grouped pull request                                                        |
 | PyTorch and torchvision in `scan/`                                  | By hand, with a training run that checks the new version                                            |
-| Bun dependencies (`sim/web`)                                        | `bun update` and `bun audit` by hand, monthly (Dependabot cannot read `bun.lock` version 2 yet)     |
+| Bun dependencies (`web`)                                            | `bun update` and `bun audit` by hand, monthly (Dependabot cannot read `bun.lock` version 2 yet)     |
 | Remote prek hook versions (`rev:`)                                  | Dependabot, weekly, one grouped pull request                                                        |
 | `cz-conventional-gitmoji` in the commitizen hook                    | Pinned in `.pre-commit-config.yaml`; bump it with its hook's `rev:` and the `carddb` dev dependency |
 | Node for the markdownlint hook                                      | `language_version` in `.pre-commit-config.yaml`; keep it equal to `node` in `mise.toml`             |

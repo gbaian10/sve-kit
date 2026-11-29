@@ -118,7 +118,7 @@ jobs:
               - 'tests/**'
               - 'authored/**'
             web:
-              - 'sim/web/**'
+              - 'web/**'
               - 'sim/battle-contract/**' # the web contract types and validator are generated from this crate
               - 'sim/battle-host/**' # the browser loads its WASM bindings
               - 'Cargo.toml'
@@ -814,7 +814,7 @@ jobs:
           cache_save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
       # The build and size scripts use only Node built-ins, so no bun install is needed.
       - name: Build the engine to WebAssembly
-        working-directory: sim/web
+        working-directory: web
         run: |
           bun run build:engine
           bun run scripts/engine/size.ts >> "$GITHUB_STEP_SUMMARY"
@@ -827,7 +827,7 @@ jobs:
     timeout-minutes: 30
     defaults:
       run:
-        working-directory: sim/web
+        working-directory: web
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -847,7 +847,7 @@ jobs:
         id: hook-cache
         with:
           path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-${{ hashFiles('sim/web/bun.lock') }}
+          key: bun-${{ runner.os }}-${{ hashFiles('web/bun.lock') }}
       - run: bun install --frozen-lockfile
       # The generated files are never committed: a second generation must reproduce the first byte for
       # byte, and every fixture must survive Rust → JSON → generated validator → Rust unchanged.
@@ -885,7 +885,7 @@ jobs:
         if: ${{ !cancelled() && (steps.tests.outcome == 'success' || steps.tests.outcome == 'failure') }}
         env:
           REPORT_DIR: ${{ runner.temp }}/sve-web-reports
-        run: python3 ../../.github/ci/test_summary.py web "$REPORT_DIR"
+        run: python3 ../.github/ci/test_summary.py web "$REPORT_DIR"
       - name: Web coverage summary
         if: ${{ !cancelled() && (steps.tests.outcome == 'success' || steps.tests.outcome == 'failure') }}
         env:

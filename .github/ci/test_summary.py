@@ -329,7 +329,7 @@ def combined_summary(kind: str, folder: Path) -> tuple[str, int]:
 
 def junit_summary(kind: str, folder: Path) -> str:
     """Render counts, timings and safe locations for Python or Web."""
-    project = {"python": "carddb", "publish": "publish", "web": "sim/web"}[kind]
+    project = {"python": "carddb", "publish": "publish", "web": "web"}[kind]
     cases, elapsed = junit(
         folder / "junit.xml", python=kind in {"python", "publish"}, project=project
     )

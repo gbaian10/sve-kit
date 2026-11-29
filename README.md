@@ -59,12 +59,13 @@ sve-kit/
 │                          Cross-region card IDs, zh-Hant translations, effect DSL data
 ├── dsl/                   Effect DSL JSON Schema — the only authority for its grammar
 │
-├── sim/                   Battle simulator
+├── sim/                   Rules engine and battle tools (Rust)
 │   ├── battle-contract/   Wire types shared by the battle host and its clients
+│   ├── battle-host/       Local match host, built to WASM for the web client
 │   ├── engine/            Rust rules engine
 │   ├── scenario-runner/   Engine-neutral scenario runner
-│   ├── selfplay/          Random self-play over the battle host
-│   └── web/               Web client (React / TypeScript)
+│   └── selfplay/          Random self-play over the battle host
+├── web/                   Card browser, deck builder and game board (React / TypeScript)
 │
 └── docs/                  ADRs (docs/adr), DSL specs (docs/dsl), schema and operations (docs/operations)
 ```
@@ -93,11 +94,11 @@ proposal requires maintainer confirmation.
 ## How the parts fit
 
 ```text
-dsl/ ──validates──> authored/ ──read by──> carddb/ ──exports──> JSON snapshot ──read by──> sim/
+dsl/ ──validates──> authored/ ──read by──> carddb/ ──exports──> JSON snapshot ──read by──> sim/, web/
 ```
 
 - The versioned snapshot exported by `carddb` is the single source of truth for card data.
-  `sim/` may load, bundle or cache snapshots (e.g. for offline use), but never maintains a separate card table.
+  `sim/` and `web/` may load, bundle or cache snapshots (e.g. for offline use), but never maintain a separate card table.
 - The card browser, deck builder and game board are one web app on one domain.
   Card images, voice files and snapshots are served from a `cdn.` subdomain; the game server runs on `ws.`.
 - Anything a program can regenerate stays out of git; shared, human-written project data and docs go in.

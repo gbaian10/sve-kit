@@ -139,7 +139,7 @@ class RepoScopeTests(unittest.TestCase):
             "carddb/pyproject.toml",
             "scan/pyproject.toml",
             "ruff.toml",
-            "sim/web/scripts/rules/.ruff.toml",
+            "web/scripts/rules/.ruff.toml",
             "pyproject.toml",
             "uv.lock",
             ".github/actionlint.yaml",

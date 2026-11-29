@@ -30,10 +30,10 @@ of its chapter; untranslated nodes show the Japanese original marked as in prepa
   the original on its own.
 - Keep rule references such as `（10.5.1）` exactly as in the original so they stay linked.
 - `source_sha256` pins the original this entry was translated from. Do not write it by hand: run
-  `bun run rules:stamp <file>…` from `sim/web`. It fills missing hashes only and lists entries whose
+  `bun run rules:stamp <file>…` from `web`. It fills missing hashes only and lists entries whose
   original has changed since; retranslate those, delete their hash, and stamp again.
 
-The data test in `sim/web/src/data/rules/` rejects unknown keys, missing or stale hashes and shape
+The data test in `web/src/data/rules/` rejects unknown keys, missing or stale hashes and shape
 mismatches. Our translation contributions are CC0-1.0; the official rules text is excluded, see
 [LICENSING.md](../../../LICENSING.md).
 
@@ -44,7 +44,7 @@ directories to create the new translation directory. Run these commands from the
 and use absolute paths for the rules and translation directories.
 
 ```bash
-bun run --cwd sim/web rules:revision carry \
+bun run --cwd web rules:revision carry \
   "$old_rules" "$new_rules" "$old_translation" "$new_translation" > pending.json
 ```
 
@@ -61,8 +61,8 @@ Put the new rules and translation files under their version directories before s
 `rules:stamp` can locate the source by version and file name.
 
 ```bash
-bun run --cwd sim/web rules:stamp "$new_translation"/*.json
-bun run --cwd sim/web test:all src/data/rules scripts/rules/revision.test.ts
+bun run --cwd web rules:stamp "$new_translation"/*.json
+bun run --cwd web test:all src/data/rules scripts/rules/revision.test.ts
 ```
 
 [rules]: ../../rules/comprehensive/README.md#updating-an-edition
