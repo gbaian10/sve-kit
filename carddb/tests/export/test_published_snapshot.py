@@ -1,6 +1,7 @@
 """Published snapshots are read from the version index and exact public JSON."""
 
 from copy import deepcopy
+from traceback import format_exception
 from typing import TYPE_CHECKING
 
 import pytest
@@ -182,6 +183,35 @@ def test_unknown_index_format_is_reported_before_entry_validation() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("release", "detail"),
+    [
+        ("current", "unexpected field current.min_reader_version"),
+        ("previous", "unexpected field previous.min_reader_version"),
+    ],
+)
+def test_index_reports_rejected_entry_without_values(
+    remote: dict[str, bytes], release: str, detail: str
+) -> None:
+    index = object_value(parse(remote[INDEX]))
+    object_value(index[release])["min_reader_version"] = "private-value"
+    with pytest.raises(SnapshotValidationError) as caught:
+        read_index(canonical(index))
+    assert (
+        str(caught.value) == f"Invalid public version index (index_format=2): {detail}"
+    )
+    assert "private-value" not in "".join(format_exception(caught.value))
+    assert caught.value.__context__ is None
+
+
+def test_index_does_not_repeat_a_mistyped_index_format() -> None:
+    with pytest.raises(SnapshotValidationError) as caught:
+        read_index(canonical({"index_format": "private-value"}))
+    assert (
+        str(caught.value) == "Invalid public version index: invalid field index_format"
+    )
+
+
 def test_load_selected_manifest_requires_index_agreement(
     tmp_path: Path, remote: dict[str, bytes]
 ) -> None:
@@ -225,8 +255,53 @@ def test_content_error_redacts_invalid_values_and_exception_context(
     ) as caught:
         load_published_snapshot(tmp_path)
     assert isinstance(caught.value, SnapshotValidationError)
-    assert "private-value" not in str(caught.value)
+    assert str(caught.value) == (
+        f"Snapshot manifest failed validation (format_version=4.0.0, data_version={CURRENT}): "
+        "invalid field regions[0] (enum)"
+    )
+    assert "private-value" not in "".join(format_exception(caught.value))
     assert caught.value.__context__ is None
+
+
+@pytest.mark.parametrize(
+    ("field", "detail", "data_version"),
+    [
+        ("min_reader_version", "unexpected field min_reader_version", CURRENT),
+        ("data_version", "missing field data_version", "unavailable"),
+        ("files", "missing field files", CURRENT),
+    ],
+)
+def test_manifest_reports_rejected_fields(
+    tmp_path: Path,
+    remote: dict[str, bytes],
+    field: str,
+    detail: str,
+    data_version: str,
+) -> None:
+    index = object_value(parse(remote[INDEX]))
+    manifest = object_value(
+        parse(remote[string(object_value(index["current"])["manifest_path"])])
+    )
+    if field == "min_reader_version":
+        manifest[field] = "private-value"
+    else:
+        del manifest[field]
+    raw = canonical(manifest)
+    hashed = digest(raw)
+    path = f"snapshots/manifests/{hashed[7:]}.json"
+    _write(
+        tmp_path,
+        {
+            path: raw,
+            POINTER: canonical({"manifest_path": path, "manifest_sha256": hashed}),
+        },
+    )
+    with pytest.raises(SnapshotValidationError) as caught:
+        load_snapshot(tmp_path)
+    assert str(caught.value) == (
+        f"Snapshot manifest failed validation (format_version=4.0.0, data_version={data_version}): "
+        f"{detail}"
+    )
 
 
 def test_download_rejects_nonpublic_paths_before_fetching(

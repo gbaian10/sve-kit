@@ -1,6 +1,6 @@
 import { drain } from "./cursor"
 import { decodeRow, type Row } from "./decode"
-import { fail } from "./errors"
+import { fail, fieldNameForError } from "./errors"
 import {
   arrayValue,
   canonicalText,
@@ -14,10 +14,25 @@ import {
 import { definition, primaryKey, profileCapabilities, rowType, SUPPORTED_PROFILES } from "./schema"
 
 const MANIFEST_FIELDS = objectValue(definition("Manifest")["properties"])
+const FORMAT_VERSION = /^[0-9]{1,16}(?:\.[0-9]{1,16}){2}$(?![\s\S])/u
+const DATA_VERSION = new RegExp(stringValue(definition("DataVersion")["pattern"]), "u")
+
+function manifestShapeError(manifest: JsonObject, detail: string): never {
+  const format = manifest["format_version"]
+  const data = manifest["data_version"]
+  const formatVersion =
+    typeof format === "string" && FORMAT_VERSION.test(format) ? format : "unavailable"
+  const dataVersion = typeof data === "string" && DATA_VERSION.test(data) ? data : "unavailable"
+  fail(
+    "shape",
+    `manifest (format_version=${formatVersion}, data_version=${dataVersion}): ${detail}`,
+  )
+}
 
 export function requireManifestShape(manifest: JsonObject): void {
-  if (Object.keys(manifest).some((field) => !Object.hasOwn(MANIFEST_FIELDS, field)))
-    fail("shape", "manifest has unexpected fields")
+  const extra = Object.keys(manifest).find((field) => !Object.hasOwn(MANIFEST_FIELDS, field))
+  if (extra !== undefined)
+    manifestShapeError(manifest, `unexpected field ${fieldNameForError(extra)}`)
 }
 
 export type View = Record<string, Row[]>
@@ -37,7 +52,9 @@ export type Files = Map<string, JsonObject>
 /** Explain why a manifest or version-index entry cannot be read (transport §1.1). */
 export function incompatibility(value: JsonObject): string | undefined {
   const version = stringValue(value["format_version"])
-  const context = `format_version=${version} (supported profiles: ${SUPPORTED_PROFILES})`
+  const supported = `supported profiles: ${SUPPORTED_PROFILES}`
+  if (!FORMAT_VERSION.test(version)) return `invalid format_version (${supported})`
+  const context = `format_version=${version} (${supported})`
   const expected = profileCapabilities(version)
   if (!expected) return `${context}: unregistered format profile`
   const capabilities = arrayValue(value["required_capabilities"]).map((item) => stringValue(item))
@@ -62,9 +79,19 @@ export function isCompatible(value: JsonObject): boolean {
 /** Decode an already hash-verified published manifest. */
 export function readManifest(value: JsonValue): { manifest: JsonObject; files: Files } {
   const manifest = objectValue(value)
+  if (!Object.hasOwn(manifest, "format_version"))
+    manifestShapeError(manifest, "missing field format_version")
+  const version = manifest["format_version"]
+  if (
+    !Object.hasOwn(manifest, "required_capabilities") &&
+    typeof version === "string" &&
+    profileCapabilities(version)
+  )
+    manifestShapeError(manifest, "missing field required_capabilities")
   const reason = incompatibility(manifest)
   if (reason) fail("unsupported-version", `manifest admission rejected ${reason}`)
   requireManifestShape(manifest)
+  if (!Object.hasOwn(manifest, "files")) manifestShapeError(manifest, "missing field files")
   const files = new Map(
     arrayValue(manifest["files"]).map((item) => {
       const file = objectValue(item)
