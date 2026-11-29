@@ -25,7 +25,9 @@ witness, candidates, complete, review_level, reason`。art 沿有效 registry �
 人工裁決另記可省略的 `manual_review`：`source, reviewed_on, matched_candidates`。
 只有 `review_level: confirmed` 的明確結論可使用，source 不得空白；
 matched_candidates 以 `official_id, phase, style_key` 唯一指向現有候選。
-matched 必須明示至少一個同圖候選，not_found 必須明示空清單且候選完整。
+matched 必須至少採納一個同圖候選，not_found 必須明示空清單且候選完整。
+全圖庫逐對比對同時有機械正面與人工裁決時，`automatic_candidates` 保存由門檻採納的候選，
+`manual_review.matched_candidates` 只列人工確認的同圖。
 原始分數、圖 hash 與裁框均保留，不能為符合門檻而改寫；沒有人工裁決時仍沿機械門檻。
 
 缺少 `scope` 時沿同卡範圍 `same_card`。全卡片圖庫比對寫 `scope: catalogue`、
@@ -79,7 +81,8 @@ canonical JSON SHA-256。每筆插畫的 `shortlist` 指向 run，並保存實�
 日文來源頁依正規化 URL 排序。圖片對鍵排序去重。一代的 image_key 是普通或進化面
 使用的資源 ID，二代是各面的 API 圖片 hash。`max_inliers` 記完整比較最高分，
 `candidates` 至少保留一張最高分圖的 URL、hash、裁框與分數，分片只需保存供審查的證據。
-建置由完整凍結 API 重算圖庫指紋，並檢查列出的圖仍屬圖庫。採納審查核對完整分數表
+全圖庫比對指令產生的圖庫結果另記 `catalogue_coverage.compared`，表示該遊戲此次實際逐對比過的
+去重圖檔數。建置由完整凍結 API 重算圖庫指紋，並檢查列出的圖仍屬圖庫。採納審查核對完整分數表
 與額外變體圖。離線建置使用釘住的 API 與 authored 證據。
 
 全圖庫逐對比對後，灰區可依採納的人工裁決記為完整負面。裁決若明示適用於其餘候選，
@@ -103,7 +106,7 @@ SV1 非零 `resource_card_id` 先解析為圖片資源 ID，0 回自身 card_id�
 composer 將入口的 exact index/shard hash、recipe、OpenCV 版加入 BuildContext。
 intake 驗 art/face 與 witness 的現行歸屬、數位 API 圖片 metadata。同卡範圍另驗
 fresh 同卡目標集合；負面按範圍驗全部應涵蓋的面與 styles。任一範圍改變退 unknown，
-不能繼續發布舊負面。機械正面取 >=100 的候選；人工正面只取明示的 matched_candidates，
+不能繼續發布舊負面。機械正面取 >=100 的候選；人工正面合併明示的 matched_candidates 與 automatic_candidates，
 建立 `digital_art`／`digital_art_link`，不擴及其他灰區候選；
 `digital_art_coverage` 以 `(art_id,game)` 保存 state、scope 與 as_of。
 數位卡／面與名稱最小閉包重用 `import_digital`，重複插入須逐欄相同，衝突失敗。

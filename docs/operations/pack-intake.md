@@ -421,14 +421,40 @@ AI 的判定標 `method: ai`，只是供審閱的依據，合併前要維護者�
    分數落在灰區的逐對看圖；同圖的結論要人工確認，工具不推定。新組手寫進 `authored/registry/art/<代號>/`；新版次加入既有組用
    `sve-carddb registry extend-art --inputs … --decisions … --write`（[既有 art 擴組](../schema/domains/registry-renewal.md#既有-art-擴組)）。
 
-3. **線上版卡圖**。逐幅比對本輪新增插畫，包括沒有同名連結的新卡。用拍卡模型的插畫向量對凍結的
-   SV1 與 SVWB 全卡片圖庫各取候選，再以[線上版卡圖採納](../schema/domains/digital-art-matches.md)
-   的固定 SIFT recipe 核對普通、進化、異畫與 styles。寫
-   `authored/digital/art-matches/<代號>/`，並把新分片的路徑列進上一層 `authored/digital/art-matches/index.yaml` 的 `includes`，漏列會被 loader 拒絕。
-   產生分片的程式不在 repo；灰區由人裁決並記在 `manual_review`。
-   「SVE 專屬」要求各面在兩代卡片圖庫都有符合採納條件的負面。短名單全數低於 10 且通過該代的
-   召回率與跨卡片排名驗證時才可採納，記錄短名單來源與測量值。未具合格證據時保持未知，
-   可改以全圖庫逐對比對取得完整證據。完整比對的灰區須記錄人工裁決及其適用範圍，待裁決期間保持未知。
+3. **線上版卡圖**。完成數位連結與同圖分組後，以本輪的建置配方、含 `inputs.json` 與 `build.sqlite`
+   的離線建置 bundle，以及該 bundle 釘住的 SVE 圖片索引比對本輪新增插畫。SV1 與 SVWB 圖庫使用
+   凍結的原圖，維持爬取目錄的 `media/images/sv1/` 與 `media/images/svwb/` 結構。
+   凍結 API、SVE 原圖與裁框沿建置配方、來源歸檔及 authored 覆寫。
+
+   ```bash
+   uv --directory carddb run --extra art-matching sve-carddb digital-art-matches compare \
+     --inputs /private/run/recipe.json --bundle /private/run/bundle \
+     --image-index /private/image-state/image-index/<sha256>.json \
+     --digital-images /private/frozen-digital-images --output /private/work/digital-art \
+     --workers 4
+   ```
+
+   預設選未出現在既有卡圖採納索引的插畫，包括沒有同卡連結的卡。可重複指定 `--pack` 或
+   `--art-id` 核對特定插畫。工具按圖檔內容去重，保留相同圖檔的卡片身分供同卡範圍判定。
+   SV1 如缺 API 宣告的原圖，先核對官方卡片頁資源，把確定屬於本批範圍的缺圖以「圖片 URL → 缺圖原因」
+   的 JSON 字典交給 `--sv1-omissions`。逐對結果適用於此次實際比對的圖庫。
+   若中斷，以相同指令與私人輸出目錄續跑。輸入內容改變時使用新的輸出目錄。
+
+   `findings.json` 列各幅在兩代的最高分、比對數與候選。`review/` 有待裁決候選的插畫並排圖。
+   依[線上版卡圖採納](../schema/domains/digital-art-matches.md)核對待審候選，把 `decisions.template.json`
+   複製成 `decisions.json`，填入 `source`、`reviewed_on` 及每個候選的 `same` 或 `different`。
+   100～199 分的候選只有在既有同卡範圍內才會自動採用，跨卡候選與 10～99 分的候選須裁決。
+   全部低於 10 的完整比對可直接記為負面。「SVE 專屬」須每面在兩代均有符合採納條件的負面。
+
+   ```bash
+   uv --directory carddb run sve-carddb digital-art-matches adopt \
+     --repo /absolute/checkout --output /private/work/digital-art --filing <代號> \
+     --decisions /private/work/digital-art/decisions.json
+   ```
+
+   沒有待審候選時省略 `--decisions`。採納會新增 `authored/digital/art-matches/<代號>/`
+   分片及索引的 `includes`，已有紀錄的插畫與遊戲組合不能重複追加。比對分數表、裁決工作檔與並排圖留在私人目錄。
+
 4. **標誌卡與編號卡**（PR 卡）。同圖登錄完成後才跑，工具才有比對參照；沒有參照時只剩金色區域偵測，會漏掉銀色或彩色的標誌：
 
    ```bash
