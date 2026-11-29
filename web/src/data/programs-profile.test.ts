@@ -37,6 +37,22 @@ describe("DSL program snapshot profile", () => {
     )
     expect(isCompatible({ ...manifest, required_capabilities: oldCapabilities })).toBe(false)
   })
+
+  it("reports a retired manifest field with both versions and without its value", () => {
+    const manifest = objectValue(v3Fixture("manifest.json"))
+    expect(() => readManifest({ ...manifest, min_reader_version: "private-value" })).toThrow(
+      /^shape: manifest \(format_version=4\.0\.0, data_version=preview-20260929T010203Z-0001\): unexpected field min_reader_version$/u,
+    )
+  })
+
+  it("reports a missing manifest field and redacts a malformed data version", () => {
+    const manifest = objectValue(v3Fixture("manifest.json"))
+    delete manifest["files"]
+    manifest["data_version"] = "private-value"
+    expect(() => readManifest(manifest)).toThrow(
+      /^shape: manifest \(format_version=4\.0\.0, data_version=unavailable\): missing field files$/u,
+    )
+  })
 })
 
 describe("DSL profile tuple decoding", () => {

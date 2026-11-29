@@ -392,6 +392,24 @@ describe("createSnapshotClient: verified snapshot records", () => {
     expect(client.snapshot()).toStrictEqual(original.snapshot())
   })
 
+  it("reports the rejected version index entry field without its value", async () => {
+    const served = serve(base)
+    const index = objectValue(parseJson(served.files.get(INDEX) ?? ""))
+    const current = objectValue(index["current"])
+    served.files.set(
+      INDEX,
+      canonical({ ...index, current: { ...current, min_reader_version: "private-value" } }),
+    )
+    const client = createSnapshotClient(base, { fetch: served.fetcher })
+    await client.load()
+    expect(client.status()).toMatchObject({
+      state: "error",
+      kind: "corrupt",
+      detail: "shape: version index (index_format=2): unexpected field current.min_reader_version",
+    })
+    expect(served.requests).toEqual([INDEX])
+  })
+
   it("keeps local data when the new manifest fails verification", async () => {
     const storage = memoryCache()
     const original = createSnapshotClient(base, {

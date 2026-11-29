@@ -1,11 +1,5 @@
-import { fail, SnapshotError } from "./format-v3/errors"
-import {
-  canonicalText,
-  type JsonObject,
-  type JsonValue,
-  objectValue,
-  stringValue,
-} from "./format-v3/json"
+import { fail, fieldNameForError, SnapshotError } from "./format-v3/errors"
+import { canonicalText, type JsonObject, stringValue } from "./format-v3/json"
 import { incompatibility } from "./format-v3/reader"
 import { SUPPORTED_PROFILES } from "./format-v3/schema"
 
@@ -20,11 +14,18 @@ const ENTRY_FIELDS = [
 const ENTRY_KEYS = new Set<string>([...ENTRY_FIELDS, "manifest_path", "manifest_sha256"])
 const INDEX_FORMAT = 2
 
-function indexEntry(value: JsonValue | undefined): JsonObject {
-  const entry = objectValue(value)
-  const keys = Object.keys(entry)
-  if (keys.length !== ENTRY_KEYS.size || keys.some((key) => !ENTRY_KEYS.has(key)))
-    fail("shape", "version index entry has invalid fields")
+function indexEntry(index: JsonObject, source: "current" | "previous"): JsonObject {
+  const label = `version index (index_format=${String(INDEX_FORMAT)})`
+  const value = index[source]
+  if (value === undefined) fail("shape", `${label}: missing field ${source}`)
+  if (value === null || typeof value !== "object" || Array.isArray(value))
+    fail("shape", `${label}: invalid field ${source} (type)`)
+  const entry = value
+  const extra = Object.keys(entry).find((key) => !ENTRY_KEYS.has(key))
+  if (extra !== undefined)
+    fail("shape", `${label}: unexpected field ${source}.${fieldNameForError(extra)}`)
+  const missing = [...ENTRY_KEYS].find((key) => !Object.hasOwn(entry, key))
+  if (missing !== undefined) fail("shape", `${label}: missing field ${source}.${missing}`)
   return entry
 }
 
@@ -39,7 +40,7 @@ export function requireIndexFormat(index: JsonObject): void {
     )
   fail(
     "shape",
-    `invalid public version index: index_format=${format === undefined ? "missing" : typeof format === "object" && format !== null ? "non-scalar" : String(format).slice(0, 40)} (${supported})`,
+    `invalid public version index: ${format === undefined ? "missing" : "invalid"} field index_format (${supported})`,
   )
 }
 
@@ -63,8 +64,8 @@ export function indexEntries(index: JsonObject): {
   current: JsonObject
   previous: JsonObject | null
 } {
-  const current = indexEntry(index["current"])
-  const previous = index["previous"] === null ? null : indexEntry(index["previous"])
+  const current = indexEntry(index, "current")
+  const previous = index["previous"] === null ? null : indexEntry(index, "previous")
   if (
     previous &&
     (current["data_version"] === previous["data_version"] ||
