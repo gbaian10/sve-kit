@@ -110,9 +110,7 @@ Use the component as the scope, so `git log --grep '(carddb)'` shows one compone
 | `docs`                | ADRs and design docs                         |
 | _(none)_              | CI, tools, top-level docs (`ci` issue label) |
 
-Each component is versioned on its own, and its next version is worked out from the commits
-that carry its scope. So keep one component per commit: when a change touches several components,
-split it into one commit per component. Commits without a scope never bump a component version.
+Keep one component per commit so its scope identifies the affected component in Git history.
 Write the description and body in one natural language; do not repeat the same text in two languages.
 The gitmoji, type and scope are fixed tokens and do not count.
 
@@ -122,6 +120,13 @@ Credit authors and reviewers in the PR description so their contributions can be
 recorded in the squash commit. Use `Acked-by` only when the maintainer personally
 approved that change. See [AGENTS.md](AGENTS.md) for automated contribution and
 review procedures.
+
+## Release versions
+
+The maintainer selects release versions independently of commit scopes. Website releases use
+`web-<YY.M.D>` by the release date in `Asia/Taipei`. `sve-carddb` releases use `carddb-v<X.Y.Z>`.
+The snapshot format version follows the transport contract, and each export gets its own data version.
+See the [release rules](docs/operations/releases.md) for version selection, tag stability and deployment.
 
 ## Coding standards
 

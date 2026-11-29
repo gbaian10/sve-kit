@@ -11,6 +11,7 @@ yet, and the engine and web client are prototypes. See the
 | [Matches](matches.md) | Confirmed Durable Object storage, recovery and information constraints |
 | [Replays](replays.md) | Replay visibility, version provenance and public asset retention |
 | [Cloudflare development](cloudflare-development.md) | Existing development configuration and maintainer-run verification procedure |
+| [Release rules](../operations/releases.md) | Website and package tags, snapshot versions and production deployment policy |
 
 The architecture and replay contracts cite the adopted project rules and ADRs.
 The explicitly confirmed storage-cleanup and admission requirements are attributed
