@@ -244,7 +244,7 @@ describe("Index v2 finite window", () => {
     expect(client.snapshot()?.entrySource).toBe("previous")
     expect(served.requests.some((p) => p.includes("pages/"))).toBe(false)
   })
-  it.each([{ required_capabilities: ["unknown-capability"] }, { min_reader_version: "9.0.0" }])(
+  it.each([{ required_capabilities: ["unknown-capability"] }, { format_version: "4.0.1" }])(
     "uses previous for a future current entry %j without treating Index v2 as corrupt",
     async (change) => {
       const first = v3Version()

@@ -38,12 +38,6 @@
           "minItems": 1,
           "uniqueItems": true
         },
-        "min_reader_version": {
-          "enum": [
-            "4.1.1",
-            "4.1.2"
-          ]
-        },
         "required_capabilities": {
           "const": [
             "column-partition-v1",
@@ -165,7 +159,6 @@
         "data_as_of",
         "regions",
         "languages",
-        "min_reader_version",
         "required_capabilities",
         "engine_support_target",
         "files",

@@ -591,11 +591,10 @@ describe("catalog preparation at client publication boundaries", () => {
       if (!card) throw new Error("Missing fixture card")
       delete card["id"]
     }
-    // An old preview verified under minimum 4.0.1 has the eight-band global detail layout.
     const record = {
       manifest:
         failure === "reader admission"
-          ? { ...snapshot.manifest, min_reader_version: "4.0.1" }
+          ? { ...snapshot.manifest, reader_version: "4.0.1" }
           : snapshot.manifest,
       config: snapshot.config,
       bootstrap,

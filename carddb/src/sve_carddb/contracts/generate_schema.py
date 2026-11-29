@@ -139,7 +139,6 @@ def _program_dependencies(source: dict[str, JsonValue], selected: Profile) -> No
     properties = object_value(programs["properties"])
     version: dict[str, JsonValue] = {"const": selected.version}
     manifest["format_version"] = version
-    manifest["min_reader_version"] = {"const": selected.min_reader_version}
     manifest["required_capabilities"] = {
         "const": list[JsonValue](selected.capabilities)
     }

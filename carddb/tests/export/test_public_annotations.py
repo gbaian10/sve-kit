@@ -84,16 +84,12 @@ def _descriptor(
     return {}
 
 
-# These two cases describe other reader versions and check the case specification,
+# These cases describe other readers and check the case specification,
 # not the installed reader.
 def _peer_admits(entry: dict[str, JsonValue], reader: dict[str, JsonValue]) -> bool:
-    return (
-        entry["format_version"] in array(reader["supported_formats"])
-        and tuple(map(int, string(entry["min_reader_version"]).split(".")))
-        <= tuple(map(int, string(reader["reader_version"]).split(".")))
-        and set(map(string, array(entry["required_capabilities"])))
-        <= set(map(string, array(reader["supported_capabilities"])))
-    )
+    return entry["format_version"] in array(reader["supported_formats"]) and set(
+        map(string, array(entry["required_capabilities"]))
+    ) <= set(map(string, array(reader["supported_capabilities"])))
 
 
 def _admission(

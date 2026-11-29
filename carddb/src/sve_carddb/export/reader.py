@@ -4,6 +4,7 @@ This reference implementation accepts already decompressed bytes. It is not the
 browser's streaming store, a publisher, or a validator of build-only evidence.
 """
 
+import re
 from dataclasses import dataclass
 from graphlib import CycleError, TopologicalSorter
 from operator import itemgetter
@@ -11,7 +12,7 @@ from typing import TYPE_CHECKING
 
 from pydantic import JsonValue
 
-from sve_carddb.contracts.profiles import MEDIA, PROGRAM_DEPENDENCIES, profile
+from sve_carddb.contracts.profiles import MEDIA, PROFILES, PROGRAM_DEPENDENCIES, profile
 from sve_carddb.contracts.snapshot import (
     decode,
     definition,
@@ -50,6 +51,10 @@ if TYPE_CHECKING:
 
 type Row = dict[str, JsonValue]
 type View = dict[str, list[Row]]
+
+INDEX_FORMAT = 2
+_SUPPORTED_PROFILES = ", ".join(item.version for item in PROFILES)
+_VERSION = re.compile(r"[0-9]{1,16}(?:\.[0-9]{1,16}){2}\Z")
 
 
 class SnapshotCompatibilityError(ValueError):
@@ -692,20 +697,9 @@ def read_snapshot(manifest_value: JsonValue, payloads: Mapping[str, bytes]) -> V
 def validate_manifest(manifest_value: JsonValue) -> None:
     """Validate the complete manifest independently of payload decoding."""
     manifest = object_value(manifest_value)
-    version = string(manifest["format_version"])
-    try:
-        selected = profile(version)
-    except ValueError:
-        raise SnapshotCompatibilityError(
-            "Unsupported snapshot format profile"
-        ) from None
-    minimum = string(manifest["min_reader_version"])
-    capabilities = set(map(string, array(manifest["required_capabilities"])))
-    if minimum != selected.min_reader_version or capabilities != set(
-        selected.capabilities
-    ):
-        raise SnapshotCompatibilityError("Unsupported reader version or capability")
-    validate("Manifest", manifest, selected.version)
+    if (reason := incompatibility(manifest)) is not None:
+        raise SnapshotCompatibilityError(f"Manifest admission rejected {reason}")
+    validate("Manifest", manifest, string(manifest["format_version"]))
     files = _files(manifest)
     _metadata(manifest, files)
     configs = [file for file in files.values() if file["role"] == "config"]
@@ -752,20 +746,52 @@ def join_payloads(manifest_value: JsonValue, payloads: Mapping[str, bytes]) -> V
     return view
 
 
+def incompatibility(entry: Row) -> str | None:
+    """Explain why the installed wire profiles cannot read these requirements."""
+    version = string(entry["format_version"])
+    supported = f"supported profiles: {_SUPPORTED_PROFILES}"
+    if not _VERSION.fullmatch(version):
+        return f"invalid format_version ({supported})"
+    context = f"format_version={version} ({supported})"
+    try:
+        selected = profile(version)
+    except ValueError:
+        return f"{context}: unregistered format profile"
+    capabilities = array(entry["required_capabilities"])
+    expected = set(selected.capabilities)
+    declared = set(map(string, capabilities))
+    if declared - expected:
+        return f"{context}: unsupported required_capabilities"
+    if declared != expected:
+        return f"{context}: missing required_capabilities for this profile"
+    if capabilities != list(selected.capabilities):
+        return f"{context}: required_capabilities must be sorted and unique"
+    return None
+
+
 def compatible(entry: Row) -> bool:
     """Negotiate requirements supported by the installed wire parser."""
-    try:
-        selected = profile(string(entry["format_version"]))
-    except ValueError:
-        return False
-    return entry["min_reader_version"] == selected.min_reader_version and set(
-        map(string, array(entry["required_capabilities"]))
-    ) <= set(selected.capabilities)
+    return incompatibility(entry) is None
+
+
+def require_index_format(index: Row) -> None:
+    """Report the envelope version before interpreting its entries."""
+    received = index.get("index_format")
+    support = f"supported index_format={INDEX_FORMAT}; profiles: {_SUPPORTED_PROFILES}"
+    if type(received) is not int:
+        raise ValueError(
+            f"Invalid public version index: index_format must be an integer ({support})"
+        )
+    if received != INDEX_FORMAT:
+        raise SnapshotCompatibilityError(
+            f"Unsupported public version index: index_format={received} ({support})"
+        )
 
 
 def read_index(value: JsonValue, manifests: Mapping[str, bytes]) -> Row:
     """Verify the readable retained window, without loading incompatible manifests."""
     index = object_value(value)
+    require_index_format(index)
     validate("Index", index, MEDIA)
     entries = [object_value(index["current"])]
     if index["previous"] is not None:
@@ -794,7 +820,6 @@ def read_index(value: JsonValue, manifests: Mapping[str, bytes]) -> Row:
                 "data_version",
                 "published_at",
                 "format_version",
-                "min_reader_version",
                 "required_capabilities",
                 "engine_support_target",
             )

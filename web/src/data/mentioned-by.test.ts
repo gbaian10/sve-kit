@@ -6,6 +6,7 @@ import { createSnapshotClient } from "./client"
 import { arrayValue, canonical, type JsonObject, objectValue, stringValue } from "./format-v3/json"
 import { isCompatible, readContainer, readManifest } from "./format-v3/reader"
 import { digest } from "./format-v3/sha256"
+import { entryFields } from "./index-entry"
 import { createLocator, homeSetOwner } from "./locator"
 import { v3Fixture } from "./v3-fixture"
 
@@ -15,7 +16,7 @@ describe("current card-name back references", () => {
     const manifest = objectValue(native["manifest"])
     const hash = digest(canonical(manifest))
     const entry: JsonObject = {
-      ...manifest,
+      ...entryFields(manifest),
       manifest_path: `snapshots/manifests/${hash.slice(7)}.json`,
       manifest_sha256: hash,
     }
@@ -70,9 +71,7 @@ describe("current card-name back references", () => {
     )?.rows
     expect(rows).toEqual([{ card_id: "old_card", region: "jp", from_card_id: "card" }])
     expect(requests.slice(before)).toEqual([])
-    expect(manifest["min_reader_version"]).toBe("4.0.4")
     expect(isCompatible(manifest)).toBe(true)
-    expect(isCompatible({ ...manifest, min_reader_version: "4.0.3" })).toBe(false)
   })
   it("keeps JP and EN rows in one shared engine file and rejects a regional container", () => {
     const native = objectValue(v3Fixture("mentioned-by-native.json"))
@@ -99,24 +98,19 @@ describe("current card-name back references", () => {
       "back references require shared engine",
     )
   })
-  it("rejects the old preview in the shared mixed reader-minimum window", () => {
+  it("reads both registered formats in the shared mixed-profile window", () => {
     const mixed = arrayValue(v3Fixture("index-cases.json"))
       .map((raw) => objectValue(raw))
-      .find((item) => item["name"] === "mixed-reader-minimum-window")
+      .find((item) => item["name"] === "mixed-profile-window")
     if (!mixed) throw new Error("missing mixed-window fixture")
     const index = objectValue(mixed["index"])
-    const entries = [objectValue(index["current"]), objectValue(index["previous"])]
-    expect(entries.map((entry) => entry["min_reader_version"])).toEqual(["4.0.4", "4.0.1"])
-    for (const [i, entry] of entries.entries()) {
-      expect(isCompatible(entry)).toBe(i === 0)
-      if (i === 0) {
-        const manifest = objectValue(
-          objectValue(mixed["manifests"])[stringValue(entry["manifest_sha256"])],
-        )
-        expect(readManifest(manifest).manifest["min_reader_version"]).toBe(
-          entry["min_reader_version"],
-        )
-      } else expect(() => readManifest(entry)).toThrow("unsupported format")
+    for (const slot of ["current", "previous"]) {
+      const entry = objectValue(index[slot])
+      expect(isCompatible(entry)).toBe(true)
+      const manifest = objectValue(
+        objectValue(mixed["manifests"])[stringValue(entry["manifest_sha256"])],
+      )
+      expect(readManifest(manifest).manifest["format_version"]).toBe(entry["format_version"])
     }
   })
 })

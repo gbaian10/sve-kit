@@ -6,9 +6,29 @@ import { arrayValue, type JsonObject, type JsonValue, objectValue, stringValue }
 const schemaRoot: JsonObject = objectValue(contract)
 const definitions = objectValue(schemaRoot["$defs"])
 
+const CAPABILITIES: readonly string[] = [
+  "column-partition-v1",
+  "fragment-container-v1",
+  "image-entity-buckets-v1",
+  "rules-name-on-demand-v1",
+  "digital-same-name-links-v1",
+  "image-id-url-v1",
+  "jp-source-translation-v1",
+  "public-annotation-v1",
+]
+
+const FORMAT_PROFILES = new Map([
+  ["4.0.0", CAPABILITIES],
+  ["4.1.0", [...CAPABILITIES, "dsl-programs-v1"]],
+  ["4.2.0", [...CAPABILITIES, "dsl-programs-v1", "dsl-program-dependencies-v1"]],
+])
+export const SUPPORTED_PROFILES = [...FORMAT_PROFILES.keys()].join(", ")
+export function profileCapabilities(version: string): readonly string[] | undefined {
+  return FORMAT_PROFILES.get(version)
+}
+
 export function definition(name: string, version = "4.0.0"): JsonObject {
-  if (version !== "4.0.0" && version !== "4.1.0" && version !== "4.2.0")
-    fail("unsupported-version", "unsupported schema profile")
+  if (!profileCapabilities(version)) fail("unsupported-version", "unsupported schema profile")
   const value = definitions[name]
   if (value === undefined) throw new Error(`unknown schema definition ${name}`)
   return objectValue(value)

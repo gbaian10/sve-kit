@@ -438,12 +438,10 @@
     "rehash": false
   },
   {
-    "name": "future-reader",
+    "name": "unregistered-format-patch",
     "target": "manifest",
-    "path": [
-      "min_reader_version"
-    ],
-    "value": "99.0.0",
+    "path": ["format_version"],
+    "value": "4.0.1",
     "rehash": false
   },
   {

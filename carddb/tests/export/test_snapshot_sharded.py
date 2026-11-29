@@ -135,7 +135,6 @@ def test_independent_minor_golden(
     ("field", "value"),
     [
         ("format_version", "1.2.0"),
-        ("min_reader_version", "1.0.0"),
         ("partitioning", {"algorithm": "sha256-mod-v1", "bucket_count": 32}),
         ("required_capabilities", ["column-partition-v1", "fragment-container-v1"]),
     ],

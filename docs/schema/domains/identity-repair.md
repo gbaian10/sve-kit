@@ -276,8 +276,7 @@ transition 分片最後寫入，因此中斷時已有新版次卻缺對應 trans
 
 公開形狀新增 kind=revert 與 required nullable reverts_id。format `1.0.0` 仍為候選時，依
 [機器契約的候選期規則](../export/snapshot-contract.md) 在候選內同步修訂 Schema、欄序、golden 與 reader，
-不要求額外升版；正式凍結後才至少升 minor、加入 `identity-revert-v1` required capability，
-並提高 min_reader_version。尚未完成 reader／匯出器相容實作時不得發布含此格式的快照。
+不要求額外升版；正式凍結後才至少升 minor、加入 `identity-revert-v1` required capability 並登錄該格式 profile。尚未完成 reader／匯出器相容實作時不得發布含此格式的快照。
 
 ## 7. 完整封套合成例子與 hash 驗算
 

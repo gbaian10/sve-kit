@@ -9,7 +9,7 @@ producer、Python reader、TS 解碼器與 read_api 已切換為 4.0.0，Web 依
 
 ## 1. 版本與驗證邊界
 
-`format_version=4.0.0`；現行快照的 `min_reader_version=4.0.4`，依[固定 band 與舊 preview 准入規則](snapshot-transport.md#11-版本與相容判斷)，annotation 元件本身的欄序與能力不變。新增必要 annotation，改變 Translation／FieldTranslation／cr_clause
+`format_version=4.0.0`。依[固定格式與准入規則](snapshot-transport.md#11-版本與相容判斷)，annotation 元件本身的欄序與能力不變。新增必要 annotation，改變 Translation／FieldTranslation／cr_clause
 欄序並移除 basis 值，依[傳輸契約 §1.1](snapshot-transport.md#11-版本與相容判斷)升 major。
 所有 manifest、config、container、programs、changes 與 index entry 宣告同步；
 `index_format=2` 不變。空 annotation 或無繁中列的快照仍須宣告全部能力。
@@ -334,7 +334,7 @@ W-only 的語言／資格案例驗具體成功結果，P-only 的來源真實性
 | 分類（依驗證先後） | 拒絕內容 | 固定 group |
 | --- | --- | --- |
 | wire | 非 canonical、重複鍵、浮點表示、surrogate | PA-02／PA-09 |
-| format／reader_version／capability | 未支援版本、minimum、能力未知／缺少／亂序／重複 | PA-01 |
+| format／capability | 未支援格式、能力未知／缺少／亂序／重複 | PA-01 |
 | shape／enum／tuple／descriptor | 必填／nullable／額外欄、未知 basis、長度、欄序 | PA-02 |
 | duplicate_key | 重複公開主鍵或複合鍵（含父 owner 內 FieldTranslation 的 field/ordinal/target_lang） | PA-03／PA-05／PA-06 |
 | reference／owner／text_identity | 缺公開目標、未被引用的 annotation_set、錯 card／face／模式、text 不相等 | PA-03／PA-05／PA-06／PA-07 |

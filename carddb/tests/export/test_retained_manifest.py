@@ -26,7 +26,6 @@ def envelope() -> dict[str, JsonValue]:
         "data_version": "preview-20261019T010203Z-0001",
         "published_at": "2026-10-19T01:02:03Z",
         "format_version": MEDIA,
-        "min_reader_version": "4.0.0",
         "required_capabilities": list(profile(MEDIA).capabilities),
         "engine_support_target": {
             "engine_version": None,
@@ -53,7 +52,6 @@ def entry(value: dict[str, JsonValue], raw: bytes) -> dict[str, JsonValue]:
             "data_version",
             "published_at",
             "format_version",
-            "min_reader_version",
             "required_capabilities",
             "engine_support_target",
         )

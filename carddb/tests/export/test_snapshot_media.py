@@ -347,7 +347,6 @@ def test_index_two_window_and_no_recursive_changes_history() -> None:
                 "data_version",
                 "published_at",
                 "format_version",
-                "min_reader_version",
                 "required_capabilities",
                 "engine_support_target",
             )
@@ -693,9 +692,7 @@ def test_group_version_selector_and_disabled_urls(images: PublicImages) -> None:
         display_url(printing | {"id": "other"}, face, media, "card_s")
 
 
-@pytest.mark.parametrize(
-    "incompatible", ["future_format", "unknown_capability", "future_minimum"]
-)
+@pytest.mark.parametrize("incompatible", ["future_format", "unknown_capability"])
 def test_index_future_current_is_not_corruption_and_compatible_previous_is_readable(
     incompatible: str,
 ) -> None:
@@ -710,7 +707,6 @@ def test_index_future_current_is_not_corruption_and_compatible_previous_is_reada
             "data_version",
             "published_at",
             "format_version",
-            "min_reader_version",
             "required_capabilities",
             "engine_support_target",
         )
@@ -725,9 +721,7 @@ def test_index_future_current_is_not_corruption_and_compatible_previous_is_reada
         manifest_sha256="sha256:" + "a" * 64,
     )
     if incompatible == "future_format":
-        current.update(format_version="99.0.0", min_reader_version="99.0.0")
-    elif incompatible == "future_minimum":
-        current["min_reader_version"] = "99.0.0"
+        current["format_version"] = "99.0.0"
     else:
         capabilities: list[JsonValue] = [
             *array(current["required_capabilities"]),

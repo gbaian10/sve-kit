@@ -171,7 +171,7 @@ class FormatLockTests(unittest.TestCase):
         check_lock(pin(value, frozen=True), {"4.0.0": value}, initial)
 
     def test_enum_and_profile_constants_require_update(self) -> None:
-        """Schema enums, buckets, bands, minimum reader and capabilities are pinned."""
+        """Schema enums, buckets, bands and capabilities are pinned."""
         selected = PROFILES[0]
         old = fingerprint(schema(), profile_contract(selected))
         changed = schema()
@@ -183,7 +183,6 @@ class FormatLockTests(unittest.TestCase):
             fingerprint(schema(), profile_contract(profile))
             for profile in (
                 replace(selected, buckets=32),
-                replace(selected, min_reader_version="4.1.0"),
                 replace(selected, capabilities=(*selected.capabilities, "extra")),
                 replace(selected, text_bands=replace(selected.text_bands, shared=4)),
                 replace(selected, image_bands=replace(selected.image_bands, family=16)),

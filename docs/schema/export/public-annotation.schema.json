@@ -71,9 +71,6 @@
         "format_version": {
           "const": "4.0.0"
         },
-        "min_reader_version": {
-          "const": "4.0.4"
-        },
         "required_capabilities": {
           "const": [
             "column-partition-v1",
@@ -87,7 +84,7 @@
           ]
         }
       },
-      "required": ["format_version", "min_reader_version", "required_capabilities"],
+      "required": ["format_version", "required_capabilities"],
       "additionalProperties": false
     },
     "PublicTextOwner": {

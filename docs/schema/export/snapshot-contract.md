@@ -12,7 +12,7 @@
 
 此資源釘候選 format `4.0.0`、bucket_count=64；它是可核算的契約配置，不宣稱正式容量凍結。
 正式配置仍依傳輸契約 §5 量測；更換配置須同步 Schema、樣本與 reader 支援表。
-公開 enum 是固定集合；正式凍結後，新增值須依傳輸契約 §1.1 升 minor 並提高 `min_reader_version`。
+公開 enum 是固定集合；正式凍結後，新增值須依傳輸契約 §1.1 升 minor 並登錄該格式 profile。
 候選期間直接同步 Schema 與 golden，不改變既有 enum 值的語義。
 
 有效 JP 繁中依同卡同面及精確來源檢查取完整效果，不以已知 divergence 或日英段落數不同禁止，
@@ -60,11 +60,11 @@ uv --directory carddb run python -m sve_carddb.contracts.generate_schema
 uv --directory carddb run pytest tests/contracts/test_snapshot_contract.py
 ```
 
-4.1 資源位於 `schema/v4/`；source.json 只覆寫 4.0 共用 tuple 來源的封套、Manifest 與 Programs，避免維護兩份欄序。4.1 新增 `dsl-programs-v1`，最低 reader 為 4.1.2；原有 tuple 欄序與分片配置沿用 4.0。產生器從 `dsl/program.schema.json` 及 `dsl/author-nodes.schema.json` 取必要閉包，將外部名稱轉成釘住的本地 `$defs`，expanded profile 的動態參數／generated 引用固定拒絕。DSL 原檔變更同樣觸發格式鎖，不能只更新套件 Schema 而漏改權威語法。
+4.1 資源位於 `schema/v4/`；source.json 只覆寫 4.0 共用 tuple 來源的封套、Manifest 與 Programs，避免維護兩份欄序。4.1 新增 `dsl-programs-v1`；原有 tuple 欄序與分片配置沿用 4.0。產生器從 `dsl/program.schema.json` 及 `dsl/author-nodes.schema.json` 取必要閉包，將外部名稱轉成釘住的本地 `$defs`，expanded profile 的動態參數／generated 引用固定拒絕。DSL 原檔變更同樣觸發格式鎖，不能只更新套件 Schema 而漏改權威語法。
 
 `test_schema_regeneration_matches_committed_structure` 從來源重新產生並比較提交版的解析結構；另以未啟用 format checker 的 Draft 2020-12 驗證器拒絕共用形狀反例。產生器只產生 Schema，不生成 golden 或預期 logical view。欄位變更仍須對照 snapshot-format／snapshot-transport 審核，並依傳輸契約判定版本變動。
 
-4.2 資源產生到 `schema/v5/`。沿用 4.1 的 tuple、分片、config、changes 與 DSL AST Schema，另定義擴充的 manifest／Programs 封套與永久版次關聯。最低 reader 為 4.2.1，必要能力包含 `dsl-program-dependencies-v1`。非程式附件固定用 4.1 wire，程式包用 4.2。
+4.2 資源產生到 `schema/v5/`。沿用 4.1 的 tuple、分片、config、changes 與 DSL AST Schema，另定義擴充的 manifest／Programs 封套與永久版次關聯。必要能力包含 `dsl-program-dependencies-v1`。非程式附件固定用 4.1 wire，程式包用 4.2。
 
 ## 格式指紋鎖定
 
@@ -75,7 +75,7 @@ uv --directory carddb run pytest tests/contracts/test_snapshot_contract.py
 指紋的來源只有正式定義：
 
 - 重新產生的 `contract.schema.json`，包含 tuple 欄序、型別、nullable、enum、固定 descriptor、主鍵、fragment 配置及准入欄位。提交版須與來源的契約一致。
-- `contracts/profiles.py` 的 `PROFILES` 資料值直接序列化，包含版號、資源、bucket 數、文字／影像 band 寬度與家族例外、capabilities、最低 reader 版本。producer 與 reader 仍使用同一份 profile 常數，不另寫一份配置清單。
+- `contracts/profiles.py` 的 `PROFILES` 資料值直接序列化，包含版號、資源、bucket 數、文字／影像 band 寬度與家族例外及 capabilities。producer 與 reader 仍使用同一份 profile 常數，不另寫一份配置清單。
 
 共用合成 golden `tests/fixtures/snapshot-contract/v3/**` 是 Python、Web、Rust 共用的 reader 測試輸入，由消費端行為測試驗證；它們不納入格式指紋。樣本新增、刪除、改名或內容變更不要求更新格式鎖。
 
@@ -136,7 +136,7 @@ uv --directory carddb run pytest tests/contracts/test_snapshot_contract.py
 | 匯出驗收 | `export/transport/__init__.py` 的 `Snapshot.verify` 比對完整 logical view，並驗分片、依賴及 canonical bytes 的 hash 與長度 |
 | 上傳前離線驗收 | `read_api.load_export` 驗完整分片及資產；`sve_publish.commands.upload_command` 先取得此結果，再取得憑證與上傳 |
 | 瀏覽器下載／快取完整性 | `integrity.ts` 的 `transferDigest` 使用 WebCrypto；client／SearchBlobs／MetadataBytes 驗 hash 與 bytes，decoder 不重算；衍生快取紀錄另驗自身 hash |
-| 瀏覽器解碼與准入 | 原生 `JSON.parse`、固定 `x-columns`／`x-types` 解碼及 detail join；保留版本／最低 reader／能力判斷，解析或必要欄位使用失敗顯示載入錯誤 |
+| 瀏覽器解碼與准入 | 原生 `JSON.parse`、固定 `x-columns`／`x-types` 解碼及 detail join；保留已登錄格式與能力判斷，解析或必要欄位使用失敗顯示載入錯誤 |
 | 瀏覽器版本索引核對 | `index-entry.ts` 的 `indexEntries`／`checkEntry`：current／previous 順序、entry 與 manifest 六個准入欄位一致；client 另在工作階段內拒絕 revision 倒退與同 revision 內容改變 |
 
 TS 不再維護完整離線驗證器或只被反例測試呼叫的舊驗證程式；Schema／reader-invalid 反例由 Python 契約測試把關。

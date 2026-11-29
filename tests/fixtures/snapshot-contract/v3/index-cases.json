@@ -8,7 +8,6 @@
         "data_version": "20260929T010203Z-0001",
         "published_at": "2026-09-29T01:02:03Z",
         "format_version": "4.0.0",
-        "min_reader_version": "4.0.4",
         "required_capabilities": [
           "column-partition-v1",
           "digital-same-name-links-v1",
@@ -24,13 +23,13 @@
           "engine_version": null,
           "validation_policy_id": null
         },
-        "manifest_path": "snapshots/manifests/1779b8107978da19218b53abca5ada12733d4be0df9b3befe01e5a64ab8e2729.json",
-        "manifest_sha256": "sha256:1779b8107978da19218b53abca5ada12733d4be0df9b3befe01e5a64ab8e2729"
+        "manifest_path": "snapshots/manifests/f42de037e8045d97b43975aa555bf1fb28c0f6625fe9eb07275ace9d7cb8039f.json",
+        "manifest_sha256": "sha256:f42de037e8045d97b43975aa555bf1fb28c0f6625fe9eb07275ace9d7cb8039f"
       },
       "previous": null
     },
     "manifests": {
-      "sha256:1779b8107978da19218b53abca5ada12733d4be0df9b3befe01e5a64ab8e2729": {
+      "sha256:f42de037e8045d97b43975aa555bf1fb28c0f6625fe9eb07275ace9d7cb8039f": {
         "changes_ref": null,
         "config_ref": {
           "key": "config",
@@ -779,7 +778,6 @@
           "zh-Hant"
         ],
         "mechanic_universe_id": "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-        "min_reader_version": "4.0.4",
         "partitioning": {
           "algorithm": "sha256-mod-v1",
           "bucket_count": 64
@@ -814,7 +812,6 @@
         "data_version": "20261005T010203Z-0001",
         "published_at": "2026-09-29T01:02:03Z",
         "format_version": "99.0.0",
-        "min_reader_version": "99.0.0",
         "required_capabilities": [
           "column-partition-v1",
           "digital-same-name-links-v1",
@@ -837,7 +834,6 @@
         "data_version": "20260929T010203Z-0001",
         "published_at": "2026-09-29T01:02:03Z",
         "format_version": "4.0.0",
-        "min_reader_version": "4.0.4",
         "required_capabilities": [
           "column-partition-v1",
           "digital-same-name-links-v1",
@@ -853,12 +849,12 @@
           "engine_version": null,
           "validation_policy_id": null
         },
-        "manifest_path": "snapshots/manifests/1779b8107978da19218b53abca5ada12733d4be0df9b3befe01e5a64ab8e2729.json",
-        "manifest_sha256": "sha256:1779b8107978da19218b53abca5ada12733d4be0df9b3befe01e5a64ab8e2729"
+        "manifest_path": "snapshots/manifests/f42de037e8045d97b43975aa555bf1fb28c0f6625fe9eb07275ace9d7cb8039f.json",
+        "manifest_sha256": "sha256:f42de037e8045d97b43975aa555bf1fb28c0f6625fe9eb07275ace9d7cb8039f"
       }
     },
     "manifests": {
-      "sha256:1779b8107978da19218b53abca5ada12733d4be0df9b3befe01e5a64ab8e2729": {
+      "sha256:f42de037e8045d97b43975aa555bf1fb28c0f6625fe9eb07275ace9d7cb8039f": {
         "changes_ref": null,
         "config_ref": {
           "key": "config",
@@ -1607,7 +1603,6 @@
           "zh-Hant"
         ],
         "mechanic_universe_id": "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-        "min_reader_version": "4.0.4",
         "partitioning": {
           "algorithm": "sha256-mod-v1",
           "bucket_count": 64
@@ -1642,7 +1637,6 @@
         "data_version": "20261005T010203Z-0001",
         "published_at": "2026-09-29T01:02:03Z",
         "format_version": "99.0.0",
-        "min_reader_version": "99.0.0",
         "required_capabilities": [
           "column-partition-v1",
           "digital-same-name-links-v1",
@@ -1675,7 +1669,6 @@
         "data_version": "20261005T010203Z-0001",
         "published_at": "2026-09-29T01:02:03Z",
         "format_version": "4.0.0",
-        "min_reader_version": "4.0.4",
         "required_capabilities": [
           "column-partition-v1",
           "digital-same-name-links-v1",
@@ -1697,7 +1690,6 @@
         "data_version": "20260929T010203Z-0001",
         "published_at": "2026-09-29T01:02:03Z",
         "format_version": "4.0.0",
-        "min_reader_version": "4.0.4",
         "required_capabilities": [
           "column-partition-v1",
           "digital-same-name-links-v1",
@@ -1713,12 +1705,12 @@
           "engine_version": null,
           "validation_policy_id": null
         },
-        "manifest_path": "snapshots/manifests/1779b8107978da19218b53abca5ada12733d4be0df9b3befe01e5a64ab8e2729.json",
-        "manifest_sha256": "sha256:1779b8107978da19218b53abca5ada12733d4be0df9b3befe01e5a64ab8e2729"
+        "manifest_path": "snapshots/manifests/f42de037e8045d97b43975aa555bf1fb28c0f6625fe9eb07275ace9d7cb8039f.json",
+        "manifest_sha256": "sha256:f42de037e8045d97b43975aa555bf1fb28c0f6625fe9eb07275ace9d7cb8039f"
       }
     },
     "manifests": {
-      "sha256:1779b8107978da19218b53abca5ada12733d4be0df9b3befe01e5a64ab8e2729": {
+      "sha256:f42de037e8045d97b43975aa555bf1fb28c0f6625fe9eb07275ace9d7cb8039f": {
         "changes_ref": null,
         "config_ref": {
           "key": "config",
@@ -2467,7 +2459,6 @@
           "zh-Hant"
         ],
         "mechanic_universe_id": "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-        "min_reader_version": "4.0.4",
         "partitioning": {
           "algorithm": "sha256-mod-v1",
           "bucket_count": 64
@@ -2502,7 +2493,6 @@
         "data_version": "20261005T010203Z-0001",
         "published_at": "2026-09-29T01:02:03Z",
         "format_version": "4.0.0",
-        "min_reader_version": "4.0.4",
         "required_capabilities": [
           "column-partition-v1",
           "digital-same-name-links-v1",
@@ -2510,867 +2500,6 @@
           "future-feature-v1",
           "image-entity-buckets-v1",
           "image-id-url-v1",
-          "rules-name-on-demand-v1"
-        ],
-        "engine_support_target": {
-          "engine_build_hash": null,
-          "engine_version": null,
-          "validation_policy_id": null
-        },
-        "manifest_path": "snapshots/manifests/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json",
-        "manifest_sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-      },
-      "previous": null
-    },
-    "manifests": {},
-    "selected_data_version": null
-  },
-  {
-    "name": "future-minimum-fallback",
-    "index": {
-      "index_format": 2,
-      "revision": 3,
-      "current": {
-        "data_version": "20261005T010203Z-0001",
-        "published_at": "2026-09-29T01:02:03Z",
-        "format_version": "4.0.0",
-        "min_reader_version": "99.0.0",
-        "required_capabilities": [
-          "column-partition-v1",
-          "digital-same-name-links-v1",
-          "fragment-container-v1",
-          "image-entity-buckets-v1",
-          "image-id-url-v1",
-          "jp-source-translation-v1",
-          "public-annotation-v1",
-          "rules-name-on-demand-v1"
-        ],
-        "engine_support_target": {
-          "engine_build_hash": null,
-          "engine_version": null,
-          "validation_policy_id": null
-        },
-        "manifest_path": "snapshots/manifests/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json",
-        "manifest_sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-      },
-      "previous": {
-        "data_version": "20260929T010203Z-0001",
-        "published_at": "2026-09-29T01:02:03Z",
-        "format_version": "4.0.0",
-        "min_reader_version": "4.0.4",
-        "required_capabilities": [
-          "column-partition-v1",
-          "digital-same-name-links-v1",
-          "fragment-container-v1",
-          "image-entity-buckets-v1",
-          "image-id-url-v1",
-          "jp-source-translation-v1",
-          "public-annotation-v1",
-          "rules-name-on-demand-v1"
-        ],
-        "engine_support_target": {
-          "engine_build_hash": null,
-          "engine_version": null,
-          "validation_policy_id": null
-        },
-        "manifest_path": "snapshots/manifests/1779b8107978da19218b53abca5ada12733d4be0df9b3befe01e5a64ab8e2729.json",
-        "manifest_sha256": "sha256:1779b8107978da19218b53abca5ada12733d4be0df9b3befe01e5a64ab8e2729"
-      }
-    },
-    "manifests": {
-      "sha256:1779b8107978da19218b53abca5ada12733d4be0df9b3befe01e5a64ab8e2729": {
-        "changes_ref": null,
-        "config_ref": {
-          "key": "config",
-          "sha256": "sha256:66996e8f2767570be1ded4151caa1009a5d1eac92948b9e69d41bcb148061303"
-        },
-        "coverage": {
-          "mechanics": [],
-          "reviews": [],
-          "translations": []
-        },
-        "data_as_of": "2026-09-29",
-        "data_version": "20260929T010203Z-0001",
-        "engine_support_target": {
-          "engine_build_hash": null,
-          "engine_version": null,
-          "validation_policy_id": null
-        },
-        "errata_card_ids": {
-          "jp": []
-        },
-        "files": [
-          {
-            "bytes": 4867,
-            "compressed_bytes": {
-              "br": null
-            },
-            "dependencies": [
-              {
-                "key": "catalog/shared/shared/0",
-                "sha256": "sha256:3d5ca10335eb62ae647528d467bd898569c164097c97212322c09892b0fbde9b"
-              }
-            ],
-            "key": "catalog/jp/family-set%3Aa/0",
-            "path": "snapshots/blobs/28205c0ca717f773b37639df3d7ca5dee19f71a1e6da7a9f4e97ed77f9984a7b.json",
-            "purpose": "catalog",
-            "region": "jp",
-            "role": "bootstrap",
-            "row_counts": [
-              [
-                "card",
-                "home_set",
-                "set:a",
-                "bootstrap",
-                "family-set:a",
-                1
-              ],
-              [
-                "face",
-                "home_set",
-                "set:a",
-                "bootstrap",
-                "family-set:a",
-                2
-              ],
-              [
-                "face_revision",
-                "home_set",
-                "set:a",
-                "bootstrap",
-                "family-set:a",
-                2
-              ],
-              [
-                "printing",
-                "home_set",
-                "set:a",
-                "bootstrap",
-                "family-set:a",
-                1
-              ],
-              [
-                "text_unit",
-                "global",
-                null,
-                "bootstrap",
-                "family-set:a",
-                3
-              ],
-              [
-                "translation",
-                "global",
-                null,
-                "bootstrap",
-                "family-set:a",
-                1
-              ]
-            ],
-            "segment": "family-set:a",
-            "sha256": "sha256:28205c0ca717f773b37639df3d7ca5dee19f71a1e6da7a9f4e97ed77f9984a7b",
-            "source_refs": [
-              {
-                "key": "catalog/jp/family-set%3Aa/0",
-                "sha256": "sha256:28205c0ca717f773b37639df3d7ca5dee19f71a1e6da7a9f4e97ed77f9984a7b"
-              },
-              {
-                "key": "detail/jp/family-set%3Aa/0",
-                "sha256": "sha256:51a22b61d53822b592a9455974bffed240f80e2680f43099849ae9bcd2c5dd3f"
-              }
-            ]
-          },
-          {
-            "bytes": 1069,
-            "compressed_bytes": {
-              "br": null
-            },
-            "dependencies": [],
-            "key": "catalog/shared/shared/0",
-            "path": "snapshots/blobs/3d5ca10335eb62ae647528d467bd898569c164097c97212322c09892b0fbde9b.json",
-            "purpose": "catalog",
-            "region": null,
-            "role": "bootstrap",
-            "row_counts": [
-              [
-                "product_family",
-                "global",
-                null,
-                "bootstrap",
-                "shared",
-                1
-              ],
-              [
-                "text_unit",
-                "global",
-                null,
-                "bootstrap",
-                "shared",
-                2
-              ],
-              [
-                "vocabulary",
-                "global",
-                null,
-                "bootstrap",
-                "shared",
-                1
-              ]
-            ],
-            "segment": "shared",
-            "sha256": "sha256:3d5ca10335eb62ae647528d467bd898569c164097c97212322c09892b0fbde9b",
-            "source_refs": []
-          },
-          {
-            "bytes": 1086,
-            "compressed_bytes": {
-              "br": null
-            },
-            "dependencies": [],
-            "key": "config",
-            "path": "snapshots/blobs/66996e8f2767570be1ded4151caa1009a5d1eac92948b9e69d41bcb148061303.json",
-            "purpose": "config",
-            "region": null,
-            "role": "config",
-            "row_counts": [],
-            "segment": "shared",
-            "sha256": "sha256:66996e8f2767570be1ded4151caa1009a5d1eac92948b9e69d41bcb148061303",
-            "source_refs": []
-          },
-          {
-            "bytes": 1746,
-            "compressed_bytes": {
-              "br": null
-            },
-            "dependencies": [
-              {
-                "key": "catalog/jp/family-set%3Aa/0",
-                "sha256": "sha256:28205c0ca717f773b37639df3d7ca5dee19f71a1e6da7a9f4e97ed77f9984a7b"
-              },
-              {
-                "key": "catalog/shared/shared/0",
-                "sha256": "sha256:3d5ca10335eb62ae647528d467bd898569c164097c97212322c09892b0fbde9b"
-              },
-              {
-                "key": "translation/shared/family-set%3Aa/0",
-                "sha256": "sha256:ecc0f6e4f0ced2942b3a106953e0aa8f346855feb40714f70ad5c38c5adcab16"
-              }
-            ],
-            "key": "detail/jp/family-set%3Aa/0",
-            "path": "snapshots/blobs/51a22b61d53822b592a9455974bffed240f80e2680f43099849ae9bcd2c5dd3f.json",
-            "purpose": "detail",
-            "region": "jp",
-            "role": "text",
-            "row_counts": [
-              [
-                "face_revision",
-                "home_set",
-                "set:a",
-                "detail",
-                "catalog:family-set:a",
-                2
-              ]
-            ],
-            "segment": "family-set:a:band-0",
-            "sha256": "sha256:51a22b61d53822b592a9455974bffed240f80e2680f43099849ae9bcd2c5dd3f",
-            "source_refs": [
-              {
-                "key": "catalog/jp/family-set%3Aa/0",
-                "sha256": "sha256:28205c0ca717f773b37639df3d7ca5dee19f71a1e6da7a9f4e97ed77f9984a7b"
-              },
-              {
-                "key": "detail/jp/family-set%3Aa/0",
-                "sha256": "sha256:51a22b61d53822b592a9455974bffed240f80e2680f43099849ae9bcd2c5dd3f"
-              }
-            ]
-          },
-          {
-            "bytes": 1254,
-            "compressed_bytes": {
-              "br": null
-            },
-            "dependencies": [
-              {
-                "key": "catalog/shared/shared/0",
-                "sha256": "sha256:3d5ca10335eb62ae647528d467bd898569c164097c97212322c09892b0fbde9b"
-              }
-            ],
-            "key": "detail/shared/shared/3",
-            "path": "snapshots/blobs/ce3007ce60ec1a24737a77a533a21d011851c8ea9bbcd34c1bf17e06ec7c3918.json",
-            "purpose": "detail",
-            "region": null,
-            "role": "text",
-            "row_counts": [
-              [
-                "ruling_revision",
-                "global",
-                null,
-                "detail",
-                "shared:band-3",
-                1
-              ],
-              [
-                "text_unit",
-                "global",
-                null,
-                "detail",
-                "shared:band-3",
-                3
-              ]
-            ],
-            "segment": "shared:band-3",
-            "sha256": "sha256:ce3007ce60ec1a24737a77a533a21d011851c8ea9bbcd34c1bf17e06ec7c3918",
-            "source_refs": []
-          },
-          {
-            "bytes": 794,
-            "compressed_bytes": {
-              "br": null
-            },
-            "dependencies": [
-              {
-                "key": "catalog/shared/shared/0",
-                "sha256": "sha256:3d5ca10335eb62ae647528d467bd898569c164097c97212322c09892b0fbde9b"
-              }
-            ],
-            "key": "detail/shared/shared/9",
-            "path": "snapshots/blobs/90653a74cee26bc7ff21d0dd89b1f62a102880c414377fa5687421abe5c30247.json",
-            "purpose": "detail",
-            "region": null,
-            "role": "text",
-            "row_counts": [
-              [
-                "text_symbol",
-                "global",
-                null,
-                "detail",
-                "shared:band-9",
-                1
-              ]
-            ],
-            "segment": "shared:band-9",
-            "sha256": "sha256:90653a74cee26bc7ff21d0dd89b1f62a102880c414377fa5687421abe5c30247",
-            "source_refs": []
-          },
-          {
-            "bytes": 1265,
-            "compressed_bytes": {
-              "br": null
-            },
-            "dependencies": [
-              {
-                "key": "catalog/shared/shared/0",
-                "sha256": "sha256:3d5ca10335eb62ae647528d467bd898569c164097c97212322c09892b0fbde9b"
-              }
-            ],
-            "key": "engine/shared/family-set%3Aa/0",
-            "path": "snapshots/blobs/3632da8828f1475cd78843871cae7362bbee2bf1bcadb622b5de1871b301ac4b.json",
-            "purpose": "engine",
-            "region": null,
-            "role": "text",
-            "row_counts": [
-              [
-                "card_engine_support",
-                "home_set",
-                "set:a",
-                "bootstrap",
-                "family-set:a:band-0",
-                1
-              ],
-              [
-                "digital_link",
-                "home_set",
-                "set:a",
-                "detail",
-                "family-set:a:band-0",
-                2
-              ]
-            ],
-            "segment": "family-set:a:band-0",
-            "sha256": "sha256:3632da8828f1475cd78843871cae7362bbee2bf1bcadb622b5de1871b301ac4b",
-            "source_refs": []
-          },
-          {
-            "bytes": 144,
-            "compressed_bytes": {
-              "br": null
-            },
-            "dependencies": [
-              {
-                "key": "catalog/shared/shared/0",
-                "sha256": "sha256:3d5ca10335eb62ae647528d467bd898569c164097c97212322c09892b0fbde9b"
-              }
-            ],
-            "key": "engine/shared/shared/4",
-            "path": "snapshots/blobs/f2a68b74a96d3c526e5f13a5929e3d9767829d5dfadca1f3770e2235e508c0ac.json",
-            "purpose": "engine",
-            "region": null,
-            "role": "text",
-            "row_counts": [
-              [
-                "digital_card",
-                "global",
-                null,
-                "detail",
-                "shared:band-4",
-                1
-              ]
-            ],
-            "segment": "shared:band-4",
-            "sha256": "sha256:f2a68b74a96d3c526e5f13a5929e3d9767829d5dfadca1f3770e2235e508c0ac",
-            "source_refs": []
-          },
-          {
-            "bytes": 143,
-            "compressed_bytes": {
-              "br": null
-            },
-            "dependencies": [
-              {
-                "key": "catalog/shared/shared/0",
-                "sha256": "sha256:3d5ca10335eb62ae647528d467bd898569c164097c97212322c09892b0fbde9b"
-              }
-            ],
-            "key": "engine/shared/shared/6",
-            "path": "snapshots/blobs/86416fabec4105b1625a1d147da193819123e6e25acb221a7a61b3c8d91fa16a.json",
-            "purpose": "engine",
-            "region": null,
-            "role": "text",
-            "row_counts": [
-              [
-                "digital_card",
-                "global",
-                null,
-                "detail",
-                "shared:band-6",
-                1
-              ]
-            ],
-            "segment": "shared:band-6",
-            "sha256": "sha256:86416fabec4105b1625a1d147da193819123e6e25acb221a7a61b3c8d91fa16a",
-            "source_refs": []
-          },
-          {
-            "bytes": 1491,
-            "compressed_bytes": {
-              "br": null
-            },
-            "dependencies": [
-              {
-                "key": "catalog/shared/shared/0",
-                "sha256": "sha256:3d5ca10335eb62ae647528d467bd898569c164097c97212322c09892b0fbde9b"
-              }
-            ],
-            "key": "history/jp/family-set%3Aa/0",
-            "path": "snapshots/blobs/98b1f557fa494e9443fc7d60e93e52977b6497d527473b0f569f61e0fe035877.json",
-            "purpose": "history",
-            "region": "jp",
-            "role": "text",
-            "row_counts": [
-              [
-                "face_revision",
-                "home_set",
-                "set:a",
-                "history",
-                "family-set:a:band-0",
-                1
-              ],
-              [
-                "text_unit",
-                "global",
-                null,
-                "detail",
-                "family-set:a:band-0",
-                2
-              ]
-            ],
-            "segment": "family-set:a:band-0",
-            "sha256": "sha256:98b1f557fa494e9443fc7d60e93e52977b6497d527473b0f569f61e0fe035877",
-            "source_refs": []
-          },
-          {
-            "bytes": 437,
-            "compressed_bytes": {
-              "br": null
-            },
-            "dependencies": [
-              {
-                "key": "catalog/jp/family-set%3Aa/0",
-                "sha256": "sha256:28205c0ca717f773b37639df3d7ca5dee19f71a1e6da7a9f4e97ed77f9984a7b"
-              },
-              {
-                "key": "config",
-                "sha256": "sha256:66996e8f2767570be1ded4151caa1009a5d1eac92948b9e69d41bcb148061303"
-              }
-            ],
-            "key": "images/shared/family-set%3Aa/0",
-            "path": "snapshots/blobs/a1f8f448c27635b3271e11126e52426a2581c87c72338e1c60ffecbd9e4135f7.json",
-            "purpose": "images",
-            "region": null,
-            "role": "images",
-            "row_counts": [
-              [
-                "printing_image",
-                "home_set",
-                "set:a",
-                "detail",
-                "family-set:a:band-0",
-                2
-              ]
-            ],
-            "segment": "family-set:a:band-0",
-            "sha256": "sha256:a1f8f448c27635b3271e11126e52426a2581c87c72338e1c60ffecbd9e4135f7",
-            "source_refs": []
-          },
-          {
-            "bytes": 439,
-            "compressed_bytes": {
-              "br": null
-            },
-            "dependencies": [
-              {
-                "key": "catalog/jp/family-set%3Aa/0",
-                "sha256": "sha256:28205c0ca717f773b37639df3d7ca5dee19f71a1e6da7a9f4e97ed77f9984a7b"
-              },
-              {
-                "key": "config",
-                "sha256": "sha256:66996e8f2767570be1ded4151caa1009a5d1eac92948b9e69d41bcb148061303"
-              },
-              {
-                "key": "print/jp/family-set%3Aa/0",
-                "sha256": "sha256:47be520d554d09130d92517ce884c36c25d6727bb325822c90ce318755580d60"
-              }
-            ],
-            "key": "images/shared/family-set%3Aa/1",
-            "path": "snapshots/blobs/06aacdba097c8f26dd39017307282421b704f2f05c13e75e4b55711dee5218cc.json",
-            "purpose": "images",
-            "region": null,
-            "role": "images",
-            "row_counts": [
-              [
-                "printing_image",
-                "home_set",
-                "set:a",
-                "detail",
-                "family-set:a:band-1",
-                2
-              ]
-            ],
-            "segment": "family-set:a:band-1",
-            "sha256": "sha256:06aacdba097c8f26dd39017307282421b704f2f05c13e75e4b55711dee5218cc",
-            "source_refs": []
-          },
-          {
-            "bytes": 278,
-            "compressed_bytes": {
-              "br": null
-            },
-            "dependencies": [
-              {
-                "key": "config",
-                "sha256": "sha256:66996e8f2767570be1ded4151caa1009a5d1eac92948b9e69d41bcb148061303"
-              }
-            ],
-            "key": "images/shared/shared/12",
-            "path": "snapshots/blobs/6577f223ca55bfb8604497fd36674e1a2903c3dd2b3bbe0e569a6bf098efdc85.json",
-            "purpose": "images",
-            "region": null,
-            "role": "images",
-            "row_counts": [
-              [
-                "image_asset",
-                "global",
-                null,
-                "detail",
-                "shared:band-12",
-                2
-              ]
-            ],
-            "segment": "shared:band-12",
-            "sha256": "sha256:6577f223ca55bfb8604497fd36674e1a2903c3dd2b3bbe0e569a6bf098efdc85",
-            "source_refs": []
-          },
-          {
-            "bytes": 376,
-            "compressed_bytes": {
-              "br": null
-            },
-            "dependencies": [
-              {
-                "key": "config",
-                "sha256": "sha256:66996e8f2767570be1ded4151caa1009a5d1eac92948b9e69d41bcb148061303"
-              }
-            ],
-            "key": "images/shared/shared/55",
-            "path": "snapshots/blobs/bf2f46d6ef5244d62bcd65b4aeecc416357916c5a4c1c289223413e6d7b627a3.json",
-            "purpose": "images",
-            "region": null,
-            "role": "images",
-            "row_counts": [
-              [
-                "image_asset",
-                "global",
-                null,
-                "detail",
-                "shared:band-55",
-                1
-              ],
-              [
-                "image_variant",
-                "global",
-                null,
-                "detail",
-                "shared:band-55",
-                3
-              ]
-            ],
-            "segment": "shared:band-55",
-            "sha256": "sha256:bf2f46d6ef5244d62bcd65b4aeecc416357916c5a4c1c289223413e6d7b627a3",
-            "source_refs": []
-          },
-          {
-            "bytes": 3133,
-            "compressed_bytes": {
-              "br": null
-            },
-            "dependencies": [
-              {
-                "key": "catalog/jp/family-set%3Aa/0",
-                "sha256": "sha256:28205c0ca717f773b37639df3d7ca5dee19f71a1e6da7a9f4e97ed77f9984a7b"
-              },
-              {
-                "key": "catalog/shared/shared/0",
-                "sha256": "sha256:3d5ca10335eb62ae647528d467bd898569c164097c97212322c09892b0fbde9b"
-              },
-              {
-                "key": "print/jp/family-set%3Aa/0",
-                "sha256": "sha256:47be520d554d09130d92517ce884c36c25d6727bb325822c90ce318755580d60"
-              },
-              {
-                "key": "translation/shared/family-set%3Aa/0",
-                "sha256": "sha256:ecc0f6e4f0ced2942b3a106953e0aa8f346855feb40714f70ad5c38c5adcab16"
-              }
-            ],
-            "key": "print-detail/jp/family-set%3Aa/0",
-            "path": "snapshots/blobs/e3ef2a2ab22700ae3345e3277f067ad5a5402500cf88db945484ff2e9381eef8.json",
-            "purpose": "print-detail",
-            "region": "jp",
-            "role": "text",
-            "row_counts": [
-              [
-                "printing",
-                "home_set",
-                "set:a",
-                "detail",
-                "catalog:family-set:a",
-                1
-              ],
-              [
-                "printing",
-                "home_set",
-                "set:a",
-                "detail",
-                "print:family-set:a:band-0",
-                1
-              ],
-              [
-                "text_unit",
-                "global",
-                null,
-                "detail",
-                "family-set:a:band-0",
-                1
-              ]
-            ],
-            "segment": "family-set:a:band-0",
-            "sha256": "sha256:e3ef2a2ab22700ae3345e3277f067ad5a5402500cf88db945484ff2e9381eef8",
-            "source_refs": [
-              {
-                "key": "catalog/jp/family-set%3Aa/0",
-                "sha256": "sha256:28205c0ca717f773b37639df3d7ca5dee19f71a1e6da7a9f4e97ed77f9984a7b"
-              },
-              {
-                "key": "print-detail/jp/family-set%3Aa/0",
-                "sha256": "sha256:e3ef2a2ab22700ae3345e3277f067ad5a5402500cf88db945484ff2e9381eef8"
-              },
-              {
-                "key": "print/jp/family-set%3Aa/0",
-                "sha256": "sha256:47be520d554d09130d92517ce884c36c25d6727bb325822c90ce318755580d60"
-              }
-            ]
-          },
-          {
-            "bytes": 812,
-            "compressed_bytes": {
-              "br": null
-            },
-            "dependencies": [
-              {
-                "key": "catalog/shared/shared/0",
-                "sha256": "sha256:3d5ca10335eb62ae647528d467bd898569c164097c97212322c09892b0fbde9b"
-              }
-            ],
-            "key": "print/jp/family-set%3Aa/0",
-            "path": "snapshots/blobs/47be520d554d09130d92517ce884c36c25d6727bb325822c90ce318755580d60.json",
-            "purpose": "print",
-            "region": "jp",
-            "role": "text",
-            "row_counts": [
-              [
-                "printing",
-                "home_set",
-                "set:a",
-                "bootstrap",
-                "family-set:a:band-0",
-                1
-              ]
-            ],
-            "segment": "family-set:a:band-0",
-            "sha256": "sha256:47be520d554d09130d92517ce884c36c25d6727bb325822c90ce318755580d60",
-            "source_refs": []
-          },
-          {
-            "bytes": 924,
-            "compressed_bytes": {
-              "br": null
-            },
-            "dependencies": [
-              {
-                "key": "catalog/shared/shared/0",
-                "sha256": "sha256:3d5ca10335eb62ae647528d467bd898569c164097c97212322c09892b0fbde9b"
-              }
-            ],
-            "key": "product/jp/shared/7",
-            "path": "snapshots/blobs/149dc9bd19ee547bc1fe805a28ab641eeffee3aa9145feb8cbc73a1dc84b4d1c.json",
-            "purpose": "product",
-            "region": "jp",
-            "role": "text",
-            "row_counts": [
-              [
-                "product",
-                "global",
-                null,
-                "bootstrap",
-                "shared:band-7",
-                1
-              ],
-              [
-                "text_unit",
-                "global",
-                null,
-                "detail",
-                "shared:band-7",
-                1
-              ]
-            ],
-            "segment": "shared:band-7",
-            "sha256": "sha256:149dc9bd19ee547bc1fe805a28ab641eeffee3aa9145feb8cbc73a1dc84b4d1c",
-            "source_refs": []
-          },
-          {
-            "bytes": 39,
-            "compressed_bytes": {
-              "br": null
-            },
-            "dependencies": [],
-            "key": "programs",
-            "path": "snapshots/blobs/f5be6545c27acc96869379092ccb1f2e0d846a924b9aae9be125849260bcd921.json",
-            "purpose": "programs",
-            "region": null,
-            "role": "programs",
-            "row_counts": [],
-            "segment": "shared",
-            "sha256": "sha256:f5be6545c27acc96869379092ccb1f2e0d846a924b9aae9be125849260bcd921",
-            "source_refs": []
-          },
-          {
-            "bytes": 411,
-            "compressed_bytes": {
-              "br": null
-            },
-            "dependencies": [
-              {
-                "key": "catalog/shared/shared/0",
-                "sha256": "sha256:3d5ca10335eb62ae647528d467bd898569c164097c97212322c09892b0fbde9b"
-              }
-            ],
-            "key": "translation/shared/family-set%3Aa/0",
-            "path": "snapshots/blobs/ecc0f6e4f0ced2942b3a106953e0aa8f346855feb40714f70ad5c38c5adcab16.json",
-            "purpose": "translation",
-            "region": null,
-            "role": "text",
-            "row_counts": [
-              [
-                "text_unit",
-                "global",
-                null,
-                "detail",
-                "family-set:a:band-0",
-                2
-              ],
-              [
-                "translation",
-                "global",
-                null,
-                "detail",
-                "family-set:a:band-0",
-                1
-              ]
-            ],
-            "segment": "family-set:a:band-0",
-            "sha256": "sha256:ecc0f6e4f0ced2942b3a106953e0aa8f346855feb40714f70ad5c38c5adcab16",
-            "source_refs": []
-          }
-        ],
-        "format_version": "4.0.0",
-        "languages": [
-          "ja",
-          "zh-Hant"
-        ],
-        "mechanic_universe_id": "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-        "min_reader_version": "4.0.4",
-        "partitioning": {
-          "algorithm": "sha256-mod-v1",
-          "bucket_count": 64
-        },
-        "published_at": "2026-09-29T01:02:03Z",
-        "qa_card_ids": [],
-        "regions": [
-          "jp"
-        ],
-        "required_capabilities": [
-          "column-partition-v1",
-          "digital-same-name-links-v1",
-          "fragment-container-v1",
-          "image-entity-buckets-v1",
-          "image-id-url-v1",
-          "jp-source-translation-v1",
-          "public-annotation-v1",
-          "rules-name-on-demand-v1"
-        ],
-        "restriction_coverage": [],
-        "source_windows": []
-      }
-    },
-    "selected_data_version": "20260929T010203Z-0001"
-  },
-  {
-    "name": "future-minimum-no-compatible",
-    "index": {
-      "index_format": 2,
-      "revision": 3,
-      "current": {
-        "data_version": "20261005T010203Z-0001",
-        "published_at": "2026-09-29T01:02:03Z",
-        "format_version": "4.0.0",
-        "min_reader_version": "99.0.0",
-        "required_capabilities": [
-          "column-partition-v1",
-          "digital-same-name-links-v1",
-          "fragment-container-v1",
-          "image-entity-buckets-v1",
-          "image-id-url-v1",
-          "jp-source-translation-v1",
-          "public-annotation-v1",
           "rules-name-on-demand-v1"
         ],
         "engine_support_target": {
@@ -3395,7 +2524,6 @@
         "data_version": "20260929T010203Z-0001",
         "published_at": "2026-09-29T01:02:03Z",
         "format_version": "4.0.0",
-        "min_reader_version": "4.0.4",
         "required_capabilities": [
           "column-partition-v1",
           "digital-same-name-links-v1",
@@ -3412,12 +2540,12 @@
           "validation_policy_id": null
         },
         "manifest_path": "snapshots/manifests/0000000000000000000000000000000000000000000000000000000000000000.json",
-        "manifest_sha256": "sha256:1779b8107978da19218b53abca5ada12733d4be0df9b3befe01e5a64ab8e2729"
+        "manifest_sha256": "sha256:f42de037e8045d97b43975aa555bf1fb28c0f6625fe9eb07275ace9d7cb8039f"
       },
       "previous": null
     },
     "manifests": {
-      "sha256:1779b8107978da19218b53abca5ada12733d4be0df9b3befe01e5a64ab8e2729": {
+      "sha256:f42de037e8045d97b43975aa555bf1fb28c0f6625fe9eb07275ace9d7cb8039f": {
         "changes_ref": null,
         "config_ref": {
           "key": "config",
@@ -4166,7 +3294,6 @@
           "zh-Hant"
         ],
         "mechanic_universe_id": "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-        "min_reader_version": "4.0.4",
         "partitioning": {
           "algorithm": "sha256-mod-v1",
           "bucket_count": 64
@@ -4193,15 +3320,37 @@
     "error": "Index manifest path must match its hash"
   },
   {
-    "name": "mixed-reader-minimum-window",
+    "name": "mixed-profile-window",
     "index": {
       "index_format": 2,
       "revision": 3,
       "current": {
+        "data_version": "20261005T010203Z-0001",
+        "published_at": "2026-10-05T01:02:03Z",
+        "format_version": "4.1.0",
+        "required_capabilities": [
+          "column-partition-v1",
+          "digital-same-name-links-v1",
+          "dsl-programs-v1",
+          "fragment-container-v1",
+          "image-entity-buckets-v1",
+          "image-id-url-v1",
+          "jp-source-translation-v1",
+          "public-annotation-v1",
+          "rules-name-on-demand-v1"
+        ],
+        "engine_support_target": {
+          "engine_build_hash": null,
+          "engine_version": null,
+          "validation_policy_id": null
+        },
+        "manifest_path": "snapshots/manifests/4d3d7b40a307cb120624e23133a672300fa5a1303af285ac332ff33c7186f9a0.json",
+        "manifest_sha256": "sha256:4d3d7b40a307cb120624e23133a672300fa5a1303af285ac332ff33c7186f9a0"
+      },
+      "previous": {
         "data_version": "20260929T010203Z-0001",
         "published_at": "2026-09-29T01:02:03Z",
         "format_version": "4.0.0",
-        "min_reader_version": "4.0.4",
         "required_capabilities": [
           "column-partition-v1",
           "digital-same-name-links-v1",
@@ -4217,35 +3366,12 @@
           "engine_version": null,
           "validation_policy_id": null
         },
-        "manifest_path": "snapshots/manifests/1779b8107978da19218b53abca5ada12733d4be0df9b3befe01e5a64ab8e2729.json",
-        "manifest_sha256": "sha256:1779b8107978da19218b53abca5ada12733d4be0df9b3befe01e5a64ab8e2729"
-      },
-      "previous": {
-        "data_version": "20260929T010202Z-0001",
-        "published_at": "2026-09-29T01:02:02Z",
-        "format_version": "4.0.0",
-        "min_reader_version": "4.0.1",
-        "required_capabilities": [
-          "column-partition-v1",
-          "digital-same-name-links-v1",
-          "fragment-container-v1",
-          "image-entity-buckets-v1",
-          "image-id-url-v1",
-          "jp-source-translation-v1",
-          "public-annotation-v1",
-          "rules-name-on-demand-v1"
-        ],
-        "engine_support_target": {
-          "engine_build_hash": null,
-          "engine_version": null,
-          "validation_policy_id": null
-        },
-        "manifest_path": "snapshots/manifests/5e821ce4ab70ace63dc395e01e61c3163565f5ce99cb75605b7b338163c87379.json",
-        "manifest_sha256": "sha256:5e821ce4ab70ace63dc395e01e61c3163565f5ce99cb75605b7b338163c87379"
+        "manifest_path": "snapshots/manifests/f42de037e8045d97b43975aa555bf1fb28c0f6625fe9eb07275ace9d7cb8039f.json",
+        "manifest_sha256": "sha256:f42de037e8045d97b43975aa555bf1fb28c0f6625fe9eb07275ace9d7cb8039f"
       }
     },
     "manifests": {
-      "sha256:1779b8107978da19218b53abca5ada12733d4be0df9b3befe01e5a64ab8e2729": {
+      "sha256:f42de037e8045d97b43975aa555bf1fb28c0f6625fe9eb07275ace9d7cb8039f": {
         "changes_ref": null,
         "config_ref": {
           "key": "config",
@@ -4994,7 +4120,6 @@
           "zh-Hant"
         ],
         "mechanic_universe_id": "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-        "min_reader_version": "4.0.4",
         "partitioning": {
           "algorithm": "sha256-mod-v1",
           "bucket_count": 64
@@ -5016,8 +4141,780 @@
         ],
         "restriction_coverage": [],
         "source_windows": []
+      },
+      "sha256:4d3d7b40a307cb120624e23133a672300fa5a1303af285ac332ff33c7186f9a0": {
+        "changes_ref": null,
+        "config_ref": {
+          "key": "config",
+          "sha256": "sha256:66996e8f2767570be1ded4151caa1009a5d1eac92948b9e69d41bcb148061303"
+        },
+        "coverage": {
+          "mechanics": [],
+          "reviews": [],
+          "translations": []
+        },
+        "data_as_of": "2026-09-29",
+        "data_version": "20261005T010203Z-0001",
+        "engine_support_target": {
+          "engine_build_hash": null,
+          "engine_version": null,
+          "validation_policy_id": null
+        },
+        "errata_card_ids": {
+          "jp": []
+        },
+        "files": [
+          {
+            "bytes": 4867,
+            "compressed_bytes": {
+              "br": null
+            },
+            "dependencies": [
+              {
+                "key": "catalog/shared/shared/0",
+                "sha256": "sha256:3d5ca10335eb62ae647528d467bd898569c164097c97212322c09892b0fbde9b"
+              }
+            ],
+            "key": "catalog/jp/family-set%3Aa/0",
+            "path": "snapshots/blobs/28205c0ca717f773b37639df3d7ca5dee19f71a1e6da7a9f4e97ed77f9984a7b.json",
+            "purpose": "catalog",
+            "region": "jp",
+            "role": "bootstrap",
+            "row_counts": [
+              [
+                "card",
+                "home_set",
+                "set:a",
+                "bootstrap",
+                "family-set:a",
+                1
+              ],
+              [
+                "face",
+                "home_set",
+                "set:a",
+                "bootstrap",
+                "family-set:a",
+                2
+              ],
+              [
+                "face_revision",
+                "home_set",
+                "set:a",
+                "bootstrap",
+                "family-set:a",
+                2
+              ],
+              [
+                "printing",
+                "home_set",
+                "set:a",
+                "bootstrap",
+                "family-set:a",
+                1
+              ],
+              [
+                "text_unit",
+                "global",
+                null,
+                "bootstrap",
+                "family-set:a",
+                3
+              ],
+              [
+                "translation",
+                "global",
+                null,
+                "bootstrap",
+                "family-set:a",
+                1
+              ]
+            ],
+            "segment": "family-set:a",
+            "sha256": "sha256:28205c0ca717f773b37639df3d7ca5dee19f71a1e6da7a9f4e97ed77f9984a7b",
+            "source_refs": [
+              {
+                "key": "catalog/jp/family-set%3Aa/0",
+                "sha256": "sha256:28205c0ca717f773b37639df3d7ca5dee19f71a1e6da7a9f4e97ed77f9984a7b"
+              },
+              {
+                "key": "detail/jp/family-set%3Aa/0",
+                "sha256": "sha256:51a22b61d53822b592a9455974bffed240f80e2680f43099849ae9bcd2c5dd3f"
+              }
+            ]
+          },
+          {
+            "bytes": 1069,
+            "compressed_bytes": {
+              "br": null
+            },
+            "dependencies": [],
+            "key": "catalog/shared/shared/0",
+            "path": "snapshots/blobs/3d5ca10335eb62ae647528d467bd898569c164097c97212322c09892b0fbde9b.json",
+            "purpose": "catalog",
+            "region": null,
+            "role": "bootstrap",
+            "row_counts": [
+              [
+                "product_family",
+                "global",
+                null,
+                "bootstrap",
+                "shared",
+                1
+              ],
+              [
+                "text_unit",
+                "global",
+                null,
+                "bootstrap",
+                "shared",
+                2
+              ],
+              [
+                "vocabulary",
+                "global",
+                null,
+                "bootstrap",
+                "shared",
+                1
+              ]
+            ],
+            "segment": "shared",
+            "sha256": "sha256:3d5ca10335eb62ae647528d467bd898569c164097c97212322c09892b0fbde9b",
+            "source_refs": []
+          },
+          {
+            "bytes": 1086,
+            "compressed_bytes": {
+              "br": null
+            },
+            "dependencies": [],
+            "key": "config",
+            "path": "snapshots/blobs/66996e8f2767570be1ded4151caa1009a5d1eac92948b9e69d41bcb148061303.json",
+            "purpose": "config",
+            "region": null,
+            "role": "config",
+            "row_counts": [],
+            "segment": "shared",
+            "sha256": "sha256:66996e8f2767570be1ded4151caa1009a5d1eac92948b9e69d41bcb148061303",
+            "source_refs": []
+          },
+          {
+            "bytes": 1746,
+            "compressed_bytes": {
+              "br": null
+            },
+            "dependencies": [
+              {
+                "key": "catalog/jp/family-set%3Aa/0",
+                "sha256": "sha256:28205c0ca717f773b37639df3d7ca5dee19f71a1e6da7a9f4e97ed77f9984a7b"
+              },
+              {
+                "key": "catalog/shared/shared/0",
+                "sha256": "sha256:3d5ca10335eb62ae647528d467bd898569c164097c97212322c09892b0fbde9b"
+              },
+              {
+                "key": "translation/shared/family-set%3Aa/0",
+                "sha256": "sha256:ecc0f6e4f0ced2942b3a106953e0aa8f346855feb40714f70ad5c38c5adcab16"
+              }
+            ],
+            "key": "detail/jp/family-set%3Aa/0",
+            "path": "snapshots/blobs/51a22b61d53822b592a9455974bffed240f80e2680f43099849ae9bcd2c5dd3f.json",
+            "purpose": "detail",
+            "region": "jp",
+            "role": "text",
+            "row_counts": [
+              [
+                "face_revision",
+                "home_set",
+                "set:a",
+                "detail",
+                "catalog:family-set:a",
+                2
+              ]
+            ],
+            "segment": "family-set:a:band-0",
+            "sha256": "sha256:51a22b61d53822b592a9455974bffed240f80e2680f43099849ae9bcd2c5dd3f",
+            "source_refs": [
+              {
+                "key": "catalog/jp/family-set%3Aa/0",
+                "sha256": "sha256:28205c0ca717f773b37639df3d7ca5dee19f71a1e6da7a9f4e97ed77f9984a7b"
+              },
+              {
+                "key": "detail/jp/family-set%3Aa/0",
+                "sha256": "sha256:51a22b61d53822b592a9455974bffed240f80e2680f43099849ae9bcd2c5dd3f"
+              }
+            ]
+          },
+          {
+            "bytes": 1254,
+            "compressed_bytes": {
+              "br": null
+            },
+            "dependencies": [
+              {
+                "key": "catalog/shared/shared/0",
+                "sha256": "sha256:3d5ca10335eb62ae647528d467bd898569c164097c97212322c09892b0fbde9b"
+              }
+            ],
+            "key": "detail/shared/shared/3",
+            "path": "snapshots/blobs/ce3007ce60ec1a24737a77a533a21d011851c8ea9bbcd34c1bf17e06ec7c3918.json",
+            "purpose": "detail",
+            "region": null,
+            "role": "text",
+            "row_counts": [
+              [
+                "ruling_revision",
+                "global",
+                null,
+                "detail",
+                "shared:band-3",
+                1
+              ],
+              [
+                "text_unit",
+                "global",
+                null,
+                "detail",
+                "shared:band-3",
+                3
+              ]
+            ],
+            "segment": "shared:band-3",
+            "sha256": "sha256:ce3007ce60ec1a24737a77a533a21d011851c8ea9bbcd34c1bf17e06ec7c3918",
+            "source_refs": []
+          },
+          {
+            "bytes": 794,
+            "compressed_bytes": {
+              "br": null
+            },
+            "dependencies": [
+              {
+                "key": "catalog/shared/shared/0",
+                "sha256": "sha256:3d5ca10335eb62ae647528d467bd898569c164097c97212322c09892b0fbde9b"
+              }
+            ],
+            "key": "detail/shared/shared/9",
+            "path": "snapshots/blobs/90653a74cee26bc7ff21d0dd89b1f62a102880c414377fa5687421abe5c30247.json",
+            "purpose": "detail",
+            "region": null,
+            "role": "text",
+            "row_counts": [
+              [
+                "text_symbol",
+                "global",
+                null,
+                "detail",
+                "shared:band-9",
+                1
+              ]
+            ],
+            "segment": "shared:band-9",
+            "sha256": "sha256:90653a74cee26bc7ff21d0dd89b1f62a102880c414377fa5687421abe5c30247",
+            "source_refs": []
+          },
+          {
+            "bytes": 1265,
+            "compressed_bytes": {
+              "br": null
+            },
+            "dependencies": [
+              {
+                "key": "catalog/shared/shared/0",
+                "sha256": "sha256:3d5ca10335eb62ae647528d467bd898569c164097c97212322c09892b0fbde9b"
+              }
+            ],
+            "key": "engine/shared/family-set%3Aa/0",
+            "path": "snapshots/blobs/3632da8828f1475cd78843871cae7362bbee2bf1bcadb622b5de1871b301ac4b.json",
+            "purpose": "engine",
+            "region": null,
+            "role": "text",
+            "row_counts": [
+              [
+                "card_engine_support",
+                "home_set",
+                "set:a",
+                "bootstrap",
+                "family-set:a:band-0",
+                1
+              ],
+              [
+                "digital_link",
+                "home_set",
+                "set:a",
+                "detail",
+                "family-set:a:band-0",
+                2
+              ]
+            ],
+            "segment": "family-set:a:band-0",
+            "sha256": "sha256:3632da8828f1475cd78843871cae7362bbee2bf1bcadb622b5de1871b301ac4b",
+            "source_refs": []
+          },
+          {
+            "bytes": 144,
+            "compressed_bytes": {
+              "br": null
+            },
+            "dependencies": [
+              {
+                "key": "catalog/shared/shared/0",
+                "sha256": "sha256:3d5ca10335eb62ae647528d467bd898569c164097c97212322c09892b0fbde9b"
+              }
+            ],
+            "key": "engine/shared/shared/4",
+            "path": "snapshots/blobs/f2a68b74a96d3c526e5f13a5929e3d9767829d5dfadca1f3770e2235e508c0ac.json",
+            "purpose": "engine",
+            "region": null,
+            "role": "text",
+            "row_counts": [
+              [
+                "digital_card",
+                "global",
+                null,
+                "detail",
+                "shared:band-4",
+                1
+              ]
+            ],
+            "segment": "shared:band-4",
+            "sha256": "sha256:f2a68b74a96d3c526e5f13a5929e3d9767829d5dfadca1f3770e2235e508c0ac",
+            "source_refs": []
+          },
+          {
+            "bytes": 143,
+            "compressed_bytes": {
+              "br": null
+            },
+            "dependencies": [
+              {
+                "key": "catalog/shared/shared/0",
+                "sha256": "sha256:3d5ca10335eb62ae647528d467bd898569c164097c97212322c09892b0fbde9b"
+              }
+            ],
+            "key": "engine/shared/shared/6",
+            "path": "snapshots/blobs/86416fabec4105b1625a1d147da193819123e6e25acb221a7a61b3c8d91fa16a.json",
+            "purpose": "engine",
+            "region": null,
+            "role": "text",
+            "row_counts": [
+              [
+                "digital_card",
+                "global",
+                null,
+                "detail",
+                "shared:band-6",
+                1
+              ]
+            ],
+            "segment": "shared:band-6",
+            "sha256": "sha256:86416fabec4105b1625a1d147da193819123e6e25acb221a7a61b3c8d91fa16a",
+            "source_refs": []
+          },
+          {
+            "bytes": 1491,
+            "compressed_bytes": {
+              "br": null
+            },
+            "dependencies": [
+              {
+                "key": "catalog/shared/shared/0",
+                "sha256": "sha256:3d5ca10335eb62ae647528d467bd898569c164097c97212322c09892b0fbde9b"
+              }
+            ],
+            "key": "history/jp/family-set%3Aa/0",
+            "path": "snapshots/blobs/98b1f557fa494e9443fc7d60e93e52977b6497d527473b0f569f61e0fe035877.json",
+            "purpose": "history",
+            "region": "jp",
+            "role": "text",
+            "row_counts": [
+              [
+                "face_revision",
+                "home_set",
+                "set:a",
+                "history",
+                "family-set:a:band-0",
+                1
+              ],
+              [
+                "text_unit",
+                "global",
+                null,
+                "detail",
+                "family-set:a:band-0",
+                2
+              ]
+            ],
+            "segment": "family-set:a:band-0",
+            "sha256": "sha256:98b1f557fa494e9443fc7d60e93e52977b6497d527473b0f569f61e0fe035877",
+            "source_refs": []
+          },
+          {
+            "bytes": 437,
+            "compressed_bytes": {
+              "br": null
+            },
+            "dependencies": [
+              {
+                "key": "catalog/jp/family-set%3Aa/0",
+                "sha256": "sha256:28205c0ca717f773b37639df3d7ca5dee19f71a1e6da7a9f4e97ed77f9984a7b"
+              },
+              {
+                "key": "config",
+                "sha256": "sha256:66996e8f2767570be1ded4151caa1009a5d1eac92948b9e69d41bcb148061303"
+              }
+            ],
+            "key": "images/shared/family-set%3Aa/0",
+            "path": "snapshots/blobs/a1f8f448c27635b3271e11126e52426a2581c87c72338e1c60ffecbd9e4135f7.json",
+            "purpose": "images",
+            "region": null,
+            "role": "images",
+            "row_counts": [
+              [
+                "printing_image",
+                "home_set",
+                "set:a",
+                "detail",
+                "family-set:a:band-0",
+                2
+              ]
+            ],
+            "segment": "family-set:a:band-0",
+            "sha256": "sha256:a1f8f448c27635b3271e11126e52426a2581c87c72338e1c60ffecbd9e4135f7",
+            "source_refs": []
+          },
+          {
+            "bytes": 439,
+            "compressed_bytes": {
+              "br": null
+            },
+            "dependencies": [
+              {
+                "key": "catalog/jp/family-set%3Aa/0",
+                "sha256": "sha256:28205c0ca717f773b37639df3d7ca5dee19f71a1e6da7a9f4e97ed77f9984a7b"
+              },
+              {
+                "key": "config",
+                "sha256": "sha256:66996e8f2767570be1ded4151caa1009a5d1eac92948b9e69d41bcb148061303"
+              },
+              {
+                "key": "print/jp/family-set%3Aa/0",
+                "sha256": "sha256:47be520d554d09130d92517ce884c36c25d6727bb325822c90ce318755580d60"
+              }
+            ],
+            "key": "images/shared/family-set%3Aa/1",
+            "path": "snapshots/blobs/06aacdba097c8f26dd39017307282421b704f2f05c13e75e4b55711dee5218cc.json",
+            "purpose": "images",
+            "region": null,
+            "role": "images",
+            "row_counts": [
+              [
+                "printing_image",
+                "home_set",
+                "set:a",
+                "detail",
+                "family-set:a:band-1",
+                2
+              ]
+            ],
+            "segment": "family-set:a:band-1",
+            "sha256": "sha256:06aacdba097c8f26dd39017307282421b704f2f05c13e75e4b55711dee5218cc",
+            "source_refs": []
+          },
+          {
+            "bytes": 278,
+            "compressed_bytes": {
+              "br": null
+            },
+            "dependencies": [
+              {
+                "key": "config",
+                "sha256": "sha256:66996e8f2767570be1ded4151caa1009a5d1eac92948b9e69d41bcb148061303"
+              }
+            ],
+            "key": "images/shared/shared/12",
+            "path": "snapshots/blobs/6577f223ca55bfb8604497fd36674e1a2903c3dd2b3bbe0e569a6bf098efdc85.json",
+            "purpose": "images",
+            "region": null,
+            "role": "images",
+            "row_counts": [
+              [
+                "image_asset",
+                "global",
+                null,
+                "detail",
+                "shared:band-12",
+                2
+              ]
+            ],
+            "segment": "shared:band-12",
+            "sha256": "sha256:6577f223ca55bfb8604497fd36674e1a2903c3dd2b3bbe0e569a6bf098efdc85",
+            "source_refs": []
+          },
+          {
+            "bytes": 376,
+            "compressed_bytes": {
+              "br": null
+            },
+            "dependencies": [
+              {
+                "key": "config",
+                "sha256": "sha256:66996e8f2767570be1ded4151caa1009a5d1eac92948b9e69d41bcb148061303"
+              }
+            ],
+            "key": "images/shared/shared/55",
+            "path": "snapshots/blobs/bf2f46d6ef5244d62bcd65b4aeecc416357916c5a4c1c289223413e6d7b627a3.json",
+            "purpose": "images",
+            "region": null,
+            "role": "images",
+            "row_counts": [
+              [
+                "image_asset",
+                "global",
+                null,
+                "detail",
+                "shared:band-55",
+                1
+              ],
+              [
+                "image_variant",
+                "global",
+                null,
+                "detail",
+                "shared:band-55",
+                3
+              ]
+            ],
+            "segment": "shared:band-55",
+            "sha256": "sha256:bf2f46d6ef5244d62bcd65b4aeecc416357916c5a4c1c289223413e6d7b627a3",
+            "source_refs": []
+          },
+          {
+            "bytes": 3133,
+            "compressed_bytes": {
+              "br": null
+            },
+            "dependencies": [
+              {
+                "key": "catalog/jp/family-set%3Aa/0",
+                "sha256": "sha256:28205c0ca717f773b37639df3d7ca5dee19f71a1e6da7a9f4e97ed77f9984a7b"
+              },
+              {
+                "key": "catalog/shared/shared/0",
+                "sha256": "sha256:3d5ca10335eb62ae647528d467bd898569c164097c97212322c09892b0fbde9b"
+              },
+              {
+                "key": "print/jp/family-set%3Aa/0",
+                "sha256": "sha256:47be520d554d09130d92517ce884c36c25d6727bb325822c90ce318755580d60"
+              },
+              {
+                "key": "translation/shared/family-set%3Aa/0",
+                "sha256": "sha256:ecc0f6e4f0ced2942b3a106953e0aa8f346855feb40714f70ad5c38c5adcab16"
+              }
+            ],
+            "key": "print-detail/jp/family-set%3Aa/0",
+            "path": "snapshots/blobs/e3ef2a2ab22700ae3345e3277f067ad5a5402500cf88db945484ff2e9381eef8.json",
+            "purpose": "print-detail",
+            "region": "jp",
+            "role": "text",
+            "row_counts": [
+              [
+                "printing",
+                "home_set",
+                "set:a",
+                "detail",
+                "catalog:family-set:a",
+                1
+              ],
+              [
+                "printing",
+                "home_set",
+                "set:a",
+                "detail",
+                "print:family-set:a:band-0",
+                1
+              ],
+              [
+                "text_unit",
+                "global",
+                null,
+                "detail",
+                "family-set:a:band-0",
+                1
+              ]
+            ],
+            "segment": "family-set:a:band-0",
+            "sha256": "sha256:e3ef2a2ab22700ae3345e3277f067ad5a5402500cf88db945484ff2e9381eef8",
+            "source_refs": [
+              {
+                "key": "catalog/jp/family-set%3Aa/0",
+                "sha256": "sha256:28205c0ca717f773b37639df3d7ca5dee19f71a1e6da7a9f4e97ed77f9984a7b"
+              },
+              {
+                "key": "print-detail/jp/family-set%3Aa/0",
+                "sha256": "sha256:e3ef2a2ab22700ae3345e3277f067ad5a5402500cf88db945484ff2e9381eef8"
+              },
+              {
+                "key": "print/jp/family-set%3Aa/0",
+                "sha256": "sha256:47be520d554d09130d92517ce884c36c25d6727bb325822c90ce318755580d60"
+              }
+            ]
+          },
+          {
+            "bytes": 812,
+            "compressed_bytes": {
+              "br": null
+            },
+            "dependencies": [
+              {
+                "key": "catalog/shared/shared/0",
+                "sha256": "sha256:3d5ca10335eb62ae647528d467bd898569c164097c97212322c09892b0fbde9b"
+              }
+            ],
+            "key": "print/jp/family-set%3Aa/0",
+            "path": "snapshots/blobs/47be520d554d09130d92517ce884c36c25d6727bb325822c90ce318755580d60.json",
+            "purpose": "print",
+            "region": "jp",
+            "role": "text",
+            "row_counts": [
+              [
+                "printing",
+                "home_set",
+                "set:a",
+                "bootstrap",
+                "family-set:a:band-0",
+                1
+              ]
+            ],
+            "segment": "family-set:a:band-0",
+            "sha256": "sha256:47be520d554d09130d92517ce884c36c25d6727bb325822c90ce318755580d60",
+            "source_refs": []
+          },
+          {
+            "bytes": 924,
+            "compressed_bytes": {
+              "br": null
+            },
+            "dependencies": [
+              {
+                "key": "catalog/shared/shared/0",
+                "sha256": "sha256:3d5ca10335eb62ae647528d467bd898569c164097c97212322c09892b0fbde9b"
+              }
+            ],
+            "key": "product/jp/shared/7",
+            "path": "snapshots/blobs/149dc9bd19ee547bc1fe805a28ab641eeffee3aa9145feb8cbc73a1dc84b4d1c.json",
+            "purpose": "product",
+            "region": "jp",
+            "role": "text",
+            "row_counts": [
+              [
+                "product",
+                "global",
+                null,
+                "bootstrap",
+                "shared:band-7",
+                1
+              ],
+              [
+                "text_unit",
+                "global",
+                null,
+                "detail",
+                "shared:band-7",
+                1
+              ]
+            ],
+            "segment": "shared:band-7",
+            "sha256": "sha256:149dc9bd19ee547bc1fe805a28ab641eeffee3aa9145feb8cbc73a1dc84b4d1c",
+            "source_refs": []
+          },
+          {
+            "bytes": 39,
+            "compressed_bytes": {
+              "br": null
+            },
+            "dependencies": [],
+            "key": "programs",
+            "path": "snapshots/blobs/f5be6545c27acc96869379092ccb1f2e0d846a924b9aae9be125849260bcd921.json",
+            "purpose": "programs",
+            "region": null,
+            "role": "programs",
+            "row_counts": [],
+            "segment": "shared",
+            "sha256": "sha256:f5be6545c27acc96869379092ccb1f2e0d846a924b9aae9be125849260bcd921",
+            "source_refs": []
+          },
+          {
+            "bytes": 411,
+            "compressed_bytes": {
+              "br": null
+            },
+            "dependencies": [
+              {
+                "key": "catalog/shared/shared/0",
+                "sha256": "sha256:3d5ca10335eb62ae647528d467bd898569c164097c97212322c09892b0fbde9b"
+              }
+            ],
+            "key": "translation/shared/family-set%3Aa/0",
+            "path": "snapshots/blobs/ecc0f6e4f0ced2942b3a106953e0aa8f346855feb40714f70ad5c38c5adcab16.json",
+            "purpose": "translation",
+            "region": null,
+            "role": "text",
+            "row_counts": [
+              [
+                "text_unit",
+                "global",
+                null,
+                "detail",
+                "family-set:a:band-0",
+                2
+              ],
+              [
+                "translation",
+                "global",
+                null,
+                "detail",
+                "family-set:a:band-0",
+                1
+              ]
+            ],
+            "segment": "family-set:a:band-0",
+            "sha256": "sha256:ecc0f6e4f0ced2942b3a106953e0aa8f346855feb40714f70ad5c38c5adcab16",
+            "source_refs": []
+          }
+        ],
+        "format_version": "4.1.0",
+        "languages": [
+          "ja",
+          "zh-Hant"
+        ],
+        "mechanic_universe_id": "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "partitioning": {
+          "algorithm": "sha256-mod-v1",
+          "bucket_count": 64
+        },
+        "published_at": "2026-10-05T01:02:03Z",
+        "qa_card_ids": [],
+        "regions": [
+          "jp"
+        ],
+        "required_capabilities": [
+          "column-partition-v1",
+          "digital-same-name-links-v1",
+          "dsl-programs-v1",
+          "fragment-container-v1",
+          "image-entity-buckets-v1",
+          "image-id-url-v1",
+          "jp-source-translation-v1",
+          "public-annotation-v1",
+          "rules-name-on-demand-v1"
+        ],
+        "restriction_coverage": [],
+        "source_windows": []
       }
     },
-    "selected_data_version": "20260929T010203Z-0001"
+    "selected_data_version": "20261005T010203Z-0001"
   }
 ]

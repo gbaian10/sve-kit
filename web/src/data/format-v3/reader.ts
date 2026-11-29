@@ -11,31 +11,14 @@ import {
   objectValue,
   stringValue,
 } from "./json"
-import { primaryKey, rowType } from "./schema"
+import { definition, primaryKey, profileCapabilities, rowType, SUPPORTED_PROFILES } from "./schema"
 
-const CAPABILITIES: readonly string[] = [
-  "column-partition-v1",
-  "fragment-container-v1",
-  "image-entity-buckets-v1",
-  "rules-name-on-demand-v1",
-  "digital-same-name-links-v1",
-  "image-id-url-v1",
-  "jp-source-translation-v1",
-  "public-annotation-v1",
-]
+const MANIFEST_FIELDS = objectValue(definition("Manifest")["properties"])
 
-/** Minimum reader versions belong to the wire profiles (transport §1.1). */
-const FORMAT_PROFILES = new Map([
-  ["4.0.0", { reader: "4.0.4", capabilities: CAPABILITIES }],
-  ["4.1.0", { reader: "4.1.2", capabilities: [...CAPABILITIES, "dsl-programs-v1"] }],
-  [
-    "4.2.0",
-    {
-      reader: "4.2.1",
-      capabilities: [...CAPABILITIES, "dsl-programs-v1", "dsl-program-dependencies-v1"],
-    },
-  ],
-])
+export function requireManifestShape(manifest: JsonObject): void {
+  if (Object.keys(manifest).some((field) => !Object.hasOwn(MANIFEST_FIELDS, field)))
+    fail("shape", "manifest has unexpected fields")
+}
 
 export type View = Record<string, Row[]>
 
@@ -51,28 +34,37 @@ export interface Fragment {
 
 export type Files = Map<string, JsonObject>
 
-/** Whether a manifest or version-index entry can be read by this reader (transport §1.1). */
-export function isCompatible(entry: JsonObject): boolean {
-  const capabilities = arrayValue(entry["required_capabilities"] ?? null).map((item) =>
-    stringValue(item),
+/** Explain why a manifest or version-index entry cannot be read (transport §1.1). */
+export function incompatibility(value: JsonObject): string | undefined {
+  const version = stringValue(value["format_version"])
+  const context = `format_version=${version} (supported profiles: ${SUPPORTED_PROFILES})`
+  const expected = profileCapabilities(version)
+  if (!expected) return `${context}: unregistered format profile`
+  const capabilities = arrayValue(value["required_capabilities"]).map((item) => stringValue(item))
+  if (capabilities.some((capability) => !expected.includes(capability)))
+    return `${context}: unsupported required_capabilities`
+  if (expected.some((capability) => !capabilities.includes(capability)))
+    return `${context}: missing required_capabilities for this profile`
+  if (
+    capabilities.some(
+      (capability, i) => i > 0 && compareCodePoints(capabilities[i - 1] ?? "", capability) >= 0,
+    )
   )
-  const version = stringValue(entry["format_version"])
-  const profile = FORMAT_PROFILES.get(version)
-  if (!profile) return false
-  const { reader, capabilities: expected } = profile
-  return (
-    entry["min_reader_version"] === reader &&
-    capabilities.length === expected.length &&
-    expected.every((capability) => capabilities.includes(capability)) &&
-    capabilities.every((capability) => expected.includes(capability))
-  )
+    return `${context}: required_capabilities must be sorted and unique`
+  return undefined
+}
+
+/** Whether the requirements of a manifest or index entry match a registered profile. */
+export function isCompatible(value: JsonObject): boolean {
+  return incompatibility(value) === undefined
 }
 
 /** Decode an already hash-verified published manifest. */
 export function readManifest(value: JsonValue): { manifest: JsonObject; files: Files } {
   const manifest = objectValue(value)
-  if (!isCompatible(manifest))
-    fail("unsupported-version", "unsupported format, reader version or capability")
+  const reason = incompatibility(manifest)
+  if (reason) fail("unsupported-version", `manifest admission rejected ${reason}`)
+  requireManifestShape(manifest)
   const files = new Map(
     arrayValue(manifest["files"]).map((item) => {
       const file = objectValue(item)

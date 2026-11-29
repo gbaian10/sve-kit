@@ -6,12 +6,11 @@ import { isCompatible, readContainer, readManifest } from "./format-v3/reader"
 import { v3Fixture } from "./v3-fixture"
 
 describe("DSL program snapshot profile", () => {
-  it("admits 4.1 only with its declared reader version and required DSL capability", () => {
+  it("admits 4.1 only with the required DSL capability", () => {
     const previous = objectValue(v3Fixture("manifest.json"))
     const current = {
       ...previous,
       format_version: "4.1.0",
-      min_reader_version: "4.1.2",
       required_capabilities: [
         ...arrayValue(previous["required_capabilities"] ?? null),
         "dsl-programs-v1",
@@ -23,16 +22,16 @@ describe("DSL program snapshot profile", () => {
     expect(
       isCompatible({ ...current, required_capabilities: previous["required_capabilities"] ?? [] }),
     ).toBe(false)
-    expect(isCompatible({ ...current, min_reader_version: "4.1.1" })).toBe(false)
-    expect(isCompatible({ ...current, format_version: "4.3.0" })).toBe(false)
+    expect(() => readManifest({ ...current, format_version: "4.1.1" })).toThrow(
+      "manifest admission rejected format_version=4.1.1 (supported profiles: 4.0.0, 4.1.0, 4.2.0): unregistered format profile",
+    )
   })
-  it("requires the 4.2 dependency capability and reader together", () => {
+  it("requires the 4.2 dependency capability", () => {
     const sample = objectValue(v3Fixture("programs-4.2.json"))
     const profile = objectValue(sample["manifest"])
     const previous = objectValue(v3Fixture("manifest.json"))
     const manifest = { ...previous, ...profile }
     expect(readManifest(manifest).manifest).toEqual(manifest)
-    expect(isCompatible({ ...manifest, min_reader_version: "4.1.1" })).toBe(false)
     const oldCapabilities = arrayValue(profile["required_capabilities"]).filter(
       (capability) => capability !== "dsl-program-dependencies-v1",
     )

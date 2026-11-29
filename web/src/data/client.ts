@@ -19,8 +19,9 @@ import {
   type Fragment,
   isCompatible,
   joinDetail,
+  requireManifestShape,
 } from "./format-v3/reader"
-import { checkEntry, indexEntries } from "./index-entry"
+import { checkEntry, chooseIndexEntry, indexEntries, requireIndexFormat } from "./index-entry"
 import { transferDigest } from "./integrity"
 import { MetadataBytes } from "./metadata"
 import { rawBlobDescriptor, RawBlobStore } from "./raw-blobs"
@@ -104,17 +105,14 @@ export interface SnapshotClient {
 }
 
 const INDEX_PATH = "snapshots/versions/index.json"
-const INDEX_FORMAT = 2
 // Preview roots have no permanent index (format §4.2); until #4 Q12 settles, dev reads this pointer.
 const PREVIEW_POINTER = "snapshots/preview/current.json"
 // Bump whenever the stored snapshot record changes shape.
 const SNAPSHOT_RECORD_FORMAT = 2
-class NoCompatibleVersion extends Error {}
 class Superseded extends Error {}
 
 function failureOf(error: unknown): LoadFailure {
   if (error instanceof NetworkError) return { kind: "network", detail: error.message }
-  if (error instanceof NoCompatibleVersion) return { kind: "incompatible", detail: error.message }
   if (error instanceof SnapshotError) {
     return error.code === "unsupported-version"
       ? { kind: "incompatible", detail: error.message }
@@ -204,18 +202,6 @@ function snapshotClient(
     }
   }
 
-  // Index formats are independent of the snapshot format and need their own admission check.
-  const requireIndexFormat = (value: JsonObject, what: string): void => {
-    const format = value["index_format"]
-    if (typeof format === "number" && Number.isInteger(format) && format > INDEX_FORMAT) {
-      throw new NoCompatibleVersion(
-        `${what} uses an index format this version of the site cannot read`,
-      )
-    }
-    if (format !== INDEX_FORMAT)
-      throw new SnapshotError("shape", `${what} has an invalid index format`)
-  }
-
   const requestEntry = (): Promise<Uint8Array> =>
     fetchBytes(fetcher, url(entry === "preview" ? PREVIEW_POINTER : INDEX_PATH), {
       cache: "no-cache",
@@ -245,7 +231,7 @@ function snapshotClient(
       }
     }
     const index = objectValue(parseJson(await bytes))
-    requireIndexFormat(index, "the version index")
+    requireIndexFormat(index)
     // no-cache still lets a lagging CDN edge answer; within a session the index never goes back,
     // and one revision always has the same content.
     const revision = integerValue(index["revision"])
@@ -254,18 +240,10 @@ function snapshotClient(
     const signature = canonicalText(index)
     if (revision === lastRevision && lastIndex !== signature)
       throw new SnapshotError("blob-integrity", "version index changed without a new revision")
-    const { current, previous } = indexEntries(index)
+    const entries = indexEntries(index)
     lastRevision = revision
     lastIndex = signature
-    for (const [source, candidate] of [
-      ["current", current],
-      ["previous", previous],
-    ] as const) {
-      if (candidate && isCompatible(candidate)) {
-        return { chosen: candidate, source }
-      }
-    }
-    throw new NoCompatibleVersion("no current or previous snapshot is compatible; update the site")
+    return chooseIndexEntry(entries)
   }
 
   const matchEntry = (chosen: JsonObject, manifest: JsonObject): void => {
@@ -285,7 +263,7 @@ function snapshotClient(
     try {
       const record = objectValue(JSON.parse(new TextDecoder().decode(bytes)) as JsonValue)
       const manifest = objectValue(record["manifest"])
-      // A record verified by an older reader may use band widths this reader would misplace.
+      requireManifestShape(manifest)
       if (!isCompatible(manifest))
         throw new SnapshotError("unsupported-version", "stored snapshot needs another reader")
       return {
