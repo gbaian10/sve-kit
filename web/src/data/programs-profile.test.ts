@@ -22,7 +22,9 @@ describe("DSL program snapshot profile", () => {
     expect(
       isCompatible({ ...current, required_capabilities: previous["required_capabilities"] ?? [] }),
     ).toBe(false)
-    expect(isCompatible({ ...current, format_version: "4.1.1" })).toBe(false)
+    expect(() => readManifest({ ...current, format_version: "4.1.1" })).toThrow(
+      "manifest admission rejected format_version=4.1.1 (supported profiles: 4.0.0, 4.1.0, 4.2.0): unregistered format profile",
+    )
   })
   it("requires the 4.2 dependency capability", () => {
     const sample = objectValue(v3Fixture("programs-4.2.json"))
