@@ -51,6 +51,7 @@ const FIELDS: Readonly<Record<string, readonly string[]>> = {
     "int_id",
     "home_set_id",
     "card_no_state",
+    "official_format",
     "catalog_state",
     "printed_code",
     "manual_name_unit_id",

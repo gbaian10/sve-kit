@@ -29,7 +29,6 @@ import { CardNameHeading, PlainNameHeading } from "../../components/card/CardNam
 import { CardTypeBadge } from "../../components/card/CardTypeBadge"
 import { CLASS_ICON } from "../../components/card/classIcons"
 import { DeckLocationBadges } from "../../components/card/DeckLocationBadges"
-import { EngineUnsupportedBadge } from "../../components/card/EngineUnsupportedBadge"
 import { PrintingMarks } from "../../components/card/PrintingMarks"
 import { RarityBadges } from "../../components/card/RarityBadges"
 import { StatCells } from "../../components/card/StatCells"
@@ -40,6 +39,7 @@ import { Button } from "../../components/ui/Button"
 import { cn } from "../../components/ui/cn"
 import { Dialog } from "../../components/ui/Dialog"
 import { Link } from "../../components/ui/Link"
+import { Notice } from "../../components/ui/Notice"
 import { useToast } from "../../components/ui/toast-context"
 import {
   arrayValue,
@@ -898,6 +898,11 @@ export function CardView({
             {cardId && catalog && (
               <CardRestrictions client={client} cardId={cardId} region={region} />
             )}
+            {card?.["engine_supported"] === false && (
+              <Notice tone="warning" className="mb-4">
+                {t("card.engineUnsupported")}
+              </Notice>
+            )}
             {views.map(({ faceId, ordinal, wording, revision, faceSummary, name }) => {
               const basics =
                 faceCatalog && printingId
@@ -969,9 +974,6 @@ export function CardView({
                         </div>
                         {unlisted && ordinal === 0 && <UnlistedBadge />}
                       </div>
-                      {ordinal === 0 && faceSummary.engineUnsupported && (
-                        <EngineUnsupportedBadge className="self-start" />
-                      )}
                       {treatedAs && (
                         <p data-card-treated-as="" className="text-13 text-text-2">
                           {/* The card's name follows the card-name setting like any other name. */}

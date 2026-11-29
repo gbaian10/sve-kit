@@ -286,6 +286,8 @@ export default {
     updatingResults: "結果を更新中…",
     restrictionsSynthetic: "合成テストデータ（公式の制限情報ではありません）",
     restrictionsOnly: "禁止・制限カードのみ",
+    gloryfinderOnly: "Gloryfinder カードのみ",
+    gloryfinderOnlyHint: "カード名の下に GLORYFINDER と印刷された、Gloryfinder 専用のカード",
     restrictionsSyntheticDate: "Standard · {{date}} 時点の合成テスト一覧",
     restrictionsDate: "Standard · {{date}} 時点の公式一覧",
     restrictionsUnknown: "禁止・制限データが未確認のため絞り込めません",
@@ -558,6 +560,8 @@ export default {
     imageUnfetched: "画像未取得",
     imageDownloading: "画像を読み込み中",
     noEffect: "このカードに効果テキストはありません",
+    engineUnsupported:
+      "このカードの効果は対戦エンジンが未対応です。このカードを含むデッキはロビーで対戦できません。",
     noTranslation: "訳名なし",
   },
   status: {

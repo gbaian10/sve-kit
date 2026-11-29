@@ -295,6 +295,8 @@ export default {
     updatingResults: "Updating results…",
     restrictionsSynthetic: "Synthetic test data; not official restrictions",
     restrictionsOnly: "Only show restricted cards",
+    gloryfinderOnly: "Only show Gloryfinder cards",
+    gloryfinderOnlyHint: "Printed with GLORYFINDER under the name; Gloryfinder format only",
     restrictionsSyntheticDate: "Standard · Synthetic list as of {{date}}",
     restrictionsDate: "Standard · Official list as of {{date}}",
     restrictionsUnknown: "Restriction data is unconfirmed; filtering unavailable",
@@ -569,6 +571,8 @@ export default {
     imageUnfetched: "Image not fetched",
     imageDownloading: "Loading image",
     noEffect: "This card has no effect text",
+    engineUnsupported:
+      "The battle engine doesn't support this card's effect yet. Decks with this card can't enter lobby battles.",
     noTranslation: "No translation yet",
   },
   status: {

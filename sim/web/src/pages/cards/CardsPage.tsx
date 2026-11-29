@@ -96,10 +96,16 @@ export function CardsPage() {
   const edition = useRouteEdition()
   const readiness = useSearchReadiness(edition)
   const [params, setParams] = useSearchParams()
-  const query = useMemo(() => parseQuery(params), [params])
+  const query = useMemo(() => {
+    const parsed = parseQuery(params)
+    return edition === "jp" && parsed.gloryfinderOnly
+      ? { ...parsed, gloryfinderOnly: false }
+      : parsed
+  }, [edition, params])
   const urlParams = (next: QueryState, nextEdition: Region = edition) => {
     const result = formatQuery(next)
     if (nextEdition === "en") result.set("ed", "en")
+    else result.delete("glory")
     return result
   }
   const [entry, updateEntry] = useListEntryState()

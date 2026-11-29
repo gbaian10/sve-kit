@@ -188,6 +188,15 @@ export function ConditionChips({
           },
         ]
       : []),
+    ...(edition === "en" && query.gloryfinderOnly
+      ? [
+          {
+            key: "gloryfinder",
+            label: t("filters.gloryfinderOnly"),
+            without: { ...query, gloryfinderOnly: false },
+          },
+        ]
+      : []),
     ...(query.unlistedOnly
       ? [
           {

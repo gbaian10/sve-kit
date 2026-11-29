@@ -118,6 +118,7 @@ const state = vi.hoisted(() => ({
   // A recognisable image per printing face, so identity checks can read it back from the DOM.
   images: false,
   summary: false,
+  engineSupported: true,
   candidates: [] as { printing_id: string; revision_id: string | null }[],
   classification: "same_effect",
   /** Revision ids whose effect has no translation in any language. */
@@ -429,7 +430,11 @@ vi.mock("../../app/snapshot", () => {
               : undefined,
         index: {
           cards: [{ id: "c:synthetic" }],
-          card: () => ({ id: "c:synthetic", home_set_id: "BP-SYNTHETIC" }),
+          card: () => ({
+            id: "c:synthetic",
+            home_set_id: "BP-SYNTHETIC",
+            engine_supported: state.engineSupported,
+          }),
           family: () => ({ id: "BP-SYNTHETIC", code: "bp-synthetic", public_code: "BP-SYN" }),
           printingsOf: () =>
             state.printingRows ??
@@ -548,6 +553,7 @@ beforeEach(() => {
   state.sections = false
   state.images = false
   state.summary = false
+  state.engineSupported = true
   state.candidates = [
     { printing_id: "p:synthetic", revision_id: "rev:other" },
     { printing_id: "p:undated", revision_id: "rev:synthetic" },
@@ -620,6 +626,21 @@ it("reports the current card from the side panel and returns to it on close or B
 })
 
 describe("original card titles", () => {
+  it("shows the unsupported-engine notice above the card name", async () => {
+    state.engineSupported = false
+    state.originalName = true
+    await renderRoutes([{ path: "/cards/:cardNo", ...card }], {
+      initialEntries: ["/cards/BP-SYNTHETIC"],
+      language: "en",
+    })
+    const notice = screen.getByText(
+      "The battle engine doesn't support this card's effect yet. Decks with this card can't enter lobby battles.",
+    )
+    const name = screen.getByRole("heading", { level: 2, name: "Synthetic original name" })
+    expect(notice).toBeVisible()
+    expect(notice.compareDocumentPosition(name) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
   it.each(["zh-TW", "ja", "en"] as const)(
     "shows the original name when no translation or display revision exists in %s",
     async (language) => {
