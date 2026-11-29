@@ -113,6 +113,15 @@ describe("AboutSettings", () => {
     expect(about(title)).toHaveTextContent(rules)
   })
 
+  it("scrolls to itself when the footer's link brings the visitor here", async () => {
+    const scrollIntoView = vi.fn()
+    Element.prototype.scrollIntoView = scrollIntoView
+    Object.assign(mocked.site, { deploy: "dev", version: "", commit: COMMIT })
+    mocked.status = PREVIEW
+    await renderInRouter(<AboutSettings />, { initialEntries: ["/settings#settings-about"] })
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: "start" })
+  })
+
   it("copies the full version info with fixed English keys", async () => {
     const user = userEvent.setup()
     await show(PREVIEW)

@@ -94,7 +94,7 @@ export function AboutSettings() {
     <section
       ref={sectionRef}
       aria-labelledby="settings-about"
-      className="mt-4 rounded-block bg-surface-1 px-4 pb-4"
+      className="mt-4 scroll-mt-20 rounded-block bg-surface-1 px-4 pb-4"
     >
       <h2 id="settings-about" className="pt-3 text-13 font-semibold text-text-3">
         {t("settings.about.title")}
