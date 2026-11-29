@@ -102,7 +102,9 @@ SV1 非零 `resource_card_id` 先解析為圖片資源 ID，0 回自身 card_id�
 沒有 SV1 的沿用語義，不能套同規則；依 common/evo/styles 列圖。
 `style_key` 是保存於 authored 的永久標籤；base、SV1 的 ts-rotation 與首次配發的 alternate 標籤保留，
 不能隨 API styles 重排重配，也不以圖片 hash 作永久身分。
-SV1 的替代原圖若取自凍結卡片頁的圖片欄位，候選另標 `sv1_card_page: true`。
+SV1 的替代原圖若取自凍結卡片頁的圖片欄位，候選另存該張卡片頁的內容指紋
+`sv1_card_page_sha256`。採納時從凍結頁確認圖片 URL 與面別，普通建置依 API 驗回卡片及面別，
+並使用已採納的卡片頁斷言。
 同遊戲／ID／phase／style_key 不得指向不同 URL 或圖片 hash，跨分片亦會檢查。
 
 ## 建置與公開
