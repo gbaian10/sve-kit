@@ -9,7 +9,7 @@
 
 首片提供本機 Worker、strict 全自動結算、現有 native 題型、完整玩家盤面、已提交事件、有限暫態呈現及正式 UI；對手可為基礎 policy 或熱座玩家。
 strict 只接受完整准入的卡片與依存，不開手動操作，不用空程式讓未實作卡入局。
-卡表仍只讀本局釘住的公開快照；查卡、建牌、對戰共用 sim/web，不建立另一份卡表或前端。
+卡表仍只讀本局釘住的公開快照；查卡、建牌、對戰共用 web，不建立另一份卡表或前端。
 
 未來線上宿主由伺服器持有相同權威與投影，用戶端不取得完整 Game、對手秘密或 seed；線上版再定。
 版本協商、跨連線身分與重連、故障關局協定、暫態恢復帳本、偏好同步、計時、通知 ack、持久恢復、觀看流重播、悔棋協商、public／referee 與同時換牌：線上版再定。
@@ -478,7 +478,7 @@ Question.assistance 固定 null，BattleUpdate.advice 固定 []；手動、缺�
 
 由 Rust 型別產 JSON Schema，再由該 Schema 產 TypeScript 與 validator；TS 與驗證器不走兩份獨立推導。
 Rust 型別、產生指令及人寫 fixture 進 git，Schema／TS／validator 為乾淨 build 產物，不進 git；CI 驗可重現及 round trip。
-首次建置、sim/web 型別檢查、CI 與相關 pre-commit 檢查須先執行生成步驟，環境需備妥 repo 指定的 Rust 工具鏈。
+首次建置、web 型別檢查、CI 與相關 pre-commit 檢查須先執行生成步驟，環境需備妥 repo 指定的 Rust 工具鏈。
 Worker 路徑在測試與 dev build 跑產生的 validator；release 本機不要求每次 Ajv 全量驗證，但數值範圍、格式號與權威驗答不省略。
 必要未知 tag／限制停止互動，非必要呈現才可略過；不以取消執行期驗證為由直接使用不可信 native 回傳。
 新題型不能只改前端 union；需 native 產生、驗答、wire 與 UI 同時通過。網路強制驗證與能力協商：線上版再定。

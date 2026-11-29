@@ -1,7 +1,7 @@
 # 拍卡產物格式（`format: 1`）
 
 拍卡用的兩個模型與卡片索引，由 `scan/` 產生（`python -m sve_scan release`），發佈到 R2 的 `scan/`，
-`sim/web` 只讀這份約定。讀寫實作在 `scan/src/sve_scan/artifacts.py`，測試在 `scan/tests/test_artifacts.py`。
+`web` 只讀這份約定。讀寫實作在 `scan/src/sve_scan/artifacts.py`，測試在 `scan/tests/test_artifacts.py`。
 
 ## 版本與身分
 

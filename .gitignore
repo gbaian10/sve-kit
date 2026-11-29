@@ -200,14 +200,14 @@ pyrightconfig.json
 /target/
 mutants.out*
 
-### sim/web ###
+### web ###
 node_modules/
 # Battle contract types and validator, generated from sim/battle-contract (`bun run generate:contract`).
-/sim/web/src/battle/contract/generated/
+/web/src/battle/contract/generated/
 # Engine WebAssembly and glue from `bun run build:engine`.
-/sim/web/src/battle/engine/generated/
+/web/src/battle/engine/generated/
 # Local state and bundles of `wrangler dev` (local D1 included).
-/sim/web/.wrangler/
+/web/.wrangler/
 
 ### mise ###
 # Machine-local env such as SVE_DATA_DIR and SVE_TEST_SNAPSHOT.

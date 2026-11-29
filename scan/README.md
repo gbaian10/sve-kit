@@ -2,7 +2,7 @@
 
 The two models and the card index behind phone card scanning (aiming at one card, or reading a laid-out deck
 photo) are produced here: gallery, training, export, evaluation and release files. Inference itself runs in
-`sim/web` (ONNX Runtime in the browser); the Python inference here only serves evaluation and labelling, and the
+`web` (ONNX Runtime in the browser); the Python inference here only serves evaluation and labelling, and the
 web client is the reference.
 
 - **Corner finder** (det): 256×256 input, finds the four corners of every card in view

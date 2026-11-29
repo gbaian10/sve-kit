@@ -104,11 +104,11 @@ Brotli 由鎖定的 Python 套件在行程內處理，不啟動外部壓縮子�
 
 ## 5. Workers 靜態資源與 Wrangler 配置
 
-Wrangler 設定放在 **`sim/web/wrangler.dev.jsonc`**；未來正式設定另放
-`sim/web/wrangler.prod.jsonc`，不同 Worker／桶／網域，不共用開發部署配置。
+Wrangler 設定放在 **`web/wrangler.dev.jsonc`**；未來正式設定另放
+`web/wrangler.prod.jsonc`，不同 Worker／桶／網域，不共用開發部署配置。
 採 JSONC 是因為 Cloudflare 建議新專案使用此格式，並可引用已鎖定 Wrangler 的本機 schema。
 配置已關閉 `workers.dev` 與 preview URLs，僅綁 `dev.svekit.app`；gate 亦拒絕其他 origin。
-部署設定及 R2 讀取 handler 屬 `sim/web` 元件，Wrangler 依賴另作依賴 PR，核可後才由維護者部署。
+部署設定及 R2 讀取 handler 屬 `web` 元件，Wrangler 依賴另作依賴 PR，核可後才由維護者部署。
 
 目前同一個 Worker 提供臨時首頁與 R2 讀取，配置如下；離線打包不代表通過部署驗收：
 
@@ -204,11 +204,11 @@ HEAD 未命中僅讀 R2 metadata，不寫入空 body；304、404 與錯誤不寫
 
 維護者以本機 Wrangler 登入或最小部署權限操作，登入方式／權限需依當下官方介面核對，
 未驗證，需維護者實測。部署登入只留本人本機，不把 R2 key pair 當部署 token，不交 CI／agent。
-在 `sim/web` 執行 `bun run deploy:dev`，呼叫本機鎖定的 Wrangler 與開發設定檔，不依賴全域 PATH。
+在 `web` 執行 `bun run deploy:dev`，呼叫本機鎖定的 Wrangler 與開發設定檔，不依賴全域 PATH。
 確認型別、測試與建置檢查後，維護者亦可從 repo 根執行：
 
 ```bash
-mise exec -- bun run --cwd sim/web deploy:dev
+mise exec -- bun run --cwd web deploy:dev
 ```
 
 `deploy:dev` 先以 `VITE_CDN_BASE=/cdn-preview` 執行既有 Vite build，再部署 `./dist`：
@@ -372,12 +372,12 @@ Worker 會忽略舊版表單送來的 `contact` 欄位。
 1. 在 `gbaian10/sve-kit` 建立 `card-report` 標籤。代開 issue 的 GitHub App 是 `sve-kit-report`
    （App ID `5853202`），開發與正式共用，之後其他類型的回報也沿用並以標籤區分；
    安裝範圍只選 `sve-kit`，repository permissions 設定 **Issues: Read and write**。
-   App ID 與 installation ID 已以字串填在 `sim/web/wrangler.dev.jsonc` 的 `vars`，
+   App ID 與 installation ID 已以字串填在 `web/wrangler.dev.jsonc` 的 `vars`，
    分別對應 `REPORT_GITHUB_APP_ID`、`REPORT_GITHUB_INSTALLATION_ID`。開發站的 `SITE_ORIGIN`
    已在同一處設為 `https://dev.svekit.app`。以下兩種憑證使用 `wrangler secret put`。
 2. 將 App 私鑰以 **PKCS#8 PEM** 放入 Worker secret `REPORT_GITHUB_PRIVATE_KEY`。
    GitHub 下載的 PKCS#1 PEM 可由維護者在本機以管線轉換並輸入 Wrangler，
-   先把 `GITHUB_APP_PEM` 指向剛下載的私鑰檔，再於 `sim/web` 執行。
+   先把 `GITHUB_APP_PEM` 指向剛下載的私鑰檔，再於 `web` 執行。
 
    ```bash
    openssl pkcs8 -topk8 -nocrypt -in "$GITHUB_APP_PEM" |
@@ -394,7 +394,7 @@ Worker 會忽略舊版表單送來的 `contact` 欄位。
    並輸入對應的 always-pass 測試 secret。正式環境建立只允許正式
    hostname 的 Turnstile widget，以 `VITE_TURNSTILE_SITE_KEY` 傳入公開 site key 後
    建置，並以正式設定檔執行 `wrangler secret put TURNSTILE_SECRET`。
-   維護者在正式的 `sim/web/wrangler.prod.jsonc` 的 `vars` 中填入兩個 ID 欄位，
+   維護者在正式的 `web/wrangler.prod.jsonc` 的 `vars` 中填入兩個 ID 欄位，
    並設 `SITE_ORIGIN` 為 `https://svekit.app`，使用獨立的 Rate Limiting namespace。
    若另在平台設定了 CSP，`script-src` 與 `frame-src` 須允許 `https://challenges.cloudflare.com`。
    參考 [Turnstile 測試金鑰](https://developers.cloudflare.com/turnstile/troubleshooting/testing/)、
@@ -405,7 +405,7 @@ Worker 會忽略舊版表單送來的 `contact` 欄位。
    計數鍵使用來源 IP 的 HMAC，原始 IP 不寫入 issue、應用程式日誌或送往 Siteverify。
    參考 [Workers Rate Limiting binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)。
 
-本機可在 `sim/web` 用下列指令驗證。測試模擬 Siteverify 與 GitHub 的回應。
+本機可在 `web` 用下列指令驗證。測試模擬 Siteverify 與 GitHub 的回應。
 
 ```bash
 bun run test:all tests/card-report-worker.test.ts src/pages/card/CardReport.test.tsx
@@ -448,7 +448,7 @@ API 與前端、R2 讀取共用 Worker、網域與第 4 節的 Access，不另�
 
 ### 維護者建立與綁定
 
-Agent 不建立遠端資源；建立新環境或重建資料庫時，以下由維護者在 `sim/web` 執行。
+Agent 不建立遠端資源；建立新環境或重建資料庫時，以下由維護者在 `web` 執行。
 
 開發環境只有一個 D1 資料庫 `svekit-dev`，綁定名稱 `DB`，由所有需要資料庫的 Worker 功能共用、各自一張表
 （DeckLog 是 `decklog_deck`）；正式環境另建一個，不共用。結構只由 `migrations/` 依序套用，不在後台手動改。
@@ -475,7 +475,7 @@ Agent 不建立遠端資源；建立新環境或重建資料庫時，以下由�
 
 ### 本機試用
 
-本機用 Wrangler 的本機 D1，不碰遠端。先建置，再於 `sim/web` 起 Worker（`SITE_ORIGIN` 要等於 Vite 轉送時的來源）：
+本機用 Wrangler 的本機 D1，不碰遠端。先建置，再於 `web` 起 Worker（`SITE_ORIGIN` 要等於 Vite 轉送時的來源）：
 
 ```bash
 bun x wrangler d1 migrations apply DB --local --config wrangler.dev.jsonc

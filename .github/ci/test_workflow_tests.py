@@ -78,6 +78,7 @@ class DirectTestTests(unittest.TestCase):
             "sim/battle-contract/src/lib.rs": {"rust", "web"},
             "sim/engine/src/lib.rs": {"rust"},
             "tests/engine/card-input.json": {"rust"},
+            "web/src/app/routes.tsx": {"web"},
             "bunfig.toml": {"web"},
             "Cargo.lock": {"rust", "web"},
             "rust-toolchain.toml": {"rust", "web"},

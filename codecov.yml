@@ -13,7 +13,7 @@ coverage:
       default:
         informational: true
 
-# Bundle size of sim/web: warn on a change above the threshold, never fail.
+# Bundle size of web: warn on a change above the threshold, never fail.
 bundle_analysis:
   warning_threshold: "5%"
   status: informational
@@ -66,23 +66,23 @@ component_management:
     - component_id: web_pages
       name: web pages
       paths:
-        - sim/web/src/pages/**
+        - web/src/pages/**
     - component_id: web_components
       name: web components
       paths:
-        - sim/web/src/components/**
+        - web/src/components/**
     - component_id: web_data
       name: web data
       paths:
-        - sim/web/src/data/**
-        - sim/web/src/domain/**
+        - web/src/data/**
+        - web/src/domain/**
     - component_id: web_app
       name: web app
       paths:
-        - sim/web/src/app/**
-        - sim/web/src/settings/**
-        - sim/web/src/i18n/**
-        - sim/web/src/cloudflare/**
+        - web/src/app/**
+        - web/src/settings/**
+        - web/src/i18n/**
+        - web/src/cloudflare/**
     - component_id: battle_contract
       name: battle contract
       paths:

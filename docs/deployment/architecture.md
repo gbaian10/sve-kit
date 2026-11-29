@@ -7,14 +7,14 @@
 ## 前端、CDN 與對戰服務
 
 依 [AGENTS 的前端與部署邊界](../../AGENTS.md#前端與部署邊界)，查卡、建牌、對戰共用
-`sim/web`，在同一主網域以路徑區分，例如 `/cards`、`/decks`、`/play`。
+`web`，在同一主網域以路徑區分，例如 `/cards`、`/decks`、`/play`。
 卡圖、語音與卡表快照放 Cloudflare R2，由 `cdn.` 子網域提供；
 規劃中的 `sim/server` 對戰服務使用 `ws.` 子網域。
 
 ```mermaid
 flowchart TD
     browser["瀏覽器"]
-    web["主網域：sim/web<br/>查卡、建牌、對戰"]
+    web["主網域：web<br/>查卡、建牌、對戰"]
     cdn["cdn.：R2<br/>卡圖、語音、卡表快照"]
     server["ws.：sim/server<br/>對戰服務（尚未實作）"]
     browser --> web

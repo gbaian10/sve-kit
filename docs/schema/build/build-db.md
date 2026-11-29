@@ -9,7 +9,7 @@
 
 **建置資料庫**：SQLite 保存來源、歷史、人工決定、雜湊及驗證紀錄。下文表格全部是建置資料庫的完整邏輯契約；不代表逐表出貨。**卡表快照**：由建置資料庫明確投影而來，完整欄位白名單與每表玩家用途見 [snapshot-format.md §2](../export/snapshot-format.md)。沒有列在卡表快照的欄位一律不出貨。來源 HTML、決定、巨集、翻譯模板、測試報告皆只留開發者電腦／CI；玩家需要的 Q&A、CR 引文、勘誤與更正原值仍出貨。
 
-查卡／建牌／對戰同屬 sim/web，Discord 使用同一快照；卡圖／語音／快照將由 R2/cdn. 供應，對戰 server 用 ws.。玩家帳號、牌組、設定、對戰紀錄屬 D1/API Worker，僅引用穩定 card/printing ID；不屬於本 schema 的範圍。
+查卡／建牌／對戰同屬 web，Discord 使用同一快照；卡圖／語音／快照將由 R2/cdn. 供應，對戰 server 用 ws.。玩家帳號、牌組、設定、對戰紀錄屬 D1/API Worker，僅引用穩定 card/printing ID；不屬於本 schema 的範圍。
 
 card 是遊戲身分，face 是實體雙面，printing 是可選版次。一般進化／ADVANCE 前後是不同 card；雙面同一實物。圖與加工在 `printing_face`。卡表快照的合併與內嵌只改傳輸形狀，不新增真值來源。
 

@@ -11,7 +11,7 @@ repos:
       # Synthetic HTML preserves parser whitespace; official fixtures retain pinned bytes. Web snapshots
       # are canonical JSON whose sha256 is pinned (no trailing newline).
       - id: end-of-file-fixer
-        exclude: &verbatim_fixtures ^(carddb/tests/fixtures/(synthetic|official)_(jp|en)/.*\.html$|sim/web/fixtures/)
+        exclude: &verbatim_fixtures ^(carddb/tests/fixtures/(synthetic|official)_(jp|en)/.*\.html$|web/fixtures/)
       - id: fix-byte-order-marker
         exclude: *verbatim_fixtures
       - id: mixed-line-ending
@@ -39,7 +39,7 @@ repos:
         args: [--disallow-unknown-tags]
       # Knip documents its exclusions in comments, and Wrangler accepts trailing commas.
       - id: check-json
-        exclude: &jsonc_files ^sim/web/(knip|wrangler\.dev)\.jsonc$
+        exclude: &jsonc_files ^web/(knip|wrangler\.dev)\.jsonc$
       - id: check-jsonc
         types_or: [json, jsonc]
         files: *jsonc_files
@@ -191,7 +191,7 @@ repos:
         files: ^(Cargo\.lock|(.*/)?Cargo\.toml|deny\.toml)$
         stages: [pre-push]
       # Settings and excluded data live in bunfig.toml [fmt]; Markdown and TOML stay with markdownlint and taplo.
-      # Tailwind class order needs sim/web/node_modules, so CI's web job checks sim/web again after `bun install`.
+      # Tailwind class order needs web/node_modules, so CI's web job checks web again after `bun install`.
       - id: bun-fmt
         name: bun fmt
         language: system
@@ -207,44 +207,44 @@ repos:
         entry: python .github/ci/yaml_block_style.py
         types: [yaml]
         stages: [pre-commit, manual]
-      # sim/web: `mise exec` pins Bun without relying on the caller's PATH; paths are relative to sim/web.
+      # web: `mise exec` pins Bun without relying on the caller's PATH; paths are relative to web.
       # The lint, type, knip and test scripts first generate the battle contract from sim/battle-contract
       # with cargo, so a change to that crate reruns them too.
       # Type-aware ESLint loads the whole TS project (~2 GB) however few files it checks, so it runs on
-      # push over all of sim/web, as CI does. The lint:js:prepared cache keeps repeat runs short.
+      # push over all of web, as CI does. The lint:js:prepared cache keeps repeat runs short.
       - id: web-eslint
-        name: eslint (sim/web)
+        name: eslint (web)
         language: system
-        entry: mise exec -- bun run --cwd sim/web lint:js
+        entry: mise exec -- bun run --cwd web lint:js
         pass_filenames: false
-        files: ^(sim/web/|sim/battle-contract/|Cargo\.(toml|lock)$|rust-toolchain\.toml$|mise\.toml$|\.pre-commit-config\.yaml$)
+        files: ^(web/|sim/battle-contract/|Cargo\.(toml|lock)$|rust-toolchain\.toml$|mise\.toml$|\.pre-commit-config\.yaml$)
         stages: [pre-push]
       - id: web-stylelint
-        name: stylelint (sim/web)
+        name: stylelint (web)
         language: system
-        entry: bash -c 'cd sim/web && exec mise exec -- bun x stylelint -- "${@#sim/web/}"' --
-        files: ^sim/web/.*\.css$
+        entry: bash -c 'cd web && exec mise exec -- bun x stylelint -- "${@#web/}"' --
+        files: ^web/.*\.css$
         stages: [pre-commit, manual]
       # CI uses the inner typecheck:prepared command after generation.
       - id: web-typecheck
-        name: bun check (sim/web)
+        name: bun check (web)
         language: system
-        entry: mise exec -- bun run --cwd sim/web typecheck
+        entry: mise exec -- bun run --cwd web typecheck
         pass_filenames: false
-        files: ^(sim/web/|sim/battle-contract/|Cargo\.(toml|lock)$|rust-toolchain\.toml$|mise\.toml$|\.pre-commit-config\.yaml$)
+        files: ^(web/|sim/battle-contract/|Cargo\.(toml|lock)$|rust-toolchain\.toml$|mise\.toml$|\.pre-commit-config\.yaml$)
         stages: [pre-push]
       - id: web-knip
-        name: knip dev + prod (sim/web)
+        name: knip dev + prod (web)
         language: system
-        entry: mise exec -- bun run --cwd sim/web knip
+        entry: mise exec -- bun run --cwd web knip
         pass_filenames: false
-        files: ^(sim/web/|sim/battle-contract/|Cargo\.(toml|lock)$|rust-toolchain\.toml$|mise\.toml$|\.pre-commit-config\.yaml$)
+        files: ^(web/|sim/battle-contract/|Cargo\.(toml|lock)$|rust-toolchain\.toml$|mise\.toml$|\.pre-commit-config\.yaml$)
         stages: [pre-push]
       # Manual locally. Web CI runs test:prepared after generating its inputs.
       - id: web-test
-        name: vitest (sim/web)
+        name: vitest (web)
         language: system
-        entry: mise exec -- bun run --cwd sim/web test:all
+        entry: mise exec -- bun run --cwd web test:all
         pass_filenames: false
         always_run: true
         stages: [manual]
@@ -293,9 +293,9 @@ repos:
       - id: mypy-rules-pdf
         name: mypy (comprehensive rules PDF parser)
         language: system
-        entry: uv run --no-project --with-requirements sim/web/scripts/rules/parse_pdf.py --with mypy==2.4.1 mypy --strict --python-version 3.12 sim/web/scripts/rules/parse_pdf.py
+        entry: uv run --no-project --with-requirements web/scripts/rules/parse_pdf.py --with mypy==2.4.1 mypy --strict --python-version 3.12 web/scripts/rules/parse_pdf.py
         pass_filenames: false
-        files: ^sim/web/scripts/rules/parse_pdf\.py(\.lock)?$
+        files: ^web/scripts/rules/parse_pdf\.py(\.lock)?$
       - id: mypy-ci
         name: mypy (CI helpers)
         stages: [pre-push]

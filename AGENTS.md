@@ -17,16 +17,17 @@ Shadowverse: EVOLVE（實體卡牌遊戲，簡稱 SVE）的非官方工具組，
 
 ## 目錄與職責
 
-| 路徑         | 職責                                                                                  | 技術        |
-| ------------ | ------------------------------------------------------------------------------------- | ----------- |
-| `card-data/` | 已審查的日英解析卡片輸入與來源證據                                                    | JSON        |
-| `carddb/`    | 爬取、解析、合併 `authored/`、建置 SQLite、匯出 JSON 快照                             | Python、uv  |
-| `publish/`   | 讀已驗證的公開匯出根，上傳 R2 與遠端 GC；與 carddb 共用 uv workspace                  | Python、uv  |
-| `scan/`      | 拍卡辨識：卡圖庫、訓練、匯出 ONNX、評估、卡片索引；獨立 uv 專案（不在 workspace）     | Python、uv  |
-| `authored/`  | 人寫的資料：跨地區卡片 ID 對應、繁中翻譯、效果 DSL 資料、裁定登錄                     | YAML        |
-| `dsl/`       | 效果 DSL 的 JSON Schema，**語法的唯一權威**                                           | JSON Schema |
-| `sim/`       | 模擬器：`battle-contract/`、`engine/`、`scenario-runner/`、`web/`；`server/` 尚未建立 | Rust、TS    |
-| `docs/`      | 進版控的正式文件：ADR（`docs/adr/`）、DSL 規格（`docs/dsl/`）、schema、mermaid 圖     | Markdown    |
+| 路徑         | 職責                                                                                                               | 技術        |
+| ------------ | ------------------------------------------------------------------------------------------------------------------ | ----------- |
+| `card-data/` | 已審查的日英解析卡片輸入與來源證據                                                                                 | JSON        |
+| `carddb/`    | 爬取、解析、合併 `authored/`、建置 SQLite、匯出 JSON 快照                                                          | Python、uv  |
+| `publish/`   | 讀已驗證的公開匯出根，上傳 R2 與遠端 GC；與 carddb 共用 uv workspace                                               | Python、uv  |
+| `scan/`      | 拍卡辨識：卡圖庫、訓練、匯出 ONNX、評估、卡片索引；獨立 uv 專案（不在 workspace）                                  | Python、uv  |
+| `authored/`  | 人寫的資料：跨地區卡片 ID 對應、繁中翻譯、效果 DSL 資料、裁定登錄                                                  | YAML        |
+| `dsl/`       | 效果 DSL 的 JSON Schema，**語法的唯一權威**                                                                        | JSON Schema |
+| `sim/`       | 規則引擎與對戰：`battle-contract/`、`battle-host/`、`engine/`、`scenario-runner/`、`selfplay/`；`server/` 尚未建立 | Rust        |
+| `web/`       | 網站前端：查卡、建牌、對戰                                                                                         | TypeScript  |
+| `docs/`      | 進版控的正式文件：ADR（`docs/adr/`）、DSL 規格（`docs/dsl/`）、schema、mermaid 圖                                  | Markdown    |
 
 專案用語（卡表快照、啟動包、分片、版次等）以根目錄 `GLOSSARY.md` 為準，新增或改名先在那份寫一兩句定義與「避免用」別名，不放實作細節。
 記錄架構決定時依 [ADR 規則](docs/adr/README.md) 判斷是否同時符合難以回頭、需背景解釋及真實取捨；規格細節留在對應契約。
@@ -34,8 +35,8 @@ Shadowverse: EVOLVE（實體卡牌遊戲，簡稱 SVE）的非官方工具組，
 `docs/` 只放完成後仍成立的規格與決定；進度、排程、交付點與待決事項放 GitHub issue／milestone。
 收錄新卡包、PR 卡、勘誤公告或綜合規則改版前先讀[卡包收錄流程](docs/operations/pack-intake.md)：步驟順序、各步的 repo 指令，以及要先取得維護者同意的動作。
 
-依賴方向：`dsl/` ← `authored/` ← `carddb/` → 匯出的快照 ← `sim/`；`card-data/` → `carddb/`。
-`card-data/` 保存日英解析輸入；產生器與資料變更 CI 驗證 schema、hash、閉包及歷史，普通建置只讀取已驗證資料；`carddb` 匯出的有版號快照仍是使用者與模擬器的**唯一卡片資料權威**。`sim/` 可以載入、打包或快取快照（例如 PWA 離線），
+依賴方向：`dsl/` ← `authored/` ← `carddb/` → 匯出的快照 ← `sim/`、`web/`；`card-data/` → `carddb/`。
+`card-data/` 保存日英解析輸入；產生器與資料變更 CI 驗證 schema、hash、閉包及歷史，普通建置只讀取已驗證資料；`carddb` 匯出的有版號快照仍是使用者與模擬器的**唯一卡片資料權威**。`sim/` 與 `web/` 可以載入、打包或快取快照（例如 PWA 離線），
 但**不要維護另一份獨立的卡表**。
 
 `carddb/src/sve_carddb/` 依階段分層：基礎 `core/`、`contracts/`；來源 `ingest/`（`crawl/`、`http/`、`archive/`）、`parse/`；
@@ -45,7 +46,7 @@ Shadowverse: EVOLVE（實體卡牌遊戲，簡稱 SVE）的非官方工具組，
 ### 前端與部署邊界
 
 - **瀏覽器只支援最近兩年的 Chrome、Safari、Firefox**。直接使用支援範圍內的新功能，不寫備援或 polyfill
-- **查卡、建牌、對戰是同一個前端**（`sim/web`），放在同一個主網域，用路徑區分（例如 `/cards`、`/decks`、`/play`）。不要另外做一個查卡網站
+- **查卡、建牌、對戰是同一個前端**（`web/`），放在同一個主網域，用路徑區分（例如 `/cards`、`/decks`、`/play`）。不要另外做一個查卡網站
 - 卡圖、語音、卡表快照放在 Cloudflare R2，由 `cdn.` 子網域提供
 - 對戰伺服器（`sim/server`）放在 `ws.` 子網域
 

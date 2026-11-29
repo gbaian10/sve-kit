@@ -41,7 +41,7 @@ Deck photos from the held-out events in `sve_scan/splits.py` never feed training
 
 ## Intended use
 
-- Identifying Shadowverse: EVOLVE cards in photos in the `sim/web` scanner: one card aimed at by the camera, or
+- Identifying Shadowverse: EVOLVE cards in photos in the `web` scanner: one card aimed at by the camera, or
   every card of a laid-out deck photo
 - The answer is a candidate list for the user to confirm; it is not a ruling on which card a physical card is
 
@@ -50,7 +50,7 @@ image.
 
 ## In the web client
 
-The models run in `sim/web` (`src/domain/scan/`, `src/pages/scan/`); the Python code here only evaluates them.
+The models run in `web` (`src/domain/scan/`, `src/pages/scan/`); the Python code here only evaluates them.
 
 1. **Corner finder**: around the aiming frame, or on overlapping tiles of a deck photo; each card is straightened
    to 224×312

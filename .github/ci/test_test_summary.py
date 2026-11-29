@@ -252,7 +252,7 @@ tests/test_export.py:13: in test_read
     def test_web_labels_and_malformed_locations_stay_private(self) -> None:
         """Web description strings and unsafe paths are never summary labels."""
         (self.folder / "junit.xml").write_text(
-            f'<testsuite time="2"><testcase classname="/work/sim/web/src/check.test.tsx" name="{PRIVATE}" time="1"/><testcase classname="tests/../{PRIVATE}" name="{PRIVATE}" time="1"/></testsuite>',
+            f'<testsuite time="2"><testcase classname="/work/web/src/check.test.tsx" name="{PRIVATE}" time="1"/><testcase classname="tests/../{PRIVATE}" name="{PRIVATE}" time="1"/></testsuite>',
             encoding="utf-8",
         )
         summary = junit_summary("web", self.folder)
@@ -307,8 +307,8 @@ tests/test_export.py:13: in test_read
 
     def test_fast_web_failure_uses_file_and_ordinal(self) -> None:
         """A fast Vitest failure stays visible without publishing its description."""
-        self.source("sim/web/src/fast.test.tsx", 80)
-        self.source("sim/web/src/private-marker-hijack.ts", 2, tracked=False)
+        self.source("web/src/fast.test.tsx", 80)
+        self.source("web/src/private-marker-hijack.ts", 2, tracked=False)
         passed = "".join(
             f'<testcase classname="src/slow.test.ts" name="{PRIVATE}" time="10"/>'
             for _ in range(35)
@@ -324,7 +324,7 @@ tests/test_export.py:13: in test_read
         )
         summary = junit_summary("web", self.folder)
         failures, slowest = summary.split("### Slowest 30 cases", 1)
-        assert "sim/web/src/fast.test.tsx:72 · src/fast.test.tsx::case 36" in failures
+        assert "web/src/fast.test.tsx:72 · src/fast.test.tsx::case 36" in failures
         assert "Object.is equality assertion failed (operands omitted)" in failures
         assert "::case 36" not in slowest
         assert PRIVATE not in summary
