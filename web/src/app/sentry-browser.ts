@@ -13,6 +13,7 @@ import {
 } from "react-router"
 
 import {
+  scrubSentryBreadcrumb,
   scrubSentryError,
   scrubSentrySpan,
   sentryDataCollection,
@@ -28,12 +29,14 @@ if (SITE_BUILD.deploy !== "local") {
     dataCollection: sentryDataCollection,
     sendClientReports: false,
     traceLifecycle: "stream",
+    // Redact complete tokens and URLs before limiting diagnostic text.
+    maxValueLength: 0,
     tracesSampleRate: import.meta.env.SVE_SENTRY_SAMPLE_RATE,
     // Sentry only matches this pathname against a resolved same-origin request.
     tracePropagationTargets: [/^\/(?!\/)/],
     transportOptions: { fetchOptions: { referrerPolicy: "no-referrer" } },
     integrations: (defaults) => [
-      ...defaults.filter(({ name }) => !["Breadcrumbs", "BrowserSession"].includes(name)),
+      ...defaults.filter(({ name }) => !["BrowserSession", "Console"].includes(name)),
       sentryPrivacyIntegration,
       reactRouterBrowserTracingIntegration({
         useLocation,
@@ -42,6 +45,7 @@ if (SITE_BUILD.deploy !== "local") {
         matchRoutes,
       }),
     ],
+    beforeBreadcrumb: scrubSentryBreadcrumb,
     beforeSend: scrubSentryError,
     beforeSendSpan: (span) => scrubSentrySpan(span, window.location.origin),
   })

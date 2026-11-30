@@ -257,6 +257,8 @@ const monitoredWorker = withSentry(
     dataCollection: sentryDataCollection,
     sendClientReports: false,
     traceLifecycle: "stream",
+    // Redact complete tokens and URLs before limiting diagnostic text.
+    maxValueLength: 0,
     strictTraceContinuation: true,
     tracesSampleRate: sentrySampleRate(
       env.SVE_SITE_DEPLOY ?? "local",

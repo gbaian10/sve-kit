@@ -3,7 +3,12 @@ import { BrowserClient, defaultStackParser } from "@sentry/react"
 import { describe, expect, it } from "vitest"
 
 import { sentrySampleRate } from "./sentry-config"
-import { scrubSentryError, scrubSentrySpan, sentryPrivacyIntegration } from "./sentry-privacy"
+import {
+  scrubSentryBreadcrumb,
+  scrubSentryError,
+  scrubSentrySpan,
+  sentryPrivacyIntegration,
+} from "./sentry-privacy"
 
 const callback =
   "https://example.test/api/auth/discord/callback?code=single-use-code&state=private-state#private-fragment"
@@ -92,6 +97,139 @@ describe("Sentry privacy", () => {
     expect(clean.debug_meta?.images).toEqual([
       { type: "sourcemap", code_file: file, debug_id: "browser-debug-id" },
       { type: "sourcemap", code_file: "/worker.js", debug_id: "worker-debug-id" },
+    ])
+  })
+
+  it("keeps diagnostic text and custom error types after redacting private text", () => {
+    const base64url = "Aa0_-".repeat(4)
+    const hex = "a1".repeat(10)
+    const message = `Fetch failed: ${callback} retry with ${report.contact} ${base64url} ${hex}`
+    const error = scrubSentryError(
+      {
+        type: undefined,
+        message,
+        exception: {
+          values: [
+            {
+              type: "SnapshotVerificationFailure",
+              value:
+                "Retry /cdn/index.json?trace=private-query#private-fragment or next.js#private-fragment " +
+                "for accountId=short-private-id with Authorization: Bearer short-password",
+            },
+          ],
+        },
+      },
+      {},
+    )
+
+    expectPrivate(error)
+    expect(error.message).toBe(
+      "Fetch failed: https://example.test/api/auth/:provider/callback retry with [redacted] [redacted] [redacted]",
+    )
+    expect(error.exception?.values).toEqual([
+      {
+        type: "SnapshotVerificationFailure",
+        value: "Retry /cdn/index.json or /next.js for [redacted] with [redacted]",
+      },
+    ])
+    expect(JSON.stringify(error)).not.toContain("short-private-id")
+    expect(JSON.stringify(error)).not.toContain("short-password")
+  })
+
+  it("removes report payloads and encoded contact details from a diagnostic string", () => {
+    const event = scrubSentryError(
+      {
+        type: undefined,
+        message: `Failed to fetch /users/reporter%40example.test then submit ${JSON.stringify(report)}`,
+      },
+      {},
+    )
+    expect(event.message).toBe("Failed to fetch /users/[redacted] then submit [redacted]")
+    expectPrivate(event)
+  })
+
+  it("limits the message after removing a secret across the length boundary", () => {
+    const text = "x ".repeat(120) + "1234567890abcdef1234 trailing detail"
+    const event = scrubSentryError({ type: undefined, message: text }, {})
+    expect(event.message).toBe("x ".repeat(120) + "[redacted]")
+  })
+
+  it("keeps a message-only report useful without adding a placeholder exception", () => {
+    const error = scrubSentryError({ type: undefined, message: "Snapshot load failed" }, {})
+    expect(error.message).toBe("Snapshot load failed")
+    expect(error.exception).toBeUndefined()
+  })
+
+  it("withholds free-form report text even when the event has no request body field", () => {
+    const event = scrubSentryError(
+      {
+        type: undefined,
+        request: { url: "https://example.test/api/card-reports" },
+        message: report.details,
+        exception: { values: [{ type: "ReportSubmissionError", value: report.details }] },
+      },
+      {},
+    )
+    expect(event.exception?.values).toEqual([{ type: "ReportSubmissionError" }])
+    expectPrivate(event)
+  })
+
+  it("keeps only safe navigation, click and HTTP breadcrumb fields", () => {
+    const click = scrubSentryBreadcrumb({
+      category: "ui.click",
+      timestamp: 2,
+      message: `div > button#${account}[title="${report.contact}"]`,
+      data: { "ui.component_name": report.details },
+    })
+    expect(click).toEqual({ category: "ui.click", timestamp: 2, message: "button" })
+
+    const event = scrubSentryError(
+      {
+        type: undefined,
+        breadcrumbs: [
+          {
+            category: "navigation",
+            data: { from: `/decks/${account}?filter=private-query`, to: callback, headers },
+          },
+          ...(click ? [click] : []),
+          ...["fetch", "xhr"].map((category) => ({
+            category,
+            message: report.details,
+            data: {
+              url: "/api/card-reports?source=private-query#private-fragment",
+              method: "POST",
+              status_code: 502,
+              request_body_size: 45,
+              body: report,
+              headers,
+              "url.query": "private-query",
+              "url.fragment": "private-fragment",
+            },
+          })),
+          { category: "console", message: report.details },
+          { category: "ui.input", message: report.contact },
+        ],
+      },
+      {},
+    )
+
+    expectPrivate(event)
+    expect(event.breadcrumbs).toEqual([
+      {
+        category: "navigation",
+        data: { from: "/decks", to: "https://example.test/api/auth/:provider/callback" },
+      },
+      { category: "ui.click", timestamp: 2, message: "button" },
+      {
+        category: "fetch",
+        type: "http",
+        data: { url: "/api/card-reports", method: "POST", status_code: 502 },
+      },
+      {
+        category: "xhr",
+        type: "http",
+        data: { url: "/api/card-reports", method: "POST", status_code: 502 },
+      },
     ])
   })
 

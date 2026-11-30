@@ -564,7 +564,12 @@ Sentry 託管在 US 區域的 `svekit` 組織。瀏覽器與 Worker 分別使用
 SDK 11 透過 `dataCollection` 關閉使用者資訊、HTTP 標頭、Cookie、查詢參數與內容的收集。
 送出前只保留路由分類與除錯、效能所需欄位，移除 URL 的 query 和 fragment、
 OAuth `code`／`state`、Authorization、Cloudflare Access 標頭、回報表單及聯絡方式、
-使用者識別資料、原始例外訊息與 breadcrumbs。未啟用 Session Replay、Logs 或 Application Metrics。
+使用者識別資料。錯誤訊息保留可除錯的文字與錯誤型別，並遮掉 URL 的 query、fragment、
+電子郵件、20 字以上的 base64url／hex 樣式字串，以及可辨識的憑證與表單資料。
+卡片回報路徑的錯誤保留型別與堆疊，省略可能夾帶回報內容的自由文字。
+瀏覽器保留頁面導航、點擊元素類型、fetch／XHR 的 URL、HTTP 方法與狀態碼。
+Breadcrumbs 的 URL 清除 query 與 fragment，fetch／XHR 的 body 與標頭、點擊的 DOM 識別資料
+及 console breadcrumbs 都會移除。未啟用 Session Replay、Logs 或 Application Metrics。
 
 `deploy:dev` 一律產生瀏覽器的 hidden source map，`.assetsignore` 會排除所有 `.map`。
 維護者將 `SENTRY_AUTH_TOKEN` 提供給部署行程時，Vite 先將前端的 map 上傳到

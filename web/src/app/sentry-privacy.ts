@@ -1,4 +1,5 @@
 import type {
+  Breadcrumb,
   DataCollection,
   ErrorEvent,
   EventHint,
@@ -6,6 +7,8 @@ import type {
   StackFrame,
   StreamedSpanJSON,
 } from "@sentry/core"
+
+import { CARD_REPORT_PATH } from "../domain/card-report"
 
 export const sentryDataCollection: DataCollection = {
   userInfo: false,
@@ -25,7 +28,7 @@ const routeGroups = new Set([
   "/api/account/decks",
   "/api/auth",
   "/api/auth/:provider/callback",
-  "/api/card-reports",
+  CARD_REPORT_PATH,
   "/api/deck-shares",
   "/api/decklog",
   "/assets",
@@ -66,8 +69,10 @@ function httpUrl(value: string, base?: string): URL | undefined {
   }
 }
 
+const relativeUrlOrigin = "https://invalid.invalid"
+
 function siteRoute(value: string): string {
-  const url = httpUrl(value, "https://invalid.invalid/")
+  const url = httpUrl(value, relativeUrlOrigin)
   return url === undefined ? "/*" : routeGroup(url.pathname)
 }
 
@@ -93,23 +98,140 @@ function scrubFrame(frame: StackFrame): StackFrame {
   }
 }
 
-const errorTypes = new Set([
-  "Error",
-  "TypeError",
-  "ReferenceError",
-  "SyntaxError",
-  "RangeError",
-  "URIError",
-  "AggregateError",
-  "DOMException",
+const privateRoutes = new Set([
+  "/api/account",
+  "/api/account/decks",
+  "/api/auth",
+  "/api/auth/:provider/callback",
+  "/api/deck-shares",
+  "/api/decklog",
+  "/decks",
 ])
 
+function scrubPersonalText(text: string): string {
+  return text
+    .replace(/[\w.!#$%&'*+/=?^`{|}~-]+@[\w-]+(?:\.[\w-]+)*/g, "[redacted]")
+    .replace(/\beyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, "[redacted]")
+    .replace(/[A-Za-z0-9_-]{20,}/g, "[redacted]")
+}
+
+function scrubUrl(value: string): string | undefined {
+  const url = httpUrl(value, relativeUrlOrigin)
+  if (url === undefined) return undefined
+  let path: string
+  try {
+    path = decodeURIComponent(url.pathname).split(/[?#]/, 1)[0] ?? "/"
+  } catch {
+    return undefined
+  }
+  const group = routeGroup(path)
+  const pathname = privateRoutes.has(group) ? group : path
+  const origin = url.origin === relativeUrlOrigin ? "" : url.origin
+  return scrubPersonalText(origin) + pathname.split("/").map(scrubPersonalText).join("/")
+}
+
+function scrubDiagnostic(text: string): string {
+  const objectStart = text.indexOf("{")
+  if (objectStart !== -1 && /["'](?:contact|details|body)["']\s*:/i.test(text.slice(objectStart))) {
+    text = text.slice(0, objectStart) + "[redacted]"
+  }
+  return scrubPersonalText(
+    text
+      .replace(
+        /\b(?:cookie|authorization|cf-access-[\w-]+|(?:request|response|report) (?:body|payload))["']?\s*[:=][^\r\n]*/gi,
+        "[redacted]",
+      )
+      .replace(
+        /(?:\bhttps?:\/\/|(?:\.\.?\/|\/))[^\s"'<>[\](){}]+|\b[\w.%-]+[?#][^\s"'<>[\](){}]+/gi,
+        (url) => scrubUrl(url) ?? "[redacted]",
+      )
+      .replace(/\B\?[\w%-]+=[^\s"'<>[\](){}]*/g, "[redacted]")
+      .replace(/\bBearer\s+[A-Za-z0-9_.~+/=-]+/gi, "[redacted]")
+      .replace(
+        /\b(?:code|state|user[_-]?id|account[_-]?id)["']?\s*[:=]\s*(?:"[^"]*"|'[^']*'|[^\s,;}&]+)/gi,
+        "[redacted]",
+      ),
+  ).slice(0, 250)
+}
+
+function scrubErrorType(type: string): string {
+  // A custom name is useful for grouping; arbitrary text in Error.name is not a type.
+  return /^[\p{ID_Start}$_][\p{ID_Continue}$]*$/u.test(type) ? type : "Error"
+}
+
+function httpMethod(value: unknown): string | undefined {
+  return typeof value === "string" && /^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)$/.test(value)
+    ? value
+    : undefined
+}
+
+export function scrubSentryBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb | null {
+  const { category, timestamp, level, data } = breadcrumb
+  const metadata = {
+    ...(typeof timestamp === "number" ? { timestamp } : {}),
+    ...(level === undefined ? {} : { level }),
+  }
+  switch (category) {
+    case "navigation": {
+      const from = typeof data?.["from"] === "string" ? scrubUrl(data["from"]) : undefined
+      const to = typeof data?.["to"] === "string" ? scrubUrl(data["to"]) : undefined
+      return {
+        ...metadata,
+        category,
+        data: {
+          ...(from === undefined ? {} : { from }),
+          ...(to === undefined ? {} : { to }),
+        },
+      }
+    }
+    case "ui.click": {
+      // The SDK selector can include IDs, classes and attributes populated from user input.
+      const target = breadcrumb.message?.split(" > ").at(-1) ?? ""
+      const tag = /^(button|a|input|select|textarea|label)(?=[.#[\s]|$)/.exec(target)?.[0]
+      return { ...metadata, category, message: tag ?? "click" }
+    }
+    case "xhr":
+    case "fetch": {
+      const url = typeof data?.["url"] === "string" ? scrubUrl(data["url"]) : undefined
+      const method = httpMethod(data?.["method"])
+      const status: unknown = data?.["status_code"]
+      return {
+        ...metadata,
+        category,
+        type: "http",
+        data: {
+          ...(url === undefined ? {} : { url }),
+          ...(method === undefined ? {} : { method }),
+          ...(typeof status === "number" ? { status_code: status } : {}),
+        },
+      }
+    }
+    default:
+      return null
+  }
+}
+
 export function scrubSentryError(event: ErrorEvent, hint: EventHint): ErrorEvent {
-  // Exception messages and context can contain submitted data even when there is no request body.
   hint.attachments = []
   const { event_id, timestamp, level, platform, release, environment, exception, debug_meta } =
     event
   const trace = event.contexts?.trace
+  const route = event.request?.url ? siteRoute(event.request.url) : undefined
+  // Report text is free-form and can be echoed by an exception without matching a secret pattern.
+  const allowDiagnosticText = route !== CARD_REPORT_PATH && event.request?.data === undefined
+  const breadcrumbs = event.breadcrumbs?.flatMap(
+    (breadcrumb) => scrubSentryBreadcrumb(breadcrumb) ?? [],
+  )
+  const message =
+    allowDiagnosticText && event.message !== undefined ? scrubDiagnostic(event.message) : undefined
+  const values = exception?.values?.map(({ type, value, mechanism, stacktrace }) => ({
+    type: type === undefined ? "Error" : scrubErrorType(type),
+    ...(allowDiagnosticText && value !== undefined ? { value: scrubDiagnostic(value) } : {}),
+    ...(mechanism?.handled === undefined
+      ? {}
+      : { mechanism: { type: "generic", handled: mechanism.handled } }),
+    ...(stacktrace?.frames ? { stacktrace: { frames: stacktrace.frames.map(scrubFrame) } } : {}),
+  }))
   const images = debug_meta?.images?.flatMap((entry) => {
     const file = scriptLocation(entry.code_file)
     return entry.type === "sourcemap" && file !== undefined
@@ -124,24 +246,16 @@ export function scrubSentryError(event: ErrorEvent, hint: EventHint): ErrorEvent
     ...(platform === undefined ? {} : { platform }),
     ...(release === undefined ? {} : { release }),
     ...(environment === undefined ? {} : { environment }),
-    ...(event.request?.url ? { request: { url: siteRoute(event.request.url) } } : {}),
+    ...(route === undefined ? {} : { request: { url: route } }),
+    ...(message === undefined ? {} : { message }),
+    ...(breadcrumbs?.length ? { breadcrumbs } : {}),
     ...(trace ? { contexts: { trace: { trace_id: trace.trace_id, span_id: trace.span_id } } } : {}),
     ...(images?.length ? { debug_meta: { images } } : {}),
-    exception: exception?.values?.length
-      ? {
-          values: exception.values.map(({ type, mechanism, stacktrace }) => ({
-            type: type !== undefined && errorTypes.has(type) ? type : "Error",
-            ...(mechanism?.handled === undefined
-              ? {}
-              : {
-                  mechanism: { type: "generic", handled: mechanism.handled },
-                }),
-            ...(stacktrace?.frames
-              ? { stacktrace: { frames: stacktrace.frames.map(scrubFrame) } }
-              : {}),
-          })),
-        }
-      : { values: [{ type: "Error" }] },
+    ...(values?.length
+      ? { exception: { values } }
+      : message === undefined
+        ? { exception: { values: [{ type: "Error" }] } }
+        : {}),
   }
 }
 
@@ -165,7 +279,7 @@ function spanName(span: StreamedSpanJSON, browserOrigin?: string): string {
   const operation = attributes["sentry.op"]
   if (operation === "http.server" || operation === "http.client") {
     // Streamed HTTP spans carry the route and method separately from their display name.
-    const method = attributes["http.request.method"]
+    const method = httpMethod(attributes["http.request.method"])
     const path = attributes["url.path"]
     const full = attributes["url.full"]
     const url = typeof full === "string" ? httpUrl(full, browserOrigin) : undefined
@@ -173,9 +287,7 @@ function spanName(span: StreamedSpanJSON, browserOrigin?: string): string {
       operation === "http.client" && (url === undefined || url.origin !== browserOrigin)
         ? "external"
         : siteRoute(typeof path === "string" ? path : (url?.pathname ?? "/*"))
-    return typeof method === "string" && /^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)$/.test(method)
-      ? `${method} ${route}`
-      : route
+    return method === undefined ? route : `${method} ${route}`
   }
   if (span.is_segment) {
     if (attributes["sentry.segment.name.source"] === "route" && routeGroups.has(span.name))
