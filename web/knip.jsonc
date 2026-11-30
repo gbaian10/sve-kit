@@ -12,6 +12,8 @@
     "scripts/battle-contract/main.ts",
     // `catalog` is a development-only CLI invoked by package scripts.
     "scripts/catalog/main.ts",
+    // Deployment runs outside the application bundle.
+    "scripts/deploy-dev.ts",
     // `drawer-check` is a development-only CLI invoked by package scripts.
     "scripts/drawer-check/main.ts",
     // `engine` builds the battle engine WebAssembly; development and CI CLIs only.

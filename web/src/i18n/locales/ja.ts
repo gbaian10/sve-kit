@@ -1046,6 +1046,8 @@ export default {
   footer: {
     unofficial:
       "sve-kit は非公式のファンサイトで、Cygames・ブシロードとは関係ありません。カード画像とテキストの著作権は各権利者に帰属し、カード画像は公式ガイドラインに従って転載しています。",
+    sentryNotice:
+      "サイトの問題を修正するため、個人情報を含まないエラー情報とパフォーマンスデータを Sentry に送信します。",
     dataVersion: "カードデータ：{{version}}",
     dataVersionUnknown: "未読み込み",
   },

@@ -550,3 +550,32 @@ bun x wrangler dev --config wrangler.dev.jsonc --local --ip localhost --port 878
 [Discord OAuth2](https://docs.discord.com/developers/topics/oauth2) ·
 [Workers Secrets](https://developers.cloudflare.com/workers/configuration/secrets/) ·
 [帳號與牌組契約](../web/accounts.md)
+
+## 14. Sentry 錯誤與效能追蹤
+
+Sentry 託管在 US 區域的 `svekit` 組織。瀏覽器與 Worker 分別使用
+`svekit-web`、`svekit-worker`。兩個 DSN 是公開設定，部署時使用相同的建置 commit SHA
+作為 release。瀏覽器的環境取自 `SVE_SITE_DEPLOY`，`deploy:dev` 同時設定 Worker 的
+環境與 release。本機 Vite 與 Wrangler 預覽停用 Sentry。`dev` 的效能取樣是 100%，
+`prod` 使用 `SVE_SENTRY_PROD_SAMPLE_RATE`，預設為 0.2，接受 0 到 1。
+正式站啟用 Worker 時，需讓前端建置與 Worker 使用相同的取樣設定。
+
+瀏覽器只向同源 Worker 傳送追蹤標頭，Worker 的對外請求不轉送追蹤標頭。
+SDK 11 透過 `dataCollection` 關閉使用者資訊、HTTP 標頭、Cookie、查詢參數與內容的收集。
+送出前只保留路由分類與除錯、效能所需欄位，移除 URL 的 query 和 fragment、
+OAuth `code`／`state`、Authorization、Cloudflare Access 標頭、回報表單及聯絡方式、
+使用者識別資料、原始例外訊息與 breadcrumbs。未啟用 Session Replay、Logs 或 Application Metrics。
+
+`deploy:dev` 一律產生瀏覽器的 hidden source map，`.assetsignore` 會排除所有 `.map`。
+維護者將 `SENTRY_AUTH_TOKEN` 提供給部署行程時，Vite 先將前端的 map 上傳到
+`svekit-web`，Wrangler 再將 Worker bundle 與 map 建在暫存目錄，由 Sentry CLI 加上
+Debug ID 並上傳到 `svekit-worker`，最後部署帶相同 Debug ID 的 Worker bundle。
+Worker 的 map 不上傳到 Cloudflare。環境未提供 token 時，兩邊各印一行略過上傳，
+Vite build 和一般 Wrangler 部署照常執行。
+
+部署後由維護者在開發環境確認頁面載入、站內導航和同源 API 請求出現在同一條 trace，
+並檢查兩個專案的環境、release、事件欄位及 Artifact Bundles。用不含私人資料的測試錯誤確認
+source map 可還原檔名與行號，再核對事件及 span 都不包含 URL 參數或請求內容。
+參考 [React Router 追蹤](https://docs.sentry.io/platforms/javascript/guides/react/features/react-router/v8/)、
+[Vite source map](https://docs.sentry.io/platforms/javascript/guides/react/sourcemaps/uploading/vite/)
+與 [Wrangler source map](https://docs.sentry.io/platforms/javascript/guides/cloudflare/sourcemaps/uploading/wrangler/)。

@@ -1061,6 +1061,8 @@ export default {
   footer: {
     unofficial:
       "sve-kit is an unofficial fan site with no affiliation to Cygames or Bushiroad. Card images and text belong to their respective owners; card images are reproduced under the official guidelines.",
+    sentryNotice:
+      "We send error and performance data without personal information to Sentry to fix site problems.",
     dataVersion: "Card data: {{version}}",
     dataVersionUnknown: "not loaded",
   },

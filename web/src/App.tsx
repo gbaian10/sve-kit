@@ -1,9 +1,10 @@
-import { createBrowserRouter, RouterProvider } from "react-router"
+import { RouterProvider } from "react-router"
 
 import { routes } from "./app/routes"
+import { createSiteRouter, reportRouterError } from "./app/sentry-browser"
 import { reloadOnceForChunkError } from "./settings"
 
-const router = createBrowserRouter(routes)
+const router = createSiteRouter(routes)
 
 window.addEventListener("vite:preloadError", () => {
   const entry = document.querySelector<HTMLScriptElement>('script[type="module"][src]')
@@ -19,5 +20,10 @@ window.addEventListener("vite:preloadError", () => {
 })
 
 export function App() {
-  return <RouterProvider router={router} />
+  return (
+    <RouterProvider
+      router={router}
+      {...(reportRouterError === undefined ? {} : { onError: reportRouterError })}
+    />
+  )
 }

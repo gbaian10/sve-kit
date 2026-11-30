@@ -1,3 +1,4 @@
+import "./app/sentry-browser"
 import "./styles/index.css"
 
 import { StrictMode } from "react"
@@ -8,6 +9,7 @@ import { App } from "./App"
 import { initialSnapshotRoot } from "./app/dev-root"
 import { currentUiLanguage } from "./app/language"
 import { installOverflowAudit } from "./app/overflow-audit"
+import { reactErrorOptions } from "./app/sentry-browser"
 import { registerImageCache, setActiveSnapshotRoot } from "./data"
 import { createI18n } from "./i18n"
 import { prefsStore, runRequestedColdStart } from "./settings"
@@ -30,7 +32,7 @@ async function start(container: HTMLElement): Promise<void> {
   if (import.meta.env.DEV) installOverflowAudit()
 
   const i18n = await createI18n(language, { pseudo })
-  createRoot(container).render(
+  createRoot(container, reactErrorOptions).render(
     <StrictMode>
       <I18nextProvider i18n={i18n}>
         <App />
