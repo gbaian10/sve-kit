@@ -9,6 +9,7 @@ import type {
 } from "@sentry/core"
 
 import { CARD_REPORT_PATH } from "../domain/card-report"
+import { DECKLOG_ORIGINS, DECKLOG_PATH } from "../domain/decklog"
 
 export const sentryDataCollection: DataCollection = {
   userInfo: false,
@@ -30,7 +31,7 @@ const routeGroups = new Set([
   "/api/auth/:provider/callback",
   CARD_REPORT_PATH,
   "/api/deck-shares",
-  "/api/decklog",
+  DECKLOG_PATH,
   "/assets",
   "/cards",
   "/cards/:cardNo/:slug?",
@@ -104,13 +105,16 @@ const privateRoutes = new Set([
   "/api/auth",
   "/api/auth/:provider/callback",
   "/api/deck-shares",
-  "/api/decklog",
+  DECKLOG_PATH,
   "/decks",
 ])
 
 function scrubPersonalText(text: string): string {
   return text
-    .replace(/[\w.!#$%&'*+/=?^`{|}~-]+@[\w-]+(?:\.[\w-]+)*/g, "[redacted]")
+    .replace(
+      /[\p{L}\p{N}\p{M}_.!#$%&'*+/=?^`{|}~-]+(?:@|%40)[\p{L}\p{N}\p{M}_-]+(?:\.[\p{L}\p{N}\p{M}_-]+)*/gu,
+      "[redacted]",
+    )
     .replace(/\beyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, "[redacted]")
     .replace(/[A-Za-z0-9_-]{20,}/g, "[redacted]")
 }
@@ -124,6 +128,8 @@ function scrubUrl(value: string): string | undefined {
   } catch {
     return undefined
   }
+  if (url.origin === DECKLOG_ORIGINS.jp || url.origin === DECKLOG_ORIGINS.en)
+    path = path.replace(/^(\/(?:system\/app\/api\/view|view|copy))\/.*$/, "$1")
   const group = routeGroup(path)
   const pathname = privateRoutes.has(group) ? group : path
   const origin = url.origin === relativeUrlOrigin ? "" : url.origin
@@ -131,9 +137,14 @@ function scrubUrl(value: string): string | undefined {
 }
 
 function scrubDiagnostic(text: string): string {
-  const objectStart = text.indexOf("{")
-  if (objectStart !== -1 && /["'](?:contact|details|body)["']\s*:/i.test(text.slice(objectStart))) {
-    text = text.slice(0, objectStart) + "[redacted]"
+  if (text.length > 4096) {
+    // Keep enough lookahead to redact tokens across the output boundary.
+    text = text.slice(0, 4096).replace(/[\s"<>][^\s"<>]*$|^[^\s"<>]+$/, "")
+  }
+  const payload = text.search(/["'](?:contact|description|body)["']\s*:|\bcontact\s*[:=]/i)
+  if (payload !== -1) {
+    const objectStart = text.lastIndexOf("{", payload)
+    text = text.slice(0, objectStart === -1 ? payload : objectStart) + "[redacted]"
   }
   return scrubPersonalText(
     text
@@ -142,13 +153,13 @@ function scrubDiagnostic(text: string): string {
         "[redacted]",
       )
       .replace(
-        /(?:\bhttps?:\/\/|(?:\.\.?\/|\/))[^\s"'<>[\](){}]+|\b[\w.%-]+[?#][^\s"'<>[\](){}]+/gi,
+        /(?:\b(?:https?|wss?):\/\/|(?:\.\.?\/|\/))[^\s"<>]*|(?<![\w.%-])[\w.%-]+[?#][^\s"<>]*/gi,
         (url) => scrubUrl(url) ?? "[redacted]",
       )
-      .replace(/\B\?[\w%-]+=[^\s"'<>[\](){}]*/g, "[redacted]")
+      .replace(/\B\?[^\s"<>]*=[^\s"<>]*/g, "[redacted]")
       .replace(/\bBearer\s+[A-Za-z0-9_.~+/=-]+/gi, "[redacted]")
       .replace(
-        /\b(?:code|state|user[_-]?id|account[_-]?id)["']?\s*[:=]\s*(?:"[^"]*"|'[^']*'|[^\s,;}&]+)/gi,
+        /(?:\b(?:code|state)\s*=|["'](?:code|state)["']\s*:|\b(?:oauth (?:code|state)|user[_. -]?id|account[_. -]?id)["']?\s*[:=])\s*(?:"[^"]*"|'[^']*'|[^\s,;}&]+)/gi,
         "[redacted]",
       ),
   ).slice(0, 250)
@@ -156,7 +167,8 @@ function scrubDiagnostic(text: string): string {
 
 function scrubErrorType(type: string): string {
   // A custom name is useful for grouping; arbitrary text in Error.name is not a type.
-  return /^[\p{ID_Start}$_][\p{ID_Continue}$]*$/u.test(type) ? type : "Error"
+  const name = /^[\p{ID_Start}$_][\p{ID_Continue}$]*$/u.test(type)
+  return name && !/^[a-f0-9]{20,}$/i.test(type) ? type : "Error"
 }
 
 function httpMethod(value: unknown): string | undefined {

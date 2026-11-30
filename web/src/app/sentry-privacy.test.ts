@@ -12,7 +12,7 @@ import {
 
 const callback =
   "https://example.test/api/auth/discord/callback?code=single-use-code&state=private-state#private-fragment"
-const report = { contact: "reporter@example.test", details: "private report contents" }
+const report = { contact: "reporter@example.test", description: "private report contents" }
 const headers = {
   Cookie: "secret-session-cookie",
   Authorization: "Bearer secret-access-token",
@@ -146,6 +146,44 @@ describe("Sentry privacy", () => {
     )
     expect(event.message).toBe("Failed to fetch /users/[redacted] then submit [redacted]")
     expectPrivate(event)
+
+    const partial = scrubSentryError(
+      { type: undefined, message: `Bad report: contact=${report.description}` },
+      {},
+    )
+    expect(partial.message).toBe("Bad report: [redacted]")
+    expectPrivate(partial)
+  })
+
+  it("discards URL parameters and fragments even when they contain brackets and quotes", () => {
+    const event = scrubSentryError(
+      {
+        type: undefined,
+        message:
+          "See https://react.dev/errors/31?args[]=private-react-detail " +
+          "/cards?filter[a]=private-filter /decks?q=(private-query)#[private-fragment] " +
+          "/settings#'private-fragment' /?search={private-query} " +
+          "/cards/(preview)#[private-fragment] http://[::1]/cards?q=(private-query)",
+      },
+      {},
+    )
+    expect(event.message).toBe(
+      "See https://react.dev/errors/31 /cards /decks /settings / /cards/(preview) http://[::1]/cards",
+    )
+  })
+
+  it("masks Unicode and encoded emails while keeping ordinary code and state diagnostics", () => {
+    const event = scrubSentryError(
+      {
+        type: undefined,
+        message:
+          "HTTP error code: 500, invalid state: loading for 使用者@例え.jp and mail%40example.test",
+      },
+      {},
+    )
+    expect(event.message).toBe(
+      "HTTP error code: 500, invalid state: loading for [redacted] and [redacted]",
+    )
   })
 
   it("limits the message after removing a secret across the length boundary", () => {
@@ -165,8 +203,8 @@ describe("Sentry privacy", () => {
       {
         type: undefined,
         request: { url: "https://example.test/api/card-reports" },
-        message: report.details,
-        exception: { values: [{ type: "ReportSubmissionError", value: report.details }] },
+        message: report.description,
+        exception: { values: [{ type: "ReportSubmissionError", value: report.description }] },
       },
       {},
     )
@@ -179,7 +217,7 @@ describe("Sentry privacy", () => {
       category: "ui.click",
       timestamp: 2,
       message: `div > button#${account}[title="${report.contact}"]`,
-      data: { "ui.component_name": report.details },
+      data: { "ui.component_name": report.description },
     })
     expect(click).toEqual({ category: "ui.click", timestamp: 2, message: "button" })
 
@@ -194,7 +232,7 @@ describe("Sentry privacy", () => {
           ...(click ? [click] : []),
           ...["fetch", "xhr"].map((category) => ({
             category,
-            message: report.details,
+            message: report.description,
             data: {
               url: "/api/card-reports?source=private-query#private-fragment",
               method: "POST",
@@ -206,7 +244,7 @@ describe("Sentry privacy", () => {
               "url.fragment": "private-fragment",
             },
           })),
-          { category: "console", message: report.details },
+          { category: "console", message: report.description },
           { category: "ui.input", message: report.contact },
         ],
       },
@@ -231,6 +269,14 @@ describe("Sentry privacy", () => {
         data: { url: "/api/card-reports", method: "POST", status_code: 502 },
       },
     ])
+  })
+
+  it("keeps the DeckLog endpoint without a deck's lookup code", () => {
+    const crumb = scrubSentryBreadcrumb({
+      category: "fetch",
+      data: { url: "https://decklog.bushiroad.com/system/app/api/view/AB123?extra=query" },
+    })
+    expect(crumb?.data).toEqual({ url: "https://decklog.bushiroad.com/system/app/api/view" })
   })
 
   it("keeps HTTP timing and normalized names without query, path IDs or nested span data", () => {
