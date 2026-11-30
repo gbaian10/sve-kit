@@ -636,14 +636,14 @@ describe("development Worker", () => {
     expect(response.headers.get("Content-Type")).toBe("text/javascript")
   })
 
-  it.each(["/assets/index-B0oVQuOp.js", "/theme-boot.js", "/image-sw.js", "/assets/notes.js"])(
+  it.each(["/theme-boot.js", "/image-sw.js", "/assets/notes.js"])(
     "leaves %s revalidating when it is not a hashed file",
     async (path) => {
       const f = fixture()
       f.assets.mockResolvedValue(
-        new Response(path === "/assets/index-B0oVQuOp.js" ? "<html></html>" : "x", {
+        new Response("x", {
           headers: {
-            "Content-Type": path === "/assets/index-B0oVQuOp.js" ? "text/html" : "text/javascript",
+            "Content-Type": "text/javascript",
             "Cache-Control": "public, max-age=0, must-revalidate",
           },
         }),
@@ -691,12 +691,49 @@ describe("development Worker", () => {
     expect(response.headers.get("Cache-Control")).toBe("public, max-age=0")
   })
 
-  it("does not pin a missing hashed file", async () => {
+  it.each(["/assets/index-B0oVQuOp.js", "/assets/missing.css"])(
+    "returns an uncached 404 for missing build output at %s",
+    async (path) => {
+      const f = fixture()
+      f.assets.mockResolvedValueOnce(new Response(null, { status: 404 }))
+      const response = await worker.fetch(request(path), f.env, f.ctx)
+      expect(response.status).toBe(404)
+      expect(response.headers.get("Cache-Control")).toBe("no-store")
+      expect(await response.text()).toBe("")
+    },
+  )
+
+  it("serves the SPA shell for a deep link with the shell's conditional request", async () => {
     const f = fixture()
-    f.assets.mockResolvedValue(new Response(null, { status: 404 }))
-    const response = await worker.fetch(request("/assets/index-B0oVQuOp.js"), f.env, f.ctx)
-    expect(response.status).toBe(404)
-    expect(response.headers.get("Cache-Control")).toBeNull()
+    f.assets.mockImplementation((req) =>
+      Promise.resolve(
+        new URL(req.url).pathname === "/" && req.headers.get("If-None-Match") === '"shell"'
+          ? new Response(null, { status: 304, headers: { ETag: '"shell"' } })
+          : new Response(null, { status: 404 }),
+      ),
+    )
+    const response = await worker.fetch(
+      request("/rules?edition=jp", { headers: { "If-None-Match": '"shell"' } }),
+      f.env,
+      f.ctx,
+    )
+    expect(response.status).toBe(304)
+    expect(response.headers.get("ETag")).toBe('"shell"')
+  })
+
+  it("returns a method error for a request with a body to a missing page", async () => {
+    const f = fixture()
+    f.assets.mockImplementation(async (req) => {
+      await req.text()
+      return new Response(null, { status: 404 })
+    })
+    const response = await worker.fetch(
+      request("/rules", { method: "POST", body: "synthetic" }),
+      f.env,
+      f.ctx,
+    )
+    expect(response.status).toBe(405)
+    expect(response.headers.get("Allow")).toBe("GET, HEAD")
   })
 
   it.each([
@@ -729,7 +766,7 @@ describe("development Worker", () => {
       assets: {
         directory: "./dist",
         binding: "ASSETS",
-        not_found_handling: "single-page-application",
+        not_found_handling: "none",
         run_worker_first: true,
       },
     })

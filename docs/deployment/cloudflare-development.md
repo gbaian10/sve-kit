@@ -156,7 +156,7 @@ Wrangler 設定放在 **`web/wrangler.dev.jsonc`**；未來正式設定另放
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
-    "not_found_handling": "single-page-application",
+    "not_found_handling": "none",
     "run_worker_first": true,
   },
 }
@@ -172,7 +172,8 @@ Cloudflare Observability 計價，額度以當時公告為準。開發環境的�
 24 小時觀測為約 1,280 次 Worker 執行對 182 次頁面瀏覽，僅供參考，不是固定倍率。
 Workers 免費方案每天 10 萬次，超過會失敗（官方文件，2026-10-25 查核）。正式環境資料走
 `cdn.svekit.app` 不經 Worker，是否保留 `run_worker_first` 上線前評估。
-`/assets/` 下以內容雜湊命名的建置輸出（200／304，且不是 SPA fallback 的 HTML）改為 `private, max-age=31536000, immutable`，
+`/assets/` 缺檔時由 Worker 回傳 404 和 `Cache-Control: no-store`，其他靜態路徑缺檔時由 Worker 提供 SPA 首頁。
+`/assets/` 下以內容雜湊命名的建置輸出（200／304）改為 `private, max-age=31536000, immutable`，
 重新整理時不必逐檔回源確認；`index.html` 與 `public/` 的固定檔名檔案維持平台預設的重新驗證。
 `/cdn-preview/` 僅接受 GET／HEAD 與 2.0 公開 JSON／三檔 WebP key，缺件或拒絕均不回 HTML；
 拍卡另只放行 `scan/manifest.json`、`scan/models/<sha256>.onnx` 與 `scan/index/<sha256>.{i8,scale,hub,json}`；
@@ -215,7 +216,7 @@ mise exec -- bun run --cwd web deploy:dev
 `deploy:dev` 先以 `VITE_CDN_BASE=/cdn-preview` 執行既有 Vite build，再部署 `./dist`：
 前端的正式資料根指向同源 `/cdn-preview/`，讀開發桶的版本索引，與本機伺服器的 `/cdn` 分開。
 `dist` 只含前端程式與介面資源，不混 preview root、來源庫、卡圖、private 或 reports。
-SPA 設定未找到靜態檔案回 index.html；維護者登入後用
+Worker 在頁面路徑缺少靜態檔案時提供 SPA 首頁，`/assets/` 缺檔則回 404。維護者登入後用
 `/cards` 及一條未對應實體檔的前端路由驗證 HTML／導航。資料路徑另驗 JSON、WebP 與缺件 404，
 不能拿 SPA fallback 當上傳成功證據。Wrangler deploy 不能替代本機型別或測試檢查。
 

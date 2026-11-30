@@ -93,9 +93,16 @@ function matchesEtag(condition: string | null, etag: string): boolean {
 
 async function asset(request: Request, env: Env, pathname: string): Promise<Response> {
   const response = await env.ASSETS.fetch(request)
-  // The single-page fallback answers a missing file with HTML, which must never be pinned.
-  const html = response.headers.get("Content-Type")?.startsWith("text/html") ?? false
-  if (!HASHED_ASSET.test(pathname) || html || (response.status !== 200 && response.status !== 304))
+  if (response.status === 404) {
+    if (pathname.startsWith("/assets/")) return failure(404)
+    if (pathname === "/") return response
+    if (request.method !== "GET" && request.method !== "HEAD") return failure(405)
+    // With the binding's fallback disabled, only page requests can use the SPA shell.
+    const shell = new URL(request.url)
+    shell.pathname = "/"
+    return env.ASSETS.fetch(new Request(shell, request))
+  }
+  if (!HASHED_ASSET.test(pathname) || (response.status !== 200 && response.status !== 304))
     return response
   const headers = new Headers(response.headers)
   headers.set("Cache-Control", HASHED_ASSET_CACHE_CONTROL)
