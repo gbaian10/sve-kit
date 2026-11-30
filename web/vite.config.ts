@@ -15,11 +15,14 @@ import { promisify } from "node:util"
 import { brotliCompress, constants as zlib } from "node:zlib"
 
 import { codecovVitePlugin } from "@codecov/vite-plugin"
+import { sentryVitePlugin } from "@sentry/vite-plugin"
 import tailwindcss from "@tailwindcss/vite"
 import basicSsl from "@vitejs/plugin-basic-ssl"
 import react from "@vitejs/plugin-react"
 import { type Plugin, searchForWorkspaceRoot } from "vite"
 import { defineConfig } from "vitest/config"
+
+import { sentrySampleRate } from "./src/app/sentry-config.ts"
 
 // The reader loads the published contract schema from carddb (one source of truth, no copy).
 const contractSchemaDir = path.resolve(
@@ -355,8 +358,8 @@ function ortBinariesNotBundled(): Plugin {
   }
 }
 
-export default defineConfig({
-  build: { license: { fileName: "third-party-licenses.md" } },
+const config = defineConfig({
+  build: { sourcemap: "hidden", license: { fileName: "third-party-licenses.md" } },
   // Only these values reach browser code: dev starts on the preview root when a preview is
   // configured and /cdn is still the fixture (src/app/dev-root.ts); the scanner pins the ONNX
   // Runtime binaries it downloads (src/data/scan-runtime.ts); settings show the site build.
@@ -367,6 +370,9 @@ export default defineConfig({
     "import.meta.env.SVE_SITE_DEPLOY": JSON.stringify(site.deploy),
     "import.meta.env.SVE_SITE_VERSION": JSON.stringify(site.version),
     "import.meta.env.SVE_SITE_COMMIT": JSON.stringify(site.commit),
+    "import.meta.env.SVE_SENTRY_SAMPLE_RATE": JSON.stringify(
+      sentrySampleRate(site.deploy, process.env["SVE_SENTRY_PROD_SAMPLE_RATE"]),
+    ),
   },
   plugins: [
     buildIdPlugin(BUILD_INPUTS),
@@ -438,4 +444,30 @@ export default defineConfig({
       thresholds: { branches: 85 },
     },
   },
+})
+
+export default defineConfig(({ command }) => {
+  if (command !== "build") return config
+  const token = site.deploy === "local" ? undefined : process.env["SENTRY_AUTH_TOKEN"]
+  const upload: Plugin = {
+    name: "sve-sentry-sourcemaps-notice",
+    buildStart() {
+      process.stdout.write("Sentry: skipping browser source map upload for this build.\n")
+    },
+  }
+  return {
+    ...config,
+    plugins: [
+      ...(config.plugins ?? []),
+      token
+        ? sentryVitePlugin({
+            authToken: token,
+            org: "svekit",
+            project: "svekit-web",
+            telemetry: false,
+            release: { name: site.commit, inject: false, setCommits: false },
+          })
+        : upload,
+    ],
+  }
 })

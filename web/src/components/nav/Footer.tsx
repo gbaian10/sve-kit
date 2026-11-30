@@ -10,6 +10,7 @@ export function Footer({ dataVersion }: { readonly dataVersion?: string | undefi
   return (
     <footer className="mx-auto w-full max-w-320 px-4 py-6 text-12 text-text-3 lg:px-6">
       <p className="text-pretty">{t("footer.unofficial")}</p>
+      <p className="mt-1 text-pretty">{t("footer.sentryNotice")}</p>
       <p className="mt-1" title={dataVersion}>
         {dataVersion === undefined ? (
           t("footer.dataVersion", { version: t("footer.dataVersionUnknown") })

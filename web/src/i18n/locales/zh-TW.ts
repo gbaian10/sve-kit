@@ -997,6 +997,7 @@ const zhTW = {
   footer: {
     unofficial:
       "sve-kit 是非官方的粉絲網站，與 Cygames、Bushiroad 無關。卡片圖片與文字的版權屬各權利人，卡圖依官方指引轉載。",
+    sentryNotice: "為了修正網站問題，我們會將錯誤與效能資料（不含個人資料）傳送至 Sentry。",
     dataVersion: "卡表資料：{{version}}",
     dataVersionUnknown: "尚未載入",
   },

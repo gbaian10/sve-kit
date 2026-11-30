@@ -16,4 +16,5 @@ interface ImportMetaEnv {
   readonly SVE_SITE_VERSION: string
   /** Injected by vite.config: the full commit the site was built from. */
   readonly SVE_SITE_COMMIT: string
+  readonly SVE_SENTRY_SAMPLE_RATE: number
 }

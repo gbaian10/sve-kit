@@ -1,3 +1,4 @@
+import "./app/sentry-browser"
 import "./styles/index.css"
 
 import { StrictMode } from "react"

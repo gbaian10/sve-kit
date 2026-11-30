@@ -1,3 +1,12 @@
+import { withSentry } from "@sentry/cloudflare"
+
+import { sentrySampleRate } from "../app/sentry-config"
+import {
+  scrubSentryError,
+  scrubSentrySpan,
+  sentryDataCollection,
+  sentryPrivacyIntegration,
+} from "../app/sentry-privacy"
 import { CARD_REPORT_PATH } from "../domain/card-report"
 import { DECKLOG_PATH } from "../domain/decklog"
 import { type AccountsEnv, isAccountsPath, serveAccounts } from "./accounts"
@@ -20,6 +29,9 @@ interface ReadObject extends ObjectMetadata {
 // Structural binding types keep the Worker independent of browser and generated runtime globals.
 interface Env extends AccountsEnv, CardReportEnv, DeckLogEnv {
   SITE_ORIGIN?: string
+  SVE_SITE_DEPLOY?: "dev" | "prod"
+  SVE_SITE_COMMIT?: string
+  SVE_SENTRY_PROD_SAMPLE_RATE?: string
   PREVIEW_BUCKET: {
     get(key: string): Promise<ReadObject | null>
     head(key: string): Promise<ObjectMetadata | null>
@@ -146,7 +158,7 @@ async function store(cache: EdgeCache, key: Request, response: Response): Promis
   }
 }
 
-export default {
+const worker = {
   async fetch(request: Request, env: Env, ctx: Context): Promise<Response> {
     const url = new URL(request.url)
     // Disabled aliases are also denied here if a deployment still exposes one.
@@ -234,5 +246,40 @@ export default {
     } catch {
       return failure(502)
     }
+  },
+}
+
+const monitoredWorker = withSentry(
+  (env: Env) => ({
+    dsn: "https://cf333f7328b21f559e73e011c02333b7@o4512521393340416.ingest.us.sentry.io/4512521432989696",
+    ...(env.SVE_SITE_DEPLOY === undefined ? {} : { environment: env.SVE_SITE_DEPLOY }),
+    ...(env.SVE_SITE_COMMIT === undefined ? {} : { release: env.SVE_SITE_COMMIT }),
+    dataCollection: sentryDataCollection,
+    sendClientReports: false,
+    traceLifecycle: "stream",
+    // Redact complete tokens and URLs before limiting diagnostic text.
+    maxValueLength: 0,
+    strictTraceContinuation: true,
+    tracesSampleRate: sentrySampleRate(
+      env.SVE_SITE_DEPLOY ?? "local",
+      env.SVE_SENTRY_PROD_SAMPLE_RATE,
+      "useDefault",
+    ),
+    tracePropagationTargets: [],
+    integrations: (defaults) => [
+      ...defaults.filter(({ name }) => !["Console"].includes(name)),
+      sentryPrivacyIntegration,
+    ],
+    beforeSend: scrubSentryError,
+    beforeSendSpan: scrubSentrySpan,
+  }),
+  { ...worker },
+)
+
+export default {
+  fetch(request: Request, env: Env, ctx: Context): Promise<Response> {
+    // Wrangler's local preview has no deploy-time environment or release bindings.
+    const deployed = env.SVE_SITE_DEPLOY === "dev" || env.SVE_SITE_DEPLOY === "prod"
+    return (deployed && env.SVE_SITE_COMMIT ? monitoredWorker : worker).fetch(request, env, ctx)
   },
 }
