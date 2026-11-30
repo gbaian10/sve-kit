@@ -216,7 +216,7 @@ mise exec -- bun run --cwd web deploy:dev
 `deploy:dev` 先以 `VITE_CDN_BASE=/cdn-preview` 執行既有 Vite build，再部署 `./dist`：
 前端的正式資料根指向同源 `/cdn-preview/`，讀開發桶的版本索引，與本機伺服器的 `/cdn` 分開。
 `dist` 只含前端程式與介面資源，不混 preview root、來源庫、卡圖、private 或 reports。
-SPA 設定未找到靜態檔案回 index.html；維護者登入後用
+Worker 在頁面路徑缺少靜態檔案時提供 SPA 首頁，`/assets/` 缺檔則回 404。維護者登入後用
 `/cards` 及一條未對應實體檔的前端路由驗證 HTML／導航。資料路徑另驗 JSON、WebP 與缺件 404，
 不能拿 SPA fallback 當上傳成功證據。Wrangler deploy 不能替代本機型別或測試檢查。
 

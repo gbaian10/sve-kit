@@ -96,6 +96,7 @@ async function asset(request: Request, env: Env, pathname: string): Promise<Resp
   if (response.status === 404) {
     if (pathname.startsWith("/assets/")) return failure(404)
     if (pathname === "/") return response
+    if (request.method !== "GET" && request.method !== "HEAD") return failure(405)
     // With the binding's fallback disabled, only page requests can use the SPA shell.
     const shell = new URL(request.url)
     shell.pathname = "/"

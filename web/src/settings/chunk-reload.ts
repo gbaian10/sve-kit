@@ -1,11 +1,18 @@
-const RETRIED = "sve:chunk-reloaded"
+import { isBuildEntryMissing } from "../data"
 
-export function reloadOnceForChunkError(reload: () => void): void {
+const RETRIED = "sve-kit:chunk-reloaded"
+
+export async function reloadOnceForChunkError(entry: string, reload: () => void): Promise<void> {
+  if (!navigator.onLine) return
   try {
-    if (sessionStorage.getItem(RETRIED) !== null) return
-    sessionStorage.setItem(RETRIED, "1")
+    if (sessionStorage.getItem(RETRIED) === entry) return
+    // A missing entry allows a later deployment to recover even after a previous retry.
+    const retired = await isBuildEntryMissing(entry)
+    const previous = sessionStorage.getItem(RETRIED)
+    if (previous === entry || (previous !== null && !retired)) return
+    sessionStorage.setItem(RETRIED, retired ? entry : "current")
   } catch {
-    // A reload without a persistent marker could loop if the chunk is still unavailable.
+    // If the network or storage is unavailable, let the import's original error surface.
     return
   }
   reload()

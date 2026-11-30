@@ -721,6 +721,21 @@ describe("development Worker", () => {
     expect(response.headers.get("ETag")).toBe('"shell"')
   })
 
+  it("returns a method error for a request with a body to a missing page", async () => {
+    const f = fixture()
+    f.assets.mockImplementation(async (req) => {
+      await req.text()
+      return new Response(null, { status: 404 })
+    })
+    const response = await worker.fetch(
+      request("/rules", { method: "POST", body: "synthetic" }),
+      f.env,
+      f.ctx,
+    )
+    expect(response.status).toBe(405)
+    expect(response.headers.get("Allow")).toBe("GET, HEAD")
+  })
+
   it.each([
     "https://old.workers.dev/",
     `https://old.workers.dev/cdn-preview/${INDEX}`,
