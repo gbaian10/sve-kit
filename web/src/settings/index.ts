@@ -4,6 +4,7 @@ export {
   saveBattleMatPicture,
   useBattleMatPicture,
 } from "./battle-mat-picture"
+export { reloadOnceForChunkError } from "./chunk-reload"
 export { getCacheClearResult, requestColdStart, runRequestedColdStart } from "./clear-local"
 export { decksStore, type DeckSync, useDecks } from "./decks"
 export {

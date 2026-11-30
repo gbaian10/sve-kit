@@ -1,8 +1,20 @@
-import { createBrowserRouter, RouterProvider } from "react-router"
+import { createBrowserRouter, createPath, RouterProvider } from "react-router"
 
 import { routes } from "./app/routes"
+import { reloadOnceForChunkError } from "./settings"
 
 const router = createBrowserRouter(routes)
+
+window.addEventListener("vite:preloadError", () => {
+  reloadOnceForChunkError(() => {
+    // A lazy route can fail before the router writes its destination to browser history.
+    const pending = router.state.navigation.location
+    const current = new URL(window.location.href)
+    if (pending && createPath(pending) !== createPath(current))
+      window.location.assign(current.origin + createPath(pending))
+    else window.location.reload()
+  })
+})
 
 export function App() {
   return <RouterProvider router={router} />
