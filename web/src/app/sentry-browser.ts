@@ -43,7 +43,7 @@ if (SITE_BUILD.deploy !== "local") {
       }),
     ],
     beforeSend: scrubSentryError,
-    beforeSendSpan: scrubSentrySpan,
+    beforeSendSpan: (span) => scrubSentrySpan(span, window.location.origin),
   })
 }
 
@@ -51,10 +51,7 @@ export const createSiteRouter =
   SITE_BUILD.deploy === "local" ? createBrowserRouter : wrapCreateBrowserRouter(createBrowserRouter)
 
 const reportException = (error: unknown) => {
-  captureException(error)
+  captureException(error, { mechanism: { handled: false } })
 }
 
 export const reportRouterError = SITE_BUILD.deploy === "local" ? undefined : reportException
-
-export const reactErrorOptions =
-  SITE_BUILD.deploy === "local" ? undefined : { onUncaughtError: reportException }

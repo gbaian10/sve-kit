@@ -558,7 +558,7 @@ Sentry 託管在 US 區域的 `svekit` 組織。瀏覽器與 Worker 分別使用
 作為 release。瀏覽器的環境取自 `SVE_SITE_DEPLOY`，`deploy:dev` 同時設定 Worker 的
 環境與 release。本機 Vite 與 Wrangler 預覽停用 Sentry。`dev` 的效能取樣是 100%，
 `prod` 使用 `SVE_SENTRY_PROD_SAMPLE_RATE`，預設為 0.2，接受 0 到 1。
-正式站啟用 Worker 時，需讓前端建置與 Worker 使用相同的取樣設定。
+正式站啟用 Worker 時，需讓前端建置與 Worker 使用相同的取樣設定。無效的比例會讓前端建置失敗，Worker 執行期則採預設值。
 
 瀏覽器只向同源 Worker 傳送追蹤標頭，Worker 的對外請求不轉送追蹤標頭。
 SDK 11 透過 `dataCollection` 關閉使用者資訊、HTTP 標頭、Cookie、查詢參數與內容的收集。

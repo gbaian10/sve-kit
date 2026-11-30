@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 const release =
-  process.env["SVE_SITE_COMMIT"] ||
+  process.env["SVE_SITE_COMMIT"]?.trim() ||
   execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim()
 
 execFileSync("bun", ["run", "build:all"], {

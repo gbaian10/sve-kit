@@ -63,13 +63,17 @@ describe("Sentry privacy", () => {
                   colno: 20,
                   vars: report,
                 },
+                { filename: "worker.js", abs_path: "/worker.js", lineno: 30, colno: 40 },
               ],
             },
           },
         ],
       },
       debug_meta: {
-        images: [{ type: "sourcemap", code_file: `${file}?private-query`, debug_id: "debug-id" }],
+        images: [
+          { type: "sourcemap", code_file: `${file}?private-query`, debug_id: "browser-debug-id" },
+          { type: "sourcemap", code_file: "/worker.js", debug_id: "worker-debug-id" },
+        ],
       },
     }
     const hint: EventHint = {
@@ -83,8 +87,12 @@ describe("Sentry privacy", () => {
     expect(clean.contexts?.trace).toEqual(spanContext)
     expect(clean.exception?.values?.[0]?.stacktrace?.frames).toEqual([
       { filename: file, lineno: 10, colno: 20 },
+      { filename: "worker.js", abs_path: "/worker.js", lineno: 30, colno: 40 },
     ])
-    expect(clean.debug_meta?.images?.[0]).toMatchObject({ code_file: file, debug_id: "debug-id" })
+    expect(clean.debug_meta?.images).toEqual([
+      { type: "sourcemap", code_file: file, debug_id: "browser-debug-id" },
+      { type: "sourcemap", code_file: "/worker.js", debug_id: "worker-debug-id" },
+    ])
   })
 
   it("keeps HTTP timing and normalized names without query, path IDs or nested span data", () => {
@@ -100,6 +108,8 @@ describe("Sentry privacy", () => {
         "http.response.status_code": 302,
         "http.request.header.cookie": headers.Cookie,
         "http.request.header.cf-access-jwt-assertion": headers["Cf-Access-Jwt-Assertion"],
+        "http.request.method": "GET",
+        "url.path": "/api/auth/discord/callback",
         "url.full": callback,
         "url.query": "search=private-query",
         "user.id": account,
@@ -107,22 +117,67 @@ describe("Sentry privacy", () => {
       },
     }
 
-    const worker = scrubSentrySpan({ ...input, name: `GET ${callback}` })
+    const worker = scrubSentrySpan({ ...input, name: "GET" })
     const browser = scrubSentrySpan({
       ...input,
-      name: `/decks/${account}?filter=private-query#private-fragment`,
-      attributes: { ...input.attributes, "sentry.op": "navigation" },
+      name: "/decks/:deckId",
+      attributes: {
+        ...input.attributes,
+        "sentry.op": "navigation",
+        "sentry.segment.name.source": "route",
+        "url.path": `/decks/${account}`,
+        "browser.web_vital.fcp.value": 125,
+        "browser.web_vital.lcp.element": report.contact,
+      },
     })
+    const httpClient = {
+      ...input,
+      name: "GET localhost",
+      is_segment: false,
+      attributes: {
+        "sentry.op": "http.client",
+        "http.request.method": "GET",
+        "url.full": `${location.origin}/api/account/decks/${account}?query=private-query#private-fragment`,
+      },
+    }
+    const sameOrigin = scrubSentrySpan(httpClient, location.origin)
+    const external = scrubSentrySpan(
+      {
+        ...httpClient,
+        attributes: { ...httpClient.attributes, "url.full": callback },
+      },
+      location.origin,
+    )
 
-    expectPrivate([worker, browser])
+    expectPrivate([worker, browser, sameOrigin, external])
     expect(worker).toMatchObject({
       name: "GET /api/auth/:provider/callback",
       ...spanContext,
       end_timestamp: 21,
     })
     expect(worker.attributes["http.response.status_code"]).toBe(302)
-    expect(browser.name).toBe("/decks")
+    expect(browser.name).toBe("/decks/:deckId")
+    expect(browser.attributes["browser.web_vital.fcp.value"]).toBe(125)
+    expect(sameOrigin.name).toBe("GET /api/account/decks")
+    expect(external.name).toBe("GET external")
     expect(browser.attributes["sentry.op"]).toBe("navigation")
+  })
+
+  it("uses an empty span when an SDK attribute cannot be read", () => {
+    const span = scrubSentrySpan({
+      ...spanContext,
+      name: callback,
+      start_timestamp: 3,
+      status: "error",
+      is_segment: true,
+      attributes: {
+        get "sentry.op"(): string {
+          throw new Error(report.contact)
+        },
+      },
+    })
+    expectPrivate(span)
+    expect(span).toMatchObject({ ...spanContext, name: "span", attributes: {} })
   })
 
   it("cleans the envelope's trace baggage before the mock transport receives it", async () => {
@@ -173,5 +228,6 @@ describe("Sentry sampling", () => {
     expect(sentrySampleRate("prod", "0.35")).toBe(0.35)
     expect(sentrySampleRate("prod", "0")).toBe(0)
     expect(() => sentrySampleRate("prod", "1.1")).toThrow("SVE_SENTRY_PROD_SAMPLE_RATE")
+    expect(sentrySampleRate("prod", "20%", "useDefault")).toBe(0.2)
   })
 })

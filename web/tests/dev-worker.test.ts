@@ -106,6 +106,50 @@ afterEach(() => {
 })
 
 describe("development Worker", () => {
+  it("sends a routed span and error through Sentry without private request data", async () => {
+    const f = fixture()
+    const contact = "private-report@example.test"
+    const envelopeBodies: string[] = []
+    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+      envelopeBodies.push(await new Response(init.body).text())
+      return new Response(null, { status: 200 })
+    })
+    f.assets.mockRejectedValueOnce(new Error(contact))
+
+    await expect(
+      worker.fetch(
+        request("/settings?code=private-code&state=private-state#private-fragment", {
+          method: "POST",
+          headers: {
+            Cookie: "private-session",
+            Authorization: "Bearer private-bearer",
+            "CF-Access-Jwt-Assertion": "private-access",
+          },
+          body: JSON.stringify({ contact }),
+        }),
+        { ...f.env, SVE_SITE_DEPLOY: "dev", SVE_SITE_COMMIT: HASH },
+        f.ctx,
+      ),
+    ).rejects.toThrow(contact)
+    await f.flush()
+
+    const payload = envelopeBodies.join("\n")
+    expect(payload).toContain('"name":"POST /settings"')
+    expect(payload).toContain('"type":"event"')
+    expect(payload).toContain(`"release":"${HASH}"`)
+    for (const secret of [
+      "private-code",
+      "private-state",
+      "private-fragment",
+      "private-session",
+      "private-bearer",
+      "private-access",
+      contact,
+    ]) {
+      expect(payload).not.toContain(secret)
+    }
+  })
+
   it.each(["GET", "HEAD"])("refuses the publication inventory via %s", async (method) => {
     const f = fixture()
     const response = await worker.fetch(

@@ -261,6 +261,7 @@ const monitoredWorker = withSentry(
     tracesSampleRate: sentrySampleRate(
       env.SVE_SITE_DEPLOY ?? "local",
       env.SVE_SENTRY_PROD_SAMPLE_RATE,
+      "useDefault",
     ),
     tracePropagationTargets: [],
     integrations: (defaults) => [
