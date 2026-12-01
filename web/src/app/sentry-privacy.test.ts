@@ -100,6 +100,23 @@ describe("Sentry privacy", () => {
     ])
   })
 
+  it.each([
+    ["https://example.test/cards/BP01-001?q=private-query#private-fragment", "/cards/BP01-001"],
+    ["/sets/BP01", "/sets/BP01"],
+    [`/api/account/${account}`, "/api/account"],
+    [`/api/account/decks/${account}`, "/api/account/decks"],
+    [`/decks/${account}`, "/decks"],
+    [
+      `/cards/BP01-001/${"Aa0_-".repeat(4)}/reporter%40example.test`,
+      "/cards/BP01-001/[redacted]/[redacted]",
+    ],
+  ])("scrubs the error request URL %s to %s", (url, expected) => {
+    const event = scrubSentryError({ type: undefined, request: { url } }, {})
+
+    expect(event.request).toEqual({ url: expected })
+    expectPrivate(event)
+  })
+
   it("keeps diagnostic text and custom error types after redacting private text", () => {
     const base64url = "Aa0_-".repeat(4)
     const hex = "a1".repeat(10)
@@ -202,12 +219,14 @@ describe("Sentry privacy", () => {
     const event = scrubSentryError(
       {
         type: undefined,
-        request: { url: "https://example.test/api/card-reports" },
+        request: { url: "https://example.test/api/card-reports/?source=private-query" },
         message: report.description,
         exception: { values: [{ type: "ReportSubmissionError", value: report.description }] },
       },
       {},
     )
+    expect(event.request).toEqual({ url: "/api/card-reports/" })
+    expect(event.message).toBeUndefined()
     expect(event.exception?.values).toEqual([{ type: "ReportSubmissionError" }])
     expectPrivate(event)
   })
