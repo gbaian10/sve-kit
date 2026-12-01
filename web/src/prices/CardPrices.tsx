@@ -1,0 +1,298 @@
+import { ArrowDownToLine, ArrowUpToLine, ChevronDown } from "lucide-react"
+import { useEffect, useId, useMemo, useRef, useState } from "react"
+
+import { Button } from "../components/ui/Button"
+import { cn } from "../components/ui/cn"
+import { Segmented } from "../components/ui/Segmented"
+import { conditionGroups, historyMonths, japanDays, lowestOffer, shownShops } from "./compare"
+import { conditionLabel, usePriceCopy } from "./copy"
+import { decodeHistory, decodeLatest, decodeShops } from "./data"
+import { type PricePosition, setPricePrefs, usePricePrefs } from "./prefs"
+import { PriceChart } from "./PriceChart"
+import { PriceOffers, ShopLink } from "./PriceOffers"
+import { resultOf, usePriceFiles } from "./usePriceFiles"
+import { usePriceIndex } from "./usePriceIndex"
+
+interface CardPricesProps {
+  readonly family: string
+  readonly intId: number
+  readonly catalogVersion: string | undefined
+  readonly position: PricePosition
+}
+
+export function CardPrices(props: CardPricesProps) {
+  const prefs = usePricePrefs()
+  if (!prefs.enabled || prefs.position !== props.position) return null
+  return <VisiblePrices key={props.family + "/" + String(props.intId)} {...props} />
+}
+
+function VisiblePrices(props: CardPricesProps) {
+  const [seen, setSeen] = useState(false)
+  const anchor = useRef<HTMLElement>(null)
+  const id = useId()
+  const { t } = usePriceCopy()
+  useEffect(() => {
+    if (seen || anchor.current === null || typeof IntersectionObserver === "undefined") return
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) setSeen(true)
+    })
+    observer.observe(anchor.current)
+    return () => {
+      observer.disconnect()
+    }
+  }, [seen])
+  return (
+    <section
+      ref={anchor}
+      aria-labelledby={id}
+      className={props.position === "above" ? "mb-4" : "mt-6"}
+    >
+      <h3 id={id} className="mb-1.5 text-13 font-semibold text-text-3">
+        {t.title}
+      </h3>
+      {seen && <PricePanel {...props} />}
+    </section>
+  )
+}
+
+const RANGES = ["30", "90", "180"] as const
+
+function PanelStatus({
+  message,
+  retry,
+}: {
+  readonly message: string
+  readonly retry?: () => void
+}) {
+  const { t } = usePriceCopy()
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface-1 px-3 py-2 text-13">
+      <p role="status" className="text-text-2">
+        {message}
+      </p>
+      {retry && (
+        <Button size="sm" onClick={retry}>
+          {t.retry}
+        </Button>
+      )}
+    </div>
+  )
+}
+
+function PricePanel({ family, intId, catalogVersion, position }: CardPricesProps) {
+  const { t, yen } = usePriceCopy()
+  const prefs = usePricePrefs()
+  const status = usePriceIndex()
+  const { index, now } = status
+  const [expanded, setExpanded] = useState(false)
+  const [range, setRange] = useState<(typeof RANGES)[number]>("30")
+  const [condition, setCondition] = useState("a")
+  // A new generation remounts the chart while its latest file loads; the legend choice must outlive it.
+  const [hiddenLines, setHiddenLines] = useState<ReadonlySet<string>>(() => new Set())
+  const details = useId()
+  const summary = useId()
+
+  const familyFiles =
+    index && Object.hasOwn(index.families, family) ? index.families[family] : undefined
+  const latestKey = familyFiles?.latest
+  const shopsKey = index?.shops
+  const days = useMemo(() => japanDays(now, Number(range)), [now, range])
+  const months = useMemo(() => historyMonths(days), [days])
+  const historyKeys = months.flatMap((month) => familyFiles?.history[month] ?? [])
+  const requested =
+    familyFiles === undefined
+      ? []
+      : [
+          ...(shopsKey === undefined ? [] : [shopsKey]),
+          ...(latestKey ? [latestKey] : []),
+          ...(expanded ? historyKeys : []),
+        ]
+  const references = [...requested, ...Object.values(familyFiles?.history ?? {})]
+  const resources = usePriceFiles(requested, references)
+  const latest = useMemo(
+    () => resultOf(resources.files, latestKey, (data) => decodeLatest(data, family)),
+    [resources.files, latestKey, family],
+  )
+  const shops = useMemo(
+    () => resultOf(resources.files, familyFiles === undefined ? undefined : shopsKey, decodeShops),
+    [resources.files, familyFiles, shopsKey],
+  )
+  const history = useMemo(() => {
+    return months.flatMap((month) => {
+      const key = familyFiles?.history[month]
+      return key === undefined
+        ? []
+        : [resultOf(resources.files, key, (data) => decodeHistory(data, family, month))]
+    })
+  }, [months, familyFiles, family, resources.files])
+
+  if (status.unavailable) return <PanelStatus message={t.unavailable} retry={status.retry} />
+  if (index === undefined) return <PanelStatus message={t.loading} />
+  if (familyFiles === undefined) return <PanelStatus message={t.noData} />
+  if (latest.failed || shops.failed)
+    return <PanelStatus message={t.unavailable} retry={resources.retry} />
+  if (latest.loading || shops.value === undefined) return <PanelStatus message={t.loading} />
+
+  const printingId = String(intId)
+  const printing = latest.value?.printings[printingId]
+  const cardNo = printing?.card_no ?? ""
+  const directory = shops.value
+  const allowed = shownShops(index, directory).filter((id) => !prefs.hiddenShops.includes(id))
+  const offers = (printing?.offers ?? []).filter((row) => allowed.includes(row.shop))
+  const series = history
+    .flatMap((file) => file.value?.printings[printingId] ?? [])
+    .filter((line) => allowed.includes(line.shop))
+  const groups = conditionGroups(offers, series)
+  const selected = groups.includes(condition) ? condition : (groups[0] ?? "a")
+  const best = lowestOffer(offers, selected, now, index)
+  const bestShop = best === undefined ? undefined : directory[best.shop]
+  const selectedOffers = offers.filter((offer) => offer.condition_group === selected)
+  const ordinary = selectedOffers.filter((offer) => offer.variant === "")
+  const other = selectedOffers.filter(
+    (offer) => offer.variant !== "" && offer.variant !== undefined,
+  )
+  const hasHistory = historyKeys.length > 0 || Object.keys(familyFiles.history).length > 0
+  const priceMessage = printing === undefined && series.length === 0 ? t.noData : t.noOffer
+  const catalogNote = t.catalog.replace("{version}", index.catalog_data_version)
+  const changePosition = position === "below" ? "above" : "below"
+
+  return (
+    <div className="rounded-card border border-border bg-surface-1">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+        <button
+          type="button"
+          aria-expanded={expanded}
+          aria-controls={details}
+          aria-label={expanded ? t.collapse : t.expand}
+          aria-describedby={summary}
+          onClick={() => {
+            setExpanded(!expanded)
+          }}
+          className="flex min-h-9 min-w-0 grow flex-wrap items-center gap-x-2 gap-y-1 text-left"
+        >
+          <span id={summary} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="text-12 text-text-3">
+              {t.lowest} · {conditionLabel(selected, t.unknown)}
+            </span>
+            {best?.price != null && bestShop ? (
+              <>
+                <span className="text-18 font-semibold tabular-nums">{yen(best.price)}</span>
+                <span className="text-13 text-text-2">{bestShop.name}</span>
+              </>
+            ) : (
+              <span className="text-13 text-text-3">{priceMessage}</span>
+            )}
+          </span>
+          <ChevronDown
+            aria-hidden="true"
+            className={cn("ml-auto size-4 text-text-3", expanded && "rotate-180")}
+          />
+        </button>
+        {best && bestShop && <ShopLink offer={best} shop={bestShop} cardNo={cardNo} />}
+        <Button
+          size="icon"
+          variant="ghost"
+          aria-label={t[changePosition]}
+          title={t[changePosition]}
+          className="size-9"
+          onClick={() => {
+            setPricePrefs({ position: changePosition })
+          }}
+        >
+          {position === "below" ? (
+            <ArrowUpToLine aria-hidden="true" className="size-4" />
+          ) : (
+            <ArrowDownToLine aria-hidden="true" className="size-4" />
+          )}
+        </Button>
+      </div>
+      {status.interrupted && (
+        <p role="status" className="px-3 pb-2 text-12 text-warning">
+          {t.interrupted}
+        </p>
+      )}
+      {catalogVersion !== index.catalog_data_version && (
+        <p className="px-3 pb-2 text-12 text-text-3">{catalogNote}</p>
+      )}
+      <div id={details} hidden={!expanded}>
+        {expanded && (
+          <div className="space-y-3 border-t border-border px-3 py-3">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              {groups.length > 0 && (
+                <label className="flex items-center gap-2 text-13 text-text-2">
+                  {t.conditions}
+                  <select
+                    value={selected}
+                    onChange={(event) => {
+                      setCondition(event.target.value)
+                    }}
+                    className="min-h-9 rounded-control border border-border bg-surface-1 px-2 text-text-1"
+                  >
+                    {groups.map((id) => (
+                      <option key={id} value={id}>
+                        {conditionLabel(id, t.unknown)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {hasHistory && (
+                <Segmented
+                  size="sm"
+                  label={t.range}
+                  options={RANGES.map((value) => ({
+                    value,
+                    label: t.days.replace("{days}", value),
+                  }))}
+                  value={range}
+                  onChange={setRange}
+                />
+              )}
+            </div>
+            {history.some((file) => file.loading) && (
+              <p role="status" className="text-13 text-text-3">
+                {t.loading}
+              </p>
+            )}
+            {history.some((file) => file.failed) && (
+              <PanelStatus message={t.unavailable} retry={resources.retry} />
+            )}
+            {hasHistory && (
+              <PriceChart
+                days={days}
+                series={series}
+                shops={directory}
+                allowed={allowed}
+                condition={selected}
+                hidden={hiddenLines}
+                setHidden={setHiddenLines}
+              />
+            )}
+            {ordinary.length > 0 && (
+              <PriceOffers
+                offers={ordinary}
+                shops={directory}
+                index={index}
+                now={now}
+                cardNo={cardNo}
+              />
+            )}
+            {other.length > 0 && (
+              <details className="border-t border-border pt-2">
+                <summary className="cursor-pointer py-1 text-13 font-semibold">{t.other}</summary>
+                <PriceOffers
+                  offers={other}
+                  shops={directory}
+                  index={index}
+                  now={now}
+                  cardNo={cardNo}
+                  variants
+                />
+              </details>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}

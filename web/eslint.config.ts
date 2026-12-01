@@ -255,7 +255,7 @@ export default defineConfig(
         {
           patterns: [
             {
-              regex: String.raw`(?:^|/)(?:data|settings)/.+`,
+              regex: String.raw`(?:^|/)(?:data/(?!prices$)|settings/).+`,
               message: "Import src/data or src/settings through their index, not internal files.",
             },
           ],

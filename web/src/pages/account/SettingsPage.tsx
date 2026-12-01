@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react"
+import { type ComponentType, lazy, type ReactNode, Suspense, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { AccentPicker } from "../../components/nav/AccountMenu"
@@ -33,6 +33,16 @@ import {
   TogglePreview,
 } from "./SettingPreview"
 import { StorageSettings } from "./StorageSettings"
+
+const PriceSettings = SVE_PRICES_ENABLED
+  ? lazy<ComponentType>(() =>
+      import("../../prices/PriceSettings").then(
+        ({ PriceSettings }) => ({ default: PriceSettings }),
+        // A missing optional chunk must not replace the settings page with the error screen.
+        () => ({ default: () => null }),
+      ),
+    )
+  : null
 
 const ROW = "min-h-14 border-b border-border py-2"
 
@@ -307,6 +317,11 @@ export function SettingsPage() {
           />
         </SettingRow>
       </Group>
+      {SVE_PRICES_ENABLED && PriceSettings && (
+        <Suspense fallback={null}>
+          <PriceSettings />
+        </Suspense>
+      )}
       <DownloadSettings />
       <StorageSettings />
       <AboutSettings />

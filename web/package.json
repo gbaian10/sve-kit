@@ -10,6 +10,7 @@
     "build:engine": "bun run scripts/engine/build.ts",
     "build:all": "bun run generate:contract && bun run build:engine && bun run build:prepared",
     "build:prepared": "vite build",
+    "check:prod-prices": "bun run scripts/prices/check-prod.ts",
     "preview": "vite preview",
     "typecheck": "bun run generate:contract && bun run typecheck:prepared",
     "typecheck:prepared": "bun check --threads=4",

@@ -1,0 +1,574 @@
+import { act, cleanup, fireEvent, render, renderHook, screen, within } from "@testing-library/react"
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
+
+import { createI18n } from "../i18n"
+import { DEFAULT_PREFS, prefsStore } from "../settings"
+import { CardPrices } from "./CardPrices"
+import { historyMonths, japanDays } from "./compare"
+import { setPricePrefs } from "./prefs"
+import { PriceSettings } from "./PriceSettings"
+import { usePriceIndex } from "./usePriceIndex"
+
+const INDEX = "v1/index.json"
+const NOW = Date.parse("2026-02-28T15:00:00Z")
+const LATEST = "v1/latest/demo." + "a".repeat(64) + ".json"
+const NEXT_LATEST = "v1/latest/demo." + "e".repeat(64) + ".json"
+const SHOPS = "v1/shops." + "b".repeat(64) + ".json"
+const MONTHS = historyMonths(japanDays(NOW, 180))
+const MONTH_KEYS = Object.fromEntries(
+  MONTHS.map((month) => [month, "v1/history/demo/" + month + "." + "c".repeat(64) + ".json"]),
+)
+
+const baseOffer = {
+  listing_id: 1,
+  shop: "shop-a",
+  condition_group: "a",
+  condition_native: "",
+  variant: "",
+  item_id: null,
+  price: 1200,
+  available: true,
+  stock: 2,
+  stock_precision: "exact",
+  confirmed_at: "2026-02-28T14:00:00Z",
+}
+
+const shops = {
+  format: "sve-price/shops@1",
+  shops: Object.fromEntries(
+    ["shop-a", "shop-b"].map((name) => [
+      name,
+      {
+        name,
+        home_url: "https://" + name + ".example/",
+        currency: "JPY",
+        stock_note: name === "shop-b" ? "lower_bound" : "exact",
+        product_url_template: null,
+        search_url_template: null,
+      },
+    ]),
+  ),
+}
+
+const latest = {
+  format: "sve-price/latest@1",
+  owner: "demo",
+  printings: {
+    "21": {
+      card_no: "DEMO-001",
+      variant_key: "",
+      offers: [
+        baseOffer,
+        { ...baseOffer, listing_id: 2, shop: "shop-b", price: 1800 },
+        { ...baseOffer, listing_id: 3, variant: "sealed+damaged+sample", price: 300 },
+        { ...baseOffer, listing_id: 4, condition_group: "graded:psa:10", price: 7200 },
+        { ...baseOffer, listing_id: 5, condition_group: "graded:bgs:9.5", price: 6000 },
+        { ...baseOffer, listing_id: 6, price: null, available: false, stock: 0 },
+        { ...baseOffer, listing_id: 7, price: null },
+      ],
+    },
+  },
+}
+
+function index(withdrawn = false) {
+  return {
+    format: "sve-price/index@1",
+    generation: withdrawn ? 2 : 1,
+    catalog_data_version: "fixture",
+    shops: SHOPS,
+    families: { demo: { latest: withdrawn ? NEXT_LATEST : LATEST, history: MONTH_KEYS } },
+    shop_status: {
+      "shop-a": { status: withdrawn ? "withdrawn" : "ok", stale_after_hours: 13 },
+      "shop-b": { status: "ok", stale_after_hours: 13 },
+    },
+  }
+}
+
+function history(month: string) {
+  const series = (shop: string, price: number) => ({
+    shop,
+    condition_group: "a",
+    variant: "",
+    first_day: month + (month === "2026-01" ? "-31" : "-01"),
+    open: [price],
+    high: [price],
+    low: [price],
+    close: [price],
+    covered_hours: [0],
+    in_stock_hours: [0],
+    low_in_stock: [price],
+  })
+  return {
+    format: "sve-price/history@1",
+    owner: "demo",
+    month,
+    printings: {
+      "21": [
+        series("shop-a", 1200),
+        series("shop-b", 1800),
+        {
+          ...series("shop-a", 850),
+          condition_group: "unknown",
+          condition_native: "合成標示 A",
+        },
+        {
+          ...series("shop-a", 2000),
+          condition_group: "unknown",
+          condition_native: "合成標示 B",
+        },
+      ],
+    },
+  }
+}
+
+const pending = () => {
+  let finish: (response: Response) => void = () => {
+    throw new Error("Uninitialised test response")
+  }
+  const response = new Promise<Response>((resolve) => {
+    finish = resolve
+  })
+  return {
+    response,
+    finish: (value: unknown) => {
+      finish(Response.json(value))
+    },
+  }
+}
+
+function api() {
+  const overrides = new Map<string, () => Promise<Response>>()
+  const read = vi.fn((url: string, _options: RequestInit) => {
+    const key = url.slice("/prices-private/".length)
+    const override = overrides.get(key)
+    if (override) return override()
+    if (key === INDEX) return Promise.resolve(Response.json(index()))
+    if (key === SHOPS) return Promise.resolve(Response.json(shops))
+    if (key === LATEST) return Promise.resolve(Response.json(latest))
+    const month = MONTHS.find((month) => MONTH_KEYS[month] === key)
+    if (month) return Promise.resolve(Response.json(history(month)))
+    return Promise.resolve(new Response(null, { status: 404 }))
+  })
+  vi.stubGlobal("fetch", read)
+  return { overrides, read }
+}
+
+let observe: IntersectionObserverCallback | undefined
+class Observer {
+  constructor(callback: IntersectionObserverCallback) {
+    observe = callback
+  }
+  observe() {}
+  disconnect() {}
+}
+
+async function update(work: () => void) {
+  await act(async () => {
+    work()
+    await Promise.resolve()
+  })
+}
+
+async function intersect() {
+  await update(() => {
+    observe?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver)
+  })
+}
+
+const props = { family: "demo", intId: 21, catalogVersion: "fixture", position: "below" } as const
+
+beforeAll(async () => {
+  await createI18n("en")
+})
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  vi.setSystemTime(NOW)
+  vi.stubGlobal("IntersectionObserver", Observer)
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible")
+  prefsStore.set({ uiLanguage: "en", extensions: {} })
+})
+
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+  prefsStore.set(DEFAULT_PREFS)
+  observe = undefined
+})
+
+describe("card prices", () => {
+  it("revalidates before the first display, loads on intersection, and expands history on demand", async () => {
+    const { overrides, read } = api()
+    const firstIndex = pending()
+    overrides.set(INDEX, () => firstIndex.response)
+    render(<CardPrices {...props} />)
+    expect(read).not.toHaveBeenCalled()
+    await intersect()
+    expect(read).toHaveBeenCalledWith(
+      "/prices-private/" + INDEX,
+      expect.objectContaining({ cache: "no-cache", redirect: "error" }),
+    )
+    expect(read).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText(/1,200/)).toBeNull()
+    await update(() => {
+      firstIndex.finish(index())
+    })
+    const expand = screen.getByRole("button", { name: "Show details" })
+    expect(expand).toHaveAccessibleDescription(/Lowest in stock.*1,200.*shop-a/)
+    expect(expand).toHaveTextContent("1,200")
+    const historyRequests = () => read.mock.calls.filter(([url]) => url.includes("/history/"))
+    expect(historyRequests()).toHaveLength(0)
+    await update(() => {
+      fireEvent.click(expand)
+    })
+    expect(historyRequests().map(([url]) => url.split("/").at(-1)?.slice(0, 7))).toEqual([
+      "2026-01",
+      "2026-02",
+      "2026-03",
+    ])
+    expect(screen.getByRole("img", { name: /Price history/ })).toBeVisible()
+    expect(screen.getByRole("combobox", { name: "Condition" })).toHaveValue("a")
+    expect(screen.getByRole("option", { name: "PSA 10" })).toBeVisible()
+    expect(screen.getByRole("option", { name: "BGS 9.5" })).toBeVisible()
+    const table = screen.getByRole("table", { name: "Card prices" })
+    expect(
+      within(table).getByRole("columnheader", { name: "Last confirmed Japan time" }),
+    ).toBeVisible()
+    const lowerBound = within(table).getByRole("row", { name: /shop-b/ })
+    expect(within(lowerBound).getByRole("cell", { name: "2+" })).toBeVisible()
+    expect(within(table).getByRole("cell", { name: "Price pending" })).toBeVisible()
+    expect(within(table).queryByText(/[¥￥]0/)).toBeNull()
+    const soldOut = within(table).getByRole("row", { name: /Sold out/ })
+    expect(within(soldOut).getAllByRole("cell")[1]).toHaveTextContent("Sold out")
+
+    expect(within(screen.getByRole("table", { name: "Card prices" })).queryByText(/300/)).toBeNull()
+    await update(() => {
+      fireEvent.click(screen.getByText("Other product variants", { selector: "summary" }))
+    })
+    expect(screen.getByText("Sealed, Damaged, sample")).toBeVisible()
+    await update(() => {
+      fireEvent.click(screen.getByRole("radio", { name: "90 days" }))
+    })
+    expect(historyRequests()).toHaveLength(4)
+    await update(() => {
+      fireEvent.click(screen.getByRole("radio", { name: "180 days" }))
+    })
+    expect(historyRequests()).toHaveLength(7)
+    await update(() => {
+      fireEvent.click(screen.getByRole("radio", { name: "30 days" }))
+    })
+    expect(historyRequests()).toHaveLength(7)
+
+    await update(() => {
+      fireEvent.click(screen.getByRole("button", { name: /^shop-a$/ }))
+    })
+    expect(screen.getByRole("button", { name: /^shop-a$/ })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    )
+    await update(() => {
+      setPricePrefs({ hiddenShops: ["shop-a"] })
+    })
+    expect(screen.getByRole("button", { name: "Hide details" })).toHaveTextContent("1,800")
+    expect(screen.queryByRole("rowheader", { name: "shop-a" })).toBeNull()
+  })
+
+  it("renders two unclassified traces under one shop legend", async () => {
+    api()
+    render(<CardPrices {...props} />)
+    await intersect()
+    await update(() => {
+      fireEvent.click(screen.getByRole("button", { name: "Show details" }))
+    })
+    await update(() => {
+      fireEvent.change(screen.getByRole("combobox", { name: "Condition" }), {
+        target: { value: "unknown" },
+      })
+    })
+    const chart = screen.getByRole("img", { name: /Price history/ })
+    expect(chart.querySelectorAll("g > path")).toHaveLength(3)
+    expect(chart.querySelector('path[stroke-dasharray="4 2"]')).not.toBeNull()
+    await update(() => {
+      fireEvent.click(screen.getByRole("button", { name: /^shop-a$/ }))
+    })
+    expect(screen.queryByRole("img", { name: /Price history/ })).toBeNull()
+  })
+
+  it("drops a withdrawn shop and waits for a new generation's latest without reusing the old content", async () => {
+    const { overrides } = api()
+    const next = pending()
+    overrides.set(NEXT_LATEST, () => next.response)
+    render(<CardPrices {...props} />)
+    await intersect()
+    expect(screen.getByRole("button", { name: "Show details" })).toHaveTextContent("shop-a")
+    overrides.set(INDEX, () => Promise.resolve(Response.json(index(true))))
+    await update(() => {
+      document.dispatchEvent(new Event("visibilitychange"))
+    })
+    expect(screen.queryByText("shop-a")).toBeNull()
+    expect(screen.getByText("Loading prices…")).toBeVisible()
+    await update(() => {
+      next.finish(latest)
+    })
+    expect(screen.getByRole("button", { name: "Show details" })).toHaveTextContent("shop-b")
+  })
+
+  it("keeps a shop hidden in the legend across a new generation", async () => {
+    const { overrides } = api()
+    render(<CardPrices {...props} />)
+    await intersect()
+    await update(() => {
+      fireEvent.click(screen.getByRole("button", { name: "Show details" }))
+    })
+    await update(() => {
+      fireEvent.click(screen.getByRole("button", { name: /^shop-b$/ }))
+    })
+    overrides.set(NEXT_LATEST, () => Promise.resolve(Response.json(latest)))
+    overrides.set(INDEX, () => Promise.resolve(Response.json(index(true))))
+    await update(() => {
+      document.dispatchEvent(new Event("visibilitychange"))
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(screen.getByRole("button", { name: /^shop-b$/ })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    )
+  })
+
+  it("cancels the request on a printing switch or a total switch-off and ignores late replies", async () => {
+    const { overrides, read } = api()
+    const waiting = pending()
+    overrides.set(LATEST, () => waiting.response)
+    const view = render(<CardPrices {...props} />)
+    await intersect()
+    const old = read.mock.calls.find(([url]) => url.endsWith(LATEST))?.[1].signal
+    expect(old?.aborted).toBe(false)
+    view.rerender(<CardPrices {...props} intId={22} />)
+    expect(old?.aborted).toBe(true)
+    await intersect()
+    await update(() => {
+      setPricePrefs({ enabled: false })
+    })
+    await update(() => {
+      waiting.finish(latest)
+    })
+    expect(screen.queryByRole("region", { name: "Card prices" })).toBeNull()
+    const count = read.mock.calls.length
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(600_000)
+    })
+    expect(read).toHaveBeenCalledTimes(count)
+  })
+})
+
+describe("price display deadline", () => {
+  it("expires despite the wall clock moving backwards after a successful revalidation", async () => {
+    const { overrides } = api()
+    const { result } = renderHook(usePriceIndex)
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(result.current.index?.generation).toBe(1)
+
+    vi.setSystemTime(NOW - 3_600_000)
+    const blocked = pending()
+    overrides.set(INDEX, () => blocked.response)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(599_999)
+    })
+    expect(result.current.index?.generation).toBe(1)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1)
+    })
+    expect(result.current.index).toBeUndefined()
+    expect(result.current.unavailable).toBe(true)
+  })
+
+  it("requires a new successful revalidation once the display has expired", async () => {
+    const { overrides } = api()
+    const { result } = renderHook(usePriceIndex)
+    await act(async () => {
+      await Promise.resolve()
+    })
+    const blocked = pending()
+    overrides.set(INDEX, () => blocked.response)
+
+    vi.setSystemTime(NOW + 600_001)
+    await update(() => {
+      window.dispatchEvent(new Event("pageshow"))
+    })
+    expect(result.current.unavailable).toBe(true)
+    vi.setSystemTime(NOW + 1_000)
+    await update(() => {
+      window.dispatchEvent(new Event("pageshow"))
+    })
+    expect(result.current.unavailable).toBe(true)
+    expect(result.current.index).toBeUndefined()
+
+    await update(() => {
+      blocked.finish(index(true))
+    })
+    expect(result.current.index?.generation).toBe(2)
+  })
+
+  it("expires independently while a background revalidation is still pending", async () => {
+    const { overrides, read } = api()
+    const timeout = vi.spyOn(AbortSignal, "timeout")
+    const { result } = renderHook(usePriceIndex)
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(result.current.index?.generation).toBe(1)
+    expect(timeout).toHaveBeenCalledWith(15_000)
+    const blocked = pending()
+    overrides.set(INDEX, () => blocked.response)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(599_999)
+    })
+    expect(read).toHaveBeenCalledTimes(2)
+    expect(result.current.index?.generation).toBe(1)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1)
+    })
+    expect(result.current.unavailable).toBe(true)
+    expect(result.current.index).toBeUndefined()
+  })
+
+  it("checks an elapsed deadline on resume before a new index can reopen the display", async () => {
+    const { overrides, read } = api()
+    const { result } = renderHook(usePriceIndex)
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(result.current.index?.generation).toBe(1)
+    const blocked = pending()
+    overrides.set(INDEX, () => blocked.response)
+    vi.setSystemTime(NOW + 600_001)
+    await update(() => {
+      window.dispatchEvent(new Event("pageshow"))
+    })
+    expect(result.current.index).toBeUndefined()
+    expect(result.current.unavailable).toBe(true)
+    expect(read).toHaveBeenCalledTimes(2)
+    await update(() => {
+      blocked.finish(index(true))
+    })
+    expect(result.current.index?.generation).toBe(2)
+    expect(result.current.unavailable).toBe(false)
+  })
+
+  it("marks an interrupted revalidation, then hides prices once the last success expires", async () => {
+    const { overrides } = api()
+    const { result } = renderHook(usePriceIndex)
+    await act(async () => {
+      await Promise.resolve()
+    })
+    overrides.set(INDEX, () => Promise.resolve(new Response(null, { status: 503 })))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300_000)
+    })
+    expect(result.current.interrupted).toBe(true)
+    expect(result.current.index?.generation).toBe(1)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300_000)
+    })
+    expect(result.current.index).toBeUndefined()
+  })
+})
+
+describe("price display deadline across clock and page suspension", () => {
+  async function loaded() {
+    const server = api()
+    const { result } = renderHook(usePriceIndex)
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(result.current.index?.generation).toBe(1)
+    return { ...server, result }
+  }
+
+  it("restarts a request that outlived its timeout in a frozen page and ignores its late reply", async () => {
+    const { overrides, read, result } = await loaded()
+    const frozen = pending()
+    overrides.set(INDEX, () => frozen.response)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300_000)
+    })
+    expect(read).toHaveBeenCalledTimes(2)
+    const fresh = pending()
+    overrides.set(INDEX, () => fresh.response)
+    vi.setSystemTime(NOW + 7_200_000)
+    await update(() => {
+      window.dispatchEvent(new Event("pageshow"))
+    })
+    expect(read).toHaveBeenCalledTimes(3)
+    await update(() => {
+      frozen.finish(index())
+    })
+    expect(result.current.index).toBeUndefined()
+    await update(() => {
+      fresh.finish(index(true))
+    })
+    expect(result.current.index?.generation).toBe(2)
+  })
+
+  it("does not count a reply that arrives after its timeout as a success", async () => {
+    const { overrides } = api()
+    const late = pending()
+    overrides.set(INDEX, () => late.response)
+    const { result } = renderHook(usePriceIndex)
+    vi.setSystemTime(NOW + 7_200_000)
+    await update(() => {
+      late.finish(index())
+    })
+    expect(result.current.index).toBeUndefined()
+    expect(result.current.unavailable).toBe(true)
+  })
+
+  it("expires when the clock runs slightly behind the timer", async () => {
+    const { overrides, result } = await loaded()
+    overrides.set(INDEX, () => pending().response)
+    vi.setSystemTime(NOW - 1)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(600_002)
+    })
+    expect(result.current.index).toBeUndefined()
+  })
+
+  it("expires after a sleep that fires no visibility event", async () => {
+    const { overrides, result } = await loaded()
+    overrides.set(INDEX, () => pending().response)
+    vi.setSystemTime(NOW + 7_200_000)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15_000)
+    })
+    expect(result.current.index).toBeUndefined()
+  })
+})
+
+it("settings fetch no prices while disabled and reset defaults and shop selection", async () => {
+  const { read } = api()
+  setPricePrefs({ enabled: false, hiddenShops: ["shop-b"], position: "above" })
+  render(<PriceSettings />)
+  expect(read).not.toHaveBeenCalled()
+  expect(screen.getByRole("switch", { name: "Show card prices" })).not.toBeChecked()
+  expect(screen.getByRole("radio", { name: "Above the card name" })).toBeChecked()
+  await update(() => {
+    fireEvent.click(screen.getByRole("button", { name: "Reset price settings" }))
+  })
+  expect(screen.getByRole("switch", { name: "Show card prices" })).toBeChecked()
+  expect(screen.getByRole("switch", { name: "shop-b" })).toBeChecked()
+  expect(screen.getByRole("radio", { name: "Below printings" })).toBeChecked()
+  expect(read.mock.calls.map(([url]) => url)).toEqual([
+    "/prices-private/" + INDEX,
+    "/prices-private/" + SHOPS,
+  ])
+  await update(() => {
+    fireEvent.click(screen.getByRole("switch", { name: "shop-b" }))
+  })
+  expect(screen.getByRole("switch", { name: "shop-b" })).not.toBeChecked()
+})

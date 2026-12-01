@@ -63,6 +63,7 @@ describe("SettingsPage", () => {
 
 it("groups settings by purpose, with the reset button above every group", async () => {
   await renderInRouter(<SettingsPage />)
+  if (SVE_PRICES_ENABLED) await screen.findByRole("heading", { level: 2, name: "卡店價格" })
   const headings = screen.getAllByRole("heading", { level: 2 }).map((node) => node.textContent)
   expect(headings).toEqual([
     "介面",
@@ -71,6 +72,7 @@ it("groups settings by purpose, with the reset button above every group", async 
     "卡文樣式",
     "瀏覽",
     "預先下載",
+    ...(SVE_PRICES_ENABLED ? ["卡店價格"] : []),
     "背景下載",
     "儲存空間",
     "關於",
@@ -147,7 +149,8 @@ it("refreshes estimates on demand, leaves caches untouched when clearing is canc
     throw new Error("denied")
   })
   await userEvent.click(screen.getByRole("button", { name: "清除並重新載入" }))
-  expect(screen.getByRole("status")).toHaveTextContent("快取清除失敗或未完成")
+  const storageSection = screen.getByRole("region", { name: "儲存空間" })
+  expect(within(storageSection).getByRole("status")).toHaveTextContent("快取清除失敗或未完成")
   expect(await cache.keys()).toHaveLength(2)
 })
 

@@ -22,6 +22,7 @@ import react from "@vitejs/plugin-react"
 import { type Plugin, searchForWorkspaceRoot } from "vite"
 import { defineConfig } from "vitest/config"
 
+import { serveLocalPriceFiles } from "./scripts/prices/serve.ts"
 import { sentrySampleRate } from "./src/app/sentry-config.ts"
 
 // The reader loads the published contract schema from carddb (one source of truth, no copy).
@@ -358,6 +359,40 @@ function ortBinariesNotBundled(): Plugin {
   }
 }
 
+// Tailwind scans source independently of JavaScript tree-shaking.
+function excludePriceUtilities(): Plugin {
+  return {
+    name: "sve-exclude-price-utilities",
+    enforce: "pre",
+    transform(code, id) {
+      if (id !== path.join(import.meta.dirname, "src/styles/index.css")) return
+      return code + '\n@source not "../prices";\n'
+    },
+  }
+}
+
+function omitDevSourceFromProdMaps(): Plugin {
+  return {
+    name: "sve-omit-dev-source-from-prod-maps",
+    generateBundle: {
+      order: "post",
+      handler(_options, bundle) {
+        for (const chunk of Object.values(bundle)) {
+          if (chunk.type !== "chunk" || !chunk.map?.sourcesContent) continue
+          const map = chunk.map
+          // The shared pages contain compile-time feature guards even when the output drops them.
+          // Keep their mappings and all other source content for Sentry.
+          map.sourcesContent = map.sourcesContent.map((source) =>
+            /SVE_PRICES_ENABLED/.test(source) ? "" : source,
+          )
+          const asset = bundle[chunk.fileName + ".map"]
+          if (asset?.type === "asset") asset.source = map.toString()
+        }
+      },
+    },
+  }
+}
+
 const config = defineConfig({
   build: { sourcemap: "hidden", license: { fileName: "third-party-licenses.md" } },
   // Only these values reach browser code: dev starts on the preview root when a preview is
@@ -367,6 +402,7 @@ const config = defineConfig({
     "import.meta.env.SVE_PREVIEW_CONFIGURED": JSON.stringify(previewDir === undefined ? "" : "1"),
     "import.meta.env.SVE_CDN_IS_FIXTURE": JSON.stringify(cdnDir === FIXTURE_ROOT ? "1" : ""),
     "import.meta.env.SVE_SCAN_RUNTIME_PINS": JSON.stringify(scanRuntimePins()),
+    SVE_PRICES_ENABLED: site.deploy !== "prod",
     "import.meta.env.SVE_SITE_DEPLOY": JSON.stringify(site.deploy),
     "import.meta.env.SVE_SITE_VERSION": JSON.stringify(site.version),
     "import.meta.env.SVE_SITE_COMMIT": JSON.stringify(site.commit),
@@ -381,9 +417,11 @@ const config = defineConfig({
     // LAN requests need a secure context for snapshot verification and offline caching.
     ...(devHttps && tlsCertificate === undefined ? [basicSsl()] : []),
     react(),
+    ...(site.deploy === "prod" ? [excludePriceUtilities(), omitDevSourceFromProdMaps()] : []),
     tailwindcss(),
     serveSnapshotRoot("/cdn", cdnDir),
     serveSnapshotRoot("/cdn-preview", previewDir),
+    ...(site.deploy === "prod" ? [] : [serveLocalPriceFiles(process.env["SVE_PRICES_LOCAL_DIR"])]),
     // Only the CI build has a token, so local builds and deploys never write the stats file into dist/.
     // The plugin declares Vite 4-6 only; re-check it after a Vite or plugin upgrade.
     ...(codecovToken
