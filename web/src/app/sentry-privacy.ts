@@ -119,7 +119,7 @@ function scrubPersonalText(text: string): string {
     .replace(/[A-Za-z0-9_-]{20,}/g, "[redacted]")
 }
 
-function scrubUrl(value: string): string | undefined {
+function scrubUrl(value: string, { pathOnly = false } = {}): string | undefined {
   const url = httpUrl(value, relativeUrlOrigin)
   if (url === undefined) return undefined
   let path: string
@@ -130,9 +130,10 @@ function scrubUrl(value: string): string | undefined {
   }
   if (url.origin === DECKLOG_ORIGINS.jp || url.origin === DECKLOG_ORIGINS.en)
     path = path.replace(/^(\/(?:system\/app\/api\/view|view|copy))\/.*$/, "$1")
-  const group = routeGroup(path)
+  // Browser routes match regardless of case.
+  const group = routeGroup(pathOnly ? path.toLowerCase() : path)
   const pathname = privateRoutes.has(group) ? group : path
-  const origin = url.origin === relativeUrlOrigin ? "" : url.origin
+  const origin = pathOnly || url.origin === relativeUrlOrigin ? "" : url.origin
   return scrubPersonalText(origin) + pathname.split("/").map(scrubPersonalText).join("/")
 }
 
@@ -228,7 +229,9 @@ export function scrubSentryError(event: ErrorEvent, hint: EventHint): ErrorEvent
   const { event_id, timestamp, level, platform, release, environment, exception, debug_meta } =
     event
   const trace = event.contexts?.trace
-  const route = event.request?.url ? siteRoute(event.request.url) : undefined
+  const requestUrl = event.request?.url
+  const route = requestUrl ? siteRoute(requestUrl) : undefined
+  const requestPath = requestUrl ? (scrubUrl(requestUrl, { pathOnly: true }) ?? "/*") : undefined
   // Report text is free-form and can be echoed by an exception without matching a secret pattern.
   const allowDiagnosticText = route !== CARD_REPORT_PATH && event.request?.data === undefined
   const breadcrumbs = event.breadcrumbs?.flatMap(
@@ -258,7 +261,7 @@ export function scrubSentryError(event: ErrorEvent, hint: EventHint): ErrorEvent
     ...(platform === undefined ? {} : { platform }),
     ...(release === undefined ? {} : { release }),
     ...(environment === undefined ? {} : { environment }),
-    ...(route === undefined ? {} : { request: { url: route } }),
+    ...(requestPath === undefined ? {} : { request: { url: requestPath } }),
     ...(message === undefined ? {} : { message }),
     ...(breadcrumbs?.length ? { breadcrumbs } : {}),
     ...(trace ? { contexts: { trace: { trace_id: trace.trace_id, span_id: trace.span_id } } } : {}),
