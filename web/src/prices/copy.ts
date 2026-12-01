@@ -27,6 +27,8 @@ const en = {
   stock: "Stock",
   price: "Price",
   confirmed: "Last confirmed",
+  confirmedAgo: "Confirmed {ago}",
+  justConfirmed: "Just confirmed",
   stale: "May be out of date",
   paused: "Updates paused",
   inStock: "In stock",
@@ -38,11 +40,12 @@ const en = {
   opened: "Opened",
   damaged: "Damaged",
   variantSeparator: ", ",
+  graded: "Graded {grade}",
   unknown: "Unclassified",
   enable: "Show card prices",
   position: "Price section position",
   above: "Above the card name",
-  below: "Below printings",
+  afterLinks: "Below external links",
   reset: "Reset price settings",
 } as const
 
@@ -74,6 +77,8 @@ const copy: Readonly<Record<UiLanguage, Copy>> = {
     stock: "庫存",
     price: "價格",
     confirmed: "最後確認",
+    confirmedAgo: "{ago}確認",
+    justConfirmed: "剛剛確認",
     stale: "可能過期",
     paused: "暫停更新",
     inStock: "有貨",
@@ -85,11 +90,12 @@ const copy: Readonly<Record<UiLanguage, Copy>> = {
     opened: "已開封",
     damaged: "有瑕疵",
     variantSeparator: "、",
+    graded: "鑑定 {grade}",
     unknown: "未分類",
     enable: "顯示卡店價格",
     position: "價格區塊位置",
     above: "卡名上方",
-    below: "版次下方",
+    afterLinks: "外部連結下方",
     reset: "重設價格設定",
   },
   ja: {
@@ -116,6 +122,8 @@ const copy: Readonly<Record<UiLanguage, Copy>> = {
     stock: "在庫",
     price: "価格",
     confirmed: "最終確認",
+    confirmedAgo: "{ago}に確認",
+    justConfirmed: "たった今確認",
     stale: "情報が古い可能性があります",
     paused: "更新停止中",
     inStock: "在庫あり",
@@ -127,11 +135,12 @@ const copy: Readonly<Record<UiLanguage, Copy>> = {
     opened: "開封済み",
     damaged: "キズあり",
     variantSeparator: "・",
+    graded: "鑑定済み {grade}",
     unknown: "未分類",
     enable: "ショップ価格を表示",
     position: "価格欄の位置",
     above: "カード名の上",
-    below: "収録版の下",
+    afterLinks: "外部リンクの下",
     reset: "価格設定をリセット",
   },
 }
@@ -142,6 +151,7 @@ export function usePriceCopy() {
   const i18nLanguage: unknown = useTranslation().i18n.resolvedLanguage
   const language = isUiLanguage(i18nLanguage) ? i18nLanguage : "ja"
   const t = copy[language]
+  const relativeTime = new Intl.RelativeTimeFormat(language)
   const confirmed = new Intl.DateTimeFormat(language, {
     month: "numeric",
     day: "numeric",
@@ -156,13 +166,24 @@ export function usePriceCopy() {
       const ms = Date.parse(value ?? "")
       return Number.isFinite(ms) ? confirmed.format(ms) : "—"
     },
+    confirmedAgo: (value: string, now: number) => {
+      const minutes = Math.floor((now - Date.parse(value)) / 60_000)
+      if (minutes < 1) return t.justConfirmed
+      const ago =
+        minutes < 60
+          ? relativeTime.format(-minutes, "minute")
+          : relativeTime.format(-Math.floor(minutes / 60), "hour")
+      return t.confirmedAgo.replace("{ago}", ago)
+    },
   }
 }
 
-export function conditionLabel(condition: string, unknown: string): string {
-  if (condition === "unknown") return unknown
+export function conditionLabel(condition: string, t: Copy): string {
+  if (condition === "unknown") return t.unknown
   const [, company, grade] = condition.split(":")
-  return company && grade ? company.toUpperCase() + " " + grade : condition.toUpperCase()
+  return company && grade
+    ? t.graded.replace("{grade}", company.toUpperCase() + " " + grade)
+    : condition.toUpperCase()
 }
 
 export function variantLabel(variant: string, t: Copy): string {

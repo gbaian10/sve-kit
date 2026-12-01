@@ -1,6 +1,6 @@
 import { prefsStore, usePrefs } from "../settings"
 
-export type PricePosition = "below" | "above"
+export type PricePosition = "afterLinks" | "above"
 
 interface PricePrefs {
   readonly enabled: boolean
@@ -9,7 +9,7 @@ interface PricePrefs {
 }
 
 const KEY = "cardPrices"
-const DEFAULTS: PricePrefs = { enabled: true, hiddenShops: [], position: "below" }
+const DEFAULTS: PricePrefs = { enabled: true, hiddenShops: [], position: "afterLinks" }
 
 function readPrefs(value: unknown): PricePrefs {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return DEFAULTS
@@ -20,7 +20,7 @@ function readPrefs(value: unknown): PricePrefs {
     hiddenShops: Array.isArray(hidden)
       ? hidden.filter((id): id is string => typeof id === "string")
       : [],
-    position: raw["position"] === "above" ? "above" : "below",
+    position: raw["position"] === "above" ? "above" : DEFAULTS.position,
   }
 }
 

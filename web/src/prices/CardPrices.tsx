@@ -2,6 +2,7 @@ import { ArrowDownToLine, ArrowUpToLine, ChevronDown } from "lucide-react"
 import { useEffect, useId, useMemo, useRef, useState } from "react"
 
 import { Button } from "../components/ui/Button"
+import { Chip } from "../components/ui/Chip"
 import { cn } from "../components/ui/cn"
 import { Segmented } from "../components/ui/Segmented"
 import { conditionGroups, historyMonths, japanDays, lowestOffer, shownShops } from "./compare"
@@ -80,7 +81,7 @@ function PanelStatus({
 }
 
 function PricePanel({ family, intId, catalogVersion, position }: CardPricesProps) {
-  const { t, yen } = usePriceCopy()
+  const { t, yen, confirmedAgo } = usePriceCopy()
   const prefs = usePricePrefs()
   const status = usePriceIndex()
   const { index, now } = status
@@ -154,11 +155,11 @@ function PricePanel({ family, intId, catalogVersion, position }: CardPricesProps
   const hasHistory = historyKeys.length > 0 || Object.keys(familyFiles.history).length > 0
   const priceMessage = printing === undefined && series.length === 0 ? t.noData : t.noOffer
   const catalogNote = t.catalog.replace("{version}", index.catalog_data_version)
-  const changePosition = position === "below" ? "above" : "below"
+  const changePosition = position === "afterLinks" ? "above" : "afterLinks"
 
   return (
     <div className="rounded-card border border-border bg-surface-1">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+      <div className="flex items-center gap-2 px-3 py-2">
         <button
           type="button"
           aria-expanded={expanded}
@@ -168,16 +169,24 @@ function PricePanel({ family, intId, catalogVersion, position }: CardPricesProps
           onClick={() => {
             setExpanded(!expanded)
           }}
-          className="flex min-h-9 min-w-0 grow flex-wrap items-center gap-x-2 gap-y-1 text-left"
+          className="flex min-h-9 min-w-0 flex-1 items-center gap-x-2 text-left"
         >
-          <span id={summary} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <span
+            id={summary}
+            className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 wrap-anywhere"
+          >
             <span className="text-12 text-text-3">
-              {t.lowest} · {conditionLabel(selected, t.unknown)}
+              {t.lowest} · {conditionLabel(selected, t)}
             </span>
             {best?.price != null && bestShop ? (
               <>
                 <span className="text-18 font-semibold tabular-nums">{yen(best.price)}</span>
                 <span className="text-13 text-text-2">{bestShop.name}</span>
+                {best.confirmed_at && (
+                  <time dateTime={best.confirmed_at} className="text-12 text-text-3">
+                    {confirmedAgo(best.confirmed_at, now)}
+                  </time>
+                )}
               </>
             ) : (
               <span className="text-13 text-text-3">{priceMessage}</span>
@@ -185,10 +194,14 @@ function PricePanel({ family, intId, catalogVersion, position }: CardPricesProps
           </span>
           <ChevronDown
             aria-hidden="true"
-            className={cn("ml-auto size-4 text-text-3", expanded && "rotate-180")}
+            className={cn("ml-auto size-4 shrink-0 text-text-3", expanded && "rotate-180")}
           />
         </button>
-        {best && bestShop && <ShopLink offer={best} shop={bestShop} cardNo={cardNo} />}
+        {best && bestShop && (
+          <span className="shrink-0 whitespace-nowrap empty:hidden">
+            <ShopLink offer={best} shop={bestShop} cardNo={cardNo} />
+          </span>
+        )}
         <Button
           size="icon"
           variant="ghost"
@@ -199,7 +212,7 @@ function PricePanel({ family, intId, catalogVersion, position }: CardPricesProps
             setPricePrefs({ position: changePosition })
           }}
         >
-          {position === "below" ? (
+          {position === "afterLinks" ? (
             <ArrowUpToLine aria-hidden="true" className="size-4" />
           ) : (
             <ArrowDownToLine aria-hidden="true" className="size-4" />
@@ -217,38 +230,40 @@ function PricePanel({ family, intId, catalogVersion, position }: CardPricesProps
       <div id={details} hidden={!expanded}>
         {expanded && (
           <div className="space-y-3 border-t border-border px-3 py-3">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-              {groups.length > 0 && (
-                <label className="flex items-center gap-2 text-13 text-text-2">
+            {groups.length > 0 && (
+              <div
+                role="group"
+                aria-label={t.conditions}
+                className="flex flex-wrap items-center gap-x-2 gap-y-3"
+              >
+                <span aria-hidden="true" className="text-13 text-text-2">
                   {t.conditions}
-                  <select
-                    value={selected}
-                    onChange={(event) => {
-                      setCondition(event.target.value)
+                </span>
+                {groups.map((id) => (
+                  <Chip
+                    key={id}
+                    selected={id === selected}
+                    onClick={() => {
+                      setCondition(id)
                     }}
-                    className="min-h-9 rounded-control border border-border bg-surface-1 px-2 text-text-1"
                   >
-                    {groups.map((id) => (
-                      <option key={id} value={id}>
-                        {conditionLabel(id, t.unknown)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              {hasHistory && (
-                <Segmented
-                  size="sm"
-                  label={t.range}
-                  options={RANGES.map((value) => ({
-                    value,
-                    label: t.days.replace("{days}", value),
-                  }))}
-                  value={range}
-                  onChange={setRange}
-                />
-              )}
-            </div>
+                    {conditionLabel(id, t)}
+                  </Chip>
+                ))}
+              </div>
+            )}
+            {hasHistory && (
+              <Segmented
+                size="sm"
+                label={t.range}
+                options={RANGES.map((value) => ({
+                  value,
+                  label: t.days.replace("{days}", value),
+                }))}
+                value={range}
+                onChange={setRange}
+              />
+            )}
             {history.some((file) => file.loading) && (
               <p role="status" className="text-13 text-text-3">
                 {t.loading}

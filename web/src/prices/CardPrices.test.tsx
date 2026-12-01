@@ -59,7 +59,13 @@ const latest = {
       variant_key: "",
       offers: [
         baseOffer,
-        { ...baseOffer, listing_id: 2, shop: "shop-b", price: 1800 },
+        {
+          ...baseOffer,
+          listing_id: 2,
+          shop: "shop-b",
+          price: 1800,
+          confirmed_at: "2026-02-28T11:00:00Z",
+        },
         { ...baseOffer, listing_id: 3, variant: "sealed+damaged+sample", price: 300 },
         { ...baseOffer, listing_id: 4, condition_group: "graded:psa:10", price: 7200 },
         { ...baseOffer, listing_id: 5, condition_group: "graded:bgs:9.5", price: 6000 },
@@ -175,7 +181,12 @@ async function intersect() {
   })
 }
 
-const props = { family: "demo", intId: 21, catalogVersion: "fixture", position: "below" } as const
+const props = {
+  family: "demo",
+  intId: 21,
+  catalogVersion: "fixture",
+  position: "afterLinks",
+} as const
 
 beforeAll(async () => {
   await createI18n("en")
@@ -216,7 +227,13 @@ describe("card prices", () => {
       firstIndex.finish(index())
     })
     const expand = screen.getByRole("button", { name: "Show details" })
-    expect(expand).toHaveAccessibleDescription(/Lowest in stock.*1,200.*shop-a/)
+    expect(expand).toHaveAccessibleDescription(
+      /Lowest in stock.*1,200.*shop-a.*Confirmed 1 hour ago/,
+    )
+    expect(within(expand).getByText("Confirmed 1 hour ago")).toHaveAttribute(
+      "datetime",
+      baseOffer.confirmed_at,
+    )
     expect(expand).toHaveTextContent("1,200")
     const historyRequests = () => read.mock.calls.filter(([url]) => url.includes("/history/"))
     expect(historyRequests()).toHaveLength(0)
@@ -229,9 +246,11 @@ describe("card prices", () => {
       "2026-03",
     ])
     expect(screen.getByRole("img", { name: /Price history/ })).toBeVisible()
-    expect(screen.getByRole("combobox", { name: "Condition" })).toHaveValue("a")
-    expect(screen.getByRole("option", { name: "PSA 10" })).toBeVisible()
-    expect(screen.getByRole("option", { name: "BGS 9.5" })).toBeVisible()
+    const condition = within(screen.getByRole("group", { name: "Condition" }))
+    expect(condition.getByRole("button", { name: "A", pressed: true })).toBeVisible()
+    expect(condition.getByRole("button", { name: "Graded PSA 10", pressed: false })).toBeVisible()
+    expect(condition.getByRole("button", { name: "Graded BGS 9.5", pressed: false })).toBeVisible()
+    expect(condition.queryByRole("button", { name: "B" })).toBeNull()
     const table = screen.getByRole("table", { name: "Card prices" })
     expect(
       within(table).getByRole("columnheader", { name: "Last confirmed Japan time" }),
@@ -272,6 +291,9 @@ describe("card prices", () => {
       setPricePrefs({ hiddenShops: ["shop-a"] })
     })
     expect(screen.getByRole("button", { name: "Hide details" })).toHaveTextContent("1,800")
+    expect(screen.getByRole("button", { name: "Hide details" })).toHaveTextContent(
+      "Confirmed 4 hours ago",
+    )
     expect(screen.queryByRole("rowheader", { name: "shop-a" })).toBeNull()
   })
 
@@ -283,10 +305,11 @@ describe("card prices", () => {
       fireEvent.click(screen.getByRole("button", { name: "Show details" }))
     })
     await update(() => {
-      fireEvent.change(screen.getByRole("combobox", { name: "Condition" }), {
-        target: { value: "unknown" },
-      })
+      fireEvent.click(screen.getByRole("button", { name: "Unclassified", pressed: false }))
     })
+    expect(screen.getByRole("button", { name: "Unclassified", pressed: true })).toBeVisible()
+    expect(screen.getByRole("button", { name: "A", pressed: false })).toBeVisible()
+    expect(screen.getByRole("button", { name: "Hide details" }).querySelector("time")).toBeNull()
     const chart = screen.getByRole("img", { name: /Price history/ })
     expect(chart.querySelectorAll("g > path")).toHaveLength(3)
     expect(chart.querySelector('path[stroke-dasharray="4 2"]')).not.toBeNull()
@@ -550,6 +573,41 @@ describe("price display deadline across clock and page suspension", () => {
   })
 })
 
+it("uses the new default position for the old saved preference and lets the panel move both ways", async () => {
+  api()
+  prefsStore.set({ extensions: { cardPrices: { position: "below", hiddenShops: ["shop-b"] } } })
+  render(
+    <>
+      <div aria-label="Top slot">
+        <CardPrices {...props} position="above" />
+      </div>
+      <div aria-label="External links slot">
+        <CardPrices {...props} />
+      </div>
+      <PriceSettings />
+    </>,
+  )
+  const bottom = within(screen.getByLabelText("External links slot"))
+  const top = within(screen.getByLabelText("Top slot"))
+  expect(bottom.getByRole("region", { name: "Card prices" })).toBeVisible()
+  expect(top.queryByRole("region")).toBeNull()
+  expect(screen.getByRole("radio", { name: "Below external links" })).toBeChecked()
+  await intersect()
+  await update(() => {
+    fireEvent.click(bottom.getByRole("button", { name: "Above the card name" }))
+  })
+  expect(top.getByRole("region", { name: "Card prices" })).toBeVisible()
+  expect(bottom.queryByRole("region")).toBeNull()
+  expect(screen.getByRole("radio", { name: "Above the card name" })).toBeChecked()
+  await intersect()
+  await update(() => {
+    fireEvent.click(top.getByRole("button", { name: "Below external links" }))
+  })
+  expect(bottom.getByRole("region", { name: "Card prices" })).toBeVisible()
+  expect(screen.getByRole("radio", { name: "Below external links" })).toBeChecked()
+  expect(screen.getByRole("switch", { name: "shop-b" })).not.toBeChecked()
+})
+
 it("settings fetch no prices while disabled and reset defaults and shop selection", async () => {
   const { read } = api()
   setPricePrefs({ enabled: false, hiddenShops: ["shop-b"], position: "above" })
@@ -562,7 +620,7 @@ it("settings fetch no prices while disabled and reset defaults and shop selectio
   })
   expect(screen.getByRole("switch", { name: "Show card prices" })).toBeChecked()
   expect(screen.getByRole("switch", { name: "shop-b" })).toBeChecked()
-  expect(screen.getByRole("radio", { name: "Below printings" })).toBeChecked()
+  expect(screen.getByRole("radio", { name: "Below external links" })).toBeChecked()
   expect(read.mock.calls.map(([url]) => url)).toEqual([
     "/prices-private/" + INDEX,
     "/prices-private/" + SHOPS,

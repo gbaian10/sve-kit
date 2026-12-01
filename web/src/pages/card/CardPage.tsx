@@ -73,6 +73,7 @@ import { DEFAULT_QUERY } from "../../domain/query/model"
 import type { Region } from "../../domain/search"
 import { setCardsPath } from "../../domain/sets"
 import { currentUiLanguage } from "../../i18n"
+import type { PricePosition } from "../../prices/prefs"
 import { showsOtherEdition, usePrefs } from "../../settings"
 import { PageTitle } from "../PageTitle"
 import { frontArtOf, useCardSequence } from "./card-sequence"
@@ -699,7 +700,7 @@ export function CardView({
   })
   const zoomedView = views.find((view) => view.faceId === zoomed)
   const dataVersion = client.snapshot()?.dataVersion
-  const priceSlot = (position: "above" | "below") =>
+  const priceSlot = (position: PricePosition) =>
     !pending &&
     CardPrices &&
     typeof family?.["code"] === "string" &&
@@ -1165,7 +1166,6 @@ export function CardView({
                 ))}
               </section>
             )}
-            {SVE_PRICES_ENABLED && priceSlot("below")}
             {catalog && cardId !== undefined && printingId !== null && (
               <RelatedCards
                 key={`related:${cardId}`}
@@ -1192,6 +1192,7 @@ export function CardView({
                 region={region}
               />
             )}
+            {SVE_PRICES_ENABLED && priceSlot("afterLinks")}
             {canReport && (
               <div className="mt-6 border-t border-border pt-2">
                 <button

@@ -12,7 +12,7 @@ import { resultOf, usePriceFiles } from "./usePriceFiles"
 import { usePriceIndex } from "./usePriceIndex"
 
 const ROW = "min-h-14 border-b border-border py-2"
-const POSITIONS = ["below", "above"] as const
+const POSITIONS = ["afterLinks", "above"] as const
 
 export function PriceSettings() {
   const prefs = usePricePrefs()
