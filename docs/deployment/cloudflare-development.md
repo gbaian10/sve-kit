@@ -564,8 +564,8 @@ Sentry 託管在 US 區域的 `svekit` 組織。瀏覽器與 Worker 分別使用
 SDK 11 透過 `dataCollection` 關閉使用者資訊、HTTP 標頭、Cookie、查詢參數與內容的收集。
 效能 span 名稱依路由群組彙總。錯誤事件的 `request.url` 保留完整站內路徑，
 例如 `/cards/BP01-001`，省略 origin、query 與 fragment。帳號、牌組及 OAuth 等私有路徑
-收斂為路由群組，一般路徑逐段遮蔽電子郵件與長 token。送出前移除 OAuth `code`／`state`、
-Authorization、Cloudflare Access 標頭、回報表單及聯絡方式、使用者識別資料。
+收斂為路由群組，一般路徑逐段遮蔽電子郵件與長 token。送出前只保留除錯與效能所需欄位，移除
+OAuth `code`／`state`、Authorization、Cloudflare Access 標頭、回報表單及聯絡方式、使用者識別資料。
 錯誤訊息保留可除錯的文字與錯誤型別，並遮掉 URL 的 query、fragment、
 電子郵件、20 字以上的 base64url／hex 樣式字串，以及可辨識的憑證與表單資料。
 卡片回報路徑的錯誤保留型別與堆疊，省略可能夾帶回報內容的自由文字。

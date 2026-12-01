@@ -130,7 +130,8 @@ function scrubUrl(value: string, { pathOnly = false } = {}): string | undefined 
   }
   if (url.origin === DECKLOG_ORIGINS.jp || url.origin === DECKLOG_ORIGINS.en)
     path = path.replace(/^(\/(?:system\/app\/api\/view|view|copy))\/.*$/, "$1")
-  const group = routeGroup(path)
+  // Browser routes match regardless of case.
+  const group = routeGroup(pathOnly ? path.toLowerCase() : path)
   const pathname = privateRoutes.has(group) ? group : path
   const origin = pathOnly || url.origin === relativeUrlOrigin ? "" : url.origin
   return scrubPersonalText(origin) + pathname.split("/").map(scrubPersonalText).join("/")

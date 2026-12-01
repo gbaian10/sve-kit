@@ -106,6 +106,7 @@ describe("Sentry privacy", () => {
     [`/api/account/${account}`, "/api/account"],
     [`/api/account/decks/${account}`, "/api/account/decks"],
     [`/decks/${account}`, "/decks"],
+    [`/DECKS/${account}`, "/decks"],
     [
       `/cards/BP01-001/${"Aa0_-".repeat(4)}/reporter%40example.test`,
       "/cards/BP01-001/[redacted]/[redacted]",
