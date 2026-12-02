@@ -86,7 +86,7 @@ cache-keys = [
 default-groups = ["cli", "dev", "test"]
 
 [build-system]
-requires = ["hatchling", "hatch-vcs", "setuptools-scm>=9.2.2"]
+requires = ["hatchling", "hatch-vcs", "setuptools-scm>=10.3.4"]
 build-backend = "hatchling.build"
 
 # <https://github.com/ofek/hatch-vcs>
