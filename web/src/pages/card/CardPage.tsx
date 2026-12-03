@@ -29,6 +29,7 @@ import { CardNameHeading, PlainNameHeading } from "../../components/card/CardNam
 import { CardTypeBadge } from "../../components/card/CardTypeBadge"
 import { CLASS_ICON } from "../../components/card/classIcons"
 import { DeckLocationBadges } from "../../components/card/DeckLocationBadges"
+import { listedCardNo } from "../../components/card/listedCardNo"
 import { PrintingMarks } from "../../components/card/PrintingMarks"
 import { RarityBadges } from "../../components/card/RarityBadges"
 import { StatCells } from "../../components/card/StatCells"
@@ -53,6 +54,7 @@ import {
   type ImageIndex,
   isUnlistedPrinting,
   type LocatedCard,
+  manualReleaseDate,
   nameOf,
   printingReleaseDate,
   printingTypeCode,
@@ -88,6 +90,14 @@ import { useFrameScroll } from "./useFrameScroll"
 
 const ICON_BUTTON =
   "flex size-11 shrink-0 items-center justify-center rounded-button text-text-1 hover:bg-surface-2"
+
+function printingNumber(row: Row): string {
+  const printedCode = row["printed_code"]
+  return listedCardNo({
+    cardNo: stringValue(row["card_no"]),
+    printedCode: typeof printedCode === "string" ? printedCode : null,
+  })
+}
 // Phone: 72% of the width, as the reference sites do; tablet and desktop: the 340px column.
 const IMAGE_SLOT = "w-[72%] max-w-85 lg:w-full lg:max-w-none"
 
@@ -225,11 +235,7 @@ export function CardView({
   const faces = printing ? (catalog?.index.facesOf(printing["card_id"] as string) ?? []) : []
   const summary: CardSummary | undefined = printingId ? catalog?.summary(printingId) : undefined
   // Printings the official database does not list carry no card text, Q&A or official number.
-  const unlisted = isUnlistedPrinting(printing)
-  const printedCode =
-    typeof printing?.["printed_code"] === "string" && printing["printed_code"] !== ""
-      ? printing["printed_code"]
-      : null
+  const unlisted = printing !== undefined && isUnlistedPrinting(printing)
   const card = printing ? catalog?.index.card(stringValue(printing["card_id"])) : undefined
   const family = card ? catalog?.index.family(stringValue(card["home_set_id"])) : undefined
   const setCode = family ? stringValue(family["public_code"]) : undefined
@@ -599,7 +605,8 @@ export function CardView({
           },
           true,
         )
-        return { id, cardNo: stringValue(row["card_no"]), rarity, link }
+        const numberLabel = printingNumber(row) || manualReleaseDate(row) || t("cardPage.noCardNo")
+        return { id, numberLabel, rarity, link }
       }),
     }),
   )
@@ -799,7 +806,7 @@ export function CardView({
           )}
           <Heading className="min-w-0 flex-1 truncate text-center font-sans text-15 font-semibold tabular-nums">
             {unlisted
-              ? (printedCode ?? t("cardPage.noCardNo"))
+              ? printingNumber(printing) || t("cardPage.noCardNo")
               : (resolved?.cardNo ?? frame?.key ?? cardNo ?? intId)}
           </Heading>
           <button
@@ -1117,7 +1124,7 @@ export function CardView({
                       {printingRegion.toUpperCase()}:
                     </span>
                     <ul aria-label={printingRegion.toUpperCase()} className="flex flex-wrap gap-2">
-                      {regionalPrintings.map(({ id, cardNo: no, rarity, link }) => (
+                      {regionalPrintings.map(({ id, numberLabel, rarity, link }) => (
                         <li key={id}>
                           <RouterLink
                             to={link.to}
@@ -1127,8 +1134,8 @@ export function CardView({
                             aria-current={id === printingId ? "page" : undefined}
                             className="inline-flex h-8 items-center rounded-pill border border-border px-2.5 font-mono text-13 hover:bg-surface-2 aria-[current=page]:border-accent aria-[current=page]:bg-accent-soft aria-[current=page]:font-semibold"
                           >
-                            {no}
-                            {rarity !== undefined && rarity !== "" && ` (${rarity})`}
+                            {numberLabel}
+                            {rarity && rarity !== "-" && ` (${rarity})`}
                           </RouterLink>
                         </li>
                       ))}

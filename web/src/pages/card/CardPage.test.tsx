@@ -106,7 +106,14 @@ const state = vi.hoisted(() => ({
         home_set_id?: string
         region: string
         card_no: string
-        rarity_code: string
+        card_no_state?: "none"
+        catalog_state?: "unlisted"
+        int_id?: number
+        printed_code?: string
+        manual_available_on?: string
+        manual_date_precision?: "day" | "month"
+        rarity_code?: string
+        rarity_raw?: string
         premium: boolean
       }[]
     | null,
@@ -1072,6 +1079,59 @@ describe("returning from printing changes", () => {
 })
 
 describe("regional printing lists", () => {
+  it("labels printings by number, printed code, manual date, or the no-number label", async () => {
+    const unlisted = {
+      card_no: "",
+      card_no_state: "none",
+      catalog_state: "unlisted",
+      rarity_raw: "-",
+    } as const
+    state.printingRows = [
+      { id: "p:synthetic", card_no: "BP-SYNTHETIC", rarity_raw: "-" },
+      {
+        ...unlisted,
+        id: "p:code",
+        int_id: 43,
+        printed_code: "2024千葉-A",
+        manual_available_on: "2024-03-30",
+        manual_date_precision: "day" as const,
+      },
+      {
+        ...unlisted,
+        id: "p:day",
+        int_id: 44,
+        manual_available_on: "2023-11-25",
+        manual_date_precision: "day" as const,
+      },
+      {
+        ...unlisted,
+        id: "p:month",
+        int_id: 45,
+        manual_available_on: "2025-09",
+        manual_date_precision: "month" as const,
+        rarity_raw: "",
+      },
+      { ...unlisted, id: "p:no-number", int_id: 46 },
+    ].map((row) => ({
+      card_id: "c:synthetic",
+      home_set_id: "BP-SYNTHETIC",
+      region: "jp",
+      premium: false,
+      ...row,
+    }))
+
+    await renderRoutes([{ path: "/cards/:cardNo", ...card }], {
+      initialEntries: ["/cards/BP-SYNTHETIC"],
+    })
+
+    const jp = within(await screen.findByRole("list", { name: "JP" }))
+    expect(jp.getByRole("link", { name: "BP-SYNTHETIC" })).toHaveAttribute("aria-current", "page")
+    expect(jp.getByRole("link", { name: "2024千葉-A" })).toBeVisible()
+    expect(jp.getByRole("link", { name: "2023-11-25" })).toBeVisible()
+    expect(jp.getByRole("link", { name: "2025-09" })).toBeVisible()
+    expect(jp.getByRole("link", { name: "無卡號" })).toBeVisible()
+  })
+
   it("hides the other region and uses vocabulary labels for printing rarities", async () => {
     state.comparisonReady = true
     state.printingRows = [
