@@ -76,6 +76,20 @@ const HOURS_COLUMNS = ["covered_hours", "in_stock_hours"] as const
 
 const CONDITION = /^(?:a-?|[bcd]|graded:[a-z0-9]+:[0-9]+(?:\.[0-9]+)?|unknown)$/
 const DAY = /^(20[0-9]{2}-(?:0[1-9]|1[0-2]))-(?:0[1-9]|[12][0-9]|3[01])$/
+const FORBIDDEN_SHOP_ID_CHAR = /[/\\\p{Cc}]/u
+
+function shopId(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.length > 0 &&
+    value.length <= 128 &&
+    !FORBIDDEN_SHOP_ID_CHAR.test(value)
+  )
+}
+
+export function shopEntry<T>(entries: Readonly<Record<string, T>>, id: string): T | undefined {
+  return Object.hasOwn(entries, id) ? entries[id] : undefined
+}
 
 function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value)
@@ -103,8 +117,7 @@ function stockPrecision(value: unknown): boolean {
 
 function group(value: Record<string, unknown>): boolean {
   return (
-    text(value["shop"]) &&
-    FAMILY_CODE.test(value["shop"]) &&
+    shopId(value["shop"]) &&
     text(value["condition_group"]) &&
     CONDITION.test(value["condition_group"]) &&
     (value["variant"] === undefined || text(value["variant"]))
@@ -212,7 +225,7 @@ export function decodeIndex(value: unknown): PriceIndex {
     !Object.entries(value["families"]).every(([code, family]) => validFamily(family, code)) ||
     !record(value["shop_status"]) ||
     !Object.entries(value["shop_status"]).every(
-      ([shop, status]) => FAMILY_CODE.test(shop) && validShopStatus(status),
+      ([shop, status]) => shopId(shop) && validShopStatus(status),
     )
   ) {
     invalid()
@@ -271,7 +284,7 @@ export function decodeShops(value: unknown): Shops {
     !record(value) ||
     value["format"] !== "sve-price/shops@1" ||
     !record(value["shops"]) ||
-    !Object.entries(value["shops"]).every(([id, shop]) => FAMILY_CODE.test(id) && validShop(shop))
+    !Object.entries(value["shops"]).every(([id, shop]) => shopId(id) && validShop(shop))
   ) {
     invalid()
   }

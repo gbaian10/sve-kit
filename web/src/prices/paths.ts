@@ -16,6 +16,16 @@ export function historyKeyFits(key: string, family: string, month: string): bool
   return match?.[1] === family && match[2] === month
 }
 
+export function priceShardScope(key: string) {
+  if (SHOPS_KEY.test(key)) return { kind: "shops" } as const
+  const [, latestFamily] = LATEST_KEY.exec(key) ?? []
+  if (latestFamily !== undefined) return { kind: "latest", family: latestFamily } as const
+  const [, family, month] = HISTORY_KEY.exec(key) ?? []
+  if (family !== undefined && month !== undefined)
+    return { kind: "history", family, month } as const
+  throw new Error("Invalid price shard key")
+}
+
 export function pricePath(pathname: string): boolean {
   // Cloudflare may hand over an undecoded spelling; every variant must stay closed, not reach the SPA.
   pathname = pathname

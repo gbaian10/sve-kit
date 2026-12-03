@@ -6,7 +6,7 @@ import { SettingRow } from "../components/ui/SettingRow"
 import { Switch } from "../components/ui/Switch"
 import { shownShops } from "./compare"
 import { usePriceCopy } from "./copy"
-import { decodeShops } from "./data"
+import { shopEntry } from "./data"
 import { resetPricePrefs, setPricePrefs, usePricePrefs } from "./prefs"
 import { resultOf, usePriceFiles } from "./usePriceFiles"
 import { usePriceIndex } from "./usePriceIndex"
@@ -59,15 +59,15 @@ function ShopSettings() {
   const status = usePriceIndex()
   const key = status.index?.shops
   const keys = key === undefined ? [] : [key]
-  const resources = usePriceFiles(keys, keys)
-  const shops = resultOf(resources.files, key, decodeShops)
+  const resources = usePriceFiles(keys, keys, status)
+  const shops = resultOf(resources.files, key, "shops")
   if (status.unavailable || shops.failed) {
     return (
       <div className="flex flex-wrap items-center gap-2 py-2">
         <p role="status" className="text-13 text-text-2">
           {t.unavailable}
         </p>
-        <Button size="sm" onClick={status.unavailable ? status.retry : resources.retry}>
+        <Button size="sm" onClick={resources.retry}>
           {t.retry}
         </Button>
       </div>
@@ -82,7 +82,7 @@ function ShopSettings() {
   }
   const directory = shops.value
   return shownShops(status.index, directory).map((id) => {
-    const shop = directory[id]
+    const shop = shopEntry(directory, id)
     return (
       shop && (
         <SettingRow key={id} label={shop.name} className={ROW}>

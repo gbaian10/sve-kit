@@ -3,7 +3,7 @@ import { ExternalLink } from "lucide-react"
 import { cn } from "../components/ui/cn"
 import { offerStale } from "./compare"
 import { usePriceCopy, variantLabel } from "./copy"
-import type { Offer, PriceIndex, Shop, Shops } from "./data"
+import { type Offer, type PriceIndex, type Shop, shopEntry, type Shops } from "./data"
 import { shopLink } from "./links"
 
 export function ShopLink({
@@ -78,7 +78,7 @@ export function PriceOffers({
                 (a.price ?? 0) - (b.price ?? 0),
             )
             .map((offer) => {
-              const shop = shops[offer.shop]
+              const shop = shopEntry(shops, offer.shop)
               if (shop === undefined) return null
               const price =
                 offer.price === null
@@ -87,7 +87,7 @@ export function PriceOffers({
                     : t.soldOut
                   : yen(offer.price)
               const stale = offerStale(offer, now, index)
-              const status = index.shop_status[offer.shop]?.status
+              const status = shopEntry(index.shop_status, offer.shop)?.status
               const stock =
                 offer.stock === null ||
                 shop.stock_note === "none" ||

@@ -5,9 +5,16 @@ import { Button } from "../components/ui/Button"
 import { Chip } from "../components/ui/Chip"
 import { cn } from "../components/ui/cn"
 import { Segmented } from "../components/ui/Segmented"
-import { conditionGroups, historyMonths, japanDays, lowestOffer, shownShops } from "./compare"
+import {
+  conditionGroups,
+  historyMonths,
+  japanDays,
+  lowestOffer,
+  nextOfferStaleAt,
+  shownShops,
+} from "./compare"
 import { conditionLabel, usePriceCopy } from "./copy"
-import { decodeHistory, decodeLatest, decodeShops } from "./data"
+import { shopEntry } from "./data"
 import { type PricePosition, setPricePrefs, usePricePrefs } from "./prefs"
 import { PriceChart } from "./PriceChart"
 import { PriceOffers, ShopLink } from "./PriceOffers"
@@ -57,6 +64,7 @@ function VisiblePrices(props: CardPricesProps) {
 }
 
 const RANGES = ["30", "90", "180"] as const
+const MAX_TIMER_MS = 2_147_483_647
 
 function PanelStatus({
   message,
@@ -84,7 +92,7 @@ function PricePanel({ family, intId, catalogVersion, position }: CardPricesProps
   const { t, yen, confirmedAgo } = usePriceCopy()
   const prefs = usePricePrefs()
   const status = usePriceIndex()
-  const { index, now } = status
+  const { index, now, refreshClock } = status
   const [expanded, setExpanded] = useState(false)
   const [range, setRange] = useState<(typeof RANGES)[number]>("30")
   const [condition, setCondition] = useState("a")
@@ -109,44 +117,48 @@ function PricePanel({ family, intId, catalogVersion, position }: CardPricesProps
           ...(expanded ? historyKeys : []),
         ]
   const references = [...requested, ...Object.values(familyFiles?.history ?? {})]
-  const resources = usePriceFiles(requested, references)
-  const latest = useMemo(
-    () => resultOf(resources.files, latestKey, (data) => decodeLatest(data, family)),
-    [resources.files, latestKey, family],
-  )
-  const shops = useMemo(
-    () => resultOf(resources.files, familyFiles === undefined ? undefined : shopsKey, decodeShops),
-    [resources.files, familyFiles, shopsKey],
-  )
-  const history = useMemo(() => {
-    return months.flatMap((month) => {
-      const key = familyFiles?.history[month]
-      return key === undefined
-        ? []
-        : [resultOf(resources.files, key, (data) => decodeHistory(data, family, month))]
-    })
-  }, [months, familyFiles, family, resources.files])
+  const resources = usePriceFiles(requested, references, status)
+  const latest = resultOf(resources.files, latestKey, "latest")
+  const shops = resultOf(resources.files, familyFiles === undefined ? undefined : shopsKey, "shops")
+  const history = historyKeys.map((key) => resultOf(resources.files, key, "history"))
+  const directory = shops.value
+  const printingId = String(intId)
+  const printing = latest.value?.printings[printingId]
+  const allowed =
+    index !== undefined && directory !== undefined
+      ? shownShops(index, directory).filter((id) => !prefs.hiddenShops.includes(id))
+      : []
+  const offers = (printing?.offers ?? []).filter((row) => allowed.includes(row.shop))
+  const nextStaleAt = nextOfferStaleAt(offers, now, index)
+  useEffect(() => {
+    if (!Number.isFinite(nextStaleAt)) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const check = () => {
+      const left = nextStaleAt - Date.now()
+      if (left <= 0) refreshClock()
+      else timer = setTimeout(check, Math.min(left, MAX_TIMER_MS))
+    }
+    check()
+    return () => {
+      clearTimeout(timer)
+    }
+  }, [nextStaleAt, refreshClock])
 
-  if (status.unavailable) return <PanelStatus message={t.unavailable} retry={status.retry} />
+  if (status.unavailable) return <PanelStatus message={t.unavailable} retry={resources.retry} />
   if (index === undefined) return <PanelStatus message={t.loading} />
   if (familyFiles === undefined) return <PanelStatus message={t.noData} />
   if (latest.failed || shops.failed)
     return <PanelStatus message={t.unavailable} retry={resources.retry} />
-  if (latest.loading || shops.value === undefined) return <PanelStatus message={t.loading} />
+  if (latest.loading || directory === undefined) return <PanelStatus message={t.loading} />
 
-  const printingId = String(intId)
-  const printing = latest.value?.printings[printingId]
   const cardNo = printing?.card_no ?? ""
-  const directory = shops.value
-  const allowed = shownShops(index, directory).filter((id) => !prefs.hiddenShops.includes(id))
-  const offers = (printing?.offers ?? []).filter((row) => allowed.includes(row.shop))
   const series = history
     .flatMap((file) => file.value?.printings[printingId] ?? [])
     .filter((line) => allowed.includes(line.shop))
   const groups = conditionGroups(offers, series)
   const selected = groups.includes(condition) ? condition : (groups[0] ?? "a")
   const best = lowestOffer(offers, selected, now, index)
-  const bestShop = best === undefined ? undefined : directory[best.shop]
+  const bestShop = best === undefined ? undefined : shopEntry(directory, best.shop)
   const selectedOffers = offers.filter((offer) => offer.condition_group === selected)
   const ordinary = selectedOffers.filter((offer) => offer.variant === "")
   const other = selectedOffers.filter(

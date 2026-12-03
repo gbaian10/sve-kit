@@ -3,7 +3,7 @@ import { type Dispatch, type SetStateAction, useState } from "react"
 import { cn } from "../components/ui/cn"
 import { chartPrices } from "./compare"
 import { usePriceCopy } from "./copy"
-import type { PriceSeries, Shops } from "./data"
+import { type PriceSeries, shopEntry, type Shops } from "./data"
 
 const COLORS = [
   "--info",
@@ -84,7 +84,7 @@ export function PriceChart({
     ...chart.traces.map(({ id, shop, native, values }) => {
       const count = counts.get(shop) ?? 0
       counts.set(shop, count + 1)
-      const name = shops[shop]?.name ?? shop
+      const name = shopEntry(shops, shop)?.name ?? shop
       return {
         id,
         label: native ? name + " · " + native : name,
@@ -132,7 +132,7 @@ export function PriceChart({
               <svg aria-hidden="true" className="size-2" viewBox="0 0 8 8">
                 <circle cx="4" cy="4" r="4" fill={colors.get(id)} />
               </svg>
-              {shops[id]?.name}
+              {shopEntry(shops, id)?.name}
             </button>
           ))}
         </div>

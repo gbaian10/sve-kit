@@ -1,4 +1,11 @@
-import { DAY_MS, type Offer, type PriceIndex, type PriceSeries, type Shops } from "./data"
+import {
+  DAY_MS,
+  type Offer,
+  type PriceIndex,
+  type PriceSeries,
+  shopEntry,
+  type Shops,
+} from "./data"
 
 const JST_OFFSET_MS = 9 * 60 * 60 * 1000
 
@@ -15,19 +22,34 @@ export function historyMonths(days: readonly string[]): string[] {
 
 export function shownShops(index: PriceIndex, shops: Shops): string[] {
   return Object.keys(shops).filter((shop) => {
-    const state = Object.hasOwn(index.shop_status, shop) ? index.shop_status[shop] : undefined
+    const state = shopEntry(index.shop_status, shop)
     return state !== undefined && state.status !== "withdrawn"
   })
 }
 
-export function offerStale(offer: Offer, now: number, index: PriceIndex): boolean {
+function offerStaleAt(offer: Offer, index: PriceIndex): number {
   const confirmed = Date.parse(offer.confirmed_at ?? "")
-  const threshold = index.shop_status[offer.shop]?.stale_after_hours
-  return (
-    !Number.isFinite(confirmed) ||
-    threshold === undefined ||
-    now - confirmed > threshold * 3_600_000
-  )
+  const threshold = shopEntry(index.shop_status, offer.shop)?.stale_after_hours
+  if (!Number.isFinite(confirmed) || threshold === undefined) return -Infinity
+  return Math.floor(confirmed + threshold * 3_600_000) + 1
+}
+
+export function offerStale(offer: Offer, now: number, index: PriceIndex): boolean {
+  return now >= offerStaleAt(offer, index)
+}
+
+export function nextOfferStaleAt(
+  offers: readonly Offer[],
+  now: number,
+  index: PriceIndex | undefined,
+): number {
+  let next = Infinity
+  if (index === undefined) return next
+  for (const offer of offers) {
+    const staleAt = offerStaleAt(offer, index)
+    if (staleAt > now) next = Math.min(next, staleAt)
+  }
+  return next
 }
 
 export function lowestOffer(

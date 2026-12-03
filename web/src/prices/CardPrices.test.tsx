@@ -338,6 +338,112 @@ describe("card prices", () => {
     expect(screen.getByRole("button", { name: "Show details" })).toHaveTextContent("shop-b")
   })
 
+  it("updates the lowest price at an offer's stale deadline and keeps that offer in the table", async () => {
+    const { overrides } = api()
+    const printing = latest.printings["21"]
+    const confirmed = new Date(NOW - 13 * 3_600_000 + 1_000).toISOString()
+    overrides.set(LATEST, () =>
+      Promise.resolve(
+        Response.json({
+          ...latest,
+          printings: {
+            "21": {
+              ...printing,
+              offers: printing.offers.map((offer) =>
+                offer.listing_id === baseOffer.listing_id
+                  ? { ...offer, confirmed_at: confirmed }
+                  : offer,
+              ),
+            },
+          },
+        }),
+      ),
+    )
+    render(<CardPrices {...props} />)
+    await intersect()
+    await update(() => {
+      fireEvent.click(screen.getByRole("button", { name: "Show details" }))
+    })
+    const summary = screen.getByRole("button", { name: "Hide details" })
+    expect(summary).toHaveTextContent("1,200")
+    await update(() => {
+      vi.advanceTimersByTime(1_001)
+    })
+    expect(summary).toHaveTextContent("1,800")
+    const table = screen.getByRole("table", { name: "Card prices" })
+    const staleOffer = within(table).getByRole("row", { name: /shop-a.*1,200/ })
+    expect(staleOffer).toHaveTextContent("May be out of date")
+  })
+
+  it.each([
+    { file: "latest", key: LATEST, value: latest },
+    { file: "shops", key: SHOPS, value: shops },
+    { file: "history", key: MONTH_KEYS["2026-03"] ?? "", value: history("2026-03") },
+  ])("revalidates invalid $file data after refreshing the index", async ({ key, value }) => {
+    const { overrides, read } = api()
+    overrides.set(key, () => Promise.resolve(Response.json({})))
+    render(<CardPrices {...props} />)
+    await intersect()
+    const expand = screen.queryByRole("button", { name: "Show details" })
+    if (expand !== null) {
+      await update(() => {
+        fireEvent.click(expand)
+      })
+    }
+    const refreshed = pending()
+    overrides.set(INDEX, () => refreshed.response)
+    overrides.set(key, () => Promise.resolve(Response.json(value)))
+    const beforeRetry = read.mock.calls.length
+    await update(() => {
+      fireEvent.click(screen.getByRole("button", { name: "Retry" }))
+    })
+    expect(read.mock.calls.slice(beforeRetry)).toEqual([
+      ["/prices-private/" + INDEX, expect.objectContaining({ cache: "no-cache" })],
+    ])
+    await update(() => {
+      refreshed.finish(index())
+    })
+    expect(read).toHaveBeenLastCalledWith(
+      "/prices-private/" + key,
+      expect.objectContaining({ cache: "no-cache" }),
+    )
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull()
+    expect(screen.getByRole("button", { name: /^(Show|Hide) details$/ })).toHaveTextContent("1,200")
+  })
+
+  it("uses the refreshed index's replacement for an invalid shard", async () => {
+    const { overrides, read } = api()
+    overrides.set(LATEST, () => Promise.resolve(Response.json({})))
+    render(<CardPrices {...props} />)
+    await intersect()
+
+    overrides.set(INDEX, () => Promise.resolve(Response.json(index(true))))
+    overrides.set(NEXT_LATEST, () => Promise.resolve(Response.json(latest)))
+    const beforeRetry = read.mock.calls.length
+    await update(() => {
+      fireEvent.click(screen.getByRole("button", { name: "Retry" }))
+    })
+    expect(read.mock.calls.slice(beforeRetry).map(([url]) => url)).toEqual([
+      "/prices-private/" + INDEX,
+      "/prices-private/" + NEXT_LATEST,
+    ])
+    expect(screen.getByRole("button", { name: "Show details" })).toHaveTextContent("1,800")
+  })
+
+  it("rejects a latest reply that outlived its timeout while the page was frozen", async () => {
+    const { overrides } = api()
+    const late = pending()
+    overrides.set(LATEST, () => late.response)
+    render(<CardPrices {...props} />)
+    await intersect()
+    vi.setSystemTime(NOW + 15_001)
+    await update(() => {
+      late.finish(latest)
+    })
+    expect(screen.getByRole("button", { name: "Retry" })).toBeVisible()
+    expect(screen.queryByText("1,200", { exact: false })).toBeNull()
+  })
+
   it("keeps a shop hidden in the legend across a new generation", async () => {
     const { overrides } = api()
     render(<CardPrices {...props} />)

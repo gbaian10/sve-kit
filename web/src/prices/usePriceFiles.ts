@@ -1,14 +1,43 @@
 import { useEffect, useState, useSyncExternalStore } from "react"
 
 import { readPriceFile } from "../data/prices"
+import {
+  decodeHistory,
+  decodeLatest,
+  decodeShops,
+  type HistoryPrices,
+  type LatestPrices,
+  type PriceIndex,
+  type Shops,
+} from "./data"
+import { priceShardScope } from "./paths"
 
-interface FileResult {
-  readonly value?: unknown
+interface DecodedFile {
+  readonly latest?: LatestPrices
+  readonly history?: HistoryPrices
+  readonly shops?: Shops
+}
+
+interface FileResult extends DecodedFile {
   readonly failed?: true
+}
+
+function decodeFile(key: string, value: unknown): DecodedFile {
+  const scope = priceShardScope(key)
+  switch (scope.kind) {
+    case "latest":
+      return { latest: decodeLatest(value, scope.family) }
+    case "history":
+      return { history: decodeHistory(value, scope.family, scope.month) }
+    case "shops":
+      return { shops: decodeShops(value) }
+  }
 }
 
 function createPriceFiles() {
   let files: ReadonlyMap<string, FileResult> = new Map()
+  let retryFrom: PriceIndex | null | undefined
+  const revalidate = new Set<string>()
   const pending = new Map<string, AbortController>()
   const listeners = new Set<() => void>()
   const notify = () => {
@@ -23,7 +52,11 @@ function createPriceFiles() {
         listeners.delete(listener)
       }
     },
-    select(keys: readonly string[], referenced: ReadonlySet<string>) {
+    select(
+      keys: readonly string[],
+      referenced: ReadonlySet<string>,
+      index: PriceIndex | undefined,
+    ) {
       for (const [key, controller] of pending) {
         if (!keys.includes(key)) {
           pending.delete(key)
@@ -31,10 +64,22 @@ function createPriceFiles() {
         }
       }
 
-      const retained = new Map([...files].filter(([key]) => referenced.has(key)))
+      // A retry can only use keys from the next successfully revalidated index.
+      if (index === undefined || index === retryFrom) return
+      const refreshed = retryFrom !== undefined
+      const retained = new Map(
+        [...files].filter(([key, file]) => {
+          if (refreshed && file.failed) revalidate.add(key)
+          return referenced.has(key) && !(refreshed && file.failed)
+        }),
+      )
       if (retained.size !== files.size) {
         files = retained
         notify()
+      }
+      retryFrom = undefined
+      for (const key of revalidate) {
+        if (!referenced.has(key)) revalidate.delete(key)
       }
 
       for (const key of keys) {
@@ -44,33 +89,36 @@ function createPriceFiles() {
         const finish = (result: FileResult) => {
           if (pending.get(key) !== controller) return
           pending.delete(key)
+          revalidate.delete(key)
           files = new Map(files).set(key, result)
           notify()
         }
-        void readPriceFile(key, controller.signal).then(
-          (value) => {
-            finish({ value })
-          },
-          () => {
-            finish({ failed: true })
-          },
-        )
+        void readPriceFile(
+          key,
+          controller.signal,
+          (value) => decodeFile(key, value),
+          revalidate.has(key),
+        ).then(finish, () => {
+          finish({ failed: true })
+        })
       }
     },
     clearPending() {
       for (const controller of pending.values()) controller.abort()
       pending.clear()
     },
-    retry() {
-      files = new Map([...files].filter(([, file]) => !file.failed))
-      notify()
+    retry(index: PriceIndex | undefined) {
+      retryFrom = index ?? null
     },
   }
 }
 
-export function usePriceFiles(keys: readonly string[], referenced: readonly string[]) {
+export function usePriceFiles(
+  keys: readonly string[],
+  referenced: readonly string[],
+  { index, retry }: { readonly index: PriceIndex | undefined; readonly retry: () => void },
+) {
   const [store] = useState(createPriceFiles)
-  const [attempt, retry] = useState(0)
   const requestedKeys = keys.join("\n")
   const referencedKeys = referenced.join("\n")
 
@@ -84,31 +132,28 @@ export function usePriceFiles(keys: readonly string[], referenced: readonly stri
     store.select(
       requestedKeys === "" ? [] : requestedKeys.split("\n"),
       new Set(referencedKeys === "" ? [] : referencedKeys.split("\n")),
+      index,
     )
-  }, [store, requestedKeys, referencedKeys, attempt])
+  }, [store, requestedKeys, referencedKeys, index])
 
   const files = useSyncExternalStore(store.subscribe, store.files, store.files)
   return {
     files,
     retry: () => {
-      store.retry()
-      retry((value) => value + 1)
+      store.retry(index)
+      retry()
     },
   }
 }
 
-export function resultOf<T>(
+export function resultOf<Kind extends keyof DecodedFile>(
   files: ReadonlyMap<string, FileResult>,
   key: string | null | undefined,
-  decode: (value: unknown) => T,
-): { readonly value?: T; readonly failed?: true; readonly loading?: true } {
+  kind: Kind,
+): { readonly value?: DecodedFile[Kind]; readonly failed?: true; readonly loading?: true } {
   if (key === null || key === undefined) return {}
   const file = files.get(key)
   if (file === undefined) return { loading: true }
-  if (file.failed) return { failed: true }
-  try {
-    return { value: decode(file.value) }
-  } catch {
-    return { failed: true }
-  }
+  const value = file[kind]
+  return value === undefined ? { failed: true } : { value }
 }

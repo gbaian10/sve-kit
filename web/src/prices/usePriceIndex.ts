@@ -1,27 +1,19 @@
-import { useEffect, useState, useSyncExternalStore } from "react"
+import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { flushSync } from "react-dom"
 
-import { PRICE_REQUEST_MS, readPriceFile } from "../data/prices"
+import {
+  type ClockReading,
+  elapsedSince,
+  PRICE_REQUEST_MS,
+  readClock,
+  readPriceFile,
+} from "../data/prices"
 import { decodeIndex, type PriceIndex } from "./data"
 import { INDEX_KEY } from "./paths"
 
 const POLL_MS = 5 * 60_000
 const DISPLAY_MS = 10 * 60_000
 const CLOCK_CHECK_MS = 1_000
-
-interface ClockReading {
-  readonly wall: number
-  readonly monotonic: number
-}
-
-function readClock(): ClockReading {
-  return { wall: Date.now(), monotonic: performance.now() }
-}
-
-function elapsedSince(start: ClockReading): number {
-  // The wall clock includes sleep, while the monotonic clock keeps moving after a wall-clock correction.
-  return Math.max(Date.now() - start.wall, performance.now() - start.monotonic)
-}
 
 interface Status {
   readonly index: PriceIndex | undefined
@@ -39,6 +31,9 @@ function createIndexStore() {
   let lastSuccess: ClockReading | undefined
   let expired = false
   const listeners = new Set<() => void>()
+  const notify = () => {
+    for (const listener of listeners) listener()
+  }
   return {
     get: () => {
       if (lastSuccess !== undefined && elapsedSince(lastSuccess) >= DISPLAY_MS) expired = true
@@ -55,14 +50,18 @@ function createIndexStore() {
       if (success !== lastSuccess) expired = false
       status = next
       lastSuccess = success
-      for (const listener of listeners) listener()
+      notify()
+    },
+    refreshClock: () => {
+      status = { ...status, now: Date.now() }
+      notify()
     },
   }
 }
 
 export function usePriceIndex() {
   const [store] = useState(createIndexStore)
-  const [attempt, retry] = useState(0)
+  const retryRequest = useRef<() => void>(undefined)
 
   useEffect(() => {
     let current: PriceIndex | undefined
@@ -95,38 +94,30 @@ export function usePriceIndex() {
       else expiration = setTimeout(watchDeadline, Math.min(left, CLOCK_CHECK_MS))
     }
 
-    const revalidate = () => {
+    const revalidate = (force = false) => {
       if (active !== undefined) {
-        if (elapsedSince(active.startedAt) < PRICE_REQUEST_MS) return
+        if (!force && elapsedSince(active.startedAt) < PRICE_REQUEST_MS) return
         active.controller.abort()
       }
       const request = { controller: new AbortController(), startedAt: readClock() }
       active = request
-      void readPriceFile(INDEX_KEY, request.controller.signal)
-        .then(decodeIndex)
-        .then((index) => {
-          // AbortSignal.timeout pauses while the page is frozen, so a reply may predate the freeze.
-          if (elapsedSince(request.startedAt) > PRICE_REQUEST_MS)
-            throw new Error("Late price index")
-          return index
-        })
-        .then(
-          (index) => {
-            if (disposed || active !== request) return
-            active = undefined
-            current = index
-            interrupted = false
-            lastSuccess = readClock()
-            publish()
-            watchDeadline()
-          },
-          () => {
-            if (disposed || active !== request) return
-            active = undefined
-            interrupted = true
-            publish()
-          },
-        )
+      void readPriceFile(INDEX_KEY, request.controller.signal, decodeIndex).then(
+        (index) => {
+          if (disposed || active !== request) return
+          active = undefined
+          current = index
+          interrupted = false
+          lastSuccess = readClock()
+          publish()
+          watchDeadline()
+        },
+        () => {
+          if (disposed || active !== request) return
+          active = undefined
+          interrupted = true
+          publish()
+        },
+      )
     }
     const resume = () => {
       if (document.visibilityState !== "visible") return
@@ -135,6 +126,9 @@ export function usePriceIndex() {
       revalidate()
     }
 
+    retryRequest.current = () => {
+      revalidate(true)
+    }
     revalidate()
     const poll = setInterval(() => {
       publish()
@@ -144,19 +138,21 @@ export function usePriceIndex() {
     window.addEventListener("pageshow", resume)
     return () => {
       disposed = true
+      retryRequest.current = undefined
       active?.controller.abort()
       clearTimeout(expiration)
       clearInterval(poll)
       document.removeEventListener("visibilitychange", resume)
       window.removeEventListener("pageshow", resume)
     }
-  }, [attempt, store])
+  }, [store])
 
   const status = useSyncExternalStore(store.subscribe, store.get, store.get)
   return {
     ...status,
+    refreshClock: store.refreshClock,
     retry: () => {
-      retry((value) => value + 1)
+      retryRequest.current?.()
     },
   }
 }

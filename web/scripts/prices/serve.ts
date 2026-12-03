@@ -12,10 +12,6 @@ export function serveLocalPriceFiles(directory: string | undefined): Plugin {
       if (directory && !path.isAbsolute(directory)) {
         throw new Error("SVE_PRICES_LOCAL_DIR must be an absolute path")
       }
-      const host = server.config.server.host ?? "localhost"
-      if (directory && host !== "127.0.0.1" && host !== "::1" && host !== "localhost") {
-        throw new Error("SVE_PRICES_LOCAL_DIR requires a loopback Vite host")
-      }
       const root = directory ? realpathSync(directory) : undefined
       if (root !== undefined) {
         const repository = realpathSync(path.dirname(server.config.root))
@@ -44,6 +40,15 @@ export function serveLocalPriceFiles(directory: string | undefined): Plugin {
         }
         const key = priceKey(pathname)
         if (root === undefined || key === undefined) {
+          fail(404)
+          return
+        }
+        const bound = server.httpServer?.address()
+        if (
+          !bound ||
+          typeof bound === "string" ||
+          (bound.address !== "127.0.0.1" && bound.address !== "::1")
+        ) {
           fail(404)
           return
         }
