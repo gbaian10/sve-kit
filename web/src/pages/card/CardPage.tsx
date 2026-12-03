@@ -98,6 +98,7 @@ function printingNumber(row: Row): string {
     printedCode: typeof printedCode === "string" ? printedCode : null,
   })
 }
+
 // Phone: 72% of the width, as the reference sites do; tablet and desktop: the 340px column.
 const IMAGE_SLOT = "w-[72%] max-w-85 lg:w-full lg:max-w-none"
 
