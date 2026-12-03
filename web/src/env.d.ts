@@ -1,3 +1,5 @@
+declare const SVE_PRICES_ENABLED: boolean
+
 interface ImportMetaEnv {
   /** Snapshot root the built app reads; dev defaults to the Vite `/cdn` middleware. */
   readonly VITE_CDN_BASE?: string

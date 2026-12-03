@@ -9,6 +9,7 @@ import {
 } from "../app/sentry-privacy"
 import { CARD_REPORT_PATH } from "../domain/card-report"
 import { DECKLOG_PATH } from "../domain/decklog"
+import { priceCacheControl, priceKey, pricePath } from "../prices/paths"
 import { type AccountsEnv, isAccountsPath, serveAccounts } from "./accounts"
 import { type CardReportEnv, submitCardReport } from "./card-report"
 import { type DeckLogEnv, lookUpDeckLog } from "./decklog"
@@ -36,6 +37,7 @@ interface Env extends AccountsEnv, CardReportEnv, DeckLogEnv {
     get(key: string): Promise<ReadObject | null>
     head(key: string): Promise<ObjectMetadata | null>
   }
+  PRICE_PRIVATE_BUCKET?: Env["PREVIEW_BUCKET"]
   ASSETS: { fetch(request: Request): Promise<Response> }
 }
 
@@ -149,6 +151,34 @@ async function clientResponse(
   return new Response(body, init)
 }
 
+async function servePrices(
+  request: Request,
+  pathname: string,
+  bucket: Env["PRICE_PRIVATE_BUCKET"],
+) {
+  if (request.method !== "GET" && request.method !== "HEAD") return failure(405)
+  const key = priceKey(pathname)
+  if (bucket === undefined || key === undefined) return failure(404)
+  try {
+    const object = await (request.method === "HEAD" ? bucket.head(key) : bucket.get(key))
+    if (object === null) return failure(404)
+    const headers = new Headers({
+      "Cache-Control": priceCacheControl(key),
+      "Content-Type": "application/json",
+      ETag: object.httpEtag,
+    })
+    const encoding = object.httpMetadata?.contentEncoding
+    if (encoding !== undefined) headers.set("Content-Encoding", encoding)
+    return await clientResponse(
+      request,
+      "body" in object ? (object.body as ReadObject["body"]) : null,
+      headers,
+    )
+  } catch {
+    return failure(502)
+  }
+}
+
 async function store(cache: EdgeCache, key: Request, response: Response): Promise<void> {
   try {
     await cache.put(key, response)
@@ -167,6 +197,10 @@ const worker = {
 
     // URL.pathname normalizes dot segments; check the incoming spelling before that normalization.
     const pathname = /^https?:\/\/[^/?#]+([^?#]*)/.exec(request.url)?.[1] ?? ""
+    if (pricePath(pathname) || pricePath(url.pathname)) {
+      if (url.origin !== developmentOrigin || env.SVE_SITE_DEPLOY === "prod") return failure(404)
+      return servePrices(request, pathname, env.PRICE_PRIVATE_BUCKET)
+    }
     if (isAccountsPath(pathname)) return serveAccounts(request, url, pathname, env.DB, env)
     if (pathname === CARD_REPORT_PATH) return submitCardReport(request, env)
     if (pathname.startsWith(`${DECKLOG_PATH}/`)) return lookUpDeckLog(request, env, pathname)

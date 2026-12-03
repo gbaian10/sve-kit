@@ -931,10 +931,23 @@ jobs:
         run: rm -rf "$REPORT_DIR"
       # The token adds the Codecov bundle analysis plugin to this one build; the plugin only logs a failed
       # upload (it never fails the build), so the build stays the gate without a second run.
-      - name: Web build
+      - name: Web production build
         env:
           CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
-        run: bun run build:prepared
+          SVE_SITE_DEPLOY: prod
+          SVE_SITE_VERSION: "99.1.1"
+          SVE_PRICES_LOCAL_DIR: ${{ runner.temp }}/sve-web-price-input
+        run: |
+          mkdir -p "$SVE_PRICES_LOCAL_DIR/v1"
+          printf '%s\n' '{"name":"sve-prices-test-only"}' > "$SVE_PRICES_LOCAL_DIR/v1/index.json"
+          bun run build:prepared
+      - name: Install Chromium for production smoke test
+        run: bun x playwright install --with-deps chromium
+      - name: Verify production price isolation
+        env:
+          SVE_SITE_DEPLOY: prod
+          SVE_SITE_VERSION: "99.1.1"
+        run: bun run check:prod-prices
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.hook-cache.outputs.cache-hit != 'true'
         with:

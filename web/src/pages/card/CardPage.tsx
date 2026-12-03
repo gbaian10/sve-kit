@@ -1,6 +1,8 @@
 import { ArrowLeft, ChevronLeft, ChevronRight, Flag, Link2, Maximize2, X } from "lucide-react"
 import {
+  lazy,
   type ReactNode,
+  Suspense,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -71,6 +73,7 @@ import { DEFAULT_QUERY } from "../../domain/query/model"
 import type { Region } from "../../domain/search"
 import { setCardsPath } from "../../domain/sets"
 import { currentUiLanguage } from "../../i18n"
+import type { PricePosition } from "../../prices/prefs"
 import { showsOtherEdition, usePrefs } from "../../settings"
 import { PageTitle } from "../PageTitle"
 import { frontArtOf, useCardSequence } from "./card-sequence"
@@ -85,6 +88,16 @@ import { printingGroups } from "./printing-order"
 import { type CardLink, type PrintingEntry, RelatedCards } from "./RelatedCards"
 import { routeInput, useCardContent } from "./useCardContent"
 import { useFrameScroll } from "./useFrameScroll"
+
+const CardPrices = SVE_PRICES_ENABLED
+  ? lazy(() =>
+      import("../../prices/CardPrices").then(
+        ({ CardPrices }) => ({ default: CardPrices }),
+        // A missing optional chunk must not replace the card page with the error screen.
+        () => ({ default: () => null }),
+      ),
+    )
+  : null
 
 const ICON_BUTTON =
   "flex size-11 shrink-0 items-center justify-center rounded-button text-text-1 hover:bg-surface-2"
@@ -687,6 +700,21 @@ export function CardView({
   })
   const zoomedView = views.find((view) => view.faceId === zoomed)
   const dataVersion = client.snapshot()?.dataVersion
+  const priceSlot = (position: PricePosition) =>
+    !pending &&
+    CardPrices &&
+    typeof family?.["code"] === "string" &&
+    typeof printing?.["int_id"] === "number" ? (
+      <Suspense fallback={null}>
+        <CardPrices
+          family={family["code"]}
+          intId={printing["int_id"]}
+          catalogVersion={dataVersion}
+          position={position}
+        />
+      </Suspense>
+    ) : null
+
   const reportCardNo =
     resolved && !unlisted && !usesIntRoute(resolved.cardNoState) ? resolved.cardNo : null
   const reportPrintingId = reportCardNo === null ? (resolved?.intId ?? null) : null
@@ -894,6 +922,7 @@ export function CardView({
             )}
           </div>
           <div className="mt-4 min-w-0 lg:mt-1">
+            {SVE_PRICES_ENABLED && priceSlot("above")}
             <CardReleaseDate date={releaseDate} />
             {cardId && catalog && (
               <CardRestrictions client={client} cardId={cardId} region={region} />
@@ -1163,6 +1192,7 @@ export function CardView({
                 region={region}
               />
             )}
+            {SVE_PRICES_ENABLED && priceSlot("afterLinks")}
             {canReport && (
               <div className="mt-6 border-t border-border pt-2">
                 <button

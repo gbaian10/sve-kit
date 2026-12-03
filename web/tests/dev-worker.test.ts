@@ -805,7 +805,10 @@ describe("development Worker", () => {
       workers_dev: false,
       preview_urls: false,
       routes: [{ pattern: "dev.svekit.app", custom_domain: true }],
-      r2_buckets: [{ binding: "PREVIEW_BUCKET", bucket_name: "svekit-dev" }],
+      r2_buckets: [
+        { binding: "PREVIEW_BUCKET", bucket_name: "svekit-dev" },
+        { binding: "PRICE_PRIVATE_BUCKET", bucket_name: "svekit-prices-private" },
+      ],
       observability: { enabled: true },
       assets: {
         directory: "./dist",
@@ -815,5 +818,160 @@ describe("development Worker", () => {
       },
     })
     expect(config).not.toHaveProperty("account_id")
+  })
+})
+
+describe("private prices", () => {
+  it.each([
+    ["v1/index.json", "private, max-age=300, must-revalidate"],
+    ["v1/latest/bp01." + HASH + ".json", "private, max-age=86400, immutable"],
+    ["v1/history/bp01/2026-02." + HASH + ".json", "private, max-age=86400, immutable"],
+    ["v1/shops." + HASH + ".json", "private, max-age=86400, immutable"],
+  ])(
+    "reads %s with its own cache headers and skips the shared cache",
+    async (key, cacheControl) => {
+      const f = fixture()
+      const priceBucket = {
+        get: vi.fn<Env["PREVIEW_BUCKET"]["get"]>().mockResolvedValue(f.object),
+        head: f.head,
+      }
+      const env = { ...f.env, PRICE_PRIVATE_BUCKET: priceBucket }
+      const response = await worker.fetch(request("/prices-private/" + key), env, f.ctx)
+      expect(response.status).toBe(200)
+      expect(response.headers.get("Cache-Control")).toBe(cacheControl)
+      expect(response.headers.get("Content-Type")).toBe("application/json")
+      expect(await response.json()).toEqual({ synthetic: true })
+      const head = await worker.fetch(
+        request("/prices-private/" + key, { method: "HEAD" }),
+        env,
+        f.ctx,
+      )
+      expect(head.status).toBe(200)
+      expect(head.body).toBeNull()
+      const notModified = await worker.fetch(
+        request("/prices-private/" + key, {
+          method: "HEAD",
+          headers: { "If-None-Match": f.object.httpEtag },
+        }),
+        env,
+        f.ctx,
+      )
+      expect(notModified.status).toBe(304)
+      expect(notModified.headers.get("Cache-Control")).toBe(cacheControl)
+      expect(priceBucket.get).toHaveBeenCalledExactlyOnceWith(key)
+      expect(priceBucket.head).toHaveBeenCalledWith(key)
+      expect(f.get).not.toHaveBeenCalled()
+      expect(f.assets).not.toHaveBeenCalled()
+      expect(edgeCache.match).not.toHaveBeenCalled()
+      expect(edgeCache.put).not.toHaveBeenCalled()
+    },
+  )
+
+  it("serves the original Brotli bytes, including metadata on HEAD and 304", async () => {
+    const bytes = brotliCompressSync('{"synthetic":true}')
+    const f = fixture(bytes)
+    f.metadata.contentEncoding = "br"
+    const conditional = fixture(bytes)
+    conditional.metadata.contentEncoding = "br"
+    f.get.mockResolvedValueOnce(f.object).mockResolvedValueOnce(conditional.object)
+    const options = vi.fn()
+    const OriginalResponse = Response
+    vi.stubGlobal(
+      "Response",
+      class extends OriginalResponse {
+        constructor(...args: ConstructorParameters<typeof OriginalResponse>) {
+          super(...args)
+          options(args[1])
+        }
+      },
+    )
+
+    const path = "/prices-private/v1/index.json"
+    const env = { ...f.env, PRICE_PRIVATE_BUCKET: { get: f.get, head: f.head } }
+    const originalIdentity = { "Accept-Encoding": "identity" }
+    const response = await worker.fetch(request(path, { headers: originalIdentity }), env, f.ctx)
+    expect(response.status).toBe(200)
+    expect(response.headers.get("Content-Encoding")).toBe("br")
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(new Uint8Array(bytes))
+    expect(options).toHaveBeenCalledWith(expect.objectContaining({ encodeBody: "manual" }))
+
+    const head = await worker.fetch(
+      request(path, { method: "HEAD", headers: originalIdentity }),
+      env,
+      f.ctx,
+    )
+    expect(head.status).toBe(200)
+    expect(head.headers.get("Content-Encoding")).toBe("br")
+    expect(head.body).toBeNull()
+    for (const method of ["GET", "HEAD"]) {
+      const notModified = await worker.fetch(
+        request(path, {
+          method,
+          headers: { ...originalIdentity, "If-None-Match": f.object.httpEtag },
+        }),
+        env,
+        f.ctx,
+      )
+      expect(notModified.status).toBe(304)
+      expect(notModified.headers.get("Content-Encoding")).toBe("br")
+      expect(notModified.headers.get("ETag")).toBe(f.object.httpEtag)
+      expect(notModified.body).toBeNull()
+    }
+    expect(edgeCache.match).not.toHaveBeenCalled()
+    expect(edgeCache.put).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    "/prices-private",
+    "/Prices-private/v1/index.json",
+    "/prices-private/",
+    "/prices-private%2fv1/index.json",
+    "/prices-private\\v1/index.json",
+    "/%70rices-private/v1/index.json",
+    "//prices-private/v1/index.json",
+    "/prices-private/v1/%69ndex.json",
+    "/prices-private/v1//index.json",
+    "/prices-private/v1/../v1/index.json",
+    "/prices-private/v1/latest/BP01." + HASH + ".json",
+    "/prices-private/v1/latest/bp01." + HASH.toUpperCase() + ".json",
+    "/prices-private/v1/history/bp01/2026-13." + HASH + ".json",
+    "/prices-private/v1/history/bp01/1999-01." + HASH + ".json",
+    "/prices-private/v1/buy/latest/bp01." + HASH + ".json",
+    "/prices-private/v1/summary." + HASH + ".json",
+    "/prices-private/v2/index.json",
+  ])("closes malformed or unknown keys before the bucket and assets (%s)", async (path) => {
+    const f = fixture()
+    const response = await worker.fetch(
+      request(path),
+      { ...f.env, PRICE_PRIVATE_BUCKET: { get: f.get, head: f.head } },
+      f.ctx,
+    )
+    expect(response.status).toBe(404)
+    expect(response.headers.get("Cache-Control")).toBe("no-store")
+    expect(f.get).not.toHaveBeenCalled()
+    expect(f.head).not.toHaveBeenCalled()
+    expect(f.assets).not.toHaveBeenCalled()
+  })
+
+  it("rejects unsupported methods, a missing binding or object, and prod or alias access", async () => {
+    const f = fixture()
+    const key = "/prices-private/v1/index.json"
+    const env = { ...f.env, PRICE_PRIVATE_BUCKET: { get: f.get, head: f.head } }
+    const unsupported = await worker.fetch(request(key, { method: "POST" }), env, f.ctx)
+    expect(unsupported.status).toBe(405)
+    expect(unsupported.headers.get("Allow")).toBe("GET, HEAD")
+    expect(unsupported.headers.get("Cache-Control")).toBe("no-store")
+    const missingBinding = await worker.fetch(request(key), f.env, f.ctx)
+    expect(missingBinding.status).toBe(404)
+    const prod = await worker.fetch(request(key), { ...env, SVE_SITE_DEPLOY: "prod" }, f.ctx)
+    expect(prod.status).toBe(404)
+    const alias = await worker.fetch(new Request("https://alias.example" + key), env, f.ctx)
+    expect(alias.status).toBe(404)
+    expect(f.get).not.toHaveBeenCalled()
+    f.get.mockResolvedValueOnce(null)
+    const missingKey = await worker.fetch(request(key), env, f.ctx)
+    expect(missingKey.status).toBe(404)
+    expect(missingKey.headers.get("Cache-Control")).toBe("no-store")
+    expect(f.assets).not.toHaveBeenCalled()
   })
 })

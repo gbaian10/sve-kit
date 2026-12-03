@@ -83,6 +83,8 @@ export const BATTLE_MAT_DIM_MAX = 80
 export type BattleMatLook = (typeof BATTLE_MAT_LOOKS)[number]
 
 export interface Prefs {
+  /** Feature preferences are interpreted by the modules that own them. */
+  readonly extensions: Readonly<Record<string, unknown>>
   /** null = not chosen yet; the app detects it from the browser languages. */
   readonly uiLanguage: UiLanguage | null
   readonly cardEdition: CardEdition
@@ -127,6 +129,7 @@ export interface Prefs {
 }
 
 export const DEFAULT_PREFS: Prefs = {
+  extensions: {},
   uiLanguage: null,
   cardEdition: "jp",
   showOtherEdition: { jp: false, en: true },
@@ -242,6 +245,10 @@ const sanitizers: Sanitizers = {
   cardOpenMode: withDefault(isCardOpenMode, DEFAULT_PREFS.cardOpenMode),
   cardsLayout: withDefault(isCardsLayout, DEFAULT_PREFS.cardsLayout),
   drawerWidth: withDefault(isDrawerWidth, DEFAULT_PREFS.drawerWidth),
+  extensions: (value: unknown) =>
+    typeof value === "object" && value !== null && !Array.isArray(value)
+      ? (value as Prefs["extensions"])
+      : DEFAULT_PREFS.extensions,
   listWidths: withDefault(isListWidths, DEFAULT_PREFS.listWidths),
   listMobileWidths: withDefault(isListWidths, DEFAULT_PREFS.listMobileWidths),
   listVisibility: sanitizeListVisibility,
