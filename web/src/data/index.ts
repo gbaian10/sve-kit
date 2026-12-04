@@ -25,6 +25,7 @@ export {
   type Catalog,
   catalogOf,
   isUnlistedPrinting,
+  manualNameOf,
   nameOf,
   printingTypeCode,
 } from "./catalog"

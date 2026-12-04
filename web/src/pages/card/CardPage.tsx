@@ -54,6 +54,7 @@ import {
   type ImageIndex,
   isUnlistedPrinting,
   type LocatedCard,
+  manualNameOf,
   manualReleaseDate,
   nameOf,
   printingReleaseDate,
@@ -97,6 +98,17 @@ function printingNumber(row: Row): string {
     cardNo: stringValue(row["card_no"]),
     printedCode: typeof printedCode === "string" ? printedCode : null,
   })
+}
+
+const GENERIC_PRINTING_NAMES = new Set(["ep", "sep", "evolution point", "super-evolution point"])
+
+function printingButtonLabel(row: Row, index: Catalog["index"] | undefined): string | undefined {
+  const number = printingNumber(row)
+  if (number) return number
+  const date = manualReleaseDate(row)
+  const name = index && manualNameOf(index, row)?.original.text.trim()
+  if (!name || GENERIC_PRINTING_NAMES.has(name.toLowerCase())) return date
+  return date ? `${name} ${date.slice(0, 4)}` : name
 }
 
 // Phone: 72% of the width, as the reference sites do; tablet and desktop: the 340px column.
@@ -336,8 +348,9 @@ export function CardView({
     printingCatalog.other === other.catalog
       ? printingCatalog
       : undefined
+  const printingIndex = (completePrintings?.value ?? catalog)?.index
   const printings = cardId
-    ? ((completePrintings?.value ?? catalog)?.index.printingsOf(cardId) ?? []).filter(
+    ? (printingIndex?.printingsOf(cardId) ?? []).filter(
         (row) => row["region"] === region || (showOther && other.catalog),
       )
     : []
@@ -606,8 +619,8 @@ export function CardView({
           },
           true,
         )
-        const numberLabel = printingNumber(row) || manualReleaseDate(row) || t("cardPage.noCardNo")
-        return { id, numberLabel, rarity, link }
+        const buttonLabel = printingButtonLabel(row, printingIndex) ?? t("cardPage.noCardNo")
+        return { id, buttonLabel, rarity, link }
       }),
     }),
   )
@@ -1125,7 +1138,7 @@ export function CardView({
                       {printingRegion.toUpperCase()}:
                     </span>
                     <ul aria-label={printingRegion.toUpperCase()} className="flex flex-wrap gap-2">
-                      {regionalPrintings.map(({ id, numberLabel, rarity, link }) => (
+                      {regionalPrintings.map(({ id, buttonLabel, rarity, link }) => (
                         <li key={id}>
                           <RouterLink
                             to={link.to}
@@ -1135,7 +1148,7 @@ export function CardView({
                             aria-current={id === printingId ? "page" : undefined}
                             className="inline-flex h-8 items-center rounded-pill border border-border px-2.5 font-mono text-13 hover:bg-surface-2 aria-[current=page]:border-accent aria-[current=page]:bg-accent-soft aria-[current=page]:font-semibold"
                           >
-                            {numberLabel}
+                            {buttonLabel}
                             {rarity && rarity !== "-" && ` (${rarity})`}
                           </RouterLink>
                         </li>
