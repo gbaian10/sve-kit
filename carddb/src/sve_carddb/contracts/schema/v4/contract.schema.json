@@ -18717,7 +18717,8 @@
                 ]
               },
               "card_url_template": {
-                "$ref": "#/$defs/Text"
+                "type": "string",
+                "pattern": "^https://"
               },
               "language_map": {
                 "type": "object",
