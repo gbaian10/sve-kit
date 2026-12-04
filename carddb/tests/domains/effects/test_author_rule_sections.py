@@ -53,6 +53,7 @@ def rule_card() -> dict[str, JsonValue]:
         ("reminder", "rule_section_kind_mismatch"),
         ("duplicate", "duplicate_rule_section"),
         ("wrong_section", "source_location_mismatch"),
+        ("wrong_face", "missing_face"),
     ],
 )
 def test_rule_sections_require_complete_ability_coverage(
@@ -60,9 +61,8 @@ def test_rule_sections_require_complete_ability_coverage(
 ) -> None:
     card = rule_card()
     abilities = array(card["abilities"])
-    if case in {"missing_line", "reminder_filler"}:
-        object_value(abilities[1])["covers"] = [1]
     if case == "reminder_filler":
+        object_value(abilities[1])["covers"] = [1]
         card["ignored"] = [{"section": 1, "line": 2, "reason": "reminder"}]
     if case == "unmarked":
         del card["rule_sections"]
@@ -72,16 +72,14 @@ def test_rule_sections_require_complete_ability_coverage(
         card["rule_sections"] = [{"section": 2}]
     if case == "wrong_face":
         card["rule_sections"] = [{"section": 1, "face": 2}]
-    if case == "empty":
-        abilities.pop()
     handwritten = Handwritten(
         {"SYN-01": card}, {}, {"SYN-01": parse_document(canonical(card))}
     )
     with synthetic_current(
         tmp_path, page("jp", '<div class="detail">Synthetic main rule.</div>')
     ) as current:
-        kind = case if case in {"token_definition", "reminder"} else "unknown"
-        text = "\n \n" if case == "empty" else "First rule line.\nSecond rule line."
+        kind = case if case == "reminder" else "unknown"
+        text = "First rule line.\nSecond rule line."
         with current.db.transaction():
             unit = TextInterner(current.db).intern(LocalizedText(lang="ja", text=text))
             current.db.insert(

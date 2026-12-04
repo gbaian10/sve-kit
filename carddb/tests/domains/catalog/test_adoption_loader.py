@@ -54,7 +54,7 @@ def test_entry_requires_known_area(tmp_path: Path, entry: Entry, *, typo: bool) 
 
 @pytest.mark.parametrize(
     "mutation",
-    ["duplicate", "symlink", "bool_format", "area"],
+    ["duplicate", "symlink", "bool_format", "area", "unknown"],
 )
 def test_current_file_boundary_guards(case: Case, mutation: str) -> None:
     path = case.root / "catalog/adoptions/vocabulary/001.yaml"
@@ -71,21 +71,13 @@ def test_current_file_boundary_guards(case: Case, mutation: str) -> None:
     elif mutation == "unknown":
         object_value(row["data"])["unknown"] = True
         write(case.root, path.relative_to(case.root).as_posix(), raw)
-    elif mutation == "kind":
-        row["kind"] = "unknown_adoption"
-        write(case.root, path.relative_to(case.root).as_posix(), raw)
     elif mutation == "bool_format":
         raw["format"] = True
         message = "integer two"
         write(case.root, path.relative_to(case.root).as_posix(), raw)
     else:
         message = "area mismatch"
-        if mutation == "key":
-            message = "Invalid current catalog fields"
-            row["record_key"] = "wrong"
-            write(case.root, path.relative_to(case.root).as_posix(), raw)
-        else:
-            path.rename(case.root / "catalog/adoptions/languages/002.yaml")
+        path.rename(case.root / "catalog/adoptions/languages/002.yaml")
     with pytest.raises(ValueError, match=message):
         load_adoptions(case.root, entry="catalog/adoptions")
 

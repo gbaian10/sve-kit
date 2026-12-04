@@ -2,19 +2,15 @@
 
 import hashlib
 from dataclasses import replace
-from typing import TYPE_CHECKING
 
 import pytest
 
-from sve_carddb.contracts.four_layer import PrintingFaceOwner, Projection
+from sve_carddb.contracts.four_layer import Projection
 from sve_carddb.domains.translations.four_layer_derivation import derive_source
 from sve_carddb.domains.translations.four_layer_draw import prepare_draw
 from sve_carddb.domains.translations.four_layer_semantics import CardContext, Classified
 
 from .test_four_layer_classification import classifier, source
-
-if TYPE_CHECKING:
-    from sve_carddb.contracts.source_binding import SourceDescriptor
 
 
 def ascii_id(value: object) -> str | None:
@@ -81,28 +77,13 @@ def test_spell_requires_known_current_complete_context(mutation: str) -> None:
         facts = replace(facts, section_count=1)
     elif mutation == "unknown_sections":
         facts = replace(facts, section_count=None)
-    elif mutation == "kind":
-        facts = replace(facts, card_kind="follower")
-    elif mutation == "phase":
-        facts = replace(facts, phase="evolved")
-    elif mutation == "field":
-        facts = replace(facts, source=source(raw, "section"))
-    elif mutation == "printing":
-        facts = replace(facts, source=_printed(facts))
     derived = derive_source(
         raw,
         facts.source,
         classifier(),
-        context=None if mutation == "missing" else facts,
+        context=facts,
     )
     assert derived.recognized[0].semantics is None
-
-
-def _printed(facts: CardContext) -> SourceDescriptor:
-    owner = PrintingFaceOwner(
-        kind="printing_face", printing_id="p:synthetic", face_id=facts.face_id
-    )
-    return facts.source.model_copy(update={"owner": owner})
 
 
 @pytest.mark.parametrize(
@@ -122,15 +103,11 @@ def test_trigger_requires_current_follower_effect_owner(
         facts = replace(facts, current=False)
     elif mutation in {"spell", "amulet"}:
         facts = replace(facts, card_kind=mutation)
-    elif mutation == "field":
-        facts = replace(facts, source=source(raw, "section"))
-    elif mutation == "printing":
-        facts = replace(facts, source=_printed(facts))
     derived = derive_source(
         raw,
         facts.source,
         classifier(),
-        context=None if mutation == "missing" else facts,
+        context=facts,
     )
     assert derived.recognized[0].semantics is None
 

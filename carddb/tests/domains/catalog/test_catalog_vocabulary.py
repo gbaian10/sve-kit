@@ -109,7 +109,7 @@ def test_inactive_type_retains_its_key_but_cannot_bind_a_frozen_spelling(
         ("inactive_marker", "Special-kind vocabulary reference is missing"),
     ],
 )
-def test_compound_adoption_single_rejection(  # ruff: ignore[complex-structure,too-many-branches] -- each mutation rebuilds all unrelated signed hashes and dependencies
+def test_compound_adoption_single_rejection(
     case: VocabularyCase,
     schema: CompiledSchema,
     mutation: str,
@@ -122,7 +122,6 @@ def test_compound_adoption_single_rejection(  # ruff: ignore[complex-structure,t
         if object_value(object_value(r["data"])["subject"])["kind"] == "type"
     )
     if mutation in {
-        "missing_marker_definition",
         "inactive_marker",
         "unknown_definition",
         "definition_mapping",
@@ -133,9 +132,7 @@ def test_compound_adoption_single_rejection(  # ruff: ignore[complex-structure,t
             if object_value(object_value(r["data"])["subject"])["kind"]
             == "special_kind"
         )
-        if mutation == "missing_marker_definition":
-            items.remove(marker)
-        elif mutation == "inactive_marker":
+        if mutation == "inactive_marker":
             object_value(object_value(marker["data"])["value"])["active"] = False
         elif mutation == "unknown_definition":
             items.append(vocabulary_record("special_kind", "advanced", []))
@@ -149,10 +146,6 @@ def test_compound_adoption_single_rejection(  # ruff: ignore[complex-structure,t
                     "role": "Synthetic complete field",
                 }
             ]
-    elif mutation == "same_raw_other_code":
-        items.append(
-            vocabulary_record("type", "spell", [mapping(case, markers=("evolve",))])
-        )
     else:
         kind = (
             "class"
@@ -169,24 +162,12 @@ def test_compound_adoption_single_rejection(  # ruff: ignore[complex-structure,t
         mappings = [mapping(case, kind=kind, markers=("evolve",))]
         if mutation == "missing_markers":
             mappings[0].pop("special_kinds")
-        elif mutation == "duplicate_markers":
-            mappings[0]["special_kinds"] = ["evolve", "evolve"]
         elif mutation == "unsorted_markers":
             mappings[0]["special_kinds"] = ["token", "evolve"]
         elif mutation == "unknown_marker":
             mappings[0]["special_kinds"] = ["advanced"]
         elif mutation.startswith("missing_"):
             mappings = [mapping(case, kind=kind, face=1)]
-        elif mutation in {"same_code_different_markers", "duplicate_raw_different_ref"}:
-            mappings.append(
-                mapping(
-                    case,
-                    face=2,
-                    markers=()
-                    if mutation == "same_code_different_markers"
-                    else ("evolve",),
-                )
-            )
         if mutation == "missing_markers":
             replacement = vocabulary_record(kind, code, [mapping(case, kind=kind)])
             object_value(object_value(replacement["data"])["value"])["raw_mappings"] = (

@@ -140,6 +140,11 @@ def test_entry_and_play_sources_are_distinct(clause: str, descriptor: str) -> No
             "exists",
         ),
         ("このターン、これの{体力}を+していたなら", "self_buff_health", "exists"),
+        (
+            "このターン、自分のリーダーの{体力}を+７以上していたなら",
+            "life_increase",
+            "sum",
+        ),
     ],
 )
 def test_history_events_keep_aggregate_and_window(
@@ -310,8 +315,8 @@ def test_event_import_rejects_wrong_or_ambiguous_evidence(mode: str) -> None:
 )
 def test_neighboring_unsealed_sources_remain_unchanged(raw: str) -> None:
     engine = event_classifier()
-    base = derive_source(raw, source(raw), engine)
-    assert base == replace(derive_source(raw, source(raw), engine))
+    before = analyze_source(raw, source(raw), engine)
+    assert derive_source(raw, source(raw), engine).derived == before
 
 
 def test_required_zone_renders_through_the_predicate_with_annotation() -> None:

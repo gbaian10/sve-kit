@@ -278,13 +278,10 @@ def test_source_single_guard_rejection(
     mapping = object_value(array(value["raw_mappings"])[0])
     reference = object_value(mapping["source_ref"])
     review = copy.deepcopy(inputs.review)
-    if mutation in {"raw", "missing_raw"}:
+    if mutation == "missing_raw":
         batch = str(object_value(array(inputs.review["source_batches"])[0])["batch_id"])
         blob = archive / verify_batch(archive, "test-store", batch).entries[0].blob.path
-        if mutation == "raw":
-            blob.write_bytes(b"Changed synthetic source")
-        else:
-            blob.unlink()
+        blob.unlink()
     elif mutation in {"wrong_kind", "trait", "disabled_recipe"}:
         object_value(data["subject"])["kind"] = (
             "class"

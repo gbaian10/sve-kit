@@ -652,7 +652,12 @@ def test_cost_correction_allows_mapping_and_preserves_the_raw_observation(
 
 @pytest.mark.parametrize(
     ("scenario", "with_sections"),
-    [("applied", False), ("applied", True), ("conflict", True)],
+    [
+        ("applied", False),
+        ("applied", True),
+        ("conflict", True),
+        ("already_fixed", False),
+    ],
 )
 def test_correction_projection_preserves_observations(
     inputs: Inputs, scenario: str, with_sections: bool
@@ -668,7 +673,7 @@ def test_correction_projection_preserves_observations(
             corrected_value="Corrected rule.",
             image_sha256="sha256:" + "0" * 64,
             locator="Rules box",
-            state="needs_review" if scenario == "needs_review" else "active",
+            state="active",
             reason="User confirmed printed text.",
         )
     ]
@@ -682,24 +687,19 @@ def test_correction_projection_preserves_observations(
             "corrected_value": [],
         }
         validate(entries)
-    if scenario in {"already_fixed", "effect_only_fixed"}:
+    if scenario == "already_fixed":
         inputs.jp["BP02-071"].faces[0].text = "Corrected rule."
-        if with_sections and scenario == "already_fixed":
+        if with_sections:
             inputs.jp["BP02-071"].faces[0].sections = []
     elif scenario == "conflict":
         inputs.jp["BP02-071"].faces[0].name = "Changed source with unchanged raw effect"
     before = inputs.model_dump_json(round_trip=True)
     projected = project_corrections(inputs, entries)
     assert inputs.model_dump_json(round_trip=True) == before
-    if scenario == "needs_review":
-        assert projected == []
-        return
     assert len(projected) == 1
     row = projected[0]
     assert row["card_no"] == "BP02-071"
-    assert row["status"] == (
-        "conflict" if scenario == "effect_only_fixed" else scenario
-    )
+    assert row["status"] == scenario
     if with_sections:
         assert row["sections"] == (
             []

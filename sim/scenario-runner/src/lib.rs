@@ -22,8 +22,7 @@ pub use gate::{GateProblem, GateReport, KnownFailures, gate, load_known_failures
 pub use inherit::Fixture;
 pub use model::{Question, parse_question};
 pub use runner::{
-    RunOptions, Selection, Verdict, load_dir, load_selection, parse_selection, run, run_one,
-    score_g1, summary,
+    RunOptions, Selection, Verdict, load_dir, parse_selection, run, run_one, summary,
 };
 
 /// Errors in the questions themselves or in reading them.

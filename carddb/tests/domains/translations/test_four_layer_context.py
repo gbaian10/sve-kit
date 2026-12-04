@@ -23,7 +23,6 @@ from sve_carddb.contracts.four_layer import (
     PortEvidence,
     PredicateExpr,
     ReceiptRef,
-    Scope,
     Span,
     Target,
 )
@@ -79,7 +78,7 @@ def test_cross_family_contracts_render_and_satisfy_required_closure(
 
 @pytest.mark.parametrize(
     "change",
-    ["missing_provider", "cardinality", "owner"],
+    ["missing_provider", "cardinality", "owner", "wrong_event"],
 )
 def test_context_ports_reject_invalid_connections(change: str) -> None:
     case = contract_case("A11")
@@ -91,21 +90,6 @@ def test_context_ports_reject_invalid_connections(change: str) -> None:
     assert isinstance(port.evidence.value, EventRef)
     if change == "missing_provider":
         ports.pop(index)
-    elif change == "wrong_port_type":
-        ports[index] = port.model_copy(update={"type": "ReceiptId"})
-    elif change == "unassigned":
-        ports[index] = port.model_copy(update={"evidence": None})
-    elif change == "branch":
-        scopes = (
-            Scope(id="ability", parent=None, kind="ability"),
-            Scope(id="left", parent="ability", kind="branch"),
-        )
-        frame = frame.model_copy(
-            update={
-                "projection": frame.projection.model_copy(update={"scopes": scopes})
-            }
-        )
-        ports[index] = port.model_copy(update={"scope": "left"})
     elif change == "cardinality":
         index = next(i for i, p in enumerate(ports) if p.name == "subject")
         port = ports[index]
@@ -122,9 +106,7 @@ def test_context_ports_reject_invalid_connections(change: str) -> None:
     else:
         evidence = port.evidence
         assert evidence is not None
-        if change == "capture":
-            evidence = evidence.model_copy(update={"capture": "live"})
-        elif change == "owner":
+        if change == "owner":
             evidence = evidence.model_copy(
                 update={
                     "source": evidence.source.model_copy(

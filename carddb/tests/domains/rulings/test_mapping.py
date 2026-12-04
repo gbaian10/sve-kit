@@ -300,16 +300,9 @@ def test_invalid_old_domains_are_errors_instead_of_pending(case: str) -> None:
     full = definition("T0123456789", a, b)
     invalid = full
     expected = (full,)
-    if case == "empty":
-        invalid = full.model_copy(update={"uses": ()})
-        expected = (invalid,)
-    elif case == "duplicate":
+    if case == "duplicate":
         invalid = definition(full.template_id, a, a)
         expected = (invalid,)
-    elif case == "missing_member":
-        invalid = definition(full.template_id, a)
-    elif case == "extra_member":
-        invalid = definition(full.template_id, a, b, c)
     elif case == "unknown_definition":
         invalid = full.model_copy(update={"template_id": "T9999999999"})
     old = legacy(invalid, expected=expected)

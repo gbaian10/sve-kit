@@ -143,16 +143,6 @@ impl Selection {
     }
 }
 
-/// Reads a selection file: question id → `all` or a list of scenario names.
-///
-/// # Errors
-/// When the file cannot be read or does not have that shape.
-pub fn load_selection(path: &Path) -> Result<Selection, ScenarioError> {
-    let text = fs::read_to_string(path)
-        .map_err(|e| ScenarioError::Io(format!("{}: {e}", path.display())))?;
-    parse_selection(&text).map_err(|e| ScenarioError::Selection(format!("{}: {e}", path.display())))
-}
-
 /// Parses a selection from text.
 ///
 /// # Errors
@@ -226,48 +216,6 @@ pub fn run(
         return Err(ScenarioError::Selection(format!(
             "selection names {n} scenarios but {} ran",
             reports.len()
-        )));
-    }
-    Ok(reports)
-}
-
-/// The G1 scoring entry: fail closed on anything that would make the score unreliable.
-///
-/// Requires a non-empty selection of named scenarios (no `all`), exactly
-/// `expected_scenarios` of them, and verified questions only. Any ineligible
-/// scenario is an error, not a skip.
-///
-/// # Errors
-/// When any of those conditions fails, or a question is malformed.
-pub fn score_g1(
-    engine: &mut dyn Engine,
-    questions: &[Question],
-    selection: &Selection,
-    expected_scenarios: usize,
-) -> Result<Vec<ScenarioReport>, ScenarioError> {
-    if selection.0.values().any(|p| matches!(p, Pick::All(_))) {
-        return Err(ScenarioError::Selection(
-            "G1 selections must name every scenario".into(),
-        ));
-    }
-    let named = selection.validate(questions)?;
-    if named == 0 || named != expected_scenarios {
-        return Err(ScenarioError::Selection(format!(
-            "G1 expects {expected_scenarios} scenarios, the selection names {named}"
-        )));
-    }
-    let options = RunOptions {
-        require_verified: true,
-        awaiting: AwaitingMode::Complete,
-    };
-    let reports = run(engine, questions, Some(selection), options)?;
-    if let Some(r) = reports
-        .iter()
-        .find(|r| matches!(r.verdict, Verdict::Ineligible { .. }))
-    {
-        return Err(ScenarioError::Selection(format!(
-            "{} / {} is not eligible for scoring: {:?}",
-            r.question, r.scenario, r.verdict
         )));
     }
     Ok(reports)

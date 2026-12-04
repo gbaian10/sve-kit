@@ -14,7 +14,6 @@ from sve_carddb.domains.registry.snapshot import load_registry
 from sve_carddb.domains.text_observations import (
     Binding,
     Vocabulary,
-    diagnostic_exclusion_report,
     models,
     plan_text_observations,
 )
@@ -240,49 +239,6 @@ def test_revision_ordinals_survive_a_hash_recipe_change(
     assert all(
         identifier != after[effect][0] for effect, (identifier, _) in before.items()
     )
-
-
-def test_partial_double_face_quarantines_entire_card_region_and_all_ids(
-    tmp_path: Path, inputs: Inputs
-) -> None:
-    inputs.mapping.reskins = {}
-    for collection in (inputs.jp, inputs.en):
-        for card in collection.values():
-            card.faces.append(card.faces[0].model_copy(deep=True))
-            card.faces[1].name += " back"
-    inputs.jp["PR-001"].faces[0].text = "Rule."
-    inputs.jp["PR-001"].faces[1].text = "Different back."
-    case = make_case(tmp_path / "authored", inputs)
-    schema = compile_build(("en",))
-    assert any(
-        group.region == "jp" and group.current() is not None
-        for group in case.plan.groups
-    )
-    assert not any(
-        item.disposition == "included" and "jp" in item.regions
-        for item in case.plan.diagnostic_exclusions.projections
-        if item.record_key.startswith("printing:")
-    )
-    with create_database(schema) as db:
-        with db.transaction():
-            case.stage(db)
-        with db.transaction():
-            case.compose(case.plan.identity).populate(
-                db,
-                build=case.context(),
-                vocabulary=case.vocabulary,
-                published=(),
-            )
-        report = diagnostic_exclusion_report(db, schema, case.plan)
-        counts = report["excluded_row_counts"]
-        assert isinstance(counts, dict)
-        assert counts["printing"] == 2
-        assert counts["card_int_id"] == 2
-        assert counts["printing_face"] == 4
-        assert counts["printing_face_observation"] == 4
-        assert counts["face_revision"] == 3
-        assert counts["face_current"] == 1
-        assert counts["text_unit"] == 0
 
 
 @pytest.mark.parametrize("field", ["sections", "stats", "traits", "name"])
@@ -568,12 +524,6 @@ class TestDefaultTextInputs:
         assert jp[0].reasons == ("observation_difference",)
         assert jp[0].current() is None
         assert len(jp[0].observations) == 2
-        assert all(
-            "jp" not in item.regions
-            for item in plan.diagnostic_exclusions.projections
-            if item.record_key.startswith("printing:")
-            and item.disposition == "included"
-        )
         report = plan.report()
         assert report["total_observations"] == 4
         assert report["materialized_observations"] == 4
@@ -581,114 +531,6 @@ class TestDefaultTextInputs:
         assert "Rule." not in str(report)
         assert "Reminder" not in str(report)
         assert report["initial_current_count"] == 2
-
-    def test_exclusion_closes_routes_aliases_defaults_and_keeps_other_region(
-        self, tmp_path: Path, default_text_case: TextCaseTemplate
-    ) -> None:
-        case = default_text_case.copy(tmp_path)
-        schema = compile_build(("en", "related"))
-        item = next(item for item in case.plan.observations if item.region == "jp")
-        with create_database(schema) as db:
-            with db.transaction():
-                case.stage(db)
-                decision = "route-decision"
-                db.insert(
-                    "decision",
-                    {
-                        "id": decision,
-                        "state": "confirmed",
-                        "scope": "record",
-                        "category": "route",
-                        "note": "",
-                    },
-                )
-                db.insert(
-                    "product",
-                    {
-                        "id": "p:synthetic",
-                        "region": "jp",
-                        "family_id": None,
-                        "product_code": None,
-                        "name_unit_id": db.rows("product_family")[0].values[
-                            "name_unit_id"
-                        ],
-                        "product_type": None,
-                        "released_on": None,
-                        "date_precision": "unknown",
-                        "date_raw": None,
-                        "source_id": item.card.source.id,
-                    },
-                )
-                db.insert(
-                    "printing_product",
-                    {
-                        "printing_id": item.printing_id,
-                        "product_id": "p:synthetic",
-                        "first_available_on": None,
-                        "first_available_precision": None,
-                        "first_available_raw": None,
-                        "inclusion_kind": "other",
-                        "note_unit_id": None,
-                        "source_id": item.card.source.id,
-                    },
-                )
-                assert any(
-                    row.values["route_key"] == item.card_no
-                    and row.values["printing_id"] == item.printing_id
-                    for row in db.rows("card_route")
-                )
-                db.insert(
-                    "card_route_alias",
-                    {
-                        "namespace": "official",
-                        "old_key": "SYN-old",
-                        "target_namespace": "official",
-                        "target_key": item.card_no,
-                        "reason": "renumbered",
-                        "source_id": item.card.source.id,
-                        "decision_id": decision,
-                    },
-                )
-                db.insert(
-                    "default_printing_override",
-                    {
-                        "card_id": item.card_id,
-                        "region": "jp",
-                        "printing_id": item.printing_id,
-                        "decision_id": decision,
-                    },
-                )
-                db.insert(
-                    "route_override",
-                    {
-                        "route_key": item.card_no,
-                        "printing_id": item.printing_id,
-                        "decision_id": decision,
-                        "namespace": "official",
-                    },
-                )
-            with db.transaction():
-                case.compose(case.plan.identity).populate(
-                    db,
-                    build=case.context(),
-                    vocabulary=case.vocabulary,
-                    published=(),
-                )
-            counts = diagnostic_exclusion_report(db, schema, case.plan)[
-                "excluded_row_counts"
-            ]
-            assert isinstance(counts, dict)
-            assert counts["card_route"] == 2
-            assert counts["card_route_alias"] == 1
-            assert counts["route_override"] == 1
-            assert counts["default_printing_override"] == 1
-            assert counts["card"] == 0
-            assert counts["printing"] == 2
-            assert counts["face_revision"] == 2
-            assert counts["face_current"] == 0
-            assert counts["card_related"] == 0
-            assert counts["printing_product"] == 1
-            assert counts["product"] == 0
 
     @pytest.mark.parametrize("field", ["region", "card_no", "source_id"])
     def test_staged_printing_metadata_must_match_the_independent_plan(

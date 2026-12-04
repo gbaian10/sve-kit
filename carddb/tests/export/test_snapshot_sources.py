@@ -5,7 +5,7 @@ from copy import deepcopy
 import pytest
 from pydantic import JsonValue
 
-from sve_carddb.contracts.snapshot import columns, decode, definition
+from sve_carddb.contracts.snapshot import decode, definition
 from sve_carddb.core.json import array, canonical, object_value, string
 from sve_carddb.export.project import Projection
 from sve_carddb.export.reader import read_snapshot
@@ -65,15 +65,8 @@ def test_source_and_dictionary_corruption_is_rejected(
     )
     value = object_value(payloads["detail/en/family-BP02/0"])
     tables = object_value(value["tables"])
-    if mutation in {"missing_local_dictionary", "conflicting_copy"}:
-        fragment = array(array(tables["text_unit"])[0])
-        rows = array(fragment[4])
-        if mutation == "missing_local_dictionary":
-            rows.clear()
-        else:
-            array(rows[0])[columns("text_unit").index("text")] = (
-                "Different synthetic text"
-            )
+    if mutation == "missing_local_dictionary":
+        array(array(array(tables["text_unit"])[0])[4]).clear()
     elif mutation == "bad_pointer":
         fragment = array(array(tables["face_revision"])[0])
         row = decode("face_revision_detail", array(fragment[4])[0])
@@ -82,8 +75,6 @@ def test_source_and_dictionary_corruption_is_rejected(
             "missing-source-owner"
         )
         array(fragment[4])[0] = encode("face_revision_detail", row)
-    elif mutation == "missing_source":
-        file["source_refs"] = []
     elif mutation == "ordinary_reference":
         # Another printing's detail is an ordinary foreign key, not source presentation.
         printing = next(

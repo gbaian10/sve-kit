@@ -195,7 +195,7 @@ def test_old_format_still_rejects_every_nonempty_program_package() -> None:
 
 @pytest.mark.parametrize(
     "change",
-    ["duplicate", "wrong_card", "wrong_face", "unreferenced", "wrong_ref"],
+    ["duplicate", "wrong_card", "wrong_face", "unreferenced", "wrong_ref", "missing"],
 )
 def test_reader_rejects_inexact_program_closure(packed: Snapshot, change: str) -> None:
     manifest = deepcopy(packed.manifest)

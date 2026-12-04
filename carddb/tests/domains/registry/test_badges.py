@@ -54,7 +54,7 @@ def test_appearance_does_not_change_official_rarity(
         )
 
 
-@pytest.mark.parametrize("style", ["br", "sr", "gr"])
+@pytest.mark.parametrize("style", ["br", "sr", "gr", "none"])
 def test_styles_and_absent_text(tmp_path: Path, style: str) -> None:
     text = "" if style == "none" else "  text: PR\n"
     records = load_badges(

@@ -118,6 +118,8 @@ def test_latest_display_is_public_without_adopted_front_current() -> None:
         ("latest_conflict", "unavailable/latest"),
         ("missing_block", "wording_pending"),
         ("missing_pending", "requires pending"),
+        ("wrong_candidate", "no printing observation"),
+        ("wrong_undated", "undated wording"),
     ],
 )
 def test_pending_display_rejects_independent_public_constraint(
@@ -128,24 +130,23 @@ def test_pending_display_rejects_independent_public_constraint(
     wording = object_value(array(face["wording"])[0])
     printing = view["printing"][1]
     physical = object_value(array(printing["faces"])[0])
-    if change in {"latest_missing", "same_day_different"}:
+    if change == "same_day_different":
         inclusion = view["printing_product"][0].copy()
         inclusion.update(
             printing_id="p:b",
-            available_on="2027-01-01" if change == "latest_missing" else "2026-01-01",
+            available_on="2026-01-01",
             date_precision="day",
         )
         view["printing_product"].append(inclusion)
         wording["undated_printing_ids"] = []
-        if change == "same_day_different":
-            physical["observations"] = [
-                {
-                    "revision_id": "r:a1",
-                    "state": "available",
-                    "source_url": "https://example.invalid/b",
-                }
-            ]
-            object_value(array(wording["candidates"])[1])["revision_id"] = "r:a1"
+        physical["observations"] = [
+            {
+                "revision_id": "r:a1",
+                "state": "available",
+                "source_url": "https://example.invalid/b",
+            }
+        ]
+        object_value(array(wording["candidates"])[1])["revision_id"] = "r:a1"
     elif change == "latest_conflict":
         observed = object_value(
             array(object_value(array(view["printing"][0]["faces"])[0])["observations"])[

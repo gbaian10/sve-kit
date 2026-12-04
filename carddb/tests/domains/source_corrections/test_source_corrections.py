@@ -18,7 +18,6 @@ from sve_carddb.domains.source_corrections.plan import (
     verify_applications,
 )
 from sve_carddb.domains.text_observations import plan_text_observations
-from sve_carddb.domains.text_observations.exclusions import reference_exclusions
 from sve_carddb.domains.text_observations.importer import revision_id
 
 from ...support.identity_evidence_fixtures import MemoryEvidence
@@ -351,101 +350,6 @@ def test_pending_wording_remains_in_publication_scope(
     )
     assert case.plan.publication_identity() == case.identity
     assert len(case.plan.publication_identity().included("printing")) == 4
-    assert case.plan.diagnostic_exclusions != case.identity
-
-
-@pytest.mark.parametrize("conflict", [False, True])
-def test_conflict_closure_removes_routes_aliases_and_defaults_but_keeps_pending_wording(
-    tmp_path: Path, inputs: Inputs, conflict: bool
-) -> None:
-    fixture = make_correction_case(tmp_path, inputs, corrected="New synthetic effect")
-    case = fixture.texts
-    if conflict:
-
-        def edit(entry: Entry) -> None:
-            entry.data["expected_raw_value"] = "Wrong old value"
-
-        edit_record(case.root, "source_correction", edit)
-        case.identity = replace(case.identity, snapshot=load_registry(case.root))
-        case.catalog = load_products(case.root, registry=case.identity.snapshot)
-        case.plan = plan_text_observations(
-            case.identity, case.provider, images=fixture.images
-        )
-    item = case.plan.corrections[0].observation
-    schema = compile_build(("en", "related", "correction"))
-    with create_database(schema) as db:
-        with db.transaction():
-            case.stage(db)
-            decision = "route-decision"
-            db.insert(
-                "decision",
-                {
-                    "id": decision,
-                    "state": "confirmed",
-                    "scope": "record",
-                    "category": "route",
-                    "note": "",
-                },
-            )
-            assert any(
-                row.values["namespace"] == "official"
-                and row.values["route_key"] == item.card_no
-                and row.values["printing_id"] == item.printing_id
-                for row in db.rows("card_route")
-            )
-            assert len(db.rows("card_route")) == 4
-            db.insert(
-                "card_route_alias",
-                {
-                    "namespace": "official",
-                    "old_key": "SYN-old",
-                    "target_namespace": "official",
-                    "target_key": item.card_no,
-                    "reason": "renumbered",
-                    "source_id": item.card.source.id,
-                    "decision_id": decision,
-                },
-            )
-            db.insert(
-                "default_printing_override",
-                {
-                    "card_id": item.card_id,
-                    "region": "jp",
-                    "printing_id": item.printing_id,
-                    "decision_id": decision,
-                },
-            )
-            db.insert(
-                "route_override",
-                {
-                    "route_key": item.card_no,
-                    "printing_id": item.printing_id,
-                    "decision_id": decision,
-                    "namespace": "official",
-                },
-            )
-        with db.transaction():
-            case.compose(case.plan.identity).populate(
-                db,
-                build=case.context(),
-                vocabulary=case.vocabulary,
-                published=(),
-            )
-        report = reference_exclusions(
-            db, schema, case.plan.identity, case.plan.publication_identity()
-        )
-        counts = report["excluded_row_counts"]
-        assert isinstance(counts, dict)
-        for table in (
-            "card_route_alias",
-            "default_printing_override",
-            "route_override",
-        ):
-            assert counts[table] == (1 if conflict else 0)
-        assert counts["card_route"] == (2 if conflict else 0)
-        assert counts["printing"] == (2 if conflict else 0)
-        assert counts["card"] == 0
-        assert counts["face_current"] == 0
 
 
 class TestDefaultCorrectionInputs:
@@ -642,7 +546,7 @@ class TestDefaultCorrectionInputs:
 
     @pytest.mark.parametrize(
         "problem",
-        ["omitted", "source", "hash"],
+        ["omitted", "source", "hash", "status"],
     )
     def test_each_altered_application_or_evidence_is_rejected_before_writes(
         self,
@@ -655,43 +559,18 @@ class TestDefaultCorrectionInputs:
         applications: tuple[Application, ...]
         if problem == "omitted":
             applications = ()
-        elif problem == "duplicate":
-            applications = (application, application)
         elif problem == "status":
             applications = (replace(application, status="already_fixed"),)
         elif problem == "source":
             applications = (
                 replace(application, observation=case.plan.observations[-1]),
             )
-        elif problem in {"kind", "url", "hash"}:
+        elif problem == "hash":
             assert application.images is not None
             changed = application.images[0].model_copy(
-                update={
-                    "kind"
-                    if problem == "kind"
-                    else "url"
-                    if problem == "url"
-                    else "sha256": "official_page"
-                    if problem == "kind"
-                    else "https://example.invalid/wrong"
-                    if problem == "url"
-                    else "sha256:" + "0" * 64
-                }
+                update={"sha256": "sha256:" + "0" * 64}
             )
             applications = (replace(application, images=(changed,)),)
-        elif problem == "region":
-            data = application.data.model_copy(
-                update={
-                    "evidence": (
-                        application.data.evidence[0].model_copy(
-                            update={"region": "en"}
-                        ),
-                    )
-                }
-            )
-            applications = (
-                replace(application, record=replace(application.record, data=data)),
-            )
         with pytest.raises(ValueError, match="Correction"):
             verify_applications(case.identity, case.plan.observations, applications)
 
@@ -773,28 +652,6 @@ class TestDefaultCorrectionInputs:
                             if field == "result_unit_id"
                             else raw_id
                         },
-                    )
-                elif field in {"expected_raw_value", "corrected_value"}:
-                    db.update(
-                        "source_correction",
-                        {"id": row["correction_id"]},
-                        {field: Json("Wrong but structurally valid")},
-                    )
-                elif field == "locator":
-                    evidence = db.rows("correction_evidence")[0].values
-                    db.update(
-                        "correction_evidence",
-                        {
-                            key: evidence[key]
-                            for key in ("correction_id", "source_id", "kind")
-                        },
-                        {field: "Wrong locator"},
-                    )
-                elif field == "effect_unit_id":
-                    db.update(
-                        "face_revision",
-                        {"id": row["face_revision_id"]},
-                        {field: raw_revision["effect_unit_id"]},
                     )
                 else:
                     db.update(

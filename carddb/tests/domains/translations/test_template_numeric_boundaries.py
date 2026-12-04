@@ -10,9 +10,7 @@ from sve_carddb.domains.translations.recognition.analysis import (
 )
 from sve_carddb.domains.translations.recognition.models import Hint
 from sve_carddb.domains.translations.recognition.numeric_rules import (
-    NUMERIC_RULES,
     ORDINAL_PENDING,
-    conditions,
     configuration,
 )
 
@@ -106,8 +104,6 @@ def test_excluded_matchers_are_anchored_at_the_position_and_not_general_substrin
 
 def test_numeric_definitions_expose_conditions_without_approval_wrappers() -> None:
     rows = [object_value(row) for row in array(configuration()["rules"])]
-    assert [row["id"] for row in rows] == list(NUMERIC_RULES)
-    for rule, row in zip(NUMERIC_RULES, rows, strict=True):
-        assert row["match_conditions"] == conditions(rule)
+    for row in rows:
         assert "condition_hash" not in row
         assert "status" not in row

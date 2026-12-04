@@ -52,7 +52,6 @@ from ...support.identity_transition_fixtures import (
     P,
     Q,
     X,
-    Y,
     chain,
     entry,
 )
@@ -279,17 +278,6 @@ def test_art_target_rejections(
     elif damage == "foreign":
         target["uses"][0]["printing_id"] = "p:" + "3" * 32
         target["uses"].sort(key=canonical)
-    elif damage == "not_original":
-        original.remove((P, FA))
-    elif damage == "duplicate_use":
-        extra = copy.deepcopy(target)
-        extra["to_art_id"] = "a:" + "e" * 32
-        row = after["art:" + Y].entry()
-        assert row is not None
-        row.data["id"] = extra["to_art_id"]
-        after = dict(after)
-        after[row.record_key] = entity(row, row.record_key, None)
-        raw["targets"].append(extra)
     elif damage == "wrong_art":
         moved = {
             key: face.model_copy(update={"to_art_id": X}) for key, face in moved.items()

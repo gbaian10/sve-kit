@@ -394,8 +394,6 @@ def test_signed_incomplete_or_stale_values_roll_back(
         object_value(object_value(coverage["data"])["value"])["until_date"] = (
             "2020-01-04"
         )
-    elif change == "missing_entry":
-        authored.records.remove(restriction)
     elif change == "stale_dependency":
         dependencies = array(object_value(restriction["data"])["dependencies"])
         object_value(dependencies[0])["basis_hash"] = "sha256:" + "a" * 64
@@ -423,7 +421,6 @@ def test_signed_incomplete_or_stale_values_roll_back(
     )
     expected = {
         "extend_day": "exact observed day",
-        "missing_entry": "every active entry",
         "stale_dependency": "stale",
         "wrong_result": "locator result",
         "extra_exclusion": "Inactive",
@@ -478,7 +475,7 @@ def test_review_report_closure_is_required_before_admission(
     "change",
     ["same_vendor", "no_human", "wrong_member", "bool_format", "orphan", "symlink"],
 )
-def test_invalid_human_envelopes_fail_closed(  # ruff: ignore[complex-structure] -- Keep the complete admission boundary visible.
+def test_invalid_human_envelopes_fail_closed(
     authored: AdoptionFixture, change: str
 ) -> None:
     path = (
@@ -494,10 +491,6 @@ def test_invalid_human_envelopes_fail_closed(  # ruff: ignore[complex-structure]
         object_value(record["review"])["maintainer_resolution"] = None
     elif change == "wrong_member":
         object_value(array(shard["decisions"])[0])["sample_ids"] = []
-    elif change == "policy":
-        object_value(record["adoption_review"])["mode"] = "approved_policy"
-    elif change == "unknown_field":
-        record["bypass"] = True
     elif change == "bool_format":
         shard["construction_adoption_format"] = True
     elif change == "orphan":
@@ -533,8 +526,6 @@ def test_invalid_human_envelopes_fail_closed(  # ruff: ignore[complex-structure]
         "same_vendor": "two distinct vendors",
         "no_human": "genuine adopted event",
         "wrong_member": "full category batch",
-        "policy": "human",
-        "unknown_field": "Extra inputs",
         "bool_format": "integer one",
         "orphan": "cover every file",
         "symlink": "Symlink",

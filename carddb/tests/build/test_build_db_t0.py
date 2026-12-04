@@ -181,7 +181,7 @@ def test_vocabulary_kind_is_fixed_even_for_nullable_codes(
                 f"UPDATE {identifier(table)} SET {identifier(kind + '_kind')} = ?",
                 ("unrelated",),
             )
-    _update(db, table, {column: "follower" if kind == "type" else "synthetic"})
+    _update(db, table, {column: "synthetic"})
 
 
 @pytest.mark.parametrize(

@@ -92,7 +92,7 @@ def card_from_raw(
 
 @pytest.mark.parametrize(
     "change",
-    ["none", "before_credit", "en"],
+    ["none", "before_credit", "en", "wrong_credit"],
 )
 def test_notice_template_accepts_only_pinned_terminal_block_after_valid_credit(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, change: str
@@ -103,16 +103,6 @@ def test_notice_template_accepts_only_pinned_terminal_block_after_valid_credit(
     monkeypatch.setattr(presence, "_JP_NOTICE_HASHES", frozenset({notice_hash}))
     region: CardRegion = "en" if change == "en" else "jp"
     raw = page(region)
-    if change in {"text", "href", "markup"}:
-        replacements = {
-            "text": ("publication notice", "rule with a different meaning"),
-            "href": ("/notice", "/different"),
-            "markup": ("<span>", '<span class="extra">'),
-        }
-        before, after = replacements[change]
-        notice = notice.replace(before, after)
-    elif change == "duplicate":
-        notice += notice
     if change == "before_credit":
         raw = raw.replace(
             b'<div class="illustrator">',
@@ -206,9 +196,7 @@ def test_no_absence_from_truncation_wrong_face_or_unknown_template(
     raw = page("jp", double=True)
     card = card_from_raw(tmp_path, raw)
     index = 0
-    if mutation == "footer":
-        raw = raw.replace(b"</body></html>", b"")
-    elif mutation == "status":
+    if mutation == "status":
         raw = raw.replace(b'class="status"', b'class="lost-status"', 1)
     elif mutation == "identity":
         raw = raw.replace(b"SYN-01", b"OTHER-01", 1)
@@ -389,7 +377,7 @@ def test_each_completeness_constraint_independently_blocks_absence(
     original = page("en", '<div class="detail"></div>')
     if change == "labels":
         raw = original.replace(b"<dt>Rarity</dt>", b"<dt>Synthetic label</dt>")
-    elif change in {"Cost", "Power", "Hp"}:
+    elif change == "Hp":
         raw = original.replace(
             f"status-Item-{change}".encode(), b"status-Item-Synthetic"
         )

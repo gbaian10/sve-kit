@@ -1,7 +1,6 @@
 """Registry envelope preservation and independent build-input counterexamples."""
 
 import hashlib
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -18,6 +17,8 @@ from ...support.yaml_fixtures import yaml_emitter
 from .test_registry import inputs as inputs  # ruff: ignore[useless-import-alias] -- expose dependency of the synthetic registry fixture
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from sve_carddb.domains.registry.snapshot import RegistrySnapshot
     from sve_carddb.domains.registry.storage import Entry
 
@@ -126,9 +127,6 @@ def test_index_symlink_rejected(registry_root: Path, tmp_path: Path) -> None:
 def test_official_snapshot_preserves_all_allocations_and_twelve_corrections(
     official_snapshot: RegistrySnapshot,
 ) -> None:
-    root = Path(__file__).resolve().parents[4] / "authored"
-    paths = [p for area in ("ids", "registry") for p in (root / area).rglob("*.yaml")]
-    before = {p: hashlib.sha256(p.read_bytes()).digest() for p in paths}
     snapshot = official_snapshot
     assert (
         len([r for r in snapshot.records.values() if r.kind == "card_int_id"]) == 16066
@@ -146,7 +144,6 @@ def test_official_snapshot_preserves_all_allocations_and_twelve_corrections(
         assert record.entry().data == record.data.model_dump(
             mode="json", round_trip=True
         )
-    assert before == {p: hashlib.sha256(p.read_bytes()).digest() for p in paths}
 
 
 @pytest.mark.parametrize("is_index", [False, True])

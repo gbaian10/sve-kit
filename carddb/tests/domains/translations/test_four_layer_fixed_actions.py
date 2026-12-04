@@ -157,24 +157,11 @@ def test_exact_current_holder_context_is_required(
         context = replace(context, current=False)
     elif mutation in {"section", "unknown_sections"}:
         context = replace(context, section_count=1 if mutation == "section" else None)
-    elif mutation in {"wrong_special", "unknown_special"}:
-        context = replace(
-            context,
-            special_kinds=frozenset({"advance"})
-            if mutation == "wrong_special"
-            else None,
-        )
-    elif mutation == "evolved":
-        context = replace(context, phase="evolved")
-    elif mutation == "wrong_kind":
-        context = replace(context, card_kind="spell")
-    elif mutation == "field":
-        context = replace(context, source=source(raw, "section"))
     derived = derive_source(
         raw,
         context.source,
         classifier(TERMS, EXTRA),
-        context=None if mutation == "missing" else context,
+        context=context,
     )
     assert derived.recognized[ordinal].semantics is None
 

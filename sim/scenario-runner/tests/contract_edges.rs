@@ -22,7 +22,7 @@ use sve_scenario_runner::model::parse_question;
 use sve_scenario_runner::runner::{Failure, ScenarioReport, summary};
 use sve_scenario_runner::{
     AwaitingMode, Engine, EngineError, Fixture, RunOptions, Selection, Step, Verdict, View,
-    load_dir, parse_selection, run, score_g1,
+    parse_selection, run,
 };
 
 fn arr(v: Value) -> Vec<Value> {
@@ -653,47 +653,6 @@ fn a_broken_group_fails_even_when_not_asserted() {
         panic!("expected a failure, got {:?}", reports[0].verdict);
     };
     assert!(failures.iter().any(|f| f.what == "group not contiguous"));
-}
-
-// --- the G1 entry fails closed ---
-
-#[test]
-fn g1_rejects_empty_all_miscounted_and_ineligible() {
-    let q = parse_question(TWO_DECISIONS).unwrap();
-    let draft =
-        parse_question(&TWO_DECISIONS.replace("status: verified", "status: draft")).unwrap();
-    let mut engine = Script::new(vec![]);
-    let cases: [(&str, &sve_scenario_runner::Question, usize); 4] = [
-        ("{}", &q, 0),
-        ("{t-1: all}", &q, 1),
-        ("{t-1: [s]}", &q, 2),
-        ("{t-1: [s]}", &draft, 1),
-    ];
-    for (text, question, count) in cases {
-        let selection = parse_selection(text).unwrap();
-        let result = score_g1(
-            &mut engine,
-            core::slice::from_ref(question),
-            &selection,
-            count,
-        );
-        assert!(result.is_err(), "{text} with {count} should be rejected");
-    }
-}
-
-#[test]
-fn the_g1_selection_names_exactly_41_scenarios() {
-    let root =
-        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/rules-scenarios");
-    let questions = load_dir(&root.join("questions")).unwrap();
-    let selection = sve_scenario_runner::load_selection(&root.join("g1-selection.yaml")).unwrap();
-    assert!(
-        selection
-            .0
-            .values()
-            .all(|p| matches!(p, sve_scenario_runner::runner::Pick::Named(_)))
-    );
-    assert_eq!(selection.validate(&questions).unwrap(), 41);
 }
 
 // --- value comparison (contract 2.3) ---

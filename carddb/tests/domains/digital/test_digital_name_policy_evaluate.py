@@ -116,34 +116,13 @@ def test_first_game_failure_never_borrows_second_game(
     indices = [
         i for i, n in enumerate(changed) if n.game == "sv1" and n.lang == "zh-Hant"
     ]
-    if missing in {"phase", "language"}:
-        changed = [
-            n
-            for n in changed
-            if not (
-                n.game == "sv1"
-                and n.lang == "zh-Hant"
-                and (missing == "language" or n.phase == "evolved")
-            )
-        ]
-    elif missing == "different":
-        for n in names.names:
-            if n.game == "sv1":
-                changed.append(
-                    replace(
-                        n,
-                        official_id="123456788",
-                        text="第二個不同譯名" if n.lang == "zh-Hant" else n.text,
-                    )
-                )
-    else:
-        value = {
-            "null": "",
-            "empty": "",
-            "whitespace": "\u2000\u3000",
-            "kana": "仮テスト",
-        }[missing]
-        changed[indices[0]] = replace(changed[indices[0]], text=value)
+    value = {
+        "null": "",
+        "empty": "",
+        "whitespace": "\u2000\u3000",
+        "kana": "仮テスト",
+    }[missing]
+    changed[indices[0]] = replace(changed[indices[0]], text=value)
     result = name_result(
         synthetic(baseline.owner(), "Synthetic card"),
         replace(names, names=tuple(changed)),

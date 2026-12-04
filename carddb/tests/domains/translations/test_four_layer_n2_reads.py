@@ -16,6 +16,7 @@ from sve_carddb.contracts.four_layer import (
     VocabularyReference,
 )
 from sve_carddb.core.json import canonical
+from sve_carddb.domains.translations.four_layer_analysis import analyze_source
 from sve_carddb.domains.translations.four_layer_classification import Term
 from sve_carddb.domains.translations.four_layer_derivation import derive_source
 from sve_carddb.domains.translations.four_layer_expressions import (
@@ -88,10 +89,8 @@ def test_sealed_surfaces_derive_and_verify(raw: str, identifier: str) -> None:
 )
 def test_unsealed_consumers_and_sources_are_unchanged(raw: str) -> None:
     engine = n1_classifier()
-    baseline = derive_source(raw, source(raw), engine)
-    candidate = derive_source(raw, source(raw), engine)
-    assert candidate.derived == baseline.derived
-    assert candidate.interfaces == baseline.interfaces
+    before = analyze_source(raw, source(raw), engine)
+    assert derive_source(raw, source(raw), engine).derived == before
 
 
 def test_declared_x_is_shared_and_rejects_receipt_or_wrong_capture() -> None:

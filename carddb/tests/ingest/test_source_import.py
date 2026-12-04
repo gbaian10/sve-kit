@@ -184,7 +184,7 @@ def test_invalid_pdf_with_valid_hash(inputs: Inputs) -> None:
         prepare(inputs.input_dir, inputs.selection)
 
 
-@pytest.mark.parametrize("change", ["missing", "kind", "format", "program"])
+@pytest.mark.parametrize("change", ["missing", "kind", "format", "program", "region"])
 def test_selection_and_program_counterexamples(
     inputs: Inputs, tmp_path: Path, change: str
 ) -> None:
@@ -197,8 +197,6 @@ def test_selection_and_program_counterexamples(
         value["sources"][2]["kind"] = "news"
     elif change == "format":
         value["source_import_format"] = True
-    elif change == "dependency":
-        value["dependencies"][0]["sha256"] = "sha256:" + "0" * 64
     else:
         value["program_revision"] = "0" * 40
     inputs.selection.write_text(json.dumps(value))
@@ -207,7 +205,6 @@ def test_selection_and_program_counterexamples(
         "region": r"^HTML source import URL does not match its explicit purpose$",
         "kind": r"^PDF source import must be explicitly classified as rules$",
         "format": "Source import format must be an integer",
-        "dependency": r"^Source import program dependency differs from executing code$",
         "program": r"^Source import program revision differs from the repository HEAD$",
     }
     with pytest.raises(ValueError, match=messages[change]):

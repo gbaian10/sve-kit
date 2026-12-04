@@ -303,7 +303,7 @@ def test_identical_observations_deduplicate_without_dropping_reads(
         assert len(db.rows("product")) == len(db.rows("printing_product")) == 1
 
 
-@pytest.mark.parametrize("failure", ["late_insert", "metadata", "region"])
+@pytest.mark.parametrize("failure", ["late_insert", "metadata", "region", "source"])
 def test_each_late_failure_rolls_back_complete_graph(
     identity_fixture: IdentityFixture, monkeypatch: pytest.MonkeyPatch, failure: str
 ) -> None:
@@ -314,14 +314,11 @@ def test_each_late_failure_rolls_back_complete_graph(
         original_insert = db.insert
 
         def failing_insert(table: str, values: Mapping[str, Value]) -> None:
-            if table == "printing_product":
-                if failure == "late_insert":
-                    raise ValueError("Synthetic late failure")
-                if failure == "foreign_key":
-                    values = dict(values) | {"source_id": "missing-source"}
+            if table == "printing_product" and failure == "late_insert":
+                raise ValueError("Synthetic late failure")
             original_insert(table, values)
 
-        if failure in {"late_insert", "foreign_key"}:
+        if failure == "late_insert":
             monkeypatch.setattr(db, "insert", failing_insert)
         elif failure == "metadata":
             official = replace(

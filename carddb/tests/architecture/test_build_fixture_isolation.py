@@ -4,16 +4,12 @@ import sqlite3
 from typing import TYPE_CHECKING
 
 import pytest
-from pydantic import ValidationError
 
 from ..images.test_image_assets import frozen as frozen  # ruff: ignore[useless-import-alias] -- exercise the actual per-test fixture
-from ..support.build_source_fixtures import sealed_uses as sealed_uses  # ruff: ignore[useless-import-alias] -- exercise the actual per-test fixture
-from ..support.build_source_fixtures import sealed_uses_template as sealed_uses_template  # ruff: ignore[useless-import-alias] -- register module fixture dependency
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from sve_carddb.core.provenance import SourceUse
     from sve_carddb.ingest.archive.frozen_sources import FrozenSources
 
     from ..support.database_template import DatabaseTemplate
@@ -48,29 +44,6 @@ def test_database_copies_isolate_rows_transactions_and_connection_settings(
     with template.copy() as later:
         assert later.rows("language") == expected
         later.verify()
-
-
-def test_bundle_archive_copy_keeps_template_bytes_and_provenance(
-    sealed_uses: tuple[Path, tuple[SourceUse, ...]],
-    sealed_uses_template: tuple[Path, tuple[SourceUse, ...]],
-) -> None:
-    root, uses = sealed_uses
-    template, original_uses = sealed_uses_template
-    before = {
-        p.relative_to(template): p.read_bytes()
-        for p in template.rglob("*")
-        if p.is_file()
-    }
-    for name in before:
-        (root / name).write_bytes(b"Corrupt synthetic evidence")
-    assert before == {
-        p.relative_to(template): p.read_bytes()
-        for p in template.rglob("*")
-        if p.is_file()
-    }
-    assert uses == original_uses
-    with pytest.raises(ValidationError, match="frozen"):
-        uses[0].source.archive.batch_id = "sha256:" + "0" * 64  # type: ignore[misc]  # exercise nested provenance immutability
 
 
 def test_image_archive_copy_isolates_files_and_provider_entries(

@@ -106,17 +106,8 @@ def test_missing_type_never_borrows_a_nonunique_unapplied_or_unrelated_correctio
         applications = ()
     elif fault == "duplicate":
         applications = (applied, applied)
-    elif fault in {"pending", "conflict"}:
-        applications = (
-            replace(applied, status=None if fault == "pending" else "conflict"),
-        )
-    elif fault == "other_face":
-        other = next(
-            item
-            for item in case.plan.observations
-            if item.printing_id != applied.observation.printing_id
-        )
-        applications = (replace(applied, observation=other),)
+    elif fault == "conflict":
+        applications = (replace(applied, status="conflict"),)
     else:
         data = applied.data.model_copy(update={"field": "effect"})
         applications = (replace(applied, record=replace(applied.record, data=data)),)

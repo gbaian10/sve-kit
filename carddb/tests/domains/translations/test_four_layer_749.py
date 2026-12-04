@@ -44,7 +44,6 @@ from sve_carddb.domains.translations.four_layer_render import (
     Renderer,
     SelectedTarget,
 )
-from tests.support.aggregate_probes import verify_counter_witness
 
 from .expression_fixtures import expression_plan
 from .test_four_layer_classification import classifier, source
@@ -264,41 +263,6 @@ def test_dice_event_requires_actor_and_forbids_object_subject() -> None:
             EventRef.model_validate({**payload, **invalid})
 
 
-@pytest.mark.parametrize(
-    ("counts", "expected", "valid"),
-    [
-        ((4, 10), (True, True), (1,)),
-        ((4, 9), (True, False), (0, 1)),
-        ((10, 12), (True, True), (0, 1)),
-        ((3, 2), (False, False), ()),
-        ((0, 10), (True, True), (1,)),
-        ((), (False, False), ()),
-    ],
-)
-def test_highest_satisfied_witness(
-    counts: tuple[int, ...], expected: tuple[bool, bool], valid: tuple[int, ...]
-) -> None:
-    holders = tuple(
-        ObjectGeneration(object_id=f"card:{i}", generation=2)
-        for i in range(len(counts))
-    )
-    candidates = dict(zip(holders, counts, strict=True))
-    if not valid:
-        assert verify_counter_witness(candidates, None, None) == expected
-    for index, holder in enumerate(holders):
-        if index in valid:
-            assert verify_counter_witness(candidates, holder, holder) == expected
-        else:
-            with pytest.raises(ValueError, match=r".+"):
-                verify_counter_witness(candidates, holder, holder)
-    if len(holders) == 2:
-        with pytest.raises(ValueError, match="same holder"):
-            verify_counter_witness(candidates, holders[0], holders[1])
-        stale = holders[0].model_copy(update={"generation": 3})
-        with pytest.raises(ValueError, match=r".+"):
-            verify_counter_witness(candidates, stale, stale)
-
-
 @pytest.mark.parametrize("case", ["P03", "P04", "H01"])
 def test_source_context_mutations_are_rejected(case: str, engine: Classifier) -> None:
     _, raw, ordinal = next(c for c in CASES if c[0] == case)
@@ -439,7 +403,7 @@ def test_neighboring_sources_cannot_borrow_providers(
     )
 
 
-@pytest.mark.parametrize("case", ["H01", "H02", "D01", "D02", "X01", "R02"])
+@pytest.mark.parametrize("case", ["H01", "H02", "D01", "D02", "X01", "R02", "X02"])
 def test_normal_renderer_requires_complete_typed_presentation(
     case: str, engine: Classifier
 ) -> None:

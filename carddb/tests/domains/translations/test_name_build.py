@@ -100,7 +100,7 @@ def test_printed_source_is_revalidated(
                 {"printing_id": "printing", "face_id": "face"},
                 {"printed_name_unit_id": None},
             )
-        elif mutation in {"wrong_parent", "wrong_face_parent"}:
+        elif mutation == "wrong_face_parent":
             db._connection.execute("PRAGMA defer_foreign_keys = ON")
             db.insert(
                 "card",
@@ -111,14 +111,8 @@ def test_printed_source_is_revalidated(
                     "home_set_id": "family",
                 },
             )
-            table, identifier = (
-                ("printing", "printing")
-                if mutation == "wrong_parent"
-                else ("face", "face")
-            )
+            table, identifier = ("face", "face")
             db.update(table, {"id": identifier}, {"card_id": "other"})
-        elif mutation == "wrong_language":
-            db.update("text_unit", {"id": "printed-name"}, {"lang": "en"})
         elif mutation == "missing_unit":
             db.update(
                 "printing_face",

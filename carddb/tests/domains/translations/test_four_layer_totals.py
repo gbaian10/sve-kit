@@ -1,6 +1,5 @@
 """Aggregate preparation preserves operands and rejects unsealed pair/general math shapes."""
 
-from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import pytest
@@ -12,7 +11,6 @@ from sve_carddb.contracts.four_layer import (
     Frame,
     LeafRef,
     LiteralNode,
-    ObjectGeneration,
     PredicateExpr,
     Target,
 )
@@ -34,7 +32,6 @@ from sve_carddb.domains.translations.four_layer_render import (
     Renderer,
     SelectedTarget,
 )
-from tests.support.aggregate_probes import disjoint_pair_count
 
 from .expression_fixtures import expression_plan
 
@@ -161,26 +158,6 @@ def test_pair_signatures_preserve_independent_selectors(noun: str) -> None:
 
 
 @pytest.mark.parametrize(
-    ("sizes", "expected"), [((0, 0), 0), ((0, 3), 0), ((1, 4), 1), ((5, 2), 2)]
-)
-def test_pair_count_uses_minimum_with_empty_and_unequal_groups(
-    sizes: tuple[int, int], expected: int
-) -> None:
-    left = tuple(
-        ObjectGeneration(object_id=f"left-{i}", generation=1) for i in range(sizes[0])
-    )
-    right = tuple(
-        ObjectGeneration(object_id=f"right-{i}", generation=1) for i in range(sizes[1])
-    )
-    assert disjoint_pair_count(left, right) == expected
-    if left:
-        with pytest.raises(ValueError, match="disjoint"):
-            disjoint_pair_count(left, left)
-        with pytest.raises(ValueError, match="at most once"):
-            disjoint_pair_count((*left, left[0]), right)
-
-
-@pytest.mark.parametrize(
     "raw",
     [
         "自分の墓場の合成甲・カードと合成甲・スペル各1枚1組につき、2枚引く。",
@@ -193,9 +170,8 @@ def test_pair_count_uses_minimum_with_empty_and_unequal_groups(
 )
 def test_unsealed_shapes_preserve_preparation_result(raw: str) -> None:
     parser = engine()
-    before = derive_source(raw, source(raw), parser)
-    after = derive_source(raw, source(raw), parser)
-    assert replace(after) == before
+    before = analyze_source(raw, source(raw), parser)
+    assert derive_source(raw, source(raw), parser).derived == before
 
 
 def test_required_references_expand_with_normal_annotations_and_missing_labels_fail() -> (

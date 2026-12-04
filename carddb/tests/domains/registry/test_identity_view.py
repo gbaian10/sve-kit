@@ -111,39 +111,16 @@ def test_unsupported_or_damaged_changes_are_rejected(
     update = record["updates"][0]
     if change == "deactivate":
         update["after"] = None
-    elif change in {"card", "printing", "face"}:
+    elif change == "printing":
         original = next(
             r.entry() for r in load_registry(root).records.values() if r.kind == change
         )
         update["target_key"] = original.record_key
         update["before"] = reference(original, None).model_dump(mode="json")
         update["after"] = original.model_dump(mode="json", exclude_computed_fields=True)
-        field, changed = {
-            "card": ("identity_state", "retired"),
-            "printing": ("variant_key", "alternate"),
-            "face": ("side", "back"),
-        }[change]
-        update["after"]["data"][field] = changed
+        update["after"]["data"]["variant_key"] = "alternate"
     elif change == "repair":
         record["repairs"] = merge_record["repairs"]
-    elif change == "route":
-        record["routes"] = [
-            {
-                "printing_id": next(
-                    u["after"]["data"]["id"]
-                    for u in merge_record["updates"]
-                    if u["after"]["kind"] == "printing"
-                ),
-                "before": {
-                    "canonical": {"namespace": "official", "route_key": "BP02-071"},
-                    "aliases": [],
-                },
-                "after": {
-                    "canonical": {"namespace": "official", "route_key": "PR-001"},
-                    "aliases": [],
-                },
-            }
-        ]
     elif change == "revert":
         record["action"] = "revert"
         record["reverts"] = {
@@ -154,10 +131,6 @@ def test_unsupported_or_damaged_changes_are_rejected(
         update["after"]["data"]["classification"] = "alternate"
     elif change == "art_remove":
         update["after"]["data"]["uses"] = update["after"]["data"]["uses"][1:]
-    elif change == "unknown":
-        update["after"]["kind"] = "unknown"
-    elif change == "before":
-        update["before"]["record_hash"] = "sha256:" + "0" * 64
     else:
         context = record["review_context"]["context"]
         config = json.loads(context["configuration"])

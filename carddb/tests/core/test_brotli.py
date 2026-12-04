@@ -30,14 +30,10 @@ def test_validation_does_not_require_producer_quality(quality: int) -> None:
 def test_invalid_or_unbounded_representations_are_rejected(damage: str) -> None:
     raw = b"synthetic data" * 100
     encoded = brotli.compress(raw)
-    if damage == "invalid":
-        encoded = b"synthetic invalid stream"
-    elif damage == "truncated":
+    if damage == "truncated":
         encoded = encoded[:-1]
     elif damage == "trailing":
         encoded += b"synthetic trailing bytes"
-    elif damage == "wrong":
-        raw = b"different data" * 100
     elif damage == "short":
         raw += b"more expected bytes"
     else:

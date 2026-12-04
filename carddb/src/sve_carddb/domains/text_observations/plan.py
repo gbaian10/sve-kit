@@ -10,7 +10,7 @@ from pydantic import JsonValue
 from sve_carddb.build.source_rows import source_values
 from sve_carddb.core.json import canonical, digest
 from sve_carddb.core.provenance import SourceUse
-from sve_carddb.domains.registry.records import CorrectionData, FaceData, PrintingData
+from sve_carddb.domains.registry.records import CorrectionData, PrintingData
 from sve_carddb.domains.source_corrections.plan import (
     corrected_observations,
     plan_applications,
@@ -51,7 +51,6 @@ class TextPlan:
     observations: tuple[FaceObservation, ...]
     groups: tuple[FaceGroup, ...]
     unavailable: tuple[str, ...]
-    diagnostic_exclusions: PreviewPlan
     corrections: tuple[Application, ...] = ()
     wording_decisions: tuple[WordingDecision, ...] = ()
     # Exact name hashes declared as collab names per (face_id, region).
@@ -215,7 +214,7 @@ class TextPlan:
         )
 
     def report(self) -> dict[str, JsonValue]:
-        """Separate observations from a diagnostic exclusion proposal awaiting approval."""
+        """Summarize observations, wording groups and publication identity."""
         materialized = self.materialized()
         missing = [item for item in self.observations if item.content.effect is None]
         return {
@@ -256,14 +255,8 @@ class TextPlan:
                 }
                 for group in self.groups
             ],
-            "diagnostic_exclusions": self.diagnostic_exclusions.report(),
             "corrections": [application.report() for application in self.corrections],
             "publication_identity": self.publication_identity().report(),
-            "diagnostic_exclusion_status": {
-                "proposal": "retired-text-exclusion-proposal",
-                "publication_gate": False,
-                "snapshot_output_authorized": False,
-            },
             "remaining_gates": [
                 "current_adoption_contract",
                 "source_corrections",
@@ -344,23 +337,6 @@ def _groups(
             )
         )
     return tuple(result)
-
-
-def _diagnostic_exclusions(
-    preview: PreviewPlan, groups: tuple[FaceGroup, ...]
-) -> PreviewPlan:
-    ready = {(group.face_id, group.region) for group in groups if not group.reasons}
-    faces: dict[str, set[str]] = defaultdict(set)
-    for record in preview.snapshot.records.values():
-        if isinstance(record.data, FaceData):
-            faces[record.data.card_id].add(record.data.id)
-    blocked = frozenset(
-        (p.data.card_id, p.data.region)
-        for p in preview.included("printing")
-        if isinstance(p.data, PrintingData)
-        and any((face, p.data.region) not in ready for face in faces[p.data.card_id])
-    )
-    return close_preview(preview, blocked)
 
 
 def plan_text_observations(
@@ -444,7 +420,6 @@ def plan_text_observations(
         exact,
         groups,
         tuple(sorted(unavailable)),
-        _diagnostic_exclusions(preview, groups),
         applications,
         collab_names=collab,
     )

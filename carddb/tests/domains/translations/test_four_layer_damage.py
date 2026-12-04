@@ -89,16 +89,12 @@ def test_source_owner_and_complete_normal_face_are_required(mutation: str) -> No
     context = facts()
     if mutation == "history":
         context = replace(context, current=False)
-    elif mutation in {"sections", "unknown_sections"}:
-        context = replace(context, section_count=1 if mutation == "sections" else None)
-    elif mutation in {"spell", "amulet", "crest"}:
+    elif mutation == "amulet":
         context = replace(context, card_kind=mutation)
-    elif mutation in {"evolved", "advance"}:
+    elif mutation == "advance":
         context = replace(context, phase=mutation)
-    elif mutation in {"token", "unknown_special"}:
-        context = replace(
-            context, special_kinds=frozenset({"token"}) if mutation == "token" else None
-        )
+    elif mutation == "unknown_special":
+        context = replace(context, special_kinds=None)
     elif mutation == "field":
         context = replace(context, source=source(RAW, "section"))
     elif mutation == "printing":
@@ -119,7 +115,7 @@ def test_source_owner_and_complete_normal_face_are_required(mutation: str) -> No
         RAW,
         descriptor,
         classifier((TERM,), EXTRA),
-        context=None if mutation == "missing" else context,
+        context=context,
     )
     assert all(
         r.semantics is None or r.semantics.key != KEY for r in derived.recognized

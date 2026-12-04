@@ -54,10 +54,8 @@ links and result content beyond the SQLite adoption/FK checks.
 identity references. An active correction whose parent printing was already
 excluded by identity validation also blocks its regional card, so sibling
 printings cannot bypass the unresolved correction.
-`text_observations.exclusions.reference_exclusions` closes these seeds over every
-enabled FK, including routes, aliases and default overrides.
-These methods do not use `plan.diagnostic_exclusions`: pending wording remains visible under
-authored-layout §9.1. The DB retains blocked rows as diagnostic/source history;
-the eventual snapshot projector uses the blocked keys to preserve a closed output.
+Pending wording remains visible under authored-layout §9.1. The DB retains
+blocked rows as source history. Snapshot projection uses the blocked keys to
+preserve a closed output.
 This package supplies correction staging and reference values, not the full
 snapshot serializer or release validation.

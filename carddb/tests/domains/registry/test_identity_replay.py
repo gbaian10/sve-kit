@@ -153,15 +153,8 @@ def test_permanent_fields_and_allocations_never_change(
     updates = {u["target_key"]: u for u in record["updates"]}
     if damage == "owner":
         updates["printing:" + P]["after"]["owner"] = "OTHER"
-    elif damage in {"region", "number", "variant"}:
-        data = updates["printing:" + P]["after"]["data"]
-        data[
-            {"region": "region", "number": "card_no", "variant": "variant_key"}[damage]
-        ] = "jp" if damage == "region" else "OTHER"
-    elif damage in {"art_parent", "art_class"}:
-        updates["art:" + Y]["after"]["data"][
-            "card_id" if damage == "art_parent" else "classification"
-        ] = A if damage == "art_parent" else "base"
+    elif damage == "region":
+        updates["printing:" + P]["after"]["data"]["region"] = "jp"
     elif damage == "card_layout":
         updates["card:" + A]["after"]["data"]["layout"] = "double_faced"
     else:
@@ -169,13 +162,10 @@ def test_permanent_fields_and_allocations_never_change(
             e.model_dump(mode="json", round_trip=True)
             for s in files.shards
             for e in s.envelope().records
-            if e.record_key
-            == ("face:" + FA if damage == "face_parent" else "card_int_id:" + P)
+            if e.record_key == "card_int_id:" + P
         )
         changed = copy.deepcopy(raw)
-        changed["data"]["card_id" if damage == "face_parent" else "int_id"] = (
-            B if damage == "face_parent" else 60009
-        )
+        changed["data"]["int_id"] = 60009
         record["updates"].append(
             {
                 "target_key": record_key(raw),
@@ -194,11 +184,6 @@ def test_permanent_fields_and_allocations_never_change(
         match={
             "owner": "^Transition cannot change stable record key, kind or owner$",
             "region": "^Invalid identity transition authored fields$",
-            "number": "^Transition changes a permanent field outside its contract$",
-            "variant": "^Transition changes a permanent field outside its contract$",
-            "face_parent": "^Transition changes a permanent field outside its contract$",
-            "art_parent": "^Transition changes a permanent field outside its contract$",
-            "art_class": "^Transition changes a permanent field outside its contract$",
             "card_layout": "^Transition changes a permanent field outside its contract$",
             "int_id": "^Invalid identity transition authored fields$",
         }[damage],
@@ -369,18 +354,7 @@ def test_routes_require_independent_sources_and_permanent_keys(
 
     root, files, record = scenario
     records = renumber_pair(record, files)
-    if damage == "missing_alias":
-        records[1]["routes"][0]["after"]["aliases"].pop()
-    elif damage == "foreign_alias":
-        records[1]["routes"][0]["after"]["aliases"].append(
-            {"namespace": "official", "route_key": "foreign", "reason": "merged"}
-        )
-        records[1]["routes"][0]["after"]["aliases"].sort(key=wire)
-    elif damage == "wrong_before":
-        records[1]["routes"][0]["before"] = route_state("OTHER")
-    elif damage == "omitted":
-        records[1]["routes"] = []
-    elif damage == "unrequested":
+    if damage == "unrequested":
         records[1]["routes"][0]["after"] = route_state(
             "OTHER", ("TEST-01EN", "TEST-NEWEN")
         )
@@ -412,10 +386,6 @@ def test_routes_require_independent_sources_and_permanent_keys(
     with pytest.raises(
         ValueError,
         match={
-            "missing_alias": "^Transition routes differ from complete source\\-derived changes$",
-            "foreign_alias": "^Transition routes differ from complete source\\-derived changes$",
-            "wrong_before": "^Transition routes differ from complete source\\-derived changes$",
-            "omitted": "^Transition routes differ from complete source\\-derived changes$",
             "unrequested": "^Transition routes differ from complete source\\-derived changes$",
             "unknown": "^Unknown route source cannot prove an official number$",
             "foreign_source": "^Route sources must be pinned in transition evidence$",

@@ -162,6 +162,7 @@ def test_retained_manifest_rejects_invalid_hash_with_matching_path(
         ("published", "Manifest differs from its index entry"),
         ("path", "Manifest differs from its index entry"),
         ("format", "Unsupported retained snapshot format"),
+        ("version", "Manifest differs from its index entry"),
     ],
 )
 def test_retained_manifest_rejects_damaged_identity(damage: str, message: str) -> None:

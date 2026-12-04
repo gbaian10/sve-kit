@@ -48,7 +48,7 @@ can be materialized. Reports separately count `total_observations`,
 exclusions. The no-effect follower hint is diagnostic: a null main effect, no
 sections, an ordinary follower type and three numeric stats. It never fills text.
 
-## Publication and diagnostic exclusions
+## Publication
 
 `populate_text_preview(db, catalog, observations, ...)` composes identity/product
 and the owned text staging in a caller-owned transaction.
@@ -62,15 +62,6 @@ import, reskin/name composition or view generation. `plan.publication_identity()
 and enforces the independent correction/identity integrity gates. Snapshot
 projectors use this identity selection; pending wording does not delete cards,
 printings, routes, defaults or integer IDs.
-
-The retired text exclusion proposal is available only as
-`plan.diagnostic_exclusions` and `diagnostic_exclusion_report(db, schema, plan)`.
-Report keys are `diagnostic_exclusions` and `diagnostic_exclusion_status`, with
-`proposal="retired-text-exclusion-proposal"`, `publication_gate=false` and
-`snapshot_output_authorized=false`. The former `eligible` and `exclusion_report`
-names have been removed so callers must explicitly select the diagnostic API.
-The general `reference_exclusions` helper remains available for the independent
-correction quarantine. No authored records, IDs or allocation cursors are rewritten.
 
 ## Pending public projections
 

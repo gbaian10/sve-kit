@@ -210,9 +210,6 @@ fn follow(
         match result {
             Ok(()) => return Ok(()),
             Err(Blocked::SearchLimit) => failure = Blocked::SearchLimit,
-            Err(Blocked::Fault(message)) if known_engine_issue(&message).is_some() => {
-                return Err(Blocked::Fault(format!("{context}: {message}")));
-            }
             Err(Blocked::Fault(message)) if !matches!(failure, Blocked::SearchLimit) => {
                 failure = Blocked::Fault(format!("{context}: {message}"));
             }
@@ -509,47 +506,29 @@ fn check_window(game: &Game, question: &Question) -> Result<usize, (String, Bloc
     Ok(actions.intents.len())
 }
 
-fn known_engine_issue(error: &str) -> Option<u16> {
-    // Remove each temporary diagnostic exception when the corresponding issue is fixed.
-    [
-        (
-            2479,
-            "exchange material has unsupported movement or permission",
-        ),
-        (
-            2481,
-            "prototype continuation cannot enter the typed player interface",
-        ),
-    ]
-    .into_iter()
-    .find_map(|(issue, diagnostic)| error.contains(diagnostic).then_some(issue))
-}
-
 fn known_issue(failure: &Value) -> Option<u16> {
     let error = failure.get("property").unwrap_or(failure)["error"]
         .as_str()
         .unwrap_or_default();
-    known_engine_issue(error).or_else(|| {
-        if REPEATED_PENDING.iter().any(|card| {
-            error.contains(&format!("pending {card} line"))
-                && error.contains(&format!("reopened pending {card}"))
-        }) {
-            return Some(2480);
-        }
-        let repeats = failure["context"].as_array().is_some_and(|context| {
-            context.len() == 8
-                && context
+    if REPEATED_PENDING.iter().any(|card| {
+        error.contains(&format!("pending {card} line"))
+            && error.contains(&format!("reopened pending {card}"))
+    }) {
+        return Some(2480);
+    }
+    let repeats = failure["context"].as_array().is_some_and(|context| {
+        context.len() == 8
+            && context
+                .iter()
+                .zip(context.iter().skip(2))
+                .all(|(first, second)| first == second)
+            && REPEATED_PENDING.iter().any(|card| {
+                context
                     .iter()
-                    .zip(context.iter().skip(2))
-                    .all(|(first, second)| first == second)
-                && REPEATED_PENDING.iter().any(|card| {
-                    context
-                        .iter()
-                        .any(|step| step.as_str().is_some_and(|step| step.contains(card)))
-                })
-        });
-        (failure["kind"] == "step_limit" && repeats).then_some(2480)
-    })
+                    .any(|step| step.as_str().is_some_and(|step| step.contains(card)))
+            })
+    });
+    (failure["kind"] == "step_limit" && repeats).then_some(2480)
 }
 
 #[derive(Clone, Copy)]
