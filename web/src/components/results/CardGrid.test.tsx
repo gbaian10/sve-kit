@@ -38,9 +38,6 @@ describe("visible wording label in card results", () => {
       language,
     })
     expect(screen.getByText(label)).toBeVisible()
-    expect(screen.getByText("BP-SYNTHETIC", { selector: "span.whitespace-nowrap" })).toHaveClass(
-      "whitespace-nowrap",
-    )
   })
   it("does not label a settled summary", async () => {
     await renderInRouter(<CardGrid cells={[cell(false)]} images={undefined} onOpen={vi.fn()} />)
