@@ -499,9 +499,9 @@ jobs:
           disable_search: true
           flags: carddb
           fail_ci_if_error: false
-      # Informational only: pytest applies the gate before this upload.
+      # Informational only. Upload passing runs so a test failure cannot publish partial coverage.
       - name: Upload carddb coverage to Codecov
-        if: ${{ !cancelled() && hashFiles('carddb/htmlcov/coverage.xml') != '' }}
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' }}
         continue-on-error: true
         timeout-minutes: 5
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
