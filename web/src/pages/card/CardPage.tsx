@@ -1056,9 +1056,9 @@ export function CardView({
                           <span>{traits.map((code) => label("trait", code)).join(joiner)}</span>
                         )}
                       </p>
-                      {faceArt !== "" &&
-                        typeof owner === "string" &&
-                        artistsOfFace === undefined && <div aria-hidden="true" className="h-5" />}
+                      {faceArt !== "" && typeof owner === "string" && credited?.key !== artsKey && (
+                        <div aria-hidden="true" className="h-5" />
+                      )}
                       {artistsOfFace?.length === 0 && (
                         <p data-card-artists="none" className="text-13 text-text-3">
                           {t("cardPage.artist")}

@@ -13,6 +13,7 @@ import {
   arrayValue,
   canonicalText,
   type LoadedSnapshot,
+  objectValue,
   peekAnnotatedTextResolver,
   type SelectedText,
   sharedAnnotatedTextResolver,
@@ -249,7 +250,12 @@ function QaGroup({
 }) {
   const { t } = useTranslation()
   const snapshot: LoadedSnapshot | null = client.snapshot()
-  const hasQuestions = arrayValue(snapshot?.manifest["qa_card_ids"] ?? []).includes(cardId)
+  // The regional index keeps a JP-only card's EN group from reserving room it never fills.
+  const qaIndex = snapshot?.manifest["qa_card_index"]
+  const hasQuestions =
+    qaIndex === undefined
+      ? arrayValue(snapshot?.manifest["qa_card_ids"] ?? []).includes(cardId)
+      : objectValue(objectValue(qaIndex)[edition] ?? {})[cardId] !== undefined
   const idPrefix = useId()
   const [attempt, setAttempt] = useState(0)
   const [selection, setSelection] = useState<{ readonly key: string; readonly index: number }>()

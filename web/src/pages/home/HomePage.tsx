@@ -67,7 +67,8 @@ export function HomePage() {
         recentImages={recentImages}
         nameOf={nameOf}
       />
-      <div className="mx-auto min-h-14 w-full max-w-150">
+      {/* Progress can come and go as the Worker changes generations; keep the links in place. */}
+      <div className="pointer-events-none fixed inset-x-4 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-30 mx-auto max-w-150 lg:bottom-4 phone-landscape:bottom-4 phone-landscape:left-20 [&>[role=alert]]:pointer-events-auto">
         <StatusStrip readiness={readiness} />
       </div>
       <div className="mt-2 flex flex-col gap-6 lg:mx-auto lg:grid lg:w-full lg:max-w-290 lg:grid-cols-3 lg:items-start lg:gap-x-6">

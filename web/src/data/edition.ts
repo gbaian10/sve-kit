@@ -62,7 +62,13 @@ function editionPrinting(source: Row, target: Catalog, region: "jp" | "en"): Row
   const matches = candidates.filter((row) =>
     arrayValue(row["faces"] ?? []).some((raw) => arts.has(objectValue(raw)["art_id"])),
   )
-  const preferred = matches.length ? matches : candidates
+  // printingsOf order follows fragment load order, so the fallback sorts to stay the same
+  // whichever bands happen to be loaded.
+  const preferred = (matches.length ? matches : candidates).toSorted(
+    (a, b) =>
+      stringValue(a["card_no"]).localeCompare(stringValue(b["card_no"]), "en", { numeric: true }) ||
+      stringValue(a["id"]).localeCompare(stringValue(b["id"]), "en"),
+  )
   return preferred.find((row) => row["id"] === defaultId) ?? preferred[0]
 }
 
