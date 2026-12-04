@@ -118,7 +118,7 @@ const state = vi.hoisted(() => ({
         premium: boolean
       }[]
     | null,
-  manualNameUnits: {} as Record<string, { lang: "ja" | "en"; text: string }>,
+  manualNameUnits: new Map<string, { lang: "ja" | "en"; text: string }>(),
   translated: false,
   reportable: false,
   reportVersion: "preview-20261121T010000Z-0001",
@@ -522,7 +522,7 @@ vi.mock("../../app/snapshot", () => {
               ? { label_unit_id: "t:rarity", translations: [] }
               : undefined,
           textUnit: (id: string) =>
-            state.manualNameUnits[id] ?? {
+            state.manualNameUnits.get(id) ?? {
               lang: "ja",
               text:
                 id === "t:rarity"
@@ -558,7 +558,7 @@ beforeEach(() => {
   state.available = false
   state.multiplePrintings = false
   state.printingRows = null
-  state.manualNameUnits = {}
+  state.manualNameUnits.clear()
   state.translated = false
   state.reportable = false
   state.sections = false
@@ -1086,14 +1086,14 @@ describe("regional printing lists", () => {
   it("labels printings by number, printed code, original manual name, or date", async () => {
     state.comparisonReady = true
     prefsStore.set({ showOtherEdition: { jp: true, en: true } })
-    state.manualNameUnits = {
-      "t:ep": { lang: "ja", text: " eP " },
-      "t:evolution-point": { lang: "en", text: "EVOLUTION POINT" },
-      "t:super-evolution-point": { lang: "en", text: "Super-Evolution Point" },
-      "t:collab": { lang: "ja", text: "ガルミーユ×うどん" },
-      "t:ambassador": { lang: "ja", text: "汐見梨沙" },
-      "t:en-ambassador": { lang: "en", text: "DifferentFight" },
-    }
+    state.manualNameUnits = new Map([
+      ["t:ep", { lang: "ja", text: " eP " }],
+      ["t:evolution-point", { lang: "en", text: "EVOLUTION POINT" }],
+      ["t:super-evolution-point", { lang: "en", text: "Super-Evolution Point" }],
+      ["t:collab", { lang: "ja", text: "ガルミーユ×うどん" }],
+      ["t:ambassador", { lang: "ja", text: "汐見梨沙" }],
+      ["t:en-ambassador", { lang: "en", text: "DifferentFight" }],
+    ])
     const unlisted = {
       card_no: "",
       card_no_state: "none",
