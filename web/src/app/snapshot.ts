@@ -324,6 +324,7 @@ export function useListView(query: SearchQuery, pages: number) {
     const unsubs: (() => void)[] = []
     const state: {
       wanted: number
+      displayedPages: readonly CompleteView["page"][]
       value: {
         loading: boolean
         view?: CompleteView
@@ -332,11 +333,12 @@ export function useListView(query: SearchQuery, pages: number) {
       }
     } = {
       wanted: 0,
+      displayedPages: [],
       value: { loading: true },
     }
     const listeners = new Set<() => void>()
     const update = () => {
-      const { wanted, value } = state
+      const { wanted, value, displayedPages } = state
       const results = channels.slice(0, wanted).map((channel) => channel.getStatus().result)
       const error = results.find((result) => result.phase === "error")
       const complete = results.flatMap((result) =>
@@ -352,6 +354,10 @@ export function useListView(query: SearchQuery, pages: number) {
           result.root === provenance.root,
       )
       const progress = channels[0]?.getStatus().queryProgress
+      const pages = complete.map((view) => view.page)
+      const samePages =
+        displayedPages.length === pages.length &&
+        displayedPages.every((page, index) => page === pages[index])
       state.value =
         error?.phase === "error"
           ? { ...value, error: error.error, loading: false }
@@ -360,7 +366,10 @@ export function useListView(query: SearchQuery, pages: number) {
                 loading: false,
                 view: {
                   ...first,
-                  page: { ...first.page, items: complete.flatMap((view) => view.page.items) },
+                  page:
+                    samePages && value.view
+                      ? value.view.page
+                      : { ...first.page, items: pages.flatMap((page) => page.items) },
                   faces: complete.flatMap((view) => view.faces),
                 },
               }
@@ -369,6 +378,7 @@ export function useListView(query: SearchQuery, pages: number) {
                 loading: true,
                 ...(progress ? { progress } : {}),
               }
+      if (coherent && pages.length === wanted) state.displayedPages = pages
       for (const listener of listeners) listener()
     }
     const request = (channel: SearchChannel, page: number) => {
@@ -418,9 +428,10 @@ export function useListView(query: SearchQuery, pages: number) {
   }, [store, pages])
   const result = useSyncExternalStore(store.subscribe, store.get, store.get)
   const images = useVisibleResultImages(result.view, imageRoot, query.edition)
+  const page = result.view?.page
   useEffect(() => {
-    if (result.view) performance.mark("sve-view-ready")
-  }, [result.view])
+    if (page) performance.mark("sve-view-ready")
+  }, [page])
   return { ...result, images, imageRoot, retry: store.retry }
 }
 
@@ -457,7 +468,7 @@ function retainedFaces(
   }
 }
 
-/** Image metadata is independent of search readiness and follows visible card slots. */
+/** Request visible faces when the view's own image metadata has not arrived. */
 function useVisibleResultImages(
   view: CompleteView | undefined,
   imageRoot: RefObject<HTMLDivElement | null>,
@@ -471,11 +482,15 @@ function useVisibleResultImages(
     [channel, status.root, status.manifestHash, edition],
   )
   const faces = useSyncExternalStore(retained.subscribe, retained.get, retained.get)
-  const key = view ? JSON.stringify(view.page.items.map((item) => item.printingId)) : ""
+  const items = view?.page.items
+  const supplied = view?.faces
+  const missingPrintings = useMemo(() => {
+    const present = new Set([...faces, ...(supplied ?? [])].map((face) => face.printingId))
+    return new Set((items ?? []).map((item) => item.printingId).filter((id) => !present.has(id)))
+  }, [items, faces, supplied])
   useEffect(() => {
     const root = imageRoot.current
-    if (!view || !root) return
-    const allowed = new Set(view.page.items.map((item) => item.printingId))
+    if (!root || !missingPrintings.size) return
     const visible = new Set<Element>()
     const scan = () => {
       const ids = [
@@ -485,7 +500,7 @@ function useVisibleResultImages(
             .map((node) => node.getAttribute("data-image-printing") ?? ""),
         ),
       ]
-        .filter((id) => allowed.has(id))
+        .filter((id) => missingPrintings.has(id))
         .sort()
       setWanted((previous) => (JSON.stringify(previous) === JSON.stringify(ids) ? previous : ids))
     }
@@ -505,7 +520,10 @@ function useVisibleResultImages(
     const observed = new Set<Element>()
     const scanNodes = () => {
       for (const node of root.querySelectorAll("[data-image-printing]")) {
-        if (observed.has(node) || !allowed.has(node.getAttribute("data-image-printing") ?? ""))
+        if (
+          observed.has(node) ||
+          !missingPrintings.has(node.getAttribute("data-image-printing") ?? "")
+        )
           continue
         observed.add(node)
         if (observer) observer.observe(node)
@@ -526,18 +544,46 @@ function useVisibleResultImages(
       observer?.disconnect()
       mutations.disconnect()
     }
-  }, [imageRoot, key, view])
-  const ids = JSON.stringify(wanted.filter((id) => !faces.some((face) => face.printingId === id)))
+  }, [imageRoot, missingPrintings])
+  const ids = JSON.stringify(wanted.filter((id) => missingPrintings.has(id)))
+  const searchReady = status.searchReady
   useEffect(() => {
     const missing = JSON.parse(ids) as string[]
-    if (missing.length) channel.images(missing, edition)
-  }, [channel, ids, edition])
+    if (!missing.length) return
+    // A restored view can precede its index. Otherwise give the Worker a head start.
+    if (searchReady === false) {
+      channel.images(missing, edition)
+      return
+    }
+    const timeout = setTimeout(() => {
+      channel.images(missing, edition)
+    }, 250)
+    return () => {
+      clearTimeout(timeout)
+    }
+  }, [channel, ids, edition, searchReady])
+  const priorityKeys = useMemo(
+    () =>
+      (items ?? [])
+        .slice(0, 60)
+        .flatMap(({ summary }) => (summary ? [faceKeyOf(summary.printingId, summary.faceId)] : []))
+        .slice(0, 12),
+    [items],
+  )
   const failed = state.result.phase === "error"
   return useMemo(() => {
     if (!view) return undefined
-    const images = viewImages({ ...view, faces })
-    return failed ? { ...images, failed: true, known: () => true } : images
-  }, [view, faces, failed])
+    const images = viewImages({ ...view, faces: [...faces, ...view.faces] })
+    const high = new Set(priorityKeys.slice(0, 6))
+    const eager = new Set(priorityKeys)
+    return {
+      ...images,
+      ...(failed ? { failed: true, known: () => true } : {}),
+      eager: (printingId: string, faceId: string) => eager.has(faceKeyOf(printingId, faceId)),
+      priority: (printingId: string, faceId: string) =>
+        high.has(faceKeyOf(printingId, faceId)) ? ("high" as const) : undefined,
+    }
+  }, [view, faces, failed, priorityKeys])
 }
 
 function useSummaryImages(result: SearchChannelStatus["previous"], edition: Region) {

@@ -23,6 +23,7 @@ export interface ImageIndex {
   readonly asset: (printingId: string, faceId: string) => Row | undefined
   readonly known?: (printingId: string, faceId: string) => boolean
   readonly eager?: (printingId: string, faceId: string) => boolean
+  readonly priority?: (printingId: string, faceId: string) => "high" | undefined
   readonly failed?: boolean
   readonly failedFace?: (printingId: string, faceId: string) => boolean
 }

@@ -25,6 +25,7 @@ export function sameCardImage(
     (before.known?.(printingId, faceId) === false) ===
       (after.known?.(printingId, faceId) === false) &&
     Boolean(before.eager?.(printingId, faceId)) === Boolean(after.eager?.(printingId, faceId)) &&
+    before.priority?.(printingId, faceId) === after.priority?.(printingId, faceId) &&
     Boolean(before.failedFace?.(printingId, faceId) ?? before.failed) ===
       Boolean(after.failedFace?.(printingId, faceId) ?? after.failed)
   )

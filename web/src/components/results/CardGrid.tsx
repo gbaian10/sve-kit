@@ -94,6 +94,7 @@ function CardCell({
           images={images}
           alt="redundant"
           size="large"
+          priority={images?.priority?.(cell.summary.printingId, cell.summary.faceId)}
           className="w-full"
           translate={labels.t}
         />

@@ -288,6 +288,18 @@ class Channel implements SearchChannel {
       this.publish({ ...this.status, queryProgress: { done: event.done, total: event.total } })
       return
     }
+    const current = this.status.result
+    // Worker messages clone summaries. Keep their identity when only image metadata arrives.
+    const view =
+      event.kind !== "view-result"
+        ? undefined
+        : event.view.faces.length &&
+            current.phase === "complete" &&
+            current.queryId === event.queryId &&
+            current.generation === event.generation &&
+            current.view
+          ? { ...current.view, faces: event.view.faces }
+          : event.view
     this.publish({
       lastInput: this.status.lastInput,
       result:
@@ -302,8 +314,8 @@ class Channel implements SearchChannel {
               page:
                 event.kind === "result"
                   ? event.page
-                  : event.kind === "view-result"
-                    ? event.view.page
+                  : view
+                    ? view.page
                     : {
                         total:
                           event.kind === "suggest-result"
@@ -318,8 +330,8 @@ class Channel implements SearchChannel {
                       },
               ...(event.kind === "images-result"
                 ? { faces: event.faces }
-                : event.kind === "view-result"
-                  ? { view: event.view }
+                : view
+                  ? { view }
                   : event.kind === "suggest-result"
                     ? { suggestions: event.items, ...(event.faces ? { faces: event.faces } : {}) }
                     : event.kind === "recent-result"

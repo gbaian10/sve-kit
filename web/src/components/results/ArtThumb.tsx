@@ -20,6 +20,7 @@ export function ArtThumb({
   readonly labels: ResultLabels
 }) {
   const [failed, setFailed] = useState("")
+  const priority = images?.priority?.(summary.printingId, summary.faceId)
   if (art === undefined || failed === art.src)
     return (
       <CardImage
@@ -28,6 +29,7 @@ export function ArtThumb({
         images={images}
         alt="redundant"
         size="large"
+        priority={priority}
         className="w-12 shrink-0 self-start"
         translate={labels.t}
       />
@@ -44,7 +46,12 @@ export function ArtThumb({
         width={art.width}
         height={art.height}
         alt=""
-        loading="lazy"
+        fetchPriority={priority}
+        loading={
+          priority === "high" || images?.eager?.(summary.printingId, summary.faceId)
+            ? "eager"
+            : "lazy"
+        }
         decoding="async"
         onError={() => {
           setFailed(art.src)
