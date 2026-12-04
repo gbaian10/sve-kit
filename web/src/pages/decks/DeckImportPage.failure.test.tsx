@@ -26,7 +26,8 @@ it("says the cards could not load, keeps the pasted list and loads them on retry
   })
   prefsStore.set({ uiLanguage: "zh-TW" })
   await renderRoutes(routes, { initialEntries: ["/decks/import"] })
-  fireEvent.change(screen.getByRole("textbox", { name: "牌組文字、分享碼或 DeckLog 代碼" }), {
+  const input = await screen.findByRole("textbox", { name: "牌組文字、分享碼或 DeckLog 代碼" })
+  fireEvent.change(input, {
     target: { value: "3 BP01-001" },
   })
   const alert = await screen.findByRole("alert", {}, { timeout: 25_000 })
