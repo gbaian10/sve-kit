@@ -91,8 +91,18 @@ export class FetchPlan {
       if (file) for (const ref of references(file, "source_refs")) add(ref.key, ref.hash)
     }
     dependencies()
-    for (const [key, file] of files)
-      if (["images", "programs"].includes(stringValue(file["role"]))) add(key)
+    for (const [key, file] of files) {
+      const role = file["role"]
+      if (
+        (role === "images" &&
+          arrayValue(file["row_counts"]).some(
+            (count) => arrayValue(count)[0] === "printing_image",
+          )) ||
+        (role === "programs" && import.meta.env.VITE_DEV_ONLY_PLAY === "1")
+      )
+        add(key)
+    }
+    dependencies()
     const blobs = new Map<string, PlannedBlob>()
     if (manifest) blobs.set(manifest.sha256, Object.freeze({ ...manifest }))
     for (const key of selected) {

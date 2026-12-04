@@ -37,7 +37,7 @@ export {
 export { loadConstructionIndex } from "./construction-index"
 export { type DeckLogResult, fetchDeckLogDeck } from "./decklog"
 export { type DigitalLink, digitalLinkUrl, loadCardDigitalLinks } from "./digital-links"
-export { cardPrintings, locateEdition } from "./edition"
+export { cardPrintings, completePrintingSnapshot, locateEdition } from "./edition"
 export { type CardErratum, loadCardErrata } from "./errata"
 export { faceBasics, loadFaceCandidates } from "./face-basics"
 export type { Row } from "./format-v3/decode"

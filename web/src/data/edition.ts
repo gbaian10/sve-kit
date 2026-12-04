@@ -1,31 +1,27 @@
 import { type CardRouteInput, locateCard } from "./card-route"
-import { type CardSummary, type Catalog, catalogOf } from "./catalog"
+import { appendPrintings, type CardSummary, type Catalog, catalogOf, printingBase } from "./catalog"
 import type { LoadedSnapshot, SnapshotClient } from "./client"
 import { type Row } from "./format-v3/decode"
 import { arrayValue, objectValue, stringValue } from "./format-v3/json"
 
-/** Complete the selected card's printing locators without loading unrelated printings. */
-export async function cardPrintings(
+/** Complete printing locators for the requested cards without rebuilding search membership. */
+export async function completePrintingSnapshot(
   client: SnapshotClient,
   snapshot: LoadedSnapshot,
-  cardId: string,
-  regions: readonly ("jp" | "en")[] = [snapshot.region ?? "jp"],
-): Promise<Catalog> {
-  const current = client.snapshot()
-  if (current?.manifestHash === snapshot.manifestHash) {
-    const present = new Set(snapshot.bootstrap.map((fragment) => fragment.identity))
-    const additional = current.bootstrap.filter((fragment) => !present.has(fragment.identity))
-    if (additional.length)
-      snapshot = { ...snapshot, bootstrap: [...snapshot.bootstrap, ...additional] }
-  }
-  const catalog = catalogOf(snapshot)
+  cardIds: readonly string[],
+  regions: readonly ("jp" | "en")[],
+): Promise<LoadedSnapshot> {
+  const base = await printingBase(snapshot, client.snapshot())
+  const { index } = catalogOf(base)
   const owners = new Set(
-    catalog.index
-      .printingsOf(cardId)
-      .filter((row) => regions.includes(row["region"] as "jp" | "en"))
-      .map((row) => row["home_set_id"]),
+    cardIds.flatMap((cardId) =>
+      index
+        .printingsOf(cardId)
+        .filter((row) => regions.includes(row["region"] as "jp" | "en"))
+        .map((row) => row["home_set_id"]),
+    ),
   )
-  const keys = [...snapshot.files]
+  const keys = [...base.files]
     .filter(
       ([, file]) =>
         file["purpose"] === "print" &&
@@ -37,13 +33,17 @@ export async function cardPrintings(
     )
     .map(([key]) => key)
   const parts = (await Promise.all(keys.map((key) => client.fragments(key)))).flat()
-  if (client.snapshot()?.manifestHash !== snapshot.manifestHash)
-    throw new Error("snapshot replaced")
-  const present = new Set(snapshot.bootstrap.map((fragment) => fragment.identity))
-  const additional = parts.filter((part) => !present.has(part.identity))
-  return additional.length
-    ? catalogOf({ ...snapshot, bootstrap: [...snapshot.bootstrap, ...additional] })
-    : catalog
+  if (client.snapshot()?.manifestHash !== base.manifestHash) throw new Error("snapshot replaced")
+  return appendPrintings(base, parts)
+}
+
+export async function cardPrintings(
+  client: SnapshotClient,
+  snapshot: LoadedSnapshot,
+  cardId: string,
+  regions: readonly ("jp" | "en")[] = [snapshot.region ?? "jp"],
+): Promise<Catalog> {
+  return catalogOf(await completePrintingSnapshot(client, snapshot, [cardId], regions))
 }
 
 /** Art identities are authored across regions; card numbers do not establish that relationship. */

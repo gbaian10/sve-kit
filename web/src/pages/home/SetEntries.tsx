@@ -24,7 +24,7 @@ export function SetEntries({
   const edition = useRouteEdition()
   const headingId = useId()
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-2">
+    <section aria-labelledby={headingId} className="flex min-h-56 flex-col gap-2">
       <div className="flex min-h-8 items-center justify-between gap-3">
         <h2 id={headingId} className="text-15 font-semibold">
           {t("home.sets.title")}
@@ -47,9 +47,16 @@ export function SetEntries({
           )}
         </div>
       ) : sets === null ? (
-        <p role="status" className="text-13 text-text-3">
-          {t("home.sets.loading")}
-        </p>
+        <>
+          <p role="status" className="sr-only">
+            {t("home.sets.loading")}
+          </p>
+          <div aria-hidden="true" className="flex flex-col gap-2">
+            {Array.from({ length: RECENT_SET_LIMIT }, (_, index) => (
+              <div key={index} className="h-14 rounded-button border border-border bg-surface-1" />
+            ))}
+          </div>
+        </>
       ) : sets.length === 0 ? (
         <p className="text-13 leading-relaxed text-text-3">{t("home.sets.none")}</p>
       ) : (

@@ -67,7 +67,7 @@ export function HomePage() {
         recentImages={recentImages}
         nameOf={nameOf}
       />
-      <div className="mx-auto w-full max-w-150 empty:hidden">
+      <div className="mx-auto min-h-14 w-full max-w-150">
         <StatusStrip readiness={readiness} />
       </div>
       <div className="mt-2 flex flex-col gap-6 lg:mx-auto lg:grid lg:w-full lg:max-w-290 lg:grid-cols-3 lg:items-start lg:gap-x-6">

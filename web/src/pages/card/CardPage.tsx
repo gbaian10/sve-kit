@@ -775,7 +775,10 @@ export function CardView({
       <article
         ref={articleRef}
         aria-busy={pending}
-        className={cn("relative w-full", frame ? "flex min-h-full flex-col" : "mx-auto max-w-270")}
+        className={cn(
+          "relative w-full",
+          frame ? "flex min-h-full flex-col" : "mx-auto min-h-[calc(100dvh-3.25rem)] max-w-270",
+        )}
       >
         {pending && showPending && catalog && (
           <p
@@ -788,11 +791,10 @@ export function CardView({
             {t("cardPage.switchingCard")}
           </p>
         )}
-        {!frame && <StatusStrip readiness={readiness} />}
         {/* Top row (design 06): back 44, set tag 28, number centred in Plex 600 15px, copy link 44. */}
         <div
           className={cn(
-            "flex h-13 items-center gap-1",
+            "flex h-13 shrink-0 items-center gap-1",
             frame && "sticky top-0 z-20 bg-surface-1 px-4",
           )}
         >
@@ -816,15 +818,17 @@ export function CardView({
               <ArrowLeft className="size-5.5" aria-hidden="true" />
             </RouterLink>
           )}
-          {setCode !== undefined && (
-            <RouterLink
-              to={setCardsPath(setCode, region)}
-              aria-label={t("cardPage.set", { code: setCode })}
-              className="flex h-7 shrink-0 items-center rounded-sm bg-surface-2 px-2 text-12 font-semibold text-text-2 hover:bg-surface-3"
-            >
-              {setCode}
-            </RouterLink>
-          )}
+          <div className="min-w-14 shrink-0">
+            {setCode !== undefined && (
+              <RouterLink
+                to={setCardsPath(setCode, region)}
+                aria-label={t("cardPage.set", { code: setCode })}
+                className="inline-flex h-7 items-center rounded-sm bg-surface-2 px-2 text-12 font-semibold text-text-2 hover:bg-surface-3"
+              >
+                {setCode}
+              </RouterLink>
+            )}
+          </div>
           <Heading className="min-w-0 flex-1 truncate text-center font-sans text-15 font-semibold tabular-nums">
             {unlisted
               ? (printedCode ?? t("cardPage.noCardNo"))
@@ -863,6 +867,11 @@ export function CardView({
             </>
           )}
         </div>
+        {!frame && (
+          <div className={catalog ? undefined : "absolute inset-x-0 top-13 z-10"}>
+            <StatusStrip readiness={readiness} />
+          </div>
+        )}
         {/* Phone and tablet: the large image first, then the text; desktop: a sticky image column. */}
         <div
           className={cn(
@@ -1047,6 +1056,9 @@ export function CardView({
                           <span>{traits.map((code) => label("trait", code)).join(joiner)}</span>
                         )}
                       </p>
+                      {faceArt !== "" &&
+                        typeof owner === "string" &&
+                        artistsOfFace === undefined && <div aria-hidden="true" className="h-5" />}
                       {artistsOfFace?.length === 0 && (
                         <p data-card-artists="none" className="text-13 text-text-3">
                           {t("cardPage.artist")}

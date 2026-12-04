@@ -507,6 +507,7 @@ function* catalogCursor(snapshot: LoadedSnapshot, lazy = false): Generator<void,
 
 const catalogs = new WeakMap<LoadedSnapshot, Catalog>()
 const prepared = new WeakSet<LoadedSnapshot>()
+const printingBases = new WeakMap<LoadedSnapshot, LoadedSnapshot>()
 
 function createCatalog(snapshot: LoadedSnapshot): Catalog {
   return drain(catalogCursor(snapshot))
@@ -671,6 +672,61 @@ export function preparePrintingOverlay(
       })
     },
   })
+  printingBases.set(snapshot, printingBases.get(previous) ?? previous)
+}
+
+/** Add only the print fragments missing from the input snapshot. */
+export function appendPrintings(
+  snapshot: LoadedSnapshot,
+  parts: readonly Fragment[],
+): LoadedSnapshot {
+  const present = new Set(snapshot.bootstrap.map((part) => part.identity))
+  const additions = parts.filter((part) => !present.has(part.identity))
+  if (!additions.length) return snapshot
+  const next = { ...snapshot, bootstrap: [...snapshot.bootstrap, ...additions] }
+  preparePrintingOverlay(next, snapshot, additions)
+  return next
+}
+
+const comparedCatalogs = new WeakMap<
+  LoadedSnapshot,
+  WeakMap<LoadedSnapshot, Promise<LoadedSnapshot>>
+>()
+
+/** Reuse regional catalog membership independently of the print bands pinned for one card. */
+export async function printingBase(
+  snapshot: LoadedSnapshot,
+  current: LoadedSnapshot | null,
+): Promise<LoadedSnapshot> {
+  if (!current || current === snapshot || current.manifestHash !== snapshot.manifestHash)
+    return snapshot
+  const source = printingBases.get(current) ?? current
+  let comparisons = comparedCatalogs.get(snapshot)
+  if (!comparisons) {
+    comparisons = new WeakMap()
+    comparedCatalogs.set(snapshot, comparisons)
+  }
+  const cache = comparisons
+  let prepared = cache.get(source)
+  if (!prepared) {
+    const present = new Set(snapshot.bootstrap.map((part) => part.identity))
+    const additions = source.bootstrap.filter((part) => !present.has(part.identity))
+    if (!additions.length) prepared = Promise.resolve(snapshot)
+    else {
+      const combined = { ...snapshot, bootstrap: [...snapshot.bootstrap, ...additions] }
+      prepared = prepareCatalog(combined, () => {}, false)
+        .then(() => combined)
+        .catch((error: unknown) => {
+          cache.delete(source)
+          throw error
+        })
+    }
+    cache.set(source, prepared)
+  }
+  const base = await prepared
+  return source === current
+    ? base
+    : appendPrintings(base, current.bootstrap.slice(source.bootstrap.length))
 }
 
 /** Digest-checked local records reuse their prior validation; construction still stays private. */

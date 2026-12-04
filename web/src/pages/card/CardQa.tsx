@@ -10,6 +10,7 @@ import { Link } from "../../components/ui/Link"
 import { Notice } from "../../components/ui/Notice"
 import { rovingRadioKeyDown } from "../../components/ui/useRovingRadio"
 import {
+  arrayValue,
   canonicalText,
   type LoadedSnapshot,
   peekAnnotatedTextResolver,
@@ -248,6 +249,7 @@ function QaGroup({
 }) {
   const { t } = useTranslation()
   const snapshot: LoadedSnapshot | null = client.snapshot()
+  const hasQuestions = arrayValue(snapshot?.manifest["qa_card_ids"] ?? []).includes(cardId)
   const idPrefix = useId()
   const [attempt, setAttempt] = useState(0)
   const [selection, setSelection] = useState<{ readonly key: string; readonly index: number }>()
@@ -369,7 +371,7 @@ function QaGroup({
     )
   }
   return (
-    <div className="space-y-3" data-qa-edition={edition}>
+    <div className={hasQuestions ? "min-h-54 space-y-3" : "space-y-3"} data-qa-edition={edition}>
       {heading && <h4 className="text-13 font-semibold text-text-3">{heading}</h4>}
       {body}
     </div>

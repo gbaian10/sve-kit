@@ -173,8 +173,12 @@ export function useCardOverlay({
     setWasDrawerOpen(drawerOpen)
     setClosing(!drawerOpen)
   }
-  const [shownParam, setShownParam] = useState(param)
-  if (param !== null && param !== shownParam) setShownParam(param)
+  // The history entry beneath the drawer lacks its route hint. Keep the hinted input
+  // until the exit animation ends so a close cannot start an unhinted card lookup.
+  const routeKey = JSON.stringify(overlay?.route ?? null)
+  const [shown, setShown] = useState({ param, routeKey, edition })
+  if (open && (param !== shown.param || routeKey !== shown.routeKey || edition !== shown.edition))
+    setShown({ param, routeKey, edition })
   useEffect(() => {
     if (!closing) return
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -189,7 +193,8 @@ export function useCardOverlay({
     }
   }, [closing])
   const drawerShown = drawerOpen || closing
-  const contentParam = open ? param : shownParam
+  const contentParam = open ? param : shown.param
+  const contentEdition = open ? edition : shown.edition
   const target = useMemo(() => parseCardParam(contentParam), [contentParam])
 
   // One value drives both the drawer and the frame's padding, so they never disagree.
@@ -409,18 +414,18 @@ export function useCardOverlay({
     }
   })
 
-  const routeKey = JSON.stringify(overlay?.route ?? null)
+  const contentRouteKey = open ? routeKey : shown.routeKey
   const input = useMemo<CardRouteInput | null>(
     () =>
       target
         ? routeInput(
             target.namespace,
             target.key,
-            edition,
-            (JSON.parse(routeKey) as OverlayEntryState["route"] | null) ?? undefined,
+            contentEdition,
+            (JSON.parse(contentRouteKey) as OverlayEntryState["route"] | null) ?? undefined,
           )
         : null,
-    [target, edition, routeKey],
+    [target, contentEdition, contentRouteKey],
   )
   // Another printing of the same card keeps the card's own result cell when cells are cards;
   // otherwise the printing stands in, and previous/next find it if it is in the loaded results.
