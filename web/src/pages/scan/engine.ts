@@ -1,8 +1,11 @@
 import type * as Ort from "onnxruntime-web/wasm"
 
-import { appScanModels } from "../../data/scan"
-import type { InstalledScanModels, ScanModelStore } from "../../data/scan-models"
-import type { ScanBackend } from "../../data/scan-runtime"
+import {
+  appScanModels,
+  type InstalledScanModels,
+  type ScanBackend,
+  type ScanModelStore,
+} from "../../data/scan"
 import { createIndexDots } from "../../domain/scan/dots"
 import type { DetModel } from "../../domain/scan/manifest"
 import {

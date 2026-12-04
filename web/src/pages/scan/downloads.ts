@@ -1,13 +1,13 @@
 import { useSyncExternalStore } from "react"
 
-import { appScanModels } from "../../data/scan"
 import {
+  appScanModels,
   SCAN_PARTS,
   ScanModelError,
   type ScanModelErrorKind,
   type ScanModelStore,
   type ScanPart,
-} from "../../data/scan-models"
+} from "../../data/scan"
 import type { Region } from "../../domain/search"
 import { closeScanEngine } from "./engine"
 

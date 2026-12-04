@@ -3,9 +3,13 @@ import { useEffect, useMemo, useState } from "react"
 import { useRecentSummaries } from "../../app/snapshot"
 import { useQuickBarClasses } from "../../components/search/useQuickBarClasses"
 import { type CardSummary, type ImageIndex, mergeImageIndexes } from "../../data"
-import { appScanModels, scanCardImage } from "../../data/scan"
-import { SCAN_PARTS, type ScanModelsStatus } from "../../data/scan-models"
-import type { ScanBackend } from "../../data/scan-runtime"
+import {
+  appScanModels,
+  SCAN_PARTS,
+  type ScanBackend,
+  scanCardImage,
+  type ScanModelsStatus,
+} from "../../data/scan"
 import { type DisplayedName, displayName, UI_TEXT_LANG } from "../../domain/nameDisplay"
 import { toggleClass } from "../../domain/scan/class-pick"
 import type { ScanCard } from "../../domain/scan/search"

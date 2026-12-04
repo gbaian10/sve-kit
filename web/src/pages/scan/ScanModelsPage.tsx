@@ -7,16 +7,17 @@ import { useRouteEdition } from "../../app/snapshot"
 import { Button } from "../../components/ui/Button"
 import { cn } from "../../components/ui/cn"
 import { Notice } from "../../components/ui/Notice"
-import { appScanModels } from "../../data/scan"
 import {
+  appScanModels,
   runtimePart,
+  SCAN_BACKENDS,
   SCAN_PARTS,
+  type ScanBackend,
   type ScanModelsStatus,
   type ScanModelStore,
   type ScanPart,
   type ScanPartStatus,
-} from "../../data/scan-models"
-import { SCAN_BACKENDS, type ScanBackend } from "../../data/scan-runtime"
+} from "../../data/scan"
 import { saveScanBackend } from "../../settings"
 import { type ScanDownloadRun, scanDownloadsFor, useScanDownloads } from "./downloads"
 import { closeScanEngine } from "./engine"

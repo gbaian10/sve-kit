@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs"
+import path from "node:path"
 
 import {
   arrayValue,
@@ -18,9 +19,9 @@ import { ABILITY_TYPES } from "../../src/domain/abilityTypes"
 import { CLASS_MECHANISMS, COLLAB_MECHANISMS } from "../../src/domain/printedMechanisms"
 
 function tables(): string[] {
-  const schema = new URL(
+  const schema = path.resolve(
+    import.meta.dirname,
     "../../../carddb/src/sve_carddb/contracts/schema/v3/contract.schema.json",
-    import.meta.url,
   )
   const definitions = objectValue(objectValue(parseJson(readFileSync(schema)))["$defs"])
   return arrayValue(objectValue(definitions["Container"])["x-tables"]).map((item) =>
