@@ -55,7 +55,7 @@ export function DecksPage() {
   // Storage failures are rare (quota, a blocked database); say so instead of dropping the change.
   const persist = (work: Promise<void>) => {
     work.catch((error: unknown) => {
-      toast.show({ message: t(deckSaveMessage(error)) })
+      toast.show({ message: deckSaveMessage(t, error) })
     })
   }
   const newButton = (

@@ -252,7 +252,7 @@ export function DeckImportPage() {
       },
       (error: unknown) => {
         setSaving(false)
-        toast.show({ message: t(deckSaveMessage(error)) })
+        toast.show({ message: deckSaveMessage(t, error) })
       },
     )
   }

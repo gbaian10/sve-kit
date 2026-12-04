@@ -211,7 +211,7 @@ function DeckBuilder({ deck }: { readonly deck: Deck }) {
         },
         (next) => {
           decksStore.save(next, deck).catch((error: unknown) => {
-            toast.show({ message: t(deckSaveMessage(error)) })
+            toast.show({ message: deckSaveMessage(t, error) })
           })
         },
       ),

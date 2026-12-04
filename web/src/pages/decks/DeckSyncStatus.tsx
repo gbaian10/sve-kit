@@ -23,7 +23,7 @@ const STATUS = {
 export function DeckSyncStatus({ sync }: { readonly sync: DeckSync }) {
   const { t } = useTranslation()
   const [saving, setSaving] = useState(false)
-  const [copyError, setCopyError] = useState<ReturnType<typeof deckSaveMessage> | null>(null)
+  const [copyError, setCopyError] = useState<{ readonly error: unknown } | null>(null)
   const warning =
     sync.status === "error" ||
     sync.status === "import-error" ||
@@ -84,7 +84,7 @@ export function DeckSyncStatus({ sync }: { readonly sync: DeckSync }) {
                       },
                       (error: unknown) => {
                         decksStore.clearDraft(copy.id)
-                        setCopyError(deckSaveMessage(error))
+                        setCopyError({ error })
                       },
                     )
                     .finally(() => {
@@ -111,7 +111,7 @@ export function DeckSyncStatus({ sync }: { readonly sync: DeckSync }) {
       ))}
       {copyError && (
         <Notice tone="danger" role="alert">
-          {t(copyError)}
+          {deckSaveMessage(t, copyError.error)}
         </Notice>
       )}
     </div>

@@ -1,3 +1,4 @@
+import type { TFunction } from "i18next"
 import { useSyncExternalStore } from "react"
 
 import { AccountRequestError, cloudDeckApi } from "../data"
@@ -22,8 +23,8 @@ type Change = (decks: readonly Deck[]) => readonly Deck[]
 type Version = { token: string | null }
 class CloudDeckLimitError extends Error {}
 
-export function deckSaveMessage(error: unknown): "decks.cloud.limits" | "decks.saveFailed" {
-  return error instanceof CloudDeckLimitError ? "decks.cloud.limits" : "decks.saveFailed"
+export function deckSaveMessage(t: TFunction, error: unknown): string {
+  return error instanceof CloudDeckLimitError ? t("decks.cloud.limits") : t("decks.saveFailed")
 }
 
 const newestFirst = (a: Deck, b: Deck) =>
