@@ -1,7 +1,7 @@
 import "./results.css"
 
 import { memo, type MouseEvent, type ReactNode } from "react"
-import { useHref, useNavigate } from "react-router"
+import { useNavigate } from "react-router"
 
 import type { CardSummary, ImageIndex } from "../../data"
 import { copyLimit } from "../../domain/copyLimit"
@@ -13,6 +13,7 @@ import { RestrictionBadge } from "../card/RestrictionBadge"
 import { UnlistedBadge } from "../card/UnlistedBadge"
 import { Badge } from "../ui/Badge"
 import { cn } from "../ui/cn"
+import { sameCardImage } from "./image-props"
 import { type ResultLabels, useResultLabels } from "./labels"
 import { activateCell, type OpenOutcome } from "./plain-click"
 
@@ -44,7 +45,7 @@ export interface CardGridProps {
 // and copy limit in small type. Rows sit 24px apart, four times that distance, so a caption reads
 // as belonging to the image above it rather than to the next row's.
 
-const CardCell = memo(function CardCell({
+function CardCell({
   cell,
   images,
   onOpen,
@@ -64,7 +65,6 @@ const CardCell = memo(function CardCell({
   readonly renderOverlay?: CardGridProps["renderOverlay"]
 }) {
   const navigate = useNavigate()
-  const href = useHref(cell.to)
   const rarity = cell.summary.rarity
   const rarityLabel =
     Object.entries(rarity?.translations ?? {}).find(([lang]) => lang === labels.language)?.[1] ??
@@ -75,7 +75,7 @@ const CardCell = memo(function CardCell({
   const action = renderAction?.(cell)
   const link = (
     <a
-      href={href}
+      href={cell.to}
       data-result-key={cell.key}
       aria-current={selected ? "true" : undefined}
       onClick={(event) => {
@@ -145,7 +145,25 @@ const CardCell = memo(function CardCell({
   ) : (
     link
   )
-})
+}
+
+const MemoCardCell = memo(
+  CardCell,
+  (before, after) =>
+    before.cell === after.cell &&
+    before.onOpen === after.onOpen &&
+    before.highlighted === after.highlighted &&
+    before.selected === after.selected &&
+    before.labels === after.labels &&
+    before.renderAction === after.renderAction &&
+    before.renderOverlay === after.renderOverlay &&
+    sameCardImage(
+      before.images,
+      after.images,
+      after.cell.summary.printingId,
+      after.cell.summary.faceId,
+    ),
+)
 
 export function CardGrid({
   cells,
@@ -168,7 +186,7 @@ export function CardGrid({
       >
         {cells.map((cell) => (
           <li key={cell.key} className="min-w-0">
-            <CardCell
+            <MemoCardCell
               cell={cell}
               images={images}
               onOpen={onOpen}
