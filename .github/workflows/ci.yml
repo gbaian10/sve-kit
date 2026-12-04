@@ -37,7 +37,7 @@ jobs:
       python_runtime: ${{ steps.filter.outputs.python_runtime == 'true' || steps.filter.outputs.shared == 'true' }}
       rust: ${{ github.event.pull_request.draft != true && (steps.filter.outputs.rust == 'true' || steps.filter.outputs.shared == 'true') }}
       web: ${{ github.event.pull_request.draft != true && (steps.filter.outputs.web == 'true' || steps.filter.outputs.shared == 'true') }}
-      # Rust-only changes still need a WASM build. Web runs already build and measure it.
+      # Rust-only changes still need a WASM build. Web runs build it, or restore it on an exact key, and measure it.
       engine_wasm: ${{ github.event.pull_request.draft != true && steps.filter.outputs.rust == 'true' && steps.filter.outputs.web != 'true' && steps.filter.outputs.shared != 'true' }}
       scan: ${{ github.event.pull_request.draft != true && (steps.filter.outputs.scan == 'true' || steps.filter.outputs.shared == 'true') }}
     steps:
@@ -784,9 +784,9 @@ jobs:
       - name: Battle contract generation is reproducible and round-trips
         run: bun run check:contract
       # Cache only the engine and glue from the build without a card export.
-      - name: Cache the WebAssembly engine
+      - name: Restore the WebAssembly engine
         id: engine-wasm-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: web/src/battle/engine/generated
           key: >-
@@ -803,6 +803,13 @@ jobs:
         env:
           SVE_BATTLE_EXPORT: ""
         run: bun run build:engine
+      # Saved before the checks, so a later failure does not rebuild on the next push. A PR's save
+      # stays in that PR's scope; PRs also restore what main saved.
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.engine-wasm-cache.outputs.cache-hit != 'true'
+        with:
+          path: web/src/battle/engine/generated
+          key: ${{ steps.engine-wasm-cache.outputs.cache-primary-key }}
       - name: Report engine WebAssembly size
         run: bun run scripts/engine/size.ts >> "$GITHUB_STEP_SUMMARY"
       - name: Web formatting, lint, types and both Knip modes

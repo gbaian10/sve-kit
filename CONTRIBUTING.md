@@ -469,15 +469,16 @@ Web CI generates and verifies the battle contract, then restores or builds the W
 engine for formatting, lint, types, Vitest, dependency checks and the Vite build. The
 engine cache holds the generated engine and bindings from a build with no card export.
 An exact key covers the Rust and schema inputs, toolchain and wasm-bindgen versions, and
-Bun build inputs. A successful `main` run's cache is available to later PRs with the same
-key. The separate `engine-wasm` job builds and measures WASM on Rust changes that skip Web CI.
+Bun build inputs. A miss saves the build before the later checks run: a PR's save stays in
+that PR's scope, and PRs also restore what `main` saved. The separate `engine-wasm` job builds and measures WASM on Rust changes that skip Web CI.
 Local manual test hooks run the whole suite at once. The hook ownership table marks direct
 steps so prek skips them.
 
 CI uploads carddb, Web and Rust coverage (file names and line hits, no card text) and the
 Web bundle size to Codecov. `python-tests` uploads its own coverage report and
 `rust-coverage` uploads the merged Rust report. Codecov statuses are informational.
-The gates run in the test and coverage steps, and each upload step has its own timeout.
+The gates run in the test and coverage steps; a failed or slow upload never fails the job,
+and each upload step has its own timeout.
 The carddb pytest results go to Codecov Test Analytics only after `.github/ci/junit_public.py` rewrites them:
 parameters become a short hash, failure messages and captured output are dropped, because the raw JUnit
 can hold card wording. The Web results come from `web/scripts/ci/public-junit-reporter.ts`, which names
