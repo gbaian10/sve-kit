@@ -16,6 +16,38 @@ export const loadSettings = async () => ({
   Component: (await import("../pages/account/SettingsPage")).SettingsPage,
 })
 
+// Vite rejects a failed import with the same object it put in the vite:preloadError payload.
+const prefetchErrors = new WeakSet<object>()
+
+async function prefetchRoutes(loaders: readonly (() => Promise<unknown>)[]): Promise<void> {
+  await Promise.all(
+    loaders.map((load) =>
+      load().catch((error: unknown) => {
+        if (typeof error === "object" && error !== null) prefetchErrors.add(error)
+      }),
+    ),
+  )
+}
+
+// Vite dispatches the error before the import rejects. Wait one task for the prefetch's catch
+// to record its rejection so the tab's one retry is still available when a navigation needs it.
+export function reloadUnlessPrefetchError(
+  payload: unknown,
+  navigating: boolean,
+  reload: () => void,
+): void {
+  setTimeout(() => {
+    if (
+      !navigating &&
+      typeof payload === "object" &&
+      payload !== null &&
+      prefetchErrors.has(payload)
+    )
+      return
+    reload()
+  }, 0)
+}
+
 export function usePreloadNavRoutes() {
   useEffect(() => {
     if (typeof requestIdleCallback === "undefined") return
@@ -25,13 +57,7 @@ export function usePreloadNavRoutes() {
       observer.disconnect()
       idle = requestIdleCallback(() => {
         if (!navigator.onLine) return
-        void Promise.allSettled([
-          loadDecks(),
-          loadRulesLayout(),
-          loadRules(),
-          loadAccount(),
-          loadSettings(),
-        ])
+        void prefetchRoutes([loadDecks, loadRulesLayout, loadRules, loadAccount, loadSettings])
       })
     })
     observer.observe({ type: "mark", buffered: true })

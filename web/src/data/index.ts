@@ -91,19 +91,6 @@ export {
 export type { RuleContext, RulesRegion } from "./rules/model"
 export { findRuleReferences, resolveRuleReference } from "./rules/references"
 export { RULES_VERSIONS } from "./rules/versions"
-export { appScanModels, loadScanCardImage, scanCardImage } from "./scan"
-export {
-  type InstalledScanModels,
-  runtimePart,
-  SCAN_PARTS,
-  ScanModelError,
-  type ScanModelErrorKind,
-  type ScanModelsStatus,
-  type ScanModelStore,
-  type ScanPart,
-  type ScanPartStatus,
-} from "./scan-models"
-export { SCAN_BACKENDS, type ScanBackend } from "./scan-runtime"
 export type { QueryFailure, SearchOptions, SearchPage, SearchQuery } from "./search/index"
 export {
   type SearchChannel,
