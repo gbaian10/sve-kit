@@ -1,5 +1,6 @@
 import { act, screen } from "@testing-library/react"
 import { useState } from "react"
+import { useHref, useLocation } from "react-router"
 import { describe, expect, it, vi } from "vitest"
 
 import type { ImageIndex } from "../../data"
@@ -232,4 +233,97 @@ it("updates shared labels and image states when the UI language changes without 
   expect(screen.queryByText("尚無譯名")).not.toBeInTheDocument()
   expect(screen.queryByText("卡圖資訊載入中")).not.toBeInTheDocument()
   expect(screen.getByRole("link")).toBe(link)
+})
+
+it("keeps existing cells through pagination and updates only the cell whose image changes", async () => {
+  const values = Array.from({ length: 120 }, (_, index) => {
+    const value = cell(false)
+    const id = String(index)
+    return {
+      ...value,
+      key: id,
+      to: `/cards/BP-${id}Ⓢ?face=2#image`,
+      summary: { ...value.summary, printingId: `p:${id}` },
+    }
+  })
+  const first = values[0]
+  if (!first) throw new Error("missing test cell")
+  const onOpen = vi.fn()
+  const renderOverlay = vi.fn<(cell: GridCell) => null>(() => null)
+  const source = { src: "/cdn/images/card_l/synthetic.webp", width: 459, height: 641 }
+  const pending: ImageIndex = {
+    asset: () => undefined,
+    cardImage: () => undefined,
+    known: () => false,
+  }
+  const firstHref = first.to
+  const isFirst = (id: string) => id === first.summary.printingId
+  const loaded: ImageIndex = {
+    ...pending,
+    cardImage: (id) => (id === first.summary.printingId ? source : undefined),
+    known: isFirst,
+  }
+  const failed: ImageIndex = { ...pending, known: isFirst, failedFace: isFirst }
+
+  function Results() {
+    const location = useLocation()
+    const [images, setImages] = useState(pending)
+    const href = useHref(firstHref)
+    return (
+      <>
+        <a href={href}>Router link</a>
+        <button
+          onClick={() => {
+            setImages(loaded)
+          }}
+        >
+          Load image
+        </button>
+        <button
+          onClick={() => {
+            setImages(failed)
+          }}
+        >
+          Fail image
+        </button>
+        <CardGrid
+          cells={location.state ? values : values.slice(0, 60)}
+          images={images}
+          onOpen={onOpen}
+          renderOverlay={renderOverlay}
+        />
+      </>
+    )
+  }
+
+  const url = "/cards?class=forest"
+  const { router, container } = await renderInRouter(<Results />, { initialEntries: [url] })
+  const anchor = container.querySelector('[data-result-key="0"]')
+  expect(anchor).toHaveAttribute(
+    "href",
+    screen.getByRole("link", { name: "Router link" }).getAttribute("href"),
+  )
+  expect(renderOverlay).toHaveBeenCalledTimes(60)
+  renderOverlay.mockClear()
+
+  await act(() => router.navigate(url, { replace: true, state: { pages: 2 } }))
+  expect(renderOverlay.mock.calls.map(([item]) => item)).toEqual(values.slice(60))
+  renderOverlay.mockClear()
+
+  act(() => {
+    screen.getByRole("button", { name: "Load image" }).click()
+  })
+  expect(anchor?.querySelector("img")).toHaveAttribute("src", source.src)
+  expect(renderOverlay.mock.calls.map(([item]) => item.key)).toEqual([first.key])
+  renderOverlay.mockClear()
+
+  act(() => {
+    screen.getByRole("button", { name: "Fail image" }).click()
+  })
+  expect(anchor?.querySelector("img")).toBeNull()
+  expect(anchor?.querySelector("[data-image-state]")).toHaveAttribute(
+    "data-image-state",
+    "placeholder",
+  )
+  expect(renderOverlay.mock.calls.map(([item]) => item.key)).toEqual([first.key])
 })

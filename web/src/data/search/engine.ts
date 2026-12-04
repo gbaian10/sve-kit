@@ -81,6 +81,7 @@ function readRecord(bytes: Uint8Array, edition: Region) {
 interface CachedView {
   readonly view: CompleteView
   readonly stored: Promise<void>
+  imageView?: Promise<CompleteView | undefined>
 }
 
 /** Downloads share the app queue; decoding follows manifest order; a replacement load aborts and drains the previous staging job. */
@@ -320,7 +321,8 @@ export class SearchEngine {
             while (active.memory.size > 8)
               active.memory.delete(active.memory.keys().next().value ?? "")
             event = { kind: "view-result", ...identity, view }
-            const completed = view
+            if (this.active !== active || this.queries.get(channel) !== job) return
+            this.emit(event)
             void stored.then(async () => {
               if (
                 fullyReady &&
@@ -328,8 +330,31 @@ export class SearchEngine {
                 this.active === active &&
                 this.rememberedRequest === request
               )
-                await active.views.remember(completed.query, active.hash)
+                await active.views.remember(view.query, active.hash)
             })
+            if (!index || view.faces.length || !view.page.items.length) return
+            // A list and its filters can request the same view while its images are in flight.
+            cached.imageView ??= completeImages(
+              active.request.base,
+              view.page.items.map((item) => item.printingId),
+              index,
+              active.files,
+              active.version,
+              active.blobs,
+              active.signal,
+            ).then(
+              (faces) => (faces.length ? { ...view, faces } : undefined),
+              () => undefined,
+            )
+            const enriched = await cached.imageView
+            if (!enriched) {
+              delete cached.imageView
+              return
+            }
+            // A background index phase may have invalidated this view during the read.
+            if (active.memory.get(key) === cached)
+              active.memory.set(key, { view: enriched, stored })
+            event = { ...event, view: enriched }
           } else if (request.kind === "images" && index) {
             event = {
               kind: "images-result",

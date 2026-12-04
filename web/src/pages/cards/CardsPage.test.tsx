@@ -8,7 +8,14 @@ import { routes } from "../../app/routes"
 import { DEFAULT_PREFS, prefsStore, recentStore } from "../../settings"
 import { renderRoutes } from "../../test-utils"
 import { TestSearchWorker } from "../../test-utils/search-worker"
-beforeEach(() => vi.stubGlobal("Worker", TestSearchWorker))
+const searchWorkers: TestSearchWorker[] = []
+class TrackedSearchWorker extends TestSearchWorker {
+  constructor() {
+    super()
+    searchWorkers.push(this)
+  }
+}
+beforeEach(() => vi.stubGlobal("Worker", TrackedSearchWorker))
 
 // The page reads the fixture through the real client; fetch is answered from the in-memory build.
 const stubImage = ({ width, height, seed }: { width: number; height: number; seed: number }) =>
@@ -167,6 +174,10 @@ describe("CardsPage", () => {
   ] as const)(
     "keeps vocabulary rarity labels when image metadata fails in %s",
     async (language, label) => {
+      // Earlier tests leave the shared Workers holding views with image metadata; start fresh ones.
+      act(() => {
+        for (const worker of searchWorkers.splice(0)) worker.onerror?.()
+      })
       failImageMetadata = true
       prefsStore.set({ uiLanguage: language })
       await renderRoutes(routes, { initialEntries: ["/cards?view=grid"], language })

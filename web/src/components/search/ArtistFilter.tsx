@@ -1,3 +1,4 @@
+import { useMemo } from "react"
 import { useTranslation } from "react-i18next"
 
 import type { SearchOptions } from "../../data"
@@ -28,11 +29,14 @@ export function ArtistFilter({
   readonly onChange: (selected: string[]) => void
 }) {
   const { t } = useTranslation()
-  const collator = new Intl.Collator(edition === "jp" ? "ja" : "en")
-  const items = (options?.artists ?? [])
-    .map((artist) => ({ code: artist.id, label: artist.name }))
-    .sort((a, b) => collator.compare(a.label, b.label) || a.code.localeCompare(b.code))
-  const allIds = items.map((item) => item.code)
+  const artists = options?.artists
+  const { items, allIds } = useMemo(() => {
+    const collator = new Intl.Collator(edition === "jp" ? "ja" : "en")
+    const items = (artists ?? [])
+      .map((artist) => ({ code: artist.id, label: artist.name }))
+      .sort((a, b) => collator.compare(a.label, b.label) || a.code.localeCompare(b.code))
+    return { items, allIds: items.map((item) => item.code) }
+  }, [artists, edition])
   const counts = options?.counts
   const state = creditedState(selected, allIds)
   const labels: Record<string, string> = {

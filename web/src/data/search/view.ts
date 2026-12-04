@@ -95,7 +95,7 @@ export class ViewCache {
   }
 }
 
-/** Image metadata follows visible slots on its own channel, so a view carries no faces. */
+/** Search results are ready before image metadata. */
 export function completeView(
   query: SearchQuery,
   index: SearchIndex,

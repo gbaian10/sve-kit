@@ -10,7 +10,7 @@ import { MemoryRouter } from "react-router"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { ClassQuickBar } from "../components/search/ClassQuickBar"
-import type { SearchQuery } from "../data"
+import type { SearchQuery, ViewFace } from "../data"
 import type { SearchEvent, SearchRequest } from "../data/search/messages"
 import { perRelation } from "../domain/mechanics"
 import { DEFAULT_QUERY } from "../domain/query/model"
@@ -110,6 +110,7 @@ function answer() {
 function answerViews(
   classes: NonNullable<ReturnType<typeof useSetOptions>["classes"]> = [],
   ids = ["p"],
+  faces: readonly ViewFace[] = [],
 ) {
   const latest = new Map<number, Extract<SearchRequest, { kind: "view" }>>()
   for (const request of fake.requests)
@@ -150,7 +151,7 @@ function answerViews(
           rarityCounts: {},
           setCounts: {},
         },
-        faces: [],
+        faces,
       },
     })
   }
@@ -356,6 +357,31 @@ describe("Worker hooks", () => {
     expect(result.current.view).toBeDefined()
     expect(result.current.view).not.toBe(shown)
   })
+  it("keeps supplied images while a completed background phase re-queries the same view", () => {
+    const { result } = renderHook(() => useListView(query, 1))
+    ready()
+    const face = {
+      printingId: "p",
+      faceId: "f",
+      intId: 1,
+      ordinal: 0,
+      asset: { availability: "missing" },
+    } satisfies ViewFace
+    answerViews([], ["p"])
+    answerViews([], ["p"], [face])
+    expect(result.current.images?.known?.("p", "f")).toBe(true)
+    const before = fake.requests.length
+    emit({ kind: "background-ready", generation: load().generation, purpose: "printings" })
+    expect(fake.requests.slice(before)).toContainEqual(expect.objectContaining({ kind: "view" }))
+    answerViews([], ["p"])
+    expect(result.current.images?.known?.("p", "f")).toBe(true)
+    act(() => {
+      window.dispatchEvent(new Event("online"))
+    })
+    ready("v2")
+    answerViews([], ["p"])
+    expect(result.current.images?.known?.("p", "f")).toBe(false)
+  })
   it("has no result without input", () => {
     const { result } = renderHook(() => useSearch(null))
     ready()
@@ -444,7 +470,7 @@ it("visible ability previews stay complete during replacement but never cross ed
   expect(result.current).toMatchObject({ phase: "error", error: { kind: "edition-not-ready" } })
 })
 
-it("prefetches nearby result slots only and retains faces until the snapshot changes", async () => {
+it("combines view images with nearby fallback faces and drops them on snapshot changes", async () => {
   const observers: {
     callback: IntersectionObserverCallback
     nodes: Set<Element>
@@ -494,7 +520,7 @@ it("prefetches nearby result slots only and retains faces until the snapshot cha
             />
           ))}
           <output data-testid="known">
-            {["p", "q"].filter((id) => images?.known?.(id, "f")).join(",")}
+            {["p", "q", "r"].filter((id) => images?.known?.(id, "f")).join(",")}
           </output>
         </div>
       </>
@@ -502,7 +528,7 @@ it("prefetches nearby result slots only and retains faces until the snapshot cha
   }
   render(<Results />)
   ready()
-  answerViews([], ["p", "q"])
+  answerViews([], ["p", "q", "r"])
   expect(screen.getByTestId("known")).toBeEmptyDOMElement()
   const near = (id: string, distance: number) => {
     const node = screen.getByTestId(id)
@@ -549,25 +575,37 @@ it("prefetches nearby result slots only and retains faces until the snapshot cha
   }
   answerImages("p")
   expect(screen.getByTestId("known")).toHaveTextContent("p")
-  const count = imagesRequests().length
-  near("p", window.innerHeight * 3)
-  near("p", 0)
-  expect(imagesRequests()).toHaveLength(count)
-  near("p", window.innerHeight * 3)
+  expect(observers.some((observer) => observer.nodes.has(screen.getByTestId("p")))).toBe(false)
   near("q", 0)
   await waitFor(() => {
     expect(imagesRequests().at(-1)).toMatchObject({ printingIds: ["q"] })
   })
   answerImages("q")
   expect(screen.getByTestId("known")).toHaveTextContent("p,q")
+  const count = imagesRequests().length
+  vi.useFakeTimers()
+  try {
+    near("r", 0)
+    answerViews(
+      [],
+      ["p", "q", "r"],
+      [{ printingId: "r", faceId: "f", intId: 3, ordinal: 0, asset: { availability: "missing" } }],
+    )
+    expect(screen.getByTestId("known")).toHaveTextContent("p,q,r")
+    act(() => {
+      vi.advanceTimersByTime(1000)
+    })
+    expect(imagesRequests()).toHaveLength(count)
+  } finally {
+    vi.useRealTimers()
+  }
   act(() => {
     screen.getByRole("button", { name: "Filter" }).click()
   })
   answerViews([], ["p", "q"])
   expect(screen.getByTestId("known")).toHaveTextContent("p,q")
-  const beforeReturn = imagesRequests().length
-  near("p", 0)
-  expect(imagesRequests()).toHaveLength(beforeReturn)
+  expect(observers.some((observer) => observer.nodes.has(screen.getByTestId("p")))).toBe(false)
+  expect(imagesRequests()).toHaveLength(count)
   act(() => {
     window.dispatchEvent(new Event("online"))
   })

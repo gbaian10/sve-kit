@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from "react"
-import { useHref, useNavigate } from "react-router"
+import { useNavigate } from "react-router"
 
 import { useAbilityPreview } from "../../app/snapshot"
 import { type ImageSource } from "../../data"
@@ -39,6 +39,7 @@ import { Badge } from "../ui/Badge"
 import { cn } from "../ui/cn"
 import { ArtThumb } from "./ArtThumb"
 import { type CardGridProps, type GridCell } from "./CardGrid"
+import { sameCardImage, sameImageSource } from "./image-props"
 import { type ResultLabels, useResultLabels } from "./labels"
 import { activateCell } from "./plain-click"
 import { useColumnReorder } from "./useColumnReorder"
@@ -67,10 +68,9 @@ function RowLink({
   readonly children: React.ReactNode
 }) {
   const navigate = useNavigate()
-  const href = useHref(cell.to)
   return (
     <a
-      href={href}
+      href={cell.to}
       data-result-key={cell.key}
       data-class={classStyle(cell.summary.classCode)}
       aria-current={selected ? "true" : undefined}
@@ -204,13 +204,13 @@ const EffectPreview = memo(function EffectPreview({
 })
 
 // Near-viewport previews limit text work while preserving the table layout (design 05, 02a).
-const TableRow = memo(function TableRow({
+function TableRow({
   cell,
   images,
   onOpen,
   highlighted,
   selected,
-  artOf,
+  art,
   labels,
   typeLabel,
   renderAction,
@@ -220,7 +220,7 @@ const TableRow = memo(function TableRow({
   readonly onOpen: CardRowsProps["onOpen"]
   readonly highlighted: boolean
   readonly selected: boolean
-  readonly artOf: CardRowsProps["artOf"]
+  readonly art: ImageSource | undefined
   readonly labels: ResultLabels
   readonly typeLabel: string
   readonly renderAction?: CardRowsProps["renderAction"]
@@ -241,7 +241,7 @@ const TableRow = memo(function TableRow({
           summary={cell.summary}
           name={cell.name.primary}
           images={images}
-          art={artOf(cell)}
+          art={art}
           labels={labels}
         />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5 leading-tight">
@@ -310,7 +310,26 @@ const TableRow = memo(function TableRow({
       {action && <span className="flex shrink-0 items-center pl-3">{action}</span>}
     </li>
   )
-})
+}
+
+const MemoTableRow = memo(
+  TableRow,
+  (before, after) =>
+    before.cell === after.cell &&
+    before.onOpen === after.onOpen &&
+    before.highlighted === after.highlighted &&
+    before.selected === after.selected &&
+    before.labels === after.labels &&
+    before.typeLabel === after.typeLabel &&
+    before.renderAction === after.renderAction &&
+    sameImageSource(before.art, after.art) &&
+    sameCardImage(
+      before.images,
+      after.images,
+      after.cell.summary.printingId,
+      after.cell.summary.faceId,
+    ),
+)
 
 export function CardTable({
   cells,
@@ -326,14 +345,14 @@ export function CardTable({
   return (
     <ul data-view="table" className="flex flex-col">
       {cells.map((cell) => (
-        <TableRow
+        <MemoTableRow
           key={cell.key}
           cell={cell}
           images={images}
           onOpen={onOpen}
           highlighted={anchor === cell.key}
           selected={selected === cell.key}
-          artOf={artOf}
+          art={artOf(cell)}
           labels={labels}
           typeLabel={cell.summary.typeCode ? typeLabel(cell.summary.typeCode) : ""}
           renderAction={renderAction}
@@ -386,11 +405,10 @@ const ListRow = memo(function ListRow({
   const link = useRef<HTMLAnchorElement>(null)
   const seen = useVisible(row)
   const navigate = useNavigate()
-  const href = useHref(cell.to)
   const navigationLink = (
     <a
       ref={link}
-      href={href}
+      href={cell.to}
       data-result-key={cell.key}
       data-row-name=""
       lang={cell.name.primary.lang}

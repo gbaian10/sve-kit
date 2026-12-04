@@ -94,7 +94,6 @@ export function useCardSequence(
   cardId: string | undefined,
   artId: string | undefined,
 ): CardSequence {
-  // Plain values, not an object built here: the React Compiler keeps the caller's memoization.
   const current: SequenceCard | undefined =
     printingId !== null && cardId !== undefined ? { cardId, printingId, artId } : undefined
   const background = typeof entry?.["background"] === "string" ? entry["background"] : null

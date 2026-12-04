@@ -210,8 +210,10 @@ function crossing(served = origin()) {
     session,
     served,
     worker: () => Promise.all(toWorker.splice(0).map((request) => engine.handle(request))),
-    main: () => {
-      for (const event of toMain.splice(0)) receive(event)
+    main: (count = toMain.length) => {
+      const delivered = toMain.splice(0, count)
+      delivered.forEach(receive)
+      return delivered
     },
   }
 }
@@ -834,6 +836,29 @@ it("a cached generation replaced by a newer network version re-queries its compl
   expect(kinds.lastIndexOf("view-result")).toBeGreaterThan(kinds.lastIndexOf("ready"))
 })
 
+it("ignores a queued image supplement after the list changes queries", async () => {
+  const h = crossing()
+  h.session.load(base, "jp", "preview")
+  await h.worker()
+  h.main()
+
+  h.channel.view(query)
+  await h.worker()
+  const [initial] = h.main(1)
+  expect(initial).toMatchObject({ kind: "view-result", view: { faces: [] } })
+  expect(h.status().result.phase).toBe("complete")
+
+  h.channel.view({ ...query, offset: 1 })
+  const [late] = h.main()
+  expect(late?.kind === "view-result" && late.view.faces.length).toBeGreaterThan(0)
+  expect(h.status().result.phase).toBe("pending")
+
+  await h.worker()
+  h.main()
+  expect(h.status().result).toMatchObject({ phase: "complete", page: { offset: 1 } })
+  h.session.dispose()
+})
+
 it("printing pages preserve every edition printing, numbering, filters and cache identity", async () => {
   const served = origin()
   const client = createSnapshotClient(base, {
@@ -912,24 +937,38 @@ it("printing pages preserve every edition printing, numbering, filters and cache
       limit: 60,
     }
     h.channel.view(viewQuery, true)
-    await expect.poll(() => h.status().result.phase, POLL).toBe("complete")
-    const complete = h.status().result
-    if (complete.phase !== "complete" || !complete.view) throw new Error("missing printing view")
-    expect(complete.page.items.every((item) => item.key === item.printingId)).toBe(true)
-    expect(complete.view.faces).toEqual([])
+    const viewEvents = () => h.events.filter((event) => event.kind === "view-result")
+    await expect.poll(() => viewEvents().length, POLL).toBeGreaterThanOrEqual(2)
+    const [initial, enriched] = viewEvents()
+    if (!initial || !enriched) throw new Error("missing printing view")
+    expect(initial.view.page.items.every((item) => item.key === item.printingId)).toBe(true)
+    expect(initial.view.faces).toEqual([])
+    expect(enriched).toMatchObject({
+      generation: initial.generation,
+      channelId: initial.channelId,
+      queryId: initial.queryId,
+      view: { page: initial.view.page },
+    })
+    expect(enriched.view.faces.length).toBeGreaterThan(0)
+    expect(h.status().result).toMatchObject({ view: enriched.view })
     const imageChannel = h.session.createChannel()
     imageChannel.images(
-      complete.page.items.map((item) => item.printingId),
+      initial.view.page.items.map((item) => item.printingId),
       edition,
     )
     await expect.poll(() => imageChannel.getStatus().result.phase, POLL).toBe("complete")
+    expect(imageChannel.getStatus().result).toMatchObject({ faces: enriched.view.faces })
+    const cachedChannel = h.session.createChannel()
+    cachedChannel.view(viewQuery)
+    await expect.poll(() => cachedChannel.getStatus().result.phase, POLL).toBe("complete")
+    expect(cachedChannel.getStatus().result).toMatchObject({ view: enriched.view })
     const fresh = origin()
     const release = fresh.hold("snapshots/preview/current.json")
     const warm = harness(fresh, storage)
     warm.channel.view(viewQuery)
     warm.session.load(base, edition, "preview")
     await expect.poll(() => warm.status().result.phase, POLL).toBe("complete")
-    expect(warm.status().result).toMatchObject({ page: complete.page, view: complete.view })
+    expect(warm.status().result).toMatchObject({ page: initial.view.page, view: initial.view })
     expect(fresh.requests).toEqual(["snapshots/preview/current.json"])
     release()
     await warm.settled()
