@@ -357,6 +357,31 @@ describe("Worker hooks", () => {
     expect(result.current.view).toBeDefined()
     expect(result.current.view).not.toBe(shown)
   })
+  it("keeps supplied images while a completed background phase re-queries the same view", () => {
+    const { result } = renderHook(() => useListView(query, 1))
+    ready()
+    const face = {
+      printingId: "p",
+      faceId: "f",
+      intId: 1,
+      ordinal: 0,
+      asset: { availability: "missing" },
+    } satisfies ViewFace
+    answerViews([], ["p"])
+    answerViews([], ["p"], [face])
+    expect(result.current.images?.known?.("p", "f")).toBe(true)
+    const before = fake.requests.length
+    emit({ kind: "background-ready", generation: load().generation, purpose: "printings" })
+    expect(fake.requests.slice(before)).toContainEqual(expect.objectContaining({ kind: "view" }))
+    answerViews([], ["p"])
+    expect(result.current.images?.known?.("p", "f")).toBe(true)
+    act(() => {
+      window.dispatchEvent(new Event("online"))
+    })
+    ready("v2")
+    answerViews([], ["p"])
+    expect(result.current.images?.known?.("p", "f")).toBe(false)
+  })
   it("has no result without input", () => {
     const { result } = renderHook(() => useSearch(null))
     ready()

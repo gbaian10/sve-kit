@@ -325,6 +325,8 @@ export function useListView(query: SearchQuery, pages: number) {
     const state: {
       wanted: number
       displayedPages: readonly CompleteView["page"][]
+      /** Root and manifest of the shown view: image metadata stays valid while they stay. */
+      shownSnapshot: string
       value: {
         loading: boolean
         view?: CompleteView
@@ -334,6 +336,7 @@ export function useListView(query: SearchQuery, pages: number) {
     } = {
       wanted: 0,
       displayedPages: [],
+      shownSnapshot: "",
       value: { loading: true },
     }
     const listeners = new Set<() => void>()
@@ -358,19 +361,27 @@ export function useListView(query: SearchQuery, pages: number) {
       const samePages =
         displayedPages.length === pages.length &&
         displayedPages.every((page, index) => page === pages[index])
+      const snapshot =
+        provenance?.phase === "complete" ? `${provenance.root}\u0000${provenance.manifestHash}` : ""
+      const page =
+        samePages && value.view
+          ? value.view.page
+          : first && { ...first.page, items: pages.flatMap((page) => page.items) }
+      const shown = !error && complete.length === wanted && first && coherent && page
       state.value =
         error?.phase === "error"
           ? { ...value, error: error.error, loading: false }
-          : complete.length === wanted && first && coherent
+          : shown
             ? {
                 loading: false,
                 view: {
                   ...first,
-                  page:
-                    samePages && value.view
-                      ? value.view.page
-                      : { ...first.page, items: pages.flatMap((page) => page.items) },
-                  faces: complete.flatMap((view) => view.faces),
+                  page,
+                  faces: withShownFaces(
+                    complete.flatMap((view) => view.faces),
+                    snapshot === state.shownSnapshot ? value.view?.faces : undefined,
+                    page.items,
+                  ),
                 },
               }
             : {
@@ -379,6 +390,7 @@ export function useListView(query: SearchQuery, pages: number) {
                 ...(progress ? { progress } : {}),
               }
       if (coherent && pages.length === wanted) state.displayedPages = pages
+      if (shown) state.shownSnapshot = snapshot
       for (const listener of listeners) listener()
     }
     const request = (channel: SearchChannel, page: number) => {
@@ -433,6 +445,22 @@ export function useListView(query: SearchQuery, pages: number) {
     if (page) performance.mark("sve-view-ready")
   }, [page])
   return { ...result, images, imageRoot, retry: store.retry }
+}
+
+/**
+ * A background phase re-queries a shown view, and its answer arrives before the Worker resends
+ * image metadata. Faces of the same snapshot stay valid, so shown images do not drop back.
+ */
+function withShownFaces(
+  faces: readonly ViewFace[],
+  shown: readonly ViewFace[] | undefined,
+  items: CompleteView["page"]["items"],
+): readonly ViewFace[] {
+  if (!shown?.length) return faces
+  const supplied = new Set(faces.map((face) => face.printingId))
+  const listed = new Set(items.map((item) => item.printingId))
+  const kept = shown.filter((face) => !supplied.has(face.printingId) && listed.has(face.printingId))
+  return kept.length ? [...faces, ...kept] : faces
 }
 
 function retainedFaces(
