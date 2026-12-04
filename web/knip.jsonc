@@ -29,7 +29,11 @@
     // `screenshots` is a development-only CLI invoked by package scripts.
     "scripts/screenshots/main.ts",
   ],
-  "ignoreDependencies": ["@fontsource/ibm-plex-sans"],
+  "ignoreDependencies": [
+    "@fontsource/ibm-plex-sans",
+    // Remove when #2768 starts using jose.
+    "jose",
+  ],
   "entry": [
     "bench/driver.ts",
     // The battle Worker and screens (#2127, #2132) import the contract from here; nothing ships yet.
