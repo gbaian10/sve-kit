@@ -3,12 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { DEFAULT_PREFS, prefsStore } from "../settings"
 import { renderRoutes } from "../test-utils"
+import { memoryCache } from "../test-utils/cache"
 import { TestSearchWorker } from "../test-utils/search-worker"
 import { routes } from "./routes"
 
 // jsdom reports en-US as the browser language; the shell would switch to English otherwise.
 beforeEach(() => {
   vi.stubGlobal("Worker", TestSearchWorker)
+  vi.stubGlobal("caches", memoryCache())
   prefsStore.set({ uiLanguage: "zh-TW" })
 })
 
@@ -25,10 +27,13 @@ describe("route table", () => {
     // The card page's heading is the card number itself (design 06), never a generic title.
     ["/cards/BP01-001-合成経路サンプル", "BP01-001-合成経路サンプル"],
     ["/cards/_provisional/12", "12"],
+    ["/cards/scan/models", "拍卡辨識模型"],
     ["/sets", "卡包"],
     ["/sets/BP01", "查卡"],
     ["/settings", "帳號與設定"],
+    ["/account", "帳號"],
     ["/decks", "牌組"],
+    ["/decks/import", "匯入牌組"],
     ["/rules", "綜合規則"],
     ["/rules/errata", "官方勘誤卡一覽"],
     ["/nope/nothing", "找不到這一頁"],

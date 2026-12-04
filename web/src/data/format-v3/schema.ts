@@ -6,6 +6,15 @@ import { arrayValue, type JsonObject, type JsonValue, objectValue, stringValue }
 const schemaRoot: JsonObject = objectValue(contract)
 const definitions = objectValue(schemaRoot["$defs"])
 
+interface ReaderDefinition {
+  "x-columns"?: JsonValue
+  "x-types"?: JsonValue
+  "x-primary-key"?: JsonValue
+  "x-fragments"?: JsonValue
+  properties?: JsonValue
+  pattern?: JsonValue
+}
+
 const CAPABILITIES: readonly string[] = [
   "column-partition-v1",
   "fragment-container-v1",
@@ -27,7 +36,7 @@ export function profileCapabilities(version: string): readonly string[] | undefi
   return FORMAT_PROFILES.get(version)
 }
 
-export function definition(name: string, version = "4.0.0"): JsonObject {
+export function definition(name: string, version = "4.0.0"): ReaderDefinition {
   if (!profileCapabilities(version)) fail("unsupported-version", "unsupported schema profile")
   const value = definitions[name]
   if (value === undefined) throw new Error(`unknown schema definition ${name}`)

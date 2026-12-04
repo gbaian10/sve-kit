@@ -30,6 +30,34 @@ const contractSchemaDir = path.resolve(
   import.meta.dirname,
   "../carddb/src/sve_carddb/contracts/schema",
 )
+const contractSchemaFile = path.join(contractSchemaDir, "v3/contract.schema.json")
+
+function readerSchemaPlugin(): Plugin {
+  return {
+    name: "sve-reader-schema",
+    enforce: "pre",
+    load(id) {
+      if (id !== contractSchemaFile) return
+      const schema = JSON.parse(readFileSync(id, "utf8")) as {
+        $defs: Record<string, Record<string, unknown>>
+      }
+      const definitions = Object.fromEntries(
+        Object.entries(schema.$defs).map(([name, definition]) => [
+          name,
+          {
+            "x-columns": definition["x-columns"],
+            "x-types": definition["x-types"],
+            "x-primary-key": definition["x-primary-key"],
+            "x-fragments": definition["x-fragments"],
+            properties: name === "Manifest" ? definition["properties"] : undefined,
+            pattern: name === "DataVersion" ? definition["pattern"] : undefined,
+          },
+        ]),
+      )
+      return JSON.stringify({ $defs: definitions })
+    },
+  }
+}
 
 const MIME: Record<string, string> = { ".json": "application/json", ".webp": "image/webp" }
 
@@ -412,6 +440,7 @@ const config = defineConfig({
   },
   plugins: [
     buildIdPlugin(BUILD_INPUTS),
+    readerSchemaPlugin(),
     inlineThemeBoot(),
     ortBinariesNotBundled(),
     // LAN requests need a secure context for snapshot verification and offline caching.
@@ -452,7 +481,7 @@ const config = defineConfig({
     ...(tlsCertificate === undefined ? {} : { https: tlsCertificate }),
   },
   worker: {
-    plugins: () => [buildIdPlugin(BUILD_INPUTS)],
+    plugins: () => [buildIdPlugin(BUILD_INPUTS), readerSchemaPlugin()],
     rolldownOptions: {
       output: {
         entryFileNames: (chunk) =>

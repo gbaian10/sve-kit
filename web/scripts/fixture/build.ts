@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs"
+
 import {
   arrayValue,
   canonical,
@@ -6,6 +8,7 @@ import {
   type JsonObject,
   type JsonValue,
   objectValue,
+  parseJson,
   stringValue,
   utf8,
 } from "../../src/data/format-v3/json"
@@ -15,7 +18,14 @@ import { ABILITY_TYPES } from "../../src/domain/abilityTypes"
 import { CLASS_MECHANISMS, COLLAB_MECHANISMS } from "../../src/domain/printedMechanisms"
 
 function tables(): string[] {
-  return arrayValue(definition("Container")["x-tables"] ?? null).map((item) => stringValue(item))
+  const schema = new URL(
+    "../../../carddb/src/sve_carddb/contracts/schema/v3/contract.schema.json",
+    import.meta.url,
+  )
+  const definitions = objectValue(objectValue(parseJson(readFileSync(schema)))["$defs"])
+  return arrayValue(objectValue(definitions["Container"])["x-tables"]).map((item) =>
+    stringValue(item),
+  )
 }
 
 function requiredTypes(name: string, version = "4.0.0"): Set<string> {

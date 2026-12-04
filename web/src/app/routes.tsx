@@ -1,23 +1,14 @@
 import { redirect, type RouteObject } from "react-router"
 
-import { AccountPage } from "../pages/account/AccountPage"
-import { SettingsPage } from "../pages/account/SettingsPage"
 import { CardPage } from "../pages/card/CardPage"
 import { CardsPage } from "../pages/cards/CardsPage"
-import { DeckBuilderPage } from "../pages/decks/DeckBuilderPage"
-import { DeckImportPage } from "../pages/decks/DeckImportPage"
-import { DecksPage } from "../pages/decks/DecksPage"
 import { HomePage } from "../pages/home/HomePage"
-import { NotFoundPage } from "../pages/not-found/NotFoundPage"
-import { ComprehensiveRulesPage } from "../pages/rules/ComprehensiveRulesPage"
-import { ErrataPage } from "../pages/rules/ErrataPage"
-import { ErrataRedirect } from "../pages/rules/ErrataRedirect"
-import { RulesLayout } from "../pages/rules/RulesLayout"
-import { DeckScanPage } from "../pages/scan/DeckScanPage"
-import { ScanModelsPage } from "../pages/scan/ScanModelsPage"
-import { ScanPage } from "../pages/scan/ScanPage"
-import { SetsPage } from "../pages/sets/SetsPage"
 import { AppShell } from "./AppShell"
+import { loadAccount, loadDecks, loadRules, loadRulesLayout, loadSettings } from "./route-preload"
+
+const loadNotFound = async () => ({
+  Component: (await import("../pages/not-found/NotFoundPage")).NotFoundPage,
+})
 
 // Route table from docs/web/architecture.md §2. Card is a sibling of Cards on purpose: the
 // overlay/full-page choice is made from location.state, not from nesting.
@@ -25,16 +16,33 @@ export const routes: RouteObject[] = [
   {
     path: "/",
     Component: AppShell,
+    hydrateFallbackElement: <></>,
     children: [
       { index: true, Component: HomePage },
       { path: "cards", Component: CardsPage },
       { path: "cards/_provisional/:intId", Component: CardPage },
-      { path: "cards/unimplemented", Component: NotFoundPage },
-      { path: "cards/scan", Component: ScanPage },
-      { path: "cards/scan/deck", Component: DeckScanPage },
-      { path: "cards/scan/models", Component: ScanModelsPage },
+      { path: "cards/unimplemented", lazy: loadNotFound },
+      {
+        path: "cards/scan",
+        lazy: async () => ({ Component: (await import("../pages/scan/ScanPage")).ScanPage }),
+      },
+      {
+        path: "cards/scan/deck",
+        lazy: async () => ({
+          Component: (await import("../pages/scan/DeckScanPage")).DeckScanPage,
+        }),
+      },
+      {
+        path: "cards/scan/models",
+        lazy: async () => ({
+          Component: (await import("../pages/scan/ScanModelsPage")).ScanModelsPage,
+        }),
+      },
       { path: "cards/:cardNo/:slug?", Component: CardPage },
-      { path: "sets", Component: SetsPage },
+      {
+        path: "sets",
+        lazy: async () => ({ Component: (await import("../pages/sets/SetsPage")).SetsPage }),
+      },
       {
         path: "sets/:code",
         loader: ({ params, request }) => {
@@ -43,21 +51,41 @@ export const routes: RouteObject[] = [
           return redirect(`/cards${url.search}${url.hash}`)
         },
       },
-      { path: "account", Component: AccountPage },
-      { path: "settings", Component: SettingsPage },
-      { path: "decks", Component: DecksPage },
-      { path: "decks/import", Component: DeckImportPage },
-      { path: "decks/:deckId", Component: DeckBuilderPage },
+      { path: "account", lazy: loadAccount },
+      { path: "settings", lazy: loadSettings },
+      { path: "decks", lazy: loadDecks },
+      {
+        path: "decks/import",
+        lazy: async () => ({
+          Component: (await import("../pages/decks/DeckImportPage")).DeckImportPage,
+        }),
+      },
+      {
+        path: "decks/:deckId",
+        lazy: async () => ({
+          Component: (await import("../pages/decks/DeckBuilderPage")).DeckBuilderPage,
+        }),
+      },
       {
         path: "rules",
-        Component: RulesLayout,
+        lazy: loadRulesLayout,
         children: [
-          { index: true, Component: ComprehensiveRulesPage },
-          { path: "errata", Component: ErrataPage },
+          { index: true, lazy: loadRules },
+          {
+            path: "errata",
+            lazy: async () => ({
+              Component: (await import("../pages/rules/ErrataPage")).ErrataPage,
+            }),
+          },
         ],
       },
-      { path: "errata", Component: ErrataRedirect },
-      { path: "*", Component: NotFoundPage },
+      {
+        path: "errata",
+        lazy: async () => ({
+          Component: (await import("../pages/rules/ErrataRedirect")).ErrataRedirect,
+        }),
+      },
+      { path: "*", lazy: loadNotFound },
     ],
   },
   // The battle screen fills the window: it is not a page inside the shell. It exists in dev builds
