@@ -37,16 +37,6 @@ def pytest_collection_modifyitems(
                 )
             )
     # Case counts understate real-repository setup costs.
-    priority = {
-        config.rootpath / name: index
-        for index, name in enumerate(
-            (
-                "tests/workflows/test_authoring.py",
-                "tests/workflows/test_authoring_cli.py",
-            )
-        )
-    }
+    priority = config.rootpath / "tests/workflows/test_authoring.py"
     counts = Counter(item.path for item in items)
-    items.sort(
-        key=lambda item: (priority.get(item.path, len(priority)), -counts[item.path])
-    )
+    items.sort(key=lambda item: (item.path != priority, -counts[item.path]))

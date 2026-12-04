@@ -446,37 +446,39 @@ prek run --hook-stage manual web-test     # web Vitest (CI runs test:prepared af
 ### CI tests and summaries
 
 CI keeps the existing component jobs and the required `ci-ok` gate. The `python` and `rust`
-jobs run the component's hooks (and the publish tests); the carddb tests and the Rust tests
-run in parallel shards (`python-tests`, `rust-tests`). Each collected test runs in exactly
-one shard and new tests need no setup: pytest (`--shard=I/N`,
-`carddb/tests/support/sharding.py`) deals each file's tests out in turn, so the few
-minute-long real-repository tests in one file land in different shards, and
-`.github/ci/rust_tests.py --shard=I/N` lists the whole workspace, picks names by hash and
-passes them to libtest with `--exact`. The Rust shards compile dependencies with
-`opt-level = 2` (`profile.dev.package."*"`, which excludes workspace members): the
-dependencies parse the large public inputs, while every workspace crate stays unoptimised
-and instrumented and the report already excludes dependency sources. Each shard records how many tests it collected and selected; its
-summary fails if any selected test did not report a result. `python-coverage` and
-`rust-coverage` then check that the shards together ran every collected test exactly once
-and gate the merged coverage at the same thresholds as a single run: `coverage combine`
-followed by the 90% combined line + branch check for carddb. LLVM's line total counts a line
-once per function, so it cannot be rebuilt from per-line reports; each Rust shard therefore
-ships its merged profile, the coverage sections of its test objects and the exact
-`llvm-cov export` filter cargo-llvm-cov used (`.github/ci/rust_coverage.py`), and
-`rust-coverage` merges the profiles and applies the 90% line gate to llvm-cov's own total.
-It first requires identical objects from every shard and that llvm-cov reproduces each
-shard's own totals, so a mismatch fails rather than changing the measurement.
-pytest still records `--durations=30` and JUnit. Web CI generates and verifies the battle contract,
-builds WebAssembly once, and shares the outputs across formatting, lint, types, Vitest, dependency
-checks and the Vite build. The separate `engine-wasm` job builds and measures WASM on Rust changes
-that skip Web CI. Local manual test hooks
-remain available and run the whole suite at once. The hook ownership table marks direct steps
-so prek skips them.
+jobs run the component's hooks (and the publish tests). The single `python-tests` job runs
+carddb pytest with its 90% combined line and branch coverage gate, `--durations=30` and JUnit.
+Grouping tests by file lets each worker reuse expensive fixtures, and independent
+fresh-interpreter imports can run across workers.
 
-CI also uploads the carddb, Web and Rust coverage reports (file names and line hits, no card text) and the
-Web bundle size to Codecov for reference; carddb and Rust upload the merged coverage from the coverage jobs.
-Codecov statuses are informational; the gates above stay in the test and coverage steps, and a failed or
-slow upload never fails the job (each upload step has its own timeout).
+`rust-tests` uses three parallel shards. `.github/ci/rust_tests.py --shard=I/N` lists the
+whole workspace, picks names by hash and passes them to libtest with `--exact`.
+The Rust shards compile dependencies with `opt-level = 2` (`profile.dev.package."*"`,
+which excludes workspace members) to speed up parsing the large public inputs.
+Every workspace crate stays unoptimised and instrumented, and the report excludes
+dependency sources. Each shard records how many tests it collected and selected.
+Its summary fails if any selected test did not report a result. `rust-coverage` checks
+that the shards together ran every collected test exactly once. LLVM counts lines per
+function, so each shard ships its merged profile, the coverage sections of its test
+objects and the exact `llvm-cov export` filter cargo-llvm-cov used
+(`.github/ci/rust_coverage.py`). `rust-coverage` requires identical objects and verifies
+that llvm-cov reproduces each shard's totals before merging the profiles and applying
+the 90% line gate to llvm-cov's own total.
+
+Web CI generates and verifies the battle contract, then restores or builds the WebAssembly
+engine for formatting, lint, types, Vitest, dependency checks and the Vite build. The
+engine cache holds the generated engine and bindings from a build with no card export.
+An exact key covers the Rust and schema inputs, toolchain and wasm-bindgen versions, and
+Bun build inputs. A miss saves the build before the later checks run: a PR's save stays in
+that PR's scope, and PRs also restore what `main` saved. The separate `engine-wasm` job builds and measures WASM on Rust changes that skip Web CI.
+Local manual test hooks run the whole suite at once. The hook ownership table marks direct
+steps so prek skips them.
+
+CI uploads carddb, Web and Rust coverage (file names and line hits, no card text) and the
+Web bundle size to Codecov. `python-tests` uploads its own coverage report and
+`rust-coverage` uploads the merged Rust report. Codecov statuses are informational.
+The gates run in the test and coverage steps; a failed or slow upload never fails the job,
+and each upload step has its own timeout.
 The carddb pytest results go to Codecov Test Analytics only after `.github/ci/junit_public.py` rewrites them:
 parameters become a short hash, failure messages and captured output are dropped, because the raw JUnit
 can hold card wording. The Web results come from `web/scripts/ci/public-junit-reporter.ts`, which names
@@ -486,7 +488,7 @@ retry show up as flaky (`--retry=2` hides them from the built-in reports).
 Changes to DSL author files, named bodies and their index run `author-data` and the Rust
 suite. The focused Python job covers cases that read the checked-in author files. The Rust
 input generator also validates the complete author inventory. Changes that also select
-the full Python suite get those cases through the usual Python shards. The fresh-interpreter
+the full Python suite get those cases through `python-tests`. The fresh-interpreter
 import matrix runs for Python code, dependency, toolchain and CI changes.
 
 Draft pull requests run only the quick checks (repository hooks and the title). Component
@@ -505,7 +507,7 @@ Open **Actions → a workflow run → Summary** for test totals, passed/skipped/
 elapsed time and coverage. Python and Web include the slowest 30 cases and counts/time per
 source file. Case times include setup/teardown and overlap under parallel execution; they
 are not wall time. Rust reports aggregate test-binary counts/time and build/coverage wall time.
-Each shard has its own test summary; the coverage jobs add the shard totals and merged coverage.
+Each Rust shard has its own test summary. `rust-coverage` adds the shard totals and merged coverage.
 Rust per-case timings are not collected by the stable libtest reporter.
 The **Failed tests** section lists all reported failures regardless of duration. It shows
 the repository path and line from the traceback or panic when available, plus a fixed
@@ -513,10 +515,9 @@ failure description. The test function, Web case ordinal or Rust libtest path id
 the case.
 
 Raw test output and JUnit may contain official card wording. They stay in runner temporary
-files, are removed after the job and are never uploaded or cached. Only each passing shard's
-coverage data and test counts reach the coverage job, as a one-day workflow artifact: carddb
-coverage data (source paths, line and branch hits) or the Rust profile with the objects'
-coverage sections (function names, source paths and counters). Summaries omit raw failure
+files, are removed after the job and are never uploaded or cached. Each passing Rust shard
+passes its coverage profile, the objects' coverage sections (function names, source paths
+and counters) and test counts to `rust-coverage` as a one-day workflow artifact. Summaries omit raw failure
 messages, assertion operands, captured output, parameter values and arbitrary Web case
 descriptions. A missing report is reported explicitly and cannot make a failing test step pass.
 
@@ -525,11 +526,10 @@ the latest `main` and its CI must be green**; the ruleset does not enforce this 
 so the maintainer and merge coordinator must check it.
 
 `CI_PYTEST_WORKERS` is an optional repository variable, default `4`, accepted range `1`–`4`.
-CI never uses `-n auto`; Cargo and Vitest are also limited to four workers. Only the two
-slowest suites are sharded, three ways each; every Rust shard builds the same binaries itself,
-because building once would add a sequential job and a large artifact to the critical path. Concurrency cancels older PR runs; `main` runs are never cancelled by a
-newer push. Dependency caches retain their existing keys and only `main` writes them;
-PRs read the default-branch caches. Each hook cache is restored,
+CI uses at most four workers for pytest, Cargo and Vitest. Each Rust shard builds the same
+binaries because a shared build would add a sequential job and a large artifact to the
+critical path. Concurrency cancels older PR runs. Dependency caches are written on `main`
+and read by PRs. Each hook cache is restored,
 prepared and saved separately to keep prek environments separate by job. Existing mypy data
 is carried forward; PR mypy still validates source hashes and checks changed modules,
 so a retained cache is never proof that current types passed. Rust target caching remains
