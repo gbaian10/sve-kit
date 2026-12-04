@@ -655,7 +655,7 @@ fn a_broken_group_fails_even_when_not_asserted() {
     assert!(failures.iter().any(|f| f.what == "group not contiguous"));
 }
 
-// --- the G1 entry fails closed ---
+// --- value comparison (contract 2.3) ---
 
 #[test]
 fn numbers_compare_by_value_at_any_depth() {
