@@ -16,7 +16,7 @@ import { deckProblems } from "../../domain/deck/rules"
 import type { Deck } from "../../domain/deck/types"
 import { UI_TEXT_LANG } from "../../domain/nameDisplay"
 import { currentUiLanguage } from "../../i18n"
-import { decksStore, useDecks, usePrefs } from "../../settings"
+import { deckSaveMessage, decksStore, useDecks, usePrefs } from "../../settings"
 import { PageTitle } from "../PageTitle"
 import { CardPool, type PoolScope } from "./CardPool"
 import { CountStepper } from "./CountStepper"
@@ -210,8 +210,8 @@ function DeckBuilder({ deck }: { readonly deck: Deck }) {
           },
         },
         (next) => {
-          decksStore.save(next, deck).catch(() => {
-            toast.show({ message: t("decks.saveFailed") })
+          decksStore.save(next, deck).catch((error: unknown) => {
+            toast.show({ message: t(deckSaveMessage(error)) })
           })
         },
       ),

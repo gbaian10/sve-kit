@@ -20,7 +20,10 @@ const report = {
 }
 const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 })
 
-function fixture(configured = true) {
+function fixture({ secret = true, preVerificationLimit = true } = {}) {
+  const verifyLimit = vi
+    .fn<(input: { key: string }) => Promise<{ success: boolean }>>()
+    .mockResolvedValue({ success: true })
   const limit = vi
     .fn<(input: { key: string }) => Promise<{ success: boolean }>>()
     .mockResolvedValue({ success: true })
@@ -41,10 +44,11 @@ function fixture(configured = true) {
       head: () => Promise.reject(new Error("Unexpected bucket access")),
     },
     ASSETS: { fetch: () => Promise.reject(new Error("Unexpected asset request")) },
-    ...(configured ? { TURNSTILE_SECRET: "1x0000000000000000000000000000000AA" } : {}),
+    ...(secret ? { TURNSTILE_SECRET: "1x0000000000000000000000000000000AA" } : {}),
     REPORT_GITHUB_APP_ID: "123",
     REPORT_GITHUB_INSTALLATION_ID: "456",
     REPORT_GITHUB_PRIVATE_KEY: privateKey.export({ type: "pkcs8", format: "pem" }),
+    ...(preVerificationLimit ? { CARD_REPORT_VERIFY_LIMITER: { limit: verifyLimit } } : {}),
     CARD_REPORT_LIMITER: { limit },
     CARD_REPORT_KV: kv,
   }
@@ -58,7 +62,7 @@ function fixture(configured = true) {
       env,
       { waitUntil: () => undefined },
     )
-  return { entries, kv, limit, log, send, upstream }
+  return { entries, kv, limit, log, send, upstream, verifyLimit }
 }
 
 function mockGitHubIssue(upstream: ReturnType<typeof fixture>["upstream"], number: number) {
@@ -92,7 +96,7 @@ it("rejects invalid fields before calling external services", async () => {
 })
 
 it("refuses a report with a rejected Turnstile token", async () => {
-  const { send, upstream, limit, log } = fixture()
+  const { send, upstream, limit, log, verifyLimit } = fixture()
   upstream.mockResolvedValueOnce(Response.json({ success: false }))
 
   const response = await send()
@@ -100,8 +104,22 @@ it("refuses a report with a rejected Turnstile token", async () => {
   expect(response.status).toBe(403)
   expect(await response.json()).toEqual({ error: "verification-failed" })
   expect(upstream).toHaveBeenCalledExactlyOnceWith(siteverify, expect.anything())
+  expect(verifyLimit).toHaveBeenCalledOnce()
   expect(limit).not.toHaveBeenCalled()
   expect(log).toHaveBeenCalledExactlyOnceWith("card-report: siteverify")
+})
+
+it("rate-limits verification attempts without contacting Siteverify", async () => {
+  const { send, upstream, limit, log, verifyLimit } = fixture()
+  verifyLimit.mockResolvedValueOnce({ success: false })
+
+  const response = await send()
+
+  expect(response.status).toBe(429)
+  expect(await response.json()).toEqual({ error: "rate-limited" })
+  expect(upstream).not.toHaveBeenCalled()
+  expect(limit).not.toHaveBeenCalled()
+  expect(log).toHaveBeenCalledExactlyOnceWith("card-report: verify-rate-limit")
 })
 
 it("refuses a report over the rate limit without contacting GitHub", async () => {
@@ -117,16 +135,19 @@ it("refuses a report over the rate limit without contacting GitHub", async () =>
   expect(log).toHaveBeenCalledExactlyOnceWith("card-report: rate-limit")
 })
 
-it("reports missing secrets without calling external services", async () => {
-  const { log, send, upstream } = fixture(false)
+it.each([{ secret: false }, { preVerificationLimit: false }])(
+  "reports missing configuration (%j) without calling external services",
+  async (settings) => {
+    const { log, send, upstream } = fixture(settings)
 
-  const response = await send()
+    const response = await send()
 
-  expect(response.status).toBe(503)
-  expect(await response.json()).toEqual({ error: "not-configured" })
-  expect(upstream).not.toHaveBeenCalled()
-  expect(log).toHaveBeenCalledExactlyOnceWith("card-report: configuration")
-})
+    expect(response.status).toBe(503)
+    expect(await response.json()).toEqual({ error: "not-configured" })
+    expect(upstream).not.toHaveBeenCalled()
+    expect(log).toHaveBeenCalledExactlyOnceWith("card-report: configuration")
+  },
+)
 
 it("opens a labeled issue with literal user text and keeps contact details in private KV", async () => {
   const { send, upstream, limit, kv } = fixture()

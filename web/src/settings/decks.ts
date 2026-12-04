@@ -1,20 +1,15 @@
 import { useSyncExternalStore } from "react"
 
 import { AccountRequestError, cloudDeckApi } from "../data"
+import { withinDeckLimits } from "../domain/deck/share"
 import type { Deck } from "../domain/deck/types"
 import { accountSession, hadCloudSession } from "./account-api"
 import { deleteDeck, readDecks, removeImportedDeck, writeDeck } from "./decks-db"
 
+type ImportStatus = "ready" | "importing" | "import-error" | "import-full" | "import-skipped"
+
 export interface DeckSync {
-  status:
-    | "ready"
-    | "saving"
-    | "error"
-    | "importing"
-    | "import-error"
-    | "import-full"
-    | "conflict"
-    | "session-expired"
+  status: ImportStatus | "saving" | "error" | "conflict" | "session-expired"
   drafts: readonly Deck[]
 }
 
@@ -25,6 +20,12 @@ export type DecksState =
 const CHANNEL = "sve-kit-decks"
 type Change = (decks: readonly Deck[]) => readonly Deck[]
 type Version = { token: string | null }
+class CloudDeckLimitError extends Error {}
+
+export function deckSaveMessage(error: unknown): "decks.cloud.limits" | "decks.saveFailed" {
+  return error instanceof CloudDeckLimitError ? "decks.cloud.limits" : "decks.saveFailed"
+}
+
 const newestFirst = (a: Deck, b: Deck) =>
   b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id)
 
@@ -40,7 +41,7 @@ function createDecksStore() {
   let transportError = false
   let cloudLoaded = false
   let sessionExpired = false
-  let importStatus: "ready" | "importing" | "import-error" | "import-full" = "ready"
+  let importStatus: ImportStatus = "ready"
   let conflict = false
   const pending: Change[] = []
   const versions = new WeakMap<Deck, Version>()
@@ -134,13 +135,24 @@ function createDecksStore() {
     }
     importStatus = "importing"
     show()
+    let skipped = false
     try {
       for (const deck of local) {
-        await cloudDeckApi.import(id, deck)
+        if (!withinDeckLimits(deck)) {
+          skipped = true
+          continue
+        }
+        try {
+          await cloudDeckApi.import(id, deck)
+        } catch (error) {
+          if (!(error instanceof AccountRequestError && error.status === 400)) throw error
+          skipped = true
+          continue
+        }
         await removeImportedDeck(deck)
       }
       channel?.postMessage("changed")
-      importStatus = "ready"
+      importStatus = skipped ? "import-skipped" : "ready"
     } catch (error) {
       importStatus =
         error instanceof AccountRequestError && error.status === 422
@@ -208,6 +220,9 @@ function createDecksStore() {
   }
 
   const send = async (deck: Deck, previous?: Deck) => {
+    if (state.status === "loading") await load()
+    if (account !== null && !withinDeckLimits(deck))
+      throw new CloudDeckLimitError("Deck exceeds cloud limits")
     const result: Version = { token: null }
     versions.set(deck, result)
     const base = previous === undefined ? undefined : versions.get(previous)

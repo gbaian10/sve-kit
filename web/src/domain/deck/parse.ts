@@ -1,3 +1,4 @@
+import type { SharedDeck } from "../accounts"
 import {
   type Deck,
   type DeckBasis,
@@ -54,37 +55,30 @@ function parseLeader(value: unknown): DeckLeader | null | undefined {
   return { cardId: value["cardId"], ...optionalPrinting(value) }
 }
 
+export function parseDeckContent(value: unknown): SharedDeck | null {
+  if (!isRecord(value)) return null
+  const { name, edition } = value
+  if (!isString(name) || (edition !== "jp" && edition !== "en")) return null
+  const format = parseFormat(value["format"], edition)
+  const basis = parseBasis(value["basis"])
+  const leader = parseLeader(value["leader"])
+  const main = parseEntries(value["main"])
+  const evolve = parseEntries(value["evolve"])
+  const side = parseEntries(value["side"])
+  if (format === null || basis === null || leader === undefined) return null
+  if (main === null || evolve === null || side === null) return null
+  return { name, edition, format, basis, leader, main, evolve, side }
+}
+
 /**
  * Reads one stored record. Browser storage is untyped and a record can be damaged or come from
  * another build, so anything that does not match exactly is refused as a whole.
  */
 export function parseDeck(value: unknown): Deck | null {
   if (!isRecord(value)) return null
-  const { id, name, edition, createdAt, updatedAt, revision } = value
-  const basis = parseBasis(value["basis"])
-  const leader = parseLeader(value["leader"])
-  const main = parseEntries(value["main"])
-  const evolve = parseEntries(value["evolve"])
-  const side = parseEntries(value["side"])
-  if (!isString(id) || !isString(name) || !isTime(createdAt) || !isTime(updatedAt)) return null
-  if (edition !== "jp" && edition !== "en") return null
-  const format = parseFormat(value["format"], edition)
-  if (format === null) return null
+  const { id, createdAt, updatedAt, revision } = value
+  if (!isString(id) || !isTime(createdAt) || !isTime(updatedAt)) return null
   if (typeof revision !== "number" || !Number.isInteger(revision) || revision < 1) return null
-  if (basis === null || leader === undefined) return null
-  if (main === null || evolve === null || side === null) return null
-  return {
-    id,
-    name,
-    edition,
-    format,
-    basis,
-    leader,
-    main,
-    evolve,
-    side,
-    createdAt,
-    updatedAt,
-    revision,
-  }
+  const content = parseDeckContent(value)
+  return content === null ? null : { id, ...content, createdAt, updatedAt, revision }
 }

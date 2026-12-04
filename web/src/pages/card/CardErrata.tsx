@@ -7,7 +7,6 @@ import { OriginalBox } from "../../components/card/OriginalBox"
 import { useTextLanguage } from "../../components/card/text-language"
 import { Button } from "../../components/ui/Button"
 import { cn } from "../../components/ui/cn"
-import { Link } from "../../components/ui/Link"
 import {
   arrayValue,
   type CardErratum,
@@ -19,6 +18,7 @@ import {
   textDiff,
   type TextRange,
 } from "../../data"
+import { externalHttpsUrl } from "../../domain/external-url"
 import { usePrefs } from "../../settings"
 
 const SIDES = ["before", "after"] as const
@@ -165,11 +165,7 @@ export function CardErrata({
             <p className="text-12 text-text-3">{t("errata.diffHint")}</p>
             {state.notices.map(({ url, version, changes, printed, printings, fullTranslation }) => (
               <div key={stringValue(version["id"])} className="space-y-3">
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-12 text-text-2">
-                  <Link to={url} target="_blank" rel="noreferrer">
-                    {t("errata.official")}
-                  </Link>
-                </div>
+                <ErrataSourceLink url={url} />
                 {printings.some(({ cardNo }) => cardNo) && (
                   <p className="text-12 leading-relaxed text-text-3">
                     {t("errata.printings")}{" "}
@@ -283,5 +279,23 @@ export function CardErrata({
         )}
       </div>
     </section>
+  )
+}
+
+function ErrataSourceLink({ url }: { readonly url: string }) {
+  const { t } = useTranslation()
+  const href = externalHttpsUrl(url)
+  if (!href) return null
+  return (
+    <div className="text-12">
+      <a
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="text-accent-text underline-offset-2 hover:underline"
+      >
+        {t("errata.official")}
+      </a>
+    </div>
   )
 }

@@ -801,6 +801,11 @@ export default {
       sessionExpired:
         "下書きはこのタブに保持されます。別のタブで同じアカウントにログインしてから、ここに戻ってください。",
       importError: "移行できていないローカルデッキがあります。もう一度お試しください。",
+      importSkipped:
+        "クラウドの制限に合わないデッキはこのブラウザーに残っています。ログアウト中に編集し、再度ログインして同期してください。",
+      nameLimit: "デッキ名は制御文字やゼロ幅文字を含まない1～50文字で入力してください。",
+      limits:
+        "クラウドの制限を超えています。デッキ名は表示可能な1～50文字、カードIDは有効なものを使用し、各区分は120行、各行は60枚までにしてください。",
       conflict: "別の端末がこのデッキを変更しました。クラウド版を確認してください。",
       draft: "下書き「{{name}}」は未保存です。",
       saveCopy: "コピーを保存",
@@ -811,6 +816,8 @@ export default {
       readShort: "サーバー共有コードで読み込む",
       readingShort: "共有デッキを読み込み中…",
       shortMissing: "このサーバー共有コードを読み込めませんでした。",
+      shortAdjusted:
+        "以前に共有されたデッキの一部の項目を短縮・省略・初期化しました。コピーを作成する前に内容を確認してください。",
     },
     engineUnsupported: "対戦エンジン未対応のカードを含む",
     pageTitle: "マイデッキ",
@@ -831,7 +838,7 @@ export default {
     deleteNamed: "{{name}}を削除",
     deleteTitle: "デッキを削除しますか？",
     deleteHint: "「{{name}}」をこのブラウザから削除します。元に戻せません。",
-    copyName: "{{name}}（コピー）",
+    copySuffix: "（コピー）",
     updatedAt: "更新：{{date}}",
     counts: "メインデッキ {{main}}・エボルヴデッキ {{evolve}}",
     nameLabel: "デッキ名",

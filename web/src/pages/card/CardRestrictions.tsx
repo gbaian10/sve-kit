@@ -3,12 +3,12 @@ import { useTranslation } from "react-i18next"
 
 import { RestrictionBadge } from "../../components/card/RestrictionBadge"
 import { Button } from "../../components/ui/Button"
-import { Link } from "../../components/ui/Link"
 import {
   type CardRestrictionDetails,
   loadCardRestrictionDetails,
   type SnapshotClient,
 } from "../../data"
+import { externalHttpsUrl } from "../../domain/external-url"
 import type { Region } from "../../domain/search"
 
 export function CardRestrictions({
@@ -73,30 +73,38 @@ export function CardRestrictions({
       {value.status.state === "partial" && (
         <p className="text-12 text-text-3">{t("filters.restrictionsPartial")}</p>
       )}
-      {value.restrictions.map((entry) => (
-        <div key={entry.id} className="flex flex-wrap items-center gap-2 text-13">
-          <RestrictionBadge restrictions={[entry]} />
-          <span>
-            {entry.maxCopies === null
-              ? t("restrictions.combination")
-              : entry.maxCopies === 0
-                ? t("restrictions.banned")
-                : t("restrictions.fullLimit", { count: entry.maxCopies })}
-          </span>
-          <time dateTime={entry.effectiveFrom}>
-            {t("restrictions.effective", { date: entry.effectiveFrom })}
-          </time>
-          {entry.sourceUrl ? (
-            <Link to={entry.sourceUrl} target="_blank" rel="noreferrer">
-              {value.status.synthetic
-                ? t("restrictions.syntheticSource")
-                : t("restrictions.source")}
-            </Link>
-          ) : (
-            <span>{t("restrictions.sourceMissing")}</span>
-          )}
-        </div>
-      ))}
+      {value.restrictions.map((entry) => {
+        const href = externalHttpsUrl(entry.sourceUrl)
+        return (
+          <div key={entry.id} className="flex flex-wrap items-center gap-2 text-13">
+            <RestrictionBadge restrictions={[entry]} />
+            <span>
+              {entry.maxCopies === null
+                ? t("restrictions.combination")
+                : entry.maxCopies === 0
+                  ? t("restrictions.banned")
+                  : t("restrictions.fullLimit", { count: entry.maxCopies })}
+            </span>
+            <time dateTime={entry.effectiveFrom}>
+              {t("restrictions.effective", { date: entry.effectiveFrom })}
+            </time>
+            {href ? (
+              <a
+                href={href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-accent-text underline-offset-2 hover:underline"
+              >
+                {value.status.synthetic
+                  ? t("restrictions.syntheticSource")
+                  : t("restrictions.source")}
+              </a>
+            ) : (
+              <span>{t("restrictions.sourceMissing")}</span>
+            )}
+          </div>
+        )
+      })}
     </section>
   )
 }

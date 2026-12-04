@@ -4,8 +4,9 @@ import {
   type CloudDeck,
   DECK_SHARE_PATH,
   type Provider,
-  type SharedDeck,
+  SHORT_CODE,
 } from "../domain/accounts"
+import { readSharedDeck } from "../domain/deck/share"
 import type { Deck } from "../domain/deck/types"
 
 export class AccountRequestError extends Error {
@@ -75,6 +76,13 @@ export const cloudDeckApi = {
     request<null>(deckUrl(deckId), id, "DELETE", { previous }),
   share: (id: string, deckId: string, previous: string) =>
     request<{ code: string }>(`${deckUrl(deckId)}/share`, id, "POST", { previous }),
-  readShare: (code: string) =>
-    request<SharedDeck>(`${DECK_SHARE_PATH}/${encodeURIComponent(code)}`, null, "GET"),
+  readShare: async (code: string) => {
+    if (!SHORT_CODE.test(code)) throw new AccountRequestError(404)
+    const result = readSharedDeck(
+      await request<unknown>(`${DECK_SHARE_PATH}/${code}`, null, "GET"),
+      code,
+    )
+    if (result === null) throw new AccountRequestError(502)
+    return result
+  },
 }

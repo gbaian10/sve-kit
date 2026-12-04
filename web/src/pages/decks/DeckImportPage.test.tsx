@@ -40,6 +40,7 @@ async function openImport(path = "/decks/import") {
 describe("DeckImportPage", () => {
   it("loads a server share link and lets a guest keep a copy in the browser", async () => {
     const code = "ABC234"
+    const cardId = `c:${"1".repeat(32)}`
     routeFixtureFetch((url) => {
       if (url !== `/api/deck-shares/${code}`) return undefined
       return Promise.resolve(
@@ -49,7 +50,7 @@ describe("DeckImportPage", () => {
           format: "standard",
           basis: { kind: "class", classCode: "royal" },
           leader: null,
-          main: [{ cardId: "c:bp01-002", count: 2 }],
+          main: [{ cardId, count: 2 }],
           evolve: [],
           side: [],
         }),
@@ -69,8 +70,35 @@ describe("DeckImportPage", () => {
       })
       expect(storedDecks()[0]).toMatchObject({
         name: "分享牌組",
-        main: [{ cardId: "c:bp01-002", count: 2 }],
+        main: [{ cardId, count: 2 }],
       })
+    } finally {
+      routeFixtureFetch(undefined)
+    }
+  })
+
+  it("shows an adjusted preview when an older server share exceeds today's limits", async () => {
+    routeFixtureFetch((url) =>
+      url === "/api/deck-shares/ABC234"
+        ? Promise.resolve(
+            Response.json({
+              name: "過長".repeat(30),
+              edition: "jp",
+              format: "standard",
+              basis: { kind: "class", classCode: "royal" },
+              leader: null,
+              main: [{ cardId: `c:${"1".repeat(32)}`, count: 61 }],
+              evolve: [],
+              side: [],
+            }),
+          )
+        : undefined,
+    )
+    try {
+      await openImport("/decks/import?s=ABC234")
+      const preview = await screen.findByRole("region", { name: "辨識結果" })
+      expect(within(preview).getByText("主牌組 60 張・進化牌組 0 張・候補 0 張")).toBeVisible()
+      expect(screen.getByText(/舊分享的部分欄位已縮短/)).toBeVisible()
     } finally {
       routeFixtureFetch(undefined)
     }

@@ -274,7 +274,22 @@ describe("Worker accounts", () => {
 
     const rename = (nickname: unknown, device = player) =>
       call("/api/account", { method: "PATCH", body: JSON.stringify({ nickname }) }, device)
-    for (const nickname of ["", "  ", "A".repeat(33), "\tPlayer", "A\u0085B", "Nul\u0000", 42]) {
+    for (const nickname of [
+      "",
+      "  ",
+      "A".repeat(33),
+      "\tPlayer",
+      "A\u0085B",
+      "Nul\u0000",
+      "A\u202eB",
+      "A\u200bB",
+      "A\u200cB",
+      "A\u200dB",
+      "😀\u200d😀",
+      "A\u2060B",
+      "\ufeffPlayer",
+      42,
+    ]) {
       expect((await rename(nickname)).status).toBe(400)
     }
     const stranger = await signIn("discord", "stranger")
@@ -283,6 +298,8 @@ describe("Worker accounts", () => {
     )
     expect((await sessionRequest(player)).account?.nickname).toBe(defaultName)
 
+    const emojiName = "Player 👩🏽‍💻"
+    expect(await json(await rename(emojiName))).toEqual({ nickname: emojiName })
     const nickname = "𠮷".repeat(32)
     expect(await json(await rename(`  ${nickname}  `))).toEqual({ nickname })
     expect((await sessionRequest(secondDevice)).account?.nickname).toBe(nickname)
@@ -324,6 +341,42 @@ describe("Worker accounts", () => {
         )
       ).status,
     ).toBe(409)
+  })
+
+  it("keeps existing oversized decks and shares readable while rejecting new writes", async () => {
+    const owner = await signIn("google", "owner")
+    const original = deck("Original")
+    const { version } = await json<Result>(await save(owner, original, null))
+    const legacy = { ...original, name: "🃏".repeat(51) }
+    const sharePath = `/api/account/decks/${original.id}/share`
+    const share = () =>
+      call(sharePath, { method: "POST", body: JSON.stringify({ previous: version }) }, owner)
+
+    expect((await save(owner, legacy, version)).status).toBe(400)
+    expect(
+      (
+        await call(
+          "/api/account/decks/import",
+          { method: "POST", body: JSON.stringify(legacy) },
+          owner,
+        )
+      ).status,
+    ).toBe(400)
+
+    sqlite
+      .prepare("UPDATE account_decks SET payload = ? WHERE id = ?")
+      .run(JSON.stringify(legacy), original.id)
+    expect(await list(owner)).toEqual([{ version, deck: legacy }])
+    expect((await share()).status).toBe(400)
+    const { name, edition, format, basis, leader, main, evolve, side } = legacy
+    const legacyShare = { name, edition, format, basis, leader, main, evolve, side }
+    sqlite
+      .prepare(
+        "INSERT INTO account_deck_shares (code, account_id, deck_id, version, payload) VALUES (?, ?, ?, ?, ?)",
+      )
+      .run("ABC234", owner.account, original.id, version, JSON.stringify(legacyShare))
+    expect(await call("/api/deck-shares/ABC234").then(json)).toEqual(legacyShare)
+    expect(await share().then(json)).toEqual({ code: "ABC234" })
   })
 
   it("retries local imports without duplication, preserves colliding decks, and shares immutable versions", async () => {

@@ -16,6 +16,7 @@ import {
   type RulesRegion,
   rulesRegionFor,
 } from "../../data"
+import { externalHttpsUrl } from "../../domain/external-url"
 import { currentUiLanguage } from "../../i18n"
 import { usePrefs } from "../../settings"
 import { RulesToc, type TocEntry } from "./RulesToc"
@@ -374,6 +375,7 @@ export function ComprehensiveRulesPage() {
       </p>
     )
   const { index } = rules
+  const href = externalHttpsUrl(index.source_url)
   return (
     <div>
       <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-13 text-text-2">
@@ -381,14 +383,16 @@ export function ComprehensiveRulesPage() {
           {t("rules.version", { version: index.version })}
         </span>
         <span>{t("rules.lastUpdated", { date: index.last_updated })}</span>
-        <a
-          href={index.source_url}
-          target="_blank"
-          rel="noreferrer"
-          className="text-accent-text underline-offset-2 hover:underline"
-        >
-          {t("rules.officialPdf")}
-        </a>
+        {href && (
+          <a
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-accent-text underline-offset-2 hover:underline"
+          >
+            {t("rules.officialPdf")}
+          </a>
+        )}
       </p>
       {mode === "translated" && translatedCount < rules.nodes.length && (
         <p className="mt-4 rounded-card border border-dashed border-border bg-surface-1 px-4 py-3 text-13 text-pretty text-text-2">

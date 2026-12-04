@@ -15,6 +15,7 @@ import {
   officialCardLinks,
   type SnapshotClient,
 } from "../../data"
+import { externalHttpsUrl } from "../../domain/external-url"
 import { currentUiLanguage } from "../../i18n"
 import { usePrefs } from "../../settings"
 import { referenceLabel } from "./reference-links"
@@ -115,20 +116,24 @@ function OfficialLinkRows({ links }: { readonly links: readonly OfficialCardLink
   const { t } = useTranslation()
   return (
     <ul className="space-y-1.5">
-      {links.map((link) => (
-        <li key={link.region} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-14">
-          <a
-            href={link.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 text-accent-text underline-offset-2 hover:underline"
-          >
-            {t(`digital.official.${link.region}`)}
-            <ExternalLink className="size-3.5" aria-hidden="true" />
-            <span className="sr-only">{t("digital.newTab")}</span>
-          </a>
-        </li>
-      ))}
+      {links.map((link) => {
+        const href = externalHttpsUrl(link.url)
+        if (!href) return null
+        return (
+          <li key={link.region} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-14">
+            <a
+              href={href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-accent-text underline-offset-2 hover:underline"
+            >
+              {t(`digital.official.${link.region}`)}
+              <ExternalLink className="size-3.5" aria-hidden="true" />
+              <span className="sr-only">{t("digital.newTab")}</span>
+            </a>
+          </li>
+        )
+      })}
     </ul>
   )
 }
@@ -136,14 +141,15 @@ function OfficialLinkRows({ links }: { readonly links: readonly OfficialCardLink
 /** An unlisted printing has no official page or digital counterpart; only its public sources. */
 function SourceLinks({ urls }: { readonly urls: readonly string[] }) {
   const { t } = useTranslation()
-  if (urls.length === 0) return null
+  const links = urls.flatMap((url) => externalHttpsUrl(url) ?? [])
+  if (links.length === 0) return null
   return (
     <section className="mt-6" aria-label={t("digital.sectionTitle")}>
       <h3 className="text-13 font-semibold text-text-3">{t("digital.sectionTitle")}</h3>
       <div className="mt-1.5 rounded-control border border-border p-2.5">
         <h4 className="mb-1.5 text-12 text-text-3">{t("digital.sources")}</h4>
         <ul className="space-y-1.5">
-          {urls.map((url) => (
+          {links.map((url) => (
             <li key={url} className="text-14">
               <a
                 href={url}

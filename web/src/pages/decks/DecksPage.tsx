@@ -15,9 +15,10 @@ import { Notice } from "../../components/ui/Notice"
 import { useToast } from "../../components/ui/toast-context"
 import { classStyle } from "../../domain/classes"
 import { createDeck, duplicateDeck, renameDeck, totalCount } from "../../domain/deck/model"
+import { cloudCopyName, validCloudDeckName } from "../../domain/deck/share"
 import type { Deck } from "../../domain/deck/types"
 import { currentUiLanguage } from "../../i18n"
-import { decksStore, useDecks, usePrefs } from "../../settings"
+import { deckSaveMessage, decksStore, useDecks, usePrefs } from "../../settings"
 import { PageTitle } from "../PageTitle"
 import { useDeckLabels } from "./deck-labels"
 import { DeckSyncStatus } from "./DeckSyncStatus"
@@ -48,10 +49,13 @@ export function DecksPage() {
     setRenaming(null)
   })
   const decks = state.status === "ready" ? state.decks : []
+  const cloud = state.cloud !== undefined
+  const rename = renameValue.trim()
+  const invalidRename = cloud && rename !== "" && !validCloudDeckName(rename)
   // Storage failures are rare (quota, a blocked database); say so instead of dropping the change.
   const persist = (work: Promise<void>) => {
-    work.catch(() => {
-      toast.show({ message: t("decks.saveFailed") })
+    work.catch((error: unknown) => {
+      toast.show({ message: t(deckSaveMessage(error)) })
     })
   }
   const newButton = (
@@ -146,15 +150,11 @@ export function DecksPage() {
                       size="sm"
                       aria-label={t("decks.duplicateNamed", { name: deck.name })}
                       onClick={() => {
-                        persist(
-                          decksStore.save(
-                            duplicateDeck(
-                              deck,
-                              t("decks.copyName", { name: deck.name }),
-                              new Date(),
-                            ),
-                          ),
-                        )
+                        const suffix = t("decks.copySuffix")
+                        const name = cloud
+                          ? cloudCopyName(deck.name, suffix)
+                          : `${deck.name}${suffix}`
+                        persist(decksStore.save(duplicateDeck(deck, name, new Date())))
                       }}
                     >
                       <Copy className="size-3.5" aria-hidden="true" />
@@ -205,6 +205,7 @@ export function DecksPage() {
           )
         }}
         defaultName={t("decks.newNamePlaceholder", { n: decks.length + 1 })}
+        cloud={cloud}
         classOptions={labels.classOptions}
         titles={labels.titles}
         titlesEdition={labels.titlesEdition}
@@ -251,11 +252,10 @@ export function DecksPage() {
           <div className="flex gap-2">
             <Button
               variant="primary"
-              disabled={renameValue.trim() === ""}
+              disabled={rename === "" || invalidRename}
               onClick={() => {
-                const name = renameValue.trim()
-                if (renaming && name !== "" && name !== renaming.name)
-                  persist(decksStore.save(renameDeck(renaming, name, new Date()), renaming))
+                if (renaming && rename !== "" && !invalidRename && rename !== renaming.name)
+                  persist(decksStore.save(renameDeck(renaming, rename, new Date()), renaming))
                 closeRename()
               }}
             >
@@ -273,12 +273,14 @@ export function DecksPage() {
             autoComplete="off"
             enterKeyHint="done"
             value={renameValue}
+            aria-invalid={invalidRename}
             onChange={(event) => {
               setRenameValue(event.target.value)
             }}
             className="h-11 rounded-button border border-border bg-surface-1 px-3 text-15 text-text-1"
           />
         </label>
+        {invalidRename && <p className="text-12 text-danger">{t("decks.cloud.nameLimit")}</p>}
       </Dialog>
     </div>
   )

@@ -10,6 +10,7 @@ import {
 } from "../../app/snapshot"
 import { loadCardErrata, stringValue } from "../../data"
 import { printingPath } from "../../domain/cardRoute"
+import { externalHttpsUrl } from "../../domain/external-url"
 import { displayName } from "../../domain/nameDisplay"
 import { DEFAULT_QUERY } from "../../domain/query/model"
 import { currentUiLanguage } from "../../i18n"
@@ -94,6 +95,7 @@ export function ErrataPage() {
           <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
             {rows.map((card) => {
               const notice = notices.get(card.printingId)
+              const href = externalHttpsUrl(notice?.url)
               return (
                 <li key={card.printingId}>
                   <article className="flex h-full gap-4 rounded-card border border-border bg-surface-1 p-4 shadow-sm transition hover:border-accent/50 hover:bg-surface-2">
@@ -128,11 +130,11 @@ export function ErrataPage() {
                       <p className="mt-2 line-clamp-2 min-h-5 text-13 text-text-2">
                         {notice?.date || notice?.title || t("errata.noticeDetailsUnavailable")}
                       </p>
-                      {notice?.url && (
+                      {href && (
                         <a
-                          href={notice.url}
+                          href={href}
                           target="_blank"
-                          rel="noreferrer"
+                          rel="noopener noreferrer"
                           className="mt-2 inline-flex text-13 text-accent-text underline-offset-2 hover:underline"
                         >
                           {t("errata.official")}

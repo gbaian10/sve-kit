@@ -22,7 +22,10 @@ export interface Account {
 export const ACCOUNT_DELETE_CONFIRMATION = "DELETE"
 
 export function normalizedNickname(value: unknown): string | null {
-  if (typeof value !== "string" || /\p{Cc}/u.test(value)) return null
+  if (typeof value !== "string" || /[\p{Cc}\p{Bidi_Control}\u200b\u200c\u2060\ufeff]/u.test(value))
+    return null
+  // Keep ZWJ only where it participates in a recognized emoji sequence.
+  if (value.replace(/\p{RGI_Emoji_ZWJ_Sequence}/gv, "").includes("\u200d")) return null
   const nickname = value.trim()
   return /^.{1,32}$/su.test(nickname) ? nickname : null
 }

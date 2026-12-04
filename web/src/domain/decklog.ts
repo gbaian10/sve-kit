@@ -74,8 +74,8 @@ export type DeckLogError = (typeof DECKLOG_ERRORS)[number]
 
 // DeckLog's card numbers as seen in both editions: `BP09-LD02`, `PR-339`, `BP09-R047EN`, `SDD03-LD01EN`.
 const CARD_NO = /^[A-Z0-9][A-Za-z0-9]*-[A-Za-z0-9Ⓢ]{1,16}$/u
-const MAX_COPIES = 60
-const MAX_ROWS = 120
+export const MAX_COPIES = 60
+export const MAX_ROWS = 120
 
 /** A list section in DeckLog's shape or ours, or `undefined` unless every row is well formed. */
 export function readDeckLogCards(value: unknown): DeckLogCard[] | undefined {

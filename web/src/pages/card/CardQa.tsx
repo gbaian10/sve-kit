@@ -6,7 +6,6 @@ import { OriginalBox } from "../../components/card/OriginalBox"
 import { useTextLanguage } from "../../components/card/text-language"
 import { TranslationSourceLine } from "../../components/card/TranslationSourceLine"
 import { Button } from "../../components/ui/Button"
-import { Link } from "../../components/ui/Link"
 import { Notice } from "../../components/ui/Notice"
 import { rovingRadioKeyDown } from "../../components/ui/useRovingRadio"
 import {
@@ -19,6 +18,7 @@ import {
   SnapshotError,
   stringValue,
 } from "../../data"
+import { externalHttpsUrl } from "../../domain/external-url"
 import type { Region } from "../../domain/search"
 import { type FieldDisplay, usePrefs } from "../../settings"
 import { type CardQa as CardQaResult, cardQaDate, loadCardQa, type QaEntry } from "./qa-data"
@@ -190,6 +190,7 @@ function QaItem({
   // One source line covers both texts unless their translations differ in kind or confidence.
   const shared = qualities.length > 0 && qualities.every((quality) => quality === qualities[0])
   const translated = mode === "original" ? [] : values.filter((value) => value?.translated)
+  const href = externalHttpsUrl(entry.url)
   return (
     <li
       aria-label={entry.number ?? undefined}
@@ -198,10 +199,15 @@ function QaItem({
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-12 text-text-2">
         {entry.number && <span className="font-mono font-semibold">{entry.number}</span>}
-        {entry.url && (
-          <Link to={entry.url} target="_blank" rel="noreferrer">
+        {href && (
+          <a
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-accent-text underline-offset-2 hover:underline"
+          >
             {t("qa.official")}
-          </Link>
+          </a>
         )}
       </div>
       <QaLine

@@ -4,7 +4,7 @@ import "fake-indexeddb/auto"
 import { afterEach, expect, it, vi } from "vitest"
 
 import { createDeck, renameDeck } from "../domain/deck/model"
-import { decksStore } from "./decks"
+import { deckSaveMessage, decksStore } from "./decks"
 import { readDecks, writeDeck } from "./decks-db"
 
 const title = (name: string) =>
@@ -18,6 +18,8 @@ afterEach(() => {
 })
 
 it("moves local decks only after confirmation and preserves queued edits after a conflict", async () => {
+  const oversized = { ...title("🃏".repeat(51)), id: "0" }
+  await writeDeck(oversized)
   const local = title("Local deck")
   await writeDeck(local)
   let cloud = { deck: local, version: crypto.randomUUID() }
@@ -62,9 +64,15 @@ it("moves local decks only after confirmation and preserves queued edits after a
     await vi.waitFor(() => {
       expect(decksStore.get().cloud?.status).toBe("import-error")
     })
-    expect(await readDecks()).toEqual([local])
+    expect(await readDecks()).toEqual([oversized, local])
     await decksStore.retrySync()
-    expect(await readDecks()).toEqual([])
+    expect(await readDecks()).toEqual([oversized])
+    expect(decksStore.get().cloud?.status).toBe("import-skipped")
+    expect(uploads).toBe(2)
+
+    expect(await decksStore.save(oversized).catch(deckSaveMessage)).toBe("decks.cloud.limits")
+    expect(writeCalls).toBe(0)
+    expect(decksStore.get().cloud?.drafts).toEqual([])
     const original = decksStore.get()
     if (original.status !== "ready" || original.decks[0] === undefined)
       throw new Error("Deck missing")
@@ -103,7 +111,7 @@ it("moves local decks only after confirmation and preserves queued edits after a
       decks: [cloud.deck],
       cloud: { drafts: [second] },
     })
-    expect(await readDecks()).toEqual([])
+    expect(await readDecks()).toEqual([oversized])
   } finally {
     unsubscribe()
   }

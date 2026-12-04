@@ -199,6 +199,19 @@ describe("CardExternalLinks", () => {
     expect(screen.queryByRole("link")).toBeNull()
   })
 
+  it("renders only HTTPS references for an unlisted printing", async () => {
+    const { client } = makeClient([])
+    const printing = {
+      ...jpPrinting(),
+      catalog_state: "unlisted",
+      reference_urls: ["http://example.test/reference", "https://example.test/reference"],
+    }
+    await show(client, "zh-TW", "c:one", catalogWithPrintings([printing]))
+    const link = screen.getByRole("link")
+    expect(link).toHaveAttribute("href", "https://example.test/reference")
+    expect(link).toHaveAttribute("rel", "noopener noreferrer")
+  })
+
   it("skips an unlisted printing when selecting another region's official page", async () => {
     const { client } = makeClient([])
     const unlisted = { ...jpPrinting(), id: "p:jp-unlisted", catalog_state: "unlisted" }

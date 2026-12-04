@@ -8,6 +8,7 @@ import { cn } from "../../components/ui/cn"
 import { Dialog } from "../../components/ui/Dialog"
 import { Segmented } from "../../components/ui/Segmented"
 import { classStyle } from "../../domain/classes"
+import { validCloudDeckName } from "../../domain/deck/share"
 import { type DeckBasis, type DeckFormat, FORMATS_OF } from "../../domain/deck/types"
 import type { Region } from "../../domain/search"
 import type { ClassOption } from "./deck-labels"
@@ -30,6 +31,7 @@ export function NewDeckDialog({
   defaultEdition,
   onEditionChange,
   defaultName,
+  cloud = false,
   classOptions,
   titles,
   titlesEdition,
@@ -43,6 +45,7 @@ export function NewDeckDialog({
   readonly onEditionChange: (edition: Region) => void
   /** Used when the name is left empty. */
   readonly defaultName: string
+  readonly cloud?: boolean
   readonly classOptions: readonly ClassOption[] | undefined
   /** The titles of `titlesEdition`; undefined while its cards load. */
   readonly titles: readonly TitleOption[] | undefined
@@ -53,6 +56,8 @@ export function NewDeckDialog({
 }) {
   const { t } = useTranslation()
   const [name, setName] = useState("")
+  const deckName = name.trim() || defaultName
+  const invalidName = cloud && !validCloudDeckName(deckName)
   const [chosenEdition, setChosenEdition] = useState<Region | null>(null)
   const edition = chosenEdition ?? defaultEdition
   // Until the chosen edition's cards are in, the other edition's titles must not be offered.
@@ -97,10 +102,10 @@ export function NewDeckDialog({
         <div className="flex gap-2">
           <Button
             variant="primary"
-            disabled={basis === undefined}
+            disabled={basis === undefined || invalidName}
             onClick={() => {
-              if (!basis) return
-              onCreate({ name: name.trim() || defaultName, edition, format, basis })
+              if (!basis || invalidName) return
+              onCreate({ name: deckName, edition, format, basis })
             }}
           >
             {t("decks.create")}
@@ -118,6 +123,7 @@ export function NewDeckDialog({
             autoComplete="off"
             enterKeyHint="done"
             value={name}
+            aria-invalid={invalidName}
             onChange={(event) => {
               setName(event.target.value)
             }}
@@ -125,6 +131,7 @@ export function NewDeckDialog({
             className="h-11 rounded-button border border-border bg-surface-1 px-3 text-15 text-text-1"
           />
         </label>
+        {invalidName && <p className="text-12 text-danger">{t("decks.cloud.nameLimit")}</p>}
         <div className="flex flex-col gap-1 text-13 text-text-2">
           <span>{t("account.cardEdition")}</span>
           <Segmented
