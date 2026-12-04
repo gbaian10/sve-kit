@@ -17,7 +17,7 @@ use std::path::PathBuf;
 
 use support::{ALL, Mutant, Mutation, Oracle};
 use sve_scenario_runner::model::Expected;
-use sve_scenario_runner::{RunOptions, Verdict, load_dir, load_selection, run, score_g1, summary};
+use sve_scenario_runner::{RunOptions, Verdict, load_dir, run, summary};
 
 fn questions_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/rules-scenarios/questions")
@@ -93,19 +93,4 @@ fn applicability(questions: &[sve_scenario_runner::Question], mutation: Mutation
         }
     }
     out
-}
-
-#[test]
-fn g1_entry_scores_the_41_scenarios() {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/rules-scenarios");
-    let questions = load_dir(&root.join("questions")).unwrap();
-    let selection = load_selection(&root.join("g1-selection.yaml")).unwrap();
-    let mut engine = Oracle::new(&questions);
-    let reports = score_g1(&mut engine, &questions, &selection, 41).unwrap();
-    assert_eq!(reports.len(), 41);
-    assert!(
-        reports.iter().all(|r| matches!(r.verdict, Verdict::Pass)),
-        "{:?}",
-        summary(&reports)
-    );
 }

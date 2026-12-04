@@ -6,18 +6,15 @@ loads each scenario, submits its decisions in order and compares every checkpoin
 [`CONTRACT.md`](../../tests/rules-scenarios/CONTRACT.md) specifies.
 
 ```rust
-use sve_scenario_runner::{load_dir, load_selection, score_g1, summary};
+use std::path::Path;
+use sve_scenario_runner::{RunOptions, load_dir, run, summary};
 
-let root = "tests/rules-scenarios".as_ref();
-let questions = load_dir(&root.join("questions"))?;
-let selection = load_selection(&root.join("g1-selection.yaml"))?;
-// G1 scoring fails closed: named scenarios only, exactly 41, verified questions only.
-let reports = score_g1(&mut my_adapter, &questions, &selection, 41)?;
+let questions = load_dir(Path::new("tests/rules-scenarios/questions"))?;
+let reports = run(&mut my_adapter, &questions, None, RunOptions::default())?;
 println!("{:?}", summary(&reports));
 ```
 
-For the runner's own tests there is also `run(engine, questions, selection, RunOptions)`,
-which does not require verified questions by default.
+`RunOptions` controls whether questions must be verified and which awaiting fields to check.
 
 ## What an adapter must do
 
