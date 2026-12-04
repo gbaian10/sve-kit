@@ -238,12 +238,7 @@ def test_independent_asset_tampering_is_rejected(
             True,
         )
     elif case == "missing-blob":
-        path = output.preview / variant.path
-        if case == "missing-blob":
-            path.unlink()
-        else:
-            data = path.read_bytes()
-            path.write_bytes(data[:-1] + bytes([data[-1] ^ 1]))
+        (output.preview / variant.path).unlink()
     else:
         changes = {
             "variant-id": replace(variant, image_id="wrong"),

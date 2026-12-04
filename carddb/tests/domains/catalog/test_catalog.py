@@ -72,3 +72,28 @@ def test_current_language_registration_preserves_provenance_and_rejects_conflict
         ):
             register_languages(db, (changed,))
         assert db.rows("language") == before
+
+
+def language(code: str, *fallback: str) -> Language:
+    return Language(code=code, fallback_order=fallback, display_name="Synthetic")
+
+
+@pytest.mark.parametrize(
+    ("languages", "message"),
+    [
+        ((language("en", "en"),), "Invalid language fallback closure"),
+        ((language("en", "fr"),), "Invalid language fallback closure"),
+        ((language("en"), language("en")), "Duplicate language configuration"),
+        (
+            (language("zh-Hant", "en"), language("en", "zh-Hant")),
+            "Japanese/English UI cannot fall back to Traditional Chinese",
+        ),
+    ],
+)
+def test_language_registration_rejects_invalid_closure_and_duplicates(
+    languages: tuple[Language, ...], message: str
+) -> None:
+    with create_database(compile_build()) as db:
+        with pytest.raises(ValueError, match=f"^{message}$"), db.transaction():
+            register_languages(db, languages)
+        assert not db.rows("language")

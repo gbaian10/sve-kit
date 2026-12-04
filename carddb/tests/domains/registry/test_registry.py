@@ -689,7 +689,7 @@ def test_correction_projection_preserves_observations(
         validate(entries)
     if scenario == "already_fixed":
         inputs.jp["BP02-071"].faces[0].text = "Corrected rule."
-        if with_sections and scenario == "already_fixed":
+        if with_sections:
             inputs.jp["BP02-071"].faces[0].sections = []
     elif scenario == "conflict":
         inputs.jp["BP02-071"].faces[0].name = "Changed source with unchanged raw effect"

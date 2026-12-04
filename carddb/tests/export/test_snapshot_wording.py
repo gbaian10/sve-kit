@@ -139,15 +139,14 @@ def test_pending_display_rejects_independent_public_constraint(
         )
         view["printing_product"].append(inclusion)
         wording["undated_printing_ids"] = []
-        if change == "same_day_different":
-            physical["observations"] = [
-                {
-                    "revision_id": "r:a1",
-                    "state": "available",
-                    "source_url": "https://example.invalid/b",
-                }
-            ]
-            object_value(array(wording["candidates"])[1])["revision_id"] = "r:a1"
+        physical["observations"] = [
+            {
+                "revision_id": "r:a1",
+                "state": "available",
+                "source_url": "https://example.invalid/b",
+            }
+        ]
+        object_value(array(wording["candidates"])[1])["revision_id"] = "r:a1"
     elif change == "latest_conflict":
         observed = object_value(
             array(object_value(array(view["printing"][0]["faces"])[0])["observations"])[

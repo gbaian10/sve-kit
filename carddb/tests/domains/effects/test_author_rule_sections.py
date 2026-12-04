@@ -63,7 +63,6 @@ def test_rule_sections_require_complete_ability_coverage(
     abilities = array(card["abilities"])
     if case == "reminder_filler":
         object_value(abilities[1])["covers"] = [1]
-    if case == "reminder_filler":
         card["ignored"] = [{"section": 1, "line": 2, "reason": "reminder"}]
     if case == "unmarked":
         del card["rule_sections"]
