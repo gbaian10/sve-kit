@@ -76,12 +76,11 @@ tests/private_pytrace_marker.py:1: AssertionError
         (self.folder / "coverage.json").write_text(
             json.dumps({"totals": {"percent_covered": 91.25}}), encoding="utf-8"
         )
-        self.write_shard("shard.json", 1, 3, collected=12, selected=5)
 
     def write_shard(
         self, name: str, index: int, total: int, *, collected: int, selected: int
     ) -> None:
-        """Write one shard's counts as the sharded test runners do."""
+        """Write one shard's counts as the Rust sharded test runner does."""
         (self.folder / name).write_text(
             json.dumps(
                 {
@@ -149,56 +148,27 @@ tests/test_export.py:13: in test_read
         assert ":999" not in summary
         assert "Assertion failed (details omitted)" in summary
 
-    def test_python_shard_must_run_every_assigned_test(self) -> None:
-        """A shard fails when its report lacks assigned tests or its counts."""
+    def test_python_summary_reports_the_full_gate(self) -> None:
+        """Show the coverage report alongside the test counts."""
         self.write_junit()
-        with contextlib.redirect_stdout(io.StringIO()):
-            assert main(["python", str(self.folder)]) == 0
-        self.write_shard("shard.json", 1, 3, collected=12, selected=6)
-        output = io.StringIO()
-        with contextlib.redirect_stdout(output):
-            assert main(["python", str(self.folder)]) == 1
-        assert "did not report a result" in output.getvalue()
-        (self.folder / "shard.json").unlink()
-        output = io.StringIO()
-        with contextlib.redirect_stdout(output):
-            assert main(["python", str(self.folder)]) == 1
-        assert "Shard counts unavailable" in output.getvalue()
-        assert "Failed/errors: **2**" in output.getvalue()
-        assert PRIVATE not in output.getvalue()
-
-    def test_python_combined_coverage_keeps_the_full_gate(self) -> None:
-        """Merged Python coverage is gated at 90 percent once every shard is present."""
-        self.write_shard("shard-1.json", 1, 2, collected=7, selected=3)
-        self.write_shard("shard-2.json", 2, 2, collected=7, selected=4)
-        (self.folder / "coverage.json").write_text(
-            json.dumps({"totals": {"percent_covered": 89.5}}), encoding="utf-8"
-        )
-        output = io.StringIO()
-        with contextlib.redirect_stdout(output):
-            assert main(["python-coverage", str(self.folder)]) == 1
-        assert "required **90%**" in output.getvalue()
-        assert "**89.50%**" in output.getvalue()
+        summary = junit_summary("python", self.folder)
+        assert "required **90%**" in summary
+        assert "**91.25%**" in summary
         assert (
-            "Test scope: **full**; public SVE fixtures and synthetic cases"
-            in output.getvalue()
+            "Test scope: **full**; public SVE fixtures and synthetic cases" in summary
         )
-        assert "every collected test ran exactly once" in output.getvalue()
-        (self.folder / "coverage.json").write_text(
-            json.dumps({"totals": {"percent_covered": 90}}), encoding="utf-8"
-        )
-        with contextlib.redirect_stdout(io.StringIO()):
-            assert main(["python-coverage", str(self.folder)]) == 0
         (self.folder / "coverage.json").unlink()
-        output = io.StringIO()
-        with contextlib.redirect_stdout(output):
-            assert main(["python-coverage", str(self.folder)]) == 1
-        assert "Statistics unavailable" in output.getvalue()
+        assert "coverage unavailable" in junit_summary("python", self.folder)
+        summary = junit_summary("author-data", self.folder)
+        assert "Combined line + branch" not in summary
+        assert "Failed/errors: **2**" in summary
+        assert PRIVATE not in summary
 
     def test_incomplete_shards_fail_the_combined_gate(self) -> None:
         """Missing, duplicated or inconsistent shards cannot pass at any coverage."""
         (self.folder / "coverage.json").write_text(
-            json.dumps({"totals": {"percent_covered": 100}}), encoding="utf-8"
+            json.dumps({"data": [{"totals": {"lines": {"percent": 100}}}]}),
+            encoding="utf-8",
         )
         for shards in (
             [(1, 3, 9, 3), (2, 3, 9, 3)],
@@ -219,16 +189,16 @@ tests/test_export.py:13: in test_read
                 )
             output = io.StringIO()
             with contextlib.redirect_stdout(output):
-                assert main(["python-coverage", str(self.folder)]) == 1
+                assert main(["rust-coverage", str(self.folder)]) == 1
             assert "do not add up" in output.getvalue()
         for path in self.folder.glob("shard-*.json"):
             path.unlink()
         with contextlib.redirect_stdout(io.StringIO()):
-            assert main(["python-coverage", str(self.folder)]) == 1
+            assert main(["rust-coverage", str(self.folder)]) == 1
         # A boolean is an int in Python but never a valid count.
         self.write_shard("shard-1.json", 1, 1, collected=True, selected=1)
         with contextlib.redirect_stdout(io.StringIO()):
-            assert main(["python-coverage", str(self.folder)]) == 1
+            assert main(["rust-coverage", str(self.folder)]) == 1
 
     def test_rust_combined_coverage_keeps_the_full_gate(self) -> None:
         """The merged llvm-cov line total is gated at 90 percent once every shard is present."""

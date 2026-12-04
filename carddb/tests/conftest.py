@@ -30,7 +30,6 @@ from .support.shared_case_fixtures import default_text_case as default_text_case
 pytest_plugins = (
     "tests.support.time_budget",
     "tests.support.scheduling",
-    "tests.support.sharding",
 )
 
 if TYPE_CHECKING:

@@ -99,7 +99,7 @@ def overlapping_imports(worker_id):
         {
             "tests/test_other_a.py",
             "tests/workflows/test_authoring.py",
-            "tests/workflows/test_authoring_cli.py",
+            "tests/test_other_b.py",
             "tests/test_bulk.py",
         }
         if prioritize

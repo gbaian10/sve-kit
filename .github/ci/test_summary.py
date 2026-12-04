@@ -17,8 +17,7 @@ from typing import cast
 
 EXPECTED_ARGS = 2
 FULL_THRESHOLD = 90
-# python and rust summarise one CI shard; the -coverage kinds gate the merged shards.
-KINDS = ("python", "publish", "web", "rust", "python-coverage", "rust-coverage")
+KINDS = ("author-data", "python", "publish", "web", "rust", "rust-coverage")
 ROOT = Path(__file__).resolve().parents[2]
 PYTEST_LOCATION = re.compile(
     r"^(?P<file>[A-Za-z0-9_./-]+\.py):(?P<line>[1-9][0-9]{0,6}):"
@@ -234,12 +233,12 @@ def scope_description(kind: str = "python") -> str:
     return "Test scope: **full**; public SVE fixtures and synthetic cases run for every PR."
 
 
-def coverage_description(folder: Path, *, rust: bool, kind: str = "python") -> str:
+def coverage_description(folder: Path, kind: str) -> str:
     """Keep failure counts visible even when failing tests prevented coverage export."""
     _, minimum = coverage_scope(kind)
-    label = "Line" if rust else "Combined line + branch"
+    label = "Combined line + branch"
     try:
-        percent = coverage(folder / "coverage.json", rust=rust)
+        percent = coverage(folder / "coverage.json", rust=False)
     except (OSError, ValueError, TypeError, KeyError, IndexError):
         return f"{label} coverage unavailable; required **{minimum:g}%**."
     return f"{label} coverage: **{percent:.2f}%**, required **{minimum:g}%**."
@@ -308,31 +307,30 @@ def partition_description(folder: Path) -> tuple[str, bool]:
     )
 
 
-def combined_summary(kind: str, folder: Path) -> tuple[str, int]:
-    """Check the shard partition and the full coverage gate on the merged data."""
-    component = kind.removesuffix("-coverage")
-    rust = component == "rust"
-    _, minimum = coverage_scope(component)
-    label = "Line" if rust else "Combined line + branch"
+def combined_summary(folder: Path) -> tuple[str, int]:
+    """Check the Rust shard partition and gate coverage on the merged LLVM data."""
+    _, minimum = coverage_scope("rust")
     partition, complete = partition_description(folder)
-    # python-coverage writes coverage.json with `coverage json`, rust_coverage.py with llvm-cov.
-    percent = coverage(folder / "coverage.json", rust=rust)
+    percent = coverage(folder / "coverage.json", rust=True)
     lines = [
-        f"## {component.title()} coverage (all shards)",
+        "## Rust coverage (all shards)",
         "",
-        scope_description(component),
+        scope_description("rust"),
         partition,
-        f"{label} coverage: **{percent:.2f}%**, required **{minimum:g}%**.",
+        f"Line coverage: **{percent:.2f}%**, required **{minimum:g}%**.",
     ]
     return "\n".join(lines) + "\n", int(not complete or percent < minimum)
 
 
 def junit_summary(kind: str, folder: Path) -> str:
     """Render counts, timings and safe locations for Python or Web."""
-    project = {"python": "carddb", "publish": "publish", "web": "web"}[kind]
-    cases, elapsed = junit(
-        folder / "junit.xml", python=kind in {"python", "publish"}, project=project
-    )
+    project = {
+        "author-data": "carddb",
+        "python": "carddb",
+        "publish": "publish",
+        "web": "web",
+    }[kind]
+    cases, elapsed = junit(folder / "junit.xml", python=kind != "web", project=project)
     if not cases:
         msg = "Report has no test cases"
         raise ValueError(msg)
@@ -351,15 +349,13 @@ def junit_summary(kind: str, folder: Path) -> str:
         lines.append(
             f"Command wall time (including startup/coverage): **{wall:.2f} s**."
         )
-    if kind == "publish":
+    if kind in {"python", "publish"}:
         lines.extend(
             [
                 scope_description(kind),
-                coverage_description(folder, rust=False, kind=kind),
+                coverage_description(folder, kind),
             ]
         )
-    if kind == "python":
-        lines.append(shard_description(folder, len(cases))[0])
     failures = []
     for case in cases:
         if case.failure is None:
@@ -415,14 +411,6 @@ def rust_results(folder: Path) -> tuple[str, list[tuple[str, str, str, str]]]:
         msg = "No Rust test result lines"
         raise ValueError(msg)
     return source, results
-
-
-def ran(kind: str, folder: Path) -> int:
-    """Count every test of this shard that reported a result, including failures and skips."""
-    if kind == "rust":
-        _, results = rust_results(folder)
-        return sum(int(row[0]) + int(row[1]) + int(row[2]) for row in results)
-    return len(junit(folder / "junit.xml", python=True)[0])
 
 
 # Cargo names each binary it runs; only repository paths and crate names reach the summary.
@@ -515,17 +503,18 @@ def main(argv: list[str]) -> int:
         sys.stderr.write(f"Usage: test_summary.py {'|'.join(KINDS)} REPORT_DIRECTORY\n")
         return 2
     kind, directory = argv
+    folder = Path(directory)
     status = 0
     try:
-        folder = Path(directory)
-        if kind.endswith("-coverage"):
-            summary, status = combined_summary(kind, folder)
+        if kind == "rust-coverage":
+            summary, status = combined_summary(folder)
         elif kind == "rust":
             summary = rust_summary(folder)
+            _, results = rust_results(folder)
+            count = sum(int(row[0]) + int(row[1]) + int(row[2]) for row in results)
+            status = int(not shard_description(folder, count)[1])
         else:
             summary = junit_summary(kind, folder)
-        if kind in {"python", "rust"}:
-            status = int(not shard_description(folder, ran(kind, folder))[1])
         if kind == "publish":
             try:
                 _, minimum = coverage_scope(kind)

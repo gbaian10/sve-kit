@@ -17,13 +17,7 @@ import yaml
 
 from hooks import ROOT, main, owners
 
-# Jobs that run a component's tests, and the jobs that gate the shards' merged coverage.
 TEST_JOBS = ("author-data", "python-tests", "rust-tests", "web")
-COVERAGE_JOBS = ("python-coverage", "rust-coverage")
-COVERAGE_DIRS = {
-    "python-tests": "sve-python-coverage",
-    "rust-tests": "sve-rust-coverage",
-}
 
 
 class DirectTestTests(unittest.TestCase):
@@ -125,14 +119,14 @@ class DirectTestTests(unittest.TestCase):
             yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text()),
         )
         jobs = cast("dict[str, dict[str, object]]", workflow["jobs"])
-        for job in (*TEST_JOBS, "python", *COVERAGE_JOBS):
+        for job in (*TEST_JOBS, "python", "rust-coverage"):
             steps = cast("list[dict[str, object]]", jobs[job]["steps"])
             # A component job that runs can skip neither its tests nor its coverage gate.
             if job in TEST_JOBS:
                 test = next(step for step in steps if step.get("id") == "tests")
                 assert "run" in test
                 assert "if" not in test
-            if job in COVERAGE_JOBS:
+            if job == "rust-coverage":
                 gate = next(step for step in steps if step.get("id") == "coverage")
                 assert "if" not in gate
             cleanup = next(
@@ -146,13 +140,13 @@ class DirectTestTests(unittest.TestCase):
             for step in cast("list[dict[str, object]]", job.get("steps", []))
             if "upload-artifact@" in str(step.get("uses"))
         ]
-        # Only the shards' coverage data crosses jobs; raw reports stay on the runner.
-        assert sorted(name for name, _ in uploads) == ["python-tests", "rust-tests"]
-        for name, step in uploads:
-            options = cast("dict[str, object]", step["with"])
-            assert options["path"] == f"${{{{ runner.temp }}}}/{COVERAGE_DIRS[name]}/"
-            assert options["retention-days"] == 1
-            assert step["if"] == "${{ steps.tests.outcome == 'success' }}"
+        # Only Rust shard coverage crosses jobs; raw reports stay on the runner.
+        [(name, upload)] = uploads
+        assert name == "rust-tests"
+        options = cast("dict[str, object]", upload["with"])
+        assert options["path"] == "${{ runner.temp }}/sve-rust-coverage/"
+        assert options["retention-days"] == 1
+        assert upload["if"] == "${{ steps.tests.outcome == 'success' }}"
 
     def test_ci_does_not_require_private_checkout_or_credentials(self) -> None:
         """Python and Rust CI read public inputs without adding private credentials."""
@@ -161,7 +155,6 @@ class DirectTestTests(unittest.TestCase):
             "author-data",
             "python",
             "python-tests",
-            "python-coverage",
             "rust",
             "rust-tests",
             "rust-coverage",
@@ -192,7 +185,6 @@ class DirectTestTests(unittest.TestCase):
                 root = Path(folder)
                 for path in (
                     root / "reports/test.log",
-                    root / "coverage/shard-1.coverage",
                     root / "data/private-input",
                     root / "pytest-of-test/marker",
                     root / "carddb/htmlcov/marker",
@@ -205,7 +197,6 @@ class DirectTestTests(unittest.TestCase):
                     env={
                         **os.environ,
                         "REPORT_DIR": str(root / "reports"),
-                        "COVERAGE_DIR": str(root / "coverage"),
                         "SVE_DATA_DIR": str(root / "data"),
                         "RUNNER_TEMP": str(root),
                     },
@@ -217,8 +208,6 @@ class DirectTestTests(unittest.TestCase):
                 assert not (root / "data").exists()
                 assert not (root / "pytest-of-test").exists()
                 assert not (root / "carddb/htmlcov").exists()
-                if job == "python-tests":
-                    assert not (root / "coverage").exists()
 
     def test_component_test_steps_preserve_failure_and_private_logs(self) -> None:
         """Fail each actual test step and ensure status and diagnostics stay private."""
@@ -242,7 +231,8 @@ class DirectTestTests(unittest.TestCase):
                 failure_status = 7
                 tool = root / executable
                 tool.write_text(
-                    f"#!/bin/bash\necho synthetic_private_diagnostic\nexit {failure_status}\n",
+                    '#!/bin/bash\nprintf "%s\\n" "$@" > "$ARGV_FILE"\n'
+                    f"echo synthetic_private_diagnostic\nexit {failure_status}\n",
                     encoding="utf-8",
                 )
                 tool.chmod(0o700)
@@ -262,6 +252,8 @@ class DirectTestTests(unittest.TestCase):
                         "SVE_DATA_DIR": str(root / "data"),
                         "COVERAGE_DIR": str(root / "coverage"),
                         "SHARD": "1/3",
+                        "PYTHON_RUNTIME": "true",
+                        "ARGV_FILE": str(root / "argv"),
                         "PYTEST_WORKERS": "4",
                     },
                     capture_output=True,
@@ -274,25 +266,34 @@ class DirectTestTests(unittest.TestCase):
                 )
                 log = next((root / "reports").glob("*.log"))
                 assert "synthetic_private_diagnostic" in log.read_text(encoding="utf-8")
-                # A failed shard hands nothing to the coverage job.
+                if job == "python-tests":
+                    arguments = (root / "argv").read_text().splitlines()
+                    assert "--cov-fail-under=90" in arguments
+                    assert not any(
+                        argument.startswith("--shard") for argument in arguments
+                    )
+                # A failed Rust shard hands nothing to the coverage job.
                 assert not (root / "coverage").exists()
 
 
-class ShardTests(unittest.TestCase):
-    """Sharding keeps the full test scope and the unchanged 90% gates."""
+class RequiredTests(unittest.TestCase):
+    """Required check results and Rust shard coverage are enforced."""
 
     def workflow(self) -> dict[str, dict[str, object]]:
         """Return the CI jobs."""
         workflow = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())
         return cast("dict[str, dict[str, object]]", workflow["jobs"])
 
-    def test_ci_ok_rejects_failed_cancelled_or_missing_required_shards(self) -> None:
+    def test_ci_ok_rejects_failed_cancelled_or_skipped_required_jobs(self) -> None:
         """Run the real gate: every new required job must succeed; unchanged components may skip."""
         jobs = self.workflow()
         script = str(cast("list[dict[str, object]]", jobs["ci-ok"]["steps"])[0]["run"])
-        for component in ("python", "rust"):
+        for component, required_jobs in (
+            ("python", ("python-tests",)),
+            ("rust", ("rust-tests", "rust-coverage")),
+        ):
             for state in ("success", "failure", "cancelled", "skipped"):
-                for job in (f"{component}-tests", f"{component}-coverage"):
+                for job in required_jobs:
                     with self.subTest(job=job, state=state):
                         needs: dict[str, dict[str, object]] = {
                             name: {"result": state if name == job else "success"}
@@ -322,126 +323,102 @@ class ShardTests(unittest.TestCase):
             )
             assert result.returncode == 0
 
-    def test_coverage_steps_apply_gates_and_preserve_failure(self) -> None:
-        """The real shell steps invoke the coverage gates and propagate their failure."""
+    def test_rust_coverage_step_applies_gate_and_preserves_failure(self) -> None:
+        """The Rust coverage step invokes the gate and propagates its failure."""
         jobs = self.workflow()
-        for job, executable in (
-            ("python-coverage", "uv"),
-            ("rust-coverage", "python3"),
-        ):
-            with self.subTest(job=job), tempfile.TemporaryDirectory() as folder:
-                failure_status = 7
-                root = Path(folder)
-                script = str(
-                    next(
-                        step["run"]
-                        for step in cast("list[dict[str, object]]", jobs[job]["steps"])
-                        if step.get("id") == "coverage"
+        with tempfile.TemporaryDirectory() as folder:
+            failure_status = 7
+            root = Path(folder)
+            script = str(
+                next(
+                    step["run"]
+                    for step in cast(
+                        "list[dict[str, object]]", jobs["rust-coverage"]["steps"]
                     )
+                    if step.get("id") == "coverage"
                 )
-                tool = root / "bin" / executable
-                tool.parent.mkdir()
-                tool.write_text(
-                    '#!/bin/bash\nprintf "%s\\n" "$@" >> "$ARGV_FILE"\n'
-                    'for argument in "$@"; do\n'
-                    f'  if [[ "$argument" == report || "$argument" == *.py ]]; then exit {failure_status}; fi\n'
-                    "done\n",
-                    encoding="utf-8",
-                )
-                tool.chmod(0o700)
-                result = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] -- actual coverage step with a failing external tool
-                    [shutil.which("bash") or "bash", "-eu", "-c", script],
-                    cwd=root,
-                    env={
-                        **os.environ,
-                        "PATH": f"{tool.parent}{os.pathsep}{os.environ['PATH']}",
-                        "DATA_DIR": str(root / "coverage"),
-                        "ARGV_FILE": str(root / "argv"),
-                    },
-                    capture_output=True,
-                    check=False,
-                )
-                assert result.returncode == failure_status
-                arguments = (root / "argv").read_text().splitlines()
-                if job == "python-coverage":
-                    assert "combine" in arguments
-                    assert "--fail-under=90" in arguments
-                else:
-                    assert arguments == [
-                        ".github/ci/rust_coverage.py",
-                        str(root / "coverage"),
-                    ]
+            )
+            tool = root / "bin" / "python3"
+            tool.parent.mkdir()
+            tool.write_text(
+                '#!/bin/bash\nprintf "%s\\n" "$@" >> "$ARGV_FILE"\n'
+                f"exit {failure_status}\n",
+                encoding="utf-8",
+            )
+            tool.chmod(0o700)
+            result = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] -- actual coverage step with a failing external tool
+                [shutil.which("bash") or "bash", "-eu", "-c", script],
+                cwd=root,
+                env={
+                    **os.environ,
+                    "PATH": f"{tool.parent}{os.pathsep}{os.environ['PATH']}",
+                    "DATA_DIR": str(root / "coverage"),
+                    "ARGV_FILE": str(root / "argv"),
+                },
+                capture_output=True,
+                check=False,
+            )
+            assert result.returncode == failure_status
+            arguments = (root / "argv").read_text().splitlines()
+            assert arguments == [
+                ".github/ci/rust_coverage.py",
+                str(root / "coverage"),
+            ]
 
-    def test_successful_shards_hand_over_coverage_only(self) -> None:
-        """Run each real test step with a passing fake tool: only coverage data and counts are kept."""
+    def test_successful_rust_shard_hands_over_coverage_only(self) -> None:
+        """Run the Rust step with a passing fake tool and check what crosses jobs."""
         jobs = self.workflow()
-        for job, executable, outputs in (
-            (
-                "python-tests",
-                "uv",
-                "mkdir -p carddb/htmlcov\necho data > carddb/htmlcov/.coverage",
-            ),
-            (
-                "rust-tests",
-                "python3",
-                'mkdir -p "$REPORT_DIR/coverage"\necho data > "$REPORT_DIR/coverage/shard.profdata"',
-            ),
-        ):
-            with self.subTest(job=job), tempfile.TemporaryDirectory() as folder:
-                root = Path(folder)
-                script = str(
-                    next(
-                        step
-                        for step in cast("list[dict[str, object]]", jobs[job]["steps"])
-                        if step.get("id") == "tests"
-                    )["run"]
-                )
-                tool = root / "bin" / executable
-                tool.parent.mkdir()
-                tool.write_text(
-                    f'#!/bin/bash\nprintf "%s\\n" "$@" > "$ARGV_FILE"\necho "$PRIVATE"\n{outputs}\n'
-                    'echo \'{"selected": 1}\' > "$REPORT_DIR/shard.json"\n',
-                    encoding="utf-8",
-                )
-                tool.chmod(0o700)
-                result = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] -- execute the workflow step with a passing synthetic tool
-                    [shutil.which("bash") or "bash", "-e", "-c", script],
-                    cwd=root,
-                    env={
-                        **os.environ,
-                        "PATH": f"{tool.parent}{os.pathsep}{os.environ['PATH']}",
-                        "REPORT_DIR": str(root / "reports"),
-                        "COVERAGE_DIR": str(root / "coverage"),
-                        "SVE_DATA_DIR": str(root / "data"),
-                        "SHARD": "2/3",
-                        "PYTEST_WORKERS": "4",
-                        "PRIVATE": "synthetic_private_diagnostic",
-                        "ARGV_FILE": str(root / "argv"),
-                    },
-                    capture_output=True,
-                    text=True,
-                    check=False,
-                )
-                assert result.returncode == 0, result.stderr
-                arguments = (root / "argv").read_text().splitlines()
-                assert "--shard=2/3" in arguments
-                if job == "python-tests":
-                    assert "--cov-fail-under=0" in arguments
-                kept = sorted(
-                    path.relative_to(root / "coverage").as_posix()
-                    for path in (root / "coverage").rglob("*")
-                    if path.is_file()
-                )
-                assert kept == (
-                    ["shard-2.coverage", "shard-2.json"]
-                    if job == "python-tests"
-                    else ["shard-2.json", "shard-2/shard.profdata"]
-                )
-                assert "synthetic_private_diagnostic" in (
-                    root / "reports/test.log"
-                ).read_text(encoding="utf-8")
-                assert not any(
-                    "synthetic_private_diagnostic" in path.read_text()
-                    for path in (root / "coverage").rglob("*")
-                    if path.is_file()
-                )
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            script = str(
+                next(
+                    step
+                    for step in cast(
+                        "list[dict[str, object]]", jobs["rust-tests"]["steps"]
+                    )
+                    if step.get("id") == "tests"
+                )["run"]
+            )
+            tool = root / "bin" / "python3"
+            tool.parent.mkdir()
+            tool.write_text(
+                '#!/bin/bash\nprintf "%s\\n" "$@" > "$ARGV_FILE"\necho "$PRIVATE"\n'
+                'mkdir -p "$REPORT_DIR/coverage"\necho data > "$REPORT_DIR/coverage/shard.profdata"\n'
+                'echo \'{"selected": 1}\' > "$REPORT_DIR/shard.json"\n',
+                encoding="utf-8",
+            )
+            tool.chmod(0o700)
+            result = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] -- execute the workflow step with a passing synthetic tool
+                [shutil.which("bash") or "bash", "-e", "-c", script],
+                cwd=root,
+                env={
+                    **os.environ,
+                    "PATH": f"{tool.parent}{os.pathsep}{os.environ['PATH']}",
+                    "REPORT_DIR": str(root / "reports"),
+                    "COVERAGE_DIR": str(root / "coverage"),
+                    "SVE_DATA_DIR": str(root / "data"),
+                    "SHARD": "2/3",
+                    "PRIVATE": "synthetic_private_diagnostic",
+                    "ARGV_FILE": str(root / "argv"),
+                },
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            assert result.returncode == 0, result.stderr
+            arguments = (root / "argv").read_text().splitlines()
+            assert "--shard=2/3" in arguments
+            kept = sorted(
+                path.relative_to(root / "coverage").as_posix()
+                for path in (root / "coverage").rglob("*")
+                if path.is_file()
+            )
+            assert kept == ["shard-2.json", "shard-2/shard.profdata"]
+            assert "synthetic_private_diagnostic" in (
+                root / "reports/test.log"
+            ).read_text(encoding="utf-8")
+            assert not any(
+                "synthetic_private_diagnostic" in path.read_text()
+                for path in (root / "coverage").rglob("*")
+                if path.is_file()
+            )

@@ -277,7 +277,6 @@ jobs:
           status=0
           # rust-tests also checks the complete selection while generating its public inputs.
           uv --directory carddb run --locked --python 3.14.10 pytest -n "$PYTEST_WORKERS" --no-cov \
-            --shard=1/1 --shard-report="$REPORT_DIR/shard.json" \
             --junitxml="$REPORT_DIR/junit.xml" -o junit_family=xunit1 \
             tests/architecture/test_authored_defaults.py::test_authored_tree_does_not_store_quality_defaults \
             tests/core/test_yaml_reader.py::test_all_production_files_pass_strict_reader \
@@ -292,7 +291,7 @@ jobs:
         if: ${{ !cancelled() && (steps.tests.outcome == 'success' || steps.tests.outcome == 'failure') }}
         env:
           REPORT_DIR: ${{ runner.temp }}/sve-author-reports
-        run: python3 .github/ci/test_summary.py python "$REPORT_DIR"
+        run: python3 .github/ci/test_summary.py author-data "$REPORT_DIR"
       - name: Remove Python reports and test data
         if: always()
         env:
@@ -426,12 +425,6 @@ jobs:
     runs-on: ubuntu-latest
     # Exceeding this limit means a test regression: fix the tests, do not raise the timeout.
     timeout-minutes: 15
-    strategy:
-      # Every shard reports its own failures.
-      fail-fast: false
-      matrix:
-        # Each test runs in exactly one shard; python-coverage checks that and gates the combined coverage.
-        shard: [1, 2, 3]
     env:
       MISE_TASK_RUN_AUTO_INSTALL: "false"
     steps:
@@ -453,14 +446,12 @@ jobs:
           save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
           cache-suffix: ${{ github.job }}
           cache-dependency-glob: uv.lock
-      - name: pytest (one shard; the 90% gate runs on the combined shards)
+      - name: pytest (90% combined line and branch coverage gate)
         id: tests
         env:
           TMPDIR: ${{ runner.temp }}
           SVE_DATA_DIR: ${{ runner.temp }}/sve-carddb-test-data
           REPORT_DIR: ${{ runner.temp }}/sve-python-reports
-          COVERAGE_DIR: ${{ runner.temp }}/sve-python-coverage
-          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
           PYTHON_RUNTIME: ${{ needs.changes.outputs.python_runtime }}
         run: |
           umask 077
@@ -473,18 +464,13 @@ jobs:
           if [[ "$PYTHON_RUNTIME" == false ]]; then
             selection+=(--deselect=tests/architecture/test_module_imports.py::test_module_first_import_in_fresh_process)
           fi
-          # One shard's coverage is partial, so the 90% fail-under applies in python-coverage instead.
           uv --directory carddb run --locked pytest -n "$PYTEST_WORKERS" --cov --durations=30 \
-            --cov-fail-under=0 --shard="$SHARD" --shard-report="$REPORT_DIR/shard.json" \
+            --cov-fail-under=90 --cov-report="json:$REPORT_DIR/coverage.json" \
+            --cov-report=xml:htmlcov/coverage.xml \
             --junitxml="$REPORT_DIR/junit.xml" -o junit_family=xunit1 "${selection[@]}" \
             > "$REPORT_DIR/test.log" 2>&1 || status=$?
           echo "$((SECONDS - start))" > "$REPORT_DIR/elapsed.txt"
           echo "pytest exit status: $status (statistics in the next step; raw output stays private)"
-          if [ "$status" -eq 0 ]; then
-            mkdir -p "$COVERAGE_DIR"
-            cp carddb/htmlcov/.coverage "$COVERAGE_DIR/shard-${SHARD%/*}.coverage"
-            cp "$REPORT_DIR/shard.json" "$COVERAGE_DIR/shard-${SHARD%/*}.json"
-          fi
           exit "$status"
       - name: Python test summary
         if: ${{ !cancelled() && (steps.tests.outcome == 'success' || steps.tests.outcome == 'failure') }}
@@ -513,83 +499,24 @@ jobs:
           disable_search: true
           flags: carddb
           fail_ci_if_error: false
-      # Coverage data holds source paths and line/branch hits only: no card text, test names or output.
-      - name: Hand the shard's coverage data to python-coverage
-        if: ${{ steps.tests.outcome == 'success' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: python-coverage-${{ matrix.shard }}
-          path: ${{ runner.temp }}/sve-python-coverage/
-          if-no-files-found: error
-          retention-days: 1
-          overwrite: true
-      - name: Remove Python reports and test data
-        if: always()
-        env:
-          REPORT_DIR: ${{ runner.temp }}/sve-python-reports
-          COVERAGE_DIR: ${{ runner.temp }}/sve-python-coverage
-          SVE_DATA_DIR: ${{ runner.temp }}/sve-carddb-test-data
-        run: rm -rf "$REPORT_DIR" "$COVERAGE_DIR" "$SVE_DATA_DIR" carddb/htmlcov carddb/.pytest_cache "${RUNNER_TEMP}"/pytest-of-*
-
-  python-coverage:
-    needs: [changes, python-tests]
-    if: ${{ needs.changes.outputs.python == 'true' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          clean: true
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.14.10"
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-        with:
-          enable-cache: true
-          save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-          cache-suffix: ${{ github.job }}
-          cache-dependency-glob: uv.lock
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: python-coverage-*
-          merge-multiple: true
-          path: ${{ runner.temp }}/sve-python-coverage
-      - name: Combined coverage (full 90% gate)
-        id: coverage
-        env:
-          DATA_DIR: ${{ runner.temp }}/sve-python-coverage
-        run: |
-          mkdir -p carddb/htmlcov
-          # Every shard ran in the same checkout path, so the data files combine without remapping.
-          uv --directory carddb run --locked coverage combine --keep "$DATA_DIR"/shard-*.coverage
-          uv --directory carddb run --locked coverage json -o "$DATA_DIR/coverage.json"
-          uv --directory carddb run --locked coverage xml -o "$DATA_DIR/coverage.xml"
-          uv --directory carddb run --locked coverage report --format=total --fail-under=90
-      - name: Python coverage summary
-        if: ${{ !cancelled() && (steps.coverage.outcome == 'success' || steps.coverage.outcome == 'failure') }}
-        env:
-          DATA_DIR: ${{ runner.temp }}/sve-python-coverage
-        run: python3 .github/ci/test_summary.py python-coverage "$DATA_DIR"
-      # Informational only: the 90% gate stays in the two steps above. continue-on-error keeps a failure of the
-      # action's own setup steps (fail_ci_if_error only covers the upload) from failing the job and so ci-ok.
-      # The report holds file names and line hits, no card text. Fork PRs have no secret and upload tokenless.
+      # Informational only: pytest applies the gate before this upload.
       - name: Upload carddb coverage to Codecov
-        if: ${{ !cancelled() && (steps.coverage.outcome == 'success' || steps.coverage.outcome == 'failure') }}
+        if: ${{ !cancelled() && hashFiles('carddb/htmlcov/coverage.xml') != '' }}
         continue-on-error: true
         timeout-minutes: 5
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
-          files: ${{ runner.temp }}/sve-python-coverage/coverage.xml
+          files: carddb/htmlcov/coverage.xml
           disable_search: true
           flags: carddb
           fail_ci_if_error: false
-      - name: Remove Python coverage data
+      - name: Remove Python reports and test data
         if: always()
         env:
-          DATA_DIR: ${{ runner.temp }}/sve-python-coverage
-        run: rm -rf "$DATA_DIR" carddb/htmlcov
+          REPORT_DIR: ${{ runner.temp }}/sve-python-reports
+          SVE_DATA_DIR: ${{ runner.temp }}/sve-carddb-test-data
+        run: rm -rf "$REPORT_DIR" "$SVE_DATA_DIR" carddb/htmlcov carddb/.pytest_cache "${RUNNER_TEMP}"/pytest-of-*
 
   rust:
     needs: changes
@@ -825,6 +752,9 @@ jobs:
     runs-on: ubuntu-latest
     # The required steps keep 20 minutes; each of the two Codecov upload steps below has its own 5.
     timeout-minutes: 30
+    env:
+      # Must match Cargo.lock; the cache key and the installer use the same version.
+      WASM_BINDGEN_VERSION: "0.2.129"
     defaults:
       run:
         working-directory: web
@@ -853,14 +783,28 @@ jobs:
       # byte, and every fixture must survive Rust → JSON → generated validator → Rust unchanged.
       - name: Battle contract generation is reproducible and round-trips
         run: bun run check:contract
-      # Types, tests and the bundle also import the engine glue (never committed); Rust is installed above.
-      - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+      # Cache only the engine and glue from the build without a card export.
+      - name: Cache the WebAssembly engine
+        id: engine-wasm-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          tool: wasm-bindgen@0.2.129
+          path: web/src/battle/engine/generated
+          key: >-
+            web-engine-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.WASM_BINDGEN_VERSION }}-${{
+            hashFiles('sim/**', 'dsl/**', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml',
+            '.cargo/config', '.cargo/config.toml', 'mise.toml', 'bunfig.toml', 'web/bunfig.toml',
+            'web/package.json', 'web/scripts/engine/**') }}
+      - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+        if: steps.engine-wasm-cache.outputs.cache-hit != 'true'
+        with:
+          tool: wasm-bindgen@${{ env.WASM_BINDGEN_VERSION }}
       - name: Build the engine to WebAssembly
-        run: |
-          bun run build:engine
-          bun run scripts/engine/size.ts >> "$GITHUB_STEP_SUMMARY"
+        if: steps.engine-wasm-cache.outputs.cache-hit != 'true'
+        env:
+          SVE_BATTLE_EXPORT: ""
+        run: bun run build:engine
+      - name: Report engine WebAssembly size
+        run: bun run scripts/engine/size.ts >> "$GITHUB_STEP_SUMMARY"
       - name: Web formatting, lint, types and both Knip modes
         run: bun run format:check && bun run lint:prepared && bun run typecheck:prepared && bun run knip:prepared
       - name: Vitest
@@ -990,7 +934,6 @@ jobs:
       - author-data
       - python
       - python-tests
-      - python-coverage
       - rust
       - rust-tests
       - rust-coverage
@@ -1005,7 +948,7 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
         run: |
           # Unmapped jobs are mandatory; only unchanged components may skip.
-          component='{"card-data":"card_data","author-data":"author_data","python":"python","python-tests":"python","python-coverage":"python","rust":"rust","rust-tests":"rust","rust-coverage":"rust","engine-wasm":"engine_wasm","web":"web","scan":"scan"}'
+          component='{"card-data":"card_data","author-data":"author_data","python":"python","python-tests":"python","rust":"rust","rust-tests":"rust","rust-coverage":"rust","engine-wasm":"engine_wasm","web":"web","scan":"scan"}'
           jq -e '.changes.result == "success"' <<<"$NEEDS" >/dev/null || { echo "changes: $(jq -r .changes.result <<<"$NEEDS")"; exit 1; }
           status=0
           for job in $(jq -r 'keys[] | select(. != "changes")' <<<"$NEEDS"); do

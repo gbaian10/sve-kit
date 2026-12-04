@@ -337,27 +337,27 @@ Missing configuration fails only commands that require it. Help, readers and
 synthetic tests work without private roots. CI sets its own required values in
 workflow steps and does not depend on local mise configuration.
 
-| Variable | Purpose | Reader | Required / default |
-| --- | --- | --- | --- |
-| `SVE_DATA_DIR` | Latest source cache and manifest | carddb crawler and manifest commands | Required for live-data commands; no default; pytest replaces it with a temporary root |
-| `SVE_EXPORT_DIR` | Public export root | carddb `snapshot export-offline` (`--preview-dir`), publish `snapshot upload` (`--export-dir`), Web `/cdn` | Export/snapshot upload require CLI or env; no default; Web uses synthetic fixture when unset or empty |
-| `SVE_CARDDB_PRIVATE_DIR` | Text inputs and reports | carddb `snapshot export-offline` (`--private-dir`) | CLI or env required; no default; recipe and `--bundle-dir` remain explicit |
-| `SVE_PREVIEW_DIR` | Optional second local snapshot root | Web `/cdn-preview` | Optional; no default; unset or empty leaves the root unconfigured; exporter uses `SVE_EXPORT_DIR` |
-| `SVE_ARCHIVE_ROOT` | Immutable source store | carddb archive operations | Required when using archive configuration; no default |
-| `SVE_ARCHIVE_STORE_ID` | Archive store identity | carddb archive operations | Required by configured archive operations; no default |
-| `SVE_ARCHIVE_BACKUP_ROOT` | Immutable source backup | carddb seal/backup operations | Required as applicable; no default |
-| `SVE_ARCHIVE_RESTORE_ROOT` | Restore-check destination | carddb restore-check | Required as applicable; no default |
-| `SVE_EXTRA_ROOTS` | Symlink target allowlist for crawler reads/writes (`os.pathsep` separated; new-only writes reject symlinks) | carddb crawl and manifest check | Optional; Settings defaults to no extra roots |
-| `SVE_INTERVAL` | HTTP request interval | carddb `ingest.config.Settings` | Optional; 2.5 seconds, minimum 2 |
-| `SVE_JITTER` | HTTP request jitter | carddb `ingest.config.Settings` | Optional; 0.5 seconds, non-negative |
-| `SVE_TIMEOUT` | HTTP timeout | carddb `ingest.config.Settings` | Optional; 30 seconds, positive |
-| `SVE_USER_AGENT` | Browser User-Agent | carddb `ingest.config.Settings` | Optional; existing browser UA |
-| `SVE_BREAKER_THRESHOLD` | HTTP circuit breaker threshold | carddb `ingest.config.Settings` | Optional; 5, positive integer |
-| `SVE_TEST_SNAPSHOT` | Generated temporary JP test JSONL | Rust card tests | Set by `.github/ci/rust_tests.py`; direct Cargo tests fail if it is missing |
-| `SVE_R2_ACCESS_KEY_ID`, `SVE_R2_SECRET_ACCESS_KEY` | R2 credentials | publish upload/remote GC SDK | Required for remote execution only; no default; keep secrets outside the repo |
-| `R2_ACCOUNT_ID`, `R2_DEV_BUCKET` | R2 account and target bucket | publish upload/remote GC | Execution requires CLI or env; no default |
-| `SVE_PREVIEW_CONFIGURED` | Browser preview-root flag | Vite → Web UI | Derived by Vite; do not configure manually |
-| `SVE_VOICE_ORIGIN` | Planned voice source selection | No implemented reader (build-db design only) | Unimplemented; no default |
+| Variable                                           | Purpose                                                                                                     | Reader                                                                                                     | Required / default                                                                                    |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `SVE_DATA_DIR`                                     | Latest source cache and manifest                                                                            | carddb crawler and manifest commands                                                                       | Required for live-data commands; no default; pytest replaces it with a temporary root                 |
+| `SVE_EXPORT_DIR`                                   | Public export root                                                                                          | carddb `snapshot export-offline` (`--preview-dir`), publish `snapshot upload` (`--export-dir`), Web `/cdn` | Export/snapshot upload require CLI or env; no default; Web uses synthetic fixture when unset or empty |
+| `SVE_CARDDB_PRIVATE_DIR`                           | Text inputs and reports                                                                                     | carddb `snapshot export-offline` (`--private-dir`)                                                         | CLI or env required; no default; recipe and `--bundle-dir` remain explicit                            |
+| `SVE_PREVIEW_DIR`                                  | Optional second local snapshot root                                                                         | Web `/cdn-preview`                                                                                         | Optional; no default; unset or empty leaves the root unconfigured; exporter uses `SVE_EXPORT_DIR`     |
+| `SVE_ARCHIVE_ROOT`                                 | Immutable source store                                                                                      | carddb archive operations                                                                                  | Required when using archive configuration; no default                                                 |
+| `SVE_ARCHIVE_STORE_ID`                             | Archive store identity                                                                                      | carddb archive operations                                                                                  | Required by configured archive operations; no default                                                 |
+| `SVE_ARCHIVE_BACKUP_ROOT`                          | Immutable source backup                                                                                     | carddb seal/backup operations                                                                              | Required as applicable; no default                                                                    |
+| `SVE_ARCHIVE_RESTORE_ROOT`                         | Restore-check destination                                                                                   | carddb restore-check                                                                                       | Required as applicable; no default                                                                    |
+| `SVE_EXTRA_ROOTS`                                  | Symlink target allowlist for crawler reads/writes (`os.pathsep` separated; new-only writes reject symlinks) | carddb crawl and manifest check                                                                            | Optional; Settings defaults to no extra roots                                                         |
+| `SVE_INTERVAL`                                     | HTTP request interval                                                                                       | carddb `ingest.config.Settings`                                                                            | Optional; 2.5 seconds, minimum 2                                                                      |
+| `SVE_JITTER`                                       | HTTP request jitter                                                                                         | carddb `ingest.config.Settings`                                                                            | Optional; 0.5 seconds, non-negative                                                                   |
+| `SVE_TIMEOUT`                                      | HTTP timeout                                                                                                | carddb `ingest.config.Settings`                                                                            | Optional; 30 seconds, positive                                                                        |
+| `SVE_USER_AGENT`                                   | Browser User-Agent                                                                                          | carddb `ingest.config.Settings`                                                                            | Optional; existing browser UA                                                                         |
+| `SVE_BREAKER_THRESHOLD`                            | HTTP circuit breaker threshold                                                                              | carddb `ingest.config.Settings`                                                                            | Optional; 5, positive integer                                                                         |
+| `SVE_TEST_SNAPSHOT`                                | Generated temporary JP test JSONL                                                                           | Rust card tests                                                                                            | Set by `.github/ci/rust_tests.py`; direct Cargo tests fail if it is missing                           |
+| `SVE_R2_ACCESS_KEY_ID`, `SVE_R2_SECRET_ACCESS_KEY` | R2 credentials                                                                                              | publish upload/remote GC SDK                                                                               | Required for remote execution only; no default; keep secrets outside the repo                         |
+| `R2_ACCOUNT_ID`, `R2_DEV_BUCKET`                   | R2 account and target bucket                                                                                | publish upload/remote GC                                                                                   | Execution requires CLI or env; no default                                                             |
+| `SVE_PREVIEW_CONFIGURED`                           | Browser preview-root flag                                                                                   | Vite → Web UI                                                                                              | Derived by Vite; do not configure manually                                                            |
+| `SVE_VOICE_ORIGIN`                                 | Planned voice source selection                                                                              | No implemented reader (build-db design only)                                                               | Unimplemented; no default                                                                             |
 
 `SVE_CDN_DIR` has been replaced by `SVE_EXPORT_DIR`. HTTP tuning defaults and
 validation stay in carddb `ingest.config.Settings`, rather than being duplicated in mise.
@@ -446,37 +446,38 @@ prek run --hook-stage manual web-test     # web Vitest (CI runs test:prepared af
 ### CI tests and summaries
 
 CI keeps the existing component jobs and the required `ci-ok` gate. The `python` and `rust`
-jobs run the component's hooks (and the publish tests); the carddb tests and the Rust tests
-run in parallel shards (`python-tests`, `rust-tests`). Each collected test runs in exactly
-one shard and new tests need no setup: pytest (`--shard=I/N`,
-`carddb/tests/support/sharding.py`) deals each file's tests out in turn, so the few
-minute-long real-repository tests in one file land in different shards, and
-`.github/ci/rust_tests.py --shard=I/N` lists the whole workspace, picks names by hash and
-passes them to libtest with `--exact`. The Rust shards compile dependencies with
-`opt-level = 2` (`profile.dev.package."*"`, which excludes workspace members): the
-dependencies parse the large public inputs, while every workspace crate stays unoptimised
-and instrumented and the report already excludes dependency sources. Each shard records how many tests it collected and selected; its
-summary fails if any selected test did not report a result. `python-coverage` and
-`rust-coverage` then check that the shards together ran every collected test exactly once
-and gate the merged coverage at the same thresholds as a single run: `coverage combine`
-followed by the 90% combined line + branch check for carddb. LLVM's line total counts a line
-once per function, so it cannot be rebuilt from per-line reports; each Rust shard therefore
-ships its merged profile, the coverage sections of its test objects and the exact
-`llvm-cov export` filter cargo-llvm-cov used (`.github/ci/rust_coverage.py`), and
-`rust-coverage` merges the profiles and applies the 90% line gate to llvm-cov's own total.
-It first requires identical objects from every shard and that llvm-cov reproduces each
-shard's own totals, so a mismatch fails rather than changing the measurement.
-pytest still records `--durations=30` and JUnit. Web CI generates and verifies the battle contract,
-builds WebAssembly once, and shares the outputs across formatting, lint, types, Vitest, dependency
-checks and the Vite build. The separate `engine-wasm` job builds and measures WASM on Rust changes
-that skip Web CI. Local manual test hooks
-remain available and run the whole suite at once. The hook ownership table marks direct steps
-so prek skips them.
+jobs run the component's hooks (and the publish tests). The single `python-tests` job runs
+carddb pytest with its 90% combined line and branch coverage gate, `--durations=30` and JUnit.
+Grouping tests by file lets each worker reuse expensive fixtures, and independent
+fresh-interpreter imports can run across workers.
 
-CI also uploads the carddb, Web and Rust coverage reports (file names and line hits, no card text) and the
-Web bundle size to Codecov for reference; carddb and Rust upload the merged coverage from the coverage jobs.
-Codecov statuses are informational; the gates above stay in the test and coverage steps, and a failed or
-slow upload never fails the job (each upload step has its own timeout).
+`rust-tests` uses three parallel shards. `.github/ci/rust_tests.py --shard=I/N` lists the
+whole workspace, picks names by hash and passes them to libtest with `--exact`.
+The Rust shards compile dependencies with `opt-level = 2` (`profile.dev.package."*"`,
+which excludes workspace members) to speed up parsing the large public inputs.
+Every workspace crate stays unoptimised and instrumented, and the report excludes
+dependency sources. Each shard records how many tests it collected and selected.
+Its summary fails if any selected test did not report a result. `rust-coverage` checks
+that the shards together ran every collected test exactly once. LLVM counts lines per
+function, so each shard ships its merged profile, the coverage sections of its test
+objects and the exact `llvm-cov export` filter cargo-llvm-cov used
+(`.github/ci/rust_coverage.py`). `rust-coverage` requires identical objects and verifies
+that llvm-cov reproduces each shard's totals before merging the profiles and applying
+the 90% line gate to llvm-cov's own total.
+
+Web CI generates and verifies the battle contract, then restores or builds the WebAssembly
+engine for formatting, lint, types, Vitest, dependency checks and the Vite build. The
+engine cache holds the generated engine and bindings from a build with no card export.
+An exact key covers the Rust and schema inputs, toolchain and wasm-bindgen versions, and
+Bun build inputs. A successful `main` run's cache is available to later PRs with the same
+key. The separate `engine-wasm` job builds and measures WASM on Rust changes that skip Web CI.
+Local manual test hooks run the whole suite at once. The hook ownership table marks direct
+steps so prek skips them.
+
+CI uploads carddb, Web and Rust coverage (file names and line hits, no card text) and the
+Web bundle size to Codecov. `python-tests` uploads its own coverage report and
+`rust-coverage` uploads the merged Rust report. Codecov statuses are informational.
+The gates run in the test and coverage steps, and each upload step has its own timeout.
 The carddb pytest results go to Codecov Test Analytics only after `.github/ci/junit_public.py` rewrites them:
 parameters become a short hash, failure messages and captured output are dropped, because the raw JUnit
 can hold card wording. The Web results come from `web/scripts/ci/public-junit-reporter.ts`, which names
@@ -486,7 +487,7 @@ retry show up as flaky (`--retry=2` hides them from the built-in reports).
 Changes to DSL author files, named bodies and their index run `author-data` and the Rust
 suite. The focused Python job covers cases that read the checked-in author files. The Rust
 input generator also validates the complete author inventory. Changes that also select
-the full Python suite get those cases through the usual Python shards. The fresh-interpreter
+the full Python suite get those cases through `python-tests`. The fresh-interpreter
 import matrix runs for Python code, dependency, toolchain and CI changes.
 
 Draft pull requests run only the quick checks (repository hooks and the title). Component
@@ -505,7 +506,7 @@ Open **Actions → a workflow run → Summary** for test totals, passed/skipped/
 elapsed time and coverage. Python and Web include the slowest 30 cases and counts/time per
 source file. Case times include setup/teardown and overlap under parallel execution; they
 are not wall time. Rust reports aggregate test-binary counts/time and build/coverage wall time.
-Each shard has its own test summary; the coverage jobs add the shard totals and merged coverage.
+Each Rust shard has its own test summary. `rust-coverage` adds the shard totals and merged coverage.
 Rust per-case timings are not collected by the stable libtest reporter.
 The **Failed tests** section lists all reported failures regardless of duration. It shows
 the repository path and line from the traceback or panic when available, plus a fixed
@@ -513,10 +514,9 @@ failure description. The test function, Web case ordinal or Rust libtest path id
 the case.
 
 Raw test output and JUnit may contain official card wording. They stay in runner temporary
-files, are removed after the job and are never uploaded or cached. Only each passing shard's
-coverage data and test counts reach the coverage job, as a one-day workflow artifact: carddb
-coverage data (source paths, line and branch hits) or the Rust profile with the objects'
-coverage sections (function names, source paths and counters). Summaries omit raw failure
+files, are removed after the job and are never uploaded or cached. Each passing Rust shard
+passes its coverage profile, the objects' coverage sections (function names, source paths
+and counters) and test counts to `rust-coverage` as a one-day workflow artifact. Summaries omit raw failure
 messages, assertion operands, captured output, parameter values and arbitrary Web case
 descriptions. A missing report is reported explicitly and cannot make a failing test step pass.
 
@@ -525,11 +525,10 @@ the latest `main` and its CI must be green**; the ruleset does not enforce this 
 so the maintainer and merge coordinator must check it.
 
 `CI_PYTEST_WORKERS` is an optional repository variable, default `4`, accepted range `1`–`4`.
-CI never uses `-n auto`; Cargo and Vitest are also limited to four workers. Only the two
-slowest suites are sharded, three ways each; every Rust shard builds the same binaries itself,
-because building once would add a sequential job and a large artifact to the critical path. Concurrency cancels older PR runs; `main` runs are never cancelled by a
-newer push. Dependency caches retain their existing keys and only `main` writes them;
-PRs read the default-branch caches. Each hook cache is restored,
+CI uses at most four workers for pytest, Cargo and Vitest. Each Rust shard builds the same
+binaries because a shared build would add a sequential job and a large artifact to the
+critical path. Concurrency cancels older PR runs. Dependency caches are written on `main`
+and read by PRs. Each hook cache is restored,
 prepared and saved separately to keep prek environments separate by job. Existing mypy data
 is carried forward; PR mypy still validates source hashes and checks changed modules,
 so a retained cache is never proof that current types passed. Rust target caching remains
