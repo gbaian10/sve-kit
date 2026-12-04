@@ -32,9 +32,6 @@ adapter. `names.resolve.prepare()` checks current assignments against this build
 a changed source cannot inherit a stale assignment. Homonyms need explicit semantic
 variants; non-Japanese assignments require their own current concept association.
 
-`names.candidates.prepare()` produces current terms and choices from explicitly
-selected keys. It checks the complete existing glossary, exact frozen JP name
-references and source claims. It allocates no card identity or same-card relation.
 `glossary_emphasis_choice` holds the current Bool or None for a rule term; other
 categories derive emphasis from their type, never their key prefix. None means
 missing emphasis, not false or a reason to discard the available wording.

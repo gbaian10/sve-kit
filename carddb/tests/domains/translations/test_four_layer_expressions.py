@@ -177,15 +177,16 @@ def test_expression_formals_bind_different_actual_names_and_propagate_render_evi
     assert missing.issues == ("missing_expression_translation",)
 
 
-@pytest.mark.parametrize("change", ["role", "domain", "arity", "cycle"])
+@pytest.mark.parametrize(
+    "change", ["role", "domain", "arity", "cycle", "missing_value"]
+)
 def test_expression_rejects_wrong_arguments_and_dependency_graphs(change: str) -> None:
     item, _, _ = sample()
     value = item.binding.values["count"]
     assert isinstance(value, Expression)
     frame, binding = item.frame, item.binding
-    if change in {"type", "role", "domain"}:
+    if change in {"role", "domain"}:
         update: dict[str, object] = {
-            "type": "Phase",
             "role": "source_owner",
             "domain": Domain(values=("player.self.v1",), min=None, max=None),
         }
@@ -207,10 +208,6 @@ def test_expression_rejects_wrong_arguments_and_dependency_graphs(change: str) -
         values = dict(binding.values)
         if change == "arity":
             values["count"] = value.model_copy(update={"leaves": ("src_owner",)})
-        elif change == "unknown":
-            values["count"] = value.model_copy(
-                update={"expression_id": "arbitrary.read.v1"}
-            )
         elif change == "missing_value":
             values.pop("src_owner")
         else:

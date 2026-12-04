@@ -120,9 +120,7 @@ def test_each_evidence_closure_failure_is_atomic(
     root, batch, _ = referenced_family
     inventory = verify_batch(root, "test-store", batch)
     entry = inventory.entries[0]
-    if case == "unsealed":
-        (root / "batches" / batch.removeprefix("sha256:") / "seal.json").unlink()
-    elif case == "absent_version":
+    if case == "absent_version":
         raw = obj(read_yaml(product_root / NAME))
         evidence = first_record(raw)["evidence"]
         assert isinstance(evidence, list)
@@ -152,7 +150,7 @@ def test_each_evidence_closure_failure_is_atomic(
                 build=BUILD,
                 authored_revision=REVISION,
                 languages=LANGUAGES,
-                stores={} if case == "unconfigured" else {"test-store": root},
+                stores={"test-store": root},
             )
         for table in ("language", "source_record", "product_family"):
             assert not db.rows(table)

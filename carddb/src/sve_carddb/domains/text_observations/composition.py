@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 
     from sve_carddb.build import Database
     from sve_carddb.core.provenance import BuildContext, InputRecord, SourceUse
-    from sve_carddb.domains.catalog.models import Catalog, NameBinding
+    from sve_carddb.domains.catalog.models import NameBinding
     from sve_carddb.domains.products import Language
     from sve_carddb.domains.products.loader import ProductSnapshot
     from sve_carddb.domains.products.models import LocalizedText
@@ -67,7 +67,6 @@ def populate_text_preview(  # ruff: ignore[too-many-arguments] -- one transactio
     stores: Mapping[str, Path],
     batches: FrozenBatches | None = None,
     official: OfficialProducts | None = None,
-    catalog_config: Catalog | None = None,
     names: tuple[NameBinding, ...] = (),
 ) -> InputRecord:
     """Retain diagnostic parents for quarantined observations inside the bundle transaction."""
@@ -87,10 +86,6 @@ def populate_text_preview(  # ruff: ignore[too-many-arguments] -- one transactio
         db, observations, build=build, vocabulary=vocabulary, published=published
     )
     populate_rules_names(db, names)
-    if catalog_config is not None:
-        from sve_carddb.domains.catalog.importer import populate_catalog  # ruff: ignore[import-outside-top-level] -- the optional catalog importer shares the text interner
-
-        populate_catalog(db, catalog_config, build=build, published=published)
     return input_record(build, (*identity.uses, *texts.uses))
 
 

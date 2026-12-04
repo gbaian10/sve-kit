@@ -697,6 +697,7 @@ def test_command_writes_each_region_beside_the_snapshot(tmp_path: Path) -> None:
         "boolean_format",
         "canonical",
         "manifest",
+        "missing_format",
     ],
 )
 def test_publication_rejects_invalid_index_binding_or_format(

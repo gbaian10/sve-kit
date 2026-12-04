@@ -9,7 +9,6 @@ from sve_carddb.build import Database
 from sve_carddb.build.database import install_functions
 
 if TYPE_CHECKING:
-    import mmap
     from collections.abc import Generator
 
     from sve_carddb.build import CompiledSchema
@@ -18,7 +17,7 @@ if TYPE_CHECKING:
 @dataclass(frozen=True)
 class DatabaseTemplate:
     schema: CompiledSchema
-    content: bytes | mmap.mmap
+    content: bytes
 
     @contextmanager
     def copy(self) -> Generator[Database]:

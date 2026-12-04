@@ -93,10 +93,6 @@ def test_input_record_requires_all_provenance_fields(source: Source, case: str) 
         del data["uses"][0]["source"]["archive"]
     elif case == "missing_parser":
         del data["uses"][0]["source"]["parser_version"]
-    elif case == "missing_first_receipt":
-        del data["uses"][0]["source"]["archive"]["first_receipt_id"]
-    elif case == "duplicate_uses":
-        data["uses"] *= 2
     elif case == "unsorted_uses":
         data["uses"].append(
             use.model_copy(update={"locator": "aaa"}).model_dump(mode="json")

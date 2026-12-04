@@ -105,7 +105,7 @@ def test_readers_do_not_silently_ignore_nonempty_transitions(
 
 @pytest.mark.parametrize(
     "damage",
-    ["missing_middle", "gap", "duplicate_sequence"],
+    ["missing_middle", "gap", "duplicate_sequence", "extra_yml"],
 )
 def test_file_inventory_and_paths(
     tmp_path: Path,
@@ -118,20 +118,12 @@ def test_file_inventory_and_paths(
     if damage == "missing_middle":
         write_chain(tmp_path, chain([merge_record, renewal(merge_record)]))
         shard_path.unlink()
-    elif damage in {"extra_shard", "extra_yml"}:
-        (directory / ("002.yml" if damage == "extra_yml" else "002.yaml")).write_text(
-            "{}"
-        )
-    elif damage in {"short_sequence", "zero", "gap"}:
-        name = {"short_sequence": "01", "zero": "000", "gap": "002"}[damage]
-        shard_path.rename(directory / (name + ".yaml"))
+    elif damage == "extra_yml":
+        (directory / "002.yml").write_text("{}")
+    elif damage == "gap":
+        shard_path.rename(directory / "002.yaml")
     elif damage == "duplicate_sequence":
         (directory / "0001.yaml").write_bytes(shard_path.read_bytes())
-    elif damage == "wrong_sequence":
-        record = copy.deepcopy(merge_record)
-        record["sequence"] = 2
-        record["record_key"] = '["identity_transition",2]'
-        write_chain(tmp_path, [pack(record)])
     with pytest.raises(
         ValueError,
         match=r"identity transition|Identity transition|Symlinks|Unexpected|Duplicate|Route|Invalid",
@@ -248,10 +240,8 @@ def test_explicit_envelope_fields(
     damage: str,
 ) -> None:
     raw = pack(copy.deepcopy(merge_record))
-    if damage in {"missing_format", "missing_kind"}:
-        raw.pop("format" if damage == "missing_format" else "kind")
-    elif damage == "extra":
-        raw["extra"] = None
+    if damage == "missing_format":
+        raw.pop("format")
     else:
         raw["format"] = {
             "bool_format": True,
@@ -685,12 +675,8 @@ def test_revert_reference_structure_only(
     revert = renewal(merge_record)
     revert["action"] = "revert"
     revert["reverts"] = reference(shards[0])
-    if damage in {"hash", "future"}:
-        field = {"hash": "record_hash", "future": "record_key"}[damage]
-        revert["reverts"][field] = {
-            "hash": "sha256:" + "0" * 64,
-            "future": '["identity_transition",3]',
-        }[damage]
+    if damage == "hash":
+        revert["reverts"]["record_hash"] = "sha256:" + "0" * 64
     elif damage == "partial":
         revert["updates"].pop()
     records = [original, revert]
@@ -723,6 +709,7 @@ def route_state(key: str, aliases: list[dict[str, str]]) -> dict[str, Any]:
         "order",
         "duplicate_printing",
         "provisional",
+        "reserved",
     ],
 )
 def test_complete_route_state_shapes(
@@ -760,8 +747,6 @@ def test_complete_route_state_shapes(
         change["after"]["canonical"]["route_key"] = "_provisional"
     elif damage == "provisional":
         change["after"]["canonical"] = {"namespace": "provisional", "route_key": "01"}
-    elif damage == "reason":
-        alias["reason"] = "provisional_to_official"
     write_chain(tmp_path, [pack(record)])
     if damage is None:
         loaded = load_transitions(tmp_path).shards[0].envelope().records[0]

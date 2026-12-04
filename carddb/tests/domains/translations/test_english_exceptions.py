@@ -240,6 +240,7 @@ def test_english_flavor_selects_only_its_complete_frozen_source(
         "pending",
         "has_jp",
         "wrong_owner",
+        "translated",
     ],
 )
 def test_required_references_quality_ranges_and_identity_gates(  # ruff: ignore[too-many-statements] -- each public selection gate has an independent fixture mutation
@@ -292,18 +293,6 @@ def test_required_references_quality_ranges_and_identity_gates(  # ruff: ignore[
                 "region_mapping_review",
                 {"card_id": "card", "target_region": "jp", "as_of": "2026-10-01"},
                 {"state": "pending"},
-            )
-        elif mode == "latest_pending":
-            db.insert(
-                "region_mapping_review",
-                {
-                    "card_id": "card",
-                    "target_region": "jp",
-                    "as_of": "2026-10-02",
-                    "state": "pending",
-                    "coverage_scope": "new synthetic input",
-                    "source_id": "source",
-                },
             )
         elif mode == "has_jp":
             db.insert("printing", rows()["printing"] | {"id": "printing:jp"})

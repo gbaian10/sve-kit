@@ -139,6 +139,17 @@ def engine() -> Classifier:
             "仮。この能力は自分の場の仮族・フォロワーが２体なら、３ターンに４回使える。",
             "repeat_count",
         ),
+        (
+            "C02",
+            "仮。自分の墓場の仮族・カードが２枚以上か自分の墓場の{仮クラス}カードが３枚以上なら、仮。",
+            "existence_count",
+        ),
+        (
+            "S08",
+            "仮。自分の場か自分のEXエリアの仮族・トークン２枚を選ぶ。",
+            "selection_count",
+        ),
+        ("S10", "仮。自分の場の『仮甲』２体と『仮乙』３つを選ぶ。", "selection_count"),
     ],
     ids=lambda value: value if isinstance(value, str) and value.isascii() else None,
 )

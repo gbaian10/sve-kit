@@ -87,42 +87,12 @@ def test_reskin_requires_both_current_endpoints(
             for row in db.rows("face_current")
             if row.values["region"] == "en"
         )
-        if fault == "none":
-            assert related["from_card_id"] != related["to_card_id"]
-            assert related["dsl_id"] is None
-            assert related["suggested_count"] is None
-            return
         with db.transaction():
             if fault == "current_removed":
                 db.delete(
                     "face_current", {"face_id": current["face_id"], "region": "en"}
                 )
-            elif fault == "current_semantics":
-                revision = next(
-                    row.values
-                    for row in db.rows("face_revision")
-                    if row.values["id"] == current["revision_id"]
-                )
-                db.insert(
-                    "face_revision",
-                    dict(revision)
-                    | {
-                        "id": "changed-revision",
-                        "revision": 99,
-                        "effect_unit_id": revision["name_unit_id"],
-                    },
-                )
-                db.update(
-                    "face_current",
-                    {"face_id": current["face_id"], "region": "en"},
-                    {"revision_id": "changed-revision"},
-                )
-            elif fault in {
-                "current_mutated",
-                "current_section_changed",
-                "current_stat_changed",
-                "current_trait_removed",
-            }:
+            elif fault == "current_trait_removed":
                 _change_rules(db, current, fault)
             elif fault == "source_changed":
                 printing = next(

@@ -59,7 +59,7 @@ F1 configuration 與診斷記錄已驗 pin，排除私人 root 及 inventory 的
 獨立 reader 重接所有欄分工、位置引用與分片，結果須等於公開邏輯投影。
 
 公開版次取自 `TextPlan.publication_identity()`。診斷 staging 可以保留未核可父列，
-公開投影先以發布版次篩選再做區域閉包；不拿 `diagnostic_exclusions` 當發布名單。
+公開投影先以發布版次篩選，再做區域閉包。
 卡文未定及有勘誤連結本身不排除卡；實際身分未核可／校正衝突等排除逐版次列理由。
 沒有 QA／勘誤／CR／禁限來源覆蓋的配方，清單窗口維持空集合，語意為 unknown；
 稀疏卡號列表不能證明「沒有勘誤／QA」，缺規則來源也不能宣稱合法。

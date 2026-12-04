@@ -259,13 +259,21 @@ def test_two_traits_are_independent_operands() -> None:
         "仮族・フォロワーか仮別族・フォロワー",
     ],
 )
-def test_unsealed_trait_combinations_keep_the_original_preparation(noun: str) -> None:
+def test_unsealed_trait_combinations_do_not_bind_trait_operands(noun: str) -> None:
     raw = f"自分のデッキから{noun}7枚を探す。"
     classifier = engine()
-    before = derive_source(raw, source(raw), classifier)
-    after = derive_source(raw, source(raw), classifier)
-    assert after.derived == before.derived
-    assert after.interfaces == before.interfaces
+    before = analyze_source(raw, source(raw), classifier)
+    prepared = derive_source(raw, source(raw), classifier).derived
+    if "トークン" in noun:
+        # Lexical token recognition remains valid without a sealed trait combination.
+        (baseline,) = before.recognized
+        (part,) = prepared.recognized
+        (slot,) = part.schema.slots
+        assert slot.role == "token_reference"
+        assert part.values == {slot.name: "token"}
+        assert part.issues == baseline.issues == ("n0_numeric_construction_unresolved",)
+    else:
+        assert prepared == before
 
 
 def test_departed_event_subject_uses_lki_instead_of_a_selection() -> None:

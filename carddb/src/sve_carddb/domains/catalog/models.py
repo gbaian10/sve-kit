@@ -1,4 +1,4 @@
-"""Memory catalog projections for checked adoptions and explicit synthetic staging."""
+"""In-memory catalog projections for checked adoptions."""
 
 from typing import Literal
 

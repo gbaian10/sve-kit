@@ -115,8 +115,6 @@ def test_official_label_rejects_forged_or_missing_evidence_before_writing(
         data["text"] = "Invented collection"
     elif mutation == "lang":
         data["lang"] = "ja"
-    elif mutation == "hash":
-        ref["text_hash"] = "sha256:" + "f" * 64
     elif mutation == "version":
         ref["source_version_id"] = "src:v1:" + "f" * 64
     elif mutation == "locator":

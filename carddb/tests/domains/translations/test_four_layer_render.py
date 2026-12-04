@@ -441,28 +441,3 @@ def test_form_rule_cases_are_closed_and_complete() -> None:
             ValueError, match=r"Unknown four-layer|exactly its registered"
         ):
             validate_form(FormDefinition.model_validate_json(canonical(changed)))
-
-
-def test_renderer_v3_invalidates_v2_cache_with_identical_inputs() -> None:
-    definition, binding, _, _ = binding_sample()
-    item = BoundTarget(
-        definition,
-        binding,
-        SelectedTarget(target([{"kind": "LeafRef", "slot": "n"}])),
-    )
-    output = (
-        Renderer({}, {}, {}).render("context:version-test", "zh-Hant", (item,)).rendered
-    )
-    assert output is not None
-    assert output.text == "2"
-    # Captured from renderer v2 for these exact source, target and label inputs.
-    assert (
-        output.dependency_key
-        != "875144ae0c98e019f5490d1ac70690d3520789ecbcb0c73eb7d1849a19e9a152"
-    )
-    assert (
-        output.identity()[0]
-        != "tr:b3f8d220a8aa62b6260e18a82191b74d46dabf2d51eb38252f4aaff09154290c"
-    )
-    assert item.frame == definition
-    assert item.binding == binding

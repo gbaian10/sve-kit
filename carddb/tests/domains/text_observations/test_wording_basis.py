@@ -32,7 +32,7 @@ if TYPE_CHECKING:
 @pytest.mark.parametrize("region", ["jp", "en"])
 @pytest.mark.parametrize(
     "mode",
-    ["main_reminder", "token_reminder", "supplement"],
+    ["main_reminder", "token_reminder", "supplement", "wording"],
 )
 def test_current_wording_preferences_precede_release_dates(
     tmp_path: Path,
@@ -57,14 +57,12 @@ def test_current_wording_preferences_precede_release_dates(
         if region == "jp"
         else "Bane. (After this follower fights, synthetic reminder.)"
     )
-    older.faces[0].text = (
-        plain if mode in {"main_reminder", "undated_reminder"} else "Create a token."
-    )
+    older.faces[0].text = plain if mode == "main_reminder" else "Create a token."
     newer.faces[0].text = (
         reminder
-        if mode in {"main_reminder", "undated_reminder"}
+        if mode == "main_reminder"
         else "Create two tokens."
-        if mode in {"wording", "tie", "undated"}
+        if mode == "wording"
         else "Create a token."
     )
     if mode in {"token_reminder", "supplement"}:
@@ -83,12 +81,8 @@ def test_current_wording_preferences_precede_release_dates(
             product(
                 db,
                 item.printing_id,
-                None
-                if mode in {"undated", "undated_reminder"}
-                else "2020-01-01"
-                if mode == "tie" or item.card_no == older.number
-                else "2026-01-01",
-                "unknown" if mode in {"undated", "undated_reminder"} else "day",
+                "2020-01-01" if item.card_no == older.number else "2026-01-01",
+                "day",
             )
         with db.transaction():
             for row in db.rows("face_wording"):
@@ -97,17 +91,7 @@ def test_current_wording_preferences_precede_release_dates(
                     {key: row.values[key] for key in ("face_id", "region")},
                 )
             populate_wording_basis(db, case.plan)
-        if mode in {"undated", "undated_reminder"}:
-            assert not db.rows("face_current")
-            assert db.rows("face_wording")[0].values["reason"] == "no_known_release_day"
-            return
-        expected_no = (
-            newer.number
-            if mode == "wording"
-            else min(cards)
-            if mode == "tie"
-            else older.number
-        )
+        expected_no = newer.number if mode == "wording" else older.number
         expected = next(
             item for item in group.observations if item.card_no == expected_no
         )
@@ -147,7 +131,7 @@ def test_rule_conditions_numbers_and_signs_are_not_reminders(
 
 @pytest.mark.parametrize(
     "mode",
-    ["stale", "ai_undated_pending", "errata"],
+    ["stale", "ai_undated_pending", "errata", "manual"],
 )
 def test_current_selection_keeps_classification_and_breaks_release_ties(
     tmp_path: Path,
@@ -162,16 +146,14 @@ def test_current_selection_keeps_classification_and_breaks_release_ties(
         region="jp",
         comparison_hash=comparison_hash(contents),
         classification="errata"
-        if mode in {"errata", "manual_reject_auto"}
+        if mode == "errata"
         else "pending_review"
         if mode == "ai_undated_pending"
         else "same_effect",
-        method="manual"
-        if mode in {"manual", "manual_reject_auto", "manual_same_day"}
-        else "ai",
+        method="manual" if mode == "manual" else "ai",
         reason="Synthetic reviewed equivalence",
         basis_printing_id=group.observations[0].printing_id
-        if mode in {"manual", "manual_same_day"}
+        if mode == "manual"
         else None,
     )
     if mode == "stale":
@@ -184,17 +166,12 @@ def test_current_selection_keeps_classification_and_breaks_release_ties(
                 db, build=case.context(), vocabulary=case.vocabulary, published=()
             )
         for i, item in enumerate(group.observations):
-            if (
-                mode in {"undated", "ai_undated_pending", "manual_reject_auto"}
-                and i == 1
-            ):
+            if mode == "ai_undated_pending" and i == 1:
                 continue
             product(
                 db,
                 item.printing_id,
-                "2020-01-01"
-                if i == 0 or mode in {"same_day", "manual_same_day"}
-                else "2026-01-01",
+                "2020-01-01" if i == 0 else "2026-01-01",
             )
         with db.transaction():
             for row in db.rows("face_wording"):
@@ -215,20 +192,14 @@ def test_current_selection_keeps_classification_and_breaks_release_ties(
             if mode
             in {
                 "manual",
-                "undated",
                 "ai_undated_pending",
-                "manual_same_day",
-                "same_day",
-                "manual_reject_auto",
             }
             else 1
         ]
-        if mode == "same_day":
-            expected = min(group.observations, key=lambda item: item.card_no)
         assert db.rows("face_current")[0].values[
             "revision_id"
         ] == candidate_revision_id(expected)
-        if mode in {"errata", "manual_reject_auto"}:
+        if mode == "errata":
             assert assessment["classification"] == "errata"
             assert assessment["basis_printing_id"] is None
         else:
@@ -402,10 +373,8 @@ def test_shared_basis_uses_rules_text_instead_of_an_empty_printing(
     empty_day: str,
     full_day: str | None,
 ) -> None:
-    inputs.jp["BP02-071"].faces[0].text = (
-        "Draw a card." if mode == "nonempty_dates" else ""
-    )
-    inputs.jp["PR-001"].faces[0].text = "" if mode == "all_empty" else "Draw a card;"
+    inputs.jp["BP02-071"].faces[0].text = ""
+    inputs.jp["PR-001"].faces[0].text = "Draw a card;"
     case = make_case(tmp_path / "authored", inputs, regions=("jp",))
     group = case.plan.groups[0]
     empty = next(o for o in group.observations if o.card_no == "BP02-071")
@@ -431,7 +400,7 @@ def test_shared_basis_uses_rules_text_instead_of_an_empty_printing(
                 ),
             ),
         )
-        if mode in {"ai_pending", "manual_empty"}
+        if mode == "manual_empty"
         else case.plan
     )
     with create_database(compile_build()) as db:
@@ -451,13 +420,12 @@ def test_shared_basis_uses_rules_text_instead_of_an_empty_printing(
                     "face_wording",
                     {key: row.values[key] for key in ("face_id", "region")},
                 )
-            if mode != "all_empty":
-                # Product evidence is added after the fixture's initial import.
-                for row in db.rows("face_current"):
-                    db.delete(
-                        "face_current",
-                        {key: row.values[key] for key in ("face_id", "region")},
-                    )
+            # Product evidence is added after the fixture's initial import.
+            for row in db.rows("face_current"):
+                db.delete(
+                    "face_current",
+                    {key: row.values[key] for key in ("face_id", "region")},
+                )
             if mode == "existing_empty_current":
                 db.insert(
                     "face_current",
@@ -475,28 +443,14 @@ def test_shared_basis_uses_rules_text_instead_of_an_empty_printing(
                 return
             populate_wording_basis(db, plan)
         (current,) = (row.values for row in db.rows("face_current"))
-        if mode == "all_empty":
-            revision = next(
-                row.values
-                for row in db.rows("face_revision")
-                if row.values["id"] == current["revision_id"]
-            )
-            assert any(
-                row.values["id"] == revision["effect_unit_id"]
-                and not row.values["text"]
-                for row in db.rows("text_unit")
-            )
-        else:
-            assert current["revision_id"] == candidate_revision_id(full)
-            assessment = db.rows("face_wording")[0].values
-            assert assessment["classification"] == "same_effect"
-            assert assessment["basis_printing_id"] == full.printing_id
-            assert assessment["basis_released_on"] == full_day
-            assert current["basis"] == (
-                "latest_observed_no_errata"
-                if full_day is None
-                else "latest_known_release"
-            )
+        assert current["revision_id"] == candidate_revision_id(full)
+        assessment = db.rows("face_wording")[0].values
+        assert assessment["classification"] == "same_effect"
+        assert assessment["basis_printing_id"] == full.printing_id
+        assert assessment["basis_released_on"] == full_day
+        assert current["basis"] == (
+            "latest_observed_no_errata" if full_day is None else "latest_known_release"
+        )
 
 
 @pytest.mark.parametrize("region", ["jp", "en"])

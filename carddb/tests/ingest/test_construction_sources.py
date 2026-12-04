@@ -399,6 +399,7 @@ async def test_non_html_mime_is_not_admitted(tmp_path: Path) -> None:
 
 
 async def test_consecutive_failures_open_the_circuit(tmp_path: Path) -> None:
+    clock = FakeClock()
     calls: list[httpx.Request] = []
     urls = [f"https://en.shadowverse-evolve.com/news/post-{n}" for n in range(1, 6)]
 
@@ -413,7 +414,7 @@ async def test_consecutive_failures_open_the_circuit(tmp_path: Path) -> None:
                     urls,
                     http,
                     Writer(tmp_path / "data", manifest, create_only=True),
-                    throttle=Throttle(2, 0),
+                    throttle=Throttle(2, 0, clock=clock, sleep=clock.sleep),
                     run_id="circuit",
                     report=lambda _: None,
                 )

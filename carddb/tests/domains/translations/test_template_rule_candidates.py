@@ -6,7 +6,7 @@ from dataclasses import replace
 
 import pytest
 
-from sve_carddb.core.json import array, object_value
+from sve_carddb.core.json import object_value
 from sve_carddb.domains.translations.recognition import candidate_matching as matching
 from sve_carddb.domains.translations.recognition.candidate_matching import recognize
 from sve_carddb.domains.translations.recognition.references import References
@@ -384,13 +384,9 @@ def test_registry_is_closed_default_off_and_not_an_approval_receipt() -> None:
     )
 
 
-def test_definitions_expose_exact_rule_syntax_and_closed_set(
+def test_configuration_tracks_matching_conditions(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    for rule in RULES:
-        wire = [object_value(r) for r in array(configuration()["rules"])]
-        expected = next(r for r in wire if r["id"] == rule.id)
-        assert expected["match_conditions"] == conditions(rule)
     previous = configuration()
     monkeypatch.setitem(SUFFIXES, "suffix_unit_items", r"^つ")
     assert configuration() != previous

@@ -265,22 +265,13 @@ def test_shared_layout_and_generic_containers_cannot_pass_as_a_notice(
         "404": (prefix + b"-Detail", b"err_Txt"),
         "home": (b"sw-Lower", b"sw-Home"),
         "empty-notice": (b"Synthetic correction", b" \n "),
-        "empty-contents": (b"Synthetic body", b" "),
         "other-region-template": (
             prefix,
             b"errata" if region is SourceRegion.JP else b"eratta",
         ),
     }
-    if damage == "misplaced-detail":
-        body = body.replace(b'class="sw-Lower_Container"', b'class="other"')
-        body = body.replace(
-            b"</body>", b'<div class="sw-Lower_Container">Unrelated</div></body>'
-        )
-    else:
-        old, new = replacements[damage]
-        body = body.replace(old, new)
-    if damage == "empty-contents":
-        body = re.sub(rb"<a .*?</a>", b"", body)
+    old, new = replacements[damage]
+    body = body.replace(old, new)
     # A generic container must not rescue an index/error or a malformed detail.
     body = body.replace(
         b"</body>",

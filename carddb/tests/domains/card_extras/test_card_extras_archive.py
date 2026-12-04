@@ -217,9 +217,7 @@ def test_unknown_dates_remain_raw(before: str, after: str) -> None:
 def test_parser_rejects_wrong_boundary(fault: str) -> None:
     raw = RAW
     original = source(raw=raw)
-    if fault == "hash":
-        original = original.model_copy(update={"sha256": "sha256:" + "0" * 64})
-    elif fault == "parser":
+    if fault == "parser":
         original = original.model_copy(update={"parser_version": "wrong"})
     elif fault == "region":
         original = source(region="en", raw=raw)

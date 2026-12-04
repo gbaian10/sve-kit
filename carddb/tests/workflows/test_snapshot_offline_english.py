@@ -103,6 +103,7 @@ def install_inputs(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         "wrong_face",
         "wrong_version",
         "printing_only",
+        "wrong_locator",
     ],
 )
 def test_normal_build_selects_only_exact_confirmed_english_fields(  # ruff: ignore[too-many-locals,too-many-statements] -- independent builds verify selection and public round-trip together
@@ -165,12 +166,11 @@ def test_normal_build_selects_only_exact_confirmed_english_fields(  # ruff: igno
         ref["locator"] = "/faces/1/text"
     elif mode == "wrong_version":
         ref["source_version_id"] = "src:v1:" + "f" * 64
-    if mode != "missing":
-        path = root / "translations/overrides/english/000.yaml"
-        path.parent.mkdir(parents=True)
-        path.write_bytes(
-            canonical({"format": 3, "kind": "translation_shard", "records": values})
-        )
+    path = root / "translations/overrides/english/000.yaml"
+    path.parent.mkdir(parents=True)
+    path.write_bytes(
+        canonical({"format": 3, "kind": "translation_shard", "records": values})
+    )
     after = build(recipe, bundle_dir=tmp_path / "after")
     projected = next(
         row
@@ -213,7 +213,7 @@ def test_normal_build_selects_only_exact_confirmed_english_fields(  # ruff: igno
             object_value(after.report["effect_translations"])["english_exceptions"]
         )
         assert english["translated"] == english["low_confidence"] == 1
-    elif mode != "missing":
+    else:
         english = object_value(
             object_value(after.report["effect_translations"])["english_exceptions"]
         )
@@ -233,8 +233,6 @@ def test_normal_build_selects_only_exact_confirmed_english_fields(  # ruff: igno
         after.projection.tables["card_engine_support"]
         == before.projection.tables["card_engine_support"]
     )
-    if mode == "missing":
-        assert before.projection.tables == after.projection.tables
     snapshot = export_snapshot(
         prepare_media(after.projection, None, revision=1).projection,
         after.ownership,

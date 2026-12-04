@@ -301,12 +301,8 @@ def test_source_or_signature_layer_rejects_incompatible_pairs(
         )
     else:
         data: dict[str, JsonValue] = quantity.model_dump(mode="json")
-        if mutation == "constant":
-            data["expr"] = {"kind": "constant", "value": 2}
-        elif mutation == "bound":
+        if mutation == "bound":
             data["expr"] = {"kind": "bound", "import": "unknown"}
-        elif mutation == "mode":
-            data["mode"] = "exact"
         elif mutation == "ordered_leaves":
             values[node.args["definition"].slot] = quantity.expr.model_copy(
                 update={
@@ -319,7 +315,7 @@ def test_source_or_signature_layer_rejects_incompatible_pairs(
                     "expression_id": "count.cards.zone.v1",
                 }
             )
-        if mutation in {"mode", "constant", "bound"}:
+        if mutation == "bound":
             values[name] = QuantitySpec.model_validate_json(canonical(data))
         item = replace(item, binding=item.binding.model_copy(update={"values": values}))
     with pytest.raises(ValueError, match=f"^{re.escape(error)}$"):
@@ -346,8 +342,6 @@ def test_placeholder_form_is_closed(mutation: str, error: str) -> None:
         data["cases"]["up_to"] = [{"kind": "Literal", "text": "至多X"}]
     elif mutation == "case":
         data["cases"]["default"] = data["cases"].pop("up_to")
-    elif mutation == "part_arg":
-        data["cases"]["up_to"][1]["arg"] = "definition"
     else:
         data[mutation] = "unregistered"
     with pytest.raises(ValueError, match=re.escape(error)):

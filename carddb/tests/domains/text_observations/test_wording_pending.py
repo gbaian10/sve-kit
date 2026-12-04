@@ -129,7 +129,7 @@ def test_latest_complete_product_day_is_a_display_and_never_a_current(
 
 @pytest.mark.parametrize(
     "condition",
-    ["same_day", "unknown_override", "source_unavailable"],
+    ["same_day", "unknown_override", "source_unavailable", "latest_null"],
 )
 def test_unavailable_or_undated_latest_is_not_silently_skipped(
     tmp_path: Path, inputs: Inputs, condition: str
@@ -156,22 +156,16 @@ def test_unavailable_or_undated_latest_is_not_silently_skipped(
             assert isinstance(number, str)
             assert isinstance(identifier, str)
             printings[number] = identifier
-        if condition != "no_date":
-            product(db, printings["BP02-071"], "2020-01-01")
-            if condition in {"month", "year"}:
-                product(db, printings["PR-001"], None, condition)
-            else:
-                product(
-                    db,
-                    printings["PR-001"],
-                    "2020-01-01" if condition == "same_day" else "2026-01-01",
-                    override="unknown" if condition == "unknown_override" else None,
-                )
-            if condition == "unknown_inclusion":
-                product(db, printings["PR-001"], None, "unknown")
+        product(db, printings["BP02-071"], "2020-01-01")
+        product(
+            db,
+            printings["PR-001"],
+            "2020-01-01" if condition == "same_day" else "2026-01-01",
+            override="unknown" if condition == "unknown_override" else None,
+        )
         view = pending(db, case.plan)
         assert len(view.candidates) == 2
-        if condition in {"same_day", "latest_null", "no_date", "source_unavailable"}:
+        if condition in {"same_day", "latest_null", "source_unavailable"}:
             assert view.display.basis == "candidates"
             assert view.display.revision_id is None
         else:
@@ -184,8 +178,6 @@ def test_unavailable_or_undated_latest_is_not_silently_skipped(
                 ).revision_id
                 is None
             )
-        if condition == "no_date":
-            assert len(view.undated_printing_ids) == 2
 
 
 def test_multicollection_uses_first_available_day_and_unknown_overrides_block_it(

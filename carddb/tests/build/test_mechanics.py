@@ -230,6 +230,8 @@ def test_complete_all_storage_accepts_empty_included_sets(
         ("relations", '["absent"]'),
         ("relations", '["has","has"]'),
         ("actions", '["bad code"]'),
+        ("complete_keyword_ids", '["kw:a","kw:a"]'),
+        ("partial_keyword_ids", "[null]"),
     ],
 )
 def test_json_schema_constraints_are_enforced_below_the_typed_writer(

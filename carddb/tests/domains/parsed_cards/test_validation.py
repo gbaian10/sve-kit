@@ -405,12 +405,8 @@ def test_batch_selection_reader_checks(tmp_path: Path, change: str) -> None:
     pin = catalog.index.batches[0]
     batch = batches.parts(catalog.batches[0])[0]
     part_pin = pin.parts[0]
-    if change in {"hash", "bytes"}:
-        bad_part = part_pin.model_copy(
-            update={"sha256": "sha256:" + "0" * 64}
-            if change == "hash"
-            else {"bytes": part_pin.bytes + 1}
-        )
+    if change == "bytes":
+        bad_part = part_pin.model_copy(update={"bytes": part_pin.bytes + 1})
         message = "Parsed batch size/hash mismatch"
     else:
         data = batch.model_dump(mode="json")
@@ -419,9 +415,6 @@ def test_batch_selection_reader_checks(tmp_path: Path, change: str) -> None:
             message = "Parsed batch identity differs from pin"
         elif change == "foreign":
             data["region"] = "jp"
-            message = "Parsed batch has an absent or foreign source version"
-        elif change == "missing":
-            data["versions"] = {"src:v1:" + "0" * 64: True}
             message = "Parsed batch has an absent or foreign source version"
         else:
             data["versions"] = {"src:v1:" + "f" * 64: True, "src:v1:" + "0" * 64: True}

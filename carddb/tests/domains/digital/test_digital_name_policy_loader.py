@@ -96,9 +96,7 @@ def test_link_conditions_are_closed(
         "official_id": "123456789",
         "reason": "Synthetic exclusion",
     }
-    if fault == "no_batches":
-        content["source_batches"] = []
-    elif fault == "unsorted_batches":
+    if fault == "unsorted_batches":
         content["source_batches"] = [
             {"batch_id": batch}
             for batch in sorted((digest(b"a"), digest(b"b")), reverse=True)
@@ -109,8 +107,6 @@ def test_link_conditions_are_closed(
         content["excluded_names"] = [name | {"source_lang": "en"}]
     elif fault == "target_width":
         content["excluded_targets"] = [target | {"official_id": "123"}]
-    elif fault == "duplicate_name":
-        content["excluded_names"] = [name, name]
     else:
         content["excluded_targets"] = [target, target]
     rewrite(root, LINKS, raw)

@@ -175,6 +175,9 @@ def test_write_preserves_handwritten_storage_and_reuses_companions(
         ("duplicate_body", "duplicate_body_id"),
         ("editions", "ambiguous_body_version"),
         ("counter", "unregistered_counter"),
+        ("unknown", "additionalProperties"),
+        ("line", "source_location_mismatch"),
+        ("missing_body", "body_missing"),
     ],
 )
 def test_write_rejects_without_any_writes(  # ruff: ignore[complex-structure, too-many-branches] -- exercise independent rejected shorthand mutations against the same public writer
@@ -190,7 +193,7 @@ def test_write_rejects_without_any_writes(  # ruff: ignore[complex-structure, to
     ability = object_value(array(card["abilities"])[0])
     definition = object_value(array(body_tree["records"])[0])
     match mutation:
-        case "line" | "face" | "section" | "scope":
+        case "line" | "face":
             ability[mutation] = 99
         case "param":
             ability["params"] = {"n": "invalid"}

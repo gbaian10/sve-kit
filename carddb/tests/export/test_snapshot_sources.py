@@ -65,7 +65,7 @@ def test_source_and_dictionary_corruption_is_rejected(
     )
     value = object_value(payloads["detail/en/family-BP02/0"])
     tables = object_value(value["tables"])
-    if mutation in {"missing_local_dictionary", "conflicting_copy"}:
+    if mutation == "missing_local_dictionary":
         fragment = array(array(tables["text_unit"])[0])
         rows = array(fragment[4])
         if mutation == "missing_local_dictionary":
@@ -82,8 +82,6 @@ def test_source_and_dictionary_corruption_is_rejected(
             "missing-source-owner"
         )
         array(fragment[4])[0] = encode("face_revision_detail", row)
-    elif mutation == "missing_source":
-        file["source_refs"] = []
     elif mutation == "ordinary_reference":
         # Another printing's detail is an ordinary foreign key, not source presentation.
         printing = next(

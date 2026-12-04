@@ -289,22 +289,13 @@ def test_source_and_concept_guards_are_independent(
         }
     else:
         ref = object_value(evidence["target_ref"])
-        if fault == "missing_version":
-            ref["source_version_id"] = "src:v1:" + "0" * 64
-        elif fault == "field_hash":
-            ref["text_hash"] = "sha256:" + "0" * 64
-        elif fault == "pointer":
+        if fault == "pointer":
             ref["locator"] = "/data/missing"
-        elif fault == "target_language":
-            evidence["target_ref"] = evidence["jp_ref"]
         elif fault == "dictionary_key":
             evidence["entry_key"] = "2"
     invalid = ChoiceRecord.model_validate_json(canonical(content))
     messages = {
-        "missing_version": "^Source version is absent from pinned batch$",
-        "field_hash": "^Evidence must locate exact hash-verified text$",
         "pointer": "^Evidence JSON Pointer is absent$",
-        "target_language": "^Concept evidence language/exact target mismatch$",
         "dictionary_key": "^Official dictionary concept/key mismatch$",
         "same_concept": "^Official choice lacks same-concept evidence$",
         "provider": "^Official origin differs from evidence provider$",
@@ -632,8 +623,6 @@ def test_digital_input_closure_refusals(  # ruff: ignore[complex-structure] -- m
     targets = (("svwb", "22345678"),)
     if fault == "width":
         targets = (("svwb", "2234567"),)
-    elif fault == "missing":
-        targets = (("svwb", "32345678"),)
     elif fault == "provider":
         refs = (refs[0].model_copy(update={"parser": "translation-jp-v1"}),)
     elif fault == "conflict":
@@ -763,22 +752,7 @@ def test_digital_concept_location_guards(
         importer_template.copy() as db,
         pytest.raises(ValueError, match="^" + message + "$"),
     ):
-        if fault in {"decision", "names", "model_review"}:
-            if fault == "decision":
-                with db.transaction():
-                    db.delete("digital_link", {"id": "svwb:normal"})
-            elif fault == "model_review":
-                with db.transaction():
-                    link = next(
-                        r.values
-                        for r in db.rows("digital_link")
-                        if r.values["id"] == "svwb:normal"
-                    )
-                    db.update(
-                        "decision",
-                        {"id": link["decision_id"]},
-                        {"state": "model_reviewed"},
-                    )
+        if fault == "names":
             _digital_evidence(
                 evidence, "Wrong synthetic name", "svwb:normal zh-Hant", "zh-Hant", db
             )

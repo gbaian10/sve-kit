@@ -535,16 +535,10 @@ def test_manual_verdict_cannot_bypass_its_evidence_contract(
     raw.update(state="matched", review_level="confirmed", manual_review=review)
     if change == "source":
         review["source"] = " "
-    elif change == "review_level":
-        raw["review_level"] = "model_reviewed"
     elif change == "unknown":
         raw["state"] = "unknown"
-    elif change == "missing_candidate":
-        key["style_key"] = "missing"
     elif change == "duplicate_candidate":
         review["matched_candidates"] = [key, key]
-    elif change == "no_positive":
-        review["matched_candidates"] = []
     elif change == "negative_with_positive":
         raw["state"] = "not_found"
     else:

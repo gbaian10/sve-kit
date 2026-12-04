@@ -54,12 +54,8 @@ def symbol() -> Symbol:
 )
 def test_invalid_declarations_fail_before_projection(mutation: str) -> None:
     data = symbol().model_dump(mode="json")
-    if mutation == "q_variable":
-        data["parameter_schema"]["parameters"][0]["variables"] = ["Q"]
-    elif mutation == "inverted":
+    if mutation == "inverted":
         data["parameter_schema"]["parameters"][0]["uint"]["minimum"] = 10
-    elif mutation == "unknown_parameter":
-        data["spellings"][0]["parameter_name"] = "missing"
     elif mutation == "format_expression":
         data["localizations"][0]["copy_pattern"] = "{value.__class__}"
     elif mutation == "empty_literal":
@@ -71,8 +67,6 @@ def test_invalid_declarations_fail_before_projection(mutation: str) -> None:
         )
     elif mutation == "unknown_key":
         data["parameter_schema"]["regex"] = ".*"
-    elif mutation == "disabled_uint":
-        data["parameter_schema"]["parameters"][0]["uint"] = None
     else:
         data["localizations"].append(data["localizations"][0])
     with pytest.raises((ValueError, ValidationError)):

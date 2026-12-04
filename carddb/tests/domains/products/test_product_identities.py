@@ -77,33 +77,27 @@ def wire_error(area: str, field: str) -> str:
         "symlink_shard",
         "oversized",
         "duplicate_key",
+        "alias",
+        "extra_shard",
     ],
 )
-def test_inventory_yaml_and_revision_constraints(  # ruff: ignore[complex-structure] -- independent filesystem and YAML counterexamples
+def test_inventory_yaml_and_revision_constraints(
     identity_fixture: IdentityFixture, constraint: str
 ) -> None:
     fixture = identity_fixture
     shard_path = fixture.root / NAME
     if constraint == "missing_directory":
         shutil.rmtree(fixture.root / "products/identities")
-    elif constraint in {"extra_shard", "yml"}:
-        (
-            shard_path.parent / ("002.yml" if constraint == "yml" else "002.yaml")
-        ).write_bytes(shard_path.read_bytes())
+    elif constraint == "extra_shard":
+        (shard_path.parent / "002.yaml").write_bytes(shard_path.read_bytes())
     elif constraint == "unexpected_path":
         other = fixture.root / "products/identities/cn/001.yaml"
         other.parent.mkdir()
         other.write_bytes(shard_path.read_bytes())
-    elif constraint == "wrong_sequence":
-        shard_path.rename(shard_path.parent / "01.yaml")
     elif constraint == "symlink_shard":
         target = shard_path.with_suffix(".bak")
         shard_path.rename(target)
         shard_path.symlink_to(target)
-    elif constraint == "symlink_directory":
-        target = shard_path.parent.with_name("elsewhere")
-        shard_path.parent.rename(target)
-        shard_path.parent.symlink_to(target, target_is_directory=True)
     elif constraint == "oversized":
         shard_path.write_bytes(b"x" * MAX_BYTES)
     elif constraint == "duplicate_key":
@@ -113,10 +107,6 @@ def test_inventory_yaml_and_revision_constraints(  # ruff: ignore[complex-struct
     elif constraint == "alias":
         shard_path.write_text(
             "format: &format 1\nkind: product_identity_shard\nrecords: *format\n"
-        )
-    elif constraint == "unknown_yaml_tag":
-        shard_path.write_text(
-            shard_path.read_text().replace("format: 1", "format: !custom 1")
         )
     else:
         shard_path.write_bytes(shard_path.read_bytes() + b"# Dirty physical bytes\n")
@@ -167,11 +157,9 @@ def test_independent_evidence_constraints(
             ).rglob("*.raw" if constraint == "corrupt_raw" else "*.json")
         )
         path.write_bytes(path.read_bytes() + b"Corrupt bytes")
-    elif constraint == "unsealed":
-        next((fixture.store / "batches").rglob("seal.json")).unlink()
     install_identity(fixture.root, shard)
     fixture.revision = commit(fixture.root)
-    stores = {} if constraint == "unconfigured" else {"test-store": fixture.store}
+    stores = {"test-store": fixture.store}
     with pytest.raises((ValueError, ArchiveError)):
         load_product_identities(
             fixture.root,

@@ -58,26 +58,14 @@ def test_missing_and_explicit_empty(tmp_path: Path) -> None:
         ("wrong-phase", "Digital-link evidence differs from declared faces"),
     ],
 )
-def test_record_refusals(  # ruff: ignore[complex-structure,too-many-branches] -- each bad input targets one exact refusal
-    tmp_path: Path, fault: str, message: str
-) -> None:
+def test_record_refusals(tmp_path: Path, fault: str, message: str) -> None:
     r = record()
     subject = object_value(r["subject"])
     value = object_value(r["value"])
-    if fault == "unknown":
-        r["confidence"] = "high"
-    elif fault == "withdrawn":
-        r["value"] = None
-    elif fault == "proposed-review":
-        r["review_level"] = "proposed"
-    elif fault == "name-only":
-        value["relation"] = "name_only"
-    elif fault == "one-face":
+    if fault == "one-face":
         subject["face_id"] = None
     elif fault == "id-width":
         subject["official_id"] = "123"
-    elif fault == "super-phase":
-        subject["digital_phase"] = "super_evolved"
     elif fault == "reason":
         r["reason"] = "   "
     elif fault == "no-ja":
@@ -87,12 +75,8 @@ def test_record_refusals(  # ruff: ignore[complex-structure,too-many-branches] -
     elif fault == "wrong-phase":
         object_value(array(value["digital_names"])[0])["phase"] = "evolved"
     shard = envelope([r])
-    if fault == "decisions":
-        shard["decisions"] = []
-    elif fault == "bool-format":
+    if fault == "bool-format":
         shard["format"] = True
-    elif fault == "old-format":
-        shard["format"] = 1
     write(tmp_path, {SHARD: shard})
     with pytest.raises(ValueError, match=r"^" + message + "$"):
         load_links(tmp_path)

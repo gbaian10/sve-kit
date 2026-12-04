@@ -94,7 +94,14 @@ def test_pending_or_mixed_draft_remains_second_layer(
 
 @pytest.mark.parametrize(
     "change",
-    ["missing_translation", "class", "unknown_class", "type", "page_gap"],
+    [
+        "missing_translation",
+        "class",
+        "unknown_class",
+        "type",
+        "page_gap",
+        "digital_name",
+    ],
 )
 def test_frozen_catalogue_outside_selected_targets_is_checked(
     baseline: Fixture, tmp_path: Path, change: str
@@ -103,14 +110,12 @@ def test_frozen_catalogue_outside_selected_targets_is_checked(
         details = object_value(data["card_details"])
         item = object_value(details["22345678"])
         common = object_value(item["common"])
-        if change in {"different_translation", "missing_translation"}:
+        if change == "missing_translation":
             other = object_value(parse(canonical(item)))
             other_common = object_value(other["common"])
             other_common.update(card_id=22345679, base_card_id=22345679)
             if lang == "zh-Hant":
-                other_common["name"] = (
-                    "另一個譯名" if change == "different_translation" else ""
-                )
+                other_common["name"] = ""
             details["22345679"] = other
             data["count"] = 2
         elif change in {"class", "unknown_class"}:
@@ -133,7 +138,6 @@ def test_frozen_catalogue_outside_selected_targets_is_checked(
     report = generate(draft(), fixture.sources())
     flags = array(object_value(array(report["candidates"])[0])["failures"])
     expected = {
-        "different_translation": "nonunique_or_missing_zh",
         "missing_translation": "nonunique_or_missing_zh",
         "class": "class_mismatch_or_unknown",
         "unknown_class": "class_mismatch_or_unknown",
