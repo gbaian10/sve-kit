@@ -106,10 +106,19 @@ const state = vi.hoisted(() => ({
         home_set_id?: string
         region: string
         card_no: string
-        rarity_code: string
+        card_no_state?: "none"
+        catalog_state?: "unlisted"
+        int_id?: number
+        printed_code?: string
+        manual_name_unit_id?: string
+        manual_available_on?: string
+        manual_date_precision?: "day" | "month"
+        rarity_code?: string
+        rarity_raw?: string
         premium: boolean
       }[]
     | null,
+  manualNameUnits: new Map<string, { lang: "ja" | "en"; text: string }>(),
   translated: false,
   reportable: false,
   reportVersion: "preview-20261121T010000Z-0001",
@@ -512,17 +521,18 @@ vi.mock("../../app/snapshot", () => {
             kind === "rarity" && code === "lg"
               ? { label_unit_id: "t:rarity", translations: [] }
               : undefined,
-          textUnit: (id: string) => ({
-            lang: "ja",
-            text:
-              id === "t:rarity"
-                ? "傳說"
-                : id === "t:back"
-                  ? "Synthetic back"
-                  : id === "t:back-translated"
-                    ? "合成背面譯名"
-                    : "Synthetic presentation name",
-          }),
+          textUnit: (id: string) =>
+            state.manualNameUnits.get(id) ?? {
+              lang: "ja",
+              text:
+                id === "t:rarity"
+                  ? "傳說"
+                  : id === "t:back"
+                    ? "Synthetic back"
+                    : id === "t:back-translated"
+                      ? "合成背面譯名"
+                      : "Synthetic presentation name",
+            },
           printing: (id: string) => {
             const undated = state.undated.find((printing) => printing.id === id)
             return {
@@ -548,6 +558,7 @@ beforeEach(() => {
   state.available = false
   state.multiplePrintings = false
   state.printingRows = null
+  state.manualNameUnits.clear()
   state.translated = false
   state.reportable = false
   state.sections = false
@@ -1072,6 +1083,99 @@ describe("returning from printing changes", () => {
 })
 
 describe("regional printing lists", () => {
+  it("labels printings by number, printed code, original manual name, or date", async () => {
+    state.comparisonReady = true
+    prefsStore.set({ showOtherEdition: { jp: true, en: true } })
+    state.manualNameUnits = new Map([
+      ["t:ep", { lang: "ja", text: " eP " }],
+      ["t:evolution-point", { lang: "en", text: "EVOLUTION POINT" }],
+      ["t:super-evolution-point", { lang: "en", text: "Super-Evolution Point" }],
+      ["t:collab", { lang: "ja", text: "ガルミーユ×うどん" }],
+      ["t:ambassador", { lang: "ja", text: "汐見梨沙" }],
+      ["t:en-ambassador", { lang: "en", text: "DifferentFight" }],
+    ])
+    const unlisted = {
+      card_no: "",
+      card_no_state: "none",
+      catalog_state: "unlisted",
+      rarity_raw: "-",
+    } as const
+    state.printingRows = [
+      { id: "p:synthetic", card_no: "BP-SYNTHETIC", rarity_raw: "-" },
+      {
+        ...unlisted,
+        id: "p:code",
+        int_id: 43,
+        printed_code: "2024千葉-A",
+        manual_name_unit_id: "t:ambassador",
+        manual_available_on: "2024-03-30",
+        manual_date_precision: "day" as const,
+      },
+      {
+        ...unlisted,
+        id: "p:day",
+        int_id: 44,
+        manual_name_unit_id: "t:ep",
+        manual_available_on: "2023-11-25",
+        manual_date_precision: "day" as const,
+      },
+      {
+        ...unlisted,
+        id: "p:month",
+        int_id: 45,
+        manual_name_unit_id: "t:evolution-point",
+        manual_available_on: "2025-09",
+        manual_date_precision: "month" as const,
+        rarity_raw: "",
+      },
+      {
+        ...unlisted,
+        id: "p:no-number",
+        int_id: 46,
+        manual_name_unit_id: "t:super-evolution-point",
+      },
+      {
+        ...unlisted,
+        id: "p:collab",
+        int_id: 47,
+        manual_name_unit_id: "t:collab",
+        manual_available_on: "2023-11-25",
+        manual_date_precision: "day" as const,
+      },
+      { ...unlisted, id: "p:undated-name", int_id: 48, manual_name_unit_id: "t:ambassador" },
+      {
+        ...unlisted,
+        id: "p:en-ambassador",
+        region: "en",
+        int_id: 49,
+        manual_name_unit_id: "t:en-ambassador",
+        manual_available_on: "2025-05",
+        manual_date_precision: "month" as const,
+      },
+    ].map((row) => ({
+      card_id: "c:synthetic",
+      home_set_id: "BP-SYNTHETIC",
+      region: "jp",
+      premium: false,
+      ...row,
+    }))
+
+    await renderRoutes([{ path: "/cards/:cardNo", ...card }], {
+      initialEntries: ["/cards/BP-SYNTHETIC"],
+    })
+
+    const jp = within(await screen.findByRole("list", { name: "JP" }))
+    expect(jp.getByRole("link", { name: "BP-SYNTHETIC" })).toHaveAttribute("aria-current", "page")
+    expect(jp.getByRole("link", { name: "2024千葉-A" })).toBeVisible()
+    expect(jp.getByRole("link", { name: "2023-11-25" })).toBeVisible()
+    expect(jp.getByRole("link", { name: "2025-09" })).toBeVisible()
+    expect(jp.getByRole("link", { name: "無卡號" })).toBeVisible()
+    expect(jp.getByRole("link", { name: "ガルミーユ×うどん 2023" })).toBeVisible()
+    expect(jp.getByRole("link", { name: "汐見梨沙" })).toBeVisible()
+    const en = within(await screen.findByRole("list", { name: "EN" }))
+    expect(en.getByRole("link", { name: "DifferentFight 2025" })).toBeVisible()
+  })
+
   it("hides the other region and uses vocabulary labels for printing rarities", async () => {
     state.comparisonReady = true
     state.printingRows = [

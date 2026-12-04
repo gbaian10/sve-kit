@@ -101,4 +101,33 @@ describe("printing rows", () => {
       ])
     },
   )
+
+  it("orders numberless printings by release date, printed code and ID", () => {
+    const unnumbered = printing("", null)
+    const rows: Row[] = [
+      { ...unnumbered, id: "p:a", manual_available_on: null },
+      { ...unnumbered, id: "p:b", manual_available_on: "2025-09" },
+      { ...unnumbered, id: "p:c", manual_available_on: "2024-08-10", printed_code: "EP-10" },
+      { ...unnumbered, id: "p:d", manual_available_on: "2024-08-10", printed_code: "EP-2" },
+      { ...unnumbered, id: "p:e", manual_available_on: "2024-08-10", printed_code: "EP-2" },
+      { ...unnumbered, id: "p:f", manual_available_on: "2023-11-25" },
+    ]
+    expect(printingGroups(rows.toReversed())[0]?.printings.map((row) => row["id"])).toEqual([
+      "p:f",
+      "p:d",
+      "p:e",
+      "p:c",
+      "p:b",
+      "p:a",
+    ])
+  })
+
+  it("orders equal nonempty card numbers by ID even when their manual dates and codes differ", () => {
+    const numbered = printing("BP12-EP", null)
+    const rows: Row[] = [
+      { ...numbered, id: "p:b", manual_available_on: "2024-05-03", printed_code: "EP-2" },
+      { ...numbered, id: "p:a", manual_available_on: "2025-05-03", printed_code: "EP-10" },
+    ]
+    expect(printingGroups(rows)[0]?.printings.map((row) => row["id"])).toEqual(["p:a", "p:b"])
+  })
 })

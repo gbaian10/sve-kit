@@ -133,7 +133,7 @@ export function nameOf(
 }
 
 /** The card-face name of an unlisted printing; official faces never have one. */
-function manualNameOf(index: CardIndex, printing: Row | undefined): NameSource | undefined {
+export function manualNameOf(index: CardIndex, printing: Row | undefined): NameSource | undefined {
   return unitName(index, printing?.["manual_name_unit_id"])
 }
 
