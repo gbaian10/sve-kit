@@ -1,0 +1,26 @@
+name: Development Access probe
+
+on:
+  schedule:
+    - cron: "23 9 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  probe:
+    if: github.repository == 'gbaian10/sve-kit'
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - name: Expect the Access login redirect
+        shell: bash
+        run: |
+          response=$(curl -q --max-time 20 --silent --show-error --output /dev/null \
+            --write-out '%{http_code} %{redirect_url}' \
+            'https://dev.svekit.app/cdn-preview/snapshots/versions/index.json')
+          login='^302 https://[a-z0-9-]+\.cloudflareaccess\.com/cdn-cgi/access/login/dev\.svekit\.app(\?|$)'
+          if [[ ! $response =~ $login ]]; then
+            echo "::error::Expected a Cloudflare Access login redirect for the development snapshot index (HTTP ${response%% *})."
+            exit 1
+          fi

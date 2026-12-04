@@ -10,6 +10,7 @@ import {
 import { CARD_REPORT_PATH } from "../domain/card-report"
 import { DECKLOG_PATH } from "../domain/decklog"
 import { priceCacheControl, priceKey, pricePath } from "../prices/paths"
+import { verifyAccess } from "./access"
 import { type AccountsEnv, isAccountsPath, serveAccounts } from "./accounts"
 import { type CardReportEnv, submitCardReport } from "./card-report"
 import { type DeckLogEnv, lookUpDeckLog } from "./decklog"
@@ -29,8 +30,10 @@ interface ReadObject extends ObjectMetadata {
 
 // Structural binding types keep the Worker independent of browser and generated runtime globals.
 interface Env extends AccountsEnv, CardReportEnv, DeckLogEnv {
+  ACCESS_TEAM_DOMAIN?: string
+  ACCESS_AUD?: string
   SITE_ORIGIN?: string
-  SVE_SITE_DEPLOY?: "dev" | "prod"
+  SVE_SITE_DEPLOY?: "dev" | "prod" | "local"
   SVE_SITE_COMMIT?: string
   SVE_SENTRY_PROD_SAMPLE_RATE?: string
   PREVIEW_BUCKET: {
@@ -197,18 +200,27 @@ const worker = {
 
     // URL.pathname normalizes dot segments; check the incoming spelling before that normalization.
     const pathname = /^https?:\/\/[^/?#]+([^?#]*)/.exec(request.url)?.[1] ?? ""
-    if (pricePath(pathname) || pricePath(url.pathname)) {
+    const prices = pricePath(pathname) || pricePath(url.pathname)
+    const preview =
+      pathname === "/cdn-preview" ||
+      pathname.startsWith(PREFIX) ||
+      /^\/cdn-preview[%\\]/.test(pathname)
+    const report = pathname === CARD_REPORT_PATH
+    if (
+      env.SVE_SITE_DEPLOY === "dev" &&
+      (prices || preview || (report && request.method === "POST")) &&
+      (await verifyAccess(request, env.ACCESS_TEAM_DOMAIN, env.ACCESS_AUD)) === null
+    )
+      return failure(404)
+
+    if (prices) {
       if (url.origin !== developmentOrigin || env.SVE_SITE_DEPLOY === "prod") return failure(404)
       return servePrices(request, pathname, env.PRICE_PRIVATE_BUCKET)
     }
     if (isAccountsPath(pathname)) return serveAccounts(request, url, pathname, env.DB, env)
-    if (pathname === CARD_REPORT_PATH) return submitCardReport(request, env)
+    if (report) return submitCardReport(request, env)
     if (pathname.startsWith(`${DECKLOG_PATH}/`)) return lookUpDeckLog(request, env, pathname)
-    const dataPath =
-      pathname === "/cdn-preview" ||
-      pathname.startsWith(PREFIX) ||
-      /^\/cdn-preview[%\\]/.test(pathname)
-    if (!dataPath) return asset(request, env, pathname)
+    if (!preview) return asset(request, env, pathname)
     if (url.origin !== developmentOrigin) return failure(404)
     if (request.method !== "GET" && request.method !== "HEAD") return failure(405)
     if (!pathname.startsWith(PREFIX)) return failure(404)
@@ -312,7 +324,7 @@ const monitoredWorker = withSentry(
 
 export default {
   fetch(request: Request, env: Env, ctx: Context): Promise<Response> {
-    // Wrangler's local preview has no deploy-time environment or release bindings.
+    // Wrangler's local preview has no deploy-time release binding.
     const deployed = env.SVE_SITE_DEPLOY === "dev" || env.SVE_SITE_DEPLOY === "prod"
     return (deployed && env.SVE_SITE_COMMIT ? monitoredWorker : worker).fetch(request, env, ctx)
   },

@@ -99,6 +99,14 @@ Brotli 由鎖定的 Python 套件在行程內處理，不啟動外部壓縮子�
    與 `ui/` 底下三個固定 key（`card_back.webp`、`counter_chip_a.webp`、`counter_chip_b.webp`；
    `ui/` 其餘路徑不開放），
    不列桶、不提供任意 pathname、private／reports／PNG；缺物件回 404，不能回 SPA HTML。
+6. 部署前由維護者將同一個 Access application 的資料填入
+   [Wrangler 設定](../../web/wrangler.dev.jsonc)的 `vars`。
+   `ACCESS_TEAM_DOMAIN` 填 `https://<team>.cloudflareaccess.com`（不加尾斜線），
+   `ACCESS_AUD` 填該應用程式的 Application Audience (AUD) Tag。兩者都是公開設定。
+   Worker 使用 team 的 JWKS 驗證 `Cf-Access-Jwt-Assertion` 的 RS256 簽章、簽發者、
+   audience 和有效時間。驗證套用到 `/cdn-preview/`、`/prices-private/` 和
+   `POST /api/card-reports`。設定缺漏、取不到公鑰或 JWT 驗證失敗時回 404。
+   參考 [Cloudflare Access JWT 驗證](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/)。
 
 參考 [Access HTTP applications](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/)。
 同源路徑不需要跨網域資料請求，仍須完整執行 Access 與 host gate。
@@ -199,8 +207,8 @@ HEAD 未命中僅讀 R2 metadata，不寫入空 body；304、404 與錯誤不寫
 `snapshots/versions/index.json` 必須取得最新版本，卡圖 key 可能覆寫，即使帶 `?v=` 也不使用邊緣快取，
 兩者仍直接讀 R2 並沿用發布器的 Cache-Control。
 
-快取只由 Worker 內部存取，Access 必須在 Worker 前驗證每次請求；命中不新增匿名入口，
-也不改變 §4 的全路徑 Access、別名關閉與 host gate 要求。內部的 public 快取回應不直接送給瀏覽器。
+快取只由 Worker 內部存取。開發部署會先驗每次請求的 Access JWT，再查快取。
+瀏覽器只收到 private 快取回應。全路徑 Access、別名關閉與 host gate 依 §4 設定。
 依 [Cache API 官方文件](https://developers.cloudflare.com/workers/runtime-apis/cache/)，
 此快取只存在當次資料中心、不跨區複寫，各資料中心第一次讀取仍會回源 R2。
 官方文件對 Access 前方保護的 Worker 可能無法使用 Cache API 的限制敘述與實測不符，以實測為準：
@@ -326,7 +334,7 @@ R2_DEV_URL='https://<full-r2.dev-host-from-dashboard>'
 | 入口                       | 命令的 URL 參數                                                            | 預期／通過條件（平台回應未驗證，需維護者實測）                                                    |
 | -------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
 | 開發前端                   | "$DEV_URL/cards"                                                           | 401／403 或導向已核對 Access 登入的 302；不能匿名回 200 的開發 UI                                 |
-| 同源資料                   | "$DEV_URL/cdn-preview/snapshots/versions/index.json"                       | 同上，不能匿名回 JSON／200／206；登入後為該指標的 JSON                                            |
+| 同源資料                   | "$DEV_URL/cdn-preview/snapshots/versions/index.json"                       | 302 且轉往確認過的 team Access 登入入口，登入後回傳指標 JSON                                      |
 | workers.dev 前端           | "$WORKERS_URL/cards"                                                       | 已關閉者拒絕／不可用；若保留，須同樣受 Access 或 host gate 拒絕，不能 200                         |
 | workers.dev 資料           | "$WORKERS_URL/cdn-preview/snapshots/versions/index.json"                   | 已關閉或 gate 拒絕，不能 200／206                                                                 |
 | 每個 preview URL           | "$WORKER_PREVIEW_URL/cards"及其 /cdn-preview/snapshots/versions/index.json | 每個版本逐一測，關閉或全面保護，不能只保護 custom domain                                          |
@@ -355,6 +363,21 @@ curl -q --max-time 20 --silent --show-error --output /dev/null \
 維護者最後用全新瀏覽器 profile 確認未登入拒絕；登入後可讀指標／清單／分片／WebP、
 hash 驗證與 pending 標記正確，缺資料路徑是 404 而非 SPA，登出後不能取得新資料。
 不宣稱可以收回已授權下載的 browser cache。key pair 清除後才結束作業。
+
+如該應用程式已有獲准的服務憑證，維護者也用它請求同一個快照索引，確認回 200 與 JSON。
+以本機 Worker 單元測試直接呼叫開發部署的 handler，確認有效 JWT 可讀取資料，
+且無 JWT 的快照索引、私有價格及卡片回報請求皆回 404：
+
+```bash
+bun run --cwd web test:prepared tests/dev-worker.test.ts -t 'Cloudflare Access on the development deployment'
+```
+
+GitHub Actions 的 [Development Access probe](../../.github/workflows/dev-access.yml) 每天
+09:23 UTC 以未登入 GET 檢查快照索引，要求第一個回應為 302 且指向 Access 登入頁。
+維護者可在 Actions 手動執行一次確認。為了讓排程失敗通知送到維護者，合併後請維護者
+用自己的 GitHub 帳號停用再啟用此 workflow，並在通知設定啟用 GitHub Actions 的失敗通知。
+GitHub 將排程通知寄給最後更新排程或重新啟用 workflow 的使用者。
+參考 [GitHub Actions 通知](https://docs.github.com/en/actions/concepts/workflows-and-actions/notifications-for-workflow-runs)。
 
 此清單不放行 region_text_review，不代替來源、採納與正式發布所需的既有守門。
 
@@ -510,7 +533,8 @@ Agent 不建立遠端資源；建立新環境或重建資料庫時，以下由�
 
 ```bash
 bun x wrangler d1 migrations apply DB --local --config wrangler.dev.jsonc
-bun x wrangler dev --config wrangler.dev.jsonc --local --port 8787 --var SITE_ORIGIN:http://127.0.0.1:8787
+bun x wrangler dev --config wrangler.dev.jsonc --local --port 8787 \
+  --var SITE_ORIGIN:http://127.0.0.1:8787 --var SVE_SITE_DEPLOY:local
 ```
 
 另開一個終端機，讓開發伺服器把 `/api/` 轉給它：
@@ -549,7 +573,8 @@ bun x wrangler d1 migrations apply DB --remote --config wrangler.dev.jsonc
 ```bash
 bun x wrangler d1 migrations apply DB --local --config wrangler.dev.jsonc
 bun x wrangler dev --config wrangler.dev.jsonc --local --ip localhost --port 8787 \
-  --host localhost:8787 --local-protocol https --var SITE_ORIGIN:https://localhost:8787
+  --host localhost:8787 --local-protocol https --var SITE_ORIGIN:https://localhost:8787 \
+  --var SVE_SITE_DEPLOY:local
 ```
 
 [Google Web Server OAuth](https://developers.google.com/identity/protocols/oauth2/web-server) ·
@@ -561,8 +586,8 @@ bun x wrangler dev --config wrangler.dev.jsonc --local --ip localhost --port 878
 
 Sentry 託管在 US 區域的 `svekit` 組織。瀏覽器與 Worker 分別使用
 `svekit-web`、`svekit-worker`。兩個 DSN 是公開設定，部署時使用相同的建置 commit SHA
-作為 release。瀏覽器的環境取自 `SVE_SITE_DEPLOY`，`deploy:dev` 同時設定 Worker 的
-環境與 release。本機 Vite 與 Wrangler 預覽停用 Sentry。`dev` 的效能取樣是 100%，
+作為 release。瀏覽器的環境取自 `SVE_SITE_DEPLOY`，Worker 的環境由 Wrangler 設定提供。
+`deploy:dev` 將建置 commit 傳給 Worker。本機 Vite 與 Wrangler 預覽停用 Sentry。`dev` 的效能取樣是 100%，
 `prod` 使用 `SVE_SENTRY_PROD_SAMPLE_RATE`，預設為 0.2，接受 0 到 1。
 正式站啟用 Worker 時，需讓前端建置與 Worker 使用相同的取樣設定。無效的比例會讓前端建置失敗，Worker 執行期則採預設值。
 
