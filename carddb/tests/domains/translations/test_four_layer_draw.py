@@ -2,19 +2,15 @@
 
 import hashlib
 from dataclasses import replace
-from typing import TYPE_CHECKING
 
 import pytest
 
-from sve_carddb.contracts.four_layer import PrintingFaceOwner, Projection
+from sve_carddb.contracts.four_layer import Projection
 from sve_carddb.domains.translations.four_layer_derivation import derive_source
 from sve_carddb.domains.translations.four_layer_draw import prepare_draw
 from sve_carddb.domains.translations.four_layer_semantics import CardContext, Classified
 
 from .test_four_layer_classification import classifier, source
-
-if TYPE_CHECKING:
-    from sve_carddb.contracts.source_binding import SourceDescriptor
 
 
 def ascii_id(value: object) -> str | None:
@@ -88,13 +84,6 @@ def test_spell_requires_known_current_complete_context(mutation: str) -> None:
         context=facts,
     )
     assert derived.recognized[0].semantics is None
-
-
-def _printed(facts: CardContext) -> SourceDescriptor:
-    owner = PrintingFaceOwner(
-        kind="printing_face", printing_id="p:synthetic", face_id=facts.face_id
-    )
-    return facts.source.model_copy(update={"owner": owner})
 
 
 @pytest.mark.parametrize(
