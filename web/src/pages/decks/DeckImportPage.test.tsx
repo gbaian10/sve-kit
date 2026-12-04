@@ -34,7 +34,9 @@ function storedDecks(): readonly Deck[] {
 
 async function openImport(path = "/decks/import") {
   prefsStore.set({ uiLanguage: "zh-TW" })
-  return renderRoutes(routes, { initialEntries: ["/decks", path] })
+  const result = await renderRoutes(routes, { initialEntries: ["/decks", path] })
+  await screen.findByRole("textbox", { name: "牌組文字、分享碼或 DeckLog 代碼" })
+  return result
 }
 
 describe("DeckImportPage", () => {

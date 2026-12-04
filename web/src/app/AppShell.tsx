@@ -12,6 +12,7 @@ import { CARD_PARAM } from "./card-overlay"
 import { isDeckBuilderPath } from "./deck-routes"
 import { useUiLanguageSync } from "./language"
 import { useOtherEdition } from "./other-edition"
+import { usePreloadNavRoutes } from "./route-preload"
 import { useActiveSnapshot, useRouteEdition, useSearchReadiness } from "./snapshot"
 import { SnapshotNotice } from "./SnapshotNotice"
 import { useThemeAttributes } from "./theme-attributes"
@@ -35,6 +36,7 @@ export function AppShell() {
   const pathname = useLocation().pathname
   const fullWidth = pathname === "/cards" || isDeckBuilderPath(pathname)
   useUiLanguageSync()
+  usePreloadNavRoutes()
   const { client, status, root } = useActiveSnapshot()
   const edition = useRouteEdition()
   const prefs = usePrefs()

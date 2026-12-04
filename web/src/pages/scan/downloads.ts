@@ -7,7 +7,7 @@ import {
   type ScanModelErrorKind,
   type ScanModelStore,
   type ScanPart,
-} from "../../data"
+} from "../../data/scan"
 import type { Region } from "../../domain/search"
 import { closeScanEngine } from "./engine"
 

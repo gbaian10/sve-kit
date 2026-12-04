@@ -17,7 +17,7 @@ import {
   type ScanModelStore,
   type ScanPart,
   type ScanPartStatus,
-} from "../../data"
+} from "../../data/scan"
 import { saveScanBackend } from "../../settings"
 import { type ScanDownloadRun, scanDownloadsFor, useScanDownloads } from "./downloads"
 import { closeScanEngine } from "./engine"

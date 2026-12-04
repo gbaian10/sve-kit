@@ -255,8 +255,9 @@ export default defineConfig(
         {
           patterns: [
             {
-              regex: String.raw`(?:^|/)(?:data/(?!prices$)|settings/).+`,
-              message: "Import src/data or src/settings through their index, not internal files.",
+              // Prices and scanning have separate entry points to stay out of the eager bundle.
+              regex: String.raw`(?:^|/)(?:data/(?!(?:prices|scan)$)|settings/).+`,
+              message: "Import src/data and src/settings through their public entry points.",
             },
           ],
         },

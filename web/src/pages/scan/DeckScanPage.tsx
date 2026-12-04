@@ -26,13 +26,8 @@ import { Button } from "../../components/ui/Button"
 import { cn } from "../../components/ui/cn"
 import { Dialog } from "../../components/ui/Dialog"
 import { Segmented } from "../../components/ui/Segmented"
-import {
-  appScanModels,
-  type ImageIndex,
-  SCAN_PARTS,
-  ScanModelError,
-  type ScanModelStore,
-} from "../../data"
+import type { ImageIndex } from "../../data"
+import { appScanModels, SCAN_PARTS, ScanModelError, type ScanModelStore } from "../../data/scan"
 import { printingPath } from "../../domain/cardRoute"
 import {
   DECK_GUESS_GAP,

@@ -20,13 +20,8 @@ import { useRouteEdition } from "../../app/snapshot"
 import { CardImage } from "../../components/card/CardImage"
 import { Button } from "../../components/ui/Button"
 import { cn } from "../../components/ui/cn"
-import {
-  appScanModels,
-  type ImageIndex,
-  SCAN_PARTS,
-  ScanModelError,
-  type ScanModelStore,
-} from "../../data"
+import type { ImageIndex } from "../../data"
+import { appScanModels, SCAN_PARTS, ScanModelError, type ScanModelStore } from "../../data/scan"
 import { printingPath } from "../../domain/cardRoute"
 import type { Region } from "../../domain/search"
 import { clampAimScale, MIN_AIM_SCALE, saveAimScale, savedAimScale } from "../../settings"

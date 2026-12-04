@@ -5,7 +5,7 @@ import {
   type InstalledScanModels,
   type ScanBackend,
   type ScanModelStore,
-} from "../../data"
+} from "../../data/scan"
 import { createIndexDots } from "../../domain/scan/dots"
 import type { DetModel } from "../../domain/scan/manifest"
 import {

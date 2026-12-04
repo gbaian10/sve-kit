@@ -2,16 +2,14 @@ import { useEffect, useMemo, useState } from "react"
 
 import { useRecentSummaries } from "../../app/snapshot"
 import { useQuickBarClasses } from "../../components/search/useQuickBarClasses"
+import { type CardSummary, type ImageIndex, mergeImageIndexes } from "../../data"
 import {
   appScanModels,
-  type CardSummary,
-  type ImageIndex,
-  mergeImageIndexes,
   SCAN_PARTS,
   type ScanBackend,
   scanCardImage,
   type ScanModelsStatus,
-} from "../../data"
+} from "../../data/scan"
 import { type DisplayedName, displayName, UI_TEXT_LANG } from "../../domain/nameDisplay"
 import { toggleClass } from "../../domain/scan/class-pick"
 import type { ScanCard } from "../../domain/scan/search"

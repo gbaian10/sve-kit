@@ -1,4 +1,4 @@
-import { loadScanCardImage, scanCardImage } from "../../data"
+import { loadScanCardImage, scanCardImage } from "../../data/scan"
 import { type Finish, finishGroups, finishKey, finishOf } from "../../domain/scan/finish"
 import type { ScanCard } from "../../domain/scan/search"
 import type { ScanEngine } from "./engine"

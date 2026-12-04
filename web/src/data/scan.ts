@@ -2,6 +2,19 @@ import { snapshotBase } from "./roots"
 import { createScanModelStore } from "./scan-models"
 import { scanRuntimeBinaries } from "./scan-runtime"
 
+export {
+  type InstalledScanModels,
+  runtimePart,
+  SCAN_PARTS,
+  ScanModelError,
+  type ScanModelErrorKind,
+  type ScanModelsStatus,
+  type ScanModelStore,
+  type ScanPart,
+  type ScanPartStatus,
+} from "./scan-models"
+export { SCAN_BACKENDS, type ScanBackend } from "./scan-runtime"
+
 /** The app's scanner files: published next to the active snapshot root, cached per device. */
 export const appScanModels = createScanModelStore({
   caches: () => caches,

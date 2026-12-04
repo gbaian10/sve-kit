@@ -1,4 +1,4 @@
-import { runtimePart, type ScanBackend, type ScanPart } from "../../data"
+import { runtimePart, type ScanBackend, type ScanPart } from "../../data/scan"
 import { savedScanBackend } from "../../settings"
 
 /** WebGPU when the browser can actually hand out an adapter; otherwise the CPU build. */
