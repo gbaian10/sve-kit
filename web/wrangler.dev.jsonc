@@ -11,9 +11,9 @@
   "vars": {
     "SITE_ORIGIN": "https://dev.svekit.app",
     "SVE_SITE_DEPLOY": "dev",
-    // Fill both from the development Access application before deploying.
-    "ACCESS_TEAM_DOMAIN": "",
-    "ACCESS_AUD": "",
+    // Cloudflare Zero Trust team domain and Audience Tag for svekit-dev (dev.svekit.app).
+    "ACCESS_TEAM_DOMAIN": "https://svekit.cloudflareaccess.com",
+    "ACCESS_AUD": "3b033f74ef3d867005239fb6898effa98cb5d7a6fb551dee0095640eab7fa268", // gitleaks:allow Public application audience.
     "REPORT_GITHUB_APP_ID": "5853202",
     "REPORT_GITHUB_INSTALLATION_ID": "184135707",
   },
