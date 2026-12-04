@@ -45,6 +45,11 @@
       "simple": { "limit": 30, "period": 60 },
     },
     {
+      "name": "CARD_REPORT_VERIFY_LIMITER",
+      "namespace_id": "19907",
+      "simple": { "limit": 20, "period": 60 },
+    },
+    {
       "name": "CARD_REPORT_LIMITER",
       "namespace_id": "19901",
       "simple": { "limit": 3, "period": 60 },

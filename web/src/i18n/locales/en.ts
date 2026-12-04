@@ -817,6 +817,11 @@ export default {
       sessionExpired:
         "Your draft is kept in this tab. Sign in to the same account in the new tab, then come back here.",
       importError: "Some local decks still need to be moved. You can retry.",
+      importSkipped:
+        "Some decks did not meet cloud limits and are still in this browser. Sign out to edit them, then sign in to sync.",
+      nameLimit: "Use 1–50 characters without control or zero-width characters.",
+      limits:
+        "This deck exceeds cloud limits. Use a name of 1–50 visible characters, valid card IDs, up to 120 rows per section, and up to 60 copies per row.",
       conflict: "Another device changed this deck. Check the cloud version.",
       draft: "Draft “{{name}}” is unsaved.",
       saveCopy: "Save a copy",
@@ -827,6 +832,8 @@ export default {
       readShort: "Read server share code",
       readingShort: "Loading the shared deck…",
       shortMissing: "This server share code could not be read.",
+      shortAdjusted:
+        "Some fields in this older share were shortened, omitted, or reset. Review the deck before creating a copy.",
     },
     engineUnsupported: "Contains cards the engine doesn’t support yet",
     pageTitle: "My decks",
@@ -847,7 +854,7 @@ export default {
     deleteNamed: "Delete {{name}}",
     deleteTitle: "Delete this deck?",
     deleteHint: "“{{name}}” will be removed from this browser. This cannot be undone.",
-    copyName: "{{name}} (copy)",
+    copySuffix: " (copy)",
     updatedAt: "Updated {{date}}",
     counts: "Main deck {{main}} · Evolve deck {{evolve}}",
     nameLabel: "Deck name",

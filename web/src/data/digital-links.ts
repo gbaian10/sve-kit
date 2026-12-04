@@ -1,3 +1,4 @@
+import { externalHttpsUrl } from "../domain/external-url"
 import type { UiLanguage } from "../i18n/languages"
 import type { LoadedSnapshot, SnapshotClient } from "./client"
 import type { Row } from "./format-v3/decode"
@@ -123,5 +124,5 @@ export function digitalLinkUrl(
   const url = template
     .replaceAll("{official_id}", () => encodeURIComponent(link.officialId))
     .replaceAll("{provider_lang}", () => encodeURIComponent(providerLanguage))
-  return URL.canParse(url) && new URL(url).protocol === "https:" ? url : undefined
+  return externalHttpsUrl(url)
 }

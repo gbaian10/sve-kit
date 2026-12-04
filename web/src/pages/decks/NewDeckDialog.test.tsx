@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react"
+import { fireEvent, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
@@ -12,7 +12,7 @@ const titles = [
   { code: "vanguard", count: 2 },
 ]
 
-function renderDialog(titlesEdition: Region) {
+function renderDialog(titlesEdition: Region, cloud = false) {
   prefsStore.set({ uiLanguage: "zh-TW" })
   const onEditionChange = vi.fn()
   const onCreate = vi.fn()
@@ -23,6 +23,7 @@ function renderDialog(titlesEdition: Region) {
       defaultEdition="jp"
       onEditionChange={onEditionChange}
       defaultName="新牌組 1"
+      cloud={cloud}
       classOptions={[{ code: "elf", label: "精靈" }]}
       titles={titles}
       titlesEdition={titlesEdition}
@@ -34,6 +35,20 @@ function renderDialog(titlesEdition: Region) {
 }
 
 describe("NewDeckDialog", () => {
+  it("explains why an oversized name cannot be saved to the cloud", async () => {
+    const { onCreate, element } = renderDialog("jp", true)
+    await renderRoutes([{ path: "/", element }])
+    const dialog = within(screen.getByRole("dialog", { name: "新牌組" }))
+    const name = dialog.getByRole("textbox", { name: "牌組名稱" })
+    const create = dialog.getByRole("button", { name: "建立" })
+    fireEvent.change(name, { target: { value: "🃏".repeat(51) } })
+    expect(create).toBeDisabled()
+    expect(dialog.getByText(/牌組名稱須為 1 至 50/)).toBeVisible()
+    fireEvent.change(name, { target: { value: "🃏".repeat(50) } })
+    await userEvent.click(create)
+    expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ name: "🃏".repeat(50) }))
+  })
+
   it("offers titles only once they belong to the edition chosen in the dialog", async () => {
     const { onEditionChange, onCreate, element } = renderDialog("jp")
     await renderRoutes([{ path: "/", element }])

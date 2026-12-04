@@ -5,7 +5,8 @@ import { Button } from "../../components/ui/Button"
 import { Link } from "../../components/ui/Link"
 import { Notice } from "../../components/ui/Notice"
 import { duplicateDeck } from "../../domain/deck/model"
-import { decksStore, type DeckSync } from "../../settings"
+import { cloudCopyName } from "../../domain/deck/share"
+import { deckSaveMessage, decksStore, type DeckSync } from "../../settings"
 
 const STATUS = {
   ready: "ready",
@@ -14,6 +15,7 @@ const STATUS = {
   importing: "importing",
   "import-error": "importError",
   "import-full": "importFull",
+  "import-skipped": "importSkipped",
   "session-expired": "sessionExpired",
   conflict: "conflict",
 } as const
@@ -21,11 +23,12 @@ const STATUS = {
 export function DeckSyncStatus({ sync }: { readonly sync: DeckSync }) {
   const { t } = useTranslation()
   const [saving, setSaving] = useState(false)
-  const [copyError, setCopyError] = useState(false)
+  const [copyError, setCopyError] = useState<{ readonly error: unknown } | null>(null)
   const warning =
     sync.status === "error" ||
     sync.status === "import-error" ||
     sync.status === "import-full" ||
+    sync.status === "import-skipped" ||
     sync.status === "conflict" ||
     sync.status === "session-expired"
   return (
@@ -39,7 +42,7 @@ export function DeckSyncStatus({ sync }: { readonly sync: DeckSync }) {
               <Link to="/account" target="_blank" rel="noopener noreferrer">
                 {t("account.login.signIn")}
               </Link>
-            ) : (
+            ) : sync.status !== "import-skipped" ? (
               <Button
                 onClick={() => {
                   void decksStore.retrySync()
@@ -47,7 +50,7 @@ export function DeckSyncStatus({ sync }: { readonly sync: DeckSync }) {
               >
                 {t("status.retry")}
               </Button>
-            )
+            ) : undefined
           }
         >
           {t(`decks.cloud.${STATUS[sync.status]}`)}
@@ -67,10 +70,10 @@ export function DeckSyncStatus({ sync }: { readonly sync: DeckSync }) {
                 disabled={saving || sync.status === "session-expired"}
                 onClick={() => {
                   setSaving(true)
-                  setCopyError(false)
+                  setCopyError(null)
                   const copy = duplicateDeck(
                     deck,
-                    t("decks.copyName", { name: deck.name }),
+                    cloudCopyName(deck.name, t("decks.copySuffix")),
                     new Date(),
                   )
                   decksStore
@@ -79,9 +82,9 @@ export function DeckSyncStatus({ sync }: { readonly sync: DeckSync }) {
                       () => {
                         decksStore.clearDraft(deck.id)
                       },
-                      () => {
+                      (error: unknown) => {
                         decksStore.clearDraft(copy.id)
-                        setCopyError(true)
+                        setCopyError({ error })
                       },
                     )
                     .finally(() => {
@@ -108,7 +111,7 @@ export function DeckSyncStatus({ sync }: { readonly sync: DeckSync }) {
       ))}
       {copyError && (
         <Notice tone="danger" role="alert">
-          {t("decks.saveFailed")}
+          {deckSaveMessage(t, copyError.error)}
         </Notice>
       )}
     </div>

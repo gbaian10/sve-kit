@@ -11,12 +11,17 @@ import { officialCardUrl } from "../domain/cardRoute"
 import { isUiLanguage } from "../i18n/languages"
 import { readJsonBody } from "./body"
 
+interface Limiter {
+  limit(input: { key: string }): Promise<{ success: boolean }>
+}
+
 export interface CardReportEnv {
   readonly TURNSTILE_SECRET?: string
   readonly REPORT_GITHUB_APP_ID?: string
   readonly REPORT_GITHUB_INSTALLATION_ID?: string
   readonly REPORT_GITHUB_PRIVATE_KEY?: string
-  readonly CARD_REPORT_LIMITER?: { limit(input: { key: string }): Promise<{ success: boolean }> }
+  readonly CARD_REPORT_VERIFY_LIMITER?: Limiter
+  readonly CARD_REPORT_LIMITER?: Limiter
   readonly CARD_REPORT_KV?: {
     get(key: string): Promise<string | null>
     put(key: string, value: string, options: { expirationTtl: number }): Promise<void>
@@ -44,6 +49,7 @@ type FailureStage =
   | "request"
   | "fields"
   | "configuration"
+  | "verify-rate-limit"
   | "siteverify"
   | "rate-limit"
   | "daily-limit"
@@ -255,6 +261,7 @@ export async function submitCardReport(request: Request, env: CardReportEnv): Pr
   const appId = env.REPORT_GITHUB_APP_ID
   const installationId = env.REPORT_GITHUB_INSTALLATION_ID
   const privateKey = env.REPORT_GITHUB_PRIVATE_KEY
+  const verifyLimiter = env.CARD_REPORT_VERIFY_LIMITER
   const limiter = env.CARD_REPORT_LIMITER
   const kv = env.CARD_REPORT_KV
   const testSecret = secret === TEST_TURNSTILE_SECRET
@@ -265,14 +272,18 @@ export async function submitCardReport(request: Request, env: CardReportEnv): Pr
     !installationId ||
     !/^[0-9]+$/u.test(installationId) ||
     !privateKey?.trim() ||
+    !verifyLimiter ||
     !limiter ||
     !kv ||
     (testSecret && url.hostname !== "dev.svekit.app")
   )
     return failure("configuration", "not-configured", 503)
 
-  let stage: FailureStage = "siteverify"
+  let stage: FailureStage = "verify-rate-limit"
   try {
+    const key = await sourceKey(request, secret)
+    if (!(await verifyLimiter.limit({ key })).success) return failure(stage, "rate-limited", 429)
+    stage = "siteverify"
     const verification = await post(SITEVERIFY, { secret, response: report.token })
     const errors = field(verification, "error-codes")
     if (Array.isArray(errors)) {
@@ -288,7 +299,7 @@ export async function submitCardReport(request: Request, env: CardReportEnv): Pr
     )
       return failure(stage, "verification-failed", 403)
     stage = "rate-limit"
-    const limit = await limiter.limit({ key: await sourceKey(request, secret) })
+    const limit = await limiter.limit({ key })
     if (!limit.success) return failure(stage, "rate-limited", 429)
     stage = "daily-limit"
     const dayKey = `daily:${new Date().toISOString().slice(0, 10)}`

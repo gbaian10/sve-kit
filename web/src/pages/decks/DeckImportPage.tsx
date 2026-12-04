@@ -23,7 +23,7 @@ import { createDeck, totalCount } from "../../domain/deck/model"
 import type { DeckEntry } from "../../domain/deck/types"
 import { deckLogReferenceOf } from "../../domain/decklog"
 import type { Region } from "../../domain/search"
-import { decksStore, useDecks } from "../../settings"
+import { deckSaveMessage, decksStore, useDecks } from "../../settings"
 import { PageTitle } from "../PageTitle"
 import { deckImageInput, deckImagesPending } from "./deck-image-input"
 import { useDeckLabels } from "./deck-labels"
@@ -78,17 +78,19 @@ export function DeckImportPage() {
   const sharedParam = params.get("s")
   const [text, setText] = useState(() => sharedParam ?? params.get(CODE_PARAM) ?? "")
   const [requestedShare, setRequestedShare] = useState<string | null>(null)
-  const [shortResult, setShortResult] = useState<{ code: string; deck: SharedDeck | null } | null>(
-    null,
-  )
+  const [shortResult, setShortResult] = useState<{
+    code: string
+    deck: SharedDeck | null
+    adjusted?: boolean
+  } | null>(null)
   const shortCode = shortCodeOf(text)
   const lookupCode = requestedShare ?? sharedParam?.toUpperCase() ?? null
   useEffect(() => {
     if (lookupCode === null) return
     let live = true
     cloudDeckApi.readShare(lookupCode).then(
-      (deck) => {
-        if (live) setShortResult({ code: lookupCode, deck })
+      (result) => {
+        if (live) setShortResult({ code: lookupCode, ...result })
       },
       () => {
         if (live) setShortResult({ code: lookupCode, deck: null })
@@ -248,9 +250,9 @@ export function DeckImportPage() {
       () => {
         void navigate(deckPath(deck), { replace: true })
       },
-      () => {
+      (error: unknown) => {
         setSaving(false)
-        toast.show({ message: t("decks.saveFailed") })
+        toast.show({ message: deckSaveMessage(t, error) })
       },
     )
   }
@@ -298,6 +300,9 @@ export function DeckImportPage() {
         <Notice tone="warning" role="alert">
           {t("decks.cloud.shortMissing")}
         </Notice>
+      )}
+      {shared !== null && shortResult?.adjusted && (
+        <Notice tone="warning">{t("decks.cloud.shortAdjusted")}</Notice>
       )}
       <div className="flex flex-wrap items-center gap-2 text-13 text-text-2">
         <span>{t("account.cardEdition")}</span>

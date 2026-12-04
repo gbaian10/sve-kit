@@ -137,6 +137,11 @@ Wrangler 設定放在 **`web/wrangler.dev.jsonc`**；未來正式設定另放
   ],
   "ratelimits": [
     {
+      "name": "CARD_REPORT_VERIFY_LIMITER",
+      "namespace_id": "19907",
+      "simple": { "limit": 20, "period": 60 },
+    },
+    {
       "name": "CARD_REPORT_LIMITER",
       "namespace_id": "19901",
       "simple": { "limit": 3, "period": 60 },
@@ -400,13 +405,14 @@ Worker 取得 issue 編號後，以該編號為鍵，將 `{contact, createdAt}` 
    hostname 的 Turnstile widget，以 `VITE_TURNSTILE_SITE_KEY` 傳入公開 site key 後
    建置，並以正式設定檔執行 `wrangler secret put TURNSTILE_SECRET`。
    維護者在正式的 `web/wrangler.prod.jsonc` 的 `vars` 中填入兩個 ID 欄位，
-   並設 `SITE_ORIGIN` 為 `https://svekit.app`，使用獨立的 Rate Limiting namespace。
+   並設 `SITE_ORIGIN` 為 `https://svekit.app`。正式站的兩個回報限流 binding 各用獨立 namespace。
    若另在平台設定了 CSP，`script-src` 與 `frame-src` 須允許 `https://challenges.cloudflare.com`。
    參考 [Turnstile 測試金鑰](https://developers.cloudflare.com/turnstile/troubleshooting/testing/)、
    [Siteverify](https://developers.cloudflare.com/turnstile/get-started/server-side-validation/)
    及 [CSP](https://developers.cloudflare.com/turnstile/reference/content-security-policy/)。
-4. 開發設定的 `CARD_REPORT_LIMITER` 每來源每 60 秒約允許三次通過驗證的回報。
-   Cloudflare 按位置計數，維護者須確認 `namespace_id` 在帳號內未被占用。
+4. 開發設定的 `CARD_REPORT_VERIFY_LIMITER` 每來源每 60 秒約允許 20 次 Siteverify 請求。
+   驗證成功後，`CARD_REPORT_LIMITER` 每來源每 60 秒約允許三次回報。
+   Cloudflare 按位置計數，維護者須確認兩個 `namespace_id` 在帳號內未被占用。
    計數鍵使用來源 IP 的 HMAC，原始 IP 不寫入 issue、應用程式日誌或送往 Siteverify。
    參考 [Workers Rate Limiting binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)。
 5. 在 `web` 建立開發站的 KV namespace，再把回傳的 ID 填入 `web/wrangler.dev.jsonc` 中

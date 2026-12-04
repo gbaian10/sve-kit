@@ -16,6 +16,7 @@ from itertools import pairwise
 from operator import itemgetter
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+from urllib.parse import urlsplit
 
 import pdfplumber
 from pdfplumber.utils.clustering import cluster_objects
@@ -683,10 +684,23 @@ def _marker_name(name: str) -> str:
     return PRINTED_MARKERS.get(name, name)
 
 
+def _require_https(url: str) -> None:
+    parsed = urlsplit(url)
+    if (
+        not url.startswith("https://")
+        or not parsed.hostname
+        or parsed.username is not None
+        or re.search(r"[\x00-\x20\x7f\\]", url)
+    ):
+        raise ValueError("Rules source URLs must use HTTPS and omit credentials")
+
+
 def parse(
     pdf: Path, region: str, page_url: str, source_url: str
 ) -> dict[str, JsonObject]:
     """Return the version index and chapter/appendix files from a local PDF."""
+    _require_https(page_url)
+    _require_https(source_url)
     rules = _Rules(region)
     with pdf.open("rb") as source, pdfplumber.open(source) as document:
         cover = document.pages[0]

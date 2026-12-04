@@ -1,5 +1,6 @@
 import { type CloudDeck, type SharedDeck, SHORT_CODE } from "../domain/accounts"
 import { parseDeck } from "../domain/deck/parse"
+import { withinDeckLimits } from "../domain/deck/share"
 import type { Deck } from "../domain/deck/types"
 import { type AccountDb, activeSession, type Session, sessionArgs } from "./account-db"
 import { digest } from "./oauth"
@@ -52,7 +53,7 @@ export function listDecks(db: AccountDb, session: Session) {
 
 function deckInput(input: unknown): Deck | null {
   const deck = parseDeck(input)
-  if (!deck || !ID.test(deck.id) || deck.name.trim() === "" || !Number.isSafeInteger(deck.revision))
+  if (!deck || !ID.test(deck.id) || !Number.isSafeInteger(deck.revision) || !withinDeckLimits(deck))
     return null
   return deck
 }
@@ -194,7 +195,9 @@ async function shareDeck(
     .bind(session.id, id, version, ...sessionArgs(session))
     .first<DeckRow>()
   if (row === null) return problem(409)
-  const payload = JSON.stringify(sharedDeckOf(deckOf(row).deck))
+  const deck = deckOf(row).deck
+  if (!withinDeckLimits(deck)) return problem(400)
+  const payload = JSON.stringify(sharedDeckOf(deck))
   for (let attempt = 0; attempt < 4; attempt++) {
     const inserted = await db
       .prepare(
