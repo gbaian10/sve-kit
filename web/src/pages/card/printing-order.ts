@@ -14,6 +14,18 @@ const rank = (row: Row): number => {
 const specialNumber = (row: Row): boolean =>
   !/^(?:T|LD)?\d/u.test(stringValue(row["card_no"]).split("-")[1] ?? "")
 
+function compareUnnumbered(a: Row, b: Row): number {
+  const dateA = stringValue(a["manual_available_on"] ?? "")
+  const dateB = stringValue(b["manual_available_on"] ?? "")
+  return (
+    Number(dateA === "") - Number(dateB === "") ||
+    dateA.localeCompare(dateB, "en") ||
+    stringValue(a["printed_code"] ?? "").localeCompare(stringValue(b["printed_code"] ?? ""), "en", {
+      numeric: true,
+    })
+  )
+}
+
 export function printingGroups(rows: readonly Row[]): { region: Region; printings: Row[] }[] {
   return (["jp", "en"] as const)
     .map((region) => ({
@@ -28,6 +40,7 @@ export function printingGroups(rows: readonly Row[]): { region: Region; printing
             stringValue(a["card_no"]).localeCompare(stringValue(b["card_no"]), "en", {
               numeric: true,
             }) ||
+            (a["card_no"] === "" && b["card_no"] === "" ? compareUnnumbered(a, b) : 0) ||
             stringValue(a["id"]).localeCompare(stringValue(b["id"]), "en"),
         ),
     }))
