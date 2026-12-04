@@ -6,6 +6,7 @@ import { brotliCompressSync } from "node:zlib"
 import { parse } from "jsonc-parser"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { verifyAccess } from "../src/cloudflare/access"
 import worker from "../src/cloudflare/worker"
 
 type Env = Parameters<typeof worker.fetch>[1]
@@ -156,6 +157,7 @@ describe("Cloudflare Access on the development deployment", () => {
     ["missing expiry", { exp: undefined }, undefined],
     ["different issuer", { iss: "https://other-team.cloudflareaccess.com" }, undefined],
     ["not yet valid", { nbf: 4_000_000_000 }, undefined],
+    ["non-string email", { email: ["reader@example.test"] }, undefined],
   ])("returns an empty 404 for assertion case %s", async (_case, claims, signingKey) => {
     const f = accessFixture("sve-test")
     const headers = new Headers(claims === undefined ? undefined : f.assertion(claims, signingKey))
@@ -207,6 +209,29 @@ describe("Cloudflare Access on the development deployment", () => {
     f.jwks.mockResolvedValueOnce(new Response(null, { status: 503 }))
     expect((await worker.fetch(preview, f.env, f.ctx)).status).toBe(404)
     expect(f.get).not.toHaveBeenCalled()
+  })
+
+  it("returns verified claims for each audience using the same team's keys", async () => {
+    const f = accessFixture("sve-shared-test")
+    const issuer = f.env.ACCESS_TEAM_DOMAIN
+    const secondAudience = "synthetic-second-audience"
+    const email = "reader@example.test"
+    const secondEmail = "other-reader@example.test"
+    const preview = request(`/cdn-preview/${INDEX}`, { headers: f.assertion({ email }) })
+    const secondApp = request("/", {
+      headers: f.assertion({ aud: [secondAudience], email: secondEmail }),
+    })
+
+    await expect(verifyAccess(preview, issuer, audience)).resolves.toMatchObject({
+      aud: [audience],
+      email,
+    })
+    await expect(verifyAccess(preview, issuer, secondAudience)).resolves.toBeNull()
+    await expect(verifyAccess(secondApp, issuer, secondAudience)).resolves.toMatchObject({
+      aud: [secondAudience],
+      email: secondEmail,
+    })
+    expect(f.jwks).toHaveBeenCalledTimes(1)
   })
 })
 

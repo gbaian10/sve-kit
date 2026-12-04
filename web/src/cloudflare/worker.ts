@@ -10,7 +10,7 @@ import {
 import { CARD_REPORT_PATH } from "../domain/card-report"
 import { DECKLOG_PATH } from "../domain/decklog"
 import { priceCacheControl, priceKey, pricePath } from "../prices/paths"
-import { type AccessEnv, verifyAccess } from "./access"
+import { verifyAccess } from "./access"
 import { type AccountsEnv, isAccountsPath, serveAccounts } from "./accounts"
 import { type CardReportEnv, submitCardReport } from "./card-report"
 import { type DeckLogEnv, lookUpDeckLog } from "./decklog"
@@ -29,7 +29,9 @@ interface ReadObject extends ObjectMetadata {
 }
 
 // Structural binding types keep the Worker independent of browser and generated runtime globals.
-interface Env extends AccessEnv, AccountsEnv, CardReportEnv, DeckLogEnv {
+interface Env extends AccountsEnv, CardReportEnv, DeckLogEnv {
+  ACCESS_TEAM_DOMAIN?: string
+  ACCESS_AUD?: string
   SITE_ORIGIN?: string
   SVE_SITE_DEPLOY?: "dev" | "prod" | "local"
   SVE_SITE_COMMIT?: string
@@ -207,7 +209,7 @@ const worker = {
     if (
       env.SVE_SITE_DEPLOY === "dev" &&
       (prices || preview || (report && request.method === "POST")) &&
-      !(await verifyAccess(request, env))
+      (await verifyAccess(request, env.ACCESS_TEAM_DOMAIN, env.ACCESS_AUD)) === null
     )
       return failure(404)
 
