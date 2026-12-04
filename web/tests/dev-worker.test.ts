@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { generateKeyPairSync, sign } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { brotliCompressSync } from "node:zlib"
 
@@ -103,6 +104,110 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
+})
+
+describe("Cloudflare Access on the development deployment", () => {
+  const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 })
+  const unrelatedKey = generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey
+  const kid = "synthetic-access-key"
+  const audience = "synthetic-app-audience"
+
+  function accessFixture(team: string) {
+    const f = fixture()
+    const issuer = `https://${team}.cloudflareaccess.com`
+    const env: Env = {
+      ...f.env,
+      SVE_SITE_DEPLOY: "dev",
+      ACCESS_TEAM_DOMAIN: issuer,
+      ACCESS_AUD: audience,
+      PRICE_PRIVATE_BUCKET: f.env.PREVIEW_BUCKET,
+    }
+    const jwks = vi.fn<typeof fetch>().mockImplementation((url) => {
+      if (url !== `${issuer}/cdn-cgi/access/certs`) throw new Error("Unexpected upstream")
+      return Promise.resolve(
+        Response.json({ keys: [{ ...publicKey.export({ format: "jwk" }), kid, alg: "RS256" }] }),
+      )
+    })
+    vi.stubGlobal("fetch", jwks)
+
+    function assertion(claims: object = {}, signingKey = privateKey) {
+      const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url")
+      const seconds = Math.floor(Date.now() / 1000)
+      const payload = encode({
+        iss: issuer,
+        aud: [audience],
+        nbf: seconds - 1,
+        exp: seconds + 60,
+        ...claims,
+      })
+      const message = `${encode({ kid, alg: "RS256" })}.${payload}`
+      const signature = sign("RSA-SHA256", Buffer.from(message), signingKey).toString("base64url")
+      return { "Cf-Access-Jwt-Assertion": `${message}.${signature}` }
+    }
+
+    return { ...f, env, assertion, jwks }
+  }
+
+  it.each([
+    ["missing", undefined, undefined],
+    ["bad signature", {}, unrelatedKey],
+    ["different audience", { aud: ["other-app"] }, undefined],
+    ["expired", { exp: 1 }, undefined],
+    ["missing expiry", { exp: undefined }, undefined],
+    ["different issuer", { iss: "https://other-team.cloudflareaccess.com" }, undefined],
+    ["not yet valid", { nbf: 4_000_000_000 }, undefined],
+  ])("returns an empty 404 for assertion case %s", async (_case, claims, signingKey) => {
+    const f = accessFixture("sve-test")
+    const headers = new Headers(claims === undefined ? undefined : f.assertion(claims, signingKey))
+    const response = await worker.fetch(request(`/cdn-preview/${INDEX}`, { headers }), f.env, f.ctx)
+    expect(response.status).toBe(404)
+    expect(response.headers.get("Cache-Control")).toBe("no-store")
+    expect(response.body).toBeNull()
+    expect(f.get).not.toHaveBeenCalled()
+  })
+
+  it("requires the assertion before serving private prices or handling a report", async () => {
+    const f = accessFixture("sve-service-test")
+    const price = "/prices-private/v1/index.json"
+    const report = "/api/card-reports"
+    expect((await worker.fetch(request(price), f.env, f.ctx)).status).toBe(404)
+    expect((await worker.fetch(request(report, { method: "POST" }), f.env, f.ctx)).status).toBe(404)
+    expect(f.get).not.toHaveBeenCalled()
+    expect(f.jwks).not.toHaveBeenCalled()
+
+    const headers = f.assertion({ type: "app", sub: "", common_name: "synthetic-service" })
+    const prices = await worker.fetch(request(price, { headers }), f.env, f.ctx)
+    expect(prices.status).toBe(200)
+    expect(await prices.json()).toEqual({ synthetic: true })
+    // The card-report handler requires a JSON body after Access admits the request.
+    expect(
+      (await worker.fetch(request(report, { method: "POST", headers }), f.env, f.ctx)).status,
+    ).toBe(415)
+  })
+
+  it("reuses the public keys and still authorizes a request before reading cached preview data", async () => {
+    const f = accessFixture("sve-cache-test")
+    const path = `/cdn-preview/${BLOB}`
+    const headers = f.assertion({ type: "app", email: "reader@example.test" })
+    expect((await worker.fetch(request(path, { headers }), f.env, f.ctx)).status).toBe(200)
+    await f.flush()
+    expect((await worker.fetch(request(path), f.env, f.ctx)).status).toBe(404)
+    const preview = await worker.fetch(request(path, { headers }), f.env, f.ctx)
+    expect(await preview.json()).toEqual({ synthetic: true })
+    expect(f.get).toHaveBeenCalledTimes(1)
+    expect(f.jwks).toHaveBeenCalledTimes(1)
+  })
+
+  it("fails closed while Access configuration is missing or its public keys are unavailable", async () => {
+    const f = accessFixture("sve-unavailable-test")
+    const preview = request(`/cdn-preview/${INDEX}`, { headers: f.assertion() })
+    const unconfigured = { ...f.env, ACCESS_AUD: "" }
+    expect((await worker.fetch(preview, unconfigured, f.ctx)).status).toBe(404)
+    expect(f.jwks).not.toHaveBeenCalled()
+    f.jwks.mockResolvedValueOnce(new Response(null, { status: 503 }))
+    expect((await worker.fetch(preview, f.env, f.ctx)).status).toBe(404)
+    expect(f.get).not.toHaveBeenCalled()
+  })
 })
 
 describe("development Worker", () => {
@@ -805,6 +910,7 @@ describe("development Worker", () => {
       workers_dev: false,
       preview_urls: false,
       routes: [{ pattern: "dev.svekit.app", custom_domain: true }],
+      vars: { SVE_SITE_DEPLOY: "dev" },
       r2_buckets: [
         { binding: "PREVIEW_BUCKET", bucket_name: "svekit-dev" },
         { binding: "PRICE_PRIVATE_BUCKET", bucket_name: "svekit-prices-private" },

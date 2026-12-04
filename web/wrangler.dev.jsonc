@@ -10,6 +10,10 @@
   "routes": [{ "pattern": "dev.svekit.app", "custom_domain": true }],
   "vars": {
     "SITE_ORIGIN": "https://dev.svekit.app",
+    "SVE_SITE_DEPLOY": "dev",
+    // Fill both from the development Access application before deploying.
+    "ACCESS_TEAM_DOMAIN": "",
+    "ACCESS_AUD": "",
     "REPORT_GITHUB_APP_ID": "5853202",
     "REPORT_GITHUB_INSTALLATION_ID": "184135707",
   },

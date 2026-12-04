@@ -25,7 +25,7 @@ const wrangler = (...args: string[]) =>
     stdio: "inherit",
     env: wranglerEnv,
   })
-const bindings = ["--var", "SVE_SITE_DEPLOY:dev", "--var", `SVE_SITE_COMMIT:${release}`]
+const bindings = ["--var", `SVE_SITE_COMMIT:${release}`]
 
 if (!token) {
   process.stdout.write("Sentry: skipping Worker source map upload (SENTRY_AUTH_TOKEN is unset).\n")
