@@ -928,7 +928,8 @@ export function CardView({
           <div
             className={cn(
               "mt-1 flex flex-col items-center gap-3",
-              frame === undefined && "lg:sticky lg:top-4 lg:self-start",
+              // Keep the page gap below the sticky TopBar.
+              frame === undefined && "lg:sticky lg:top-17 lg:self-start",
               frame !== undefined && "@4xl:sticky @4xl:top-13 @4xl:self-start",
             )}
           >
