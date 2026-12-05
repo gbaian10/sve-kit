@@ -1,8 +1,13 @@
 import type * as Ort from "onnxruntime-web/webgpu"
 
-import { appScanModels, type InstalledScanModels, type ScanModelStore } from "../../data/scan"
+import {
+  appScanModels,
+  type InstalledScanModels,
+  type ScanModelStore,
+  type ScanPart,
+} from "../../data/scan"
 import { createIndexDots } from "../../domain/scan/dots"
-import type { DetModel } from "../../domain/scan/manifest"
+import type { DetModel, ScanRecognizer } from "../../domain/scan/manifest"
 import {
   type CardMatch,
   classMask,
@@ -175,20 +180,21 @@ async function createScanEngine(
 
 let shared: {
   readonly edition: Region
+  readonly recognizer: ScanRecognizer
   readonly engine: Promise<ScanEngine>
 } | null = null
 // The engine being replaced; its sessions must be freed before a new one is created.
 let retiring: Promise<void> = Promise.resolve()
 
 export interface ScanEngineSources {
-  readonly load: (edition: Region) => Promise<InstalledScanModels>
+  readonly load: (edition: Region, recognizer: ScanRecognizer) => Promise<InstalledScanModels>
   readonly runtime: () => Promise<typeof Ort>
 }
 
 /** Models from `store`, ONNX Runtime from the public CDN build this site pins (see data/scan-runtime). */
 export function scanEngineSources(store: ScanModelStore = appScanModels): ScanEngineSources {
   return {
-    load: (edition) => store.load(edition),
+    load: (edition, recognizer) => store.load(edition, recognizer),
     runtime: () => import("onnxruntime-web/webgpu"),
   }
 }
@@ -210,25 +216,25 @@ function retire(engine: Promise<ScanEngine>): Promise<void> {
 }
 
 /**
- * The page's engine for an edition, built from the models on this device. Opening another
- * edition releases the previous engine first.
+ * The page's engine for a card edition and recogniser, built from the models on this device.
  */
 export function openScanEngine(
   edition: Region,
+  recognizer: ScanRecognizer,
   onStage: (stage: ScanEngineStage) => void = () => undefined,
   sources: ScanEngineSources = appSources,
 ): Promise<ScanEngine> {
-  if (shared?.edition === edition) return shared.engine
+  if (shared?.edition === edition && shared.recognizer === recognizer) return shared.engine
   if (shared) retiring = retire(shared.engine)
   const waitFor = retiring
   const engine = (async () => {
     onStage("reading")
-    const models = await sources.load(edition)
+    const models = await sources.load(edition, recognizer)
     onStage("starting")
     await waitFor
     return createScanEngine(edition, models, await sources.runtime())
   })()
-  shared = { edition, engine }
+  shared = { edition, recognizer, engine }
   // A failed start must not stick: the next open tries again (for example after a download).
   engine.catch(() => {
     if (shared?.engine === engine) shared = null
@@ -236,8 +242,12 @@ export function openScanEngine(
   return engine
 }
 
-/** Releases the shared engine, e.g. after models are downloaded or removed. */
-export function closeScanEngine(): void {
-  if (shared) retiring = retire(shared.engine)
+/** Releases the shared engine when one of its parts changes. */
+export function closeScanEngine(part?: ScanPart): void {
+  if (!shared) return
+  if (part === "rec-small" || part === "rec") {
+    if (part !== shared.recognizer) return
+  }
+  retiring = retire(shared.engine)
   shared = null
 }

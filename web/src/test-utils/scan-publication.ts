@@ -42,7 +42,7 @@ export interface FakeCard {
   readonly c: string
   readonly a?: string
   readonly k?: string
-  /** Index vector, 4 int8 values. */
+  /** Index vector with one int8 value per model dimension. */
   readonly v: readonly number[]
   readonly hub?: number
 }
@@ -50,6 +50,7 @@ export interface FakeCard {
 export interface PublicationOptions {
   readonly det?: number
   readonly rec?: number
+  readonly small?: number
   readonly jp?: readonly FakeCard[]
   readonly en?: readonly FakeCard[] | null
   readonly dataVersion?: string
@@ -75,7 +76,7 @@ export function scanPublication(options: PublicationOptions = {}) {
   }
   const det = options.det ?? 1
   const rec = options.rec ?? 1
-  const index = (cards: readonly FakeCard[], region: string) => {
+  const index = (cards: readonly FakeCard[], region: string, version: number) => {
     const vectors = new Int8Array(cards.flatMap((card) => card.v))
     const scale = new Float32Array(cards.map(() => 1 / 127))
     const hub = new Float32Array(cards.map((card) => card.hub ?? 0))
@@ -90,7 +91,7 @@ export function scanPublication(options: PublicationOptions = {}) {
       y: "follower",
     }))
     return {
-      rec,
+      rec: version,
       data_version: options.dataVersion ?? "2026-09-29",
       count: cards.length,
       vectors: add("index", "i8", new Uint8Array(vectors.buffer)),
@@ -99,6 +100,18 @@ export function scanPublication(options: PublicationOptions = {}) {
       cards: add("index", "json", new TextEncoder().encode(JSON.stringify(list))),
     }
   }
+  const recognizer = (family: string, version: number, input: number[], dim: number) => ({
+    version,
+    ...add("models", "onnx", new TextEncoder().encode(`${family} model ${String(version)}`)),
+    input,
+    dim,
+    scoring: { hubWeight: 0.75, accept: 0.5, margin: 0.03 },
+  })
+  const smallCards: readonly FakeCard[] = [
+    { no: "SMALL-001", c: "small1", v: [127, 0] },
+    { no: "SMALL-002", c: "small2", v: [0, 127] },
+  ]
+  const small = options.small
   const manifest = {
     format: options.format ?? 1,
     det: {
@@ -108,17 +121,22 @@ export function scanPublication(options: PublicationOptions = {}) {
       stride: 8,
       grow: 1.0,
     },
-    rec: {
-      version: rec,
-      ...add("models", "onnx", new TextEncoder().encode(`rec model ${String(rec)}`)),
-      input: [312, 224],
-      dim: 4,
-      scoring: { hubWeight: 0.75, accept: 0.5, margin: 0.03 },
-    },
+    rec: recognizer("rec", rec, [312, 224], 4),
     index: {
-      jp: index(options.jp ?? DEFAULT_CARDS, "jp"),
-      ...(options.en === null ? {} : { en: index(options.en ?? DEFAULT_CARDS, "en") }),
+      jp: index(options.jp ?? DEFAULT_CARDS, "jp", rec),
+      ...(options.en === null ? {} : { en: index(options.en ?? DEFAULT_CARDS, "en", rec) }),
     },
+    ...(small === undefined
+      ? {}
+      : {
+          small: {
+            rec: recognizer("rec-small", small, [196, 140], 2),
+            index: {
+              jp: index(smallCards, "jp", small),
+              ...(options.en === null ? {} : { en: index(smallCards, "en", small) }),
+            },
+          },
+        }),
   }
   return { manifest, files }
 }

@@ -50,10 +50,17 @@ export interface ScanIndexFiles {
   readonly cards: ScanFile
 }
 
-export interface ScanManifest {
-  readonly det: DetModel
+export const SCAN_RECOGNIZERS = ["rec-small", "rec"] as const
+export type ScanRecognizer = (typeof SCAN_RECOGNIZERS)[number]
+
+export interface ScanRecognitionFiles {
   readonly rec: RecModel
   readonly index: Partial<Record<Region, ScanIndexFiles>>
+}
+
+export interface ScanManifest extends ScanRecognitionFiles {
+  readonly det: DetModel
+  readonly small?: ScanRecognitionFiles
 }
 
 /** `unsupported`: a newer site understands this list; this one has to be updated first. */
@@ -131,28 +138,39 @@ function indexFiles(value: unknown, at: string, rec: RecModel): ScanIndexFiles {
   return index
 }
 
+function recognitionFiles(group: Json, prefix: string): ScanRecognitionFiles {
+  const at = `${prefix}rec`
+  const rec = object(group["rec"], at)
+  const input = rec["input"]
+  if (!Array.isArray(input) || input.length !== 2) invalid(`${at}.input must be [height, width]`)
+  const scoring = object(rec["scoring"], `${at}.scoring`)
+  const model: RecModel = {
+    ...scanFile(rec, at),
+    version: positive(rec["version"], `${at}.version`),
+    height: positive(input[0], `${at}.input[0]`),
+    width: positive(input[1], `${at}.input[1]`),
+    dim: positive(rec["dim"], `${at}.dim`),
+    scoring: {
+      hubWeight: finite(scoring["hubWeight"], `${at}.scoring.hubWeight`),
+      accept: finite(scoring["accept"], `${at}.scoring.accept`),
+      margin: finite(scoring["margin"], `${at}.scoring.margin`),
+    },
+  }
+  const indexAt = `${prefix}index`
+  const indexRow = object(group["index"], indexAt)
+  const index: Partial<Record<Region, ScanIndexFiles>> = {}
+  for (const region of ["jp", "en"] as const)
+    if (indexRow[region] !== undefined)
+      index[region] = indexFiles(indexRow[region], `${indexAt}.${region}`, model)
+  return { rec: model, index }
+}
+
 /** Reads the manifest; a `format` this reader does not know is `unsupported`, anything malformed `invalid`. */
 export function parseScanManifest(value: unknown): ScanManifest {
   const root = object(value, "manifest")
   if (root["format"] !== SCAN_FORMAT)
     throw new ScanManifestError("unsupported", `manifest format ${String(root["format"])}`)
   const det = object(root["det"], "det")
-  const rec = object(root["rec"], "rec")
-  const input = rec["input"]
-  if (!Array.isArray(input) || input.length !== 2) invalid("rec.input must be [height, width]")
-  const scoring = object(rec["scoring"], "rec.scoring")
-  const recModel: RecModel = {
-    ...scanFile(rec, "rec"),
-    version: positive(rec["version"], "rec.version"),
-    height: positive(input[0], "rec.input[0]"),
-    width: positive(input[1], "rec.input[1]"),
-    dim: positive(rec["dim"], "rec.dim"),
-    scoring: {
-      hubWeight: finite(scoring["hubWeight"], "rec.scoring.hubWeight"),
-      accept: finite(scoring["accept"], "rec.scoring.accept"),
-      margin: finite(scoring["margin"], "rec.scoring.margin"),
-    },
-  }
   const detModel: DetModel = {
     ...scanFile(det, "det"),
     version: positive(det["version"], "det.version"),
@@ -161,10 +179,10 @@ export function parseScanManifest(value: unknown): ScanManifest {
     grow: positive(det["grow"], "det.grow", false),
   }
   if (detModel.input % detModel.stride !== 0) invalid("det.input must be a multiple of det.stride")
-  const indexRow = object(root["index"], "index")
-  const index: Partial<Record<Region, ScanIndexFiles>> = {}
-  for (const region of ["jp", "en"] as const)
-    if (indexRow[region] !== undefined)
-      index[region] = indexFiles(indexRow[region], `index.${region}`, recModel)
-  return { det: detModel, rec: recModel, index }
+  const small = root["small"]
+  return {
+    det: detModel,
+    ...recognitionFiles(root, ""),
+    ...(small === undefined ? {} : { small: recognitionFiles(object(small, "small"), "small.") }),
+  }
 }

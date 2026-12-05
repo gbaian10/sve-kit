@@ -310,8 +310,9 @@ python -m sve_scan release "$SCAN_RELEASE_DIR" 1 det-e 1 rec-ft2 --small 1 rec-s
 
 Writes `models/<sha256>.onnx`, `index/<sha256>.*` and `manifest.json` for the publish step. Each index's card data
 version comes from its own `build.json`. The release checks that each index was built with its own recogniser.
-The current web client reads `rec-1` from the top-level `rec` and `index` fields. A planned web update will
-default to `rec-s1` and offer `rec-1` in settings.
+The web scanner defaults to `rec-s1` and offers `rec-1` in the model settings. For releases that only contain
+`rec-1`, the scanner uses that model. Each recogniser downloads its own index for the selected card edition.
+Switching models leaves both downloads available for later use or removal.
 
 `sve-publish scan upload "$SCAN_RELEASE_DIR"` validates the release locally. Uploading to `scan/` on R2 requires
 the maintainer's approval.

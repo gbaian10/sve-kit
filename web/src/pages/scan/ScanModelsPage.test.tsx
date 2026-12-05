@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { createScanModelStore } from "../../data/scan-models"
+import { parseScanManifest } from "../../domain/scan/manifest"
 import type { UiLanguage } from "../../i18n"
 import { DEFAULT_PREFS, prefsStore } from "../../settings"
 import { renderInRouter } from "../../test-utils"
@@ -71,7 +72,7 @@ describe("ScanModelsPage", () => {
     unmount()
     await setup().render()
     expect(screen.queryByText("正在檢查 WebGPU 支援…")).not.toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "全部下載" })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "下載所選模型" })).toBeInTheDocument()
     expect(requestAdapter).toHaveBeenCalledTimes(1)
   })
 
@@ -89,26 +90,85 @@ describe("ScanModelsPage", () => {
     expect(page.cdn.requests).toEqual([])
   })
 
-  it("lists the three parts with their versions and downloads them all on request", async () => {
+  it("downloads the default small model and only fetches the large files after switching", async () => {
     const user = userEvent.setup()
+    const publication = scanPublication({ small: 1 })
+    const page = setup({ cdn: fakeScanCdn(publication) })
+    await page.render()
+    const rec = within(await row("辨識模型"))
+    const small = await rec.findByRole("radio", { name: /小模型（預設）.*rec-s1/s })
+    const large = rec.getByRole("radio", { name: /大模型.*rec-1/s })
+    expect(small).toBeChecked()
+    expect(large).not.toBeChecked()
+    expect(rec.getByText("日版卡片索引")).toBeInTheDocument()
+
+    const scanFiles = () =>
+      page.cdn.requests
+        .filter((url) => url.startsWith(`${SCAN_BASE}/`) && !url.endsWith("/manifest.json"))
+        .map((url) => url.slice(SCAN_BASE.length + 1))
+    const manifest = publication.manifest
+    const smallGroup = manifest.small
+    if (!smallGroup) throw new Error("fixture is missing the small publication")
+    await user.click(screen.getByRole("button", { name: "下載所選模型" }))
+    expect(await screen.findByText("所選模型已備妥")).toBeInTheDocument()
+    expect(within(small).getByText("已下載")).toBeInTheDocument()
+    expect(scanFiles()).toEqual(expect.arrayContaining([manifest.det.file, smallGroup.rec.file]))
+    expect(scanFiles()).toContain(smallGroup.index.jp.vectors.file)
+    expect(scanFiles()).not.toContain(manifest.rec.file)
+    expect(scanFiles()).not.toContain(manifest.index.jp.vectors.file)
+    expect(scanFiles()).not.toContain(smallGroup.index.en?.cards.file)
+    expect(page.cdn.requests.filter((url) => url.endsWith(".wasm"))).toEqual([RUNTIME.urls[0]])
+
+    await user.click(large)
+    await within(large).findByText("已下載")
+    expect(large).toBeChecked()
+    expect(within(small).getByText("已下載")).toBeInTheDocument()
+    expect(rec.getByText("模型 rec-1")).toBeInTheDocument()
+    expect(scanFiles()).toContain(manifest.rec.file)
+    expect(scanFiles()).toContain(manifest.index.jp.vectors.file)
+  })
+
+  it("keeps the old large cache available for deletion while defaulting to the small model", async () => {
+    const user = userEvent.setup()
+    const storage = memoryCache()
+    const previous = scanPublication()
+    const { rec, index } = parseScanManifest(previous.manifest)
+    // Records and file keys written by the previous site's local cache.
+    const cache = await storage.open("sve-scan-models-v1")
+    await cache.put("/scan-models/installed/rec.json", Response.json({ rec, index }))
+    for (const [file, bytes] of previous.files) {
+      if (file === previous.manifest.det.file) continue
+      await cache.put(
+        `/scan-models/${file}`,
+        new Response(bytes as Uint8Array<ArrayBuffer>, {
+          headers: { "x-scan-bytes": String(bytes.byteLength) },
+        }),
+      )
+    }
+
+    const page = setup({ storage, cdn: fakeScanCdn(scanPublication({ small: 1 })) })
+    await page.render()
+    const recognizer = within(await row("辨識模型"))
+    const small = await recognizer.findByRole("radio", { name: /小模型（預設）/ })
+    const large = recognizer.getByRole("radio", { name: /大模型/ })
+    expect(small).toBeChecked()
+    expect(within(small).getByText("未下載")).toBeInTheDocument()
+    expect(within(large).getByText("已下載")).toBeInTheDocument()
+    await user.click(recognizer.getByRole("button", { name: "刪除大模型" }))
+    await within(large).findByText("未下載")
+    expect(small).toBeChecked()
+    expect(page.cdn.requests.filter((url) => url.endsWith(".onnx"))).toEqual([])
+  })
+
+  it("offers only the large recogniser for an old publication", async () => {
     const page = setup()
     await page.render()
-    expect(await row("WebGPU 執行引擎")).toBeInTheDocument()
-    expect(await within(await row("辨識模型")).findByText("未下載")).toBeInTheDocument()
-    expect(within(await row("找卡模型")).getByText("版本 det-1")).toBeInTheDocument()
-    expect(within(await row("辨識模型")).getByText("模型 rec-1")).toBeInTheDocument()
-    expect(within(await row("辨識模型")).getByText("日版卡片索引")).toBeInTheDocument()
-    expect(
-      within(await row("辨識模型")).getByText(/5 個版次 · 卡表 2026-09-29/),
-    ).toBeInTheDocument()
-    expect(screen.getByText(/^需要下載/)).toBeInTheDocument()
-
-    await user.click(screen.getByRole("button", { name: "全部下載" }))
-    expect(await screen.findByText("全部已下載，之後拍卡不用再下載")).toBeInTheDocument()
-    for (const name of ["WebGPU 執行引擎", "找卡模型", "辨識模型"])
-      expect(within(await row(name)).getByText("已下載")).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "全部下載" })).toBeDisabled()
-    expect(page.cdn.requests.filter((url) => url.endsWith(".wasm"))).toEqual([RUNTIME.urls[0]])
+    const rec = within(await row("辨識模型"))
+    const large = await rec.findByRole("radio", { name: /大模型.*rec-1/s })
+    expect(large).toBeChecked()
+    expect(rec.getAllByRole("radio")).toEqual([large])
+    expect(rec.getByText("模型 rec-1")).toBeInTheDocument()
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
   })
 
   it("deletes one part and lets it be downloaded again", async () => {
@@ -147,9 +207,8 @@ describe("ScanModelsPage", () => {
     page.cdn.publish(scanPublication({ rec: 2 }))
     await page.render()
     const rec = await row("辨識模型")
-    expect(await within(rec).findByText("有新版本")).toBeInTheDocument()
+    expect(await within(rec).findByRole("button", { name: "更新" })).toBeEnabled()
     expect(within(rec).getByText("模型 rec-2")).toBeInTheDocument()
-    expect(within(rec).getByRole("button", { name: "更新" })).toBeEnabled()
   })
 
   it("asks for a site update instead of downloading a list it cannot read", async () => {
@@ -159,7 +218,7 @@ describe("ScanModelsPage", () => {
     await waitFor(() => {
       expect(within(det).getByRole("button", { name: "下載" })).toBeDisabled()
     })
-    expect(screen.getByRole("button", { name: "全部下載" })).toBeDisabled()
+    expect(screen.getByRole("button", { name: "下載所選模型" })).toBeDisabled()
   })
 
   it("does not claim everything is downloaded while an edition's index is unpublished", async () => {

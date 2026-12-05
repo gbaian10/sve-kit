@@ -6,7 +6,7 @@ import { parseScanManifest, ScanManifestError } from "./manifest"
 type Mutable = Record<string, unknown>
 
 function variant(change: (manifest: Mutable) => void): unknown {
-  const manifest = structuredClone(scanPublication().manifest) as unknown as Mutable
+  const manifest = structuredClone(scanPublication({ small: 1 }).manifest) as unknown as Mutable
   change(manifest)
   return manifest
 }
@@ -62,6 +62,10 @@ describe("scan manifest", () => {
     ],
     ["missing scoring", () => variant((m) => delete part(m, "rec")["scoring"])],
     ["a grid that does not divide the input", () => variant((m) => (part(m, "det")["stride"] = 7))],
+    [
+      "a small recogniser paired with the large index",
+      () => variant((m) => (part(m, "small")["index"] = m["index"])),
+    ],
     ["an index for another recogniser", () => variant((m) => (jp(m)["rec"] = 2))],
     ["an index whose sizes miss its card count", () => variant((m) => (jp(m)["count"] = 6))],
     ["an index without a data version", () => variant((m) => (jp(m)["data_version"] = ""))],

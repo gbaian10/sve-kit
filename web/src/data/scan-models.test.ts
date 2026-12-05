@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { memoryCache } from "../test-utils/cache"
 import {
+  DEFAULT_CARDS,
   fakeScanCdn,
   fullCache,
   RUNTIME,
@@ -53,6 +54,8 @@ describe("scan model store", () => {
       state: "missing",
       bytes: RUNTIME.bytes,
       missingBytes: RUNTIME.bytes,
+      installed: false,
+      downloadable: true,
     })
     expect(status.parts.det).toMatchObject({ state: "missing", version: 1 })
     expect(status.parts.rec).toMatchObject({
@@ -85,7 +88,7 @@ describe("scan model store", () => {
     expect(status.storedBytes).toBeGreaterThan(status.parts.rec.bytes)
 
     cdn.setOffline(true)
-    const models = await store.load("jp")
+    const models = await store.load("jp", "rec")
     expect(models.runtime.length).toBe(RUNTIME.bytes)
     expect(new TextDecoder().decode(models.rec.bytes)).toBe("rec model 1")
     expect(Array.from(models.index.vectors.subarray(8, 12))).toEqual([0, 127, 0, 0])
@@ -129,7 +132,7 @@ describe("scan model store", () => {
       runtime: { ...RUNTIME, sha256: "0".repeat(64) },
     })
     expect((await newer.status("jp")).parts[WEBGPU].state).toBe("update")
-    await expect(newer.load("jp")).rejects.toThrow(ScanModelError)
+    await expect(newer.load("jp", "rec")).rejects.toThrow(ScanModelError)
   })
 
   it("downloads from the second CDN when the first cannot be reached", async () => {
@@ -159,7 +162,7 @@ describe("scan model store", () => {
     const cdn = fakeScanCdn()
     const { store: older } = setup({ cdn, storage })
     await downloadAll(older)
-    const before = await older.load("jp")
+    const before = await older.load("jp", "rec")
     const stored = (await older.status("jp")).storedBytes
     const updatedBytes = new Uint8Array(RUNTIME.bytes + 1)
     const newer = createScanModelStore({
@@ -175,11 +178,11 @@ describe("scan model store", () => {
     })
     failRecord = true
     expect(await failure(newer.download(WEBGPU, "jp", () => undefined))).toBe("quota")
-    expect((await older.load("jp")).runtime).toEqual(before.runtime)
+    expect((await older.load("jp", "rec")).runtime).toEqual(before.runtime)
     expect((await newer.status("jp")).storedBytes).toBe(stored)
     failRecord = false
     await newer.download(WEBGPU, "jp", () => undefined)
-    expect((await newer.load("jp")).runtime).toEqual(updatedBytes)
+    expect((await newer.load("jp", "rec")).runtime).toEqual(updatedBytes)
     expect((await newer.status("jp")).storedBytes).toBe(
       stored - RUNTIME.bytes + updatedBytes.length,
     )
@@ -231,7 +234,7 @@ describe("scan model store", () => {
     let status = await store.status("jp")
     expect(status.parts.det.state).toBe("missing")
     expect(status.parts.rec.state).toBe("ready")
-    await expect(store.load("jp")).rejects.toThrow(ScanModelError)
+    await expect(store.load("jp", "rec")).rejects.toThrow(ScanModelError)
 
     await store.remove("runtime-webgpu")
     expect((await store.status("jp")).parts[WEBGPU].state).toBe("missing")
@@ -259,13 +262,13 @@ describe("scan model store", () => {
       dataVersion: "2026-11-01",
     })
     expect(status.parts.det.state).toBe("ready")
-    expect((await store.load("jp")).rec.model.version).toBe(1)
+    expect((await store.load("jp", "rec")).rec.model.version).toBe(1)
 
     const before = status.storedBytes
     await store.download("rec", "jp", () => undefined)
     const after = await store.status("jp")
     expect(after.parts.rec.state).toBe("ready")
-    expect((await store.load("jp")).rec.model.version).toBe(2)
+    expect((await store.load("jp", "rec")).rec.model.version).toBe(2)
     // The old recogniser and its index are gone, not kept beside the new one.
     expect(after.storedBytes).toBeLessThan(before + after.parts.rec.bytes)
   })
@@ -284,6 +287,26 @@ describe("scan model store", () => {
     expect((await store.status("jp")).parts.det.state).toBe("ready")
   })
 
+  it("updates and deletes the small cache without touching the large model or its indexes", async () => {
+    const jp = DEFAULT_CARDS.slice(0, 2)
+    const cdn = fakeScanCdn(scanPublication({ small: 1, jp }))
+    const { store } = setup({ cdn })
+    await Promise.all([downloadAll(store), store.download("rec-small", "jp", () => undefined)])
+    const large = await store.load("jp", "rec")
+    expect((await store.load("jp", "rec-small")).rec.model.version).toBe(1)
+
+    cdn.publish(scanPublication({ small: 2, jp }))
+    const { parts } = await store.status("jp")
+    expect(parts["rec-small"].state).toBe("update")
+    expect(parts.rec.state).toBe("ready")
+    await store.download("rec-small", "jp", () => undefined)
+    expect((await store.load("jp", "rec-small")).rec.model.version).toBe(2)
+
+    await store.remove("rec-small")
+    await expect(store.load("jp", "rec-small")).rejects.toThrow(ScanModelError)
+    expect(await store.load("jp", "rec")).toEqual(large)
+  })
+
   it("adds the other edition's index without downloading the recogniser again", async () => {
     const cdn = fakeScanCdn()
     const { store } = setup({ cdn })
@@ -295,8 +318,8 @@ describe("scan model store", () => {
     cdn.requests.length = 0
     await store.download("rec", "en", () => undefined)
     expect(cdn.requests.filter((url) => url.includes("/models/"))).toEqual([])
-    expect((await store.load("en")).index.cards[0]?.name).toBe("en BP01-001")
-    expect((await store.load("jp")).index.cards[0]?.name).toBe("jp BP01-001")
+    expect((await store.load("en", "rec")).index.cards[0]?.name).toBe("en BP01-001")
+    expect((await store.load("jp", "rec")).index.cards[0]?.name).toBe("jp BP01-001")
   })
 
   it("says when an edition has no published index", async () => {
@@ -305,6 +328,8 @@ describe("scan model store", () => {
       state: "missing",
       bytes: 0,
       missingBytes: 0,
+      installed: false,
+      downloadable: false,
     })
     expect(await failure(store.download("rec", "en", () => undefined))).toBe("missing")
   })
