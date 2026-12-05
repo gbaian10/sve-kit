@@ -64,32 +64,37 @@ def test_a_card_seen_upside_down_still_starts_top_left():
 
 
 # ---------- release: the index's own card data version ----------
-def make_work(tmp_path: Path, data_version: str) -> Path:
+def make_work(tmp_path: Path, data_version: str, tag: str = "rec") -> Path:
     work = tmp_path / "work"
-    (work / "index" / "rec").mkdir(parents=True)
+    folder = work / "index" / tag
+    folder.mkdir(parents=True)
     (work / "det_det.w8.onnx").write_bytes(b"det")
-    (work / "rec.w8.onnx").write_bytes(b"rec")
+    model = work / f"{tag}.w8.onnx"
+    model.write_bytes(tag.encode())
     rng = np.random.default_rng(0)
     vec, scale = artifacts.quantize(rng.standard_normal((2, artifacts.DIM)).astype(np.float32))
     cards = [{"no": f"T-{i}", "c": f"c:{i}", "n": i, "f": 0, "nm": "", "a": "", "k": "", "y": ""} for i in range(2)]
-    artifacts.write_index(work / "index" / "rec", "jp", artifacts.Index(vec, scale, np.zeros(2, np.float32), cards))
-    build = {"data_version": data_version, "rec_sha256": artifacts.sha256(work / "rec.w8.onnx"), "editions": ["jp"]}
-    (work / "index" / "rec" / "build.json").write_text(json.dumps(build))
+    artifacts.write_index(folder, "jp", artifacts.Index(vec, scale, np.zeros(2, np.float32), cards))
+    build = {"data_version": data_version, "rec_sha256": artifacts.sha256(model), "editions": ["jp"]}
+    (folder / "build.json").write_text(json.dumps(build))
     return work
 
 
 def test_release_labels_an_index_with_the_card_data_it_was_built_from(tmp_path: Path):
     work = make_work(tmp_path, "A")
-    (work / "gallery-meta.json").write_text(json.dumps({"data_version": "B"}))  # a newer gallery, index not rebuilt
-    manifest = release.run(tmp_path / "out", 1, "det", 1, "rec", work)
+    make_work(tmp_path, "B", "rec-s1")
+    (work / "gallery-meta.json").write_text(json.dumps({"data_version": "C"}))  # neither index was rebuilt
+    manifest = release.run(tmp_path / "out", 1, "det", 1, "rec", work, small=(1, "rec-s1"))
     assert manifest["index"]["jp"]["data_version"] == "A"
+    assert manifest["small"]["index"]["jp"]["data_version"] == "B"
 
 
 def test_release_refuses_an_index_built_with_another_model(tmp_path: Path):
     work = make_work(tmp_path, "A")
-    (work / "rec.w8.onnx").write_bytes(b"retrained rec")
+    make_work(tmp_path, "A", "rec-s1")
+    (work / "rec-s1.w8.onnx").write_bytes(b"retrained rec-s1")
     with pytest.raises(SystemExit, match="rerun the index step"):
-        release.run(tmp_path / "out", 1, "det", 1, "rec", work)
+        release.run(tmp_path / "out", 1, "det", 1, "rec", work, small=(1, "rec-s1"))
 
 
 # ---------- downloads: 2 s apart, every file described, reruns keep the record ----------

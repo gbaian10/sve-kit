@@ -11,13 +11,12 @@ from pathlib import Path
 
 import numpy as np
 import onnx
-import onnxruntime as ort
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from onnx import helper, numpy_helper
 
-from sve_scan import paths
+from sve_scan import paths, runtime
 from sve_scan import rec_train as T
 
 
@@ -43,8 +42,8 @@ def prep(arr: np.ndarray) -> np.ndarray:
 
 def export_fp32(arch: str, tag: str) -> Path:
     out = paths.work() / f"{tag}.fp32.onnx"
-    m = T.Embedder(arch)
-    m.load_state_dict(torch.load(paths.work() / f"model_{tag}.pt", map_location="cpu"))
+    m = T.Embedder(arch, pretrained=False)
+    m.load_state_dict(torch.load(paths.work() / f"model_{tag}.pt", map_location="cpu", weights_only=True))
     torch.onnx.export(
         Wrapped(m).eval(),
         torch.rand(1, 3, T.IN_H, T.IN_W),
@@ -94,9 +93,7 @@ def main() -> None:
     # parity: the int8 model must embed like the float one
     gallery = np.load(paths.work() / "gallery.npy", mmap_mode="r")
     x = prep(gallery[:: max(1, len(gallery) // 64)][:64])
-    a, b = (
-        ort.InferenceSession(str(p), providers=["CPUExecutionProvider"]).run(None, {"image": x})[0] for p in (f32, w8)
-    )
+    a, b = (runtime.session(p, threads=1).run(None, {"image": x})[0] for p in (f32, w8))
     cos = (a * b).sum(1)
     print(f"{w8.name}: {w8.stat().st_size / 2**20:.2f} MiB, cosine to fp32 min {cos.min():.4f} mean {cos.mean():.4f}")
 

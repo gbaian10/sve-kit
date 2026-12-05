@@ -45,6 +45,12 @@ class ScanFile:
         return "scan/" + self.file
 
 
+@dataclass(frozen=True)
+class Recogniser:
+    version: int
+    index: dict[str, Json]
+
+
 @dataclass(frozen=True, repr=False)
 class Release:
     """A release folder whose manifest and every referenced file were verified."""
@@ -52,9 +58,9 @@ class Release:
     root: Path
     manifest: bytes
     det: int
-    rec: int
-    index: dict[str, Json]
+    rec: Recogniser
     files: tuple[ScanFile, ...]
+    small: Recogniser | None = None
 
 
 def _object(value: object, at: str) -> Json:
@@ -115,25 +121,24 @@ def _det(root: Path, value: object) -> tuple[int, ScanFile]:
     return version, _file(root, det, "det", "models", ".onnx")
 
 
-def _rec(root: Path, value: object) -> tuple[int, int, ScanFile]:
-    rec = _object(value, "rec")
-    version = _positive(rec.get("version"), "rec.version")
+def _rec(root: Path, value: object, at: str) -> tuple[int, int, ScanFile]:
+    rec = _object(value, at)
+    version = _positive(rec.get("version"), f"{at}.version")
     shape = rec.get("input")
     if not isinstance(shape, list) or len(shape) != REC_INPUT_SIDES:
-        raise ExportError("Scan manifest rec.input must be [height, width]")
+        raise ExportError(f"Scan manifest {at}.input must be [height, width]")
     for side in shape:
-        _positive(side, "rec.input")
-    dim = _positive(rec.get("dim"), "rec.dim")
-    scoring = _object(rec.get("scoring"), "rec.scoring")
+        _positive(side, f"{at}.input")
+    dim = _positive(rec.get("dim"), f"{at}.dim")
+    scoring = _object(rec.get("scoring"), f"{at}.scoring")
     for name in ("hubWeight", "accept", "margin"):
-        _number(scoring.get(name), f"rec.scoring.{name}")
-    return version, dim, _file(root, rec, "rec", "models", ".onnx")
+        _number(scoring.get(name), f"{at}.scoring.{name}")
+    return version, dim, _file(root, rec, at, "models", ".onnx")
 
 
 def _index(
-    root: Path, edition: str, value: object, rec: int, dim: int
+    root: Path, at: str, value: object, rec: int, dim: int
 ) -> tuple[Json, list[ScanFile]]:
-    at = f"index.{edition}"
     row = _object(value, at)
     if _positive(row.get("rec"), f"{at}.rec") != rec:
         raise ExportError(f"Scan manifest {at} was built for another recogniser")
@@ -155,6 +160,24 @@ def _index(
     return {"data_version": data_version, "count": count}, list(files.values())
 
 
+def _recogniser(
+    root: Path, source: Json, prefix: str = ""
+) -> tuple[Recogniser, list[ScanFile]]:
+    rec, dim, model = _rec(root, source.get("rec"), f"{prefix}rec")
+    at = f"{prefix}index"
+    editions = _object(source.get("index"), at)
+    if unknown := set(editions) - set(EDITIONS):
+        raise ExportError(f"Scan manifest {at} has unknown editions: {sorted(unknown)}")
+    index: dict[str, Json] = {}
+    files = [model]
+    for edition in sorted(editions):
+        index[edition], parts = _index(
+            root, f"{at}.{edition}", editions[edition], rec, dim
+        )
+        files.extend(parts)
+    return Recogniser(rec, index), files
+
+
 def _not_json(constant: str) -> object:
     raise ValueError(constant)
 
@@ -172,31 +195,36 @@ def load_release(root: Path) -> Release:
     if type(manifest.get("format")) is not int or manifest["format"] != FORMAT:
         raise ExportError(f"Scan manifest format must be {FORMAT}")
     det, det_file = _det(root, manifest.get("det"))
-    rec, dim, rec_file = _rec(root, manifest.get("rec"))
-    editions = _object(manifest.get("index"), "index")
-    if unknown := set(editions) - set(EDITIONS):
-        raise ExportError(f"Scan manifest has unknown editions: {sorted(unknown)}")
-    files = {det_file.key: det_file, rec_file.key: rec_file}
-    index: dict[str, Json] = {}
-    for edition in sorted(editions):
-        index[edition], parts = _index(root, edition, editions[edition], rec, dim)
-        files |= {item.key: item for item in parts}
-    return Release(root, raw, det, rec, index, tuple(files.values()))
+    rec, files = _recogniser(root, manifest)
+    small = None
+    if "small" in manifest:
+        small, small_files = _recogniser(
+            root, _object(manifest["small"], "small"), "small."
+        )
+        files.extend(small_files)
+    unique = {item.key: item for item in (det_file, *files)}
+    return Release(root, raw, det, rec, tuple(unique.values()), small)
 
 
 def report(release: Release) -> dict[str, object]:
     """Local facts only; which files the bucket already holds is unknown offline."""
-    return {
+    summary: dict[str, object] = {
         "mode": "dry_run",
         "format": FORMAT,
         "det": f"det-{release.det}",
-        "rec": f"rec-{release.rec}",
-        "index": release.index,
+        "rec": f"rec-{release.rec.version}",
+        "index": release.rec.index,
         "files": len(release.files),
         "bytes": sum(item.bytes for item in release.files),
         "manifest_sha256": hashlib.sha256(release.manifest).hexdigest(),
         "remote": "not_checked",
     }
+    if release.small is not None:
+        summary["small"] = {
+            "rec": f"rec-s{release.small.version}",
+            "index": release.small.index,
+        }
+    return summary
 
 
 def _verified(root: Path, item: ScanFile) -> bytes:
