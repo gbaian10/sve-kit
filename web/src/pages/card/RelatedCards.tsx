@@ -12,8 +12,10 @@ import { Button } from "../../components/ui/Button"
 import { cn } from "../../components/ui/cn"
 import { rovingRadioKeyDown } from "../../components/ui/useRovingRadio"
 import {
+  cardReferenceSnapshot,
   type CardSummary,
   type Catalog,
+  catalogOf,
   type LoadedSnapshot,
   mergeImageIndexes,
   type Row,
@@ -54,6 +56,7 @@ interface RelatedState {
   readonly key: string
   readonly rows?: readonly Row[]
   readonly mentionedBy?: readonly Row[]
+  readonly snapshot?: LoadedSnapshot
   readonly error?: unknown
 }
 
@@ -62,10 +65,17 @@ function useCardRelated(
   client: SnapshotClient,
   catalog: Catalog,
   cardId: string,
+  edition: Region,
   attempt: number,
 ): RelatedState | undefined {
   const snapshot = client.snapshot()
-  const key = JSON.stringify([client.base, snapshot?.manifestHash ?? null, cardId, attempt])
+  const key = JSON.stringify([
+    client.base,
+    snapshot?.manifestHash ?? null,
+    cardId,
+    edition,
+    attempt,
+  ])
   const [state, setState] = useState<RelatedState>()
   const homeSetId = catalog.index.card(cardId)?.["home_set_id"]
   // Keyed by the manifest hash rather than the snapshot object, so a client that builds its
@@ -73,19 +83,33 @@ function useCardRelated(
   useEffect(() => {
     const snapshot = client.snapshot()
     if (!snapshot || typeof homeSetId !== "string") return
-    let active = true
-    void loadCardRelated(client, snapshot, homeSetId).then(
-      ({ related: rows, mentionedBy }) => {
-        if (active) setState({ key, rows, mentionedBy })
-      },
-      (error: unknown) => {
-        if (active) setState({ key, error })
-      },
-    )
-    return () => {
-      active = false
+    const abort = new AbortController()
+    const { signal } = abort
+    const load = async () => {
+      const { related: rows, mentionedBy } = await loadCardRelated(client, snapshot, homeSetId)
+      signal.throwIfAborted()
+      const ids = [
+        ...rows.filter((row) => row["from_card_id"] === cardId).map((row) => row["to_card_id"]),
+        ...mentionedBy
+          .filter((row) => row["card_id"] === cardId && row["region"] === edition)
+          .map((row) => row["from_card_id"]),
+      ].filter((id): id is string => typeof id === "string")
+      const references = await cardReferenceSnapshot(client, snapshot, ids, edition)
+      signal.throwIfAborted()
+      setState({
+        key,
+        rows,
+        mentionedBy,
+        ...(references === snapshot ? {} : { snapshot: references }),
+      })
     }
-  }, [client, homeSetId, key])
+    void load().catch((error: unknown) => {
+      if (!signal.aborted) setState({ key, error })
+    })
+    return () => {
+      abort.abort()
+    }
+  }, [client, homeSetId, key, cardId, edition])
   // A missing snapshot (synthetic pages) or an unknown card has no rows and nothing to wait for.
   if (!snapshot || typeof homeSetId !== "string") return { key, rows: [] }
   return state?.key === key ? state : undefined
@@ -235,7 +259,8 @@ export function RelatedCards({
   const idPrefix = useId()
   const language = useTextLanguage()
   const [attempt, setAttempt] = useState(0)
-  const related = useCardRelated(client, catalog, cardId, attempt)
+  const related = useCardRelated(client, catalog, cardId, edition, attempt)
+  const references = related?.snapshot ? catalogOf(related.snapshot) : catalog
   const effects = useAnnotatedTexts(
     client,
     revisionIds.map((id) => ({
@@ -270,19 +295,24 @@ export function RelatedCards({
     edition,
   )
   const rows = related?.rows ?? []
-  const mentionedBy = referencingCards(related?.mentionedBy ?? [], cardId, edition, catalog)
+  const mentionedBy = referencingCards(related?.mentionedBy ?? [], cardId, edition, references)
   const rowsFrom = (id: string) => rows.filter((row) => row["from_card_id"] === id)
   const groups = relatedGroups({
     cardId,
     related: rowsFrom(cardId),
     mentions,
-    representative: (id) => representativeOf(catalog, id, edition),
-    kind: (id) => cardKindOf(catalog, id, edition),
+    representative: (id) => representativeOf(references, id, edition),
+    kind: (id) => cardKindOf(references, id, edition),
     partnerRelated: rowsFrom,
   })
   // This card's other printings and every printing of its evolve pairs live in other sets' bands.
+  const referenceSnapshot = related?.snapshot
+  const relatedClient = useMemo(
+    () => (referenceSnapshot ? { ...client, snapshot: () => referenceSnapshot } : client),
+    [client, referenceSnapshot],
+  )
   const pinned = usePinnedPrintings(
-    client,
+    relatedClient,
     [cardId, ...groups.evolve.cards.map((card) => card.cardId)],
     edition,
   )

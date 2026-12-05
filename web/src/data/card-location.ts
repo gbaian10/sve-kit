@@ -18,7 +18,7 @@ function waitFor<T>(read: Promise<T>, signal: AbortSignal): Promise<T> {
   })
 }
 
-function atLocations(
+export function atLocations(
   parts: readonly Fragment[],
   cardId: string,
   region: string,
@@ -32,7 +32,10 @@ function atLocations(
       new Map(
         part.rows
           .filter((row) => row["card_id"] === cardId && row["region"] === region)
-          .map((row) => [row["int_id"] as number, row]),
+          .map((row) => [
+            row["int_id"] as number,
+            { ...row, home_set_id: objectValue(part.value["owner"])["id"] ?? null },
+          ]),
       ),
     )
   }
@@ -42,6 +45,34 @@ function atLocations(
       throw new SnapshotError("shape", "printing row differs from its card location")
     return row
   })
+}
+
+/** Read a manifest's dependency closure with the caller's pinned File reader. */
+export async function readCardFiles(
+  client: SnapshotClient,
+  source: LoadedSnapshot,
+  keys: readonly string[],
+  signal?: AbortSignal,
+): Promise<Fragment[]> {
+  const needed = new Set<string>()
+  const add = (key: string) => {
+    if (needed.has(key)) return
+    const file = source.files.get(key)
+    if (!file) throw new SnapshotError("payload-set", "missing card location target")
+    if (file["purpose"] === "config") return
+    needed.add(key)
+    for (const ref of arrayValue(file["dependencies"])) add(stringValue(objectValue(ref)["key"]))
+  }
+  for (const key of keys) add(key)
+  const present = source.bootstrap.filter((part) => needed.has(part.file))
+  for (const part of present) needed.delete(part.file)
+  signal?.throwIfAborted()
+  const loading = Promise.all(
+    [...needed].map((key) => client.fragments(key, undefined, source.manifestHash)),
+  )
+  const loaded = await (signal ? waitFor(loading, signal) : loading)
+  signal?.throwIfAborted()
+  return [...present, ...loaded.flat()]
 }
 
 /** Read only this card's regional bases; the common official link needs just the default row. */
@@ -66,26 +97,16 @@ export async function locateRegionalPrintings(
   const requested = new Set<string>()
   const parts: Fragment[] = []
   const read = async (keys: readonly string[]) => {
-    const needed = new Set<string>()
-    const add = (key: string) => {
-      if (requested.has(key)) return
-      requested.add(key)
-      const file = source.files.get(key)
-      if (!file) throw new SnapshotError("payload-set", "missing card location target")
-      if (file["purpose"] === "config") return
-      needed.add(key)
-      for (const ref of arrayValue(file["dependencies"])) add(stringValue(objectValue(ref)["key"]))
-    }
-    for (const key of keys) add(key)
-    const present = source.bootstrap.filter((part) => needed.has(part.file))
-    for (const part of present) needed.delete(part.file)
-    signal.throwIfAborted()
-    const loaded = await waitFor(
-      Promise.all([...needed].map((key) => client.fragments(key, undefined, source.manifestHash))),
+    for (const part of await readCardFiles(
+      client,
+      { ...source, bootstrap: [...source.bootstrap, ...parts] },
+      keys,
       signal,
-    )
-    signal.throwIfAborted()
-    parts.push(...present, ...loaded.flat())
+    )) {
+      if (requested.has(part.identity)) continue
+      requested.add(part.identity)
+      parts.push(part)
+    }
   }
 
   const defaults = position.printings.filter(
@@ -133,4 +154,30 @@ export async function cardPrintingSnapshot(
       return [part]
     }),
   }
+}
+
+/** References need each target's representative catalog row, even across set families. */
+export async function cardReferenceSnapshot(
+  client: SnapshotClient,
+  source: LoadedSnapshot,
+  ids: readonly string[],
+  region: "jp" | "en",
+): Promise<LoadedSnapshot> {
+  if (!source.cardOnly || !client.cardLocations || ids.length === 0) return source
+  const present = new Set(
+    source.bootstrap
+      .filter((part) => part.table === "card" && part.value["region"] === region)
+      .flatMap((part) => part.rows.map((row) => row["id"])),
+  )
+  const missing = ids.filter((id) => !present.has(id))
+  if (missing.length === 0) return source
+  const locations = await client.cardLocations(source.manifestHash, region)
+  const keys = missing.flatMap((id) => {
+    const position = locations.get(id)
+    return position?.printings.length ? [position.home] : []
+  })
+  const parts = await readCardFiles(client, source, keys)
+  const identities = new Set(source.bootstrap.map((part) => part.identity))
+  const additions = parts.filter((part) => !identities.has(part.identity))
+  return additions.length ? { ...source, bootstrap: [...source.bootstrap, ...additions] } : source
 }

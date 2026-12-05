@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { buildSnapshot } from "../../scripts/fixture/build"
 import { memoryCache } from "../test-utils/cache"
+import { locateCard } from "./card-route"
 import { catalogOf, prepareCatalog } from "./catalog"
 import type { Fetcher } from "./cdn"
 import { createSnapshotClient, type LoadedSnapshot, type SnapshotClient } from "./client"
@@ -18,6 +19,8 @@ import {
   stringValue,
 } from "./format-v3/json"
 import { transferDigest } from "./integrity"
+import { SearchEngine } from "./search/engine"
+import type { SearchEvent } from "./search/messages"
 import { VerifiedCache } from "./verified-cache"
 
 const base = "https://slices.test"
@@ -113,6 +116,126 @@ function ready(client: SnapshotClient) {
   expect(catalogOf(snapshot).index.card("c:bp01-001")?.["home_set_id"]).toBe("set:bp01")
   return snapshot
 }
+
+it("lets a standalone card open while writing its verified snapshot record", async () => {
+  const served = origin()
+  const storage = memoryCache()
+  const writing = Promise.withResolvers<undefined>()
+  const release = Promise.withResolvers<undefined>()
+  const open = storage.open.bind(storage)
+  vi.spyOn(storage, "open").mockImplementation(async (name) => {
+    const cache = await open(name)
+    if (name.startsWith("sve-snapshot:")) {
+      const put = cache.put.bind(cache)
+      vi.spyOn(cache, "put").mockImplementation(async (request, response) => {
+        const url = request instanceof Request ? request.url : String(request)
+        if (url.includes("/card-jp/")) {
+          writing.resolve(undefined)
+          await release.promise
+        }
+        await put(request, response)
+      })
+    }
+    return cache
+  })
+  const client = createSnapshotClient(base, {
+    cardOnly: true,
+    fetch: served.fetch,
+    cacheStorage: storage,
+  })
+  const opening = client.load()
+  try {
+    await writing.promise
+    expect(client.status()).toMatchObject({ state: "ready" })
+    await expect(
+      locateCard(client, { namespace: "official", key: "BP01-002a" }),
+    ).resolves.toMatchObject({ printing: { id: "p:bp01-002-alt" } })
+  } finally {
+    release.resolve(undefined)
+    await opening
+  }
+})
+
+it("keeps an in-flight card on its manifest when search adopts a changed File at the same key", async () => {
+  const storage = memoryCache()
+  const files = new Map(built.files)
+  const replacement: JsonObject = structuredClone(manifest)
+  const file = arrayValue(replacement["files"])
+    .map((item) => objectValue(item))
+    .find((item) => item["purpose"] === "images")
+  if (!file) throw new Error("missing image File")
+  const oldPath = stringValue(file["path"])
+  const oldHash = stringValue(file["sha256"])
+  const original = files.get(oldPath)
+  if (!original) throw new Error("missing image body")
+  const changed = new Uint8Array(original.length + 1)
+  changed.set(original)
+  changed[original.length] = 10
+  const changedHash = await transferDigest(changed)
+  const changedPath = `snapshots/blobs/${changedHash.slice(7)}.json`
+  const key = stringValue(file["key"])
+  Object.assign(file, { path: changedPath, sha256: changedHash, bytes: changed.length })
+  files.set(changedPath, changed)
+  const replacementBytes = canonical(replacement)
+  const replacementHash = await transferDigest(replacementBytes)
+  const replacementPath = `snapshots/manifests/${replacementHash.slice(7)}.json`
+  files.set(replacementPath, replacementBytes)
+  const entered = Promise.withResolvers<undefined>()
+  const release = Promise.withResolvers<undefined>()
+  const fetch: Fetcher = async (url) => {
+    const path = url.slice(base.length + 1)
+    if (path === oldPath) {
+      entered.resolve(undefined)
+      await release.promise
+    }
+    const data = files.get(path)
+    return data ? new Response(data.slice().buffer) : new Response(null, { status: 404 })
+  }
+  const client = createSnapshotClient(base, {
+    cardOnly: true,
+    fetch,
+    cacheStorage: storage,
+  })
+  const input = { namespace: "official", key: "BP01-002a" } as const
+  const a = await locateCard(client, input)
+  const slow = client.fragments(key, undefined, a.snapshot.manifestHash)
+  await entered.promise
+  files.set(
+    INDEX,
+    canonical({
+      ...fixtureIndex,
+      revision: Number(fixtureIndex["revision"]) + 1,
+      current: {
+        ...objectValue(fixtureIndex["current"]),
+        data_version: replacement["data_version"] ?? null,
+        manifest_path: replacementPath,
+        manifest_sha256: replacementHash,
+      },
+    }),
+  )
+  const events: SearchEvent[] = []
+  const search = new SearchEngine(
+    (event) => {
+      events.push(event)
+    },
+    { fetch, cacheStorage: storage },
+  )
+  await search.handle({ kind: "load", generation: 1, base, edition: "en", entry: "index" })
+  expect(
+    events.some((event) => event.kind === "ready" && event.manifestHash === replacementHash),
+  ).toBe(true)
+  release.resolve(undefined)
+  expect((await slow)[0]?.value["file_sha256"]).toBe(oldHash)
+  await client.reload()
+  await expect(client.fragments(key, undefined, a.snapshot.manifestHash)).rejects.toMatchObject({
+    name: "AbortError",
+  })
+  const b = await locateCard(client, input)
+  expect(b.snapshot.manifestHash).toBe(replacementHash)
+  expect(
+    (await client.fragments(key, undefined, b.snapshot.manifestHash))[0]?.value["file_sha256"],
+  ).toBe(changedHash)
+})
 // The platform clock forces budget cuts without depending on the host's speed.
 function slices() {
   let clock = performance.now()
@@ -403,6 +526,40 @@ describe("catalog preparation at client publication boundaries", () => {
     expect(after.region).toBe("en")
     expect(published.filter((value) => value !== before)).toEqual([after])
     expect(after.printingReady).not.toBe(true)
+  })
+
+  it("aborts a requested printing band as soon as the region changes", async () => {
+    const served = origin()
+    const target = arrayValue(built.manifest["files"])
+      .map((value) => objectValue(value))
+      .find((file) => file["purpose"] === "print" && file["region"] === "jp")
+    if (!target) throw new Error("missing JP printing band")
+    const entered = Promise.withResolvers<AbortSignal>()
+    const client = createSnapshotClient(base, {
+      cacheStorage: memoryCache(),
+      fetch: (url, init) => {
+        if (!url.endsWith(stringValue(target["path"]))) return served.fetch(url, init)
+        const signal = init?.signal
+        if (!signal) throw new Error("printing request has no signal")
+        entered.resolve(signal)
+        return new Promise<Response>((_resolve, reject) => {
+          signal.addEventListener(
+            "abort",
+            () => {
+              reject(new DOMException("printing read cancelled", "AbortError"))
+            },
+            { once: true },
+          )
+        })
+      },
+    })
+    await client.load()
+    const preload = client.prefetchPrintings?.()
+    const signal = await entered.promise
+    const switching = client.selectRegion?.("en")
+    expect(signal.aborted).toBe(true)
+    await Promise.all([preload, switching])
+    expect(ready(client)).toMatchObject({ region: "en" })
   })
 
   it("ignores a failed download from an obsolete selection", async () => {

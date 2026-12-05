@@ -1,11 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 
-import { type CardContent, cardContentKey, prepareCardContent } from "../../app/card-content"
+import {
+  type CardContent,
+  cardContentKey,
+  pinCardClient,
+  prepareCardContent,
+} from "../../app/card-content"
 import { prefetchCards, type PrefetchTarget, summaryRoute } from "../../app/card-prefetch"
 import type { CardEntryState } from "../../app/listEntryState"
 import { useCardSnapshot } from "../../app/snapshot"
 import { useTextLanguage } from "../../components/card/text-language"
-import { type CardRouteInput, locateCard, type SnapshotClient } from "../../data"
+import { type CardRouteInput, locateCard, type LocatedCard, type SnapshotClient } from "../../data"
 import type { Region } from "../../domain/search"
 import type { CardViewProps } from "./CardPage"
 
@@ -35,6 +40,7 @@ export function routeInput(
  */
 export function useCardContent(
   input: CardRouteInput,
+  standalone = false,
 ): Pick<
   CardViewProps,
   | "client"
@@ -47,8 +53,9 @@ export function useCardContent(
   | "resolved"
   | "routeError"
   | "onRetry"
+  | "generation"
 > {
-  const { client, status } = useCardSnapshot()
+  const { client, status } = useCardSnapshot(standalone)
   const [attempt, setAttempt] = useState(0)
   const language = useTextLanguage()
   const [prepared, setPrepared] = useState(() => new Map<string, CardContent>())
@@ -69,17 +76,32 @@ export function useCardContent(
     value?: CardContent
     error?: unknown
   } | null>(null)
+  const [named, setNamed] = useState<{
+    key: string
+    value: LocatedCard
+    client: SnapshotClient
+  }>()
   if (cached && located?.key !== inputKey) setLocated({ key: inputKey, value: cached })
-  const manifestHash = client.snapshot()?.manifestHash
+  const snapshot = client.snapshot()
+  const manifestHash = snapshot?.manifestHash
   useEffect(() => {
     if (!manifestHash || cached) return
-    let active = true
-    const loading = locateCard(client, input).then((value) =>
-      prepareCardContent(client, value, language),
-    )
+    const abort = new AbortController()
+    const { signal } = abort
+    const active = () => !signal.aborted && client.snapshot()?.manifestHash === manifestHash
+    const loading = locateCard(client, input).then((value) => {
+      if (!active()) return null
+      if (standalone)
+        setNamed({
+          key: inputKey,
+          value,
+          client: pinCardClient(client, value.snapshot, value.printing.cardId),
+        })
+      return prepareCardContent(client, value, language, undefined, signal)
+    })
     void loading.then(
       (value) => {
-        if (active) {
+        if (active() && value) {
           // A failed image index stays uncached so returning to the card retries it.
           if (!value.images.failed)
             setPrepared((previous) => {
@@ -91,32 +113,33 @@ export function useCardContent(
         }
       },
       (error: unknown) => {
-        if (active) setLocated({ key: inputKey, error })
+        if (active()) setLocated({ key: inputKey, error })
       },
     )
     return () => {
-      active = false
+      abort.abort()
     }
-  }, [client, manifestHash, inputKey, input, language, cached])
+  }, [client, manifestHash, inputKey, input, language, cached, standalone])
   const current = cached !== undefined || located?.key === inputKey
-  const result = cached
-    ? { key: inputKey, value: cached }
-    : current ||
-        (located?.value?.snapshot.manifestHash === manifestHash &&
-          located?.value?.client.base === client.base)
-      ? located
-      : null
+  const previous = located?.value
+  // Keep the already rendered, pinned card while its destination joins its own fragments; a
+  // destination edition that failed to load has nothing to switch to, so its error replaces it.
+  const retain =
+    previous?.client.base === client.base &&
+    (previous.snapshot.manifestHash === manifestHash ||
+      (standalone && !manifestHash && status.state !== "error"))
+  const result = cached ? { key: inputKey, value: cached } : current || retain ? located : null
   const pending = !current
-  const [pendingHint, setPendingHint] = useState<string | null>(null)
+  const [pendingHint, setPendingHint] = useState<{ input: CardRouteInput; key: string }>()
   useEffect(() => {
     if (!pending) return
     const timer = setTimeout(() => {
-      setPendingHint(inputKey)
+      setPendingHint({ input, key: inputKey })
     }, 200)
     return () => {
       clearTimeout(timer)
     }
-  }, [pending, inputKey])
+  }, [pending, input, inputKey])
   useEffect(() => {
     if (current && result?.value) visited.current.add(inputKey)
     for (const key of visited.current) if (!prepared.has(key)) visited.current.delete(key)
@@ -165,16 +188,25 @@ export function useCardContent(
       setAttempt((value) => value + 1)
     })
   }, [client])
+  useEffect(() => {
+    if (!standalone || (!result?.error && status.state !== "error")) return
+    window.addEventListener("online", onRetry)
+    return () => {
+      window.removeEventListener("online", onRetry)
+    }
+  }, [onRetry, result?.error, standalone, status.state])
+  const name = pending && named?.key === inputKey ? named : undefined
   return {
-    client: result?.value?.client ?? client,
+    client: result?.value?.client ?? name?.client ?? client,
     preparedImages: result?.value?.images,
     onPrefetch,
     pending,
-    showPending: pendingHint === inputKey,
+    showPending: pendingHint?.input === input && pendingHint.key === inputKey,
     status,
-    catalog: result?.value?.catalog ?? null,
-    resolved: result?.value?.printing,
+    catalog: result?.value?.catalog ?? name?.value.catalog ?? null,
+    resolved: result?.value?.printing ?? name?.value.printing,
     routeError: result?.error,
     onRetry,
+    generation: standalone ? (result?.value ? result.key : inputKey) : undefined,
   }
 }

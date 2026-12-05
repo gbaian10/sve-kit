@@ -14,6 +14,21 @@ const clients: Record<SnapshotRoot, SnapshotClient> = {
   cdn: createSnapshotClient(CDN_BASE),
   preview: createSnapshotClient(PREVIEW_BASE, { entry: "preview" }),
 }
+const cards = new Map<string, SnapshotClient>()
+
+export function standaloneCardClient(root: SnapshotRoot, region: "jp" | "en"): SnapshotClient {
+  const key = `${root}/${region}`
+  let client = cards.get(key)
+  if (!client) {
+    client = createSnapshotClient(bases[root], {
+      region,
+      cardOnly: true,
+      entry: root === "preview" ? "preview" : "index",
+    })
+    cards.set(key, client)
+  }
+  return client
+}
 
 // The preview root is a dev-only switch, kept in memory on purpose: nothing persists it.
 let active: SnapshotRoot = "cdn"

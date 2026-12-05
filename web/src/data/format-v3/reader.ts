@@ -419,17 +419,23 @@ export function findBase(detail: Fragment, fragments: readonly Fragment[]): Frag
   return found
 }
 
-export function joinDetail(detail: Fragment, base: Fragment, faces: Map<string, Row>): Row[] {
+export function joinDetail(
+  detail: Fragment,
+  base: Fragment,
+  faces: Map<string, Row>,
+  cardId?: string,
+): Row[] {
   if (
     detail.rows.length !== base.rows.length ||
     detail.rows.some((row, index) => row["row_index"] !== index)
   )
     fail("row-index", "incomplete or invalid exact row indices")
-  return detail.rows.map((row) => {
+  return detail.rows.flatMap<Row>((row) => {
     const first = base.rows[integerValue(row["row_index"])]
     if (!first) fail("row-index", "detail bootstrap row is missing")
     const { row_index: _index, ...rest } = row
     if (detail.table === "printing") {
+      if (cardId !== undefined && first["card_id"] !== cardId) return []
       const faceRows = arrayValue(row["faces"])
       const ordinals = faceRows.map((value) => integerValue(objectValue(value)["face_ordinal"]))
       if (
@@ -444,17 +450,19 @@ export function joinDetail(detail: Fragment, base: Fragment, faces: Map<string, 
           return [integerValue(face["face_ordinal"]), fields] as const
         }),
       )
-      return {
-        ...first,
-        faces: arrayValue(first["faces"]).map((raw) => {
-          const face = objectValue(raw)
-          const fields = details.get(
-            integerValue(faces.get(stringValue(face["face_id"]))?.["ordinal"]),
-          )
-          if (!fields) fail("face-ordinal", "printing face detail is missing")
-          return { ...face, ...fields }
-        }),
-      }
+      return [
+        {
+          ...first,
+          faces: arrayValue(first["faces"]).map((raw) => {
+            const face = objectValue(raw)
+            const fields = details.get(
+              integerValue(faces.get(stringValue(face["face_id"]))?.["ordinal"]),
+            )
+            if (!fields) fail("face-ordinal", "printing face detail is missing")
+            return { ...face, ...fields }
+          }),
+        },
+      ]
     }
     const translations = [...arrayValue(first["translations"]), ...arrayValue(rest["translations"])]
     translations.sort((a, b) => {
@@ -467,7 +475,7 @@ export function joinDetail(detail: Fragment, base: Fragment, faces: Map<string, 
         compareCodePoints(stringValue(left["target_lang"]), stringValue(right["target_lang"]))
       )
     })
-    return { ...first, ...rest, translations }
+    return [{ ...first, ...rest, translations }]
   })
 }
 

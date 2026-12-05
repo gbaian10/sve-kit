@@ -6,10 +6,11 @@ import {
   type RoutePrinting,
 } from "../domain/cardRoute"
 import type { Region } from "../domain/search"
+import { atLocations, readCardFiles } from "./card-location"
 import { type Catalog, catalogOf, preparePrintingOverlay } from "./catalog"
 import type { LoadedSnapshot, SnapshotClient } from "./client"
 import { arrayValue, type JsonObject, stringValue } from "./format-v3/json"
-import { mergedRows } from "./format-v3/reader"
+import { type Fragment, mergedRows } from "./format-v3/reader"
 import { createLocator, homeSetOwner } from "./locator"
 
 export interface CardRouteInput {
@@ -54,37 +55,118 @@ function records(snapshot: LoadedSnapshot): RoutePrinting[] {
   )
 }
 
-/** Uses the existing catalog locators; a non-default printing is loaded from its own owner. */
-export async function locateCard(
-  client: SnapshotClient,
-  input: CardRouteInput,
-): Promise<LocatedCard> {
-  const edition = input.edition ?? input.hint?.region
-  await (edition ? (client.selectRegion?.(edition) ?? client.load()) : client.load())
-  const initial = client.snapshot()
-  if (!initial) throw new CardRouteError("reference", "card snapshot is unavailable")
-  let snapshot: LoadedSnapshot = initial
-  const extra = input.hint
-    ? []
-    : (
-        await Promise.all(
-          [...snapshot.files]
-            .filter(([, file]) => includesTable(file, routingTables))
-            .map(([key]) => client.fragments(key)),
-        )
-      ).flat()
-  const aliases: RouteAlias[] = mergedRows(extra, "card_route_alias").map((row) => ({
+async function routing(client: SnapshotClient, source: LoadedSnapshot) {
+  const parts = (
+    await Promise.all(
+      [...source.files]
+        .filter(([, file]) => includesTable(file, routingTables))
+        .map(([key]) => client.fragments(key, undefined, source.manifestHash)),
+    )
+  ).flat()
+  const aliases: RouteAlias[] = mergedRows(parts, "card_route_alias").map((row) => ({
     namespace: stringValue(row["namespace"]),
     oldKey: stringValue(row["old_key"]),
     targetNamespace: stringValue(row["target_namespace"]),
     targetKey: stringValue(row["target_key"]),
   }))
   const overrides = new Map(
-    mergedRows(extra, "route_override").map((row) => [
+    mergedRows(parts, "route_override").map((row) => [
       stringValue(row["route_key"]),
       stringValue(row["printing_id"]),
     ]),
   )
+  return { aliases, overrides }
+}
+
+async function locateProjectedCard(
+  client: SnapshotClient,
+  source: LoadedSnapshot,
+  input: CardRouteInput,
+): Promise<LocatedCard> {
+  const readLocations = client.cardLocations
+  if (!readLocations) throw new CardRouteError("reference", "card locations unavailable")
+  const edition = input.edition ?? source.region ?? "jp"
+  const [{ aliases, overrides }, initial] = await Promise.all([
+    routing(client, source),
+    readLocations(source.manifestHash, edition),
+  ])
+  const keys = [{ namespace: input.namespace as string, key: input.key }]
+  for (const { namespace, key } of keys) {
+    const alias = aliases.find((a) => a.namespace === namespace && a.oldKey === key)
+    if (
+      !alias ||
+      keys.some((k) => k.namespace === alias.targetNamespace && k.key === alias.targetKey)
+    )
+      break
+    keys.push({ namespace: alias.targetNamespace, key: alias.targetKey })
+  }
+  const match = async (region: Region, locations: Awaited<ReturnType<typeof readLocations>>) => {
+    const candidates = [...locations].flatMap(([id, location]) => {
+      const printings = location.printings.filter((p) =>
+        keys.some(({ namespace, key }) =>
+          namespace === "provisional"
+            ? String(p.intId) === key
+            : p.cardNoState === "official" && routeFold(p.cardNo) === routeFold(key),
+        ),
+      )
+      return printings.length ? [{ id, home: location.home, printings }] : []
+    })
+    const parts = await readCardFiles(
+      client,
+      source,
+      candidates.flatMap(({ home, printings }) => [home, ...printings.map((p) => p.file)]),
+    )
+    const rows = candidates.flatMap(({ id, home, printings }) => {
+      const card = parts
+        .find((part) => part.file === home && part.table === "card")
+        ?.rows.find((row) => row["id"] === id)
+      if (!card) throw new CardRouteError("reference", "card location has no card row")
+      return atLocations(parts, id, region, printings).map((row) => routePrinting(card, row))
+    })
+    return { printing: resolveRoute(input, rows, aliases, overrides), parts }
+  }
+  let region = edition
+  let result: { printing: RoutePrinting; parts: Fragment[] }
+  try {
+    result = await match(region, initial)
+  } catch (error) {
+    if (!retryInOtherEdition(error)) throw error
+    region = edition === "jp" ? "en" : "jp"
+    try {
+      result = await match(region, await readLocations(source.manifestHash, region))
+    } catch (failure) {
+      if (failure instanceof CardRouteError && failure.kind === "target-not-found")
+        throw new CardRouteError("reference", failure.message)
+      throw failure
+    }
+  }
+  const snapshot = { ...source, region, bootstrap: result.parts }
+  const catalog = catalogOf(snapshot)
+  if (!catalog.summary(result.printing.id))
+    throw new CardRouteError("reference", "card printing reference is missing")
+  return { printing: result.printing, catalog, snapshot }
+}
+
+const retryInOtherEdition = (error: unknown) =>
+  error instanceof CardRouteError &&
+  ["not-found", "target-not-found", "needs-update"].includes(error.kind)
+
+/** Uses the existing catalog locators; a non-default printing is loaded from its own owner. */
+export async function locateCard(
+  client: SnapshotClient,
+  input: CardRouteInput,
+): Promise<LocatedCard> {
+  const available = client.snapshot()
+  if (available?.cardOnly) return locateProjectedCard(client, available, input)
+  const edition = input.edition ?? input.hint?.region
+  await (edition ? (client.selectRegion?.(edition) ?? client.load()) : client.load())
+  const initial = client.snapshot()
+  if (!initial) throw new CardRouteError("reference", "card snapshot is unavailable")
+  if (initial.cardOnly) return locateProjectedCard(client, initial, input)
+  let snapshot: LoadedSnapshot = initial
+  const { aliases, overrides } = input.hint
+    ? { aliases: [], overrides: new Map<string, string>() }
+    : await routing(client, snapshot)
   const supplement = async (keys: readonly string[]): Promise<void> => {
     const parts = (await Promise.all(keys.map((key) => client.fragments(key)))).flat()
     if (client.snapshot()?.manifestHash !== snapshot.manifestHash)
@@ -157,12 +239,7 @@ export async function locateCard(
       printing = hinted
     } else printing = resolveRoute(input, records(snapshot), aliases, overrides)
   } catch (error) {
-    if (
-      !(error instanceof CardRouteError) ||
-      !["not-found", "target-not-found", "needs-update"].includes(error.kind) ||
-      input.hint
-    )
-      throw error
+    if (!retryInOtherEdition(error) || input.hint) throw error
     const other = snapshot.region === "en" ? "jp" : "en"
     await client.selectRegion?.(other)
     const next = client.snapshot()

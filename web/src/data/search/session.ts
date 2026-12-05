@@ -372,10 +372,11 @@ export class SearchSession {
   constructor(
     factory: SearchTransportFactory = browserTransport,
     onMetrics?: (metrics: SearchMetrics) => void,
+    lazy = false,
   ) {
     this.factory = factory
     this.onMetrics = onMetrics
-    this.transport = this.connect()
+    if (!lazy) this.transport = this.connect()
   }
   private connect(): SearchTransport {
     const transport = this.factory(

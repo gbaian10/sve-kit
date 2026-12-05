@@ -71,6 +71,7 @@ export interface LoadedSnapshot {
   readonly dataVersion: string
   readonly region?: "jp" | "en"
   readonly printingReady?: boolean
+  readonly cardOnly?: true
   readonly entrySource?: "current" | "previous"
   readonly manifestHash: string
   readonly manifest: JsonObject
@@ -82,6 +83,8 @@ export interface LoadedSnapshot {
 
 export interface SnapshotClientOptions {
   readonly region?: "jp" | "en"
+  /** Load just the verified manifest and config for a standalone card route. */
+  readonly cardOnly?: boolean
   readonly fetch?: Fetcher
   /** `index`: the current/previous version index (format §4.1); `preview`: a preview root's pointer file. */
   readonly entry?: "index" | "preview"
@@ -111,11 +114,16 @@ export interface SnapshotClient {
     region: "jp" | "en",
     cardId: string,
   ) => Promise<CardLocation | undefined>
+  readonly cardLocations?: (
+    manifestHash: string,
+    region: "jp" | "en",
+  ) => Promise<ReadonlyMap<string, CardLocation>>
   /** A text, history or images file, decoded and joined onto its bootstrap base; cached LRU. */
   readonly fragments: (
     fileKey: string,
     backgroundSignal?: AbortSignal,
     manifestHash?: string,
+    card?: { readonly id: string; readonly bootstrap: readonly Fragment[] },
   ) => Promise<readonly Fragment[]>
   readonly prefetchPrintings?: () => Promise<void>
 }
@@ -174,8 +182,10 @@ function snapshotClient(
   let status: SnapshotStatus = { state: "idle" }
   let region = options.region ?? "jp"
   let generation = 0
+  let printingAbort: AbortController | undefined
   const select = (next: "jp" | "en"): void => {
     if (next !== region) {
+      printingAbort?.abort()
       region = next
       generation++
     }
@@ -203,6 +213,9 @@ function snapshotClient(
   // Comparison catalogs are complete startup sets that no record holds yet; the first adoption
   // stores one, so the next visit restores it instead of downloading again.
   const unsaved = new WeakSet<LoadedSnapshot>()
+  const recordSlot = (edition: string) => `${options.cardOnly ? "card" : "snapshot"}-${edition}`
+  const adoptedSlot = (edition: string) =>
+    `adopted-${entry}-${options.cardOnly ? "card-" : ""}${edition}`
 
   const set = (next: SnapshotStatus) => {
     status = next
@@ -275,7 +288,7 @@ function snapshotClient(
     selectedRegion: "jp" | "en",
     check: () => void,
   ): Promise<LoadedSnapshot | undefined> => {
-    const bytes = await stored.read(`snapshot-${selectedRegion}`, manifestHash)
+    const bytes = await stored.read(recordSlot(selectedRegion), manifestHash)
     check()
     if (!bytes) return undefined
     try {
@@ -287,6 +300,7 @@ function snapshotClient(
       return {
         dataVersion: stringValue(manifest["data_version"]),
         region: selectedRegion,
+        ...(options.cardOnly ? { cardOnly: true as const } : {}),
         manifestHash,
         manifest,
         // Rebuild the manifest file lookup without downloading it again.
@@ -301,7 +315,7 @@ function snapshotClient(
         bootstrap: arrayValue(record["bootstrap"]) as unknown as Fragment[],
       }
     } catch {
-      await stored.remove(`snapshot-${selectedRegion}`, manifestHash)
+      await stored.remove(recordSlot(selectedRegion), manifestHash)
       return undefined
     }
   }
@@ -310,7 +324,8 @@ function snapshotClient(
   // record is serialized in short slices once the page has rendered the new snapshot.
   const persist = async (snapshot: LoadedSnapshot): Promise<void> => {
     await new Promise((resolve) => {
-      if (typeof requestIdleCallback === "function") requestIdleCallback(resolve, { timeout: 5000 })
+      if (!snapshot.cardOnly && typeof requestIdleCallback === "function")
+        requestIdleCallback(resolve, { timeout: 5000 })
       else setTimeout(resolve, 0)
     })
     const encoder = new TextEncoder()
@@ -335,7 +350,7 @@ function snapshotClient(
       payload.set(part, offset)
       offset += part.length
     }
-    await stored.write(`snapshot-${snapshot.region ?? region}`, snapshot.manifestHash, payload)
+    await stored.write(recordSlot(snapshot.region ?? region), snapshot.manifestHash, payload)
   }
 
   const download = async (
@@ -394,7 +409,7 @@ function snapshotClient(
       } catch (error) {
         check()
         if (!(error instanceof SnapshotError)) throw error
-        await stored.remove(`snapshot-${selectedRegion}`, restored.manifestHash)
+        await stored.remove(recordSlot(selectedRegion), restored.manifestHash)
         catalogs.delete(`${restored.manifestHash}/${selectedRegion}`)
       }
     }
@@ -413,16 +428,19 @@ function snapshotClient(
     let config: JsonObject | null = null
     // Startup files are fetched together: one at a time cost a full round trip each, about a
     // minute behind a real CDN. Results are applied in manifest order.
-    const startup = catalogKeys(files, selectedRegion).map((key) => {
-      const file = files.get(key)
-      if (!file) throw new SnapshotError("payload-set", "missing catalog file")
-      return [key, file] as const
-    })
+    const startup = (options.cardOnly ? [configKey] : catalogKeys(files, selectedRegion)).map(
+      (key) => {
+        const file = files.get(key)
+        if (!file) throw new SnapshotError("payload-set", "missing catalog file")
+        return [key, file] as const
+      },
+    )
     // A first download shows how many files have arrived, so a slow start reads as progress
     // rather than a stuck page. A background update keeps the old data and needs no count.
     let done = 0
     const total = startup.filter(([, file]) => file["role"] === "bootstrap").length
-    progress("bootstrap", { done, total })
+    if (options.cardOnly) progress("config")
+    else progress("bootstrap", { done, total })
     // One failed file cancels the rest of the batch, so a retry is not queued behind it.
     const batch = new AbortController()
     const results = await Promise.all(
@@ -450,6 +468,7 @@ function snapshotClient(
     }
     const snapshot: LoadedSnapshot = {
       region: selectedRegion,
+      ...(options.cardOnly ? { cardOnly: true as const } : {}),
       entrySource: source,
       dataVersion: stringValue(manifest["data_version"]),
       manifestHash: stringValue(chosen["manifest_sha256"]),
@@ -483,6 +502,7 @@ function snapshotClient(
     check: () => void,
     validate = true,
   ): Promise<LoadedSnapshot> => {
+    if (candidate.cardOnly) return candidate
     for (;;) {
       check()
       candidate = currentSnapshot(candidate)
@@ -522,7 +542,7 @@ function snapshotClient(
         if (cached.manifestHash !== candidate.manifestHash) catalogs.delete(key)
       metadata?.dispose()
       detailAbort.abort()
-      decode.cancel()
+      if (loaded) decode.cancel()
       detailAbort = new AbortController()
       detailBytes = 0
       metadata = nextMetadata
@@ -551,9 +571,9 @@ function snapshotClient(
       selection.index !== lastIndex
     )
       return
-    await raw.retain(snapshot.files, snapshot.manifestHash)
+    if (!snapshot.cardOnly) await raw.retain(snapshot.files, snapshot.manifestHash)
     await stored.write(
-      `adopted-${entry}-${snapshot.region ?? region}`,
+      adoptedSlot(snapshot.region ?? region),
       "active",
       new TextEncoder().encode(JSON.stringify(selection)),
     )
@@ -561,7 +581,7 @@ function snapshotClient(
 
   const restoreAdopted = async (check: () => void): Promise<LoadedSnapshot | undefined> => {
     const selectedRegion = region
-    const bytes = await stored.read(`adopted-${entry}-${selectedRegion}`, "active")
+    const bytes = await stored.read(adoptedSlot(selectedRegion), "active")
     check()
     if (!bytes) return undefined
     let restoredHash: string | undefined
@@ -584,8 +604,8 @@ function snapshotClient(
       check()
       if (error instanceof Superseded) throw error
       if (restoredHash && error instanceof SnapshotError)
-        await stored.remove(`snapshot-${selectedRegion}`, restoredHash)
-      await stored.remove(`adopted-${entry}-${selectedRegion}`, "active")
+        await stored.remove(recordSlot(selectedRegion), restoredHash)
+      await stored.remove(adoptedSlot(selectedRegion), "active")
       return undefined
     }
   }
@@ -593,6 +613,7 @@ function snapshotClient(
   // A failed background check leaves the verified local snapshot usable with an explicit error.
   const run = async (entryBytes?: Promise<Uint8Array>): Promise<void> => {
     const previous = loaded
+    const revision = lastRevision
     const check = selectionCheck()
     try {
       const { snapshot, downloaded, validate } = await download(previous, check, entryBytes)
@@ -602,10 +623,22 @@ function snapshotClient(
       set({
         state: "ready",
         dataVersion: candidate.dataVersion,
+        ...(candidate.cardOnly
+          ? {
+              manifestHash: candidate.manifestHash,
+              publishedAt: stringValue(candidate.manifest["published_at"]),
+              formatVersion: stringValue(candidate.manifest["format_version"]),
+            }
+          : {}),
         ...(candidate.entrySource === "previous" ? { outdated: true } : {}),
       })
       // A restored record is already stored; serializing tens of megabytes again only costs time.
-      void remember(loaded ?? candidate, downloaded).catch(() => undefined)
+      if (!candidate.cardOnly) void remember(loaded ?? candidate, downloaded).catch(() => undefined)
+      else if (candidate !== previous || revision !== lastRevision) {
+        await remember(candidate, downloaded)
+        if (candidate.manifestHash !== previous?.manifestHash)
+          void raw.retain(candidate.files, candidate.manifestHash)
+      }
     } catch (error) {
       let cause = error
       try {
@@ -697,6 +730,7 @@ function snapshotClient(
     snapshot: LoadedSnapshot,
     key: string,
     backgroundSignal?: AbortSignal,
+    card?: { readonly id: string; readonly bootstrap: readonly Fragment[] },
   ): Promise<readonly Fragment[]> => {
     const file = snapshot.files.get(key)
     if (!file) throw new SnapshotError("payload-set", `unknown file ${key}`)
@@ -723,7 +757,7 @@ function snapshotClient(
     const decoded = result.fragments
     if (!active()) throw new Error("snapshot replaced")
     const faces = decoded.some((fragment) => fragment.value["base"] !== null)
-      ? facesOf(snapshot)
+      ? facesOf(card ? { ...snapshot, bootstrap: card.bootstrap } : snapshot)
       : new Map<string, JsonObject>()
     const bases: Fragment[] = [...snapshot.bootstrap, ...decoded]
     for (const fragment of decoded) {
@@ -742,27 +776,35 @@ function snapshotClient(
     return decoded.map((fragment) => {
       if (fragment.value["base"] === null) return fragment
       const base = findBase(fragment, bases)
-      return { ...fragment, rows: joinDetail(fragment, base, faces) }
+      return { ...fragment, rows: joinDetail(fragment, base, faces, card?.id) }
     })
   }
 
-  const fragments: SnapshotClient["fragments"] = (fileKey, backgroundSignal, manifestHash) => {
+  const fragments: SnapshotClient["fragments"] = (
+    fileKey,
+    backgroundSignal,
+    manifestHash,
+    card,
+  ) => {
     if (backgroundSignal?.aborted) return Promise.reject(new Error("background read cancelled"))
     const snapshot = loaded
     if (!snapshot) return Promise.reject(new SnapshotError("payload-set", "snapshot not loaded"))
     if (manifestHash !== undefined && snapshot.manifestHash !== manifestHash)
       return Promise.reject(new DOMException("snapshot replaced", "AbortError"))
-    const cached = details.get(fileKey)
+    const file = snapshot.files.get(fileKey)
+    const scope = file?.["purpose"] === "print-detail" ? card : undefined
+    const cacheKey = scope ? `${fileKey}\0${scope.id}` : fileKey
+    const cached = details.get(cacheKey)
     if (cached) {
       // Re-insert so the most recently used file is evicted last.
-      details.delete(fileKey)
-      details.set(fileKey, cached)
+      details.delete(cacheKey)
+      details.set(cacheKey, cached)
       return Promise.resolve(cached)
     }
-    const running = backgroundSignal ? undefined : inflight.get(fileKey)
+    const running = backgroundSignal ? undefined : inflight.get(cacheKey)
     if (running) return running
     const started = inflight
-    const promise = loadFile(snapshot, fileKey, backgroundSignal)
+    const promise = loadFile(snapshot, fileKey, backgroundSignal, scope)
       .catch(async (error: unknown) => {
         if (
           backgroundSignal === undefined &&
@@ -776,30 +818,28 @@ function snapshotClient(
       .then((result) => {
         // Ignore a result for a snapshot that was replaced while the request ran.
         if (started === inflight && !backgroundSignal?.aborted) {
-          if (snapshot.files.get(fileKey)?.["role"] === "images") return result
-          if (!details.has(fileKey))
-            detailBytes += integerValue(snapshot.files.get(fileKey)?.["bytes"])
-          details.set(fileKey, result)
+          if (file?.["role"] === "images") return result
+          if (!details.has(cacheKey)) detailBytes += integerValue(file?.["bytes"])
+          details.set(cacheKey, result)
           while (details.size > cacheSize || detailBytes > 12 * 1024 * 1024) {
             const oldest = details.keys().next().value
             if (oldest === undefined) break
             details.delete(oldest)
-            detailBytes -= integerValue(snapshot.files.get(oldest)?.["bytes"])
+            detailBytes -= integerValue(snapshot.files.get(oldest.split("\0")[0] ?? "")?.["bytes"])
           }
         }
         return result
       })
       .finally(() => {
-        if (!backgroundSignal && started === inflight) inflight.delete(fileKey)
+        if (!backgroundSignal && started === inflight) inflight.delete(cacheKey)
       })
-    if (!backgroundSignal) inflight.set(fileKey, promise)
+    if (!backgroundSignal) inflight.set(cacheKey, promise)
     return promise
   }
 
-  const cardLocation: NonNullable<SnapshotClient["cardLocation"]> = async (
+  const cardLocations: NonNullable<SnapshotClient["cardLocations"]> = async (
     manifestHash,
     selectedRegion,
-    cardId,
   ) => {
     const snapshot = loaded
     if (!snapshot || snapshot.manifestHash !== manifestHash)
@@ -812,7 +852,7 @@ function snapshotClient(
         (file) => file["purpose"] === CARD_LOCATION_PURPOSE && file["region"] === selectedRegion,
       )
       if (!file) {
-        if (!arrayValue(snapshot.manifest["regions"]).includes(selectedRegion)) return undefined
+        if (!arrayValue(snapshot.manifest["regions"]).includes(selectedRegion)) return new Map()
         throw new SnapshotError("payload-set", "missing regional card location File")
       }
       pending = raw
@@ -833,19 +873,23 @@ function snapshotClient(
     }
     const cards = await pending
     signal.throwIfAborted()
-    return cards.get(cardId)
+    return cards
   }
+  const cardLocation: NonNullable<SnapshotClient["cardLocation"]> = async (hash, edition, id) =>
+    (await cardLocations(hash, edition)).get(id)
 
   let printingPending:
     { snapshot: LoadedSnapshot; generation: number; promise: Promise<void> } | undefined
   const prefetchPrintings = (): Promise<void> => {
     const snapshot = loaded
-    if (!snapshot || snapshot.printingReady) return Promise.resolve()
+    if (!snapshot || snapshot.cardOnly || snapshot.printingReady) return Promise.resolve()
     const selectedRegion = snapshot.region ?? options.region ?? "jp"
     if (printingPending?.snapshot === snapshot && printingPending.generation === generation)
       return printingPending.promise
     const current = selectionCheck()
     const started = generation
+    const abort = new AbortController()
+    printingAbort = abort
     const check = () => {
       current()
       if (loaded !== snapshot) throw new Superseded()
@@ -857,7 +901,7 @@ function snapshotClient(
             ["print", "product"].includes(stringValue(file["purpose"])) &&
             (file["region"] === null || file["region"] === selectedRegion),
         )
-        .map(([key]) => fragments(key)),
+        .map(([key]) => fragments(key, abort.signal)),
     )
       .then(async (values) => {
         check()
@@ -885,6 +929,8 @@ function snapshotClient(
         throw error
       })
       .finally(() => {
+        abort.abort()
+        if (printingAbort === abort) printingAbort = undefined
         if (printingPending?.promise === promise) printingPending = undefined
       })
     printingPending = { snapshot, generation: started, promise }
@@ -1008,6 +1054,7 @@ function snapshotClient(
     snapshot: () => loaded,
     catalog,
     cardLocation,
+    cardLocations,
     fragments,
     prefetchPrintings,
   }

@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import { buildSnapshot } from "../../scripts/fixture/build"
 import { memoryCache } from "../test-utils/cache"
@@ -11,14 +11,22 @@ import { columns, rowType } from "./format-v3/schema"
 import { digest } from "./format-v3/sha256"
 
 const built = await buildSnapshot({ encodeImage: () => Promise.resolve(new Uint8Array([1])) })
-function client(region: "jp" | "en" = "jp", entry: "index" | "preview" = "index") {
+function client(
+  region: "jp" | "en" = "jp",
+  entry: "index" | "preview" = "index",
+  cardOnly = false,
+) {
   const requests: string[] = []
   const files = new Map(built.files)
-  const client = createSnapshotClient("https://cdn.test", {
+  const cacheStorage = memoryCache()
+  let online = true
+  const options = {
     region,
     entry,
-    cacheStorage: memoryCache(),
-    fetch: (url) => {
+    cardOnly,
+    cacheStorage,
+    fetch: (url: string) => {
+      if (!online) return Promise.reject(new TypeError("offline"))
       const path = url.slice("https://cdn.test/".length)
       requests.push(path)
       const bytes = files.get(path)
@@ -26,12 +34,26 @@ function client(region: "jp" | "en" = "jp", entry: "index" | "preview" = "index"
         bytes ? new Response(bytes.slice().buffer) : new Response(null, { status: 404 }),
       )
     },
-  })
-  return { client, requests, files }
+  }
+  const reopen = () => createSnapshotClient("https://cdn.test", options)
+  return {
+    client: reopen(),
+    reopen,
+    requests,
+    files,
+    cacheStorage,
+    setOnline: (value: boolean) => {
+      online = value
+    },
+  }
 }
 
-function routingClient(table: "card_route_alias" | "route_override", row: readonly string[]) {
-  const h = client("jp", "preview")
+function routingClient(
+  table: "card_route_alias" | "route_override",
+  row: readonly string[],
+  cardOnly = false,
+) {
+  const h = client("jp", "preview", cardOnly)
   const manifest = structuredClone(built.manifest)
   const files = arrayValue(manifest["files"]).map((file) => objectValue(file))
   const file = files.find((file) => JSON.stringify(file["row_counts"]).includes(table))
@@ -58,6 +80,89 @@ function routingClient(table: "card_route_alias" | "route_override", row: readon
   return { ...h, manifestFiles: files }
 }
 
+describe("standalone routes from the regional projection", () => {
+  it("opens an exact, aliased or folded printing without another regional family", async () => {
+    const h = client("jp", "index", true)
+    const exact = await locateCard(h.client, { namespace: "official", key: "BP01-002a" })
+    for (const key of ["BP01-002A", "bp01-002A"]) {
+      const result = await locateCard(h.client, {
+        namespace: "official",
+        key,
+        hint: { ...exact.printing, id: "p:stale", printingOwner: "set:stale" },
+      })
+      expect(result.printing).toEqual(exact.printing)
+    }
+    expect(exact.printing).toMatchObject({ cardNo: "BP01-002a", intId: 1102 })
+    const unrelated = [...exact.snapshot.files.values()].filter(
+      (file) =>
+        file["purpose"] === "catalog" &&
+        (file["region"] === "en" ||
+          (file["region"] === "jp" && file["segment"] !== "family-set:bp01")),
+    )
+    expect(unrelated.length).toBeGreaterThan(0)
+    expect(h.requests.filter((path) => unrelated.some((file) => file["path"] === path))).toEqual([])
+    expect(h.client.snapshot()?.bootstrap).toEqual([])
+    await expect(
+      locateCard(h.client, { namespace: "official", key: "MISSING-001" }),
+    ).rejects.toMatchObject({ kind: "not-found" })
+  })
+
+  it.each([
+    [
+      "card_route_alias",
+      ["official", "OLD-001", "official", "BP01EN-002", "renumbered"],
+      "OLD-001",
+    ],
+    ["route_override", ["BP01EN-002", "p:bp01-002-en"], "BP01EN-002"],
+  ] as const)(
+    "finds a cross-region %s without changing the selected edition",
+    async (table, row, key) => {
+      const h = routingClient(table, row, true)
+      const result = await locateCard(h.client, { namespace: "official", key, edition: "jp" })
+      expect(result.printing).toMatchObject({ id: "p:bp01-002-en", region: "en" })
+      expect(h.client.snapshot()?.region).toBe("jp")
+      expect(h.client.snapshot()?.manifestHash).toBe(result.snapshot.manifestHash)
+    },
+  )
+
+  it("opens both provisional and corrected integers without scanning the regional printing bands", async () => {
+    const input = { namespace: "provisional", key: "1102" } as const
+    const provisional = provisionalClient(true)
+    const pending = await locateCard(provisional.client, input)
+    expect(pending.printing).toMatchObject({ id: "p:bp01-002-alt", cardNoState: "provisional" })
+    await expect(
+      locateCard(provisional.client, { namespace: "official", key: "BP01-002a" }),
+    ).rejects.toMatchObject({ kind: "not-found" })
+    const corrected = client("jp", "index", true)
+    await expect(locateCard(corrected.client, input)).resolves.toMatchObject({
+      printing: { id: pending.printing.id, cardNoState: "official" },
+    })
+  })
+
+  it("restores after close without a regional record and retries a missing File", async () => {
+    const h = client("jp", "index", true)
+    const input = { namespace: "official", key: "BP01-002a" } as const
+    const first = await locateCard(h.client, input)
+    const saved = await h.cacheStorage.open("sve-snapshot:https%3A%2F%2Fcdn.test")
+    expect((await saved.keys()).some(({ url }) => url.includes("/snapshot-jp/"))).toBe(false)
+    h.setOnline(false)
+    await expect(locateCard(h.reopen(), input)).resolves.toMatchObject({ printing: first.printing })
+    const locations = first.snapshot.files.get("card-location/jp")
+    const raw = await h.cacheStorage.open("sve-raw:https%3A%2F%2Fcdn.test")
+    const slot = (await raw.keys()).find(({ url }) =>
+      url.includes(encodeURIComponent(stringValue(locations?.["sha256"]))),
+    )
+    if (!slot) throw new Error("card location was not cached")
+    await raw.delete(slot)
+    const retry = h.reopen()
+    await expect(locateCard(retry, input)).rejects.toThrow(/offline/u)
+    h.setOnline(true)
+    await vi.waitFor(async () => {
+      await expect(locateCard(retry, input)).resolves.toMatchObject({ printing: first.printing })
+    })
+  })
+})
+
 function expectCatalogsOnce(h: ReturnType<typeof routingClient>) {
   for (const region of ["jp", "en"]) {
     const paths = h.manifestFiles
@@ -68,11 +173,28 @@ function expectCatalogsOnce(h: ReturnType<typeof routingClient>) {
   }
 }
 
-function provisionalClient() {
-  const h = client("jp", "preview")
+function provisionalClient(cardOnly = false) {
+  const h = client("jp", "preview", cardOnly)
   const manifest = structuredClone(built.manifest)
   const files = arrayValue(manifest["files"]).map((file) => objectValue(file))
   const changed = new Map<string, string>()
+  if (cardOnly) {
+    const location = files.find((file) => file["key"] === "card-location/jp")
+    if (!location) throw new Error("missing locator")
+    const path = stringValue(location["path"])
+    const raw = h.files.get(path)
+    if (!raw) throw new Error("missing locator body")
+    const payload = objectValue(parseJson(raw))
+    const target = arrayValue(payload["cards"])
+      .flatMap((row) => arrayValue(arrayValue(row)[2]))
+      .map((row) => arrayValue(row))
+      .find((row) => row[1] === 1102)
+    if (!target) throw new Error("missing provisional row")
+    target[2] = 1
+    const next = canonical(payload)
+    Object.assign(location, { bytes: next.length, sha256: digest(next) })
+    h.files.set(path, next)
+  }
   for (const file of files) {
     if (file["purpose"] !== "print") continue
     const path = stringValue(file["path"])
