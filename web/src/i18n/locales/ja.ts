@@ -294,7 +294,7 @@ export default {
     shortcuts: "ショートカット",
     shortcut: { advanced: "詳細検索", random: "ランダム" },
     randomPending: "カードデータのダウンロード後に使えます",
-    searchPending: "カードデータをダウンロード中です。先に入力でき、完了後に自動で検索します。",
+    searchPending: "先に入力できます。カードデータの準備ができると自動で検索します。",
     searchFailed: "カードデータを読み込めなかったため、検索できません。",
     recentUnavailable: "現在のデータには表示できる閲覧履歴のカードがありません。",
     recentFailed: "最近見たカードを読み込めませんでした。再試行してください。",
@@ -652,8 +652,8 @@ export default {
     noTranslation: "訳名なし",
   },
   status: {
-    downloadingFiles: "カードデータをダウンロード中",
-    downloadProgress: "カードデータのダウンロード進捗",
+    preparingFiles: "カードデータを準備中",
+    preparationProgress: "カードデータの準備状況",
     updating: "データを更新中：{{step}}",
     step: {
       index: "バージョン入口",

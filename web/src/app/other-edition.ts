@@ -3,7 +3,11 @@ import { useEffect, useState } from "react"
 import { catalogOf, type LoadedSnapshot, type SnapshotClient } from "../data"
 import type { Region } from "../domain/search"
 
-/** The active catalog stays usable while the comparison downloads independently. */
+type Comparison =
+  | { readonly phase: "pending"; readonly signal: AbortSignal }
+  | { readonly phase: "ready"; readonly snapshot: LoadedSnapshot }
+  | { readonly phase: "error" }
+
 export function useOtherEdition(
   client: SnapshotClient,
   edition: Region,
@@ -12,32 +16,47 @@ export function useOtherEdition(
   manifestHash?: string,
 ) {
   const [attempt, setAttempt] = useState(0)
-  const [result, setResult] = useState<{
-    key: string
-    snapshot?: LoadedSnapshot
-    error?: unknown
-  }>()
-  const key = `${client.base}/${manifestHash ?? ""}/${edition}/${String(attempt)}`
+  const [result, setResult] = useState<{ client: SnapshotClient; key: string; state: Comparison }>()
+  const key = `${manifestHash ?? ""}/${edition}/${String(attempt)}`
+  const state = result?.client === client && result.key === key ? result.state : undefined
   // Background rechecks toggle readiness; a finished comparison must not be requested again.
-  const loaded = result?.key === key && result.snapshot !== undefined
+  const loaded = state?.phase === "ready"
   useEffect(() => {
-    if (!enabled || !ready || loaded || !client.catalog) return
+    const loadCatalog = client.catalog
+    if (!enabled || !ready || loaded || !loadCatalog) return
     const abort = new AbortController()
+    const { signal } = abort
+    const publish = (state: Comparison) => {
+      if (!signal.aborted) setResult({ client, key, state })
+    }
+    // A catalog already in memory can settle before there is anything to announce.
+    const timer = setTimeout(() => {
+      publish({ phase: "pending", signal })
+    }, 0)
     void (async () => {
-      const snapshot = await client.catalog?.(edition === "jp" ? "en" : "jp", abort.signal)
-      if (snapshot && !abort.signal.aborted) setResult({ key, snapshot })
-    })().catch((error: unknown) => {
-      if (!abort.signal.aborted) setResult({ key, error })
-    })
+      try {
+        const snapshot = await loadCatalog(edition === "jp" ? "en" : "jp", signal)
+        publish({ phase: "ready", snapshot })
+      } catch {
+        publish({ phase: "error" })
+      } finally {
+        clearTimeout(timer)
+      }
+    })()
     return () => {
       abort.abort()
+      clearTimeout(timer)
     }
   }, [client, edition, enabled, ready, loaded, key])
-  const current = enabled && result?.key === key ? result : undefined
+  const current =
+    enabled && (loaded || ready) && (state?.phase !== "pending" || !state.signal.aborted)
+      ? state
+      : undefined
+  const snapshot = current?.phase === "ready" ? current.snapshot : undefined
   return {
-    snapshot: current?.snapshot,
-    catalog: current?.snapshot ? catalogOf(current.snapshot) : undefined,
-    error: current?.error,
+    phase: current?.phase ?? "idle",
+    snapshot,
+    catalog: snapshot ? catalogOf(snapshot) : undefined,
     retry: () => {
       setAttempt((value) => value + 1)
     },

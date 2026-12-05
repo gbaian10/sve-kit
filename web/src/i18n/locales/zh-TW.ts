@@ -275,7 +275,7 @@ const zhTW = {
     shortcuts: "捷徑",
     shortcut: { advanced: "進階搜尋", random: "隨機一張" },
     randomPending: "卡片資料下載完成後才能使用",
-    searchPending: "卡片資料下載中。可以先輸入，下載完成後會自動搜尋。",
+    searchPending: "可以先輸入，卡片資料準備好後會自動搜尋。",
     searchFailed: "卡片資料載入失敗，暫時無法搜尋。",
     recentUnavailable: "目前資料沒有可顯示的最近查看卡片。",
     recentFailed: "最近查看載入失敗，請重試。",
@@ -626,8 +626,8 @@ const zhTW = {
     noTranslation: "尚無譯名",
   },
   status: {
-    downloadingFiles: "下載卡片資料中",
-    downloadProgress: "卡片資料下載進度",
+    preparingFiles: "準備卡片資料",
+    preparationProgress: "卡片資料準備進度",
     updating: "資料更新中：{{step}}",
     step: {
       index: "版本入口",
