@@ -1229,7 +1229,7 @@ producer 時保持 pending；沒有猜測跨能力付款。這不代表已有付
 同一讀值可用在傷害、回復、衍生物數量、能力值與費用位置，consumer 仍保存於來源骨架。
 
 來源只接受已封的區域計數、物件攻擊力／體力／原費用／有效費用、PP 最大值、指示物、
-處理結果、骰面、表向進化牌堆與原費用種類數。自身的即時讀值、選取快照、LKI、事件主體、
+處理結果、骰面、表向進化牌堆、原費用種類數與同批 EX 區離開張數。自身的即時讀值、選取快照、LKI、事件主體、
 receipt 固定結果及宣告參數各有 import 簽章，不能只因結果為數字而互換。
 選取的物件在讀值前被破壞、消滅，或移到墓場、手牌、牌堆、EX 區時，讀值改用 LKI。
 處理結果張數引用 `ReceiptId<objects>`，取下指示物數引用 `ReceiptId<amount>`；
@@ -1244,6 +1244,12 @@ receipt 固定結果及宣告參數各有 import 簽章，不能只因結果為�
 來源 anchor 與 expression 的實參互斥，expression 結構、實參連接及能力／分支 scope 進入 leaf schema。
 一層常數倍率沿 §11.5；HalfUp 與已封的單一偏移各有有限 descriptor，不提供任意巢狀算式。
 授予能力另立能力 scope，其中的自身讀值指能力持有者；不把文字提供者當持有者。
+
+`read.event.ex_departure_count.v1` 接受同一行的自己回合次數限制、自己的卡片離開 EX 區的張數門檻、
+依 X 放置具名卡片到 EX 區，以及明示 X 為離開 EX 區的自己卡片張數。
+X 匯入該次離開事件的 `CapturedValue<Nat, ex_departure_count>`（`at_event`），用途與定義共享該值。
+回合次數、觸發門檻及完整卡名各自保留來源葉。句框架維持 pending 規則投影，
+既有 DSL 的同批事件與 `{event: amount}` 照[EX 區離開事件](../../dsl/authoring-tools.md)處理。
 
 A4 的 `read.parameter.chosen_x.v1` 引用 `CapturedValue<Nat, declared_x>`，capture 為
 `play_parameter`。同一能力／分支的 PP、指示物及材料支付 X 與其效果共用一個宣告值；
@@ -1513,6 +1519,9 @@ K2 只另轉移 BP17-056 的既有 frame，中文 AST 依精確來源用途重�
 up_to 接管原「至多」前綴，既有文字須保持相同，並交 #750 重審。
 
 ### 11.14 固定動作文字與必要詞界線
+
+使用卡片時，自己進化牌堆的正面朝上進化從者達到門檻時減費，且達到明示的精確張數時改用另一減費值，
+保留「以上」與「等於」兩個條件，兩個有負號的數都分類為費用變動的幅度。只接受這個完整替代句型。
 
 現行來源推導的十種原費用逐項支付句及課程提醒，保留既有完整來源句型、數值守衛與 pending 分類；動作「消滅」留在 canonical 固定文字，不另產生 `term:action.banish` 的 Concept/rule_term 葉。其他卡片、玩家、區域、能力與數值葉仍須完整引用；不改 glossary 概念或基礎選詞，也不新增動作受詞 form。
 

@@ -1,5 +1,6 @@
 import { prepareCatalog } from "./catalog"
 import { fetchBytes, type Fetcher, NetworkError } from "./cdn"
+import { SNAPSHOT_DECODER_ID } from "./decoder-id"
 import { createDecoder } from "./format-v3/decoder"
 import { SnapshotError } from "./format-v3/errors"
 import {
@@ -113,7 +114,7 @@ export interface SnapshotClient {
 const INDEX_PATH = "snapshots/versions/index.json"
 // Preview roots have no permanent index (format §4.2); until #4 Q12 settles, dev reads this pointer.
 const PREVIEW_POINTER = "snapshots/preview/current.json"
-// Bump whenever the stored snapshot record changes shape.
+// The record format stays part of the storage namespace alongside the decoder identity.
 const SNAPSHOT_RECORD_FORMAT = 2
 class Superseded extends Error {}
 
@@ -155,6 +156,7 @@ function snapshotClient(
     "snapshot",
     SNAPSHOT_RECORD_FORMAT,
     options.cacheStorage ?? globalThis.caches,
+    SNAPSHOT_DECODER_ID,
   )
   const cacheSize = options.detailCacheSize ?? 64
   let metadata: MetadataBytes | undefined

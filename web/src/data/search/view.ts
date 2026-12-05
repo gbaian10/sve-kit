@@ -56,9 +56,9 @@ export function viewImages(view: CompleteView): ImageIndex {
 export class ViewCache {
   private readonly stored: VerifiedCache
   private readonly current: VerifiedCache
-  constructor(root: string, storage?: CacheStorage, build?: string) {
-    this.stored = new VerifiedCache(root, "search-view", VIEW_FORMAT, storage, build)
-    this.current = new VerifiedCache(root, "search-view-selection", VIEW_FORMAT, storage, build)
+  constructor(root: string, storage: CacheStorage | undefined, decoderId: string) {
+    this.stored = new VerifiedCache(root, "search-view", VIEW_FORMAT, storage, decoderId)
+    this.current = new VerifiedCache(root, "search-view-selection", VIEW_FORMAT, storage, decoderId)
   }
   async readCurrent(
     edition: SearchQuery["edition"],
