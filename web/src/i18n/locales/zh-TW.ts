@@ -293,6 +293,7 @@ const zhTW = {
       title: "官方最新消息",
       site: { jp: "日本官網・最新消息", en: "英文官網・最新消息" },
       x: { jp: "日本官方 X", en: "英文官方 X" },
+      youtube: { jp: "日本官方 YouTube", en: "英文官方 YouTube" },
       newTab: "（開新分頁）",
       hint: "消息以官方發布為準，本站只提供連結。",
     },

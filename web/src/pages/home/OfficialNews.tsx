@@ -6,9 +6,20 @@ import type { Region } from "../../domain/search"
 
 // Official news is only linked (design NOTES 9): no feed, no embed, no dates of our own. The links
 // follow the selected card edition, since each region's official site and account post their own news.
-const OFFICIAL: Record<Region, { readonly news: string; readonly x: string }> = {
-  jp: { news: "https://shadowverse-evolve.com/news/", x: "https://x.com/shadowverse_ev" },
-  en: { news: "https://en.shadowverse-evolve.com/news/", x: "https://x.com/svevolve_en" },
+const OFFICIAL: Record<
+  Region,
+  { readonly news: string; readonly x: string; readonly youtube: string }
+> = {
+  jp: {
+    news: "https://shadowverse-evolve.com/news/",
+    x: "https://x.com/shadowverse_ev",
+    youtube: "https://www.youtube.com/@shadowverse_ev",
+  },
+  en: {
+    news: "https://en.shadowverse-evolve.com/news/",
+    x: "https://x.com/svevolve_en",
+    youtube: "https://www.youtube.com/@svevolve_en",
+  },
 }
 
 function hostPath(url: string): string {
@@ -22,6 +33,7 @@ export function OfficialNews({ edition }: { readonly edition: Region }) {
   const links = [
     { href: OFFICIAL[edition].news, label: t(`home.news.site.${edition}`) },
     { href: OFFICIAL[edition].x, label: t(`home.news.x.${edition}`) },
+    { href: OFFICIAL[edition].youtube, label: t(`home.news.youtube.${edition}`) },
   ]
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2">

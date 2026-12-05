@@ -319,6 +319,7 @@ export default {
       title: "Official news",
       site: { jp: "Japanese official site news", en: "English official site news" },
       x: { jp: "Japanese official X", en: "English official X" },
+      youtube: { jp: "Japanese official YouTube", en: "English official YouTube" },
       newTab: "(opens in a new tab)",
       hint: "News comes from the official publishers; this site only links to it.",
     },
