@@ -8,7 +8,13 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "try": "bun --define '__SVE_BUILD_ID__=\"discord-bot-dev\"' --define '__SVE_SNAPSHOT_DECODER_ID__=\"discord-bot\"' --define '__SVE_SEARCH_DECODER_ID__=\"discord-bot\"' src/cli.ts",
-    "build": "bun build src/cli.ts --target=node --define '__SVE_BUILD_ID__=\"discord-bot\"' --define '__SVE_SNAPSHOT_DECODER_ID__=\"discord-bot\"' --define '__SVE_SEARCH_DECODER_ID__=\"discord-bot\"' --outfile dist/bot.mjs"
+    "build": "bun build src/cli.ts --target=node --define '__SVE_BUILD_ID__=\"discord-bot\"' --define '__SVE_SNAPSHOT_DECODER_ID__=\"discord-bot\"' --define '__SVE_SEARCH_DECODER_ID__=\"discord-bot\"' --outfile dist/bot.mjs",
+    "build:gateway": "bun build src/discord/main.ts --target=node --external discord.js --define '__SVE_BUILD_ID__=\"discord-bot\"' --define '__SVE_SNAPSHOT_DECODER_ID__=\"discord-bot\"' --define '__SVE_SEARCH_DECODER_ID__=\"discord-bot\"' --outfile dist/gateway.mjs",
+    "dev": "bun run build:gateway && bun run dev:watch",
+    "dev:watch": "bun run build:gateway --watch & node --watch dist/gateway.mjs",
+    "start": "bun run build:gateway && node dist/gateway.mjs",
+    "check": "bun run build:gateway && node dist/gateway.mjs check",
+    "register": "bun run build:gateway && node dist/gateway.mjs register"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",

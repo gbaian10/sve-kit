@@ -1,0 +1,276 @@
+import {
+  ApplicationIntegrationType,
+  type ButtonInteraction,
+  type ChatInputCommandInteraction,
+  type Interaction,
+  type InteractionEditReplyOptions,
+  MessageFlags,
+  type StringSelectMenuInteraction,
+} from "discord.js"
+
+import type { TextLang } from "../../../web/src/domain/search"
+import type { CardData } from "../data/load"
+import {
+  isPriceControl,
+  type PriceReply,
+  pricesOff,
+  readPriceControl,
+  replyLayout,
+} from "../price/preview"
+import { replyToPriceControl, replyToPriceQuery } from "../price/respond"
+import { loadPrivatePrices, type PriceTiming, type PrivatePrices } from "../price/source"
+import type { Reply } from "../reply/message"
+import { stringsOf } from "../reply/strings"
+import type { RespondOptions } from "../respond"
+import { PRICE_COMMAND_NAME } from "./commands"
+import { allowsGuild, type BotConfig, type InteractionSource } from "./config"
+import { log, report, type Stopwatch, type Upload } from "./log"
+
+// `/sve-price` and the controls of a price preview. A preview is private, and so is all it is
+// drawn from: only those allowed are answered, always where nobody else can see, and no log
+// line carries a price, a shop or an address.
+
+interface PriceSource extends Omit<InteractionSource, "component"> {
+  /** The guild whose install authorized the interaction (key 0), absent without one. */
+  readonly guildInstallId: string | undefined
+}
+
+/**
+ * Which allow list lets a price preview through, or null when neither does.
+ *
+ * An allowed guild shows prices to all its members, through the install of that guild.
+ * Anywhere else, and in an allowed guild the bot is not installed in, the app is only there
+ * through a user install: the person asking must be an allowed user running their own. A
+ * control is asked the same as the command, so an id copied from an old preview opens nothing.
+ */
+function authorizesPrice(config: BotConfig, source: PriceSource): "guild" | "user" | null {
+  if (allowsGuild(config, source.guildId) && source.guildInstallId === source.guildId)
+    return "guild"
+  return config.userIds.has(source.userId) && source.installerId === source.userId ? "user" : null
+}
+
+/** Reads the quotes of a family of sets, reporting how long each stage took. */
+export type PriceReader = (
+  family: string | undefined,
+  timing: PriceTiming,
+) => Promise<PrivatePrices>
+
+/** The reader for the source the settings name; null when they name none. */
+export function priceReader(config: BotConfig): PriceReader | null {
+  const source = config.priceSource
+  return source === null ? null : (family, timing) => loadPrivatePrices(source, family, timing)
+}
+
+type PriceInteraction =
+  ChatInputCommandInteraction | ButtonInteraction | StringSelectMenuInteraction
+
+/** The interaction as one about prices, the command or a control of a preview; else null. */
+function priceInteraction(interaction: Interaction): PriceInteraction | null {
+  if (interaction.isChatInputCommand())
+    return interaction.commandName === PRICE_COMMAND_NAME ? interaction : null
+  return (interaction.isButton() || interaction.isStringSelectMenu()) &&
+    isPriceControl(interaction.customId)
+    ? interaction
+    : null
+}
+
+export interface PriceContext {
+  readonly config: BotConfig
+  readonly data: CardData
+  /** What every reply is drawn with: the site, the images, the emojis. */
+  readonly base: RespondOptions
+  readonly upload: (reply: Pick<Reply, "image">, watch: Stopwatch) => Promise<Upload[]>
+  /** Null answers that prices are switched off. */
+  readonly readPrices: PriceReader | null
+}
+
+/** The quotes a shown preview was drawn from, by message: another order needs no download. */
+interface LoadedPrices {
+  readonly family: string | undefined
+  readonly prices: Extract<PrivatePrices, { book: unknown }>
+}
+
+/** How long quotes are drawn from again as they are; older ones are read anew. */
+const HELD_MS = 5 * 60_000
+
+type Edit = (payload: InteractionEditReplyOptions) => Promise<{ id: string }>
+
+export function createPriceHandler({ config, data, base, upload, readPrices }: PriceContext) {
+  const shown = new Map<string, LoadedPrices>()
+  const latestEdits = new Map<string, symbol>()
+  const edits = new Map<string, Promise<void>>()
+  const fresh = (held: LoadedPrices) => Date.now() - held.prices.checkedAt < HELD_MS
+
+  // A Discord edit already in flight cannot be cancelled. Send the edits of a message in order.
+  async function editInOrder(messageId: string, work: () => Promise<void>): Promise<void> {
+    const previous = edits.get(messageId) ?? Promise.resolve()
+    const next = previous.then(work, work)
+    edits.set(messageId, next)
+    try {
+      await next
+    } finally {
+      if (edits.get(messageId) === next) edits.delete(messageId)
+    }
+  }
+
+  // The core writes the API's JSON with its own minimal types; discord.js sends it as is.
+  const edited = (reply: PriceReply, files: Upload[] = []): InteractionEditReplyOptions => ({
+    flags: MessageFlags.IsComponentsV2,
+    components: replyLayout(reply) as unknown as NonNullable<
+      InteractionEditReplyOptions["components"]
+    >,
+    files,
+    attachments: [],
+    allowedMentions: { parse: [] },
+  })
+
+  /** Shows a preview, and holds what it was drawn from for the buttons under it. */
+  async function publish(
+    edit: Edit,
+    reply: PriceReply,
+    watch: Stopwatch,
+    loaded: LoadedPrices | undefined,
+  ): Promise<void> {
+    const files = await upload(reply, watch)
+    const message = await watch.time("edit", () => edit(edited(reply, files)))
+    // Nothing takes a preview down, so what is held is dropped by its age instead.
+    for (const [id, held] of shown) if (!fresh(held)) shown.delete(id)
+    if (loaded && fresh(loaded)) shown.set(message.id, loaded)
+    else shown.delete(message.id)
+  }
+
+  /** Answers an interaction about prices; false leaves any other to the caller. */
+  return async function onPrice(
+    event: Interaction,
+    lang: TextLang,
+    watch: Stopwatch,
+    started: number,
+  ): Promise<boolean> {
+    const interaction = priceInteraction(event)
+    if (!interaction) return false
+    await answer(interaction, lang, watch, started)
+    return true
+  }
+
+  async function answer(
+    interaction: PriceInteraction,
+    lang: TextLang,
+    watch: Stopwatch,
+    started: number,
+  ): Promise<void> {
+    const userId = interaction.user.id
+    const whisper = (content: string) =>
+      interaction.reply({ content, flags: MessageFlags.Ephemeral })
+    try {
+      const install = authorizesPrice(config, {
+        guildId: interaction.guildId,
+        userId,
+        guildInstallId:
+          interaction.authorizingIntegrationOwners[ApplicationIntegrationType.GuildInstall],
+        installerId:
+          interaction.authorizingIntegrationOwners[ApplicationIntegrationType.UserInstall],
+      })
+      // Refused before anything is read: no quotes are loaded for someone not allowed.
+      if (install === null) {
+        log("price-denied")
+        await whisper(stringsOf(lang).notOpen)
+        return
+      }
+      if (readPrices === null) {
+        log("price-off")
+        await whisper(pricesOff(lang))
+        return
+      }
+      // A button on a shown preview orders the same quotes another way, so it draws from
+      // what that preview loaded a moment ago; a new look-up, another printing and a press
+      // long after read them afresh.
+      const drawnFrom: { loaded: LoadedPrices | undefined } = { loaded: undefined }
+      const options = {
+        ...base,
+        userId,
+        defaultLang: lang,
+        shopOrder: config.priceShopOrder,
+        loadPrices: async (family: string | undefined) => {
+          const held = interaction.isButton() ? shown.get(interaction.message.id) : undefined
+          if (held !== undefined && held.family === family && fresh(held)) {
+            watch.add("price_kept", 1)
+            drawnFrom.loaded = held
+            return held.prices
+          }
+          const result = await watch.time("price", () =>
+            readPrices(family, (stage, ms, bytes) => {
+              watch.add(`price_${stage}_ms`, ms)
+              if (bytes !== undefined) watch.add(`price_${stage}_bytes`, bytes)
+            }),
+          )
+          if ("failure" in result) log(`price-source-${result.failure}`)
+          else drawnFrom.loaded = { family, prices: result }
+          return result
+        },
+      }
+      // How long each stage took: numbers alone, never a price, a shop or an address.
+      const done = (event: string) => {
+        log(event, {
+          user_install: Number(install === "user"),
+          ...watch.spans,
+          ms: Math.round(performance.now() - started),
+        })
+      }
+      const edit: Edit = (payload) => interaction.editReply(payload)
+      if (interaction.isChatInputCommand()) {
+        await watch.time("defer", () => interaction.deferReply({ flags: MessageFlags.Ephemeral }))
+        const reply = await watch.time("draw", () =>
+          replyToPriceQuery(data, interaction.options.getString("query", true), options),
+        )
+        await publish(edit, reply, watch, drawnFrom.loaded)
+        done("price-command")
+        return
+      }
+      const selection = interaction.isStringSelectMenu() ? interaction.values[0] : undefined
+      const control = readPriceControl(interaction.customId, selection)
+      if (
+        !interaction.message.flags.has(MessageFlags.Ephemeral) ||
+        (control && control.state.userId !== userId)
+      ) {
+        await whisper(stringsOf(lang).notOpen)
+        return
+      }
+      // An id this version cannot read: the message is from an older one.
+      if (!control) {
+        await whisper(stringsOf(lang).botUpdated)
+        return
+      }
+      const messageId = interaction.message.id
+      const turn = Symbol()
+      latestEdits.set(messageId, turn)
+      try {
+        await watch.time("defer", () => interaction.deferUpdate())
+        const reply = await watch.time("draw", () =>
+          replyToPriceControl(data, interaction.customId, selection, options),
+        )
+        // A later press on the same message has taken over; its drawing is the one to show.
+        if (latestEdits.get(messageId) !== turn) return
+        if (reply) {
+          await editInOrder(messageId, async () => {
+            if (latestEdits.get(messageId) !== turn) return
+            await publish(edit, reply, watch, drawnFrom.loaded)
+            done("price-control")
+          })
+        } else
+          await interaction.followUp({
+            content: stringsOf(lang).dataUpdated,
+            flags: MessageFlags.Ephemeral,
+          })
+      } finally {
+        if (latestEdits.get(messageId) === turn) latestEdits.delete(messageId)
+      }
+    } catch (error) {
+      // Which stage failed and with what code; the message can include the attempted payload.
+      report("price-interaction-failed", error)
+      const failure = { content: stringsOf(lang).failed, flags: MessageFlags.Ephemeral } as const
+      if (interaction.deferred || interaction.replied)
+        await interaction.followUp(failure).catch(() => undefined)
+      else await interaction.reply(failure).catch(() => undefined)
+    }
+  }
+}
