@@ -5,9 +5,13 @@ from dataclasses import replace
 import pytest
 
 from sve_carddb.contracts.four_layer import (
+    CapturedValueRef,
+    CardNameReference,
+    ContextExpression,
     CountArgs,
     CountExpr,
     Expression,
+    GlossaryReference,
     LeafRef,
     LeafSchema,
     LeafType,
@@ -34,6 +38,87 @@ from sve_carddb.domains.translations.four_layer_render import (
 from .expression_fixtures import expression_plan
 from .test_four_layer_classification import source
 from .test_four_layer_n1 import n1_classifier
+
+
+def test_ex_departure_x_reads_only_the_triggering_batch() -> None:
+    trigger = "自分のカード2枚以上がEXエリアを離れたとき"
+    raw = (
+        f"自分のターンごとに1回、{trigger}、"
+        "『仮場手札自分』X枚をEXエリアに置く。"
+        "Xは「EXエリアを離れた自分のカードの枚数」である。"
+    )
+    engine = n1_classifier()
+    prepared = derive_source(raw, source(raw), engine)
+    recognized = prepared.recognized[0]
+    assert not recognized.issues
+    frame, binding = prepared.bind(0)
+    prepared.verify(raw, engine, frame, binding)
+
+    slot, value = next(
+        (name, value)
+        for name, value in binding.values.items()
+        if isinstance(value, ContextExpression)
+    )
+    port = next(p for p in frame.projection.imports if p.name == value.imports["value"])
+    assert port.evidence is not None
+    assert port.evidence.capture == "at_event"
+    assert isinstance(port.evidence.value, CapturedValueRef)
+    assert (
+        "".join(raw[s.start : s.end] for s in port.evidence.source.segments) == trigger
+    )
+    assert [
+        raw[s.start : s.end]
+        for occurrence in binding.occurrences
+        if occurrence.slot == slot
+        for s in occurrence.raw_spans
+    ] == ["X", "X"]
+
+    name = CardNameReference(kind="card_name", term_id="term:name.synthetic")
+    zone = GlossaryReference(kind="glossary", key="term:zone.ex")
+    labels = {
+        (canonical(ref.model_dump(mode="json")), "zh-Hant"): Label(
+            ref, "zh-Hant", text, "project", False, True
+        )
+        for ref, text in ((name, "假名"), (zone, "EX區"))
+    }
+    draft = SelectedTarget(
+        Target(
+            format=1,
+            nodes=tuple(
+                LeafRef(kind="LeafRef", slot=s.name) for s in frame.leaf_schema.slots
+            ),
+        ),
+        expression_targets={
+            value.expression_id: Target(
+                format=1, nodes=(LiteralNode(kind="Literal", text="離開的張數"),)
+            )
+        },
+    )
+    rendered = (
+        Renderer(labels, {}, {}, domains=engine.domains)
+        .render("ctx:synthetic", "zh-Hant", (BoundTarget(frame, binding, draft),))
+        .rendered
+    )
+    assert rendered is not None
+    assert [
+        rendered.text[span.start : span.end]
+        for use in rendered.annotation.occurrences
+        if use.reference == name
+        for span in use.ranges
+    ] == ["假名"]
+
+
+def test_ex_departure_x_does_not_borrow_another_zone_trigger() -> None:
+    raw = (
+        "自分のターンごとに1回、自分のカード1枚以上が手札を離れたとき、"
+        "『仮場手札自分』X枚をEXエリアに置く。"
+        "Xは「EXエリアを離れた自分のカードの枚数」である。"
+    )
+    prepared = derive_source(raw, source(raw), n1_classifier())
+    assert prepared.recognized[0].issues
+    assert not any(
+        isinstance(v, ContextExpression) for v in prepared.recognized[0].values.values()
+    )
 
 
 @pytest.mark.parametrize(

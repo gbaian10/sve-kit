@@ -114,6 +114,16 @@ def measure(
         ),
         "startup_by_region": startup,
         "complete_text_by_region": complete,
+        "card_locations_by_region": {
+            string(file["region"]): {
+                "key": key,
+                "object_count": 1 + int(snapshot.payloads[key].br is not None),
+                "dependencies": file["dependencies"],
+                **_sizes([snapshot.payloads[key]]),
+            }
+            for key, file in files.items()
+            if file["purpose"] == "card-location"
+        },
         "images_metadata": {"file_count": len(images), **_sizes(images)},
         "manifest": _sizes([manifest]),
         "programs": _sizes(

@@ -14,7 +14,15 @@ if TYPE_CHECKING:
 from pydantic import JsonValue
 
 from sve_carddb.build import create_database
-from sve_carddb.core.json import array, canonical, digest, object_value, parse, string
+from sve_carddb.core.json import (
+    array,
+    canonical,
+    digest,
+    integer,
+    object_value,
+    parse,
+    string,
+)
 from sve_carddb.export.buckets import bucket
 from sve_carddb.export.media import prepare_media
 from sve_carddb.export.reader import read_snapshot
@@ -351,6 +359,16 @@ def test_printing_uses_registered_home_even_when_card_has_another_home(
         == "other_family"
     )
     assert array(card[0])[1] == "family"
+    locations = object_value(parse(result.payloads["card-location/jp"].raw))
+    keys = array(locations["file_keys"])
+    position = next(
+        array(raw)
+        for raw in array(locations["cards"])
+        if array(raw)[0] == projection.tables["printing"][0]["card_id"]
+    )
+    edition = array(array(position[2])[0])
+    assert keys[integer(position[1])] == "catalog/jp/family-family/0"
+    assert keys[integer(edition[3])] == "catalog/jp/family-other_family/0"
 
 
 def test_pending_display_name_and_facets_are_bootstrapped_without_current() -> None:

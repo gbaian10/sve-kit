@@ -9,6 +9,7 @@ import pytest
 from sve_carddb.export.read_api import (
     INDEX,
     ExportError,
+    SnapshotFileError,
     array,
     canonical,
     closure,
@@ -16,8 +17,10 @@ from sve_carddb.export.read_api import (
     load_export,
     object_value,
     parse,
+    read_member,
     string,
 )
+from sve_carddb.export.transport.compression import python_brotli
 from typer.testing import CliRunner
 
 from sve_publish import gc
@@ -73,6 +76,52 @@ def keys(loaded: Export) -> set[str]:
     return {m.key for m in (*loaded.members, *loaded.construction)} | {
         i.key for i in loaded.images
     }
+
+
+def test_card_location_representations_upload_and_survive_in_previous(
+    images: PublicImages,
+    roots: Roots,
+    remote: tuple[R2Store, ServerState, Loopback],
+) -> None:
+    store, state, _ = remote
+    codec = python_brotli()
+    export(images, roots, step=0, brotli=codec)
+    first = load_export(roots.preview)
+    manifest = object_value(
+        parse(read_member(roots.preview, string(first.entry["manifest_path"])))
+    )
+    location = next(
+        object_value(raw)
+        for raw in array(manifest["files"])
+        if object_value(raw)["purpose"] == "card-location"
+    )
+    key = string(location["path"])
+    representations = {key, key + ".br"}
+    for path in representations:
+        file = roots.preview / path
+        raw = file.read_bytes()
+        file.unlink()
+        with pytest.raises(SnapshotFileError, match="Cannot read snapshot member"):
+            load_export(roots.preview)
+        file.write_bytes(raw)
+
+    upload(store, first)
+    assert representations <= state.objects.keys()
+
+    renamed = deepcopy(images.projection)
+    renamed.tables["printing"][0]["card_no"] = "TEST-002"
+    renamed.tables["card_route_alias"][0]["target_key"] = "TEST-002"
+    renamed.tables["route_override"][0]["route_key"] = "TEST-002"
+    export(images, roots, step=1, projection=renamed, brotli=codec)
+    second = load_export(roots.preview)
+    assert representations.isdisjoint(keys(second))
+    upload(store, second)
+    orphan = "snapshots/blobs/" + "0" * 64 + ".json"
+    state.objects[orphan] = Stored(b"orphan", '"orphan"', JSON_HEADERS)
+    deleted = gc.collect(store, SNAPSHOT_PREFIXES, execute=True)["deleted"]
+    assert isinstance(deleted, list)
+    assert orphan in deleted
+    assert representations <= state.objects.keys()
 
 
 def test_collects_only_objects_outside_current_previous_and_current_images(

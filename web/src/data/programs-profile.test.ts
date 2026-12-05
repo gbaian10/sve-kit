@@ -1,7 +1,10 @@
 // @vitest-environment node
+import { readFileSync } from "node:fs"
+
 import { describe, expect, it } from "vitest"
 
-import { arrayValue, objectValue, stringValue } from "./format-v3/json"
+import { decodeMessage } from "./format-v3/decode-message"
+import { arrayValue, canonical, objectValue, parseJson, stringValue } from "./format-v3/json"
 import { isCompatible, readContainer, readManifest } from "./format-v3/reader"
 import { v3Fixture } from "./v3-fixture"
 
@@ -80,5 +83,50 @@ describe("DSL profile tuple decoding", () => {
     expect(fragments.find((fragment) => fragment.table === "card_mentioned_by")?.rows).toEqual([
       { card_id: "old_card", region: "jp", from_card_id: "card" },
     ])
+  })
+})
+
+describe("card location payload profiles", () => {
+  it.each([
+    ["4.0.0", "v3"],
+    ["4.1.0", "v4"],
+    ["4.2.0", "v5"],
+  ])("reads the published text envelope for %s", (version, resource) => {
+    const schema = objectValue(
+      parseJson(
+        readFileSync(
+          new URL(
+            `../../../carddb/src/sve_carddb/contracts/schema/${resource}/contract.schema.json`,
+            import.meta.url,
+          ),
+        ),
+      ),
+    )
+    const formatVersion = stringValue(objectValue(objectValue(schema["$defs"])["Format"])["const"])
+    const snapshot = objectValue(objectValue(v3Fixture("language-matrix.json"))["snapshot"])
+    const manifest = objectValue(snapshot["manifest"])
+    const file = arrayValue(manifest["files"])
+      .map((raw) => objectValue(raw))
+      .find((candidate) => candidate["purpose"] === "card-location" && candidate["region"] === "en")
+    if (!file) throw new Error("missing EN location file in the golden")
+    const value = objectValue(objectValue(snapshot["payloads"])[stringValue(file["key"])])
+    const decoded = decodeMessage({
+      kind: "file",
+      file,
+      version,
+      bytes: canonical({ ...value, format_version: formatVersion }),
+    })
+    if (decoded.kind !== "card-locations") throw new Error("expected card locations")
+    expect(decoded.cards.get("matrix-card:available")).toEqual({
+      home: "catalog/en/family-BP02/0",
+      printings: [
+        {
+          file: "catalog/en/family-BP02/0",
+          intId: 90001,
+          cardNo: "SYNTH-001EN",
+          cardNoState: "official",
+        },
+      ],
+    })
   })
 })

@@ -19,6 +19,7 @@ export { artCredits, type FaceArtist } from "./artists"
 export { appBackgroundDownloads } from "./background-downloads"
 export { loadBattleAssets } from "./battle-inputs"
 export { isBuildEntryMissing } from "./build-assets"
+export { cardPrintingSnapshot } from "./card-location"
 export { type CardReportResult, sendCardReport } from "./card-report"
 export { type CardRouteInput, locateCard, type LocatedCard } from "./card-route"
 export {
@@ -64,7 +65,11 @@ export {
   retainedImageIndex,
 } from "./images"
 export { createLocator, GLOBAL_OWNER } from "./locator"
-export { type OfficialCardLink, officialCardLinks } from "./official-card-links"
+export {
+  type OfficialCardLink,
+  officialCardLinks,
+  otherOfficialCardLink,
+} from "./official-card-links"
 export { manualReleaseDate, printingReleaseDate } from "./printing-dates"
 export {
   type CardRestriction,

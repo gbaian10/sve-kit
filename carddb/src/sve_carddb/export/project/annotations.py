@@ -1,10 +1,11 @@
-"""Project exact stored annotation uses without searching rendered text for labels."""
+"""Project stored annotation uses and confirmed English card-name ranges."""
 
 from typing import TYPE_CHECKING
 
 from sve_carddb.core.json import array, canonical, object_value, string
 from sve_carddb.domains.translations.four_layer_storage import read_annotation
 from sve_carddb.export.name_annotations import assign_name_concepts
+from sve_carddb.export.project.english_card_names import add_english_card_names
 from sve_carddb.export.project.mentioned_by import mentioned_by
 from sve_carddb.export.project.source import Record, Source, json_list
 from sve_carddb.export.project.translations import pointer
@@ -49,10 +50,11 @@ def annotations(
         if key in fields and fields[key] != projected:
             raise ValueError("Original annotation uses disagree for one owner field")
         fields[key] = projected
-    view["field_annotation"] = list(fields.values())
-    translated = _translated(source, view, sets, fields)
-
+    translated = _translated(source, view, sets)
+    _publish_uses(view, fields, sets, translated)
     assign_name_concepts(view)
+    add_english_card_names(view, owners, fields, sets, decisions.card_name_targets)
+    _publish_uses(view, fields, sets, translated)
     _concepts(source, view, decisions)
     view["card_mentioned_by"] = mentioned_by(
         view, view["field_annotation"], sets, decisions.card_name_targets
@@ -113,8 +115,7 @@ def _concepts(
 def _translated(
     source: Source,
     view: dict[str, list[Record]],
-    sets: dict[str, Record],
-    fields: dict[bytes, Record],
+    sets: Mapping[str, Record],
 ) -> dict[str, str]:
     translated = {
         string(row["translation_id"]): string(row["annotation_set_id"])
@@ -122,21 +123,32 @@ def _translated(
             "translation_annotation", "translation_id,annotation_set_id"
         )
     }
-    used = {string(row["annotation_set_id"]) for row in fields.values()}
     for translation in view["translation"]:
         identifier = translated.get(string(translation["id"]))
         translation["annotation_set_id"] = identifier if identifier in sets else None
-        if identifier in sets:
-            if translation["text_unit_id"] != sets[identifier]["text_unit_id"]:
-                raise ValueError("Target annotation differs from exact translated text")
-            used.add(identifier)
-    view["annotation_set"] = [sets[key] for key in sorted(used)]
-
+        if (
+            identifier is not None
+            and identifier in sets
+            and translation["text_unit_id"] != sets[identifier]["text_unit_id"]
+        ):
+            raise ValueError("Target annotation differs from exact translated text")
     return {
         string(row["id"]): translated[string(row["id"])]
         for row in view["translation"]
         if translated.get(string(row["id"])) in sets
     }
+
+
+def _publish_uses(
+    view: dict[str, list[Record]],
+    fields: Mapping[bytes, Record],
+    sets: Mapping[str, Record],
+    translated: Mapping[str, str],
+) -> None:
+    view["field_annotation"] = list(fields.values())
+    used = {string(row["annotation_set_id"]) for row in fields.values()}
+    used.update(translated.values())
+    view["annotation_set"] = [sets[key] for key in sorted(used)]
 
 
 def validate_completeness(

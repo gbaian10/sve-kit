@@ -69,6 +69,12 @@ SHAPES = {
         {"replacement": ("cost_delta_magnitude", None)},
         ("term:ability.spell_chain", "term:rule.cost", "term:rule.instead"),
     ),
+    "faceup_evolve_cost": Shape(
+        r"これをプレイする際、自分のエボルヴデッキの表向きのエボルヴフォロワーがN枚以上なら、コストを-Nする。"
+        r"自分のエボルヴデッキの表向きのエボルヴフォロワーがN枚なら、代わりに-(?P<replacement>N)する。",
+        {"replacement": ("cost_delta_magnitude", None)},
+        ("term:zone.evolve_deck", "term:rule.cost", "term:rule.instead"),
+    ),
     "damage": Shape(
         r"これがいる限り、自分のフォロワーが受ける「相手の能力によるダメージ」を-Nする。",
         {"n": ("damage_delta_magnitude", None)},

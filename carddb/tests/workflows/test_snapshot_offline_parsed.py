@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 from pydantic import JsonValue
 
-from sve_carddb.core.json import digest
+from sve_carddb.core.json import array, digest, object_value
 from sve_carddb.core.provenance import InputRecord
 from sve_carddb.core.regions import SourceRegion
 from sve_carddb.domains.parsed_cards.generate import generate
@@ -95,6 +95,15 @@ def test_default_parsed_build_without_sve_archive(tmp_path: Path) -> None:  # ru
             raw = raw.replace(
                 b"<dt>Class</dt>",
                 b"<dt>Format</dt><dd>Gloryfinder</dd></dl><dl><dt>Class</dt>",
+            )
+            raw = raw.replace(
+                b'<div class="illustrator">',
+                b'<div class="speech"><img src="/icon_elf.png" alt="[forestcraft]">'
+                b'<img src="/icon_cost01.png" alt="[cost01]"> Synthetic Token '
+                b"(Follower - Pixie) 1/1<br>"
+                b'<img src="/icon_elf.png" alt="[forestcraft]">'
+                b" Crest: Synthetic Crest (Crest - Pixie)<br>A line of flavor.</div>"
+                b'<div class="illustrator">',
             )
         resource = replace(
             _resource(
@@ -198,6 +207,26 @@ def test_default_parsed_build_without_sve_archive(tmp_path: Path) -> None:  # ru
         "jp": None,
     }
     assert actual.projection.tables == expected.projection.tables
+    printing = next(
+        row for row in actual.projection.tables["printing"] if row["region"] == "en"
+    )
+    printed_face = object_value(array(printing["faces"])[0])
+    revision = next(
+        row
+        for row in actual.projection.tables["face_revision"]
+        if row["region"] == "en"
+    )
+    texts = {row["id"]: row["text"] for row in actual.projection.tables["text_unit"]}
+    assert [
+        texts[object_value(section)["text_unit_id"]]
+        for section in array(revision["sections"])
+    ] == [
+        (
+            "{icon_elf|[forestcraft]}{icon_cost01|[cost01]} Synthetic Token (Follower - Pixie) 1/1\n"
+            "{icon_elf|[forestcraft]} Crest: Synthetic Crest (Crest - Pixie)"
+        )
+    ]
+    assert texts[printed_face["flavor_unit_id"]] == "A line of flavor."
     assert (
         InputRecord.model_validate_json(actual.input_content).uses
         == InputRecord.model_validate_json(expected.input_content).uses

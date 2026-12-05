@@ -1083,7 +1083,7 @@ function purposesOf(
 }
 
 /** Runs `task` after the next frame has painted; the returned function cancels it. */
-function afterPaint(task: () => void): () => void {
+export function afterPaint(task: () => void): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined
   const frame = requestAnimationFrame(() => {
     timer = setTimeout(task, 0)

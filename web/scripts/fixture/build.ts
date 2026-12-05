@@ -6,6 +6,7 @@ import {
   canonical,
   canonicalText,
   compareCodePoints,
+  integerValue,
   type JsonObject,
   type JsonValue,
   objectValue,
@@ -1817,6 +1818,53 @@ function blob(value: JsonValue): { bytes: Uint8Array; hash: string; path: string
   return { bytes, hash, path: `snapshots/blobs/${hash.slice(7)}.json` }
 }
 
+function regionalLocations(fragments: readonly Fragment[], region: string): JsonObject {
+  const cards = new Map<string, string>()
+  const printings = new Map<string, [string, number, number, string][]>()
+  const states = ["official", "provisional", "none"]
+  for (const fragment of fragments) {
+    if (fragment.region !== region || fragment.partition !== "bootstrap") continue
+    const key = fileKeyFor(fragment)
+    if (fragment.table === "card") {
+      for (const row of fragment.rows) cards.set(stringValue(row["id"]), key)
+    }
+    if (fragment.table === "printing") {
+      for (const row of fragment.rows) {
+        const id = stringValue(row["card_id"])
+        const rows = printings.get(id) ?? []
+        rows.push([
+          stringValue(row["card_no"]),
+          integerValue(row["int_id"]),
+          states.indexOf(stringValue(row["card_no_state"])),
+          key,
+        ])
+        printings.set(id, rows)
+      }
+    }
+  }
+  const keys = [
+    ...new Set([
+      ...cards.values(),
+      ...[...printings.values()].flatMap((rows) => rows.map((row) => row[3])),
+    ]),
+  ].sort(compareCodePoints)
+  const positions = new Map(keys.map((key, index) => [key, index]))
+  return {
+    format_version: FORMAT,
+    region,
+    file_keys: keys,
+    cards: [...cards.keys()]
+      .sort(compareCodePoints)
+      .map((id) => [
+        id,
+        positions.get(cards.get(id) ?? "") ?? null,
+        (printings.get(id) ?? [])
+          .sort((a, b) => a[1] - b[1])
+          .map(([number, intId, state, key]) => [number, intId, state, positions.get(key) ?? null]),
+      ]),
+  }
+}
+
 export async function buildSnapshot(options: BuildOptions): Promise<BuiltSnapshot> {
   const cards = options.cards ?? CARDS
   const dataVersion = options.dataVersion ?? "20260929T000000Z-0001"
@@ -1968,11 +2016,12 @@ export async function buildSnapshot(options: BuildOptions): Promise<BuiltSnapsho
       purpose: role === "config" || role === "programs" ? role : (key.split("/")[0] ?? null),
       region:
         key.split("/")[1] === "shared" || !key.includes("/") ? null : (key.split("/")[1] ?? null),
-      segment: !key.includes("/")
-        ? "shared"
-        : key.split("/")[0] === "catalog"
-          ? decodeURIComponent(key.split("/")[2] ?? "shared")
-          : `${decodeURIComponent(key.split("/")[2] ?? "shared")}:band-${key.split("/")[3] ?? "0"}`,
+      segment:
+        !key.includes("/") || key.startsWith("card-location/")
+          ? "shared"
+          : key.split("/")[0] === "catalog"
+            ? decodeURIComponent(key.split("/")[2] ?? "shared")
+            : `${decodeURIComponent(key.split("/")[2] ?? "shared")}:band-${key.split("/")[3] ?? "0"}`,
       row_counts: rowCounts,
       dependencies,
       source_refs: [],
@@ -2099,7 +2148,6 @@ export async function buildSnapshot(options: BuildOptions): Promise<BuiltSnapsho
   }
   const sources = sourceReferences(fragments, fileRows)
   for (const file of fileRows) file["source_refs"] = sources.get(stringValue(file["key"])) ?? []
-  fileRows.sort((a, b) => compareCodePoints(stringValue(a["key"]), stringValue(b["key"])))
   for (const [path, bytes] of images) files.set(path, bytes)
 
   const view = (table: string, partition?: Partition): JsonObject[] =>
@@ -2134,6 +2182,9 @@ export async function buildSnapshot(options: BuildOptions): Promise<BuiltSnapsho
   const regions = [
     ...new Set(cards.flatMap((card) => card.printings.map((printing) => printing.region))),
   ].sort(compareCodePoints)
+  for (const region of regions)
+    register(`card-location/${region}`, "text", regionalLocations(fragments, region), [], [])
+  fileRows.sort((a, b) => compareCodePoints(stringValue(a["key"]), stringValue(b["key"])))
   const languages = [...new Set([...builder.units.values()].map((unit) => unit.lang))].sort(
     compareCodePoints,
   )

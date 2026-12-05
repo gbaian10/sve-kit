@@ -1,43 +1,90 @@
 import { useEffect, useState } from "react"
 
-import { catalogOf, type LoadedSnapshot, type SnapshotClient } from "../data"
+import { cardPrintingSnapshot, catalogOf, type LoadedSnapshot, type SnapshotClient } from "../data"
 import type { Region } from "../domain/search"
+import { afterPaint } from "./snapshot"
 
-/** The active catalog stays usable while the comparison downloads independently. */
+type Comparison =
+  | { readonly phase: "pending"; readonly signal: AbortSignal }
+  | { readonly phase: "ready"; readonly snapshot: LoadedSnapshot }
+  | { readonly phase: "error" }
+
 export function useOtherEdition(
   client: SnapshotClient,
   edition: Region,
   enabled: boolean,
   ready: boolean,
   manifestHash?: string,
+  cardId?: string,
 ) {
   const [attempt, setAttempt] = useState(0)
   const [result, setResult] = useState<{
+    client: SnapshotClient
     key: string
-    snapshot?: LoadedSnapshot
-    error?: unknown
+    attempt: number
+    state: Comparison
   }>()
-  const key = `${client.base}/${manifestHash ?? ""}/${edition}/${String(attempt)}`
+  const key = JSON.stringify([manifestHash, edition, cardId])
+  const last = result?.client === client && result.key === key ? result : undefined
+  const state = last?.attempt === attempt ? last.state : undefined
   // Background rechecks toggle readiness; a finished comparison must not be requested again.
-  const loaded = result?.key === key && result.snapshot !== undefined
+  const loaded = state?.phase === "ready"
   useEffect(() => {
-    if (!enabled || !ready || loaded || !client.catalog) return
+    const loadCatalog = client.catalog
+    const source = cardId === undefined ? undefined : client.snapshot()
+    if (
+      !enabled ||
+      !ready ||
+      loaded ||
+      (cardId === undefined ? !loadCatalog : !source || !client.cardLocation)
+    )
+      return
     const abort = new AbortController()
-    void (async () => {
-      const snapshot = await client.catalog?.(edition === "jp" ? "en" : "jp", abort.signal)
-      if (snapshot && !abort.signal.aborted) setResult({ key, snapshot })
-    })().catch((error: unknown) => {
-      if (!abort.signal.aborted) setResult({ key, error })
-    })
+    const { signal } = abort
+    const publish = (state: Comparison) => {
+      if (!signal.aborted) setResult({ client, key, attempt, state })
+    }
+    const start = async () => {
+      const region = edition === "jp" ? "en" : "jp"
+      // A catalog already in memory can settle before there is anything to announce.
+      const timer = setTimeout(() => {
+        publish({ phase: "pending", signal })
+      }, 0)
+      try {
+        const snapshot =
+          source && cardId !== undefined
+            ? await cardPrintingSnapshot(client, source, cardId, region, signal)
+            : await loadCatalog?.(region, signal)
+        if (!snapshot) throw new Error("comparison snapshot unavailable")
+        publish({ phase: "ready", snapshot })
+      } catch {
+        publish({ phase: "error" })
+      } finally {
+        clearTimeout(timer)
+      }
+    }
+    const cancel =
+      cardId === undefined
+        ? undefined
+        : afterPaint(() => {
+            void start()
+          })
+    if (!cancel) void start()
     return () => {
       abort.abort()
+      cancel?.()
     }
-  }, [client, edition, enabled, ready, loaded, key])
-  const current = enabled && result?.key === key ? result : undefined
+  }, [client, edition, enabled, ready, loaded, key, attempt, cardId])
+  const current =
+    enabled && (loaded || ready) && (state?.phase !== "pending" || !state.signal.aborted)
+      ? state
+      : undefined
+  const snapshot = current?.phase === "ready" ? current.snapshot : undefined
+  const retrying = enabled && ready && last?.state.phase === "error" && last.attempt !== attempt
   return {
-    snapshot: current?.snapshot,
-    catalog: current?.snapshot ? catalogOf(current.snapshot) : undefined,
-    error: current?.error,
+    phase: current?.phase ?? (retrying ? "pending" : "idle"),
+    snapshot,
+    catalog: snapshot ? catalogOf(snapshot) : undefined,
     retry: () => {
       setAttempt((value) => value + 1)
     },

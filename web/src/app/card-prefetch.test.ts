@@ -92,6 +92,14 @@ it("prepares route, basic wording and images without selecting another active re
     (_, value) => accepted.push(value),
   )
   expect(accepted.map((value) => value.printing.region).sort()).toEqual(["en", "jp"])
+  // The prepared English page is the one shown on navigation; it keeps its region's other cards.
+  const neighbour = snapshot.bootstrap
+    .filter((part) => part.table === "printing")
+    .flatMap((part) => part.rows)
+    .find((row) => row["region"] === "en" && row["card_id"] !== jp.summary.cardId)
+  if (!neighbour) throw new Error("missing another English printing")
+  const prepared = accepted.find((value) => value.printing.region === "en")
+  expect(prepared?.catalog.summary(stringValue(neighbour["id"]))).toBeDefined()
   for (const value of accepted) {
     const face = value.catalog.index.facesOf(value.printing.cardId)[0]
     if (!face) throw new Error("missing face")

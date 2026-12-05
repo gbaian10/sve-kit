@@ -7,6 +7,7 @@ from pydantic import JsonValue
 
 from sve_carddb.core.json import canonical
 from sve_carddb.domains.parsed_cards.batches import selection
+from sve_carddb.parse.pages.extract_en import speech_sections
 
 if TYPE_CHECKING:
     from sve_carddb.core.regions import Region
@@ -37,6 +38,7 @@ class _EnglishFaces:
     def __call__(self, face: Face) -> dict[str, JsonValue]:
         kind = self.vocabulary.lookup("en", "type", face.info["Card Type"])
         raw_class = face.info["Class"]
+        definitions, _ = speech_sections(face.speech)
         result: dict[str, JsonValue] = {
             "name": face.name,
             "card_type": "・".join(
@@ -47,7 +49,7 @@ class _EnglishFaces:
             **face.stats,
             "traits": [self._label("trait", trait) for trait in face.traits],
             "text": face.text,
-            "sections": list[JsonValue](face.sections),
+            "sections": [*face.sections, *definitions],
         }
         if (title := face.info.get("Universe")) is not None:
             result["title"] = self._label("title", title)

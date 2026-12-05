@@ -42,6 +42,7 @@ export interface CardSummary {
   readonly cardId: string
   readonly printingId: string
   readonly faceId: string
+  readonly referenceFaceId?: string
   readonly cardNo: string
   readonly region: Region
   readonly route?: { readonly cardOwner: string; readonly printingOwner: string }

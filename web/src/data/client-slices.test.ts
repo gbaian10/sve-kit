@@ -8,6 +8,7 @@ import { memoryCache } from "../test-utils/cache"
 import { catalogOf, prepareCatalog } from "./catalog"
 import type { Fetcher } from "./cdn"
 import { createSnapshotClient, type LoadedSnapshot, type SnapshotClient } from "./client"
+import { SNAPSHOT_DECODER_ID } from "./decoder-id"
 import {
   arrayValue,
   canonical,
@@ -304,7 +305,10 @@ describe("catalog preparation at client publication boundaries", () => {
       expect(snapshot.region).toBe("en")
       expect(published).toEqual([snapshot])
       expect(
-        await new VerifiedCache(base, "snapshot", 2, storage).read("snapshot-jp", hash),
+        await new VerifiedCache(base, "snapshot", 2, storage, SNAPSHOT_DECODER_ID).read(
+          "snapshot-jp",
+          hash,
+        ),
       ).toBeDefined()
     },
   )
@@ -475,7 +479,7 @@ describe("catalog preparation at client publication boundaries", () => {
   it("keeps a restored snapshot record after a transient preparation failure", async () => {
     const { storage, original } = await seeded(),
       snapshot = ready(original),
-      stored = new VerifiedCache(base, "snapshot", 2, storage),
+      stored = new VerifiedCache(base, "snapshot", 2, storage, SNAPSHOT_DECODER_ID),
       before = await stored.read("snapshot-jp", snapshot.manifestHash)
     expect(before).toBeDefined()
     slices()
@@ -584,7 +588,7 @@ describe("catalog preparation at client publication boundaries", () => {
   ])("rebuilds an unusable %s record when %s fails", async (path, failure) => {
     const { storage, original } = await seeded(),
       snapshot = ready(original)
-    const stored = new VerifiedCache(base, "snapshot", 2, storage)
+    const stored = new VerifiedCache(base, "snapshot", 2, storage, SNAPSHOT_DECODER_ID)
     const bootstrap = structuredClone(snapshot.bootstrap)
     if (failure === "catalog construction") {
       const card = bootstrap.find((fragment) => fragment.table === "card")?.rows[0]

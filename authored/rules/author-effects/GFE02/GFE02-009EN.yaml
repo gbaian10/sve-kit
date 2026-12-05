@@ -13,3 +13,7 @@ cards:
                   - - create: { token: Virulent Hornet, to: field }
       - line: 2
         use: opponent-main-vicious-scorpion
+    token_sources:
+      - card: GFE02-T03EN
+        line: 1
+        section: 1

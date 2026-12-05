@@ -1,4 +1,4 @@
-import { type CardSummary, catalogOf } from "./catalog"
+import { type CardSummary, catalogOf, nameOf } from "./catalog"
 import type { LoadedSnapshot, SnapshotClient } from "./client"
 import { annotationLocations } from "./format-v3/annotation-placement"
 import {
@@ -15,6 +15,8 @@ import { type Fragment, mergedRows, type View } from "./format-v3/reader"
 import { definition } from "./format-v3/schema"
 import { annotationFailure, type TextOwner, TextOwners } from "./format-v3/text-owners"
 import { createLocator, GLOBAL_OWNER, homeSetOwner } from "./locator"
+import type { CardIndex } from "./store"
+import { textRuns } from "./text-runs"
 
 export interface AnnotatedText {
   readonly unit: JsonObject
@@ -44,6 +46,57 @@ export interface SelectedText {
   }[]
   /** The default printing per region of each card a confirmed card-name concept points at. */
   readonly cards: readonly CardSummary[]
+  readonly cardNameTargets?: ReadonlyMap<string, readonly CardSummary[]>
+}
+
+function cardNameTargets(
+  index: CardIndex,
+  concepts: readonly JsonObject[],
+  cards: readonly CardSummary[],
+  original: AnnotatedText,
+): ReadonlyMap<string, readonly CardSummary[]> {
+  const targets = new Map<string, readonly CardSummary[]>()
+  const englishNames = original.unit["lang"] === "en" ? textRuns(original) : []
+  for (const concept of concepts) {
+    if (concept["category"] !== "card_name") continue
+    const conceptId = stringValue(concept["id"])
+    const cardIds = arrayValue(concept["card_ids"])
+    const references = cards.filter((card) => cardIds.includes(card.cardId))
+    targets.set(
+      conceptId,
+      references.map((card) => {
+        const faces = index.facesOf(card.cardId).filter((face) => {
+          const id = stringValue(face["id"])
+          const revision = index.currentRevision(id, card.region)
+          const name = revision && index.textUnit(stringValue(revision["name_unit_id"]))
+          return (
+            revision?.["name_concept_id"] === conceptId ||
+            (card.region === "en" &&
+              englishNames.some(
+                (run) =>
+                  run.reference?.["kind"] === "card_name" &&
+                  run.reference["term_id"] === conceptId &&
+                  run.text === name?.["text"],
+              ))
+          )
+        })
+        if (faces.length !== 1) return card
+        const faceId = stringValue(faces[0]?.["id"])
+        if (faceId === card.faceId) return card
+        const printing = index.printing(card.printingId)
+        if (
+          !arrayValue(printing?.["faces"] ?? []).some(
+            (face) => objectValue(face)["face_id"] === faceId,
+          )
+        )
+          return card
+        const revision = index.displayRevision(faceId, card.region, card.printingId)
+        const name = revision && nameOf(index, revision)
+        return name ? { ...card, faceId, name, referenceFaceId: faceId } : card
+      }),
+    )
+  }
+  return targets
 }
 
 export interface AnnotatedTextResolver {
@@ -808,12 +861,25 @@ function createAnnotatedTextResolver(
         annotationFailure("reference")
       return { unit, annotation }
     }
+    const catalog = catalogOf(snapshot)
+    const cards = catalog.index.cards
+      .filter((card) =>
+        concepts.some((concept) => arrayValue(concept["card_ids"]).includes(card["id"] ?? null)),
+      )
+      .flatMap((card) =>
+        arrayValue(card["regions"]).flatMap((value) => {
+          const printingId = objectValue(value)["default_printing_id"]
+          const summary = typeof printingId === "string" ? catalog.summary(printingId) : undefined
+          return summary ? [summary] : []
+        }),
+      )
+    const originalText = annotated(original.unitId, original.annotationId)
     return {
       ...(sections.length > 0 ? { originalSections: sections } : {}),
       ...(objectValue(pointer["owner"])["kind"] === "printing_face"
         ? { printedState: stringValue(receiver.row["printed_text_state"]) }
         : {}),
-      original: annotated(original.unitId, original.annotationId),
+      original: originalText,
       ...(translation && selection
         ? {
             translated: annotated(
@@ -839,18 +905,8 @@ function createAnnotatedTextResolver(
           : []
       }),
       explanations,
-      cards: catalogOf(snapshot)
-        .index.cards.filter((card) =>
-          concepts.some((concept) => arrayValue(concept["card_ids"]).includes(card["id"] ?? null)),
-        )
-        .flatMap((card) =>
-          arrayValue(card["regions"]).flatMap((value) => {
-            const printingId = objectValue(value)["default_printing_id"]
-            const summary =
-              typeof printingId === "string" ? catalogOf(snapshot).summary(printingId) : undefined
-            return summary ? [summary] : []
-          }),
-        ),
+      cards,
+      cardNameTargets: cardNameTargets(catalog.index, concepts, cards, originalText),
     }
   }
   // A text resolves once per snapshot: its result cannot change, and a view that mounts again

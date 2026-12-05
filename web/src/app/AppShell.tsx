@@ -13,7 +13,7 @@ import { isDeckBuilderPath } from "./deck-routes"
 import { useUiLanguageSync } from "./language"
 import { useOtherEdition } from "./other-edition"
 import { usePreloadNavRoutes } from "./route-preload"
-import { useActiveSnapshot, useRouteEdition, useSearchReadiness } from "./snapshot"
+import { isScanPath, useActiveSnapshot, useRouteEdition, useSearchReadiness } from "./snapshot"
 import { SnapshotNotice } from "./SnapshotNotice"
 import { useThemeAttributes } from "./theme-attributes"
 
@@ -34,6 +34,7 @@ export function AppShell() {
   useThemeAttributes()
   // The cards list and the deck builder are not centred or capped: their sidebars sit at the window edge.
   const pathname = useLocation().pathname
+  const cardPage = pathname.startsWith("/cards/") && !isScanPath(pathname)
   const fullWidth = pathname === "/cards" || isDeckBuilderPath(pathname)
   useUiLanguageSync()
   usePreloadNavRoutes()
@@ -44,7 +45,7 @@ export function AppShell() {
   useOtherEdition(
     snapshotClient(root),
     edition,
-    showsOtherEdition(prefs, edition),
+    !cardPage && showsOtherEdition(prefs, edition),
     readiness.phase === "ready" && readiness.edition === edition && !readiness.updating,
     readiness.manifestHash,
   )

@@ -32,6 +32,7 @@ from sve_carddb.domains.translations.four_layer_expressions import (
 )
 from sve_carddb.domains.translations.four_layer_n1_leaves import Leaf, leaf
 from sve_carddb.domains.translations.four_layer_n2_read_descriptors import (
+    EX_DEPARTURE_COUNT,
     PARAMETERS,
     REGISTRY,
 )
@@ -66,6 +67,10 @@ _QUOTE = re.compile(
     r"「(?P<operand>(?:[^「」]|「[^「」]*」)+)」(?:(?P<same>と同じ)|の(?P<factor>N)倍)"
 )
 _DEFINE = re.compile(r"Xは「(?P<operand>[^「」]+)」である。")
+_EX_DEPARTURE = re.compile(
+    r"自分のターンごとにN回、(?P<trigger>自分のカードN枚以上がEXエリアを離れたとき)、"
+    r"『X』X枚をEXエリアに置く。Xは「EXエリアを離れた自分のカードの枚数」である。"
+)
 
 
 def origins(part: SourcePart, span: Span) -> tuple[Span, ...]:
@@ -1214,7 +1219,9 @@ class ReadSources:
                 *(Span(start=m.start(), end=m.end()) for m in uses),
                 Span(start=match.start(), end=match.start() + 1),
             )
-            result = self.read(match["operand"], match.start("operand"), positions)
+            result = self._ex_departure_count(positions) or self.read(
+                match["operand"], match.start("operand"), positions
+            )
             if result is not None:
                 for use in uses:
                     threshold = re.match(
@@ -1233,6 +1240,25 @@ class ReadSources:
                                 update={"role": "comparison_threshold"}
                             ),
                         )
+
+    def _ex_departure_count(self, positions: tuple[Span, ...]) -> str | None:
+        match = _EX_DEPARTURE.fullmatch(self._text)
+        if match is None:
+            return None
+        trigger = Span(start=match.start("trigger"), end=match.end("trigger"))
+        value = self._port(
+            "departed_card_count",
+            CapturedValueRef(
+                kind="CapturedValue",
+                binding_id=self._identity(trigger, "ex-departure"),
+                result_type="Nat",
+                measure="ex_departure_count",
+            ),
+            "at_event",
+            trigger,
+            positions[0].start,
+        )
+        return self._expression(EX_DEPARTURE_COUNT, (), positions, {"value": value})
 
     def _quoted_reads(self) -> None:
         for match in _QUOTE.finditer(self._text):

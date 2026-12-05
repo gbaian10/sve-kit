@@ -8,3 +8,7 @@ cards:
         evolve_time:
           do:
             - create: { token: Infernal Crown, to: field }
+    token_sources:
+      - card: GFE02-T04EN
+        line: 1
+        section: 1
