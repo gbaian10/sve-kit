@@ -8,6 +8,7 @@ from pydantic import JsonValue
 
 from sve_carddb.contracts.snapshot import definition, row_type
 from sve_carddb.core.json import array, canonical, object_value, string
+from sve_carddb.export.card_locations import card_locations
 from sve_carddb.export.references import DICTIONARIES, source_pointers
 from sve_carddb.export.references import references as public_references
 from sve_carddb.export.text_owners import TextOwners, row_owners
@@ -20,6 +21,7 @@ from sve_carddb.export.transport.layout import (
 from sve_carddb.export.transport.wire import container, encode
 
 if TYPE_CHECKING:
+    from sve_carddb.contracts.profiles import Profile
     from sve_carddb.export.transport import _Files
 
 
@@ -87,7 +89,9 @@ class Scope:
         """A family is stable; only background uses a fixed band suffix."""
         family = "family-" + self.family if self.family else "shared"
         return (
-            family if self.purpose == "catalog" else family + ":band-" + str(self.band)
+            family
+            if self.purpose in {"catalog", "card-location"}
+            else family + ":band-" + str(self.band)
         )
 
     @property
@@ -448,7 +452,9 @@ class FamilyLayout:
         except ValueError:
             raise ValueError("public-annotation/owner") from None
 
-    def seal(self, files: _Files, config: Row) -> None:
+    def seal(
+        self, files: _Files, config: Row, profile: Profile, regions: tuple[str, ...]
+    ) -> None:
         """Seal strong dependencies before publishing exact one-hop source references."""
         self._prepare()
         sealed: dict[Scope, Row] = {}
@@ -517,6 +523,25 @@ class FamilyLayout:
             files.files[key]["source_refs"] = [
                 file_reference(files.files[t]) for t in sorted(targets)
             ]
+        self._seal_card_locations(files, profile, regions)
+
+    def _seal_card_locations(
+        self, files: _Files, profile: Profile, regions: tuple[str, ...]
+    ) -> None:
+        basics = (
+            (scope.region, scope.key, piece.table, piece.rows)
+            for scope, pieces in self.pieces.items()
+            for piece in pieces.values()
+            if piece.partition == "bootstrap" and piece.table in {"card", "printing"}
+        )
+        for region, value in card_locations(profile, regions, basics).items():
+            files.add(
+                profile.card_location_key(region),
+                "text",
+                value,
+                [],
+                scope=Scope(profile.card_location_purpose, region, ""),
+            )
 
     def _extras(self, scope: Scope, value: Row) -> None:
         if scope in self.locators:

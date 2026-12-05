@@ -668,6 +668,38 @@
       ],
       "files": [
         {
+          "key": "card-location/en",
+          "path": "snapshots/blobs/680cf2cdb7180e4a52162f07d965841bd39e5841778de0a3055b2c96b5e6aea2.json",
+          "sha256": "sha256:680cf2cdb7180e4a52162f07d965841bd39e5841778de0a3055b2c96b5e6aea2",
+          "bytes": 323,
+          "compressed_bytes": {
+            "br": null
+          },
+          "row_counts": [],
+          "dependencies": [],
+          "source_refs": [],
+          "role": "text",
+          "purpose": "card-location",
+          "region": "en",
+          "segment": "shared"
+        },
+        {
+          "key": "card-location/jp",
+          "path": "snapshots/blobs/4329af6a8e0cd5a634a4b3e5d395a7659335cc12e16d5e964141bb7a9f4cbade.json",
+          "sha256": "sha256:4329af6a8e0cd5a634a4b3e5d395a7659335cc12e16d5e964141bb7a9f4cbade",
+          "bytes": 315,
+          "compressed_bytes": {
+            "br": null
+          },
+          "row_counts": [],
+          "dependencies": [],
+          "source_refs": [],
+          "role": "text",
+          "purpose": "card-location",
+          "region": "jp",
+          "segment": "shared"
+        },
+        {
           "path": "snapshots/blobs/edbcfbd8856455dbeb2276c79f09149a0c065c761d89c716fdcd770dad8cf989.json",
           "sha256": "sha256:edbcfbd8856455dbeb2276c79f09149a0c065c761d89c716fdcd770dad8cf989",
           "bytes": 6877,
@@ -5620,6 +5652,120 @@
             ]
           }
         }
+      },
+      "card-location/en": {
+        "format_version": "4.0.0",
+        "region": "en",
+        "file_keys": [
+          "catalog/en/family-BP02/0"
+        ],
+        "cards": [
+          [
+            "matrix-card:available",
+            0,
+            [
+              [
+                "SYNTH-001EN",
+                90001,
+                0,
+                0
+              ]
+            ]
+          ],
+          [
+            "matrix-card:low_confidence",
+            0,
+            [
+              [
+                "SYNTH-003EN",
+                90005,
+                0,
+                0
+              ]
+            ]
+          ],
+          [
+            "matrix-card:missing",
+            0,
+            [
+              [
+                "SYNTH-002EN",
+                90003,
+                0,
+                0
+              ]
+            ]
+          ],
+          [
+            "matrix-card:no_counterpart",
+            0,
+            [
+              [
+                "SYNTH-004EN",
+                90007,
+                0,
+                0
+              ]
+            ]
+          ]
+        ]
+      },
+      "card-location/jp": {
+        "format_version": "4.0.0",
+        "region": "jp",
+        "file_keys": [
+          "catalog/jp/family-BP02/0"
+        ],
+        "cards": [
+          [
+            "matrix-card:available",
+            0,
+            [
+              [
+                "SYNTH-001",
+                90000,
+                0,
+                0
+              ]
+            ]
+          ],
+          [
+            "matrix-card:low_confidence",
+            0,
+            [
+              [
+                "SYNTH-003",
+                90004,
+                0,
+                0
+              ]
+            ]
+          ],
+          [
+            "matrix-card:missing",
+            0,
+            [
+              [
+                "SYNTH-002",
+                90002,
+                0,
+                0
+              ]
+            ]
+          ],
+          [
+            "matrix-card:no_counterpart",
+            0,
+            [
+              [
+                "SYNTH-004",
+                90006,
+                0,
+                0
+              ]
+            ]
+          ]
+        ]
       }
     }
   }

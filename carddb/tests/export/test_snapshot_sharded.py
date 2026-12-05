@@ -502,9 +502,10 @@ def test_incremental_replacements_are_bounded(
     )
     assert any(k.startswith(prefix) for k in keys)
     assert not any(k.startswith("images/") for k in keys)
-    assert len(keys) <= (5 if change == "name_translation" else 4)
+    assert len(keys) <= (5 if change in {"insert_printing", "name_translation"} else 4)
     if change == "insert_printing":
         assert keys == [
+            "card-location/jp",
             "catalog/jp/family-family/0",
             "detail/jp/family-family/0",
             "print-detail/jp/family-family/0",
@@ -663,5 +664,6 @@ def test_new_card_does_not_move_existing_owner_or_image_files(
     )
     keys = array(update(sharded, result, brotli=CODEC)["changed_keys"])
     assert keys
-    assert len(keys) <= 5
-    assert all("/family-family/" in string(k) for k in keys)
+    assert "card-location/jp" in keys
+    assert len(keys) <= 6
+    assert all(k == "card-location/jp" or "/family-family/" in string(k) for k in keys)

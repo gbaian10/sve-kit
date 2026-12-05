@@ -96,8 +96,8 @@ const state = vi.hoisted(() => ({
   comparisonPhase: "idle",
   comparisonStart: false,
   navigating: false,
-  catalogFailure: false,
-  catalogReads: 0,
+  linkFailure: false,
+  linkReads: 0,
   printingsFailure: false,
   doubleFace: false,
   order: null as { key: string; printingId: string; cardNo?: string }[] | null,
@@ -167,6 +167,12 @@ vi.mock("../../data", async (importOriginal) => ({
               : [],
           ),
         ),
+  otherOfficialCardLink: () => {
+    state.linkReads += 1
+    return state.linkFailure
+      ? Promise.reject(new Error("synthetic link failure"))
+      : Promise.resolve(undefined)
+  },
   // The synthetic snapshot cannot build a real catalog; the printings read returns the page's own.
   cardPrintings: async () => {
     const catalog = (await import("../../app/snapshot")).useCardSnapshot().catalog
@@ -189,6 +195,7 @@ vi.mock("../../app/printing-detail", () => ({
 vi.mock("../../app/other-edition", () => ({
   useOtherEdition: (_client: unknown, _edition: unknown, _enabled: unknown, ready: boolean) => {
     state.comparisonStart = ready
+    const source = useCardSnapshot().catalog
     return {
       phase: showsOtherEdition(prefsStore.get(), state.crossRegion ? "en" : "jp")
         ? state.comparisonPhase
@@ -196,7 +203,16 @@ vi.mock("../../app/other-edition", () => ({
       catalog:
         state.comparisonReady &&
         showsOtherEdition(prefsStore.get(), state.crossRegion ? "en" : "jp")
-          ? {}
+          ? {
+              ...source,
+              index: {
+                ...source?.index,
+                printingsOf: (id: string) =>
+                  source?.index
+                    .printingsOf(id)
+                    .filter((row) => row["region"] !== (state.crossRegion ? "en" : "jp")) ?? [],
+              },
+            }
           : undefined,
       retry: () => undefined,
     }
@@ -339,6 +355,12 @@ vi.mock("../../app/snapshot", () => {
           pointer.ordinal,
         ),
       ),
+    afterPaint: (task: () => void) => {
+      const timer = setTimeout(task, 0)
+      return () => {
+        clearTimeout(timer)
+      }
+    },
     useSearchReadiness: () => ({
       phase: "ready",
       generation: 1,
@@ -387,12 +409,7 @@ vi.mock("../../app/snapshot", () => {
       status: { state: "ready" },
       client: {
         snapshot: () => (state.reportable ? reportSnapshot : state.credits ? snapshot : null),
-        catalog: () => {
-          state.catalogReads += 1
-          return state.catalogFailure
-            ? Promise.reject(new Error("synthetic catalog failure"))
-            : undefined
-        },
+        cardLocation: () => Promise.resolve(undefined),
       },
       catalog: {
         // Previous/next walk this order; the synthetic card is first, so only "next" is enabled.
@@ -595,8 +612,8 @@ beforeEach(() => {
   state.comparisonPhase = "idle"
   state.comparisonStart = false
   state.navigating = false
-  state.catalogFailure = false
-  state.catalogReads = 0
+  state.linkFailure = false
+  state.linkReads = 0
   state.printingsFailure = false
   state.doubleFace = false
   state.order = null
@@ -1128,7 +1145,7 @@ describe("regional printing lists", () => {
     expect(printings.getByRole("button", { name: "重試" })).toBeVisible()
   })
 
-  it("keeps the comparison running but hides its hint while the next card is located", async () => {
+  it("stops the current card's comparison while the next card is located", async () => {
     state.comparisonPhase = "pending"
     prefsStore.set({ showOtherEdition: { jp: true, en: true } })
     const { router } = await renderRoutes([{ path: "/cards/:cardNo/:slug?", ...card }], {
@@ -1141,13 +1158,12 @@ describe("regional printing lists", () => {
       await router.navigate("/cards/BP-SYNTHETIC?next")
     })
     expect(screen.queryByText("正在載入另一版本資料…")).not.toBeInTheDocument()
-    // The other region's catalog is shared by every card; switching cards must not restart it.
-    expect(state.comparisonStart).toBe(true)
+    expect(state.comparisonStart).toBe(false)
   })
 
   it("keeps current printings when optional official-link reads fail with comparison off", async () => {
     state.multiplePrintings = true
-    state.catalogFailure = true
+    state.linkFailure = true
     state.printingsFailure = true
     state.credits = "none"
     await renderRoutes([{ path: "/cards/:cardNo/:slug?", ...card }], {
@@ -1155,7 +1171,7 @@ describe("regional printing lists", () => {
     })
 
     await waitFor(() => {
-      expect(state.catalogReads).toBeGreaterThan(0)
+      expect(state.linkReads).toBeGreaterThan(0)
     })
     expect(screen.getByRole("heading", { name: "BP-SYNTHETIC" })).toBeVisible()
     const printings = within(screen.getByRole("region", { name: "版次" }))

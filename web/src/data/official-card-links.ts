@@ -1,5 +1,7 @@
 import { officialCardUrl } from "../domain/cardRoute"
+import { locateRegionalPrintings } from "./card-location"
 import type { Catalog } from "./catalog"
+import type { LoadedSnapshot, SnapshotClient } from "./client"
 import type { Row } from "./format-v3/decode"
 import { arrayValue, objectValue, stringValue } from "./format-v3/json"
 
@@ -15,6 +17,40 @@ function officialUrl(printing: Row | undefined, region: "jp" | "en"): string | u
   return officialCardUrl(region, cardNo)
 }
 
+function preferredOfficial(card: Row | undefined, printings: readonly Row[], region: "jp" | "en") {
+  const candidates = printings
+    .filter((row) => row["region"] === region && row["catalog_state"] === "official")
+    .sort((left, right) =>
+      stringValue(left["card_no"]).localeCompare(stringValue(right["card_no"]), "en", {
+        numeric: true,
+      }),
+    )
+  const defaultId = arrayValue(card?.["regions"] ?? [])
+    .map((view) => objectValue(view))
+    .find((view) => view["region"] === region)?.["default_printing_id"]
+  return candidates.find((row) => row["id"] === defaultId) ?? candidates[0]
+}
+
+export async function otherOfficialCardLink(
+  client: SnapshotClient,
+  source: LoadedSnapshot,
+  cardId: string,
+  selectedRegion: "jp" | "en",
+  signal: AbortSignal,
+): Promise<OfficialCardLink | undefined> {
+  const region = selectedRegion === "jp" ? "en" : "jp"
+  const { card, printings } = await locateRegionalPrintings(
+    client,
+    source,
+    cardId,
+    region,
+    signal,
+    "official",
+  )
+  const url = officialUrl(preferredOfficial(card, printings, region), region)
+  return url ? { region, url } : undefined
+}
+
 /** Return official pages in the selected printing's region order, using its exact catalog number. */
 export function officialCardLinks(
   catalog: Catalog,
@@ -27,28 +63,10 @@ export function officialCardLinks(
   const orderedRegions = [region, region === "jp" ? "en" : "jp"] as const
   const links: OfficialCardLink[] = []
   for (const targetRegion of orderedRegions) {
-    const candidates = printings
-      .filter(
-        (printing) =>
-          printing["region"] === targetRegion && printing["catalog_state"] === "official",
-      )
-      .sort((left, right) =>
-        stringValue(left["card_no"]).localeCompare(stringValue(right["card_no"]), "en", {
-          numeric: true,
-        }),
-      )
     const selected =
       targetRegion === region && current?.["region"] === region
         ? current
-        : (candidates.find((printing) => {
-            const card = catalog.index.card(cardId)
-            return arrayValue(card?.["regions"] ?? []).some((rawView) => {
-              const view = objectValue(rawView)
-              return (
-                view["region"] === targetRegion && view["default_printing_id"] === printing["id"]
-              )
-            })
-          }) ?? candidates[0])
+        : preferredOfficial(catalog.index.card(cardId), printings, targetRegion)
     const url = officialUrl(selected, targetRegion)
     if (url) links.push({ region: targetRegion, url })
   }

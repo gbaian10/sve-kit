@@ -64,13 +64,25 @@ manifest 是一般 JSON object，不使用 tuple。完整欄位如下；引用�
 `File` 的完整形狀是 `{key,path,sha256,bytes,compressed_bytes,row_counts,dependencies,source_refs,role,purpose,region,segment}`。其中 Blob 五欄同上，另外：
 
 - `key` 是此快照內的邏輯檔案鍵，不是永久卡片 ID，也不是下載 path。相同檔案鍵在下一快照可以有新 hash。
-- `role` 為 `bootstrap/text/config/images/programs`；它是下載類別，不代替 fragment 的 partition 或用途就緒。config 為單一物件，images 為三影像集合，programs 為 DSL 附件，其餘為文字欄位分割容器。
-- `row_counts` 是 `[[table,owner_kind,owner_id,partition,segment,count]]`，逐一對應容器 fragment（含零列），count 是該 fragment 的 rows 長度，不是 join 後實體數。config 為 []；programs 也為 []，entries 長度由附件驗證。
-- `purpose` 為 `catalog/print/detail/print-detail/product/history/engine/region-state/translation/images/config/programs`；`region` 為 `jp/en/null`，null 代表共用且整檔計費；`segment` 是家族與固定 band 的裝檔座標，與永久 owner 分開。用途與地區不從 key、role 或卡面語言推測。
+- `role` 為 `bootstrap/text/config/images/programs`；它是下載類別，不代替 fragment 的 partition 或用途就緒。config 為單一物件，images 為三影像集合，programs 為 DSL 附件，card-location 為 §2.1 的區域投影，其餘為文字欄位分割容器。
+- `row_counts` 是 `[[table,owner_kind,owner_id,partition,segment,count]]`，逐一對應容器 fragment（含零列），count 是該 fragment 的 rows 長度，不是 join 後實體數。config、programs 與 card-location 為 []。
+- `purpose` 為 `catalog/card-location/print/detail/print-detail/product/history/engine/region-state/translation/images/config/programs`；`region` 為 `jp/en/null`，null 代表共用且整檔計費；`segment` 是家族與固定 band 的裝檔座標，與永久 owner 分開。用途與地區不從 key、role 或卡面語言推測。
 - `dependencies` 是按 key 排序的唯一 `[FileRef]`；只表達解析／join 所需的先行檔案，須為 DAG，不包含所有邏輯 FK。所有邏輯 FK 的整體閉包仍由 producer 驗證，不能藉省 dependencies 規避。image 檔依賴 config，具有 base 的 fragment 所在 File 至少依賴其精確 base 檔；不能只由 role 推導依賴方向或把所有邏輯來源引用變成強制下載。
 - `source_refs` 是按 key 排序、唯一的直接來源呈現 `[FileRef]`，允許互相指向。只包含 exact source／counterpart owner 的原文、sections、各自 annotation、字典與必要 card／face／printing／revision 所在檔；printed 或歷史來源包含其 print-detail／history。不把普通商品或其他印刷的 FK 放入。消費端只展開當次來源一跳及強 dependencies，不沿新加入檔自己的 source_refs 遞移。
 
 JSON blob 使用 `snapshots/blobs/<64hex>.json`；Brotli 表示在同 path 加 `.br`，固定品質 11；壓縮器及版本由 producer recipe 釘住，兩次 clean export 壓縮 bytes 須相同。null 表示沒有該表示，不能當作零 bytes。下載後先核實壓縮長度，解壓後核 canonical bytes 長度與 sha256；不是拿壓縮內容算 File.sha256。HTTP 自動解壓的 client 要在能觀測傳輸長度的層驗證，不能把已解壓長度拿來比 compressed_bytes。
+
+### 2.1 卡號索引的定位 File
+
+每個 manifest 出貨地區恰有一份 `card-location/<region>`，其 `purpose=card-location`、`role=text`、`segment=shared`，`row_counts`、`dependencies` 與 `source_refs` 皆為空陣列。此檔按需取得，列出的檔鍵是查詢座標。
+
+定位封套為 `{format_version,region,file_keys,cards}`。版本沿用同 profile 的文字容器版號，地區須與 File 相符。
+
+- `file_keys` 是此地區實際引用的 File key，按 Unicode code point 排序且唯一。下列索引均從零開始。
+- `cards` 每列為 `[card_id,home_key_index,printings]`，依永久 card ID 排序且唯一。組頭指向此地區卡片 bootstrap 列所在的 catalog 或 region-state File，含只有區域狀態、尚無該區版次的卡。
+- `printings` 每列為 `[card_no,int_id,card_no_state,key_index]`，依永久 int ID 排序。卡號保留基本列原樣，狀態為 `0=official`、`1=provisional`、`2=none`。檔鍵指向實際承載該版次 bootstrap 列的 catalog 或 print File。跨家族再錄的卡片和版次可有不同檔鍵。
+
+完整 reader 以同一 manifest 的區域基本列核對完整覆蓋、卡片歸屬、版次欄位、排序及檔鍵座標。官方連結與比較以永久 card ID 查目前卡片的對應區域；已選中的基本列檔再依既有 File 強依賴讀取。直接開啟卡號網址仍由現有的 exact、alias、唯一 folded、override 與暫定識別修復規則裁決。
 
 ## 3. config 與巢狀 tuple 型別
 
