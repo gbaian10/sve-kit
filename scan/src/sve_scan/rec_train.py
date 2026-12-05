@@ -344,15 +344,17 @@ def to_input(x: torch.Tensor) -> torch.Tensor:
 
 # ---------------- model ----------------
 class Embedder(nn.Module):
-    def __init__(self, arch: str, dim: int = 256):
+    def __init__(self, arch: str, dim: int = 256, *, pretrained: bool = True, normalize_fp32: bool = False):
         super().__init__()
-        self.backbone = timm.create_model(arch, pretrained=True, num_classes=0)
+        self.backbone = timm.create_model(arch, pretrained=pretrained, num_classes=0)
         with torch.no_grad():
             feat = self.backbone.eval()(torch.zeros(1, 3, IN_H, IN_W)).shape[1]
         self.head = nn.Linear(feat, dim)
+        self.normalize_fp32 = normalize_fp32
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return F.normalize(self.head(self.backbone(x)), dim=1)
+        features = self.head(self.backbone(x))
+        return F.normalize(features.float() if self.normalize_fp32 else features, dim=1)
 
 
 @torch.no_grad()

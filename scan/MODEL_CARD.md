@@ -4,11 +4,12 @@ What the published card scanner models are, what they were built from, under whi
 How to rebuild them is in [README.md](README.md); the published file format is in
 [docs/schema/scan/artifacts.md](../docs/schema/scan/artifacts.md).
 
-| Published                                            | What it does                                                   | Size                                                |
-| ---------------------------------------------------- | -------------------------------------------------------------- | --------------------------------------------------- |
-| `det-1` (corner finder)                              | Finds the four corners of every card in a 256×256 view         | 1.1 MB (weights-only int8 ONNX)                     |
-| `rec-1` (recogniser)                                 | Turns a straightened card into a 256-dimensional vector        | 4.7 MB (weights-only int8 ONNX)                     |
-| Card index (per card edition, per card data version) | One vector per printing face, searched with the `rec-1` vector | jp 3.40 MiB, en 3.32 MiB (gzip ≈ 2.12 and 2.16 MiB) |
+| Published                                             | What it does                                            | Size                             |
+| ----------------------------------------------------- | ------------------------------------------------------- | -------------------------------- |
+| `det-1` (corner finder)                               | Finds the four corners of every card in a 256×256 view  | 1.1 MB (weights-only int8 ONNX)  |
+| `rec-1` (recogniser)                                  | Turns a straightened card into a 256-dimensional vector | 4.7 MB (weights-only int8 ONNX)  |
+| `rec-s1` (small recogniser)                           | Turns a straightened card into a 256-dimensional vector | 1.90 MB (weights-only int8 ONNX) |
+| Card index (per model, edition and card data version) | One vector and hub correction per printing face         | jp 3.40 MiB, en 3.32 MiB         |
 
 ## Licensing and provenance
 
@@ -17,20 +18,21 @@ How to rebuild them is in [README.md](README.md); the published file format is i
 - **Weights and card index**: not licensed by the project. They are computed from official card images and, like
   snapshots and card images, do not acquire the license of the program that made them (see LICENSING.md). They
   are published for the web app only, the same way as the card images
-- **Base weights**: both models start from timm ImageNet-1k weights released under Apache-2.0. The published
+- **Base weights**: the models start from timm ImageNet-1k weights released under Apache-2.0. The published
   weights are derived from them. The upstream Apache-2.0 terms and notices still apply to those components;
   this provenance note records the source and does not replace the notices a release must carry
 
-| Model   | Base weights                                                                                          | License    | Pretraining data |
-| ------- | ----------------------------------------------------------------------------------------------------- | ---------- | ---------------- |
-| `rec-1` | [`timm/mobilenetv3_large_100.ra_in1k`](https://huggingface.co/timm/mobilenetv3_large_100.ra_in1k)     | Apache-2.0 | ImageNet-1k      |
-| `det-1` | [`timm/mobilenetv3_small_100.lamb_in1k`](https://huggingface.co/timm/mobilenetv3_small_100.lamb_in1k) | Apache-2.0 | ImageNet-1k      |
+| Model    | Base weights                                                                                          | License    | Pretraining data |
+| -------- | ----------------------------------------------------------------------------------------------------- | ---------- | ---------------- |
+| `rec-1`  | [`timm/mobilenetv3_large_100.ra_in1k`](https://huggingface.co/timm/mobilenetv3_large_100.ra_in1k)     | Apache-2.0 | ImageNet-1k      |
+| `rec-s1` | [`timm/mobilenetv3_small_100.lamb_in1k`](https://huggingface.co/timm/mobilenetv3_small_100.lamb_in1k) | Apache-2.0 | ImageNet-1k      |
+| `det-1`  | [`timm/mobilenetv3_small_100.lamb_in1k`](https://huggingface.co/timm/mobilenetv3_small_100.lamb_in1k) | Apache-2.0 | ImageNet-1k      |
 
 ### Training data
 
 | Data                                                                                                     | Used for                                                        | Terms                                            | Distributed                               |
 | -------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------ | ----------------------------------------- |
-| Official card images (`card_l` of a public export)                                                       | Both models (synthetic scenes and queries), the card index      | Official content, outside the project's licenses | As card images, by the web app            |
+| Official card images (`card_l` of a public export)                                                       | All models (synthetic scenes and queries), the card index       | Official content, outside the project's licenses | As card images, by the web app            |
 | [Poly Haven](https://polyhaven.com/) table textures and indoor panoramas                                 | Corner finder backgrounds                                       | CC0                                              | No (fetched by `fetch-bg`, `fetch-rooms`) |
 | [`antokun/pokemon-card-segmentation`](https://huggingface.co/datasets/antokun/pokemon-card-segmentation) | Corner finder, real photos of cards                             | CC0-1.0                                          | No                                        |
 | Second-hand marketplace listing photos                                                                   | Foil texture layers (recogniser and corner finder augmentation) | Not ours; private                                | No; only the code that builds the layers  |
@@ -101,6 +103,36 @@ are not in the denominator, so they are optimistic. The 894 cards are the union 
 from three runs (this model, the previous stage and the other training with the same recipe; boxes whose
 confirmed cards disagreed are dropped), so every model is scored on the same cards; a single `eval-deck` run
 uses only its own confirmed cards as the denominator. The web client's deck reader is the end-to-end reference.
+
+### Small recogniser `rec-s1`
+
+`rec-s1` uses MobileNetV3-Small with a 256-dimensional L2-normalised projection. Its ImageNet-initialised
+backbone trains for 32 epochs on the same official card images, training split and augmentations as `rec-1`'s
+last stage. The maintainer's photos are used for evaluation only.
+
+The frozen MobileNetV3-Large teacher supplies embeddings and class similarity scores. The student learns with
+CosFace against fixed teacher gallery embeddings, matches the teacher's score distribution and aligns each
+augmented crop's embedding to the teacher's. A control uses independently trained proxies and the teacher's
+score distribution. The aligned student uses its own int8 ONNX gallery embeddings and its own hub corrections
+for each edition. It has 74% fewer convolution and linear multiply-accumulates than `rec-1`.
+
+The pipeline's aligned student reproduced the research top-1 and gate counts on the 429 single-card photos and
+the fixed X deck set. The independent-proxy control scored 375/429 and 852/894 top-1 on those sets.
+
+| Held-out set or measurement                                        | `rec-1` | `rec-s1` |
+| ------------------------------------------------------------------ | ------- | -------- |
+| Single-card photos, top-1 (429)                                    | 399/429 | 402/429  |
+| Single-card photos, correct among accepted                         | 387/390 | 389/392  |
+| X deck photos, top-1 on a fixed set                                | 862/894 | 869/894  |
+| CP05 deck photos, top-1                                            | 118/318 | 115/318  |
+| CP05 second wave, top-1                                            | 8/20    | 5/20     |
+| Stored burst crops read directly, top-1                            | 17/86   | 2/86     |
+| WebGPU inference per crop on the maintainer's phone (research run) | ~10 ms  | ~6.6 ms  |
+
+The CP05 second wave and direct recognition of saved burst crops are known weaker cases for the small model.
+For burst photos, locating and straightening the card before recognition gave better results than reading
+those stored crops directly. Both recognisers are included in the release so the app can offer the large model
+for these cases.
 
 ## Limitations
 
