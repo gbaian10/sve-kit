@@ -307,9 +307,11 @@ describe("sets and official news", () => {
     await open()
     const news = within(screen.getByRole("region", { name: "官方最新消息" }))
     const [site, x] = news.getAllByRole("link")
+    const youtube = news.getByRole("link", { name: /日本官方 YouTube/u })
     expect(site).toHaveAttribute("href", "https://shadowverse-evolve.com/news/")
     expect(x).toHaveAttribute("href", "https://x.com/shadowverse_ev")
-    for (const link of [site, x]) {
+    expect(youtube).toHaveAttribute("href", "https://www.youtube.com/@shadowverse_ev")
+    for (const link of [site, x, youtube]) {
       expect(link).toHaveAttribute("target", "_blank")
       expect(link).toHaveAttribute("rel", "noopener noreferrer")
     }
@@ -321,6 +323,10 @@ describe("sets and official news", () => {
       )
     })
     expect(news.getAllByRole("link")[1]).toHaveAttribute("href", "https://x.com/svevolve_en")
+    expect(news.getByRole("link", { name: /英文官方 YouTube/u })).toHaveAttribute(
+      "href",
+      "https://www.youtube.com/@svevolve_en",
+    )
     expect(main().queryByText(/登入|同步|繼續對戰/u)).toBeNull()
   })
 })
