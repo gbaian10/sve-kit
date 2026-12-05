@@ -11,6 +11,14 @@ function scrollerOf(node: Element): HTMLElement | null {
   return marked ?? node.closest("[data-card-overlay]")?.parentElement ?? null
 }
 
+export function scrollToCardFace(article: HTMLElement | null, hash: string): boolean {
+  if (!article || hash === "") return false
+  const face = document.getElementById(hash.slice(1))
+  if (!face || !article.contains(face)) return false
+  face.scrollIntoView()
+  return true
+}
+
 /**
  * Scroll rules inside the card drawer or modal. A card reached by a link or by previous/next opens at
  * the top; going back to a history entry restores where it was left; another printing of the same
@@ -23,12 +31,14 @@ export function useFrameScroll({
   pending,
   cardId,
   entryKey,
+  faceHash = "",
 }: {
   readonly article: RefObject<HTMLElement | null>
   readonly active: boolean
   readonly pending: boolean
   readonly cardId: string | undefined
   readonly entryKey: string
+  readonly faceHash?: string
 }) {
   const placed = useRef<{ entryKey: string; cardId: string } | null>(null)
   const shown = !pending && cardId !== undefined
@@ -37,13 +47,13 @@ export function useFrameScroll({
     if (!active || !shown || !node || placed.current?.entryKey === entryKey) return
     const previous = placed.current
     placed.current = { entryKey, cardId }
-    if (previous === null) return
     const scroller = scrollerOf(node)
     if (!scroller) return
     const saved = leftAt.get(entryKey)
     if (saved !== undefined) scroller.scrollTop = saved
-    else if (previous.cardId !== cardId) scroller.scrollTop = 0
-  }, [article, active, shown, entryKey, cardId])
+    else if (!scrollToCardFace(node, faceHash) && previous && previous.cardId !== cardId)
+      scroller.scrollTop = 0
+  }, [article, active, shown, entryKey, cardId, faceHash])
   useEffect(() => {
     const node = article.current
     const scroller = node && active ? scrollerOf(node) : null

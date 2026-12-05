@@ -29,6 +29,11 @@ _STAT_HEADINGS = {
 }
 _SEPARATOR = re.compile(r"^[―─ー-]{5,}$")
 _WHITESPACE = re.compile(r"[ \t\r\f\v]+")
+_TOKEN_DEFINITION = re.compile(
+    r"^\{icon_(?:elf|royal|witch|dragon|nightmare|bishop|neutral)\|[^}]+\}\s*"
+    r"(?:\{icon_cost[0-9]+\|[^}]+\}\s*.+ \((?:Follower|Amulet|Spell|Equipment)"
+    r"|Crest: .+ \(Crest)(?: - [^)]+)?\)"
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -195,6 +200,22 @@ def _sections(text: str | None) -> tuple[str | None, list[str]]:
             parts[-1].append(line)
     rendered = ["\n".join(part).strip() for part in parts]
     return rendered[0], rendered[1:]
+
+
+def speech_sections(speech: str | None) -> tuple[tuple[str, ...], str | None]:
+    """Classify definitions stored under the EN page's speech container."""
+    if not speech:
+        return (), speech
+    definitions: list[str] = []
+    flavor: list[str] = []
+    for line in speech.split("\n"):
+        if _TOKEN_DEFINITION.match(line):
+            definitions.append(line)
+        else:
+            flavor.append(line)
+    if not definitions:
+        return (), speech
+    return ("\n".join(definitions),), "\n".join(flavor).strip() or None
 
 
 def _product_hints(tree: Queryable) -> list[ProductHint]:

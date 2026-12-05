@@ -35,5 +35,9 @@ cards:
               n: 1
         line: 2
     admission: light
+    token_sources:
+      - card: GFE01-T01EN
+        line: 1
+        section: 1
 format: 2
 kind: author_effect_set

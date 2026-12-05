@@ -100,7 +100,8 @@ function actionOf(reference: JsonObject, context: SelectedText, edition: Region)
   if (!concept) return null
   if (kind === "card_name") {
     const cards = representatives(
-      context.cards.filter((card) => arrayValue(concept["card_ids"]).includes(card.cardId)),
+      context.cardNameTargets?.get(stringValue(id)) ??
+        context.cards.filter((card) => arrayValue(concept["card_ids"]).includes(card.cardId)),
       edition,
     )
     return cards.length > 0 ? { kind: "card", cards } : null

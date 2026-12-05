@@ -172,6 +172,40 @@ describe("annotation presentation", () => {
     expect(router.state.location.pathname).toBe("/cards/BP01-001")
   })
 
+  it("previews the referenced back face and opens its section", async () => {
+    const value = cardName("Back Face", "back")
+    const front = summary({
+      cardId: "c:multi",
+      printingId: "p:multi",
+      cardNo: "SYN-01EN",
+      region: "en",
+    })
+    const back = { ...front, faceId: "f:back", referenceFaceId: "f:back" }
+    const { router } = await renderInRouter(
+      <AnnotatedText
+        value={value}
+        context={{
+          original: value,
+          concepts: [{ id: "back", category: "card_name", card_ids: ["c:multi"] }],
+          explanations: [],
+          cards: [front],
+          cardNameTargets: new Map([["back", [back]]]),
+        }}
+        emphasis={true}
+        client={await client()}
+        edition="en"
+      />,
+    )
+    const link = screen.getByRole("link", { name: "Back Face" })
+    expect(link).toHaveAttribute("href", "/cards/SYN-01EN#f:back")
+    await userEvent.hover(link)
+    expect(
+      screen.getByRole("tooltip").querySelector("[data-image-face='f:back']"),
+    ).toBeInTheDocument()
+    await userEvent.click(link)
+    expect(router.state.location.hash).toBe("#f:back")
+  })
+
   it("lists several linked cards with image, preferred name and edition, closing by × or Escape", async () => {
     prefsStore.set({ uiLanguage: "zh-TW" })
     const value = cardName("手牌の王", "king")

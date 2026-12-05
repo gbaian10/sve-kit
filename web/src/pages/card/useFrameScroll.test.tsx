@@ -8,21 +8,40 @@ interface Shown {
   readonly entryKey: string
   readonly cardId: string | undefined
   readonly pending: boolean
+  readonly faceHash?: string
 }
 
-function Frame({ entryKey, cardId, pending, modal = false }: Shown & { readonly modal?: boolean }) {
+function Frame({
+  entryKey,
+  cardId,
+  pending,
+  faceHash = "",
+  modal = false,
+}: Shown & { readonly modal?: boolean }) {
   const article = useRef<HTMLElement>(null)
-  useFrameScroll({ article, active: true, pending, cardId, entryKey })
+  useFrameScroll({ article, active: true, pending, cardId, entryKey, faceHash })
+  const content = (
+    <article ref={article}>
+      <section
+        id="f:back"
+        ref={(node) => {
+          if (node)
+            node.scrollIntoView = () => {
+              const scroller = node.closest<HTMLElement>("[data-testid='scroller']")
+              if (scroller) scroller.scrollTop = 200
+            }
+        }}
+      />
+    </article>
+  )
   // The modal's dialog body scrolls; it has no marker, the card's own wrapper sits inside it.
   return modal ? (
     <div data-testid="scroller">
-      <div data-card-overlay="">
-        <article ref={article} />
-      </div>
+      <div data-card-overlay="">{content}</div>
     </div>
   ) : (
     <div data-card-scroll="" data-testid="scroller">
-      <article ref={article} />
+      {content}
     </div>
   )
 }
@@ -95,6 +114,17 @@ describe("scrolling inside the card frame", () => {
     frame.scrollTo(300)
     frame.show(card("b", "c:a"))
     expect(frame.scroller.scrollTop).toBe(300)
+  })
+
+  it("opens a referenced face and restores the position the reader left on back", () => {
+    const target = { ...card("b", "c:b"), faceHash: "#f:back" }
+    const frame = setup(card("a", "c:a"))
+    frame.show(target)
+    expect(frame.scroller.scrollTop).toBe(200)
+    frame.scrollTo(330)
+    frame.show(card("c", "c:c"))
+    frame.show(target)
+    expect(frame.scroller.scrollTop).toBe(330)
   })
 
   it("finds the scrolling body of the modal, which wraps the card without a marker", () => {

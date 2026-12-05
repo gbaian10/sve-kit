@@ -1,5 +1,5 @@
 import { createContext, type MouseEvent, useContext } from "react"
-import { type To, useNavigate } from "react-router"
+import { parsePath, type To, useNavigate } from "react-router"
 
 import type { CardSummary } from "../../data"
 import { printingPath } from "../../domain/cardRoute"
@@ -44,7 +44,12 @@ export const CardLinkContext = createContext<((card: CardSummary) => CardLinkTar
 
 export function useCardLinkTarget(): (card: CardSummary) => CardLinkTarget {
   const linkOf = useContext(CardLinkContext)
-  return linkOf ?? defaultLink
+  return (card) => {
+    const link = (linkOf ?? defaultLink)(card)
+    if (card.referenceFaceId === undefined) return link
+    const path = typeof link.to === "string" ? parsePath(link.to) : link.to
+    return { ...link, to: { ...path, hash: `#${card.referenceFaceId}` }, back: false }
+  }
 }
 
 function defaultLink(card: CardSummary): CardLinkTarget {
