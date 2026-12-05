@@ -33,10 +33,10 @@ records:
     reason: 維護者判定：依綜合規則 5.8.2（日文 CR 1.27.0），搜尋牌堆後必須洗牌；英文補明洗牌步驟不改變效果。
   - face_id: f:209c6d5e58cc5811bfe1fb2c549e474d
     region: en
-    comparison_hash: sha256:300e08b9df3ff758822b6a950c0300ae8722911186bb9c9d7fbdbde0e0aea3b9
+    comparison_hash: sha256:ca7f0bc584afbbf492a8f479f85ffba349e7f66d6c2c12a5a2c977a76387c57c
     classification: same_effect
     method: ai
-    reason: 逐版本比對完整主文與補充欄：條件、費用、對象、數量、區域及解決順序一致；差異為同義措辭、代名詞的明示或既有規則提醒。
+    reason: 逐版本比對完整主文與補充欄：條件、費用、對象、數量、區域及解決順序一致；差異為同義措辭、代名詞的明示或既有規則提醒。部分版次省略同一個衍生物的附錄定義。
   - face_id: f:209c6d5e58cc5811bfe1fb2c549e474d
     region: jp
     comparison_hash: sha256:fda422a707fff8c736abd7d441d94d36f29e1a7327470d694bb4ecca41ee3e73
@@ -99,10 +99,10 @@ records:
     reason: 逐版本比對完整主文與補充欄：條件、費用、對象、數量、區域及解決順序一致；差異為同義措辭、代名詞的明示或既有規則提醒。
   - face_id: f:38614455bcb1562a83e20545b73b85f2
     region: en
-    comparison_hash: sha256:e29af3f891c4eb5c231eb9ab2dd5bd3a50a00ee9e4f1a18f07c110593987b176
+    comparison_hash: sha256:1aec4595ebc0bd349ba8706c2553f2d6324fc0ab6d592aed9b8ee379e3efb98c
     classification: same_effect
     method: ai
-    reason: 逐版本比對完整主文與補充欄：條件、費用、對象、數量、區域及解決順序一致；差異為同義措辭、代名詞的明示或既有規則提醒。
+    reason: 逐版本比對完整主文與補充欄：條件、費用、對象、數量、區域及解決順序一致；差異為同義措辭、代名詞的明示或既有規則提醒。各版次的附錄定義相同。
   - face_id: f:485425fd168853c99d93da112bcfc535
     region: jp
     comparison_hash: sha256:4512195bcde6af70dea9b0622c9489efe56e29a19d76b6025bc5f329728bb460

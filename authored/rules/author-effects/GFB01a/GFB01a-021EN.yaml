@@ -25,5 +25,9 @@ cards:
           quick: true
         line: 2
     admission: light
+    token_sources:
+      - card: BP02-T02
+        line: 1
+        section: 1
 format: 2
 kind: author_effect_set
