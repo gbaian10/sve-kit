@@ -6,6 +6,6 @@ Rust crates for the rules engine and battle tools. The shared [website](../web/R
 - `engine/` — rules engine shared by the server, the browser (WASM) and desktop builds
 - `battle-host/` — local match host: one ordered channel per seat over one engine authority, run in the browser Worker
 - `scenario-runner/` — engine-neutral scenario runner
-- `selfplay/` — random self-play over the battle host: whole-catalogue decks, invariants, replay records and timings
+- `selfplay/` — random self-play over the battle host: whole-catalogue decks, pinned baselines, invariants, replay records and timings
 
 The planned `server/` will be the authoritative game server on the `ws.` subdomain.

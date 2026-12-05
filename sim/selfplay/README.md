@@ -82,6 +82,73 @@ record still has commands, is a `replay` failure and fails the command. A record
 before the match does replays to `record_end`: the `no_answer` matches stop that way,
 because the question that had no answer was never submitted.
 
+The standalone `replay` command uses the default submission and event limits. To repeat
+the verification of a baseline with custom limits, run `baseline` with the same definition.
+
+### Baseline
+
+`baseline <inputs.json> <programs.json> <baseline.json> <out-dir>` plays a pinned set of
+matches one after another and replays every one that finished. Later engine, bot and schedule
+work is measured on the same matches. The file states everything that names them:
+
+```json
+{
+  "identity": {
+    "snapshot": "<sha256>",
+    "programs": "<sha256>",
+    "rules": "<sha256>"
+  },
+  "limits": { "decisions": 3000, "events": 2000 },
+  "decks": [
+    {
+      "label": "a",
+      "weight": 1,
+      "construction": { "kind": "class", "value": "ロイヤル" },
+      "main": { "BP01-001": 3, "…": 1 }
+    }
+  ],
+  "matches": [{ "decks": ["a", "a"], "first_chooser": "p1", "seed": 1 }]
+}
+```
+
+`identity` repeats the three digests under `identity` in `inputs.json`: the snapshot manifest,
+the program package and the bound rules. A change to any of these digests fails admission.
+The report also records the SHA-256 of the exact `inputs.json` bytes that the host loaded.
+Use that digest to identify the keyword registry and reader projections used by a run.
+Use the same inputs and executable to reproduce its records and terminal boards.
+`limits` sets the two count-based stops. `run` uses 3,000 submissions and 2,000 events.
+Each entry in `decks` must be admitted under a unique label and have a positive weight.
+A match names its decks by label in seat order, the seat that chooses who goes first,
+and one seed for the engine and every answer.
+
+The command writes every original record to `records.jsonl`. Each unfinished match or
+divergent replay also has an entry in `failures.jsonl` and a failure group in `summary.json`.
+A divergent replay uses the failure kind `replay` and keeps the original result in
+`outcomes`. The baseline summary includes the following fields in addition to the shared
+match statistics from `run`.
+
+| Field                | Content                                                                                                           |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `identity`, `limits` | As the file states them                                                                                           |
+| `inputs_sha256`      | Digest of the full battle inputs document used for this run                                                       |
+| `finished`           | Matches the rules ended                                                                                           |
+| `replayed`           | Finished matches whose replay was the same match                                                                  |
+| `matches`            | Per match: its end, winner, turns, submissions, wall, host and serialization time, board digest and replay result |
+| `peak_rss_kib`       | Peak resident memory: `prepare` while loading the inputs and admitting the decks, `matches` from then on          |
+| `wall_seconds`       | Elapsed whole seconds for all matches, replays and writing their JSONL records                                    |
+
+A replay is the same match when every receipt, the way the match ended and both seats' last
+updates are the same. `board_sha256` is the SHA-256 of those two updates, or an empty string
+if the match never opened. `diverged` names the first difference. Only finished matches are
+replayed. The command fails, after writing the files, unless every match finished and
+replayed to the same result and board.
+
+`wall_micros` covers the first play from opening the match, the harness included. The peaks
+come from `/proc/self/status` and are `null` where it does not exist. Where the system cannot
+restart the count after preparation (`restarted` is `false`), both readings use the process
+high-water mark. Timings, the slowest submissions selected by timing, and memory peaks may
+vary between runs.
+
 ## What counts as a failure
 
 | Kind             | Meaning                                                                                     |
@@ -91,8 +158,8 @@ because the question that had no answer was never submitted.
 | `invariant`      | A check below failed                                                                        |
 | `no_answer`      | No answer satisfies the question's stated domain (`proven` when the whole domain was tried) |
 | `rejected`       | The host refused four answers in a row that the stated domain allows                        |
-| `decision_limit` | No result after 3,000 submissions                                                           |
-| `event_limit`    | One submission committed more than 2,000 events for a seat                                  |
+| `decision_limit` | The match reached the submission limit before a rules result (default 3,000)                |
+| `event_limit`    | One submission exceeded the event limit for a seat (default 2,000)                          |
 | `load`           | The decks did not open                                                                      |
 | `panic`          | The host panicked                                                                           |
 | `replay`         | Only in a replay: the match no longer follows the record                                    |
@@ -141,5 +208,5 @@ differs (the script then exits with 1), `panic: …` for a trap (it stops there)
 ## Tests
 
 `python3 .github/ci/rust_tests.py test --locked -p sve-selfplay` plays a synthetic export end
-to end and, on the public card inputs the wrapper generates, two fixed seeds for 30
-submissions each. Large runs are a local job.
+to end, a baseline included, and, on the public card inputs the wrapper generates, two fixed
+seeds for 30 submissions each. Large runs and baselines on real cards are a local job.
