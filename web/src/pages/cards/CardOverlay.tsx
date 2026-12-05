@@ -3,6 +3,7 @@ import {
   type RefObject,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -95,8 +96,7 @@ const DRAWER_SIDE_CLASS = {
   right: "right-0 border-l starting:translate-x-full data-[state=closing]:translate-x-full",
 } as const
 const EXIT_MS = 200
-// Putting the opening cell back waits for the frame to give the width back, then for the position
-// to hold still; a layout that never settles gives up here and only keeps the cell in view.
+// A layout that never settles gives up restoring the exact position and keeps the cell in view.
 const RESTORE_LIMIT_MS = 1500
 const STABLE_FRAMES = 3
 
@@ -197,8 +197,8 @@ export function useCardOverlay({
   const contentEdition = open ? edition : shown.edition
   const target = useMemo(() => parseCardParam(contentParam), [contentParam])
 
-  // One value drives both the drawer and the frame's padding, so they never disagree.
-  useEffect(() => {
+  // Set the frame's padding before paint so it reflows together with the filter sidebar.
+  useLayoutEffect(() => {
     if (!drawerOpen) return
     const style = document.documentElement.style
     style.setProperty(DRAWER_WIDTH_VAR, `${String(width)}px`)
@@ -302,12 +302,10 @@ export function useCardOverlay({
     )
   }
 
-  // Focus enters the drawer when it opens and returns to the opening cell when it closes, however
-  // it closed. The frame's padding takes a moment to give the width back, so the cell is put back
-  // where it was only after that; the modal's dialog hands focus back on its own.
+  // Return focus to the opening cell before adjusting its scroll position.
   const drawerRef = useRef<HTMLElement>(null)
   const returned = useEffectEvent(onReturned)
-  const opened = useRef<{ opener: string; top: number | undefined; drawer: boolean } | null>(null)
+  const opened = useRef<{ opener: string; top: number | undefined } | null>(null)
   // The cell the shown card was found in when its own key names none (another printing of an art
   // cell, say); it belongs to the card shown, so it lapses once another card is.
   const [placed, setPlaced] = useState<{ readonly param: string; readonly key: string } | null>(
@@ -329,7 +327,7 @@ export function useCardOverlay({
   useEffect(() => {
     if (opener !== undefined) {
       if (opened.current === null && presentation === "panel") drawerRef.current?.focus()
-      opened.current = { opener, top: openerTop, drawer: presentation === "panel" }
+      opened.current = { opener, top: openerTop }
       return
     }
     const last = opened.current
@@ -338,28 +336,23 @@ export function useCardOverlay({
     const cell = cellOf(root.current, last.opener)
     if (!cell) return
     cell.focus({ preventScroll: true })
-    let frame: number | undefined
-    let fallback: ReturnType<typeof setTimeout> | undefined
-    let done = false
+    let frame: number
     let stable = 0
     const started = performance.now()
     // Rows far from the viewport are laid out from estimates (content-visibility), so one scroll
     // rarely lands exactly: scroll, let the rows near the cell render, measure again, and accept
     // the position once it has held still for a few frames.
     const restore = () => {
-      if (done) return
       const delta = last.top === undefined ? 0 : cell.getBoundingClientRect().top - last.top
       if (Math.abs(delta) > 1) {
         window.scrollBy({ top: delta })
         stable = 0
       } else stable += 1
       if (stable >= STABLE_FRAMES) {
-        done = true
         returned(last.opener)
         return
       }
       if (performance.now() - started > RESTORE_LIMIT_MS) {
-        done = true
         const rect = cell.getBoundingClientRect()
         if (rect.bottom < 0 || rect.top > window.innerHeight)
           cell.scrollIntoView({ block: "center" })
@@ -367,35 +360,9 @@ export function useCardOverlay({
       }
       frame = requestAnimationFrame(restore)
     }
-    const start = () => {
-      frame = requestAnimationFrame(restore)
-    }
-    // The drawer hands its width back to the frame through a padding transition; the cell can only
-    // be put back once that has ended (at once when motion is reduced or no drawer was open).
-    const appFrame = document.querySelector<HTMLElement>("[data-app-frame]")
-    const animated =
-      last.drawer &&
-      appFrame !== null &&
-      !window.matchMedia("(prefers-reduced-motion: reduce)").matches &&
-      !/^(?:0s)?$/u.test(getComputedStyle(appFrame).transitionDuration)
-    const onTransitionEnd = (event: TransitionEvent) => {
-      if (event.target !== appFrame || !event.propertyName.startsWith("padding-")) return
-      appFrame?.removeEventListener("transitionend", onTransitionEnd)
-      clearTimeout(fallback)
-      start()
-    }
-    if (animated) {
-      appFrame.addEventListener("transitionend", onTransitionEnd)
-      fallback = setTimeout(() => {
-        appFrame.removeEventListener("transitionend", onTransitionEnd)
-        start()
-      }, EXIT_MS * 3)
-    } else start()
+    frame = requestAnimationFrame(restore)
     return () => {
-      done = true
-      if (frame !== undefined) cancelAnimationFrame(frame)
-      clearTimeout(fallback)
-      appFrame?.removeEventListener("transitionend", onTransitionEnd)
+      cancelAnimationFrame(frame)
     }
   }, [opener, openerTop, presentation, root])
 

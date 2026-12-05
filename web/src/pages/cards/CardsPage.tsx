@@ -530,7 +530,8 @@ export function CardsPage() {
   const [sidebarChoice, setSidebarChoice] = useState<boolean | null>(null)
   // With a card open the sidebar folds unless the window is wide enough for both, or it was chosen.
   const sidebarEdge = drawerSide === "left" ? ("right" as const) : ("left" as const)
-  const sidebarCollapsed = sidebarChoice ?? (cardOverlay.drawer !== null && !wideEnoughForBoth)
+  const drawerOpen = cardOverlay.open && cardOverlay.presentation === "panel"
+  const sidebarCollapsed = sidebarChoice ?? (drawerOpen && !wideEnoughForBoth)
   const countScope = JSON.stringify([readiness.root, readiness.manifestHash, edition, query.unit])
   const view = chosenView ?? prefs.viewMode
   const searchBelow = (

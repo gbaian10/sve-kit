@@ -90,26 +90,43 @@ def test_release_hashes_every_file_and_writes_the_manifest(tmp_path: Path):
     work = tmp_path / "work"
     work.mkdir()
     det, rec = work / "det.onnx", work / "rec.onnx"
+    small = work / "small.onnx"
     det.write_bytes(b"det model")
     rec.write_bytes(b"rec model")
+    small.write_bytes(b"small model")
     artifacts.write_index(work / "idx", "jp", index(4))
     artifacts.write_index(work / "idx", "en", index(3, seed=2))
+    artifacts.write_index(work / "small-idx", "jp", index(4, seed=3))
+    artifacts.write_index(work / "small-idx", "en", index(3, seed=4))
     out = tmp_path / "release"
-    manifest = artifacts.release(out, (1, det), (2, rec), {ed: (work / "idx", ed, "2026-10-29") for ed in ("jp", "en")})
+    manifest = artifacts.release(
+        out,
+        (1, det),
+        (2, rec),
+        {ed: (work / "idx", ed, "2026-10-29") for ed in ("jp", "en")},
+        small=artifacts.RecRelease(2, small, {ed: (work / "small-idx", ed, "2026-10-29") for ed in ("jp", "en")}),
+    )
     assert manifest == json.loads((out / "manifest.json").read_text())
     assert manifest["format"] == artifacts.FORMAT
     assert manifest["det"]["version"] == 1 and manifest["det"]["grow"] == artifacts.DET_PARAMS["grow"]
     assert manifest["rec"]["version"] == 2 and manifest["rec"]["scoring"] == artifacts.REC_SCORING
     assert manifest["index"]["jp"]["count"] == 4 and manifest["index"]["en"]["count"] == 3
     assert manifest["index"]["jp"]["rec"] == 2 and manifest["index"]["jp"]["data_version"] == "2026-10-29"
-    entries = [manifest["det"], manifest["rec"]] + [
-        manifest["index"][ed][part] for ed in ("jp", "en") for part in artifacts.SUFFIX
-    ]
+    entries = [manifest["det"]]
+    for recogniser in (manifest, manifest["small"]):
+        entries.append(recogniser["rec"])
+        for ed in ("jp", "en"):
+            entries.extend(recogniser["index"][ed][part] for part in artifacts.SUFFIX)
     for entry in entries:
         path = out / entry["file"]
         assert path.name.startswith(entry["sha256"])  # content-addressed, so it can be cached forever
         assert artifacts.sha256(path) == entry["sha256"] and path.stat().st_size == entry["bytes"]
     assert manifest["det"]["file"].startswith("models/") and manifest["index"]["en"]["hub"]["file"].startswith("index/")
+    assert (out / manifest["small"]["rec"]["file"]).read_bytes() == small.read_bytes()
+    for ed in ("jp", "en"):
+        for part, suffix in artifacts.SUFFIX.items():
+            descriptor = manifest["small"]["index"][ed][part]
+            assert (out / descriptor["file"]).read_bytes() == (work / "small-idx" / f"{ed}{suffix}").read_bytes()
 
 
 def test_release_refuses_unknown_editions(tmp_path: Path):

@@ -42,18 +42,8 @@ def _put(root: Path, folder: str, suffix: str, raw: bytes) -> dict[str, object]:
     return {"file": file, "bytes": len(raw), "sha256": digest}
 
 
-def write_release(root: Path, *, rec_model: bytes = b"rec-1 model") -> Manifest:
-    """A tiny release laid out like `sve_scan release`, with synthetic bytes."""
-    root.mkdir(parents=True, exist_ok=True)
-    manifest: Manifest = {
-        "format": 1,
-        "det": {
-            "version": 1,
-            **_put(root, "models", ".onnx", b"det-1 model"),
-            "input": 256,
-            "stride": 8,
-            "grow": 1.0,
-        },
+def _write_recogniser(root: Path, rec_model: bytes) -> Manifest:
+    recogniser: Manifest = {
         "rec": {
             "version": 1,
             **_put(root, "models", ".onnx", rec_model),
@@ -69,7 +59,7 @@ def write_release(root: Path, *, rec_model: bytes = b"rec-1 model") -> Manifest:
         def part(name: str, size: int, tag: bytes = tag) -> bytes:
             return hashlib.shake_256(name.encode() + tag).digest(size)
 
-        manifest["index"][edition] = {
+        recogniser["index"][edition] = {
             "rec": 1,
             "data_version": f"2026.11.07-{edition}",
             "count": COUNT,
@@ -78,6 +68,31 @@ def write_release(root: Path, *, rec_model: bytes = b"rec-1 model") -> Manifest:
             "hub": _put(root, "index", ".hub", part("hub", COUNT * 4)),
             "cards": _put(root, "index", ".json", json.dumps([tag.decode()]).encode()),
         }
+    return recogniser
+
+
+def write_release(
+    root: Path, *, rec_model: bytes = b"rec-1 model", small: bool = False
+) -> Manifest:
+    """A tiny release laid out like `sve_scan release`, with synthetic bytes."""
+    root.mkdir(parents=True, exist_ok=True)
+    manifest: Manifest = {
+        "format": 1,
+        "det": {
+            "version": 1,
+            **_put(root, "models", ".onnx", b"det-1 model"),
+            "input": 256,
+            "stride": 8,
+            "grow": 1.0,
+        },
+        **_write_recogniser(root, rec_model),
+    }
+    if small:
+        manifest["small"] = _write_recogniser(root, b"rec-s1 model")
+        for edition in ("jp", "en"):
+            manifest["small"]["index"][edition]["cards"] = manifest["index"][edition][
+                "cards"
+            ]
     write_manifest(root, manifest)
     return manifest
 
@@ -219,18 +234,24 @@ def test_upload_sends_hashed_files_first_and_manifest_last(
     tmp_path: Path, remote: tuple[R2Store, ServerState, Loopback]
 ) -> None:
     store, state, _ = remote
-    write_release(tmp_path)
+    manifest = write_release(tmp_path, small=True)
     release = load_release(tmp_path)
+    summary = report(release)
+    assert summary["small"] == {"rec": "rec-s1", "index": summary["index"]}
     result = upload_scan(store, release, jobs=3)
     assert result == {
         "mode": "execute",
-        "written_files": 10,
+        "written_files": 17,
         "unchanged_files": 0,
         "manifest": "updated",
         "cdn_verification": "not_checked",
     }
     written = puts(state)
     assert written[-1] == MANIFEST
+    small = manifest["small"]
+    assert f"scan/{small['rec']['file']}" in written[:-1]
+    for edition in ("jp", "en"):
+        assert f"scan/{small['index'][edition]['vectors']['file']}" in written[:-1]
     assert sorted(written[:-1]) == sorted(item.key for item in release.files)
     assert state.objects[MANIFEST] == Stored(
         release.manifest, state.objects[MANIFEST].etag, INDEX_HEADERS
@@ -243,7 +264,7 @@ def test_upload_sends_hashed_files_first_and_manifest_last(
 
     start = len(state.operations)
     again = upload_scan(store, release)
-    assert (again["written_files"], again["unchanged_files"]) == (0, 10)
+    assert (again["written_files"], again["unchanged_files"]) == (0, 17)
     assert again["manifest"] == "unchanged"
     assert puts(state, start) == []
 

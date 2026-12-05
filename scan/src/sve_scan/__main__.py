@@ -23,6 +23,7 @@ COMMANDS = {
     "card-photo": ("card_photo", "photo of one physical card -> official-style card image"),
     # recogniser
     "rec-train": ("rec_train", "train the recogniser"),
+    "rec-distill": ("rec_distill", "train aligned and independent small recognisers"),
     "rec-export": ("rec_export", "phone model (weights-only int8 ONNX)"),
     "rec-hub": ("rec_hub", "hub correction values"),
     "index": ("rec_index", "card index per edition"),
