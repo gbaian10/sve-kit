@@ -713,8 +713,13 @@ def _event_count_number(value: int, before: str, after: str) -> Number | None:
         and source_unit(counted, match["unit"]).merge_allowed
     ):
         return _quantity("selection_count", value, match["unit"])
-    if re.search(r"(?:自分|相手)が手札を$", before) and re.match(
-        r"^枚以上捨てたとき" + _END, after
+    if (
+        re.search(r"(?:自分|相手)が手札を$", before)
+        and re.match(r"^枚以上捨てたとき" + _END, after)
+    ) or (
+        value > 0
+        and before.endswith("回、自分のカード")
+        and after.startswith("枚以上がEXエリアを離れたとき、")
     ):
         return Number("Nat", "threshold", value, "枚")
     if re.search(r"(?:自分|相手)のデッキ$", before) and re.match(

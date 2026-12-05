@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from sve_carddb.contracts.four_layer import GlossaryReference
+from sve_carddb.contracts.four_layer import Constant, GlossaryReference, QuantitySpec
 from sve_carddb.domains.translations.four_layer_classification import Term
 from sve_carddb.domains.translations.four_layer_derivation import derive_source
 from sve_carddb.domains.translations.four_layer_kinds import KindFacts
@@ -71,6 +71,30 @@ def n3_classifier() -> Classifier:
 @pytest.fixture
 def engine() -> Classifier:
     return n3_classifier()
+
+
+def test_faceup_evolve_cost_replacement_keeps_both_comparisons(
+    engine: Classifier,
+) -> None:
+    subject = "自分のエボルヴデッキの表向きのエボルヴフォロワーが"
+    raw = (
+        f"これをプレイする際、{subject}4枚以上なら、コストを-2する。"
+        f"{subject}7枚なら、代わりに-5する。"
+    )
+    derived = derive_source(raw, source(raw), engine)
+    assert not derived.recognized[0].issues
+    frame, binding = derived.bind(0)
+    derived.verify(raw, engine, frame, binding)
+    assert [
+        (value.mode, value.expr.value)
+        for value in binding.values.values()
+        if isinstance(value, QuantitySpec) and isinstance(value.expr, Constant)
+    ] == [("at_least", 4), ("exact", 7)]
+    assert [
+        binding.values[slot.name]
+        for slot in frame.leaf_schema.slots
+        if slot.role == "cost_delta_magnitude"
+    ] == [2, 5]
 
 
 @pytest.mark.parametrize(
