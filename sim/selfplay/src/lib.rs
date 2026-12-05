@@ -4,7 +4,8 @@
 //! Both seats are wire players: every decision is a contract [`Answer`](sve_battle_contract::Answer)
 //! chosen at random inside the domain the question states, so a match exercises the same
 //! projection, decoding and rules path as the browser Worker. A seed names the decks and
-//! every answer; the record of a match replays without this crate's generators.
+//! every answer, or a [`baseline`] states the decks and seeds its matches; the record of a
+//! match replays without this crate's generators.
 
 #![expect(
     clippy::multiple_crate_versions,
@@ -15,6 +16,7 @@ extern crate alloc;
 
 pub mod answer;
 pub mod arena;
+pub mod baseline;
 pub mod check;
 pub mod cli;
 pub mod lineup;

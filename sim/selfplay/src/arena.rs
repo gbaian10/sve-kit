@@ -5,8 +5,18 @@ use crate::pool::{Deck, Pools};
 use alloc::collections::BTreeMap;
 use core::fmt;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest as _, Sha256};
 use sve_battle_contract::Seat;
 use sve_battle_host::LocalSession;
+
+/// Lowercase hexadecimal SHA-256 of a text, the form content identities are stated in.
+pub(crate) fn sha256(text: &str) -> String {
+    Sha256::digest(text.as_bytes())
+        .iter()
+        .flat_map(|byte| [byte >> 4_u8, byte & 15])
+        .filter_map(|nibble| char::from_digit(u32::from(nibble), 16))
+        .collect()
+}
 
 /// Seat controller in the host's setup document; self-play seats are always players.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -1,4 +1,5 @@
-//! The whole tool on a synthetic public export: compose the inputs, run seeds, replay records.
+//! The whole tool on a synthetic public export: compose the inputs, run seeds, replay records,
+//! play a baseline.
 
 #![expect(
     clippy::unwrap_used,
@@ -17,8 +18,10 @@ use std::env::temp_dir;
 use std::fs::{create_dir_all, read_to_string, remove_dir_all, write};
 use std::path::{Path, PathBuf};
 use std::process::id;
+use sve_battle_contract::Seat;
+use sve_selfplay::baseline::Baseline;
 use sve_selfplay::cli::command;
-use sve_selfplay::play::{End, Limits, Record, play, replay};
+use sve_selfplay::play::{End, Limits, Record, diverged, play, play_setup, replay};
 use sve_selfplay::published::Published;
 
 const CARDS: usize = 60;
@@ -455,18 +458,24 @@ fn a_legal_listed_deck_can_play_and_count_fanfares_without_a_random_pool() {
     assert!(played_any, "{cards}");
 }
 
+/// The synthetic export prepared without the files in between.
+fn published() -> Published {
+    let (reader, programs) = export();
+    let part = |pointer: &str| reader.pointer(pointer).unwrap();
+    let inputs = json!({
+        "snapshot": part("/snapshot"), "rules": part("/rules"),
+        "keywords": r#"{"format":1,"kind":"keyword_registry","rule_names":{}}"#,
+        "references": part("/references"),
+        "printings": part("/projection/printings"),
+        "engine_identity": part("/projection/engine_identity"),
+        "identity": fixture::identity(&programs, part("/rules").as_str().unwrap()),
+    });
+    Published::new(&inputs.to_string(), &programs).unwrap()
+}
+
 #[test]
 fn a_seed_names_one_match_and_a_changed_record_fails_its_replay() {
-    let (reader, programs) = export();
-    let inputs = json!({
-        "snapshot": reader["snapshot"], "rules": reader["rules"],
-        "keywords": r#"{"format":1,"kind":"keyword_registry","rule_names":{}}"#,
-        "references": reader["references"],
-        "printings": reader["projection"]["printings"],
-        "engine_identity": reader["projection"]["engine_identity"],
-        "identity": fixture::identity(&programs, reader["rules"].as_str().unwrap()),
-    });
-    let published = Published::new(&inputs.to_string(), &programs).unwrap();
+    let published = published();
     assert_eq!(published.excluded(), []);
     assert_eq!(published.unprogrammed(), 0);
 
@@ -505,20 +514,322 @@ fn a_seed_names_one_match_and_a_changed_record_fails_its_replay() {
     shorter.steps.pop();
     assert_eq!(failure_of(&shorter).0, "record_end");
 
-    let stopped = play(
-        published.arena(),
-        11,
-        Limits {
-            decisions: 5,
-            ..limits
-        },
-    );
-    let End::Failed(limit) = stopped.end else {
+    let short = Limits {
+        decisions: 5,
+        ..limits
+    };
+    let mut stopped = play(published.arena(), 11, short);
+    let End::Failed(limit) = &stopped.end else {
         panic!("five submissions cannot finish a match");
     };
     assert_eq!(limit.kind, "decision_limit");
     assert_eq!(stopped.record.steps.len(), 5);
     assert_eq!(limit.board.as_array().map(Vec::len), Some(2));
+    stopped.record.steps.push(stopped.record.steps[0].clone());
+    assert!(
+        diverged(published.arena(), &stopped, short).is_some(),
+        "the sixth submission was never replayed"
+    );
+}
+
+#[test]
+fn a_stated_setup_plays_one_match_and_a_replay_that_differs_is_named() {
+    let published = published();
+    let (arena, limits) = (published.arena(), Limits::default());
+    let drawn = play(arena, 11, limits);
+    let setup = &drawn.record.setup;
+
+    // The caller's decks, first chooser and engine seed are kept; the seed draws the answers.
+    let first = play_setup(arena, 5, setup.clone(), limits);
+    assert!(matches!(first.end, End::Finished { .. }), "{:?}", first.end);
+    assert_eq!(first.record.setup, *setup);
+    assert_eq!(
+        first.record,
+        play_setup(arena, 5, setup.clone(), limits).record
+    );
+    assert_ne!(
+        first.record.steps,
+        play_setup(arena, 6, setup.clone(), limits).record.steps
+    );
+
+    assert_eq!(first.board_sha256.len(), 64);
+    assert_eq!(diverged(arena, &first, limits), None);
+    let mut other_board = first.clone();
+    other_board.board_sha256 = drawn.board_sha256;
+    assert_eq!(
+        diverged(arena, &other_board, limits).as_deref(),
+        Some("the replay stops on another board")
+    );
+    let mut other_result = first.clone();
+    other_result.end = End::Finished {
+        winner: match first.end {
+            End::Finished {
+                winner: Some(Seat::P1),
+            } => Some(Seat::P2),
+            End::Finished { .. } | End::Failed(_) => Some(Seat::P1),
+        },
+    };
+    assert_eq!(
+        diverged(arena, &other_result, limits).as_deref(),
+        Some("the replay has another result")
+    );
+    let mut other_record = first;
+    other_record.record.steps.remove(0);
+    let named = diverged(arena, &other_record, limits).unwrap();
+    assert!(named.starts_with("replay: step 0 got rejected"), "{named}");
+}
+
+/// A folder holding the synthetic export composed into battle inputs.
+fn composed(name: &str) -> Folder {
+    let folder = Folder::new(name);
+    written(&folder);
+    run(&[
+        "prepare",
+        &folder.text("reader"),
+        &folder.text("export"),
+        &folder.text("inputs"),
+    ])
+    .unwrap();
+    folder
+}
+
+/// A baseline on the composed inputs: their identity, two decks and three matches.
+fn baseline(folder: &Folder) -> Value {
+    let inputs = read_to_string(folder.0.join("inputs/inputs.json")).unwrap();
+    let document: Value = serde_json::from_str(&inputs).unwrap();
+    let pin = |name: &str| {
+        document
+            .pointer(&format!("/identity/{name}/sha256"))
+            .unwrap()
+            .clone()
+    };
+    json!({
+        "identity": {"snapshot": pin("snapshot"), "programs": pin("programs"), "rules": pin("rules")},
+        "limits": {"decisions": 3000, "events": 2000},
+        "decks": [listed("low", 1, 0, 40), listed("high", 1, 20, 40)],
+        "matches": [
+            {"decks": ["low", "high"], "first_chooser": "p1", "seed": 3},
+            {"decks": ["high", "low"], "first_chooser": "p2", "seed": 3},
+            {"decks": ["high", "high"], "first_chooser": "p1", "seed": 4},
+        ],
+    })
+}
+
+/// Run `baseline` on a file with these contents, writing under `out`.
+fn run_baseline(folder: &Folder, file: &Value, out: &str) -> Result<String, String> {
+    write(folder.0.join("baseline.json"), file.to_string()).map_err(|error| error.to_string())?;
+    run(&[
+        "baseline",
+        &folder.text("inputs/inputs.json"),
+        &folder.text("inputs/programs.json"),
+        &folder.text("baseline.json"),
+        &folder.text(out),
+    ])
+}
+
+fn summary(folder: &Folder, out: &str) -> Value {
+    serde_json::from_str(&read_to_string(folder.0.join(out).join("summary.json")).unwrap()).unwrap()
+}
+
+#[test]
+fn a_baseline_plays_its_pinned_matches_to_the_end_and_replays_them() {
+    let folder = composed("baseline");
+    let file = baseline(&folder);
+    let log = run_baseline(&folder, &file, "out").unwrap();
+    assert!(
+        log.contains("3 of 3 matches finished, 3 replayed to the same receipts and board"),
+        "{log}"
+    );
+
+    let report = summary(&folder, "out");
+    assert_eq!(report["identity"], file["identity"]);
+    assert_eq!(report["limits"], file["limits"]);
+    let inputs = read_to_string(folder.0.join("inputs/inputs.json")).unwrap();
+    assert_eq!(report["inputs_sha256"], fixture::hex(inputs.as_bytes()));
+    let counts = ["games", "finished", "replayed"].map(|field| report[field].as_u64());
+    assert_eq!(counts, [Some(3); 3], "{report}");
+    assert_eq!(report["failures"], json!([]), "{report}");
+    let matches = report["matches"].as_array().unwrap();
+    let named: Vec<Value> = matches
+        .iter()
+        .map(|played| {
+            json!({"decks": played["decks"], "first_chooser": played["first_chooser"],
+                "seed": played["seed"], "end": played["end"], "diverged": played["diverged"]})
+        })
+        .collect();
+    let expected: Vec<Value> = file["matches"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|pairing| {
+            json!({"decks": pairing["decks"], "first_chooser": pairing["first_chooser"],
+                "seed": pairing["seed"], "end": "finished", "diverged": null})
+        })
+        .collect();
+    assert_eq!(named, expected);
+    for played in matches {
+        assert!(played["decisions"].as_u64() > Some(0), "{played}");
+        let wall = played["wall_micros"].as_u64().unwrap();
+        let engine = played["engine_micros"].as_u64().unwrap();
+        let encode = played["encode_micros"].as_u64().unwrap();
+        assert!(wall >= engine.saturating_add(encode));
+        assert_eq!(played["board_sha256"].as_str().map(str::len), Some(64));
+    }
+    // Each match seats the decks it names: `high` sits four times, once against itself.
+    let lineup: Vec<Value> = report["lineup"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|deck| json!([deck["label"], deck["seats"], deck["mirrors"]]))
+        .collect();
+    assert_eq!(lineup, [json!(["low", 2, 0]), json!(["high", 4, 1])]);
+    let reports_rss = read_to_string("/proc/self/status")
+        .is_ok_and(|status| status.lines().any(|line| line.starts_with("VmHWM:")));
+    let peaks = &report["peak_rss_kib"];
+    for phase in ["prepare", "matches"] {
+        let reading = peaks.get(phase).unwrap();
+        if reports_rss {
+            assert!(reading.as_u64().is_some_and(|kib| kib > 0));
+        } else {
+            assert!(reading.is_null());
+        }
+    }
+    assert!(peaks["restarted"].is_boolean());
+}
+
+#[test]
+fn a_baseline_keeps_its_records_and_names_the_same_matches_again() {
+    let folder = composed("baseline-again");
+    let file = baseline(&folder);
+    run_baseline(&folder, &file, "out").unwrap();
+    let records = json_lines(&folder.0.join("out/records.jsonl"));
+    let setups: Vec<Value> = records
+        .iter()
+        .map(|record| {
+            let setup = &record["setup"];
+            json!([
+                setup["decks"][0]["main"][0],
+                setup["decks"][1]["main"][0],
+                setup["first_chooser"],
+                setup["seed"]
+            ])
+        })
+        .collect();
+    assert_eq!(
+        setups,
+        [
+            json!(["test-t-000", "test-t-020", "p1", "3"]),
+            json!(["test-t-020", "test-t-000", "p2", "3"]),
+            json!(["test-t-020", "test-t-020", "p1", "4"]),
+        ]
+    );
+    assert_eq!(
+        json_lines(&folder.0.join("out/failures.jsonl")),
+        Vec::<Value>::new()
+    );
+
+    run_baseline(&folder, &file, "again").unwrap();
+    let record_digest = |out: &str| {
+        let text = read_to_string(folder.0.join(out).join("records.jsonl")).unwrap();
+        fixture::hex(text.as_bytes())
+    };
+    assert_eq!(record_digest("again"), record_digest("out"));
+    let played = |out: &str| -> Vec<Value> {
+        summary(&folder, out)["matches"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|entry| {
+                json!([
+                    entry["end"],
+                    entry["winner"],
+                    entry["turns"],
+                    entry["decisions"],
+                    entry["board_sha256"]
+                ])
+            })
+            .collect()
+    };
+    assert_eq!(played("out"), played("again"));
+}
+
+#[test]
+fn a_baseline_that_cannot_be_played_as_pinned_is_refused() {
+    let folder = composed("baseline-refused");
+    let refused = |change: fn(&mut Value)| {
+        let mut file = baseline(&folder);
+        change(&mut file);
+        run_baseline(&folder, &file, "out").unwrap_err()
+    };
+    let other = refused(|file| file["identity"]["rules"] = json!("0".repeat(64)));
+    assert!(
+        other.starts_with("baseline: the inputs' rules is ")
+            && other.ends_with(&format!(", not the pinned {}", "0".repeat(64))),
+        "{other}"
+    );
+    let mut published = published();
+    published
+        .list(&json!({"decks": [listed("previous", 1, 0, 40)]}).to_string())
+        .unwrap();
+    let previous = published.arena().lineup.clone();
+    let mut short_deck = baseline(&folder);
+    short_deck["decks"][1] = listed("short", 1, 0, 39);
+    let invalid: Baseline = serde_json::from_value(short_deck).unwrap();
+    assert_eq!(
+        invalid.resolve(&mut published).unwrap_err(),
+        "baseline: refused decks: short (main deck has 39 cards)"
+    );
+    assert!(
+        published.arena().lineup == previous,
+        "the rejected file replaced the installed decks"
+    );
+    assert_eq!(
+        refused(|file| file["decks"][1]["label"] = json!("low")),
+        "baseline: two decks are labelled low"
+    );
+    assert_eq!(
+        refused(|file| file["matches"][0]["decks"][1] = json!("missing")),
+        "baseline: a match names the unlisted deck missing"
+    );
+    assert_eq!(
+        refused(|file| file["matches"] = json!([])),
+        "baseline: the file names no match"
+    );
+    let malformed = refused(|file| *file = json!({}));
+    assert!(
+        malformed.starts_with("baseline: missing field"),
+        "{malformed}"
+    );
+    assert!(!folder.0.join("out").exists(), "nothing was played");
+}
+
+#[test]
+fn a_baseline_match_that_does_not_finish_fails_the_command_after_the_report() {
+    let folder = composed("baseline-unfinished");
+    let mut file = baseline(&folder);
+    file["limits"]["decisions"] = json!(5);
+    assert_eq!(
+        run_baseline(&folder, &file, "out").unwrap_err(),
+        "baseline: 3 of 3 matches did not finish and replay to the same receipts and board"
+    );
+    let report = summary(&folder, "out");
+    assert_eq!(report["finished"], 0);
+    assert_eq!(report["replayed"], 0);
+    assert_eq!(report["outcomes"], json!({"decision_limit": 3}));
+    let ends: Vec<Value> = report["matches"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|played| json!([played["end"], played["winner"], played["decisions"]]))
+        .collect();
+    assert_eq!(ends, vec![json!(["decision_limit", null, 5]); 3]);
+    let failures = json_lines(&folder.0.join("out/failures.jsonl"));
+    assert_eq!(failures.len(), 3);
+    assert_eq!(failures[0]["failure"]["kind"], "decision_limit");
+    assert_eq!(
+        failures[0]["record"]["steps"].as_array().map(Vec::len),
+        Some(5)
+    );
 }
 
 #[test]
@@ -526,6 +837,7 @@ fn wrong_usage_and_missing_inputs_are_reported() {
     assert!(run(&[]).unwrap_err().starts_with("usage:"));
     assert!(run(&["run", "only-one"]).unwrap_err().starts_with("usage:"));
     assert!(run(&["replay"]).unwrap_err().starts_with("usage:"));
+    assert!(run(&["baseline"]).unwrap_err().starts_with("usage:"));
     let folder = Folder::new("missing");
     let missing = run(&[
         "prepare",
