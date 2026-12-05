@@ -10,6 +10,7 @@ import { memoryCache } from "../../test-utils/cache"
 import {
   fakeScanCdn,
   fullCache,
+  removeScanGpu,
   RUNTIME,
   SCAN_BASE,
   scanPublication,
@@ -49,11 +50,31 @@ beforeEach(() => {
 })
 afterEach(() => {
   prefsStore.set(DEFAULT_PREFS)
-  Reflect.deleteProperty(navigator, "gpu")
+  removeScanGpu()
   vi.restoreAllMocks()
 })
 
 describe("ScanModelsPage", () => {
+  it("keeps the page frame while the first WebGPU check runs", async () => {
+    stubScanGpu(() => new Promise(() => undefined))
+    await setup().render()
+    expect(screen.getByRole("status")).toHaveTextContent("正在檢查 WebGPU 支援…")
+    expect(screen.getByRole("heading", { name: "拍卡辨識模型" })).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: "回查卡" })).toHaveAttribute("href", "/cards/scan")
+  })
+
+  it("checks WebGPU once per page load and shows the page at once when it opens again", async () => {
+    const requestAdapter = vi.fn(() => Promise.resolve({}))
+    stubScanGpu(requestAdapter)
+    const { unmount } = await setup().render()
+    expect(await row("找卡模型")).toBeInTheDocument()
+    unmount()
+    await setup().render()
+    expect(screen.queryByText("正在檢查 WebGPU 支援…")).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "全部下載" })).toBeInTheDocument()
+    expect(requestAdapter).toHaveBeenCalledTimes(1)
+  })
+
   it("offers card search and makes no model requests when the adapter request rejects", async () => {
     stubScanGpu(() => Promise.reject(new Error("blocked by driver")))
     const page = setup({ language: "ja" })

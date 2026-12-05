@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto"
 
 import type { ScanRuntimeBinary } from "../data/scan-runtime"
+import { resetScanWebGpuSupport } from "../pages/scan/webgpu-support"
 import { memoryCache } from "./cache"
 
 // A tiny synthetic scan publication: placeholder model bytes (never a real model), a 4-dimensional
@@ -22,10 +23,18 @@ export const RUNTIME: ScanRuntimeBinary = {
   ],
 }
 
+/** Gives the scanner pages a WebGPU adapter (or the given answer) and forgets any earlier check. */
 export function stubScanGpu(
   requestAdapter: () => Promise<object | null> = () => Promise.resolve({}),
 ): void {
   Object.defineProperty(navigator, "gpu", { configurable: true, value: { requestAdapter } })
+  resetScanWebGpuSupport()
+}
+
+/** Takes WebGPU away, as in a browser without the API, and forgets any earlier check. */
+export function removeScanGpu(): void {
+  Reflect.deleteProperty(navigator, "gpu")
+  resetScanWebGpuSupport()
 }
 
 export interface FakeCard {

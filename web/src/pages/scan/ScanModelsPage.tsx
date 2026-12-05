@@ -1,5 +1,5 @@
 import { Check, ChevronLeft, Download, RefreshCw, Trash2 } from "lucide-react"
-import { useEffect, useState } from "react"
+import { type ReactNode, useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Link } from "react-router"
 
@@ -29,9 +29,28 @@ export interface ScanModelsPageProps {
 /** What the card scanner keeps on this device: each part downloads, updates and deletes on its own. */
 export function ScanModelsPage({ store = appScanModels }: ScanModelsPageProps) {
   return (
-    <ScanWebGpuGate mode="models">
+    <ScanWebGpuGate frame={(status) => <ScanModelsFrame>{status}</ScanModelsFrame>}>
       <ScanModelsPageContent store={store} />
     </ScanWebGpuGate>
+  )
+}
+
+function ScanModelsFrame({ children }: { readonly children: ReactNode }) {
+  const { t } = useTranslation()
+  return (
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 pt-4 pb-6">
+      <Link
+        to="/cards/scan"
+        className="flex items-center gap-1 self-start text-14 text-text-2 hover:text-text-1"
+      >
+        <ChevronLeft className="size-4" aria-hidden="true" /> {t("scan.models.back")}
+      </Link>
+      <div>
+        <h1 className="text-24 font-bold">{t("scan.models.title")}</h1>
+        <p className="mt-1 text-14 text-pretty text-text-2">{t("scan.models.intro")}</p>
+      </div>
+      {children}
+    </div>
   )
 }
 
@@ -80,18 +99,7 @@ function ScanModelsPageContent({ store }: { readonly store: ScanModelStore }) {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 pt-4 pb-6">
-      <Link
-        to="/cards/scan"
-        className="flex items-center gap-1 self-start text-14 text-text-2 hover:text-text-1"
-      >
-        <ChevronLeft className="size-4" aria-hidden="true" /> {t("scan.models.back")}
-      </Link>
-      <div>
-        <h1 className="text-24 font-bold">{t("scan.models.title")}</h1>
-        <p className="mt-1 text-14 text-pretty text-text-2">{t("scan.models.intro")}</p>
-      </div>
-
+    <ScanModelsFrame>
       {status && status.manifest !== "ok" && (
         <Notice
           tone={status.manifest === "offline" ? "info" : "warning"}
@@ -166,7 +174,7 @@ function ScanModelsPageContent({ store }: { readonly store: ScanModelStore }) {
         ))}
       </ul>
       <p className="text-12 text-text-3">{t("scan.models.footer")}</p>
-    </div>
+    </ScanModelsFrame>
   )
 }
 

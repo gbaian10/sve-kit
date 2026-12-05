@@ -15,7 +15,13 @@ import { renderInRouter } from "../../test-utils"
 import { TestAppWorker } from "../../test-utils/app-workers"
 import { memoryCache } from "../../test-utils/cache"
 import { stubCanvas2d } from "../../test-utils/canvas-2d"
-import { fakeScanCdn, RUNTIME, SCAN_BASE, stubScanGpu } from "../../test-utils/scan-publication"
+import {
+  fakeScanCdn,
+  removeScanGpu,
+  RUNTIME,
+  SCAN_BASE,
+  stubScanGpu,
+} from "../../test-utils/scan-publication"
 import { closeScanEngine } from "./engine"
 import { useScanResults } from "./scan-hooks"
 import { ScanPage } from "./ScanPage"
@@ -137,7 +143,7 @@ afterAll(() => {
   vi.unstubAllGlobals()
 })
 afterEach(() => {
-  Reflect.deleteProperty(navigator, "gpu")
+  removeScanGpu()
   sees.card = false
   sees.rejectStart = false
   closeScanEngine()
@@ -169,7 +175,7 @@ function setup(language?: UiLanguage) {
 
 describe("ScanPage", () => {
   it("offers card search and makes no model requests when the WebGPU API is absent", async () => {
-    Reflect.deleteProperty(navigator, "gpu")
+    removeScanGpu()
     const page = setup()
     await page.render()
     expect(await screen.findByText(/你的裝置不支援 WebGPU，無法使用拍卡辨識/)).toBeInTheDocument()

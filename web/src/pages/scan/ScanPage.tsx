@@ -11,7 +11,7 @@ import {
   RectangleVertical,
   ScanLine,
 } from "lucide-react"
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Link } from "react-router"
 
@@ -62,9 +62,34 @@ export interface ScanPageProps {
 /** Single-card scanning: aim the camera at one card and see which card it is. */
 export function ScanPage({ store = appScanModels }: ScanPageProps) {
   return (
-    <ScanWebGpuGate mode="single">
+    <ScanWebGpuGate
+      frame={(status) => (
+        <ScanFrame>
+          <div className="px-4 lg:px-0">{status}</div>
+        </ScanFrame>
+      )}
+    >
       <ScanPageContent store={store} />
     </ScanWebGpuGate>
+  )
+}
+
+function ScanFrame({
+  start,
+  children,
+}: {
+  readonly start?: ReactNode
+  readonly children: ReactNode
+}) {
+  const { t } = useTranslation()
+  return (
+    // Inside the site frame: the camera and result sheet fill the height down to the bottom tabs
+    // (edge to edge on a phone, a centred panel on a wide screen).
+    <div className="-mx-4 flex h-[calc(100dvh-3.25rem-5.25rem)] flex-col gap-3 overflow-x-clip pt-3 lg:mx-auto lg:h-[calc(100dvh-3.25rem)] lg:w-full lg:max-w-240 lg:pb-4 phone-landscape:h-[calc(100dvh-3.25rem)]">
+      <h1 className="sr-only">{t("scan.single.heading")}</h1>
+      <ScanModeTabs mode="single" start={start} />
+      {children}
+    </div>
   )
 }
 
@@ -253,30 +278,25 @@ function ScanPageContent({ store }: { readonly store: ScanModelStore }) {
   const recent = results.slice(picks.length)
 
   return (
-    // Inside the site frame: the camera and result sheet fill the height down to the bottom tabs
-    // (edge to edge on a phone, a centred panel on a wide screen).
-    <div className="-mx-4 flex h-[calc(100dvh-3.25rem-5.25rem)] flex-col gap-3 overflow-x-clip pt-3 lg:mx-auto lg:h-[calc(100dvh-3.25rem)] lg:w-full lg:max-w-240 lg:pb-4 phone-landscape:h-[calc(100dvh-3.25rem)]">
-      <h1 className="sr-only">{t("scan.single.heading")}</h1>
-      <ScanModeTabs
-        mode="single"
-        start={
-          <button
-            type="button"
-            onClick={() => {
-              setSideways(!sideways)
-            }}
-            aria-pressed={sideways}
-            className="relative flex h-9 items-center gap-1 rounded-pill bg-surface-2 px-3 text-13 text-text-1 before:absolute before:inset-x-0 before:-inset-y-1 before:content-[''] hover:bg-surface-3"
-          >
-            {sideways ? (
-              <RectangleHorizontal className="size-4" aria-hidden="true" />
-            ) : (
-              <RectangleVertical className="size-4" aria-hidden="true" />
-            )}
-            {sideways ? t("scan.landscape") : t("scan.portrait")}
-          </button>
-        }
-      />
+    <ScanFrame
+      start={
+        <button
+          type="button"
+          onClick={() => {
+            setSideways(!sideways)
+          }}
+          aria-pressed={sideways}
+          className="relative flex h-9 items-center gap-1 rounded-pill bg-surface-2 px-3 text-13 text-text-1 before:absolute before:inset-x-0 before:-inset-y-1 before:content-[''] hover:bg-surface-3"
+        >
+          {sideways ? (
+            <RectangleHorizontal className="size-4" aria-hidden="true" />
+          ) : (
+            <RectangleVertical className="size-4" aria-hidden="true" />
+          )}
+          {sideways ? t("scan.landscape") : t("scan.portrait")}
+        </button>
+      }
+    >
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-camera text-camera-text lg:rounded-button">
         <div className="relative min-h-0 flex-1 overflow-hidden">
           {}
@@ -470,7 +490,7 @@ function ScanPageContent({ store }: { readonly store: ScanModelStore }) {
           images={images}
         />
       </div>
-    </div>
+    </ScanFrame>
   )
 }
 

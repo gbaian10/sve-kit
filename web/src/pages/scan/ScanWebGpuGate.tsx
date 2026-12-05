@@ -3,63 +3,53 @@ import { useTranslation } from "react-i18next"
 import { Link } from "react-router"
 
 import { Notice } from "../../components/ui/Notice"
-import { ScanModeTabs } from "./scan-shared"
+import { knownScanWebGpuSupport, scanWebGpuSupport } from "./webgpu-support"
 
-async function webgpuAvailable(): Promise<boolean> {
-  try {
-    if (!("gpu" in navigator)) return false
-    return (await navigator.gpu.requestAdapter()) !== null
-  } catch {
-    return false
-  }
-}
-
+/**
+ * Shows the page only where WebGPU works. Until the first check answers, and when it says no, the
+ * page's own frame holds a status in its place, so the layout does not jump when the page appears.
+ */
 export function ScanWebGpuGate({
   children,
-  mode,
+  frame,
 }: {
   readonly children: ReactNode
-  readonly mode: "single" | "deck" | "models"
+  readonly frame: (status: ReactNode) => ReactNode
 }) {
   const { t } = useTranslation()
-  const [available, setAvailable] = useState<boolean | null>(null)
+  const [available, setAvailable] = useState(knownScanWebGpuSupport)
 
   useEffect(() => {
+    if (available !== undefined) return
     let active = true
-    void webgpuAvailable().then((supported) => {
+    void scanWebGpuSupport().then((supported) => {
       if (active) setAvailable(supported)
     })
     return () => {
       active = false
     }
-  }, [])
+  }, [available])
 
   if (available) return children
-  return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 pt-4 pb-6">
-      <h1 className={mode === "models" ? "text-24 font-bold" : "sr-only"}>
-        {t(mode === "models" ? "scan.models.title" : `scan.${mode}.heading`)}
-      </h1>
-      {mode !== "models" && <ScanModeTabs mode={mode} />}
-      <div role="status">
-        {available === null ? (
-          <p className="text-13 text-text-2">{t("scan.engine.checking")}</p>
-        ) : (
-          <Notice
-            tone="warning"
-            actions={
-              <Link
-                to="/cards"
-                className="rounded-button px-3 py-2 font-semibold text-accent hover:bg-accent-soft"
-              >
-                {t("scan.engine.searchCards")}
-              </Link>
-            }
-          >
-            {t("scan.engine.unavailable")}
-          </Notice>
-        )}
-      </div>
-    </div>
+  return frame(
+    <div role="status">
+      {available === undefined ? (
+        <p className="text-13 text-text-2">{t("scan.engine.checking")}</p>
+      ) : (
+        <Notice
+          tone="warning"
+          actions={
+            <Link
+              to="/cards"
+              className="rounded-button px-3 py-2 font-semibold text-accent hover:bg-accent-soft"
+            >
+              {t("scan.engine.searchCards")}
+            </Link>
+          }
+        >
+          {t("scan.engine.unavailable")}
+        </Notice>
+      )}
+    </div>,
   )
 }

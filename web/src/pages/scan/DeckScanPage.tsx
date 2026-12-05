@@ -156,9 +156,22 @@ export interface DeckScanPageProps {
 /** Deck-photo scanning: one photo of a laid-out deck becomes a card list to fix, share or import. */
 export function DeckScanPage({ store = appScanModels }: DeckScanPageProps) {
   return (
-    <ScanWebGpuGate mode="deck">
+    <ScanWebGpuGate frame={(status) => <DeckScanFrame>{status}</DeckScanFrame>}>
       <DeckScanPageContent store={store} />
     </ScanWebGpuGate>
+  )
+}
+
+function DeckScanFrame({ children }: { readonly children: ReactNode }) {
+  const { t } = useTranslation()
+  return (
+    <div className="mx-auto flex w-full max-w-240 flex-col gap-4 pt-4 pb-6">
+      <h1 className="sr-only">{t("scan.deck.heading")}</h1>
+      <div className="-mx-4 lg:mx-0">
+        <ScanModeTabs mode="deck" />
+      </div>
+      {children}
+    </div>
   )
 }
 
@@ -466,12 +479,7 @@ function DeckScanPageContent({ store }: { readonly store: ScanModelStore }) {
     "h-auto min-w-0 flex-col gap-1 px-1 py-3 text-12 leading-tight whitespace-nowrap md:text-13"
 
   return (
-    <div className="mx-auto flex w-full max-w-240 flex-col gap-4 pt-4 pb-6">
-      <h1 className="sr-only">{t("scan.deck.heading")}</h1>
-      <div className="-mx-4 lg:mx-0">
-        <ScanModeTabs mode="deck" />
-      </div>
-
+    <DeckScanFrame>
       <input
         ref={pickFile}
         type="file"
@@ -773,7 +781,7 @@ function DeckScanPageContent({ store }: { readonly store: ScanModelStore }) {
           />
         )}
       </Dialog>
-    </div>
+    </DeckScanFrame>
   )
 }
 

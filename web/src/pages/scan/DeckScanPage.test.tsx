@@ -14,7 +14,13 @@ import { renderInRouter, renderRoutes } from "../../test-utils"
 import { TestAppWorker } from "../../test-utils/app-workers"
 import { memoryCache } from "../../test-utils/cache"
 import { stubCanvas2d } from "../../test-utils/canvas-2d"
-import { fakeScanCdn, RUNTIME, SCAN_BASE, stubScanGpu } from "../../test-utils/scan-publication"
+import {
+  fakeScanCdn,
+  removeScanGpu,
+  RUNTIME,
+  SCAN_BASE,
+  stubScanGpu,
+} from "../../test-utils/scan-publication"
 import { useScannedDeckShare } from "./deck-share"
 import { DeckScanPage } from "./DeckScanPage"
 import { closeScanEngine } from "./engine"
@@ -110,7 +116,7 @@ function stubCameras() {
 }
 
 afterEach(() => {
-  Reflect.deleteProperty(navigator, "gpu")
+  removeScanGpu()
   closeScanEngine()
   finder.hold = false
   finder.card = false
