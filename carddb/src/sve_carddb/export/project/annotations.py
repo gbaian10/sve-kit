@@ -127,7 +127,8 @@ def _translated(
         identifier = translated.get(string(translation["id"]))
         translation["annotation_set_id"] = identifier if identifier in sets else None
         if (
-            identifier in sets
+            identifier is not None
+            and identifier in sets
             and translation["text_unit_id"] != sets[identifier]["text_unit_id"]
         ):
             raise ValueError("Target annotation differs from exact translated text")
