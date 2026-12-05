@@ -21,7 +21,17 @@ Only a successful build's description and unchanged image output root may be use
 Each bucket independently records successful uploads in `_publish/images.json`:
 
 ```json
-{"format":"sve-publish-images-v1","objects":[{"bytes":30590,"key":"images/card_s/123.webp","sha256":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","version":7}]}
+{
+  "format": "sve-publish-images-v1",
+  "objects": [
+    {
+      "bytes": 30590,
+      "key": "images/card_s/123.webp",
+      "sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "version": 7
+    }
+  ]
+}
 ```
 
 The wire format is canonical JSON, sorted by key with unique keys. Versions and
@@ -178,11 +188,11 @@ at most twice; conditional JSON writes are not retried and never fall back to pl
 Responses are bounded to 128 MiB per object and 2 MiB
 per list page. Errors omit response bodies and credentials; avoid wire logging.
 
-| Object | Content-Type | Cache-Control | Content-Encoding |
-| --- | --- | --- | --- |
-| JSON | `application/json` | `public,max-age=31536000,immutable` | none or `br` |
-| WebP | `image/webp` | `public,max-age=86400,must-revalidate` | none |
-| version index / image inventory | `application/json` | `no-store` | none |
+| Object                          | Content-Type       | Cache-Control                          | Content-Encoding |
+| ------------------------------- | ------------------ | -------------------------------------- | ---------------- |
+| JSON                            | `application/json` | `public,max-age=31536000,immutable`    | none or `br`     |
+| WebP                            | `image/webp`       | `public,max-age=86400,must-revalidate` | none             |
+| version index / image inventory | `application/json` | `no-store`                             | none             |
 
 ## Collection
 
@@ -240,20 +250,22 @@ readable by the site (positive versions and sizes, `det.input` a multiple of `de
 scoring values, only `jp`/`en` indexes, each index built for `rec.version`, index sizes matching
 `count`), and that every referenced file exists as a regular file, is named
 `models/<sha256>.onnx` or `index/<sha256>.{i8,scale,hub,json}` by its own SHA-256, and has the
-declared bytes. Any mismatch stops before a credential is read. Stdout reports `det-N`, `rec-N`,
+declared bytes. Each card list also needs its `.json.br` copy, which must decode to the same bytes
+and be `stored_bytes` long. Any mismatch stops before a credential is read. Stdout reports `det-N`, `rec-N`,
 each edition's `data_version` and card count, file count, bytes and the manifest SHA-256.
 
 Execute lists `scan/models/` and `scan/index/` once and uploads only the absent files, each reread
-and rehashed just before its create-only PUT. Their names are content hashes, so a listed key counts
-as complete. After every file succeeds, `scan/manifest.json` is written last with an ETag condition
+and rehashed just before its create-only PUT. Their names are content hashes, so a listed model or
+vector key counts as complete. A listed card list is read back and must match the Brotli copy and
+its headers; a different object (such as an older uncompressed upload) stops the run. After every file succeeds, `scan/manifest.json` is written last with an ETag condition
 and read back; an identical manifest is left alone. A failure leaves the previous manifest current;
 rerun the same folder. A manifest changed by another writer stops the run.
 
-| Object | Content-Type | Cache-Control |
-| --- | --- | --- |
-| `scan/models/*.onnx`, `scan/index/*.{i8,scale,hub}` | `application/octet-stream` | `public,max-age=31536000,immutable` |
-| `scan/index/*.json` | `application/json` | `public,max-age=31536000,immutable` |
-| `scan/manifest.json` | `application/json` | `no-store` |
+| Object                                                     | Content-Type               | Cache-Control                       |
+| ---------------------------------------------------------- | -------------------------- | ----------------------------------- |
+| `scan/models/*.onnx`, `scan/index/*.{i8,scale,hub}`        | `application/octet-stream` | `public,max-age=31536000,immutable` |
+| `scan/index/*.json` (Brotli bytes, `Content-Encoding: br`) | `application/json`         | `public,max-age=31536000,immutable` |
+| `scan/manifest.json`                                       | `application/json`         | `no-store`                          |
 
 Files of earlier releases stay in the bucket: no collector covers `scan/` yet, and cleaning them up
 needs a separate, maintainer-approved change.
