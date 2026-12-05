@@ -29,7 +29,7 @@ use sve_engine::game::Game;
 use sve_engine::game::player::{DeckConstruction, PlayerDeck, StrictStartError, Viewer};
 use sve_engine::host::HostLimits;
 use sve_selfplay::arena::{Arena, Setup};
-use sve_selfplay::play::{End, Limits, play, replay};
+use sve_selfplay::play::{End, Limits, diverged, play};
 use sve_selfplay::pool::{Basis, Deck, PoolCard, Pools};
 
 /// The generated author-test inputs and their bound rules, as the host tests load them.
@@ -172,7 +172,6 @@ fn fixed_seeds_play_real_cards_without_a_fault_and_replay() {
         assert!(!played.seen.is_empty(), "seed {seed} showed no card");
     }
     assert_ne!(first.record.setup, second.record.setup);
-    let replayed = replay(&arena, &first.record, limits);
-    assert_eq!(replayed.record, first.record);
-    assert!(stopped(&replayed.end), "{:?}", replayed.end);
+    // Real cards replay to the same receipts, the same stop and the same board for each seat.
+    assert_eq!(diverged(&arena, &first, limits), None);
 }

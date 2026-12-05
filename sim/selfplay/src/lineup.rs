@@ -102,6 +102,13 @@ impl Lineup {
             .map_or("", |entry| entry.label.as_str())
     }
 
+    /// Labels and decks in admitted order, for matches that name their decks.
+    pub fn decks(&self) -> impl Iterator<Item = (&str, &Deck)> {
+        self.entries
+            .iter()
+            .map(|entry| (entry.label.as_str(), &entry.deck))
+    }
+
     /// One deck drawn by weight, with its position.
     pub fn draw(&self, rng: &mut ChaCha8Rng) -> Option<(usize, Deck)> {
         let total = self.entries.last()?.bound;

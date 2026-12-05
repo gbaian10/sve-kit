@@ -1,16 +1,15 @@
 //! An arena over a verified public export: the same inputs and loader as the browser Worker.
 
-use crate::arena::{Arena, Control, Open, Setup};
+use crate::arena::{Arena, Control, Open, Setup, sha256};
 use crate::lineup::{DeckList, Lineup, ListedDeck, Refused, shape};
 use crate::pool::{Basis, Deck, NAME_LIMIT, NEUTRAL, PoolCard, Pools};
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::fmt;
 use core::iter::repeat_n;
 use serde_json::{Value, json};
-use sha2::{Digest as _, Sha256};
 use std::fs::read_to_string;
 use std::path::Path;
-use sve_battle_contract::Seat;
+use sve_battle_contract::{Identity, Seat};
 use sve_battle_host::load::PreparedBattle;
 use sve_engine::catalog::{EngineIdentityInput, ProgramPrinting, SnapshotPrograms};
 use sve_engine::game::Game;
@@ -18,14 +17,6 @@ use sve_engine::game::player::{DeckConstruction, PlayerDeck, Viewer};
 
 /// The keyword registry this engine build was written against.
 const KEYWORDS: &str = include_str!("../../../authored/rules/keyword-registry.yaml");
-
-fn hex(text: &str) -> String {
-    Sha256::digest(text.as_bytes())
-        .iter()
-        .flat_map(|byte| [byte >> 4_u8, byte & 15])
-        .filter_map(|nibble| char::from_digit(u32::from(nibble), 16))
-        .collect()
-}
 
 fn read(path: &Path) -> Result<String, String> {
     read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))
@@ -71,8 +62,8 @@ pub fn compose(reader: &Path, export: &Path) -> Result<(String, String), String>
             "programs": {"id": text(&projection, "/descriptor/key")?,
                 "sha256": digest(text(&projection, "/descriptor/sha256")?)},
             // No WASM build is involved; the host only echoes this identity.
-            "engine": {"id": "sve-selfplay", "sha256": hex("sve-selfplay")},
-            "rules": {"id": "engine-rules", "sha256": hex(&rules)},
+            "engine": {"id": "sve-selfplay", "sha256": sha256("sve-selfplay")},
+            "rules": {"id": "engine-rules", "sha256": sha256(&rules)},
             "region": text(&references, "/region")?,
         },
     });
@@ -91,6 +82,7 @@ pub struct Excluded {
 /// A prepared export and the printings self-play had to leave out.
 pub struct Published {
     arena: Arena,
+    identity: Identity,
     excluded: Vec<Excluded>,
     unprogrammed: usize,
     /// The programs the host prepared, held natively to probe listed decks.
@@ -104,6 +96,7 @@ impl fmt::Debug for Published {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Published")
             .field("arena", &self.arena)
+            .field("identity", &self.identity)
             .field("excluded", &self.excluded)
             .field("unprogrammed", &self.unprogrammed)
             .finish_non_exhaustive()
@@ -261,6 +254,10 @@ impl Published {
         let prepared =
             PreparedBattle::new(inputs, programs).map_err(|error| error.code().to_owned())?;
         let document = parse(inputs, "inputs")?;
+        // The host has just checked this identity against the programs, rules and references.
+        let identity =
+            serde_json::from_value(document.get("identity").cloned().unwrap_or_default())
+                .map_err(|error| format!("identity: {error}"))?;
         let package = parse(programs, "programs")?;
         let native = native_programs(&document, programs)?;
         let text = |name: &str| {
@@ -345,6 +342,7 @@ impl Published {
                 printings: arena_printings,
                 numbers,
             },
+            identity,
             excluded,
             unprogrammed,
             native,
@@ -358,6 +356,12 @@ impl Published {
     #[must_use]
     pub const fn arena(&self) -> &Arena {
         &self.arena
+    }
+
+    /// The content identity of this export, which every match opened on it is pinned to.
+    #[must_use]
+    pub const fn identity(&self) -> &Identity {
+        &self.identity
     }
 
     /// Programmed printings excluded from random construction.
@@ -379,8 +383,12 @@ impl Published {
     /// # Errors
     /// The file is not a deck list.
     pub fn list(&mut self, text: &str) -> Result<Vec<Refused>, String> {
-        let list: DeckList =
-            serde_json::from_str(text).map_err(|error| format!("deck list: {error}"))?;
+        let list = serde_json::from_str(text).map_err(|error| format!("deck list: {error}"))?;
+        Ok(self.enlist(list))
+    }
+
+    /// Admit a deck list and install its lineup; returns the decks left out.
+    pub fn enlist(&mut self, list: DeckList) -> Vec<Refused> {
         let mut lineup = Lineup::default();
         let mut refused = Vec::new();
         let checked: Vec<_> = list
@@ -418,7 +426,7 @@ impl Published {
             }
         }
         self.arena.lineup = Some(lineup);
-        Ok(refused)
+        refused
     }
 
     fn admit(&self, listed: &ListedDeck) -> Result<Deck, String> {

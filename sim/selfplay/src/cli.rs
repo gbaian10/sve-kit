@@ -1,5 +1,6 @@
-//! The tool's commands: compose inputs, run seeds, replay records.
+//! The tool's commands: compose inputs, run seeds, replay records, play a baseline.
 
+use crate::baseline::{Baseline, peak_kib, restart_peak};
 use crate::lineup::Lineup;
 use crate::play::{End, Limits, Record, StepCost, replay};
 use crate::published::{Published, compose};
@@ -15,7 +16,8 @@ use std::time::Instant;
 const USAGE: &str = "usage:
   sve-selfplay prepare <reader-dir> <export-root> <out-dir>
   sve-selfplay run [--decks <decks.json>] <inputs.json> <programs.json> <out-dir> <first-seed> <games> [jobs] [records]
-  sve-selfplay replay <inputs.json> <programs.json> <records.jsonl> <timings.jsonl>";
+  sve-selfplay replay <inputs.json> <programs.json> <records.jsonl> <timings.jsonl>
+  sve-selfplay baseline <inputs.json> <programs.json> <baseline.json> <out-dir>";
 
 fn failed<E>(error: E) -> String
 where
@@ -186,6 +188,97 @@ fn replay_records(arguments: &[String], log: &mut dyn Write) -> Result<(), Strin
     })
 }
 
+fn baseline(arguments: &[String], log: &mut dyn Write) -> Result<(), String> {
+    let [inputs, programs, file, out] = arguments else {
+        return Err(USAGE.into());
+    };
+    let mut published = load(inputs, programs, log)?;
+    let baseline: Baseline = serde_json::from_str(&read_to_string(file).map_err(failed)?)
+        .map_err(|error| format!("baseline: {error}"))?;
+    let fixtures = baseline.resolve(&mut published)?;
+    let arena = published.arena();
+    let out = Path::new(out);
+    create_dir_all(out).map_err(failed)?;
+    let mut failures = BufWriter::new(File::create(out.join("failures.jsonl")).map_err(failed)?);
+    let mut records = BufWriter::new(File::create(out.join("records.jsonl")).map_err(failed)?);
+    // Loading the inputs and admitting the decks has its own peak; the matches' is counted apart.
+    let prepared = peak_kib();
+    let restarted = restart_peak();
+    let mut report = Report::default();
+    let mut matches = Vec::new();
+    let start = Instant::now();
+    for fixture in &fixtures {
+        let (played, checked) = fixture.play(arena, baseline.limits);
+        report.add(arena, &played);
+        if let End::Failed(failure) = &played.end {
+            let entry =
+                json!({"seed": played.record.seed, "failure": failure, "record": played.record});
+            write_line(&mut failures, &entry)?;
+        }
+        write_line(&mut records, &json!(played.record))?;
+        let [first, second] = &checked.pairing.decks;
+        writeln!(
+            log,
+            "{}/{} {first} vs {second}, seed {}: {} after {} submissions{}",
+            matches.len().saturating_add(1),
+            fixtures.len(),
+            checked.pairing.seed,
+            checked.end,
+            checked.decisions,
+            checked
+                .diverged
+                .as_ref()
+                .map_or_else(String::new, |difference| format!("; {difference}")),
+        )
+        .map_err(failed)?;
+        matches.push(checked);
+    }
+    failures.flush().map_err(failed)?;
+    records.flush().map_err(failed)?;
+    let finished = matches
+        .iter()
+        .filter(|checked| checked.end == "finished")
+        .count();
+    let replayed = matches
+        .iter()
+        .filter(|checked| checked.end == "finished" && checked.diverged.is_none())
+        .count();
+    let mut summary = report.summary(arena);
+    if let Some(fields) = summary.as_object_mut() {
+        fields.insert("identity".into(), json!(baseline.identity));
+        fields.insert("limits".into(), json!(baseline.limits));
+        fields.insert("finished".into(), json!(finished));
+        fields.insert("replayed".into(), json!(replayed));
+        fields.insert("matches".into(), json!(matches));
+        fields.insert(
+            "peak_rss_kib".into(),
+            json!({"prepare": prepared, "matches": peak_kib(), "restarted": restarted}),
+        );
+        fields.insert("wall_seconds".into(), json!(start.elapsed().as_secs()));
+    }
+    write(
+        out.join("summary.json"),
+        serde_json::to_string_pretty(&summary).map_err(failed)?,
+    )
+    .map_err(failed)?;
+    writeln!(
+        log,
+        "{finished} of {} matches finished, {replayed} replayed to the same receipts and board",
+        fixtures.len()
+    )
+    .map_err(failed)?;
+    // The report is written either way; an unfinished or unreproduced match fails the command.
+    if replayed == fixtures.len() {
+        Ok(())
+    } else {
+        Err(format!(
+            "baseline: {} of {} matches did not finish and replay to the same receipts and board",
+            fixtures.len().saturating_sub(replayed),
+            fixtures.len()
+        ))
+    }
+}
+
 fn prepare(arguments: &[String]) -> Result<(), String> {
     let [reader, export, out] = arguments else {
         return Err(USAGE.into());
@@ -206,6 +299,7 @@ pub fn command(arguments: &[String], log: &mut dyn Write) -> Result<(), String> 
         Some((name, rest)) if name == "prepare" => prepare(rest),
         Some((name, rest)) if name == "run" => run(rest, log),
         Some((name, rest)) if name == "replay" => replay_records(rest, log),
+        Some((name, rest)) if name == "baseline" => baseline(rest, log),
         Some(_) | None => Err(USAGE.into()),
     }
 }

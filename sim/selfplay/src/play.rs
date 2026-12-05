@@ -1,7 +1,7 @@
 //! One match between two wire players, with its record, costs and failure.
 
 use crate::answer::{NoAnswer, choose};
-use crate::arena::{Arena, Control, Setup};
+use crate::arena::{Arena, Control, Setup, sha256};
 use crate::check::{Checker, printings};
 use crate::pool::{Basis, Deck};
 use crate::usage::{Tally, Uses};
@@ -25,7 +25,8 @@ use sve_battle_host::{Delivery, LocalSession};
 use sve_engine::game::player::{Input, Viewer};
 
 /// Count-based stops; neither is a wall-clock limit.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Limits {
     /// Submissions allowed in one match.
     pub decisions: usize,
@@ -151,6 +152,9 @@ pub struct Match {
     pub listed: Option<[usize; 2]>,
     /// Turns begun by both seats.
     pub turns: u64,
+    /// SHA-256 of both seats' last updates, the board the match stopped on as each seat saw
+    /// it; empty when the match never opened.
+    pub board_sha256: String,
 }
 
 const SLOW_KEPT: usize = 5;
@@ -665,6 +669,7 @@ fn finish(arena: &Arena, seed: u64, setup: Setup, progress: Progress, end: End) 
         uses,
         listed: None,
         turns: progress.turns,
+        board_sha256: String::new(),
     }
 }
 
@@ -717,7 +722,11 @@ fn drive(arena: &Arena, seed: u64, setup: Setup, mut source: Source<'_>, limits:
         Ok(Err(failure)) => failed(failure),
         Err(payload) => failed(progress.fail("panic", panic_message(payload.as_ref()))),
     };
-    finish(arena, seed, setup, progress, end)
+    let mut played = finish(arena, seed, setup, progress, end);
+    played.board_sha256 = serde_json::to_string(&table.latest)
+        .map(|board| sha256(&board))
+        .unwrap_or_default();
+    played
 }
 
 fn seated(seed: u64, decks: [Deck; 2], rng: &mut ChaCha8Rng) -> Setup {
@@ -803,6 +812,20 @@ fn no_decks(arena: &Arena, seed: u64, reason: &str) -> Match {
     finish(arena, seed, setup, progress, End::Failed(*failure))
 }
 
+/// Play a stated setup: the caller fixes the decks, the first chooser and the engine seed,
+/// and `seed` draws only the answers.
+#[must_use]
+pub fn play_setup(arena: &Arena, seed: u64, setup: Setup, limits: Limits) -> Match {
+    let answers = ChaCha8Rng::seed_from_u64(seed);
+    drive(
+        arena,
+        seed,
+        setup,
+        Source::Random(Box::new(answers)),
+        limits,
+    )
+}
+
 /// Submit a record's commands again; any receipt that differs is a `replay` failure.
 #[must_use]
 pub fn replay(arena: &Arena, record: &Record, limits: Limits) -> Match {
@@ -813,4 +836,19 @@ pub fn replay(arena: &Arena, record: &Record, limits: Limits) -> Match {
         Source::Recorded(record.steps.iter()),
         limits,
     )
+}
+
+/// Replay a match and name what did not come out the same: a receipt, the way it ended or the
+/// board it stopped on. `None` when the replay is the same match.
+#[must_use]
+pub fn diverged(arena: &Arena, played: &Match, limits: Limits) -> Option<String> {
+    let replayed = replay(arena, &played.record, limits);
+    if replayed.end != played.end {
+        return Some(match replayed.end {
+            End::Failed(failure) => format!("{}: {}", failure.kind, failure.detail),
+            End::Finished { .. } => "the replay has another result".into(),
+        });
+    }
+    (replayed.board_sha256 != played.board_sha256)
+        .then(|| "the replay stops on another board".into())
 }
