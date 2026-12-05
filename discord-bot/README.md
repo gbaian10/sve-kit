@@ -139,18 +139,19 @@ A query that finds one card opens it with the large image, for `[[…]]` and for
 the language its name was typed in: Japanese and Traditional Chinese on the JP printing, English
 on the EN one, with the other languages a button away. A card number says nothing of the
 language its reader wants, so it opens the printing it names: a JP number in Japanese, an EN
-number in English. For a name shared by two languages (風神 in Japanese and
-Traditional Chinese), the bot prefers the reader's language when it matches: the user's Discord
-language for `/sve-card`, or `DEFAULT_LANG` for `[[…]]`. Otherwise the first matching name in
-catalog order wins. An EN-only card with a Traditional Chinese name can open in Traditional
-Chinese on its EN printing. When the printing has no name in the requested language, it opens
-in its printed language. Untranslated effect text is shown as printed. Autocomplete suggestions
-show the name and number of the printing they open, in its opening language. The
-command takes the query and nothing else. "Small image" draws the image as a thumbnail beside
-the name and the type line instead (a section with an accessory), and "Large image" brings it
-back. The size is part of every control's `custom_id`, so the language buttons, printings,
-evolved and other-face buttons, mentioned cards, reset and a private copy for someone else all
-keep the image as it is shown.
+number in English. For a name spelled the same in two languages of one printing (風神 in
+Japanese and Traditional Chinese), the bot prefers the reader's language when it is one of them:
+the user's Discord language for `/sve-card`, or `DEFAULT_LANG` for `[[…]]`. Otherwise the first
+matching name in catalog order wins. The reader's language never chooses the printing, so the
+order of a list and the printing a price is for do not depend on who asks. An EN-only card with
+a Traditional Chinese name can open in Traditional Chinese on its EN printing. When the printing
+has no name in the requested language, it opens in its printed language. Untranslated effect
+text is shown as printed. Autocomplete suggestions show the name and number of the printing they
+open, in its opening language. The command takes the query and nothing else. "Small image" draws
+the image as a thumbnail beside the name and the type line instead (a section with an
+accessory), and "Large image" brings it back. The size is part of every control's `custom_id`,
+so the language buttons, printings, evolved and other-face buttons, mentioned cards, reset and a
+private copy for someone else all keep the image as it is shown.
 
 Several matching cards are a list in a container, the same for a name, a card number and a price
 look-up: the line that asks to pick, then rows of buttons. A row holds two candidates

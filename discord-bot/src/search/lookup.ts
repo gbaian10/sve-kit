@@ -73,13 +73,27 @@ interface Found {
   readonly standIn?: boolean
 }
 
+/** The printing a name of that language is read on: EN for English where the card has one. */
+function nameRegion(record: CardRecord, lang: TextLang | undefined): Region {
+  const preferred: Region = lang === "en" ? "en" : "jp"
+  return record.entries[preferred] ? preferred : preferred === "jp" ? "en" : "jp"
+}
+
+// 風神 is one card's name in Japanese and in Traditional Chinese: the reader's language says
+// which was typed. Only between languages of one printing, so no order or price follows the reader.
+function asRead(record: CardRecord, name: CardName, reader: TextLang): CardName {
+  const twin = record.names.find(
+    (item) => item.lang === reader && item.normalized === name.normalized,
+  )
+  return twin && nameRegion(record, twin.lang) === nameRegion(record, name.lang) ? twin : name
+}
+
 function nameHit(
   record: CardRecord,
   name: CardName | undefined,
   fallback: TextLang,
 ): Hit | undefined {
-  const preferred: Region = name?.lang === "en" ? "en" : "jp"
-  const region = record.entries[preferred] ? preferred : preferred === "jp" ? "en" : "jp"
+  const region = nameRegion(record, name?.lang)
   const entry = record.entries[region]
   const printingId = entry ? representativePrinting(entry, region) : undefined
   if (printingId === undefined) return undefined
@@ -145,6 +159,7 @@ function settle(
   found: readonly Found[],
   options: LookupOptions,
 ): LookupResult {
+  const reader = options.defaultLang ?? "zh-Hant"
   const answers = found.flatMap((item) => {
     const hit: Hit | undefined =
       item.printingId !== undefined && item.region !== undefined
@@ -152,9 +167,9 @@ function settle(
             cardId: item.record.cardId,
             printingId: item.printingId,
             region: item.region,
-            lang: item.region === "en" ? "en" : (options.defaultLang ?? "zh-Hant"),
+            lang: item.region === "en" ? "en" : reader,
           }
-        : nameHit(item.record, item.name, options.defaultLang ?? "zh-Hant")
+        : nameHit(item.record, item.name && asRead(item.record, item.name, reader), reader)
     if (!hit) return []
     // The number of the printing the hit opens: the one that matched, or the card's
     // representative printing for a name. It is the number a list of candidates shows.
@@ -187,16 +202,6 @@ function settle(
   }
 }
 
-// Several languages can match equally well. The reader's language breaks the tie.
-function matchedName(
-  record: CardRecord,
-  lang: TextLang,
-  matches: (name: CardName) => boolean,
-): CardName | undefined {
-  const found = record.names.filter(matches)
-  return found.find((name) => name.lang === lang) ?? found[0]
-}
-
 export function lookup(
   records: CardRecords,
   text: string,
@@ -205,13 +210,12 @@ export function lookup(
   const query = text.trim()
   const flat = normalizeText(query)
   if (flat === "") return { kind: "none", query }
-  const reader = options.defaultLang ?? "zh-Hant"
 
   const numbered: Found[] = []
   const partial: Found[] = []
   const whole: Found[] = []
   for (const record of records.list) {
-    const exact = matchedName(record, reader, (name) => name.normalized === flat)
+    const exact = record.names.find((name) => name.normalized === flat)
     if (exact) whole.push({ record, rank: 0, score: 0, name: exact })
     let best: Found | undefined
     for (const region of REGIONS) {
@@ -222,7 +226,7 @@ export function lookup(
       if (match.field === "cardNo")
         best = { record, rank: match.rank, score: 0, region, printingId: match.printingId }
       else {
-        const name = matchedName(record, reader, (item) =>
+        const name = record.names.find((item) =>
           match.rank === 2 ? item.normalized.startsWith(flat) : item.normalized.includes(flat),
         )
         best = { record, rank: match.rank, score: 0, ...(name ? { name } : {}) }
@@ -243,14 +247,7 @@ export function lookup(
       // The whole name, or one part of it: the character without the title.
       for (const candidate of [name.folded, ...name.parts]) {
         const score = nameSimilarity(typed, candidate)
-        if (
-          score !== null &&
-          (!best ||
-            score > best.score ||
-            // As for a name typed right: of equally close names, the one the reader reads.
-            (score === best.score && name.lang === reader && best.name?.lang !== reader))
-        )
-          best = { record, rank: 0, score, name }
+        if (score !== null && (!best || score > best.score)) best = { record, rank: 0, score, name }
       }
     }
     if (best) similar.push(best)
