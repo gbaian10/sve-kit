@@ -56,7 +56,7 @@ function quality(value: SelectedText | null): string | undefined {
     : undefined
 }
 
-/** Older snapshots can mark token definitions as unknown; their header has only annotated metadata. */
+/** Section kinds are all `unknown` for now, so a token header is told by its annotations. */
 function isTokenDefinition(value: SelectedText): boolean {
   if (!value.translated?.annotation) return false
   const segments = annotatedSegments(value.translated)
