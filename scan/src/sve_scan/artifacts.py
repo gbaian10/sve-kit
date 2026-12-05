@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import brotli
 import numpy as np
 
 Json = dict[str, Any]
@@ -17,7 +18,7 @@ Json = dict[str, Any]
 FORMAT = 1
 DIM = 256
 EDITIONS = ("jp", "en")
-CARD_FIELDS = ("no", "c", "n", "f", "nm", "a", "k", "y")
+CARD_FIELDS = ("no", "c", "n", "f", "nm", "a", "k")
 # Calibration of the current recogniser and corner finder; they travel with the models in the manifest.
 REC_SCORING = {"hubWeight": 0.75, "accept": 0.5, "margin": 0.03}
 DET_PARAMS = {"input": 256, "stride": 8, "grow": 1.0}
@@ -132,6 +133,14 @@ def _publish(src: Path, release: Path, folder: str, suffix: str) -> Json:
     return {"file": rel, "bytes": src.stat().st_size, "sha256": digest}
 
 
+def _publish_cards(src: Path, release: Path) -> Json:
+    """The card list also gets a Brotli copy beside it, uploaded in its place with Content-Encoding: br."""
+    entry = _publish(src, release, "index", SUFFIX["cards"])
+    encoded = brotli.compress(src.read_bytes(), mode=brotli.MODE_GENERIC, quality=11, lgwin=22)
+    (release / f"{entry['file']}.br").write_bytes(encoded)
+    return entry | {"stored_bytes": len(encoded)}
+
+
 def _publish_rec(out: Path, rec: RecRelease) -> Json:
     if unknown := set(rec.indexes) - set(EDITIONS):
         raise ValueError(f"unknown editions {sorted(unknown)}")
@@ -146,7 +155,8 @@ def _publish_rec(out: Path, rec: RecRelease) -> Json:
         index = read_index(folder, stem)
         entry: Json = {"rec": rec.version, "data_version": data_version, "count": len(index.cards)}
         for part, suffix in SUFFIX.items():
-            entry[part] = _publish(folder / f"{stem}{suffix}", out, "index", suffix)
+            src = folder / f"{stem}{suffix}"
+            entry[part] = _publish_cards(src, out) if part == "cards" else _publish(src, out, "index", suffix)
         indexes[edition] = entry
     return {"rec": model, "index": indexes}
 

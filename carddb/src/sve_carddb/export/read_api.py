@@ -98,6 +98,7 @@ __all__ = [
     "retained_manifest",
     "string",
     "validate_index",
+    "verify_brotli",
 ]
 
 POINTER = "snapshots/preview/current.json"

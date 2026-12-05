@@ -4,6 +4,7 @@ import hashlib
 import json
 from typing import TYPE_CHECKING, Any
 
+import brotli
 import pytest
 from sve_carddb.export.read_api import ExportError
 from typer.testing import CliRunner
@@ -42,6 +43,13 @@ def _put(root: Path, folder: str, suffix: str, raw: bytes) -> dict[str, object]:
     return {"file": file, "bytes": len(raw), "sha256": digest}
 
 
+def _put_cards(root: Path, raw: bytes) -> dict[str, object]:
+    entry = _put(root, "index", ".json", raw)
+    encoded = brotli.compress(raw)
+    (root / f"{entry['file']}.br").write_bytes(encoded)
+    return entry | {"stored_bytes": len(encoded)}
+
+
 def _write_recogniser(root: Path, rec_model: bytes) -> Manifest:
     recogniser: Manifest = {
         "rec": {
@@ -66,7 +74,7 @@ def _write_recogniser(root: Path, rec_model: bytes) -> Manifest:
             "vectors": _put(root, "index", ".i8", part("vectors", COUNT * DIM)),
             "scale": _put(root, "index", ".scale", part("scale", COUNT * 4)),
             "hub": _put(root, "index", ".hub", part("hub", COUNT * 4)),
-            "cards": _put(root, "index", ".json", json.dumps([tag.decode()]).encode()),
+            "cards": _put_cards(root, json.dumps([tag.decode()]).encode()),
         }
     return recogniser
 
@@ -150,6 +158,16 @@ def _rewrite_rec(manifest: Manifest, root: Path) -> None:
     (root / manifest["rec"]["file"]).write_bytes(b"rec-1 modex")
 
 
+def _drop_cards_br(manifest: Manifest, root: Path) -> None:
+    (root / (manifest["index"]["en"]["cards"]["file"] + ".br")).unlink()
+
+
+def _corrupt_cards_br(manifest: Manifest, root: Path) -> None:
+    (root / (manifest["index"]["en"]["cards"]["file"] + ".br")).write_bytes(
+        brotli.compress(b"[]")
+    )
+
+
 def _rename_det(manifest: Manifest, root: Path) -> None:
     other = "0" * 64
     (root / manifest["det"]["file"]).rename(root / f"models/{other}.onnx")
@@ -178,6 +196,7 @@ def _rename_det(manifest: Manifest, root: Path) -> None:
         (_set("index.jp.count", 3), "index.jp sizes do not match"),
         (_set("index.cn", {}), "unknown editions"),
         (_set("index", None), "index must be an object"),
+        (_set("index.jp.cards.stored_bytes", 1), "index.jp.cards Brotli size differs"),
     ],
 )
 def test_manifest_contract_violations_stop_before_upload(
@@ -196,6 +215,8 @@ def test_manifest_contract_violations_stop_before_upload(
         (_drop_index_file, "index.jp.hub file is missing"),
         (_rewrite_rec, "rec SHA-256 differs"),
         (_rename_det, "det SHA-256 differs"),
+        (_drop_cards_br, "index.en.cards file is missing"),
+        (_corrupt_cards_br, "index.en.cards Brotli copy differs"),
     ],
 )
 def test_files_must_exist_and_match_their_hash_names(
@@ -258,9 +279,13 @@ def test_upload_sends_hashed_files_first_and_manifest_last(
     )
     for item in release.files:
         stored = state.objects[item.key]
-        assert stored.raw == (tmp_path / item.file).read_bytes()
-        expected = JSON_HEADERS if item.file.endswith(".json") else SCAN_BINARY_HEADERS
-        assert stored.headers == expected
+        raw = (tmp_path / item.file).read_bytes()
+        if item.file.endswith(".json"):
+            assert brotli.decompress(stored.raw) == raw
+            assert stored.headers == JSON_HEADERS | {"content-encoding": "br"}
+        else:
+            assert stored.raw == raw
+            assert stored.headers == SCAN_BINARY_HEADERS
 
     start = len(state.operations)
     again = upload_scan(store, release)
@@ -313,6 +338,18 @@ def test_file_changed_after_validation_is_not_published(
     (tmp_path / manifest["det"]["file"]).write_bytes(b"det-1 modex")
     with pytest.raises(ExportError, match="Scan file changed after validation"):
         upload_scan(store, release)
+    assert MANIFEST not in state.objects
+
+
+def test_card_list_brotli_changed_after_validation_is_not_published(
+    tmp_path: Path, remote: tuple[R2Store, ServerState, Loopback]
+) -> None:
+    store, state, _ = remote
+    manifest = write_release(tmp_path)
+    release = load_release(tmp_path)
+    _corrupt_cards_br(manifest, tmp_path)
+    with pytest.raises(ExportError, match="Scan file changed after validation"):
+        upload_scan(store, release, jobs=1)
     assert MANIFEST not in state.objects
 
 

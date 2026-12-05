@@ -3,12 +3,17 @@
 import hashlib
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 from math import isfinite
 from typing import TYPE_CHECKING
 
-from sve_carddb.export.read_api import ExportError, directory, read_member
+from sve_carddb.export.read_api import (
+    ExportError,
+    directory,
+    read_member,
+    verify_brotli,
+)
 
 from sve_publish.adapter import SCAN_PREFIXES
 from sve_publish.headers import INDEX_HEADERS, JSON_HEADERS, SCAN_BINARY_HEADERS
@@ -38,6 +43,8 @@ class ScanFile:
     file: str
     bytes: int
     sha256: str
+    # The card list is stored as its `.br` copy and served with this Content-Encoding.
+    encoding: str | None = None
 
     @property
     def key(self) -> str:
@@ -110,6 +117,23 @@ def _file(root: Path, value: object, at: str, folder: str, suffix: str) -> ScanF
     return ScanFile(file, size, sha256)
 
 
+def _brotli_copy(root: Path, item: ScanFile, raw: bytes, at: str) -> bytes:
+    encoded = _read(root, item.file + ".br", at)
+    try:
+        verify_brotli(encoded, raw)
+    except ValueError:
+        raise ExportError(f"Scan {at} Brotli copy differs: {item.file}.br") from None
+    return encoded
+
+
+def _cards(root: Path, value: object, at: str) -> ScanFile:
+    item = _file(root, value, at, "index", INDEX_PARTS["cards"])
+    stored = _positive(_object(value, at).get("stored_bytes"), f"{at}.stored_bytes")
+    if len(_brotli_copy(root, item, _read(root, item.file, at), at)) != stored:
+        raise ExportError(f"Scan {at} Brotli size differs from the manifest")
+    return replace(item, encoding="br")
+
+
 def _det(root: Path, value: object) -> tuple[int, ScanFile]:
     det = _object(value, "det")
     version = _positive(det.get("version"), "det.version")
@@ -147,7 +171,9 @@ def _index(
         raise ExportError(f"Scan manifest {at}.data_version is missing")
     count = _positive(row.get("count"), f"{at}.count")
     files = {
-        part: _file(root, row.get(part), f"{at}.{part}", "index", suffix)
+        part: _cards(root, row.get(part), f"{at}.{part}")
+        if part == "cards"
+        else _file(root, row.get(part), f"{at}.{part}", "index", suffix)
         for part, suffix in INDEX_PARTS.items()
     }
     # One int8 row of `dim` values, then one float32 scale and hub value per card.
@@ -232,7 +258,18 @@ def _verified(root: Path, item: ScanFile) -> bytes:
     raw = _read(root, item.file, "release")
     if len(raw) != item.bytes or hashlib.sha256(raw).hexdigest() != item.sha256:
         raise ExportError("Scan file changed after validation")
-    return raw
+    if item.encoding is None:
+        return raw
+    try:
+        return _brotli_copy(root, item, raw, "release")
+    except ExportError:
+        raise ExportError("Scan file changed after validation") from None
+
+
+def _headers(item: ScanFile) -> dict[str, str]:
+    if item.encoding is not None:
+        return JSON_HEADERS | {"content-encoding": item.encoding}
+    return SCAN_BINARY_HEADERS
 
 
 def upload_scan(
@@ -254,7 +291,7 @@ def upload_scan(
         UploadObject(
             item.key,
             partial(_verified, release.root, item),
-            JSON_HEADERS if item.file.endswith(".json") else SCAN_BINARY_HEADERS,
+            _headers(item),
         )
         for item in missing
     )
