@@ -849,6 +849,21 @@ pub fn diverged(arena: &Arena, played: &Match, limits: Limits) -> Option<String>
             End::Finished { .. } => "the replay has another result".into(),
         });
     }
+    if matches!(played.end, End::Failed(_)) {
+        // A failure can stop the host before the record is exhausted or its last receipt is checked.
+        let matched = replayed
+            .record
+            .steps
+            .iter()
+            .zip(&played.record.steps)
+            .take_while(|(actual, recorded)| actual.result == recorded.result)
+            .count();
+        if matched < played.record.steps.len() {
+            return Some(format!(
+                "the replay did not reproduce recorded step {matched}"
+            ));
+        }
+    }
     (replayed.board_sha256 != played.board_sha256)
         .then(|| "the replay stops on another board".into())
 }

@@ -389,6 +389,16 @@ impl Published {
 
     /// Admit a deck list and install its lineup; returns the decks left out.
     pub fn enlist(&mut self, list: DeckList) -> Vec<Refused> {
+        let (lineup, refused) = self.admit_list(list);
+        self.install_lineup(lineup);
+        refused
+    }
+
+    pub(crate) fn install_lineup(&mut self, lineup: Lineup) {
+        self.arena.lineup = Some(lineup);
+    }
+
+    pub(crate) fn admit_list(&self, list: DeckList) -> (Lineup, Vec<Refused>) {
         let mut lineup = Lineup::default();
         let mut refused = Vec::new();
         let checked: Vec<_> = list
@@ -425,8 +435,7 @@ impl Published {
                 Err(reason) => refused.push(Refused { label, reason }),
             }
         }
-        self.arena.lineup = Some(lineup);
-        refused
+        (lineup, refused)
     }
 
     fn admit(&self, listed: &ListedDeck) -> Result<Deck, String> {

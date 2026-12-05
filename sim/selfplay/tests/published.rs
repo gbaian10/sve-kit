@@ -19,6 +19,7 @@ use std::fs::{create_dir_all, read_to_string, remove_dir_all, write};
 use std::path::{Path, PathBuf};
 use std::process::id;
 use sve_battle_contract::Seat;
+use sve_selfplay::baseline::Baseline;
 use sve_selfplay::cli::command;
 use sve_selfplay::play::{End, Limits, Record, diverged, play, play_setup, replay};
 use sve_selfplay::published::Published;
@@ -513,20 +514,22 @@ fn a_seed_names_one_match_and_a_changed_record_fails_its_replay() {
     shorter.steps.pop();
     assert_eq!(failure_of(&shorter).0, "record_end");
 
-    let stopped = play(
-        published.arena(),
-        11,
-        Limits {
-            decisions: 5,
-            ..limits
-        },
-    );
-    let End::Failed(limit) = stopped.end else {
+    let short = Limits {
+        decisions: 5,
+        ..limits
+    };
+    let mut stopped = play(published.arena(), 11, short);
+    let End::Failed(limit) = &stopped.end else {
         panic!("five submissions cannot finish a match");
     };
     assert_eq!(limit.kind, "decision_limit");
     assert_eq!(stopped.record.steps.len(), 5);
     assert_eq!(limit.board.as_array().map(Vec::len), Some(2));
+    stopped.record.steps.push(stopped.record.steps[0].clone());
+    assert!(
+        diverged(published.arena(), &stopped, short).is_some(),
+        "the sixth submission was never replayed"
+    );
 }
 
 #[test]
@@ -639,9 +642,10 @@ fn a_baseline_plays_its_pinned_matches_to_the_end_and_replays_them() {
     );
 
     let report = summary(&folder, "out");
-    let stated = |field: &str| [&report[field], &file[field]];
-    assert_eq!(stated("identity")[0], stated("identity")[1]);
-    assert_eq!(stated("limits")[0], stated("limits")[1]);
+    assert_eq!(report["identity"], file["identity"]);
+    assert_eq!(report["limits"], file["limits"]);
+    let inputs = read_to_string(folder.0.join("inputs/inputs.json")).unwrap();
+    assert_eq!(report["inputs_sha256"], fixture::hex(inputs.as_bytes()));
     let counts = ["games", "finished", "replayed"].map(|field| report[field].as_u64());
     assert_eq!(counts, [Some(3); 3], "{report}");
     assert_eq!(report["failures"], json!([]), "{report}");
@@ -665,7 +669,10 @@ fn a_baseline_plays_its_pinned_matches_to_the_end_and_replays_them() {
     assert_eq!(named, expected);
     for played in matches {
         assert!(played["decisions"].as_u64() > Some(0), "{played}");
-        assert!(played["wall_micros"].as_u64() >= played["engine_micros"].as_u64());
+        let wall = played["wall_micros"].as_u64().unwrap();
+        let engine = played["engine_micros"].as_u64().unwrap();
+        let encode = played["encode_micros"].as_u64().unwrap();
+        assert!(wall >= engine.saturating_add(encode));
         assert_eq!(played["board_sha256"].as_str().map(str::len), Some(64));
     }
     // Each match seats the decks it names: `high` sits four times, once against itself.
@@ -676,11 +683,18 @@ fn a_baseline_plays_its_pinned_matches_to_the_end_and_replays_them() {
         .map(|deck| json!([deck["label"], deck["seats"], deck["mirrors"]]))
         .collect();
     assert_eq!(lineup, [json!(["low", 2, 0]), json!(["high", 4, 1])]);
-    let peaks = ["prepare", "matches"].map(|phase| report["peak_rss_kib"][phase].as_u64());
-    assert!(
-        !cfg!(target_os = "linux") || peaks.iter().all(|peak| *peak > Some(0)),
-        "{report}"
-    );
+    let reports_rss = read_to_string("/proc/self/status")
+        .is_ok_and(|status| status.lines().any(|line| line.starts_with("VmHWM:")));
+    let peaks = &report["peak_rss_kib"];
+    for phase in ["prepare", "matches"] {
+        let reading = peaks.get(phase).unwrap();
+        if reports_rss {
+            assert!(reading.as_u64().is_some_and(|kib| kib > 0));
+        } else {
+            assert!(reading.is_null());
+        }
+    }
+    assert!(peaks["restarted"].is_boolean());
 }
 
 #[test]
@@ -714,8 +728,12 @@ fn a_baseline_keeps_its_records_and_names_the_same_matches_again() {
         Vec::<Value>::new()
     );
 
-    // Only the times may differ between two runs of one file.
     run_baseline(&folder, &file, "again").unwrap();
+    let record_digest = |out: &str| {
+        let text = read_to_string(folder.0.join(out).join("records.jsonl")).unwrap();
+        fixture::hex(text.as_bytes())
+    };
+    assert_eq!(record_digest("again"), record_digest("out"));
     let played = |out: &str| -> Vec<Value> {
         summary(&folder, out)["matches"]
             .as_array()
@@ -749,9 +767,21 @@ fn a_baseline_that_cannot_be_played_as_pinned_is_refused() {
             && other.ends_with(&format!(", not the pinned {}", "0".repeat(64))),
         "{other}"
     );
+    let mut published = published();
+    published
+        .list(&json!({"decks": [listed("previous", 1, 0, 40)]}).to_string())
+        .unwrap();
+    let previous = published.arena().lineup.clone();
+    let mut short_deck = baseline(&folder);
+    short_deck["decks"][1] = listed("short", 1, 0, 39);
+    let invalid: Baseline = serde_json::from_value(short_deck).unwrap();
     assert_eq!(
-        refused(|file| file["decks"][1] = listed("short", 1, 0, 39)),
+        invalid.resolve(&mut published).unwrap_err(),
         "baseline: refused decks: short (main deck has 39 cards)"
+    );
+    assert!(
+        published.arena().lineup == previous,
+        "the rejected file replaced the installed decks"
     );
     assert_eq!(
         refused(|file| file["decks"][1]["label"] = json!("low")),

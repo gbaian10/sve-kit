@@ -153,21 +153,12 @@ impl Report {
                 },
             ),
             End::Failed(failure) => {
-                let group = self
-                    .failures
-                    .entry((failure.kind.to_owned(), signature(&failure.detail)))
-                    .or_default();
-                group.count = group.count.saturating_add(1);
-                if group.seeds.len() < SEEDS_KEPT {
-                    group.seeds.push(played.record.seed);
-                }
-                if group.example.is_empty() {
-                    group.example.clone_from(&failure.detail);
-                }
-                for card in &failure.cards {
-                    let uses = group.cards.entry(card.clone()).or_default();
-                    *uses = uses.saturating_add(1);
-                }
+                self.note_failure(
+                    played.record.seed,
+                    failure.kind,
+                    &failure.detail,
+                    &failure.cards,
+                );
                 failure.kind.to_owned()
             }
         };
@@ -229,6 +220,41 @@ impl Report {
         }
         if let Some(positions) = played.listed {
             self.seat(positions, &played.end);
+        }
+    }
+
+    pub(crate) fn add_checked(
+        &mut self,
+        arena: &Arena,
+        played: &Match,
+        divergence: Option<&str>,
+    ) -> Option<Value> {
+        self.add(arena, played);
+        let failure = match (&played.end, divergence) {
+            (End::Failed(failure), _) => json!(failure),
+            (End::Finished { .. }, Some(detail)) => {
+                self.note_failure(played.record.seed, "replay", detail, &[]);
+                json!({"kind": "replay", "detail": detail})
+            }
+            (End::Finished { .. }, None) => return None,
+        };
+        Some(json!({"seed": played.record.seed, "failure": failure, "record": played.record}))
+    }
+
+    fn note_failure(&mut self, seed: u64, kind: &str, detail: &str, cards: &[String]) {
+        let group = self
+            .failures
+            .entry((kind.to_owned(), signature(detail)))
+            .or_default();
+        bump(&mut group.count);
+        if group.seeds.len() < SEEDS_KEPT {
+            group.seeds.push(seed);
+        }
+        if group.example.is_empty() {
+            detail.clone_into(&mut group.example);
+        }
+        for card in cards {
+            bump(group.cards.entry(card.clone()).or_default());
         }
     }
 
@@ -345,5 +371,42 @@ impl Report {
                 "never_seen_public": eligible.iter().filter(|number| !self.seen.contains_key(**number)).collect::<Vec<_>>(),
             },
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pool::Pools;
+
+    #[test]
+    fn a_divergent_replay_is_reported_alongside_the_original_result() {
+        let arena = Arena {
+            open: Box::new(|_| Err("no decks".into())),
+            pools: Pools::new(Vec::new(), &BTreeSet::new()),
+            lineup: None,
+            printings: BTreeMap::new(),
+            numbers: BTreeMap::new(),
+        };
+        let mut played = play(&arena, 7, Limits::default());
+        played.end = End::Finished {
+            winner: Some(Seat::P2),
+        };
+        let mut report = Report::default();
+        let detail = "the replay stops on another board";
+        let Some(entry) = report.add_checked(&arena, &played, Some(detail)) else {
+            panic!("a divergent replay must have a failure record");
+        };
+        assert_eq!(
+            entry["failure"],
+            json!({"kind": "replay", "detail": detail})
+        );
+        assert_eq!(entry["record"], json!(played.record));
+        let summary = report.summary(&arena);
+        assert_eq!(summary["games"], 1_u8);
+        assert_eq!(summary["outcomes"], json!({"p2": 1_u8}));
+        assert_eq!(summary["failures"][0]["kind"], "replay");
+        assert_eq!(summary["failures"][0]["count"], 1_u8);
+        assert_eq!(summary["failures"][0]["seeds"], json!([7_u8]));
     }
 }

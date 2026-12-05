@@ -4,7 +4,7 @@
 //! matches, so later engine, bot and schedule work is measured on the same matches.
 
 use crate::arena::{Arena, Control, Setup};
-use crate::lineup::{DeckList, Lineup, ListedDeck};
+use crate::lineup::{DeckList, ListedDeck};
 use crate::play::{End, Limits, Match, StepCost, diverged, play_setup};
 use crate::published::Published;
 use alloc::collections::BTreeMap;
@@ -82,18 +82,18 @@ pub struct Checked {
     pub engine_micros: u64,
     /// Time to serialize all messages, in microseconds.
     pub encode_micros: u64,
-    /// SHA-256 of both seats' last updates.
+    /// SHA-256 of both seats' last updates, or an empty string if opening failed.
     pub board_sha256: String,
     /// What the replay of a finished match did not reproduce; a failed match is not replayed.
     pub diverged: Option<String>,
 }
 
 impl Baseline {
-    /// Admit the decks on these inputs and bind every match to them.
+    /// Install the admitted lineup once every match is bound to its decks.
     ///
     /// # Errors
     /// The inputs are not the pinned content, a deck is refused or labelled twice, or a match
-    /// names a deck the file does not list.
+    /// names a deck the file does not list, or the schedule is empty.
     pub fn resolve(&self, published: &mut Published) -> Result<Vec<Fixture>, String> {
         let loaded = published.identity();
         for (name, pinned, stated) in [
@@ -107,7 +107,7 @@ impl Baseline {
                 ));
             }
         }
-        let refused = published.enlist(DeckList {
+        let (lineup, refused) = published.admit_list(DeckList {
             decks: self.decks.clone(),
         });
         if !refused.is_empty() {
@@ -118,8 +118,7 @@ impl Baseline {
             return Err(format!("baseline: refused decks: {}", reasons.join("; ")));
         }
         let mut decks = BTreeMap::new();
-        let admitted = published.arena().lineup.iter().flat_map(Lineup::decks);
-        for (position, (label, deck)) in admitted.enumerate() {
+        for (position, (label, deck)) in lineup.decks().enumerate() {
             if decks.insert(label, (position, deck)).is_some() {
                 return Err(format!("baseline: two decks are labelled {label}"));
             }
@@ -127,31 +126,31 @@ impl Baseline {
         if self.matches.is_empty() {
             return Err("baseline: the file names no match".into());
         }
-        self.matches
-            .iter()
-            .map(|pairing| {
-                let seat = |label: &String| {
-                    decks
-                        .get(label.as_str())
-                        .copied()
-                        .ok_or_else(|| format!("baseline: a match names the unlisted deck {label}"))
-                };
-                let [first, second] = &pairing.decks;
-                let ((first_position, first_deck), (second_position, second_deck)) =
-                    (seat(first)?, seat(second)?);
-                Ok(Fixture {
-                    pairing: pairing.clone(),
-                    listed: [first_position, second_position],
-                    setup: Setup {
-                        decks: [first_deck.clone(), second_deck.clone()],
-                        first_chooser: pairing.first_chooser,
-                        seed: pairing.seed.to_string(),
-                        control: [Control::Player, Control::Player],
-                        max_submissions: 0,
-                    },
-                })
-            })
-            .collect()
+        let lookup = |label: &str| {
+            decks
+                .get(label)
+                .copied()
+                .ok_or_else(|| format!("baseline: a match names the unlisted deck {label}"))
+        };
+        let mut fixtures = Vec::with_capacity(self.matches.len());
+        for pairing in &self.matches {
+            let [first, second] = &pairing.decks;
+            let (first_position, first_deck) = lookup(first)?;
+            let (second_position, second_deck) = lookup(second)?;
+            fixtures.push(Fixture {
+                pairing: pairing.clone(),
+                listed: [first_position, second_position],
+                setup: Setup {
+                    decks: [first_deck.clone(), second_deck.clone()],
+                    first_chooser: pairing.first_chooser,
+                    seed: pairing.seed.to_string(),
+                    control: [Control::Player, Control::Player],
+                    max_submissions: 0,
+                },
+            });
+        }
+        published.install_lineup(lineup);
+        Ok(fixtures)
     }
 }
 

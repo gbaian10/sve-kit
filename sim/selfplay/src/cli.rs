@@ -1,5 +1,6 @@
 //! The tool's commands: compose inputs, run seeds, replay records, play a baseline.
 
+use crate::arena::sha256;
 use crate::baseline::{Baseline, peak_kib, restart_peak};
 use crate::lineup::Lineup;
 use crate::play::{End, Limits, Record, StepCost, replay};
@@ -26,12 +27,10 @@ where
     error.to_string()
 }
 
-fn load(inputs: &str, programs: &str, log: &mut dyn Write) -> Result<Published, String> {
+fn load(inputs: &str, programs: &str, log: &mut dyn Write) -> Result<(Published, String), String> {
     let start = Instant::now();
-    let published = Published::new(
-        &read_to_string(inputs).map_err(failed)?,
-        &read_to_string(programs).map_err(failed)?,
-    )?;
+    let document = read_to_string(inputs).map_err(failed)?;
+    let published = Published::new(&document, &read_to_string(programs).map_err(failed)?)?;
     writeln!(
         log,
         "prepared in {:.1}s: {} eligible printings, {} excluded, {} without a program",
@@ -41,7 +40,7 @@ fn load(inputs: &str, programs: &str, log: &mut dyn Write) -> Result<Published, 
         published.unprogrammed(),
     )
     .map_err(failed)?;
-    Ok(published)
+    Ok((published, document))
 }
 
 fn write_line<W>(out: &mut W, value: &Value) -> Result<(), String>
@@ -70,7 +69,7 @@ fn run(arguments: &[String], log: &mut dyn Write) -> Result<(), String> {
     );
     let jobs = usize::try_from(number(rest.first(), 4)?).map_err(failed)?;
     let records = number(rest.get(1), 0)?;
-    let mut published = load(inputs, programs, log)?;
+    let (mut published, _) = load(inputs, programs, log)?;
     let out = Path::new(out);
     create_dir_all(out).map_err(failed)?;
     if let Some(decks) = decks {
@@ -149,7 +148,7 @@ fn replay_records(arguments: &[String], log: &mut dyn Write) -> Result<(), Strin
     let [inputs, programs, records, timings] = arguments else {
         return Err(USAGE.into());
     };
-    let published = load(inputs, programs, log)?;
+    let (published, _) = load(inputs, programs, log)?;
     let mut out = BufWriter::new(File::create(timings).map_err(failed)?);
     let mut ends = BTreeMap::<String, u64>::new();
     for text in read_to_string(records).map_err(failed)?.lines() {
@@ -192,7 +191,9 @@ fn baseline(arguments: &[String], log: &mut dyn Write) -> Result<(), String> {
     let [inputs, programs, file, out] = arguments else {
         return Err(USAGE.into());
     };
-    let mut published = load(inputs, programs, log)?;
+    let (mut published, document) = load(inputs, programs, log)?;
+    let inputs_sha256 = sha256(&document);
+    drop(document);
     let baseline: Baseline = serde_json::from_str(&read_to_string(file).map_err(failed)?)
         .map_err(|error| format!("baseline: {error}"))?;
     let fixtures = baseline.resolve(&mut published)?;
@@ -209,10 +210,7 @@ fn baseline(arguments: &[String], log: &mut dyn Write) -> Result<(), String> {
     let start = Instant::now();
     for fixture in &fixtures {
         let (played, checked) = fixture.play(arena, baseline.limits);
-        report.add(arena, &played);
-        if let End::Failed(failure) = &played.end {
-            let entry =
-                json!({"seed": played.record.seed, "failure": failure, "record": played.record});
+        if let Some(entry) = report.add_checked(arena, &played, checked.diverged.as_deref()) {
             write_line(&mut failures, &entry)?;
         }
         write_line(&mut records, &json!(played.record))?;
@@ -235,6 +233,8 @@ fn baseline(arguments: &[String], log: &mut dyn Write) -> Result<(), String> {
     }
     failures.flush().map_err(failed)?;
     records.flush().map_err(failed)?;
+    let wall_seconds = start.elapsed().as_secs();
+    let matches_peak = peak_kib();
     let finished = matches
         .iter()
         .filter(|checked| checked.end == "finished")
@@ -246,15 +246,16 @@ fn baseline(arguments: &[String], log: &mut dyn Write) -> Result<(), String> {
     let mut summary = report.summary(arena);
     if let Some(fields) = summary.as_object_mut() {
         fields.insert("identity".into(), json!(baseline.identity));
+        fields.insert("inputs_sha256".into(), json!(inputs_sha256));
         fields.insert("limits".into(), json!(baseline.limits));
         fields.insert("finished".into(), json!(finished));
         fields.insert("replayed".into(), json!(replayed));
         fields.insert("matches".into(), json!(matches));
         fields.insert(
             "peak_rss_kib".into(),
-            json!({"prepare": prepared, "matches": peak_kib(), "restarted": restarted}),
+            json!({"prepare": prepared, "matches": matches_peak, "restarted": restarted}),
         );
-        fields.insert("wall_seconds".into(), json!(start.elapsed().as_secs()));
+        fields.insert("wall_seconds".into(), json!(wall_seconds));
     }
     write(
         out.join("summary.json"),
