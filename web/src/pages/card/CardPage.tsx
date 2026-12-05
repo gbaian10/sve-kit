@@ -13,6 +13,7 @@ import {
 import { useTranslation } from "react-i18next"
 import {
   Link as RouterLink,
+  NavigationType,
   type To,
   useLocation,
   useNavigate,
@@ -475,7 +476,10 @@ export function CardView({
   ])
   useEffect(() => {
     if (pending || !printingId || frame) return
-    if (navigationType !== "POP" || (location.key === "default" && window.scrollY === 0))
+    if (
+      navigationType !== NavigationType.Pop ||
+      (location.key === "default" && window.scrollY === 0)
+    )
       scrollToCardFace(articleRef.current, location.hash)
   }, [pending, printingId, frame, location.key, location.hash, navigationType])
   const open = (target: NonNullable<typeof previous>) => {
