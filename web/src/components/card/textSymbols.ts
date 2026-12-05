@@ -16,6 +16,7 @@ import iconSyokuzi from "../../assets/official/texticon/icon_syokuzi.png"
 import iconUB from "../../assets/official/texticon/icon_UB.png"
 import iconWitch from "../../assets/official/texticon/icon_witch.png"
 import iconRide from "../../assets/official/texticon/ride.png"
+import { type AnnotatedText as TextValue, type JsonObject, stringValue, textRuns } from "../../data"
 import { ATTACK_ICON, costIcon, costIconNeedsNumber, DEFENSE_ICON } from "./symbolIcons"
 
 // The snapshot has no text_symbol rows yet; official stems connect JP alts, EN tokens and
@@ -159,4 +160,48 @@ export function inlinePieces(text: string): readonly InlinePiece[] {
   if (cursor < text.length)
     pieces.push({ kind: "text", text: text.slice(cursor), start: cursor, end: text.length })
   return pieces
+}
+
+interface Segment {
+  readonly text: string
+  readonly reference: JsonObject | null
+  readonly bold: boolean
+  readonly symbol?: SymbolPiece
+}
+
+// A marker may contain an annotation range; draw its icon once and preserve that explanation.
+export function annotatedSegments(value: TextValue, annotationReady = true): readonly Segment[] {
+  const text = stringValue(value.unit["text"])
+  const runs = annotationReady ? textRuns(value) : [{ text }]
+  let offset = 0
+  const spans = runs.map((run) => {
+    const start = offset
+    offset += run.text.length
+    return { start, end: offset, reference: run.reference ?? null, bold: run.bold === true }
+  })
+  const segments: Segment[] = []
+  for (const piece of inlinePieces(text)) {
+    if (piece.kind === "symbol") {
+      const span = spans.find(
+        (candidate) =>
+          candidate.reference !== null &&
+          candidate.start < piece.end &&
+          candidate.end > piece.start,
+      )
+      segments.push({
+        text: piece.alt,
+        reference: span?.reference ?? null,
+        bold: false,
+        symbol: piece,
+      })
+      continue
+    }
+    for (const span of spans) {
+      const start = Math.max(span.start, piece.start)
+      const end = Math.min(span.end, piece.end)
+      if (start < end)
+        segments.push({ text: text.slice(start, end), reference: span.reference, bold: span.bold })
+    }
+  }
+  return segments
 }
