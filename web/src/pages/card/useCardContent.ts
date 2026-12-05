@@ -122,10 +122,12 @@ export function useCardContent(
   }, [client, manifestHash, inputKey, input, language, cached, standalone])
   const current = cached !== undefined || located?.key === inputKey
   const previous = located?.value
-  // Keep the already rendered, pinned card while its destination joins its own fragments.
+  // Keep the already rendered, pinned card while its destination joins its own fragments; a
+  // destination edition that failed to load has nothing to switch to, so its error replaces it.
   const retain =
     previous?.client.base === client.base &&
-    (previous.snapshot.manifestHash === manifestHash || (standalone && !manifestHash))
+    (previous.snapshot.manifestHash === manifestHash ||
+      (standalone && !manifestHash && status.state !== "error"))
   const result = cached ? { key: inputKey, value: cached } : current || retain ? located : null
   const pending = !current
   const [pendingHint, setPendingHint] = useState<{ input: CardRouteInput; key: string }>()

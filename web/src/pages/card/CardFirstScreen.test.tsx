@@ -68,6 +68,10 @@ it("shows the name before the selected image and starts search after the complet
   })
   await act(() => router.navigate("/cards/BP01-001"))
   await within(card).findByRole("heading", { name: "BP01-001" })
+  // React runs the canonical replace before any real input; a scripted navigation must not overtake it.
+  await waitFor(() => {
+    expect(router.state.location.pathname).toMatch(/^\/cards\/BP01-001\/./u)
+  })
   Object.defineProperty(HTMLImageElement.prototype, "decode", {
     configurable: true,
     value: () => Promise.resolve(),
