@@ -27,7 +27,7 @@ import { type Hit, lookup } from "./search/lookup"
 // command-line trial and the tests call.
 
 export interface RespondOptions extends ReplyContext {
-  /** Language of replies that have no card language to follow (card numbers, "not found"). */
+  /** Reader language for wording and ambiguous names. */
   readonly defaultLang?: TextLang
   /** Whether a card image exists under the export root; without it replies carry no image. */
   readonly hasImage?: (path: string) => boolean | Promise<boolean>
@@ -46,8 +46,6 @@ export interface RespondOptions extends ReplyContext {
 
 export const DEFAULT_LANG: TextLang = "zh-Hant"
 
-/** The language a JP card number opens in; the others are a button away. */
-const CARD_LANG: TextLang = "ja"
 const NAME_LANGS: readonly TextLang[] = ["ja", "en", "zh-Hant"]
 
 type StateOf = (data: CardData, hit: Hit) => CardState | null
@@ -103,18 +101,11 @@ function choiceIn(data: CardData, hit: Hit, lang: TextLang): Choice | null {
   }
 }
 
-/**
- * What a card reply shows first for a hit. A name opens in the language it was typed in, as the
- * same card picked from a list of candidates in that language would: Japanese and Traditional
- * Chinese on the JP printing, English on the EN one. A card number says nothing of its reader's
- * language: it opens the printing it names, a JP one in Japanese and an EN one in English.
- */
-function cardState(data: CardData, hit: Hit): CardState | null {
-  if (hit.matched !== undefined) return choiceIn(data, hit, hit.lang)?.state ?? null
-  const intId = data.regions[hit.region].catalog.summary(hit.printingId)?.intId
-  return intId === undefined
-    ? null
-    : { intId, lang: hit.region === "jp" ? CARD_LANG : "en", face: 0 }
+function openingChoice(data: CardData, hit: Hit): Choice | null {
+  // Lookup already chose the regional printing. A Chinese name requests its translation.
+  const printed = hit.region === "jp" ? "ja" : "en"
+  const lang = hit.matched !== undefined && hit.lang === "zh-Hant" ? hit.lang : printed
+  return choiceIn(data, hit, lang)
 }
 
 /**
@@ -135,8 +126,7 @@ function cardChoices(
   const languages = NAME_LANGS.filter((lang) =>
     named.get(lang)?.some((choice) => choice.state.lang === lang),
   )
-  const opens =
-    first?.matched !== undefined ? first.lang : first?.region === "en" ? "en" : CARD_LANG
+  const opens = first?.matched !== undefined ? first.lang : first?.region === "en" ? "en" : "ja"
   const nameLang =
     [options.listLang, opens].find((lang) => lang !== undefined && languages.includes(lang)) ??
     languages[0] ??
@@ -186,7 +176,7 @@ export async function replyToQuery(
   options: RespondOptions = {},
 ): Promise<Reply> {
   return replyForQuery(data, query, options, {
-    state: cardState,
+    state: (data, hit) => openingChoice(data, hit)?.state ?? null,
     card: (state, note) => replyToState(data, state, options, note),
     choices: (hits, list) =>
       cardChoices(data, hits, {
@@ -297,7 +287,7 @@ export function suggestCards(
   })
   const hits = result.kind === "card" ? [result.hit] : result.kind === "choices" ? result.hits : []
   return hits.flatMap((hit) => {
-    const choice = choiceOf(data, hit, cardState)
+    const choice = openingChoice(data, hit)
     if (!choice) return []
     return {
       name: truncate(`${choice.name} · ${choice.cardNo}`, SUGGESTION_NAME_LIMIT),

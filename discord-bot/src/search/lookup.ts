@@ -43,10 +43,7 @@ export type LookupResult =
   | { readonly kind: "none"; readonly query: string }
 
 export interface LookupOptions {
-  /**
-   * The reader's language: for hits that carry none of their own (a JP card number), and for a
-   * name that reads the same in several languages.
-   */
+  /** Reader language for JP card-number hits and ambiguous names. */
   readonly defaultLang?: TextLang
   /** How many of several cards to return, instead of the rule of `LIST_ALL` and one row. */
   readonly choiceLimit?: number
@@ -190,11 +187,7 @@ function settle(
   }
 }
 
-/**
- * The name of a card that a query matched. The same text can be its name in several languages
- * (風神 is printed so in Japanese and in Traditional Chinese): the reader's language then says
- * which was typed, and the first in the catalog's order does when it is none of them.
- */
+// Several languages can match equally well. The reader's language breaks the tie.
 function matchedName(
   record: CardRecord,
   lang: TextLang,

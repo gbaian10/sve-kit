@@ -139,10 +139,13 @@ A query that finds one card opens it with the large image, for `[[…]]` and for
 the language its name was typed in: Japanese and Traditional Chinese on the JP printing, English
 on the EN one, with the other languages a button away. A card number says nothing of the
 language its reader wants, so it opens the printing it names: a JP number in Japanese, an EN
-number in English. A name spelled the same in two languages (風神 in Japanese and in Traditional
-Chinese) is read as the reader's: the Discord language of whoever uses `/sve-card`, and
-`DEFAULT_LANG` for `[[…]]`. A card without the text of the language typed opens as it is
-printed. A suggestion of `/sve-card` opens the same way, in the language it is listed in. The
+number in English. For a name shared by two languages (風神 in Japanese and
+Traditional Chinese), the bot prefers the reader's language when it matches: the user's Discord
+language for `/sve-card`, or `DEFAULT_LANG` for `[[…]]`. Otherwise the first matching name in
+catalog order wins. An EN-only card with a Traditional Chinese name can open in Traditional
+Chinese on its EN printing. When the printing has no name in the requested language, it opens
+in its printed language. Untranslated effect text is shown as printed. Autocomplete suggestions
+show the name and number of the printing they open, in its opening language. The
 command takes the query and nothing else. "Small image" draws the image as a thumbnail beside
 the name and the type line instead (a section with an accessory), and "Large image" brings it
 back. The size is part of every control's `custom_id`, so the language buttons, printings,

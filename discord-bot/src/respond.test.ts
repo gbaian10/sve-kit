@@ -222,7 +222,6 @@ describe("replies", () => {
   })
 
   it("opens a card in the language its name was typed in", async () => {
-    // Japanese and Traditional Chinese read on the JP printing, English on the EN one.
     for (const [query, print, language] of [
       ["試作の竜騎士", "BP01-030 · ゴールド · 日本語版", "日本語"],
       ["試作龍騎士", "BP01-030 · 金 · 日版", "繁中"],
@@ -235,13 +234,11 @@ describe("replies", () => {
       expect(button(reply, language)).toMatchObject({ style: 1, disabled: true })
       expect(buttons(reply).filter((item) => item.disabled === true)).toHaveLength(1)
     }
-    // A card only the EN catalog has is English.
     expect(title(await replyToQuery(data, "Prototype Squire"))).toBe("Prototype Squire")
   })
 
   it("opens a card number as the printing it names, whatever the language of whoever asks", async () => {
     for (const defaultLang of ["ja", "zh-Hant", "en"] as const) {
-      // A JP number in Japanese, an EN number as that EN printing.
       for (const query of ["BP01-030", "bp01 030"]) {
         const reply = await replyToQuery(data, query, { defaultLang })
         expect(title(reply)).toBe("試作の竜騎士")
@@ -257,6 +254,7 @@ describe("replies", () => {
     for (const [whole, part] of [
       ["試作の竜騎士", "竜"],
       ["試作龍騎士", "龍"],
+      ["Prototype Dragoon", "Drag"],
     ] as const) {
       const picked = candidates(await replyToQuery(data, part)).find((item) =>
         item.label.startsWith(whole),
@@ -620,7 +618,6 @@ describe("replies", () => {
     const partial = await replyToQuery(data, "試作の竜")
     expect(noteOf(partial)).toBe("もしかして **試作の竜騎士**")
     expect(title(partial)).toBe("試作の竜騎士")
-    // The guess is named as it was typed, and the card under it opens in that language.
     const typo = await replyToQuery(data, "Prototpye Dragoon")
     expect(noteOf(typo)).toBe("Did you mean **Prototype Dragoon**?")
     expect(title(typo)).toBe("Prototype Dragoon")

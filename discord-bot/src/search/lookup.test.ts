@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 
+import type { TextLang } from "../../../web/src/domain/search"
 import { CARDS, testRecords } from "../test-utils/cards"
 import { compareCardNo, lookup, type LookupResult } from "./lookup"
 
@@ -37,9 +38,7 @@ describe("query rules", () => {
   })
 
   it("reads a name spelled the same in two languages as the reader's", () => {
-    // 精神統一 is this card's name in Japanese and in Traditional Chinese.
     const shared = testRecords([
-      ...CARDS,
       {
         id: "concentration",
         ja: "精神統一",
@@ -49,7 +48,7 @@ describe("query rules", () => {
         enNos: ["BP04-049EN"],
       },
     ])
-    const hitOf = (text: string, defaultLang?: "ja" | "zh-Hant" | "en") =>
+    const hitOf = (text: string, defaultLang?: TextLang) =>
       card(lookup(shared, text, defaultLang === undefined ? {} : { defaultLang })).hit
     // Typed whole, in part, and a character off.
     for (const text of ["精神統一", "精神統", "精神統二"]) {
@@ -61,7 +60,7 @@ describe("query rules", () => {
     }
     // A name of one language alone says which was typed, whoever reads.
     expect(hitOf("Concentration", "ja")).toMatchObject({ region: "en", lang: "en" })
-    expect(card(lookup(shared, "ゴブリンプリンセス", { defaultLang: "en" })).hit.lang).toBe("ja")
+    expect(card(lookup(records, "ゴブリンプリンセス", { defaultLang: "en" })).hit.lang).toBe("ja")
   })
 
   it("answers a whole name in any language with one card, in that language", () => {

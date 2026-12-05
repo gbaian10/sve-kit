@@ -24,7 +24,7 @@ import {
   title,
   V2,
 } from "../test-utils/discord"
-import { noteOf, outsideOf, shapeOf, textsOf, topOf } from "../test-utils/layout"
+import { footerOf, noteOf, outsideOf, shapeOf, textsOf, topOf } from "../test-utils/layout"
 import { CARD_COMMAND } from "./commands"
 import { createHandlers, type Handlers, localeLang } from "./handlers"
 
@@ -54,7 +54,6 @@ describe("messages", () => {
     await handlers.onMessage(fake)
     expect(reply).toHaveBeenCalledTimes(1)
     const body = sent(reply)
-    // A JP card number opens in Japanese, with the large image.
     expect(title(body)).toBe("試作の竜騎士")
     // A Components V2 message: a box and a row under it, and neither content nor embeds.
     expect(body.flags).toBe(V2)
@@ -118,25 +117,27 @@ describe("guilds", () => {
 
 describe("/sve-card", () => {
   it("suggests cards while typing, and a picked suggestion shows exactly that printing", async () => {
-    const typing = interaction("autocomplete", { options: { getFocused: () => "試作の竜" } })
-    await handlers.onInteraction(typing.fake)
-    const suggestions = typing.respond.mock.calls[0]?.[0] ?? []
-    expect(suggestions).toEqual([
-      { name: "試作の竜騎士 · BP01-030", value: "v3:show:l:1030:ja:0:1030:ja:0" },
-    ])
+    for (const [query, name] of [
+      ["試作の竜", "試作の竜騎士"],
+      ["試作龍", "試作龍騎士"],
+      ["BP01-030", "試作の竜騎士"],
+    ] as const) {
+      const typing = interaction("autocomplete", {
+        locale: "zh-TW",
+        options: { getFocused: () => query },
+      })
+      await handlers.onInteraction(typing.fake)
+      const suggestions = typing.respond.mock.calls[0]?.[0] ?? []
+      expect(suggestions.map((item) => item.name)).toEqual([`${name} · BP01-030`])
 
-    const picked = interaction("command", {
-      options: { getString: () => suggestions[0]?.value },
-    })
-    await handlers.onInteraction(picked.fake)
-    expect(title(sent(picked.reply))).toBe("試作の竜騎士")
-
-    // A suggestion opens as it reads: in the language the name was typed in.
-    const chinese = interaction("autocomplete", { options: { getFocused: () => "試作龍" } })
-    await handlers.onInteraction(chinese.fake)
-    expect(chinese.respond.mock.calls[0]?.[0]).toEqual([
-      { name: "試作龍騎士 · BP01-030", value: "v3:show:l:1030:zh:0:1030:zh:0" },
-    ])
+      const picked = interaction("command", {
+        locale: "zh-TW",
+        options: { getString: () => suggestions[0]?.value },
+      })
+      await handlers.onInteraction(picked.fake)
+      expect(title(sent(picked.reply))).toBe(name)
+      expect(footerOf(drawn(sent(picked.reply)))).toContain("BP01-030 ·")
+    }
   })
 
   it("lists up to 25 suggestions and none for text that matches nothing", async () => {
