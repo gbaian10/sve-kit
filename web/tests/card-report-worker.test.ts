@@ -326,6 +326,8 @@ it("keeps admin closed without configuration, including on production and local 
   const { ctx, env } = fixture()
   const page = new Request("https://dev.svekit.app/admin/reports", { headers: assertion() })
   expect((await worker.fetch(page, { ...env, ADMIN_ACCESS_AUD: "" }, ctx)).status).toBe(404)
+  const { ADMIN_EMAILS: _adminEmails, ...withoutAdminEmails } = env
+  expect((await worker.fetch(page, withoutAdminEmails, ctx)).status).toBe(404)
   for (const deployment of ["prod", "local"] as const) {
     const anonymous = new Request(page.url)
     expect(

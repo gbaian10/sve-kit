@@ -14,9 +14,8 @@
     // Cloudflare Zero Trust team domain and Audience Tag for svekit-dev (dev.svekit.app).
     "ACCESS_TEAM_DOMAIN": "https://svekit.cloudflareaccess.com",
     "ACCESS_AUD": "3b033f74ef3d867005239fb6898effa98cb5d7a6fb551dee0095640eab7fa268", // gitleaks:allow Public application audience.
-    // Set both values once the maintainer-only Access application covers the admin page and API.
-    "ADMIN_ACCESS_AUD": "",
-    "ADMIN_EMAILS": "",
+    // Audience Tag for svekit-dev-admin, the Access application for the admin page and API.
+    "ADMIN_ACCESS_AUD": "80c0ae0ff1d13d3b8218d85a71f5eda1ca93973b0ac657add0ac09b3fa22aa90", // gitleaks:allow Public application audience.
     "REPORT_GITHUB_APP_ID": "5853202",
     "REPORT_GITHUB_INSTALLATION_ID": "184135707",
   },
