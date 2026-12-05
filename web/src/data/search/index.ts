@@ -219,7 +219,7 @@ const seal = <T extends string>(columns: Record<T, number[]>): Record<T, Uint32A
     Object.entries(columns).map(([key, values]) => [key, Uint32Array.from(values as number[])]),
   ) as Record<T, Uint32Array>
 
-/** Bump when the stored layout or derived data changes, so older images are rebuilt. */
+/** Version of the packed index layout. Decoder identity covers changes in derived data. */
 export const INDEX_IMAGE_FORMAT = 47
 
 // Card-level special kinds, packed into the `kinds` column; Token stays per printing.
