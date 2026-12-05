@@ -8,6 +8,7 @@ import {
   loadFaceCandidates,
   loadImagePage,
   type LocatedCard,
+  locateRegionalPrintings,
   type Row,
   sharedAnnotatedTextResolver,
   type SnapshotClient,
@@ -19,22 +20,65 @@ export interface CardContent extends LocatedCard {
   readonly images: ImageIndex
 }
 
+export function pinCardClient(
+  client: SnapshotClient,
+  snapshot: LocatedCard["snapshot"],
+  cardId: string,
+): SnapshotClient {
+  const hash = snapshot.manifestHash
+  return {
+    ...client,
+    snapshot: () => snapshot,
+    fragments: (key, signal, requestedHash) => {
+      if (requestedHash !== undefined && requestedHash !== hash)
+        return Promise.reject(new DOMException("snapshot replaced", "AbortError"))
+      return client.fragments(
+        key,
+        signal,
+        hash,
+        snapshot.cardOnly ? { id: cardId, bootstrap: snapshot.bootstrap } : undefined,
+      )
+    },
+  }
+}
+
 /** Resolve basic text before the page commit; preloads yield between preparation steps. */
 export async function prepareCardContent(
   client: SnapshotClient,
   located: LocatedCard,
   language: string,
   preloadSignal?: AbortSignal,
+  routeSignal?: AbortSignal,
 ): Promise<CardContent> {
   if (preloadSignal) await yieldCardPreload(preloadSignal)
-  const pinned = { ...client, snapshot: () => located.snapshot }
   const { printing } = located
-  const snapshot = await loadFaceCandidates(
-    pinned,
-    located.snapshot,
-    printing.cardId,
-    printing.region,
-  )
+  const initial = located.snapshot
+  const scoped = pinCardClient(client, initial, printing.cardId)
+  const [withCandidates, editions] = await Promise.all([
+    loadFaceCandidates(scoped, initial, printing.cardId, printing.region),
+    initial.cardOnly
+      ? locateRegionalPrintings(
+          scoped,
+          initial,
+          printing.cardId,
+          printing.region,
+          routeSignal ?? preloadSignal ?? new AbortController().signal,
+          "all",
+        )
+      : undefined,
+  ])
+  const present = new Set(withCandidates.bootstrap.map((part) => part.identity))
+  const snapshot = editions
+    ? {
+        ...withCandidates,
+        bootstrap: [
+          ...withCandidates.bootstrap,
+          ...editions.parts.filter((part) => !present.has(part.identity)),
+        ],
+      }
+    : withCandidates
+  const pinned = initial.cardOnly ? pinCardClient(client, snapshot, printing.cardId) : scoped
+  routeSignal?.throwIfAborted()
   if (preloadSignal) await yieldCardPreload(preloadSignal)
   const catalog = catalogOf(snapshot)
   if (preloadSignal) await yieldCardPreload(preloadSignal)
@@ -71,21 +115,27 @@ export async function prepareCardContent(
     return { printingId: printing.id, faceId }
   })
   const [images] = await Promise.all([
-    loadImagePage(pinned, faces).catch((): ImageIndex => ({
-      cardImage: () => undefined,
-      asset: () => undefined,
-      known: () => true,
-      failed: true,
-    })),
+    loadImagePage(pinned, faces, routeSignal).catch((error: unknown): ImageIndex => {
+      if (initial.cardOnly) throw error
+      return {
+        cardImage: () => undefined,
+        asset: () => undefined,
+        known: () => true,
+        failed: true,
+      }
+    }),
     // A text that cannot load shows its own error after the commit; the card itself was located.
     Promise.all(
       [...pointers.values()].map(async (pointer) => {
-        const value = await resolver.resolve(pointer, language).catch(() => null)
+        const resolve = (requested: JsonObject) =>
+          resolver.resolve(requested, language).catch((error: unknown) => {
+            if (initial.cardOnly) throw error
+            return null
+          })
+        const value = await resolve(pointer)
         await Promise.all(
           (value?.originalSections ?? []).map(({ ordinal }) =>
-            resolver
-              .resolve({ owner: pointer["owner"] ?? null, field: "section", ordinal }, language)
-              .catch(() => null),
+            resolve({ owner: pointer["owner"] ?? null, field: "section", ordinal }),
           ),
         )
       }),
@@ -98,8 +148,9 @@ export async function prepareCardContent(
   if (preloadSignal) {
     for (const face of faces) await prepareFace(face)
   } else await Promise.all(faces.map(prepareFace))
+  routeSignal?.throwIfAborted()
   preloadSignal?.throwIfAborted()
-  return { ...located, catalog, client: pinned, images }
+  return { ...located, snapshot: pinned.snapshot() ?? initial, catalog, client: pinned, images }
 }
 
 export function cardContentKey(

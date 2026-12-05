@@ -1,4 +1,5 @@
 import {
+  cardPrintingSnapshot,
   type Catalog,
   catalogOf,
   completePrintingSnapshot,
@@ -13,6 +14,23 @@ export async function relatedPrintings(
   cardIds: readonly string[],
   regions: readonly ("jp" | "en")[],
 ): Promise<{ readonly client: SnapshotClient; readonly catalog: Catalog }> {
-  const supplemented = await completePrintingSnapshot(client, snapshot, cardIds, regions)
+  let supplemented: LoadedSnapshot
+  if (snapshot.cardOnly) {
+    const signal = new AbortController().signal
+    const cards = await Promise.all(
+      regions.flatMap((region) =>
+        cardIds.map((id) => cardPrintingSnapshot(client, snapshot, id, region, signal)),
+      ),
+    )
+    const present = new Set(snapshot.bootstrap.map((part) => part.identity))
+    // Several targets can share a File; projected rows from that File are still per card.
+    supplemented = {
+      ...snapshot,
+      bootstrap: [
+        ...snapshot.bootstrap,
+        ...cards.flatMap((card) => card.bootstrap.filter((part) => !present.has(part.identity))),
+      ],
+    }
+  } else supplemented = await completePrintingSnapshot(client, snapshot, cardIds, regions)
   return { client: { ...client, snapshot: () => supplemented }, catalog: catalogOf(supplemented) }
 }

@@ -33,6 +33,7 @@ import {
   SnapshotError,
   type SnapshotRoot,
   type SnapshotStatus,
+  standaloneCardClient,
   stringValue,
   useSnapshotRoot,
   useSnapshotStatus,
@@ -52,13 +53,14 @@ interface ActiveWorker {
   readonly session: SearchSession
   readonly client: SnapshotClient
   start(edition: Region, force?: boolean): void
+  allowCardBackground(allowed: boolean): void
 }
 const workers = new Map<SnapshotRoot, ActiveWorker>()
 function workerOf(root: SnapshotRoot): ActiveWorker {
   const existing = workers.get(root)
   if (existing) return existing
   const detail = snapshotClient(root)
-  const session = new SearchSession()
+  const session = new SearchSession(undefined, undefined, true)
   let edition: Region | undefined
   let status: SnapshotStatus = { state: "idle" }
   const listeners = new Set<() => void>()
@@ -67,6 +69,7 @@ function workerOf(root: SnapshotRoot): ActiveWorker {
     const next = session.getStatus()
     if (
       activeSnapshotRoot() === root &&
+      (!isStandaloneCardPath(window.location.pathname) || cardBackground) &&
       next.edition &&
       next.edition === edition &&
       next.manifestPath &&
@@ -90,6 +93,7 @@ function workerOf(root: SnapshotRoot): ActiveWorker {
       )
     }
   }
+  let cardBackground = false
   prefsStore.subscribe(syncDownloads)
   session.subscribe(() => {
     const next = session.getStatus()
@@ -136,7 +140,7 @@ function workerOf(root: SnapshotRoot): ActiveWorker {
   }
   let lastCheck = Date.now()
   const check = () => {
-    if (activeSnapshotRoot() !== root) return
+    if (activeSnapshotRoot() !== root || isStandaloneCardPath(window.location.pathname)) return
     lastCheck = Date.now()
     start(edition ?? "jp", true)
   }
@@ -164,7 +168,20 @@ function workerOf(root: SnapshotRoot): ActiveWorker {
       return Promise.resolve()
     },
   }
-  const worker = { session, client, start }
+  const worker = {
+    session,
+    client,
+    start,
+    allowCardBackground(allowed: boolean) {
+      cardBackground = allowed
+      if (
+        !allowed &&
+        activeSnapshotRoot() === root &&
+        isStandaloneCardPath(window.location.pathname)
+      )
+        appBackgroundDownloads.adopt(null)
+    },
+  }
   workers.set(root, worker)
   return worker
 }
@@ -172,6 +189,8 @@ function workerOf(root: SnapshotRoot): ActiveWorker {
 /** The card scanner lives under /cards but is not a card page: "scan" is not a card number. */
 export const isScanPath = (pathname: string) =>
   pathname === "/cards/scan" || pathname.startsWith("/cards/scan/")
+const isStandaloneCardPath = (pathname: string) =>
+  pathname.startsWith("/cards/") && !isScanPath(pathname)
 
 export function useRouteEdition(): Region {
   const location = useLocation()
@@ -208,12 +227,26 @@ export function useActiveSnapshot(): {
 } {
   const root = useSnapshotRoot()
   const cardEdition = useRouteEdition()
+  const standalone = isStandaloneCardPath(useLocation().pathname)
   const worker = workerOf(root)
-  const status = useSnapshotStatus(worker.client)
+  const client = standalone ? standaloneCardClient(root, cardEdition) : worker.client
+  const status = useSnapshotStatus(client)
   useEffect(() => {
-    worker.start(cardEdition)
-  }, [worker, cardEdition])
-  return { client: worker.client, status, root }
+    if (!standalone) worker.start(cardEdition)
+  }, [worker, cardEdition, standalone])
+  return { client, status, root }
+}
+
+export function useCardBackground(edition: Region, ready: boolean) {
+  const root = useSnapshotRoot()
+  const worker = workerOf(root)
+  useEffect(() => {
+    worker.allowCardBackground(ready)
+    if (ready) worker.start(edition)
+    return () => {
+      worker.allowCardBackground(false)
+    }
+  }, [edition, ready, worker])
 }
 
 function deferredDisposal(dispose: () => void) {
@@ -667,11 +700,12 @@ function useSummaryImages(result: SearchChannelStatus["previous"], edition: Regi
 export function useWorkerSuggestions(
   text: string,
   edition: Region,
+  enabled = true,
 ): SearchChannelStatus & { readonly images: ImageIndex | undefined } {
   const { channel } = useWorkerChannel(edition)
   useEffect(() => {
-    channel.suggest(text, edition)
-  }, [channel, text, edition])
+    if (enabled) channel.suggest(text, edition)
+  }, [channel, text, edition, enabled])
   const state = useSyncExternalStore(channel.subscribe, channel.getStatus, channel.getStatus)
   const shown = state.result.phase === "complete" ? state.result : state.previous
   const images = useSummaryImages(shown, edition)
@@ -748,20 +782,29 @@ export function useSetReleases(edition: Region) {
   return useSyncExternalStore(channel.subscribe, channel.getStatus, channel.getStatus)
 }
 /** The catalog of the loaded snapshot, or null while nothing is loaded yet. */
-export function useCardSnapshot(): {
+export function useCardSnapshot(standalone = false): {
   readonly client: SnapshotClient
   readonly status: SnapshotStatus
   readonly catalog: Catalog | null
 } {
   const root = useSnapshotRoot()
-  const client = snapshotClient(root)
+  const edition = useRouteEdition()
+  const client = standalone ? standaloneCardClient(root, edition) : snapshotClient(root)
   const status = useSnapshotStatus(client)
   const snapshot = client.snapshot()
-  const edition = useRouteEdition()
   useEffect(() => {
-    void (client.selectRegion?.(edition) ?? client.load()).catch(() => undefined)
-  }, [client, edition])
-  return { client, status, catalog: snapshot ? catalogOf(snapshot) : null }
+    const load = standalone ? client.load() : (client.selectRegion?.(edition) ?? client.load())
+    void load.catch(() => undefined)
+    if (!standalone) return
+    const reload = () => {
+      void client.reload()
+    }
+    window.addEventListener("online", reload)
+    return () => {
+      window.removeEventListener("online", reload)
+    }
+  }, [client, edition, standalone])
+  return { client, status, catalog: snapshot && !standalone ? catalogOf(snapshot) : null }
 }
 
 // Keep started image batches across navigation; only active viewers may schedule more (#511).

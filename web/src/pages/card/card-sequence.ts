@@ -93,6 +93,7 @@ export function useCardSequence(
   printingId: string | null,
   cardId: string | undefined,
   artId: string | undefined,
+  enabled = true,
 ): CardSequence {
   const current: SequenceCard | undefined =
     printingId !== null && cardId !== undefined ? { cardId, printingId, artId } : undefined
@@ -114,7 +115,7 @@ export function useCardSequence(
   const unit = fromSuggest ? "card" : (query?.state.unit ?? "printing")
   const unitKey = current ? unitKeyOf(unit, current) : null
 
-  const resultsQuery = fromSuggest ? null : query
+  const resultsQuery = !enabled || fromSuggest ? null : query
   const maxItems = pages * LIST_PAGE_SIZE
   const primary = useNeighbours(resultsQuery, resultsQuery ? resultKey : null, maxItems)
   const primaryOrder =
@@ -128,9 +129,10 @@ export function useCardSequence(
   // Suggestions are recomputed for the background's text; only an answer for that same text and
   // edition counts, so a late answer for an older text never places the card.
   const text = fromSuggest ? (query?.state.text ?? "") : ""
-  const suggestions = useWorkerSuggestions(text, edition)
+  const suggestions = useWorkerSuggestions(text, edition, enabled && fromSuggest)
 
   if (query === null) return { phase: "none" }
+  if (!enabled) return { phase: "pending" }
   if (fromSuggest) {
     const answer = suggestions.result
     if (

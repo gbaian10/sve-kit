@@ -1,3 +1,4 @@
+import { cardReferenceSnapshot } from "./card-location"
 import { type CardSummary, catalogOf, nameOf } from "./catalog"
 import type { LoadedSnapshot, SnapshotClient } from "./client"
 import { annotationLocations } from "./format-v3/annotation-placement"
@@ -861,7 +862,15 @@ function createAnnotatedTextResolver(
         annotationFailure("reference")
       return { unit, annotation }
     }
-    const catalog = catalogOf(snapshot)
+    const referencedIds = concepts.flatMap((concept) =>
+      arrayValue(concept["card_ids"]).filter((id): id is string => typeof id === "string"),
+    )
+    const shownRegion = receiverRegion === "en" ? "en" : "jp"
+    const referenced = await cardReferenceSnapshot(client, snapshot, referencedIds, shownRegion)
+    const missing = referencedIds.filter((id) => !catalogOf(referenced).index.card(id))
+    const catalog = catalogOf(
+      await cardReferenceSnapshot(client, referenced, missing, shownRegion === "en" ? "jp" : "en"),
+    )
     const cards = catalog.index.cards
       .filter((card) =>
         concepts.some((concept) => arrayValue(concept["card_ids"]).includes(card["id"] ?? null)),

@@ -26,7 +26,9 @@ import { useDialogHistory } from "../../app/dialog-history"
 import { type CardEntryState, routeState } from "../../app/listEntryState"
 import { useOtherEdition } from "../../app/other-edition"
 import {
+  afterPaint,
   type SearchReadiness,
+  useCardBackground,
   useImageIndex,
   useRouteEdition,
   useSearchReadiness,
@@ -150,8 +152,19 @@ export function CardPage() {
       ),
     [routeKey, cardNo, intId, edition],
   )
-  const content = useCardContent(input)
-  return <CardView {...content} />
+  const content = useCardContent(input, true)
+  const { backgroundDownloads } = usePrefs()
+  const [painted, setPainted] = useState<string>()
+  const fromList = typeof (location.state as CardEntryState | null)?.background === "string"
+  useCardBackground(
+    content.resolved?.region ?? edition,
+    painted !== undefined &&
+      painted === content.generation &&
+      !content.pending &&
+      !content.routeError &&
+      (fromList || backgroundDownloads),
+  )
+  return <CardView {...content} onFirstScreen={setPainted} />
 }
 
 /** A printing another link in the overlay points at, with what the link already knows about it. */
@@ -199,6 +212,8 @@ export interface CardViewProps {
   readonly showPending?: boolean
   readonly onPrefetch?: (targets: readonly PrefetchTarget[], signal: AbortSignal) => Promise<void>
   readonly preparedImages?: ImageIndex | undefined
+  readonly generation?: string | undefined
+  readonly onFirstScreen?: (generation: string) => void
   readonly frame?: CardFrame
 }
 
@@ -212,6 +227,8 @@ export function CardView({
   pending = false,
   showPending = pending,
   preparedImages,
+  generation,
+  onFirstScreen,
   onPrefetch,
   frame,
 }: CardViewProps) {
@@ -221,7 +238,10 @@ export function CardView({
   const navigate = useNavigate()
   const navigationType = useNavigationType()
   const linkClick = useCardLinkClick()
-  const observedImages = useImageIndex(client, catalog !== null && preparedImages === undefined)
+  const observedImages = useImageIndex(
+    client,
+    generation === undefined && catalog !== null && preparedImages === undefined,
+  )
   const images = preparedImages ?? observedImages
   const prefs = usePrefs()
   const cardEdition = resolved?.region ?? prefs.cardEdition
@@ -252,6 +272,8 @@ export function CardView({
   }
   const toast = useToast()
   const articleRef = useRef<HTMLElement>(null)
+  const [firstScreen, setFirstScreen] = useState<string>()
+  const supplemental = generation === undefined || (firstScreen === generation && !pending)
   const [zoomed, setZoomed] = useState<string | null>(null)
   const closeZoom = useDialogHistory("card-zoom", zoomed !== null, () => {
     setZoomed(null)
@@ -303,7 +325,7 @@ export function CardView({
       : undefined
   useEffect(() => {
     const activeSnapshot = client.snapshot()
-    if (!activeSnapshot || !catalog || !cardId) return
+    if (generation !== undefined || !activeSnapshot || !catalog || !cardId) return
     let active = true
     void cardPrintings(client, activeSnapshot, cardId, [region])
       .then((value) => {
@@ -315,7 +337,7 @@ export function CardView({
     return () => {
       active = false
     }
-  }, [client, catalog, cardId, region])
+  }, [client, catalog, cardId, region, generation])
   // Artists come from the art rows of the card's home set; they appear once those files are in.
   const owner = card?.["home_set_id"]
   const faceArts = arrayValue(printing?.["faces"] ?? []).map((raw) => {
@@ -331,7 +353,7 @@ export function CardView({
   useEffect(() => {
     const snapshot = client.snapshot()
     const artIds = faceArts.map(([, art]) => art).filter((art) => art !== "")
-    if (!snapshot || typeof owner !== "string" || artIds.length === 0) return
+    if (!supplemental || !snapshot || typeof owner !== "string" || artIds.length === 0) return
     let active = true
     void artCredits(client, snapshot, owner, region, artIds).then(
       (value) => {
@@ -347,7 +369,7 @@ export function CardView({
     }
     // faceArts is derived from artsKey
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [client, owner, region, artsKey])
+  }, [client, owner, region, artsKey, supplemental])
   const comparisonPending = !pending && other.phase === "pending"
   const comparisonFailed = !pending && other.phase === "error"
   const selectedCatalog = completePrintings ?? catalog
@@ -369,7 +391,15 @@ export function CardView({
       : null)
   const fromList = typeof entry?.["background"] === "string"
   // While switching, the shown printing is still the old one: it must not place the new card.
-  const sequence = useCardSequence(entry, cardEdition, pending ? null : printingId, cardId, artId)
+  const sequence = useCardSequence(
+    entry,
+    cardEdition,
+    pending ? null : printingId,
+    cardId,
+    artId,
+    generation === undefined ||
+      (supplemental && searchReadiness.manifestHash === client.snapshot()?.manifestHash),
+  )
   const previous = sequence.phase === "found" ? sequence.previous : undefined
   const next = sequence.phase === "found" ? sequence.next : undefined
   // A card placed through its card or art cell tells the list which cell to mark. Only the list's
@@ -383,7 +413,23 @@ export function CardView({
     if (placedKey !== undefined && placedKey !== storedKey) place(placedKey)
   }, [placedKey, storedKey])
   const [readyImage, setReadyImage] = useState<string | null>(null)
-  const imageKey = JSON.stringify([client.base, client.snapshot()?.manifestHash, printingId])
+  const imageKey = JSON.stringify([
+    client.base,
+    client.snapshot()?.manifestHash,
+    printingId,
+    generation,
+  ])
+  const [failedImage, setFailedImage] = useState<string>()
+  const namedGeneration = useRef<string>(undefined)
+  const actualNameVisible = summary !== undefined && routeError === undefined
+  useEffect(() => {
+    if (generation === undefined || !actualNameVisible || namedGeneration.current === generation)
+      return
+    return afterPaint(() => {
+      namedGeneration.current = generation
+      performance.mark("sve-card-name-visible")
+    })
+  }, [actualNameVisible, generation])
   const prefetchAbort = useRef<AbortController | null>(null)
   const navigationFrom = useRef<string | null>(null)
   const beginNavigation = useCallback(() => {
@@ -397,12 +443,46 @@ export function CardView({
     }
   }, [pending, imageKey])
   const imageReady = useCallback(() => {
+    if (
+      generation !== undefined &&
+      articleRef.current?.querySelector("[data-selected-card-images] [data-image-state=loading]")
+    )
+      return
     setReadyImage(imageKey)
-  }, [imageKey])
+  }, [generation, imageKey])
+  const imageFailed = useCallback(() => {
+    if (generation !== undefined) setFailedImage(imageKey)
+  }, [generation, imageKey])
+  useEffect(() => {
+    if (failedImage !== imageKey || !onRetry) return
+    window.addEventListener("online", onRetry)
+    return () => {
+      window.removeEventListener("online", onRetry)
+    }
+  }, [failedImage, imageKey, onRetry])
+  const canPaint =
+    !pending &&
+    readyImage === imageKey &&
+    failedImage !== imageKey &&
+    (!showOther || other.phase === "ready")
+  useEffect(() => {
+    if (generation === undefined || !canPaint || supplemental) return
+    return afterPaint(() => {
+      performance.mark("sve-card-first-screen")
+      setFirstScreen(generation)
+      onFirstScreen?.(generation)
+    })
+  }, [canPaint, generation, onFirstScreen, supplemental])
   const previousSummary = previous?.summary
   const nextSummary = next?.summary
   useEffect(() => {
-    if (pending || navigationFrom.current === imageKey || readyImage !== imageKey || !onPrefetch)
+    if (
+      !supplemental ||
+      pending ||
+      navigationFrom.current === imageKey ||
+      readyImage !== imageKey ||
+      !onPrefetch
+    )
       return
     const targets: PrefetchTarget[] = []
     if (prefs.preloadNeighbours) {
@@ -438,6 +518,7 @@ export function CardView({
     region,
     other.catalog,
     printingId,
+    supplemental,
   ])
   const canonical =
     summary && !frame
@@ -447,12 +528,16 @@ export function CardView({
       : null
   useEffect(() => {
     if (!pending && canonical && location.pathname !== canonical)
-      void navigate(canonical + location.hash, { replace: true, state: location.state as unknown })
+      void navigate(canonical + location.search + location.hash, {
+        replace: true,
+        state: location.state as unknown,
+      })
   }, [
     pending,
     canonical,
     summary?.cardNoState,
     location.pathname,
+    location.search,
     location.hash,
     location.state,
     navigate,
@@ -661,7 +746,7 @@ export function CardView({
     }),
   )
 
-  if (routeError || (catalog !== null && !printing)) {
+  if (routeError || failedImage === imageKey || (catalog !== null && !printing)) {
     const kind = routeError instanceof CardRouteError ? routeError.kind : undefined
     // A key the route contract rejects names no card, the same as an unknown number.
     const missing = kind === "not-found" || kind === "invalid"
@@ -704,6 +789,7 @@ export function CardView({
     )
   }
   const faceCatalog = catalog
+  const preparing = generation !== undefined && pending
   const views = faces.map((face, ordinal) => {
     const faceId = face["id"] as string
     const wording = faceCatalog?.index.wording(faceId, region)
@@ -735,6 +821,7 @@ export function CardView({
   const zoomedView = views.find((view) => view.faceId === zoomed)
   const dataVersion = client.snapshot()?.dataVersion
   const priceSlot = (position: PricePosition) =>
+    supplemental &&
     !pending &&
     CardPrices &&
     typeof family?.["code"] === "string" &&
@@ -926,6 +1013,7 @@ export function CardView({
           }}
         >
           <div
+            data-selected-card-images=""
             className={cn(
               "mt-1 flex flex-col items-center gap-3",
               // Keep the page gap below the sticky TopBar.
@@ -953,7 +1041,8 @@ export function CardView({
                   >
                     <CardImage
                       summary={faceSummary}
-                      onReady={ordinal === 0 ? imageReady : undefined}
+                      onReady={ordinal === 0 || generation !== undefined ? imageReady : undefined}
+                      onFailure={generation !== undefined ? imageFailed : undefined}
                       name={name.primary}
                       images={images}
                       alt="decorative"
@@ -968,7 +1057,7 @@ export function CardView({
           <div className="mt-4 min-w-0 lg:mt-1">
             {SVE_PRICES_ENABLED && priceSlot("above")}
             <CardReleaseDate date={releaseDate} />
-            {cardId && catalog && (
+            {supplemental && cardId && catalog && (
               <CardRestrictions client={client} cardId={cardId} region={region} />
             )}
             {card?.["engine_supported"] === false && (
@@ -1027,7 +1116,7 @@ export function CardView({
                         )}
                       >
                         <div className={cn("min-w-0", !(unlisted && ordinal === 0) && "flex-1")}>
-                          {typeof nameRevisionId === "string" ? (
+                          {!preparing && typeof nameRevisionId === "string" ? (
                             <CardNameHeading
                               client={client}
                               edition={region}
@@ -1131,7 +1220,7 @@ export function CardView({
                       )}
                     </div>
                   )}
-                  {printingId && catalog && !unlisted && (
+                  {!preparing && printingId && catalog && !unlisted && (
                     <CardTextPanel
                       cardId={cardId ?? ""}
                       key={printingId}
@@ -1156,7 +1245,7 @@ export function CardView({
                 </section>
               )
             })}
-            {catalog && cardId !== undefined && !unlisted && (
+            {supplemental && catalog && cardId !== undefined && !unlisted && (
               <CardQa
                 key={`qa:${cardId}`}
                 client={client}
@@ -1205,7 +1294,7 @@ export function CardView({
                 )}
               </section>
             )}
-            {catalog && cardId !== undefined && printingId !== null && (
+            {supplemental && catalog && cardId !== undefined && printingId !== null && (
               <RelatedCards
                 key={`related:${cardId}`}
                 client={client}
@@ -1221,7 +1310,7 @@ export function CardView({
                 linkTo={summaryLink}
               />
             )}
-            {catalog && cardId !== undefined && (
+            {supplemental && catalog && cardId !== undefined && (
               <CardExternalLinks
                 key={`external:${cardId}`}
                 client={client}

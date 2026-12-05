@@ -31,6 +31,7 @@ export interface CardImageProps {
   /** Must set the width (`w-full`, `w-8`); the height follows the 63:88 ratio. */
   readonly className: string
   readonly onReady?: (() => void) | undefined
+  readonly onFailure?: (() => void) | undefined
   /** Lists share their translator instead of subscribing once per image. */
   readonly translate?: TFunction
 }
@@ -58,6 +59,7 @@ function ImageContent({
   priority,
   className,
   onReady,
+  onFailure,
   t,
 }: CardImageProps & { readonly t: TFunction }) {
   const [loaded, setLoaded] = useState("")
@@ -136,6 +138,7 @@ function ImageContent({
             decoding="async"
             onError={() => {
               setFailed(source.src)
+              onFailure?.()
             }}
             onLoad={() => {
               shownSources.add(source.src)

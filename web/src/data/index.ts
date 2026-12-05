@@ -19,7 +19,11 @@ export { artCredits, type FaceArtist } from "./artists"
 export { appBackgroundDownloads } from "./background-downloads"
 export { loadBattleAssets } from "./battle-inputs"
 export { isBuildEntryMissing } from "./build-assets"
-export { cardPrintingSnapshot } from "./card-location"
+export {
+  cardPrintingSnapshot,
+  cardReferenceSnapshot,
+  locateRegionalPrintings,
+} from "./card-location"
 export { type CardReportResult, sendCardReport } from "./card-report"
 export { type CardRouteInput, locateCard, type LocatedCard } from "./card-route"
 export {
@@ -83,6 +87,7 @@ export {
   setActiveSnapshotRoot,
   snapshotClient,
   type SnapshotRoot,
+  standaloneCardClient,
   useSnapshotRoot,
   useSnapshotStatus,
 } from "./roots"
