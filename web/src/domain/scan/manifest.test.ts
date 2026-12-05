@@ -6,7 +6,7 @@ import { parseScanManifest, ScanManifestError } from "./manifest"
 type Mutable = Record<string, unknown>
 
 function variant(change: (manifest: Mutable) => void): unknown {
-  const manifest = structuredClone(scanPublication().manifest) as unknown as Mutable
+  const manifest = structuredClone(scanPublication({ small: 1 }).manifest) as unknown as Mutable
   change(manifest)
   return manifest
 }
@@ -39,6 +39,15 @@ describe("scan manifest", () => {
     expect(manifest.index.en?.vectors.bytes).toBe(20)
   })
 
+  it("reads a card list's Brotli size alongside the decoded size in a small index", () => {
+    const storedBytes = 24
+    const { manifest } = scanPublication({ small: 1, cardsStoredBytes: storedBytes })
+    expect(parseScanManifest(manifest).small?.index.jp?.cards).toMatchObject({
+      storedBytes,
+      bytes: manifest.small?.index.jp.cards.bytes,
+    })
+  })
+
   it("accepts a list without an edition's index", () => {
     expect(parseScanManifest(scanPublication({ en: null }).manifest).index.en).toBeUndefined()
   })
@@ -62,8 +71,16 @@ describe("scan manifest", () => {
     ],
     ["missing scoring", () => variant((m) => delete part(m, "rec")["scoring"])],
     ["a grid that does not divide the input", () => variant((m) => (part(m, "det")["stride"] = 7))],
+    [
+      "a small index sized for the large recogniser",
+      () => variant((m) => (part(m, "small")["index"] = m["index"])),
+    ],
     ["an index for another recogniser", () => variant((m) => (jp(m)["rec"] = 2))],
     ["an index whose sizes miss its card count", () => variant((m) => (jp(m)["count"] = 6))],
+    [
+      "a nonpositive stored size for a card list",
+      () => variant((m) => (part(jp(m), "cards")["stored_bytes"] = 0)),
+    ],
     ["an index without a data version", () => variant((m) => (jp(m)["data_version"] = ""))],
   ])("rejects %s as invalid", (_, make) => {
     expect(kindOf(make())).toBe("invalid")
