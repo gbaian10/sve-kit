@@ -27,6 +27,31 @@ if TYPE_CHECKING:
 
 
 FULL_TEXT = "First {synthetic.badge|[badge]}\nNext\n-----\nAuxiliary\n------\nLast"
+FOLLOWER_DEFINITION = (
+    "{icon_elf|[forestcraft]}{icon_cost01|[cost01]}Synthetic Token (Follower)"
+)
+CREST = "{icon_elf|[forestcraft]} Crest: Synthetic Crest (Crest)"
+
+
+@pytest.mark.parametrize(
+    ("speech", "sections", "flavor"),
+    [
+        (FOLLOWER_DEFINITION, (FOLLOWER_DEFINITION,), None),
+        ("Synthetic flavor.", (), "Synthetic flavor."),
+        ("", (), ""),
+        (
+            f"{FOLLOWER_DEFINITION}\nSynthetic flavor.",
+            (FOLLOWER_DEFINITION,),
+            "Synthetic flavor.",
+        ),
+        (CREST, (CREST,), None),
+    ],
+    ids=["no_space", "flavor", "empty", "mixed", "crest"],
+)
+def test_speech_sections(
+    speech: str, sections: tuple[str, ...], flavor: str | None
+) -> None:
+    assert official_en.speech_sections(speech) == (sections, flavor)
 
 
 @pytest.mark.parametrize(

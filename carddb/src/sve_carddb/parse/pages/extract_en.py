@@ -31,7 +31,7 @@ _SEPARATOR = re.compile(r"^[―─ー-]{5,}$")
 _WHITESPACE = re.compile(r"[ \t\r\f\v]+")
 _TOKEN_DEFINITION = re.compile(
     r"^\{icon_(?:elf|royal|witch|dragon|nightmare|bishop|neutral)\|[^}]+\}\s*"
-    r"(?:\{icon_cost[0-9]+\|[^}]+\}\s+.+ \((?:Follower|Amulet|Spell|Equipment)"
+    r"(?:\{icon_cost[0-9]+\|[^}]+\}\s*.+ \((?:Follower|Amulet|Spell|Equipment)"
     r"|Crest: .+ \(Crest)(?: - [^)]+)?\)"
 )
 
