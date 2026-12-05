@@ -26,7 +26,7 @@ export function knownScanWebGpuSupport(): boolean | undefined {
   return known
 }
 
-/** Forgets the answer; for tests that change `navigator.gpu`. */
+/** @internal For tests that change `navigator.gpu` between page loads. */
 export function resetScanWebGpuSupport(): void {
   pending = undefined
   known = undefined
