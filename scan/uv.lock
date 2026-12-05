@@ -1095,7 +1095,7 @@ train = [
 
 [package.metadata]
 requires-dist = [
-    { name = "brotli", specifier = ">=1.2.1" },
+    { name = "brotli", specifier = "==1.2.1" },
     { name = "numpy", specifier = ">=2.3" },
     { name = "onnxruntime", specifier = ">=1.23" },
     { name = "opencv-python-headless", specifier = ">=4.12" },

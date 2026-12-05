@@ -3,7 +3,7 @@
 import hashlib
 import json
 import re
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from functools import partial
 from math import isfinite
 from typing import TYPE_CHECKING
@@ -43,8 +43,7 @@ class ScanFile:
     file: str
     bytes: int
     sha256: str
-    # The card list is stored as its `.br` copy and served with this Content-Encoding.
-    encoding: str | None = None
+    stored_bytes: int | None = None
 
     @property
     def key(self) -> str:
@@ -114,6 +113,11 @@ def _file(root: Path, value: object, at: str, folder: str, suffix: str) -> ScanF
         raise ExportError(f"Scan {at} size differs from the manifest: {file}")
     if hashlib.sha256(raw).hexdigest() != sha256:
         raise ExportError(f"Scan {at} SHA-256 differs from the manifest: {file}")
+    if suffix == INDEX_PARTS["cards"]:
+        stored = _positive(row.get("stored_bytes"), f"{at}.stored_bytes")
+        item = ScanFile(file, size, sha256, stored)
+        _brotli_copy(root, item, raw, at)
+        return item
     return ScanFile(file, size, sha256)
 
 
@@ -123,15 +127,9 @@ def _brotli_copy(root: Path, item: ScanFile, raw: bytes, at: str) -> bytes:
         verify_brotli(encoded, raw)
     except ValueError:
         raise ExportError(f"Scan {at} Brotli copy differs: {item.file}.br") from None
-    return encoded
-
-
-def _cards(root: Path, value: object, at: str) -> ScanFile:
-    item = _file(root, value, at, "index", INDEX_PARTS["cards"])
-    stored = _positive(_object(value, at).get("stored_bytes"), f"{at}.stored_bytes")
-    if len(_brotli_copy(root, item, _read(root, item.file, at), at)) != stored:
+    if len(encoded) != item.stored_bytes:
         raise ExportError(f"Scan {at} Brotli size differs from the manifest")
-    return replace(item, encoding="br")
+    return encoded
 
 
 def _det(root: Path, value: object) -> tuple[int, ScanFile]:
@@ -171,9 +169,7 @@ def _index(
         raise ExportError(f"Scan manifest {at}.data_version is missing")
     count = _positive(row.get("count"), f"{at}.count")
     files = {
-        part: _cards(root, row.get(part), f"{at}.{part}")
-        if part == "cards"
-        else _file(root, row.get(part), f"{at}.{part}", "index", suffix)
+        part: _file(root, row.get(part), f"{at}.{part}", "index", suffix)
         for part, suffix in INDEX_PARTS.items()
     }
     # One int8 row of `dim` values, then one float32 scale and hub value per card.
@@ -258,7 +254,7 @@ def _verified(root: Path, item: ScanFile) -> bytes:
     raw = _read(root, item.file, "release")
     if len(raw) != item.bytes or hashlib.sha256(raw).hexdigest() != item.sha256:
         raise ExportError("Scan file changed after validation")
-    if item.encoding is None:
+    if item.stored_bytes is None:
         return raw
     try:
         return _brotli_copy(root, item, raw, "release")
@@ -267,9 +263,27 @@ def _verified(root: Path, item: ScanFile) -> bytes:
 
 
 def _headers(item: ScanFile) -> dict[str, str]:
-    if item.encoding is not None:
-        return JSON_HEADERS | {"content-encoding": item.encoding}
+    if item.stored_bytes is not None:
+        return JSON_HEADERS | {"content-encoding": "br"}
     return SCAN_BINARY_HEADERS
+
+
+def _missing_files(store: R2Store, release: Release) -> list[ScanFile]:
+    stored = {key for prefix in sorted(SCAN_PREFIXES) for key in store.keys(prefix)}
+    missing = []
+    for item in release.files:
+        if item.key not in stored:
+            missing.append(item)
+        elif item.stored_bytes is not None:
+            # A card list's key hashes the decoded JSON, so it can also name a legacy raw object.
+            remote = store.get(item.key)
+            if remote is None:
+                missing.append(item)
+            elif remote.headers != _headers(item) or remote.raw != _verified(
+                release.root, item
+            ):
+                raise ExportError(f"Stored scan card list differs: {item.key}")
+    return missing
 
 
 def upload_scan(
@@ -283,9 +297,7 @@ def upload_scan(
     if jobs < 1:
         raise ExportError("Upload jobs must be at least 1")
     before = store.get(MANIFEST)
-    # Names are content hashes written create-only by this tool, so a listed key is complete.
-    stored = {key for prefix in sorted(SCAN_PREFIXES) for key in store.keys(prefix)}
-    missing = [item for item in release.files if item.key not in stored]
+    missing = _missing_files(store, release)
     pool = UploadPool(store, jobs, len(missing), progress)
     pool.sync(
         UploadObject(

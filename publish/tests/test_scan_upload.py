@@ -315,6 +315,33 @@ def test_new_model_uploads_only_new_files_and_keeps_old_ones(
     assert all(item.key in state.objects for item in first.files)
 
 
+@pytest.mark.parametrize("variant", ["legacy", "missing-encoding", "wrong-content"])
+def test_existing_card_list_must_match_before_manifest_changes(
+    tmp_path: Path, remote: tuple[R2Store, ServerState, Loopback], variant: str
+) -> None:
+    store, state, _ = remote
+    manifest = write_release(tmp_path)
+    file = manifest["index"]["jp"]["cards"]["file"]
+    key = f"scan/{file}"
+    old_manifest = Stored(b"{}", '"previous"', INDEX_HEADERS)
+    state.objects[MANIFEST] = old_manifest
+    raw = (tmp_path / file).read_bytes()
+    objects = {
+        "legacy": (raw, JSON_HEADERS),
+        "missing-encoding": (brotli.compress(raw), JSON_HEADERS),
+        "wrong-content": (
+            brotli.compress(b"[]"),
+            JSON_HEADERS | {"content-encoding": "br"},
+        ),
+    }
+    body, headers = objects[variant]
+    state.objects[key] = Stored(body, '"legacy"', headers)
+    with pytest.raises(ExportError, match="Stored scan card list differs"):
+        upload_scan(store, load_release(tmp_path))
+    assert state.objects[MANIFEST] == old_manifest
+    assert key not in puts(state)
+
+
 def test_failed_file_leaves_the_old_manifest(
     tmp_path: Path, remote: tuple[R2Store, ServerState, Loopback]
 ) -> None:
@@ -349,6 +376,24 @@ def test_card_list_brotli_changed_after_validation_is_not_published(
     release = load_release(tmp_path)
     _corrupt_cards_br(manifest, tmp_path)
     with pytest.raises(ExportError, match="Scan file changed after validation"):
+        upload_scan(store, release, jobs=1)
+    assert MANIFEST not in state.objects
+
+
+def test_reencoded_card_list_must_still_match_stored_size(
+    tmp_path: Path, remote: tuple[R2Store, ServerState, Loopback]
+) -> None:
+    store, state, _ = remote
+    manifest = write_release(tmp_path)
+    raw = json.dumps(["example card" * 30]).encode()
+    entry = _put_cards(tmp_path, raw)
+    manifest["index"]["jp"]["cards"] = entry
+    write_manifest(tmp_path, manifest)
+    release = load_release(tmp_path)
+    reencoded = brotli.compress(raw, quality=0)
+    assert len(reencoded) != entry["stored_bytes"]
+    (tmp_path / f"{entry['file']}.br").write_bytes(reencoded)
+    with pytest.raises(ExportError, match="changed after validation"):
         upload_scan(store, release, jobs=1)
     assert MANIFEST not in state.objects
 
