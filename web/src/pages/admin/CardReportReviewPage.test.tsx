@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react"
+import { act, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { I18nextProvider } from "react-i18next"
 import { createMemoryRouter, RouterProvider } from "react-router"
@@ -170,6 +170,26 @@ it("keeps an in-flight publication disabled across status tabs and retains navig
 
   publication.resolve(Response.json({ issueNumber: 987 }))
   expect(await screen.findByRole("link", { name: "已公開成 issue #987" })).toBeInTheDocument()
+})
+
+it("shows a background publication failure when returning to the pending tab", async () => {
+  const user = userEvent.setup()
+  const publication = Promise.withResolvers<Response>()
+  mockQueue().mockReturnValueOnce(publication.promise)
+  await renderQueue("zh-TW")
+
+  await user.click(await screen.findByRole("button", { name: "公開成 issue" }))
+  await user.click(screen.getByRole("link", { name: "已公開" }))
+  await screen.findByText("目前沒有已公開的回報。")
+  await act(async () => {
+    publication.resolve(Response.json({ error: "issue-rejected" }, { status: 502 }))
+    await publication.promise
+  })
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+
+  await user.click(screen.getByRole("link", { name: "待審" }))
+  expect(await screen.findByRole("alert")).toHaveTextContent("GitHub 拒絕建立 issue")
+  expect(screen.getByRole("button", { name: "公開成 issue" })).toBeEnabled()
 })
 
 it.each([

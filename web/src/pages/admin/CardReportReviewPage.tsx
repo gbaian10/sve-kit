@@ -248,14 +248,17 @@ export function CardReportReviewPage() {
   const { status, page, before, now } = useLoaderData<typeof cardReportReviewLoader>()
   const [deletion, setDeletion] = useState<{ id: number } | { count: number } | null>(null)
   const fetcher = useFetcher<typeof cardReportReviewAction>()
+  const response = fetcher.data
   // React Router retains completed fetcher data even when the reviewer changes tabs.
-  const [tab, setTab] = useState({ status, clearedResult: fetcher.data })
+  const [tab, setTab] = useState({ status, clearedResult: response })
   if (tab.status !== status) {
-    setTab({ status, clearedResult: fetcher.data })
+    setTab({
+      status,
+      clearedResult: response?.status === tab.status ? response : tab.clearedResult,
+    })
     setDeletion(null)
   }
   const busy = fetcher.state !== "idle"
-  const response = fetcher.data
   const result =
     !busy && response?.status === status && response !== tab.clearedResult
       ? response.result
