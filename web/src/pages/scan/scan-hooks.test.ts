@@ -3,12 +3,7 @@ import { expect, it } from "vitest"
 
 import { createScanModelStore } from "../../data/scan-models"
 import { memoryCache } from "../../test-utils/cache"
-import {
-  fakeScanCdn,
-  RUNTIMES,
-  SCAN_BASE,
-  scanPublication,
-} from "../../test-utils/scan-publication"
+import { fakeScanCdn, RUNTIME, SCAN_BASE, scanPublication } from "../../test-utils/scan-publication"
 import { useScanReadiness } from "./scan-hooks"
 
 it("requires a matching runtime after a site upgrade while allowing older models", async () => {
@@ -18,10 +13,10 @@ it("requires a matching runtime after a site upgrade while allowing older models
     caches: () => storage,
     fetcher: cdn.fetcher,
     scanBase: () => SCAN_BASE,
-    runtimes: RUNTIMES,
+    runtime: RUNTIME,
   }
   const store = createScanModelStore(options)
-  for (const part of ["runtime-cpu", "det", "rec"] as const)
+  for (const part of ["runtime-webgpu", "det", "rec"] as const)
     await store.download(part, "jp", () => undefined)
   cdn.publish(scanPublication({ det: 2, rec: 2 }))
   const older = renderHook(() => useScanReadiness("jp", store))
@@ -32,12 +27,12 @@ it("requires a matching runtime after a site upgrade while allowing older models
 
   const updated = createScanModelStore({
     ...options,
-    runtimes: { ...RUNTIMES, cpu: { ...RUNTIMES.cpu, sha256: "0".repeat(64) } },
+    runtime: { ...RUNTIME, sha256: "0".repeat(64) },
   })
   const { result } = renderHook(() => useScanReadiness("jp", updated))
   await waitFor(() => {
     expect(result.current.status).not.toBeNull()
   })
   expect(result.current.ready).toBe(false)
-  expect(result.current.missingBytes).toBe(RUNTIMES.cpu.bytes)
+  expect(result.current.missingBytes).toBe(RUNTIME.bytes)
 })

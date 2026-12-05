@@ -1,19 +1,19 @@
+import { createHash } from "node:crypto"
+
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { memoryCache } from "../test-utils/cache"
 import {
   fakeScanCdn,
   fullCache,
-  RUNTIMES,
+  RUNTIME,
   SCAN_BASE,
   scanPublication,
 } from "../test-utils/scan-publication"
 import { createScanModelStore, ScanModelError, type ScanPart } from "./scan-models"
 
-const CPU: ScanPart = "runtime-cpu"
 const WEBGPU: ScanPart = "runtime-webgpu"
-// The parts a scan with the CPU engine needs.
-const CPU_PARTS: readonly ScanPart[] = [CPU, "det", "rec"]
+const PARTS: readonly ScanPart[] = [WEBGPU, "det", "rec"]
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -24,13 +24,13 @@ function setup(options: { cdn?: ReturnType<typeof fakeScanCdn>; storage?: CacheS
     caches: () => storage,
     fetcher: cdn.fetcher,
     scanBase: () => SCAN_BASE,
-    runtimes: RUNTIMES,
+    runtime: RUNTIME,
   })
   return { cdn, store }
 }
 
 async function downloadAll(store: ReturnType<typeof setup>["store"], edition: "jp" | "en" = "jp") {
-  for (const part of CPU_PARTS) await store.download(part, edition, () => undefined)
+  for (const part of PARTS) await store.download(part, edition, () => undefined)
 }
 
 async function failure(promise: Promise<unknown>): Promise<string> {
@@ -49,15 +49,10 @@ describe("scan model store", () => {
     const status = await store.status("jp")
     expect(status.manifest).toBe("ok")
     expect(status.storedBytes).toBe(0)
-    expect(status.parts[CPU]).toEqual({
-      state: "missing",
-      bytes: RUNTIMES.cpu.bytes,
-      missingBytes: RUNTIMES.cpu.bytes,
-    })
     expect(status.parts[WEBGPU]).toEqual({
       state: "missing",
-      bytes: RUNTIMES.webgpu.bytes,
-      missingBytes: RUNTIMES.webgpu.bytes,
+      bytes: RUNTIME.bytes,
+      missingBytes: RUNTIME.bytes,
     })
     expect(status.parts.det).toMatchObject({ state: "missing", version: 1 })
     expect(status.parts.rec).toMatchObject({
@@ -83,17 +78,15 @@ describe("scan model store", () => {
       [...progress.map(([got]) => got)].sort((a, b) => a - b),
     )
     await store.download("det", "jp", () => undefined)
-    await store.download(CPU, "jp", () => undefined)
+    await store.download(WEBGPU, "jp", () => undefined)
 
     const status = await store.status("jp")
-    expect(CPU_PARTS.map((part) => status.parts[part].state)).toEqual(["ready", "ready", "ready"])
-    expect(status.parts[WEBGPU].state).toBe("missing")
+    expect(PARTS.map((part) => status.parts[part].state)).toEqual(["ready", "ready", "ready"])
     expect(status.storedBytes).toBeGreaterThan(status.parts.rec.bytes)
 
     cdn.setOffline(true)
-    const models = await store.load("jp", "cpu")
-    expect(models.backend).toBe("cpu")
-    expect(models.runtime.length).toBe(RUNTIMES.cpu.bytes)
+    const models = await store.load("jp")
+    expect(models.runtime.length).toBe(RUNTIME.bytes)
     expect(new TextDecoder().decode(models.rec.bytes)).toBe("rec model 1")
     expect(Array.from(models.index.vectors.subarray(8, 12))).toEqual([0, 127, 0, 0])
     expect(models.index.scale[0]).toBeCloseTo(1 / 127)
@@ -133,19 +126,19 @@ describe("scan model store", () => {
       caches: () => storage,
       fetcher: cdn.fetcher,
       scanBase: () => SCAN_BASE,
-      runtimes: { ...RUNTIMES, cpu: { ...RUNTIMES.cpu, sha256: "0".repeat(64) } },
+      runtime: { ...RUNTIME, sha256: "0".repeat(64) },
     })
-    expect((await newer.status("jp")).parts[CPU].state).toBe("update")
-    await expect(newer.load("jp", "cpu")).rejects.toThrow(ScanModelError)
+    expect((await newer.status("jp")).parts[WEBGPU].state).toBe("update")
+    await expect(newer.load("jp")).rejects.toThrow(ScanModelError)
   })
 
   it("downloads from the second CDN when the first cannot be reached", async () => {
     const cdn = fakeScanCdn()
     const { store } = setup({ cdn })
-    cdn.unreachable(RUNTIMES.cpu.urls[0] ?? "")
-    await store.download(CPU, "jp", () => undefined)
-    expect(cdn.requests.filter((url) => RUNTIMES.cpu.urls.includes(url))).toEqual(RUNTIMES.cpu.urls)
-    expect((await store.status("jp")).parts[CPU].state).toBe("ready")
+    cdn.unreachable(RUNTIME.urls[0] ?? "")
+    await store.download(WEBGPU, "jp", () => undefined)
+    expect(cdn.requests.filter((url) => RUNTIME.urls.includes(url))).toEqual(RUNTIME.urls)
+    expect((await store.status("jp")).parts[WEBGPU].state).toBe("ready")
   })
 
   it("preserves the installed runtime if saving an update's install record fails", async () => {
@@ -156,10 +149,8 @@ describe("scan model store", () => {
       const cache = await open(name)
       const put = cache.put.bind(cache)
       vi.spyOn(cache, "put").mockImplementation(async (...args) => {
-        if (
-          failRecord &&
-          (await args[1].clone().arrayBuffer()).byteLength !== RUNTIMES.webgpu.bytes
-        )
+        const [key] = args
+        if (failRecord && typeof key === "string" && key.includes("/installed/"))
           throw new DOMException("full", "QuotaExceededError")
         await put(...args)
       })
@@ -168,23 +159,29 @@ describe("scan model store", () => {
     const cdn = fakeScanCdn()
     const { store: older } = setup({ cdn, storage })
     await downloadAll(older)
-    const before = await older.load("jp", "cpu")
+    const before = await older.load("jp")
     const stored = (await older.status("jp")).storedBytes
+    const updatedBytes = new Uint8Array(RUNTIME.bytes + 1)
     const newer = createScanModelStore({
       caches: () => storage,
-      fetcher: cdn.fetcher,
+      fetcher: (url) =>
+        RUNTIME.urls.includes(url) ? Promise.resolve(new Response(updatedBytes)) : cdn.fetcher(url),
       scanBase: () => SCAN_BASE,
-      runtimes: { ...RUNTIMES, cpu: RUNTIMES.webgpu },
+      runtime: {
+        ...RUNTIME,
+        bytes: updatedBytes.length,
+        sha256: createHash("sha256").update(updatedBytes).digest("hex"),
+      },
     })
     failRecord = true
-    expect(await failure(newer.download(CPU, "jp", () => undefined))).toBe("quota")
-    expect((await older.load("jp", "cpu")).runtime).toEqual(before.runtime)
+    expect(await failure(newer.download(WEBGPU, "jp", () => undefined))).toBe("quota")
+    expect((await older.load("jp")).runtime).toEqual(before.runtime)
     expect((await newer.status("jp")).storedBytes).toBe(stored)
     failRecord = false
-    await newer.download(CPU, "jp", () => undefined)
-    expect((await newer.load("jp", "cpu")).runtime.length).toBe(RUNTIMES.webgpu.bytes)
+    await newer.download(WEBGPU, "jp", () => undefined)
+    expect((await newer.load("jp")).runtime).toEqual(updatedBytes)
     expect((await newer.status("jp")).storedBytes).toBe(
-      stored - RUNTIMES.cpu.bytes + RUNTIMES.webgpu.bytes,
+      stored - RUNTIME.bytes + updatedBytes.length,
     )
   })
 
@@ -194,43 +191,28 @@ describe("scan model store", () => {
       caches: () => memoryCache(),
       fetcher: cdn.fetcher,
       scanBase: () => SCAN_BASE,
-      runtimes: { ...RUNTIMES, cpu: { ...RUNTIMES.cpu, bytes: RUNTIMES.cpu.bytes + 1 } },
+      runtime: { ...RUNTIME, bytes: RUNTIME.bytes + 1 },
     })
-    expect(await failure(store.download(CPU, "jp", () => undefined))).toBe("integrity")
-    expect(cdn.requests.filter((url) => RUNTIMES.cpu.urls.includes(url))).toHaveLength(1)
+    expect(await failure(store.download(WEBGPU, "jp", () => undefined))).toBe("integrity")
+    expect(cdn.requests.filter((url) => RUNTIME.urls.includes(url))).toHaveLength(1)
   })
 
   it("refuses a runtime whose bytes do not match the pinned hash, from any CDN", async () => {
     const cdn = fakeScanCdn()
     const { store } = setup({ cdn })
-    cdn.corruptRuntime("cpu")
-    expect(await failure(store.download(CPU, "jp", () => undefined))).toBe("integrity")
+    cdn.corruptRuntime()
+    expect(await failure(store.download(WEBGPU, "jp", () => undefined))).toBe("integrity")
     const status = await store.status("jp")
-    expect(status.parts[CPU].state).toBe("missing")
+    expect(status.parts[WEBGPU].state).toBe("missing")
     expect(status.storedBytes).toBe(0)
     // A bad file is not a reason to try another host: the mismatch is final.
-    expect(cdn.requests.filter((url) => RUNTIMES.cpu.urls.includes(url))).toHaveLength(1)
-  })
-
-  it("keeps the two runtimes apart, so switching engines downloads only the other one", async () => {
-    const { store } = setup()
-    await store.download("det", "jp", () => undefined)
-    await store.download("rec", "jp", () => undefined)
-    await store.download(CPU, "jp", () => undefined)
-    await store.download(WEBGPU, "jp", () => undefined)
-    const status = await store.status("jp")
-    expect(status.parts[CPU].state).toBe("ready")
-    expect(status.parts[WEBGPU].state).toBe("ready")
-    expect((await store.load("jp", "webgpu")).runtime.length).toBe(RUNTIMES.webgpu.bytes)
-    await store.remove(WEBGPU)
-    expect((await store.status("jp")).parts[CPU].state).toBe("ready")
-    await expect(store.load("jp", "webgpu")).rejects.toThrow(ScanModelError)
+    expect(cdn.requests.filter((url) => RUNTIME.urls.includes(url))).toHaveLength(1)
   })
 
   it("reports a full device as a quota failure", async () => {
     const { store } = setup({ storage: fullCache() })
     expect(await failure(store.download("det", "jp", () => undefined))).toBe("quota")
-    expect(await failure(store.download(CPU, "jp", () => undefined))).toBe("quota")
+    expect(await failure(store.download(WEBGPU, "jp", () => undefined))).toBe("quota")
   })
 
   it("reports a lost connection as a network failure", async () => {
@@ -238,7 +220,7 @@ describe("scan model store", () => {
     const { store } = setup({ cdn })
     await store.status("jp")
     cdn.setOffline(true)
-    expect(await failure(store.download(CPU, "jp", () => undefined))).toBe("network")
+    expect(await failure(store.download(WEBGPU, "jp", () => undefined))).toBe("network")
     expect(await failure(store.download("det", "jp", () => undefined))).toBe("network")
   })
 
@@ -249,12 +231,16 @@ describe("scan model store", () => {
     let status = await store.status("jp")
     expect(status.parts.det.state).toBe("missing")
     expect(status.parts.rec.state).toBe("ready")
-    await expect(store.load("jp", "cpu")).rejects.toThrow(ScanModelError)
+    await expect(store.load("jp")).rejects.toThrow(ScanModelError)
+
+    await store.remove("runtime-webgpu")
+    expect((await store.status("jp")).parts[WEBGPU].state).toBe("missing")
+    await store.download(WEBGPU, "jp", () => undefined)
 
     await store.remove("rec")
     status = await store.status("jp")
     expect(status.parts.rec.state).toBe("missing")
-    expect(status.storedBytes).toBe(RUNTIMES.cpu.bytes)
+    expect(status.storedBytes).toBe(RUNTIME.bytes)
 
     await store.removeAll()
     expect((await store.status("jp")).storedBytes).toBe(0)
@@ -273,13 +259,13 @@ describe("scan model store", () => {
       dataVersion: "2026-11-01",
     })
     expect(status.parts.det.state).toBe("ready")
-    expect((await store.load("jp", "cpu")).rec.model.version).toBe(1)
+    expect((await store.load("jp")).rec.model.version).toBe(1)
 
     const before = status.storedBytes
     await store.download("rec", "jp", () => undefined)
     const after = await store.status("jp")
     expect(after.parts.rec.state).toBe("ready")
-    expect((await store.load("jp", "cpu")).rec.model.version).toBe(2)
+    expect((await store.load("jp")).rec.model.version).toBe(2)
     // The old recogniser and its index are gone, not kept beside the new one.
     expect(after.storedBytes).toBeLessThan(before + after.parts.rec.bytes)
   })
@@ -309,8 +295,8 @@ describe("scan model store", () => {
     cdn.requests.length = 0
     await store.download("rec", "en", () => undefined)
     expect(cdn.requests.filter((url) => url.includes("/models/"))).toEqual([])
-    expect((await store.load("en", "cpu")).index.cards[0]?.name).toBe("en BP01-001")
-    expect((await store.load("jp", "cpu")).index.cards[0]?.name).toBe("jp BP01-001")
+    expect((await store.load("en")).index.cards[0]?.name).toBe("en BP01-001")
+    expect((await store.load("jp")).index.cards[0]?.name).toBe("jp BP01-001")
   })
 
   it("says when an edition has no published index", async () => {

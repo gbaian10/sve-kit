@@ -141,10 +141,10 @@ export function serveSnapshotRoot(prefix: string, dir: string | undefined): Plug
 }
 
 export const FIXTURE_ROOT = path.join(import.meta.dirname, "fixtures/snapshot")
-// The WebGPU binary exceeds Workers' 25 MiB asset limit. Pin both CDN binaries to the installed
+// The WebGPU binary exceeds Workers' 25 MiB asset limit. Pin the CDN binary to the installed
 // JavaScript package so a dependency update cannot silently pair it with an incompatible binary.
 const ORT_DIST = path.join(import.meta.dirname, "node_modules/onnxruntime-web/dist")
-function scanRuntimePins(): string {
+function scanRuntimePin(): string {
   const version = (
     JSON.parse(
       readFileSync(
@@ -153,22 +153,20 @@ function scanRuntimePins(): string {
       ),
     ) as { version: string }
   ).version
-  // Each entry names the one binary its own glue code was built for (the WebGPU entry has moved
-  // between builds), so the pin is read from the entry the scanner imports, not written by hand.
-  const pin = (entry: string) => {
-    const files = new Set(
-      readFileSync(path.join(ORT_DIST, entry), "utf8").match(/ort-wasm-simd-threaded[\w.]*\.wasm/g),
-    )
-    const [file] = files
-    if (files.size !== 1 || file === undefined)
-      throw new Error(`${entry} must name exactly one binary, found ${[...files].join(", ")}`)
-    const bytes = readFileSync(path.join(ORT_DIST, file))
-    return { file, bytes: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") }
-  }
+  // Read the binary name from the glue code, since ONNX Runtime has changed it across versions.
+  const entry = "ort.webgpu.bundle.min.mjs"
+  const files = new Set(
+    readFileSync(path.join(ORT_DIST, entry), "utf8").match(/ort-wasm-simd-threaded[\w.]*\.wasm/g),
+  )
+  const [file] = files
+  if (files.size !== 1 || file === undefined)
+    throw new Error(`${entry} must name exactly one binary, found ${[...files].join(", ")}`)
+  const bytes = readFileSync(path.join(ORT_DIST, file))
   return JSON.stringify({
     version,
-    cpu: pin("ort.wasm.bundle.min.mjs"),
-    webgpu: pin("ort.webgpu.bundle.min.mjs"),
+    file,
+    bytes: bytes.length,
+    sha256: createHash("sha256").update(bytes).digest("hex"),
   })
 }
 
@@ -327,7 +325,7 @@ function omitDevSourceFromProdMaps(): Plugin {
 const appDefines = {
   "import.meta.env.SVE_PREVIEW_CONFIGURED": JSON.stringify(previewDir === undefined ? "" : "1"),
   "import.meta.env.SVE_CDN_IS_FIXTURE": JSON.stringify(cdnDir === FIXTURE_ROOT ? "1" : ""),
-  "import.meta.env.SVE_SCAN_RUNTIME_PINS": JSON.stringify(scanRuntimePins()),
+  "import.meta.env.SVE_SCAN_RUNTIME_PIN": JSON.stringify(scanRuntimePin()),
   SVE_PRICES_ENABLED: site.deploy !== "prod",
   "import.meta.env.SVE_SITE_DEPLOY": JSON.stringify(site.deploy),
   "import.meta.env.SVE_SITE_VERSION": JSON.stringify(site.version),

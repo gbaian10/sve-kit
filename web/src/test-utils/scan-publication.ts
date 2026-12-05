@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto"
 
-import type { ScanBackend, ScanRuntimeBinary } from "../data/scan-runtime"
+import type { ScanRuntimeBinary } from "../data/scan-runtime"
+import { resetScanWebGpuSupport } from "../pages/scan/webgpu-support"
 import { memoryCache } from "./cache"
 
 // A tiny synthetic scan publication: placeholder model bytes (never a real model), a 4-dimensional
@@ -9,31 +10,31 @@ import { memoryCache } from "./cache"
 export const SCAN_BASE = "https://cdn.test/scan"
 const hex = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex")
 
-// Stand-ins for the two ONNX Runtime binaries: same pinned hashes and CDN addresses as the build.
-const RUNTIME_BYTES: Record<ScanBackend, Uint8Array> = {
-  cpu: new Uint8Array(64).fill(3),
-  webgpu: new Uint8Array(96).fill(5),
-}
-const RUNTIME_FILES: Record<ScanBackend, string> = {
-  cpu: "ort-wasm-simd-threaded.wasm",
-  webgpu: "ort-wasm-simd-threaded.asyncify.wasm",
-}
+const RUNTIME_BYTES = new Uint8Array(96).fill(5)
+const RUNTIME_FILE = "ort-wasm-simd-threaded.asyncify.wasm"
 const VERSION = "1.31.1"
-export const RUNTIMES: Readonly<Record<ScanBackend, ScanRuntimeBinary>> = {
-  cpu: runtimeBinary("cpu"),
-  webgpu: runtimeBinary("webgpu"),
+export const RUNTIME: ScanRuntimeBinary = {
+  file: RUNTIME_FILE,
+  bytes: RUNTIME_BYTES.length,
+  sha256: hex(RUNTIME_BYTES),
+  urls: [
+    `https://cdn.jsdelivr.net/npm/onnxruntime-web@${VERSION}/dist/${RUNTIME_FILE}`,
+    `https://unpkg.com/onnxruntime-web@${VERSION}/dist/${RUNTIME_FILE}`,
+  ],
 }
-function runtimeBinary(backend: ScanBackend): ScanRuntimeBinary {
-  const file = RUNTIME_FILES[backend]
-  return {
-    file,
-    bytes: RUNTIME_BYTES[backend].length,
-    sha256: hex(RUNTIME_BYTES[backend]),
-    urls: [
-      `https://cdn.jsdelivr.net/npm/onnxruntime-web@${VERSION}/dist/${file}`,
-      `https://unpkg.com/onnxruntime-web@${VERSION}/dist/${file}`,
-    ],
-  }
+
+/** Gives the scanner pages a WebGPU adapter (or the given answer) and forgets any earlier check. */
+export function stubScanGpu(
+  requestAdapter: () => Promise<object | null> = () => Promise.resolve({}),
+): void {
+  Object.defineProperty(navigator, "gpu", { configurable: true, value: { requestAdapter } })
+  resetScanWebGpuSupport()
+}
+
+/** Takes WebGPU away, as in a browser without the API, and forgets any earlier check. */
+export function removeScanGpu(): void {
+  Reflect.deleteProperty(navigator, "gpu")
+  resetScanWebGpuSupport()
 }
 
 export interface FakeCard {
@@ -132,23 +133,14 @@ export function fakeScanCdn(initial: ScanPublication | null = scanPublication())
   let offline = false
   // Runtime URLs (by CDN prefix) that cannot be reached, and runtime files served with wrong bytes.
   const unreachable = new Set<string>()
-  const runtimeCorrupt = new Set<ScanBackend>()
+  let runtimeCorrupt = false
   const fetcher = (url: string): Promise<Response> => {
     requests.push(url)
     if (offline) return Promise.reject(new TypeError("Failed to fetch"))
-    const runtime = (Object.keys(RUNTIMES) as ScanBackend[]).find((b) =>
-      RUNTIMES[b].urls.includes(url),
-    )
-    if (runtime) {
+    if (RUNTIME.urls.includes(url)) {
       if (unreachable.has(url)) return Promise.reject(new TypeError("Failed to fetch"))
-      const bytes = RUNTIME_BYTES[runtime]
-      return Promise.resolve(
-        new Response(
-          (runtimeCorrupt.has(runtime)
-            ? bytes.map((byte) => byte ^ 1)
-            : bytes) as Uint8Array<ArrayBuffer>,
-        ),
-      )
+      const bytes = runtimeCorrupt ? RUNTIME_BYTES.map((byte) => byte ^ 1) : RUNTIME_BYTES
+      return Promise.resolve(new Response(bytes))
     }
     if (!publication || !url.startsWith(`${SCAN_BASE}/`))
       return Promise.resolve(new Response(null, { status: 404 }))
@@ -175,8 +167,8 @@ export function fakeScanCdn(initial: ScanPublication | null = scanPublication())
     unreachable(url: string) {
       unreachable.add(url)
     },
-    corruptRuntime(backend: ScanBackend) {
-      runtimeCorrupt.add(backend)
+    corruptRuntime() {
+      runtimeCorrupt = true
     },
   }
 }

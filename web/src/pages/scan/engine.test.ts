@@ -1,13 +1,12 @@
-import type * as Ort from "onnxruntime-web/wasm"
+import type * as Ort from "onnxruntime-web/webgpu"
 import { afterEach, describe, expect, it } from "vitest"
 
 import { createScanModelStore } from "../../data/scan-models"
 import { memoryCache } from "../../test-utils/cache"
-import { fakeScanCdn, RUNTIMES, SCAN_BASE } from "../../test-utils/scan-publication"
+import { fakeScanCdn, RUNTIME, SCAN_BASE } from "../../test-utils/scan-publication"
 import { closeScanEngine, openScanEngine, ScanEngineStartError } from "./engine"
 
-// The parts a scan with the CPU engine needs.
-const SCAN_PARTS = ["runtime-cpu", "det", "rec"] as const
+const SCAN_PARTS = ["runtime-webgpu", "det", "rec"] as const
 
 interface Run {
   readonly model: string
@@ -81,10 +80,10 @@ async function installedModels() {
     caches: () => storage,
     fetcher: cdn.fetcher,
     scanBase: () => SCAN_BASE,
-    runtimes: RUNTIMES,
+    runtime: RUNTIME,
   })
   for (const part of SCAN_PARTS) await store.download(part, "jp", () => undefined)
-  return store.load("jp", "cpu")
+  return store.load("jp")
 }
 
 /** The shared engine for JP, built from the stored models with a stand-in runtime. */
@@ -109,7 +108,7 @@ describe("scan engine", () => {
       load: () => Promise.resolve(models),
       runtime: () => Promise.resolve(ort as unknown as typeof Ort),
     })
-    expect((ort.env.wasm["wasmBinary"] as Uint8Array).length).toBe(RUNTIMES.cpu.bytes)
+    expect((ort.env.wasm["wasmBinary"] as Uint8Array).length).toBe(RUNTIME.bytes)
     expect(ort.env.wasm["numThreads"]).toBe(1)
     expect(engine.cardSize).toEqual({ width: 224, height: 312 })
     expect(engine.det.grow).toBe(1)
@@ -192,20 +191,17 @@ describe("scan engine", () => {
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(life).toMatchObject({ created: 6, released: 6 })
   })
-  it.each(["webgpu", "cpu"] as const)("runs with the chosen %s backend", async (backend) => {
+  it("runs both models with the WebGPU provider", async () => {
     const models = await installedModels()
     const providers: string[][] = []
     const runs: Run[] = []
     const ort = fakeOrt(runs, undefined, providers)
     const sources = {
-      load: () => Promise.resolve({ ...models, backend }),
+      load: () => Promise.resolve(models),
       runtime: () => Promise.resolve(ort as unknown as typeof Ort),
     }
-    const engine = await openScanEngine("jp", undefined, sources, () => Promise.resolve(backend))
-    expect(providers).toEqual([
-      [backend === "webgpu" ? "webgpu" : "wasm"],
-      [backend === "webgpu" ? "webgpu" : "wasm"],
-    ])
+    const engine = await openScanEngine("jp", undefined, sources)
+    expect(providers).toEqual([["webgpu"], ["webgpu"]])
     expect(ort.env.wasm["wasmBinary"]).toBe(models.runtime)
     expect(await engine.detect(new Uint8ClampedArray(256 * 256 * 4), 0.5)).toHaveLength(1)
   })
@@ -270,28 +266,17 @@ describe("scan engine", () => {
       Tensor: fakeOrt([]).Tensor,
       InferenceSession: { create: () => Promise.reject(new Error("no WebGPU adapter")) },
     }
-    const started = openScanEngine(
-      "jp",
-      undefined,
-      {
-        load: () => Promise.resolve(models),
-        runtime: () => Promise.resolve(broken as unknown as typeof Ort),
-      },
-      () => Promise.resolve("webgpu"),
-    )
+    const started = openScanEngine("jp", undefined, {
+      load: () => Promise.resolve(models),
+      runtime: () => Promise.resolve(broken as unknown as typeof Ort),
+    })
     const error = await started.catch((cause: unknown) => cause)
     expect(error).toBeInstanceOf(ScanEngineStartError)
-    expect((error as ScanEngineStartError).backend).toBe("webgpu")
     // A failed start is not kept, so the next open tries again.
-    const again = await openScanEngine(
-      "jp",
-      undefined,
-      {
-        load: () => Promise.resolve(models),
-        runtime: () => Promise.resolve(fakeOrt([]) as unknown as typeof Ort),
-      },
-      () => Promise.resolve("cpu"),
-    ).catch(() => undefined)
+    const again = await openScanEngine("jp", undefined, {
+      load: () => Promise.resolve(models),
+      runtime: () => Promise.resolve(fakeOrt([]) as unknown as typeof Ort),
+    }).catch(() => undefined)
     expect(again).toBeDefined()
   })
 })

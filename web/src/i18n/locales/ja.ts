@@ -1109,8 +1109,12 @@ export default {
     allClasses: "すべてのクラス",
     listSeparator: "・",
     engine: {
+      checking: "WebGPU に対応しているか確認しています…",
+      unavailable:
+        "お使いの端末は WebGPU に対応していないため、カード読み取りを利用できません。最新版の Chrome または Safari をお試しください。カード名やカード番号でも検索できます。",
+      searchCards: "カードを検索",
       webgpuFailed:
-        "WebGPU を開始できませんでした。モデルのページで CPU エンジンに切り替えてください。",
+        "WebGPU を開始できませんでした。最新版の Chrome または Safari をお試しください。",
     },
     models: {
       link: "モデル",
@@ -1136,14 +1140,10 @@ export default {
         missing: "未ダウンロード",
         downloading: "ダウンロード中 {{pct}}%",
       },
-      runtime: {
-        name: "実行エンジン",
-        desc: "認識はこの端末で動きます。どちらか 1 つを選ぶと、選んだものだけダウンロードします。",
-        unsupported: "このブラウザは非対応",
-        other: "もう一方のエンジン（{{engine}}）もこの端末にあります：{{mb}} MB",
+      "runtime-webgpu": {
+        name: "WebGPU 実行エンジン",
+        desc: "この端末の GPU でカード認識を実行します。",
       },
-      "runtime-webgpu": { name: "WebGPU", desc: "GPU で動かすので速い" },
-      "runtime-cpu": { name: "CPU", desc: "どのブラウザでも使えるが遅い" },
       det: {
         name: "カード検出モデル",
         desc: "画面内の各カードの四隅を見つけ、まっすぐに補正します。デッキ写真では全カードを一度に見つけます。",

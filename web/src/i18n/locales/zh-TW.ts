@@ -1052,7 +1052,11 @@ const zhTW = {
     allClasses: "全部職業",
     listSeparator: "、",
     engine: {
-      webgpuFailed: "WebGPU 無法啟動，請到模型頁改用 CPU 引擎。",
+      checking: "正在檢查 WebGPU 支援…",
+      unavailable:
+        "你的裝置不支援 WebGPU，無法使用拍卡辨識。請改用最新版 Chrome 或 Safari，也可以直接用卡名或卡號搜尋。",
+      searchCards: "搜尋卡片",
+      webgpuFailed: "WebGPU 無法啟動。請試用最新版 Chrome 或 Safari。",
     },
     models: {
       link: "模型",
@@ -1078,14 +1082,7 @@ const zhTW = {
         missing: "未下載",
         downloading: "下載中 {{pct}}%",
       },
-      runtime: {
-        name: "執行引擎",
-        desc: "辨識在這台裝置上執行。選一個就好，只下載選中的。",
-        unsupported: "此瀏覽器不支援",
-        other: "另一個引擎（{{engine}}）也存在這台裝置，{{mb}} MB",
-      },
-      "runtime-webgpu": { name: "WebGPU", desc: "用顯示卡加速，速度較快" },
-      "runtime-cpu": { name: "CPU", desc: "所有瀏覽器都能用，速度較慢" },
+      "runtime-webgpu": { name: "WebGPU 執行引擎", desc: "使用這台裝置的 GPU 執行拍卡辨識。" },
       det: {
         name: "找卡模型",
         desc: "找出畫面裡每張卡的四個角，把卡拉正。整副牌照片靠它一次找出全部的卡。",
