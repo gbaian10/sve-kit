@@ -248,6 +248,36 @@ repos:
         pass_filenames: false
         always_run: true
         stages: [manual]
+      # The Discord bot imports web's modules by path, so both run for those too: the same paths as
+      # the discord_bot filter in ci.yml. Other web changes do not require discord-bot/node_modules.
+      - id: discord-bot-typecheck
+        name: tsc (discord-bot)
+        language: system
+        entry: mise exec -- bun run --cwd discord-bot typecheck
+        pass_filenames: false
+        files: &discord_bot_paths >-
+          (?x)^(discord-bot/
+          |\.github/workflows/ci\.yml$
+          |\.pre-commit-config\.yaml$
+          |mise\.toml$
+          |carddb/src/sve_carddb/contracts/schema/v3/contract\.schema\.json$
+          |web/src/(data|domain)/
+          |web/src/i18n/languages\.ts$
+          |web/src/prices/(compare|data|links|paths)\.ts$
+          |web/src/env\.d\.ts$
+          |web/src/styles/tokens\.css$
+          |web/src/assets/(official/(texticon|class)|card-labels/cost)/
+          |web/fixtures/snapshot/
+          |web/(tsconfig\.base\.json|package\.json|bun\.lock)$
+          )
+        stages: [pre-push]
+      - id: discord-bot-test
+        name: vitest (discord-bot)
+        language: system
+        entry: mise exec -- bun run --cwd discord-bot test
+        pass_filenames: false
+        files: *discord_bot_paths
+        stages: [pre-push]
       # Manual locally (a full run takes minutes); CI runs it on every PR:
       # `prek run --hook-stage manual pytest`.
       - id: pytest

@@ -35,6 +35,7 @@ class WorkflowGateTests(unittest.TestCase):
                 "card_data",
                 "author_data",
                 "scan",
+                "discord_bot",
                 "engine_wasm",
             ),
             "false",
@@ -69,6 +70,7 @@ class WorkflowGateTests(unittest.TestCase):
             "rust": ("rust",),
             "web": ("web",),
             "scan": ("scan",),
+            "discord_bot": ("discord-bot",),
             "engine_wasm": ("engine-wasm",),
         }.items():
             for job in jobs:
