@@ -23,6 +23,7 @@ it("requires a matching runtime after a site upgrade while allowing older models
   await waitFor(() => {
     expect(older.result.current.ready).toBe(true)
   })
+  expect(older.result.current.recognizer).toBe("rec")
   older.unmount()
 
   const updated = createScanModelStore({

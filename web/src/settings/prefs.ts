@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react"
 
+import { SCAN_RECOGNIZERS, type ScanRecognizer } from "../domain/scan/manifest"
 import { type Accent, isAccent, isThemePref, type ThemePref } from "../domain/theme"
 import { isUiLanguage, type UiLanguage } from "../i18n/languages"
 import {
@@ -88,6 +89,7 @@ export interface Prefs {
   /** null = not chosen yet; the app detects it from the browser languages. */
   readonly uiLanguage: UiLanguage | null
   readonly cardEdition: CardEdition
+  readonly scanRecognizer: ScanRecognizer
   readonly showOtherEdition: Readonly<Record<CardEdition, boolean>>
   readonly nameDisplay: TextDisplay
   readonly effectLanguage: TextDisplay
@@ -132,6 +134,7 @@ export const DEFAULT_PREFS: Prefs = {
   extensions: {},
   uiLanguage: null,
   cardEdition: "jp",
+  scanRecognizer: "rec-small",
   showOtherEdition: { jp: false, en: true },
   nameDisplay: "both",
   effectLanguage: "both",
@@ -225,6 +228,7 @@ function withDefault<T>(guard: (value: unknown) => value is T, fallback: T): (va
 const sanitizers: Sanitizers = {
   uiLanguage: withDefault(isNullableUiLanguage, DEFAULT_PREFS.uiLanguage),
   cardEdition: withDefault(isCardEdition, DEFAULT_PREFS.cardEdition),
+  scanRecognizer: withDefault(oneOf(SCAN_RECOGNIZERS), DEFAULT_PREFS.scanRecognizer),
   showOtherEdition: withDefault(isEditionSwitches, DEFAULT_PREFS.showOtherEdition),
   nameDisplay: withDefault(isTextDisplay, DEFAULT_PREFS.nameDisplay),
   effectLanguage: withDefault(isTextDisplay, DEFAULT_PREFS.effectLanguage),

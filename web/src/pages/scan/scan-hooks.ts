@@ -3,9 +3,18 @@ import { useEffect, useMemo, useState } from "react"
 import { useRecentSummaries } from "../../app/snapshot"
 import { useQuickBarClasses } from "../../components/search/useQuickBarClasses"
 import { type CardSummary, type ImageIndex, mergeImageIndexes } from "../../data"
-import { appScanModels, SCAN_PARTS, scanCardImage, type ScanModelsStatus } from "../../data/scan"
+import {
+  appScanModels,
+  scanCardImage,
+  type ScanModelsStatus,
+  type ScanModelStore,
+  type ScanPart,
+  scanPartsFor,
+  selectScanRecognizer,
+} from "../../data/scan"
 import { type DisplayedName, displayName, UI_TEXT_LANG } from "../../domain/nameDisplay"
 import { toggleClass } from "../../domain/scan/class-pick"
+import type { ScanRecognizer } from "../../domain/scan/manifest"
 import type { ScanCard } from "../../domain/scan/search"
 import type { Region } from "../../domain/search"
 import { currentUiLanguage } from "../../i18n"
@@ -109,32 +118,50 @@ export function useScanResults(
 export interface ScanReadiness {
   /** Null while checking the device. */
   readonly status: ScanModelsStatus | null
+  readonly recognizer: ScanRecognizer
   /** Models may be older, but the runtime must match this site's JavaScript. */
   readonly ready: boolean
   readonly missingBytes: number
   /** Downloaded / total bytes per part while downloading. */
-  readonly progress: Partial<Record<(typeof SCAN_PARTS)[number], readonly [number, number]>>
+  readonly progress: Partial<Record<ScanPart, readonly [number, number]>>
   readonly downloading: boolean
   readonly failed: boolean
   readonly download: () => void
 }
 
-/** Whether the scanner can start on this device, and the in-place download when it cannot. */
-export function useScanReadiness(edition: Region, store = appScanModels): ScanReadiness {
-  const downloads = scanDownloadsFor(store)
-  const { runs, finished } = useScanDownloads(downloads)
-  const [status, setStatus] = useState<ScanModelsStatus | null>(null)
+export function useScanModelStatus(
+  store: ScanModelStore,
+  edition: Region,
+  finished: number,
+  changes = 0,
+): ScanModelsStatus | null {
+  const [checked, setChecked] = useState<{
+    store: ScanModelStore
+    edition: Region
+    status: ScanModelsStatus
+  } | null>(null)
   useEffect(() => {
     let active = true
-    void store.status(edition).then((next) => {
-      if (active) setStatus(next)
+    void store.status(edition).then((status) => {
+      if (active) setChecked({ store, edition, status })
     })
     return () => {
       active = false
     }
-  }, [store, edition, finished])
+  }, [store, edition, finished, changes])
+  return checked?.store === store && checked.edition === edition ? checked.status : null
+}
+
+/** Whether the scanner can start on this device, and the in-place download when it cannot. */
+export function useScanReadiness(edition: Region, store = appScanModels): ScanReadiness {
+  const preferred = usePrefs().scanRecognizer
+  const downloads = scanDownloadsFor(store)
+  const { runs, finished } = useScanDownloads(downloads)
+  const status = useScanModelStatus(store, edition, finished)
+  const recognizer = selectScanRecognizer(status, preferred)
+  const parts = scanPartsFor(recognizer)
   const missing = status
-    ? SCAN_PARTS.filter((part) =>
+    ? parts.filter((part) =>
         part === "runtime-webgpu"
           ? status.parts[part].state !== "ready"
           : status.parts[part].state === "missing",
@@ -142,19 +169,20 @@ export function useScanReadiness(edition: Region, store = appScanModels): ScanRe
     : []
   const ready = status !== null && missing.length === 0
   const progress: ScanReadiness["progress"] = {}
-  for (const part of SCAN_PARTS) {
+  for (const part of parts) {
     const run = runs[part]
     if (run?.state === "running") progress[part] = [run.got, run.total]
   }
   return {
     status,
+    recognizer,
     ready,
     missingBytes: status
       ? missing.reduce((sum, part) => sum + status.parts[part].missingBytes, 0)
       : 0,
     progress,
     downloading: Object.keys(progress).length > 0,
-    failed: SCAN_PARTS.some((part) => runs[part]?.state === "failed"),
+    failed: parts.some((part) => runs[part]?.state === "failed"),
     download: () => void downloads.start(missing, edition),
   }
 }

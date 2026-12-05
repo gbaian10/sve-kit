@@ -10,7 +10,9 @@ export {
   type ScanModelsStatus,
   type ScanModelStore,
   type ScanPart,
+  scanPartsFor,
   type ScanPartStatus,
+  selectScanRecognizer,
 } from "./scan-models"
 
 /** The app's scanner files: published next to the active snapshot root, cached per device. */

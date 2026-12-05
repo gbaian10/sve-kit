@@ -20,6 +20,7 @@ import {
   removeScanGpu,
   RUNTIME,
   SCAN_BASE,
+  scanPublication,
   stubScanGpu,
 } from "../../test-utils/scan-publication"
 import { closeScanEngine } from "./engine"
@@ -201,7 +202,13 @@ describe("ScanPage", () => {
 
   it("asks to download the models first, downloads them in place, then offers the camera", async () => {
     const user = userEvent.setup()
-    await setup().render()
+    const page = setup()
+    const publication = scanPublication({ small: 1 })
+    const { manifest } = publication
+    const small = manifest.small
+    if (!small) throw new Error("fixture is missing the small publication")
+    page.cdn.publish(publication)
+    await page.render()
     expect(await screen.findByText(/第一次使用要先下載辨識模型/)).toBeInTheDocument()
     expect(screen.getByRole("link", { name: "管理模型" })).toHaveAttribute(
       "href",
@@ -212,6 +219,8 @@ describe("ScanPage", () => {
     await user.click(screen.getByRole("button", { name: /下載模型/ }))
     expect(await screen.findByRole("button", { name: /開啟相機/ })).toBeEnabled()
     expect(screen.getByText("辨識結果會出現在這裡")).toBeInTheDocument()
+    expect(page.cdn.requests).toContain(`${SCAN_BASE}/${small.rec.file}`)
+    expect(page.cdn.requests).not.toContain(`${SCAN_BASE}/${manifest.rec.file}`)
   })
 
   it("starts with the camera offer when the models are already on the device", async () => {
@@ -330,7 +339,7 @@ describe("ScanPage", () => {
           ? new Promise<never>((_, reject) => {
               refuseEnglish = reject
             })
-          : page.store.load(edition),
+          : page.store.load(edition, "rec"),
     }
     await renderInRouter(<ScanPage store={held} />, { initialEntries: ["/cards/scan"] })
     await user.click(await screen.findByRole("button", { name: /開啟相機/ }))
@@ -388,7 +397,7 @@ describe("ScanPage", () => {
     })
     const slow = {
       ...page.store,
-      load: (edition: "jp" | "en") => gate.then(() => page.store.load(edition)),
+      load: (edition: "jp" | "en") => gate.then(() => page.store.load(edition, "rec")),
     }
     const { unmount } = await renderInRouter(<ScanPage store={slow} />, {
       initialEntries: ["/cards/scan"],

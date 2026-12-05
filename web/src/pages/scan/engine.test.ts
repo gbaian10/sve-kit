@@ -3,8 +3,8 @@ import { afterEach, describe, expect, it } from "vitest"
 
 import { createScanModelStore } from "../../data/scan-models"
 import { memoryCache } from "../../test-utils/cache"
-import { fakeScanCdn, RUNTIME, SCAN_BASE } from "../../test-utils/scan-publication"
-import { closeScanEngine, openScanEngine, ScanEngineStartError } from "./engine"
+import { fakeScanCdn, RUNTIME, SCAN_BASE, scanPublication } from "../../test-utils/scan-publication"
+import { closeScanEngine, openScanEngine, scanEngineSources, ScanEngineStartError } from "./engine"
 
 const SCAN_PARTS = ["runtime-webgpu", "det", "rec"] as const
 
@@ -48,10 +48,11 @@ function fakeOrt(
       // Each sample's embedding is its first and last red value, so order and turns are visible.
       const n = dims[0] ?? 0
       const plane = (dims[2] ?? 0) * (dims[3] ?? 0)
-      const out = new Float32Array(n * 4)
+      const dim = model.startsWith("rec-small") ? 2 : 4
+      const out = new Float32Array(n * dim)
       for (let i = 0; i < n; i += 1) {
-        out[i * 4] = data[i * 3 * plane] ?? 0
-        out[i * 4 + 1] = data[i * 3 * plane + plane - 1] ?? 0
+        out[i * dim] = data[i * 3 * plane] ?? 0
+        out[i * dim + 1] = data[i * 3 * plane + plane - 1] ?? 0
       }
       return Promise.resolve({ embedding: { data: out } })
     },
@@ -83,13 +84,13 @@ async function installedModels() {
     runtime: RUNTIME,
   })
   for (const part of SCAN_PARTS) await store.download(part, "jp", () => undefined)
-  return store.load("jp")
+  return store.load("jp", "rec")
 }
 
 /** The shared engine for JP, built from the stored models with a stand-in runtime. */
 async function engineWith(runs: Run[] = [], life = { created: 0, released: 0, failOn: "" }) {
   const models = await installedModels()
-  return openScanEngine("jp", undefined, {
+  return openScanEngine("jp", "rec", undefined, {
     load: () => Promise.resolve(models),
     runtime: () => Promise.resolve(fakeOrt(runs, life) as unknown as typeof Ort),
   })
@@ -104,7 +105,7 @@ describe("scan engine", () => {
     const runs: Run[] = []
     const ort = fakeOrt(runs)
     const models = await installedModels()
-    const engine = await openScanEngine("jp", undefined, {
+    const engine = await openScanEngine("jp", "rec", undefined, {
       load: () => Promise.resolve(models),
       runtime: () => Promise.resolve(ort as unknown as typeof Ort),
     })
@@ -114,6 +115,42 @@ describe("scan engine", () => {
     expect(engine.det.grow).toBe(1)
     expect(engine.index.scoring.accept).toBe(0.5)
     expect(engine.index.cards).toHaveLength(5)
+  })
+
+  it("uses each recogniser's tensors and index when switching within the same edition", async () => {
+    const cdn = fakeScanCdn(scanPublication({ small: 1 }))
+    const storage = memoryCache()
+    const store = createScanModelStore({
+      caches: () => storage,
+      fetcher: cdn.fetcher,
+      scanBase: () => SCAN_BASE,
+      runtime: RUNTIME,
+    })
+    for (const part of [...SCAN_PARTS, "rec-small"] as const)
+      await store.download(part, "en", () => undefined)
+    const runs: Run[] = []
+    const sources = {
+      ...scanEngineSources(store),
+      runtime: () => Promise.resolve(fakeOrt(runs) as unknown as typeof Ort),
+    }
+
+    const small = await openScanEngine("en", "rec-small", undefined, sources)
+    const sample = new Uint8ClampedArray(140 * 196 * 4)
+    sample[0] = 255
+    const smallViews = await small.embed([{ pixels: sample }])
+    expect(smallViews[0]).toEqual(Float32Array.of(1, 0))
+    expect(small.match(smallViews, [], 1)[0]?.card.name).toBe("en SMALL-001")
+    expect(runs[0]).toMatchObject({ model: "rec-small model 1", dims: [1, 3, 196, 140] })
+
+    closeScanEngine("rec")
+    expect(await openScanEngine("en", "rec-small", undefined, sources)).toBe(small)
+    const large = await openScanEngine("en", "rec", undefined, sources)
+    const largeSample = new Uint8ClampedArray(224 * 312 * 4)
+    largeSample[0] = 255
+    const largeViews = await large.embed([{ pixels: largeSample }])
+    expect(largeViews[0]).toEqual(Float32Array.of(1, 0, 0, 0))
+    expect(large.match(largeViews, [], 1)[0]?.card.name).toBe("en BP01-001")
+    expect(runs[1]).toMatchObject({ model: "rec model 1", dims: [1, 3, 312, 224] })
   })
 
   it("finds cards on the finder's square input", async () => {
@@ -182,11 +219,11 @@ describe("scan engine", () => {
       load: () => Promise.resolve(models),
       runtime: () => Promise.resolve(fakeOrt([], life) as unknown as typeof Ort),
     }
-    const jp = await openScanEngine("jp", undefined, sources)
-    expect(await openScanEngine("jp", undefined, sources)).toBe(jp)
-    await openScanEngine("en", undefined, sources)
+    const jp = await openScanEngine("jp", "rec", undefined, sources)
+    expect(await openScanEngine("jp", "rec", undefined, sources)).toBe(jp)
+    await openScanEngine("en", "rec", undefined, sources)
     closeScanEngine()
-    await openScanEngine("jp", undefined, sources)
+    await openScanEngine("jp", "rec", undefined, sources)
     closeScanEngine()
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(life).toMatchObject({ created: 6, released: 6 })
@@ -200,7 +237,7 @@ describe("scan engine", () => {
       load: () => Promise.resolve(models),
       runtime: () => Promise.resolve(ort as unknown as typeof Ort),
     }
-    const engine = await openScanEngine("jp", undefined, sources)
+    const engine = await openScanEngine("jp", "rec", undefined, sources)
     expect(providers).toEqual([["webgpu"], ["webgpu"]])
     expect(ort.env.wasm["wasmBinary"]).toBe(models.runtime)
     expect(await engine.detect(new Uint8ClampedArray(256 * 256 * 4), 0.5)).toHaveLength(1)
@@ -226,11 +263,11 @@ describe("scan engine", () => {
       load: () => Promise.resolve(models),
       runtime: () => Promise.resolve(ort as unknown as typeof Ort),
     }
-    const first = await openScanEngine("jp", undefined, sources)
+    const first = await openScanEngine("jp", "rec", undefined, sources)
     const inference = first.detect(new Uint8ClampedArray(256 * 256 * 4), 0.5)
     const failedLoad = Promise.withResolvers<typeof models>()
     const loading = Promise.withResolvers<undefined>()
-    const replacement = openScanEngine("en", undefined, {
+    const replacement = openScanEngine("en", "rec", undefined, {
       ...sources,
       load: () => {
         loading.resolve(undefined)
@@ -248,7 +285,7 @@ describe("scan engine", () => {
       overlapped ||= life.released < 2
       return nextCreate(bytes, options)
     }
-    const next = openScanEngine("jp", undefined, {
+    const next = openScanEngine("jp", "rec", undefined, {
       ...sources,
       runtime: () => Promise.resolve(nextOrt as unknown as typeof Ort),
     })
@@ -266,14 +303,14 @@ describe("scan engine", () => {
       Tensor: fakeOrt([]).Tensor,
       InferenceSession: { create: () => Promise.reject(new Error("no WebGPU adapter")) },
     }
-    const started = openScanEngine("jp", undefined, {
+    const started = openScanEngine("jp", "rec", undefined, {
       load: () => Promise.resolve(models),
       runtime: () => Promise.resolve(broken as unknown as typeof Ort),
     })
     const error = await started.catch((cause: unknown) => cause)
     expect(error).toBeInstanceOf(ScanEngineStartError)
     // A failed start is not kept, so the next open tries again.
-    const again = await openScanEngine("jp", undefined, {
+    const again = await openScanEngine("jp", "rec", undefined, {
       load: () => Promise.resolve(models),
       runtime: () => Promise.resolve(fakeOrt([]) as unknown as typeof Ort),
     }).catch(() => undefined)
