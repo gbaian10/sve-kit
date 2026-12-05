@@ -26,6 +26,7 @@ async function fixture() {
       compressed_bytes: { br: bytes.length - 1 },
       dependencies: [],
       source_refs: [],
+      row_counts: [],
     }
     files.set(key, file)
     bodies.set(`${base}/${file.path}`, bytes)
@@ -39,12 +40,19 @@ async function fixture() {
   const changedBase = await add("changed-base", "bootstrap", "jp")
   const recursive = await add("recursive", "text", "jp")
   const media = await add("media", "images", null)
+  const assets = await add("unused-assets", "images", null)
+  const variants = await add("unused-variants", "images", null)
+  const required = await add("required", "detail", null)
   const programs = await add("programs", "programs", null)
+  media["row_counts"] = [["printing_image"]]
+  assets["row_counts"] = [["image_asset"]]
+  variants["row_counts"] = [["image_variant"]]
   const ref = (file: JsonObject) => ({ key: file["key"] ?? null, sha256: file["sha256"] ?? null })
   en["source_refs"] = [ref(source)]
   source["dependencies"] = [ref(changedBase)]
   source["source_refs"] = [ref(recursive)]
-  media["dependencies"] = [ref(jp)]
+  media["dependencies"] = [ref(required)]
+  required["dependencies"] = [ref(originalBase)]
   const network = vi.fn<Fetcher>((url) => {
     const body = bodies.get(url)
     return Promise.resolve(
@@ -62,6 +70,7 @@ async function fixture() {
     changedBase,
     recursive,
     media,
+    required,
     programs,
     network,
   }
@@ -77,9 +86,17 @@ it("fixes each edition's one-hop text closure, exact changed base and byte total
     { base, manifestHash: "adopted", dataVersion: "v1", edition: "en", files: data.files },
     raw,
   )
-  const expected = [data.common, data.en, data.source, data.changedBase, data.media, data.programs]
+  const expected = [
+    data.common,
+    data.en,
+    data.source,
+    data.changedBase,
+    data.media,
+    data.required,
+    data.originalBase,
+  ]
   expect(new Set(plan.blobs.map((blob) => blob.key))).toEqual(
-    new Set(["common", "en", "source", "changed-base", "media", "programs"]),
+    new Set(expected.map((file) => file["key"])),
   )
   const alias = { ...data.media, key: "media-alias", path: "alias.json" }
   data.files.set("media-alias", alias)
@@ -107,6 +124,26 @@ it("fixes each edition's one-hop text closure, exact changed base and byte total
   expect(jp.blobs.map((blob) => blob.key)).not.toContain("en")
 })
 
+it.each(["", "1"])("includes programs only in a play build (%s)", async (flag) => {
+  vi.stubEnv("VITE_DEV_ONLY_PLAY", flag)
+  try {
+    const { files, programs, en } = await fixture()
+    programs["dependencies"] = [{ key: en["key"] ?? null, sha256: en["sha256"] ?? null }]
+    const plan = new FetchPlan({
+      base,
+      manifestHash: "adopted",
+      dataVersion: "v1",
+      edition: "jp",
+      files,
+    })
+    const keys = plan.blobs.map((blob) => blob.key)
+    expect(keys.includes("programs")).toBe(flag === "1")
+    expect(keys.includes("en")).toBe(flag === "1")
+  } finally {
+    vi.unstubAllEnvs()
+  }
+})
+
 it("counts persisted writes only and stops partially on failed storage or a cleared earlier file", async () => {
   for (const mode of [
     "blocked",
@@ -119,7 +156,7 @@ it("counts persisted writes only and stops partially on failed storage or a clea
     const data = await fixture()
     const files = new Map([
       ["common", data.common],
-      ["programs", data.programs],
+      ["media", { ...data.media, dependencies: [] }],
     ])
     const storage = memoryCache(mode === "failed")
     const name = `sve-raw:${encodeURIComponent(base)}`

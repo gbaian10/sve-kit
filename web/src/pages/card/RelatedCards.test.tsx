@@ -35,7 +35,7 @@ vi.mock("../../app/card-related", () => ({
 }))
 
 vi.mock("../../app/printing-snapshot", () => ({
-  relatedPrintings: (client: unknown, _snapshot: unknown, catalog: unknown) => {
+  relatedPrintings: (client: unknown) => {
     return state.failPin
       ? Promise.reject(new Error("synthetic print failure"))
       : Promise.resolve({ client, catalog })

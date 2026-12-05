@@ -103,7 +103,6 @@ interface PinnedState {
  */
 function usePinnedPrintings(
   client: SnapshotClient,
-  catalog: Catalog,
   cardIds: readonly string[],
   edition: Region,
   otherSnapshot: LoadedSnapshot | undefined,
@@ -125,7 +124,7 @@ function usePinnedPrintings(
     if (!snapshot) return
     let active = true
     const regions: ("jp" | "en")[] = otherSnapshot ? ["jp", "en"] : [edition]
-    void relatedPrintings(client, snapshot, catalog, JSON.parse(ids) as string[], regions).then(
+    void relatedPrintings(client, snapshot, JSON.parse(ids) as string[], regions).then(
       (value) => {
         if (active) setState({ key, value })
       },
@@ -136,7 +135,7 @@ function usePinnedPrintings(
     return () => {
       active = false
     }
-  }, [client, catalog, ids, edition, key, otherSnapshot])
+  }, [client, ids, edition, key, otherSnapshot])
   if (!snapshot) return { key }
   return state?.key === key ? state : undefined
 }
@@ -293,7 +292,6 @@ export function RelatedCards({
   // This card's other printings and every printing of its evolve pairs live in other sets' bands.
   const pinned = usePinnedPrintings(
     client,
-    catalog,
     [cardId, ...groups.evolve.cards.map((card) => card.cardId)],
     edition,
     otherSnapshot,

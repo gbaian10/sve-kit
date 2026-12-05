@@ -1,163 +1,103 @@
 // @vitest-environment node
-import { describe, expect, it, vi } from "vitest"
+import { expect, it, vi } from "vitest"
 
-import type { Catalog, LoadedSnapshot, SnapshotClient } from "../data"
-import { pinPrintings } from "./printing-snapshot-pin"
+import { buildSnapshot } from "../../scripts/fixture/build"
+import { arrayValue, cardPrintings, catalogOf, locateCard, stringValue } from "../data"
+import { createSnapshotClient } from "../data/client"
+import { memoryCache } from "../test-utils/cache"
+import { relatedPrintings } from "./printing-snapshot"
 
-const file = (key: string, purpose: string, region: string, counts: readonly unknown[][]) =>
-  [key, { key, purpose, role: "text", region, row_counts: counts }] as const
+const built = await buildSnapshot({ encodeImage: () => Promise.resolve(new Uint8Array([1])) })
 
-const part = (fileKey: string, identity: string) => ({
-  file: fileKey,
-  table: "printing",
-  value: {},
-  rows: [],
-  identity,
-})
-
-describe("pinPrintings", () => {
-  it("merges the print bands of every owner of the cards' printings into a pinned snapshot", async () => {
-    const snapshot = {
-      manifestHash: "sha256:one",
-      bootstrap: [part("catalog/jp/family-BP05/0", "printing:BP05:bootstrap")],
-      files: new Map([
-        file("print/jp/family-BP05/0", "print", "jp", [
-          ["printing", "home_set", "BP05", "bootstrap", "family-BP05:band-0", 3],
-        ]),
-        file("print/jp/family-SP01/0", "print", "jp", [
-          ["printing", "home_set", "SP01", "bootstrap", "family-SP01:band-0", 1],
-        ]),
-        file("print/en/family-SP01/0", "print", "en", [
-          ["printing", "home_set", "SP01", "bootstrap", "family-SP01:band-0", 1],
-        ]),
-        file("print/jp/family-BP20/0", "print", "jp", [
-          ["printing", "home_set", "BP20", "bootstrap", "family-BP20:band-0", 1],
-        ]),
-      ]),
-    } as unknown as LoadedSnapshot
-    const reads: string[] = []
-    const client = {
-      base: "/cdn",
-      snapshot: () => snapshot,
-      fragments: vi.fn((key: string) => {
-        reads.push(key)
-        return Promise.resolve([
-          part(
-            key,
-            key === "print/jp/family-BP05/0" ? "printing:BP05:bootstrap" : `printing:${key}`,
-          ),
-        ])
-      }),
-    } as unknown as SnapshotClient
-    const printings = {
-      index: {
-        printingsOf: (cardId: string) =>
-          cardId === "c:base"
-            ? [
-                { id: "p:1", region: "jp", home_set_id: "BP05" },
-                { id: "p:2", region: "jp", home_set_id: "SP01" },
-                { id: "p:3", region: "en", home_set_id: "SP01" },
-              ]
-            : [{ id: "p:4", region: "jp", home_set_id: "BP20" }],
+it.each([
+  ["jp", false],
+  ["en", true],
+] as const)(
+  "matches a full rebuild for official links and related printings from the %s edition",
+  async (region, comparisonFirst) => {
+    const client = createSnapshotClient("/cdn", {
+      cacheStorage: memoryCache(),
+      region,
+      fetch: (url) => {
+        const bytes = built.files.get(url.slice("/cdn/".length))
+        return Promise.resolve(
+          bytes ? new Response(bytes.slice().buffer) : new Response(null, { status: 404 }),
+        )
       },
-    } as unknown as Catalog
-    const pinned = await pinPrintings(client, snapshot, printings, ["c:base", "c:evolve"], ["jp"])
-    expect(reads.sort()).toEqual([
-      "print/jp/family-BP05/0",
-      "print/jp/family-BP20/0",
-      "print/jp/family-SP01/0",
-    ])
-    expect(pinned.snapshot()?.bootstrap.map((entry) => entry.identity)).toEqual([
-      "printing:BP05:bootstrap",
-      "printing:print/jp/family-SP01/0",
-      "printing:print/jp/family-BP20/0",
-    ])
-    // The original client keeps its own snapshot; only the pinned view sees the merged rows.
-    expect(client.snapshot()).toBe(snapshot)
-  })
+    })
+    const compare = () =>
+      client.catalog?.(region === "jp" ? "en" : "jp", new AbortController().signal)
+    const prefetched = comparisonFirst ? await compare() : undefined
+    const located = await locateCard(client, {
+      namespace: "official",
+      key: region === "jp" ? "BP01-002" : "BP01EN-002",
+      edition: region,
+    })
+    const comparison = prefetched ?? (await compare())
+    if (!comparison) throw new Error("comparison did not load")
+    const pinned = {
+      ...client,
+      snapshot: () => located.snapshot,
+      fragments: vi.fn(client.fragments),
+    }
+    const printing = await cardPrintings(pinned, comparison, "c:bp01-002", ["jp", "en"])
+    const related = await relatedPrintings(
+      pinned,
+      comparison,
+      ["c:bp01-002", "c:sd01-002"],
+      ["jp", "en"],
+    )
+    expect(pinned.snapshot()).toBe(located.snapshot)
+    const supplemented = related.client.snapshot()
+    if (!supplemented) throw new Error("related snapshot did not load")
 
-  it("pins the other region's bands from the merged bootstrap when the page's catalog cannot locate them", async () => {
-    // The EN page: its catalog locates EN printings only; the JP catalog is the base snapshot
-    // and the client's EN bootstrap is merged into it.
-    const other = {
-      manifestHash: "sha256:one",
-      bootstrap: [
-        {
-          file: "catalog/jp/family-BP05/0",
-          table: "printing",
-          value: {},
-          rows: [{ id: "p:jp", card_id: "c:base", region: "jp", home_set_id: "BP05" }],
-          identity: "printing:jp:BP05",
-        },
-        // A printing in another set is known to the catalog only through its card locator.
-        {
-          file: "catalog/jp/family-BP05/0",
-          table: "card_locator",
-          value: {},
-          rows: [
-            {
-              id: "p:jp-r",
-              card_id: "c:base",
-              card_no: "BP20-R08",
-              region: "jp",
-              home_set_id: "BP20",
-            },
-            {
-              id: "p:else",
-              card_id: "c:else",
-              card_no: "SP01-001",
-              region: "jp",
-              home_set_id: "SP01",
-            },
-          ],
-          identity: "catalog/jp/family-BP05/0/card-locators",
-        },
-      ],
-      files: new Map([
-        file("print/jp/family-BP05/0", "print", "jp", [
-          ["printing", "home_set", "BP05", "bootstrap", "family-BP05:band-0", 3],
-        ]),
-        file("print/jp/family-BP20/0", "print", "jp", [
-          ["printing", "home_set", "BP20", "bootstrap", "family-BP20:band-0", 1],
-        ]),
-        file("print/jp/family-SP01/0", "print", "jp", [
-          ["printing", "home_set", "SP01", "bootstrap", "family-SP01:band-0", 1],
-        ]),
-        file("print/en/family-BP05/0", "print", "en", [
-          ["printing", "home_set", "BP05", "bootstrap", "family-BP05:band-0", 1],
-        ]),
+    const allPrints = (
+      await Promise.all(
+        [...comparison.files]
+          .filter(([, file]) => file["purpose"] === "print" && file["region"] !== null)
+          .map(([key]) => client.fragments(key)),
+      )
+    ).flat()
+    const all = new Map(
+      [...comparison.bootstrap, ...located.snapshot.bootstrap, ...allPrints].map((part) => [
+        part.identity,
+        part,
       ]),
-    } as unknown as LoadedSnapshot
-    const current = {
-      manifestHash: "sha256:one",
-      bootstrap: [part("catalog/en/family-BP05/0", "printing:en:BP05")],
-      files: other.files,
-    } as unknown as LoadedSnapshot
-    const reads: string[] = []
-    const client = {
-      base: "/cdn",
-      snapshot: () => current,
-      fragments: vi.fn((key: string) => {
-        reads.push(key)
-        return Promise.resolve([part(key, `printing:${key}`)])
+    )
+    const rebuilt = catalogOf({ ...comparison, bootstrap: [...all.values()] })
+    expect(new Set(supplemented.bootstrap.map((part) => part.identity)).size).toBe(
+      supplemented.bootstrap.length,
+    )
+    const requestedOwners = new Set(
+      pinned.fragments.mock.calls.flatMap(([key]) => {
+        const file = comparison.files.get(key)
+        expect(file?.["purpose"]).toBe("print")
+        return arrayValue(file?.["row_counts"])
+          .map((raw) => arrayValue(raw))
+          .filter(([table]) => table === "printing")
+          .map(([, , owner]) => owner)
       }),
-    } as unknown as SnapshotClient
-    const locators = {
-      index: { printingsOf: () => [{ id: "p:en", region: "en", home_set_id: "BP05" }] },
-    } as unknown as Catalog
-    const pinned = await pinPrintings(client, other, locators, ["c:base"], ["jp", "en"])
-    expect(reads.sort()).toEqual([
-      "print/en/family-BP05/0",
-      "print/jp/family-BP05/0",
-      "print/jp/family-BP20/0",
-    ])
-    expect(pinned.snapshot()?.bootstrap.map((entry) => entry.identity)).toEqual([
-      "printing:jp:BP05",
-      "catalog/jp/family-BP05/0/card-locators",
-      "printing:en:BP05",
-      "printing:print/jp/family-BP05/0",
-      "printing:print/jp/family-BP20/0",
-      "printing:print/en/family-BP05/0",
-    ])
-  })
-})
+    )
+    expect(requestedOwners).toEqual(new Set(["set:bp01", "set:sd01"]))
+    for (const [cardId, expected, catalogs] of [
+      [
+        "c:bp01-002",
+        ["p:bp01-002", "p:bp01-002-alt", "p:bp01-002-en"],
+        [printing, related.catalog],
+      ],
+      ["c:sd01-002", ["p:sd01-002", "p:sd01-002-bp", "p:sd01-002-en"], [related.catalog]],
+    ] as const) {
+      const rows = rebuilt.index.printingsOf(cardId)
+      expect(rows.map((row) => row["id"]).sort()).toEqual(expected)
+      for (const actual of catalogs) {
+        expect(actual.index.cards).toBe(printing.index.cards)
+        if (!comparisonFirst) expect(actual.index.cards).toBe(catalogOf(comparison).index.cards)
+        expect(actual.index.printingsOf(cardId)).toEqual(rows)
+        for (const row of rows) {
+          const id = stringValue(row["id"])
+          expect(actual.summary(id)).toEqual(rebuilt.summary(id))
+        }
+      }
+    }
+  },
+)

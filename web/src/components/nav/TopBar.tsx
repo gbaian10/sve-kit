@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next"
 import { NavLink } from "react-router"
 
 import { useRouteEdition } from "../../app/snapshot"
-import logo from "../../assets/official/logo/head-left.png"
+import logo from "../../assets/official/logo/head-left.webp"
 import { editionUrl } from "../../domain/query/codec"
 import { cn } from "../ui/cn"
 import { AccountMenuButton } from "./AccountMenu"
