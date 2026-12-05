@@ -293,7 +293,7 @@ export default {
   home: {
     shortcuts: "ショートカット",
     shortcut: { advanced: "詳細検索", random: "ランダム" },
-    randomPending: "カードデータのダウンロード後に使えます",
+    randomPending: "カードデータの準備ができると使えます",
     searchPending: "先に入力できます。カードデータの準備ができると自動で検索します。",
     searchFailed: "カードデータを読み込めなかったため、検索できません。",
     recentUnavailable: "現在のデータには表示できる閲覧履歴のカードがありません。",

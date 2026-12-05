@@ -274,7 +274,7 @@ const zhTW = {
   home: {
     shortcuts: "捷徑",
     shortcut: { advanced: "進階搜尋", random: "隨機一張" },
-    randomPending: "卡片資料下載完成後才能使用",
+    randomPending: "卡片資料準備好後才能使用",
     searchPending: "可以先輸入，卡片資料準備好後會自動搜尋。",
     searchFailed: "卡片資料載入失敗，暫時無法搜尋。",
     recentUnavailable: "目前資料沒有可顯示的最近查看卡片。",

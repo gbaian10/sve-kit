@@ -31,6 +31,7 @@ function CardPage({ frame }: { readonly frame?: CardFrame } = {}) {
       {...(frame ? { frame } : {})}
       status={status}
       catalog={catalog}
+      pending={state.navigating}
       resolved={
         row
           ? {
@@ -93,6 +94,8 @@ const state = vi.hoisted(() => ({
   crossRegion: false,
   comparisonReady: false,
   comparisonPhase: "idle",
+  comparisonStart: false,
+  navigating: false,
   catalogFailure: false,
   catalogReads: 0,
   printingsFailure: false,
@@ -184,16 +187,20 @@ vi.mock("../../app/printing-detail", () => ({
 }))
 
 vi.mock("../../app/other-edition", () => ({
-  useOtherEdition: () => ({
-    phase: showsOtherEdition(prefsStore.get(), state.crossRegion ? "en" : "jp")
-      ? state.comparisonPhase
-      : "idle",
-    catalog:
-      state.comparisonReady && showsOtherEdition(prefsStore.get(), state.crossRegion ? "en" : "jp")
-        ? {}
-        : undefined,
-    retry: () => undefined,
-  }),
+  useOtherEdition: (_client: unknown, _edition: unknown, _enabled: unknown, ready: boolean) => {
+    state.comparisonStart = ready
+    return {
+      phase: showsOtherEdition(prefsStore.get(), state.crossRegion ? "en" : "jp")
+        ? state.comparisonPhase
+        : "idle",
+      catalog:
+        state.comparisonReady &&
+        showsOtherEdition(prefsStore.get(), state.crossRegion ? "en" : "jp")
+          ? {}
+          : undefined,
+      retry: () => undefined,
+    }
+  },
 }))
 vi.mock("../../app/snapshot", () => {
   const snapshot = { manifestHash: "synthetic", manifest: { data_as_of: "2026-10-24" } }
@@ -586,6 +593,8 @@ beforeEach(() => {
   state.crossRegion = false
   state.comparisonReady = false
   state.comparisonPhase = "idle"
+  state.comparisonStart = false
+  state.navigating = false
   state.catalogFailure = false
   state.catalogReads = 0
   state.printingsFailure = false
@@ -1117,6 +1126,23 @@ describe("regional printing lists", () => {
     expect(printings.queryByRole("status")).not.toBeInTheDocument()
     expect(printings.getByRole("alert")).toHaveTextContent("另一版本資料載入失敗。")
     expect(printings.getByRole("button", { name: "重試" })).toBeVisible()
+  })
+
+  it("keeps the comparison running but hides its hint while the next card is located", async () => {
+    state.comparisonPhase = "pending"
+    prefsStore.set({ showOtherEdition: { jp: true, en: true } })
+    const { router } = await renderRoutes([{ path: "/cards/:cardNo/:slug?", ...card }], {
+      initialEntries: ["/cards/BP-SYNTHETIC"],
+    })
+    expect(screen.getByText("正在載入另一版本資料…")).toBeVisible()
+
+    state.navigating = true
+    await act(async () => {
+      await router.navigate("/cards/BP-SYNTHETIC?next")
+    })
+    expect(screen.queryByText("正在載入另一版本資料…")).not.toBeInTheDocument()
+    // The other region's catalog is shared by every card; switching cards must not restart it.
+    expect(state.comparisonStart).toBe(true)
   })
 
   it("keeps current printings when optional official-link reads fail with comparison off", async () => {

@@ -272,10 +272,8 @@ export function CardView({
     client,
     region,
     showOther,
-    cardId !== undefined &&
-      !pending &&
-      searchReadiness.phase === "ready" &&
-      !searchReadiness.updating,
+    // The first card must be visible before the comparison starts; later card switches keep it.
+    cardId !== undefined && searchReadiness.phase === "ready" && !searchReadiness.updating,
     client.snapshot()?.manifestHash,
   )
   useFrameScroll({

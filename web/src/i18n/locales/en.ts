@@ -300,7 +300,7 @@ export default {
   home: {
     shortcuts: "Shortcuts",
     shortcut: { advanced: "Advanced", random: "Random" },
-    randomPending: "Available once the card data has downloaded",
+    randomPending: "Available once the card data is ready",
     searchPending: "You can type now. Search starts automatically when the card data is ready.",
     searchFailed: "Card data failed to load, so search is unavailable.",
     recentUnavailable: "No recently viewed cards are available in the current data.",
