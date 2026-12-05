@@ -21,6 +21,7 @@ from sve_carddb.domains.text_observations.closure import close_preview
 from sve_carddb.domains.text_observations.equivalence import comparable, is_collab
 from sve_carddb.domains.text_observations.models import FaceObservation
 from sve_carddb.domains.text_observations.report import comparisons, observation_report
+from sve_carddb.parse.pages.extract_en import speech_sections
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -30,7 +31,11 @@ if TYPE_CHECKING:
     from sve_carddb.domains.source_corrections.images import ImageProvider
     from sve_carddb.domains.source_corrections.plan import Application
     from sve_carddb.domains.text_observations.equivalence import WordingDecision
-    from sve_carddb.domains.text_observations.models import TextProvider
+    from sve_carddb.domains.text_observations.models import (
+        FaceContent,
+        TextCard,
+        TextProvider,
+    )
 
 
 @dataclass(frozen=True)
@@ -43,6 +48,21 @@ class FaceGroup:
     def current(self) -> FaceObservation | None:
         """All candidates remain pending when any current-bearing constraint is unknown."""
         return None if self.reasons else self.observations[0]
+
+
+def _face_content(card: TextCard, source_index: int) -> FaceContent:
+    content = card.projected(source_index)
+    if card.observation.region != "en":
+        return content
+    # The admitted source document records the DOM container verbatim.
+    definitions, flavor = speech_sections(
+        content.flavor, rules=(content.effect or "", *content.sections)
+    )
+    if not definitions and flavor == content.flavor:
+        return content
+    return content.model_copy(
+        update={"sections": (*content.sections, *definitions), "flavor": flavor}
+    )
 
 
 @dataclass(frozen=True)
@@ -391,7 +411,7 @@ def plan_text_observations(
                 card_no=data.card_no,
                 source_index=mapping.source_index,
                 card=kept,
-                content=card.projected(mapping.source_index),
+                content=_face_content(card, mapping.source_index),
             )
             for mapping in data.source_face_map
         )

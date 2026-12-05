@@ -33,6 +33,7 @@ bootstrap／detail descriptor 與完整 tuple 一致，不輸出 translation.sta
 | Manifest、File、Blob、FileRef | 清單、精確檔案依賴與內容定址描述 |
 | Config、Types | 設定與固定巢狀 descriptor |
 | Container | 43 文字及 3 影像集合的 fragment 容器 |
+| CardLocations | 依區域及永久 card ID 查卡片與版次基本列檔的卡號索引投影 |
 | 集合名、`集合名_partition` | 完整邏輯 row tuple、各欄位分割 row tuple |
 | RegionView、PrintingFace、Section 等 | 固定巢狀 tuple，含 PrintingFaceBootstrap／Detail |
 | ParameterSchema、CorrectionValue | 保留為 JSON 的有限值域；field 與更正值另於所屬 tuple 綁定 |

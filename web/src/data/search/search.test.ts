@@ -140,7 +140,7 @@ function origin() {
     },
   }
 }
-function harness(served = origin(), cacheStorage = memoryCache(), buildId = "build") {
+function harness(served = origin(), cacheStorage = memoryCache(), decoderId = "build") {
   const events: SearchEvent[] = []
   const requests: SearchRequest[] = []
   let pending = Promise.resolve()
@@ -152,7 +152,7 @@ function harness(served = origin(), cacheStorage = memoryCache(), buildId = "bui
         events.push(event)
         receive(event)
       },
-      { fetch: served.fetcher, cacheStorage, buildId },
+      { fetch: served.fetcher, cacheStorage, decoderId },
     )
     return {
       send(request) {
@@ -734,7 +734,7 @@ describe("persistent index images", () => {
     },
   )
 
-  it("rebuilds when the manifest, edition or build differs from the stored image", async () => {
+  it("rebuilds when the manifest, edition or decoder differs from the stored image", async () => {
     const storage = memoryCache()
     const served = origin()
     const stored = harness(served, storage)
@@ -753,6 +753,76 @@ describe("persistent index images", () => {
     expect(await rebuilt(harness(served, storage), "jp")).toEqual([false])
     // The rebuilt image for the new manifest is reused, and the original one is still kept.
     expect(await rebuilt(harness(served, storage), "jp")).toEqual([true])
+  })
+
+  it("rebuilds after the worker closes during background completion", async () => {
+    const storage = memoryCache()
+    const served = origin()
+    const mechanic = (built.manifest["files"] as JsonObject[]).find((file) =>
+      arrayValue(file["row_counts"]).some(
+        (count) => arrayValue(count)[0] === "mechanic_projection",
+      ),
+    )
+    if (!mechanic) throw new Error("mechanic fixture missing")
+    const path = stringValue(mechanic["path"])
+    const release = served.hold(path)
+    const first = harness(served, storage)
+    try {
+      first.session.load(base, "jp", "preview")
+      await expect.poll(() => served.requests.includes(path), POLL).toBe(true)
+      expect(first.status().phase).toBe("ready")
+    } finally {
+      first.session.dispose()
+      release()
+    }
+    await first.settled()
+
+    const next = harness(served, storage)
+    try {
+      next.session.load(base, "jp", "preview")
+      await next.settled()
+      expect(readyMetrics(next.events).slice(-1)).toMatchObject([{ restored: false }])
+      expect(completions(next.events)).toBe(1)
+    } finally {
+      next.session.dispose()
+    }
+  })
+
+  it("serves a saved view while rebuilding a missing index without completing other queries", async () => {
+    const storage = memoryCache()
+    const first = harness(origin(), storage)
+    first.session.load(base, "jp", "preview")
+    await first.settled()
+    first.channel.view(query, true)
+    const selection = await storage.open(`sve-search-view-selection:${encodeURIComponent(base)}`)
+    await expect.poll(async () => (await selection.keys()).length, POLL).toBe(1)
+    first.session.dispose()
+    await storage.delete(`sve-search-index:${encodeURIComponent(base)}`)
+
+    const served = origin()
+    const release = served.hold("snapshots/preview/current.json")
+    const warm = harness(served, storage)
+    try {
+      warm.channel.view(query)
+      const other = warm.session.createChannel()
+      other.search({ ...query, offset: 1 })
+      warm.session.load(base, "jp", "preview")
+      await expect.poll(() => warm.status().result.phase, POLL).toBe("complete")
+      expect(warm.status().searchReady).toBe(false)
+      expect(other.getStatus().result.phase).toBe("pending")
+      release()
+      await warm.settled()
+      expect(readyMetrics(warm.events).slice(-1)).toMatchObject([{ restored: false }])
+      await expect
+        .poll(() => other.getStatus().result, POLL)
+        .toMatchObject({
+          phase: "complete",
+          page: { offset: 1 },
+        })
+    } finally {
+      release()
+      warm.session.dispose()
+    }
   })
 
   it("a damaged image falls back to a full verified build with the same results", async () => {
@@ -797,7 +867,7 @@ describe("persistent index images", () => {
         fetch: served.fetcher,
         cacheStorage: storage,
         plan,
-        buildId: "build",
+        decoderId: "build",
       }).handle({ kind: "load", generation, base, edition: "jp", entry: "preview" })
     expect(readyMetrics(events).map((metrics) => metrics.restored)).toEqual([false, false])
   })

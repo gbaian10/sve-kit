@@ -274,8 +274,8 @@ const zhTW = {
   home: {
     shortcuts: "捷徑",
     shortcut: { advanced: "進階搜尋", random: "隨機一張" },
-    randomPending: "卡片資料下載完成後才能使用",
-    searchPending: "卡片資料下載中。可以先輸入，下載完成後會自動搜尋。",
+    randomPending: "卡片資料準備好後才能使用",
+    searchPending: "可以先輸入，卡片資料準備好後會自動搜尋。",
     searchFailed: "卡片資料載入失敗，暫時無法搜尋。",
     recentUnavailable: "目前資料沒有可顯示的最近查看卡片。",
     recentFailed: "最近查看載入失敗，請重試。",
@@ -510,7 +510,7 @@ const zhTW = {
   },
   results: {
     searchProgress: "效果掃描中（{{done}}/{{total}}）",
-    dependenciesPending: "資料下載中，完成後套用目前條件。",
+    dependenciesPending: "資料準備中，完成後套用目前條件。",
     countPrintingUnit: "個版次",
     allPrintingsLoaded: "共 {{count}} 個版次",
     countUnit: "張卡片",
@@ -626,8 +626,8 @@ const zhTW = {
     noTranslation: "尚無譯名",
   },
   status: {
-    downloadingFiles: "下載卡片資料中",
-    downloadProgress: "卡片資料下載進度",
+    preparingFiles: "準備卡片資料",
+    preparationProgress: "卡片資料準備進度",
     updating: "資料更新中：{{step}}",
     step: {
       index: "版本入口",
@@ -695,11 +695,10 @@ const zhTW = {
     descriptionRequired: "請填寫問題說明。",
     translationHint: "如有建議譯名，請註明是自譯、數位版官方譯名或社群用語。有來源連結也可以附上。",
     contact: "聯絡方式（選填）",
-    contactHint: "聯絡方式不會公開，只有維護者看得到，60 天後自動刪除。",
+    contactHint: "聯絡方式僅維護者看得到。回報處理滿 60 天後，會在後續收到回報時清除。",
     submit: "送出回報",
-    sent: "已送出",
+    sent: "已收到，審核後公開",
     sending: "正在送出回報…",
-    viewIssue: "前往 GitHub 查看 issue（另開分頁）",
     retryVerification: "重新載入驗證",
     errors: {
       verification: "人機驗證失敗。請重新完成驗證後再送出。",

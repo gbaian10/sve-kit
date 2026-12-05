@@ -55,6 +55,8 @@ export async function prefetchCards(
               if (!snapshot) return
               const hash = snapshot.manifestHash
               if (snapshot.region !== summary.region) {
+                // The prepared page becomes the visited page, so it needs the region's whole
+                // catalog; a single card's bases would drop its related cards and labels.
                 snapshot = (await client.catalog?.(summary.region, signal)) ?? null
                 if (!snapshot || snapshot.manifestHash !== hash) return
               }
@@ -68,9 +70,11 @@ export async function prefetchCards(
                 load: () => Promise.resolve(),
                 selectRegion: () => Promise.resolve(),
                 fragments: async (key) => {
-                  if (!preparing) return client.fragments(key)
+                  if (!preparing) return client.fragments(key, undefined, hash)
                   signal.throwIfAborted()
-                  const result = await reads.add(() => client.fragments(key, signal), { signal })
+                  const result = await reads.add(() => client.fragments(key, signal, hash), {
+                    signal,
+                  })
                   await yieldCardPreload(signal)
                   return result
                 },

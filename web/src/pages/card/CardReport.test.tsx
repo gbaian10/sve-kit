@@ -47,17 +47,17 @@ async function renderReport(language: UiLanguage, response: Response) {
   return { send, user }
 }
 
-it("submits a translation report with read-only card details and links to the created issue", async () => {
+it("submits a translation report with read-only card details and confirms receipt for review", async () => {
   const { send, user } = await renderReport(
     "zh-TW",
-    Response.json({ issueNumber: 987 }, { status: 201 }),
+    Response.json({ status: "pending" }, { status: 201 }),
   )
   const dialog = within(screen.getByRole("dialog", { name: "回報這張卡的問題" }))
   expect(dialog.getByText("BP03-LDⓈ01EN")).toBeVisible()
   expect(dialog.getByRole("combobox", { name: "問題類型" })).toHaveValue("translation")
   const contact = dialog.getByRole("textbox", { name: "聯絡方式（選填）" })
   expect(contact).not.toBeRequired()
-  expect(contact).toHaveAccessibleDescription(/只有維護者看得到，60 天後自動刪除/u)
+  expect(contact).toHaveAccessibleDescription(/回報處理滿 60 天後/u)
   await user.type(contact, " card@example.com ")
   const description = dialog.getByRole("textbox", { name: "問題說明（必填）" })
   expect(description).toHaveValue("")
@@ -68,10 +68,8 @@ it("submits a translation report with read-only card details and links to the cr
   })
   await user.click(button)
 
-  expect(await dialog.findByRole("link", { name: /前往 GitHub 查看 issue/ })).toHaveAttribute(
-    "href",
-    "https://github.com/gbaian10/sve-kit/issues/987",
-  )
+  expect(await dialog.findByRole("status")).toHaveTextContent("已收到，審核後公開")
+  expect(dialog.queryByRole("link")).not.toBeInTheDocument()
   const [path, init] = send.mock.calls[0] ?? []
   expect(path).toBe("/api/card-reports")
   expect(init?.method).toBe("POST")

@@ -22,6 +22,8 @@
 | `layout` | 原 DOM 才能證明的主文存在狀態、空白主文、商品區塊與 Q&A／相關連結定位；沒有 HTML 也能還原相同下游投影 |
 | `content_hash` | 除自身外全部語義觀測欄位的 canonical JSON SHA-256；批次選取獨立保存，不參與此 hash |
 
+英版 `speech` 照錄官網 `.speech` DOM 容器。衍生物、裝備及 Crest 的定義行在建置時依[英版定義分類規則](../../../carddb/src/sve_carddb/parse/README.md#en-definitions-in-speech)分類為卡文段落。
+
 來源 ID 沿用歸檔演算法，不重新配號。地區與官方 URL／卡號須一致；卡面順序與各面的存在證據 source index 一致。
 圖片只保留原 URL；不包含圖片、音訊 bytes 或 raw HTML。
 `fetched_at` 是觀測時間，不能當成卡文生效日；本契約不推定未知的歷史或生效日。

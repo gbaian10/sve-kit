@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useId, useState } from "react"
+import { type ReactNode, useEffect, useId, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Link as RouterLink, type To } from "react-router"
 
@@ -15,6 +15,7 @@ import {
   type CardSummary,
   type Catalog,
   type LoadedSnapshot,
+  mergeImageIndexes,
   type Row,
   type SnapshotClient,
   stringValue,
@@ -97,34 +98,24 @@ interface PinnedState {
 }
 
 /**
- * The print bands of these cards' printings, pinned so thumbnails and summaries resolve. With the
- * other edition's catalog loaded, both regions are pinned on top of it, so the other printings
- * tab resolves its cross-region thumbnails too.
+ * The selected edition's print bands keep the evolve and reprint thumbnails in scope.
  */
 function usePinnedPrintings(
   client: SnapshotClient,
   cardIds: readonly string[],
   edition: Region,
-  otherSnapshot: LoadedSnapshot | undefined,
 ): PinnedState | undefined {
   const snapshot = client.snapshot()
   const ids = JSON.stringify(cardIds)
-  const key = JSON.stringify([
-    client.base,
-    snapshot?.manifestHash ?? null,
-    ids,
-    edition,
-    otherSnapshot?.manifestHash ?? null,
-  ])
+  const key = JSON.stringify([client.base, snapshot?.manifestHash ?? null, ids, edition])
   const [state, setState] = useState<PinnedState>()
   // Keyed by the manifest hash rather than the snapshot object, so a client that builds its
   // snapshot view per call does not restart the read on every render.
   useEffect(() => {
-    const snapshot = otherSnapshot ?? client.snapshot()
+    const snapshot = client.snapshot()
     if (!snapshot) return
     let active = true
-    const regions: ("jp" | "en")[] = otherSnapshot ? ["jp", "en"] : [edition]
-    void relatedPrintings(client, snapshot, JSON.parse(ids) as string[], regions).then(
+    void relatedPrintings(client, snapshot, JSON.parse(ids) as string[], [edition]).then(
       (value) => {
         if (active) setState({ key, value })
       },
@@ -135,7 +126,7 @@ function usePinnedPrintings(
     return () => {
       active = false
     }
-  }, [client, ids, edition, key, otherSnapshot])
+  }, [client, ids, edition, key])
   if (!snapshot) return { key }
   return state?.key === key ? state : undefined
 }
@@ -236,7 +227,7 @@ export function RelatedCards({
   /** The displayed revision of each face, whose text names the mentioned cards. */
   readonly revisionIds: readonly string[]
   readonly printings: readonly PrintingEntry[]
-  /** The other edition's catalog when its printings are listed too; its thumbnails need its rows. */
+  /** The card's other edition bases supply the printing identities for its thumbnails. */
   readonly otherSnapshot?: LoadedSnapshot | undefined
   readonly linkTo: (card: CardSummary) => CardLink
 }) {
@@ -294,9 +285,22 @@ export function RelatedCards({
     client,
     [cardId, ...groups.evolve.cards.map((card) => card.cardId)],
     edition,
-    otherSnapshot,
   )
-  const images = useImageIndex(pinned?.value?.client ?? client, true)
+  const selectedImages = useImageIndex(pinned?.value?.client ?? client, true)
+  const otherClient = useMemo(
+    () =>
+      otherSnapshot
+        ? {
+            ...client,
+            snapshot: () => otherSnapshot,
+            fragments: (key: string, signal?: AbortSignal) =>
+              client.fragments(key, signal, otherSnapshot.manifestHash),
+          }
+        : client,
+    [client, otherSnapshot],
+  )
+  const otherImages = useImageIndex(otherClient, otherSnapshot !== undefined)
+  const images = mergeImageIndexes([selectedImages, otherImages])
   // The section waits for the official rows and the pinned bands so its tabs and thumbnails do
   // not shuffle after the first paint.
   if (related === undefined || pinned === undefined) return null

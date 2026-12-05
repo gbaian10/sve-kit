@@ -2,7 +2,8 @@ import { type CloudDeck, type SharedDeck, SHORT_CODE } from "../domain/accounts"
 import { parseDeck } from "../domain/deck/parse"
 import { withinDeckLimits } from "../domain/deck/share"
 import type { Deck } from "../domain/deck/types"
-import { type AccountDb, activeSession, type Session, sessionArgs } from "./account-db"
+import { activeSession, type Session, sessionArgs } from "./account-db"
+import type { D1Database } from "./db"
 import { digest } from "./oauth"
 
 const ID = /^[A-Za-z0-9_-]{1,80}$/
@@ -40,7 +41,7 @@ export function deckOf(row: DeckRow): CloudDeck {
   return { version: row.version, deck }
 }
 
-export function listDecks(db: AccountDb, session: Session) {
+export function listDecks(db: D1Database, session: Session) {
   return db
     .prepare(
       `
@@ -60,7 +61,7 @@ function deckInput(input: unknown): Deck | null {
 
 const deckCapacity = "(SELECT count(*) FROM account_decks WHERE account_id = ?) < ?"
 
-async function importDeck(db: AccountDb, session: Session, input: unknown): Promise<Response> {
+async function importDeck(db: D1Database, session: Session, input: unknown): Promise<Response> {
   const deck = deckInput(input)
   if (deck === null) return problem(400)
   const payload = JSON.stringify(deck)
@@ -114,7 +115,7 @@ async function importDeck(db: AccountDb, session: Session, input: unknown): Prom
 }
 
 async function saveDeck(
-  db: AccountDb,
+  db: D1Database,
   session: Session,
   id: string,
   input: Record<string, unknown>,
@@ -166,7 +167,7 @@ function randomCode(): string {
 }
 
 async function shareDeck(
-  db: AccountDb,
+  db: D1Database,
   session: Session,
   id: string,
   input: Record<string, unknown>,
@@ -228,7 +229,7 @@ async function shareDeck(
   return problem(409)
 }
 
-export async function readShare(db: AccountDb, code: string): Promise<Response> {
+export async function readShare(db: D1Database, code: string): Promise<Response> {
   if (!SHORT_CODE.test(code)) return problem(404)
   const row = await db
     .prepare("SELECT payload FROM account_deck_shares WHERE code = ?")
@@ -238,7 +239,7 @@ export async function readShare(db: AccountDb, code: string): Promise<Response> 
 }
 
 export async function cloudDecks(
-  db: AccountDb,
+  db: D1Database,
   session: Session,
   method: string,
   path: string[],

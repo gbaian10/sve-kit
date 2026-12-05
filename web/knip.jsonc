@@ -32,6 +32,8 @@
   "ignoreDependencies": ["@fontsource/ibm-plex-sans"],
   "entry": [
     "bench/driver.ts",
+    // Vite loads the decoder identities during production builds.
+    "scripts/decoder-identity.ts!",
     // The battle Worker and screens (#2127, #2132) import the contract from here; nothing ships yet.
     "src/battle/contract/index.ts!",
     "scripts/ci/public-junit-reporter.ts",

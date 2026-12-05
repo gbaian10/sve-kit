@@ -32,5 +32,9 @@ cards:
           n: 5
         use: lastword.leader-life-add
     admission: light
+    token_sources:
+      - card: BP01-T11
+        line: 1
+        section: 1
 format: 2
 kind: author_effect_set

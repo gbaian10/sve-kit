@@ -1,5 +1,6 @@
 import { prepareCatalog } from "./catalog"
 import { fetchBytes, type Fetcher, NetworkError } from "./cdn"
+import { SNAPSHOT_DECODER_ID } from "./decoder-id"
 import { createDecoder } from "./format-v3/decoder"
 import { SnapshotError } from "./format-v3/errors"
 import {
@@ -13,6 +14,8 @@ import {
   stringValue,
 } from "./format-v3/json"
 import {
+  CARD_LOCATION_PURPOSE,
+  type CardLocation,
   catalogKeys,
   type Files,
   findBase,
@@ -102,10 +105,17 @@ export interface SnapshotClient {
   readonly snapshot: () => LoadedSnapshot | null
   /** Loads another catalog without changing the active region or its readiness. */
   readonly catalog?: (region: "jp" | "en", signal: AbortSignal) => Promise<LoadedSnapshot>
+  /** Looks up one card in the adopted manifest without starting another region's catalog. */
+  readonly cardLocation?: (
+    manifestHash: string,
+    region: "jp" | "en",
+    cardId: string,
+  ) => Promise<CardLocation | undefined>
   /** A text, history or images file, decoded and joined onto its bootstrap base; cached LRU. */
   readonly fragments: (
     fileKey: string,
     backgroundSignal?: AbortSignal,
+    manifestHash?: string,
   ) => Promise<readonly Fragment[]>
   readonly prefetchPrintings?: () => Promise<void>
 }
@@ -113,7 +123,7 @@ export interface SnapshotClient {
 const INDEX_PATH = "snapshots/versions/index.json"
 // Preview roots have no permanent index (format §4.2); until #4 Q12 settles, dev reads this pointer.
 const PREVIEW_POINTER = "snapshots/preview/current.json"
-// Bump whenever the stored snapshot record changes shape.
+// The record format stays part of the storage namespace alongside the decoder identity.
 const SNAPSHOT_RECORD_FORMAT = 2
 class Superseded extends Error {}
 
@@ -155,6 +165,7 @@ function snapshotClient(
     "snapshot",
     SNAPSHOT_RECORD_FORMAT,
     options.cacheStorage ?? globalThis.caches,
+    SNAPSHOT_DECODER_ID,
   )
   const cacheSize = options.detailCacheSize ?? 64
   let metadata: MetadataBytes | undefined
@@ -187,6 +198,7 @@ function snapshotClient(
   // drops a promise other callers are waiting on.
   let details = new Map<string, readonly Fragment[]>()
   let inflight = new Map<string, Promise<readonly Fragment[]>>()
+  let locationReads = new Map<string, Promise<ReadonlyMap<string, CardLocation>>>()
   const catalogs = new Map<string, LoadedSnapshot>()
   // Comparison catalogs are complete startup sets that no record holds yet; the first adoption
   // stores one, so the next visit restores it instead of downloading again.
@@ -490,31 +502,36 @@ function snapshotClient(
   }
 
   const adopt = (candidate: LoadedSnapshot): void => {
-    const nextMetadata = new MetadataBytes(
-      base,
-      new Map(
-        [...candidate.files].filter(
-          ([, file]) =>
-            file["role"] === "images" &&
-            arrayValue(file["row_counts"]).some((c) => arrayValue(c)[0] === "printing_image"),
+    // The manifest pins the same Files across regions; a prefetched destination can
+    // already be reading those Files when its regional catalog is adopted.
+    if (loaded?.manifestHash !== candidate.manifestHash) {
+      const nextMetadata = new MetadataBytes(
+        base,
+        new Map(
+          [...candidate.files].filter(
+            ([, file]) =>
+              file["role"] === "images" &&
+              arrayValue(file["row_counts"]).some((c) => arrayValue(c)[0] === "printing_image"),
+          ),
         ),
-      ),
-      fetcher,
-      options.cacheStorage ?? globalThis.caches,
-      requests.background,
-    )
-    for (const [key, cached] of catalogs)
-      if (cached.manifestHash !== candidate.manifestHash) catalogs.delete(key)
-    catalogs.set(`${candidate.manifestHash}/${candidate.region ?? region}`, candidate)
-    metadata?.dispose()
-    detailAbort.abort()
-    decode.cancel()
-    detailAbort = new AbortController()
+        fetcher,
+        options.cacheStorage ?? globalThis.caches,
+        requests.background,
+      )
+      for (const [key, cached] of catalogs)
+        if (cached.manifestHash !== candidate.manifestHash) catalogs.delete(key)
+      metadata?.dispose()
+      detailAbort.abort()
+      decode.cancel()
+      detailAbort = new AbortController()
+      detailBytes = 0
+      metadata = nextMetadata
+      details = new Map()
+      inflight = new Map()
+      locationReads = new Map()
+    }
     loaded = candidate
-    detailBytes = 0
-    metadata = nextMetadata
-    details = new Map()
-    inflight = new Map()
+    catalogs.set(`${candidate.manifestHash}/${candidate.region ?? region}`, candidate)
   }
 
   const remember = async (snapshot: LoadedSnapshot, writeSnapshot: boolean): Promise<void> => {
@@ -716,8 +733,9 @@ function snapshotClient(
       if (snapshot.files.get(baseKey)?.["sha256"] !== ref["sha256"])
         throw new SnapshotError("base-missing", "exact base hash")
       if (!bases.some((f) => f.file === baseKey))
-        bases.push(...(await fragments(baseKey, backgroundSignal)))
+        bases.push(...(await fragments(baseKey, backgroundSignal, snapshot.manifestHash)))
     }
+    if (!active()) throw new Error("snapshot replaced")
     for (const fragment of bases)
       if (fragment.table === "face")
         for (const row of fragment.rows) faces.set(stringValue(row["id"]), row)
@@ -728,10 +746,12 @@ function snapshotClient(
     })
   }
 
-  const fragments: SnapshotClient["fragments"] = (fileKey, backgroundSignal) => {
+  const fragments: SnapshotClient["fragments"] = (fileKey, backgroundSignal, manifestHash) => {
     if (backgroundSignal?.aborted) return Promise.reject(new Error("background read cancelled"))
     const snapshot = loaded
     if (!snapshot) return Promise.reject(new SnapshotError("payload-set", "snapshot not loaded"))
+    if (manifestHash !== undefined && snapshot.manifestHash !== manifestHash)
+      return Promise.reject(new DOMException("snapshot replaced", "AbortError"))
     const cached = details.get(fileKey)
     if (cached) {
       // Re-insert so the most recently used file is evicted last.
@@ -746,7 +766,7 @@ function snapshotClient(
       .catch(async (error: unknown) => {
         if (
           backgroundSignal === undefined &&
-          loaded === snapshot &&
+          loaded?.manifestHash === snapshot.manifestHash &&
           error instanceof NetworkError &&
           (error.status === 404 || error.status === 410)
         )
@@ -774,6 +794,46 @@ function snapshotClient(
       })
     if (!backgroundSignal) inflight.set(fileKey, promise)
     return promise
+  }
+
+  const cardLocation: NonNullable<SnapshotClient["cardLocation"]> = async (
+    manifestHash,
+    selectedRegion,
+    cardId,
+  ) => {
+    const snapshot = loaded
+    if (!snapshot || snapshot.manifestHash !== manifestHash)
+      throw new DOMException("snapshot replaced", "AbortError")
+    const reads = locationReads
+    const signal = detailAbort.signal
+    let pending = reads.get(selectedRegion)
+    if (!pending) {
+      const file = [...snapshot.files.values()].find(
+        (file) => file["purpose"] === CARD_LOCATION_PURPOSE && file["region"] === selectedRegion,
+      )
+      if (!file) {
+        if (!arrayValue(snapshot.manifest["regions"]).includes(selectedRegion)) return undefined
+        throw new SnapshotError("payload-set", "missing regional card location File")
+      }
+      pending = raw
+        .read(rawBlobDescriptor(file), { signal, priority: "foreground" })
+        .then(async (bytes) => {
+          signal.throwIfAborted()
+          const version = stringValue(snapshot.manifest["format_version"])
+          const result = await decode({ kind: "file", file, bytes, version })
+          if (result.kind !== "card-locations")
+            throw new SnapshotError("shape", "expected card locations")
+          return result.cards
+        })
+        .catch((error: unknown) => {
+          reads.delete(selectedRegion)
+          throw error
+        })
+      reads.set(selectedRegion, pending)
+    }
+    const cards = await pending
+    signal.throwIfAborted()
+    return cards.get(cardId)
   }
 
   let printingPending:
@@ -947,6 +1007,7 @@ function snapshotClient(
     },
     snapshot: () => loaded,
     catalog,
+    cardLocation,
     fragments,
     prefetchPrintings,
   }

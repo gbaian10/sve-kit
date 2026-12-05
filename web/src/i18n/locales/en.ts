@@ -300,8 +300,8 @@ export default {
   home: {
     shortcuts: "Shortcuts",
     shortcut: { advanced: "Advanced", random: "Random" },
-    randomPending: "Available once the card data has downloaded",
-    searchPending: "Downloading card data. You can type now; the search runs when it finishes.",
+    randomPending: "Available once the card data is ready",
+    searchPending: "You can type now. Search starts automatically when the card data is ready.",
     searchFailed: "Card data failed to load, so search is unavailable.",
     recentUnavailable: "No recently viewed cards are available in the current data.",
     recentFailed: "Recently viewed cards could not be loaded. Please retry.",
@@ -539,7 +539,7 @@ export default {
   },
   results: {
     searchProgress: "Scanning effects ({{done}}/{{total}})",
-    dependenciesPending: "Downloading data. Your conditions will apply when it is ready.",
+    dependenciesPending: "Preparing data. Your conditions will apply when it is ready.",
     countPrintingUnit: "printings",
     allPrintingsLoaded: "All {{count}} printings",
     countUnit: "cards",
@@ -661,8 +661,8 @@ export default {
     noTranslation: "No translation yet",
   },
   status: {
-    downloadingFiles: "Downloading card data",
-    downloadProgress: "Card data download progress",
+    preparingFiles: "Preparing card data",
+    preparationProgress: "Card data preparation progress",
     updating: "Updating data: {{step}}",
     step: {
       index: "version entry",
@@ -735,11 +735,10 @@ export default {
       "If you suggest a translation, say whether it’s your own, from the official digital game, or used by the community. Include a source link if available.",
     contact: "Contact details (optional)",
     contactHint:
-      "Only the maintainer can see your contact details. They are automatically deleted after 60 days.",
+      "Only the maintainer can see your contact details. After 60 days from review, a later submission triggers deletion.",
     submit: "Send report",
-    sent: "Report sent",
+    sent: "Report received. It will be published after review.",
     sending: "Sending report…",
-    viewIssue: "View issue on GitHub (opens in a new tab)",
     retryVerification: "Reload verification",
     errors: {
       verification: "Verification failed. Complete it again and resend your report.",

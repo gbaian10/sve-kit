@@ -87,7 +87,7 @@ describe("DeckSummaryBar", () => {
   it("does not call a deck legal before its cards have loaded", () => {
     renderBar(null, false)
     expect(
-      screen.getByRole("img", { name: "資料下載中，完成後套用目前條件。" }),
+      screen.getByRole("img", { name: "資料準備中，完成後套用目前條件。" }),
     ).toBeInTheDocument()
     expect(screen.queryByRole("img", { name: "符合構築規則" })).not.toBeInTheDocument()
   })

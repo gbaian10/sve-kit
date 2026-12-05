@@ -5,7 +5,7 @@ import {
 } from "../domain/card-report"
 
 export type CardReportResult =
-  | { readonly issueNumber: number }
+  | { readonly received: true }
   | {
       readonly error: "verification" | "rate" | "dailyLimit" | "invalid" | "unavailable" | "server"
     }
@@ -36,14 +36,8 @@ export async function sendCardReport(report: CardReportInput): Promise<CardRepor
       }
       case 503:
         return { error: "unavailable" }
-      case 201: {
-        const body: unknown = await response.json()
-        const number = (body as { issueNumber?: unknown } | null)?.issueNumber
-        if (typeof number === "number" && Number.isSafeInteger(number) && number > 0) {
-          return { issueNumber: number }
-        }
-        break
-      }
+      case 201:
+        return { received: true }
     }
   } catch {
     return { error: "server" }

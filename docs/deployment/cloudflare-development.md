@@ -393,12 +393,11 @@ CORS error，須先個別登入該網域，工作階段到期後也須重新登�
 ## 11. 單卡頁問題回報
 
 同源 `POST /api/card-reports` 由 Worker 處理。開發端點也受第 4 節的 Access 保護。
-送出成功會在 `gbaian10/sve-kit` 建立公開 issue，包含資料版本、卡號、版次、介面語言、
-問題類型、說明，以及該版次的官方卡片頁連結。
-未收錄印刷品以永久印刷 ID 識別，官方頁面連結由 Worker 組出。
-表單可選填聯絡方式，公開 issue 只顯示「聯絡方式：已提供（不公開）」或「聯絡方式：未提供」。
-Worker 取得 issue 編號後，以該編號為鍵，將 `{contact, createdAt}` 寫入私有 KV，
-由維護者查閱，60 天後自動刪除。聯絡方式寫入失敗時仍回傳成功，日誌只記 `card-report: contact-store`。
+送出成功時，Worker 將回報以 `pending` 狀態存入 `DB`，並回傳 HTTP 201。
+維護者在 `/admin/reports` 查看待審回報，可以修改標題及說明後公開，也可以丟掉。
+只有公開動作會在 `gbaian10/sve-kit` 建立帶 `card-report` 標籤的 issue，並把編號寫回 D1。
+issue 包含資料版本、卡號、版次、介面語言、問題類型、審核後說明，以及可用的官方卡片頁連結。
+無官方卡號的印刷品以永久印刷 ID 識別。聯絡方式僅供維護者在審核頁查看，公開 issue 不包含聯絡欄位。
 
 維護者前置設定如下。
 
@@ -417,7 +416,7 @@ Worker 取得 issue 編號後，以該編號為鍵，將 `{contact, createdAt}` 
      bun x wrangler secret put REPORT_GITHUB_PRIVATE_KEY --config wrangler.dev.jsonc
    ```
 
-   Worker 用 Web Crypto 簽 RS256 App JWT，每次回報換取限 `sve-kit` 與
+   Worker 用 Web Crypto 簽 RS256 App JWT，每次公開回報時換取限 `sve-kit` 與
    `issues: write` 的短效 installation token。參考 [GitHub App JWT](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-json-web-token-jwt-for-a-github-app)、
    [installation token](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app)
    及 [App 私鑰格式](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/managing-private-keys-for-github-apps)。
@@ -438,38 +437,52 @@ Worker 取得 issue 編號後，以該編號為鍵，將 `{contact, createdAt}` 
    Cloudflare 按位置計數，維護者須確認兩個 `namespace_id` 在帳號內未被占用。
    計數鍵使用來源 IP 的 HMAC，原始 IP 不寫入 issue、應用程式日誌或送往 Siteverify。
    參考 [Workers Rate Limiting binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)。
-5. 在 `web` 建立開發站的 KV namespace，再把回傳的 ID 填入 `web/wrangler.dev.jsonc` 中
-   `kv_namespaces` 的 `CARD_REPORT_KV` 項目。正式站的同名 binding 使用獨立 namespace，
-   由 [#2738](https://github.com/gbaian10/sve-kit/issues/2738) 處理。
+5. 開發站沿用 `svekit-dev` 的 `DB` binding。由維護者在部署前從 `web` 套用 migration。
+   正式站啟用前須配置獨立的 D1、綁定 `DB`，並以正式站設定檔套用 migration。
 
    ```bash
-   bun x wrangler kv namespace create CARD_REPORT_KV --config wrangler.dev.jsonc
+   bun x wrangler d1 migrations apply DB --remote --config wrangler.dev.jsonc
    ```
 
-   維護者可用以下指令查閱開發站的聯絡方式，將 `1234` 換成 issue 編號。
+6. 各為 `dev.svekit.app` 與 `svekit.app` 建立一個僅允許維護者 email 的 self-hosted Access application。
+   同一站點的管理應用程式加入該網域的 `/admin`、`/admin/*`、`/api/admin` 與 `/api/admin/*` 四個路徑，
+   讓審核頁與審核 API 收到同一個應用程式簽發的 JWT。這些路徑比開發站整站的設定更具體，
+   會優先套用。把管理應用程式的 Audience Tag 填入 `ADMIN_ACCESS_AUD`，同時填寫
+   `ACCESS_TEAM_DOMAIN` 和 `ADMIN_EMAILS`（逗號分隔的允許 email）。
+   Worker 驗證管理應用程式的 audience 及 JWT 的 email。缺設定或驗證未通過時回傳 404。
+   審核頁與 API 都設定 `noindex`。參考 [Access 應用程式路徑](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/app-paths/)
+   與 [self-hosted 應用程式設定](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/)。
+7. 如要通知，在各站點設定 Discord webhook secret。通知只包含卡號（或永久印刷 ID）與問題類型。
+   Discord 暫時失敗時，D1 仍保留待審回報。
 
    ```bash
-   bun x wrangler kv key get 1234 --binding CARD_REPORT_KV --remote --text --config wrangler.dev.jsonc
+   bun x wrangler secret put REPORT_NOTIFY_WEBHOOK --config wrangler.dev.jsonc
    ```
 
-每個站點的全站回報以 UTC 日曆日計算，每日 00:00 UTC 切換，當日軟上限為 100 則。
-Worker 在開 issue 前查同一個 KV 的 `daily:YYYY-MM-DD`，達上限傳回 HTTP 429，
-前端依介面語言提示明天再試。開 issue 成功後更新計數，計數鍵在最後一次寫入後兩天到期。
-KV 採最終一致性，短時間並行送出可能超過 100 則。計數寫入失敗仍回傳已建立的 issue，
-並記 `card-report: daily-count-store`。讀取計數失敗時暫停建立 issue。
+8. 切換完成且舊 Worker 已停用後，由維護者在 Cloudflare 控制台的 Workers KV 頁面，
+   依舊版設定中的 namespace ID 確認目標，再刪除舊的 `CARD_REPORT_KV` namespace。
+   既有 KV 僅含測試資料，無須移轉。
 
-本機可在 `web` 用下列指令驗證。測試模擬 Siteverify 與 GitHub 的回應。
+每日上限每站 100 則，以 UTC 00:00 切換。D1 在新增回報的同一個 SQL 陳述式內計算當日筆數，
+達上限回傳 HTTP 429。回報公開或丟掉滿 60 天後，會在後續回報寫入時清除聯絡方式。
+
+若審核頁顯示「正在公開或等待確認 GitHub 結果」，先以回報編號比對 GitHub issue
+原始內文的 `<!-- card-report:站點網域/回報編號 -->`。確認已建立時，在 D1 一次把該筆的 `status`、
+`issue_number`、`processed_at`（Unix 毫秒）與 `publishing` 設為 `published`、對應編號、
+處理時間和 `0`。確認請求已結束且未建立 issue 時，將該筆的 `publishing` 改為 `0` 後可重試。
+操作前核對站點、回報 ID 和目前狀態。
+
+本機可在 `web` 用下列指令驗證，D1 migration 只套用到本機資料庫，測試模擬外部服務。
 
 ```bash
+bun x wrangler d1 migrations apply DB --local --config wrangler.dev.jsonc
 bun run test:all tests/card-report-worker.test.ts src/pages/card/CardReport.test.tsx
 ```
 
-維護者完成 dev 設定並部署後，用 Access 登入開發站，從有機翻的單卡頁開啟「回報譯文問題」，
-確認預選「翻譯」且顯示目前卡號與版本。用明確標為測試的說明與合成聯絡方式送出一筆，
-確認成功畫面的連結指向帶 `card-report` 標籤的 issue，公開內文只標示有聯絡方式，
-再用 issue 編號查到不公開保存的值。換用 Cloudflare 的 always-fail 測試 secret 可驗證
-人機驗證錯誤，再恢復 always-pass 測試 secret。Worker 測試另驗超頻與缺少 secret 的拒絕。
-送出失敗時可在 Workers Logs 查找 `card-report:`，以固定的階段名稱定位問題。
+維護者在開發站完成設定後，從單卡頁送出一則含合成聯絡方式的測試回報。
+確認送出後顯示已收到，Discord 通知只有卡號與問題類型，再到 `/admin/reports` 檢查待審資料。
+編輯後公開一次，確認 issue 有 `card-report` 標籤、內文未包含聯絡方式、審核頁已記錄唯一 issue 編號。
+另確認沒有管理用 JWT 的請求無法取得審核頁或審核 API。Workers Logs 可依固定的 `card-report:` 階段名稱查詢失敗。
 
 ## 12. DeckLog 代碼匯入
 

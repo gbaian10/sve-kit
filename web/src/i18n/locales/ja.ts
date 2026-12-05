@@ -293,8 +293,8 @@ export default {
   home: {
     shortcuts: "ショートカット",
     shortcut: { advanced: "詳細検索", random: "ランダム" },
-    randomPending: "カードデータのダウンロード後に使えます",
-    searchPending: "カードデータをダウンロード中です。先に入力でき、完了後に自動で検索します。",
+    randomPending: "カードデータの準備ができると使えます",
+    searchPending: "先に入力できます。カードデータの準備ができると自動で検索します。",
     searchFailed: "カードデータを読み込めなかったため、検索できません。",
     recentUnavailable: "現在のデータには表示できる閲覧履歴のカードがありません。",
     recentFailed: "最近見たカードを読み込めませんでした。再試行してください。",
@@ -534,7 +534,7 @@ export default {
   },
   results: {
     searchProgress: "効果を検索中（{{done}}/{{total}}）",
-    dependenciesPending: "データのダウンロード後に現在の条件を適用します。",
+    dependenciesPending: "データの準備ができ次第、現在の条件を適用します。",
     countPrintingUnit: "種の版",
     allPrintingsLoaded: "全 {{count}} 種の版",
     countUnit: "枚",
@@ -652,8 +652,8 @@ export default {
     noTranslation: "訳名なし",
   },
   status: {
-    downloadingFiles: "カードデータをダウンロード中",
-    downloadProgress: "カードデータのダウンロード進捗",
+    preparingFiles: "カードデータを準備中",
+    preparationProgress: "カードデータの準備状況",
     updating: "データを更新中：{{step}}",
     step: {
       index: "バージョン入口",
@@ -722,11 +722,11 @@ export default {
     translationHint:
       "訳語を提案する場合は、自分の訳、デジタル版の公式訳、コミュニティでの用語のいずれかを明記し、出典があればリンクを添えてください。",
     contact: "連絡先（任意）",
-    contactHint: "連絡先は管理者だけが閲覧でき、60日後に自動で削除されます。",
+    contactHint:
+      "連絡先は管理者だけが閲覧できます。報告の処理から60日が過ぎると、次の報告受付時に削除されます。",
     submit: "報告を送信",
-    sent: "送信しました",
+    sent: "報告を受け付けました。確認後に公開されます。",
     sending: "報告を送信中…",
-    viewIssue: "GitHub で Issue を表示（新しいタブで開く）",
     retryVerification: "認証を読み込み直す",
     errors: {
       verification: "認証に失敗しました。もう一度認証を完了してから送信してください。",

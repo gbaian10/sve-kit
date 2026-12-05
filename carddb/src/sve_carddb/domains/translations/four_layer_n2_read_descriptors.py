@@ -30,6 +30,8 @@ PARAMETERS = {
     "cost": Parameter("cost", "Nat", "read_original_cost", ""),
 }
 
+EX_DEPARTURE_COUNT = "read.event.ex_departure_count.v1"
+
 
 def _read(
     identifier: str,
@@ -182,6 +184,20 @@ _ADDITIONAL = (
         (),
         (ImportSignature("subject", "ObjectSet", "at_event", "one", "event_subject"),),
         ("V.cost", "V.event-field"),
+    ),
+    _read(
+        EX_DEPARTURE_COUNT,
+        "card_count",
+        imports=(
+            ImportSignature(
+                "value",
+                "CapturedValue",
+                "at_event",
+                result_type="Nat",
+                measure="ex_departure_count",
+            ),
+        ),
+        bridge=("V.event-field",),
     ),
     *(
         _read(

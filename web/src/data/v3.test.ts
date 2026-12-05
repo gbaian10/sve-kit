@@ -184,7 +184,7 @@ describe("Index v2 finite window", () => {
       const served = origin(first)
       const text = (first.manifest["files"] as JsonObject[]).find((f) =>
         kind === "text"
-          ? f["role"] === "text"
+          ? f["role"] === "text" && f["purpose"] !== "card-location"
           : (f["row_counts"] as JsonValue[][]).some((c) => c[0] === "printing_image"),
       )
       if (!text) throw new Error("missing text")
@@ -340,7 +340,7 @@ describe("Index v2 finite window", () => {
       await client.load()
       const text = [...(client.snapshot()?.files.values() ?? [])].find((f) =>
         kind === "text"
-          ? f["role"] === "text"
+          ? f["role"] === "text" && f["purpose"] !== "card-location"
           : (f["row_counts"] as JsonValue[][]).some((c) => c[0] === "printing_image"),
       )
       if (!text) throw new Error("missing text")

@@ -26,3 +26,33 @@ export interface CardReportInput extends CardReportMetadata {
   readonly contact: string
   readonly token: string
 }
+
+export const ADMIN_REPORTS_PAGE = "/admin/reports"
+export const ADMIN_REPORTS_API = "/api/admin/reports"
+export const REPORT_STATUSES = ["pending", "published", "discarded"] as const
+export const REPORT_TITLE_LIMIT = 256
+
+export type ReportStatus = (typeof REPORT_STATUSES)[number]
+
+export interface StoredCardReport extends CardReportMetadata {
+  readonly id: number
+  readonly type: ReportType
+  readonly description: string
+  readonly contact: string | null
+  readonly sourceHash: string
+  readonly createdAt: number
+  readonly status: ReportStatus
+  readonly issueNumber: number | null
+  readonly processedAt: number | null
+  readonly publishing: 0 | 1
+}
+
+export interface ReportPage {
+  readonly reports: readonly StoredCardReport[]
+  readonly next: number | null
+}
+
+export function reportIssueTitle(report: CardReportMetadata & { readonly type: ReportType }) {
+  const card = report.cardNo ?? `Printing ${String(report.printingIntId)}`
+  return `[${report.edition.toUpperCase()}] ${card} · ${report.type}`
+}

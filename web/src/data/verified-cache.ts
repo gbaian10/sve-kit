@@ -1,4 +1,3 @@
-import { BUILD_ID } from "./build-id"
 import { bodyHeaders, readDataCacheBudget, trimDataCaches } from "./cache-budget"
 import { transferDigest } from "./integrity"
 
@@ -6,7 +5,7 @@ import { transferDigest } from "./integrity"
 const DIGEST = "x-sve-sha256"
 
 // Store only successful decoding results; damaged or unreadable records require a full rebuild.
-// Root and build isolation lets reloads reuse the current result without repeating its decoding.
+// Root and decoder isolation lets reloads reuse the current result without repeating its decoding.
 export class VerifiedCache {
   private readonly root: string
   private readonly storage: CacheStorage | undefined
@@ -21,13 +20,13 @@ export class VerifiedCache {
     kind: string,
     format: number,
     storage: CacheStorage | undefined,
-    build = BUILD_ID,
+    decoderId: string,
   ) {
     this.root = root
     this.name = `sve-${kind}:${encodeURIComponent(root)}`
     this.storage = storage
     this.prefix = `${root}/__sve-verified/${kind}`
-    this.version = `v${String(format)}/${encodeURIComponent(build)}`
+    this.version = `v${String(format)}/${encodeURIComponent(decoderId)}`
     this.cache = storage
       ? storage.open(this.name).then(
           (cache) => cache,
@@ -40,7 +39,7 @@ export class VerifiedCache {
     return new Request(`${this.prefix}/${encodeURIComponent(slot)}/`).url
   }
 
-  // Root, kind, format, build, slot and manifest are all in the URL: any change misses.
+  // Root, kind, format, decoder, slot and manifest are all in the URL: any change misses.
   private key(slot: string, manifestHash: string): string {
     return new Request(
       `${this.slotPrefix(slot)}${this.version}/${encodeURIComponent(manifestHash)}`,

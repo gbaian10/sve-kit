@@ -2,6 +2,7 @@ import { DEFAULT_QUERY } from "../../domain/query/model"
 import type { Region } from "../../domain/search"
 import { catalogWork } from "../catalog-timing"
 import { fetchBytes, type Fetcher } from "../cdn"
+import { SEARCH_DECODER_ID } from "../decoder-id"
 import { decodeMessage } from "../format-v3/decode-message"
 import { SnapshotError } from "../format-v3/errors"
 import {
@@ -91,7 +92,7 @@ export class SearchEngine {
   private readonly backgroundFetch: Fetcher
   private readonly storage: CacheStorage | undefined
   private readonly plan: BootstrapPlan
-  private readonly buildId: string | undefined
+  private readonly decoderId: string
   private staging: { generation: number; abort: AbortController } | undefined
   private active:
     | {
@@ -137,7 +138,7 @@ export class SearchEngine {
       backgroundFetch?: Fetcher
       cacheStorage?: CacheStorage
       plan?: BootstrapPlan
-      buildId?: string
+      decoderId?: string
     } = {},
   ) {
     this.emit = (event) => {
@@ -147,7 +148,7 @@ export class SearchEngine {
     this.backgroundFetch = options.backgroundFetch ?? this.fetcher
     this.storage = options.cacheStorage ?? globalThis.caches
     this.plan = options.plan ?? defaultPlan
-    this.buildId = options.buildId
+    this.decoderId = options.decoderId ?? SEARCH_DECODER_ID
   }
 
   handle(request: SearchRequest): Promise<void> {
@@ -469,7 +470,7 @@ export class SearchEngine {
       "search-index",
       INDEX_IMAGE_FORMAT,
       this.plan === defaultPlan ? this.storage : undefined,
-      this.buildId,
+      this.decoderId,
     )
     const write = (active.indexWrite ?? Promise.resolve()).then(async () => {
       active.signal.throwIfAborted()
@@ -661,16 +662,16 @@ export class SearchEngine {
         "search-index",
         INDEX_IMAGE_FORMAT,
         storage,
-        this.buildId,
+        this.decoderId,
       )
       const selection = new VerifiedCache(
         request.base,
         "search-selection",
         INDEX_IMAGE_FORMAT,
         storage,
-        this.buildId,
+        this.decoderId,
       )
-      const views = new ViewCache(request.base, storage, this.buildId)
+      const views = new ViewCache(request.base, storage, this.decoderId)
       const blobs = new SearchBlobs(request.base, this.fetcher, storage)
       const startupBlobs = this.active
         ? new SearchBlobs(request.base, this.backgroundFetch, storage)

@@ -12,7 +12,13 @@ from typing import TYPE_CHECKING
 
 from pydantic import JsonValue
 
-from sve_carddb.contracts.profiles import MEDIA, PROFILES, PROGRAM_DEPENDENCIES, profile
+from sve_carddb.contracts.profiles import (
+    MEDIA,
+    PROFILES,
+    PROGRAM_DEPENDENCIES,
+    Profile,
+    profile,
+)
 from sve_carddb.contracts.snapshot import (
     decode,
     definition,
@@ -31,6 +37,7 @@ from sve_carddb.core.json import (
     parse,
     string,
 )
+from sve_carddb.export.card_locations import card_locations
 from sve_carddb.export.reader_media import validate_digital, validate_media
 from sve_carddb.export.reader_sources import (
     validate_local_dictionaries,
@@ -221,19 +228,22 @@ def _container(file: Row, value: Row) -> list[Fragment]:
 
 
 def _load(
-    files: dict[str, Row], payloads: Mapping[str, bytes], version: str
-) -> list[Fragment]:
+    files: dict[str, Row], payloads: Mapping[str, bytes], selected: Profile
+) -> tuple[list[Fragment], dict[str, Row]]:
     if set(files) != set(payloads):
         raise ValueError("Payload set does not match manifest")
     result: list[Fragment] = []
-    selected = profile(version)
+    locations: dict[str, Row] = {}
     for key, file in files.items():
         role = string(file["role"])
         payload_version = selected.payload_version(role)
         value = object_value(_payload(file, payloads[key]))
         if value["format_version"] != payload_version:
             raise ValueError("Payload format differs from manifest")
-        if role in {"config", "programs"}:
+        if file["purpose"] == selected.card_location_purpose:
+            validate("CardLocations", value, payload_version)
+            locations[key] = value
+        elif role in {"config", "programs"}:
             validate(
                 "Config" if role == "config" else "Programs", value, payload_version
             )
@@ -245,7 +255,7 @@ def _load(
             result.extend(_container(file, value))
     if len({fragment.identity for fragment in result}) != len(result):
         raise ValueError("Duplicate fragment identity")
-    return result
+    return result, locations
 
 
 def _base(
@@ -648,6 +658,11 @@ def _current(view: View, fragments: list[Fragment]) -> None:
 def _metadata(manifest: Row, files: dict[str, Row]) -> None:
     for field in ("regions", "languages", "required_capabilities"):
         _ordered(array(manifest[field]))
+    selected = profile(string(manifest["format_version"]))
+    locations = {
+        selected.card_location_key(string(region)): region
+        for region in array(manifest["regions"])
+    }
     text_files = {
         key
         for key, file in files.items()
@@ -655,6 +670,16 @@ def _metadata(manifest: Row, files: dict[str, Row]) -> None:
     }
     for key, file in files.items():
         purpose = string(file["purpose"])
+        if purpose == selected.card_location_purpose and (
+            key not in locations
+            or file["region"] != locations[key]
+            or file["segment"] != "shared"
+            or any(
+                file[field] != []
+                for field in ("row_counts", "dependencies", "source_refs")
+            )
+        ):
+            raise ValueError("Invalid card location File scope")
         expected_role = (
             "bootstrap"
             if purpose == "catalog"
@@ -682,6 +707,11 @@ def _metadata(manifest: Row, files: dict[str, Row]) -> None:
             raise ValueError("Bootstrap cannot depend on detail/history")
         if file["role"] == "programs" and dependencies:
             raise ValueError("Empty programs cannot have dependencies")
+    if any(
+        key not in files or files[key]["purpose"] != selected.card_location_purpose
+        for key in locations
+    ):
+        raise ValueError("Expected one card location File per region")
 
 
 def read_snapshot(manifest_value: JsonValue, payloads: Mapping[str, bytes]) -> View:
@@ -728,7 +758,7 @@ def join_payloads(manifest_value: JsonValue, payloads: Mapping[str, bytes]) -> V
     manifest = object_value(manifest_value)
     selected = profile(string(manifest["format_version"]))
     files = _files(manifest)
-    fragments = _load(files, payloads, selected.version)
+    fragments, locations = _load(files, payloads, selected)
     validate_fragments(fragments)
     view = _logical(fragments, files)
     _unique(view)
@@ -745,6 +775,26 @@ def join_payloads(manifest_value: JsonValue, payloads: Mapping[str, bytes]) -> V
         parse(payloads[string(object_value(manifest["config_ref"])["key"])])
     )
     validate_digital(view, config)
+    expected_locations = card_locations(
+        selected,
+        map(string, array(manifest["regions"])),
+        (
+            (
+                string(fragment.value["region"]),
+                fragment.file,
+                fragment.table,
+                fragment.rows,
+            )
+            for fragment in fragments
+            if fragment.table in {"card", "printing"}
+            and fragment.value["partition"] == "bootstrap"
+        ),
+    )
+    if locations != {
+        selected.card_location_key(region): value
+        for region, value in expected_locations.items()
+    }:
+        raise ValueError("Card location projection differs from regional basic rows")
     # Whole-name expansion adds virtual annotation rows after the initial sort.
     for table in ("annotation_set", "field_annotation"):
         fields = array(definition(table)["x-primary-key"])
