@@ -73,7 +73,7 @@ def make_work(tmp_path: Path, data_version: str, tag: str = "rec") -> Path:
     model.write_bytes(tag.encode())
     rng = np.random.default_rng(0)
     vec, scale = artifacts.quantize(rng.standard_normal((2, artifacts.DIM)).astype(np.float32))
-    cards = [{"no": f"T-{i}", "c": f"c:{i}", "n": i, "f": 0, "nm": "", "a": "", "k": "", "y": ""} for i in range(2)]
+    cards = [{"no": f"T-{i}", "c": f"c:{i}", "n": i, "f": 0, "nm": "", "a": "", "k": ""} for i in range(2)]
     artifacts.write_index(folder, "jp", artifacts.Index(vec, scale, np.zeros(2, np.float32), cards))
     build = {"data_version": data_version, "rec_sha256": artifacts.sha256(model), "editions": ["jp"]}
     (folder / "build.json").write_text(json.dumps(build))

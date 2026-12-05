@@ -26,7 +26,6 @@ def card(m: dict) -> artifacts.Json:
         "nm": m["name"],
         "a": m["art_id"] or "",
         "k": m["class"],
-        "y": m["type"],
     }
 
 

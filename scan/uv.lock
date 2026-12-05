@@ -1072,6 +1072,7 @@ name = "sve-scan"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "brotli" },
     { name = "numpy" },
     { name = "onnxruntime" },
     { name = "opencv-python-headless" },
@@ -1094,6 +1095,7 @@ train = [
 
 [package.metadata]
 requires-dist = [
+    { name = "brotli", specifier = "==1.2.1" },
     { name = "numpy", specifier = ">=2.3" },
     { name = "onnxruntime", specifier = ">=1.23" },
     { name = "opencv-python-headless", specifier = ">=4.12" },

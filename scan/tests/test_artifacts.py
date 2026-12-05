@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+import brotli
 import numpy as np
 import pytest
 
@@ -16,7 +17,6 @@ def card(i: int) -> dict:
         "nm": f"name {i}",
         "a": f"a:{i}",
         "k": "elf",
-        "y": "follower",
     }
 
 
@@ -127,6 +127,10 @@ def test_release_hashes_every_file_and_writes_the_manifest(tmp_path: Path):
         for part, suffix in artifacts.SUFFIX.items():
             descriptor = manifest["small"]["index"][ed][part]
             assert (out / descriptor["file"]).read_bytes() == (work / "small-idx" / f"{ed}{suffix}").read_bytes()
+        cards = out / manifest["index"][ed]["cards"]["file"]
+        encoded = cards.with_name(cards.name + ".br").read_bytes()
+        assert brotli.decompress(encoded) == cards.read_bytes()
+        assert manifest["index"][ed]["cards"]["stored_bytes"] == len(encoded)
 
 
 def test_release_refuses_unknown_editions(tmp_path: Path):
