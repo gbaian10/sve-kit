@@ -92,7 +92,7 @@ async function cardLoaded(page: Page) {
   await page.waitForSelector('[data-card-overlay] article[aria-busy="false"]', { timeout: 60_000 })
 }
 async function settled(page: Page) {
-  // The frame's padding and the drawer animate for 200ms.
+  // Let the drawer's 200ms slide finish.
   await page.waitForTimeout(400)
 }
 async function context(

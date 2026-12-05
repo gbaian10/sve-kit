@@ -51,10 +51,10 @@ export function AppShell() {
   )
   return (
     <ToastProvider>
-      {/* The card drawer is a column at one edge: the frame pads that side for it. */}
+      {/* Reserve the drawer's space at once so the results only reflow once. */}
       <div
         data-app-frame=""
-        className="flex min-h-dvh flex-col overflow-x-clip pr-[calc(var(--drawer-width,0px)*var(--drawer-on-right,0))] pb-21 pl-[calc(var(--drawer-width,0px)*var(--drawer-on-left,0))] transition-[padding] duration-200 ease-out motion-reduce:transition-none lg:pb-0 phone-landscape:pb-0 phone-landscape:pl-16"
+        className="flex min-h-dvh flex-col overflow-x-clip pr-[calc(var(--drawer-width,0px)*var(--drawer-on-right,0))] pb-21 pl-[calc(var(--drawer-width,0px)*var(--drawer-on-left,0))] lg:pb-0 phone-landscape:pb-0 phone-landscape:pl-16"
       >
         <a
           href="#main"
