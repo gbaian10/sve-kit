@@ -10,6 +10,8 @@ import { DISALLOWED_REPORT_TEXT } from "./card-report"
 import { type D1Database, d1Database } from "./db"
 import {
   claimCardReport,
+  deleteAllDiscardedReports,
+  deleteDiscardedReport,
   finishCardReport,
   getCardReport,
   listCardReports,
@@ -139,9 +141,12 @@ export async function serveAdminReports(
   env: ReportGitHubEnv,
 ): Promise<Response> {
   const list = url.pathname === ADMIN_REPORTS_API
-  const mutation = /^\/api\/admin\/reports\/([1-9][0-9]*)\/(publish|discard)$/u.exec(url.pathname)
+  const deleteAll = url.pathname === `${ADMIN_REPORTS_API}/delete-discarded`
+  const mutation = /^\/api\/admin\/reports\/([1-9][0-9]*)(?:\/(publish|discard))?$/u.exec(
+    url.pathname,
+  )
   const id = positiveInt(mutation?.[1] ?? "")
-  if (!list && id === null) return error(404, "not-found")
+  if (!list && !deleteAll && id === null) return error(404, "not-found")
   const method = list ? "GET" : "POST"
   if (request.method !== method) return json({ error: "method-not-allowed" }, 405, method)
   if (
@@ -155,8 +160,20 @@ export async function serveAdminReports(
   const db = d1Database(binding)
   if (!db) return error(503, "not-configured")
   try {
+    if (deleteAll) {
+      const payload = await readJsonBody(request.body, 1024).catch(() => null)
+      const count = field(payload, "count")
+      if (typeof count !== "number" || !Number.isSafeInteger(count) || count < 1)
+        return error(400, "invalid-request")
+      const deleted = await deleteAllDiscardedReports(db, count)
+      return deleted === count ? json({ deleted }) : error(409, "discarded-count-changed")
+    }
     if (id !== null) {
-      if (mutation?.[2] === "publish") return await publish(request, db, id, env, url.hostname)
+      if (mutation?.[2] === undefined)
+        return (await deleteDiscardedReport(db, id))
+          ? json({ deleted: 1 })
+          : error(404, "discarded-not-found")
+      if (mutation[2] === "publish") return await publish(request, db, id, env, url.hostname)
       const discarded = await finishCardReport(db, id, "discarded", null)
       if (discarded) return json({ status: "discarded" })
       const report = await getCardReport(db, id)
