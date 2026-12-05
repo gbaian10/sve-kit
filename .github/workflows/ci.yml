@@ -40,6 +40,7 @@ jobs:
       # Rust-only changes still need a WASM build. Web runs build it, or restore it on an exact key, and measure it.
       engine_wasm: ${{ github.event.pull_request.draft != true && steps.filter.outputs.rust == 'true' && steps.filter.outputs.web != 'true' && steps.filter.outputs.shared != 'true' }}
       scan: ${{ github.event.pull_request.draft != true && (steps.filter.outputs.scan == 'true' || steps.filter.outputs.shared == 'true') }}
+      discord_bot: ${{ github.event.pull_request.draft != true && steps.filter.outputs.discord_bot == 'true' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -136,6 +137,31 @@ jobs:
               - 'carddb/src/**' # scan reads exports through sve_carddb.export.read_api
               - 'carddb/pyproject.toml'
               - 'docs/schema/scan/**'
+            discord_bot:
+              - 'discord-bot/**'
+              - '.github/workflows/ci.yml'
+              - '.pre-commit-config.yaml'
+              - 'mise.toml'
+              - 'carddb/src/sve_carddb/contracts/schema/v3/contract.schema.json'
+              # What the Discord bot reads from web by path: the modules its sources import and
+              # theirs, the images it uploads as emojis, and what its tests read. A test in
+              # discord-bot fails when it reaches a web file this list leaves out.
+              - 'web/src/data/**'
+              - 'web/src/domain/**'
+              - 'web/src/i18n/languages.ts'
+              - 'web/src/prices/compare.ts'
+              - 'web/src/prices/data.ts'
+              - 'web/src/prices/links.ts'
+              - 'web/src/prices/paths.ts'
+              - 'web/src/env.d.ts'
+              - 'web/src/styles/tokens.css'
+              - 'web/src/assets/official/texticon/**'
+              - 'web/src/assets/official/class/**'
+              - 'web/src/assets/card-labels/cost/**'
+              - 'web/fixtures/snapshot/**'
+              - 'web/tsconfig.base.json'
+              - 'web/package.json'
+              - 'web/bun.lock'
 
   card-data:
     needs: changes
@@ -932,6 +958,36 @@ jobs:
           uv --directory scan run --locked ruff format --check
           uv --directory scan run --locked pytest -q
 
+  discord-bot:
+    needs: changes
+    if: ${{ needs.changes.outputs.discord_bot == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          clean: true
+      # Bun and Node versions come from mise.toml.
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          cache: true
+          cache_save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+      # Read only: the web job saves this cache, and the Discord bot adds two small packages to it.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('web/bun.lock') }}
+      # The Discord bot imports web's modules by path, so it needs web's packages besides its own.
+      - name: Install web and Discord bot packages
+        run: |
+          bun install --cwd web --frozen-lockfile
+          bun install --cwd discord-bot --frozen-lockfile
+      - name: Discord bot types
+        run: bun run --cwd discord-bot typecheck
+      - name: Vitest
+        run: bun run --cwd discord-bot test
+
   ci-ok:
     if: always()
     needs:
@@ -947,6 +1003,7 @@ jobs:
       - engine-wasm
       - web
       - scan
+      - discord-bot
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -955,7 +1012,7 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
         run: |
           # Unmapped jobs are mandatory; only unchanged components may skip.
-          component='{"card-data":"card_data","author-data":"author_data","python":"python","python-tests":"python","rust":"rust","rust-tests":"rust","rust-coverage":"rust","engine-wasm":"engine_wasm","web":"web","scan":"scan"}'
+          component='{"card-data":"card_data","author-data":"author_data","python":"python","python-tests":"python","rust":"rust","rust-tests":"rust","rust-coverage":"rust","engine-wasm":"engine_wasm","web":"web","scan":"scan","discord-bot":"discord_bot"}'
           jq -e '.changes.result == "success"' <<<"$NEEDS" >/dev/null || { echo "changes: $(jq -r .changes.result <<<"$NEEDS")"; exit 1; }
           status=0
           for job in $(jq -r 'keys[] | select(. != "changes")' <<<"$NEEDS"); do

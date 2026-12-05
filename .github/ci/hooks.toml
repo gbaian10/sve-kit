@@ -145,6 +145,13 @@ job = "web"
 [hooks.web-test]
 job = "web"
 
+# The discord-bot job runs both through the package.json scripts.
+[hooks.discord-bot-typecheck]
+job = "discord-bot"
+
+[hooks.discord-bot-test]
+job = "discord-bot"
+
 [hooks.commitizen]
 job = "none"
 reason = "Runs as a local commit-msg hook; CI checks the pull request title."

@@ -1,0 +1,633 @@
+import { DiscordAPIError } from "discord.js"
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
+
+import type { CardData } from "../data/load"
+import { priceControlId } from "../price/preview"
+import { samplePrices } from "../price/sample"
+import {
+  ASKER,
+  GUILD,
+  HIDDEN,
+  interaction,
+  loadFixture,
+  logged as loggedBy,
+  numbersOnly,
+  onPrivate,
+  OTHER,
+  type Sent,
+  sent,
+  settings,
+  STRANGER,
+  V2,
+} from "../test-utils/discord"
+import { COMMANDS, PRICE_COMMAND_NAME } from "./commands"
+import { createHandlers } from "./handlers"
+
+// `/sve-price` through the adapter, with made-up quotes: the real ones are private, and no
+// test reads them.
+
+let data: CardData
+const quiet = vi.spyOn(console, "log").mockImplementation(() => undefined)
+const logged = (event: string) => loggedBy(quiet, event)
+
+beforeAll(async () => {
+  data = await loadFixture()
+})
+afterAll(() => {
+  quiet.mockRestore()
+})
+
+describe("/sve-price", () => {
+  /** Handlers that read made-up quotes: the real ones are private, and far away. */
+  const priced = () =>
+    createHandlers(settings(), data, undefined, () => Promise.resolve(samplePrices(data)))
+  const types = (body: Sent) => body.components.map((item) => (item as { type: number }).type)
+  interface Part {
+    type: number
+    content?: string
+    components?: { custom_id?: string; label?: string }[]
+  }
+  const inside = (body: Sent) => (body.components[0] as { components: Part[] }).components
+  /** The row under the box. */
+  const under = (body: Sent) =>
+    (body.components[1] as { components: { custom_id?: string; label?: string }[] } | undefined)
+      ?.components ?? []
+  /** The button among the quotes that orders them the other way. */
+  const sortOf = (body: Sent) =>
+    inside(body)
+      .flatMap((part) => (part.type === 1 ? (part.components ?? []) : []))
+      .find((item) => item.label?.startsWith("改依"))
+  const state = () => {
+    const intId = [...data.printingByIntId].find(
+      ([, { region, printingId }]) =>
+        data.regions[region].catalog.summary(printingId)?.cardNo === "BP01-030",
+    )?.[0]
+    if (intId === undefined) throw new Error("BP01-030 is not in the fixture")
+    return { intId, lang: "zh-Hant", face: 0 } as const
+  }
+
+  it("answers with one private Components V2 message, whatever else is typed", async () => {
+    const editReply = vi.fn((_: Sent) => Promise.resolve({ id: "1" }))
+    const deferReply = vi.fn((_: { flags: number }) => Promise.resolve())
+    const command = interaction("command", {
+      commandName: PRICE_COMMAND_NAME,
+      options: { getString: (name: string) => (name === "query" ? "BP01-030" : null) },
+      deferReply,
+      editReply,
+    })
+    await priced().onInteraction(command.fake)
+    expect(deferReply.mock.calls[0]?.[0].flags).toBe(HIDDEN)
+    const body = sent(editReply)
+    expect(body.flags).toBe(V2)
+    // The container, and under it the row with the link to the site.
+    expect(types(body)).toEqual([17, 1])
+    expect(body.embeds).toBeUndefined()
+    expect(body.content).toBeUndefined()
+    expect(inside(body).some((part) => part.content?.includes("Sample Shop A"))).toBe(true)
+  })
+
+  it("has the query as its only option, as /sve-card does", () => {
+    for (const command of COMMANDS)
+      expect(command.options.map((option) => option.name)).toEqual(["query"])
+  })
+
+  it("says prices are not set up when the settings name no source, to those it would answer", async () => {
+    // No reader is handed in, and these settings name no source of quotes.
+    const off = createHandlers(settings(), data)
+    const ask = (over: Record<string, unknown> = {}) =>
+      interaction("command", {
+        commandName: PRICE_COMMAND_NAME,
+        options: { getString: () => "BP01-030" },
+        deferReply: vi.fn(() => Promise.resolve()),
+        ...over,
+      })
+    quiet.mockClear()
+    const allowed = ask()
+    await off.onInteraction(allowed.fake)
+    expect(allowed.reply.mock.calls).toEqual([[{ content: "查價功能尚未設定。", flags: HIDDEN }]])
+    expect(logged("price-off")).toHaveLength(1)
+    // Anyone else learns nothing about the settings.
+    const stranger = ask({
+      guildId: STRANGER,
+      user: { id: OTHER },
+      authorizingIntegrationOwners: { 1: OTHER },
+    })
+    await off.onInteraction(stranger.fake)
+    expect(stranger.reply.mock.calls).toEqual([
+      [{ content: "這個機器人目前不開放使用", flags: HIDDEN }],
+    ])
+  })
+
+  describe("who is answered", () => {
+    /** One look-up or one press of a preview's own button, and whether quotes were read. */
+    const attempt = async (
+      kind: "command" | "button" | "select",
+      over: Record<string, unknown>,
+      config = settings(),
+    ) => {
+      const reads = vi.fn(() => Promise.resolve(samplePrices(data)))
+      const asking = createHandlers(config, data, undefined, reads)
+      const deferReply = vi.fn((_: { flags: number }) => Promise.resolve())
+      const deferUpdate = vi.fn(() => Promise.resolve())
+      const editReply = vi.fn((_: Sent) => Promise.resolve({ id: "1" }))
+      const user = (over["user"] as { id: string } | undefined)?.id ?? ASKER
+      const it = interaction(kind, {
+        commandName: PRICE_COMMAND_NAME,
+        options: { getString: (name: string) => (name === "query" ? "BP01-030" : null) },
+        ...(kind !== "command"
+          ? { ...onPrivate, customId: priceControlId("show", state(), user) }
+          : {}),
+        deferReply,
+        deferUpdate,
+        editReply,
+        ...over,
+      })
+      quiet.mockClear()
+      await asking.onInteraction(it.fake)
+      return { ...it, reads, deferReply, deferUpdate, editReply }
+    }
+    const refused = (tried: Awaited<ReturnType<typeof attempt>>) => {
+      expect(tried.reply.mock.calls).toEqual([
+        [{ content: "這個機器人目前不開放使用", flags: HIDDEN }],
+      ])
+      // Nothing was started, and no quotes were read for someone not allowed.
+      expect(tried.reads).not.toHaveBeenCalled()
+      expect(tried.deferReply).not.toHaveBeenCalled()
+      expect(tried.deferUpdate).not.toHaveBeenCalled()
+      expect(tried.editReply).not.toHaveBeenCalled()
+      expect(logged("price-denied")).toHaveLength(1)
+    }
+    const ownInstall = { authorizingIntegrationOwners: { 1: ASKER } }
+
+    it("answers a listed user's own install anywhere: another server, a DM", async () => {
+      for (const place of [{ guildId: STRANGER }, { guildId: null }]) {
+        const tried = await attempt("command", { ...ownInstall, ...place })
+        expect(tried.deferReply.mock.calls[0]?.[0].flags).toBe(HIDDEN)
+        expect(sent(tried.editReply).flags).toBe(V2)
+        expect(tried.reads).toHaveBeenCalledTimes(1)
+        expect(logged("price-command")[0]).toMatchObject({ user_install: 1 })
+      }
+    })
+
+    it("refuses a user install that is not listed, without reading any quotes", async () => {
+      const theirs = { authorizingIntegrationOwners: { 1: OTHER }, user: { id: OTHER } }
+      refused(await attempt("command", { ...theirs, guildId: STRANGER }))
+      refused(await attempt("command", { ...theirs, guildId: null }))
+    })
+
+    it("answers every member of a listed guild, through the guild's install", async () => {
+      // Listed as a user or not: the guild is what is listed.
+      for (const user of [ASKER, OTHER]) {
+        const tried = await attempt("command", { user: { id: user } })
+        expect(tried.deferReply.mock.calls[0]?.[0].flags).toBe(HIDDEN)
+        expect(sent(tried.editReply).flags).toBe(V2)
+        expect(tried.reads).toHaveBeenCalledTimes(1)
+        expect(logged("price-command")[0]).toMatchObject({ user_install: 0 })
+      }
+    })
+
+    it("asks for a listed user's own install in a listed guild the bot is not installed in", async () => {
+      const theirs = { authorizingIntegrationOwners: { 1: OTHER }, user: { id: OTHER } }
+      refused(await attempt("command", theirs))
+      refused(await attempt("button", theirs))
+      const own = await attempt("command", ownInstall)
+      expect(sent(own.editReply).flags).toBe(V2)
+      expect(logged("price-command")[0]).toMatchObject({ user_install: 1 })
+    })
+
+    it("refuses a guild that is not listed when no listed user's install is behind it", async () => {
+      refused(
+        await attempt("command", {
+          guildId: STRANGER,
+          authorizingIntegrationOwners: { 0: STRANGER },
+        }),
+      )
+      // A listed user running someone else's install is not their own install either.
+      refused(
+        await attempt("command", { guildId: STRANGER, authorizingIntegrationOwners: { 1: OTHER } }),
+      )
+    })
+
+    it("requires the caller's own install outside a listed guild even if both users are listed", async () => {
+      const both = settings(`ALLOWED_USER_IDS=${ASKER},${OTHER}\n`)
+      for (const kind of ["command", "button", "select"] as const)
+        refused(
+          await attempt(
+            kind,
+            { guildId: STRANGER, authorizingIntegrationOwners: { 1: OTHER } },
+            both,
+          ),
+        )
+    })
+
+    it("keeps a listed user's quotes off public messages and previews owned by someone else", async () => {
+      const publicPress = await attempt("button", { message: { flags: { has: () => false } } })
+      const otherMenu = await attempt("select", {
+        customId: priceControlId("print", state(), OTHER),
+        values: [String(state().intId)],
+      })
+      for (const tried of [publicPress, otherMenu]) {
+        expect(sent(tried.reply)).toMatchObject({
+          content: "這個機器人目前不開放使用",
+          flags: HIDDEN,
+        })
+        expect(tried.reads).not.toHaveBeenCalled()
+        expect(tried.editReply).not.toHaveBeenCalled()
+      }
+    })
+
+    it("asks the same of every control, whatever id it carries", async () => {
+      const pressed = await attempt("button", { ...ownInstall, guildId: STRANGER })
+      expect(pressed.deferUpdate).toHaveBeenCalledTimes(1)
+      expect(sent(pressed.editReply).flags).toBe(V2)
+      expect(logged("price-control")[0]).toMatchObject({ user_install: 1 })
+      // Someone not listed, pressing a button whose id names them, or a listed user's.
+      const theirs = { authorizingIntegrationOwners: { 1: OTHER }, user: { id: OTHER } }
+      refused(await attempt("button", { ...theirs, guildId: STRANGER }))
+      refused(
+        await attempt("button", {
+          ...theirs,
+          guildId: null,
+          customId: priceControlId("show", state(), ASKER),
+        }),
+      )
+      refused(
+        await attempt("button", {
+          guildId: STRANGER,
+          authorizingIntegrationOwners: { 0: STRANGER },
+        }),
+      )
+      // A member of a listed guild presses the controls of their own preview.
+      for (const kind of ["button", "select"] as const) {
+        const member = await attempt(kind, {
+          user: { id: OTHER },
+          ...(kind === "select" ? { values: [String(state().intId)] } : {}),
+          ...(kind === "select" ? { customId: priceControlId("print", state(), OTHER) } : {}),
+        })
+        expect(member.deferUpdate).toHaveBeenCalledTimes(1)
+        expect(sent(member.editReply).flags).toBe(V2)
+        expect(logged("price-control")[0]).toMatchObject({ user_install: 0 })
+      }
+    })
+  })
+
+  it("redraws the preview for a control of its own", async () => {
+    const editReply = vi.fn((_: Sent) => Promise.resolve({ id: "1" }))
+    const deferUpdate = vi.fn(() => Promise.resolve())
+    const button = interaction("button", {
+      ...onPrivate,
+      customId: priceControlId("show", state(), ASKER),
+      deferUpdate,
+      editReply,
+    })
+    await priced().onInteraction(button.fake)
+    expect(deferUpdate).toHaveBeenCalledTimes(1)
+    expect(types(sent(editReply))).toEqual([17, 1])
+    expect(button.reply).not.toHaveBeenCalled()
+  })
+
+  it("orders the quotes of a shown preview another way without reading them again", async () => {
+    const reads = vi.fn(() => Promise.resolve(samplePrices(data)))
+    const listing = createHandlers(
+      settings("PRICE_SHOP_ORDER=Sample Shop E, Sample Shop A\n"),
+      data,
+      undefined,
+      reads,
+    )
+    const editReply = vi.fn((_: Sent) => Promise.resolve({ id: "77" }))
+    const command = interaction("command", {
+      commandName: PRICE_COMMAND_NAME,
+      options: { getString: (name: string) => (name === "query" ? "BP01-030" : null) },
+      deferReply: vi.fn(() => Promise.resolve()),
+      editReply,
+    })
+    await listing.onInteraction(command.fake)
+    expect(reads).toHaveBeenCalledTimes(1)
+    const sort = sortOf(sent(editReply))
+    expect(sort?.label).toBe("改依店家排列")
+    /** The first text of quotes: the one after the line under the overview. */
+    const firstQuotes = (body: Sent) => {
+      const parts = inside(body)
+      return parts[parts.findIndex((part) => part.type === 14) + 1]?.content ?? ""
+    }
+    expect(firstQuotes(sent(editReply))).toContain("Sample Shop B")
+
+    quiet.mockClear()
+    const press = (messageId: string) =>
+      interaction("button", {
+        message: { ...onPrivate.message, id: messageId },
+        customId: sort?.custom_id,
+        deferUpdate: vi.fn(() => Promise.resolve()),
+        editReply,
+      })
+    await listing.onInteraction(press("77").fake)
+    expect(reads).toHaveBeenCalledTimes(1)
+    expect(logged("price-control")[0]).toMatchObject({ price_kept: 1 })
+    expect(logged("price-control")[0]).not.toHaveProperty("price_ms")
+    // Shop by shop, in the order the settings give.
+    const again = sent(editReply, 1)
+    expect(firstQuotes(again)).toContain("Sample Shop E")
+    expect(sortOf(again)?.label).toBe("改依價格排列")
+    // The same button on a message this bot holds no quotes for reads them afresh.
+    await listing.onInteraction(press("78").fake)
+    expect(reads).toHaveBeenCalledTimes(2)
+  })
+
+  it("reads the quotes again for a button pressed five minutes after they were read", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] })
+    try {
+      const reads = vi.fn(() => Promise.resolve(samplePrices(data)))
+      const showing = createHandlers(settings(), data, undefined, reads)
+      const editReply = vi.fn((_: Sent) => Promise.resolve({ id: "77" }))
+      const command = interaction("command", {
+        commandName: PRICE_COMMAND_NAME,
+        options: { getString: () => "BP01-030" },
+        deferReply: () => Promise.resolve(),
+        editReply,
+      })
+      await showing.onInteraction(command.fake)
+      const press = () =>
+        showing.onInteraction(
+          interaction("button", {
+            message: { ...onPrivate.message, id: "77" },
+            customId: sortOf(sent(editReply))?.custom_id,
+            deferUpdate: () => Promise.resolve(),
+            editReply,
+          }).fake,
+        )
+      vi.advanceTimersByTime(5 * 60_000 - 1)
+      await press()
+      expect(reads).toHaveBeenCalledTimes(1)
+      vi.advanceTimersByTime(1)
+      await press()
+      expect(reads).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("leaves a preview up with its quotes, image and controls however long ago they were read", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] })
+    try {
+      const editReply = vi.fn((_: Sent) => Promise.resolve({ id: "77" }))
+      const command = interaction("command", {
+        commandName: PRICE_COMMAND_NAME,
+        options: { getString: () => "BP01-030" },
+        deferReply: () => Promise.resolve(),
+        editReply,
+      })
+      await priced().onInteraction(command.fake)
+      await vi.advanceTimersByTimeAsync(24 * 3_600_000)
+      // Nothing edits the message afterwards: no clock is set to take the quotes away.
+      expect(editReply).toHaveBeenCalledTimes(1)
+      expect(vi.getTimerCount()).toBe(0)
+      const body = sent(editReply)
+      expect(sortOf(body)).toBeDefined()
+      expect(body.files).toHaveLength(1)
+      expect(under(body).map((item) => item.label)).toEqual([
+        "在 svekit 看走勢",
+        "小圖",
+        "隱藏操作列",
+      ])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("finishes in the newest state when an earlier edit is still in flight", async () => {
+    const handlers = priced()
+    const started = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    const finished: string[] = []
+    const press = (action: "show" | "close", editReply: () => Promise<{ id: string }>) =>
+      handlers.onInteraction(
+        interaction("button", {
+          message: { ...onPrivate.message, id: "77" },
+          customId: priceControlId(action, state(), ASKER),
+          deferUpdate: () => Promise.resolve(),
+          editReply,
+        }).fake,
+      )
+    const older = press("show", async () => {
+      started.resolve()
+      await release.promise
+      finished.push("show")
+      return { id: "77" }
+    })
+    await started.promise
+    const newer = press("close", async () => {
+      finished.push("close")
+      return { id: "77" }
+    })
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    release.resolve()
+    await Promise.all([older, newer])
+    expect(finished).toEqual(["show", "close"])
+  })
+
+  it("draws the image the other size and hides the controls from the quotes it holds", async () => {
+    const reads = vi.fn(() => Promise.resolve(samplePrices(data)))
+    const showing = createHandlers(settings(), data, undefined, reads)
+    const editReply = vi.fn((_: Sent) => Promise.resolve({ id: "77" }))
+    const command = interaction("command", {
+      commandName: PRICE_COMMAND_NAME,
+      options: { getString: (name: string) => (name === "query" ? "BP01-030" : null) },
+      deferReply: vi.fn(() => Promise.resolve()),
+      editReply,
+    })
+    await showing.onInteraction(command.fake)
+    expect(under(sent(editReply)).map((item) => item.label)).toEqual([
+      "在 svekit 看走勢",
+      "小圖",
+      "隱藏操作列",
+    ])
+    expect(inside(sent(editReply))[1]?.type).toBe(12)
+    const press = async (label: string, call: number) => {
+      quiet.mockClear()
+      const button = interaction("button", {
+        message: { ...onPrivate.message, id: "77" },
+        customId: under(sent(editReply, call - 1)).find((item) => item.label === label)?.custom_id,
+        deferUpdate: vi.fn(() => Promise.resolve()),
+        editReply,
+      })
+      await showing.onInteraction(button.fake)
+      expect(button.reply).not.toHaveBeenCalled()
+      return sent(editReply, call)
+    }
+    const small = await press("小圖", 1)
+    expect(inside(small)[0]?.type).toBe(9)
+    expect(small.files).toHaveLength(1)
+    expect(logged("price-control")[0]).toMatchObject({ price_kept: 1 })
+    const bare = await press("隱藏操作列", 2)
+    // The box alone, with nothing to press in it; the image and the quotes stay.
+    expect(types(bare)).toEqual([17])
+    expect(inside(bare).some((part) => part.type === 1)).toBe(false)
+    expect(inside(bare)[0]?.type).toBe(9)
+    expect(inside(bare).some((part) => part.content?.includes("Sample Shop A"))).toBe(true)
+    expect(logged("price-control")[0]).toMatchObject({ price_kept: 1 })
+    expect(reads).toHaveBeenCalledTimes(1)
+  })
+
+  it("asks to search again for a control this version did not write", async () => {
+    const current = priceControlId("show", state(), ASKER).slice("price:p:".length)
+    for (const customId of [
+      `price:live:l:${current}`,
+      `price:i:${current}`,
+      `price:${current}`,
+      "price:live:a:v2:x",
+    ]) {
+      const editReply = vi.fn((_: Sent) => Promise.resolve({ id: "1" }))
+      const button = interaction("button", { ...onPrivate, customId, editReply })
+      await priced().onInteraction(button.fake)
+      expect(sent(button.reply)).toEqual({ content: "機器人已更新，請重新查詢", flags: HIDDEN })
+      expect(editReply).not.toHaveBeenCalled()
+    }
+  })
+})
+
+describe("a price look-up that fails", () => {
+  // Discord's answer to a refused edit quotes what it was sent; all of this is made up.
+  const PAYLOAD = "[Sample Shop A](https://shop.invalid/item/1) · **￥1,980**"
+  const refused = () =>
+    new DiscordAPIError(
+      { code: 50035, message: `Invalid Form Body: ${PAYLOAD}` },
+      50035,
+      400,
+      "PATCH",
+      "https://discord.invalid/api/webhooks/1/made-up-interaction-token/messages/@original",
+      { files: undefined, body: { components: [{ type: 10, content: PAYLOAD }] } },
+    )
+  const ask = (over: Record<string, unknown>) => {
+    const followUp = vi.fn((_: Sent) => Promise.resolve())
+    const command = interaction("command", {
+      commandName: PRICE_COMMAND_NAME,
+      options: { getString: () => "BP01-030" },
+      // As discord.js does, the interaction remembers that it was deferred.
+      deferReply: vi.fn(() => {
+        Object.assign(command.fake, { deferred: true })
+        return Promise.resolve()
+      }),
+      editReply: vi.fn((_: Sent) => Promise.resolve({ id: "1" })),
+      followUp,
+      ...over,
+    })
+    return { ...command, followUp }
+  }
+  const failure = () => {
+    const lines = quiet.mock.calls.map(([line]) => String(line))
+    const line = lines.find((text) => text.includes("price-interaction-failed")) ?? ""
+    for (const secret of [
+      "Sample Shop",
+      "1,980",
+      "invalid",
+      "made-up",
+      "Invalid Form Body",
+      GUILD,
+      ASKER,
+    ])
+      expect(line).not.toContain(secret)
+    return JSON.parse(line) as Record<string, unknown>
+  }
+
+  it("logs the stage and Discord's code when the edit is refused, and none of the payload", async () => {
+    quiet.mockClear()
+    const asked = ask({ editReply: vi.fn(() => Promise.reject(refused())) })
+    await createHandlers(settings(), data, undefined, () =>
+      Promise.resolve(samplePrices(data)),
+    ).onInteraction(asked.fake)
+    expect(failure()).toMatchObject({
+      stage: "edit",
+      error: "DiscordAPIError",
+      code: 50035,
+      status: 400,
+    })
+    // The reader is told, privately, on the reply already deferred.
+    expect(asked.followUp.mock.calls).toEqual([
+      [{ content: "讀取卡片時發生錯誤，請稍後再試", flags: HIDDEN }],
+    ])
+  })
+
+  it("logs which earlier stage it was: the deferral, or reading the quotes", async () => {
+    quiet.mockClear()
+    const late = ask({
+      deferReply: vi.fn(() =>
+        Promise.reject(
+          new DiscordAPIError(
+            { code: 10062, message: "Unknown interaction" },
+            10062,
+            404,
+            "POST",
+            "https://discord.invalid",
+            { files: undefined, body: undefined },
+          ),
+        ),
+      ),
+    })
+    await createHandlers(settings(), data, undefined, () =>
+      Promise.resolve(samplePrices(data)),
+    ).onInteraction(late.fake)
+    expect(failure()).toMatchObject({ stage: "defer", code: 10062, status: 404 })
+    // Not deferred, so the reader is answered with a reply of its own.
+    expect(late.reply.mock.calls).toEqual([
+      [{ content: "讀取卡片時發生錯誤，請稍後再試", flags: HIDDEN }],
+    ])
+
+    quiet.mockClear()
+    const unread = ask({})
+    await createHandlers(settings(), data, undefined, () =>
+      Promise.reject(new RangeError(`could not read ${PAYLOAD}`)),
+    ).onInteraction(unread.fake)
+    expect(failure()).toMatchObject({ stage: "price", error: "RangeError" })
+  })
+})
+
+describe("the line that reports a price look-up", () => {
+  it("says the same for a price look-up, with each download apart, and nothing about its content", async () => {
+    const priced = createHandlers(settings(), data, undefined, (_, timing) => {
+      timing?.("access", 1)
+      timing?.("index", 20, 3000)
+      timing?.("shops", 30, 400)
+      timing?.("latest", 40, 50000)
+      return Promise.resolve({
+        checkedAt: Date.now(),
+        book: {
+          index: {
+            generation: 1,
+            catalog_data_version: data.dataVersion,
+            shops: "",
+            families: {},
+            shop_status: {},
+          },
+          shops: {},
+          printings: {},
+        },
+      })
+    })
+    quiet.mockClear()
+    const command = interaction("command", {
+      commandName: PRICE_COMMAND_NAME,
+      options: { getString: (name: string) => (name === "query" ? "BP01-030" : null) },
+      deferReply: vi.fn(() => Promise.resolve()),
+      editReply: vi.fn((_: Sent) => Promise.resolve({ id: "1" })),
+    })
+    await priced.onInteraction(command.fake)
+    const [line] = logged("price-command")
+    expect(line).toMatchObject({
+      defer_ms: expect.any(Number),
+      draw_ms: expect.any(Number),
+      price_ms: expect.any(Number),
+      price_access_ms: 1,
+      price_index_ms: 20,
+      price_index_bytes: 3000,
+      price_shops_ms: 30,
+      price_shops_bytes: 400,
+      price_latest_ms: 40,
+      price_latest_bytes: 50000,
+      image_ms: expect.any(Number),
+      image_bytes: expect.any(Number),
+      edit_ms: expect.any(Number),
+      ms: expect.any(Number),
+    })
+    numbersOnly(line ?? {}, ["event", "time"])
+  })
+})
