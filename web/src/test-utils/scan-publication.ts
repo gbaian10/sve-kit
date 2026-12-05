@@ -54,6 +54,7 @@ export interface PublicationOptions {
   readonly jp?: readonly FakeCard[]
   readonly en?: readonly FakeCard[] | null
   readonly dataVersion?: string
+  readonly cardsStoredBytes?: number
   readonly format?: number
 }
 
@@ -97,7 +98,12 @@ export function scanPublication(options: PublicationOptions = {}) {
       vectors: add("index", "i8", new Uint8Array(vectors.buffer)),
       scale: add("index", "scale", new Uint8Array(scale.buffer)),
       hub: add("index", "hub", new Uint8Array(hub.buffer)),
-      cards: add("index", "json", new TextEncoder().encode(JSON.stringify(list))),
+      cards: {
+        ...add("index", "json", new TextEncoder().encode(JSON.stringify(list))),
+        ...(options.cardsStoredBytes === undefined
+          ? {}
+          : { stored_bytes: options.cardsStoredBytes }),
+      },
     }
   }
   const recognizer = (family: string, version: number, input: number[], dim: number) => ({

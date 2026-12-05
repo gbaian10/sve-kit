@@ -43,9 +43,9 @@ export class ScanModelError extends Error {
 export interface ScanPartStatus {
   /** `update`: an older installed copy still works, and a newer one is published. */
   readonly state: "ready" | "update" | "missing"
-  /** Bytes the part takes on the device once downloaded (the published copy when known). */
+  /** Display size of the part, using the published copy when available. */
   readonly bytes: number
-  /** Bytes still to download. */
+  /** Estimated transfer size of the files still to download. */
   readonly missingBytes: number
   /** Whether a local copy exists, including recognisers installed for another edition. */
   readonly installed: boolean
@@ -135,8 +135,15 @@ function indexList(index: ScanIndexFiles): ScanFile[] {
   return [index.vectors, index.scale, index.hub, index.cards]
 }
 
-function sum(files: readonly { readonly bytes: number }[]): number {
-  return files.reduce((total, file) => total + file.bytes, 0)
+function displayBytes(file: ScanFile): number {
+  return file.storedBytes ?? file.bytes
+}
+
+function sum(
+  files: readonly ScanFile[],
+  size: (file: ScanFile) => number = (file) => file.bytes,
+): number {
+  return files.reduce((total, file) => total + size(file), 0)
 }
 
 export function createScanModelStore(options: ScanModelStoreOptions) {
@@ -166,7 +173,8 @@ export function createScanModelStore(options: ScanModelStoreOptions) {
     files: readonly ScanFile[],
   ): Promise<number> {
     let bytes = 0
-    for (const file of files) if (!(await has(cache, fileKey(part, file.file)))) bytes += file.bytes
+    for (const file of files)
+      if (!(await has(cache, fileKey(part, file.file)))) bytes += displayBytes(file)
     return bytes
   }
 
@@ -224,13 +232,13 @@ export function createScanModelStore(options: ScanModelStoreOptions) {
       readonly index?: ScanIndexFiles
     }
     const describe = (copy: Copy) => ({
-      bytes: sum(copy.files),
+      bytes: sum(copy.files, displayBytes),
       version: copy.version,
       ...(copy.index
         ? {
             dataVersion: copy.index.dataVersion,
             cards: copy.index.count,
-            indexBytes: sum(indexList(copy.index)),
+            indexBytes: sum(indexList(copy.index), displayBytes),
           }
         : {}),
     })

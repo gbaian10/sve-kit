@@ -70,6 +70,29 @@ describe("scan model store", () => {
     expect(status.parts.rec.indexBytes).toBeLessThan(status.parts.rec.bytes)
   })
 
+  it("displays the stored card-list size and downloads with decoded bytes", async () => {
+    const { store: uncompressed } = setup()
+    const raw = (await uncompressed.status("jp")).parts.rec
+    const storedBytes = 24
+    const publication = scanPublication({ cardsStoredBytes: storedBytes })
+    const { store } = setup({ cdn: fakeScanCdn(publication) })
+    const saving = publication.manifest.index.jp.cards.bytes - storedBytes
+    const indexBytes = raw.indexBytes
+    if (indexBytes === undefined) throw new Error("the fixture must include an index")
+    expect((await store.status("jp")).parts.rec).toMatchObject({
+      bytes: raw.bytes - saving,
+      indexBytes: indexBytes - saving,
+      missingBytes: raw.bytes - saving,
+    })
+
+    const progress: [number, number][] = []
+    await store.download("rec", "jp", (got, total) => progress.push([got, total]))
+    expect(progress.at(-1)).toEqual([raw.bytes, raw.bytes])
+    const installed = await store.status("jp")
+    expect(installed.parts.rec.state).toBe("ready")
+    expect(installed.storedBytes).toBe(raw.bytes)
+  })
+
   it("downloads each part with progress up to its fixed total, then reads it back from the device", async () => {
     const { cdn, store } = setup()
     const progress: [number, number][] = []

@@ -10,6 +10,8 @@ export interface ScanFile {
   /** Path relative to the scan root, e.g. `models/<sha256>.onnx`. */
   readonly file: string
   readonly bytes: number
+  /** Published Brotli size of the card list, when supplied. */
+  readonly storedBytes?: number
   /** Lower-case hex SHA-256 of the stored bytes. */
   readonly sha256: string
 }
@@ -118,6 +120,9 @@ function indexFiles(value: unknown, at: string, rec: RecModel): ScanIndexFiles {
   const dataVersion = row["data_version"]
   if (typeof dataVersion !== "string" || dataVersion === "")
     invalid(`${at}.data_version is missing`)
+  const cardsAt = `${at}.cards`
+  const cards = object(row["cards"], cardsAt)
+  const storedBytes = cards["stored_bytes"]
   const index = {
     rec: positive(row["rec"], `${at}.rec`),
     dataVersion,
@@ -125,7 +130,12 @@ function indexFiles(value: unknown, at: string, rec: RecModel): ScanIndexFiles {
     vectors: scanFile(row["vectors"], `${at}.vectors`),
     scale: scanFile(row["scale"], `${at}.scale`),
     hub: scanFile(row["hub"], `${at}.hub`),
-    cards: scanFile(row["cards"], `${at}.cards`),
+    cards: {
+      ...scanFile(cards, cardsAt),
+      ...(storedBytes === undefined
+        ? {}
+        : { storedBytes: positive(storedBytes, `${cardsAt}.stored_bytes`) }),
+    },
   }
   if (index.rec !== rec.version) invalid(`${at} was built for another recogniser`)
   // One int8 row of `dim` values and one float32 scale and hub value per card.
