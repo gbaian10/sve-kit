@@ -24,6 +24,15 @@ DET_PARAMS = {"input": 256, "stride": 8, "grow": 1.0}
 REC_PARAMS = {"input": [312, 224], "dim": DIM}
 SUFFIX = {"vectors": ".i8", "scale": ".scale", "hub": ".hub", "cards": ".json"}
 
+type IndexSources = dict[str, tuple[Path, str, str]]
+
+
+@dataclass(frozen=True)
+class RecRelease:
+    version: int
+    model: Path
+    indexes: IndexSources  # edition -> (folder, file stem, card data_version)
+
 
 @dataclass(frozen=True)
 class Index:
@@ -123,29 +132,40 @@ def _publish(src: Path, release: Path, folder: str, suffix: str) -> Json:
     return {"file": rel, "bytes": src.stat().st_size, "sha256": digest}
 
 
+def _publish_rec(out: Path, rec: RecRelease) -> Json:
+    if unknown := set(rec.indexes) - set(EDITIONS):
+        raise ValueError(f"unknown editions {sorted(unknown)}")
+    model = {
+        "version": rec.version,
+        **_publish(rec.model, out, "models", ".onnx"),
+        **REC_PARAMS,
+        "scoring": REC_SCORING,
+    }
+    indexes: dict[str, Json] = {}
+    for edition, (folder, stem, data_version) in sorted(rec.indexes.items()):
+        index = read_index(folder, stem)
+        entry: Json = {"rec": rec.version, "data_version": data_version, "count": len(index.cards)}
+        for part, suffix in SUFFIX.items():
+            entry[part] = _publish(folder / f"{stem}{suffix}", out, "index", suffix)
+        indexes[edition] = entry
+    return {"rec": model, "index": indexes}
+
+
 def release(
     out: Path,
     det: tuple[int, Path],
     rec: tuple[int, Path],
-    indexes: dict[str, tuple[Path, str, str]],
+    indexes: IndexSources,
+    *,
+    small: RecRelease | None = None,
 ) -> Json:
-    """Lay out a release folder (models/, index/, manifest.json) ready to upload under scan/.
-
-    det, rec: (version, onnx path). indexes: edition -> (folder, file stem, card data_version).
-    """
-    if set(indexes) - set(EDITIONS):
-        raise ValueError(f"unknown editions {sorted(set(indexes) - set(EDITIONS))}")
+    """Lay out a release folder (models/, index/, manifest.json) ready to upload under scan/."""
     manifest: Json = {
         "format": FORMAT,
         "det": {"version": det[0], **_publish(det[1], out, "models", ".onnx"), **DET_PARAMS},
-        "rec": {"version": rec[0], **_publish(rec[1], out, "models", ".onnx"), **REC_PARAMS, "scoring": REC_SCORING},
-        "index": {},
+        **_publish_rec(out, RecRelease(*rec, indexes)),
     }
-    for edition, (folder, stem, data_version) in sorted(indexes.items()):
-        index = read_index(folder, stem)  # validates shapes before anything is published
-        entry: Json = {"rec": rec[0], "data_version": data_version, "count": len(index.cards)}
-        for part, suffix in SUFFIX.items():
-            entry[part] = _publish(folder / f"{stem}{suffix}", out, "index", suffix)
-        manifest["index"][edition] = entry
+    if small is not None:
+        manifest["small"] = _publish_rec(out, small)
     (out / "manifest.json").write_bytes(json.dumps(manifest, ensure_ascii=False, indent=2).encode() + b"\n")
     return manifest

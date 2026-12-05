@@ -21,8 +21,8 @@ K = 10
 def main() -> None:
     arch, tag = sys.argv[1], sys.argv[2]
     _, meta = GL.current(paths.work())
-    model = T.Embedder(arch).to(T.DEV)
-    model.load_state_dict(torch.load(paths.work() / f"model_{tag}.pt", map_location=T.DEV))
+    model = T.Embedder(arch, pretrained=False).to(T.DEV)
+    model.load_state_dict(torch.load(paths.work() / f"model_{tag}.pt", map_location="cpu", weights_only=True))
     model.eval()
     g = T.embed_uint8(model, np.load(paths.work() / "gallery.npy", mmap_mode="r"), bs=32)
     card_idx = {c: i for i, c in enumerate(np.unique(T.card_of))}
