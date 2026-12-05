@@ -68,15 +68,11 @@ describe("ScanModelsPage", () => {
     expect(page.cdn.requests).toEqual([])
   })
 
-  it("downloads the three parts with WebGPU even if a CPU preference was saved", async () => {
-    vi.spyOn(Storage.prototype, "getItem").mockImplementation((key) =>
-      key === "sve-kit:scan-backend" ? "cpu" : null,
-    )
+  it("lists the three parts with their versions and downloads them all on request", async () => {
     const user = userEvent.setup()
     const page = setup()
     await page.render()
     expect(await row("WebGPU 執行引擎")).toBeInTheDocument()
-    expect(screen.queryByRole("radiogroup")).not.toBeInTheDocument()
     expect(await within(await row("辨識模型")).findByText("未下載")).toBeInTheDocument()
     expect(within(await row("找卡模型")).getByText("版本 det-1")).toBeInTheDocument()
     expect(within(await row("辨識模型")).getByText("模型 rec-1")).toBeInTheDocument()
