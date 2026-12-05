@@ -54,18 +54,11 @@ def _face_content(card: TextCard, source_index: int) -> FaceContent:
     content = card.projected(source_index)
     if card.observation.region != "en":
         return content
-    # This page repeats the printed rules in speech. A changed field may be real flavor.
-    if (
-        card.observation.card_no == "BP16-P23EN"
-        and source_index == 0
-        and content.flavor is not None
-        and digest(content.flavor.encode())
-        == "sha256:9639743e49bab822d2ed1ae3a92beabfc1377f26df31afd9a341d5863ebb3360"
-    ):
-        return content.model_copy(update={"flavor": None})
     # The admitted source document records the DOM container verbatim.
-    definitions, flavor = speech_sections(content.flavor)
-    if not definitions:
+    definitions, flavor = speech_sections(
+        content.flavor, rules=(content.effect or "", *content.sections)
+    )
+    if not definitions and flavor == content.flavor:
         return content
     return content.model_copy(
         update={"sections": (*content.sections, *definitions), "flavor": flavor}

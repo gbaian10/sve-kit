@@ -38,7 +38,9 @@ class _EnglishFaces:
     def __call__(self, face: Face) -> dict[str, JsonValue]:
         kind = self.vocabulary.lookup("en", "type", face.info["Card Type"])
         raw_class = face.info["Class"]
-        definitions, _ = speech_sections(face.speech)
+        definitions, _ = speech_sections(
+            face.speech, rules=(face.text or "", *face.sections)
+        )
         result: dict[str, JsonValue] = {
             "name": face.name,
             "card_type": "・".join(

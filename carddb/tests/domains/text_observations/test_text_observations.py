@@ -8,8 +8,6 @@ import pytest
 from sve_carddb.build import Json, create_database
 from sve_carddb.build.t1 import compile_build
 from sve_carddb.core.json import digest
-from sve_carddb.domains.parsed_cards.codec import decode
-from sve_carddb.domains.parsed_cards.wire import CardFile
 from sve_carddb.domains.products.models import LocalizedText
 from sve_carddb.domains.registry.review import Correction
 from sve_carddb.domains.registry.snapshot import load_registry
@@ -22,7 +20,6 @@ from sve_carddb.domains.text_observations import (
 from sve_carddb.domains.text_observations.importer import stat
 from sve_carddb.domains.text_observations.intern import TextInterner
 
-from ...support.adoption_fixtures import REPO
 from ...support.registry_snapshot_fixtures import edit_record
 from ...support.text_observation_fixtures import make_case
 from ..registry.test_registry import inputs as inputs  # ruff: ignore[useless-import-alias] -- shared synthetic fixture
@@ -379,54 +376,27 @@ def test_flavor_is_physical_and_does_not_choose_a_different_current(
         assert len(flavors) == 2
 
 
-def test_reviewed_duplicate_speech_is_omitted_only_for_the_original_flavor(
-    tmp_path: Path, inputs: Inputs
+@pytest.mark.parametrize(
+    ("speech", "expected_flavor"),
+    [
+        ("Reveal a rune.\nDraw an omen.", None),
+        ("Reveal a rune.\nThe omen waits.\nRing a bell.", "The omen waits."),
+    ],
+)
+def test_en_speech_excludes_duplicate_rules_without_changing_wording(
+    tmp_path: Path, inputs: Inputs, speech: str, expected_flavor: str | None
 ) -> None:
-    card_file = decode(
-        CardFile, (REPO / "card-data/en/BP16/P/000-099.json").read_bytes()
-    )
-    number = "BP16-P23EN"
-    entry = next(card for card in card_file.cards if card.card_no == number)
-    source = next(
-        item
-        for item in entry.observations
-        if item.source.id
-        == "src:v1:da09a72a144f3b76a9bf364f0afaf5072c1d14d957006dae386962c50b1b8c4e"
-    )
-    document = entry.documents[source.document_ref]
-    assert document.region == "en"
-    [face] = document.record.faces
-    assert face.speech is not None
-    original = "BP02-070EN"
-    card = inputs.en.pop(original)
-    card.number = number
-    card.faces[0].text = face.text
-    card.faces[0].sections = face.sections
-    card.faces[0].speech = face.speech
-    inputs.en[number] = card
-    inputs.mapping.targets[number] = inputs.mapping.targets.pop(original)
-    inputs.mapping.original_art.remove(original)
-    inputs.mapping.original_art.add(number)
+    number = "BP02-070EN"
+    face = inputs.en[number].faces[0]
+    face.text = "Draw an omen.\nReveal a rune."
+    face.sections = ["Return an omen.\nRing a bell."]
+    face.speech = speech
 
     case = make_case(tmp_path / "authored", inputs)
     item = next(item for item in case.plan.observations if item.card_no == number)
-    assert digest((item.card.faces[0].flavor or "").encode()) == digest(
-        face.speech.encode()
-    )
-    if item.content.flavor is not None:
-        pytest.fail("Duplicated rules were kept as flavor", pytrace=False)
+    assert item.card.faces[0].flavor == speech
+    assert item.content.flavor == expected_flavor
     assert item.content.fingerprint() == item.card.faces[0].fingerprint()
-
-    later_flavor = "New official flavor."
-    later = item.card.faces[0].model_copy(update={"flavor": later_flavor})
-    case.provider.cards["en", number] = item.card.model_copy(update={"faces": (later,)})
-    plan = plan_text_observations(case.identity, case.provider)
-    assert (
-        next(
-            item for item in plan.observations if item.card_no == number
-        ).content.flavor
-        == later_flavor
-    )
 
 
 def test_reversed_source_indices_use_authored_faces_not_face_ordinals(

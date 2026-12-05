@@ -18,12 +18,13 @@ such as `-` or leading zeros are never coerced here.
 ## EN definitions in speech
 
 Some English pages put token, equipment and crest definitions in `.speech`.
-The parsed document preserves that container as transcribed. The text plan
-recognizes headers with class and cost icons followed by a name and card type,
+The parsed document preserves that container as transcribed. The text plan skips
+speech lines that exactly match a line of the same face's main text or rules sections.
+It recognizes headers with class and cost icons followed by a name and card type,
 or a class icon followed by a `Crest:` header. It appends their lines as a rules section
 before building wording comparisons and snapshots. Any remaining lines supply
-the printing's flavor text. The same classification runs on archived pages and
-on admitted parsed inputs.
+the printing's flavor text, which is absent when no lines remain. The same
+classification runs on archived pages and on admitted parsed inputs.
 
 ## EN text rendering and registry projection
 
