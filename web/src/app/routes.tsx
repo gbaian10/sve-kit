@@ -1,5 +1,6 @@
 import { redirect, type RouteObject } from "react-router"
 
+import { ADMIN_REPORTS_PAGE } from "../domain/card-report"
 import { CardPage } from "../pages/card/CardPage"
 import { CardsPage } from "../pages/cards/CardsPage"
 import { HomePage } from "../pages/home/HomePage"
@@ -13,6 +14,21 @@ const loadNotFound = async () => ({
 // Route table from docs/web/architecture.md §2. Card is a sibling of Cards on purpose: the
 // overlay/full-page choice is made from location.state, not from nesting.
 export const routes: RouteObject[] = [
+  {
+    path: ADMIN_REPORTS_PAGE,
+    hydrateFallbackElement: <></>,
+    lazy: async () => {
+      const [review, handlers] = await Promise.all([
+        import("../pages/admin/CardReportReviewPage"),
+        import("../pages/admin/report-route"),
+      ])
+      return {
+        Component: review.CardReportReviewPage,
+        loader: handlers.cardReportReviewLoader,
+        action: handlers.cardReportReviewAction,
+      }
+    },
+  },
   {
     path: "/",
     Component: AppShell,

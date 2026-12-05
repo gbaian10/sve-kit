@@ -6,7 +6,6 @@ import { Button } from "../../components/ui/Button"
 import { Dialog } from "../../components/ui/Dialog"
 import { type CardReportResult, sendCardReport } from "../../data"
 import {
-  CARD_REPORT_REPOSITORY,
   CARD_REPORT_TYPES,
   type CardReportMetadata,
   REPORT_CONTACT_LIMIT,
@@ -51,18 +50,18 @@ function CardReportForm({ initialType, metadata }: CardReportDraft) {
   const id = useId()
   const descriptionField = useRef<HTMLTextAreaElement>(null)
   const contactField = useRef<HTMLInputElement>(null)
-  const issueLink = useRef<HTMLAnchorElement>(null)
+  const successMessage = useRef<HTMLDivElement>(null)
   const [type, setType] = useState(initialType)
   const [token, setToken] = useState<string | null>(null)
   const [widgetError, setWidgetError] = useState(false)
   const [widgetAttempt, setWidgetAttempt] = useState(0)
   const [sending, setSending] = useState(false)
   const [result, setResult] = useState<CardReportResult | null>(null)
-  const issueNumber = result && "issueNumber" in result ? result.issueNumber : null
+  const received = result !== null && "received" in result
 
   useEffect(() => {
-    if (issueNumber !== null) issueLink.current?.focus()
-  }, [issueNumber])
+    if (received) successMessage.current?.focus()
+  }, [received])
 
   const renewVerification = () => {
     setToken(null)
@@ -95,20 +94,16 @@ function CardReportForm({ initialType, metadata }: CardReportDraft) {
     if ("error" in response) renewVerification()
   }
 
-  if (issueNumber !== null) {
+  if (received) {
     return (
-      <div role="status" className="flex flex-col items-center gap-2 px-4 py-9 text-center">
+      <div
+        ref={successMessage}
+        tabIndex={-1}
+        role="status"
+        className="flex flex-col items-center gap-2 px-4 py-9 text-center"
+      >
         <CircleCheck className="size-9 text-accent-text" aria-hidden="true" />
         <p className="text-18 font-semibold">{t("cardReport.sent")}</p>
-        <a
-          ref={issueLink}
-          href={`https://github.com/${CARD_REPORT_REPOSITORY}/issues/${String(issueNumber)}`}
-          target="_blank"
-          rel="noreferrer"
-          className="p-2 text-14 text-accent-text underline"
-        >
-          {t("cardReport.viewIssue")}
-        </a>
       </div>
     )
   }

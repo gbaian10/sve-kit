@@ -1,6 +1,7 @@
 import { AUTH_PATH, type Provider } from "../domain/accounts"
-import { type AccountDb, activeSession, type Session, sessionArgs } from "./account-db"
+import { activeSession, type Session, sessionArgs } from "./account-db"
 import { readJsonBody } from "./body"
+import type { D1Database } from "./db"
 
 interface Client {
   id: string
@@ -67,7 +68,7 @@ function readCookie(request: Request, name: string): string | null {
   return value !== undefined && TOKEN.test(value) ? value : null
 }
 
-export async function sessionOf(request: Request, db: AccountDb): Promise<Session | null> {
+export async function sessionOf(request: Request, db: D1Database): Promise<Session | null> {
   const token = readCookie(request, SESSION)
   if (token === null) return null
   const hash = await digest(token)
@@ -112,7 +113,7 @@ function callbackUrl(url: URL, provider: Provider): string {
 
 export async function startOAuth(
   url: URL,
-  db: AccountDb,
+  db: D1Database,
   env: OAuthEnv,
   provider: Provider,
   session: Session | null,
@@ -243,7 +244,7 @@ async function exchange(
 }
 
 async function linkIdentity(
-  db: AccountDb,
+  db: D1Database,
   session: Session,
   provider: Provider,
   profile: Profile,
@@ -269,7 +270,7 @@ async function linkIdentity(
   return linked !== null
 }
 
-async function signIn(db: AccountDb, provider: Provider, profile: Profile): Promise<Response> {
+async function signIn(db: D1Database, provider: Provider, profile: Profile): Promise<Response> {
   const accountId = crypto.randomUUID()
   const token = randomToken()
   const hash = await digest(token)
@@ -314,7 +315,7 @@ async function signIn(db: AccountDb, provider: Provider, profile: Profile): Prom
 export async function finishOAuth(
   request: Request,
   url: URL,
-  db: AccountDb,
+  db: D1Database,
   env: OAuthEnv,
   provider: Provider,
 ): Promise<Response> {

@@ -7,6 +7,7 @@ export {
   cloudDeckApi,
   fetchAccountSession,
 } from "./accounts"
+export { loadReportPage, reviewCardReport } from "./admin-reports"
 export {
   type AnnotatedText,
   type AnnotatedTextResolver,
