@@ -312,7 +312,12 @@ describe("scan model store", () => {
 
   it("updates and deletes the small cache without touching the large model or its indexes", async () => {
     const jp = DEFAULT_CARDS.slice(0, 2)
-    const cdn = fakeScanCdn(scanPublication({ small: 1, jp }))
+    const published = scanPublication({ small: 1, jp })
+    // Two-card indexes share their scale file, so both recognisers keep a file with the same hash.
+    expect(published.manifest.small?.index.jp.scale.file).toBe(
+      published.manifest.index.jp.scale.file,
+    )
+    const cdn = fakeScanCdn(published)
     const { store } = setup({ cdn })
     await Promise.all([downloadAll(store), store.download("rec-small", "jp", () => undefined)])
     const large = await store.load("jp", "rec")

@@ -72,7 +72,7 @@ describe("scan manifest", () => {
     ["missing scoring", () => variant((m) => delete part(m, "rec")["scoring"])],
     ["a grid that does not divide the input", () => variant((m) => (part(m, "det")["stride"] = 7))],
     [
-      "a small recogniser paired with the large index",
+      "a small index sized for the large recogniser",
       () => variant((m) => (part(m, "small")["index"] = m["index"])),
     ],
     ["an index for another recogniser", () => variant((m) => (jp(m)["rec"] = 2))],

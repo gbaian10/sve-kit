@@ -12,7 +12,7 @@ export interface ScanFile {
   readonly bytes: number
   /** Published Brotli size of the card list, when supplied. */
   readonly storedBytes?: number
-  /** Lower-case hex SHA-256 of the stored bytes. */
+  /** Lower-case hex SHA-256 of the decoded file (`bytes` long). */
   readonly sha256: string
 }
 
