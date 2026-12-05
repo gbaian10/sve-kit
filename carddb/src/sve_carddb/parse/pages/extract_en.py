@@ -20,6 +20,8 @@ from sve_carddb.parse.pages.extract_jp import ProductHint, RelatedHint
 from sve_carddb.parse.pages.official_jp import MIN_PAGE_BYTES
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from selectolax.lexbor import LexborNode
 
 _STAT_HEADINGS = {
@@ -202,20 +204,27 @@ def _sections(text: str | None) -> tuple[str | None, list[str]]:
     return rendered[0], rendered[1:]
 
 
-def speech_sections(speech: str | None) -> tuple[tuple[str, ...], str | None]:
-    """Classify definitions stored under the EN page's speech container."""
+def speech_sections(
+    speech: str | None, *, rules: Iterable[str] = ()
+) -> tuple[tuple[str, ...], str | None]:
+    """Classify definitions and flavor in speech against the same face's rules."""
     if not speech:
         return (), speech
+    lines = speech.split("\n")
+    rule_lines = {line for rule in rules for line in rule.split("\n") if line}
     definitions: list[str] = []
     flavor: list[str] = []
-    for line in speech.split("\n"):
+    for line in lines:
+        if line in rule_lines:
+            continue
         if _TOKEN_DEFINITION.match(line):
             definitions.append(line)
         else:
             flavor.append(line)
-    if not definitions:
+    if not definitions and len(flavor) == len(lines):
         return (), speech
-    return ("\n".join(definitions),), "\n".join(flavor).strip() or None
+    sections = ("\n".join(definitions),) if definitions else ()
+    return sections, "\n".join(flavor).strip() or None
 
 
 def _product_hints(tree: Queryable) -> list[ProductHint]:

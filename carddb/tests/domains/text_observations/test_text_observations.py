@@ -376,6 +376,29 @@ def test_flavor_is_physical_and_does_not_choose_a_different_current(
         assert len(flavors) == 2
 
 
+@pytest.mark.parametrize(
+    ("speech", "expected_flavor"),
+    [
+        ("Reveal a rune.\nDraw an omen.", None),
+        ("Reveal a rune.\nThe omen waits.\nRing a bell.", "The omen waits."),
+    ],
+)
+def test_en_speech_excludes_duplicate_rules_without_changing_wording(
+    tmp_path: Path, inputs: Inputs, speech: str, expected_flavor: str | None
+) -> None:
+    number = "BP02-070EN"
+    face = inputs.en[number].faces[0]
+    face.text = "Draw an omen.\nReveal a rune."
+    face.sections = ["Return an omen.\nRing a bell."]
+    face.speech = speech
+
+    case = make_case(tmp_path / "authored", inputs)
+    item = next(item for item in case.plan.observations if item.card_no == number)
+    assert item.card.faces[0].flavor == speech
+    assert item.content.flavor == expected_flavor
+    assert item.content.fingerprint() == item.card.faces[0].fingerprint()
+
+
 def test_reversed_source_indices_use_authored_faces_not_face_ordinals(
     tmp_path: Path, inputs: Inputs
 ) -> None:

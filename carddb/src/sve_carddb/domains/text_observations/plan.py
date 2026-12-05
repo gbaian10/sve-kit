@@ -55,8 +55,10 @@ def _face_content(card: TextCard, source_index: int) -> FaceContent:
     if card.observation.region != "en":
         return content
     # The admitted source document records the DOM container verbatim.
-    definitions, flavor = speech_sections(content.flavor)
-    if not definitions:
+    definitions, flavor = speech_sections(
+        content.flavor, rules=(content.effect or "", *content.sections)
+    )
+    if not definitions and flavor == content.flavor:
         return content
     return content.model_copy(
         update={"sections": (*content.sections, *definitions), "flavor": flavor}
