@@ -157,6 +157,57 @@ describe("card locations", () => {
     })
   })
 
+  it.each([
+    ["location file", locatorPath],
+    ["printing file", printPath],
+  ])(
+    "keeps a comparison's %s read alive when its prefetched region is adopted",
+    async (_, path) => {
+      const served = serve("/cdn")
+      const gate = Promise.withResolvers<undefined>()
+      const requested = Promise.withResolvers<undefined>()
+      const client = createSnapshotClient("/cdn", {
+        region: "jp",
+        cacheStorage: memoryCache(),
+        fetch: async (url, init) => {
+          if (url.endsWith(path)) {
+            requested.resolve(undefined)
+            await gate.promise
+          }
+          return served.fetcher(url, init)
+        },
+      })
+      await client.load()
+      const { signal } = new AbortController()
+      const prefetched = await client.catalog?.("en", signal)
+      if (!prefetched) throw new Error("missing prefetched catalog")
+      const result = Promise.allSettled([
+        cardPrintingSnapshot(client, prefetched, cardId, "jp", signal).then((comparison) =>
+          catalogOf(comparison)
+            .index.printingsOf(cardId)
+            .map((row) => row["card_no"])
+            .sort(),
+        ),
+        otherOfficialCardLink(client, prefetched, cardId, "en", signal),
+      ])
+      await requested.promise
+      await client.selectRegion?.("en")
+      gate.resolve(undefined)
+      expect(client.snapshot()).toMatchObject({
+        region: "en",
+        manifestHash: prefetched.manifestHash,
+      })
+      expect(await result).toEqual([
+        { status: "fulfilled", value: ["BP01-002", "BP01-002a"] },
+        {
+          status: "fulfilled",
+          value: { region: "jp", url: "https://shadowverse-evolve.com/cardlist/?cardno=BP01-002" },
+        },
+      ])
+      expect(served.requests.filter((request) => request === path)).toHaveLength(1)
+    },
+  )
+
   it("discards a late location result once a new manifest is adopted", async () => {
     const served = serve("/cdn")
     const gate = Promise.withResolvers<undefined>()

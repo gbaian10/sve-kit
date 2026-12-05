@@ -11,7 +11,14 @@ import {
   objectValue,
   stringValue,
 } from "./json"
-import { definition, primaryKey, profileCapabilities, rowType, SUPPORTED_PROFILES } from "./schema"
+import {
+  definition,
+  primaryKey,
+  profileCapabilities,
+  profileTextVersion,
+  rowType,
+  SUPPORTED_PROFILES,
+} from "./schema"
 
 const MANIFEST_FIELDS = objectValue(definition("Manifest")["properties"])
 const FORMAT_VERSION = /^[0-9]{1,16}(?:\.[0-9]{1,16}){2}$(?![\s\S])/u
@@ -61,9 +68,7 @@ export interface CardLocation {
   readonly printings: readonly PrintingLocation[]
 }
 
-export function cardLocationKey(region: string): string {
-  return `card-location/${region}`
-}
+export const CARD_LOCATION_PURPOSE = "card-location"
 
 /** Decode the regional projection after the transfer boundary has checked its bytes. */
 export function readCardLocations(
@@ -71,8 +76,7 @@ export function readCardLocations(
   file: JsonObject,
   version: string,
 ): Map<string, CardLocation> {
-  const payloadVersion = version === "4.2.0" ? "4.1.0" : version
-  if (value["region"] !== file["region"] || value["format_version"] !== payloadVersion)
+  if (value["region"] !== file["region"] || value["format_version"] !== profileTextVersion(version))
     fail("shape", "card locations differ from their File scope")
   const keys = arrayValue(value["file_keys"])
   const states = ["official", "provisional", "none"]
@@ -145,7 +149,7 @@ export function readManifest(value: JsonValue): { manifest: JsonObject; files: F
   )
   const purposes = [
     "catalog",
-    "card-location",
+    CARD_LOCATION_PURPOSE,
     "print",
     "detail",
     "print-detail",

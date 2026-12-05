@@ -14,8 +14,8 @@ import {
   stringValue,
 } from "./format-v3/json"
 import {
+  CARD_LOCATION_PURPOSE,
   type CardLocation,
-  cardLocationKey,
   catalogKeys,
   type Files,
   findBase,
@@ -502,32 +502,36 @@ function snapshotClient(
   }
 
   const adopt = (candidate: LoadedSnapshot): void => {
-    const nextMetadata = new MetadataBytes(
-      base,
-      new Map(
-        [...candidate.files].filter(
-          ([, file]) =>
-            file["role"] === "images" &&
-            arrayValue(file["row_counts"]).some((c) => arrayValue(c)[0] === "printing_image"),
+    // The manifest pins the same Files across regions; a prefetched destination can
+    // already be reading those Files when its regional catalog is adopted.
+    if (loaded?.manifestHash !== candidate.manifestHash) {
+      const nextMetadata = new MetadataBytes(
+        base,
+        new Map(
+          [...candidate.files].filter(
+            ([, file]) =>
+              file["role"] === "images" &&
+              arrayValue(file["row_counts"]).some((c) => arrayValue(c)[0] === "printing_image"),
+          ),
         ),
-      ),
-      fetcher,
-      options.cacheStorage ?? globalThis.caches,
-      requests.background,
-    )
-    for (const [key, cached] of catalogs)
-      if (cached.manifestHash !== candidate.manifestHash) catalogs.delete(key)
-    catalogs.set(`${candidate.manifestHash}/${candidate.region ?? region}`, candidate)
-    metadata?.dispose()
-    detailAbort.abort()
-    decode.cancel()
-    detailAbort = new AbortController()
+        fetcher,
+        options.cacheStorage ?? globalThis.caches,
+        requests.background,
+      )
+      for (const [key, cached] of catalogs)
+        if (cached.manifestHash !== candidate.manifestHash) catalogs.delete(key)
+      metadata?.dispose()
+      detailAbort.abort()
+      decode.cancel()
+      detailAbort = new AbortController()
+      detailBytes = 0
+      metadata = nextMetadata
+      details = new Map()
+      inflight = new Map()
+      locationReads = new Map()
+    }
     loaded = candidate
-    detailBytes = 0
-    metadata = nextMetadata
-    details = new Map()
-    inflight = new Map()
-    locationReads = new Map()
+    catalogs.set(`${candidate.manifestHash}/${candidate.region ?? region}`, candidate)
   }
 
   const remember = async (snapshot: LoadedSnapshot, writeSnapshot: boolean): Promise<void> => {
@@ -729,8 +733,9 @@ function snapshotClient(
       if (snapshot.files.get(baseKey)?.["sha256"] !== ref["sha256"])
         throw new SnapshotError("base-missing", "exact base hash")
       if (!bases.some((f) => f.file === baseKey))
-        bases.push(...(await fragments(baseKey, backgroundSignal)))
+        bases.push(...(await fragments(baseKey, backgroundSignal, snapshot.manifestHash)))
     }
+    if (!active()) throw new Error("snapshot replaced")
     for (const fragment of bases)
       if (fragment.table === "face")
         for (const row of fragment.rows) faces.set(stringValue(row["id"]), row)
@@ -761,7 +766,7 @@ function snapshotClient(
       .catch(async (error: unknown) => {
         if (
           backgroundSignal === undefined &&
-          loaded === snapshot &&
+          loaded?.manifestHash === snapshot.manifestHash &&
           error instanceof NetworkError &&
           (error.status === 404 || error.status === 410)
         )
@@ -799,16 +804,17 @@ function snapshotClient(
     const snapshot = loaded
     if (!snapshot || snapshot.manifestHash !== manifestHash)
       throw new DOMException("snapshot replaced", "AbortError")
-    const key = cardLocationKey(selectedRegion)
-    const file = snapshot.files.get(key)
-    if (!file && !arrayValue(snapshot.manifest["regions"]).includes(selectedRegion))
-      return undefined
-    if (file?.["purpose"] !== "card-location")
-      throw new SnapshotError("payload-set", "missing regional card location File")
     const reads = locationReads
     const signal = detailAbort.signal
-    let pending = reads.get(key)
+    let pending = reads.get(selectedRegion)
     if (!pending) {
+      const file = [...snapshot.files.values()].find(
+        (file) => file["purpose"] === CARD_LOCATION_PURPOSE && file["region"] === selectedRegion,
+      )
+      if (!file) {
+        if (!arrayValue(snapshot.manifest["regions"]).includes(selectedRegion)) return undefined
+        throw new SnapshotError("payload-set", "missing regional card location File")
+      }
       pending = raw
         .read(rawBlobDescriptor(file), { signal, priority: "foreground" })
         .then(async (bytes) => {
@@ -820,10 +826,10 @@ function snapshotClient(
           return result.cards
         })
         .catch((error: unknown) => {
-          reads.delete(key)
+          reads.delete(selectedRegion)
           throw error
         })
-      reads.set(key, pending)
+      reads.set(selectedRegion, pending)
     }
     const cards = await pending
     signal.throwIfAborted()

@@ -1,6 +1,7 @@
 import { catalogWork } from "../catalog-timing"
 import { type JsonObject, objectValue, parseJson } from "./json"
 import {
+  CARD_LOCATION_PURPOSE,
   type CardLocation,
   type Fragment,
   readCardLocations,
@@ -40,7 +41,7 @@ function decode(request: DecodeRequest): DecodeResult {
   if (request.kind === "manifest")
     return { kind: "manifest", ...readManifest(parseJson(request.bytes)) }
   const value = objectValue(parseJson(request.bytes))
-  if (request.file["purpose"] === "card-location") {
+  if (request.file["purpose"] === CARD_LOCATION_PURPOSE) {
     return {
       kind: "card-locations",
       cards: readCardLocations(value, request.file, request.version),
