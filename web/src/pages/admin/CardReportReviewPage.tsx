@@ -1,5 +1,11 @@
-/* eslint-disable i18next/no-literal-string -- The maintainer-only review page uses Traditional Chinese. */
-import { Link as RouterLink, useFetcher, useLoaderData } from "react-router"
+/* eslint-disable i18next/no-literal-string -- The maintainer-only review page uses Traditional Chinese for static copy. */
+import { useTranslation } from "react-i18next"
+import {
+  type FetcherWithComponents,
+  Link as RouterLink,
+  useFetcher,
+  useLoaderData,
+} from "react-router"
 
 import { useThemeAttributes } from "../../app/theme-attributes"
 import { Button } from "../../components/ui/Button"
@@ -31,23 +37,18 @@ const TYPE: Record<ReportType, string> = {
   rules: "規則／效果",
   other: "其他",
 }
-const ERROR: Record<string, string> = {
-  "invalid-draft": "請檢查標題與說明，兩個欄位均須填寫。",
-  "already-processing": "這筆回報已處理，或正在公開。請重新整理頁面。",
-  "issue-rejected": "GitHub 拒絕建立 issue。確認設定後可再試一次。",
-  "publication-unconfirmed": "無法確認 GitHub 的結果。請先查核 issue。",
-  "not-configured": "回報服務尚未完成設定。",
-}
+const REVIEW_ERRORS = [
+  "invalid-draft",
+  "already-processing",
+  "issue-rejected",
+  "publication-unconfirmed",
+  "not-configured",
+] as const
 const FIELD =
   "mt-1 block w-full rounded-control border border-border-strong bg-surface-1 px-3 py-2.5 text-16 text-text-1"
-const date = new Intl.DateTimeFormat("zh-TW", {
-  dateStyle: "medium",
-  timeStyle: "short",
-  timeZone: "UTC",
-})
 
-function formatDate(value: number | null) {
-  return value === null ? "—" : `${date.format(value)} UTC`
+function issueUrl(issueNumber: number) {
+  return `https://github.com/${CARD_REPORT_REPOSITORY}/issues/${String(issueNumber)}`
 }
 
 function queuePath(status: ReportStatus, before?: number) {
@@ -56,10 +57,22 @@ function queuePath(status: ReportStatus, before?: number) {
   return `${ADMIN_REPORTS_PAGE}?${params.toString()}`
 }
 
-function ReportCard({ report }: { readonly report: StoredCardReport }) {
-  const fetcher = useFetcher<typeof cardReportReviewAction>()
+function ReportCard({
+  report,
+  dateFormat,
+  fetcher,
+}: {
+  readonly report: StoredCardReport
+  readonly dateFormat: Intl.DateTimeFormat
+  readonly fetcher: FetcherWithComponents<Awaited<ReturnType<typeof cardReportReviewAction>>>
+}) {
+  const { t, i18n } = useTranslation()
+  const language = i18n.resolvedLanguage
   const busy = fetcher.state !== "idle"
-  const error = fetcher.data?.error
+  const intent =
+    busy && fetcher.formData?.get("id") === String(report.id)
+      ? fetcher.formData.get("intent")
+      : null
   const cardName = report.cardNo ?? `印刷 #${String(report.printingIntId)}`
   const card =
     report.cardNo === null
@@ -74,8 +87,12 @@ function ReportCard({ report }: { readonly report: StoredCardReport }) {
     ["版次", report.edition.toUpperCase()],
     ["介面語言", report.uiLanguage],
     ["資料版本", report.dataVersion],
-    ["送出時間", formatDate(report.createdAt)],
-    ["處理時間", formatDate(report.processedAt)],
+    [t("adminReports.createdAt"), dateFormat.format(report.createdAt), language],
+    [
+      t("adminReports.processedAt"),
+      report.processedAt === null ? "—" : dateFormat.format(report.processedAt),
+      language,
+    ],
     ["聯絡方式（僅維護者可見）", report.contact ?? "—"],
     ["來源雜湊", report.sourceHash],
   ] as const
@@ -104,8 +121,8 @@ function ReportCard({ report }: { readonly report: StoredCardReport }) {
         </span>
       </header>
       <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-control bg-surface-2 p-3 md:grid-cols-4">
-        {details.map(([name, value]) => (
-          <div key={name} className="min-w-0">
+        {details.map(([name, value, lang]) => (
+          <div key={name} lang={lang} className="min-w-0">
             <dt className="text-12 text-text-2">{name}</dt>
             <dd className="mt-0.5 text-14 wrap-anywhere">{value}</dd>
           </div>
@@ -119,7 +136,7 @@ function ReportCard({ report }: { readonly report: StoredCardReport }) {
       </div>
       {report.issueNumber !== null && (
         <a
-          href={`https://github.com/${CARD_REPORT_REPOSITORY}/issues/${String(report.issueNumber)}`}
+          href={issueUrl(report.issueNumber)}
           target="_blank"
           rel="noreferrer"
           className="text-14 text-accent-text underline"
@@ -157,19 +174,21 @@ function ReportCard({ report }: { readonly report: StoredCardReport }) {
             </label>
             <p className="text-13 text-text-2">公開前請移除標題或說明中的個人資料。</p>
             <div className="flex flex-wrap justify-end gap-2">
-              <Button type="submit" name="intent" value="discard" formNoValidate variant="danger">
-                丟掉
+              <Button
+                type="submit"
+                name="intent"
+                value="discard"
+                formNoValidate
+                variant="danger"
+                lang={language}
+              >
+                {intent === "discard" ? t("adminReports.processing") : t("adminReports.discard")}
               </Button>
-              <Button type="submit" name="intent" value="publish" variant="primary">
-                公開成 issue
+              <Button type="submit" name="intent" value="publish" variant="primary" lang={language}>
+                {intent === "publish" ? t("adminReports.processing") : t("adminReports.publish")}
               </Button>
             </div>
           </fieldset>
-          {error && (
-            <p role="alert" className="text-14 text-danger">
-              {ERROR[error] ?? "處理失敗，請稍後再試。"}
-            </p>
-          )}
         </fetcher.Form>
       )}
     </article>
@@ -177,13 +196,49 @@ function ReportCard({ report }: { readonly report: StoredCardReport }) {
 }
 
 export function CardReportReviewPage() {
+  const { t, i18n } = useTranslation()
   const { status, page, before } = useLoaderData<typeof cardReportReviewLoader>()
+  const fetcher = useFetcher<typeof cardReportReviewAction>()
+  const result = fetcher.state === "idle" ? fetcher.data : undefined
+  const error =
+    result && "error" in result
+      ? (REVIEW_ERRORS.find((code) => code === result.error) ?? "server-error")
+      : null
+  const dateFormat = new Intl.DateTimeFormat(i18n.resolvedLanguage, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "shortOffset",
+  })
   useThemeAttributes()
   return (
     <main lang="zh-Hant" className="mx-auto w-full max-w-240 space-y-5 px-4 py-6 md:px-6 md:py-10">
       <title>卡片回報審核</title>
       <meta name="robots" content="noindex" />
       <h1 className="text-24 font-semibold text-text-1">卡片回報審核</h1>
+      {result &&
+        (error ? (
+          <p role="alert" lang={i18n.resolvedLanguage} className="text-14 text-danger">
+            {t(`adminReports.errors.${error}`)}
+          </p>
+        ) : (
+          <p role="status" lang={i18n.resolvedLanguage} className="text-14 text-text-1">
+            {"issueNumber" in result ? (
+              <a
+                href={issueUrl(result.issueNumber)}
+                target="_blank"
+                rel="noreferrer"
+                className="text-accent-text underline"
+              >
+                {t("adminReports.published", { issueNumber: result.issueNumber })}
+              </a>
+            ) : (
+              t("adminReports.discarded")
+            )}
+          </p>
+        ))}
       <nav aria-label="回報狀態" className="flex flex-wrap gap-2">
         {REPORT_STATUSES.map((item) => (
           // The shared Link sets text-accent-text, which cn does not override on the accent fill.
@@ -213,7 +268,7 @@ export function CardReportReviewPage() {
       ) : (
         <div className="space-y-4">
           {page.reports.map((report) => (
-            <ReportCard key={report.id} report={report} />
+            <ReportCard key={report.id} report={report} dateFormat={dateFormat} fetcher={fetcher} />
           ))}
         </div>
       )}

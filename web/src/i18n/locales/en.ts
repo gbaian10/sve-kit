@@ -713,6 +713,24 @@ export default {
     failed: "Couldn't load the digital card links",
     newTab: "(opens in a new tab)",
   },
+  adminReports: {
+    createdAt: "Submitted at",
+    processedAt: "Processed at",
+    publish: "Publish as issue",
+    discard: "Discard",
+    processing: "Processing…",
+    published: "Published as issue #{{issueNumber}}",
+    discarded: "Report discarded.",
+    errors: {
+      "invalid-draft": "Enter both a title and a description.",
+      "already-processing":
+        "This report has already been processed or is being published. Reload the page.",
+      "issue-rejected": "GitHub rejected the issue. Check the settings and try again.",
+      "publication-unconfirmed": "GitHub’s result is unknown. Check whether the issue was created.",
+      "not-configured": "The report service is not configured.",
+      "server-error": "Couldn’t process the report. Try again in a moment.",
+    },
+  },
   cardReport: {
     title: "Report an issue with this card",
     translationAction: "Report translation issue",

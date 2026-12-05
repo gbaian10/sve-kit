@@ -1,5 +1,7 @@
 import { ADMIN_REPORTS_API, type ReportPage } from "../domain/card-report"
 
+type ReviewResult = { error: string } | { issueNumber: number } | { status: "discarded" }
+
 export async function loadReportPage(params: URLSearchParams, signal: AbortSignal) {
   const response = await fetch(`${ADMIN_REPORTS_API}?${params.toString()}`, {
     cache: "no-store",
@@ -14,7 +16,7 @@ export async function reviewCardReport(
   intent: "discard" | "publish",
   draft: { title: FormDataEntryValue | null; description: FormDataEntryValue | null },
   signal: AbortSignal,
-): Promise<string | null> {
+): Promise<ReviewResult> {
   const response = await fetch(`${ADMIN_REPORTS_API}/${id}/${intent}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -23,7 +25,20 @@ export async function reviewCardReport(
     redirect: "error",
     signal,
   })
-  if (response.ok) return null
-  const body = (await response.json().catch(() => null)) as { error?: unknown } | null
-  return typeof body?.error === "string" ? body.error : "server-error"
+  const body = (await response.json().catch(() => null)) as {
+    error?: unknown
+    issueNumber?: unknown
+    status?: unknown
+  } | null
+  if (!response.ok) return { error: typeof body?.error === "string" ? body.error : "server-error" }
+  if (intent === "discard" && body?.status === "discarded") return { status: "discarded" }
+  const issueNumber = body?.issueNumber
+  if (
+    intent === "publish" &&
+    typeof issueNumber === "number" &&
+    Number.isSafeInteger(issueNumber) &&
+    issueNumber > 0
+  )
+    return { issueNumber }
+  return { error: "server-error" }
 }

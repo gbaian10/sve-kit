@@ -19,12 +19,10 @@ export async function cardReportReviewAction({ request }: ActionFunctionArgs) {
   const intent = form.get("intent")
   if (typeof id !== "string" || (intent !== "publish" && intent !== "discard"))
     return { error: "invalid-draft" }
-  return {
-    error: await reviewCardReport(
-      id,
-      intent,
-      { title: form.get("title"), description: form.get("description") },
-      request.signal,
-    ).catch(() => "server-error"),
-  }
+  return reviewCardReport(
+    id,
+    intent,
+    { title: form.get("title"), description: form.get("description") },
+    request.signal,
+  ).catch(() => ({ error: "server-error" }))
 }

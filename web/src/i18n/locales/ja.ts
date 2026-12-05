@@ -701,6 +701,26 @@ export default {
     failed: "デジタル版のリンクを読み込めませんでした",
     newTab: "（新しいタブで開く）",
   },
+  adminReports: {
+    createdAt: "送信日時",
+    processedAt: "処理日時",
+    publish: "Issue として公開",
+    discard: "破棄",
+    processing: "処理中…",
+    published: "Issue #{{issueNumber}} として公開しました",
+    discarded: "報告を破棄しました。",
+    errors: {
+      "invalid-draft": "タイトルと説明の両方を入力してください。",
+      "already-processing":
+        "この報告は処理済みか、公開処理中です。ページを再読み込みしてください。",
+      "issue-rejected":
+        "GitHub が Issue の作成を拒否しました。設定を確認してから再試行してください。",
+      "publication-unconfirmed":
+        "GitHub での処理結果を確認できません。Issue が作成されたか確認してください。",
+      "not-configured": "報告サービスの設定が完了していません。",
+      "server-error": "処理に失敗しました。しばらくしてから再試行してください。",
+    },
+  },
   cardReport: {
     title: "このカードの問題を報告",
     translationAction: "翻訳の問題を報告",

@@ -675,6 +675,23 @@ const zhTW = {
     failed: "數位版連結載入失敗",
     newTab: "（另開分頁）",
   },
+  adminReports: {
+    createdAt: "送出時間",
+    processedAt: "處理時間",
+    publish: "公開成 issue",
+    discard: "丟掉",
+    processing: "處理中…",
+    published: "已公開成 issue #{{issueNumber}}",
+    discarded: "已丟掉這筆回報。",
+    errors: {
+      "invalid-draft": "請檢查標題與說明，兩個欄位均須填寫。",
+      "already-processing": "這筆回報已處理，或正在公開。請重新整理頁面。",
+      "issue-rejected": "GitHub 拒絕建立 issue。確認設定後可再試一次。",
+      "publication-unconfirmed": "無法確認 GitHub 的結果。請先查核 issue。",
+      "not-configured": "回報服務尚未完成設定。",
+      "server-error": "處理失敗，請稍後再試。",
+    },
+  },
   cardReport: {
     title: "回報這張卡的問題",
     translationAction: "回報譯文問題",

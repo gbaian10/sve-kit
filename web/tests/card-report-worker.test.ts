@@ -430,6 +430,34 @@ it("publishes edited text once across concurrent and repeated requests and exclu
   })
 })
 
+it("keeps the report pending and allows retry when GitHub rejects the issue", async () => {
+  const { admin, send, upstream } = fixture()
+  const fallback = upstream.getMockImplementation()
+  const create = vi
+    .fn<() => Promise<Response>>()
+    .mockResolvedValueOnce(Response.json({ message: "Invalid issue" }, { status: 422 }))
+    .mockResolvedValueOnce(Response.json({ number: 987 }, { status: 201 }))
+  upstream.mockResolvedValueOnce(Response.json({ success: true }))
+  await send()
+  upstream.mockImplementation((url, init) => {
+    if (url === githubInstallation)
+      return Promise.resolve(Response.json({ token: "temporary" }, { status: 201 }))
+    if (url === githubIssues) return create()
+    if (!fallback) throw new Error("Missing JWKS fixture")
+    return fallback(url, init)
+  })
+  const path = "/api/admin/reports/1/publish"
+  const draft = { title: "Reviewed report", description: "Reviewed text" }
+
+  const rejected = await admin(path, assertion(), draft)
+  expect(rejected.status).toBe(502)
+  expect(await rejected.json()).toEqual({ error: "issue-rejected" })
+  expect(await (await admin()).json()).toMatchObject({
+    reports: [{ id: 1, status: "pending", publishing: 0 }],
+  })
+  expect(await (await admin(path, assertion(), draft)).json()).toEqual({ issueNumber: 987 })
+})
+
 it("keeps the claim when GitHub does not confirm whether an issue was created", async () => {
   const { admin, send, upstream } = fixture()
   const fallback = upstream.getMockImplementation()
