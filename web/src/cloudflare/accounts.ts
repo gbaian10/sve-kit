@@ -8,9 +8,10 @@ import {
   type Provider,
   providerOf,
 } from "../domain/accounts"
-import { type AccountDb, accountDb, activeSession, type Session, sessionArgs } from "./account-db"
+import { activeSession, type Session, sessionArgs } from "./account-db"
 import { BodyFormatError, readJsonBody } from "./body"
 import { cloudDecks, deckOf, json, listDecks, problem, readShare } from "./cloud-decks"
+import { type D1Database, d1Database } from "./db"
 import {
   availableProviders,
   clearSession,
@@ -35,7 +36,7 @@ async function limited(limiter: Limiter | undefined, key: string): Promise<boole
   return limiter !== undefined && !(await limiter.limit({ key })).success
 }
 
-function identities(db: AccountDb, session: Session) {
+function identities(db: D1Database, session: Session) {
   return db
     .prepare(
       `
@@ -47,7 +48,7 @@ function identities(db: AccountDb, session: Session) {
     .all<Identity>()
 }
 
-function accountDetails(db: AccountDb, session: Session) {
+function accountDetails(db: D1Database, session: Session) {
   return db
     .prepare(
       `
@@ -58,7 +59,7 @@ function accountDetails(db: AccountDb, session: Session) {
     .first<{ nickname: string; createdAt: number }>()
 }
 
-async function exportAccount(db: AccountDb, session: Session): Promise<Response> {
+async function exportAccount(db: D1Database, session: Session): Promise<Response> {
   const account = await accountDetails(db, session)
   if (account === null) return problem(401)
   const [links, decks, shares] = await Promise.all([
@@ -89,7 +90,7 @@ async function exportAccount(db: AccountDb, session: Session): Promise<Response>
 }
 
 async function unlinkIdentity(
-  db: AccountDb,
+  db: D1Database,
   session: Session,
   provider: Provider,
 ): Promise<Response> {
@@ -132,7 +133,7 @@ function signedOut() {
 
 async function accountRequest(
   request: Request,
-  db: AccountDb,
+  db: D1Database,
   env: AccountsEnv,
   path: string[],
 ): Promise<Response> {
@@ -214,7 +215,7 @@ export async function serveAccounts(
   binding: unknown,
   env: AccountsEnv,
 ): Promise<Response> {
-  const db = accountDb(binding)
+  const db = d1Database(binding)
   if (db === null) return problem(503)
   const isCallback = path.startsWith(`${AUTH_PATH}/`) && path.endsWith("/callback")
   try {

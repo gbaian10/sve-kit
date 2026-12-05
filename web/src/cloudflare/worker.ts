@@ -7,11 +7,18 @@ import {
   sentryDataCollection,
   sentryPrivacyIntegration,
 } from "../app/sentry-privacy"
-import { CARD_REPORT_PATH } from "../domain/card-report"
+import { ADMIN_REPORTS_PAGE, CARD_REPORT_PATH } from "../domain/card-report"
 import { DECKLOG_PATH } from "../domain/decklog"
 import { priceCacheControl, priceKey, pricePath } from "../prices/paths"
 import { verifyAccess } from "./access"
 import { type AccountsEnv, isAccountsPath, serveAccounts } from "./accounts"
+import {
+  adminHeaders,
+  type AdminReportEnv,
+  allowsAdmin,
+  isAdminPath,
+  serveAdminReports,
+} from "./admin-reports"
 import { type CardReportEnv, submitCardReport } from "./card-report"
 import { type DeckLogEnv, lookUpDeckLog } from "./decklog"
 
@@ -29,8 +36,7 @@ interface ReadObject extends ObjectMetadata {
 }
 
 // Structural binding types keep the Worker independent of browser and generated runtime globals.
-interface Env extends AccountsEnv, CardReportEnv, DeckLogEnv {
-  ACCESS_TEAM_DOMAIN?: string
+interface Env extends AccountsEnv, AdminReportEnv, CardReportEnv, DeckLogEnv {
   ACCESS_AUD?: string
   SITE_ORIGIN?: string
   SVE_SITE_DEPLOY?: "dev" | "prod" | "local"
@@ -200,6 +206,17 @@ const worker = {
 
     // URL.pathname normalizes dot segments; check the incoming spelling before that normalization.
     const pathname = /^https?:\/\/[^/?#]+([^?#]*)/.exec(request.url)?.[1] ?? ""
+    if (isAdminPath(pathname) || isAdminPath(url.pathname)) {
+      if (!(await allowsAdmin(request, env)))
+        return new Response(null, { status: 404, headers: adminHeaders })
+      if (pathname.startsWith("/api/admin/")) return serveAdminReports(request, url, env.DB, env)
+      if (pathname !== ADMIN_REPORTS_PAGE && pathname !== `${ADMIN_REPORTS_PAGE}/`)
+        return new Response(null, { status: 404, headers: adminHeaders })
+      const response = await asset(request, env, pathname)
+      const headers = new Headers(response.headers)
+      for (const [key, value] of Object.entries(adminHeaders)) headers.set(key, value)
+      return new Response(response.body, { status: response.status, headers })
+    }
     const prices = pricePath(pathname) || pricePath(url.pathname)
     const preview =
       pathname === "/cdn-preview" ||
@@ -218,7 +235,10 @@ const worker = {
       return servePrices(request, pathname, env.PRICE_PRIVATE_BUCKET)
     }
     if (isAccountsPath(pathname)) return serveAccounts(request, url, pathname, env.DB, env)
-    if (report) return submitCardReport(request, env)
+    if (report)
+      return submitCardReport(request, env, env.DB, (promise) => {
+        ctx.waitUntil(promise)
+      })
     if (pathname.startsWith(`${DECKLOG_PATH}/`)) return lookUpDeckLog(request, env, pathname)
     if (!preview) return asset(request, env, pathname)
     if (url.origin !== developmentOrigin) return failure(404)

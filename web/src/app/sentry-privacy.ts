@@ -8,7 +8,7 @@ import type {
   StreamedSpanJSON,
 } from "@sentry/core"
 
-import { CARD_REPORT_PATH } from "../domain/card-report"
+import { ADMIN_REPORTS_API, ADMIN_REPORTS_PAGE, CARD_REPORT_PATH } from "../domain/card-report"
 import { DECKLOG_ORIGINS, DECKLOG_PATH } from "../domain/decklog"
 
 export const sentryDataCollection: DataCollection = {
@@ -30,6 +30,8 @@ const routeGroups = new Set([
   "/api/auth",
   "/api/auth/:provider/callback",
   CARD_REPORT_PATH,
+  ADMIN_REPORTS_PAGE,
+  ADMIN_REPORTS_API,
   "/api/deck-shares",
   DECKLOG_PATH,
   "/assets",
@@ -233,7 +235,11 @@ export function scrubSentryError(event: ErrorEvent, hint: EventHint): ErrorEvent
   const route = requestUrl ? siteRoute(requestUrl) : undefined
   const requestPath = requestUrl ? (scrubUrl(requestUrl, { pathOnly: true }) ?? "/*") : undefined
   // Report text is free-form and can be echoed by an exception without matching a secret pattern.
-  const allowDiagnosticText = route !== CARD_REPORT_PATH && event.request?.data === undefined
+  const allowDiagnosticText =
+    route !== CARD_REPORT_PATH &&
+    route !== ADMIN_REPORTS_API &&
+    route !== ADMIN_REPORTS_PAGE &&
+    event.request?.data === undefined
   const breadcrumbs = event.breadcrumbs?.flatMap(
     (breadcrumb) => scrubSentryBreadcrumb(breadcrumb) ?? [],
   )

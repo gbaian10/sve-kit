@@ -695,11 +695,10 @@ const zhTW = {
     descriptionRequired: "請填寫問題說明。",
     translationHint: "如有建議譯名，請註明是自譯、數位版官方譯名或社群用語。有來源連結也可以附上。",
     contact: "聯絡方式（選填）",
-    contactHint: "聯絡方式不會公開，只有維護者看得到，60 天後自動刪除。",
+    contactHint: "聯絡方式僅維護者看得到。回報處理滿 60 天後，會在後續收到回報時清除。",
     submit: "送出回報",
-    sent: "已送出",
+    sent: "已收到，審核後公開",
     sending: "正在送出回報…",
-    viewIssue: "前往 GitHub 查看 issue（另開分頁）",
     retryVerification: "重新載入驗證",
     errors: {
       verification: "人機驗證失敗。請重新完成驗證後再送出。",

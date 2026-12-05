@@ -14,6 +14,9 @@
     // Cloudflare Zero Trust team domain and Audience Tag for svekit-dev (dev.svekit.app).
     "ACCESS_TEAM_DOMAIN": "https://svekit.cloudflareaccess.com",
     "ACCESS_AUD": "3b033f74ef3d867005239fb6898effa98cb5d7a6fb551dee0095640eab7fa268", // gitleaks:allow Public application audience.
+    // Set both values once the maintainer-only Access application covers the admin page and API.
+    "ADMIN_ACCESS_AUD": "",
+    "ADMIN_EMAILS": "",
     "REPORT_GITHUB_APP_ID": "5853202",
     "REPORT_GITHUB_INSTALLATION_ID": "184135707",
   },
@@ -21,9 +24,7 @@
     { "binding": "PREVIEW_BUCKET", "bucket_name": "svekit-dev" },
     { "binding": "PRICE_PRIVATE_BUCKET", "bucket_name": "svekit-prices-private" },
   ],
-  "kv_namespaces": [{ "binding": "CARD_REPORT_KV", "id": "bc552d70de584b40832e56bb5425e967" }],
-  // The development D1 database, shared by every Worker feature (one table per feature); DeckLog
-  // lookups use it today (docs/deployment/cloudflare-development.md §12).
+  // Development D1 shared by DeckLog, accounts and card reports.
   "d1_databases": [
     {
       "binding": "DB",

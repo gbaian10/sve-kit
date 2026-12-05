@@ -735,11 +735,10 @@ export default {
       "If you suggest a translation, say whether it’s your own, from the official digital game, or used by the community. Include a source link if available.",
     contact: "Contact details (optional)",
     contactHint:
-      "Only the maintainer can see your contact details. They are automatically deleted after 60 days.",
+      "Only the maintainer can see your contact details. After 60 days from review, a later submission triggers deletion.",
     submit: "Send report",
-    sent: "Report sent",
+    sent: "Report received. It will be published after review.",
     sending: "Sending report…",
-    viewIssue: "View issue on GitHub (opens in a new tab)",
     retryVerification: "Reload verification",
     errors: {
       verification: "Verification failed. Complete it again and resend your report.",
