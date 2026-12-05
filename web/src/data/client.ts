@@ -323,12 +323,11 @@ function snapshotClient(
   // Tens of megabytes of JSON would block input for a few hundred milliseconds in one task, so the
   // record is serialized in short slices once the page has rendered the new snapshot.
   const persist = async (snapshot: LoadedSnapshot): Promise<void> => {
-    if (!snapshot.cardOnly)
-      await new Promise((resolve) => {
-        if (typeof requestIdleCallback === "function")
-          requestIdleCallback(resolve, { timeout: 5000 })
-        else setTimeout(resolve, 0)
-      })
+    await new Promise((resolve) => {
+      if (!snapshot.cardOnly && typeof requestIdleCallback === "function")
+        requestIdleCallback(resolve, { timeout: 5000 })
+      else setTimeout(resolve, 0)
+    })
     const encoder = new TextEncoder()
     const { manifest, config, bootstrap } = snapshot
     const parts = [
@@ -621,13 +620,6 @@ function snapshotClient(
       const candidate = currentSnapshot(await prepareAdoption(snapshot, check, validate))
       check()
       if (candidate !== loaded) adopt(candidate)
-      // A tab can close as soon as its card paints, before a regional record exists.
-      if (candidate.cardOnly && (candidate !== previous || revision !== lastRevision)) {
-        await remember(candidate, downloaded)
-        check()
-        if (candidate.manifestHash !== previous?.manifestHash)
-          void raw.retain(candidate.files, candidate.manifestHash)
-      }
       set({
         state: "ready",
         dataVersion: candidate.dataVersion,
@@ -642,6 +634,11 @@ function snapshotClient(
       })
       // A restored record is already stored; serializing tens of megabytes again only costs time.
       if (!candidate.cardOnly) void remember(loaded ?? candidate, downloaded).catch(() => undefined)
+      else if (candidate !== previous || revision !== lastRevision) {
+        await remember(candidate, downloaded)
+        if (candidate.manifestHash !== previous?.manifestHash)
+          void raw.retain(candidate.files, candidate.manifestHash)
+      }
     } catch (error) {
       let cause = error
       try {

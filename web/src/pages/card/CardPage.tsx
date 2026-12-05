@@ -267,13 +267,14 @@ export function CardView({
         }
       : {}),
     retry: () => {
-      void client.retry()
+      if (onRetry) onRetry()
+      else void client.retry()
     },
   }
   const toast = useToast()
   const articleRef = useRef<HTMLElement>(null)
   const [firstScreen, setFirstScreen] = useState<string>()
-  const supplemental = generation === undefined || (firstScreen === generation && !pending)
+  const supplemental = generation === undefined || firstScreen === generation
   const [zoomed, setZoomed] = useState<string | null>(null)
   const closeZoom = useDialogHistory("card-zoom", zoomed !== null, () => {
     setZoomed(null)
@@ -398,7 +399,9 @@ export function CardView({
     cardId,
     artId,
     generation === undefined ||
-      (supplemental && searchReadiness.manifestHash === client.snapshot()?.manifestHash),
+      (!pending &&
+        supplemental &&
+        searchReadiness.manifestHash === client.snapshot()?.manifestHash),
   )
   const previous = sequence.phase === "found" ? sequence.previous : undefined
   const next = sequence.phase === "found" ? sequence.next : undefined
@@ -455,12 +458,12 @@ export function CardView({
   }, [generation, imageKey])
   // The card stays readable with the image's own failure tag; reconnecting retries the generation.
   useEffect(() => {
-    if (failedImage !== imageKey || !onRetry) return
+    if (pending || failedImage !== imageKey || !onRetry) return
     window.addEventListener("online", onRetry)
     return () => {
       window.removeEventListener("online", onRetry)
     }
-  }, [failedImage, imageKey, onRetry])
+  }, [failedImage, imageKey, onRetry, pending])
   const canPaint =
     !pending &&
     readyImage === imageKey &&
@@ -790,7 +793,7 @@ export function CardView({
     )
   }
   const faceCatalog = catalog
-  const preparing = generation !== undefined && pending
+  const preparing = generation !== undefined && pending && preparedImages === undefined
   const views = faces.map((face, ordinal) => {
     const faceId = face["id"] as string
     const wording = faceCatalog?.index.wording(faceId, region)

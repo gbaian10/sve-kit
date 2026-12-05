@@ -117,6 +117,45 @@ function ready(client: SnapshotClient) {
   return snapshot
 }
 
+it("lets a standalone card open while writing its verified snapshot record", async () => {
+  const served = origin()
+  const storage = memoryCache()
+  const writing = Promise.withResolvers<undefined>()
+  const release = Promise.withResolvers<undefined>()
+  const open = storage.open.bind(storage)
+  vi.spyOn(storage, "open").mockImplementation(async (name) => {
+    const cache = await open(name)
+    if (name.startsWith("sve-snapshot:")) {
+      const put = cache.put.bind(cache)
+      vi.spyOn(cache, "put").mockImplementation(async (request, response) => {
+        const url = request instanceof Request ? request.url : String(request)
+        if (url.includes("/card-jp/")) {
+          writing.resolve(undefined)
+          await release.promise
+        }
+        await put(request, response)
+      })
+    }
+    return cache
+  })
+  const client = createSnapshotClient(base, {
+    cardOnly: true,
+    fetch: served.fetch,
+    cacheStorage: storage,
+  })
+  const opening = client.load()
+  try {
+    await writing.promise
+    expect(client.status()).toMatchObject({ state: "ready" })
+    await expect(
+      locateCard(client, { namespace: "official", key: "BP01-002a" }),
+    ).resolves.toMatchObject({ printing: { id: "p:bp01-002-alt" } })
+  } finally {
+    release.resolve(undefined)
+    await opening
+  }
+})
+
 it("keeps an in-flight card on its manifest when search adopts a changed File at the same key", async () => {
   const storage = memoryCache()
   const files = new Map(built.files)

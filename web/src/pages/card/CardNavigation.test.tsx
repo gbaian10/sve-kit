@@ -5,8 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { buildSnapshot } from "../../../scripts/fixture/build"
 import { routeState } from "../../app/listEntryState"
 import { ToastProvider } from "../../components/ui/Toast"
-import { type CardSummary, catalogOf, type SnapshotClient } from "../../data"
+import { type CardSummary, locateCard, type SnapshotClient, stringValue } from "../../data"
 import { createSnapshotClient } from "../../data/client"
+import { canonical } from "../../data/format-v3/json"
+import { digest } from "../../data/format-v3/sha256"
 import { DEFAULT_PREFS, prefsStore } from "../../settings"
 import { renderRoutes } from "../../test-utils"
 import { memoryCache } from "../../test-utils/cache"
@@ -21,7 +23,12 @@ vi.mock("../../app/snapshot", async (original) => ({
   ...(await original<typeof import("../../app/snapshot")>()),
   useCardSnapshot: () => ({ client: state.client, status: { state: "ready" } }),
   useRouteEdition: () => "jp",
-  useSearchReadiness: () => ({ phase: "ready", retry: () => undefined }),
+  useCardBackground: () => undefined,
+  useSearchReadiness: () => ({
+    phase: "ready",
+    manifestHash: state.client?.snapshot()?.manifestHash,
+    retry: () => undefined,
+  }),
   useWorkerSuggestions: () => ({
     lastInput: null,
     result: { phase: "pending" },
@@ -44,59 +51,44 @@ vi.mock("../../app/snapshot", async (original) => ({
 const built = await buildSnapshot({ encodeImage: () => Promise.resolve(new Uint8Array([1])) })
 
 let sequence = 0
-async function setup(pendingCandidate = false, blockBackground = false) {
+async function setup({
+  pendingCandidate = false,
+  blockBackground = false,
+  waitForImage = true,
+} = {}) {
   const base = `https://navigation-${String(sequence++)}.test`
+  const files = new Map(built.files)
+  const pointerPath = "snapshots/preview/current.json"
+  const select = (path: string, hash: string) => {
+    files.set(pointerPath, canonical({ manifest_path: path, manifest_sha256: hash }))
+  }
+  const manifest = canonical(built.manifest)
+  select(built.manifestPath, digest(manifest))
   const source = createSnapshotClient(base, {
+    cardOnly: true,
+    entry: "preview",
     cacheStorage: memoryCache(),
     fetch: (url) => {
-      const bytes = built.files.get(url.slice(base.length + 1))
+      const bytes = files.get(url.slice(base.length + 1))
       return Promise.resolve(
         bytes ? new Response(bytes.slice().buffer) : new Response(null, { status: 404 }),
       )
     },
   })
   await source.load()
-  let snapshot = source.snapshot()
+  const snapshot = source.snapshot()
   if (!snapshot) throw new Error("missing synthetic snapshot")
   const historyKey = [...snapshot.files].find(
     ([, file]) => file["purpose"] === "history" && file["region"] === "jp",
   )?.[0]
   if (!historyKey) throw new Error("missing synthetic history")
-  if (pendingCandidate) {
-    const history = await source.fragments(historyKey)
-    const revision = history
-      .flatMap((part) => (part.table === "face_revision" ? part.rows : []))
-      .find((row) => row["face_id"] === "f:bp01-021")
-    if (!revision) throw new Error("missing historical synthetic revision")
-    snapshot = {
-      ...snapshot,
-      bootstrap: snapshot.bootstrap.map((part) => ({
-        ...part,
-        rows: part.rows.map((row) =>
-          part.table === "face" && row["id"] === "f:bp01-021"
-            ? {
-                ...row,
-                current: [],
-                wording: [
-                  {
-                    region: "jp",
-                    state: "pending",
-                    display: { revision_id: null, basis: "candidates" },
-                    candidates: [
-                      { printing_id: "p:bp01-021", revision_id: revision["id"] ?? null },
-                    ],
-                    undated_printing_ids: [],
-                    common_name: null,
-                  },
-                ],
-              }
-            : row,
-        ),
-      })),
-    }
-  }
+  const historyRevision = pendingCandidate
+    ? (await source.fragments(historyKey))
+        .flatMap((part) => (part.table === "face_revision" ? part.rows : []))
+        .find((row) => row["face_id"] === "f:bp01-021")
+    : undefined
+  if (pendingCandidate && !historyRevision) throw new Error("missing historical synthetic revision")
   let hold: Promise<void> | undefined
-  let historyHold: Promise<void> | undefined
   let historyFailure = false
   let failedPurposes = new Set<string>()
   const backgroundReads: string[] = []
@@ -105,19 +97,18 @@ async function setup(pendingCandidate = false, blockBackground = false) {
   const backgroundHold = new Promise<void>((resolve) => {
     releaseBackground = resolve
   })
-  let pinnedSnapshot = snapshot
   let foregroundReads = 0
   let inflightReads = 0
   state.client = {
     ...source,
-    snapshot: () => pinnedSnapshot,
-    selectRegion: async (region) => {
+    cardLocations: async (hash, region) => {
       const pending = hold
       hold = undefined
       await pending
-      await source.selectRegion?.(region)
+      if (!source.cardLocations) throw new Error("missing card locations")
+      return source.cardLocations(hash, region)
     },
-    fragments: async (key, backgroundSignal) => {
+    fragments: async (key, backgroundSignal, hash, card) => {
       if (backgroundSignal) {
         backgroundReads.push(key)
         backgroundSignals.push(backgroundSignal)
@@ -129,25 +120,55 @@ async function setup(pendingCandidate = false, blockBackground = false) {
       }
       try {
         if (pendingCandidate && key === historyKey) {
-          await historyHold
           if (historyFailure) throw new Error("synthetic candidate history unavailable")
         }
-        const purpose = pinnedSnapshot.files.get(key)?.["purpose"]
+        const purpose = source.snapshot()?.files.get(key)?.["purpose"]
         if (typeof purpose === "string" && failedPurposes.has(purpose))
           throw new Error("synthetic read failure")
-        return await source.fragments(key, backgroundSignal)
+        const parts = await source.fragments(key, backgroundSignal, hash, card)
+        if (!historyRevision) return parts
+        return parts.map((part) =>
+          part.table !== "face"
+            ? part
+            : {
+                ...part,
+                rows: part.rows.map((row) =>
+                  row["id"] !== "f:bp01-021"
+                    ? row
+                    : {
+                        ...row,
+                        current: [],
+                        wording: [
+                          {
+                            region: "jp",
+                            state: "pending",
+                            display: { revision_id: null, basis: "candidates" },
+                            candidates: [
+                              {
+                                printing_id: "p:bp01-021",
+                                revision_id: stringValue(historyRevision["id"]),
+                              },
+                            ],
+                            undated_printing_ids: [],
+                            common_name: null,
+                          },
+                        ],
+                      },
+                ),
+              },
+        )
       } finally {
         if (!backgroundSignal) inflightReads -= 1
       }
     },
   }
-  const catalog = catalogOf(snapshot)
-  state.order = ["p:bp01-001", pendingCandidate ? "p:bp01-021" : "p:bp01-002", "p:bp01-003"].map(
-    (id) => {
-      const summary = catalog.summary(id)
+  state.order = await Promise.all(
+    ["BP01-001", pendingCandidate ? "BP01-021" : "BP01-002", "BP01-003"].map(async (key) => {
+      const { catalog, printing } = await locateCard(source, { namespace: "official", key })
+      const summary = catalog.summary(printing.id)
       if (!summary) throw new Error("missing synthetic card")
       return summary
-    },
+    }),
   )
   const first = state.order[0]
   if (!first) throw new Error("missing first card")
@@ -180,6 +201,10 @@ async function setup(pendingCandidate = false, blockBackground = false) {
   await waitFor(() => {
     expect(document.querySelector("article")).toHaveAttribute("aria-busy", "false")
   })
+  if (waitForImage)
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "下一張" })).toBeEnabled()
+    })
   // The page keeps reading after it is shown (printing metadata, related cards, thumbnails); a
   // hold placed by a test must catch the navigation's read, not one of these.
   await act(async () => {
@@ -195,15 +220,13 @@ async function setup(pendingCandidate = false, blockBackground = false) {
     backgroundReads,
     backgroundSignals,
     releaseBackground,
-    nextSnapshot: () => {
-      pinnedSnapshot = { ...pinnedSnapshot, manifestHash: "sha256:" + "0".repeat(64) }
-    },
-    holdHistory: () => {
-      let release: () => void = () => undefined
-      historyHold = new Promise<void>((resolve) => {
-        release = resolve
-      })
-      return release
+    nextSnapshot: async () => {
+      const updated = canonical({ ...built.manifest, published_at: "2026-12-05T00:00:00Z" })
+      const hash = digest(updated)
+      const path = `snapshots/manifests/${hash.slice(7)}.json`
+      files.set(path, updated)
+      select(path, hash)
+      await source.reload()
     },
     failHistory: (failed: boolean) => {
       historyFailure = failed
@@ -211,8 +234,7 @@ async function setup(pendingCandidate = false, blockBackground = false) {
     failReads: (purposes: readonly string[]) => {
       failedPurposes = new Set(purposes)
     },
-    // Locating the target always starts at selectRegion, so the hold waits there: no read the
-    // page already shown makes late (images, relations) can take it, however slow the machine.
+    // Hold the target's locator while its File reads are still unpublished.
     holdNextRead: () => {
       let release: () => void = () => undefined
       hold = new Promise<void>((resolve) => {
@@ -231,6 +253,7 @@ beforeEach(() => {
   })
 })
 afterEach(() => {
+  vi.useRealTimers()
   prefsStore.set(DEFAULT_PREFS)
 })
 
@@ -242,7 +265,7 @@ describe("card navigation commits", () => {
     await act(async () => {
       await h.router.navigate("/elsewhere")
     })
-    h.nextSnapshot()
+    await h.nextSnapshot()
     const release = h.holdNextRead()
     await act(async () => {
       await h.router.navigate("/cards/BP01-001", {
@@ -254,13 +277,31 @@ describe("card navigation commits", () => {
     await screen.findByRole("heading", { name: "試作見習兵" })
   })
 
-  it("replaces the retained page with a missing-target error and can navigate again", async () => {
+  it("keeps the full card, shows pending after 200 ms, and replaces it with the target error", async () => {
     const h = await setup()
     const release = h.holdNextRead()
+    const article = screen.getByRole("article")
+    const effect = article.querySelector("[data-field=effect]")
+    const image = article.querySelector("[data-selected-card-images] img")
+    expect(effect).toBeVisible()
+    expect(image).toBeVisible()
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
     await act(async () => {
       await h.router.navigate("/cards/MISSING-999")
     })
-    expect(screen.getByRole("heading", { name: "試作見習兵" })).toBeInTheDocument()
+    act(() => {
+      vi.advanceTimersByTime(199)
+    })
+    expect(screen.getByRole("heading", { name: "試作見習兵" })).toBeVisible()
+    expect(effect).toBeVisible()
+    expect(image).toBeVisible()
+    expect(screen.queryByText("切換卡片中…")).toBeNull()
+    act(() => {
+      vi.advanceTimersByTime(1)
+    })
+    expect(screen.getByText("切換卡片中…")).toBeVisible()
+    expect(effect).toBeVisible()
+    vi.useRealTimers()
     act(() => {
       release()
     })
@@ -272,19 +313,15 @@ describe("card navigation commits", () => {
     await screen.findByRole("heading", { name: "試作號令" })
   })
 
-  it("commits a located card whose text and image cannot load, then retries them", async () => {
+  it("offers a retry for a target with unavailable first-screen fragments", async () => {
     const user = userEvent.setup()
     const h = await setup()
     h.failReads(["detail", "images"])
     await user.click(screen.getByRole("button", { name: "下一張" }))
-    await screen.findByRole("heading", { name: "試作隊長" })
-    expect(screen.queryByRole("heading", { name: "無法定位卡片" })).not.toBeInTheDocument()
-    expect(screen.getByText("卡圖資訊載入失敗")).toBeInTheDocument()
-    expect((await screen.findAllByText("文字載入失敗，請稍後再試。")).length).toBeGreaterThan(0)
+    await screen.findByRole("heading", { name: "無法定位卡片" })
+    expect(screen.queryByRole("heading", { name: "試作見習兵" })).toBeNull()
     h.failReads([])
-    await user.click(screen.getByRole("button", { name: "上一張" }))
-    await screen.findByRole("heading", { name: "試作見習兵" })
-    await user.click(screen.getByRole("button", { name: "下一張" }))
+    await user.click(screen.getByRole("button", { name: "重試" }))
     await screen.findByRole("heading", { name: "試作隊長" })
     await waitFor(() => {
       expect(screen.queryByText("卡圖資訊載入失敗")).not.toBeInTheDocument()
@@ -293,7 +330,7 @@ describe("card navigation commits", () => {
   })
 
   it("reports failed candidate history as a target failure and retries the target", async () => {
-    const h = await setup(true)
+    const h = await setup({ pendingCandidate: true })
     h.failHistory(true)
     await userEvent.click(screen.getByRole("button", { name: "下一張" }))
     await screen.findByRole("heading", { name: "無法定位卡片" })
@@ -316,7 +353,7 @@ it("waits for the current image before preparing a neighbour, then switches with
     .mockImplementationOnce(() => currentDecode)
     .mockResolvedValue(undefined)
   Object.defineProperty(HTMLImageElement.prototype, "decode", { configurable: true, value: decode })
-  const h = await setup()
+  const h = await setup({ waitForImage: false })
   expect(h.backgroundReads).toHaveLength(0)
   await act(async () => {
     release()
@@ -366,15 +403,17 @@ it("discards a neighbour still preparing when the switch is turned off", async (
   })
   h.failReads(["print", "detail", "images", "history"])
   await userEvent.click(screen.getByRole("button", { name: "下一張" }))
-  await screen.findByRole("heading", { name: "試作隊長" })
-  expect(await screen.findByText("卡圖資訊載入失敗")).toBeInTheDocument()
+  await screen.findByRole("heading", { name: "無法定位卡片" })
+  h.failReads([])
+  await userEvent.click(screen.getByRole("button", { name: "重試" }))
+  expect(await screen.findByRole("heading", { name: "試作隊長" })).toBeVisible()
 })
 
 it.each(["button", "keyboard"])(
   "cancels background work at %s navigation intent until the target commits",
   async (action) => {
     prefsStore.set({ preloadNeighbours: true, preloadPrintings: true })
-    const h = await setup(false, true)
+    const h = await setup({ blockBackground: true })
     try {
       await waitFor(() => {
         expect(h.backgroundSignals.length).toBeGreaterThan(0)
