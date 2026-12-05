@@ -11,8 +11,15 @@ EN `Face.raw_text` retains the complete rendered effect, including separator
 lines. `Face.text` is the part before the first separator; `Face.sections`
 retains every later section, including empty sections. Missing effect/speech
 nodes are `None`; present empty nodes are empty strings. Traits retain both the
-original `Trait` value and the list split at the EN ` / ` delimiter. Numbers
+original `Trait` value and the list split at the EN `/` delimiter. Numbers
 such as `-` or leading zeros are never coerced here.
+
+Some English pages put token, equipment and crest definitions in `.speech`.
+The parsed document preserves that container as transcribed. The text plan
+recognizes the definition headers and appends their lines as a rules section
+before building wording comparisons and snapshots. Any remaining lines supply
+the printing's flavor text. The same classification runs on archived pages and
+on admitted parsed inputs.
 
 ## EN text rendering and registry projection
 
