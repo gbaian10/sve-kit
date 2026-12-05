@@ -1,12 +1,6 @@
 import PQueue from "p-queue"
 
-import {
-  cardPrintingSnapshot,
-  type CardRouteInput,
-  type CardSummary,
-  locateCard,
-  type SnapshotClient,
-} from "../data"
+import { type CardRouteInput, type CardSummary, locateCard, type SnapshotClient } from "../data"
 import { usesIntRoute } from "../domain/cardRoute"
 import { type CardContent, prepareCardContent, yieldCardPreload } from "./card-content"
 
@@ -61,13 +55,10 @@ export async function prefetchCards(
               if (!snapshot) return
               const hash = snapshot.manifestHash
               if (snapshot.region !== summary.region) {
-                snapshot = await cardPrintingSnapshot(
-                  client,
-                  snapshot,
-                  summary.cardId,
-                  summary.region,
-                  signal,
-                )
+                // The prepared page becomes the visited page, so it needs the region's whole
+                // catalog; a single card's bases would drop its related cards and labels.
+                snapshot = (await client.catalog?.(summary.region, signal)) ?? null
+                if (!snapshot || snapshot.manifestHash !== hash) return
               }
               signal.throwIfAborted()
               // A prepared resolver outlives its prefetch session; successful pages resume normal reads.
