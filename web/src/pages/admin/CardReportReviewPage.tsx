@@ -1,5 +1,5 @@
 /* eslint-disable i18next/no-literal-string -- The maintainer-only review page uses Traditional Chinese. */
-import { useFetcher, useLoaderData } from "react-router"
+import { Link as RouterLink, useFetcher, useLoaderData } from "react-router"
 
 import { useThemeAttributes } from "../../app/theme-attributes"
 import { Button } from "../../components/ui/Button"
@@ -186,17 +186,20 @@ export function CardReportReviewPage() {
       <h1 className="text-24 font-semibold text-text-1">卡片回報審核</h1>
       <nav aria-label="回報狀態" className="flex flex-wrap gap-2">
         {REPORT_STATUSES.map((item) => (
-          <Link
+          // The shared Link sets text-accent-text, which cn does not override on the accent fill.
+          <RouterLink
             key={item}
             to={queuePath(item)}
             aria-current={item === status ? "page" : undefined}
             className={cn(
-              "rounded-button border border-border-strong px-4 py-2 text-14 font-semibold",
-              item === status && "border-accent bg-accent text-accent-ink",
+              "rounded-button border px-4 py-2 text-14 font-semibold",
+              item === status
+                ? "border-accent bg-accent text-accent-ink"
+                : "border-border-strong text-accent-text hover:bg-surface-2",
             )}
           >
             {STATUS[item]}
-          </Link>
+          </RouterLink>
         ))}
       </nav>
       {page === null ? (
