@@ -25,6 +25,7 @@ import {
   titleOf,
   topOf,
 } from "./test-utils/layout"
+import { buildRecords } from "./search/records"
 import { withoutNumber } from "./test-utils/cards"
 import { repliesToMessage, replyToListControl, replyToQuery, replyToState } from "./respond"
 
@@ -221,17 +222,79 @@ describe("replies", () => {
     expect(title(back)).toBe("試作の竜騎士")
   })
 
-  it("opens a card in Japanese, whatever language its name was typed in", async () => {
-    for (const query of ["試作の竜騎士", "試作龍騎士", "Prototype Dragoon", "bp01 030"]) {
+  it("opens a card in the language its name was typed in", async () => {
+    for (const [query, print, language] of [
+      ["試作の竜騎士", "BP01-030 · ゴールド · 日本語版", "日本語"],
+      ["試作龍騎士", "BP01-030 · 金 · 日版", "繁中"],
+      ["Prototype Dragoon", "BP01EN-030 · Gold · EN", "English"],
+    ] as const) {
       const reply = await replyToQuery(data, query)
-      expect(title(reply)).toBe("試作の竜騎士")
-      expect(footer(reply)).toContain("BP01-030 · ゴールド · 日本語版")
+      expect(title(reply)).toBe(query)
+      expect(footer(reply)).toContain(print)
+      // That language is where the reply starts: its button is the one switched off.
+      expect(button(reply, language)).toMatchObject({ style: 1, disabled: true })
+      expect(buttons(reply).filter((item) => item.disabled === true)).toHaveLength(1)
     }
-    // The language of whoever asks only words what is not a card.
-    expect(title(await replyToQuery(data, "BP01-030", { defaultLang: "en" }))).toBe("試作の竜騎士")
-    // An EN card number names that EN printing, and a card only the EN catalog has is English.
-    expect(footer(await replyToQuery(data, "BP01EN-030"))).toContain("BP01EN-030 · Gold · EN")
     expect(title(await replyToQuery(data, "Prototype Squire"))).toBe("Prototype Squire")
+  })
+
+  it("opens a card number as the printing it names, whatever the language of whoever asks", async () => {
+    for (const defaultLang of ["ja", "zh-Hant", "en"] as const) {
+      for (const query of ["BP01-030", "bp01 030"]) {
+        const reply = await replyToQuery(data, query, { defaultLang })
+        expect(title(reply)).toBe("試作の竜騎士")
+        expect(footer(reply)).toContain("BP01-030 · ゴールド · 日本語版")
+      }
+      const english = await replyToQuery(data, "BP01EN-030", { defaultLang })
+      expect(title(english)).toBe("Prototype Dragoon")
+      expect(footer(english)).toContain("BP01EN-030 · Gold · EN")
+    }
+  })
+
+  it("opens a name typed whole as the same card picked from a list in that language", async () => {
+    for (const [whole, part] of [
+      ["試作の竜騎士", "竜"],
+      ["試作龍騎士", "龍"],
+      ["Prototype Dragoon", "Drag"],
+    ] as const) {
+      const picked = candidates(await replyToQuery(data, part)).find((item) =>
+        item.label.startsWith(whole),
+      )
+      expect(picked).toBeDefined()
+      expect(await replyToQuery(data, whole, { siteUrl: SITE })).toEqual(await press(picked!))
+    }
+  })
+
+  it("keeps a mixed list's printings until the reader presses a language button", async () => {
+    const lancer = data.records.byId.get("c:sd01-002")!
+    const squire = data.records.byId.get("c:bp01en-090")!.entries.en!
+    const sharedName = squire.names.find((name) => name.lang === "en")!
+    const records = buildRecords([
+      {
+        region: "jp",
+        sets: data.records.sets.jp,
+        isEvolved: () => false,
+        entries: [lancer.entries.jp!],
+      },
+      {
+        region: "en",
+        sets: data.records.sets.en,
+        isEvolved: () => false,
+        entries: [{ ...squire, aliases: [{ ...sharedName, lang: "zh-Hant" }] }, lancer.entries.en!],
+      },
+    ])
+    const pair = { ...data, records }
+    const list = await replyToQuery(pair, "Prototype", { defaultLang: "zh-Hant" })
+    expect(candidates(list).map((item) => item.label)).toEqual([
+      "Prototype Squire · BP01EN-090",
+      "Prototype Lancer · SD01EN-002",
+    ])
+    const chinese = decodeListId(button(list, "繁中").custom_id ?? "")
+    const switched = await replyToListControl(pair, chinese!)
+    expect(candidates(switched).map((item) => item.label)).toEqual([
+      "Prototype Squire · BP01EN-090",
+      "試作槍兵 · SD01-002",
+    ])
   })
 
   it("offers only the languages a card has, and no row for one alone", async () => {
@@ -589,9 +652,11 @@ describe("replies", () => {
     expect(noteOf(partial)).toBe("もしかして **試作の竜騎士**")
     expect(title(partial)).toBe("試作の竜騎士")
     const typo = await replyToQuery(data, "Prototpye Dragoon")
-    // The guess is named as it was typed, above the card in Japanese.
     expect(noteOf(typo)).toBe("Did you mean **Prototype Dragoon**?")
-    expect(title(typo)).toBe("試作の竜騎士")
+    expect(title(typo)).toBe("Prototype Dragoon")
+    const chinese = await replyToQuery(data, "試作龍")
+    expect(noteOf(chinese)).toBe("可能是 **試作龍騎士**")
+    expect(title(chinese)).toBe("試作龍騎士")
   })
 
   it("says when nothing matches, without letting the echoed text format or ping", async () => {

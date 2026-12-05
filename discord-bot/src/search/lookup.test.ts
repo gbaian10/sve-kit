@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 
+import type { TextLang } from "../../../web/src/domain/search"
 import { CARDS, testRecords } from "../test-utils/cards"
 import { compareCardNo, lookup, type LookupResult } from "./lookup"
 
@@ -34,6 +35,92 @@ describe("query rules", () => {
       lang: "en",
     })
     expect(card(lookup(records, "BP04-124", { defaultLang: "ja" })).hit.lang).toBe("ja")
+  })
+
+  it("reads a name spelled the same in two languages as the reader's", () => {
+    const shared = testRecords([
+      {
+        id: "concentration",
+        ja: "精神統一",
+        zh: "精神統一",
+        en: "Concentration",
+        jp: ["BP04-049"],
+        enNos: ["BP04-049EN"],
+      },
+    ])
+    const hitOf = (text: string, defaultLang?: TextLang) =>
+      card(lookup(shared, text, defaultLang === undefined ? {} : { defaultLang })).hit
+    // Typed whole, in part, and a character off.
+    for (const text of ["精神統一", "精神統", "精神統二"]) {
+      expect(hitOf(text)).toMatchObject({ cardId: "c:concentration", lang: "zh-Hant" })
+      expect(hitOf(text, "zh-Hant").lang).toBe("zh-Hant")
+      expect(hitOf(text, "ja").lang).toBe("ja")
+      // The reader's language is neither: the first the catalog lists.
+      expect(hitOf(text, "en").lang).toBe("ja")
+    }
+    // A name of one language alone says which was typed, whoever reads.
+    expect(hitOf("Concentration", "ja")).toMatchObject({ region: "en", lang: "en" })
+    expect(card(lookup(records, "ゴブリンプリンセス", { defaultLang: "en" })).hit.lang).toBe("ja")
+  })
+
+  it("resolves a shared evolved name before displaying the base card", () => {
+    const pair = testRecords([
+      {
+        id: "base",
+        ja: "試作兵",
+        zh: "試作士兵",
+        en: "Unit",
+        jp: ["BP01-010"],
+        enNos: ["BP01-010EN"],
+      },
+      {
+        id: "evolved",
+        ja: "守備隊長",
+        zh: "守備隊長",
+        en: "Unit",
+        jp: ["BP01-011"],
+        enNos: ["BP01-011EN"],
+        evolved: true,
+      },
+    ])
+    expect(card(lookup(pair, "守備隊長", { defaultLang: "zh-Hant" })).hit).toMatchObject({
+      cardId: "c:base",
+      printingId: "p:BP01-010",
+      lang: "zh-Hant",
+    })
+  })
+
+  it("lets the reader's language choose no printing, so neither the order of a list", () => {
+    // C.C. is this card's name in all three languages: English would be the EN printing.
+    const everywhere = testRecords([
+      { id: "cc", ja: "C.C.", zh: "C.C.", en: "C.C.", jp: ["BP04-LD01"], enNos: ["BP04-LD01EN"] },
+    ])
+    for (const [reader, lang] of [
+      ["ja", "ja"],
+      ["zh-Hant", "zh-Hant"],
+      ["en", "ja"],
+    ] as const)
+      expect(card(lookup(everywhere, "C.C.", { defaultLang: reader })).hit).toMatchObject({
+        printingId: "p:BP04-LD01",
+        region: "jp",
+        lang,
+      })
+    // Made-up names that share a word, numbered in opposite orders in the two catalogs.
+    const clubs = testRecords(
+      Array.from({ length: 10 }, (_, index) => ({
+        id: `club-${String(index)}`,
+        ja: `Club J${String(index)}`,
+        zh: `社團${String(index)}`,
+        en: `Club E${String(index)}`,
+        jp: [`BP01-0${String(10 + index)}`],
+        enNos: [`BP01-0${String(30 - index)}EN`],
+      })),
+    )
+    const offered = (reader: TextLang) =>
+      choices(lookup(clubs, "Club", { defaultLang: reader })).hits.map((hit) => hit.printingId)
+    expect(offered("ja")).toEqual(["p:BP01-010", "p:BP01-011"])
+    expect(offered("en")).toEqual(offered("ja"))
+    expect(offered("zh-Hant")).toEqual(offered("ja"))
   })
 
   it("answers a whole name in any language with one card, in that language", () => {

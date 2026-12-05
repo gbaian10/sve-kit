@@ -135,10 +135,19 @@ the top:
 Under the container, at the top level of the message, is one more row: the link to the site, the
 button that changes the image size and "Hide controls".
 
-A query that finds one card opens it in Japanese with the large image, for `[[…]]` and for
-`/sve-card`, whatever language its name was typed in: the JP printing, with the other languages
-a button away. Only an EN card number, which names that EN printing, and a card the JP catalog
-does not have open in English. The command takes the query and nothing else. "Small image" draws
+A query that finds one card opens it with the large image, for `[[…]]` and for `/sve-card`, in
+the language its name was typed in: Japanese and Traditional Chinese on the JP printing, English
+on the EN one, with the other languages a button away. A card number says nothing of the
+language its reader wants, so it opens the printing it names: a JP number in Japanese, an EN
+number in English. For a name spelled the same in two languages of one printing (風神 in
+Japanese and Traditional Chinese), the bot prefers the reader's language when it is one of them:
+the user's Discord language for `/sve-card`, or `DEFAULT_LANG` for `[[…]]`. Otherwise the first
+matching name in catalog order wins. The reader's language never chooses the printing, so the
+order of a list and the printing a price is for do not depend on who asks. An EN-only card with
+a Traditional Chinese name can open in Traditional Chinese on its EN printing. When the printing
+has no name in the requested language, it opens in its printed language. Untranslated effect
+text is shown as printed. Autocomplete suggestions show the name and number of the printing they
+open, in its opening language. The command takes the query and nothing else. "Small image" draws
 the image as a thumbnail beside the name and the type line instead (a section with an
 accessory), and "Large image" brings it back. The size is part of every control's `custom_id`,
 so the language buttons, printings, evolved and other-face buttons, mentioned cards, reset and a
@@ -160,18 +169,21 @@ line said about a card ("Did you mean …?") is a text above its container.
 
 The list of a card look-up ends with the language buttons of a card reply: those of the
 languages any of the cards listed can be read in, and no row when that is one alone. A name is
-answered in the language it was typed in: the list is worded in it and names the cards in it. A
-card number, whole or its first characters, says nothing of the language its reader wants: its
-list is worded in the reader's language, and names the cards in Japanese as a card opens (in
-English for an EN number). Pressing a language redraws the list with the cards named in it, the
-wording as it was, and each button opening what that language's button on the card leads to:
-Japanese and Traditional Chinese on the JP printing, English on the EN one, each under the
+answered in the language it was typed in. If the first name is shared, the list uses the reader's
+language for its card names when every button would still open the same printing. Otherwise the
+card names start in the first match's catalog language. A card number, whole or its first
+characters, says nothing of the language its reader wants: its list is worded in the reader's
+language, and names the cards in Japanese as a card opens (in English for an EN number).
+Pressing a language redraws the list with the cards named in it, the wording as it was, and each
+button opening what that language's button on the card leads to: Japanese and Traditional
+Chinese on the JP printing, English on the EN one, each under the
 number of that printing (a number typed stays as typed). A card without that text stays as it is
-printed. So a card picked from a list opens in the language the list was read in, where a query
-that finds one card opens it in Japanese. The language buttons carry the query instead of a card
-(`v3:list:<lang of the wording>:<lang of the names>:<user id>:<query>`), and the look-up is run
-again; a query too long for a `custom_id` gets no such row. The list of a price look-up has none
-either: a preview has no language to switch, so its list reads in the one the preview will.
+printed. So a card picked from a list opens in the language the list was read in, as a name
+typed whole opens in the language it was typed in. The language buttons carry the query instead
+of a card (`v3:list:<lang of the wording>:<lang of the names>:<user id>:<query>`), and the
+look-up is run again; a query too long for a `custom_id` gets no such row. The list of a price
+look-up has none either: a preview has no language to switch, so its list reads in the one the
+preview will.
 
 Discord's limits for such a message are 40 components and 4,000 characters over all texts.
 The fullest card of the real data needs 31 and about 640. The builder keeps to both whatever
@@ -309,7 +321,7 @@ its owner can read the file (`chmod 600`). The token is never logged.
 | `PRICE_ORIGIN`           | no       | HTTPS origin of the site the quotes are read from; with the next, or none |
 | `PRICE_ACCESS_FILE`      | no       | `KEY=value` file with the id and secret of its Access service token       |
 | `PRICE_SHOP_ORDER`       | no       | Shops of a price preview listed shop by shop, in order: ids or names      |
-| `DEFAULT_LANG`           | no       | `zh-Hant` (default), `ja` or `en`: what `[[…]]` says besides a card       |
+| `DEFAULT_LANG`           | no       | `zh-Hant` (default), `ja` or `en`: the reader's language for `[[…]]`      |
 
 ```bash
 bun run check       # load the settings and the data, then exit (no connection)
