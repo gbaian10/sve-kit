@@ -169,12 +169,14 @@ line said about a card ("Did you mean …?") is a text above its container.
 
 The list of a card look-up ends with the language buttons of a card reply: those of the
 languages any of the cards listed can be read in, and no row when that is one alone. A name is
-answered in the language it was typed in: the list is worded in it and names the cards in it. A
-card number, whole or its first characters, says nothing of the language its reader wants: its
-list is worded in the reader's language, and names the cards in Japanese as a card opens (in
-English for an EN number). Pressing a language redraws the list with the cards named in it, the
-wording as it was, and each button opening what that language's button on the card leads to:
-Japanese and Traditional Chinese on the JP printing, English on the EN one, each under the
+answered in the language it was typed in. If the first name is shared, the list uses the reader's
+language for its card names when every button would still open the same printing. Otherwise the
+card names start in the first match's catalog language. A card number, whole or its first
+characters, says nothing of the language its reader wants: its list is worded in the reader's
+language, and names the cards in Japanese as a card opens (in English for an EN number).
+Pressing a language redraws the list with the cards named in it, the wording as it was, and each
+button opening what that language's button on the card leads to: Japanese and Traditional
+Chinese on the JP printing, English on the EN one, each under the
 number of that printing (a number typed stays as typed). A card without that text stays as it is
 printed. So a card picked from a list opens in the language the list was read in, as a name
 typed whole opens in the language it was typed in. The language buttons carry the query instead

@@ -63,6 +63,33 @@ describe("query rules", () => {
     expect(card(lookup(records, "ゴブリンプリンセス", { defaultLang: "en" })).hit.lang).toBe("ja")
   })
 
+  it("resolves a shared evolved name before displaying the base card", () => {
+    const pair = testRecords([
+      {
+        id: "base",
+        ja: "試作兵",
+        zh: "試作士兵",
+        en: "Unit",
+        jp: ["BP01-010"],
+        enNos: ["BP01-010EN"],
+      },
+      {
+        id: "evolved",
+        ja: "守備隊長",
+        zh: "守備隊長",
+        en: "Unit",
+        jp: ["BP01-011"],
+        enNos: ["BP01-011EN"],
+        evolved: true,
+      },
+    ])
+    expect(card(lookup(pair, "守備隊長", { defaultLang: "zh-Hant" })).hit).toMatchObject({
+      cardId: "c:base",
+      printingId: "p:BP01-010",
+      lang: "zh-Hant",
+    })
+  })
+
   it("lets the reader's language choose no printing, so neither the order of a list", () => {
     // C.C. is this card's name in all three languages: English would be the EN printing.
     const everywhere = testRecords([

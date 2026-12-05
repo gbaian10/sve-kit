@@ -126,11 +126,25 @@ function cardChoices(
   const languages = NAME_LANGS.filter((lang) =>
     named.get(lang)?.some((choice) => choice.state.lang === lang),
   )
-  const opens = first?.matched !== undefined ? first.lang : first?.region === "en" ? "en" : "ja"
-  const nameLang =
-    [options.listLang, opens].find((lang) => lang !== undefined && languages.includes(lang)) ??
-    languages[0] ??
-    opens
+  const original = first?.matchedLang ?? (first?.region === "en" ? "en" : "ja")
+  const baseline = languages.includes(original) ? original : (languages[0] ?? original)
+  let nameLang = baseline
+  if (options.listLang !== undefined && languages.includes(options.listLang)) {
+    nameLang = options.listLang
+  } else if (
+    first?.matchedLang !== undefined &&
+    first.lang !== original &&
+    languages.includes(first.lang)
+  ) {
+    // Only an explicit language button may select another candidate's regional printing.
+    const before = named.get(baseline) ?? []
+    const after = named.get(first.lang) ?? []
+    if (
+      before.length === after.length &&
+      before.every((choice, index) => choice.state.intId === after[index]?.state.intId)
+    )
+      nameLang = first.lang
+  }
   return choicesReply(named.get(nameLang) ?? [], { ...options, nameLang, languages })
 }
 
@@ -245,8 +259,7 @@ export async function replyForQuery<R>(
     ...(options.siteUrl !== undefined ? { siteUrl: options.siteUrl } : {}),
     query: result.query,
     total: result.total,
-    searchRegion:
-      result.hits[0]?.lang === "en" && !numbers ? "en" : (result.hits[0]?.region ?? "jp"),
+    searchRegion: result.hits[0]?.matchedLang === "en" ? "en" : (result.hits[0]?.region ?? "jp"),
     lang: numbers ? defaultLang : (result.hits[0]?.lang ?? defaultLang),
   })
 }

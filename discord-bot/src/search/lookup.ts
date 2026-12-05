@@ -21,6 +21,8 @@ export interface Hit {
   readonly lang: TextLang
   /** The name the query matched or resembles; absent when a card number matched. */
   readonly matched?: string
+  /** Catalog language before resolving a shared name for the reader. */
+  readonly matchedLang?: TextLang
 }
 
 export type LookupResult =
@@ -69,8 +71,8 @@ interface Found {
   readonly region?: Region
   readonly printingId?: string
   readonly name?: CardName
-  /** The base card answering for an evolved card that matched, not a match of its own. */
-  readonly standIn?: boolean
+  /** The evolution whose match the base card represents. */
+  readonly matchedEvolution?: CardRecord
 }
 
 /** The printing a name of that language is read on: EN for English where the card has one. */
@@ -79,30 +81,27 @@ function nameRegion(record: CardRecord, lang: TextLang | undefined): Region {
   return record.entries[preferred] ? preferred : preferred === "jp" ? "en" : "jp"
 }
 
-// 風神 is one card's name in Japanese and in Traditional Chinese: the reader's language says
-// which was typed. Only between languages of one printing, so no order or price follows the reader.
-function asRead(record: CardRecord, name: CardName, reader: TextLang): CardName {
-  const twin = record.names.find(
-    (item) => item.lang === reader && item.normalized === name.normalized,
-  )
-  return twin && nameRegion(record, twin.lang) === nameRegion(record, name.lang) ? twin : name
-}
-
-function nameHit(
-  record: CardRecord,
-  name: CardName | undefined,
-  fallback: TextLang,
-): Hit | undefined {
+function nameHit(item: Found, reader: TextLang): Hit | undefined {
+  const { record, name } = item
   const region = nameRegion(record, name?.lang)
   const entry = record.entries[region]
   const printingId = entry ? representativePrinting(entry, region) : undefined
   if (printingId === undefined) return undefined
+  // An evolved name can point to its base. Resolve the spelling on the card that matched,
+  // but only offer the reader's language on the printing that will actually open.
+  const shared =
+    name &&
+    name.lang !== reader &&
+    region === nameRegion(record, reader) &&
+    (item.matchedEvolution ?? record).names.some(
+      (other) => other.lang === reader && other.normalized === name.normalized,
+    )
   return {
     cardId: record.cardId,
     printingId,
     region,
-    lang: name?.lang ?? (region === "en" ? "en" : fallback),
-    ...(name ? { matched: name.text } : {}),
+    lang: shared ? reader : (name?.lang ?? (region === "en" ? "en" : reader)),
+    ...(name ? { matched: name.text, matchedLang: name.lang } : {}),
   }
 }
 
@@ -117,7 +116,7 @@ function grouped(records: CardRecords, found: readonly Found[]): Found[] {
           record: base,
           rank: item.rank,
           score: item.score,
-          standIn: true,
+          matchedEvolution: item.record,
           ...(item.name ? { name: item.name } : {}),
         }
       : item
@@ -127,7 +126,9 @@ function grouped(records: CardRecords, found: readonly Found[]): Found[] {
       own.rank < known.rank ||
       (own.rank === known.rank &&
         (own.score > known.score ||
-          (own.score === known.score && known.standIn === true && own.standIn !== true)))
+          (own.score === known.score &&
+            known.matchedEvolution !== undefined &&
+            own.matchedEvolution === undefined)))
     )
       groups.set(own.record.cardId, own)
   }
@@ -169,7 +170,7 @@ function settle(
             region: item.region,
             lang: item.region === "en" ? "en" : reader,
           }
-        : nameHit(item.record, item.name && asRead(item.record, item.name, reader), reader)
+        : nameHit(item, reader)
     if (!hit) return []
     // The number of the printing the hit opens: the one that matched, or the card's
     // representative printing for a name. It is the number a list of candidates shows.

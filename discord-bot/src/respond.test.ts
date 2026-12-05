@@ -25,6 +25,7 @@ import {
   titleOf,
   topOf,
 } from "./test-utils/layout"
+import { buildRecords } from "./search/records"
 import { withoutNumber } from "./test-utils/cards"
 import { repliesToMessage, replyToListControl, replyToQuery, replyToState } from "./respond"
 
@@ -262,6 +263,38 @@ describe("replies", () => {
       expect(picked).toBeDefined()
       expect(await replyToQuery(data, whole, { siteUrl: SITE })).toEqual(await press(picked!))
     }
+  })
+
+  it("keeps a mixed list's printings until the reader presses a language button", async () => {
+    const lancer = data.records.byId.get("c:sd01-002")!
+    const squire = data.records.byId.get("c:bp01en-090")!.entries.en!
+    const sharedName = squire.names.find((name) => name.lang === "en")!
+    const records = buildRecords([
+      {
+        region: "jp",
+        sets: data.records.sets.jp,
+        isEvolved: () => false,
+        entries: [lancer.entries.jp!],
+      },
+      {
+        region: "en",
+        sets: data.records.sets.en,
+        isEvolved: () => false,
+        entries: [{ ...squire, aliases: [{ ...sharedName, lang: "zh-Hant" }] }, lancer.entries.en!],
+      },
+    ])
+    const pair = { ...data, records }
+    const list = await replyToQuery(pair, "Prototype", { defaultLang: "zh-Hant" })
+    expect(candidates(list).map((item) => item.label)).toEqual([
+      "Prototype Squire · BP01EN-090",
+      "Prototype Lancer · SD01EN-002",
+    ])
+    const chinese = decodeListId(button(list, "繁中").custom_id ?? "")
+    const switched = await replyToListControl(pair, chinese!)
+    expect(candidates(switched).map((item) => item.label)).toEqual([
+      "Prototype Squire · BP01EN-090",
+      "試作槍兵 · SD01-002",
+    ])
   })
 
   it("offers only the languages a card has, and no row for one alone", async () => {
