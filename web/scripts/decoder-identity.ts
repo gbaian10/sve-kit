@@ -71,6 +71,15 @@ async function decoderIdentity(
           if (node.source.type !== "Literal" || typeof node.source.value !== "string")
             this.error(`Declare a resolvable decoder import in ${id}`)
         },
+        // This build loads no .env files or app defines, so their values would not reach the hash.
+        MemberExpression: (node) => {
+          if (
+            node.object.type === "MetaProperty" &&
+            node.property.type === "Identifier" &&
+            node.property.name === "env"
+          )
+            this.error(`Pass environment values into the decoder instead of reading them in ${id}`)
+        },
         NewExpression: (node) => {
           if (
             node.callee.type !== "Identifier" ||

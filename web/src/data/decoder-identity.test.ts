@@ -269,7 +269,7 @@ it("injects the production identities into the main module and a Worker, and upd
   }
 }, 30_000)
 
-it("rejects a missing schema and an import that Vite cannot resolve statically", async () => {
+it("rejects a missing schema, an unresolvable import and an environment read", async () => {
   const tree = sourceTree()
   tree.write("probe.ts", 'export const uiLabel = "Before"\n')
   const buildApp = () =>
@@ -288,6 +288,10 @@ it("rejects a missing schema and an import that Vite cannot resolve statically",
     )
     await expect(buildApp()).rejects.toThrow("Declare a resolvable decoder import")
     tree.replace(entries.search, "void import(String(Date.now()))\n", "")
+    const decode = "src/data/format-v3/decode.ts"
+    tree.replace(decode, "return row", "return import.meta.env.MODE === 'test' ? row : row")
+    await expect(buildApp()).rejects.toThrow("Pass environment values into the decoder")
+    tree.replace(decode, "return import.meta.env.MODE === 'test' ? row : row", "return row")
     rmSync(tree.schemaFile)
     await expect(buildApp()).rejects.toThrow("contract.schema.json")
   } finally {
