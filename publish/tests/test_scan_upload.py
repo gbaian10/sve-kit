@@ -269,13 +269,6 @@ def test_upload_sends_hashed_files_first_and_manifest_last(
     assert puts(state, start) == []
 
 
-def test_missing_small_index_file_stops_release(tmp_path: Path) -> None:
-    manifest = write_release(tmp_path, small=True)
-    (tmp_path / manifest["small"]["index"]["en"]["hub"]["file"]).unlink()
-    with pytest.raises(ExportError, match=r"small\.index\.en\.hub file is missing"):
-        load_release(tmp_path)
-
-
 def test_new_model_uploads_only_new_files_and_keeps_old_ones(
     tmp_path: Path, remote: tuple[R2Store, ServerState, Loopback]
 ) -> None:

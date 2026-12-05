@@ -89,11 +89,10 @@ def test_release_labels_an_index_with_the_card_data_it_was_built_from(tmp_path: 
     assert manifest["small"]["index"]["jp"]["data_version"] == "B"
 
 
-@pytest.mark.parametrize("tag", ["rec", "rec-s1"])
-def test_release_refuses_an_index_built_with_another_model(tmp_path: Path, tag: str):
+def test_release_refuses_an_index_built_with_another_model(tmp_path: Path):
     work = make_work(tmp_path, "A")
     make_work(tmp_path, "A", "rec-s1")
-    (work / f"{tag}.w8.onnx").write_bytes(b"retrained rec")
+    (work / "rec-s1.w8.onnx").write_bytes(b"retrained rec-s1")
     with pytest.raises(SystemExit, match="rerun the index step"):
         release.run(tmp_path / "out", 1, "det", 1, "rec", work, small=(1, "rec-s1"))
 

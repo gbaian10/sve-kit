@@ -121,13 +121,19 @@ the fixed deck set of the 6 held-out events. The independent-proxy control score
 those sets. The deck rows below replay one frozen `det-1` pass and divide by every labelled card, so `rec-1`
 reads 862 there against 861 from the `deck-label` flow in the table above.
 
+The maintainer took the 21 first-wave CP05 deck photos (318 labelled card instances) and the separate
+second-wave photo (20 labelled card instances). For both sets, SIFT matches to official Japanese card images
+provide the reference card IDs and corners. Both sets were used only for evaluation and never entered training.
+The 165-card evaluation above uses reference-corner crops of the 136 first-wave cards estimated to be at least
+40% visible and 29 cards from an additional image of a printed store buylist.
+
 | Held-out set or measurement                                        | `rec-1` | `rec-s1` |
 | ------------------------------------------------------------------ | ------- | -------- |
 | Single-card photos, top-1 (429)                                    | 399/429 | 402/429  |
 | Single-card photos, correct among accepted                         | 387/390 | 389/392  |
 | Deck photos of the 6 held-out events, top-1                        | 862/894 | 869/894  |
-| CP05 deck photos, top-1                                            | 118/318 | 115/318  |
-| CP05 second wave, top-1                                            | 8/20    | 5/20     |
+| CP05 deck photos (21 photos), top-1                                | 118/318 | 115/318  |
+| CP05 second wave (1 photo), top-1                                  | 8/20    | 5/20     |
 | Stored burst crops read directly, top-1                            | 17/86   | 2/86     |
 | WebGPU inference per crop on the maintainer's phone (research run) | ~10 ms  | ~6.6 ms  |
 
