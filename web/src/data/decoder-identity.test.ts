@@ -44,8 +44,14 @@ function sourceTree() {
     cpSync(path.join(web, "src", directory), path.join(root, "src", directory), { recursive: true })
   cpSync(path.join(web, "tsconfig.base.json"), path.join(root, "tsconfig.base.json"))
   symlinkSync(path.join(web, "node_modules"), path.join(root, "node_modules"), "dir")
-  const decoderIds = () =>
-    decoderIdentityPlugins({ root, entries, inputs: ["tsconfig.base.json"], schemaFile })
+  const decoderIds = (defineKeys: readonly string[] = []) =>
+    decoderIdentityPlugins({
+      root,
+      entries,
+      inputs: ["tsconfig.base.json"],
+      schemaFile,
+      defineKeys,
+    })
   const write = (file: string, source: string) => {
     writeFileSync(path.join(root, file), source)
   }
@@ -296,5 +302,60 @@ it("rejects a missing schema, an unresolvable import and an environment read", a
     await expect(buildApp()).rejects.toThrow("contract.schema.json")
   } finally {
     tree.dispose()
+  }
+})
+
+it.each(["SVE_PRICES_ENABLED", "BUILD_CONFIG.prices"])(
+  "rejects the app define %s inside the decoder graph",
+  async (key) => {
+    const tree = sourceTree()
+    try {
+      tree.write("probe.ts", 'export const uiLabel = "Before"\n')
+      tree.replace("src/data/format-v3/decode.ts", "return row", `return ${key} ? row : {}`)
+      const define = { [key]: false }
+      await expect(
+        build({
+          root: tree.root,
+          configFile: false,
+          logLevel: "silent",
+          define,
+          plugins: [tree.decoderIds(Object.keys(define)).app],
+          build: { write: false, rolldownOptions: { input: path.join(tree.root, "probe.ts") } },
+        }),
+      ).rejects.toThrow(`App define ${key} is not available to decoder dependencies`)
+    } finally {
+      tree.dispose()
+    }
+  },
+)
+
+it("keeps both identities stable across checkout paths outside the working directory", async () => {
+  const first = sourceTree()
+  const moved = sourceTree()
+  const identities = async (tree: ReturnType<typeof sourceTree>) => {
+    tree.write(
+      "probe.ts",
+      'import { SNAPSHOT_DECODER_ID, SEARCH_DECODER_ID } from "./src/data/decoder-id"\n' +
+        "console.log(SNAPSHOT_DECODER_ID, SEARCH_DECODER_ID)\n",
+    )
+    const result = await build({
+      root: tree.root,
+      configFile: false,
+      logLevel: "silent",
+      plugins: [tree.decoderIds().app],
+      build: { write: false, rolldownOptions: { input: path.join(tree.root, "probe.ts") } },
+    })
+    if ("on" in result) throw new Error("unexpected watch build")
+    const files = (Array.isArray(result) ? result : [result]).flatMap(({ output }) => output)
+    const main = files.find((file) => file.type === "chunk" && file.isEntry)
+    return main?.type === "chunk" ? main.code.match(/decoder-[a-f0-9]{32}/g) : undefined
+  }
+  try {
+    const original = await identities(first)
+    expect(original).toHaveLength(2)
+    expect(await identities(moved)).toEqual(original)
+  } finally {
+    first.dispose()
+    moved.dispose()
   }
 })

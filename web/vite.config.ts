@@ -227,19 +227,6 @@ export function siteBuild(environment: NodeJS.ProcessEnv): SiteBuild {
   return { deploy, version, commit }
 }
 
-const decoderIds = decoderIdentityPlugins({
-  root: import.meta.dirname,
-  entries: { snapshot: "src/data/client.ts", search: "src/data/search/session.ts" },
-  inputs: [
-    "bun.lock",
-    "tsconfig.json",
-    "tsconfig.base.json",
-    "tsconfig.app.json",
-    "tsconfig.node.json",
-  ],
-  schemaFile: contractSchemaFile,
-})
-
 const THEME_BOOT_TAG = '<script src="/theme-boot.js"></script>'
 
 // The theme script blocks the first paint, and a fixed file name is revalidated on every load; inline
@@ -334,23 +321,39 @@ function omitDevSourceFromProdMaps(): Plugin {
   }
 }
 
+// Only these values reach browser code: dev starts on the preview root when a preview is
+// configured and /cdn is still the fixture (src/app/dev-root.ts); the scanner pins the ONNX
+// Runtime binaries it downloads (src/data/scan-runtime.ts); settings show the site build.
+const appDefines = {
+  "import.meta.env.SVE_PREVIEW_CONFIGURED": JSON.stringify(previewDir === undefined ? "" : "1"),
+  "import.meta.env.SVE_CDN_IS_FIXTURE": JSON.stringify(cdnDir === FIXTURE_ROOT ? "1" : ""),
+  "import.meta.env.SVE_SCAN_RUNTIME_PINS": JSON.stringify(scanRuntimePins()),
+  SVE_PRICES_ENABLED: site.deploy !== "prod",
+  "import.meta.env.SVE_SITE_DEPLOY": JSON.stringify(site.deploy),
+  "import.meta.env.SVE_SITE_VERSION": JSON.stringify(site.version),
+  "import.meta.env.SVE_SITE_COMMIT": JSON.stringify(site.commit),
+  "import.meta.env.SVE_SENTRY_SAMPLE_RATE": JSON.stringify(
+    sentrySampleRate(site.deploy, process.env["SVE_SENTRY_PROD_SAMPLE_RATE"]),
+  ),
+}
+
+const decoderIds = decoderIdentityPlugins({
+  root: import.meta.dirname,
+  entries: { snapshot: "src/data/client.ts", search: "src/data/search/session.ts" },
+  inputs: [
+    "bun.lock",
+    "tsconfig.json",
+    "tsconfig.base.json",
+    "tsconfig.app.json",
+    "tsconfig.node.json",
+  ],
+  schemaFile: contractSchemaFile,
+  defineKeys: Object.keys(appDefines),
+})
+
 const config = defineConfig({
   build: { sourcemap: "hidden", license: { fileName: "third-party-licenses.md" } },
-  // Only these values reach browser code: dev starts on the preview root when a preview is
-  // configured and /cdn is still the fixture (src/app/dev-root.ts); the scanner pins the ONNX
-  // Runtime binaries it downloads (src/data/scan-runtime.ts); settings show the site build.
-  define: {
-    "import.meta.env.SVE_PREVIEW_CONFIGURED": JSON.stringify(previewDir === undefined ? "" : "1"),
-    "import.meta.env.SVE_CDN_IS_FIXTURE": JSON.stringify(cdnDir === FIXTURE_ROOT ? "1" : ""),
-    "import.meta.env.SVE_SCAN_RUNTIME_PINS": JSON.stringify(scanRuntimePins()),
-    SVE_PRICES_ENABLED: site.deploy !== "prod",
-    "import.meta.env.SVE_SITE_DEPLOY": JSON.stringify(site.deploy),
-    "import.meta.env.SVE_SITE_VERSION": JSON.stringify(site.version),
-    "import.meta.env.SVE_SITE_COMMIT": JSON.stringify(site.commit),
-    "import.meta.env.SVE_SENTRY_SAMPLE_RATE": JSON.stringify(
-      sentrySampleRate(site.deploy, process.env["SVE_SENTRY_PROD_SAMPLE_RATE"]),
-    ),
-  },
+  define: appDefines,
   plugins: [
     decoderIds.app,
     readerSchemaPlugin(contractSchemaFile),

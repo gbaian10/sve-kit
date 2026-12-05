@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs"
 import { readFile } from "node:fs/promises"
 import path from "node:path"
 
-import { build, normalizePath, parseSync, type Plugin, Visitor } from "vite"
+import { build, type ESTree, normalizePath, parseSync, type Plugin, Visitor } from "vite"
 
 export function readerSchemaPlugin(contractSchemaFile: string): Plugin {
   return {
@@ -39,6 +39,24 @@ interface DecoderIdentityOptions {
   readonly entries: { snapshot: string; search: string }
   readonly inputs: readonly string[]
   readonly schemaFile: string
+  readonly defineKeys: readonly string[]
+}
+
+function referencePath(node: ESTree.Expression | ESTree.Super): string | undefined {
+  if (node.type === "Identifier") return node.name
+  if (node.type === "MetaProperty") return `${node.meta.name}.${node.property.name}`
+  if (node.type !== "MemberExpression") return undefined
+  const property = node.property
+  const key = node.computed
+    ? property.type === "Literal" && typeof property.value === "string"
+      ? property.value
+      : undefined
+    : property.type === "Identifier"
+      ? property.name
+      : undefined
+  if (key === undefined) return undefined
+  const owner = referencePath(node.object)
+  return owner === undefined ? undefined : `${owner}.${key}`
 }
 
 // Run Vite's browser build on the cache entry points. Its output includes the projected reader
@@ -50,6 +68,7 @@ async function decoderIdentity(
   track: (file: string) => void,
 ): Promise<string> {
   const modules = new Set<string>()
+  const defineKeys = new Set(options.defineKeys)
   const relative = (id: string) =>
     path.isAbsolute(id) ? normalizePath(path.relative(options.root, id)) : id
   const inspect = (): Plugin => ({
@@ -66,19 +85,29 @@ async function decoderIdentity(
       if (id.startsWith("\0__vite-browser-external"))
         this.error(`Decoder dependency must be bundled: ${id}`)
       if (code === null) return
+      const propertyNames = new Set<number>()
+      const rejectDefine = (key: string | undefined) => {
+        if (key !== undefined && defineKeys.has(key))
+          this.error(`App define ${key} is not available to decoder dependencies in ${id}`)
+      }
       new Visitor({
         ImportExpression: (node) => {
           if (node.source.type !== "Literal" || typeof node.source.value !== "string")
             this.error(`Declare a resolvable decoder import in ${id}`)
         },
+        Identifier: (node) => {
+          if (!propertyNames.has(node.start)) rejectDefine(node.name)
+        },
+        Property: (node) => {
+          if (!node.computed && !node.shorthand) propertyNames.add(node.key.start)
+        },
         // This build loads no .env files or app defines, so their values would not reach the hash.
         MemberExpression: (node) => {
-          if (
-            node.object.type === "MetaProperty" &&
-            node.property.type === "Identifier" &&
-            node.property.name === "env"
-          )
+          if (!node.computed) propertyNames.add(node.property.start)
+          const key = referencePath(node)
+          if (key === "import.meta.env")
             this.error(`Pass environment values into the decoder instead of reading them in ${id}`)
+          rejectDefine(key)
         },
         NewExpression: (node) => {
           if (
@@ -118,12 +147,21 @@ async function decoderIdentity(
     publicDir: false,
     logLevel: "silent",
     plugins: [readerSchemaPlugin(options.schemaFile), inspect()],
-    worker: { format: "es", plugins: () => [readerSchemaPlugin(options.schemaFile), inspect()] },
+    worker: {
+      format: "es",
+      // Rolldown includes its working directory in rendered Worker module paths by default.
+      rolldownOptions: { cwd: options.root },
+      plugins: () => [readerSchemaPlugin(options.schemaFile), inspect()],
+    },
     build: {
       write: false,
       minify: false,
       modulePreload: false,
-      rolldownOptions: { input: path.join(options.root, entry), treeshake: false },
+      rolldownOptions: {
+        cwd: options.root,
+        input: path.join(options.root, entry),
+        treeshake: false,
+      },
     },
   })
   if ("on" in result) throw new Error("Unexpected decoder watch build")
