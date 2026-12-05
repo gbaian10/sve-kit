@@ -2,10 +2,13 @@ import {
   type DetModel,
   parseScanManifest,
   type RecModel,
+  SCAN_RECOGNIZERS,
   type ScanFile,
   type ScanIndexFiles,
   type ScanManifest,
   ScanManifestError,
+  type ScanRecognitionFiles,
+  type ScanRecognizer,
 } from "../domain/scan/manifest"
 import { parseScanCards, type ScanCard } from "../domain/scan/search"
 import type { Region } from "../domain/search"
@@ -18,8 +21,12 @@ import type { ScanRuntimeBinary } from "./scan-runtime"
 // across a newer publication until the user updates. The ONNX Runtime binary comes from a public
 // CDN and is checked against the hash pinned in this build.
 
-export type ScanPart = "runtime-webgpu" | "det" | "rec"
-export const SCAN_PARTS: readonly ScanPart[] = ["runtime-webgpu", "det", "rec"]
+export type ScanPart = "runtime-webgpu" | "det" | ScanRecognizer
+export const SCAN_PARTS: readonly ScanPart[] = ["runtime-webgpu", "det", ...SCAN_RECOGNIZERS]
+
+export function scanPartsFor(recognizer: ScanRecognizer): readonly ScanPart[] {
+  return ["runtime-webgpu", "det", recognizer]
+}
 
 export type ScanModelErrorKind = "network" | "integrity" | "quota" | "unsupported" | "missing"
 
@@ -36,11 +43,14 @@ export class ScanModelError extends Error {
 export interface ScanPartStatus {
   /** `update`: an older installed copy still works, and a newer one is published. */
   readonly state: "ready" | "update" | "missing"
-  /** Bytes the part takes on the device once downloaded (the published copy when known). */
+  /** Display size of the part, using the published copy when available. */
   readonly bytes: number
-  /** Bytes still to download. */
+  /** Estimated transfer size of the files still to download. */
   readonly missingBytes: number
-  /** Model version shown as `det-N`／`rec-N`; the runtime has none. */
+  /** Whether a local copy exists, including recognisers installed for another edition. */
+  readonly installed: boolean
+  readonly downloadable: boolean
+  /** Model version shown as `det-N`, `rec-N` or `rec-sN`; the runtime has none. */
   readonly version?: number
   /** Card data version of the recogniser's index for this edition. */
   readonly dataVersion?: string
@@ -54,7 +64,16 @@ export interface ScanModelsStatus {
   /** `offline`: the list could not be read, so only installed parts are known. */
   readonly manifest: "ok" | "offline" | "unsupported" | "invalid"
   readonly parts: Readonly<Record<ScanPart, ScanPartStatus>>
+  readonly recognizers: readonly ScanRecognizer[]
   readonly storedBytes: number
+}
+
+export function selectScanRecognizer(
+  status: ScanModelsStatus | null,
+  preferred: ScanRecognizer,
+): ScanRecognizer {
+  const available = status?.recognizers ?? []
+  return available.includes(preferred) ? preferred : (available[0] ?? preferred)
 }
 
 export interface InstalledScanModels {
@@ -75,14 +94,11 @@ interface RuntimeRecord {
   readonly bytes: number
   readonly sha256: string
 }
-interface RecRecord {
-  readonly rec: RecModel
-  readonly index: Partial<Record<Region, ScanIndexFiles>>
-}
 interface Records {
   "runtime-webgpu"?: RuntimeRecord
   det?: DetModel
-  rec?: RecRecord
+  rec?: ScanRecognitionFiles
+  "rec-small"?: ScanRecognitionFiles
 }
 
 export interface ScanModelStoreOptions {
@@ -101,7 +117,13 @@ const CACHE = "sve-scan-models-v1"
 // Cache keys only identify entries; files are fetched from the scan root of the active snapshot.
 const KEY = "/scan-models/"
 const recordKey = (part: ScanPart) => `${KEY}installed/${part}.json`
-const fileKey = (file: string) => `${KEY}${file}`
+// Separate recogniser paths let either cache be replaced even when an index file has the same hash.
+const fileKey = (part: ScanPart, file: string) =>
+  `${KEY}${part === "rec-small" ? "small/" : ""}${file}`
+
+function publishedRecognizer(manifest: ScanManifest | undefined, part: ScanRecognizer) {
+  return part === "rec-small" ? manifest?.small : manifest
+}
 const runtimeKey = (sha256: string) => `${KEY}runtime/webgpu/${sha256}.wasm`
 const SIZE_HEADER = "x-scan-bytes"
 
@@ -113,8 +135,15 @@ function indexList(index: ScanIndexFiles): ScanFile[] {
   return [index.vectors, index.scale, index.hub, index.cards]
 }
 
-function sum(files: readonly { readonly bytes: number }[]): number {
-  return files.reduce((total, file) => total + file.bytes, 0)
+function displayBytes(file: ScanFile): number {
+  return file.storedBytes ?? file.bytes
+}
+
+function sum(
+  files: readonly ScanFile[],
+  size: (file: ScanFile) => number = (file) => file.bytes,
+): number {
+  return files.reduce((total, file) => total + size(file), 0)
 }
 
 export function createScanModelStore(options: ScanModelStoreOptions) {
@@ -138,9 +167,14 @@ export function createScanModelStore(options: ScanModelStoreOptions) {
     return (await cache.match(key)) !== undefined
   }
 
-  async function missing(cache: Cache, files: readonly ScanFile[]): Promise<number> {
+  async function missing(
+    cache: Cache,
+    part: ScanPart,
+    files: readonly ScanFile[],
+  ): Promise<number> {
     let bytes = 0
-    for (const file of files) if (!(await has(cache, fileKey(file.file)))) bytes += file.bytes
+    for (const file of files)
+      if (!(await has(cache, fileKey(part, file.file)))) bytes += displayBytes(file)
     return bytes
   }
 
@@ -187,6 +221,8 @@ export function createScanModelStore(options: ScanModelStoreOptions) {
     const runtime: ScanPartStatus = {
       state: current ? "ready" : have ? "update" : "missing",
       bytes: pin.bytes,
+      installed: have !== undefined,
+      downloadable: published !== undefined,
       missingBytes: current ? 0 : pin.bytes,
     }
 
@@ -196,58 +232,70 @@ export function createScanModelStore(options: ScanModelStoreOptions) {
       readonly index?: ScanIndexFiles
     }
     const describe = (copy: Copy) => ({
-      bytes: sum(copy.files),
+      bytes: sum(copy.files, displayBytes),
       version: copy.version,
       ...(copy.index
         ? {
             dataVersion: copy.index.dataVersion,
             cards: copy.index.count,
-            indexBytes: sum(indexList(copy.index)),
+            indexBytes: sum(indexList(copy.index), displayBytes),
           }
         : {}),
     })
-    const part = async (
+    const describePart = async (
+      part: ScanPart,
       want: Copy | undefined,
       have: Copy | undefined,
+      installed: boolean,
     ): Promise<ScanPartStatus> => {
-      const haveReady = have !== undefined && (await missing(cache, have.files)) === 0
+      const haveReady = have !== undefined && (await missing(cache, part, have.files)) === 0
       if (want) {
-        const lacking = await missing(cache, want.files)
+        const lacking = await missing(cache, part, want.files)
         // Scanning reads the installed record, so the files alone do not make the published copy ready.
         const current =
           have !== undefined &&
           have.files.length === want.files.length &&
           have.files.every((file, at) => file.sha256 === want.files[at]?.sha256)
         const state = lacking === 0 && current ? "ready" : haveReady ? "update" : "missing"
-        return { state, missingBytes: lacking, ...describe(want) }
+        return { state, installed, downloadable: true, missingBytes: lacking, ...describe(want) }
       }
-      if (have && haveReady) return { state: "ready", missingBytes: 0, ...describe(have) }
-      return { state: "missing", bytes: 0, missingBytes: 0 }
+      const cached = { installed, downloadable: false, missingBytes: 0 }
+      if (have && haveReady) return { state: "ready", ...cached, ...describe(have) }
+      return { state: "missing", ...cached, bytes: 0 }
     }
 
-    const det = await part(
+    const det = await describePart(
+      "det",
       published && { files: [published.det], version: published.det.version },
       installed.det && { files: [installed.det], version: installed.det.version },
+      installed.det !== undefined,
     )
-    const wantIndex = published?.index[edition]
-    const haveIndex = installed.rec?.index[edition]
-    const rec = await part(
-      published &&
-        wantIndex && {
-          files: [published.rec, ...indexList(wantIndex)],
-          version: published.rec.version,
-          index: wantIndex,
-        },
-      installed.rec &&
-        haveIndex && {
-          files: [installed.rec.rec, ...indexList(haveIndex)],
-          version: installed.rec.rec.version,
-          index: haveIndex,
-        },
-    )
+    const recCopy = (recognizer: ScanRecognitionFiles | undefined): Copy | undefined => {
+      const index = recognizer?.index[edition]
+      if (!recognizer || !index) return undefined
+      return {
+        files: [recognizer.rec, ...indexList(index)],
+        version: recognizer.rec.version,
+        index,
+      }
+    }
+    const recStatus = (part: ScanRecognizer) =>
+      describePart(
+        part,
+        recCopy(publishedRecognizer(published, part)),
+        recCopy(installed[part]),
+        installed[part] !== undefined,
+      )
+    const [rec, small] = await Promise.all([recStatus("rec"), recStatus("rec-small")])
+    const parts = { "runtime-webgpu": runtime, det, rec, "rec-small": small }
     return {
       manifest: listed.state,
-      parts: { "runtime-webgpu": runtime, det, rec },
+      parts,
+      recognizers: SCAN_RECOGNIZERS.filter((part) =>
+        published
+          ? publishedRecognizer(published, part) !== undefined
+          : parts[part].state === "ready",
+      ),
       storedBytes: await storedBytes(cache),
     }
   }
@@ -344,19 +392,20 @@ export function createScanModelStore(options: ScanModelStoreOptions) {
     }
   }
 
-  /** Cache keys some install record still needs. */
-  function referenced(installed: Records): Set<string> {
-    const keys = new Set<string>()
-    const runtime = installed["runtime-webgpu"]
-    if (runtime) keys.add(runtimeKey(runtime.sha256))
-    if (installed.det) keys.add(fileKey(installed.det.file))
-    if (installed.rec)
-      for (const file of [
-        installed.rec.rec,
-        ...Object.values(installed.rec.index).flatMap((entry) => indexList(entry)),
-      ])
-        keys.add(fileKey(file.file))
-    return keys
+  function installedKeys(installed: Records, part: ScanPart): string[] {
+    if (part === "runtime-webgpu") {
+      const runtime = installed[part]
+      return runtime ? [runtimeKey(runtime.sha256)] : []
+    }
+    if (part === "det") {
+      const det = installed[part]
+      return det ? [fileKey(part, det.file)] : []
+    }
+    const recognizer = installed[part]
+    if (!recognizer) return []
+    return [recognizer.rec, ...Object.values(recognizer.index).flatMap(indexList)].map((file) =>
+      fileKey(part, file.file),
+    )
   }
 
   /** Downloads whatever the part lacks, verifies it, then switches the part over and drops its old files. */
@@ -409,59 +458,55 @@ export function createScanModelStore(options: ScanModelStoreOptions) {
         throw new ScanModelError("unsupported", "the scan list needs a newer site")
       if (listed.state !== "ok") throw new ScanModelError("network", "the scan list is unavailable")
       const published = listed.manifest
-      const index = published.index[edition]
-      if (part === "rec" && !index)
-        throw new ScanModelError("missing", `no ${edition} card index is published`)
+      const recognizer = part === "det" ? undefined : publishedRecognizer(published, part)
+      const index = recognizer?.index[edition]
       const files =
-        part === "det" ? [published.det] : [published.rec, ...indexList(index as ScanIndexFiles)]
+        part === "det"
+          ? [published.det]
+          : recognizer && index && [recognizer.rec, ...indexList(index)]
+      if (!files)
+        throw new ScanModelError("missing", `no ${edition} card index is published for ${part}`)
       const total = sum(files)
       let done = 0
       onProgress(0, total)
       for (const file of files) {
-        await fetchInto(fileKey(file.file), `${options.scanBase()}/${file.file}`, file, (got) => {
-          onProgress(done + got, total)
-        })
+        await fetchInto(
+          fileKey(part, file.file),
+          `${options.scanBase()}/${file.file}`,
+          file,
+          (got) => {
+            onProgress(done + got, total)
+          },
+        )
         done += file.bytes
         onProgress(done, total)
       }
       const installed = await records(cache)
-      const before = referenced(installed)
-      if (part === "det") await put(cache, recordKey("det"), JSON.stringify(published.det))
-      else {
+      const before = installedKeys(installed, part)
+      if (part === "det") await put(cache, recordKey(part), JSON.stringify(published.det))
+      else if (recognizer && index) {
         // Another edition's index stays only while it was built for the same recogniser.
-        const previous =
-          installed.rec?.rec.sha256 === published.rec.sha256 ? installed.rec.index : {}
-        const record: RecRecord = { rec: published.rec, index: { ...previous, [edition]: index } }
-        await put(cache, recordKey("rec"), JSON.stringify(record))
+        const previous = installed[part]
+        const other = previous?.rec.sha256 === recognizer.rec.sha256 ? previous.index : {}
+        const record: ScanRecognitionFiles = {
+          rec: recognizer.rec,
+          index: { ...other, [edition]: index },
+        }
+        await put(cache, recordKey(part), JSON.stringify(record))
       }
-      const after = referenced(await records(cache))
+      const after = new Set(installedKeys(await records(cache), part))
       for (const key of before) if (!after.has(key)) await cache.delete(key)
     } catch (error) {
-      const keep = referenced(await records(cache))
+      const keep = new Set(installedKeys(await records(cache), part))
       for (const key of added) if (!keep.has(key)) await cache.delete(key)
       throw error
     }
   }
 
-  async function removeFiles(cache: Cache, part: ScanPart, installed: Records): Promise<void> {
-    if (part === "runtime-webgpu") {
-      const runtime = installed["runtime-webgpu"]
-      if (runtime) await cache.delete(runtimeKey(runtime.sha256))
-    } else if (part === "det") {
-      if (installed.det) await cache.delete(fileKey(installed.det.file))
-    } else if (installed.rec) {
-      const files = [
-        installed.rec.rec,
-        ...Object.values(installed.rec.index).flatMap((entry) => indexList(entry)),
-      ]
-      for (const file of files) await cache.delete(fileKey(file.file))
-    }
-    await cache.delete(recordKey(part))
-  }
-
   async function remove(part: ScanPart): Promise<void> {
     const cache = await open()
-    await removeFiles(cache, part, await records(cache))
+    for (const key of installedKeys(await records(cache), part)) await cache.delete(key)
+    await cache.delete(recordKey(part))
   }
 
   async function removeAll(): Promise<void> {
@@ -475,33 +520,29 @@ export function createScanModelStore(options: ScanModelStoreOptions) {
   }
 
   /** The installed models for one card edition, read from the device only. */
-  async function load(edition: Region): Promise<InstalledScanModels> {
+  async function load(edition: Region, recognizer: ScanRecognizer): Promise<InstalledScanModels> {
     const cache = await open()
     const installed = await records(cache)
-    const index = installed.rec?.index[edition]
+    const rec = installed[recognizer]
+    const index = rec?.index[edition]
     // The runtime must be the pinned build this site's JavaScript was bundled with.
     const pin = options.runtime
-    if (
-      installed["runtime-webgpu"]?.sha256 !== pin.sha256 ||
-      !installed.det ||
-      !installed.rec ||
-      !index
-    )
+    if (installed["runtime-webgpu"]?.sha256 !== pin.sha256 || !installed.det || !rec || !index)
       throw new ScanModelError("missing", "scan models are not downloaded")
-    const [runtime, det, rec, vectors, scale, hub, cards] = await Promise.all([
+    const [runtime, det, recBytes, vectors, scale, hub, cards] = await Promise.all([
       read(cache, runtimeKey(pin.sha256)),
-      read(cache, fileKey(installed.det.file)),
-      read(cache, fileKey(installed.rec.rec.file)),
-      read(cache, fileKey(index.vectors.file)),
-      read(cache, fileKey(index.scale.file)),
-      read(cache, fileKey(index.hub.file)),
-      read(cache, fileKey(index.cards.file)),
+      read(cache, fileKey("det", installed.det.file)),
+      read(cache, fileKey(recognizer, rec.rec.file)),
+      read(cache, fileKey(recognizer, index.vectors.file)),
+      read(cache, fileKey(recognizer, index.scale.file)),
+      read(cache, fileKey(recognizer, index.hub.file)),
+      read(cache, fileKey(recognizer, index.cards.file)),
     ])
     // Copies keep the typed views aligned whatever offset the cache hands back.
     return {
       runtime,
       det: { model: installed.det, bytes: det },
-      rec: { model: installed.rec.rec, bytes: rec },
+      rec: { model: rec.rec, bytes: recBytes },
       index: {
         files: index,
         vectors: new Int8Array(vectors.slice().buffer),

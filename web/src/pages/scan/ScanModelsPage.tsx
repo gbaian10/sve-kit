@@ -1,5 +1,5 @@
 import { Check, ChevronLeft, Download, RefreshCw, Trash2 } from "lucide-react"
-import { type ReactNode, useEffect, useState } from "react"
+import { type ReactNode, useId, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Link } from "react-router"
 
@@ -7,20 +7,30 @@ import { useRouteEdition } from "../../app/snapshot"
 import { Button } from "../../components/ui/Button"
 import { cn } from "../../components/ui/cn"
 import { Notice } from "../../components/ui/Notice"
+import { rovingRadioKeyDown } from "../../components/ui/useRovingRadio"
 import {
   appScanModels,
   SCAN_PARTS,
   type ScanModelsStatus,
   type ScanModelStore,
   type ScanPart,
+  scanPartsFor,
   type ScanPartStatus,
+  selectScanRecognizer,
 } from "../../data/scan"
+import { SCAN_RECOGNIZERS, type ScanRecognizer } from "../../domain/scan/manifest"
+import { prefsStore, usePrefs } from "../../settings"
 import { type ScanDownloadRun, scanDownloadsFor, useScanDownloads } from "./downloads"
 import { closeScanEngine } from "./engine"
-import { megabytes } from "./scan-hooks"
+import { megabytes, useScanModelStatus } from "./scan-hooks"
 import { ScanWebGpuGate } from "./ScanWebGpuGate"
 
-const VERSION_PREFIX: Partial<Record<ScanPart, string>> = { det: "det-", rec: "rec-" }
+const SHARED_PARTS = ["runtime-webgpu", "det"] as const
+const VERSION_PREFIX = {
+  det: "det-",
+  rec: "rec-",
+  "rec-small": "rec-s",
+} as const
 
 export interface ScanModelsPageProps {
   readonly store?: ScanModelStore
@@ -58,40 +68,45 @@ function ScanModelsPageContent({ store }: { readonly store: ScanModelStore }) {
   const { t } = useTranslation()
   const downloads = scanDownloadsFor(store)
   const edition = useRouteEdition()
+  const preferred = usePrefs().scanRecognizer
   const { runs, finished } = useScanDownloads(downloads)
-  const [status, setStatus] = useState<ScanModelsStatus | null>(null)
   const [removing, setRemoving] = useState(false)
   const [changes, setChanges] = useState(0)
 
-  useEffect(() => {
-    let active = true
-    void store.status(edition).then((next) => {
-      if (active) setStatus(next)
-    })
-    return () => {
-      active = false
-    }
-  }, [store, edition, finished, changes])
+  const status = useScanModelStatus(store, edition, finished, changes)
 
   const busy = removing || SCAN_PARTS.some((part) => runs[part]?.state === "running")
-  const canDownload = status?.manifest === "ok"
+  const recognizer = selectScanRecognizer(status, preferred)
+  const activeParts = scanPartsFor(recognizer)
   const pending = status
-    ? SCAN_PARTS.filter(
-        (part) => status.parts[part].state !== "ready" && status.parts[part].missingBytes > 0,
+    ? activeParts.filter(
+        (part) => status.parts[part].state !== "ready" && status.parts[part].downloadable,
       )
     : []
   const neededBytes = status
     ? pending.reduce((total, part) => total + status.parts[part].missingBytes, 0)
     : 0
   const allReady =
-    status !== null && SCAN_PARTS.every((part) => status.parts[part].state === "ready")
+    status !== null && activeParts.every((part) => status.parts[part].state === "ready")
+
+  const select = (next: ScanRecognizer) => {
+    if (next === recognizer) return
+    prefsStore.set({ scanRecognizer: next })
+    const part = status?.parts[next]
+    if (part?.downloadable && part.state === "missing") void downloads.start([next], edition)
+  }
+
+  const selected = status?.parts[recognizer]
+  const other = SCAN_RECOGNIZERS.find((part) => part !== recognizer)
+  const otherStatus = other ? status?.parts[other] : undefined
+  const editionLabel = t(`options.edition.${edition}`)
 
   const remove = async (parts: "all" | ScanPart) => {
     setRemoving(true)
     try {
       if (parts === "all") await store.removeAll()
       else await store.remove(parts)
-      closeScanEngine()
+      closeScanEngine(parts === "all" ? undefined : parts)
     } finally {
       setRemoving(false)
       setChanges((n) => n + 1)
@@ -128,7 +143,7 @@ function ScanModelsPageContent({ store }: { readonly store: ScanModelStore }) {
               ? "…"
               : allReady
                 ? t("scan.models.allReady")
-                : neededBytes > 0
+                : pending.length > 0
                   ? t("scan.models.needed", { mb: megabytes(neededBytes) })
                   : t("scan.models.unavailable")}
           </p>
@@ -138,11 +153,11 @@ function ScanModelsPageContent({ store }: { readonly store: ScanModelStore }) {
             </p>
           )}
         </div>
-        <div className="flex shrink-0 gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button
             size="sm"
             variant="primary"
-            disabled={busy || !canDownload || pending.length === 0}
+            disabled={busy || pending.length === 0}
             onClick={() => void downloads.start(pending, edition)}
           >
             <Download className="size-4" aria-hidden="true" /> {t("scan.models.downloadAll")}
@@ -159,19 +174,75 @@ function ScanModelsPageContent({ store }: { readonly store: ScanModelStore }) {
       </div>
 
       <ul className="flex flex-col gap-3">
-        {SCAN_PARTS.map((part) => (
+        {SHARED_PARTS.map((part) => (
           <PartRow
             key={part}
             part={part}
             status={status?.parts[part]}
             run={runs[part]}
             busy={busy}
-            canDownload={canDownload}
-            edition={t(`options.edition.${edition}`)}
+            edition={editionLabel}
             onDownload={() => void downloads.start([part], edition)}
             onRemove={() => void remove(part)}
           />
         ))}
+        <PartRow
+          part={recognizer}
+          status={selected}
+          run={runs[recognizer]}
+          busy={busy}
+          edition={editionLabel}
+          unpublished={
+            status?.manifest === "ok" &&
+            status.recognizers.includes(recognizer) &&
+            !selected?.downloadable
+          }
+          chooser={
+            status && status.recognizers.length > 0 ? (
+              <RecognizerChooser
+                selected={recognizer}
+                status={status}
+                runs={runs}
+                busy={busy}
+                onSelect={select}
+              />
+            ) : null
+          }
+          extra={
+            other && otherStatus?.installed ? (
+              <div className="flex flex-wrap items-center justify-between gap-x-2 text-12 text-text-3">
+                <span>{t("scan.models.rec.other", { model: t(`scan.models.${other}.name`) })}</span>
+                <div className="flex gap-2">
+                  {otherStatus.state === "update" && (
+                    <Button
+                      size="sm"
+                      disabled={busy}
+                      onClick={() => void downloads.start([other], edition)}
+                    >
+                      <Download className="size-4" aria-hidden="true" />
+                      {t("scan.models.update")}
+                    </Button>
+                  )}
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="text-danger"
+                    disabled={busy}
+                    aria-label={t("scan.models.rec.removeOther", {
+                      model: t(`scan.models.${other}.name`),
+                    })}
+                    onClick={() => void remove(other)}
+                  >
+                    <Trash2 className="size-4" aria-hidden="true" />
+                    {t("scan.models.remove")}
+                  </Button>
+                </div>
+              </div>
+            ) : null
+          }
+          onDownload={() => void downloads.start([recognizer], edition)}
+          onRemove={() => void remove(recognizer)}
+        />
       </ul>
       <p className="text-12 text-text-3">{t("scan.models.footer")}</p>
     </ScanModelsFrame>
@@ -183,8 +254,10 @@ function PartRow({
   status,
   run,
   busy,
-  canDownload,
+  unpublished = false,
   edition,
+  chooser,
+  extra,
   onDownload,
   onRemove,
 }: {
@@ -192,8 +265,10 @@ function PartRow({
   readonly status: ScanPartStatus | undefined
   readonly run: ScanDownloadRun | undefined
   readonly busy: boolean
-  readonly canDownload: boolean
+  readonly unpublished?: boolean
   readonly edition: string
+  readonly chooser?: ReactNode
+  readonly extra?: ReactNode
   readonly onDownload: () => void
   readonly onRemove: () => void
 }) {
@@ -203,10 +278,9 @@ function PartRow({
     ? Math.min(100, Math.round((running.got / Math.max(1, running.total)) * 100))
     : 0
   const state = status?.state
-  const unpublished =
-    part === "rec" && status?.state === "missing" && status.bytes === 0 && canDownload
-  const prefix = VERSION_PREFIX[part]
-  const titleId = `scan-part-${part}`
+  const prefix = part === "runtime-webgpu" ? undefined : VERSION_PREFIX[part]
+  const isRecognizer = part === "rec" || part === "rec-small"
+  const titleId = `scan-part-${isRecognizer ? "rec" : part}`
   return (
     <li
       aria-labelledby={titleId}
@@ -215,9 +289,11 @@ function PartRow({
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <p id={titleId} className="text-16 font-bold">
-            {t(`scan.models.${part}.name`)}
+            {isRecognizer ? t("scan.models.rec.title") : t(`scan.models.${part}.name`)}
           </p>
-          <p className="text-13 text-text-2">{t(`scan.models.${part}.desc`)}</p>
+          <p className="text-13 text-text-2">
+            {isRecognizer ? t("scan.models.rec.intro") : t(`scan.models.${part}.desc`)}
+          </p>
           {unpublished && (
             <p className="mt-0.5 text-12 text-text-3">
               {t("scan.models.rec.noIndex", { edition })}
@@ -244,6 +320,9 @@ function PartRow({
               : t(`scan.models.state.${state}`)}
         </span>
       </div>
+
+      {chooser}
+      {extra}
 
       {prefix !== undefined &&
         status?.version !== undefined &&
@@ -297,7 +376,7 @@ function PartRow({
           {status && status.bytes > 0 ? t("scan.models.size", { mb: megabytes(status.bytes) }) : ""}
         </span>
         <div className="flex gap-2">
-          {(state === "ready" || state === "update") && (
+          {status?.installed && (
             <Button
               size="sm"
               variant="ghost"
@@ -309,7 +388,7 @@ function PartRow({
             </Button>
           )}
           {state !== "ready" && !unpublished && (
-            <Button size="sm" disabled={busy || !canDownload} onClick={onDownload}>
+            <Button size="sm" disabled={busy || !status?.downloadable} onClick={onDownload}>
               <Download className="size-4" aria-hidden="true" />{" "}
               {state === "update" ? t("scan.models.update") : t("scan.models.download")}
             </Button>
@@ -317,5 +396,75 @@ function PartRow({
         </div>
       </div>
     </li>
+  )
+}
+
+function RecognizerChooser({
+  selected,
+  status,
+  runs,
+  busy,
+  onSelect,
+}: {
+  readonly selected: ScanRecognizer
+  readonly status: ScanModelsStatus
+  readonly runs: Partial<Readonly<Record<ScanPart, ScanDownloadRun>>>
+  readonly busy: boolean
+  readonly onSelect: (part: ScanRecognizer) => void
+}) {
+  const { t } = useTranslation()
+  const id = useId()
+  return (
+    <div
+      role="radiogroup"
+      aria-label={t("scan.models.rec.title")}
+      className={cn("grid gap-2", status.recognizers.length === 2 && "grid-cols-2")}
+    >
+      {status.recognizers.map((part) => {
+        const checked = part === selected
+        const { bytes, state, version } = status.parts[part]
+        return (
+          <button
+            key={part}
+            id={`${id}-${part}`}
+            type="button"
+            role="radio"
+            aria-checked={checked}
+            tabIndex={checked ? 0 : -1}
+            disabled={busy}
+            onKeyDown={(event) => {
+              rovingRadioKeyDown(event, status.recognizers, selected, onSelect, id)
+            }}
+            onClick={() => {
+              onSelect(part)
+            }}
+            className={cn(
+              "flex min-w-0 flex-col items-start gap-0.5 rounded-button border p-2.5 text-left",
+              checked
+                ? "border-accent bg-accent-soft ring-1 ring-accent ring-inset"
+                : "border-border bg-surface-2 hover:bg-surface-3",
+            )}
+          >
+            <span className="flex items-center gap-1.5 text-14 font-bold">
+              {checked && <Check className="size-4 shrink-0 text-accent" aria-hidden="true" />}
+              {t(`scan.models.${part}.option`)}
+            </span>
+            <span className="text-12 text-text-2">{t(`scan.models.${part}.desc`)}</span>
+            {bytes > 0 && (
+              <span className="text-12 text-text-3 tabular-nums">
+                {version !== undefined && `${VERSION_PREFIX[part]}${String(version)} · `}
+                {t("scan.models.size", { mb: megabytes(bytes) })}
+                {runs[part]?.state !== "running" && (
+                  <>
+                    {" · "}
+                    <span className="whitespace-nowrap">{t(`scan.models.state.${state}`)}</span>
+                  </>
+                )}
+              </span>
+            )}
+          </button>
+        )
+      })}
+    </div>
   )
 }

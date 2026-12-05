@@ -19,6 +19,7 @@ import {
   removeScanGpu,
   RUNTIME,
   SCAN_BASE,
+  scanPublication,
   stubScanGpu,
 } from "../../test-utils/scan-publication"
 import { useScannedDeckShare } from "./deck-share"
@@ -55,6 +56,11 @@ vi.mock("onnxruntime-web/webgpu", () => {
   const session = (model: string) => ({
     outputNames: model.startsWith("det") ? ["heat", "corners"] : ["embedding"],
     run: (feeds: { image: Tensor }) => {
+      if (model.startsWith("rec-small")) {
+        const data = new Float32Array((feeds.image.dims[0] ?? 0) * 2)
+        for (let at = 0; at < data.length; at += 2) data[at] = 1
+        return Promise.resolve({ embedding: { data } })
+      }
       if (!model.startsWith("det")) {
         // Cards (four samples each) take turns: a sure BP01-001; a tie of BP01-001 and BP01-002,
         // guessed from the sure one; a tie of BP01-002 and BP01-003, left unsure.
@@ -281,6 +287,27 @@ describe("DeckScanPage", () => {
     })
     expect(await screen.findByRole("button", { name: "開始讀取" })).toBeEnabled()
     // The page keeps its photo for the page load; leave none for the next test.
+    await user.click(screen.getByRole("button", { name: "清掉照片" }))
+  })
+
+  it("reads a deck photo with the selected small model when both models are installed", async () => {
+    const user = userEvent.setup({ applyAccept: false })
+    stubCanvas2d()
+    finder.card = true
+    const page = setup()
+    page.cdn.publish(scanPublication({ small: 1 }))
+    for (const part of [...SCAN_PARTS, "rec-small"] as const)
+      await page.store.download(part, "jp", () => undefined)
+    const { container } = await page.render()
+    await user.upload(
+      await photoInput(container),
+      new File(["png"], "deck.png", { type: "image/png" }),
+    )
+    await user.click(await screen.findByRole("button", { name: "開始讀取" }))
+    await user.click(await screen.findByRole("button", { name: /#1\b/u }))
+    const picker = await screen.findByRole("dialog", { name: "照片裡的這張是？" })
+    expect(within(picker).getByRole("button", { name: /jp SMALL-001/ })).toBeInTheDocument()
+    await user.keyboard("{Escape}")
     await user.click(screen.getByRole("button", { name: "清掉照片" }))
   })
 

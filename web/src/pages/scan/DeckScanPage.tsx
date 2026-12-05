@@ -179,6 +179,7 @@ function DeckScanPageContent({ store }: { readonly store: ScanModelStore }) {
   const { t } = useTranslation()
   const edition = useRouteEdition()
   const readiness = useScanReadiness(edition, store)
+  const { recognizer } = readiness
   const classes = useScanClasses()
   const [picked, toggleClass] = useScanClassPick()
   const [photo, setPhoto] = useState(kept.photo)
@@ -192,15 +193,12 @@ function DeckScanPageContent({ store }: { readonly store: ScanModelStore }) {
   const [open, setOpen] = useState<number | null>(() =>
     dialogInHistory(location.state, PICKER) ? kept.open : null,
   )
-  // The reading in progress and the edition it reads; another edition makes it moot.
-  const [busy, setBusy] = useState<{ readonly token: number; readonly edition: Region } | null>(
-    null,
-  )
-  // Another edition drops the reading in progress (its engine is released); adjusted while
-  // rendering, so switching back does not revive it.
-  const [busyEdition, setBusyEdition] = useState(edition)
-  if (busyEdition !== edition) {
-    setBusyEdition(edition)
+  const [busy, setBusy] = useState<number | null>(null)
+  // Discard the reading on a model or edition change so switching back cannot revive it.
+  const modelKey = `${edition}/${recognizer}`
+  const [busyModel, setBusyModel] = useState(modelKey)
+  if (busyModel !== modelKey) {
+    setBusyModel(modelKey)
     setBusy(null)
   }
   const reading = busy !== null
@@ -246,10 +244,9 @@ function DeckScanPageContent({ store }: { readonly store: ScanModelStore }) {
       releaseCamera()
     }
   }, [])
-  // Another edition makes a reading in progress stale (its engine is released).
   useEffect(() => {
     readFlow.current += 1
-  }, [edition])
+  }, [modelKey])
   const stopCamera = () => {
     releaseCamera()
     setCamera(null)
@@ -371,11 +368,11 @@ function DeckScanPageContent({ store }: { readonly store: ScanModelStore }) {
     // Read through a call: the photo, the edition or the page may change while this awaits.
     const isCurrent = () => isMounted() && readFlow.current === token
     const wanted = edition
-    setBusy({ token, edition: wanted })
+    setBusy(token)
     setOpen(null)
     const started = performance.now()
     try {
-      const engine = await openScanEngine(wanted, undefined, scanEngineSources(store))
+      const engine = await openScanEngine(wanted, recognizer, undefined, scanEngineSources(store))
       const found = await readDeckPhoto(engine, photo, picked, (progress: DeckProgress) => {
         if (!isCurrent()) return
         setMessage(
@@ -409,7 +406,7 @@ function DeckScanPageContent({ store }: { readonly store: ScanModelStore }) {
             },
       )
     } finally {
-      if (isMounted()) setBusy((current) => (current?.token === token ? null : current))
+      if (isMounted()) setBusy((current) => (current === token ? null : current))
     }
   }
 

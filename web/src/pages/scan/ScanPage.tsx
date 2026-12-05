@@ -23,7 +23,6 @@ import { cn } from "../../components/ui/cn"
 import type { ImageIndex } from "../../data"
 import { appScanModels, SCAN_PARTS, ScanModelError, type ScanModelStore } from "../../data/scan"
 import { printingPath } from "../../domain/cardRoute"
-import type { Region } from "../../domain/search"
 import { clampAimScale, MIN_AIM_SCALE, saveAimScale, savedAimScale } from "../../settings"
 import { type CameraFrame, CameraScanner } from "./camera"
 import {
@@ -97,6 +96,7 @@ function ScanPageContent({ store }: { readonly store: ScanModelStore }) {
   const { t } = useTranslation()
   const edition = useRouteEdition()
   const readiness = useScanReadiness(edition, store)
+  const { recognizer } = readiness
   const classes = useScanClasses()
   const [picked, toggleClass] = useScanClassPick()
   const [sideways, setSideways] = useState(false)
@@ -151,18 +151,20 @@ function ScanPageContent({ store }: { readonly store: ScanModelStore }) {
   // makes older ones stale, and a stale flow only cleans up after itself.
   const startFlow = useRef(0)
   const switchFlow = useRef(0)
-  const latestEdition = useRef(edition)
-  const shownEdition = useRef(edition)
+  const latestModel = useRef({ edition, recognizer })
+  const shownModel = useRef({ edition, recognizer })
   // The camera lets go of the old engine first, since opening another edition releases it, then
   // picks up the new one.
-  const switchTo = (target: Region) => {
+  const switchTo = (target: typeof latestModel.current) => {
     const current = scanner.current
-    if (!current || shownEdition.current === target) return
-    shownEdition.current = target
+    const shown = shownModel.current
+    if (!current || (shown.edition === target.edition && shown.recognizer === target.recognizer))
+      return
+    shownModel.current = target
     const token = ++switchFlow.current
     const stillWanted = () => switchFlow.current === token && scanner.current === current
     current.detach()
-    void openScanEngine(target, undefined, sources).then(
+    void openScanEngine(target.edition, target.recognizer, undefined, sources).then(
       (engine) => {
         if (stillWanted()) current.setEngine(engine)
       },
@@ -171,13 +173,14 @@ function ScanPageContent({ store }: { readonly store: ScanModelStore }) {
       },
     )
   }
-  // The account menu's edition applies at once.
+  const modelsChecked = readiness.status !== null
   useEffect(() => {
-    latestEdition.current = edition
-    switchTo(edition)
+    if (!modelsChecked) return
+    latestModel.current = { edition, recognizer }
+    switchTo(latestModel.current)
     // switchTo reads the latest scanner and sources itself.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [edition])
+  }, [edition, recognizer, modelsChecked])
   useEffect(() => scanner.current?.setClasses(picked), [picked])
   useEffect(() => scanner.current?.setSideways(sideways), [sideways])
 
@@ -216,14 +219,14 @@ function ScanPageContent({ store }: { readonly store: ScanModelStore }) {
     const wanted = edition
     let camera: CameraScanner | null = null
     try {
-      const engine = await openScanEngine(wanted, setStage, sources)
+      const engine = await openScanEngine(wanted, recognizer, setStage, sources)
       if (!isCurrent()) return
       camera = new CameraScanner(engine)
       camera.attach(videoElement, aimElement, overlayElement)
       camera.setClasses(picked)
       camera.setSideways(sideways)
       scanner.current = camera
-      shownEdition.current = wanted
+      shownModel.current = { edition: wanted, recognizer }
       const zoomLimit = await camera.start()
       // Whoever stopped the camera meanwhile (a newer start, a failed edition switch) took it away.
       if (!isCurrent() || scanner.current !== camera) {
@@ -239,7 +242,7 @@ function ScanPageContent({ store }: { readonly store: ScanModelStore }) {
         if (scanner.current === running) fail(cause)
       })
       // The edition changed while the camera was starting.
-      switchTo(latestEdition.current)
+      switchTo(latestModel.current)
     } catch (cause) {
       if (!isCurrent() || (camera !== null && scanner.current !== camera)) {
         camera?.stop()

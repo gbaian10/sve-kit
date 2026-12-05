@@ -44,6 +44,13 @@ describe("readPrefs", () => {
     expect("banRegion" in prefs).toBe(false)
   })
 
+  it("defaults older settings to the small recogniser and restores a saved large selection", () => {
+    localStorage.setItem(PREFS_KEY, JSON.stringify({ v: 1, cardEdition: "en" }))
+    expect(readPrefs()).toMatchObject({ scanRecognizer: "rec-small", cardEdition: "en" })
+    writePrefs({ ...readPrefs(), scanRecognizer: "rec" })
+    expect(readPrefs()).toMatchObject({ scanRecognizer: "rec", cardEdition: "en" })
+  })
+
   it("carries the old effect, flavor and Q&A choices over once", () => {
     localStorage.setItem(
       PREFS_KEY,

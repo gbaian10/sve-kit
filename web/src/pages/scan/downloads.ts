@@ -45,7 +45,7 @@ function createScanDownloads(store: ScanModelStore) {
       await store.download(part, edition, (got, total) => {
         set(part, { state: "running", got, total })
       })
-      closeScanEngine()
+      closeScanEngine(part)
       set(part, undefined, state.finished + 1)
     } catch (error) {
       // A failed attempt may still have changed what is stored, so screens read the status again.
