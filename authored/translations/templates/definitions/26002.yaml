@@ -1,0 +1,259 @@
+format: 3
+kind: translation_shard
+records:
+  - kind: sentence_template
+    data:
+      id: frame:29bd07980398ae51af3d73ba15013dce9202e495b60676dde1e369623a067802
+      source:
+        source_lang: ja
+        canonical_hash: 539171b9abbe0266950a78409d0494c88f7c479cd656c69081ff771b99716756
+        normalizer_version: four-layer-jp-v10
+        semantic_definitions: 4626
+      role: body
+      semantic_variant:
+        state: pending
+        key: null
+        scope:
+          owner:
+            kind: face_revision
+            revision_id: rev:v1:c529e7cdc87c0f9aad82a3ab22f73cdddc7c295205425832ae9f14a7f980358b
+          field: effect
+          ordinal: null
+          source_hash: 4f1783400f6b80c5ae3d4c911cd08f1fa3f122ee69764f02042650394691f69e
+          line_ordinal: 0
+          role: body
+          segments:
+            - start: 0
+              end: 91
+      leaf_schema:
+        format: 2
+        slots:
+          - name: leaf_0
+            type: Concept
+            role: rule_term
+            domain:
+              values:
+                - concept.rule_term.v1
+              min: null
+              max: null
+            required: true
+            occurrences:
+              - start: 13
+                end: 20
+          - name: leaf_1
+            type: QuantitySpec
+            role: existence_count
+            domain:
+              values:
+                - quantity.existence_count.constant.v1
+              min: null
+              max: null
+            required: true
+            occurrences:
+              - start: 35
+                end: 36
+          - name: leaf_2
+            type: Concept
+            role: rule_term
+            domain:
+              values:
+                - concept.rule_term.v1
+              min: null
+              max: null
+            required: true
+            occurrences:
+              - start: 42
+                end: 45
+          - name: leaf_3
+            type: Nat
+            role: cost_delta_magnitude
+            domain:
+              values: []
+              min: 0
+              max: 9007199254740991
+            required: true
+            occurrences:
+              - start: 47
+                end: 48
+          - name: leaf_4
+            type: Concept
+            role: rule_term
+            domain:
+              values:
+                - concept.rule_term.v1
+              min: null
+              max: null
+            required: true
+            occurrences:
+              - start: 54
+                end: 61
+          - name: leaf_5
+            type: QuantitySpec
+            role: existence_count
+            domain:
+              values:
+                - quantity.existence_count.constant.v1
+              min: null
+              max: null
+            required: true
+            occurrences:
+              - start: 76
+                end: 77
+          - name: leaf_6
+            type: Concept
+            role: rule_term
+            domain:
+              values:
+                - concept.rule_term.v1
+              min: null
+              max: null
+            required: true
+            occurrences:
+              - start: 81
+                end: 85
+          - name: leaf_7
+            type: Nat
+            role: cost_delta_magnitude
+            domain:
+              values: []
+              min: 0
+              max: 9007199254740991
+            required: true
+            occurrences:
+              - start: 86
+                end: 87
+      projection:
+        projection_kind: pending
+        discriminator: null
+        scopes: []
+        imports: []
+        exports: []
+      content_hash: 29bd07980398ae51af3d73ba15013dce9202e495b60676dde1e369623a067802
+  - kind: sentence_template
+    data:
+      id: frame:ad51e25a20494b1620ba92b00a8a358c84ee977323fa0d4c58cedea63e12e527
+      source:
+        source_lang: ja
+        canonical_hash: 23307cd22fae42a7032b196f94cd43e29a77ff372821fa28f24fb8f923d832b4
+        normalizer_version: four-layer-jp-v10
+        semantic_definitions: 4625
+      role: body
+      semantic_variant:
+        state: pending
+        key: null
+        scope:
+          owner:
+            kind: face_revision
+            revision_id: rev:v1:a036127ed047f460cbc4565b66993d4591b16322f1420694bf50e7fcc2d73ede
+          field: effect
+          ordinal: null
+          source_hash: d5158ec389b6e7587c2efcf9d36bfac0a6192c4727aa02a5b35d350ce09c3346
+          line_ordinal: 0
+          role: body
+          segments:
+            - start: 0
+              end: 80
+      leaf_schema:
+        format: 2
+        slots:
+          - name: leaf_0
+            type: Nat
+            role: repeat_count
+            domain:
+              values: []
+              min: 0
+              max: 9007199254740991
+            required: true
+            occurrences:
+              - start: 9
+                end: 10
+          - name: leaf_1
+            type: Nat
+            role: threshold
+            domain:
+              values: []
+              min: 0
+              max: 9007199254740991
+            required: true
+            occurrences:
+              - start: 18
+                end: 19
+          - name: leaf_2
+            type: CardName
+            role: name_reference
+            domain:
+              values:
+                - card_name.any.v1
+              min: null
+              max: null
+            required: true
+            occurrences:
+              - start: 36
+                end: 37
+          - name: leaf_3
+            type: QuantityExpr
+            role: read_value
+            domain:
+              values:
+                - quantity.read.context.v1
+              min: null
+              max: null
+            required: true
+            occurrences:
+              - start: 38
+                end: 39
+              - start: 53
+                end: 54
+            expression:
+              kind: context_expression
+              expression_id: read.event.ex_departure_count.v1
+              leaves: []
+              imports:
+                value: read_port_0
+              scope: read_ability_0
+          - name: leaf_4
+            type: ZoneSet
+            role: destination_zone
+            domain:
+              values:
+                - zone.single.v1
+              min: null
+              max: null
+            required: true
+            occurrences:
+              - start: 41
+                end: 49
+      projection:
+        projection_kind: pending
+        discriminator: null
+        scopes:
+          - id: read_ability_0
+            parent: null
+            kind: ability
+        imports:
+          - name: read_port_0
+            type: CapturedValue
+            source_role: departed_card_count
+            scope: read_ability_0
+            evidence:
+              source:
+                owner:
+                  kind: face_revision
+                  revision_id: rev:v1:a036127ed047f460cbc4565b66993d4591b16322f1420694bf50e7fcc2d73ede
+                field: effect
+                ordinal: null
+                source_hash: d5158ec389b6e7587c2efcf9d36bfac0a6192c4727aa02a5b35d350ce09c3346
+                line_ordinal: 0
+                role: body
+                segments:
+                  - start: 12
+                    end: 34
+              capture: at_event
+              value:
+                kind: CapturedValue
+                binding_id: source-ex-departure:5ba804766a75c7b48041ba6890aa4b9834ed0955c8eaedfcee5d9baf63e1c3fc
+                result_type: Nat
+                measure: ex_departure_count
+              source_leaves: []
+        exports: []
+      content_hash: ad51e25a20494b1620ba92b00a8a358c84ee977323fa0d4c58cedea63e12e527

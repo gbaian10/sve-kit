@@ -1,0 +1,115 @@
+format: 1
+kind: frame_semantics_shard
+definitions:
+  - id: 4625
+    hash: 71511129668d3aa133c815653f45906e24a0fe23b00f26d49de4cd39df60c40f
+    value:
+      domains:
+        card_name.any.v1:
+          category: card_name
+          membership: active_catalog_at_binding
+          selection: []
+          type: CardName
+        quantity.read.context.v1:
+          type: QuantityExpr
+        zone.single.v1:
+          combinations:
+            - - banish
+            - - battlefield
+            - - deck
+            - - evolve_deck
+            - - ex
+            - - graveyard
+            - - hand
+          type: ZoneSet
+          zones:
+            - banish
+            - battlefield
+            - deck
+            - evolve_deck
+            - ex
+            - graveyard
+            - hand
+      expressions:
+        read.event.ex_departure_count.v1:
+          domain: quantity.read.context.v1
+          history: null
+          id: read.event.ex_departure_count.v1
+          imports:
+            - capture: at_event
+              cardinality: null
+              event_kind: null
+              measure: ex_departure_count
+              name: value
+              origin: null
+              receipt_result: null
+              result_type: Nat
+              subject_import: null
+              type: CapturedValue
+          measure: card_count
+          parameters: []
+          result_type: Nat
+          role: read_value
+          scalable: true
+          source_family: A1
+      omissions: {}
+      resolved: null
+      source_links:
+        ports:
+          - evidence:
+              capture: at_event
+              source:
+                field: effect
+                line_ordinal: 0
+                ordinal: null
+                owner:
+                  kind: face_revision
+                  revision_id: rev:v1:a036127ed047f460cbc4565b66993d4591b16322f1420694bf50e7fcc2d73ede
+                role: body
+                segments:
+                  - end: 34
+                    start: 12
+                source_hash: d5158ec389b6e7587c2efcf9d36bfac0a6192c4727aa02a5b35d350ce09c3346
+              source_leaves: []
+              value:
+                binding_id: source-ex-departure:5ba804766a75c7b48041ba6890aa4b9834ed0955c8eaedfcee5d9baf63e1c3fc
+                kind: CapturedValue
+                measure: ex_departure_count
+                result_type: Nat
+            name: read_port_0
+            scope: read_ability_0
+            source_role: departed_card_count
+            type: CapturedValue
+        scopes:
+          - id: read_ability_0
+            kind: ability
+            parent: null
+      units:
+        leaf_0: event_count
+        leaf_1: object_count
+  - id: 4626
+    hash: 50acac58e8dbc414c5899eb0da79042338ca6c75f075f533ddc5bb05a2f333b7
+    value:
+      domains:
+        concept.rule_term.v1:
+          category: rule_term
+          membership: active_catalog_at_binding
+          selection: []
+          type: Concept
+        quantity.existence_count.constant.v1:
+          constant_only: true
+          imports: []
+          modes:
+            - at_least
+            - exact
+            - up_to
+          type: QuantitySpec
+      expressions: {}
+      omissions: {}
+      resolved: null
+      source_links:
+        ports: []
+        scopes: []
+      units:
+        leaf_1: object_count
+        leaf_5: object_count
