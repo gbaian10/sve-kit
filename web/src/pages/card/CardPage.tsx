@@ -11,7 +11,14 @@ import {
   useState,
 } from "react"
 import { useTranslation } from "react-i18next"
-import { Link as RouterLink, type To, useLocation, useNavigate, useParams } from "react-router"
+import {
+  Link as RouterLink,
+  type To,
+  useLocation,
+  useNavigate,
+  useNavigationType,
+  useParams,
+} from "react-router"
 
 import type { PrefetchTarget } from "../../app/card-prefetch"
 import { useDialogHistory } from "../../app/dialog-history"
@@ -90,7 +97,7 @@ import { CardWording } from "./CardWording"
 import { printingGroups } from "./printing-order"
 import { type CardLink, type PrintingEntry, RelatedCards } from "./RelatedCards"
 import { routeInput, useCardContent } from "./useCardContent"
-import { useFrameScroll } from "./useFrameScroll"
+import { scrollToCardFace, useFrameScroll } from "./useFrameScroll"
 
 const CardPrices = SVE_PRICES_ENABLED
   ? lazy(() =>
@@ -211,6 +218,7 @@ export function CardView({
   const { cardNo, intId } = useParams()
   const location = useLocation()
   const navigate = useNavigate()
+  const navigationType = useNavigationType()
   const linkClick = useCardLinkClick()
   const observedImages = useImageIndex(client, catalog !== null && preparedImages === undefined)
   const images = preparedImages ?? observedImages
@@ -280,6 +288,7 @@ export function CardView({
     pending,
     cardId,
     entryKey: location.key,
+    faceHash: location.hash,
   })
   const [printingAttempt, setPrintingAttempt] = useState(0)
   const [printingCatalog, setPrintingCatalog] = useState<{
@@ -454,8 +463,21 @@ export function CardView({
       : null
   useEffect(() => {
     if (!pending && canonical && location.pathname !== canonical)
-      void navigate(canonical, { replace: true, state: location.state as unknown })
-  }, [pending, canonical, summary?.cardNoState, location.pathname, location.state, navigate])
+      void navigate(canonical + location.hash, { replace: true, state: location.state as unknown })
+  }, [
+    pending,
+    canonical,
+    summary?.cardNoState,
+    location.pathname,
+    location.hash,
+    location.state,
+    navigate,
+  ])
+  useEffect(() => {
+    if (pending || !printingId || frame) return
+    if (navigationType !== "POP" || (location.key === "default" && window.scrollY === 0))
+      scrollToCardFace(articleRef.current, location.hash)
+  }, [pending, printingId, frame, location.key, location.hash, navigationType])
   const open = (target: NonNullable<typeof previous>) => {
     if (target.summary.printingId !== printingId) beginNavigation()
     if (frame) {
@@ -995,6 +1017,7 @@ export function CardView({
               return (
                 <section
                   key={faceId}
+                  id={faceId}
                   aria-label={name?.primary.text ?? faceId}
                   className={cn(ordinal > 0 && "mt-6 border-t border-border pt-4")}
                 >
