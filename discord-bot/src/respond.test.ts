@@ -221,17 +221,49 @@ describe("replies", () => {
     expect(title(back)).toBe("試作の竜騎士")
   })
 
-  it("opens a card in Japanese, whatever language its name was typed in", async () => {
-    for (const query of ["試作の竜騎士", "試作龍騎士", "Prototype Dragoon", "bp01 030"]) {
+  it("opens a card in the language its name was typed in", async () => {
+    // Japanese and Traditional Chinese read on the JP printing, English on the EN one.
+    for (const [query, print, language] of [
+      ["試作の竜騎士", "BP01-030 · ゴールド · 日本語版", "日本語"],
+      ["試作龍騎士", "BP01-030 · 金 · 日版", "繁中"],
+      ["Prototype Dragoon", "BP01EN-030 · Gold · EN", "English"],
+    ] as const) {
       const reply = await replyToQuery(data, query)
-      expect(title(reply)).toBe("試作の竜騎士")
-      expect(footer(reply)).toContain("BP01-030 · ゴールド · 日本語版")
+      expect(title(reply)).toBe(query)
+      expect(footer(reply)).toContain(print)
+      // That language is where the reply starts: its button is the one switched off.
+      expect(button(reply, language)).toMatchObject({ style: 1, disabled: true })
+      expect(buttons(reply).filter((item) => item.disabled === true)).toHaveLength(1)
     }
-    // The language of whoever asks only words what is not a card.
-    expect(title(await replyToQuery(data, "BP01-030", { defaultLang: "en" }))).toBe("試作の竜騎士")
-    // An EN card number names that EN printing, and a card only the EN catalog has is English.
-    expect(footer(await replyToQuery(data, "BP01EN-030"))).toContain("BP01EN-030 · Gold · EN")
+    // A card only the EN catalog has is English.
     expect(title(await replyToQuery(data, "Prototype Squire"))).toBe("Prototype Squire")
+  })
+
+  it("opens a card number as the printing it names, whatever the language of whoever asks", async () => {
+    for (const defaultLang of ["ja", "zh-Hant", "en"] as const) {
+      // A JP number in Japanese, an EN number as that EN printing.
+      for (const query of ["BP01-030", "bp01 030"]) {
+        const reply = await replyToQuery(data, query, { defaultLang })
+        expect(title(reply)).toBe("試作の竜騎士")
+        expect(footer(reply)).toContain("BP01-030 · ゴールド · 日本語版")
+      }
+      const english = await replyToQuery(data, "BP01EN-030", { defaultLang })
+      expect(title(english)).toBe("Prototype Dragoon")
+      expect(footer(english)).toContain("BP01EN-030 · Gold · EN")
+    }
+  })
+
+  it("opens a name typed whole as the same card picked from a list in that language", async () => {
+    for (const [whole, part] of [
+      ["試作の竜騎士", "竜"],
+      ["試作龍騎士", "龍"],
+    ] as const) {
+      const picked = candidates(await replyToQuery(data, part)).find((item) =>
+        item.label.startsWith(whole),
+      )
+      expect(picked).toBeDefined()
+      expect(await replyToQuery(data, whole, { siteUrl: SITE })).toEqual(await press(picked!))
+    }
   })
 
   it("offers only the languages a card has, and no row for one alone", async () => {
@@ -588,10 +620,13 @@ describe("replies", () => {
     const partial = await replyToQuery(data, "試作の竜")
     expect(noteOf(partial)).toBe("もしかして **試作の竜騎士**")
     expect(title(partial)).toBe("試作の竜騎士")
+    // The guess is named as it was typed, and the card under it opens in that language.
     const typo = await replyToQuery(data, "Prototpye Dragoon")
-    // The guess is named as it was typed, above the card in Japanese.
     expect(noteOf(typo)).toBe("Did you mean **Prototype Dragoon**?")
-    expect(title(typo)).toBe("試作の竜騎士")
+    expect(title(typo)).toBe("Prototype Dragoon")
+    const chinese = await replyToQuery(data, "試作龍")
+    expect(noteOf(chinese)).toBe("可能是 **試作龍騎士**")
+    expect(title(chinese)).toBe("試作龍騎士")
   })
 
   it("says when nothing matches, without letting the echoed text format or ping", async () => {

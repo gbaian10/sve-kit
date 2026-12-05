@@ -43,7 +43,10 @@ export type LookupResult =
   | { readonly kind: "none"; readonly query: string }
 
 export interface LookupOptions {
-  /** Language for hits that carry none of their own (a JP card number). */
+  /**
+   * The reader's language: for hits that carry none of their own (a JP card number), and for a
+   * name that reads the same in several languages.
+   */
   readonly defaultLang?: TextLang
   /** How many of several cards to return, instead of the rule of `LIST_ALL` and one row. */
   readonly choiceLimit?: number
@@ -187,6 +190,20 @@ function settle(
   }
 }
 
+/**
+ * The name of a card that a query matched. The same text can be its name in several languages
+ * (風神 is printed so in Japanese and in Traditional Chinese): the reader's language then says
+ * which was typed, and the first in the catalog's order does when it is none of them.
+ */
+function matchedName(
+  record: CardRecord,
+  lang: TextLang,
+  matches: (name: CardName) => boolean,
+): CardName | undefined {
+  const found = record.names.filter(matches)
+  return found.find((name) => name.lang === lang) ?? found[0]
+}
+
 export function lookup(
   records: CardRecords,
   text: string,
@@ -195,12 +212,13 @@ export function lookup(
   const query = text.trim()
   const flat = normalizeText(query)
   if (flat === "") return { kind: "none", query }
+  const reader = options.defaultLang ?? "zh-Hant"
 
   const numbered: Found[] = []
   const partial: Found[] = []
   const whole: Found[] = []
   for (const record of records.list) {
-    const exact = record.names.find((name) => name.normalized === flat)
+    const exact = matchedName(record, reader, (name) => name.normalized === flat)
     if (exact) whole.push({ record, rank: 0, score: 0, name: exact })
     let best: Found | undefined
     for (const region of REGIONS) {
@@ -211,7 +229,7 @@ export function lookup(
       if (match.field === "cardNo")
         best = { record, rank: match.rank, score: 0, region, printingId: match.printingId }
       else {
-        const name = record.names.find((item) =>
+        const name = matchedName(record, reader, (item) =>
           match.rank === 2 ? item.normalized.startsWith(flat) : item.normalized.includes(flat),
         )
         best = { record, rank: match.rank, score: 0, ...(name ? { name } : {}) }
@@ -232,7 +250,14 @@ export function lookup(
       // The whole name, or one part of it: the character without the title.
       for (const candidate of [name.folded, ...name.parts]) {
         const score = nameSimilarity(typed, candidate)
-        if (score !== null && (!best || score > best.score)) best = { record, rank: 0, score, name }
+        if (
+          score !== null &&
+          (!best ||
+            score > best.score ||
+            // As for a name typed right: of equally close names, the one the reader reads.
+            (score === best.score && name.lang === reader && best.name?.lang !== reader))
+        )
+          best = { record, rank: 0, score, name }
       }
     }
     if (best) similar.push(best)

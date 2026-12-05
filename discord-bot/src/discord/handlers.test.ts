@@ -54,7 +54,7 @@ describe("messages", () => {
     await handlers.onMessage(fake)
     expect(reply).toHaveBeenCalledTimes(1)
     const body = sent(reply)
-    // The card opens in Japanese, with the large image.
+    // A JP card number opens in Japanese, with the large image.
     expect(title(body)).toBe("試作の竜騎士")
     // A Components V2 message: a box and a row under it, and neither content nor embeds.
     expect(body.flags).toBe(V2)
@@ -130,6 +130,13 @@ describe("/sve-card", () => {
     })
     await handlers.onInteraction(picked.fake)
     expect(title(sent(picked.reply))).toBe("試作の竜騎士")
+
+    // A suggestion opens as it reads: in the language the name was typed in.
+    const chinese = interaction("autocomplete", { options: { getFocused: () => "試作龍" } })
+    await handlers.onInteraction(chinese.fake)
+    expect(chinese.respond.mock.calls[0]?.[0]).toEqual([
+      { name: "試作龍騎士 · BP01-030", value: "v3:show:l:1030:zh:0:1030:zh:0" },
+    ])
   })
 
   it("lists up to 25 suggestions and none for text that matches nothing", async () => {
@@ -143,7 +150,7 @@ describe("/sve-card", () => {
     expect(none.respond.mock.calls[0]?.[0]).toEqual([])
   })
 
-  it("answers typed text by the query rules: the card in Japanese, the rest in the user's Discord language", async () => {
+  it("answers typed text by the query rules: a JP card number in Japanese, the rest in the user's Discord language", async () => {
     for (const locale of ["ja", "zh-TW", "en-US"]) {
       const typed = interaction("command", { locale, options: { getString: () => "BP01-030" } })
       await handlers.onInteraction(typed.fake)

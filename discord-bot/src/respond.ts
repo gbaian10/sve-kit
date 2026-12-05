@@ -46,24 +46,9 @@ export interface RespondOptions extends ReplyContext {
 
 export const DEFAULT_LANG: TextLang = "zh-Hant"
 
-/** The language a card reply opens in; the others are a button away. */
+/** The language a JP card number opens in; the others are a button away. */
 const CARD_LANG: TextLang = "ja"
 const NAME_LANGS: readonly TextLang[] = ["ja", "en", "zh-Hant"]
-
-/**
- * What a card reply shows first for a hit: the JP printing, in Japanese, whatever language the
- * name was typed in. English is left for an EN card number, which names that EN printing, and
- * for a card the JP catalog does not have.
- */
-function cardState(data: CardData, hit: Hit): CardState | null {
-  const jpPrinting =
-    hit.region === "en" && hit.matched !== undefined
-      ? defaultPrinting(data.records.byId.get(hit.cardId), "jp")
-      : undefined
-  const region = jpPrinting !== undefined ? "jp" : hit.region
-  const intId = data.regions[region].catalog.summary(jpPrinting ?? hit.printingId)?.intId
-  return intId === undefined ? null : { intId, lang: region === "jp" ? CARD_LANG : "en", face: 0 }
-}
 
 type StateOf = (data: CardData, hit: Hit) => CardState | null
 
@@ -116,6 +101,20 @@ function choiceIn(data: CardData, hit: Hit, lang: TextLang): Choice | null {
         ? listedNumber(matched, lang)
         : listedNumber(summary, lang),
   }
+}
+
+/**
+ * What a card reply shows first for a hit. A name opens in the language it was typed in, as the
+ * same card picked from a list of candidates in that language would: Japanese and Traditional
+ * Chinese on the JP printing, English on the EN one. A card number says nothing of its reader's
+ * language: it opens the printing it names, a JP one in Japanese and an EN one in English.
+ */
+function cardState(data: CardData, hit: Hit): CardState | null {
+  if (hit.matched !== undefined) return choiceIn(data, hit, hit.lang)?.state ?? null
+  const intId = data.regions[hit.region].catalog.summary(hit.printingId)?.intId
+  return intId === undefined
+    ? null
+    : { intId, lang: hit.region === "jp" ? CARD_LANG : "en", face: 0 }
 }
 
 /**

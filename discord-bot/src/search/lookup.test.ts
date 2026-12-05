@@ -36,6 +36,34 @@ describe("query rules", () => {
     expect(card(lookup(records, "BP04-124", { defaultLang: "ja" })).hit.lang).toBe("ja")
   })
 
+  it("reads a name spelled the same in two languages as the reader's", () => {
+    // 精神統一 is this card's name in Japanese and in Traditional Chinese.
+    const shared = testRecords([
+      ...CARDS,
+      {
+        id: "concentration",
+        ja: "精神統一",
+        zh: "精神統一",
+        en: "Concentration",
+        jp: ["BP04-049"],
+        enNos: ["BP04-049EN"],
+      },
+    ])
+    const hitOf = (text: string, defaultLang?: "ja" | "zh-Hant" | "en") =>
+      card(lookup(shared, text, defaultLang === undefined ? {} : { defaultLang })).hit
+    // Typed whole, in part, and a character off.
+    for (const text of ["精神統一", "精神統", "精神統二"]) {
+      expect(hitOf(text)).toMatchObject({ cardId: "c:concentration", lang: "zh-Hant" })
+      expect(hitOf(text, "zh-Hant").lang).toBe("zh-Hant")
+      expect(hitOf(text, "ja").lang).toBe("ja")
+      // The reader's language is neither: the first the catalog lists.
+      expect(hitOf(text, "en").lang).toBe("ja")
+    }
+    // A name of one language alone says which was typed, whoever reads.
+    expect(hitOf("Concentration", "ja")).toMatchObject({ region: "en", lang: "en" })
+    expect(card(lookup(shared, "ゴブリンプリンセス", { defaultLang: "en" })).hit.lang).toBe("ja")
+  })
+
   it("answers a whole name in any language with one card, in that language", () => {
     expect(card(find("ゴブリンプリンセス"))).toMatchObject({
       layer: 2,

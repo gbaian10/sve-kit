@@ -135,14 +135,19 @@ the top:
 Under the container, at the top level of the message, is one more row: the link to the site, the
 button that changes the image size and "Hide controls".
 
-A query that finds one card opens it in Japanese with the large image, for `[[…]]` and for
-`/sve-card`, whatever language its name was typed in: the JP printing, with the other languages
-a button away. Only an EN card number, which names that EN printing, and a card the JP catalog
-does not have open in English. The command takes the query and nothing else. "Small image" draws
-the image as a thumbnail beside the name and the type line instead (a section with an
-accessory), and "Large image" brings it back. The size is part of every control's `custom_id`,
-so the language buttons, printings, evolved and other-face buttons, mentioned cards, reset and a
-private copy for someone else all keep the image as it is shown.
+A query that finds one card opens it with the large image, for `[[…]]` and for `/sve-card`, in
+the language its name was typed in: Japanese and Traditional Chinese on the JP printing, English
+on the EN one, with the other languages a button away. A card number says nothing of the
+language its reader wants, so it opens the printing it names: a JP number in Japanese, an EN
+number in English. A name spelled the same in two languages (風神 in Japanese and in Traditional
+Chinese) is read as the reader's: the Discord language of whoever uses `/sve-card`, and
+`DEFAULT_LANG` for `[[…]]`. A card without the text of the language typed opens as it is
+printed. A suggestion of `/sve-card` opens the same way, in the language it is listed in. The
+command takes the query and nothing else. "Small image" draws the image as a thumbnail beside
+the name and the type line instead (a section with an accessory), and "Large image" brings it
+back. The size is part of every control's `custom_id`, so the language buttons, printings,
+evolved and other-face buttons, mentioned cards, reset and a private copy for someone else all
+keep the image as it is shown.
 
 Several matching cards are a list in a container, the same for a name, a card number and a price
 look-up: the line that asks to pick, then rows of buttons. A row holds two candidates
@@ -167,11 +172,12 @@ English for an EN number). Pressing a language redraws the list with the cards n
 wording as it was, and each button opening what that language's button on the card leads to:
 Japanese and Traditional Chinese on the JP printing, English on the EN one, each under the
 number of that printing (a number typed stays as typed). A card without that text stays as it is
-printed. So a card picked from a list opens in the language the list was read in, where a query
-that finds one card opens it in Japanese. The language buttons carry the query instead of a card
-(`v3:list:<lang of the wording>:<lang of the names>:<user id>:<query>`), and the look-up is run
-again; a query too long for a `custom_id` gets no such row. The list of a price look-up has none
-either: a preview has no language to switch, so its list reads in the one the preview will.
+printed. So a card picked from a list opens in the language the list was read in, as a name
+typed whole opens in the language it was typed in. The language buttons carry the query instead
+of a card (`v3:list:<lang of the wording>:<lang of the names>:<user id>:<query>`), and the
+look-up is run again; a query too long for a `custom_id` gets no such row. The list of a price
+look-up has none either: a preview has no language to switch, so its list reads in the one the
+preview will.
 
 Discord's limits for such a message are 40 components and 4,000 characters over all texts.
 The fullest card of the real data needs 31 and about 640. The builder keeps to both whatever
@@ -309,7 +315,7 @@ its owner can read the file (`chmod 600`). The token is never logged.
 | `PRICE_ORIGIN`           | no       | HTTPS origin of the site the quotes are read from; with the next, or none |
 | `PRICE_ACCESS_FILE`      | no       | `KEY=value` file with the id and secret of its Access service token       |
 | `PRICE_SHOP_ORDER`       | no       | Shops of a price preview listed shop by shop, in order: ids or names      |
-| `DEFAULT_LANG`           | no       | `zh-Hant` (default), `ja` or `en`: what `[[…]]` says besides a card       |
+| `DEFAULT_LANG`           | no       | `zh-Hant` (default), `ja` or `en`: the reader's language for `[[…]]`      |
 
 ```bash
 bun run check       # load the settings and the data, then exit (no connection)
