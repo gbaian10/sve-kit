@@ -393,7 +393,10 @@ def test_reviewed_duplicate_speech_is_omitted_only_for_the_original_flavor(
         if item.source.id
         == "src:v1:da09a72a144f3b76a9bf364f0afaf5072c1d14d957006dae386962c50b1b8c4e"
     )
-    [face] = entry.documents[source.document_ref].record.faces
+    document = entry.documents[source.document_ref]
+    assert document.region == "en"
+    [face] = document.record.faces
+    assert face.speech is not None
     original = "BP02-070EN"
     card = inputs.en.pop(original)
     card.number = number
@@ -407,7 +410,9 @@ def test_reviewed_duplicate_speech_is_omitted_only_for_the_original_flavor(
 
     case = make_case(tmp_path / "authored", inputs)
     item = next(item for item in case.plan.observations if item.card_no == number)
-    assert item.card.faces[0].flavor is not None
+    assert digest((item.card.faces[0].flavor or "").encode()) == digest(
+        face.speech.encode()
+    )
     if item.content.flavor is not None:
         pytest.fail("Duplicated rules were kept as flavor", pytrace=False)
     assert item.content.fingerprint() == item.card.faces[0].fingerprint()
