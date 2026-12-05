@@ -17,7 +17,7 @@ afterAll(() => {
   vi.unstubAllGlobals()
 })
 
-it("keeps the typed text and stored recent ids during a download, then searches once", async () => {
+it("keeps the typed text and stored recent ids while preparing card data, then searches once", async () => {
   const startup = (built.manifest["files"] as JsonObject[]).filter(
     (file) => file["purpose"] === "catalog" && (file["region"] === "jp" || file["region"] === null),
   )
@@ -40,7 +40,7 @@ it("keeps the typed text and stored recent ids during a download, then searches 
   const user = userEvent.setup()
 
   // The shell and the search are usable before any data arrives.
-  await screen.findByRole("progressbar", { name: "卡片資料下載進度" })
+  await screen.findByRole("progressbar", { name: "卡片資料準備進度" })
   const random = screen.getByRole("button", { name: "隨機一張" })
   expect(random).toBeDisabled()
   const recent = within(screen.getByRole("region", { name: "最近查看" }))
@@ -51,7 +51,7 @@ it("keeps the typed text and stored recent ids during a download, then searches 
   await user.type(input, "bp01-51{Enter}")
   expect(input).toHaveValue("bp01-51")
   expect(router.state.location.pathname).toBe("/")
-  expect(screen.getByText(/可以先輸入，下載完成後會自動搜尋/u)).toBeVisible()
+  expect(screen.getByText("可以先輸入，卡片資料準備好後會自動搜尋。")).toBeVisible()
   expect(screen.queryByRole("listbox")).toBeNull()
   expect(screen.queryByRole("button", { name: /看全部/u })).toBeNull()
   expect(screen.queryByText("沒有符合的卡")).toBeNull()

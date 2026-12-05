@@ -4,9 +4,6 @@ import { Button } from "../components/ui/Button"
 import { Notice } from "../components/ui/Notice"
 import type { SearchReadiness } from "./snapshot"
 
-// The one place a page says what the data layer is doing: downloading (which step, and how many
-// startup files have arrived), updating behind a usable generation, or failed with a retry.
-// Ready and quiet renders nothing, so a refresh served from the verified cache shows no strip.
 export function StatusStrip({ readiness }: { readonly readiness: SearchReadiness }) {
   const { t } = useTranslation()
   if (readiness.phase === "error" || (readiness.phase === "ready" && readiness.error)) {
@@ -29,19 +26,17 @@ export function StatusStrip({ readiness }: { readonly readiness: SearchReadiness
   }
   if (readiness.phase === "downloading") {
     const loading = readiness.loading
+    // Startup files take seconds to prepare; the entry and manifest only check the version.
     const files =
       loading?.step === "bootstrap" && loading.total !== undefined && loading.total > 0
         ? { done: loading.done ?? 0, total: loading.total }
         : null
-    // The entry and manifest steps are a version check; only the startup files take seconds.
-    const downloading = loading?.step === "bootstrap"
+    const preparing = loading?.step === "bootstrap"
     return (
       <Notice tone="info" role="status">
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span>
-            {downloading
-              ? t("status.downloadingFiles")
-              : t(`status.step.${loading?.step ?? "index"}`)}
+            {preparing ? t("status.preparingFiles") : t(`status.step.${loading?.step ?? "index"}`)}
           </span>
           {files && (
             <span aria-hidden="true" className="tabular-nums">
@@ -52,7 +47,7 @@ export function StatusStrip({ readiness }: { readonly readiness: SearchReadiness
         {files && (
           <span
             role="progressbar"
-            aria-label={t("status.downloadProgress")}
+            aria-label={t("status.preparationProgress")}
             aria-valuemin={0}
             aria-valuemax={files.total}
             aria-valuenow={files.done}

@@ -300,8 +300,8 @@ export default {
   home: {
     shortcuts: "Shortcuts",
     shortcut: { advanced: "Advanced", random: "Random" },
-    randomPending: "Available once the card data has downloaded",
-    searchPending: "Downloading card data. You can type now; the search runs when it finishes.",
+    randomPending: "Available once the card data is ready",
+    searchPending: "You can type now. Search starts automatically when the card data is ready.",
     searchFailed: "Card data failed to load, so search is unavailable.",
     recentUnavailable: "No recently viewed cards are available in the current data.",
     recentFailed: "Recently viewed cards could not be loaded. Please retry.",
@@ -539,7 +539,7 @@ export default {
   },
   results: {
     searchProgress: "Scanning effects ({{done}}/{{total}})",
-    dependenciesPending: "Downloading data. Your conditions will apply when it is ready.",
+    dependenciesPending: "Preparing data. Your conditions will apply when it is ready.",
     countPrintingUnit: "printings",
     allPrintingsLoaded: "All {{count}} printings",
     countUnit: "cards",
@@ -661,8 +661,8 @@ export default {
     noTranslation: "No translation yet",
   },
   status: {
-    downloadingFiles: "Downloading card data",
-    downloadProgress: "Card data download progress",
+    preparingFiles: "Preparing card data",
+    preparationProgress: "Card data preparation progress",
     updating: "Updating data: {{step}}",
     step: {
       index: "version entry",
