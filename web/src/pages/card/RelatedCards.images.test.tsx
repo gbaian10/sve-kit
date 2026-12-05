@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it } from "vitest"
 import { buildSnapshot } from "../../../scripts/fixture/build"
 import {
   cardPrintings,
+  cardPrintingSnapshot,
   catalogOf,
   type LoadedSnapshot,
   type SnapshotClient,
@@ -69,6 +70,9 @@ it("resolves the thumbnails of both regions' printings once the other edition's 
   if (!client.catalog) throw new Error("client cannot load the other catalog")
   const en = await client.catalog("en", new AbortController().signal)
   const { catalog, cardId, entries } = await bothRegions(client, en)
+  const jp = client.snapshot()
+  if (!jp) throw new Error("snapshot not loaded")
+  const other = await cardPrintingSnapshot(client, jp, cardId, "en", new AbortController().signal)
   const regions = new Set(entries.map((entry) => entry.summary.region))
   expect([...regions].sort()).toEqual(["en", "jp"])
   const first = entries[0]
@@ -82,7 +86,7 @@ it("resolves the thumbnails of both regions' printings once the other edition's 
       printingId={first.summary.printingId}
       revisionIds={[]}
       printings={entries}
-      otherSnapshot={en}
+      otherSnapshot={other}
       linkTo={(card) => ({ to: `/cards/${card.cardNo}`, state: null })}
     />,
   )

@@ -2,6 +2,7 @@ import { ExternalLink } from "lucide-react"
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 
+import { afterPaint } from "../../app/snapshot"
 import { Badge } from "../../components/ui/Badge"
 import { Button } from "../../components/ui/Button"
 import {
@@ -13,6 +14,7 @@ import {
   loadCardDigitalLinks,
   type OfficialCardLink,
   officialCardLinks,
+  otherOfficialCardLink,
   type SnapshotClient,
 } from "../../data"
 import { externalHttpsUrl } from "../../domain/external-url"
@@ -209,17 +211,42 @@ export function CardExternalLinks({
   cardId,
   printingId,
   region,
+  otherCatalog,
+  pending = false,
 }: {
   readonly client: SnapshotClient
   readonly catalog: Catalog
   readonly cardId: string
   readonly printingId: string
   readonly region: "jp" | "en"
+  readonly otherCatalog?: Catalog | undefined
+  readonly pending?: boolean
 }) {
   const { t } = useTranslation()
   const { showDigitalLinks } = usePrefs()
   const printing = catalog.index.printing(printingId)
-  if (isUnlistedPrinting(printing))
+  const unlisted = isUnlistedPrinting(printing)
+  const manifestHash = client.snapshot()?.manifestHash
+  const linkKey = JSON.stringify([client.base, manifestHash, cardId, region])
+  const [otherLink, setOtherLink] = useState<{ key: string; link: OfficialCardLink }>()
+  useEffect(() => {
+    const source = client.snapshot()
+    if (!source || !client.cardLocation || unlisted || pending) return
+    const abort = new AbortController()
+    const cancel = afterPaint(() => {
+      void otherOfficialCardLink(client, source, cardId, region, abort.signal).then(
+        (link) => {
+          if (link && !abort.signal.aborted) setOtherLink({ key: linkKey, link })
+        },
+        () => {},
+      )
+    })
+    return () => {
+      abort.abort()
+      cancel()
+    }
+  }, [client, cardId, linkKey, pending, region, unlisted])
+  if (unlisted)
     return (
       <SourceLinks
         urls={arrayValue(printing?.["reference_urls"] ?? []).filter(
@@ -227,7 +254,17 @@ export function CardExternalLinks({
         )}
       />
     )
-  const officialLinks = officialCardLinks(catalog, cardId, printingId, region)
+  const localLinks = officialCardLinks(catalog, cardId, printingId, region)
+  const counterpart =
+    otherLink?.key === linkKey
+      ? otherLink.link
+      : otherCatalog &&
+        officialCardLinks(otherCatalog, cardId, printingId, region).find(
+          (link) => link.region !== region,
+        )
+  const officialLinks = counterpart
+    ? [...localLinks.filter((link) => link.region === region), counterpart]
+    : localLinks
   if (!showDigitalLinks && officialLinks.length === 0) return null
   return (
     <section className="mt-6" aria-label={t("digital.sectionTitle")}>

@@ -49,6 +49,51 @@ export interface Fragment {
 
 export type Files = Map<string, JsonObject>
 
+export interface PrintingLocation {
+  readonly cardNo: string
+  readonly intId: number
+  readonly cardNoState: string
+  readonly file: string
+}
+
+export interface CardLocation {
+  readonly home: string
+  readonly printings: readonly PrintingLocation[]
+}
+
+export function cardLocationKey(region: string): string {
+  return `card-location/${region}`
+}
+
+/** Decode the regional projection after the transfer boundary has checked its bytes. */
+export function readCardLocations(
+  value: JsonObject,
+  file: JsonObject,
+  version: string,
+): Map<string, CardLocation> {
+  const payloadVersion = version === "4.2.0" ? "4.1.0" : version
+  if (value["region"] !== file["region"] || value["format_version"] !== payloadVersion)
+    fail("shape", "card locations differ from their File scope")
+  const keys = arrayValue(value["file_keys"])
+  const states = ["official", "provisional", "none"]
+  const keyAt = (position: JsonValue | undefined) => stringValue(keys[integerValue(position)])
+  return new Map(
+    arrayValue(value["cards"]).map((raw) => {
+      const [id, home, editions] = arrayValue(raw)
+      const printings = arrayValue(editions).map((rawPrinting) => {
+        const [number, intId, state, key] = arrayValue(rawPrinting)
+        return {
+          cardNo: stringValue(number),
+          intId: integerValue(intId),
+          cardNoState: stringValue(states[integerValue(state)]),
+          file: keyAt(key),
+        }
+      })
+      return [stringValue(id), { home: keyAt(home), printings }]
+    }),
+  )
+}
+
 /** Explain why a manifest or version-index entry cannot be read (transport §1.1). */
 export function incompatibility(value: JsonObject): string | undefined {
   const version = stringValue(value["format_version"])
@@ -100,6 +145,7 @@ export function readManifest(value: JsonValue): { manifest: JsonObject; files: F
   )
   const purposes = [
     "catalog",
+    "card-location",
     "print",
     "detail",
     "print-detail",

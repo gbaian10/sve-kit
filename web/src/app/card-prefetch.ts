@@ -1,6 +1,12 @@
 import PQueue from "p-queue"
 
-import { type CardRouteInput, type CardSummary, locateCard, type SnapshotClient } from "../data"
+import {
+  cardPrintingSnapshot,
+  type CardRouteInput,
+  type CardSummary,
+  locateCard,
+  type SnapshotClient,
+} from "../data"
 import { usesIntRoute } from "../domain/cardRoute"
 import { type CardContent, prepareCardContent, yieldCardPreload } from "./card-content"
 
@@ -55,8 +61,13 @@ export async function prefetchCards(
               if (!snapshot) return
               const hash = snapshot.manifestHash
               if (snapshot.region !== summary.region) {
-                snapshot = (await client.catalog?.(summary.region, signal)) ?? null
-                if (!snapshot || snapshot.manifestHash !== hash) return
+                snapshot = await cardPrintingSnapshot(
+                  client,
+                  snapshot,
+                  summary.cardId,
+                  summary.region,
+                  signal,
+                )
               }
               signal.throwIfAborted()
               // A prepared resolver outlives its prefetch session; successful pages resume normal reads.
@@ -68,9 +79,11 @@ export async function prefetchCards(
                 load: () => Promise.resolve(),
                 selectRegion: () => Promise.resolve(),
                 fragments: async (key) => {
-                  if (!preparing) return client.fragments(key)
+                  if (!preparing) return client.fragments(key, undefined, hash)
                   signal.throwIfAborted()
-                  const result = await reads.add(() => client.fragments(key, signal), { signal })
+                  const result = await reads.add(() => client.fragments(key, signal, hash), {
+                    signal,
+                  })
                   await yieldCardPreload(signal)
                   return result
                 },

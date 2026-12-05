@@ -14,6 +14,8 @@ import {
   stringValue,
 } from "./format-v3/json"
 import {
+  type CardLocation,
+  cardLocationKey,
   catalogKeys,
   type Files,
   findBase,
@@ -103,10 +105,17 @@ export interface SnapshotClient {
   readonly snapshot: () => LoadedSnapshot | null
   /** Loads another catalog without changing the active region or its readiness. */
   readonly catalog?: (region: "jp" | "en", signal: AbortSignal) => Promise<LoadedSnapshot>
+  /** Looks up one card in the adopted manifest without starting another region's catalog. */
+  readonly cardLocation?: (
+    manifestHash: string,
+    region: "jp" | "en",
+    cardId: string,
+  ) => Promise<CardLocation | undefined>
   /** A text, history or images file, decoded and joined onto its bootstrap base; cached LRU. */
   readonly fragments: (
     fileKey: string,
     backgroundSignal?: AbortSignal,
+    manifestHash?: string,
   ) => Promise<readonly Fragment[]>
   readonly prefetchPrintings?: () => Promise<void>
 }
@@ -189,6 +198,7 @@ function snapshotClient(
   // drops a promise other callers are waiting on.
   let details = new Map<string, readonly Fragment[]>()
   let inflight = new Map<string, Promise<readonly Fragment[]>>()
+  let locationReads = new Map<string, Promise<ReadonlyMap<string, CardLocation>>>()
   const catalogs = new Map<string, LoadedSnapshot>()
   // Comparison catalogs are complete startup sets that no record holds yet; the first adoption
   // stores one, so the next visit restores it instead of downloading again.
@@ -517,6 +527,7 @@ function snapshotClient(
     metadata = nextMetadata
     details = new Map()
     inflight = new Map()
+    locationReads = new Map()
   }
 
   const remember = async (snapshot: LoadedSnapshot, writeSnapshot: boolean): Promise<void> => {
@@ -730,10 +741,12 @@ function snapshotClient(
     })
   }
 
-  const fragments: SnapshotClient["fragments"] = (fileKey, backgroundSignal) => {
+  const fragments: SnapshotClient["fragments"] = (fileKey, backgroundSignal, manifestHash) => {
     if (backgroundSignal?.aborted) return Promise.reject(new Error("background read cancelled"))
     const snapshot = loaded
     if (!snapshot) return Promise.reject(new SnapshotError("payload-set", "snapshot not loaded"))
+    if (manifestHash !== undefined && snapshot.manifestHash !== manifestHash)
+      return Promise.reject(new DOMException("snapshot replaced", "AbortError"))
     const cached = details.get(fileKey)
     if (cached) {
       // Re-insert so the most recently used file is evicted last.
@@ -776,6 +789,45 @@ function snapshotClient(
       })
     if (!backgroundSignal) inflight.set(fileKey, promise)
     return promise
+  }
+
+  const cardLocation: NonNullable<SnapshotClient["cardLocation"]> = async (
+    manifestHash,
+    selectedRegion,
+    cardId,
+  ) => {
+    const snapshot = loaded
+    if (!snapshot || snapshot.manifestHash !== manifestHash)
+      throw new DOMException("snapshot replaced", "AbortError")
+    const key = cardLocationKey(selectedRegion)
+    const file = snapshot.files.get(key)
+    if (!file && !arrayValue(snapshot.manifest["regions"]).includes(selectedRegion))
+      return undefined
+    if (file?.["purpose"] !== "card-location")
+      throw new SnapshotError("payload-set", "missing regional card location File")
+    const reads = locationReads
+    const signal = detailAbort.signal
+    let pending = reads.get(key)
+    if (!pending) {
+      pending = raw
+        .read(rawBlobDescriptor(file), { signal, priority: "foreground" })
+        .then(async (bytes) => {
+          signal.throwIfAborted()
+          const version = stringValue(snapshot.manifest["format_version"])
+          const result = await decode({ kind: "file", file, bytes, version })
+          if (result.kind !== "card-locations")
+            throw new SnapshotError("shape", "expected card locations")
+          return result.cards
+        })
+        .catch((error: unknown) => {
+          reads.delete(key)
+          throw error
+        })
+      reads.set(key, pending)
+    }
+    const cards = await pending
+    signal.throwIfAborted()
+    return cards.get(cardId)
   }
 
   let printingPending:
@@ -949,6 +1001,7 @@ function snapshotClient(
     },
     snapshot: () => loaded,
     catalog,
+    cardLocation,
     fragments,
     prefetchPrintings,
   }

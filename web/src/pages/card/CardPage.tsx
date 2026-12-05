@@ -63,7 +63,6 @@ import {
   faceBasics,
   type ImageIndex,
   isUnlistedPrinting,
-  type LoadedSnapshot,
   type LocatedCard,
   manualNameOf,
   manualReleaseDate,
@@ -281,9 +280,9 @@ export function CardView({
     client,
     region,
     showOther,
-    // The first card must be visible before the comparison starts; later card switches keep it.
-    cardId !== undefined && searchReadiness.phase === "ready" && !searchReadiness.updating,
+    cardId !== undefined && !pending,
     client.snapshot()?.manifestHash,
+    cardId,
   )
   useFrameScroll({
     article: articleRef,
@@ -293,74 +292,30 @@ export function CardView({
     entryKey: location.key,
     faceHash: location.hash,
   })
-  const [printingAttempt, setPrintingAttempt] = useState(0)
   const [printingCatalog, setPrintingCatalog] = useState<{
     source: Catalog
     cardId: string
-    other: LoadedSnapshot | undefined
-    attempt: number
     value: Catalog
-    phase: "ready" | "error"
   }>()
-  const otherSnapshot = other.snapshot
   const completePrintings =
     printingCatalog?.source === catalog && printingCatalog.cardId === cardId
-      ? printingCatalog
-      : undefined
-  const comparisonPrintings =
-    otherSnapshot &&
-    completePrintings?.other === otherSnapshot &&
-    completePrintings.attempt === printingAttempt
-      ? completePrintings.phase
+      ? printingCatalog.value
       : undefined
   useEffect(() => {
     const activeSnapshot = client.snapshot()
-    if (!activeSnapshot || !catalog || !cardId || comparisonPrintings !== undefined) return
-    const abort = new AbortController()
-    const { signal } = abort
-    const finish = (
-      value: Catalog,
-      phase: "ready" | "error",
-      other: LoadedSnapshot | undefined,
-    ) => {
-      if (!signal.aborted)
-        setPrintingCatalog({
-          source: catalog,
-          cardId,
-          other,
-          attempt: printingAttempt,
-          value,
-          phase,
-        })
-    }
-    const readPrintings = async (snapshot: LoadedSnapshot, regions: readonly Region[]) => {
-      const value = await cardPrintings(client, snapshot, cardId, regions)
-      // The print overlay checks its rows on first access. Keep failure inside this task.
-      value.index.printingsOf(cardId)
-      return value
-    }
-    void (async () => {
-      try {
-        const comparison =
-          otherSnapshot ??
-          (await client.catalog?.(region === "jp" ? "en" : "jp", signal).catch(() => undefined))
-        signal.throwIfAborted()
-        const value = await readPrintings(
-          comparison ?? activeSnapshot,
-          comparison ? ["jp", "en"] : [region],
-        )
-        finish(value, "ready", comparison)
-      } catch {
-        if (signal.aborted) return
-        // Optional cross-region data can fail while the selected region's printings are usable.
-        const value = await readPrintings(activeSnapshot, [region]).catch(() => catalog)
-        finish(value, "error", otherSnapshot)
-      }
-    })()
+    if (!activeSnapshot || !catalog || !cardId) return
+    let active = true
+    void cardPrintings(client, activeSnapshot, cardId, [region])
+      .then((value) => {
+        // The print overlay checks its rows on first access. Keep failure inside this task.
+        value.index.printingsOf(cardId)
+        if (active) setPrintingCatalog({ source: catalog, cardId, value })
+      })
+      .catch(() => undefined)
     return () => {
-      abort.abort()
+      active = false
     }
-  }, [client, catalog, cardId, region, otherSnapshot, printingAttempt, comparisonPrintings])
+  }, [client, catalog, cardId, region])
   // Artists come from the art rows of the card's home set; they appear once those files are in.
   const owner = card?.["home_set_id"]
   const faceArts = arrayValue(printing?.["faces"] ?? []).map((raw) => {
@@ -393,17 +348,18 @@ export function CardView({
     // faceArts is derived from artsKey
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client, owner, region, artsKey])
-  const comparisonPending =
-    !pending &&
-    (other.phase === "pending" ||
-      (otherSnapshot !== undefined && comparisonPrintings === undefined))
-  const comparisonFailed = !pending && (other.phase === "error" || comparisonPrintings === "error")
-  const printingIndex = (completePrintings?.value ?? catalog)?.index
+  const comparisonPending = !pending && other.phase === "pending"
+  const comparisonFailed = !pending && other.phase === "error"
+  const selectedCatalog = completePrintings ?? catalog
   const printings = cardId
-    ? (printingIndex?.printingsOf(cardId) ?? []).filter(
-        (row) => row["region"] === region || (showOther && other.catalog),
-      )
+    ? [
+        ...(selectedCatalog?.index.printingsOf(cardId) ?? []).filter(
+          (row) => row["region"] === region,
+        ),
+        ...(other.catalog?.index.printingsOf(cardId) ?? []),
+      ]
     : []
+  const printingSummary = (id: string) => selectedCatalog?.summary(id) ?? other.catalog?.summary(id)
   // Opened from a list: back pops to it and previous/next walk that list; opened directly: back
   // is a link to the search page and previous/next walk the snapshot order.
   const entry =
@@ -453,12 +409,13 @@ export function CardView({
       for (const summary of [previousSummary, nextSummary])
         if (summary) targets.push({ summary, neighbour: true })
     }
-    if (prefs.preloadPrintings && completePrintings?.phase === "ready") {
-      for (const row of completePrintings.value.index.printingsOf(cardId ?? "")) {
-        if (row["region"] !== region && !(showOther && other.catalog)) continue
-        const summary = completePrintings.value.summary(stringValue(row["id"]))
-        if (summary && summary.printingId !== printingId)
-          targets.push({ summary, neighbour: false })
+    if (prefs.preloadPrintings) {
+      for (const editions of [completePrintings, other.catalog]) {
+        for (const row of editions?.index.printingsOf(cardId ?? "") ?? []) {
+          const summary = editions?.summary(stringValue(row["id"]))
+          if (summary && summary.printingId !== printingId)
+            targets.push({ summary, neighbour: false })
+        }
       }
     }
     const abort = new AbortController()
@@ -479,7 +436,6 @@ export function CardView({
     completePrintings,
     cardId,
     region,
-    showOther,
     other.catalog,
     printingId,
   ])
@@ -685,7 +641,11 @@ export function CardView({
           },
           true,
         )
-        const buttonLabel = printingButtonLabel(row, printingIndex) ?? t("cardPage.noCardNo")
+        const buttonLabel =
+          printingButtonLabel(
+            row,
+            printingRegion === region ? selectedCatalog?.index : other.catalog?.index,
+          ) ?? t("cardPage.noCardNo")
         return { id, buttonLabel, rarity, link }
       }),
     }),
@@ -696,7 +656,7 @@ export function CardView({
   // Thumbnails need the printing's summary, which arrives with the printing metadata.
   const printingThumbnails: PrintingEntry[] = printingEntries.flatMap(({ printings: rows }) =>
     rows.flatMap(({ id, rarity, link }) => {
-      const summary = (completePrintings?.value ?? catalog)?.summary(id)
+      const summary = printingSummary(id)
       return summary ? [{ summary, rarity, link }] : []
     }),
   )
@@ -1161,9 +1121,7 @@ export function CardView({
                       )}
                       {ordinal === 0 && (
                         <PrintingMarks
-                          printing={(completePrintings?.value ?? catalog)?.index.printing(
-                            printingId ?? "",
-                          )}
+                          printing={selectedCatalog?.index.printing(printingId ?? "")}
                         />
                       )}
                       <StatCells className="mt-1" cost={cost} attack={attack} defense={defense} />
@@ -1186,7 +1144,7 @@ export function CardView({
                         edition={region}
                         // The completed printings carry rarity and premium, which order the chips
                         // and so the printing named by the wording note.
-                        catalog={completePrintings?.value ?? catalog}
+                        catalog={selectedCatalog ?? catalog}
                         printingId={printingId}
                         wording={wording}
                         revision={revision}
@@ -1241,14 +1199,7 @@ export function CardView({
                 {comparisonFailed && (
                   <div className="mt-1.5 flex flex-wrap items-center gap-2 text-13 text-text-2">
                     <span role="alert">{t("cardPage.otherEditionFailed")}</span>
-                    <Button
-                      onClick={() => {
-                        if (other.phase === "error") other.retry()
-                        else setPrintingAttempt((value) => value + 1)
-                      }}
-                    >
-                      {t("status.retry")}
-                    </Button>
+                    <Button onClick={other.retry}>{t("status.retry")}</Button>
                   </div>
                 )}
               </section>
@@ -1273,10 +1224,12 @@ export function CardView({
               <CardExternalLinks
                 key={`external:${cardId}`}
                 client={client}
-                catalog={completePrintings?.value ?? catalog}
+                catalog={selectedCatalog ?? catalog}
                 cardId={cardId}
                 printingId={printingId ?? ""}
                 region={region}
+                otherCatalog={other.catalog}
+                pending={pending}
               />
             )}
             {SVE_PRICES_ENABLED && priceSlot("afterLinks")}

@@ -1,6 +1,12 @@
 import { catalogWork } from "../catalog-timing"
 import { type JsonObject, objectValue, parseJson } from "./json"
-import { type Fragment, readContainer, readManifest } from "./reader"
+import {
+  type CardLocation,
+  type Fragment,
+  readCardLocations,
+  readContainer,
+  readManifest,
+} from "./reader"
 
 export type DecodeRequest =
   | { readonly kind: "manifest"; readonly bytes: Uint8Array }
@@ -17,6 +23,7 @@ export type DecodeResult =
       readonly files: Map<string, JsonObject>
     }
   | { readonly kind: "config"; readonly value: JsonObject }
+  | { readonly kind: "card-locations"; readonly cards: Map<string, CardLocation> }
   | { readonly kind: "fragments"; readonly fragments: readonly Fragment[] }
 
 /** Decodes published bytes after their caller has verified the content hash. */
@@ -33,6 +40,12 @@ function decode(request: DecodeRequest): DecodeResult {
   if (request.kind === "manifest")
     return { kind: "manifest", ...readManifest(parseJson(request.bytes)) }
   const value = objectValue(parseJson(request.bytes))
+  if (request.file["purpose"] === "card-location") {
+    return {
+      kind: "card-locations",
+      cards: readCardLocations(value, request.file, request.version),
+    }
+  }
   if (request.file["role"] === "config") {
     return { kind: "config", value }
   }
