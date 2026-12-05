@@ -29,7 +29,7 @@ MiB = 1,048,576 bytes，KiB = 1,024 bytes。raw 是 canonical-json-v1 未壓縮 
 | --- | --- | --- |
 | 基本目錄冷載，依所選版本 | Brotli 2 MiB（2,097,152 bytes）分界 | 完整 manifest＋config＋整區基本目錄實際 File 及必要依賴；按 key 去重 |
 | 基本目錄容器 | 解壓後 ≤ 2 MiB | 每包每區的家族檔與共用檔；整個 File 的 types、字典、fragment metadata、rows 都計入 |
-| 詳情與其他資料檔 | 解壓後 ≤ 512 KiB（524,288 bytes） | 基本目錄容器以外裝 fragment 的實際 File，含詳情、印刷擴充、history 與 images；整檔計，不只量單一 fragment；config／programs 另報 |
+| 詳情與其他資料檔 | 解壓後 ≤ 512 KiB（524,288 bytes） | 基本目錄容器以外的資料 File，含定位 File、詳情、印刷擴充、history 與 images；整檔計，config／programs 另報 |
 | 全部文字 raw | 每次報告、明顯成長時檢討 | 全部分片的 bootstrap／text／config 聯集＋manifest，兩區合計；changes 另報 |
 | 完整文字閉包，依單一版本 | Brotli ≤ 10 MiB（10,485,760 bytes） | 該區全部文字、共用檔及直接來源呈現的一跳閉包＋manifest，含共享、JP 來源與必要跨區資料 |
 
@@ -50,6 +50,7 @@ manifest、changes 的封套與整檔量另列，不套資料 File 的單檔上�
 Python measure 與 Web 使用已驗證的 manifest File.source_refs 計算及載入直接來源呈現；只展開一跳，再補齊強依賴。共享、跨區 File 整檔計入；原文、sections、annotation 與必要字典都算；語意 join 去重不等於物理 bytes 去重。manifest 的 raw／Brotli 獨立報告。
 
 同一用途帳內相同 File key 只加一次；相同文字／字典若實體重複裝在不同 File，每份都計，不能用邏輯去重掩蓋實際傳輸。
+每區定位 File 列入該區完整文字閉包與兩區全量 raw，按需用量另列 raw、Brotli、表示物件數與強依賴。
 兩區全量 raw 每次報告、明顯成長時檢討；其容量帳對 files 中 role=bootstrap/text/config 的所有 File 按 key 去重，再加 manifest；其他用途不能改列 DSL／debug 逃避文字門檻。
 單區帳加 manifest 與 config 一次；兩個單區帳可能都包含同一共用檔，不能相加冒充全量。
 基本目錄是單區完整文字的子集，背景／按需增量扣除該 session 已取得的 key；不再把子集加進全量帳。

@@ -75,6 +75,7 @@ def pending_view() -> tuple[View, Row, list[Fragment]]:
         for raw_file in array(manifest["files"])
         for file in (object_value(raw_file),)
         if file["role"] not in {"config", "programs"}
+        and file["purpose"] != "card-location"
         for fragment in _container(
             file, object_value(parse(blobs[string(file["key"])]))
         )

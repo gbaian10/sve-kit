@@ -217,7 +217,7 @@ def export_snapshot(
             [],
         )
         files.add("programs", "programs", programs, [])
-        FamilyLayout(layout).seal(files, config)
+        FamilyLayout(layout).seal(files, config, selected, batch.regions)
         languages = json_list(
             sorted(
                 {

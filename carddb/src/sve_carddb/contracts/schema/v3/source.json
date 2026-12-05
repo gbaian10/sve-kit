@@ -14,6 +14,9 @@
         "$ref": "#/$defs/Container"
       },
       {
+        "$ref": "#/$defs/CardLocations"
+      },
+      {
         "$ref": "#/$defs/Programs"
       },
       {
@@ -255,6 +258,7 @@
     "field_annotation_history_fragment",
     "Types",
     "Container",
+    "CardLocations",
     "Blob",
     "File",
     "Target",
@@ -531,6 +535,64 @@
         "partition",
         "segment"
       ],
+      "additionalProperties": false
+    },
+    "CardLocations": {
+      "type": "object",
+      "properties": {
+        "format_version": {
+          "$ref": "#/$defs/Format"
+        },
+        "region": {
+          "$ref": "#/$defs/Region"
+        },
+        "file_keys": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ID"
+          },
+          "uniqueItems": true
+        },
+        "cards": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "minItems": 3,
+            "items": false,
+            "prefixItems": [
+              {
+                "$ref": "#/$defs/ID"
+              },
+              {
+                "$ref": "#/$defs/UInt"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "minItems": 4,
+                  "items": false,
+                  "prefixItems": [
+                    {
+                      "$ref": "#/$defs/Text"
+                    },
+                    {
+                      "$ref": "#/$defs/UInt"
+                    },
+                    {
+                      "enum": [0, 1, 2]
+                    },
+                    {
+                      "$ref": "#/$defs/UInt"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "required": ["format_version", "region", "file_keys", "cards"],
       "additionalProperties": false
     },
     "Container": {
@@ -1502,6 +1564,7 @@
         "purpose": {
           "enum": [
             "catalog",
+            "card-location",
             "print",
             "detail",
             "print-detail",
