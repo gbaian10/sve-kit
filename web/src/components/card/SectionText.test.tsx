@@ -6,6 +6,7 @@ import { objectValue, type Row, sharedAnnotatedTextResolver } from "../../data"
 import { DEFAULT_PREFS, prefsStore } from "../../settings"
 import { renderInRouter } from "../../test-utils"
 import { annotatedOrigin } from "../../test-utils/annotated-snapshot"
+import { CardReportContext } from "./card-report-context"
 import { CardText } from "./CardText"
 
 afterEach(() => prefsStore.set(DEFAULT_PREFS))
@@ -13,6 +14,21 @@ afterEach(() => prefsStore.set(DEFAULT_PREFS))
 const owner = { kind: "face_revision", id: "revision" }
 const SOURCE_UNIT = "t:ja:6a34655cc94a4524"
 const LABEL_UNIT = "t:ja:b203904f7511cdf8"
+const TOKEN_HEADER = "『示例』{夜魔}從者{消費1}{攻擊力}1/{生命值}1"
+const tokenOccurrences = [
+  {
+    ordinal: 0,
+    reference: { kind: "card_name", term_id: "term:name.synthetic" },
+    ranges: [{ start: 1, end: 3 }],
+    bold: true,
+  },
+  {
+    ordinal: 1,
+    reference: { kind: "vocabulary", key: ["type", "follower"] },
+    ranges: [{ start: 8, end: 10 }],
+    bold: true,
+  },
+]
 
 // The synthetic revision has one section and a name translation (reused here for the effect);
 // the section translation is shipped as its own row like a real snapshot.
@@ -21,6 +37,7 @@ async function sectionOrigin(options: {
   blankEffect?: boolean
   section?: "same" | "low" | "none"
   label?: boolean
+  token?: "header" | "withAbility"
 }) {
   const { client } = await annotatedOrigin()
   await client.load()
@@ -45,11 +62,12 @@ async function sectionOrigin(options: {
                 ...(options.blankEffect && typeof row["effect_unit_id"] === "string"
                   ? { effect_unit_id: "t:ja:blank" }
                   : {}),
-                ...(Array.isArray(row["sections"]) && options.label
+                ...(Array.isArray(row["sections"]) && (options.label || options.token)
                   ? {
                       sections: (row["sections"] as Row[]).map((section) => ({
                         ...section,
-                        label_unit_id: LABEL_UNIT,
+                        ...(options.label ? { label_unit_id: LABEL_UNIT } : {}),
+                        ...(options.token ? { kind: "unknown" } : {}),
                       })),
                     }
                   : {}),
@@ -76,7 +94,15 @@ async function sectionOrigin(options: {
           {
             ...detail,
             table: "text_unit",
-            rows: [{ id: "t:zh-Hant:section", lang: "zh-Hant", text: "合成段落譯文" }],
+            rows: [
+              {
+                id: "t:zh-Hant:section",
+                lang: "zh-Hant",
+                text: options.token
+                  ? TOKEN_HEADER + (options.token === "withAbility" ? "{入場曲}" : "")
+                  : "合成段落譯文",
+              },
+            ],
           },
           {
             ...detail,
@@ -90,9 +116,30 @@ async function sectionOrigin(options: {
                 origin: options.section === "low" ? "machine" : "project",
                 authority: "unofficial",
                 low_confidence: options.section === "low",
-                annotation_set_id: null,
-                annotation_kind: "none",
+                annotation_set_id: options.token ? "token-annotation" : null,
+                annotation_kind: options.token ? "explicit" : "none",
               },
+            ],
+          },
+        )
+      if (detail && options.token)
+        fragments.push(
+          {
+            ...detail,
+            table: "annotation_set",
+            rows: [
+              {
+                id: "token-annotation",
+                text_unit_id: "t:zh-Hant:section",
+                occurrences: tokenOccurrences,
+              },
+            ],
+          },
+          {
+            ...detail,
+            table: "annotation_concept",
+            rows: [
+              { id: "term:name.synthetic", category: "card_name", explanations: [], card_ids: [] },
             ],
           },
         )
@@ -183,6 +230,36 @@ describe("sections under the effect in the Traditional Chinese interface", () =>
     expect(effectLine.compareDocumentPosition(rule)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
     expect(within(translated).getAllByText("待校對")).toHaveLength(1)
   })
+
+  it.each(["header", "withAbility"] as const)(
+    "shows translation notices only when the token section contains an ability (%s)",
+    async (token) => {
+      const client = await sectionOrigin({ effect: true, section: "low", token })
+      await renderInRouter(
+        <CardReportContext value={() => {}}>
+          <CardText edition="jp" client={client} owner={owner} field="effect" />
+        </CardReportContext>,
+      )
+      const region = await settledRegion("效果")
+      const section = region.querySelector("[data-section]")
+      if (!(section instanceof HTMLElement)) throw new Error("section missing")
+      const content = within(section)
+      expect(content.getByText("示例")).toBeVisible()
+      const source = content.queryByText(/機器譯文 · 非官方/)
+      const proofreading = content.queryByText("待校對")
+      const report = content.queryByRole("button", { name: "回報譯文問題" })
+      if (token === "header") {
+        expect(source).not.toBeInTheDocument()
+        expect(proofreading).not.toBeInTheDocument()
+        expect(report).not.toBeInTheDocument()
+      } else {
+        expect(source).toBeVisible()
+        expect(proofreading).toBeVisible()
+        expect(report).toBeVisible()
+      }
+      expect(within(region).getByText(/專案譯文 · 非官方/)).toBeVisible()
+    },
+  )
 
   it("falls back to the section's original with a missing note when only the effect is translated", async () => {
     const client = await sectionOrigin({ effect: true, section: "none" })

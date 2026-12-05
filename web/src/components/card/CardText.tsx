@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next"
 import { type AnnotatedTextState, useAnnotatedText, useAnnotatedTexts } from "../../app/snapshot"
 import {
   type AnnotatedTextResolver,
+  arrayValue,
   canonicalText,
   type JsonObject,
   type SelectedText,
@@ -18,6 +19,7 @@ import { AnnotatedText } from "./AnnotatedText"
 import { OriginalBox } from "./OriginalBox"
 import { useTextLanguage } from "./text-language"
 import { TextPurposeStatus } from "./TextPurposeStatus"
+import { annotatedSegments } from "./textSymbols"
 import { TranslationSourceLine } from "./TranslationSourceLine"
 
 // Effect text is the reason the page exists: 16px at line-height 1.75, full width (design 06).
@@ -52,6 +54,35 @@ function quality(value: SelectedText | null): string | undefined {
         translation["low_confidence"] ?? null,
       ])
     : undefined
+}
+
+/** Older snapshots can mark token definitions as unknown; their header has only annotated metadata. */
+function isTokenDefinition(value: SelectedText): boolean {
+  if (!value.translated?.annotation) return false
+  const segments = annotatedSegments(value.translated)
+  const onlyHeader = segments.every(({ text, reference, symbol }) => {
+    if (symbol) return symbol.symbol.kind !== "keyword"
+    if (!reference) return /^[\p{Nd}\p{P}\s]*$/u.test(text)
+    if (reference["kind"] === "card_name") return true
+    if (reference["kind"] === "vocabulary") {
+      const [kind] = arrayValue(reference["key"])
+      return kind === "class" || kind === "type" || kind === "trait"
+    }
+    return (
+      reference["kind"] === "glossary" &&
+      value.concepts.some(
+        (concept) => concept["id"] === reference["key"] && concept["category"] === "trait",
+      )
+    )
+  })
+  return (
+    onlyHeader &&
+    segments.some(({ reference }) => reference?.["kind"] === "card_name") &&
+    segments.some(
+      ({ reference }) =>
+        reference?.["kind"] === "vocabulary" && arrayValue(reference["key"])[0] === "type",
+    )
+  )
 }
 
 /** Show a full translation followed by one box containing the full original text. */
@@ -314,10 +345,13 @@ export function CardText({
   const heading = label ?? t(`card.field.${field}`)
   // A blank effect with sections (some tokens) prints only the sections.
   const blankEffect = stringValue(value.original.unit["text"]) === "" && !value.translated
-  // One source line covers the effect and its sections unless a section's translation differs.
+  // One source line covers the effect and all sections that report the same translation quality.
   const effectQuality = quality(value)
+  const sectionSourceLines = sectionStates.map(
+    ({ value }) => value?.translated !== undefined && !isTokenDefinition(value),
+  )
   const sharedLine = sectionStates.every(
-    (state) => !state.value?.translated || quality(state.value) === effectQuality,
+    (state, index) => !sectionSourceLines[index] || quality(state.value) === effectQuality,
   )
   const sectionTexts = (
     show: "translated" | "original",
@@ -337,7 +371,9 @@ export function CardText({
               show={show}
               language={language}
               emphasis={prefs.termEmphasis}
-              sourceLine={!sharedLine}
+              sourceLine={
+                show === "translated" && !sharedLine && sectionSourceLines[index] === true
+              }
               rule={index > 0 || !blank}
               noteMissing={anyTranslated}
               pair={pairOf?.(section)}

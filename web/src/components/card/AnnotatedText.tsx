@@ -20,7 +20,6 @@ import {
   type SelectedText,
   type SnapshotClient,
   stringValue,
-  textRuns,
 } from "../../data"
 import { displayName } from "../../domain/nameDisplay"
 import { editionUrl, querySearch } from "../../domain/query/codec"
@@ -35,56 +34,7 @@ import { useCardLinkTarget } from "./card-link-context"
 import { CardImage } from "./CardImage"
 import { CardLink } from "./CardLink"
 import { SymbolIcon } from "./InlineText"
-import { inlinePieces, type SymbolPiece } from "./textSymbols"
-
-interface Segment {
-  readonly text: string
-  readonly reference: JsonObject | null
-  readonly bold: boolean
-  readonly symbol?: SymbolPiece
-}
-
-// A marker may contain an annotation range; draw its icon once and preserve that explanation.
-function layOut(
-  text: string,
-  runs: readonly {
-    readonly text: string
-    readonly reference?: JsonObject | null
-    readonly bold?: boolean | null
-  }[],
-): readonly Segment[] {
-  let offset = 0
-  const spans = runs.map((run) => {
-    const start = offset
-    offset += run.text.length
-    return { start, end: offset, reference: run.reference ?? null, bold: run.bold === true }
-  })
-  const segments: Segment[] = []
-  for (const piece of inlinePieces(text)) {
-    if (piece.kind === "symbol") {
-      const span = spans.find(
-        (candidate) =>
-          candidate.reference !== null &&
-          candidate.start < piece.end &&
-          candidate.end > piece.start,
-      )
-      segments.push({
-        text: piece.alt,
-        reference: span?.reference ?? null,
-        bold: false,
-        symbol: piece,
-      })
-      continue
-    }
-    for (const span of spans) {
-      const start = Math.max(span.start, piece.start)
-      const end = Math.min(span.end, piece.end)
-      if (start < end)
-        segments.push({ text: text.slice(start, end), reference: span.reference, bold: span.bold })
-    }
-  }
-  return segments
-}
+import { annotatedSegments } from "./textSymbols"
 
 /** What a reference does when followed; null leaves the text as it is (bold or not). */
 type Action =
@@ -360,10 +310,9 @@ export function AnnotatedText({
   // "adjust state from props" form); navigation keeps focus where it is.
   if (list && !listCards) setList(null)
   const Text = heading ? "h2" : "p"
-  const text = stringValue(value.unit["text"])
   const segments = useMemo(
-    () => layOut(text, annotationReady ? textRuns(value) : [{ text }]),
-    [text, value, annotationReady],
+    () => annotatedSegments(value, annotationReady),
+    [value, annotationReady],
   )
   return (
     <div className="relative" data-annotated>
