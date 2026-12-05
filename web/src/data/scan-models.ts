@@ -10,18 +10,16 @@ import {
 import { parseScanCards, type ScanCard } from "../domain/scan/search"
 import type { Region } from "../domain/search"
 import { transferDigest } from "./integrity"
-import { SCAN_BACKENDS, type ScanBackend, type ScanRuntimeBinary } from "./scan-runtime"
+import type { ScanRuntimeBinary } from "./scan-runtime"
 
 // The card scanner's files, downloaded only when the user asks and kept in Cache Storage. Model and
 // index files are named by their content hash, so a cached file is valid for as long as it exists;
 // each part also keeps a record of what it installed, which keeps scanning working offline and
-// across a newer publication until the user updates. The ONNX Runtime binaries come from a public
-// CDN and are checked against the hashes pinned in this build.
+// across a newer publication until the user updates. The ONNX Runtime binary comes from a public
+// CDN and is checked against the hash pinned in this build.
 
-export type ScanRuntimePart = `runtime-${ScanBackend}`
-export type ScanPart = ScanRuntimePart | "det" | "rec"
-export const SCAN_PARTS: readonly ScanPart[] = ["runtime-webgpu", "runtime-cpu", "det", "rec"]
-export const runtimePart = (backend: ScanBackend): ScanRuntimePart => `runtime-${backend}`
+export type ScanPart = "runtime-webgpu" | "det" | "rec"
+export const SCAN_PARTS: readonly ScanPart[] = ["runtime-webgpu", "det", "rec"]
 
 export type ScanModelErrorKind = "network" | "integrity" | "quota" | "unsupported" | "missing"
 
@@ -60,7 +58,6 @@ export interface ScanModelsStatus {
 }
 
 export interface InstalledScanModels {
-  readonly backend: ScanBackend
   readonly runtime: Uint8Array
   readonly det: { readonly model: DetModel; readonly bytes: Uint8Array }
   readonly rec: { readonly model: RecModel; readonly bytes: Uint8Array }
@@ -82,7 +79,8 @@ interface RecRecord {
   readonly rec: RecModel
   readonly index: Partial<Record<Region, ScanIndexFiles>>
 }
-type Records = Partial<Record<ScanRuntimePart, RuntimeRecord>> & {
+interface Records {
+  "runtime-webgpu"?: RuntimeRecord
   det?: DetModel
   rec?: RecRecord
 }
@@ -93,8 +91,8 @@ export interface ScanModelStoreOptions {
   readonly fetcher: (url: string, init?: RequestInit) => Promise<Response>
   /** Root URL of the published scan files (`…/scan`), read at call time. */
   readonly scanBase: () => string
-  /** The ONNX Runtime binaries this build pins, one per backend. */
-  readonly runtimes: Readonly<Record<ScanBackend, ScanRuntimeBinary>>
+  /** The WebGPU ONNX Runtime binary this build pins. */
+  readonly runtime: ScanRuntimeBinary
 }
 
 export type ScanProgress = (got: number, total: number) => void
@@ -104,8 +102,7 @@ const CACHE = "sve-scan-models-v1"
 const KEY = "/scan-models/"
 const recordKey = (part: ScanPart) => `${KEY}installed/${part}.json`
 const fileKey = (file: string) => `${KEY}${file}`
-const runtimeKey = (backend: ScanBackend, sha256: string) =>
-  `${KEY}runtime/${backend}/${sha256}.wasm`
+const runtimeKey = (sha256: string) => `${KEY}runtime/webgpu/${sha256}.wasm`
 const SIZE_HEADER = "x-scan-bytes"
 
 function isQuotaError(error: unknown): boolean {
@@ -184,21 +181,14 @@ export function createScanModelStore(options: ScanModelStoreOptions) {
     const [listed, installed] = await Promise.all([manifest(), records(cache)])
     const published = listed.state === "ok" ? listed.manifest : undefined
 
-    const runtimeStatus = async (backend: ScanBackend): Promise<ScanPartStatus> => {
-      const pin = options.runtimes[backend]
-      const have = installed[runtimePart(backend)]
-      const current =
-        have?.sha256 === pin.sha256 && (await has(cache, runtimeKey(backend, pin.sha256)))
-      const state = current ? "ready" : have ? "update" : "missing"
-      return {
-        state,
-        bytes: pin.bytes,
-        missingBytes: current ? 0 : pin.bytes,
-      }
+    const pin = options.runtime
+    const have = installed["runtime-webgpu"]
+    const current = have?.sha256 === pin.sha256 && (await has(cache, runtimeKey(pin.sha256)))
+    const runtime: ScanPartStatus = {
+      state: current ? "ready" : have ? "update" : "missing",
+      bytes: pin.bytes,
+      missingBytes: current ? 0 : pin.bytes,
     }
-    const runtimes = Object.fromEntries(
-      await Promise.all(SCAN_BACKENDS.map(async (b) => [runtimePart(b), await runtimeStatus(b)])),
-    ) as Record<ScanRuntimePart, ScanPartStatus>
 
     interface Copy {
       readonly files: ScanFile[]
@@ -257,7 +247,7 @@ export function createScanModelStore(options: ScanModelStoreOptions) {
     )
     return {
       manifest: listed.state,
-      parts: { ...runtimes, det, rec },
+      parts: { "runtime-webgpu": runtime, det, rec },
       storedBytes: await storedBytes(cache),
     }
   }
@@ -357,10 +347,8 @@ export function createScanModelStore(options: ScanModelStoreOptions) {
   /** Cache keys some install record still needs. */
   function referenced(installed: Records): Set<string> {
     const keys = new Set<string>()
-    for (const backend of SCAN_BACKENDS) {
-      const runtime = installed[runtimePart(backend)]
-      if (runtime) keys.add(runtimeKey(backend, runtime.sha256))
-    }
+    const runtime = installed["runtime-webgpu"]
+    if (runtime) keys.add(runtimeKey(runtime.sha256))
     if (installed.det) keys.add(fileKey(installed.det.file))
     if (installed.rec)
       for (const file of [
@@ -394,12 +382,11 @@ export function createScanModelStore(options: ScanModelStoreOptions) {
       await put(cache, key, body)
     }
     try {
-      if (part.startsWith("runtime-")) {
-        const backend = part.slice("runtime-".length) as ScanBackend
-        const pin = options.runtimes[backend]
-        const key = runtimeKey(backend, pin.sha256)
+      if (part === "runtime-webgpu") {
+        const pin = options.runtime
+        const key = runtimeKey(pin.sha256)
         onProgress(0, pin.bytes)
-        const have = (await records(cache))[runtimePart(backend)]
+        const have = (await records(cache))["runtime-webgpu"]
         if (have?.sha256 !== pin.sha256 || !(await has(cache, key))) {
           const body = await fetchRuntime(
             pin,
@@ -414,7 +401,7 @@ export function createScanModelStore(options: ScanModelStoreOptions) {
         onProgress(pin.bytes, pin.bytes)
         const record: RuntimeRecord = { file: pin.file, bytes: pin.bytes, sha256: pin.sha256 }
         await put(cache, recordKey(part), JSON.stringify(record))
-        if (have && have.sha256 !== pin.sha256) await cache.delete(runtimeKey(backend, have.sha256))
+        if (have && have.sha256 !== pin.sha256) await cache.delete(runtimeKey(have.sha256))
         return
       }
       const listed = await manifest()
@@ -457,10 +444,9 @@ export function createScanModelStore(options: ScanModelStoreOptions) {
   }
 
   async function removeFiles(cache: Cache, part: ScanPart, installed: Records): Promise<void> {
-    if (part.startsWith("runtime-")) {
-      const backend = part.slice("runtime-".length) as ScanBackend
-      const runtime = installed[runtimePart(backend)]
-      if (runtime) await cache.delete(runtimeKey(backend, runtime.sha256))
+    if (part === "runtime-webgpu") {
+      const runtime = installed["runtime-webgpu"]
+      if (runtime) await cache.delete(runtimeKey(runtime.sha256))
     } else if (part === "det") {
       if (installed.det) await cache.delete(fileKey(installed.det.file))
     } else if (installed.rec) {
@@ -488,22 +474,22 @@ export function createScanModelStore(options: ScanModelStoreOptions) {
     return new Uint8Array(await hit.arrayBuffer())
   }
 
-  /** The installed models for one card edition and backend, read from the device only. */
-  async function load(edition: Region, backend: ScanBackend): Promise<InstalledScanModels> {
+  /** The installed models for one card edition, read from the device only. */
+  async function load(edition: Region): Promise<InstalledScanModels> {
     const cache = await open()
     const installed = await records(cache)
     const index = installed.rec?.index[edition]
     // The runtime must be the pinned build this site's JavaScript was bundled with.
-    const pin = options.runtimes[backend]
+    const pin = options.runtime
     if (
-      installed[runtimePart(backend)]?.sha256 !== pin.sha256 ||
+      installed["runtime-webgpu"]?.sha256 !== pin.sha256 ||
       !installed.det ||
       !installed.rec ||
       !index
     )
       throw new ScanModelError("missing", "scan models are not downloaded")
     const [runtime, det, rec, vectors, scale, hub, cards] = await Promise.all([
-      read(cache, runtimeKey(backend, pin.sha256)),
+      read(cache, runtimeKey(pin.sha256)),
       read(cache, fileKey(installed.det.file)),
       read(cache, fileKey(installed.rec.rec.file)),
       read(cache, fileKey(index.vectors.file)),
@@ -513,7 +499,6 @@ export function createScanModelStore(options: ScanModelStoreOptions) {
     ])
     // Copies keep the typed views aligned whatever offset the cache hands back.
     return {
-      backend,
       runtime,
       det: { model: installed.det, bytes: det },
       rec: { model: installed.rec.rec, bytes: rec },

@@ -1092,7 +1092,11 @@ export default {
     allClasses: "all classes",
     listSeparator: ", ",
     engine: {
-      webgpuFailed: "WebGPU couldn't start. Switch to the CPU engine on the models page.",
+      checking: "Checking WebGPU support…",
+      unavailable:
+        "Your device doesn’t support WebGPU, so card scanning is unavailable. Try the latest Chrome or Safari, or search by card name or number.",
+      searchCards: "Search cards",
+      webgpuFailed: "WebGPU couldn’t start. Try the latest Chrome or Safari.",
     },
     models: {
       link: "Models",
@@ -1118,14 +1122,10 @@ export default {
         missing: "Not downloaded",
         downloading: "Downloading {{pct}}%",
       },
-      runtime: {
-        name: "Engine",
-        desc: "Recognition runs on this device. Pick one; only the chosen engine downloads.",
-        unsupported: "Not supported in this browser",
-        other: "The other engine ({{engine}}) is also on this device: {{mb}} MB",
+      "runtime-webgpu": {
+        name: "WebGPU engine",
+        desc: "Runs card recognition on your device’s GPU.",
       },
-      "runtime-webgpu": { name: "WebGPU", desc: "Runs on the graphics card; faster" },
-      "runtime-cpu": { name: "CPU", desc: "Works in every browser; slower" },
       det: {
         name: "Card finder",
         desc: "Finds each card's four corners and straightens it. Deck photos use it to find every card at once.",

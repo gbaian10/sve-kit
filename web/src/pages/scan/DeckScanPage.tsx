@@ -58,6 +58,7 @@ import {
   useScanResults,
 } from "./scan-hooks"
 import { ScanModeTabs } from "./scan-shared"
+import { ScanWebGpuGate } from "./ScanWebGpuGate"
 
 const STATUSES: readonly DeckCardStatus[] = ["ok", "guess", "unsure"]
 const BORDER: Record<DeckCardStatus | "off", string> = {
@@ -154,6 +155,14 @@ export interface DeckScanPageProps {
 
 /** Deck-photo scanning: one photo of a laid-out deck becomes a card list to fix, share or import. */
 export function DeckScanPage({ store = appScanModels }: DeckScanPageProps) {
+  return (
+    <ScanWebGpuGate mode="deck">
+      <DeckScanPageContent store={store} />
+    </ScanWebGpuGate>
+  )
+}
+
+function DeckScanPageContent({ store }: { readonly store: ScanModelStore }) {
   const { t } = useTranslation()
   const edition = useRouteEdition()
   const readiness = useScanReadiness(edition, store)
@@ -379,7 +388,7 @@ export function DeckScanPage({ store = appScanModels }: DeckScanPageProps) {
           : {
               key: "failed",
               message:
-                error instanceof ScanEngineStartError && error.backend === "webgpu"
+                error instanceof ScanEngineStartError
                   ? t("scan.engine.webgpuFailed")
                   : error instanceof Error
                     ? error.message

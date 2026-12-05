@@ -8,28 +8,23 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { buildSnapshot } from "../../../scripts/fixture/build"
 import { createScanModelStore } from "../../data/scan-models"
 import { decodeDeckCode } from "../../domain/deck/code"
-import { createI18n } from "../../i18n"
-import { DEFAULT_PREFS, prefsStore, saveScanBackend } from "../../settings"
+import { createI18n, type UiLanguage } from "../../i18n"
+import { DEFAULT_PREFS, prefsStore } from "../../settings"
 import { renderInRouter, renderRoutes } from "../../test-utils"
 import { TestAppWorker } from "../../test-utils/app-workers"
 import { memoryCache } from "../../test-utils/cache"
 import { stubCanvas2d } from "../../test-utils/canvas-2d"
-import { fakeScanCdn, RUNTIMES, SCAN_BASE } from "../../test-utils/scan-publication"
+import { fakeScanCdn, RUNTIME, SCAN_BASE, stubScanGpu } from "../../test-utils/scan-publication"
 import { useScannedDeckShare } from "./deck-share"
 import { DeckScanPage } from "./DeckScanPage"
 import { closeScanEngine } from "./engine"
 
-// The parts a scan with the CPU engine needs.
-const SCAN_PARTS = ["runtime-cpu", "det", "rec"] as const
+const SCAN_PARTS = ["runtime-webgpu", "det", "rec"] as const
 
 // ONNX Runtime does not run in jsdom. The stand-in finds no cards, and the test decides when the
 // card finder answers, to catch a reading still running when the photo goes away.
 const finder = vi.hoisted(() => ({ hold: false, card: false, waiting: [] as (() => void)[] }))
-vi.mock("onnxruntime-web/webgpu", () => ({
-  env: { wasm: {} },
-  InferenceSession: { create: () => Promise.reject(new Error("no adapter")) },
-}))
-vi.mock("onnxruntime-web/wasm", () => {
+vi.mock("onnxruntime-web/webgpu", () => {
   class Tensor {
     readonly data: Float32Array
     readonly dims: readonly number[]
@@ -115,7 +110,7 @@ function stubCameras() {
 }
 
 afterEach(() => {
-  saveScanBackend("cpu")
+  Reflect.deleteProperty(navigator, "gpu")
   closeScanEngine()
   finder.hold = false
   finder.card = false
@@ -130,6 +125,7 @@ const built = await buildSnapshot({
   encodeImage: () => Promise.resolve(new TextEncoder().encode("stub")),
 })
 beforeEach(() => {
+  stubScanGpu()
   vi.stubGlobal("Worker", TestAppWorker)
   stubCanvas2d()
 })
@@ -147,42 +143,55 @@ afterAll(() => {
   vi.unstubAllGlobals()
 })
 
-function setup() {
+function setup(language?: UiLanguage) {
   const storage = memoryCache()
+  const cdn = fakeScanCdn()
   const store = createScanModelStore({
     caches: () => storage,
-    fetcher: fakeScanCdn().fetcher,
+    fetcher: cdn.fetcher,
     scanBase: () => SCAN_BASE,
-    runtimes: RUNTIMES,
+    runtime: RUNTIME,
   })
   return {
+    cdn,
     store,
     render: () =>
-      renderInRouter(<DeckScanPage store={store} />, { initialEntries: ["/cards/scan/deck"] }),
+      renderInRouter(<DeckScanPage store={store} />, {
+        initialEntries: ["/cards/scan/deck"],
+        ...(language ? { language } : {}),
+      }),
   }
 }
 
-describe("DeckScanPage", () => {
-  it("asks to switch to CPU when WebGPU cannot start", async () => {
-    saveScanBackend("webgpu")
-    const page = setup()
-    for (const part of ["runtime-webgpu", "det", "rec"] as const)
-      await page.store.download(part, "jp", () => undefined)
-    const user = userEvent.setup()
-    const { container } = await page.render()
+function photoInput(container: HTMLElement) {
+  return waitFor(() => {
     const input = container.querySelector<HTMLInputElement>('input[type="file"]:not([capture])')
     if (!input) throw new Error("file input")
-    await user.upload(input, new File(["png"], "deck.png", { type: "image/png" }))
-    await user.click(await screen.findByRole("button", { name: "開始讀取" }))
-    expect(await screen.findByText(/WebGPU 無法啟動，請到模型頁改用 CPU 引擎/)).toBeInTheDocument()
-    await user.click(screen.getByRole("button", { name: "清掉照片" }))
+    return input
+  })
+}
+
+describe("DeckScanPage", () => {
+  it("offers card search and makes no model requests when WebGPU returns no adapter", async () => {
+    stubScanGpu(() => Promise.resolve(null))
+    const page = setup("en")
+    await page.render()
+    expect(
+      await screen.findByText(
+        /Your device doesn’t support WebGPU, so card scanning is unavailable/,
+      ),
+    ).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: "Search cards" })).toHaveAttribute("href", "/cards")
+    expect(screen.queryByRole("button", { name: "Take photo" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: /Download models/ })).not.toBeInTheDocument()
+    expect(page.cdn.requests).toEqual([])
   })
 
   it("offers a photo three ways, the class filter, and the model download before reading", async () => {
     const user = userEvent.setup()
     await setup().render()
     for (const name of ["拍照", "選擇照片", "從剪貼簿貼上"])
-      expect(screen.getByRole("button", { name })).toBeInTheDocument()
+      expect(await screen.findByRole("button", { name })).toBeInTheDocument()
     expect(screen.getByText("電腦上也可以把照片拖進來，或按 Ctrl+V")).toBeInTheDocument()
     expect(
       await screen.findByRole("group", { name: "職業" }, { timeout: 15_000 }),
@@ -213,7 +222,7 @@ describe("DeckScanPage", () => {
       },
     })
     const { unmount } = await setup().render()
-    await user.click(screen.getByRole("button", { name: "拍照" }))
+    await user.click(await screen.findByRole("button", { name: "拍照" }))
     unmount()
     await act(async () => {
       grant()
@@ -228,8 +237,7 @@ describe("DeckScanPage", () => {
     const page = setup()
     for (const part of SCAN_PARTS) await page.store.download(part, "jp", () => undefined)
     const { container } = await page.render()
-    const input = container.querySelector<HTMLInputElement>('input[type="file"]:not([capture])')
-    if (!input) throw new Error("file input")
+    const input = await photoInput(container)
     await user.upload(input, new File(["png"], "deck.png", { type: "image/png" }))
     finder.hold = true
     await user.click(await screen.findByRole("button", { name: "開始讀取" }))
@@ -252,8 +260,7 @@ describe("DeckScanPage", () => {
     const page = setup()
     for (const part of SCAN_PARTS) await page.store.download(part, "jp", () => undefined)
     const { container } = await page.render()
-    const input = container.querySelector<HTMLInputElement>('input[type="file"]:not([capture])')
-    if (!input) throw new Error("file input")
+    const input = await photoInput(container)
     await user.upload(input, new File(["png"], "deck.png", { type: "image/png" }))
     finder.hold = true
     await user.click(await screen.findByRole("button", { name: "開始讀取" }))
@@ -285,8 +292,7 @@ describe("DeckScanPage", () => {
       ],
       { initialEntries: ["/cards", "/cards/scan/deck"] },
     )
-    const input = container.querySelector<HTMLInputElement>('input[type="file"]:not([capture])')
-    if (!input) throw new Error("file input")
+    const input = await photoInput(container)
     await user.upload(input, new File(["png"], "deck.png", { type: "image/png" }))
     await user.click(await screen.findByRole("button", { name: "開始讀取" }))
     await user.click(await screen.findByRole("button", { name: /#1\b/u }, { timeout: 15_000 }))
@@ -311,7 +317,7 @@ describe("DeckScanPage", () => {
     const user = userEvent.setup()
     const cameras = stubCameras()
     const { unmount } = await setup().render()
-    await user.click(screen.getByRole("button", { name: "拍照" }))
+    await user.click(await screen.findByRole("button", { name: "拍照" }))
     await act(async () => {
       cameras.grants[0]?.()
       await new Promise((resolve) => setTimeout(resolve, 0))
@@ -341,8 +347,7 @@ describe("DeckScanPage", () => {
     const page = setup()
     for (const part of SCAN_PARTS) await page.store.download(part, "jp", () => undefined)
     const { container } = await page.render()
-    const input = container.querySelector<HTMLInputElement>('input[type="file"]:not([capture])')
-    if (!input) throw new Error("file input")
+    const input = await photoInput(container)
     await user.upload(input, new File(["png"], "deck.png", { type: "image/png" }))
     await user.click(await screen.findByRole("button", { name: "開始讀取" }))
     expect(await screen.findByText(/^讀出 \d+ 張/u, {}, { timeout: 20_000 })).toBeInTheDocument()
@@ -411,7 +416,9 @@ describe("DeckScanPage", () => {
   it("takes a dropped photo, and explains clipboard and format problems", async () => {
     stubCanvas2d()
     const { container } = await setup().render()
-    const zone = screen.getByRole("button", { name: "選擇照片" }).closest("div.border-dashed")
+    const zone = (await screen.findByRole("button", { name: "選擇照片" })).closest(
+      "div.border-dashed",
+    )
     if (!zone) throw new Error("drop zone")
     const file = new File(["png"], "deck.png", { type: "image/png" })
     fireEvent.dragOver(zone)
@@ -441,8 +448,7 @@ describe("DeckScanPage", () => {
     const RealImage = globalThis.Image
     Object.defineProperty(URL, "createObjectURL", { configurable: true, value: () => "blob:x" })
     Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: () => undefined })
-    const input = container.querySelector<HTMLInputElement>('input[type="file"]:not([capture])')
-    if (!input) throw new Error("file input")
+    const input = await photoInput(container)
     await userEvent
       .setup({ applyAccept: false })
       .upload(input, new File(["heic"], "deck.heic", { type: "image/heic" }))
@@ -454,8 +460,8 @@ describe("DeckScanPage", () => {
     const user = userEvent.setup()
     const cameras = stubCameras()
     await setup().render()
-    await user.click(screen.getByRole("button", { name: "拍照" }))
-    await user.click(screen.getByRole("button", { name: "拍照" }))
+    await user.click(await screen.findByRole("button", { name: "拍照" }))
+    await user.click(await screen.findByRole("button", { name: "拍照" }))
     await act(async () => {
       cameras.grants[0]?.()
       cameras.grants[1]?.()
@@ -470,8 +476,7 @@ describe("DeckScanPage", () => {
     const page = setup()
     for (const part of SCAN_PARTS) await page.store.download(part, "jp", () => undefined)
     const { container } = await page.render()
-    const input = container.querySelector<HTMLInputElement>('input[type="file"]:not([capture])')
-    if (!input) throw new Error("file input")
+    const input = await photoInput(container)
     await user.upload(input, new File(["text"], "deck.txt", { type: "text/plain" }))
     expect(await screen.findByRole("status")).toHaveTextContent("這不是圖片")
   })

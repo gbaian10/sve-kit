@@ -10,27 +10,22 @@ import { createScanModelStore } from "../../data/scan-models"
 import { toggleClass } from "../../domain/scan/class-pick"
 import type { ScanCard } from "../../domain/scan/search"
 import { createI18n, type UiLanguage } from "../../i18n"
-import { DEFAULT_PREFS, prefsStore, savedAimScale, saveScanBackend } from "../../settings"
+import { DEFAULT_PREFS, prefsStore, savedAimScale } from "../../settings"
 import { renderInRouter } from "../../test-utils"
 import { TestAppWorker } from "../../test-utils/app-workers"
 import { memoryCache } from "../../test-utils/cache"
 import { stubCanvas2d } from "../../test-utils/canvas-2d"
-import { fakeScanCdn, RUNTIMES, SCAN_BASE } from "../../test-utils/scan-publication"
+import { fakeScanCdn, RUNTIME, SCAN_BASE, stubScanGpu } from "../../test-utils/scan-publication"
 import { closeScanEngine } from "./engine"
 import { useScanResults } from "./scan-hooks"
 import { ScanPage } from "./ScanPage"
 
-// The parts a scan with the CPU engine needs.
-const SCAN_PARTS = ["runtime-cpu", "det", "rec"] as const
+const SCAN_PARTS = ["runtime-webgpu", "det", "rec"] as const
 
 // ONNX Runtime does not run in jsdom: a stand-in answers with the real models' output names. With
 // `sees.card`, the finder sees one card in the middle and the recogniser reads it as BP01-001.
-const sees = vi.hoisted(() => ({ card: false }))
-vi.mock("onnxruntime-web/webgpu", () => ({
-  env: { wasm: {} },
-  InferenceSession: { create: () => Promise.reject(new Error("no adapter")) },
-}))
-vi.mock("onnxruntime-web/wasm", () => {
+const sees = vi.hoisted(() => ({ card: false, rejectStart: false }))
+vi.mock("onnxruntime-web/webgpu", () => {
   class Tensor {
     readonly data: Float32Array
     readonly dims: readonly number[]
@@ -65,7 +60,10 @@ vi.mock("onnxruntime-web/wasm", () => {
     env: { wasm: {} },
     Tensor,
     InferenceSession: {
-      create: (bytes: Uint8Array) => Promise.resolve(session(new TextDecoder().decode(bytes))),
+      create: (bytes: Uint8Array) =>
+        sees.rejectStart
+          ? Promise.reject(new Error("no adapter"))
+          : Promise.resolve(session(new TextDecoder().decode(bytes))),
     },
   }
 })
@@ -122,7 +120,10 @@ function stubCamera() {
 const built = await buildSnapshot({
   encodeImage: () => Promise.resolve(new TextEncoder().encode("stub")),
 })
-beforeEach(() => vi.stubGlobal("Worker", TestAppWorker))
+beforeEach(() => {
+  stubScanGpu()
+  vi.stubGlobal("Worker", TestAppWorker)
+})
 beforeAll(() => {
   vi.stubGlobal("fetch", (input: RequestInfo | URL) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url
@@ -136,8 +137,9 @@ afterAll(() => {
   vi.unstubAllGlobals()
 })
 afterEach(() => {
-  saveScanBackend("cpu")
+  Reflect.deleteProperty(navigator, "gpu")
   sees.card = false
+  sees.rejectStart = false
   closeScanEngine()
   prefsStore.set(DEFAULT_PREFS)
   vi.restoreAllMocks()
@@ -147,13 +149,15 @@ const container = () => document.body
 
 function setup(language?: UiLanguage) {
   const storage = memoryCache()
+  const cdn = fakeScanCdn()
   const store = createScanModelStore({
     caches: () => storage,
-    fetcher: fakeScanCdn().fetcher,
+    fetcher: cdn.fetcher,
     scanBase: () => SCAN_BASE,
-    runtimes: RUNTIMES,
+    runtime: RUNTIME,
   })
   return {
+    cdn,
     store,
     render: () =>
       renderInRouter(<ScanPage store={store} />, {
@@ -164,17 +168,29 @@ function setup(language?: UiLanguage) {
 }
 
 describe("ScanPage", () => {
-  it("asks to switch to CPU when WebGPU cannot start", async () => {
-    saveScanBackend("webgpu")
+  it("offers card search and makes no model requests when the WebGPU API is absent", async () => {
+    Reflect.deleteProperty(navigator, "gpu")
+    const page = setup()
+    await page.render()
+    expect(await screen.findByText(/你的裝置不支援 WebGPU，無法使用拍卡辨識/)).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: "搜尋卡片" })).toHaveAttribute("href", "/cards")
+    expect(screen.queryByRole("button", { name: /開啟相機/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: /下載模型/ })).not.toBeInTheDocument()
+    expect(page.cdn.requests).toEqual([])
+  })
+
+  it("reports when the WebGPU engine cannot start", async () => {
+    sees.rejectStart = true
     const camera = stubCamera()
     const page = setup()
-    for (const part of ["runtime-webgpu", "det", "rec"] as const)
-      await page.store.download(part, "jp", () => undefined)
+    for (const part of SCAN_PARTS) await page.store.download(part, "jp", () => undefined)
     const user = userEvent.setup()
     await page.render()
     await user.click(await screen.findByRole("button", { name: /開啟相機/ }))
     camera.grant()
-    expect(await screen.findByText(/WebGPU 無法啟動，請到模型頁改用 CPU 引擎/)).toBeInTheDocument()
+    expect(
+      await screen.findByText(/WebGPU 無法啟動。請試用最新版 Chrome 或 Safari/),
+    ).toBeInTheDocument()
   })
 
   it("asks to download the models first, downloads them in place, then offers the camera", async () => {
@@ -308,7 +324,7 @@ describe("ScanPage", () => {
           ? new Promise<never>((_, reject) => {
               refuseEnglish = reject
             })
-          : page.store.load(edition, "cpu"),
+          : page.store.load(edition),
     }
     await renderInRouter(<ScanPage store={held} />, { initialEntries: ["/cards/scan"] })
     await user.click(await screen.findByRole("button", { name: /開啟相機/ }))
@@ -366,7 +382,7 @@ describe("ScanPage", () => {
     })
     const slow = {
       ...page.store,
-      load: (edition: "jp" | "en") => gate.then(() => page.store.load(edition, "cpu")),
+      load: (edition: "jp" | "en") => gate.then(() => page.store.load(edition)),
     }
     const { unmount } = await renderInRouter(<ScanPage store={slow} />, {
       initialEntries: ["/cards/scan"],
@@ -387,7 +403,7 @@ describe("ScanPage", () => {
   it("switches between portrait and sideways cards", async () => {
     const user = userEvent.setup()
     await setup().render()
-    const turn = screen.getByRole("button", { name: "直放" })
+    const turn = await screen.findByRole("button", { name: "直放" })
     expect(turn).toHaveAttribute("aria-pressed", "false")
     await user.click(turn)
     expect(screen.getByRole("button", { name: "橫放" })).toHaveAttribute("aria-pressed", "true")

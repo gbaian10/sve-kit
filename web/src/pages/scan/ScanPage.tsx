@@ -42,6 +42,7 @@ import {
   useScanResults,
 } from "./scan-hooks"
 import { ClassColumn, ScanModeTabs } from "./scan-shared"
+import { ScanWebGpuGate } from "./ScanWebGpuGate"
 
 // Card proportions (63 × 88 mm) for the aiming frame.
 const CARD_RATIO = 88 / 63
@@ -60,6 +61,14 @@ export interface ScanPageProps {
 
 /** Single-card scanning: aim the camera at one card and see which card it is. */
 export function ScanPage({ store = appScanModels }: ScanPageProps) {
+  return (
+    <ScanWebGpuGate mode="single">
+      <ScanPageContent store={store} />
+    </ScanWebGpuGate>
+  )
+}
+
+function ScanPageContent({ store }: { readonly store: ScanModelStore }) {
   const { t } = useTranslation()
   const edition = useRouteEdition()
   const readiness = useScanReadiness(edition, store)
@@ -108,8 +117,7 @@ export function ScanPage({ store = appScanModels }: ScanPageProps) {
       setPhase("idle")
       return
     }
-    // WebGPU could not start here: say so, and point at the CPU build, which always works.
-    if (cause instanceof ScanEngineStartError && cause.backend === "webgpu") {
+    if (cause instanceof ScanEngineStartError) {
       setError(t("scan.engine.webgpuFailed"))
     } else setError(cause instanceof Error ? cause.message : String(cause))
     setPhase("error")

@@ -1,10 +1,9 @@
 import { snapshotBase } from "./roots"
 import { createScanModelStore } from "./scan-models"
-import { scanRuntimeBinaries } from "./scan-runtime"
+import { scanRuntimeBinary } from "./scan-runtime"
 
 export {
   type InstalledScanModels,
-  runtimePart,
   SCAN_PARTS,
   ScanModelError,
   type ScanModelErrorKind,
@@ -13,14 +12,13 @@ export {
   type ScanPart,
   type ScanPartStatus,
 } from "./scan-models"
-export { SCAN_BACKENDS, type ScanBackend } from "./scan-runtime"
 
 /** The app's scanner files: published next to the active snapshot root, cached per device. */
 export const appScanModels = createScanModelStore({
   caches: () => caches,
   fetcher: (url, init) => fetch(url, init),
   scanBase: () => `${snapshotBase()}/scan`,
-  runtimes: scanRuntimeBinaries(),
+  runtime: scanRuntimeBinary(),
 })
 
 /** A printing face's small card image, named as the scan index says (`<n>`, other faces `<n>-f<face>`). */
