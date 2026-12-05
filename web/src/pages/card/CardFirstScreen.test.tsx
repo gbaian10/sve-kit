@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from "@testing-library/react"
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, expect, it, vi } from "vitest"
 
 import { buildSnapshot } from "../../../scripts/fixture/build"
@@ -83,4 +83,44 @@ it("shows the name before the selected image and starts search after the complet
     expect(router.state.location.pathname).toContain("/cards/BP01EN-002/")
     expect(router.state.location.pathname).not.toContain("wrong")
   })
+})
+
+it("keeps the card readable when its image fails and retries the image after reconnecting", async () => {
+  let decode = (): Promise<void> => Promise.reject(new Error("offline"))
+  Object.defineProperty(HTMLImageElement.prototype, "decode", {
+    configurable: true,
+    value: () => decode(),
+  })
+  vi.stubGlobal("Worker", TestAppWorker)
+  vi.stubGlobal("fetch", (input: string | URL | Request) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url
+    const data = built.files.get(url.replace(/^.*\/cdn\//u, ""))
+    return Promise.resolve(
+      data ? new Response(data.slice().buffer) : new Response(null, { status: 404 }),
+    )
+  })
+  prefsStore.set({ uiLanguage: "zh-TW" })
+  await renderRoutes(routes, { initialEntries: ["/cards/BP01-002"] })
+  const card = await screen.findByRole("article")
+  const image = await waitFor(() => {
+    const found = card.querySelector("[data-selected-card-images] img")
+    if (!found) throw new Error("missing selected image")
+    return found
+  })
+  fireEvent.error(image)
+  expect(await within(card).findByText("卡圖載入失敗")).toBeVisible()
+  expect(within(card).getByRole("heading", { name: "BP01-002" })).toBeVisible()
+
+  decode = () => Promise.resolve()
+  act(() => {
+    window.dispatchEvent(new Event("online"))
+  })
+  await waitFor(() => {
+    expect(
+      card
+        .querySelector("[data-selected-card-images] [data-image-state]")
+        ?.getAttribute("data-image-state"),
+    ).toBe("shown")
+  })
+  expect(within(card).queryByText("卡圖載入失敗")).toBeNull()
 })

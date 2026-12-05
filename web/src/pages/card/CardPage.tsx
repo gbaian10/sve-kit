@@ -453,6 +453,7 @@ export function CardView({
   const imageFailed = useCallback(() => {
     if (generation !== undefined) setFailedImage(imageKey)
   }, [generation, imageKey])
+  // The card stays readable with the image's own failure tag; reconnecting retries the generation.
   useEffect(() => {
     if (failedImage !== imageKey || !onRetry) return
     window.addEventListener("online", onRetry)
@@ -746,7 +747,7 @@ export function CardView({
     }),
   )
 
-  if (routeError || failedImage === imageKey || (catalog !== null && !printing)) {
+  if (routeError || (catalog !== null && !printing)) {
     const kind = routeError instanceof CardRouteError ? routeError.kind : undefined
     // A key the route contract rejects names no card, the same as an unknown number.
     const missing = kind === "not-found" || kind === "invalid"
@@ -1040,6 +1041,7 @@ export function CardView({
                     )}
                   >
                     <CardImage
+                      key={generation}
                       summary={faceSummary}
                       onReady={ordinal === 0 || generation !== undefined ? imageReady : undefined}
                       onFailure={generation !== undefined ? imageFailed : undefined}
