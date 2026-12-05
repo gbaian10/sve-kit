@@ -31,6 +31,8 @@ export const ADMIN_REPORTS_PAGE = "/admin/reports"
 export const ADMIN_REPORTS_API = "/api/admin/reports"
 export const REPORT_STATUSES = ["pending", "published", "discarded"] as const
 export const REPORT_TITLE_LIMIT = 256
+export const REPORT_DAY_MS = 86_400_000
+export const REPORT_CONTACT_RETENTION_MS = 60 * REPORT_DAY_MS
 
 export type ReportStatus = (typeof REPORT_STATUSES)[number]
 
@@ -50,6 +52,7 @@ export interface StoredCardReport extends CardReportMetadata {
 export interface ReportPage {
   readonly reports: readonly StoredCardReport[]
   readonly next: number | null
+  readonly discardedCount?: number
 }
 
 export function reportIssueTitle(report: CardReportMetadata & { readonly type: ReportType }) {

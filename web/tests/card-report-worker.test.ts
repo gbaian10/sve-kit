@@ -28,6 +28,10 @@ const migration = readFileSync(
   new URL("../migrations/0004_card_reports.sql", import.meta.url),
   "utf8",
 )
+const deletionsMigration = readFileSync(
+  new URL("../migrations/0005_card_report_deletions.sql", import.meta.url),
+  "utf8",
+)
 const databases: DatabaseSync[] = []
 
 function assertion(aud = "admin-audience", email = "maintainer@example.test") {
@@ -60,6 +64,7 @@ function fixture({ secret = true, preVerificationLimit = true, webhook = false }
   const sqlite = new DatabaseSync(":memory:")
   databases.push(sqlite)
   sqlite.exec(migration)
+  sqlite.exec(deletionsMigration)
   function prepare(query: string, args: SQLInputValue[] = []) {
     const statement = sqlite.prepare(query)
     return {
@@ -256,8 +261,8 @@ it("stores the verified report and reports success before an optional Discord no
   expect(log).toHaveBeenCalledExactlyOnceWith("card-report: notify")
 })
 
-it("accepts only one concurrent submission at the UTC daily limit and resets at midnight", async () => {
-  const { send, upstream, sqlite } = fixture()
+it("keeps the UTC daily limit after deletions and resumes with fresh IDs at midnight", async () => {
+  const { admin, send, upstream, sqlite } = fixture()
   vi.setSystemTime(new Date("2026-11-29T23:59:59Z"))
   sqlite
     .prepare(
@@ -278,10 +283,23 @@ it("accepts only one concurrent submission at the UTC daily limit and resets at 
   })
   expect(sqlite.prepare("SELECT count(*) AS count FROM card_reports").get()?.["count"]).toBe(100)
 
+  for (const id of [99, 100])
+    expect((await admin(`/api/admin/reports/${String(id)}/discard`, assertion(), {})).status).toBe(
+      200,
+    )
+  expect((await admin("/api/admin/reports/99", assertion(), {})).status).toBe(200)
+  expect(
+    (await admin("/api/admin/reports/delete-discarded", assertion(), { count: 1 })).status,
+  ).toBe(200)
+  upstream.mockResolvedValueOnce(Response.json({ success: true }))
+  const blocked = await send()
+  expect(blocked.status).toBe(429)
+  expect(await blocked.json()).toEqual({ error: "daily-limit-reached" })
+
   vi.setSystemTime(new Date("2026-11-30T00:00:00Z"))
   upstream.mockResolvedValueOnce(Response.json({ success: true }))
   expect((await send()).status).toBe(201)
-  expect(upstream.mock.calls.map(([url]) => url)).toEqual([siteverify, siteverify, siteverify])
+  expect(sqlite.prepare("SELECT max(id) AS id FROM card_reports").get()?.["id"]).toBe(101)
 })
 
 it("clears a processed contact at 60 days during a subsequent write and retains pending contacts", async () => {
@@ -314,8 +332,14 @@ it.each([
   ["email outside the allowlist", () => assertion("admin-audience", "reader@example.test")],
 ])("returns 404 for %s before serving the admin page or API", async (_reason, headers) => {
   const { admin } = fixture()
-  for (const path of ["/admin/reports", "/api/admin/reports", "/api/admin/reports/1/discard"]) {
-    const response = await admin(path, headers(), path.endsWith("/discard") ? {} : undefined)
+  for (const [path, body] of [
+    ["/admin/reports", undefined],
+    ["/api/admin/reports", undefined],
+    ["/api/admin/reports/1/discard", {}],
+    ["/api/admin/reports/1", {}],
+    ["/api/admin/reports/delete-discarded", { count: 1 }],
+  ] as const) {
+    const response = await admin(path, headers(), body)
     expect(response.status).toBe(404)
     expect(response.body).toBeNull()
     expect(response.headers.get("X-Robots-Tag")).toBe("noindex")
@@ -360,6 +384,46 @@ it("lists the newest pending reports first and allows discarding an unnumbered p
     ],
   })
   expect(await (await admin()).json()).toMatchObject({ reports: [{ id: 1 }] })
+})
+
+it("deletes only discarded reports and checks the full count before bulk deletion", async () => {
+  const { admin, sqlite } = fixture()
+  sqlite.exec(`
+    WITH RECURSIVE seed(n) AS (VALUES (1) UNION ALL SELECT n + 1 FROM seed WHERE n < 33)
+    INSERT INTO card_reports (
+      id, card_no, edition, ui_language, data_version, type, description, source_hash,
+      created_at, status, issue_number, processed_at
+    )
+    SELECT n, 'BP03-001', 'jp', 'ja', 'test', 'other', 'test', 'test', 1795978800000,
+      CASE n WHEN 1 THEN 'pending' WHEN 2 THEN 'published' ELSE 'discarded' END,
+      CASE WHEN n = 2 THEN 987 END, CASE WHEN n > 1 THEN 1795978800000 END
+    FROM seed
+  `)
+
+  const paginated = await admin("/api/admin/reports?status=discarded&before=4")
+  expect(await paginated.json()).toMatchObject({ reports: [{ id: 3 }], discardedCount: 31 })
+  const foreignHeaders = { ...assertion(), Origin: "https://another.example" }
+  expect((await admin("/api/admin/reports/3", foreignHeaders, {})).status).toBe(403)
+  expect(
+    (await admin("/api/admin/reports/delete-discarded", foreignHeaders, { count: 31 })).status,
+  ).toBe(403)
+  for (const id of [1, 2])
+    expect((await admin(`/api/admin/reports/${String(id)}`, assertion(), {})).status).toBe(404)
+
+  const single = await admin("/api/admin/reports/3", assertion(), {})
+  expect(await single.json()).toEqual({ deleted: 1 })
+  expect(sqlite.prepare("SELECT id FROM card_reports WHERE id = 3").get()).toBeUndefined()
+  const stale = await admin("/api/admin/reports/delete-discarded", assertion(), { count: 31 })
+  expect(stale.status).toBe(409)
+  expect(await stale.json()).toEqual({ error: "discarded-count-changed" })
+  const bulk = await admin("/api/admin/reports/delete-discarded", assertion(), { count: 30 })
+  expect(await bulk.json()).toEqual({ deleted: 30 })
+  expect(
+    sqlite.prepare("SELECT id, status, issue_number FROM card_reports ORDER BY id").all(),
+  ).toEqual([
+    { id: 1, status: "pending", issue_number: null },
+    { id: 2, status: "published", issue_number: 987 },
+  ])
 })
 
 it("publishes edited text once across concurrent and repeated requests and excludes the contact", async () => {
@@ -428,6 +492,34 @@ it("publishes edited text once across concurrent and repeated requests and exclu
     processed_at: expect.any(Number) as unknown,
     contact,
   })
+})
+
+it("keeps the report pending and allows retry when GitHub rejects the issue", async () => {
+  const { admin, send, upstream } = fixture()
+  const fallback = upstream.getMockImplementation()
+  const create = vi
+    .fn<() => Promise<Response>>()
+    .mockResolvedValueOnce(Response.json({ message: "Invalid issue" }, { status: 422 }))
+    .mockResolvedValueOnce(Response.json({ number: 987 }, { status: 201 }))
+  upstream.mockResolvedValueOnce(Response.json({ success: true }))
+  await send()
+  upstream.mockImplementation((url, init) => {
+    if (url === githubInstallation)
+      return Promise.resolve(Response.json({ token: "temporary" }, { status: 201 }))
+    if (url === githubIssues) return create()
+    if (!fallback) throw new Error("Missing JWKS fixture")
+    return fallback(url, init)
+  })
+  const path = "/api/admin/reports/1/publish"
+  const draft = { title: "Reviewed report", description: "Reviewed text" }
+
+  const rejected = await admin(path, assertion(), draft)
+  expect(rejected.status).toBe(502)
+  expect(await rejected.json()).toEqual({ error: "issue-rejected" })
+  expect(await (await admin()).json()).toMatchObject({
+    reports: [{ id: 1, status: "pending", publishing: 0 }],
+  })
+  expect(await (await admin(path, assertion(), draft)).json()).toEqual({ issueNumber: 987 })
 })
 
 it("keeps the claim when GitHub does not confirm whether an issue was created", async () => {
