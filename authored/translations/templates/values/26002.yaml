@@ -1,0 +1,88 @@
+format: 3
+kind: translation_shard
+records:
+  - origin: machine
+    kind: template_translation
+    data:
+      template_id: frame:29bd07980398ae51af3d73ba15013dce9202e495b60676dde1e369623a067802
+      lang: zh-Hant
+      target:
+        format: 1
+        nodes:
+          - kind: Literal
+            text: 使用這張卡片時，若自己的
+          - kind: LeafRef
+            slot: leaf_0
+          - kind: Literal
+            text: 中有
+          - kind: Form
+            form_id: quantity.existence_count.value
+            args:
+              quantity:
+                slot: leaf_1
+          - kind: Literal
+            text: 張以上正面朝上的進化從者，則
+          - kind: LeafRef
+            slot: leaf_2
+          - kind: Literal
+            text: "-"
+          - kind: LeafRef
+            slot: leaf_3
+          - kind: Literal
+            text: 。若自己的
+          - kind: LeafRef
+            slot: leaf_4
+          - kind: Literal
+            text: 中正面朝上的進化從者為
+          - kind: Form
+            form_id: quantity.existence_count.value
+            args:
+              quantity:
+                slot: leaf_5
+          - kind: Literal
+            text: 張，則
+          - kind: LeafRef
+            slot: leaf_6
+          - kind: Literal
+            text: 消費-
+          - kind: LeafRef
+            slot: leaf_7
+          - kind: Literal
+            text: 。
+      expression_targets: {}
+  - origin: machine
+    kind: template_translation
+    data:
+      template_id: frame:ad51e25a20494b1620ba92b00a8a358c84ee977323fa0d4c58cedea63e12e527
+      lang: zh-Hant
+      target:
+        format: 1
+        nodes:
+          - kind: Literal
+            text: 自己的每個回合
+          - kind: LeafRef
+            slot: leaf_0
+          - kind: Literal
+            text: 次，自己的
+          - kind: LeafRef
+            slot: leaf_1
+          - kind: Literal
+            text: 張以上卡片離開EX區時，將X張『
+          - kind: LeafRef
+            slot: leaf_2
+          - kind: Literal
+            text: 』放置到
+          - kind: LeafRef
+            slot: leaf_4
+          - kind: Literal
+            text: 。X為「
+          - kind: LeafRef
+            slot: leaf_3
+          - kind: Literal
+            text: 」。
+      expression_targets:
+        read.event.ex_departure_count.v1:
+          format: 1
+          nodes:
+            - kind: Literal
+              text: 自己的卡片離開EX區的張數
