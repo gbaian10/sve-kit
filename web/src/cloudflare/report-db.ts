@@ -101,21 +101,18 @@ export function deleteDiscardedReport(db: D1Database, id: number) {
 }
 
 export async function deleteAllDiscardedReports(db: D1Database, expectedCount: number) {
-  const [, deleted] = await db.batch<{ count: number }>([
-    db
-      .prepare(
-        `
-      WITH snapshot AS MATERIALIZED (
-        SELECT count(*) AS count FROM card_reports WHERE status = 'discarded'
-      )
+  const { results } = await db
+    .prepare(
+      `
       DELETE FROM card_reports
-      WHERE status = 'discarded' AND (SELECT count FROM snapshot) = ?
+      WHERE status = 'discarded'
+        AND (SELECT count(*) FROM card_reports WHERE status = 'discarded') = ?
+      RETURNING id
     `,
-      )
-      .bind(expectedCount),
-    db.prepare("SELECT changes() AS count"),
-  ])
-  return deleted?.results[0]?.count ?? 0
+    )
+    .bind(expectedCount)
+    .all<{ id: number }>()
+  return results.length
 }
 
 export function getCardReport(db: D1Database, id: number): Promise<StoredCardReport | null> {

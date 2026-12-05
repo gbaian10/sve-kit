@@ -4,9 +4,6 @@ CREATE TABLE card_report_deletions_by_day (
   highest_deleted_id INTEGER NOT NULL
 );
 
-CREATE INDEX card_report_deletions_highest_id
-  ON card_report_deletions_by_day (highest_deleted_id);
-
 CREATE TRIGGER card_reports_count_deletion
 AFTER DELETE ON card_reports
 BEGIN
