@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { cardTextToMarkdown, escapeMarkdown, truncate } from "./text"
+import { cardTextToMarkdown, escapeLabel, escapeMarkdown, truncate } from "./text"
 
 describe("card text for Discord", () => {
   it("writes markers as the text they stand for, in each language's spelling", () => {
@@ -52,6 +52,12 @@ describe("card text for Discord", () => {
       "\\# title\n\\> quote\n\\- item\n\\1. one\nmid - dash # hash",
     )
     expect(cardTextToMarkdown("- {進化}*")).toBe("\\- 【進化】\\*")
+  })
+
+  it("also escapes what would start a link or a mention in text from outside", () => {
+    expect(escapeLabel("[a](b) <@1> *x* c\\d")).toBe("\\[a\\](b) \\<@1\\> \\*x\\* c\\\\d")
+    expect(escapeLabel("> name")).toBe("\\> name")
+    expect(escapeLabel("# name")).toBe("\\# name")
   })
 
   it("truncates on a code point and marks the cut", () => {

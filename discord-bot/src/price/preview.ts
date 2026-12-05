@@ -28,7 +28,7 @@ import {
   TEXT_LIMIT,
 } from "../reply/message"
 import { stringsOf } from "../reply/strings"
-import { escapeMarkdown, truncate } from "../reply/text"
+import { escapeLabel, escapeMarkdown, truncate } from "../reply/text"
 import { conditionEmoji } from "./badges"
 import type { PrivatePrices } from "./source"
 
@@ -359,7 +359,6 @@ export function priceReply(view: CardView, options: PriceReplyOptions): PriceRep
   const best = book && lowestOffer(offers, "a", now, book.index)
   const clean = (value: string, limit: number) =>
     truncate(value.replace(/[\s\p{Cc}]+/gu, " ").trim(), limit)
-  const label = (value: string) => escapeMarkdown(value).replace(/[\[\]<>]/gu, "\\$&")
   const shopOf = (offer: Offer) => book && shopEntry(book.shops, offer.shop)
   const shopName = (offer: Offer) => clean(shopOf(offer)?.name ?? "", 60)
   const price = (value: number) => YEN.format(value)
@@ -379,7 +378,7 @@ export function priceReply(view: CardView, options: PriceReplyOptions): PriceRep
     const href =
       shop &&
       productLink(offer, shop, cardNo)?.replace(/[()]/gu, (char) => (char === "(" ? "%28" : "%29"))
-    const name = label(shopName(offer))
+    const name = escapeLabel(shopName(offer))
     return href && href.length <= 300 ? `[${name}](${href})` : name
   }
   const variantTags = (offer: Offer) => {
@@ -409,7 +408,7 @@ export function priceReply(view: CardView, options: PriceReplyOptions): PriceRep
             ? [offer.condition_native]
             : []),
       ...variantTags(offer),
-    ].map((item) => label(clean(item, 24)))
+    ].map((item) => escapeLabel(clean(item, 24)))
     return mark === undefined ? words.join(" · ") : [mark, ...words].join(" ")
   }
   // The three states of a quote, told apart at a glance by the colour of a mark.
@@ -498,7 +497,7 @@ export function priceReply(view: CardView, options: PriceReplyOptions): PriceRep
 
   const imageName = `${String(view.state.intId)}.webp`
   const title = truncate(view.name, 256)
-  const cardTitle = `## ${label(clean(title, 256))}`
+  const cardTitle = `## ${escapeLabel(clean(title, 256))}`
   const printing = `${escapeMarkdown(printingLabel(view))} · ${strings.region[view.region]}`
   const overview = [
     ...(options.note === undefined ? [] : [options.note]),
@@ -508,7 +507,7 @@ export function priceReply(view: CardView, options: PriceReplyOptions): PriceRep
       : [
           best?.price == null
             ? `**${copy.lowest}** · ${copy.noLow}`
-            : `**${copy.lowest} ${price(best.price)}** · ${label(shopName(best))}`,
+            : `**${copy.lowest} ${price(best.price)}** · ${escapeLabel(shopName(best))}`,
           `-# ${copy.basis}`,
           ...(offers.some((offer) => offerStale(offer, now, book.index))
             ? [`-# ${copy.staleReason}`]

@@ -14,6 +14,15 @@ export function escapeMarkdown(text: string): string {
   return text.replace(INLINE, "\\$&").replace(LINE_START, "$1\\$2")
 }
 
+// Brackets start a link, a mention or an emoji. One pass with the backslash, so that nothing
+// escaped here is escaped a second time.
+const INLINE_AND_LINKS = /[\\*_~`|\[\]<>]/gu
+
+/** Like `escapeMarkdown`, for text from outside the card data, where a link must not start. */
+export function escapeLabel(text: string): string {
+  return text.replace(INLINE_AND_LINKS, "\\$&").replace(LINE_START, "$1\\$2")
+}
+
 /** Card text with every recognized marker replaced by its emoji or a bracketed label. */
 export function cardTextToMarkdown(text: string, emoji: EmojiTable = NO_EMOJI): string {
   return markerPieces(text)
