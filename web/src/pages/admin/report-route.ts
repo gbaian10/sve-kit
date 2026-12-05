@@ -10,19 +10,26 @@ export async function cardReportReviewLoader({ request }: LoaderFunctionArgs) {
   const filters = new URLSearchParams({ status })
   if (before) filters.set("before", before)
   const page = await loadReportPage(filters, request.signal).catch(() => null)
-  return { status, page, before }
+  return { status, page, before, now: Date.now() }
 }
 
 export async function cardReportReviewAction({ request }: ActionFunctionArgs) {
   const form = await request.formData()
   const id = form.get("id")
   const intent = form.get("intent")
-  if (typeof id !== "string" || (intent !== "publish" && intent !== "discard"))
+  try {
+    if (intent === "delete-all")
+      return await reviewCardReport({ intent, count: Number(form.get("count")) }, request.signal)
+    if (typeof id !== "string" || !/^[1-9][0-9]*$/u.test(id)) return { error: "invalid-draft" }
+    if (intent === "publish")
+      return await reviewCardReport(
+        { id, intent, draft: { title: form.get("title"), description: form.get("description") } },
+        request.signal,
+      )
+    if (intent === "discard" || intent === "delete")
+      return await reviewCardReport({ id, intent }, request.signal)
     return { error: "invalid-draft" }
-  return reviewCardReport(
-    id,
-    intent,
-    { title: form.get("title"), description: form.get("description") },
-    request.signal,
-  ).catch(() => ({ error: "server-error" }))
+  } catch {
+    return { error: "server-error" }
+  }
 }

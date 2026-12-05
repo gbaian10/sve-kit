@@ -709,6 +709,14 @@ export default {
     processing: "処理中…",
     published: "Issue #{{issueNumber}} として公開しました",
     discarded: "報告を破棄しました。",
+    contactClearsIn: "{{days}}後に消去",
+    contactClearsToday: "本日消去",
+    delete: "削除",
+    deleteAll: "すべて削除",
+    confirmDelete: "報告 #{{id}} を完全に削除しますか？",
+    confirmDeleteAll: "破棄済みの報告 {{count}} 件をすべて完全に削除しますか？",
+    deleted: "報告 1 件を完全に削除しました。",
+    deletedMany: "報告 {{count}} 件を完全に削除しました。",
     errors: {
       "invalid-draft": "タイトルと説明の両方を入力してください。",
       "already-processing":
@@ -718,6 +726,9 @@ export default {
       "publication-unconfirmed":
         "GitHub での処理結果を確認できません。Issue が作成されたか確認してください。",
       "not-configured": "報告サービスの設定が完了していません。",
+      "discarded-not-found": "削除できる報告が見つかりません。ページを再読み込みしてください。",
+      "discarded-count-changed":
+        "破棄済みの件数が変わりました。現在の件数を確認してから再試行してください。",
       "server-error": "処理に失敗しました。しばらくしてから再試行してください。",
     },
   },

@@ -1,12 +1,13 @@
-import type {
-  CardReportInput,
-  ReportPage,
-  ReportStatus,
-  StoredCardReport,
+import {
+  type CardReportInput,
+  REPORT_CONTACT_RETENTION_MS,
+  REPORT_DAY_MS,
+  type ReportPage,
+  type ReportStatus,
+  type StoredCardReport,
 } from "../domain/card-report"
 import type { D1Database } from "./db"
 
-const DAY_MS = 86_400_000
 const DAILY_LIMIT = 100
 const PAGE_SIZE = 30
 const REPORT = `
@@ -21,17 +22,22 @@ export async function insertCardReport(
   sourceHash: string,
   now: number,
 ): Promise<boolean> {
-  const day = Math.floor(now / DAY_MS) * DAY_MS
+  const day = Math.floor(now / REPORT_DAY_MS) * REPORT_DAY_MS
+  // Report IDs are part of issue references, so deleted IDs must never be reused.
   const [inserted] = await db.batch<{ id: number }>([
     db
       .prepare(
         `
       INSERT INTO card_reports (
-        card_no, printing_int_id, edition, ui_language, data_version, type, description,
+        id, card_no, printing_int_id, edition, ui_language, data_version, type, description,
         contact, source_hash, created_at
       )
-      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
-      WHERE (SELECT count(*) FROM card_reports WHERE created_at >= ? AND created_at < ?) < ?
+      SELECT 1 + max(
+        coalesce((SELECT max(id) FROM card_reports), 0),
+        coalesce((SELECT max(highest_deleted_id) FROM card_report_deletions_by_day), 0)
+      ), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+      WHERE (SELECT count(*) FROM card_reports WHERE created_at >= ? AND created_at < ?)
+        + coalesce((SELECT deleted_count FROM card_report_deletions_by_day WHERE utc_day = ?), 0) < ?
       RETURNING id
     `,
       )
@@ -47,7 +53,8 @@ export async function insertCardReport(
         sourceHash,
         now,
         day,
-        day + DAY_MS,
+        day + REPORT_DAY_MS,
+        day,
         DAILY_LIMIT,
       ),
     db
@@ -57,7 +64,7 @@ export async function insertCardReport(
       WHERE contact IS NOT NULL AND processed_at IS NOT NULL AND processed_at <= ?
     `,
       )
-      .bind(now - 60 * DAY_MS),
+      .bind(now - REPORT_CONTACT_RETENTION_MS),
   ])
   return (inserted?.results.length ?? 0) === 1
 }
@@ -78,7 +85,37 @@ export async function listCardReports(
     .bind(status, ...(before === null ? [] : [before]), PAGE_SIZE + 1)
     .all<StoredCardReport>()
   const reports = results.slice(0, PAGE_SIZE)
-  return { reports, next: results.length > PAGE_SIZE ? (reports.at(-1)?.id ?? null) : null }
+  const next = results.length > PAGE_SIZE ? (reports.at(-1)?.id ?? null) : null
+  if (status !== "discarded") return { reports, next }
+  const count = await db
+    .prepare("SELECT count(*) AS count FROM card_reports WHERE status = 'discarded'")
+    .first<{ count: number }>()
+  return { reports, next, discardedCount: count?.count ?? 0 }
+}
+
+export function deleteDiscardedReport(db: D1Database, id: number) {
+  return db
+    .prepare("DELETE FROM card_reports WHERE id = ? AND status = 'discarded' RETURNING id")
+    .bind(id)
+    .first<{ id: number }>()
+}
+
+export async function deleteAllDiscardedReports(db: D1Database, expectedCount: number) {
+  const [, deleted] = await db.batch<{ count: number }>([
+    db
+      .prepare(
+        `
+      WITH snapshot AS MATERIALIZED (
+        SELECT count(*) AS count FROM card_reports WHERE status = 'discarded'
+      )
+      DELETE FROM card_reports
+      WHERE status = 'discarded' AND (SELECT count FROM snapshot) = ?
+    `,
+      )
+      .bind(expectedCount),
+    db.prepare("SELECT changes() AS count"),
+  ])
+  return deleted?.results[0]?.count ?? 0
 }
 
 export function getCardReport(db: D1Database, id: number): Promise<StoredCardReport | null> {

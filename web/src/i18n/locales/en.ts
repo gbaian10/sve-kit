@@ -721,6 +721,14 @@ export default {
     processing: "Processing…",
     published: "Published as issue #{{issueNumber}}",
     discarded: "Report discarded.",
+    contactClearsIn: "Clears in {{days}}",
+    contactClearsToday: "Clears today",
+    delete: "Delete",
+    deleteAll: "Delete all",
+    confirmDelete: "Permanently delete report #{{id}}?",
+    confirmDeleteAll: "Permanently delete all discarded reports ({{count}} total)?",
+    deleted: "Permanently deleted 1 report.",
+    deletedMany: "Permanently deleted {{count}} reports.",
     errors: {
       "invalid-draft": "Enter both a title and a description.",
       "already-processing":
@@ -728,6 +736,9 @@ export default {
       "issue-rejected": "GitHub rejected the issue. Check the settings and try again.",
       "publication-unconfirmed": "GitHub’s result is unknown. Check whether the issue was created.",
       "not-configured": "The report service is not configured.",
+      "discarded-not-found": "No report available to delete. Reload the page.",
+      "discarded-count-changed":
+        "The number of discarded reports changed. Review the current count and try again.",
       "server-error": "Couldn’t process the report. Try again in a moment.",
     },
   },

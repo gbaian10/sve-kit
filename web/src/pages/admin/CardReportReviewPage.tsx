@@ -1,4 +1,5 @@
 /* eslint-disable i18next/no-literal-string -- The maintainer-only review page uses Traditional Chinese for static copy. */
+import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import {
   type FetcherWithComponents,
@@ -10,10 +11,13 @@ import {
 import { useThemeAttributes } from "../../app/theme-attributes"
 import { Button } from "../../components/ui/Button"
 import { cn } from "../../components/ui/cn"
+import { Dialog } from "../../components/ui/Dialog"
 import { Link } from "../../components/ui/Link"
 import {
   ADMIN_REPORTS_PAGE,
   CARD_REPORT_REPOSITORY,
+  REPORT_CONTACT_RETENTION_MS,
+  REPORT_DAY_MS,
   REPORT_DESCRIPTION_LIMIT,
   REPORT_STATUSES,
   REPORT_TITLE_LIMIT,
@@ -43,6 +47,8 @@ const REVIEW_ERRORS = [
   "issue-rejected",
   "publication-unconfirmed",
   "not-configured",
+  "discarded-not-found",
+  "discarded-count-changed",
 ] as const
 const FIELD =
   "mt-1 block w-full rounded-control border border-border-strong bg-surface-1 px-3 py-2.5 text-16 text-text-1"
@@ -61,10 +67,14 @@ function ReportCard({
   report,
   dateFormat,
   fetcher,
+  now,
+  onDelete,
 }: {
   readonly report: StoredCardReport
   readonly dateFormat: Intl.DateTimeFormat
   readonly fetcher: FetcherWithComponents<Awaited<ReturnType<typeof cardReportReviewAction>>>
+  readonly now: number
+  readonly onDelete: (id: number) => void
 }) {
   const { t, i18n } = useTranslation()
   const language = i18n.resolvedLanguage
@@ -82,6 +92,22 @@ function ReportCard({
           ...(report.printingIntId === null ? {} : { intId: report.printingIntId }),
         })
       : printingPath({ cardNo: report.cardNo })
+  const daysToClear =
+    report.contact !== null && report.processedAt !== null
+      ? Math.floor((report.processedAt + REPORT_CONTACT_RETENTION_MS - now) / REPORT_DAY_MS)
+      : null
+  const clearContact =
+    daysToClear === null
+      ? null
+      : daysToClear < 1
+        ? t("adminReports.contactClearsToday")
+        : t("adminReports.contactClearsIn", {
+            days: new Intl.NumberFormat(language, {
+              style: "unit",
+              unit: "day",
+              unitDisplay: "long",
+            }).format(daysToClear),
+          })
   const details = [
     ["回報編號", String(report.id)],
     ["版次", report.edition.toUpperCase()],
@@ -93,7 +119,17 @@ function ReportCard({
       report.processedAt === null ? "—" : dateFormat.format(report.processedAt),
       language,
     ],
-    ["聯絡方式（僅維護者可見）", report.contact ?? "—"],
+    [
+      "聯絡方式（僅維護者可見）",
+      <>
+        {report.contact ?? "—"}
+        {clearContact !== null && (
+          <span lang={language} className="block text-12 text-text-2">
+            {clearContact}
+          </span>
+        )}
+      </>,
+    ],
     ["來源雜湊", report.sourceHash],
   ] as const
 
@@ -147,6 +183,18 @@ function ReportCard({
       {report.publishing === 1 && (
         <p className="text-14 text-danger">正在公開或等待確認 GitHub 結果，請勿重複建立 issue。</p>
       )}
+      {report.status === "discarded" && (
+        <Button
+          variant="danger"
+          disabled={busy}
+          lang={language}
+          onClick={() => {
+            onDelete(report.id)
+          }}
+        >
+          {intent === "delete" ? t("adminReports.processing") : t("adminReports.delete")}
+        </Button>
+      )}
       {report.status === "pending" && report.publishing === 0 && (
         <fetcher.Form method="post" className="space-y-3 border-t border-border pt-4">
           <input type="hidden" name="id" value={report.id} />
@@ -197,9 +245,13 @@ function ReportCard({
 
 export function CardReportReviewPage() {
   const { t, i18n } = useTranslation()
-  const { status, page, before } = useLoaderData<typeof cardReportReviewLoader>()
+  const { status, page, before, now } = useLoaderData<typeof cardReportReviewLoader>()
+  const [deletion, setDeletion] = useState<{ id: number } | { count: number } | null>(null)
   const fetcher = useFetcher<typeof cardReportReviewAction>()
-  const result = fetcher.state === "idle" ? fetcher.data : undefined
+  const busy = fetcher.state !== "idle"
+  const result = busy ? undefined : fetcher.data
+  const discardedCount = page?.discardedCount ?? 0
+  const bulkDeletion = deletion !== null && "count" in deletion
   const error =
     result && "error" in result
       ? (REVIEW_ERRORS.find((code) => code === result.error) ?? "server-error")
@@ -213,6 +265,16 @@ export function CardReportReviewPage() {
     timeZoneName: "shortOffset",
   })
   useThemeAttributes()
+  function confirmDeletion() {
+    if (deletion === null || busy) return
+    const form =
+      "count" in deletion
+        ? { intent: "delete-all", count: String(deletion.count) }
+        : { intent: "delete", id: String(deletion.id) }
+    void fetcher.submit(form, { method: "post" })
+    setDeletion(null)
+  }
+
   return (
     <main lang="zh-Hant" className="mx-auto w-full max-w-240 space-y-5 px-4 py-6 md:px-6 md:py-10">
       <title>卡片回報審核</title>
@@ -234,6 +296,12 @@ export function CardReportReviewPage() {
               >
                 {t("adminReports.published", { issueNumber: result.issueNumber })}
               </a>
+            ) : "deleted" in result ? (
+              result.deleted === 1 ? (
+                t("adminReports.deleted")
+              ) : (
+                t("adminReports.deletedMany", { count: result.deleted })
+              )
             ) : (
               t("adminReports.discarded")
             )}
@@ -257,6 +325,20 @@ export function CardReportReviewPage() {
           </RouterLink>
         ))}
       </nav>
+      {status === "discarded" && discardedCount > 0 && (
+        <Button
+          variant="danger"
+          disabled={busy}
+          lang={i18n.resolvedLanguage}
+          onClick={() => {
+            setDeletion({ count: discardedCount })
+          }}
+        >
+          {busy && fetcher.formData?.get("intent") === "delete-all"
+            ? t("adminReports.processing")
+            : t("adminReports.deleteAll")}
+        </Button>
+      )}
       {page === null ? (
         <p role="alert" className="text-15 text-danger">
           無法載入回報。請確認 Access 登入與站台設定。
@@ -268,10 +350,49 @@ export function CardReportReviewPage() {
       ) : (
         <div className="space-y-4">
           {page.reports.map((report) => (
-            <ReportCard key={report.id} report={report} dateFormat={dateFormat} fetcher={fetcher} />
+            <ReportCard
+              key={report.id}
+              report={report}
+              dateFormat={dateFormat}
+              fetcher={fetcher}
+              now={now}
+              onDelete={(id) => {
+                setDeletion({ id })
+              }}
+            />
           ))}
         </div>
       )}
+      <Dialog
+        open={deletion !== null}
+        onClose={() => {
+          setDeletion(null)
+        }}
+        title={bulkDeletion ? t("adminReports.deleteAll") : t("adminReports.delete")}
+        variant="center"
+        footer={
+          <div lang={i18n.resolvedLanguage} className="flex gap-2">
+            <Button variant="danger" onClick={confirmDeletion} disabled={busy}>
+              {bulkDeletion ? t("adminReports.deleteAll") : t("adminReports.delete")}
+            </Button>
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setDeletion(null)
+              }}
+            >
+              {t("settings.resetCancel")}
+            </Button>
+          </div>
+        }
+      >
+        <p lang={i18n.resolvedLanguage} className="text-14 text-text-2">
+          {deletion !== null &&
+            ("count" in deletion
+              ? t("adminReports.confirmDeleteAll", { count: deletion.count })
+              : t("adminReports.confirmDelete", { id: deletion.id }))}
+        </p>
+      </Dialog>
       {page !== null && (
         <div className="flex justify-between gap-4 text-14">
           {before !== null && <Link to={queuePath(status)}>最新回報</Link>}

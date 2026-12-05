@@ -7,6 +7,7 @@ import { afterEach, expect, it, vi } from "vitest"
 import {
   ADMIN_REPORTS_API,
   ADMIN_REPORTS_PAGE,
+  REPORT_DAY_MS,
   type ReportPage,
   type StoredCardReport,
 } from "../../domain/card-report"
@@ -32,14 +33,21 @@ const pendingReport: StoredCardReport = {
   publishing: 0,
 }
 
-function mockQueue(report: StoredCardReport = pendingReport) {
+function mockQueue(report: StoredCardReport = pendingReport, discardedCount?: number) {
   const review = vi.fn<typeof fetch>()
   let reports = [report]
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     if (url === `${ADMIN_REPORTS_API}?status=${report.status}`)
-      return Response.json({ reports, next: null } satisfies ReportPage)
+      return Response.json({
+        reports,
+        next: null,
+        ...(discardedCount === undefined ? {} : { discardedCount }),
+      } satisfies ReportPage)
     const response = await review(url, init)
-    if (response.ok) reports = []
+    if (response.ok) {
+      reports = []
+      if (discardedCount !== undefined) discardedCount = 0
+    }
     return response
   })
   return review
@@ -69,6 +77,7 @@ async function renderQueue(language: UiLanguage, status = "pending") {
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.unstubAllEnvs()
+  vi.useRealTimers()
 })
 
 it.each([
@@ -103,6 +112,7 @@ it.each([
       submittedTime,
     )
     expect(screen.getByText(processedLabel).nextElementSibling).toHaveTextContent(processedTime)
+    expect(screen.queryByRole("button")).not.toBeInTheDocument()
   },
 )
 
@@ -134,6 +144,85 @@ it("keeps a rejected publication available to retry and links the issue after su
     "/api/admin/reports/1/publish",
     "/api/admin/reports/1/publish",
   ])
+})
+
+it.each([
+  ["published", 58, "Clears in 2 days"],
+  ["discarded", 59.5, "Clears today"],
+  ["pending", null, null],
+] as const)(
+  "shows the contact countdown for a %s report with contact",
+  async (status, age, text) => {
+    vi.setSystemTime(new Date("2026-12-05T13:46:00Z"))
+    mockQueue({
+      ...pendingReport,
+      status,
+      contact: "card@example.test",
+      issueNumber: status === "published" ? 987 : null,
+      processedAt: age === null ? null : Date.now() - age * REPORT_DAY_MS,
+    })
+    await renderQueue("en", status)
+    await screen.findByText(/^card@example\.test/u)
+    if (text === null) expect(screen.queryByText(/^Clears/u)).not.toBeInTheDocument()
+    else expect(screen.getByText(text)).toBeInTheDocument()
+  },
+)
+
+const discardedReport: StoredCardReport = {
+  ...pendingReport,
+  status: "discarded",
+  processedAt: pendingReport.createdAt,
+}
+
+it("requires confirmation before deleting one discarded report", async () => {
+  const user = userEvent.setup()
+  const review = mockQueue(discardedReport, 1).mockResolvedValueOnce(Response.json({ deleted: 1 }))
+  await renderQueue("en", "discarded")
+
+  const deleteButton = within(await screen.findByRole("article")).getByRole("button", {
+    name: "Delete",
+  })
+  await user.click(deleteButton)
+  const dialog = await screen.findByRole("dialog")
+  expect(dialog).toHaveTextContent("Permanently delete report #1?")
+  await user.click(within(dialog).getByRole("button", { name: "Cancel" }))
+  expect(review).not.toHaveBeenCalled()
+  expect(deleteButton).toBeEnabled()
+
+  await user.click(deleteButton)
+  await user.click(
+    within(await screen.findByRole("dialog")).getByRole("button", { name: "Delete" }),
+  )
+  expect(await screen.findByRole("status")).toHaveTextContent("Permanently deleted 1 report.")
+  expect(screen.queryByRole("article")).not.toBeInTheDocument()
+  expect(review).toHaveBeenCalledExactlyOnceWith("/api/admin/reports/1", expect.anything())
+})
+
+it("confirms the total discarded count and shows a failed bulk deletion", async () => {
+  const user = userEvent.setup()
+  const review = mockQueue(discardedReport, 31)
+    .mockResolvedValueOnce(Response.json({ error: "discarded-count-changed" }, { status: 409 }))
+    .mockResolvedValueOnce(Response.json({ deleted: 31 }))
+  await renderQueue("en", "discarded")
+
+  async function confirmBulkDeletion() {
+    await user.click(await screen.findByRole("button", { name: "Delete all" }))
+    const dialog = await screen.findByRole("dialog")
+    expect(dialog).toHaveTextContent("31 total")
+    await user.click(within(dialog).getByRole("button", { name: "Delete all" }))
+  }
+  await confirmBulkDeletion()
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "The number of discarded reports changed.",
+  )
+  expect(screen.getByRole("article")).toBeInTheDocument()
+  await confirmBulkDeletion()
+  expect(await screen.findByRole("status")).toHaveTextContent("Permanently deleted 31 reports.")
+  expect(screen.queryByRole("article")).not.toBeInTheDocument()
+  expect(review).toHaveBeenLastCalledWith(
+    "/api/admin/reports/delete-discarded",
+    expect.objectContaining({ method: "POST", body: JSON.stringify({ count: 31 }) }),
+  )
 })
 
 it("reports a failed discard and confirms a successful retry", async () => {
