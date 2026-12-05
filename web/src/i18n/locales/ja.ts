@@ -293,8 +293,8 @@ export default {
   home: {
     shortcuts: "ショートカット",
     shortcut: { advanced: "詳細検索", random: "ランダム" },
-    randomPending: "カードデータのダウンロード後に使えます",
-    searchPending: "カードデータをダウンロード中です。先に入力でき、完了後に自動で検索します。",
+    randomPending: "カードデータの準備ができると使えます",
+    searchPending: "先に入力できます。カードデータの準備ができると自動で検索します。",
     searchFailed: "カードデータを読み込めなかったため、検索できません。",
     recentUnavailable: "現在のデータには表示できる閲覧履歴のカードがありません。",
     recentFailed: "最近見たカードを読み込めませんでした。再試行してください。",
@@ -534,7 +534,7 @@ export default {
   },
   results: {
     searchProgress: "効果を検索中（{{done}}/{{total}}）",
-    dependenciesPending: "データのダウンロード後に現在の条件を適用します。",
+    dependenciesPending: "データの準備ができ次第、現在の条件を適用します。",
     countPrintingUnit: "種の版",
     allPrintingsLoaded: "全 {{count}} 種の版",
     countUnit: "枚",
@@ -652,8 +652,8 @@ export default {
     noTranslation: "訳名なし",
   },
   status: {
-    downloadingFiles: "カードデータをダウンロード中",
-    downloadProgress: "カードデータのダウンロード進捗",
+    preparingFiles: "カードデータを準備中",
+    preparationProgress: "カードデータの準備状況",
     updating: "データを更新中：{{step}}",
     step: {
       index: "バージョン入口",

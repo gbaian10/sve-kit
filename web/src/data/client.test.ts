@@ -6,6 +6,7 @@ import { memoryCache } from "../test-utils/cache"
 import { catalogOf } from "./catalog"
 import { type Fetcher } from "./cdn"
 import { createSnapshotClient } from "./client"
+import { SNAPSHOT_DECODER_ID } from "./decoder-id"
 import {
   canonical,
   type JsonObject,
@@ -241,7 +242,7 @@ describe("createSnapshotClient: verified snapshot records", () => {
       const snapshot = original.snapshot()
       if (!response || !snapshot) throw new Error("missing stored snapshot")
       const originalBytes = new Uint8Array(await response.arrayBuffer())
-      const stored = new VerifiedCache(base, "snapshot", 2, storage)
+      const stored = new VerifiedCache(base, "snapshot", 2, storage, SNAPSHOT_DECODER_ID)
       if (failure === "adoption") {
         const record = objectValue(parseJson(originalBytes))
         const manifest = objectValue(record["manifest"])

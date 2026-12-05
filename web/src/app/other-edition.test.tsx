@@ -89,16 +89,19 @@ it("requests no other-region data when off, waits for selected readiness, and ke
     await Promise.resolve()
   })
   expect(h.requests.filter((path) => enPaths.has(path))).toEqual([])
+  expect(result.current.phase).toBe("idle")
   rerender({ enabled: true, ready: false })
   await act(async () => {
     await Promise.resolve()
   })
   expect(h.requests.filter((path) => enPaths.has(path))).toEqual([])
+  expect(result.current.phase).toBe("idle")
   h.block()
   rerender({ enabled: true, ready: true })
   await waitFor(() => {
-    expect(h.requests.some((path) => enPaths.has(path))).toBe(true)
+    expect(result.current.phase).toBe("pending")
   })
+  expect(h.requests.some((path) => enPaths.has(path))).toBe(true)
   expect(h.client.status().state).toBe("ready")
   expect(h.client.snapshot()).toBe(selected)
   expect(result.current.catalog).toBeUndefined()
@@ -106,7 +109,7 @@ it("requests no other-region data when off, waits for selected readiness, and ke
     h.release()
   })
   await waitFor(() => {
-    expect(result.current.catalog).toBeDefined()
+    expect(result.current.phase).toBe("ready")
   })
   expect(h.client.snapshot()).toBe(selected)
   expect(
@@ -138,7 +141,7 @@ it("keeps a downloaded comparison while the selected edition rechecks its data",
   expect(result.current.catalog).toBeDefined()
 })
 
-it("ignores a late comparison after disabling and retries a failed download", async () => {
+it("clears a cancelled comparison and retries a failed read", async () => {
   const h = harness()
   await h.client.load()
   h.block()
@@ -147,9 +150,10 @@ it("ignores a late comparison after disabling and retries a failed download", as
     { initialProps: { enabled: true } },
   )
   await waitFor(() => {
-    expect(h.requests.some((path) => enPaths.has(path))).toBe(true)
+    expect(result.current.phase).toBe("pending")
   })
   rerender({ enabled: false })
+  expect(result.current.phase).toBe("idle")
   act(() => {
     h.release()
   })
@@ -157,16 +161,37 @@ it("ignores a late comparison after disabling and retries a failed download", as
   h.fail(true)
   rerender({ enabled: true })
   await waitFor(() => {
-    expect(result.current.error).toBeDefined()
+    expect(result.current.phase).toBe("error")
   })
   expect(h.client.status().state).toBe("ready")
   h.fail(false)
+  h.block()
   act(() => {
     result.current.retry()
   })
-  await waitFor(() => {
-    expect(result.current.catalog).toBeDefined()
+  expect(result.current.phase).toBe("pending")
+  act(() => {
+    h.release()
   })
+  await waitFor(() => {
+    expect(result.current.phase).toBe("ready")
+  })
+})
+
+it("goes directly to ready for a comparison catalog already in memory", async () => {
+  const h = harness()
+  await h.client.load()
+  await h.client.catalog?.("en", new AbortController().signal)
+  const phases: string[] = []
+  const { result } = renderHook(() => {
+    const comparison = useOtherEdition(h.client, "jp", true, true)
+    phases.push(comparison.phase)
+    return comparison
+  })
+  await waitFor(() => {
+    expect(result.current.phase).toBe("ready")
+  })
+  expect(phases).not.toContain("pending")
 })
 
 it("keeps the card when switching with comparison off, shows loading, and recovers from failure", async () => {

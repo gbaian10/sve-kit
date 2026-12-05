@@ -136,6 +136,11 @@ def _payment(raw: str, part: SourcePart, start: int) -> tuple[str, str | None] |
 
 def _chains(raw: str, part: SourcePart, start: int) -> tuple[str, str | None] | None:
     text = part.canonical_source
+    faceup = SHAPES["faceup_evolve_cost"]
+    if (replacement := faceup.match(text)) and start == replacement.start(
+        "replacement"
+    ):
+        return faceup.numbers["replacement"]
     if SHAPES["spell_chain"].match(text):
         thresholds = list(re.finditer(r"【(?:SC|スペルチェイン)_(?P<n>N)】", text))
         values = [_value(raw, part, t, "n") for t in thresholds]

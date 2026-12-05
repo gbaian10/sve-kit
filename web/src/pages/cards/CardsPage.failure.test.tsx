@@ -104,7 +104,7 @@ it("shows how many startup files have arrived during a first download", async ()
   })
   prefsStore.set({ uiLanguage: "zh-TW" })
   await renderRoutes(routes, { initialEntries: ["/cards"] })
-  const bar = await screen.findByRole("progressbar", { name: "卡片資料下載進度" })
+  const bar = await screen.findByRole("progressbar", { name: "卡片資料準備進度" })
   await vi.waitFor(() => {
     expect(bar.getAttribute("aria-valuenow")).toBe(String(startup.length - 2))
   })
