@@ -24,6 +24,7 @@ export function snapshotView(
       file,
       version: stringValue(manifest["format_version"]),
     })
+    if (decoded.kind === "card-locations") continue
     if (decoded.kind !== "fragments") throw new Error("expected fixture rows")
     fragments.push(...decoded.fragments)
   }

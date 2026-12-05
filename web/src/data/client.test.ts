@@ -2,7 +2,9 @@
 import { describe, expect, it } from "vitest"
 
 import { buildSnapshot } from "../../scripts/fixture/build"
+import { CARDS } from "../../scripts/fixture/cards"
 import { memoryCache } from "../test-utils/cache"
+import { cardPrintingSnapshot } from "./card-location"
 import { catalogOf } from "./catalog"
 import { type Fetcher } from "./cdn"
 import { createSnapshotClient } from "./client"
@@ -16,6 +18,7 @@ import {
   stringValue,
 } from "./format-v3/json"
 import { transferDigest } from "./integrity"
+import { otherOfficialCardLink } from "./official-card-links"
 import { VerifiedCache } from "./verified-cache"
 
 const stubImage = ({ width, height, seed }: { width: number; height: number; seed: number }) =>
@@ -70,6 +73,196 @@ function serve(base: string, files = new Map(built.files)): Served {
     },
   }
 }
+
+describe("card locations", () => {
+  const cardId = "c:bp01-002"
+  const pathOf = (key: string) =>
+    stringValue(
+      (built.manifest["files"] as JsonObject[]).find((file) => file["key"] === key)?.["path"],
+    )
+  const locatorPath = pathOf("card-location/jp")
+  const catalogPath = pathOf("catalog/jp/family-set%3Abp01/0")
+  const printPath = pathOf("print/jp/family-set%3Abp01/0")
+
+  it("shares the regional base and lets the other consumer finish after cancellation", async () => {
+    const served = serve("/cdn")
+    const gate = Promise.withResolvers<undefined>()
+    const requested = Promise.withResolvers<undefined>()
+    const client = createSnapshotClient("/cdn", {
+      region: "en",
+      cacheStorage: memoryCache(),
+      fetch: async (url, init) => {
+        if (url.endsWith(catalogPath)) {
+          requested.resolve(undefined)
+          await gate.promise
+        }
+        return served.fetcher(url, init)
+      },
+    })
+    await client.load()
+    const active = client.snapshot()
+    if (!active) throw new Error("missing active snapshot")
+    const abort = new AbortController()
+    const link = otherOfficialCardLink(client, active, cardId, "en", abort.signal)
+    const comparison = cardPrintingSnapshot(
+      client,
+      active,
+      cardId,
+      "jp",
+      new AbortController().signal,
+    )
+    await requested.promise
+    abort.abort()
+    gate.resolve(undefined)
+    await expect(link).rejects.toMatchObject({ name: "AbortError" })
+    const result = catalogOf(await comparison).index.printingsOf(cardId)
+    expect(result.map((row) => row["card_no"]).sort()).toEqual(["BP01-002", "BP01-002a"])
+    for (const path of [locatorPath, catalogPath, printPath])
+      expect(served.requests.filter((request) => request === path)).toHaveLength(1)
+    const opposite = (built.manifest["files"] as JsonObject[]).filter(
+      (file) => file["region"] === "jp",
+    )
+    expect(
+      opposite
+        .filter((file) => served.requests.includes(stringValue(file["path"])))
+        .map((file) => file["path"])
+        .sort(),
+    ).toEqual([locatorPath, catalogPath, printPath].sort())
+    expect(client.snapshot()).toBe(active)
+  })
+
+  it("retries a failed location read and gets the default link without the print band", async () => {
+    const served = serve("/cdn")
+    const client = createSnapshotClient("/cdn", {
+      region: "en",
+      cacheStorage: memoryCache(),
+      fetch: served.fetcher,
+    })
+    await client.load()
+    const active = client.snapshot()
+    if (!active) throw new Error("missing active snapshot")
+    const { signal } = new AbortController()
+    served.fail((path) => path === locatorPath)
+    await expect(otherOfficialCardLink(client, active, cardId, "en", signal)).rejects.toThrow()
+    served.fail(() => false)
+    await expect(otherOfficialCardLink(client, active, cardId, "en", signal)).resolves.toEqual({
+      region: "jp",
+      url: "https://shadowverse-evolve.com/cardlist/?cardno=BP01-002",
+    })
+    expect(served.requests).not.toContain(printPath)
+    await expect(
+      cardPrintingSnapshot(client, active, "c:absent", "jp", signal),
+    ).resolves.toMatchObject({
+      bootstrap: [],
+    })
+  })
+
+  it.each([
+    ["location file", locatorPath],
+    ["printing file", printPath],
+  ])(
+    "keeps a comparison's %s read alive when its prefetched region is adopted",
+    async (_, path) => {
+      const served = serve("/cdn")
+      const gate = Promise.withResolvers<undefined>()
+      const requested = Promise.withResolvers<undefined>()
+      const client = createSnapshotClient("/cdn", {
+        region: "jp",
+        cacheStorage: memoryCache(),
+        fetch: async (url, init) => {
+          if (url.endsWith(path)) {
+            requested.resolve(undefined)
+            await gate.promise
+          }
+          return served.fetcher(url, init)
+        },
+      })
+      await client.load()
+      const { signal } = new AbortController()
+      const prefetched = await client.catalog?.("en", signal)
+      if (!prefetched) throw new Error("missing prefetched catalog")
+      const result = Promise.allSettled([
+        cardPrintingSnapshot(client, prefetched, cardId, "jp", signal).then((comparison) =>
+          catalogOf(comparison)
+            .index.printingsOf(cardId)
+            .map((row) => row["card_no"])
+            .sort(),
+        ),
+        otherOfficialCardLink(client, prefetched, cardId, "en", signal),
+      ])
+      await requested.promise
+      await client.selectRegion?.("en")
+      gate.resolve(undefined)
+      expect(client.snapshot()).toMatchObject({
+        region: "en",
+        manifestHash: prefetched.manifestHash,
+      })
+      expect(await result).toEqual([
+        { status: "fulfilled", value: ["BP01-002", "BP01-002a"] },
+        {
+          status: "fulfilled",
+          value: { region: "jp", url: "https://shadowverse-evolve.com/cardlist/?cardno=BP01-002" },
+        },
+      ])
+      expect(served.requests.filter((request) => request === path)).toHaveLength(1)
+    },
+  )
+
+  it("discards a late location result once a new manifest is adopted", async () => {
+    const served = serve("/cdn")
+    const gate = Promise.withResolvers<undefined>()
+    const requested = Promise.withResolvers<undefined>()
+    const client = createSnapshotClient("/cdn", {
+      region: "en",
+      cacheStorage: memoryCache(),
+      fetch: async (url, init) => {
+        if (url.endsWith(locatorPath)) {
+          requested.resolve(undefined)
+          await gate.promise
+        }
+        return served.fetcher(url, init)
+      },
+    })
+    await client.load()
+    const original = client.snapshot()
+    if (!original) throw new Error("missing active snapshot")
+    const { signal } = new AbortController()
+    const slow = cardPrintingSnapshot(client, original, cardId, "jp", signal).then(
+      () => undefined,
+      (error: unknown) => error,
+    )
+    await requested.promise
+
+    const next = await buildSnapshot({
+      encodeImage: stubImage,
+      dataVersion: "20260930T000000Z-0001",
+      publishedAt: "2026-09-30T00:00:00Z",
+      cards: CARDS.map((card) => ({
+        ...card,
+        printings: card.printings.map((row) =>
+          row.id === "p:bp01-002-alt" ? { ...row, cardNo: "BP01-002b" } : row,
+        ),
+      })),
+    })
+    for (const [path, bytes] of next.files) served.files.set(path, bytes)
+    const indexPath = "snapshots/versions/index.json"
+    const index = objectValue(parseJson(served.files.get(indexPath) ?? ""))
+    served.files.set(indexPath, canonical({ ...index, revision: 3 }))
+    await client.reload()
+    const active = client.snapshot()
+    if (!active) throw new Error("missing adopted snapshot")
+    expect(active.manifestHash).not.toBe(original.manifestHash)
+    const comparison = catalogOf(await cardPrintingSnapshot(client, active, cardId, "jp", signal))
+    expect(
+      comparison.index
+        .printingsOf(cardId)
+        .map((row) => row["card_no"])
+        .sort(),
+    ).toEqual(["BP01-002", "BP01-002b"])
+    gate.resolve(undefined)
+    expect(await slow).toBeInstanceOf(Error)
+  })
+})
 
 describe("createSnapshotClient", () => {
   it("reads a pinned match manifest without consulting or adopting the current selection", async () => {

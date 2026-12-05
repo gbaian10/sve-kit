@@ -30,6 +30,12 @@ class Profile:
     text_bands: Bands
     image_bands: Bands
     global_detail_width: int
+    card_location_purpose: str = "card-location"
+    card_number_states: tuple[str, ...] = ("official", "provisional", "none")
+
+    def card_location_key(self, region: str) -> str:
+        """Name the single on-demand card location file for a region."""
+        return f"{self.card_location_purpose}/{region}"
 
     def payload_version(self, role: str) -> str:
         """Keep existing non-program blobs in the program-dependency profile."""

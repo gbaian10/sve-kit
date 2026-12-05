@@ -26,14 +26,33 @@ const CAPABILITIES: readonly string[] = [
   "public-annotation-v1",
 ]
 
-const FORMAT_PROFILES = new Map([
-  ["4.0.0", CAPABILITIES],
-  ["4.1.0", [...CAPABILITIES, "dsl-programs-v1"]],
-  ["4.2.0", [...CAPABILITIES, "dsl-programs-v1", "dsl-program-dependencies-v1"]],
+const FORMAT_PROFILES = new Map<
+  string,
+  {
+    readonly capabilities: readonly string[]
+    readonly textVersion?: string
+  }
+>([
+  ["4.0.0", { capabilities: CAPABILITIES }],
+  ["4.1.0", { capabilities: [...CAPABILITIES, "dsl-programs-v1"] }],
+  [
+    "4.2.0",
+    {
+      capabilities: [...CAPABILITIES, "dsl-programs-v1", "dsl-program-dependencies-v1"],
+      textVersion: "4.1.0",
+    },
+  ],
 ])
 export const SUPPORTED_PROFILES = [...FORMAT_PROFILES.keys()].join(", ")
 export function profileCapabilities(version: string): readonly string[] | undefined {
-  return FORMAT_PROFILES.get(version)
+  return FORMAT_PROFILES.get(version)?.capabilities
+}
+
+/** The manifest profile can reuse the preceding profile's text payloads. */
+export function profileTextVersion(version: string): string {
+  const profile = FORMAT_PROFILES.get(version)
+  if (!profile) fail("unsupported-version", "unsupported schema profile")
+  return profile.textVersion ?? version
 }
 
 export function definition(name: string, version = "4.0.0"): ReaderDefinition {
