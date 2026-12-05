@@ -146,6 +146,32 @@ it("keeps a rejected publication available to retry and links the issue after su
   ])
 })
 
+it("keeps an in-flight publication disabled across status tabs and retains navigation focus", async () => {
+  const user = userEvent.setup()
+  const publication = Promise.withResolvers<Response>()
+  mockQueue().mockReturnValueOnce(publication.promise)
+  await renderQueue("zh-TW")
+
+  await user.click(await screen.findByRole("button", { name: "公開成 issue" }))
+  expect(await screen.findByRole("button", { name: "處理中…" })).toBeDisabled()
+
+  const publishedTab = screen.getByRole("link", { name: "已公開" })
+  const pendingTab = screen.getByRole("link", { name: "待審" })
+  publishedTab.focus()
+  await user.keyboard("{Enter}")
+  await screen.findByText("目前沒有已公開的回報。")
+  await user.click(screen.getByRole("link", { name: "待審" }))
+  const report = await screen.findByRole("article")
+
+  const publishButton = within(report).getByRole("button", { name: /^(公開成 issue|處理中…)$/u })
+  expect(publishButton).toBeDisabled()
+  expect(publishButton).toHaveTextContent("處理中…")
+  expect(pendingTab).toHaveFocus()
+
+  publication.resolve(Response.json({ issueNumber: 987 }))
+  expect(await screen.findByRole("link", { name: "已公開成 issue #987" })).toBeInTheDocument()
+})
+
 it.each([
   ["published", 58, "Clears in 2 days"],
   ["discarded", 59.5, "Clears today"],
@@ -199,6 +225,9 @@ it("requires confirmation before deleting one discarded report", async () => {
 
   await user.click(screen.getByRole("link", { name: "待審" }))
   expect(await screen.findByText("目前沒有待審的回報。")).toBeInTheDocument()
+  expect(screen.queryByRole("status")).not.toBeInTheDocument()
+  await user.click(screen.getByRole("link", { name: "已丟掉" }))
+  expect(await screen.findByText("目前沒有已丟掉的回報。")).toBeInTheDocument()
   expect(screen.queryByRole("status")).not.toBeInTheDocument()
 })
 

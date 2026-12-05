@@ -3,9 +3,13 @@ import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router"
 import { loadReportPage, reviewCardReport } from "../../data"
 import { REPORT_STATUSES } from "../../domain/card-report"
 
+function queueStatus(params: URLSearchParams) {
+  return REPORT_STATUSES.find((item) => item === params.get("status")) ?? "pending"
+}
+
 export async function cardReportReviewLoader({ request }: LoaderFunctionArgs) {
   const params = new URL(request.url).searchParams
-  const status = REPORT_STATUSES.find((item) => item === params.get("status")) ?? "pending"
+  const status = queueStatus(params)
   const before = params.get("before")
   const filters = new URLSearchParams({ status })
   if (before) filters.set("before", before)
@@ -14,6 +18,12 @@ export async function cardReportReviewLoader({ request }: LoaderFunctionArgs) {
 }
 
 export async function cardReportReviewAction({ request }: ActionFunctionArgs) {
+  const status = queueStatus(new URL(request.url).searchParams)
+  const result = await submitReview(request)
+  return { status, result }
+}
+
+async function submitReview(request: Request) {
   const form = await request.formData()
   const id = form.get("id")
   const intent = form.get("intent")

@@ -244,18 +244,22 @@ function ReportCard({
 }
 
 export function CardReportReviewPage() {
-  const { status } = useLoaderData<typeof cardReportReviewLoader>()
-  // A fresh queue per tab keeps one tab's result banner and confirmation out of the next.
-  return <ReviewQueue key={status} />
-}
-
-function ReviewQueue() {
   const { t, i18n } = useTranslation()
   const { status, page, before, now } = useLoaderData<typeof cardReportReviewLoader>()
   const [deletion, setDeletion] = useState<{ id: number } | { count: number } | null>(null)
   const fetcher = useFetcher<typeof cardReportReviewAction>()
+  // React Router retains completed fetcher data even when the reviewer changes tabs.
+  const [tab, setTab] = useState({ status, clearedResult: fetcher.data })
+  if (tab.status !== status) {
+    setTab({ status, clearedResult: fetcher.data })
+    setDeletion(null)
+  }
   const busy = fetcher.state !== "idle"
-  const result = busy ? undefined : fetcher.data
+  const response = fetcher.data
+  const result =
+    !busy && response?.status === status && response !== tab.clearedResult
+      ? response.result
+      : undefined
   const discardedCount = page?.discardedCount ?? 0
   const bulkDeletion = deletion !== null && "count" in deletion
   const error =
