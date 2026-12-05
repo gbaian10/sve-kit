@@ -117,13 +117,15 @@ score distribution. The aligned student uses its own int8 ONNX gallery embedding
 for each edition. It has 74% fewer convolution and linear multiply-accumulates than `rec-1`.
 
 The pipeline's aligned student reproduced the research top-1 and gate counts on the 429 single-card photos and
-the fixed X deck set. The independent-proxy control scored 375/429 and 852/894 top-1 on those sets.
+the fixed deck set of the 6 held-out events. The independent-proxy control scored 375/429 and 852/894 top-1 on
+those sets. The deck rows below replay one frozen `det-1` pass and divide by every labelled card, so `rec-1`
+reads 862 there against 861 from the `deck-label` flow in the table above.
 
 | Held-out set or measurement                                        | `rec-1` | `rec-s1` |
 | ------------------------------------------------------------------ | ------- | -------- |
 | Single-card photos, top-1 (429)                                    | 399/429 | 402/429  |
 | Single-card photos, correct among accepted                         | 387/390 | 389/392  |
-| X deck photos, top-1 on a fixed set                                | 862/894 | 869/894  |
+| Deck photos of the 6 held-out events, top-1                        | 862/894 | 869/894  |
 | CP05 deck photos, top-1                                            | 118/318 | 115/318  |
 | CP05 second wave, top-1                                            | 8/20    | 5/20     |
 | Stored burst crops read directly, top-1                            | 17/86   | 2/86     |

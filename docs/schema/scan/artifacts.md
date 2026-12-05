@@ -1,11 +1,11 @@
 # 拍卡產物格式（`format: 1`）
 
 拍卡用的找卡模型、辨識模型和卡片索引由 `scan/` 產生（`python -m sve_scan release`），發佈到 R2 的 `scan/`。
-清單由 `scan/src/sve_scan/artifacts.py` 寫出，`publish/src/sve_publish/scan.py` 驗證並讀取發佈檔案清單。
+清單由 `scan/src/sve_scan/artifacts.py` 寫出（測試在 `scan/tests/test_artifacts.py`），`publish/src/sve_publish/scan.py` 驗證並讀取發佈檔案清單；`web` 只讀這份約定。
 
 ## 版本與身分
 
-- **找卡模型**與**辨識模型**各有一個從 1 起的整數版本。公開代號為 `det-1`、`rec-1`、`rec-s1`。小模型的數字跟同代的教師一致，已發佈的模型權重固定
+- **找卡模型**與**辨識模型**各有一個從 1 起的整數版本。公開代號為 `det-1`、`rec-1`、`rec-s1`。小模型的數字跟同代的教師一致。已發佈的版本內容不再變，換模型就換版本
 - **卡片索引**的身分由辨識模型系列（大型或小型）、模型版本、卡面版本（`jp`／`en`）及卡表的 `data_version` 組成。模型或卡表更新時，為對應的模型重建索引
 - 實驗時的內部代號不出現在產物、路徑或畫面
 
