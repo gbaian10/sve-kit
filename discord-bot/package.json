@@ -4,6 +4,12 @@
   "license": "Apache-2.0",
   "type": "module",
   "packageManager": "bun@1.4.4",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "try": "bun --define '__SVE_BUILD_ID__=\"discord-bot-dev\"' --define '__SVE_SNAPSHOT_DECODER_ID__=\"discord-bot\"' --define '__SVE_SEARCH_DECODER_ID__=\"discord-bot\"' src/cli.ts",
+    "build": "bun build src/cli.ts --target=node --define '__SVE_BUILD_ID__=\"discord-bot\"' --define '__SVE_SNAPSHOT_DECODER_ID__=\"discord-bot\"' --define '__SVE_SEARCH_DECODER_ID__=\"discord-bot\"' --outfile dist/bot.mjs"
+  },
   "devDependencies": {
     "@types/node": "^26.6.6",
     "typescript": "~6.0.3",
