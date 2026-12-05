@@ -447,11 +447,19 @@ issue 包含資料版本、卡號、版次、介面語言、問題類型、審�
 6. 各為 `dev.svekit.app` 與 `svekit.app` 建立一個僅允許維護者 email 的 self-hosted Access application。
    同一站點的管理應用程式加入該網域的 `/admin`、`/admin/*`、`/api/admin` 與 `/api/admin/*` 四個路徑，
    讓審核頁與審核 API 收到同一個應用程式簽發的 JWT。這些路徑比開發站整站的設定更具體，
-   會優先套用。把管理應用程式的 Audience Tag 填入 `ADMIN_ACCESS_AUD`，同時填寫
-   `ACCESS_TEAM_DOMAIN` 和 `ADMIN_EMAILS`（逗號分隔的允許 email）。
+   會優先套用。在各站的 Wrangler 設定檔 `vars` 中填入 `ACCESS_TEAM_DOMAIN`，並將管理應用程式的
+   Audience Tag 填入 `ADMIN_ACCESS_AUD`。開發站的 Audience Tag 對應 `svekit-dev-admin`。
+   `ADMIN_EMAILS` 是 Worker secret，輸入逗號分隔的允許 email，值只儲存在 Cloudflare。
+   開發站從 `web` 執行下列指令，正式站則使用正式站的 Wrangler 設定檔。
+
+   ```bash
+   bun x wrangler secret put ADMIN_EMAILS --config wrangler.dev.jsonc
+   ```
+
    Worker 驗證管理應用程式的 audience 及 JWT 的 email。缺設定或驗證未通過時回傳 404。
    審核頁與 API 都設定 `noindex`。參考 [Access 應用程式路徑](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/app-paths/)
    與 [self-hosted 應用程式設定](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/)。
+
 7. 如要通知，在各站點設定 Discord webhook secret。通知只包含卡號（或永久印刷 ID）與問題類型。
    Discord 暫時失敗時，D1 仍保留待審回報。
 
