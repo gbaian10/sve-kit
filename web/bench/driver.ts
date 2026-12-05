@@ -1,5 +1,4 @@
 import { SearchSession } from "../src/data"
-import { BUILD_ID } from "../src/data/build-id"
 import { createSnapshotClient } from "../src/data/client"
 import type { Region } from "../src/domain/search"
 
@@ -37,7 +36,7 @@ async function run(edition: Region, update: boolean) {
     throw new Error("Main and search Worker adopted different snapshots")
   return {
     wallMs: performance.now() - start,
-    buildId: BUILD_ID,
+    buildId: import.meta.env.SVE_SITE_COMMIT,
     resources: performance
       .getEntriesByType("resource")
       .filter(
