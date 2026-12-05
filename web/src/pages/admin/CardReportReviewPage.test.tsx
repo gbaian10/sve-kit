@@ -37,9 +37,9 @@ function mockQueue(report: StoredCardReport = pendingReport, discardedCount?: nu
   const review = vi.fn<typeof fetch>()
   let reports = [report]
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
-    if (url === `${ADMIN_REPORTS_API}?status=${report.status}`)
+    if (url.startsWith(`${ADMIN_REPORTS_API}?status=`))
       return Response.json({
-        reports,
+        reports: url.endsWith(`=${report.status}`) ? reports : [],
         next: null,
         ...(discardedCount === undefined ? {} : { discardedCount }),
       } satisfies ReportPage)
@@ -196,6 +196,10 @@ it("requires confirmation before deleting one discarded report", async () => {
   expect(await screen.findByRole("status")).toHaveTextContent("Permanently deleted 1 report.")
   expect(screen.queryByRole("article")).not.toBeInTheDocument()
   expect(review).toHaveBeenCalledExactlyOnceWith("/api/admin/reports/1", expect.anything())
+
+  await user.click(screen.getByRole("link", { name: "待審" }))
+  expect(await screen.findByText("目前沒有待審的回報。")).toBeInTheDocument()
+  expect(screen.queryByRole("status")).not.toBeInTheDocument()
 })
 
 it("confirms the total discarded count and shows a failed bulk deletion", async () => {

@@ -244,6 +244,12 @@ function ReportCard({
 }
 
 export function CardReportReviewPage() {
+  const { status } = useLoaderData<typeof cardReportReviewLoader>()
+  // A fresh queue per tab keeps one tab's result banner and confirmation out of the next.
+  return <ReviewQueue key={status} />
+}
+
+function ReviewQueue() {
   const { t, i18n } = useTranslation()
   const { status, page, before, now } = useLoaderData<typeof cardReportReviewLoader>()
   const [deletion, setDeletion] = useState<{ id: number } | { count: number } | null>(null)
