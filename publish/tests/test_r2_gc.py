@@ -118,8 +118,9 @@ def test_card_location_representations_upload_and_survive_in_previous(
     upload(store, second)
     orphan = "snapshots/blobs/" + "0" * 64 + ".json"
     state.objects[orphan] = Stored(b"orphan", '"orphan"', JSON_HEADERS)
-    result = gc.collect(store, SNAPSHOT_PREFIXES, execute=True)
-    assert orphan in array(result["deleted"])
+    deleted = gc.collect(store, SNAPSHOT_PREFIXES, execute=True)["deleted"]
+    assert isinstance(deleted, list)
+    assert orphan in deleted
     assert representations <= state.objects.keys()
 
 
