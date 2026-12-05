@@ -165,8 +165,13 @@ it("clears a cancelled comparison and retries a failed read", async () => {
   })
   expect(h.client.status().state).toBe("ready")
   h.fail(false)
+  h.block()
   act(() => {
     result.current.retry()
+  })
+  expect(result.current.phase).toBe("pending")
+  act(() => {
+    h.release()
   })
   await waitFor(() => {
     expect(result.current.phase).toBe("ready")

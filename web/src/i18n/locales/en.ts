@@ -539,7 +539,7 @@ export default {
   },
   results: {
     searchProgress: "Scanning effects ({{done}}/{{total}})",
-    dependenciesPending: "Downloading data. Your conditions will apply when it is ready.",
+    dependenciesPending: "Preparing data. Your conditions will apply when it is ready.",
     countPrintingUnit: "printings",
     allPrintingsLoaded: "All {{count}} printings",
     countUnit: "cards",

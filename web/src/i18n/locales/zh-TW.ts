@@ -510,7 +510,7 @@ const zhTW = {
   },
   results: {
     searchProgress: "效果掃描中（{{done}}/{{total}}）",
-    dependenciesPending: "資料下載中，完成後套用目前條件。",
+    dependenciesPending: "資料準備中，完成後套用目前條件。",
     countPrintingUnit: "個版次",
     allPrintingsLoaded: "共 {{count}} 個版次",
     countUnit: "張卡片",

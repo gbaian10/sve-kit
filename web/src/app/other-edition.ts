@@ -16,9 +16,15 @@ export function useOtherEdition(
   manifestHash?: string,
 ) {
   const [attempt, setAttempt] = useState(0)
-  const [result, setResult] = useState<{ client: SnapshotClient; key: string; state: Comparison }>()
-  const key = `${manifestHash ?? ""}/${edition}/${String(attempt)}`
-  const state = result?.client === client && result.key === key ? result.state : undefined
+  const [result, setResult] = useState<{
+    client: SnapshotClient
+    key: string
+    attempt: number
+    state: Comparison
+  }>()
+  const key = `${manifestHash ?? ""}/${edition}`
+  const last = result?.client === client && result.key === key ? result : undefined
+  const state = last?.attempt === attempt ? last.state : undefined
   // Background rechecks toggle readiness; a finished comparison must not be requested again.
   const loaded = state?.phase === "ready"
   useEffect(() => {
@@ -27,7 +33,7 @@ export function useOtherEdition(
     const abort = new AbortController()
     const { signal } = abort
     const publish = (state: Comparison) => {
-      if (!signal.aborted) setResult({ client, key, state })
+      if (!signal.aborted) setResult({ client, key, attempt, state })
     }
     // A catalog already in memory can settle before there is anything to announce.
     const timer = setTimeout(() => {
@@ -47,14 +53,15 @@ export function useOtherEdition(
       abort.abort()
       clearTimeout(timer)
     }
-  }, [client, edition, enabled, ready, loaded, key])
+  }, [client, edition, enabled, ready, loaded, key, attempt])
   const current =
     enabled && (loaded || ready) && (state?.phase !== "pending" || !state.signal.aborted)
       ? state
       : undefined
   const snapshot = current?.phase === "ready" ? current.snapshot : undefined
+  const retrying = enabled && ready && last?.state.phase === "error" && last.attempt !== attempt
   return {
-    phase: current?.phase ?? "idle",
+    phase: current?.phase ?? (retrying ? "pending" : "idle"),
     snapshot,
     catalog: snapshot ? catalogOf(snapshot) : undefined,
     retry: () => {

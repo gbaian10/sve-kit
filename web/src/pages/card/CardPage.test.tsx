@@ -1110,7 +1110,7 @@ describe("regional printing lists", () => {
     state.summary = true
     state.comparisonPhase = "pending"
     prefsStore.set({ showOtherEdition: { jp: true, en: true } })
-    await renderRoutes([{ path: "/cards/:cardNo/:slug?", ...card }], {
+    const { router } = await renderRoutes([{ path: "/cards/:cardNo/:slug?", ...card }], {
       initialEntries: ["/cards/BP-SYNTHETIC"],
     })
 
@@ -1119,9 +1119,9 @@ describe("regional printing lists", () => {
     expect(printings.getByRole("status")).toHaveTextContent("正在載入另一版本資料…")
     expect(printings.queryByRole("alert")).not.toBeInTheDocument()
 
-    act(() => {
-      state.comparisonPhase = "error"
-      prefsStore.set({ showOtherEdition: { jp: true, en: false } })
+    state.comparisonPhase = "error"
+    await act(async () => {
+      await router.navigate("/cards/BP-SYNTHETIC?failed")
     })
     expect(printings.queryByRole("status")).not.toBeInTheDocument()
     expect(printings.getByRole("alert")).toHaveTextContent("另一版本資料載入失敗。")

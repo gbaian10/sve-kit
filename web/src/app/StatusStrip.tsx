@@ -26,6 +26,7 @@ export function StatusStrip({ readiness }: { readonly readiness: SearchReadiness
   }
   if (readiness.phase === "downloading") {
     const loading = readiness.loading
+    // Startup files take seconds to prepare; the entry and manifest only check the version.
     const files =
       loading?.step === "bootstrap" && loading.total !== undefined && loading.total > 0
         ? { done: loading.done ?? 0, total: loading.total }

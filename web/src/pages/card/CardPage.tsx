@@ -290,17 +290,38 @@ export function CardView({
     other: LoadedSnapshot | undefined
     attempt: number
     value: Catalog
-    phase: "pending" | "ready" | "error"
+    phase: "ready" | "error"
   }>()
   const otherSnapshot = other.snapshot
+  const completePrintings =
+    printingCatalog?.source === catalog && printingCatalog.cardId === cardId
+      ? printingCatalog
+      : undefined
+  const comparisonPrintings =
+    otherSnapshot &&
+    completePrintings?.other === otherSnapshot &&
+    completePrintings.attempt === printingAttempt
+      ? completePrintings.phase
+      : undefined
   useEffect(() => {
     const activeSnapshot = client.snapshot()
-    if (!activeSnapshot || !catalog || !cardId) return
+    if (!activeSnapshot || !catalog || !cardId || comparisonPrintings !== undefined) return
     const abort = new AbortController()
     const { signal } = abort
-    const task = { source: catalog, cardId, other: otherSnapshot, attempt: printingAttempt }
-    const finish = (value: Catalog, phase: "ready" | "error") => {
-      if (!signal.aborted) setPrintingCatalog({ ...task, value, phase })
+    const finish = (
+      value: Catalog,
+      phase: "ready" | "error",
+      other: LoadedSnapshot | undefined,
+    ) => {
+      if (!signal.aborted)
+        setPrintingCatalog({
+          source: catalog,
+          cardId,
+          other,
+          attempt: printingAttempt,
+          value,
+          phase,
+        })
     }
     const readPrintings = async (snapshot: LoadedSnapshot, regions: readonly Region[]) => {
       const value = await cardPrintings(client, snapshot, cardId, regions)
@@ -308,16 +329,6 @@ export function CardView({
       value.index.printingsOf(cardId)
       return value
     }
-    const timer =
-      otherSnapshot &&
-      setTimeout(() => {
-        setPrintingCatalog((previous) => ({
-          ...task,
-          value:
-            previous?.source === catalog && previous.cardId === cardId ? previous.value : catalog,
-          phase: "pending",
-        }))
-      }, 0)
     void (async () => {
       try {
         const comparison =
@@ -328,21 +339,18 @@ export function CardView({
           comparison ?? activeSnapshot,
           comparison ? ["jp", "en"] : [region],
         )
-        finish(value, "ready")
+        finish(value, "ready", comparison)
       } catch {
         if (signal.aborted) return
         // Optional cross-region data can fail while the selected region's printings are usable.
         const value = await readPrintings(activeSnapshot, [region]).catch(() => catalog)
-        finish(value, "error")
-      } finally {
-        clearTimeout(timer)
+        finish(value, "error", otherSnapshot)
       }
     })()
     return () => {
       abort.abort()
-      clearTimeout(timer)
     }
-  }, [client, catalog, cardId, region, otherSnapshot, printingAttempt])
+  }, [client, catalog, cardId, region, otherSnapshot, printingAttempt, comparisonPrintings])
   // Artists come from the art rows of the card's home set; they appear once those files are in.
   const owner = card?.["home_set_id"]
   const faceArts = arrayValue(printing?.["faces"] ?? []).map((raw) => {
@@ -375,18 +383,10 @@ export function CardView({
     // faceArts is derived from artsKey
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client, owner, region, artsKey])
-  const completePrintings =
-    printingCatalog?.source === catalog && printingCatalog.cardId === cardId
-      ? printingCatalog
-      : undefined
-  const comparisonPrintings =
-    otherSnapshot &&
-    completePrintings?.other === otherSnapshot &&
-    completePrintings.attempt === printingAttempt
-      ? completePrintings.phase
-      : undefined
   const comparisonPending =
-    !pending && (other.phase === "pending" || comparisonPrintings === "pending")
+    !pending &&
+    (other.phase === "pending" ||
+      (otherSnapshot !== undefined && comparisonPrintings === undefined))
   const comparisonFailed = !pending && (other.phase === "error" || comparisonPrintings === "error")
   const printingIndex = (completePrintings?.value ?? catalog)?.index
   const printings = cardId
