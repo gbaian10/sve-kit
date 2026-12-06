@@ -19,13 +19,15 @@ const ACTIONS = [
   "reset",
   "image",
   "close",
+  "price",
 ] as const
 /**
- * What the control does. All but `close` redraw the message as the state they carry; the action
- * keeps ids within one message distinct and tells logs which control was used. `print` and `ref`
- * also sit on selects (printings, cards the text mentions), whose chosen option value replaces
- * the `int_id`. `image` carries the other image size. `close` takes the controls off the message
- * and leaves the card as it is shown.
+ * What the control does. All but `close` and `price` redraw the message as the state they
+ * carry; the action keeps ids within one message distinct and tells logs which control was used.
+ * `print` and `ref` also sit on selects (printings, cards the text mentions), whose chosen option
+ * value replaces the `int_id`. `image` carries the other image size. `close` takes the controls
+ * off the message and leaves the card as it is shown. `price` leaves the message alone and opens
+ * the quotes of the printing shown, privately, for whoever pressed it.
  */
 export type Action = (typeof ACTIONS)[number]
 

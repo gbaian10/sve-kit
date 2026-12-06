@@ -66,6 +66,13 @@ Who sees a reply:
 | `/sve-card` through a user's own install only | everyone        |
 | `/sve-price`                                  | the caller only |
 
+What a card reply offers follows from where it is. Through the install of a listed guild it
+links to the site and has the price button. Through a user install (another server, a DM, a
+listed guild the bot is not installed in), the people around have neither access to the site nor
+to the quotes, so a card has neither button and a list of candidates no link to the site. Discord
+names for a control the install its reply was answered through, so a redraw (another language,
+printing or image size, a private copy for someone else) keeps to the same rule.
+
 `/sve-price` shows private data, always to the caller alone. In a listed guild it answers every
 member, through that guild's install. Anywhere else (another server, a DM, a listed guild the
 bot is not installed in) it answers the users listed in `ALLOWED_USER_IDS` alone, through their
@@ -79,6 +86,12 @@ it is the row a card reply has, in the same order and words: the link to the car
 site, the image the other size (large across the box, or small beside the name) and the button
 that takes every control off for good. Each control carries the printing, the order of the quotes
 and the image size, so pressing one changes that alone, on the same private reply.
+
+A card reply in a listed guild has a price button ("View prices") when a source of quotes is set
+up. Pressing it opens, as a new reply only the presser sees, the preview `/sve-price` draws for
+the printing and face the card shows; the card stays as it is. Anyone may press it, and it is
+checked as `/sve-price` is, for the person pressing: anyone it would not answer gets the private
+"not open for use" answer before any quotes are read. The preview's controls are the presser's.
 
 Each quote is a line of shop (a link to the item's page), condition, price and stock, with the
 time it was checked in small text under it. Discord text has no colours, so the quotes are told
@@ -226,7 +239,8 @@ with how many there are. A select of mentioned cards has the count as well. When
 more printings than a select holds (25), the same line says so. The line is there only with
 its row. The first two rows have none: their buttons say what they do.
 
-The row under the container is about the reply, not the card: the link to the site, the button that
+The row under the container is about the reply, not the card: the link to the site, the price
+button (see the price preview above; both only through the install of a listed guild), the button that
 draws the image the other way (named for what pressing it gives, and absent when the card has no
 image), and on a reply everyone sees "Hide controls", which takes all the controls off the message
 for good: the card is drawn again without them and without this row, as large or small as it was,
@@ -275,8 +289,8 @@ kind of emoji, written before the name in the heading.
 ### Log lines
 
 Each handled event records the event name, the time (ISO 8601, UTC) and numeric measurements.
-Card queries use `message`, `command` or `control`. Private previews use `price-command`
-or `price-control`. A `user_install` value of 1 identifies the user-install authorization path.
+Card queries use `message`, `command` or `control`. Private previews use `price-command`,
+`price-card` (the price button of a card) or `price-control`. A `user_install` value of 1 identifies the user-install authorization path.
 
 | Field                       | Meaning                                                                 |
 | --------------------------- | ----------------------------------------------------------------------- |

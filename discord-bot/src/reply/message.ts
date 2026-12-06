@@ -260,6 +260,11 @@ export interface CardReplyOptions extends ReplyContext {
   /** `false` draws the card alone, as it stays once its controls were taken off. */
   readonly controls?: boolean
   readonly imageSize?: ImageSize
+  /**
+   * Add the button that opens the printing's quotes privately. For a reply where those who
+   * see it may be allowed them: the adapter still asks each presser.
+   */
+  readonly offersPrices?: boolean
 }
 
 const SEPARATOR = " · "
@@ -407,7 +412,7 @@ export function cardReply(view: CardView, options: CardReplyOptions = {}): Reply
       custom_id: to("reset", origin),
     })
   // What is about the reply as a whole, not the card, sits under the box in a row of its own:
-  // the site link, the image size and the button that removes the controls.
+  // the site link, the quotes, the image size and the button that removes the controls.
   const outside: Button[] = []
   if (options.siteUrl !== undefined)
     outside.push({
@@ -416,6 +421,13 @@ export function cardReply(view: CardView, options: CardReplyOptions = {}): Reply
       // Discord draws its own "leaves Discord" mark on a link button.
       label: strings.openSite,
       url: `${options.siteUrl}${view.sitePath}`,
+    })
+  if (options.offersPrices === true)
+    outside.push({
+      type: 2,
+      style: 2,
+      label: strings.viewPrices,
+      custom_id: to("price", view.state),
     })
   if (options.image === true)
     outside.push(

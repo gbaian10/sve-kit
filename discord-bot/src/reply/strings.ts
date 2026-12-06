@@ -26,6 +26,8 @@ interface Strings {
   readonly base: string
   readonly otherFace: string
   readonly openSite: string
+  /** The button that opens the quotes of the printing shown, for its presser alone. */
+  readonly viewPrices: string
   readonly seeAll: string
   readonly printings: string
   /** A label with how many it stands for: "Printings (3)". */
@@ -76,6 +78,7 @@ const STRINGS: Record<TextLang, Strings> = {
     base: "進化前",
     otherFace: "另一面",
     openSite: "在 svekit 開啟",
+    viewPrices: "查看價格",
     seeAll: "在 svekit 看全部",
     printings: "版次",
     counted: (label, count) => `${label}（${String(count)}）`,
@@ -110,6 +113,7 @@ const STRINGS: Record<TextLang, Strings> = {
     base: "進化前",
     otherFace: "もう一方の面",
     openSite: "svekit で開く",
+    viewPrices: "価格を見る",
     seeAll: "svekit ですべて見る",
     printings: "収録",
     counted: (label, count) => `${label}（${String(count)}）`,
@@ -144,6 +148,7 @@ const STRINGS: Record<TextLang, Strings> = {
     base: "Base",
     otherFace: "Other face",
     openSite: "Open in svekit",
+    viewPrices: "View prices",
     seeAll: "View all on svekit",
     printings: "Printings",
     counted: (label, count) => `${label} (${String(count)})`,

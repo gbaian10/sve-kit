@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 
 import type { CardData } from "../data/load"
 import { priceControlId } from "../price/preview"
+import { encodeCustomId } from "../reply/custom-id"
 import { samplePrices } from "../price/sample"
 import {
   ASKER,
@@ -64,6 +65,18 @@ describe("/sve-price", () => {
     )?.[0]
     if (intId === undefined) throw new Error("BP01-030 is not in the fixture")
     return { intId, lang: "zh-Hant", face: 0 } as const
+  }
+  /** The price button under a card reply someone asked for. */
+  const cardPriceId = (asker = ASKER) =>
+    encodeCustomId({ action: "price", ...state(), origin: state(), userId: asker })
+  /** A card reply everyone sees. */
+  const onPublic = {
+    message: {
+      id: "9",
+      flags: { has: (flag: number) => flag === V2 },
+      components: [],
+      attachments: [],
+    },
   }
 
   it("answers with one private Components V2 message, whatever else is typed", async () => {
@@ -146,6 +159,45 @@ describe("/sve-price", () => {
     expect(stranger.reply.mock.calls).toEqual([
       [{ content: "這個機器人目前不開放使用", flags: HIDDEN }],
     ])
+    // A card's price button says the same.
+    const pressed = interaction("button", { ...onPublic, customId: cardPriceId() })
+    await off.onInteraction(pressed.fake)
+    expect(pressed.reply.mock.calls).toEqual([[{ content: "查價功能尚未設定。", flags: HIDDEN }]])
+  })
+
+  describe("the price button under a card", () => {
+    it("opens privately the preview /sve-price draws for that printing, for whoever pressed it", async () => {
+      const handlers = priced()
+      const opened = async (kind: "command" | "button", over: Record<string, unknown>) => {
+        const editReply = vi.fn((_: Sent) => Promise.resolve({ id: "1" }))
+        const deferReply = vi.fn((_: { flags: number }) => Promise.resolve())
+        const it = interaction(kind, { deferReply, editReply, user: { id: OTHER }, ...over })
+        await handlers.onInteraction(it.fake)
+        expect(deferReply.mock.calls).toEqual([[{ flags: HIDDEN }]])
+        return { ...it, body: sent(editReply) }
+      }
+      quiet.mockClear()
+      // A member of the listed guild who did not ask for the card.
+      const pressed = await opened("button", { ...onPublic, customId: cardPriceId() })
+      const picked = encodeCustomId({ action: "show", ...state(), origin: state() })
+      const command = await opened("command", {
+        commandName: PRICE_COMMAND_NAME,
+        options: { getString: () => picked },
+      })
+      expect(pressed.body).toEqual(command.body)
+      expect(pressed.body.flags).toBe(V2)
+      expect(inside(pressed.body).some((part) => part.content?.includes("BP01-030 ·"))).toBe(true)
+      // The card stays as it is: the preview is a message of its own.
+      expect(pressed.update).not.toHaveBeenCalled()
+      expect(pressed.reply).not.toHaveBeenCalled()
+      // Its controls are the presser's, so they work on that preview.
+      const own = inside(pressed.body)
+        .flatMap((part) => (part.type === 1 ? (part.components ?? []) : []))
+        .find((item) => item.custom_id?.startsWith("price:"))
+      expect(own?.custom_id).toContain(`:${OTHER}`)
+      expect(logged("price-card")[0]).toMatchObject({ user_install: 0 })
+      numbersOnly(logged("price-card")[0] ?? {}, ["time", "event"])
+    })
   })
 
   describe("who is answered", () => {
@@ -302,6 +354,43 @@ describe("/sve-price", () => {
         expect(tried.reads).not.toHaveBeenCalled()
         expect(tried.editReply).not.toHaveBeenCalled()
       }
+    })
+
+    it("asks the same of a card's price button, on whichever reply it sits", async () => {
+      const button = { customId: cardPriceId(), ...onPublic }
+      // Every member of a listed guild, and a listed user through their own install.
+      for (const over of [
+        { user: { id: OTHER } },
+        button,
+        { ...ownInstall, guildId: STRANGER },
+        { ...ownInstall, guildId: null, ...onPrivate },
+      ]) {
+        const tried = await attempt("button", { ...button, ...over })
+        expect(tried.deferReply.mock.calls[0]?.[0].flags).toBe(HIDDEN)
+        expect(tried.deferUpdate).not.toHaveBeenCalled()
+        expect(sent(tried.editReply).flags).toBe(V2)
+        expect(tried.reads).toHaveBeenCalledTimes(1)
+      }
+      const theirs = { authorizingIntegrationOwners: { 1: OTHER }, user: { id: OTHER } }
+      // Someone pressing it on a listed user's reply in another server or a DM.
+      refused(
+        await attempt("button", {
+          ...button,
+          ...ownInstall,
+          user: { id: OTHER },
+          guildId: STRANGER,
+        }),
+      )
+      refused(await attempt("button", { ...button, ...theirs, guildId: null }))
+      refused(
+        await attempt("button", {
+          ...button,
+          guildId: STRANGER,
+          authorizingIntegrationOwners: { 0: STRANGER },
+        }),
+      )
+      // A listed guild the bot is not installed in, through someone else's install.
+      refused(await attempt("button", { ...button, ...theirs }))
     })
 
     it("asks the same of every control, whatever id it carries", async () => {
