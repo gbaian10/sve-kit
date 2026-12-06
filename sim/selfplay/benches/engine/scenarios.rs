@@ -3,7 +3,7 @@
 use crate::{INPUTS, note};
 use alloc::collections::BTreeMap;
 use divan::Bencher;
-use std::path::PathBuf;
+use std::path::Path;
 use std::sync::LazyLock;
 use sve_engine::adapter::TypedAdapter;
 use sve_engine::catalog::{CurrentSelectionLoader, SelectedEffects};
@@ -11,37 +11,64 @@ use sve_scenario_runner::{
     AwaitingMode, KnownFailures, Question, RunOptions, gate, load_dir, load_known_failures, run,
 };
 
-/// How the typed exam runs the suite.
 const OPTIONS: RunOptions = RunOptions {
     require_verified: true,
     awaiting: AwaitingMode::FirstStage,
 };
 
-/// The question bank by the kind each identifier begins with, and the reviewed results.
-struct Bank {
-    kinds: BTreeMap<String, Vec<Question>>,
-    scenarios: usize,
-    known: KnownFailures,
+const TESTS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests");
+
+fn question_kind(id: &str) -> &str {
+    id.split_once('-').map_or(id, |(kind, _)| kind)
 }
 
-static BANK: LazyLock<Bank> = LazyLock::new(|| {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let questions = load_dir(&root.join("tests/rules-scenarios/questions")).unwrap();
-    let known = load_known_failures(&root.join("tests/engine/typed-known-results.yaml")).unwrap();
-    let scenarios = questions
+fn scenario_count(questions: &[Question]) -> usize {
+    questions
         .iter()
         .map(|question| question.scenarios.len())
-        .fold(0_usize, usize::saturating_add);
-    let mut kinds = BTreeMap::<String, Vec<Question>>::new();
+        .sum()
+}
+
+static GROUPS: LazyLock<BTreeMap<String, Vec<Question>>> = LazyLock::new(|| {
+    let questions = load_dir(&Path::new(TESTS).join("rules-scenarios/questions")).unwrap();
+    assert!(!questions.is_empty(), "the shared question bank is empty");
+    let mut groups = BTreeMap::<String, Vec<Question>>::new();
     for question in questions {
-        let kind = question.id.split('-').next().unwrap_or_default().to_owned();
-        kinds.entry(kind).or_default().push(question);
+        let kind = question_kind(&question.id).to_owned();
+        groups.entry(kind).or_default().push(question);
     }
-    Bank {
-        kinds,
-        scenarios,
-        known,
+    groups
+});
+
+static REVIEWED: LazyLock<KnownFailures> = LazyLock::new(|| {
+    let known =
+        load_known_failures(&Path::new(TESTS).join("engine/typed-known-results.yaml")).unwrap();
+    assert_eq!(
+        GROUPS
+            .values()
+            .map(|questions| scenario_count(questions))
+            .sum::<usize>(),
+        known.expected_scenarios,
+        "the question bank differs in size from typed-known-results.yaml"
+    );
+    // A renamed question would otherwise disappear from every group's known failures.
+    for entry in &known.known {
+        assert!(
+            GROUPS
+                .values()
+                .flatten()
+                .any(|question| question.id == entry.question),
+            "typed-known-results.yaml lists missing question {}",
+            entry.question
+        );
+        assert!(
+            entry.reason.is_some(),
+            "typed-known-results.yaml has no failure reason for {} / {}",
+            entry.question,
+            entry.scenario
+        );
     }
+    known
 });
 
 /// Every effect of the selection, loaded once and shared by all adapters.
@@ -59,21 +86,22 @@ static SELECTED: LazyLock<SelectedEffects> = LazyLock::new(|| {
 });
 
 fn kinds() -> impl Iterator<Item = &'static str> {
-    BANK.kinds.keys().map(String::as_str)
+    GROUPS.keys().map(String::as_str)
 }
 
-/// Every scenario of one kind of question: fixtures expanded, loaded, decided and compared.
 #[divan::bench(args = kinds(), sample_count = 10, sample_size = 1)]
 fn typed_suite(bencher: Bencher<'_, '_>, kind: &str) {
-    let questions = &BANK.kinds[kind];
-    // Not timed: the bank is the reviewed one and this kind's verdicts are the reviewed ones.
-    // This first run also prepares the selection's runtime cards, which every later game shares.
-    assert!(
-        BANK.scenarios == BANK.known.expected_scenarios,
-        "the bank has {} scenarios and the reviewed results expect {}",
-        BANK.scenarios,
-        BANK.known.expected_scenarios
-    );
+    let questions = &GROUPS[kind];
+    let reviewed = KnownFailures {
+        expected_scenarios: scenario_count(questions),
+        known: REVIEWED
+            .known
+            .iter()
+            .filter(|entry| question_kind(&entry.question) == kind)
+            .cloned()
+            .collect(),
+    };
+    // The first run also prepares the runtime cards shared by later games.
     let reports = run(
         &mut TypedAdapter::new(SELECTED.clone()),
         questions,
@@ -81,25 +109,12 @@ fn typed_suite(bencher: Bencher<'_, '_>, kind: &str) {
         OPTIONS,
     )
     .unwrap();
-    let reviewed = KnownFailures {
-        // The count is reviewed for the whole bank, not for a kind.
-        expected_scenarios: reports.len(),
-        known: BANK
-            .known
-            .known
-            .iter()
-            .filter(|entry| {
-                questions
-                    .iter()
-                    .any(|question| question.id == entry.question)
-            })
-            .cloned()
-            .collect(),
-    };
     let outcome = gate(&reports, &reviewed);
     assert!(
         outcome.ok(),
-        "{kind}: {} verdicts differ from tests/engine/typed-known-results.yaml",
+        "{kind}: expected {} scenarios, ran {}; {} differences from typed-known-results.yaml",
+        reviewed.expected_scenarios,
+        reports.len(),
         outcome.problems.len()
     );
     note(format!(

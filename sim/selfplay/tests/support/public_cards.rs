@@ -16,6 +16,7 @@ use serde_json::Value;
 use std::env::var_os;
 use std::fs::read_to_string;
 use std::path::PathBuf;
+use std::sync::OnceLock;
 use sve_battle_contract::Seat;
 use sve_battle_host::{LocalSession, SeatControl};
 use sve_engine::battle::BattleReferences;
@@ -123,6 +124,8 @@ pub(crate) fn arena(inputs: Inputs) -> Arena {
         .map(|number| (format!("test-{number}"), number))
         .collect();
     let loader = CurrentSelectionLoader::new().unwrap();
+    // Every match has the same snapshot faces, so bind their synthetic IDs just once.
+    let references = OnceLock::new();
     Arena {
         open: Box::new(move |setup: &Setup| {
             let deck = |deck: &Deck| PlayerDeck {
@@ -143,9 +146,12 @@ pub(crate) fn arena(inputs: Inputs) -> Arena {
                 &decks,
             )
             .map_err(|error| error.to_string())?;
-            let references =
-                BattleReferences::new(&selected.catalogue, fixture::references(&snapshot))
-                    .map_err(|error| error.to_string())?;
+            let references = references
+                .get_or_init(|| {
+                    BattleReferences::new(&selected.catalogue, fixture::references(&snapshot))
+                        .map_err(|error| error.to_string())
+                })
+                .clone()?;
             let chooser = match setup.first_chooser {
                 Seat::P1 => Viewer::P1,
                 Seat::P2 => Viewer::P2,

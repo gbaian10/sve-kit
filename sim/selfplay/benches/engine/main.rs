@@ -1,8 +1,5 @@
 //! Engine speed on the generated public inputs: fixed whole matches, the typed scenario suite
 //! and loading the authored effects.
-//!
-//! Every benchmark checks the result of its work before timing it and notes the size of its
-//! data. The crate README lists what each one times and what stays outside.
 
 #![expect(
     clippy::unwrap_used,
@@ -26,13 +23,11 @@ use public_cards::Inputs;
 use std::io::{Write as _, stdout};
 use std::sync::{LazyLock, Mutex};
 
-/// The generated inputs, read once for every benchmark.
 static INPUTS: LazyLock<Inputs> = LazyLock::new(public_cards::inputs);
 
-/// What the benchmarks that ran said about their data.
+// Writing during a benchmark would interrupt Divan's timing table.
 static NOTES: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
-/// Keep one line about the data a benchmark runs on until the timing table is complete.
 fn note(line: String) {
     NOTES.lock().unwrap().push(line);
 }

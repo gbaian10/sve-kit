@@ -6,40 +6,38 @@ use serde_json::Value;
 use sve_engine::catalog::CurrentSelectionLoader;
 use sve_engine::ir::lowering::ExpandedLowerer;
 
-/// Compiling the bundled expanded schema into a lowerer.
 #[divan::bench]
 fn compile_schema(bencher: Bencher<'_, '_>) {
-    // Not timed: the schema compiles.
     drop(ExpandedLowerer::new().unwrap());
+    let bytes = include_bytes!("../../../../dsl/author-nodes.schema.json").len();
+    note(format!("compile_schema: {bytes} schema bytes"));
     bencher.bench(ExpandedLowerer::new);
 }
 
-/// Validating and lowering every accepted author input with a prepared lowerer.
+fn accepted_authors() -> impl Iterator<Item = &'static Value> {
+    INPUTS.selection["authors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|author| author["status"] == "accepted")
+}
+
 #[divan::bench(sample_count = 10, sample_size = 1)]
 fn lower_authors(bencher: Bencher<'_, '_>) {
     let lowerer = ExpandedLowerer::new().unwrap();
-    let authors: Vec<&Value> = INPUTS
-        .selection
-        .get("authors")
-        .and_then(Value::as_array)
-        .unwrap()
-        .iter()
-        .filter_map(|author| author.get("input"))
-        .collect();
+    let authors: Vec<_> = accepted_authors().map(|author| &author["input"]).collect();
+    assert!(!authors.is_empty(), "no accepted authors to lower");
     let lower = || {
         authors
             .iter()
             .map(|input| lowerer.lower_current(input))
             .collect::<Result<Vec<_>, _>>()
     };
-    // Not timed: every input lowers.
-    let programs = lower().unwrap();
-    note(format!("lower_authors: {} author inputs", programs.len()));
+    drop(lower().unwrap());
+    note(format!("lower_authors: {} author inputs", authors.len()));
     bencher.bench(lower);
 }
 
-/// The whole selection through a new loader: snapshot records, author registration, rule
-/// bindings, lowering and candidate admission.
 #[divan::bench(sample_count = 10, sample_size = 1)]
 fn select_all(bencher: Bencher<'_, '_>) {
     let select = |loader: &mut CurrentSelectionLoader| {
@@ -51,13 +49,22 @@ fn select_all(bencher: Bencher<'_, '_>) {
             &INPUTS.identity,
         )
     };
-    // Not timed: the selection is accepted.
-    let selected = select(&mut CurrentSelectionLoader::new().unwrap()).unwrap();
+    let printings = accepted_authors()
+        .map(|author| author["printings"].as_array().unwrap().len())
+        .sum::<usize>();
+    assert!(printings > 0, "no accepted printings to select");
+    assert_eq!(
+        select(&mut CurrentSelectionLoader::new().unwrap())
+            .unwrap()
+            .current
+            .len(),
+        printings,
+        "selection must cover every accepted printing"
+    );
     note(format!(
-        "select_all: {} snapshot records in {} bytes, {} printings with a program",
+        "select_all: {} snapshot records in {} bytes, {printings} printings with a program",
         INPUTS.snapshot.lines().count(),
-        INPUTS.snapshot.len(),
-        selected.current.len()
+        INPUTS.snapshot.len()
     ));
     bencher
         .with_inputs(|| CurrentSelectionLoader::new().unwrap())

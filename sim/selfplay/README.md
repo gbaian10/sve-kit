@@ -207,56 +207,55 @@ differs (the script then exits with 1), `panic: …` for a trap (it stops there)
 
 ## Benchmarks
 
-`benches/engine` times the engine with [Divan](https://docs.rs/divan) on the public card inputs
-the test wrapper generates, so every number can be measured again from a checkout. From the
-repository root:
+`benches/engine` measures engine performance with [Divan](https://docs.rs/divan). Run it from
+the repository root so the test wrapper supplies the same public inputs as CI.
 
 ```bash
 python3 .github/ci/rust_tests.py bench --locked -p sve-selfplay --bench engine
 ```
 
-| Benchmark                 | One iteration                                                                                                                    | Checked first                                                          |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `matches::full_match`     | One fixed match: opening it, then every decision drawn, submitted and checked until the rules end the game                       | It ends by the rules and its replay gives the same receipts and board  |
-| `matches::open_match`     | Opening alone: selecting and admitting what the two decks reach and starting the game                                            | The match opens                                                        |
-| `scenarios::typed_suite`  | Every scenario of one kind of question (`card`, `flow` or `rule`) in the shared rule exam, on the typed path                     | Every verdict is the one `tests/engine/typed-known-results.yaml` lists |
-| `loading::compile_schema` | Compiling the bundled expanded schema into a lowerer                                                                             | The schema compiles                                                    |
-| `loading::lower_authors`  | Validating and lowering every accepted author input with a prepared lowerer                                                      | Every input lowers                                                     |
-| `loading::select_all`     | The whole selection through a new loader: snapshot records, author registration, rule bindings, lowering and candidate admission | The selection is accepted                                              |
+| Benchmark                 | One iteration                                                                                          | Checked first                                                                                                              |
+| ------------------------- | ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| `matches::full_match`     | Open a fixed match, then draw, submit and check each decision until the rules end the game             | The match finishes and replay reproduces its receipts, outcome and final board                                             |
+| `matches::open_match`     | Select and admit the cards reachable from both decks and start the game                                | The match opens                                                                                                            |
+| `scenarios::typed_suite`  | Run all scenarios of one question kind in the shared rule exam on the typed path                       | The count matches the question files. Each scenario passes or matches its entry in `tests/engine/typed-known-results.yaml` |
+| `loading::compile_schema` | Compile the bundled expanded schema into a lowerer                                                     | The schema compiles                                                                                                        |
+| `loading::lower_authors`  | Validate and lower every accepted author input with a prepared lowerer                                 | Every input lowers                                                                                                         |
+| `loading::select_all`     | Process snapshot records, register authors, bind rules, lower and admit candidates with a fresh loader | The selected printing count matches the author inputs                                                                      |
 
-A check runs once before the samples of its benchmark and is not timed. Neither are reading
-the inputs, building the arena, loading the selection the scenarios share and preparing its
-runtime cards, which their first run does, making the setup, loader or adapter of an
-iteration, and dropping what an iteration returns.
+A check runs before each benchmark's samples. File reads and arena construction happen
+outside the timer. Divan prepares the full match's setup, the scenario adapter and the fresh
+selection loader before their respective iterations. It drops each return value after timing.
 
-`benches/engine/matches.json` names the fixed matches. Its `decks` are six synthetic decks, one
-per class, in the shape of a deck list: random piles of up to three copies a card, drawn once
-from the public pool, not played lists. Its `matches` are three named matches between them,
-each in the shape of a baseline match. They open through the author path of the test inputs,
-which selects what the two decks reach out of the whole selection, not from a prepared
-export; `open_match` times that part alone so it can be told apart from play. The decks stay
-the same while the pool grows, but a match is only as fixed as its cards and the rules: a
-changed effect or engine behaviour can change the decisions drawn, and then it is another
-match. The three kinds of question are the prefixes of the identifiers in
-`tests/rules-scenarios/questions`; together they are the whole bank.
+`benches/engine/matches.json` records synthetic decks drawn once from the public pool, with up
+to three copies per card. Each named pairing fixes both decks, the first chooser and the seed
+for the engine and the answers. Changes to the cards or engine can change how a match plays out.
+Both match benchmarks use the test inputs' author path. The check warms the shared loader's
+snapshot and candidate caches for those decks and binds the snapshot's printing references.
+Timed openings reuse these preparations when they select and admit the cards and start a
+fresh session.
 
-After Divan's table the run lists the size of the data each benchmark ran on: a match's
-turns, submissions, events and deck sizes, a kind's questions, scenarios and verdicts, the
-author inputs, the snapshot records and the printings with a program. Compare those before
-reading a time difference as a speed difference.
+The scenario groups follow the question ID prefixes in `tests/rules-scenarios/questions`.
+They share one selection. The first run prepares its runtime cards before sampling.
+After Divan's table, the run prints deck sizes, turns, submissions and events for matches,
+and question, scenario and verdict counts for each kind. The loading benchmarks report
+schema bytes, accepted author inputs, snapshot records and bytes, and printings with a
+program. Compare these sizes when interpreting a timing change.
 
-Arguments after `--` go to Divan. A regular expression runs the benchmarks whose path it
-matches anywhere, `--list` only names them and `--test` runs each one once. Every benchmark
-takes 10 samples of one iteration, except `compile_schema`, which keeps Divan's defaults;
-`--sample-count` overrides both.
+Arguments after `--` go to Divan. Filters are regular expressions matched against each path.
+`--list` lists benchmark functions. `--test` performs the checks and exercises each selected
+case once. `compile_schema` uses Divan's default sampling. The other benchmarks take 10 samples
+of one iteration each. `--sample-count` overrides the sample count for either setting.
 
-The whole suite runs for a few minutes after a release build. The subset for a pull request
-takes about a quarter of that and keeps one of each kind: loading, the smallest kind of
-question and one match.
+With a release build and generated inputs ready, the full suite takes a few minutes locally.
+The pull-request subset takes about a quarter of that time. It covers all three loading
+operations, the `flow` questions and both opening and playing the `elf-royal` match.
 
 ```bash
 python3 .github/ci/rust_tests.py bench --locked -p sve-selfplay --bench engine -- \
-  'loading|typed_suite.*flow|_match.*elf-royal'
+  '::loading::(compile_schema|lower_authors|select_all)$' \
+  '::scenarios::typed_suite(::flow|\[flow\])$' \
+  '::matches::(full_match|open_match)(::elf-royal|\[elf-royal\])$'
 ```
 
 ## Tests
