@@ -73,9 +73,7 @@ impl EffectEnd {
             return !game
                 .state
                 .ir_objects
-                .iter()
-                .find(|(_, id)| **id == object)
-                .and_then(|(id, _)| game.state.objects.get(id))
+                .object(&game.state.objects, object)
                 .is_some_and(|source| source.zone == "field" && source.generation == generation);
         }
         false

@@ -55,11 +55,7 @@ impl Game {
         if frame.cause["effect"]["execution"].as_u64() != Some(source.execution.0) {
             return Err(invalid("entry source disagrees with the executing ability"));
         }
-        if let Some((id, _)) = self
-            .state
-            .ir_objects
-            .iter()
-            .find(|(_, number)| **number == source.source.holder.id.0)
+        if let Some(id) = self.state.ir_objects.id(source.source.holder.id.0)
             && self
                 .state
                 .objects

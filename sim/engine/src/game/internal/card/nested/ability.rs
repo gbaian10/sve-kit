@@ -128,7 +128,7 @@ impl Game {
         holder: ObjectRef,
         filter: AbilityChoiceKind,
     ) -> Result<Vec<(RuntimeAbilitySource, EffectiveAbility)>> {
-        let Some(physical) = execution.ids.get(&holder.id) else {
+        let Some(physical) = execution.ids.get(holder.id) else {
             return Ok(vec![]);
         };
         let Some(object) = self.state.objects.get(physical) else {
@@ -267,9 +267,9 @@ impl Game {
         };
         let holder = execution
             .ids
-            .get(&source.holder.id)
+            .get(source.holder.id)
             .ok_or_else(|| invalid("missing selected ability holder"))?
-            .clone();
+            .to_owned();
         self.nested_attempt(
             execution,
             instruction.receipt,

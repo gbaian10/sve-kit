@@ -37,11 +37,7 @@ impl SourceIdentity {
     }
 
     pub(in crate::game::internal) fn capture(game: &Game, reference: ObjectRef) -> Option<Self> {
-        let (holder, _) = game
-            .state
-            .ir_objects
-            .iter()
-            .find(|(_, id)| **id == reference.id.0)?;
+        let holder = game.state.ir_objects.id(reference.id.0)?;
         Self::holder(game, holder, reference.generation.0)
     }
 

@@ -706,7 +706,7 @@ impl Game {
                     let source_id = string(&hit["source"]);
                     if self
                         .internal_identities()?
-                        .get(&event.source.object.id)
+                        .get(event.source.object.id)
                         .is_none_or(|id| id != source_id)
                     {
                         return Err(invalid("damage source identity mismatch"));
@@ -845,9 +845,7 @@ impl Game {
     ) -> Result<RuntimeDamageRecipient> {
         let id = self
             .internal_identities()?
-            .into_iter()
-            .find(|(_, physical)| physical == holder)
-            .map(|(id, _)| id)
+            .number(holder)
             .ok_or_else(|| invalid("missing rule object identity"))?;
         Ok(RuntimeDamageRecipient::Object {
             object: ObjectRef {

@@ -143,7 +143,7 @@ impl Execution {
         } else {
             self.object(game, operand)?
         };
-        let object = game.object(self.object_id(reference)?)?;
+        let object = self.physical_object(game, reference)?;
         Ok(
             (object.generation == reference.generation.0 && object.zone == "field")
                 .then_some(reference),
@@ -277,8 +277,7 @@ impl Execution {
             .iter()
             .copied()
             .filter(|member| {
-                self.object_id(*member)
-                    .and_then(|id| game.object(id))
+                self.physical_object(game, *member)
                     .is_ok_and(|object| object.generation == member.generation.0)
             })
             .collect())
@@ -286,7 +285,7 @@ impl Execution {
 
     fn source_zone_objects(&self, game: &Game, zone: ZoneKind) -> Result<Vec<ObjectRef>> {
         let source = self.object(game, &ObjectOperand::SourceHolder {})?;
-        let current = game.object(self.object_id(source)?)?;
+        let current = self.physical_object(game, source)?;
         let same_zone = matches!(
             (zone, current.zone.as_str()),
             (ZoneKind::Hand, "hand")
@@ -661,7 +660,7 @@ impl Execution {
                     members
                         .iter()
                         .try_fold(true, |on_field, &object| -> Result<bool> {
-                            let current = game.object(self.object_id(object)?)?;
+                            let current = self.physical_object(game, object)?;
                             Ok(on_field
                                 && current.zone == "field"
                                 && current.generation == object.generation.0)
@@ -1403,7 +1402,7 @@ impl Execution {
             return Err(unsupported("posture view"));
         };
         let reference = self.object(game, object)?;
-        let current = game.object(self.object_id(reference)?)?;
+        let current = self.physical_object(game, reference)?;
         Ok(current.generation == reference.generation.0
             && current.zone == "field"
             && current.state.is(Flag::Acted) == (posture == Posture::Acted))
@@ -1466,7 +1465,7 @@ impl Execution {
                 zone: ZoneKind::Cemetery,
             } => {
                 let reference = self.object(game, &ObjectOperand::SourceHolder {})?;
-                let current = game.object(self.object_id(reference)?)?;
+                let current = self.physical_object(game, reference)?;
                 Ok(Bool(
                     current.zone == "field"
                         && current.generation == reference.generation.0

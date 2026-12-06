@@ -157,9 +157,7 @@ impl Game {
             let current = self
                 .state
                 .ir_objects
-                .iter()
-                .find(|(_, number)| **number == fact.object)
-                .and_then(|(id, _)| self.state.objects.get(id))
+                .object(&self.state.objects, fact.object)
                 .ok_or_else(|| invalid("missing committed history subject"))?;
             if current.generation != fact.generation {
                 self.state.ir_subject_history.push(fact);
@@ -287,7 +285,7 @@ impl Game {
     }
 
     pub(in crate::game) fn internal_reset_object_turn_marks(&mut self) {
-        for object in self.state.objects.values_mut() {
+        self.state.objects.for_each_mut(|object| {
             object.state.set_flag(Flag::StatsIncreasedThisTurn, false);
             object.state.clear_flag(Flag::DamagedThisTurn);
             object.state.clear_flag(Flag::ControlChangedThisTurn);
@@ -297,6 +295,6 @@ impl Game {
                     .state
                     .set_number(ObjectNumber::AttacksThisTurn, 0_i64);
             }
-        }
+        });
     }
 }

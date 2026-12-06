@@ -7,7 +7,8 @@
 
 use self::card::play::PlayState;
 use super::knowledge::PublishedKnowledge;
-use super::{Frame, Game, View};
+use super::object_table::ObjectIdentities;
+use super::{Frame, Game, Object, View};
 use crate::game::object_state::{Flag, ObjectNumber};
 use crate::game::player::ExchangeRouteChoice;
 use crate::game::player::observation::CardFace;
@@ -26,9 +27,9 @@ use crate::ir::{
     Expr, FlipOutcome, FusedEvent, Generation, InstallationSubjects, Instruction,
     InstructionContext, Int, IntFrozen, IntOperation, IntRead, LifeChangeEvent, Located,
     LookOutcome, MeasuredReceipt, ModeChoiceKind, ModeId, MoveMethod, MoveOutcome, Nat, NatFrozen,
-    NatOperation, NatRead, Node, ObjectFrozen, ObjectId, ObjectOperand, ObjectRef, OrderOutcome,
-    PlayerId, PlayerRef, PlayerRelation, PlayerResource, PlayerSet, PostureEvent, Predicate,
-    Program, Quantity, ReceiptId, ReceiptLocation, RecipientSet, Requirements, ResolvedRecipients,
+    NatOperation, NatRead, Node, ObjectFrozen, ObjectOperand, ObjectRef, OrderOutcome, PlayerId,
+    PlayerRef, PlayerRelation, PlayerResource, PlayerSet, PostureEvent, Predicate, Program,
+    Quantity, ReceiptId, ReceiptLocation, RecipientSet, Requirements, ResolvedRecipients,
     RuntimeAbilitySource, RuntimeDamageRecipient, ScopeId, SearchOutcome, SearchReplacementAnswer,
     Selector, SourceSpan, StepwiseAnswer, StepwiseMode, TokenOutcome, TransformOutcome,
     TriggerIcon, Visibility, WellFormedProgram, ZoneKind,
@@ -679,7 +680,7 @@ pub(super) struct Execution {
     context: Context,
     id: ExecutionId,
     timestamp: u64,
-    ids: BTreeMap<ObjectId, String>,
+    ids: ObjectIdentities,
     todo: VecDeque<Queued>,
     slots: BTreeMap<(ScopeId, u64), Slot>,
     receipts: BTreeMap<ReceiptId, InstructionOutcome>,
@@ -1453,30 +1454,11 @@ impl Game {
         })
     }
 
-    fn internal_identities(&mut self) -> Result<BTreeMap<ObjectId, String>> {
-        let unassigned = self
-            .state
-            .objects
-            .keys()
-            .filter(|id| !self.state.ir_objects.contains_key(*id))
-            .cloned()
-            .collect::<Vec<_>>();
-        for id in unassigned {
-            let number = self.state.next_ir_object;
-            self.state.next_ir_object = number
-                .checked_add(1)
-                .ok_or_else(|| invalid("IR object identities exhausted"))?;
-            self.state.ir_objects.insert(id, number);
-        }
-        let mut ids = BTreeMap::new();
-        for (id, &number) in &self.state.ir_objects {
-            if number >= self.state.next_ir_object
-                || ids.insert(ObjectId(number), id.clone()).is_some()
-            {
-                return Err(invalid("typed object identity was reused"));
-            }
-        }
-        Ok(ids)
+    fn internal_identities(&mut self) -> Result<ObjectIdentities> {
+        self.state
+            .ir_objects
+            .assign(&self.state.objects, &mut self.state.next_ir_object)?;
+        Ok(ObjectIdentities::Numbered(self.state.ir_objects.clone()))
     }
 
     fn internal_context(&self, context: &Context) -> Result<()> {
@@ -2206,19 +2188,31 @@ impl Execution {
     }
     fn object_id(&self, object: ObjectRef) -> Result<&str> {
         self.ids
-            .get(&object.id)
-            .map(String::as_str)
+            .get(object.id)
             .ok_or_else(|| invalid("unknown internal object identity"))
     }
+    fn physical_object<'game>(
+        &self,
+        game: &'game Game,
+        reference: ObjectRef,
+    ) -> Result<&'game Object> {
+        if let Some(object) = self.ids.object(&game.state.objects, reference.id) {
+            return Ok(object);
+        }
+        Err(invalid(format!(
+            "unknown object: {}",
+            self.object_id(reference)?
+        )))
+    }
+
     fn reference(&self, game: &Game, id: &str) -> Result<ObjectRef> {
         let object = game.object(id)?;
-        let (key, _) = self
+        let number = self
             .ids
-            .iter()
-            .find(|(_, value)| value.as_str() == id)
+            .number(id)
             .ok_or_else(|| invalid("unregistered internal object identity"))?;
         Ok(ObjectRef {
-            id: *key,
+            id: number,
             generation: Generation(object.generation),
         })
     }

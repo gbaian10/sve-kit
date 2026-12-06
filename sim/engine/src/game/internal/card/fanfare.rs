@@ -149,9 +149,7 @@ impl Game {
         let generation = self.object(holder)?.generation;
         let id = self
             .internal_identities()?
-            .into_iter()
-            .find(|(_, physical)| physical == holder)
-            .map(|(id, _)| id)
+            .number(holder)
             .ok_or_else(|| invalid("missing holder identity"))?;
         let (printed, face) = self.internal_effective_print(holder)?;
         let key = (holder.into(), generation, printed, face, definition);

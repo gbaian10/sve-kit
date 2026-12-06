@@ -234,8 +234,7 @@ impl Game {
         let actor = super::player_id(super::super::super::other(self.active()))?;
         let mut actions = Vec::new();
         let mut options = Vec::new();
-        for holder in self.state.objects.keys() {
-            let object = self.object(holder)?.clone();
+        for (holder, object) in self.state.objects.iter() {
             if object.controller != seat_name(actor)?
                 || object.state.signed_face_or_front() != 0
                 || object.state.is(Flag::Silenced)
@@ -295,7 +294,7 @@ impl Game {
                 });
                 actions.push(Candidate {
                     link: ObjectLink::capture(self, holder, object.generation),
-                    holder: holder.clone(),
+                    holder: holder.to_owned(),
                     generation: Generation(object.generation),
                     ability: if spell { None } else { Some(located) },
                 });
