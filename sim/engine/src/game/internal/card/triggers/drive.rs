@@ -50,7 +50,7 @@ impl Game {
         let mut observers = Vec::new();
         let seat = seat_name(player)?;
         for holder in self.zone_ids(seat, "field") {
-            let (card, _) = self.internal_effective_print(&holder)?;
+            let (card, _) = self.internal_effective_print(holder)?;
             if !self
                 .card_runtime
                 .definitions
@@ -66,7 +66,7 @@ impl Game {
             {
                 continue;
             }
-            for ability in self.internal_printed_abilities(&holder)? {
+            for ability in self.internal_printed_abilities(holder)? {
                 if ability.node.active_zones != [ZoneKind::Field] {
                     continue;
                 }
@@ -82,7 +82,7 @@ impl Game {
                     _ => false,
                 };
                 if matches {
-                    observers.push((holder.clone(), ability));
+                    observers.push((holder.to_owned(), ability));
                 }
             }
         }

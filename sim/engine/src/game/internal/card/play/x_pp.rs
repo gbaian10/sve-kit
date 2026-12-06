@@ -1,6 +1,5 @@
 use super::{
-    Execution, Game, InputDomain, PlayState, Result, Slot, Wait, int, invalid, seat_name,
-    unsupported,
+    Execution, Game, InputDomain, PlayState, Result, Slot, Wait, invalid, seat_name, unsupported,
 };
 use crate::game::player::IntegerSource;
 use crate::ir::x_pp;
@@ -153,7 +152,11 @@ impl Game {
         if budget.copies == 0 && counter_maximum.is_none() && hand_maximum.is_none() {
             return Ok(None);
         }
-        let current = int(&self.player(seat_name(execution.context.controller)?)?.pp["current"]);
+        let current = self
+            .player(seat_name(execution.context.controller)?)?
+            .pp
+            .current()
+            .unwrap_or_default();
         let available = current
             .checked_sub(budget.fixed)
             .ok_or_else(|| invalid("X PP budget overflow"))?;

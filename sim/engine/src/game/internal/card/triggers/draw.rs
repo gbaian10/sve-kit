@@ -67,7 +67,7 @@ impl Game {
                 scope(ability).is_some_and(|scope| scope == DrawScope::EveryPlayer || includes_own)
             };
             for holder in self.zone_ids(controller, "field") {
-                let (card, _) = self.internal_effective_print(&holder)?;
+                let (card, _) = self.internal_effective_print(holder)?;
                 if !self
                     .card_runtime
                     .definitions
@@ -83,10 +83,10 @@ impl Game {
                 {
                     continue;
                 }
-                for ability in self.internal_printed_abilities(&holder)? {
+                for ability in self.internal_printed_abilities(holder)? {
                     if ability.node.active_zones == [ZoneKind::Field] && matches_draw(&ability.node)
                     {
-                        observers.push((holder.clone(), ability));
+                        observers.push((holder.to_owned(), ability));
                     }
                 }
             }

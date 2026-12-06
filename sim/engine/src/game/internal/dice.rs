@@ -149,10 +149,10 @@ impl Game {
         let roller = execution.player(self, &instruction.actor)?;
         let mut remaining = 0_u64;
         for holder in self.zone_ids(seat_name(roller)?, "field") {
-            if !self.effective_printing_loaded(&holder)? {
+            if !self.effective_printing_loaded(holder)? {
                 continue;
             }
-            for ability in self.internal_printed_abilities(&holder)? {
+            for ability in self.internal_printed_abilities(holder)? {
                 if let Some(times) = ir_dice::rerolls(&ability.node) {
                     remaining = remaining
                         .checked_add(times.0)

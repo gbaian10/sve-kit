@@ -5,6 +5,7 @@ use super::{Ability, Game, KeywordId, Located, Result, invalid, unsupported};
 use crate::game::internal::player::CandidateLinks;
 use crate::game::limit_break::FINAL_LIMIT_BREAK_POSSIBLE;
 use crate::game::object_state::Flag;
+use crate::game::{Member, Seat, Zone};
 use crate::ir::events::{banish as banish_header, discard as discard_header};
 use crate::ir::lowering::PrintedKeyword;
 use crate::ir::{Posture, PostureEvent, SourceSpan, ZoneKind, printed_keywords};
@@ -104,17 +105,14 @@ impl Game {
         arrived.zone = "field".into();
         arrived.state = state;
         // Continuous selectors must see the same prospective zone membership as printed Ward.
-        for player in prospective.state.players.values_mut() {
-            for zone in player.zones.values_mut() {
-                zone.retain(|id| id.as_str() != Some(holder));
+        for seat in Seat::ALL {
+            for zone in prospective.state.players.get_mut(seat).zones.values_mut() {
+                zone.retain(|member| member.id() != Some(holder));
             }
         }
         prospective
-            .player_mut(&previous.controller)?
-            .zones
-            .entry("field".into())
-            .or_default()
-            .push(json!(holder));
+            .zone_mut(&previous.controller, Zone::Field)?
+            .push(Member::Object(holder.into()));
         if prospective.object(holder)?.state.is(Flag::Acted)
             || !prospective.keywords(holder)?.contains("guard")
         {

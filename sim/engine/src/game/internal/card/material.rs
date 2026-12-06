@@ -736,16 +736,16 @@ impl Game {
                 },
             ) {
                 if *zone == ZoneKind::Hand
-                    && (self.object(&id)?.owner != seat_name(player)?
-                        || self.object(&id)?.controller != seat_name(player)?)
+                    && (self.object(id)?.owner != seat_name(player)?
+                        || self.object(id)?.controller != seat_name(player)?)
                 {
                     return Err(unsupported("foreign hand material owner"));
                 }
-                if standing && self.object(&id)?.state.flag(Flag::Acted) != Some(false) {
+                if standing && self.object(id)?.state.flag(Flag::Acted) != Some(false) {
                     continue;
                 }
-                if search::matches_candidate(self, &id, condition)? {
-                    members.push(execution.reference(self, &id)?);
+                if search::matches_candidate(self, id, condition)? {
+                    members.push(execution.reference(self, id)?);
                 }
             }
         }

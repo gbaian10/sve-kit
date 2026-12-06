@@ -146,8 +146,8 @@ impl Game {
     fn entry_observers(&self) -> Result<Vec<(String, Vec<PlannedAbility>)>> {
         let mut holders = self.field_ids();
         for zone in ["cemetery", "ex"] {
-            holders.extend(self.zone_ids("P1", zone));
-            holders.extend(self.zone_ids("P2", zone));
+            holders.extend(self.zone_ids("P1", zone).map(str::to_owned));
+            holders.extend(self.zone_ids("P2", zone).map(str::to_owned));
         }
         holders
             .into_iter()
@@ -205,7 +205,6 @@ impl Game {
     fn entry_position(&self, controller: PlayerId, id: &str) -> Result<u64> {
         u64::try_from(
             self.zone_ids(super::super::seat_name(controller)?, "field")
-                .iter()
                 .position(|entered| entered == id)
                 .ok_or_else(|| invalid("entry has no field position"))?,
         )

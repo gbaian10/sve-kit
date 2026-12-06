@@ -192,7 +192,7 @@ impl Game {
                 let mut members = Vec::new();
                 for player in execution.players(self, players)? {
                     for id in self.zone_ids(seat_name(player)?, "hand") {
-                        members.push(execution.reference(self, &id)?);
+                        members.push(execution.reference(self, id)?);
                     }
                 }
                 (members, false)

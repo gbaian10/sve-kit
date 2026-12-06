@@ -428,8 +428,7 @@ impl Game {
             let seat = seat_name(player)?;
             let members = self
                 .zone_ids(seat, "hand")
-                .into_iter()
-                .map(|id| execution.reference(self, &id))
+                .map(|id| execution.reference(self, id))
                 .filter(|member| {
                     chosen.as_ref().is_none_or(|chosen| {
                         member.as_ref().is_ok_and(|member| chosen.contains(member))
@@ -463,7 +462,7 @@ impl Game {
         let mut members = Vec::new();
         let mut candidates = Vec::new();
         for id in self.zone_ids(seat, "hand") {
-            let object = self.object(&id)?;
+            let object = self.object(id)?;
             if object.owner != seat || object.controller != seat {
                 return Err(unsupported("foreign hand owner"));
             }
@@ -471,9 +470,9 @@ impl Game {
                 handle: u64::try_from(members.len()).map_err(invalid)?,
                 player,
                 card: Some(object.card.clone()),
-                name: Some(self.card_name(&id)?),
+                name: Some(self.card_name(id)?),
             });
-            members.push(execution.reference(self, &id)?);
+            members.push(execution.reference(self, id)?);
         }
         count.minimum.0 = count
             .minimum
@@ -514,7 +513,7 @@ impl Game {
         let count = execution.integer(self, random_count(action)?)?;
         let count = usize::try_from(count.0.max(0)).map_err(invalid)?;
         let seat = seat_name(execution.player(self, player)?)?;
-        let hand = self.zone_ids(seat, "hand");
+        let hand = self.zone_ids_owned(seat, "hand");
         // Anonymous hand cards still belong to the population.
         if i64::try_from(hand.len()).map_err(invalid)? != self.zone_count(seat, "hand") {
             return Err(unsupported("random discard from anonymous hand cards"));

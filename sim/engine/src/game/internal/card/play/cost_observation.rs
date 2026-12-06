@@ -398,10 +398,10 @@ impl Game {
         let mut candidates = Vec::new();
         for name in ["hand", "ex"] {
             for id in self.zone_ids(seat(perspective), name) {
-                let object = self.object(&id)?;
+                let object = self.object(id)?;
                 if self.is_object_printing_loaded(object)
                     && object.controller == seat(perspective)
-                    && self.player_knows_object(perspective, &id)
+                    && self.player_knows_object(perspective, id)
                 {
                     candidates.push(id);
                 }
@@ -418,11 +418,11 @@ impl Game {
                     .get(seat(perspective))
                     .ok_or_else(|| crate::invalid("missing viewer knowledge"))?;
                 let card = knowledge
-                    .handle(&id)
+                    .handle(id)
                     .ok_or_else(|| crate::invalid("missing cost card handle"))?;
                 let cost = ids
                     .as_ref()
-                    .and_then(|ids| probe.card_cost_preview(&id, perspective, ids.clone()).ok())
+                    .and_then(|ids| probe.card_cost_preview(id, perspective, ids.clone()).ok())
                     .unwrap_or_else(|| {
                         summary(
                             QuoteBasis::CurrentContext,

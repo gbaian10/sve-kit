@@ -1,15 +1,14 @@
 //! Assisted play over two positions in the same typed authority record.
 
+use super::Game;
 use super::player::{
     AttackTarget, Command, DecisionShape, Input, MainIntentKind, ObjectHandle, PendingChoice,
     QuestionShape, Submission, Viewer, observation::seat,
 };
 use super::replay::{RecordedCommand, Replay, ReplayNode, ReplaySummary};
-use super::{Game, int};
 use crate::game::object_state::Flag;
 use crate::{EngineFailure, Result, invalid};
 use core::{convert::identity, result};
-use serde_json::json;
 
 /// Which line of an assisted game to inspect.
 #[derive(Clone, Copy, Debug)]
@@ -232,14 +231,14 @@ impl ManualOverride {
         let expected = match self {
             Self::SetLife { player, life } => {
                 let leader = &mut game.player_mut(seat(*player))?.leader;
-                let previous = int(&leader["life"]);
+                let previous = leader.life().unwrap_or_default();
                 if *life == previous {
                     return Ok(None);
                 }
                 if *life <= 0 {
                     return Err(invalid("manual life correction must be positive"));
                 }
-                leader["life"] = json!(life);
+                leader.set_life(*life);
                 Expected::LeaderLife(previous)
             }
             Self::MarkAttack { attacker, target } => {

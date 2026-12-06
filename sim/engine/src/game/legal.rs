@@ -36,7 +36,10 @@ pub(super) fn subsets(items: &[String], min: usize, max: usize) -> Vec<Vec<Strin
     out
 }
 
-pub(super) fn permutations(items: &[Value]) -> Vec<Vec<Value>> {
+pub(super) fn permutations<T>(items: &[T]) -> Vec<Vec<T>>
+where
+    T: Clone,
+{
     if items.is_empty() {
         return vec![Vec::new()];
     }
@@ -74,15 +77,15 @@ impl Game {
     pub(super) fn end_choices(&self, seat: &str) -> Result<Vec<Value>> {
         if self.state.flow["stage"] == "discard" {
             let excess = usize::try_from(self.hand_excess(seat)?).map_err(invalid)?;
-            return Ok(subsets(&self.zone_ids(seat, "hand"), excess, excess)
+            return Ok(subsets(&self.zone_ids_owned(seat, "hand"), excess, excess)
                 .into_iter()
                 .map(|select| json!({"do":"end-discard","select":select}))
                 .collect());
         }
         let mut ids = Vec::new();
         for id in self.zone_ids(seat, "field") {
-            if !self.object(&id)?.state.is(Flag::Acted) && self.keywords(&id)?.contains("guard") {
-                ids.push(id);
+            if !self.object(id)?.state.is(Flag::Acted) && self.keywords(id)?.contains("guard") {
+                ids.push(id.to_owned());
             }
         }
         Ok(subsets(&ids, 0, ids.len())
@@ -118,10 +121,10 @@ impl Game {
                     actions.push(json!({"do":"end-phase"}));
                 }
                 let mut targets = vec![format!("{}.leader", other(seat))];
-                targets.extend(self.zone_ids(other(seat), "field"));
+                targets.extend(self.zone_ids(other(seat), "field").map(str::to_owned));
                 for attacker in self.zone_ids(seat, "field") {
                     for target in &targets {
-                        if self.can_attack(&attacker, target)? {
+                        if self.can_attack(attacker, target)? {
                             actions
                                 .push(json!({"do":"attack","attacker":attacker,"target":target}));
                         }
@@ -196,15 +199,15 @@ impl Game {
         }
         let mut guards = Vec::new();
         for guard in self.zone_ids(other(seat), "field") {
-            if self.object(&guard)?.state.is(Flag::Acted)
-                && self.object_type(&guard)?.contains("フォロワー")
-                && self.keywords(&guard)?.contains("guard")
-                && !self.keywords(&guard)?.contains("intimidate")
+            if self.object(guard)?.state.is(Flag::Acted)
+                && self.object_type(guard)?.contains("フォロワー")
+                && self.keywords(guard)?.contains("guard")
+                && !self.keywords(guard)?.contains("intimidate")
             {
                 guards.push(guard);
             }
         }
-        Ok(guards.is_empty() || guards.iter().any(|guard_id| guard_id == target))
+        Ok(guards.is_empty() || guards.contains(&target))
     }
 
     pub(super) fn targetable_by(&self, id: &str, controller: &str) -> Result<bool> {

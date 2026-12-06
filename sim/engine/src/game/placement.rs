@@ -3,42 +3,37 @@
     reason = "Validated JSON uses total read indexing; writes target constructed objects."
 )]
 use alloc::collections::BTreeMap;
-use serde_json::{Value, json};
+use serde_json::Value;
 
-use super::{Frame, Game, Object, other};
+use super::{Frame, Game, Member, Object, Seat, Zone, other};
 use crate::ir::Position;
-use crate::{EngineFailure, Result};
+use crate::{EngineFailure, Result, invalid};
 
 pub(super) struct Placement {
     pub(super) previous: Object,
-    pub(super) destination: String,
-    pub(super) controller: String,
+    pub(super) destination: Zone,
+    pub(super) controller: Seat,
     pub(super) changed: bool,
     position: Option<u64>,
 }
 
-fn width(item: &Value) -> u64 {
-    item.get("filler")
-        .map_or(1, |count| count.as_u64().unwrap_or_default())
-}
-
-fn position_of(items: &[Value], id: &str) -> Option<u64> {
+fn position_of(items: &[Member], id: &str) -> Option<u64> {
     let mut offset = 0_u64;
     for item in items {
-        if item.as_str() == Some(id) {
+        if item.id() == Some(id) {
             return Some(offset);
         }
-        offset = offset.saturating_add(width(item));
+        offset = offset.saturating_add(item.placement_width());
     }
     None
 }
 
-fn insert_at(items: &mut Vec<Value>, id: &str, offset: u64) {
+fn insert_at(items: &mut Vec<Member>, id: &str, offset: u64) {
     let mut skipped = 0_u64;
     for index in 0..items.len() {
-        let count = width(&items[index]);
+        let count = items[index].placement_width();
         if offset == skipped {
-            items.insert(index, json!(id));
+            items.insert(index, Member::Object(id.into()));
             return;
         }
         if offset < skipped.saturating_add(count) {
@@ -46,48 +41,51 @@ fn insert_at(items: &mut Vec<Value>, id: &str, offset: u64) {
             items.splice(
                 index..=index,
                 [
-                    json!({"filler":before}),
-                    json!(id),
-                    json!({"filler":count.saturating_sub(before)}),
+                    Member::Filler { filler: before },
+                    Member::Object(id.into()),
+                    Member::Filler {
+                        filler: count.saturating_sub(before),
+                    },
                 ],
             );
             return;
         }
         skipped = skipped.saturating_add(count);
     }
-    items.push(json!(id));
+    items.push(Member::Object(id.into()));
 }
 
 impl Game {
     pub(super) fn placement_controller(
         object: &Object,
-        destination: &str,
+        destination: Zone,
         side: Option<&str>,
         frame: &Frame,
-    ) -> Result<String> {
-        if !matches!(destination, "field" | "ex" | "resolution") {
-            return Ok(object.owner.clone());
-        }
-        let controller = if frame.values.get("owner_destination") == Some(&json!(true)) {
-            object.owner.clone()
-        } else if let Some(side) = side {
-            side.to_owned()
+    ) -> Result<Seat> {
+        let can_change_control = matches!(destination, Zone::Field | Zone::Ex | Zone::Resolution);
+        let controller = if can_change_control
+            && frame.values.get("owner_destination") != Some(&Value::Bool(true))
+        {
+            side.unwrap_or(&object.controller)
         } else {
-            object.controller.clone()
+            &object.owner
         };
-        if object.zone == destination && controller != object.controller {
+        if can_change_control
+            && object.zone == destination.name()
+            && controller != object.controller
+        {
             return Err(EngineFailure::Unsupported(
                 "cross-player movement within one zone needs dedicated identity rules".into(),
             ));
         }
-        Ok(controller)
+        Seat::parse(controller).ok_or_else(|| invalid(format!("unknown seat: {controller}")))
     }
 
     pub(super) fn conceal_placement_order(&mut self, plans: &[Placement], frame: &Frame) {
-        for owner in ["P1", "P2"] {
+        for owner in Seat::ALL {
             let hidden = plans
                 .iter()
-                .filter(|plan| plan.destination == "deck" && plan.controller == owner)
+                .filter(|plan| plan.destination == Zone::Deck && plan.controller == owner)
                 .collect::<Vec<_>>();
             if hidden.len() < 2 {
                 continue;
@@ -96,7 +94,7 @@ impl Game {
                 .values
                 .get("placement_order_by")
                 .and_then(Value::as_str)
-                .unwrap_or(owner);
+                .unwrap_or_else(|| owner.name());
             if let Some(knowledge) = self.state.knowledge.get_mut(other(chooser)) {
                 for plan in hidden {
                     knowledge.forget_location(&plan.previous.id);
@@ -107,16 +105,13 @@ impl Game {
 
     pub(super) fn object_position(&self, id: &str) -> Result<Option<u64>> {
         let object = self.object(id)?;
-        Ok(position_of(
-            &self.zone(&object.controller, &object.zone),
-            id,
-        ))
+        Ok(position_of(self.zone(&object.controller, &object.zone), id))
     }
 
     pub(super) fn place_zone_batch(
         &mut self,
         ids: &[String],
-        destinations: &BTreeMap<String, String>,
+        destinations: &BTreeMap<String, Zone>,
         side: Option<&str>,
         position: Option<Position>,
         frame: &Frame,
@@ -124,17 +119,20 @@ impl Game {
         let mut plans = Vec::new();
         for id in ids {
             let previous = self.object(id)?.clone();
-            let destination = destinations.get(id).cloned().unwrap_or_default();
+            let destination = destinations
+                .get(id)
+                .copied()
+                .ok_or_else(|| invalid("missing movement destination"))?;
             let returning_form = position == Some(Position::Top {})
                 && previous.zone == "evolution"
-                && destination == "evolve_deck";
-            if position.is_some() && destination != "deck" && !returning_form {
+                && destination == Zone::EvolveDeck;
+            if position.is_some() && destination != Zone::Deck && !returning_form {
                 return Err(EngineFailure::Unsupported(
                     "ordered placement outside the deck".into(),
                 ));
             }
-            let controller = Self::placement_controller(&previous, &destination, side, frame)?;
-            if previous.zone == destination && position.is_none() {
+            let controller = Self::placement_controller(&previous, destination, side, frame)?;
+            if previous.zone == destination.name() && position.is_none() {
                 continue;
             }
             plans.push(Placement {
@@ -146,21 +144,15 @@ impl Game {
             });
         }
         for plan in &plans {
-            if let Some(items) = self
-                .player_mut(&plan.previous.controller)?
-                .zones
-                .get_mut(&plan.previous.zone)
-            {
-                items.retain(|item| item.as_str() != Some(&plan.previous.id));
-            }
+            self.remove_zone_member(
+                &plan.previous.controller,
+                &plan.previous.zone,
+                &plan.previous.id,
+            )?;
         }
-        let mut offsets = BTreeMap::<(String, String), u64>::new();
+        let mut offsets = BTreeMap::<(Seat, Zone), u64>::new();
         for plan in &plans {
-            let items = self
-                .player_mut(&plan.controller)?
-                .zones
-                .entry(plan.destination.clone())
-                .or_default();
+            let items = self.zone_mut(plan.controller.name(), plan.destination)?;
             let index = match position {
                 Some(Position::Top {}) => Some(0),
                 Some(Position::Index { index }) => Some(index.0.get().saturating_sub(1)),
@@ -168,21 +160,21 @@ impl Game {
             };
             if let Some(index) = index {
                 let added = offsets
-                    .entry((plan.controller.clone(), plan.destination.clone()))
+                    .entry((plan.controller, plan.destination))
                     .or_default();
                 let index = index.saturating_add(*added);
                 insert_at(items, &plan.previous.id, index);
                 *added = added.saturating_add(1);
             } else {
-                items.push(json!(plan.previous.id));
+                items.push(Member::Object(plan.previous.id.clone()));
             }
         }
         for plan in &mut plans {
-            plan.changed = plan.previous.zone != plan.destination
-                || plan.previous.controller != plan.controller
+            plan.changed = plan.previous.zone != plan.destination.name()
+                || plan.previous.controller != plan.controller.name()
                 || plan.position
                     != position_of(
-                        &self.zone(&plan.controller, &plan.destination),
+                        self.zone(plan.controller.name(), plan.destination.name()),
                         &plan.previous.id,
                     );
         }

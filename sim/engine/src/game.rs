@@ -23,6 +23,7 @@ mod object_state;
 mod opening;
 mod placement;
 pub mod player;
+mod player_state;
 mod progression;
 mod randomness;
 #[cfg(feature = "runner")]
@@ -51,6 +52,7 @@ use alloc::sync::Arc;
 use core::fmt;
 use knowledge::Knowledge;
 use object_state::ObjectState;
+use player_state::{Leader, Member, Players, Pp, Seat, Zone, Zones};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -123,14 +125,14 @@ struct Object {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct Player {
-    leader: Value,
+    leader: Leader,
     #[serde(default, skip_serializing_if = "core::ops::Not::not")]
     unlimited_hand: bool,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     double_fanfare: BTreeSet<i64>,
     #[serde(default, skip_serializing_if = "core::ops::Not::not")]
     defense_protected: bool,
-    pp: Value,
+    pp: Pp,
     ep: i64,
     ep_capacity: i64,
     sep: i64,
@@ -139,7 +141,7 @@ struct Player {
     title: String,
     title_code: String,
     deck_list: Value,
-    zones: BTreeMap<String, Vec<Value>>,
+    zones: Zones,
 }
 
 impl Player {
@@ -180,7 +182,7 @@ struct EventOccurrence {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct State {
-    players: BTreeMap<String, Player>,
+    players: Players,
     objects: BTreeMap<String, Object>,
     turn: Value,
     room: Value,
@@ -328,22 +330,22 @@ impl fmt::Debug for Game {
     }
 }
 
-const ZONES: [&str; 15] = [
-    "deck",
-    "evolve_deck",
-    "hand",
-    "field",
-    "ex",
-    "cemetery",
-    "banish",
-    "resolution",
-    "evolution",
-    "race",
-    "drive",
-    "trigger",
-    "equipment",
-    "limit_break",
-    "void",
+const POSITION_ZONES: [Zone; 15] = [
+    Zone::Deck,
+    Zone::EvolveDeck,
+    Zone::Hand,
+    Zone::Field,
+    Zone::Ex,
+    Zone::Cemetery,
+    Zone::Banish,
+    Zone::Resolution,
+    Zone::Evolution,
+    Zone::Race,
+    Zone::Drive,
+    Zone::Trigger,
+    Zone::Equipment,
+    Zone::LimitBreak,
+    Zone::Void,
 ];
 
 pub(crate) fn string(value: &Value) -> &str {
@@ -409,9 +411,9 @@ impl Game {
                 "legacy extra-turn state does not record the suspended normal turn".into(),
             ));
         }
-        let mut players = BTreeMap::new();
         let mut objects = BTreeMap::new();
-        for seat in ["P1", "P2"] {
+        let mut read_player = |seat: Seat| {
+            let seat = seat.name();
             let entry = &position["players"][seat];
             let title_code = catalog
                 .rule_bindings
@@ -421,12 +423,13 @@ impl Game {
                     "title construction requires a registered title".into(),
                 ));
             }
-            let mut zones = BTreeMap::new();
-            for zone in ZONES {
+            let mut zones = Zones::default();
+            for kind in POSITION_ZONES {
+                let zone = kind.name();
                 let mut ids = Vec::new();
-                for item in list(&entry["zones"][zone]) {
+                for item in entry["zones"][zone].as_array().into_iter().flatten() {
                     if item.get("filler").is_some() {
-                        ids.push(item);
+                        ids.push(Member::from_legacy(item.clone()));
                         continue;
                     }
                     let id = string(&item["id"]).to_owned();
@@ -488,9 +491,9 @@ impl Game {
                     {
                         return Err(invalid(format!("duplicate physical id: {id}")));
                     }
-                    ids.push(json!(id));
+                    ids.push(Member::Object(id));
                 }
-                zones.insert(zone.into(), ids);
+                zones.insert(kind, ids);
             }
             let ep = int(&entry["ep"]);
             let ep_capacity = match entry.get("ep_capacity") {
@@ -515,26 +518,24 @@ impl Game {
             if sep > 0 && sep_available_from.is_none() {
                 return Err(invalid("allocated SEP requires an unlock turn"));
             }
-            players.insert(
-                seat.into(),
-                Player {
-                    leader: entry["leader"].clone(),
-                    unlimited_hand: false,
-                    double_fanfare: BTreeSet::new(),
-                    defense_protected: false,
-                    pp: entry["pp"].clone(),
-                    ep,
-                    ep_capacity,
-                    sep,
-                    sep_available_from,
-                    construction: string(&entry["construction"]).into(),
-                    title: string(&entry["title"]).into(),
-                    title_code: title_code.unwrap_or_default(),
-                    deck_list: entry["deck_list"].clone(),
-                    zones,
-                },
-            );
-        }
+            Ok(Player {
+                leader: Leader::from_legacy(entry["leader"].clone()),
+                unlimited_hand: false,
+                double_fanfare: BTreeSet::new(),
+                defense_protected: false,
+                pp: Pp::from_legacy(entry["pp"].clone()),
+                ep,
+                ep_capacity,
+                sep,
+                sep_available_from,
+                construction: string(&entry["construction"]).into(),
+                title: string(&entry["title"]).into(),
+                title_code: title_code.unwrap_or_default(),
+                deck_list: entry["deck_list"].clone(),
+                zones,
+            })
+        };
+        let players = Players::new([read_player(Seat::P1)?, read_player(Seat::P2)?]);
         let mut state = State {
             players,
             objects,
@@ -734,37 +735,46 @@ impl Game {
             .ok_or_else(|| invalid(format!("unknown object: {id}")))
     }
     fn player(&self, seat: &str) -> Result<&Player> {
-        self.state
-            .players
-            .get(seat)
+        Seat::parse(seat)
+            .map(|seat| self.state.players.get(seat))
             .ok_or_else(|| invalid(format!("unknown seat: {seat}")))
     }
+
     fn player_mut(&mut self, seat: &str) -> Result<&mut Player> {
-        self.state
-            .players
-            .get_mut(seat)
+        Seat::parse(seat)
+            .map(|seat| self.state.players.get_mut(seat))
             .ok_or_else(|| invalid(format!("unknown seat: {seat}")))
     }
-    fn zone(&self, seat: &str, zone: &str) -> Vec<Value> {
-        self.state
-            .players
-            .get(seat)
-            .and_then(|p| p.zones.get(zone))
-            .cloned()
+
+    fn zone(&self, seat: &str, zone: &str) -> &[Member] {
+        Seat::parse(seat)
+            .zip(Zone::parse(zone))
+            .and_then(|(seat, zone)| self.state.players.get(seat).zones.get(zone))
             .unwrap_or_default()
     }
-    fn zone_ids(&self, seat: &str, zone: &str) -> Vec<String> {
-        self.zone(seat, zone)
-            .iter()
-            .filter_map(Value::as_str)
-            .map(str::to_owned)
-            .collect()
+
+    fn zone_mut(&mut self, seat: &str, zone: Zone) -> Result<&mut Vec<Member>> {
+        Ok(self.player_mut(seat)?.zones.ensure(zone))
     }
+
+    fn remove_zone_member(&mut self, seat: &str, zone: &str, id: &str) -> Result<()> {
+        let zones = &mut self.player_mut(seat)?.zones;
+        if let Some(items) = Zone::parse(zone).and_then(|zone| zones.get_mut(zone)) {
+            items.retain(|item| item.id() != Some(id));
+        }
+        Ok(())
+    }
+
+    fn zone_ids(&self, seat: &str, zone: &str) -> impl DoubleEndedIterator<Item = &str> + Clone {
+        self.zone(seat, zone).iter().filter_map(Member::id)
+    }
+
+    fn zone_ids_owned(&self, seat: &str, zone: &str) -> Vec<String> {
+        self.zone_ids(seat, zone).map(str::to_owned).collect()
+    }
+
     fn zone_count(&self, seat: &str, zone: &str) -> i64 {
-        self.zone(seat, zone)
-            .iter()
-            .map(|v| v.get("filler").map_or(1, int))
-            .sum()
+        self.zone(seat, zone).iter().map(Member::count).sum()
     }
     fn object_printing_slot(&self, object: &Object) -> Option<PrintingSlot> {
         // Older saves carry the printing number; resolve the slot against their loaded catalogue.

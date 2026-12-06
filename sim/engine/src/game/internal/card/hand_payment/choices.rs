@@ -169,11 +169,11 @@ impl Game {
             if reserved && id == execution.context.source {
                 continue;
             }
-            let object = self.object(&id)?;
+            let object = self.object(id)?;
             if object.owner != seat || object.controller != seat {
                 return Err(unsupported("foreign hand owner"));
             }
-            let member = execution.reference(self, &id)?;
+            let member = execution.reference(self, id)?;
             if execution
                 .cost_materials
                 .values()
@@ -183,7 +183,7 @@ impl Game {
             }
             let mut eligible = false;
             for (predicate, group) in predicates.iter().zip(&mut groups.members) {
-                if search::matches_candidate(self, &id, predicate)? {
+                if search::matches_candidate(self, id, predicate)? {
                     group.push(member);
                     eligible = true;
                 }
@@ -193,7 +193,7 @@ impl Game {
                     handle: u64::try_from(members.len()).map_err(invalid)?,
                     player: execution.context.controller,
                     card: Some(object.card.clone()),
-                    name: Some(self.card_name(&id)?),
+                    name: Some(self.card_name(id)?),
                 });
                 members.push(member);
             }

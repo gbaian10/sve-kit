@@ -7,7 +7,7 @@ use core::fmt::Write as _;
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
 
-use super::{Game, View, int, string};
+use super::{Game, Member, View, Zone, int, string};
 use crate::{EngineFailure, Result, invalid};
 
 impl Game {
@@ -43,14 +43,15 @@ impl Game {
             {
                 value["deck_list"] = data.deck_list.clone();
             }
-            for (zone, items) in &data.zones {
+            for (zone, items) in data.zones.iter() {
+                let zone = zone.name();
                 if zone == "void" {
                     continue;
                 }
                 let mut visible = Vec::new();
                 for item in items {
-                    let Some(id) = item.as_str() else {
-                        visible.push(item.clone());
+                    let Some(id) = item.id() else {
+                        visible.push(json!(item));
                         continue;
                     };
                     let can_see = seat.is_none_or(|seat| {
@@ -87,7 +88,8 @@ impl Game {
                     }
                 }
                 value[zone] = json!(visible);
-                value[format!("{zone}_count")] = json!(self.zone_count(player, zone));
+                value[format!("{zone}_count")] =
+                    json!(items.iter().map(Member::count).sum::<i64>());
             }
             packet[player] = value;
         }
@@ -192,7 +194,10 @@ impl Game {
             && matches!(seat, "P1" | "P2")
             && let Some(zone) = key.strip_suffix("_count")
             && zone != "void"
-            && self.player(seat)?.zones.contains_key(zone)
+            && Zone::parse(zone).is_some_and(|kind| {
+                self.player(seat)
+                    .is_ok_and(|player| player.zones.get(kind).is_some())
+            })
         {
             return Ok(Some(json!(self.zone_count(seat, zone))));
         }

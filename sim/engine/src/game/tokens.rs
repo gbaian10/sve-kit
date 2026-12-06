@@ -113,8 +113,8 @@ impl Game {
         }
         let mut names = BTreeSet::new();
         for id in self.zone_ids(controller, zone) {
-            if self.object_type(&id)?.contains("クレスト") {
-                names.insert(self.card_name(&id)?);
+            if self.object_type(id)?.contains("クレスト") {
+                names.insert(self.card_name(id)?);
             }
         }
         let mut allowed = Vec::new();

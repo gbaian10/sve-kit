@@ -242,25 +242,16 @@ impl Game {
         let mut position = None;
         if zone_positions_visible(&object.zone, object.controller == seat(perspective)) {
             let mut offset = 0_u64;
-            for item in self
-                .player(&object.controller)?
-                .zones
-                .get(&object.zone)
-                .into_iter()
-                .flatten()
-            {
-                if item.as_str() == Some(id) {
+            for item in self.zone(&object.controller, &object.zone) {
+                if item.id() == Some(id) {
                     position = Some(offset);
                     break;
                 }
+                let width = item
+                    .observed_width()
+                    .ok_or_else(|| invalid("invalid anonymous zone member"))?;
                 offset = offset
-                    .checked_add(if item.is_string() {
-                        1
-                    } else {
-                        item["filler"]
-                            .as_u64()
-                            .ok_or_else(|| invalid("invalid anonymous zone member"))?
-                    })
+                    .checked_add(width)
                     .ok_or_else(|| invalid("zone position overflow"))?;
             }
         }

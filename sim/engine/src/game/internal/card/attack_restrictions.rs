@@ -162,7 +162,7 @@ impl Game {
     }
 
     pub(in crate::game) fn internal_attack_required(&self) -> Result<bool> {
-        let mut targets = self.zone_ids(other(self.active()), "field");
+        let mut targets = self.zone_ids_owned(other(self.active()), "field");
         targets.push(format!("{}.leader", other(self.active())));
         for provider in self.field_ids() {
             if !self.effective_printing_loaded(&provider)? {
@@ -336,7 +336,7 @@ impl Game {
         let id = execution.object_id(attacker)?;
         let controller = &self.object(id)?.controller;
         for target in self.zone_ids(other(controller), "field") {
-            if self.can_attack_ignoring(id, &target, Some((&execution.context.source, clause)))? {
+            if self.can_attack_ignoring(id, target, Some((&execution.context.source, clause)))? {
                 return Ok(true);
             }
         }

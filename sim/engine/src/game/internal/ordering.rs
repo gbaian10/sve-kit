@@ -4,6 +4,7 @@ use crate::game::internal::player::CandidateLinks;
 use crate::game::player::Viewer;
 use crate::game::player::observation::{ObservedZone, viewer};
 use crate::game::player::{OrderDirection, OrderQuestion, SelectionDestination};
+use crate::game::{Member, Zone};
 use crate::ir::{phase_restrictions, play_restrictions};
 
 use super::{
@@ -1073,10 +1074,7 @@ impl Game {
             }
             Position::Index { .. } => return Err(unsupported("indexed order")),
         };
-        self.player_mut(seat)?.zones.insert(
-            "deck".into(),
-            deck.into_iter().map(serde_json::Value::String).collect(),
-        );
+        *self.zone_mut(seat, Zone::Deck)? = deck.into_iter().map(Member::Object).collect();
         // Neither an explicit order nor a random bottom segment leaves reusable position knowledge.
         if !reordered.is_empty() {
             for (viewer, knowledge) in &mut self.state.knowledge {
@@ -1091,10 +1089,10 @@ impl Game {
 
     pub(super) fn internal_known_deck(&self, seat: &str) -> Result<Vec<String>> {
         self.zone(seat, "deck")
-            .into_iter()
+            .iter()
             .map(|value| {
                 value
-                    .as_str()
+                    .id()
                     .map(str::to_owned)
                     .ok_or_else(|| unsupported("anonymous deck members"))
             })

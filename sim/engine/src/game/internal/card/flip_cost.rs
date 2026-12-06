@@ -50,12 +50,12 @@ impl Game {
         for player in execution.players(self, players)? {
             let seat = seat_name(player)?;
             for id in self.zone_ids(seat, "evolve_deck") {
-                let object = self.object(&id)?;
+                let object = self.object(id)?;
                 if object.owner == seat
                     && object.controller == seat
-                    && search::matches_candidate(self, &id, &condition)?
+                    && search::matches_candidate(self, id, &condition)?
                 {
-                    members.push(execution.reference(self, &id)?);
+                    members.push(execution.reference(self, id)?);
                 }
             }
         }

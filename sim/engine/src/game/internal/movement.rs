@@ -862,7 +862,6 @@ impl Game {
     ) -> Result<Vec<ObjectRef>> {
         let seat = super::seat_name(execution.player(self, player)?)?;
         self.zone_ids(seat, "deck")
-            .iter()
             .take(usize::try_from(count).map_err(invalid)?)
             .map(|id| {
                 let object = self.object(id)?;
@@ -996,7 +995,6 @@ impl Game {
                 super::seat_name(execution.context.controller)?,
                 "evolve_deck",
             )
-            .iter()
             .map(|id| execution.reference(self, id))
             .collect::<Result<Vec<_>>>()
         } else if super::reveal::entry_receipt(objects).is_some() {

@@ -459,9 +459,12 @@ impl Game {
         let prevent_gain = self.restricted(&format!("{seat}.leader"), "normal_max_pp_gain")?;
         let prevent_draw = self.restricted(&format!("{seat}.leader"), "normal_draw")?;
         let player = self.player_mut(&seat)?;
-        let (before_max, before) = (int(&player.pp["max"]), int(&player.pp["current"]));
+        let (before_max, before) = (
+            player.pp.maximum().unwrap_or_default(),
+            player.pp.current().unwrap_or_default(),
+        );
         let max = before_max.saturating_add(i64::from(!prevent_gain)).min(10);
-        player.pp = json!({"current":max,"max":max});
+        player.pp = super::Pp::new(max, max);
         self.record_player_resource(
             &seat,
             "maximum_pp",
@@ -472,12 +475,12 @@ impl Game {
         self.record_player_resource(&seat, "pp", before, max, &json!({"rule":"7.2.2"}));
         let mut standing = Vec::new();
         for id in self.zone_ids(&seat, "field") {
-            if !self.restricted(&id, "normal_stand")? && !self.internal_rule_stand_blocked(&id)? {
-                standing.push(id.clone());
+            if !self.restricted(id, "normal_stand")? && !self.internal_rule_stand_blocked(id)? {
+                standing.push(id.to_owned());
             }
         }
         // "このターン中に場に出た" covers both fields, so every new turn clears both.
-        for id in [self.zone_ids("P1", "field"), self.zone_ids("P2", "field")].concat() {
+        for id in self.field_ids() {
             self.object_mut(&id)?
                 .state
                 .set_flag(Flag::EnteredThisTurn, false);
@@ -563,7 +566,7 @@ impl Game {
             if self.restricted(&format!("{seat}.leader"), "lose")? {
                 continue;
             }
-            if int(&self.player(seat)?.leader["life"]) <= 0 {
+            if self.player(seat)?.leader.life().unwrap_or_default() <= 0 {
                 losers.push((seat, "11.2.1"));
                 continue;
             }
@@ -606,8 +609,7 @@ impl Game {
         {
             let mut guards = false;
             for id in self.zone_ids(self.active(), "field") {
-                if !self.object(&id)?.state.is(Flag::Acted) && self.keywords(&id)?.contains("guard")
-                {
+                if !self.object(id)?.state.is(Flag::Acted) && self.keywords(id)?.contains("guard") {
                     guards = true;
                     break;
                 }

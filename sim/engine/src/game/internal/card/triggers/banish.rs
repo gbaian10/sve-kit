@@ -4,9 +4,9 @@ use super::{
     PendingOccurrence, Result, SnapshotId, SourceInformation, TriggerAggregation, ZoneKind,
     invalid, optional_payment, player_id, unsupported,
 };
-use crate::game::Frame;
 use crate::game::internal::Execution;
 use crate::game::internal::admission::PlannedAbility;
+use crate::game::{Frame, Zone};
 use crate::ir::events::banish as header;
 use crate::ir::events::subscriptions;
 use crate::ir::{BanishEvent, MoveMethod, MoveResult, RuntimeZoneRef};
@@ -194,13 +194,17 @@ impl Game {
     pub(in crate::game) fn internal_before_banish_zone(
         &mut self,
         ids: &[String],
-        destinations: &BTreeMap<String, String>,
+        destinations: &BTreeMap<String, Zone>,
         frame: &Frame,
     ) -> Result<BanishZonePlan> {
         let mut captured = Vec::new();
         let arriving = ids
             .iter()
-            .filter(|id| destinations.get(*id).is_some_and(|zone| zone == "banish"))
+            .filter(|id| {
+                destinations
+                    .get(*id)
+                    .is_some_and(|zone| *zone == Zone::Banish)
+            })
             .cloned()
             .collect::<Vec<_>>();
         if arriving.is_empty()
@@ -274,7 +278,10 @@ impl Game {
                     )?;
                     // An observer leaving in this batch resolves with its information from just
                     // before the move (Q2816); the shared departure update ran before this plan.
-                    if destinations.get(holder).is_some_and(|zone| zone != "field") {
+                    if destinations
+                        .get(holder)
+                        .is_some_and(|zone| *zone != Zone::Field)
+                    {
                         pending.information.seal(Some(
                             self.information_snapshot(pending.source.holder)?.at(before),
                         ));

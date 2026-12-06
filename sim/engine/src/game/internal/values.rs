@@ -3,7 +3,7 @@ use super::{
     Game, InstructionOutcome, Int, IntFrozen, IntOperation, IntRead, MeasuredReceipt, Nat,
     NatFrozen, NatOperation, NatRead, ObjectFrozen, ObjectOperand, ObjectRef, PlayerId, PlayerRef,
     PlayerRelation, PlayerResource, PlayerSet, Predicate, ReceiptLocation, RecipientSet,
-    ResolvedRecipients, Result, RuntimeDamageRecipient, Selector, Slot, ZoneKind, contains, int,
+    ResolvedRecipients, Result, RuntimeDamageRecipient, Selector, Slot, ZoneKind, contains,
     invalid, player_id, seat_name, unsupported,
 };
 use crate::game::object_state::{Flag, ObjectNumber, ObjectText};
@@ -242,7 +242,7 @@ impl Execution {
         if self.boolean(game, predicate)?.0 {
             for player in self.players(game, players)? {
                 for id in game.zone_ids(seat_name(player)?, zone_name(zone)?) {
-                    objects.push(self.reference(game, &id)?);
+                    objects.push(self.reference(game, id)?);
                 }
             }
         }
@@ -729,9 +729,9 @@ impl Execution {
                 IntRead::PlayerResource { player, property } => {
                     let player = game.player(seat_name(self.player(game, player)?)?)?;
                     Ok(Int(match property {
-                        PlayerResource::Life => int(&player.leader["life"]),
-                        PlayerResource::PpCurrent => int(&player.pp["current"]),
-                        PlayerResource::PpMaximum => int(&player.pp["max"]),
+                        PlayerResource::Life => player.leader.life().unwrap_or_default(),
+                        PlayerResource::PpCurrent => player.pp.current().unwrap_or_default(),
+                        PlayerResource::PpMaximum => player.pp.maximum().unwrap_or_default(),
                         PlayerResource::Ep => player.ep,
                         PlayerResource::Sep => player.sep,
                     }))
@@ -950,9 +950,7 @@ impl Execution {
                 let current = game.object(excluded_id)?.generation == excluded.generation.0;
                 let hand = game.zone_ids(seat_name(self.player(game, player)?)?, "hand");
                 Ok(Nat(u64::try_from(
-                    hand.iter()
-                        .filter(|id| !current || id.as_str() != excluded_id)
-                        .count(),
+                    hand.filter(|id| !current || *id != excluded_id).count(),
                 )
                 .map_err(invalid)?))
             }
@@ -1049,8 +1047,9 @@ impl Execution {
         .map_err(invalid)?;
         Ok(Nat(match property {
             CapacityProperty::Capacity => capacity,
-            CapacityProperty::Free => capacity
-                .saturating_sub(u64::try_from(game.zone_ids(player, zone).len()).map_err(invalid)?),
+            CapacityProperty::Free => capacity.saturating_sub(
+                u64::try_from(game.zone_ids(player, zone).count()).map_err(invalid)?,
+            ),
         }))
     }
 
@@ -1425,7 +1424,8 @@ impl Execution {
                 };
                 // This check identifies the physical source without refreshing its effect references.
                 Ok(Bool(
-                    game.zone_ids(seat, zone).contains(&self.context.source),
+                    game.zone_ids(seat, zone)
+                        .any(|id| id == self.context.source),
                 ))
             }
             BoolRead::LimitBreak { object, state } => {
@@ -1495,9 +1495,7 @@ impl Execution {
             }
             BoolRead::LeaderClass { player, class } => {
                 let player = game.player(seat_name(self.player(game, player)?)?)?;
-                Ok(Bool(
-                    player.leader["class"].as_str() == Some(class.0.as_str()),
-                ))
+                Ok(Bool(player.leader.class() == Some(class.0.as_str())))
             }
             _ => Err(unsupported("boolean expression")),
         }

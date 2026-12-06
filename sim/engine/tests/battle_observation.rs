@@ -214,6 +214,45 @@ fn legacy_object_state_preserves_fixture_patches_and_saved_field_presence() {
 }
 
 #[test]
+fn legacy_save_keeps_anonymous_order_and_resource_fields() {
+    let mut initial = position("secret-a");
+    initial["players"]["P2"]["zones"]["hand"] = json!([
+        {"filler":2},
+        {"id":"opponent-secret","card":"secret-a"},
+        {"filler":1}
+    ]);
+    initial["players"]["P2"]["pp"]["annotation"] = Value::Null;
+    let original = game(&initial);
+    let digest = original.digest().unwrap();
+    let saved = serde_json::to_value(original).unwrap();
+    let stored = &saved["state"]["players"]["P2"];
+    assert_eq!(
+        stored["zones"]["hand"],
+        json!([{"filler":2}, "opponent-secret", {"filler":1}])
+    );
+    assert_eq!(stored["pp"], initial["players"]["P2"]["pp"]);
+
+    let restored: Game = serde_json::from_value(saved.clone()).unwrap();
+    assert_eq!(restored.digest().unwrap(), digest);
+    assert_eq!(serde_json::to_value(&restored).unwrap(), saved);
+    for viewer in [Viewer::P1, Viewer::P2] {
+        let observation = restored.observe(viewer).unwrap();
+        let hand = observation.players[1]
+            .zones
+            .iter()
+            .find(|zone| zone.kind == ObservedZone::Hand)
+            .unwrap();
+        assert_eq!(hand.count, 4);
+        if viewer == Viewer::P2 {
+            assert_eq!(hand.cards.len(), 1);
+            assert_eq!(hand.cards[0].position, Some(2));
+        } else {
+            assert!(hand.cards.is_empty());
+        }
+    }
+}
+
+#[test]
 fn another_seats_private_knowledge_does_not_change_disclosure_metadata() {
     let original = game(&position("secret-a"));
     let mut saved = serde_json::to_value(&original).unwrap();

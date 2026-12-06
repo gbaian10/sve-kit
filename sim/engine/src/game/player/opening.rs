@@ -110,7 +110,12 @@ impl Game {
                         .as_array()
                         .is_some_and(|queue| queue.iter().any(|value| value == player)),
             );
-            if game.zone_ids(player, "deck").len().saturating_sub(reserved) < 4 {
+            if game
+                .zone_ids(player, "deck")
+                .count()
+                .saturating_sub(reserved)
+                < 4
+            {
                 return Err(StrictStartError::OpeningHand(viewer));
             }
         }
@@ -133,12 +138,13 @@ impl Game {
             .and_then(super::pipeline::viewer)
             .ok_or_else(|| invalid("invalid opening actor"))?;
         let shape = match self.state.flow["stage"].as_str() {
-            Some("amulet") => OpeningQuestion::StartAmulet(
-                self.opening_cards(actor, &self.start_amulets(seat(actor))?)?,
-            ),
+            Some("amulet") => OpeningQuestion::StartAmulet(self.opening_cards(
+                actor,
+                self.start_amulets(seat(actor))?.iter().map(String::as_str),
+            )?),
             Some("first") => OpeningQuestion::FirstPlayer,
             Some("mulligan") => OpeningQuestion::Mulligan(
-                self.opening_cards(actor, &self.zone_ids(seat(actor), "hand"))?,
+                self.opening_cards(actor, self.zone_ids(seat(actor), "hand"))?,
             ),
             _ => return Err(invalid("invalid opening stage")),
         };
@@ -155,8 +161,12 @@ impl Game {
         })
     }
 
-    fn opening_cards(&self, actor: Viewer, ids: &[String]) -> Result<Vec<CardObservation>> {
-        ids.iter().map(|id| self.observed_card(actor, id)).collect()
+    fn opening_cards<'member>(
+        &self,
+        actor: Viewer,
+        ids: impl Iterator<Item = &'member str>,
+    ) -> Result<Vec<CardObservation>> {
+        ids.map(|id| self.observed_card(actor, id)).collect()
     }
 
     fn opening_payload(&self, actor: Viewer, answer: OpeningAnswer) -> Result<Value> {
@@ -182,10 +192,11 @@ impl Game {
                     .map(|handle| self.resolve_player_object(actor, handle))
                     .collect::<Result<Vec<_>>>()?;
                 let unique = ids.iter().copied().collect::<BTreeSet<_>>();
-                let hand = self.zone_ids(seat(actor), "hand");
-                if ids.len() != hand.len()
-                    || unique.len() != hand.len()
-                    || hand.iter().any(|id| !unique.contains(id.as_str()))
+                let mut hand = self.zone_ids(seat(actor), "hand");
+                let hand_len = hand.clone().count();
+                if ids.len() != hand_len
+                    || unique.len() != hand_len
+                    || hand.any(|id| !unique.contains(id))
                 {
                     return Err(invalid("mulligan must order the entire hand"));
                 }

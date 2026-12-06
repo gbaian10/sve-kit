@@ -2,7 +2,7 @@
     clippy::indexing_slicing,
     reason = "Validated JSON uses total read indexing; writes target constructed objects."
 )]
-use super::{Frame, Game, Object, ObjectState, scalar, string};
+use super::{Frame, Game, Object, ObjectState, Seat, Zone, scalar, string};
 use crate::game::object_state::{Flag, ObjectNumber, ObjectText};
 use crate::ir::{Position, SnapshotId};
 use crate::{Result, invalid};
@@ -17,10 +17,10 @@ pub(super) enum Attachment {
 }
 
 impl Attachment {
-    pub(super) const fn zone(self) -> &'static str {
+    pub(super) const fn zone(self) -> Zone {
         match self {
-            Self::Equipment => "equipment",
-            Self::LimitBreak => "limit_break",
+            Self::Equipment => Zone::Equipment,
+            Self::LimitBreak => Zone::LimitBreak,
         }
     }
 
@@ -132,7 +132,7 @@ impl Game {
     pub(super) fn emit_banish_instruction(
         &mut self,
         movable: &[String],
-        destinations: &BTreeMap<String, String>,
+        destinations: &BTreeMap<String, Zone>,
         frame: &Frame,
     ) -> Result<()> {
         if frame.values.get("banish_instruction") == Some(&json!(true)) {
@@ -140,7 +140,7 @@ impl Game {
             for id in movable {
                 if destinations
                     .get(id)
-                    .is_some_and(|destination| destination == "banish")
+                    .is_some_and(|destination| *destination == Zone::Banish)
                     && !matches!(self.object(id)?.zone.as_str(), "banish" | "void")
                 {
                     self.emit(
@@ -308,10 +308,13 @@ impl Game {
     }
 
     pub(super) fn field_ids(&self) -> Vec<String> {
-        ["P1", "P2"]
-            .iter()
-            .flat_map(|seat| self.zone_ids(seat, "field"))
-            .collect()
+        self.field_members().map(str::to_owned).collect()
+    }
+
+    pub(super) fn field_members(&self) -> impl Iterator<Item = &str> {
+        Seat::ALL
+            .into_iter()
+            .flat_map(|seat| self.zone_ids(seat.name(), "field"))
     }
 
     pub(super) fn card_name(&self, id: &str) -> Result<String> {
@@ -324,19 +327,20 @@ impl Game {
         ids: &[String],
         zone: &str,
         frame: &Frame,
-    ) -> Result<BTreeMap<String, String>> {
+    ) -> Result<BTreeMap<String, Zone>> {
+        let requested = Zone::parse(zone).ok_or_else(|| invalid("unknown movement zone"))?;
         let mut destinations = BTreeMap::new();
         let group = self.group();
         for id in ids {
             self.require_ability_sources("movement replacement")?;
             let destination = if self.internal_banish_replaces_move(id, zone)? {
-                "banish".into()
+                Zone::Banish
             } else {
-                zone.to_owned()
+                requested
             };
-            if destination != zone {
+            if destination != requested {
                 self.emit(json!({"kind":"取代","object":id,"original":if frame.values.get("paying_cost") == Some(&json!(true)) && id == &frame.source {"これを墓場に置く"} else {"場から墓場に置く"},"replacement":"消滅させる"}),&frame.cause,group);
-                if destination == "banish" {
+                if destination == Zone::Banish {
                     self.emit(json!({"kind":"消滅","object":id}), &frame.cause, group);
                 }
             }
@@ -396,11 +400,7 @@ impl Game {
             .generation
             .checked_add(1)
             .ok_or_else(|| invalid("attachment generation exhausted"))?;
-        self.player_mut(&object.controller)?
-            .zones
-            .entry(kind.zone().into())
-            .or_default()
-            .retain(|value| value != id);
+        self.remove_zone_member(&object.controller, kind.zone().name(), id)?;
         let attachment = self.object_mut(id)?;
         attachment.zone = "void".into();
         attachment.generation = generation;
@@ -435,7 +435,7 @@ impl Game {
                         .objects
                         .values()
                         .filter(|item| {
-                            item.zone == kind.zone()
+                            item.zone == kind.zone().name()
                                 && item.state.text(kind.link()) == Some(object.id.as_str())
                         })
                         .map(|item| (kind, item.id.clone())),

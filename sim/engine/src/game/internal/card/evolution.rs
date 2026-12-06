@@ -405,10 +405,10 @@ pub(in crate::game::internal) fn resource_association(
 impl Game {
     pub(in crate::game) fn internal_unlimited_evolution(&self, seat: &str) -> Result<bool> {
         for provider in self.zone_ids(seat, "field") {
-            if !self.effective_printing_loaded(&provider)? {
+            if !self.effective_printing_loaded(provider)? {
                 continue;
             }
-            for ability in self.internal_printed_abilities(&provider)? {
+            for ability in self.internal_printed_abilities(provider)? {
                 if evolution_limits::is_static(&ability.node) {
                     return Ok(true);
                 }

@@ -150,8 +150,8 @@ impl Game {
             };
         }
         let mut observers = self.field_ids();
-        observers.extend(self.zone_ids("P1", "ex"));
-        observers.extend(self.zone_ids("P2", "ex"));
+        observers.extend(self.zone_ids("P1", "ex").map(str::to_owned));
+        observers.extend(self.zone_ids("P2", "ex").map(str::to_owned));
         let mut matched = Vec::new();
         for holder in observers {
             let zone = if self.object(&holder)?.zone == "field" {
