@@ -14,6 +14,7 @@ export function BottomBar({ children, className }: BottomBarProps) {
   if (keyboardOpen) return null
   return (
     <div
+      data-bottom-bar=""
       className={cn(
         "fixed inset-x-0 bottom-0 z-40 border-t border-border bg-side pb-[env(safe-area-inset-bottom)]",
         className,

@@ -546,6 +546,36 @@ describe("opening a card beside the results", () => {
     expect(cellLink("p:bp01-002")).toHaveAttribute("aria-current", "true")
   })
 
+  it("scrolls the results just far enough to keep the next card's cell in view", async () => {
+    await open("/cards?q=bp01&sort=no%3Aasc", "panel")
+    const user = userEvent.setup()
+    // jsdom has no layout: the second cell sits below the window and moves with the scroll.
+    let scrolled = 0
+    const scrollBy = vi.spyOn(window, "scrollBy").mockImplementation((options?: unknown) => {
+      scrolled += (options as ScrollToOptions | undefined)?.top ?? 0
+    })
+    const below = cellLink("p:bp01-002").closest("li")
+    if (!below) throw new Error("missing cell")
+    vi.spyOn(below, "getBoundingClientRect").mockImplementation(
+      () => new DOMRect(0, 1000 - scrolled, 200, 300),
+    )
+    await user.click(cellLink("p:bp01-001"))
+    const aside = panel()
+    await within(aside).findByRole("heading", { name: "試作見習兵" }, { timeout: 5000 })
+    expect(scrollBy).not.toHaveBeenCalled()
+    const next = await within(aside).findByRole("button", { name: "下一張" })
+    await waitFor(() => {
+      expect(next).toBeEnabled()
+    })
+    await user.click(next)
+    await waitFor(() => {
+      expect(scrollBy).toHaveBeenCalledWith({ top: 532 })
+    })
+    // jsdom's window is 768px tall: the cell's bottom edge (1300) comes up to it.
+    expect(scrolled).toBe(532)
+    scrollBy.mockRestore()
+  })
+
   it("keeps loaded pages with their own entry when history skips another view", async () => {
     const { router } = await open("/cards?q=bp01&sort=no%3Aasc", "panel")
     const user = userEvent.setup()

@@ -45,6 +45,7 @@ import { CardReportDialog, type CardReportDraft } from "../card/CardReport"
 import { routeInput } from "../card/useCardContent"
 import { CardOverlayContent } from "./CardOverlayContent"
 import { DrawerHandle } from "./DrawerHandle"
+import { cellOf, followCell } from "./follow-cell"
 
 export interface CardOverlayArgs {
   readonly entry: ListEntryState
@@ -117,13 +118,6 @@ function currentKey(
   const byPrinting = cells.find((cell) => cell.summary.printingId === route.printingId)
   const byCard = cells.find((cell) => cell.summary.cardId === route.cardId)
   return (unit === "card" ? (byCard ?? byPrinting) : byPrinting)?.key
-}
-
-function cellOf(root: HTMLElement | null, key: string | undefined): HTMLElement | undefined {
-  if (key === undefined || key === "") return undefined
-  return [...(root?.querySelectorAll<HTMLElement>("a[data-result-key]") ?? [])].find(
-    (link) => link.getAttribute("data-result-key") === key,
-  )
 }
 
 /**
@@ -232,6 +226,8 @@ export function useCardOverlay({
     void navigate(path, { replace: true, state })
   }, [param, presentation, overlay, background, pages, navigate])
 
+  // The cell a click opened is already where the reader looks; the list follows other changes.
+  const clicked = useRef<string | undefined>(undefined)
   const openInPlace = (
     summary: CardSummary,
     key: string,
@@ -247,6 +243,7 @@ export function useCardOverlay({
     const { overlay: previous, ...list } = sameList ? entry : suggested.list
     const openedPages = sameList ? pages : (suggested.list.pages ?? 1)
     const top = cellOf(root.current, key)?.getBoundingClientRect().top
+    clicked.current = key
     // A page preference can replace the card's entry, so its opener belongs to the list below it.
     const listId = alreadyOpen ? previous?.listId : (list.listId ?? newListId())
     if (!alreadyOpen)
@@ -365,6 +362,23 @@ export function useCardOverlay({
       cancelAnimationFrame(frame)
     }
   }, [opener, openerTop, presentation, root])
+
+  // Previous/next and printing links move the selection beside the drawer: keep its cell in view.
+  // The modal covers the results, and closing it already returns to the opening cell.
+  const followed = useRef<string | undefined>(undefined)
+  const indexOf = useEffectEvent((key: string) => {
+    const index = cells.findIndex((cell) => cell.key === key)
+    return index < 0 ? undefined : index
+  })
+  useEffect(() => {
+    const last = followed.current
+    const byClick = clicked.current === selected
+    followed.current = drawerOpen ? selected : undefined
+    clicked.current = undefined
+    if (!drawerOpen || selected === undefined || last === undefined || selected === last) return
+    if (byClick || !root.current) return
+    return followCell(root.current, selected, indexOf(selected))
+  }, [drawerOpen, selected, root])
 
   useEffect(() => {
     if (!drawerOpen) return
