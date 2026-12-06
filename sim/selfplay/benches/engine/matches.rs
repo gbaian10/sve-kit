@@ -49,6 +49,11 @@ static FIXTURES: LazyLock<BTreeMap<String, Fixture>> = LazyLock::new(|| {
         .matches
         .into_iter()
         .map(|(name, pairing)| {
+            // The timed samples call `play_setup`, which seats no strategy.
+            assert!(
+                pairing.strategies.is_none(),
+                "matches.json seats strategies for {name}, which the timed match would not consult"
+            );
             let [first, second] = pairing.decks.each_ref().map(|label| &decks[label]);
             let setup = Setup {
                 decks: [first.1.clone(), second.1.clone()],
