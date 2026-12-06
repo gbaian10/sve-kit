@@ -47,22 +47,24 @@ export interface Handlers {
   readonly leaveIfUnlisted: (guild: { id: string; leave: () => Promise<unknown> }) => void
 }
 
-/**
- * Who sees a reply: a card is public, through the guild's install or a user's own, and `[[…]]`
- * in a message is always answered in public; a price preview is private. A control redraws
- * the reply it sits on, so it keeps that reply's visibility. Where a server turns external
- * apps off, Discord makes a user install's reply private by itself.
- */
+// A server can block external apps from replying publicly. Discord applies that visibility
+// to user-install replies, so redraws preserve the visibility of the original reply.
 export function createHandlers(
   config: BotConfig,
   data: CardData,
   emoji: EmojiTable = NO_EMOJI,
   readPrices: PriceReader | null = priceReader(config),
 ): Handlers {
-  const base: RespondOptions = {
-    ...(config.siteUrl !== null ? { siteUrl: config.siteUrl } : {}),
+  const plain: RespondOptions = {
     hasImage: (file) => existsSync(path.join(config.exportRoot, file)),
     emoji,
+  }
+  const site = config.siteUrl !== null ? { siteUrl: config.siteUrl } : {}
+  // A price button would only ever say that prices are off when no source is set up.
+  const inGuild: RespondOptions = {
+    ...plain,
+    ...site,
+    ...(readPrices !== null ? { offersPrices: true } : {}),
   }
   // The image is read here rather than by discord.js, so that reading and sending are timed
   // apart.
@@ -116,7 +118,13 @@ export function createHandlers(
     const files = await upload(reply, watch)
     await watch.time("update", () => interaction.update(edited(reply, files)))
   }
-  const onPrice = createPriceHandler({ config, data, base, upload, readPrices })
+  const onPrice = createPriceHandler({
+    config,
+    data,
+    base: { ...plain, ...site },
+    upload,
+    readPrices,
+  })
 
   const leaveIfUnlisted = (guild: { id: string; leave: () => Promise<unknown> }): void => {
     if (allowsGuild(config, guild.id)) return
@@ -136,7 +144,7 @@ export function createHandlers(
     const watch = stopwatch()
     const replies = await watch.time("draw", () =>
       repliesToMessage(data, message.content, {
-        ...base,
+        ...inGuild,
         userId: message.author.id,
         defaultLang: config.defaultLang,
         closable: true,
@@ -174,6 +182,12 @@ export function createHandlers(
         await interaction.reply({ content: stringsOf(lang).notOpen, flags: MessageFlags.Ephemeral })
       return
     }
+    // Guild membership alone is insufficient: a listed guild can lack the bot's install.
+    const guildInstall =
+      allowsGuild(config, interaction.guildId) &&
+      interaction.authorizingIntegrationOwners[ApplicationIntegrationType.GuildInstall] ===
+        interaction.guildId
+    const drawing = guildInstall ? inGuild : plain
     const done = (event: string) => {
       log(event, {
         user_install: Number(install === "user"),
@@ -192,7 +206,7 @@ export function createHandlers(
       if (interaction.commandName !== CARD_COMMAND_NAME) return
       const reply = await watch.time("draw", () =>
         replyToCommand(data, interaction.options.getString("query", true), {
-          ...base,
+          ...drawing,
           userId: interaction.user.id,
           defaultLang: lang,
           closable: true,
@@ -211,7 +225,7 @@ export function createHandlers(
       const asker = list.userId === undefined || list.userId === interaction.user.id
       const reply = await watch.time("draw", () =>
         replyToListControl(data, list, {
-          ...base,
+          ...drawing,
           userId: interaction.user.id,
           closable: asker && !interaction.message.flags.has(MessageFlags.Ephemeral),
         }),
@@ -245,7 +259,7 @@ export function createHandlers(
       else {
         // The card is components too, so it is drawn again without the controls.
         const bare = await watch.time("draw", () =>
-          cardOfState(data, state, { ...base, imageSize, controls: false }),
+          cardOfState(data, state, { ...drawing, imageSize, controls: false }),
         )
         if (bare) await redraw(interaction, bare, watch)
         else await whisper(stringsOf(lang).dataUpdated)
@@ -255,7 +269,7 @@ export function createHandlers(
     }
     const reply = await watch.time("draw", () =>
       replyToState(data, state, {
-        ...base,
+        ...drawing,
         userId: interaction.user.id,
         origin: state.origin,
         imageSize,

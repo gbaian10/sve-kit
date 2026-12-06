@@ -182,6 +182,46 @@ describe("the layout of a card", () => {
   })
 })
 
+describe("the button that opens the quotes", () => {
+  const site = { siteUrl: "https://site.invalid" }
+  const labels = (reply: ReturnType<typeof cardReply>) =>
+    outsideOf(reply)?.components.map((item) => (item as Button).label)
+
+  it("sits under the box after the site link, for the printing and face shown", () => {
+    const origin: CardState = { intId: 1002, lang: "ja", face: 0 }
+    const reply = cardReply(view({ state: { ...STATE, face: 1 }, faceCount: 2 }), {
+      ...site,
+      image: true,
+      closable: true,
+      offersPrices: true,
+      imageSize: "small",
+      origin,
+      userId: "123456789012345678",
+    })
+    expect(labels(reply)).toEqual(["在 svekit 開啟", "查看價格", "大圖", "隱藏操作列"])
+    expect(outsideOf(reply)?.components[1]).toEqual({
+      type: 2,
+      style: 2,
+      label: "查看價格",
+      custom_id: "v3:price:s:1030:zh:1:1002:ja:0:123456789012345678",
+    })
+  })
+
+  it("says it in the language shown", () => {
+    const shown = (lang: CardState["lang"]) =>
+      labels(cardReply(view({ state: { ...STATE, lang } }), { offersPrices: true }))
+    expect([shown("ja"), shown("en")]).toEqual([["価格を見る"], ["View prices"]])
+  })
+
+  it("comes only when asked for, and goes with the controls", () => {
+    expect(labels(cardReply(view(), { ...site, closable: true }))).toEqual([
+      "在 svekit 開啟",
+      "隱藏操作列",
+    ])
+    expect(topOf(cardReply(view(), { offersPrices: true, controls: false }))).toEqual([17])
+  })
+})
+
 describe("the button that draws the image the other way", () => {
   const site = { siteUrl: "https://site.invalid" }
   const labels = (reply: ReturnType<typeof cardReply>) =>
@@ -353,6 +393,7 @@ describe("card text", () => {
         note: "可能是 **試作龍騎士**",
         siteUrl: "https://site.invalid",
         closable: true,
+        offersPrices: true,
         origin: { intId: 1002, lang: "ja", face: 0 },
       })
       const length = textsOf(reply).reduce((sum, content) => sum + content.length, 0)
