@@ -63,28 +63,30 @@ The models run in `web` (`src/domain/scan/`, `src/pages/scan/`); the Python code
    JavaScript where the browser lacks SIMD). Score = similarity − `hubWeight` × hub; a card counts as recognised
    when its similarity reaches `accept` and it leads the next card by `margin` (artifact format)
 4. **Printing check**: the recogniser treats every printing of one art as one card, and the client shows the
-   plain printing, the one with a plain numeric card number such as `BP01-001`. It then compares
-   the frame colours of the straightened card with each printing's official small image (`finish.ts`). It uses
-   hue after a gray-world white balance, in six frame regions, only where the printings differ by more than 25°.
-   Another printing must lead the plain one by 10°; the live camera smooths this over frames. On official images
-   (each printing's large image as the photo, 2,684 same-art groups), SL printings picked themselves 788 of 804
-   times and plain printings 906 of 910; groups whose frames match the plain one stay plain
+   plain printing by default, the one with a plain numeric card number such as `BP01-001`. The deck reader
+   and live camera align the crop to each printing's official small image using the contrast-normalised
+   illustration at 60 × 84. The search tries both upright and upside-down views over a range of scales and
+   offsets. After resampling the crop into the reference frame, the check measures hue after a gray-world
+   white balance in the six frame regions, using regions where the reference hues differ by more than 25°.
+   Another printing must lead the plain one by at least 10°. The live camera reuses the alignment for up to
+   three frames and smooths the scores over frames.
 
 ## Evaluation
 
 The real photos in this section are held out (never used in training). Card level: different printings of the
-same card count as the same answer.
+same card count as the same answer. A store buylist photo with price labels covering the name bars was
+excluded from the new-card and printing evaluations.
 
-| Set                                                                                                                                       | Metric                                                                                   | Result                |
-| ----------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | --------------------- |
-| Marketplace listing photos, three sets (206, 44, 40)                                                                                      | Recogniser top-1 (centre crop)                                                           | .951, 1.0, .875       |
-| Foil cards (100)                                                                                                                          | Recogniser top-1 (centre crop)                                                           | .920                  |
-| Video frames (39)                                                                                                                         | Recogniser top-1 (centre crop)                                                           | .821                  |
-| Maintainer's photos of new Japanese cards (22 photos; 165 cards with an estimated 40% or more visible, cut at their SIFT-located corners) | Recogniser top-1: exact corners; each corner moved up to 4% of the card width and height | .964; .958            |
-| Deck photos of 6 held-out events (35 photos, 894 SIFT-confirmed cards)                                                                    | Named right; accepted (of those, wrong)                                                  | 861 (.963); 825 (2)   |
-| Synthetic deck photo, 12 large cards in 2 rows                                                                                            | Cards found                                                                              | 12/12, no false boxes |
-| Maintainer's single-card phone saves (63), before the last recogniser stage                                                               | Card named right                                                                         | .857                  |
-| Side-seat bursts, cards in view (86 frames, 146 cards)                                                                                    | Cards found at threshold 0.35                                                            | .918                  |
+| Set                                                                                                                                       | Metric                                                                                   | Result                         |
+| ----------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------ |
+| Marketplace listing photos, three sets (206, 44, 40)                                                                                      | Recogniser top-1 (centre crop)                                                           | .951, 1.0, .875                |
+| Foil cards (100)                                                                                                                          | Recogniser top-1 (centre crop)                                                           | .920                           |
+| Video frames (39)                                                                                                                         | Recogniser top-1 (centre crop)                                                           | .821                           |
+| Maintainer's photos of new Japanese cards (21 photos; 136 cards with an estimated 40% or more visible, cut at their SIFT-located corners) | Recogniser top-1: exact corners; each corner moved up to 4% of the card width and height | 130/136 (.956); 129/136 (.949) |
+| Deck photos of 6 held-out events (35 photos, 894 SIFT-confirmed cards)                                                                    | Named right; accepted (of those, wrong)                                                  | 861 (.963); 825 (2)            |
+| Synthetic deck photo, 12 large cards in 2 rows                                                                                            | Cards found                                                                              | 12/12, no false boxes          |
+| Maintainer's single-card phone saves (63), before the last recogniser stage                                                               | Card named right                                                                         | .857                           |
+| Side-seat bursts, cards in view (86 frames, 146 cards)                                                                                    | Cards found at threshold 0.35                                                            | .918                           |
 
 Two trainings with the same recipe got 392 and 399 of the 429 single-card photos, 7 apart; the published
 `rec-1` is the 399 run. The new-card photos
@@ -124,8 +126,8 @@ reads 862 there against 861 from the `deck-label` flow in the table above.
 The maintainer took the 21 first-wave CP05 deck photos (318 labelled card instances) and the separate
 second-wave photo (20 labelled card instances). For both sets, SIFT matches to official Japanese card images
 provide the reference card IDs and corners. Both sets were used only for evaluation and never entered training.
-The 165-card evaluation above uses reference-corner crops of the 136 first-wave cards estimated to be at least
-40% visible and 29 cards from an additional image of a printed store buylist.
+The new-card evaluation above uses reference-corner crops of the 136 first-wave cards estimated to be at least
+40% visible.
 
 | Held-out set or measurement                                        | `rec-1` | `rec-s1` |
 | ------------------------------------------------------------------ | ------- | -------- |
@@ -142,12 +144,34 @@ For burst photos, locating and straightening the card before recognition gave be
 those stored crops directly. Both recognisers are included in the release so the app can offer the large model
 for these cases.
 
+### Printing check
+
+The offline comparison used 476 crops from the maintainer's photos and public unboxing photos, labelled
+by reading each card's name bar. The photos were used for evaluation only. Correct printing counts went
+from 355/476 with fixed frame regions to 417/476 with illustration alignment. Plain improved from
+224/258 to 233/258, GBF from 86/144 to 123/144, and SL from 45/74 to 61/74.
+
+The official-image regression used each printing's large image as the crop for 2,448 printings in
+same-art groups with distinct reference frames. The aligned run uses the 60 × 84 search against each
+printing's own reference and includes a scale of 1.0. The degraded crops had colour casts, blur and
+JPEG compression. The shifted crops also simulated offset or loose detections. The evaluation accepts
+plain and premium (P) interchangeably and reports the counts by the labelled printing.
+
+| Labelled printing | Clean, fixed → aligned | Degraded, fixed → aligned | Shifted, fixed → aligned |
+| ----------------- | ---------------------- | ------------------------- | ------------------------ |
+| Plain             | 1111/1116 → 1113/1116  | 1110/1116 → 1110/1116     | 1082/1116 → 1109/1116    |
+| GBF               | 78/78 → 78/78          | 78/78 → 78/78             | 78/78 → 78/78            |
+| SL                | 815/831 → 824/831      | 819/831 → 825/831         | 801/831 → 818/831        |
+| Premium (P)       | 91/96 → 90/96          | 91/96 → 91/96             | 88/96 → 91/96            |
+| Other             | 257/327 → 261/327      | 251/327 → 261/327         | 212/327 → 254/327        |
+
 ## Limitations
 
-- **Same image, different printing**: SL printings are told apart by their frame colours (see "In the web
-  client"); printings whose official images are pixel-identical (for example P cards) cannot be, and the answer
-  is the plain printing of the same art. Glare or a colour cast makes the check less reliable; when no other
-  printing leads the plain one by at least 10°, the plain printing is shown
+- **Same image, different printing**. The frame check can distinguish plain, SL and GBF printings when
+  their official small images show different frame hues. Printings with identical frames, including
+  many premium (P) cards, default to the plain printing. Glare, colour casts and crops that obscure
+  the illustration or frame make this check less reliable. The plain printing is also shown when
+  the closest alternative leads it by less than 10°.
 - **Small, far cards**: from a side seat, cards far away in the frame are found less often than with the
   previous corner finder (.918 against .973), in exchange for no false boxes on large cards
 - **One row or a single card filling a deck photo**: the deck reader's largest tile is the photo's short side, so
@@ -161,7 +185,7 @@ for these cases.
   the scanner then shows candidates instead of an answer
 - **New cards**: cards added to the card data after the index was built are not recognised until the index is
   rebuilt (usually without retraining; see README, "Common tasks"). Of the cards added in the last training stage
-  (see README, "Recogniser"), the new Japanese cards were checked on synthetic queries and the maintainer's 22
+  (see README, "Recogniser"), the new Japanese cards were checked on synthetic queries and the maintainer's 21
   photos, and the new English cards on synthetic queries only. The Leader card CP05-LD09 (sparkle finish)
   appears twice in those photos: the correct card ranked first in one crop but failed the offline acceptance
   check, and another Leader ranked first in the other (about 31% visible)

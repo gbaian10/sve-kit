@@ -1077,8 +1077,12 @@ impl Game {
         *self.zone_mut(seat, Zone::Deck)? = deck.into_iter().map(Member::Object).collect();
         // Neither an explicit order nor a random bottom segment leaves reusable position knowledge.
         if !reordered.is_empty() {
-            for (viewer, knowledge) in &mut self.state.knowledge {
-                let revoked = if viewer == seat { reordered } else { original };
+            for (viewer, knowledge) in self.state.knowledge.iter_mut() {
+                let revoked = if viewer.name() == seat {
+                    reordered
+                } else {
+                    original
+                };
                 for id in revoked {
                     knowledge.forget_location(id);
                 }

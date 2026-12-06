@@ -16,8 +16,8 @@ impl Game {
                     self.learn(viewer, id, true)?;
                 }
             } else {
-                for (viewer, knowledge) in &mut self.state.knowledge {
-                    if *viewer != controller {
+                for (viewer, knowledge) in self.state.knowledge.iter_mut() {
+                    if viewer.name() != controller {
                         knowledge.forget_location(id);
                     }
                 }

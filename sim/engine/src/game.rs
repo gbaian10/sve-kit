@@ -52,7 +52,7 @@ mod view;
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
 use core::fmt;
-use knowledge::Knowledge;
+use knowledge::ViewerKnowledge;
 use object_state::ObjectState;
 use object_table::{ObjectNumbers, ObjectTable};
 use player_state::{Leader, Member, Players, Pp, Seat, Zone, Zones};
@@ -214,7 +214,7 @@ struct State {
     ir_quick_activation_history: Vec<internal::AbilityPlayHistoryFact>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     ir_dice_history: Vec<internal::DiceHistoryFact>,
-    knowledge: BTreeMap<String, Knowledge>,
+    knowledge: ViewerKnowledge,
     #[serde(rename = "facts")]
     fixture_facts: Value,
     #[serde(
@@ -275,7 +275,7 @@ pub struct Game {
     #[serde(skip)]
     emitted: Vec<Value>,
     #[serde(skip)]
-    node: String,
+    node: Arc<str>,
     #[serde(
         default,
         skip_deserializing,
@@ -562,7 +562,7 @@ impl Game {
             ir_ub_history: Vec::new(),
             ir_quick_activation_history: Vec::new(),
             ir_dice_history: Vec::new(),
-            knowledge: BTreeMap::new(),
+            knowledge: ViewerKnowledge::default(),
             fixture_facts: Value::Null,
             game: None,
             random,
@@ -591,8 +591,9 @@ impl Game {
             next_ir_effect: 0,
             ir_play_clock: 0,
         };
-        for seat in ["P1", "P2"] {
-            state.knowledge.insert(seat.into(), Knowledge::default());
+        for seat in Seat::ALL {
+            state.knowledge.ensure(seat);
+            let seat = seat.name();
             for counter in [
                 "cards_played",
                 "evolve_played",
@@ -924,11 +925,11 @@ impl Game {
         let value = self.state.counters.entry(key.into()).or_default();
         *value = value.saturating_add(amount);
     }
-    fn rule_node(&self, prefix: &str) -> String {
+    fn rule_node(&self, prefix: &str) -> Arc<str> {
         self.replay
             .node
             .clone()
-            .unwrap_or_else(|| format!("{prefix}{}", self.state.next_decision))
+            .unwrap_or_else(|| Arc::from(format!("{prefix}{}", self.state.next_decision)))
     }
 
     fn emit(&mut self, mut event: Value, cause: &Value, group: u64) -> String {

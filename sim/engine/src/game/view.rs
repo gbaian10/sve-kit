@@ -7,6 +7,7 @@ use core::fmt::Write as _;
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
 
+use super::knowledge::Knowledge;
 use super::turn_state::SavedOutcome;
 use super::{Game, Member, View, Zone, int};
 use crate::{EngineFailure, Result, invalid};
@@ -103,16 +104,17 @@ impl Game {
         }
         packet["semantic_state"] = self.semantic_projection(view);
         let knowledge = seat.and_then(|seat| self.state.knowledge.get(seat));
-        packet["knowledge"] = knowledge.map_or_else(||json!({"identifiable":self.state.objects.keys().collect::<Vec<_>>(),"carried":[]}),|knowledge|json!({"identifiable":knowledge.seen.keys().collect::<Vec<_>>(),"located":knowledge.located(),"carried":knowledge.carried}));
-        packet["known_cards"] = knowledge.map_or_else(||json!([]),|knowledge| {
-            json!(
-                knowledge
-                    .seen
-                    .values()
-                    .map(|value| json!({"id":value["id"],"card":value["card"],"owner":value["owner"]}))
-                    .collect::<Vec<_>>()
-            )
-        });
+        let (known_locations, known_cards) = knowledge.map_or_else(
+            || {
+                (
+                    json!({"identifiable":self.state.objects.keys().collect::<Vec<_>>(),"carried":[]}),
+                    json!([]),
+                )
+            },
+            Knowledge::projection,
+        );
+        packet["knowledge"] = known_locations;
+        packet["known_cards"] = known_cards;
         packet["awaiting"] = if self.typed.is_some() || self.internal_decision(view).is_some() {
             self.internal_decision_packet(view)
         } else if self.card_runtime.checkpoint.is_some() || self.card_runtime.has_pending() {
@@ -168,7 +170,7 @@ impl Game {
                     self.state
                         .knowledge
                         .get(seat)
-                        .is_some_and(|k| k.seen.contains_key(id))
+                        .is_some_and(|k| k.remembers(id))
                 })
             }
             Value::Array(items) => items.iter().all(|item| self.visible_references(item, view)),

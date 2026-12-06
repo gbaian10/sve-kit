@@ -2,6 +2,7 @@
 
 use super::Game;
 use super::assist::{Expected, ManualOverride};
+use super::knowledge::{HandleHighWater, Knowledge};
 use super::player::events::{EventError, PlayerEventBatch};
 use super::player::observation::Observation;
 use super::player::{
@@ -17,18 +18,18 @@ use serde_json::Value;
 
 #[derive(Clone, Default)]
 pub(super) struct Coordinates {
-    pub(super) node: Option<String>,
+    pub(super) node: Option<Arc<str>>,
     pub(super) handle_line: Option<usize>,
     pub(super) deal: Option<Arc<DealCoordinates>>,
     #[cfg(feature = "runner")]
-    pub(super) executions: BTreeMap<u64, (String, Option<Value>)>,
+    pub(super) executions: BTreeMap<u64, (Arc<str>, Option<Value>)>,
 }
 
 /// Player-facing coordinates of a new deal. The rules keep their own generations and
 /// identity periods for effects, transfers and rollback.
 pub(super) struct DealCoordinates {
     pub(super) epoch: u64,
-    pub(super) handles: [u64; 2],
+    pub(super) handles: [HandleHighWater; 2],
     pub(super) generations: BTreeMap<String, u64>,
 }
 
@@ -40,7 +41,7 @@ impl Coordinates {
                 game.state
                     .knowledge
                     .get(name)
-                    .map_or(0, |known| known.issued)
+                    .map_or_else(HandleHighWater::default, Knowledge::issuance_high_water)
             }),
             generations: game
                 .state

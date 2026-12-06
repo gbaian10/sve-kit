@@ -3,6 +3,7 @@
 mod origin;
 pub(super) use origin::{SourceIdentity, TextOrigin};
 
+use crate::game::knowledge::HandlePeriod;
 use crate::game::player::ObjectHandle;
 use crate::game::player::Viewer;
 use crate::game::player::observation::InstalledEffect;
@@ -128,7 +129,7 @@ mod wording_tests {
 pub(super) struct ObjectLink {
     holder: String,
     generation: u64,
-    periods: [Option<u64>; 2],
+    periods: [Option<HandlePeriod>; 2],
 }
 
 impl ObjectLink {
@@ -151,7 +152,7 @@ impl ObjectLink {
         Some(Self::capture(game, holder, generation))
     }
 
-    fn period(&self, perspective: Viewer) -> Option<u64> {
+    fn period(&self, perspective: Viewer) -> Option<HandlePeriod> {
         match perspective {
             Viewer::P1 => self.periods.first(),
             Viewer::P2 => self.periods.get(1),
