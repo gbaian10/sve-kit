@@ -562,17 +562,15 @@ describe("opening a card beside the results", () => {
     await user.click(cellLink("p:bp01-001"))
     const aside = panel()
     await within(aside).findByRole("heading", { name: "試作見習兵" }, { timeout: 5000 })
-    expect(scrollBy).not.toHaveBeenCalled()
+    expect(scrolled).toBe(0)
     const next = await within(aside).findByRole("button", { name: "下一張" })
     await waitFor(() => {
       expect(next).toBeEnabled()
     })
     await user.click(next)
     await waitFor(() => {
-      expect(scrollBy).toHaveBeenCalledWith({ top: 532 })
+      expect(below.getBoundingClientRect().bottom).toBe(window.innerHeight)
     })
-    // jsdom's window is 768px tall: the cell's bottom edge (1300) comes up to it.
-    expect(scrolled).toBe(532)
     scrollBy.mockRestore()
   })
 

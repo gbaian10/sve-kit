@@ -45,7 +45,7 @@ import { CardReportDialog, type CardReportDraft } from "../card/CardReport"
 import { routeInput } from "../card/useCardContent"
 import { CardOverlayContent } from "./CardOverlayContent"
 import { DrawerHandle } from "./DrawerHandle"
-import { cellOf, followCell } from "./follow-cell"
+import { followCell, resultCell } from "./follow-cell"
 
 export interface CardOverlayArgs {
   readonly entry: ListEntryState
@@ -242,7 +242,7 @@ export function useCardOverlay({
     next.set(CARD_PARAM, cardParamOf(summary))
     const { overlay: previous, ...list } = sameList ? entry : suggested.list
     const openedPages = sameList ? pages : (suggested.list.pages ?? 1)
-    const top = cellOf(root.current, key)?.getBoundingClientRect().top
+    const top = resultCell(root.current, key)?.getBoundingClientRect().top
     clicked.current = key
     // A page preference can replace the card's entry, so its opener belongs to the list below it.
     const listId = alreadyOpen ? previous?.listId : (list.listId ?? newListId())
@@ -302,7 +302,12 @@ export function useCardOverlay({
   // Return focus to the opening cell before adjusting its scroll position.
   const drawerRef = useRef<HTMLElement>(null)
   const returned = useEffectEvent(onReturned)
-  const opened = useRef<{ opener: string; top: number | undefined } | null>(null)
+  const opened = useRef<{
+    opener: string
+    top: number | undefined
+    listTop: number | undefined
+    windowTop: number | undefined
+  } | null>(null)
   // The cell the shown card was found in when its own key names none (another printing of an art
   // cell, say); it belongs to the card shown, so it lapses once another card is.
   const [placed, setPlaced] = useState<{ readonly param: string; readonly key: string } | null>(
@@ -321,18 +326,29 @@ export function useCardOverlay({
       ) ?? "")
     : undefined
   const openerTop = overlay?.openerTop
+  const openerListTop = entry.listScroll?.top
+  const openerWindowTop = entry.scrollY
   useEffect(() => {
     if (opener !== undefined) {
       if (opened.current === null && presentation === "panel") drawerRef.current?.focus()
-      opened.current = { opener, top: openerTop }
+      opened.current = {
+        opener,
+        top: openerTop,
+        listTop: openerListTop,
+        windowTop: openerWindowTop,
+      }
       return
     }
     const last = opened.current
     opened.current = null
-    if (last === null) return
-    const cell = cellOf(root.current, last.opener)
-    if (!cell) return
-    cell.focus({ preventScroll: true })
+    if (!last?.opener) return
+    // Following can scroll the list's own scrollport far enough to unmount the opener.
+    const scroller = root.current?.querySelector<HTMLElement>("[data-list-scroll]")
+    if (scroller && last.listTop !== undefined) scroller.scrollTop = last.listTop
+    let cell = resultCell(root.current, last.opener)
+    if (cell) cell.focus({ preventScroll: true })
+    else if (scroller && last.windowTop !== undefined) window.scrollTo(0, last.windowTop)
+    else return
     let frame: number
     let stable = 0
     const started = performance.now()
@@ -340,6 +356,16 @@ export function useCardOverlay({
     // rarely lands exactly: scroll, let the rows near the cell render, measure again, and accept
     // the position once it has held still for a few frames.
     const restore = () => {
+      if (!cell?.isConnected) {
+        cell = resultCell(root.current, last.opener)
+        if (!cell) {
+          if (performance.now() - started <= RESTORE_LIMIT_MS)
+            frame = requestAnimationFrame(restore)
+          return
+        }
+        cell.focus({ preventScroll: true })
+        stable = 0
+      }
       const delta = last.top === undefined ? 0 : cell.getBoundingClientRect().top - last.top
       if (Math.abs(delta) > 1) {
         window.scrollBy({ top: delta })
@@ -361,7 +387,7 @@ export function useCardOverlay({
     return () => {
       cancelAnimationFrame(frame)
     }
-  }, [opener, openerTop, presentation, root])
+  }, [opener, openerTop, openerListTop, openerWindowTop, presentation, root])
 
   // Previous/next and printing links move the selection beside the drawer: keep its cell in view.
   // The modal covers the results, and closing it already returns to the opening cell.

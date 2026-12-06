@@ -1,20 +1,65 @@
-import { describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { nearestDelta } from "./follow-cell"
+import { followCell } from "./follow-cell"
 
-describe("nearestDelta", () => {
-  const band = { top: 150, bottom: 900 }
+function results(top: number, height: number) {
+  const root = document.createElement("div")
+  const header = document.createElement("div")
+  header.setAttribute("data-results-header", "")
+  vi.spyOn(header, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 200, 150))
+  const card = document.createElement("a")
+  card.setAttribute("data-result-key", "card")
+  root.append(header, card)
+  let scrolled = 0
+  const scroll = (delta: number) => {
+    scrolled += delta
+  }
+  vi.spyOn(window, "scrollBy").mockImplementation((options?: unknown) => {
+    scroll((options as ScrollToOptions | undefined)?.top ?? 0)
+  })
+  vi.spyOn(card, "getBoundingClientRect").mockImplementation(
+    () => new DOMRect(0, top - scrolled, 200, height),
+  )
+  return { root, card, scroll }
+}
 
-  it("leaves a cell that already fits where it is", () => {
-    expect(nearestDelta({ top: 150, bottom: 900 }, band)).toBe(0)
+describe("following a result cell", () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.stubGlobal("innerHeight", 900)
   })
 
-  it("brings a cell below up to the bottom edge and one above down to the top edge", () => {
-    expect(nearestDelta({ top: 800, bottom: 1100 }, band)).toBe(200)
-    expect(nearestDelta({ top: 50, bottom: 350 }, band)).toBe(-100)
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
   })
 
-  it("shows the top of a cell taller than the band", () => {
-    expect(nearestDelta({ top: 400, bottom: 1400 }, band)).toBe(250)
+  it.each([
+    ["already visible", 280, 300, 280],
+    ["below the viewport", 800, 300, 600],
+    ["under the sticky header", 50, 300, 150],
+    ["taller than the visible area", 400, 1000, 150],
+    ["already filling the visible area", 140, 800, 140],
+  ] as const)("places a cell %s at the nearest visible position", (_, top, height, expected) => {
+    const { root, card } = results(top, height)
+    const stop = followCell(root, "card", undefined)
+    vi.advanceTimersByTime(100)
+    expect(card.getBoundingClientRect().top).toBe(expected)
+    stop()
+  })
+
+  it("lets the reader scroll while estimated heights are still settling", () => {
+    const { root, card, scroll } = results(800, 300)
+    const stop = followCell(root, "card", undefined)
+    vi.advanceTimersToNextFrame()
+    expect(card.getBoundingClientRect().bottom).toBe(900)
+
+    // The reader scrolls away from the selection before the next correction.
+    window.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 }))
+    scroll(-100)
+    vi.advanceTimersByTime(100)
+    expect(card.getBoundingClientRect().bottom).toBe(1000)
+    stop()
   })
 })
