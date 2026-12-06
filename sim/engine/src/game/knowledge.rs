@@ -9,18 +9,39 @@ use crate::random::Random;
 use crate::{Result, invalid};
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
-use core::fmt::Write as _;
+use core::fmt::{self, Write as _};
 use core::iter::once;
 use core::mem::take;
-use serde::{Deserialize, Serialize};
+use core::result;
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, json};
 
+/// Each seat is shared until written, so cloning a position does not copy either seat.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(super) struct ViewerKnowledge {
-    #[serde(rename = "P1", default, skip_serializing_if = "Option::is_none")]
-    p1: Option<Knowledge>,
-    #[serde(rename = "P2", default, skip_serializing_if = "Option::is_none")]
-    p2: Option<Knowledge>,
+    #[serde(
+        rename = "P1",
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    p1: Option<Arc<Knowledge>>,
+    #[serde(
+        rename = "P2",
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    p2: Option<Arc<Knowledge>>,
+}
+
+/// A seat may be absent from a save, but a present seat must hold knowledge, as the old map did.
+fn present<'de, D>(deserializer: D) -> result::Result<Option<Arc<Knowledge>>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    Knowledge::deserialize(deserializer).map(|known| Some(Arc::new(known)))
 }
 
 impl ViewerKnowledge {
@@ -29,17 +50,17 @@ impl ViewerKnowledge {
     }
 
     pub(super) fn get_mut(&mut self, seat: &str) -> Option<&mut Knowledge> {
-        self.at_mut(Seat::parse(seat)?).as_mut()
+        self.at_mut(Seat::parse(seat)?).as_mut().map(Arc::make_mut)
     }
 
-    const fn at(&self, seat: Seat) -> Option<&Knowledge> {
+    fn at(&self, seat: Seat) -> Option<&Knowledge> {
         match seat {
-            Seat::P1 => self.p1.as_ref(),
-            Seat::P2 => self.p2.as_ref(),
+            Seat::P1 => self.p1.as_deref(),
+            Seat::P2 => self.p2.as_deref(),
         }
     }
 
-    const fn at_mut(&mut self, seat: Seat) -> &mut Option<Knowledge> {
+    const fn at_mut(&mut self, seat: Seat) -> &mut Option<Arc<Knowledge>> {
         match seat {
             Seat::P1 => &mut self.p1,
             Seat::P2 => &mut self.p2,
@@ -47,7 +68,7 @@ impl ViewerKnowledge {
     }
 
     pub(super) fn ensure(&mut self, seat: Seat) -> &mut Knowledge {
-        self.at_mut(seat).get_or_insert_with(Knowledge::default)
+        Arc::make_mut(self.at_mut(seat).get_or_insert_with(Arc::default))
     }
 
     fn iter(&self) -> impl Iterator<Item = (Seat, &Knowledge)> {
@@ -59,7 +80,7 @@ impl ViewerKnowledge {
     pub(super) fn iter_mut(&mut self) -> impl Iterator<Item = (Seat, &mut Knowledge)> {
         [(Seat::P1, &mut self.p1), (Seat::P2, &mut self.p2)]
             .into_iter()
-            .filter_map(|(seat, known)| Some((seat, known.as_mut()?)))
+            .filter_map(|(seat, known)| Some((seat, Arc::make_mut(known.as_mut()?))))
     }
 
     pub(super) fn values_mut(&mut self) -> impl Iterator<Item = &mut Knowledge> {
@@ -162,13 +183,26 @@ pub(super) struct KnownFace {
     pub(super) owner: Arc<str>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(transparent)]
 pub(super) struct HandlePeriod(u64);
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(transparent)]
 pub(super) struct HandleHighWater(u64);
+
+// Diagnostics keep printing the bare counters they showed before these types existed.
+impl fmt::Debug for HandlePeriod {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Debug::fmt(&self.0, f)
+    }
+}
+
+impl fmt::Debug for HandleHighWater {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Debug::fmt(&self.0, f)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct HandleEntry {
@@ -311,13 +345,13 @@ impl Knowledge {
         key: &Random,
         stream_start: HandleHighWater,
     ) -> Result<()> {
+        const PREFIX: &str = "vobj:";
+        const HANDLE_TEXT_LEN: usize = PREFIX.len() + 64;
         let next = self
             .issued
             .0
             .checked_add(1)
             .ok_or_else(|| invalid("player object handles exhausted"))?;
-        const PREFIX: &str = "vobj:";
-        const HANDLE_TEXT_LEN: usize = PREFIX.len() + 64;
         let mut text = String::with_capacity(HANDLE_TEXT_LEN);
         text.push_str(PREFIX);
         let index = self

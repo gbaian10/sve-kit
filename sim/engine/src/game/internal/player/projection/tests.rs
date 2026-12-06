@@ -120,6 +120,35 @@ fn nested_restore_retires_handles_without_publishing_a_concealed_declaration() {
     }
 }
 
+#[test]
+fn saved_knowledge_keeps_legacy_memories_and_rejects_malformed_seats() {
+    let mut game = game_in("deck");
+    game.learn("P1", "s", true).unwrap();
+    let mut saved = serde_json::to_value(&game).unwrap();
+    let known = &mut saved["state"]["knowledge"]["P1"];
+    known["seen"]["old"] = json!({"id":"old","card":"unit","owner":"P1","from":7_u8,"note":1_u8});
+    known["carried"] = json!([{"object":"s","from":"n0"},{"object":"old","from":null,"x":0_u8}]);
+    let restored: Game = serde_json::from_value(saved.clone()).unwrap();
+    assert_eq!(serde_json::to_value(&restored).unwrap(), saved);
+
+    let mut absent = saved.clone();
+    absent["state"]["knowledge"]
+        .as_object_mut()
+        .unwrap()
+        .remove("P2");
+    let partial: Game = serde_json::from_value(absent.clone()).unwrap();
+    assert_eq!(serde_json::to_value(&partial).unwrap(), absent);
+
+    for (seat, value) in [
+        ("P2", Value::Null),
+        ("P3", saved["state"]["knowledge"]["P2"].clone()),
+    ] {
+        let mut malformed = saved.clone();
+        malformed["state"]["knowledge"][seat] = value;
+        drop(serde_json::from_value::<Game>(malformed).unwrap_err());
+    }
+}
+
 fn execution(game: &mut Game) -> Execution {
     let identities = game.internal_identities().unwrap();
     game.card_execution(
