@@ -13,6 +13,7 @@ const absent = [
   /(?:index|src)[/\\](?:data[/\\])?prices[/\\]/,
   /\b(?:CardPrices|PriceSettings|PriceChart|priceSlot|usePriceIndex|SVE_PRICES_ENABLED)\b/,
   /PRICE_PRIVATE_BUCKET|cardPrices|Prices are temporarily unavailable|sve-prices-test-only/,
+  /\b(?:DeckPricesPage|DeckPriceLink|deckPrices|bg-condition-)\b|Price this deck/,
 ]
 
 for (const entry of files) {
@@ -57,6 +58,11 @@ try {
     await page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
     await page.waitForLoadState("networkidle")
     assert.equal(await page.getByText("Card prices", { exact: true }).count(), 0)
+
+    // The deck price page is not routed in production.
+    await page.goto(origin + "/decks/prices?d=SVEK-AgAAAAA")
+    await page.waitForLoadState("networkidle")
+    assert.equal(await page.getByText("Deck prices", { exact: true }).count(), 0)
     assert.deepEqual(priceRequests, [])
   } finally {
     await browser.close()
@@ -64,4 +70,4 @@ try {
 } finally {
   await server.close()
 }
-process.stdout.write("Production artifacts and both page request logs are free of price content.\n")
+process.stdout.write("Production artifacts and the page request logs are free of price content.\n")

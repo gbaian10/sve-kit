@@ -5,6 +5,17 @@
  */
 
 :root {
+  /* Shop price condition grades (A green to D red), the same in both themes so a grade keeps its
+     colour everywhere it appears, Discord badges included. */
+  --condition-a: #2f9e4f;
+  --condition-a-minus: #7fb02a;
+  --condition-b: #d39a00;
+  --condition-c: #e2761b;
+  --condition-d: #d63d3d;
+  --condition-graded: #7a5bd6;
+  --condition-unknown: #767c85;
+  --condition-ink: #fff;
+
   color-scheme: light;
 
   --bg: #e3e6ea;

@@ -76,6 +76,16 @@ export const routes: RouteObject[] = [
           Component: (await import("../pages/decks/DeckImportPage")).DeckImportPage,
         }),
       },
+      ...(SVE_PRICES_ENABLED
+        ? [
+            {
+              path: "decks/prices",
+              lazy: async () => ({
+                Component: (await import("../prices/deck/DeckPricesPage")).DeckPricesPage,
+              }),
+            },
+          ]
+        : []),
       {
         path: "decks/:deckId",
         lazy: async () => ({
