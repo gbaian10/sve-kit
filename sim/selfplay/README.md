@@ -771,7 +771,10 @@ SVE_BENCH_SAMPLED=diverse SVE_BENCH_MODE=time \
   taskset -c 2 python3 .github/ci/rust_tests.py bench --locked -p sve-selfplay --bench engine --features bench-steps
 ```
 
-Use the same CPU for both sets and any A/B comparison. Time mode replays each
+Use the same CPU and build profile for both sets and any A/B comparison. The default
+bench profile inherits fat LTO from release; CI and the recorded baselines build with
+`CARGO_PROFILE_BENCH_LTO=false CARGO_PROFILE_BENCH_CODEGEN_UNITS=16`, so set both when
+comparing with them. Time mode replays each
 representative edge twice and each diverse edge three times by default.
 `SVE_BENCH_RUNS` overrides the repetitions. Use `SVE_BENCH_MODE=work` with
 `--features bench-steps,bench-probes` for per-edge work counts. In trace mode the
