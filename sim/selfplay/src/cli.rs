@@ -477,7 +477,7 @@ fn schedule(arguments: &[String], log: &mut dyn Write) -> Result<(), String> {
     )
 }
 
-/// A contest file's bytes, its SHA-256 and the contest it states.
+/// Hash the exact bytes whose contents are validated.
 fn read_contest(file: &str) -> Result<(String, Contest), String> {
     let bytes = read(file).map_err(failed)?;
     let contest = Contest::parse(str::from_utf8(&bytes).map_err(failed)?)?;

@@ -7,28 +7,29 @@
 
 #![expect(clippy::float_arithmetic, reason = "statistics on pair scores")]
 
+use core::f64::consts::LN_2;
 use serde::{Deserialize, Serialize};
 
 /// The most a bet may stake of the capital on one pair, so that no single pair can more
 /// than halve the evidence.
 const MAX_STAKE: f64 = 0.5;
 
-/// Bisection steps for an interval end: the end is exact to 2^-60.
+/// Enough halvings to reach adjacent binary64 values around the decision boundary at 1/2.
 const BISECTIONS: usize = 60;
 
 /// Strategy `a`'s results in the two matches of a pairing unit; it lost the others.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Pair {
+pub(super) struct Pair {
     /// Matches `a` won.
-    pub wins: u8,
+    pub(super) wins: u8,
     /// Matches drawn.
-    pub draws: u8,
+    pub(super) draws: u8,
 }
 
 impl Pair {
     /// The pair score in quarters: 0 for two losses up to 4 for two wins.
     #[must_use]
-    pub const fn quarters(self) -> u8 {
+    pub(super) const fn quarters(self) -> u8 {
         self.wins.saturating_mul(2).saturating_add(self.draws)
     }
 
@@ -44,21 +45,21 @@ impl Pair {
 /// The parameters of a paired sequential test.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Sequential {
+pub(super) struct Sequential {
     /// The smallest difference that matters: `a` is meaningfully better when its expected
     /// pair score is at least 1/2 + `delta`.
-    pub delta: f64,
+    pub(super) delta: f64,
     /// Chance of declaring a better strategy when the two are equal, split between the two
     /// directions; the interval is at level 1 − `alpha`.
-    pub alpha: f64,
+    pub(super) alpha: f64,
     /// Chance of declaring no difference when one is better by `delta` or more.
-    pub beta: f64,
+    pub(super) beta: f64,
 }
 
 /// What a sequential test decided.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
-pub enum Decision {
+pub(super) enum Decision {
     /// Strategy `a` scores more than 1/2.
     ABetter,
     /// Strategy `b` does.
@@ -71,40 +72,44 @@ pub enum Decision {
 /// capital of a bet against one hypothesis that cannot gain in expectation while that
 /// hypothesis holds.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
-pub struct Evidence {
+#[expect(
+    clippy::struct_field_names,
+    reason = "the keys identify the four hypotheses in stats.json"
+)]
+pub(super) struct Evidence {
     /// Against an expected pair score of at most 1/2.
-    pub a_better: f64,
+    a_better: f64,
     /// Against at least 1/2.
-    pub b_better: f64,
+    b_better: f64,
     /// Against at least 1/2 + `delta`.
-    pub not_a_better: f64,
+    not_a_better: f64,
     /// Against at most 1/2 − `delta`.
-    pub not_b_better: f64,
+    not_b_better: f64,
 }
 
 /// A sequential test run over pair scores in pair order.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
-pub struct Tested {
+pub(super) struct Tested {
     /// The first decision reached, if any.
-    pub decision: Option<Decision>,
+    pub(super) decision: Option<Decision>,
     /// Pairs entered: up to and including the one that decided, otherwise all.
-    pub pairs: usize,
+    pub(super) pairs: usize,
     /// `a`'s mean pair score over them; `None` before the first pair.
-    pub score: Option<f64>,
+    pub(super) score: Option<f64>,
     /// The evidence after the last pair entered.
-    pub evidence: Evidence,
+    pub(super) evidence: Evidence,
     /// The confidence sequence for `a`'s expected pair score after the last pair entered:
     /// valid at level 1 − `alpha` at whatever pair the test stopped.
-    pub interval: [f64; 2],
+    pub(super) interval: [f64; 2],
 }
 
 /// The natural logarithms of the capital multiples the decisions take.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
-pub struct Thresholds {
+pub(super) struct Thresholds {
     /// 2 / `alpha`: a better strategy, `alpha` split between the two directions.
-    pub better: f64,
+    better: f64,
     /// 1 / `beta`: no difference.
-    pub no_difference: f64,
+    no_difference: f64,
 }
 
 /// The running estimates a bet is sized from: the mean and variance of the scores so far,
@@ -139,34 +144,21 @@ fn down(bet: f64, score: f64, mean: f64) -> f64 {
     (-bet.min(MAX_STAKE / (1.0 - mean)) * (score - mean)).ln_1p()
 }
 
-/// Total log capital of the bets on `scores`, each sized by the matching entry of `bets`.
-fn capital(scores: &[f64], bets: &[f64], factor: impl Fn(f64, f64) -> f64) -> f64 {
-    scores
-        .iter()
-        .zip(bets)
-        .map(|(score, bet)| factor(*bet, *score))
-        .sum()
-}
-
 impl Sequential {
     /// The decisions' thresholds.
     #[must_use]
-    pub fn thresholds(&self) -> Thresholds {
+    pub(super) fn thresholds(&self) -> Thresholds {
         Thresholds {
-            better: (2.0 / self.alpha).ln(),
-            no_difference: (1.0 / self.beta).ln(),
+            better: LN_2 - self.alpha.ln(),
+            no_difference: -self.beta.ln(),
         }
     }
 
     /// Enter `pairs` in order until a decision is reached.
     ///
-    /// The bet on each pair is sized from the pairs before it, as the growth-optimal stake
-    /// for a shift of `delta` against the variance estimated so far. A better strategy is
-    /// declared once a bet against 1/2 multiplies its capital by 2 / `alpha`, no difference
-    /// once the bets against 1/2 ± `delta` both reach 1 / `beta`.
+    /// Only past scores may size the next bet for the capital to remain a test supermartingale.
     #[must_use]
-    pub fn run(&self, pairs: &[Pair]) -> Tested {
-        let scores: Vec<f64> = pairs.iter().map(|pair| pair.score()).collect();
+    pub(super) fn run(&self, pairs: &[Pair]) -> Tested {
         let (lower, upper) = (0.5_f64 - self.delta, 0.5_f64 + self.delta);
         let Thresholds {
             better,
@@ -174,11 +166,12 @@ impl Sequential {
         } = self.thresholds();
         let mut estimate = Estimate::default();
         let mut evidence = Evidence::default();
-        let mut bets = Vec::with_capacity(scores.len());
+        let mut bets = Vec::new();
         let mut decision = None;
-        for &score in &scores {
+        for pair in pairs {
+            let score = pair.score();
             let bet = self.delta / self.delta.mul_add(self.delta, estimate.variance());
-            bets.push(bet);
+            bets.push((score, bet));
             evidence.a_better += up(bet, score, 0.5);
             evidence.b_better += down(bet, score, 0.5);
             evidence.not_a_better += down(bet, score, upper);
@@ -197,29 +190,37 @@ impl Sequential {
                 break;
             }
         }
-        let entered = scores.get(..bets.len()).unwrap_or(&scores);
         Tested {
             decision,
             pairs: bets.len(),
             score: (estimate.count > 0.0_f64).then(|| estimate.sum / estimate.count),
             evidence,
             interval: [
-                lower_end(entered, &bets, better),
-                upper_end(entered, &bets, better),
+                interval_end(&bets, better, up, 0.0, 1.0),
+                interval_end(&bets, better, down, 1.0, 0.0),
             ],
         }
     }
 }
 
-/// The least mean the bets that the score exceeds it have not rejected; their capital only
-/// falls as the mean rises, and never exceeds 1 at a mean of 1.
-fn lower_end(scores: &[f64], bets: &[f64], threshold: f64) -> f64 {
-    let rejected =
-        |mean: f64| capital(scores, bets, |bet, score| up(bet, score, mean)) >= threshold;
-    if !rejected(0.0_f64) {
-        return 0.0_f64;
+/// Each capital is monotone towards its rejected end. Return the nearest accepted mean,
+/// including the endpoint when even the most extreme mean is still accepted.
+fn interval_end(
+    bets: &[(f64, f64)],
+    threshold: f64,
+    factor: fn(f64, f64, f64) -> f64,
+    mut outside: f64,
+    mut inside: f64,
+) -> f64 {
+    let rejected = |mean: f64| {
+        bets.iter()
+            .map(|&(score, bet)| factor(bet, score, mean))
+            .sum::<f64>()
+            >= threshold
+    };
+    if !rejected(outside) {
+        return outside;
     }
-    let (mut outside, mut inside) = (0.0_f64, 1.0_f64);
     for _ in 0..BISECTIONS {
         let middle = outside.midpoint(inside);
         if rejected(middle) {
@@ -231,165 +232,47 @@ fn lower_end(scores: &[f64], bets: &[f64], threshold: f64) -> f64 {
     inside
 }
 
-/// The greatest mean the bets that the score falls short of it have not rejected.
-fn upper_end(scores: &[f64], bets: &[f64], threshold: f64) -> f64 {
-    let rejected =
-        |mean: f64| capital(scores, bets, |bet, score| down(bet, score, mean)) >= threshold;
-    if !rejected(1.0_f64) {
-        return 1.0_f64;
-    }
-    let (mut inside, mut outside) = (0.0_f64, 1.0_f64);
-    for _ in 0..BISECTIONS {
-        let middle = inside.midpoint(outside);
-        if rejected(middle) {
-            outside = middle;
-        } else {
-            inside = middle;
-        }
-    }
-    inside
-}
-
-/// A strategy against a baseline over a fixed number of pairs, by the normal approximation
-/// to the mean of independent pairs.
+/// Fixed-sample Hoeffding bounds for independent pairs with outcomes in [0, 1].
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
-pub struct Fixed {
+pub(super) struct Fixed {
     /// `a`'s win rate: the mean over pairs of the share of the two matches it won.
-    pub win_rate: f64,
+    pub(super) win_rate: f64,
     /// The win rate's one-sided lower bound at `level`.
-    pub lower_bound: f64,
-    /// 1 − `alpha` / family size: Bonferroni's share, so that a family's bounds hold together
-    /// with probability 1 − `alpha`.
-    pub level: f64,
+    pub(super) lower_bound: f64,
+    /// One-sided confidence level after the family's Bonferroni correction.
+    pub(super) level: f64,
     /// `a`'s mean pair score, a draw counting half.
-    pub score: f64,
+    pub(super) score: f64,
     /// Its two-sided interval at level 1 − `alpha`, within [0, 1].
-    pub interval: [f64; 2],
+    pub(super) interval: [f64; 2],
 }
 
-/// The mean of `values` and its standard error from the sample variance; `None` for fewer
-/// than two values.
-fn mean_error(values: impl ExactSizeIterator<Item = f64> + Clone) -> Option<(f64, f64)> {
-    let count = f64::from(u32::try_from(values.len()).ok()?);
+/// Fixed-sample bounds on pair means, including when every observed pair has the same score.
+#[must_use]
+pub(super) fn fixed(pairs: &[Pair], alpha: f64, family: u32) -> Option<Fixed> {
+    let mut count = 0.0_f64;
+    let mut wins = 0.0_f64;
+    let mut scores = 0.0_f64;
+    for pair in pairs {
+        count += 1.0_f64;
+        wins += pair.win_share();
+        scores += pair.score();
+    }
     if count < 2.0_f64 {
         return None;
     }
-    let mean = values.clone().sum::<f64>() / count;
-    let squares: f64 = values.map(|value| (value - mean).powi(2)).sum();
-    Some((mean, (squares / (count - 1.0) / count).sqrt()))
-}
-
-/// Compare `a` with a baseline on `pairs`, one of `family` comparisons whose bounds must
-/// hold together at level 1 − `alpha`; `None` for fewer than two pairs.
-#[must_use]
-pub fn fixed(pairs: &[Pair], alpha: f64, family: u32) -> Option<Fixed> {
-    let level = 1.0_f64 - alpha / f64::from(family.max(1));
-    let (win_rate, win_error) = mean_error(pairs.iter().map(|pair| pair.win_share()))?;
-    let (score, score_error) = mean_error(pairs.iter().map(|pair| pair.score()))?;
-    let half = normal_quantile(1.0 - alpha / 2.0) * score_error;
+    let win_rate = wins / count;
+    let score = scores / count;
+    let family = f64::from(family);
+    let radius = |log_tails: f64| ((log_tails - alpha.ln()) / (2.0 * count)).sqrt();
+    let half = radius(LN_2);
     Some(Fixed {
         win_rate,
-        lower_bound: normal_quantile(level).mul_add(-win_error, win_rate),
-        level,
+        lower_bound: (win_rate - radius(family.ln())).max(0.0),
+        level: 1.0 - alpha / family,
         score,
         interval: [(score - half).max(0.0), (score + half).min(1.0)],
     })
-}
-
-/// The quantile of the standard normal distribution at probability `p` in (0, 1), by
-/// Wichura's algorithm AS 241 (PPND16), accurate to about 1e-16.
-#[expect(
-    clippy::unreadable_literal,
-    clippy::excessive_precision,
-    reason = "AS 241's published coefficients, digit for digit"
-)]
-fn normal_quantile(p: f64) -> f64 {
-    const CENTRAL: [[f64; 8]; 2] = [
-        [
-            3.387132872796366608,
-            133.14166789178437745,
-            1971.5909503065514427,
-            13731.693765509461125,
-            45921.953931549871457,
-            67265.770927008700853,
-            33430.575583588128105,
-            2509.0809287301226727,
-        ],
-        [
-            1.0,
-            42.313330701600911252,
-            687.1870074920579083,
-            5394.1960214247511077,
-            21213.794301586595867,
-            39307.89580009271061,
-            28729.085735721942674,
-            5226.495278852545925,
-        ],
-    ];
-    const NEAR: [[f64; 8]; 2] = [
-        [
-            1.42343711074968357734,
-            4.6303378461565452959,
-            5.7694972214606914055,
-            3.64784832476320460504,
-            1.27045825245236838258,
-            0.24178072517745061177,
-            0.0227238449892691845833,
-            7.7454501427834140764e-4,
-        ],
-        [
-            1.0,
-            2.05319162663775882187,
-            1.6763848301838038494,
-            0.68976733498510000455,
-            0.14810397642748007459,
-            0.0151986665636164571966,
-            5.475938084995344946e-4,
-            1.05075007164441684324e-9,
-        ],
-    ];
-    const FAR: [[f64; 8]; 2] = [
-        [
-            6.6579046435011037772,
-            5.4637849111641143699,
-            1.7848265399172913358,
-            0.29656057182850489123,
-            0.026532189526576123093,
-            0.0012426609473880784386,
-            2.71155556874348757815e-5,
-            2.01033439929228813265e-7,
-        ],
-        [
-            1.0,
-            0.59983220655588793769,
-            0.13692988092273580531,
-            0.0148753612908506148525,
-            7.868691311456132591e-4,
-            1.8463183175100546818e-5,
-            1.4215117583164458887e-7,
-            2.04426310338993978564e-15,
-        ],
-    ];
-    let ratio = |[numerator, denominator]: &[[f64; 8]; 2], at: f64| {
-        let horner = |coefficients: &[f64; 8]| {
-            coefficients
-                .iter()
-                .rev()
-                .fold(0.0_f64, |sum, coefficient| sum.mul_add(at, *coefficient))
-        };
-        horner(numerator) / horner(denominator)
-    };
-    let q = p - 0.5_f64;
-    if q.abs() <= 0.425_f64 {
-        return q * ratio(&CENTRAL, q.mul_add(-q, 0.180_625_f64));
-    }
-    let tail = (-p.min(1.0 - p).ln()).sqrt();
-    let quantile = if tail <= 5.0_f64 {
-        ratio(&NEAR, tail - 1.6_f64)
-    } else {
-        ratio(&FAR, tail - 5.0_f64)
-    };
-    if q < 0.0_f64 { -quantile } else { quantile }
 }
 
 #[cfg(test)]
@@ -399,7 +282,7 @@ mod tests {
         reason = "literal score tables and reference values"
     )]
 
-    use super::{Decision, Pair, Sequential, fixed, mean_error, normal_quantile};
+    use super::{Decision, Pair, Sequential, fixed};
     use core::iter::repeat_with;
     use rand::{RngExt as _, SeedableRng as _};
     use rand_chacha::ChaCha8Rng;
@@ -443,22 +326,12 @@ mod tests {
     }
 
     #[test]
-    fn the_normal_quantile_matches_reference_values_in_every_region() {
-        // Reference values from an independent AS 241 implementation (Python's NormalDist).
-        for (p, expected) in [
-            (0.5, 0.0),
-            (0.975, 1.959_963_984_540_053_6),
-            (0.9875, 2.241_402_727_604_946_4),
-            (0.025, -1.959_963_984_540_053_8),
-            (0.999_999, 4.753_424_308_817_089),
-            (1e-12, -7.034_483_825_301_132),
-        ] {
-            let quantile = normal_quantile(p);
-            assert!(
-                (quantile - expected).abs() <= 1e-14 * expected.abs().max(1.0),
-                "{p}: {quantile}"
-            );
-        }
+    fn two_swept_pairs_do_not_establish_a_population_win_rate_above_half() {
+        // A fair opponent that always wins or loses both seats sweeps two pairs one time in four.
+        let compared = fixed(&[SCORED[4]; 2], 0.05, 2).unwrap();
+        assert!(compared.lower_bound <= 0.5);
+        assert!(compared.interval[0] <= 0.5);
+        assert_eq!(compared.interval[1], 1.0);
     }
 
     #[test]
@@ -543,21 +416,19 @@ mod tests {
 
     #[test]
     fn a_baseline_bound_reads_wins_while_the_score_counts_draws_half() {
-        let pairs = [SCORED[4], SCORED[4], SCORED[1], SCORED[0]];
-        let compared = fixed(&pairs, 0.05, 2).unwrap();
-        // Win shares 1, 1, 0, 0 and scores 1, 1, 1/4, 0; the family of two halves alpha.
-        let win_error = (1.0_f64 / 3.0 / 4.0).sqrt();
+        let pairs = [SCORED[4], SCORED[4], SCORED[1], SCORED[0]].repeat(25);
+        let compared = fixed(&pairs, 0.05, 3).unwrap();
+        // Python math references for 100 pairs, three win-rate bounds and one score interval.
         for (value, expected) in [
             (compared.win_rate, 0.5),
             (compared.score, 0.5625),
-            (compared.level, 0.975),
-            (
-                compared.lower_bound,
-                1.959_963_984_540_053_6_f64.mul_add(-win_error, 0.5),
-            ),
+            (compared.level, 59.0 / 60.0),
+            (compared.lower_bound, 0.356_920_571_670_451_16),
+            (compared.interval[0], 0.426_689_848_425_938_05),
+            (compared.interval[1], 0.698_310_151_574_062),
         ] {
             assert!((value - expected).abs() < 1e-12, "{compared:?}");
         }
-        assert_eq!(mean_error([1.0].into_iter()), None);
+        assert!(fixed(&[SCORED[4]], 0.05, 2).is_none());
     }
 }

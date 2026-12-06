@@ -311,8 +311,9 @@ A contest fixes how strategies are judged before anyone develops them. One file 
 comparison's schedule and test, which pool they are played on, the compute every match may
 spend and how matches that reached no rules result are scored. `seal <contest.json>` checks
 the file and prints its SHA-256: publish that digest before development starts and keep the
-file, its held-out pool and its seeds private until the comparisons are played. This is the
-default contest: two candidates `x` and `y` against each other and each against both baselines.
+file, its held-out pool and its seeds private until the comparisons are played. The default
+contest compares candidates `x` and `y` with each other and with both baselines. Replace the
+example seeds with fresh private seeds and the placeholders with the pool digests.
 
 ```json
 {
@@ -335,14 +336,44 @@ default contest: two candidates `x` and `y` against each other and each against 
       "strategies": ["x", "random"],
       "seed": 2,
       "pairs": 500,
-      "test": { "baseline": { "alpha": 0.05, "family": "x" } }
+      "test": {
+        "baseline": { "method": "hoeffding", "alpha": 0.05, "family": "x" }
+      }
+    },
+    {
+      "name": "x-basic",
+      "strategies": ["x", "basic"],
+      "seed": 3,
+      "pairs": 500,
+      "test": {
+        "baseline": { "method": "hoeffding", "alpha": 0.05, "family": "x" }
+      }
+    },
+    {
+      "name": "y-random",
+      "strategies": ["y", "random"],
+      "seed": 4,
+      "pairs": 500,
+      "test": {
+        "baseline": { "method": "hoeffding", "alpha": 0.05, "family": "y" }
+      }
+    },
+    {
+      "name": "y-basic",
+      "strategies": ["y", "basic"],
+      "seed": 5,
+      "pairs": 500,
+      "test": {
+        "baseline": { "method": "hoeffding", "alpha": 0.05, "family": "y" }
+      }
     }
   ]
 }
 ```
 
-The other three comparisons, `x-basic`, `y-random` and `y-basic`, follow `x-random` with their
-own seeds; `y`'s name their family `y`.
+The coordinator selects the held-out decks by family and period before sealing the files.
+The digests identify the exact files chosen. The compute budget records the schedule's
+thread count and match limits.
 
 | Field                 | Content                                                                                                                   |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------- |
@@ -359,7 +390,10 @@ state, on the held-out pool, with `budget.jobs` threads.
 `summary.json` and `pairs.jsonl` of each directory and writes `stats.json`. With `--sealed`
 it first checks that the contest file has the published digest. Each report must answer one
 comparison, on the held-out pool and under the budget, and all of them must come from one
-executable and one set of inputs. A comparison no report answers is `not_run`.
+executable and one set of inputs. The pair file must contain the scheduled number of rows,
+numbered from zero, with the corresponding engine seed and both seat assignments in order.
+A truncated pair or an absent `winner` field is an error. A rules draw has an explicit
+`"winner": null`. A comparison no report answers is `not_run`.
 
 #### Scoring
 
@@ -369,13 +403,18 @@ that reached no rules result is scored as `unfinished` says, by whom the
 [schedule](#schedule) holds `responsible`. A match held against the `engine`, a replay that
 differed included, always halts the comparison: the batch is investigated, the fault fixed
 and the schedule played again from its first pair. Pairs are entered in the schedule's order
-up to the first one with a halting match. Every unfinished match is listed with how it was
-scored, entered or not.
+up to the first one with a halting match. A sequential decision reached before that pair
+stands. The report lists every unfinished match and replay disagreement, including those
+after the decision. A differing replay counts as an engine failure. An unattributed
+failure of kind `decision_limit` or `event_limit` follows the limit policy. A missing or
+rejected strategy answer needs an attribution. Other engine failures halt the comparison.
 
 #### Sequential test
 
-A `sequential` comparison judges `a` against `b` on the pair scores `x_1, x_2, …` alone, with
-no assumption about their distribution beyond lying in [0, 1]. It enters pairs until it
+A `sequential` comparison uses a paired betting e-process. The schedule draws each pair
+independently from the same pool with the same weights. Its score `x_i` lies in [0, 1] and
+has the same conditional mean given all earlier pairs. The two games within a pair can be
+dependent. The test enters pairs until it
 decides, and is `inconclusive` if the schedule's pairs run out first or `halted` if a halt
 comes first. For a mean `m`, it bets the share `λ_t` of its capital that the score exceeds
 `m`, or falls short of it:
@@ -388,12 +427,12 @@ v_t     = (1/4 + Σ_(j ≤ t) (x_j − u_j)²) / (t + 1)
 u_j     = (1/2 + x_1 + … + x_j) / (j + 1)
 ```
 
-`λ_i` is the bet that grows fastest against a shift of `delta` while the scores before pair
-`i` estimate the variance (starting from a pseudo-score of 1/2 with variance 1/4); the
-minimum keeps every factor at least 1/2. If the expected score is at most `m`, `K+(m)`
-cannot grow in expectation, so the chance that it ever reaches `1 / p` is at most `p`
-(Ville's inequality); likewise `K-(m)` if the expected score is at least `m`. After each pair
-the first of these that holds decides:
+Earlier scores set the stake for a shift of `delta` using a quadratic approximation to
+expected log growth. The cap keeps every factor at least 1/2. At `m = 0` the upward bet is
+uncapped and at `m = 1` the downward bet is uncapped. When each conditional expected score
+is at most `m`, Ville's inequality bounds the chance that `K+(m)` ever reaches `1 / p` by
+`p`. The same argument applies to `K-(m)` for conditional means at least `m`. After each
+pair the first applicable row decides.
 
 | Decision        | When                                                          | Wrong with probability at most                |
 | --------------- | ------------------------------------------------------------- | --------------------------------------------- |
@@ -401,24 +440,42 @@ the first of these that holds decides:
 | `b_better`      | `K-(1/2) ≥ 2 / alpha`                                         | `alpha / 2`, when `b` is not better           |
 | `no_difference` | `K-(1/2 + delta) ≥ 1 / beta` and `K+(1/2 − delta) ≥ 1 / beta` | `beta`, when one is better by `delta` or more |
 
-The interval is the set of means `m` with `K+(m)` and `K-(m)` both below `2 / alpha`: a
-confidence sequence, which holds at level `1 − alpha` at whichever pair the test stopped.
-The test is symmetric: exchanging `a` and `b` mirrors the decision, the evidence and the
-interval. A generalized SPRT that plugs the estimated variance into a normal or pentanomial
-likelihood ratio is not used: with `delta` this large it decides after a pair or two of
-identical scores, and the pairs of two deterministic copies of one strategy all score 1/2.
+The interval contains the means `m` with both capitals below `2 / alpha`. This confidence
+sequence holds at level `1 − alpha` at the stopping pair. Sum the log factors in pair order.
+For the lower endpoint, keep 0 if its upward capital is below threshold. Otherwise bisect
+between rejected 0 and accepted 1, updating the endpoint with the midpoint's rejection
+status. For the upper endpoint use downward capital, starting at 1 and bisecting towards
+0 if necessary. Return the accepted endpoint after 60 halvings. With zero entered pairs
+the interval is [0, 1] and the mean is `null`. Exchanging the strategies mirrors both
+the decision and the interval. [Waudby-Smith and Ramdas](https://arxiv.org/abs/2010.09686)
+
+With every pair scoring 1/2, the trial's plug-in normal SPRT stopped after two pairs.
+At the default parameters the betting test needs 58 such pairs for `no_difference`.
+Its error bounds continue to hold while the variance estimate is small. The probability
+of reaching the cap without a decision depends on the pair distribution.
 
 #### Baseline test
 
-A `baseline` comparison shows that `a` wins more than half its matches against a baseline,
-over all of the schedule's pairs. A pair's win share is the matches `a` won over 2, a draw
-not counting. The win rate is their mean `w` over the `n` pairs and its lower bound is
-`w − z · s / √n`, with `s` the sample standard deviation of the win shares and `z` the
-standard normal quantile at `1 − alpha / k`, `k` being the number of baseline comparisons
-that name the same `family`: the family's bounds hold together with probability
-`1 − alpha`. The comparison is `pass` when the bound exceeds 1/2, otherwise `fail`, and
-`halted` when a halt came before the last pair. The score, draws counting half, is reported
-with its two-sided normal interval at level `1 − alpha`, clipped to [0, 1].
+A `baseline` comparison uses all `n` scheduled pairs. For each pair count the games awarded
+to `a` under the sealed policy and divide by two. Their mean `w` estimates the win rate.
+Let `s` be the mean pair score, which gives half credit for a draw. Every baseline in the
+same `family` uses one shared `alpha`. The family size `k` includes unplayed comparisons.
+The required `method` value `hoeffding` binds the estimator to the sealed contest bytes.
+
+For independent pairs in [0, 1], Hoeffding's inequality gives finite-sample bounds even
+when every observed pair has the same result. Bonferroni allocates `alpha / k` to each
+one-sided win-rate bound, so all bounds in the family cover together with probability at
+least `1 − alpha`. The score interval covers each comparison individually with probability
+at least `1 − alpha`. Use natural logarithms. [Hoeffding's inequality](https://doi.org/10.1080/01621459.1963.10500830)
+
+```text
+lower_bound = max(0, w − sqrt(ln(k / alpha) / (2n)))
+margin      = sqrt(ln(2 / alpha) / (2n))
+interval    = [max(0, s − margin), min(1, s + margin)]
+```
+
+The comparison is `pass` when `lower_bound > 1/2` and `fail` otherwise. A halting match
+in any scheduled pair yields `halted` and the report omits the fixed-sample bounds.
 
 #### Judgement
 
@@ -427,17 +484,18 @@ with its two-sided normal interval at level `1 − alpha`, clipped to [0, 1].
 `reports` the pool, the identity, the inputs and the executable all reports share. Each
 comparison repeats its entry in the contest and adds:
 
-| Field                                             | Content                                                                                                             |
-| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `decision`                                        | `a_better`, `b_better`, `no_difference`, `inconclusive`, `pass`, `fail`, `halted` or `not_run`                      |
-| `played`, `entered`                               | Pairs in the report, and pairs the test used                                                                        |
-| `games`                                           | Matches `a` won, drew and lost over the entered pairs, and the denominator `of`                                     |
-| `pair_scores`                                     | Entered pairs by score: `0`, `1/4`, `1/2`, `3/4`, `1`                                                               |
-| `unfinished`                                      | Each match with no rules result or a differing replay: its pair, match, `end`, `responsible`, `detail` and `scored` |
-| `halt`                                            | The pair and match that halted the comparison                                                                       |
-| `score`, `interval`                               | `a`'s mean pair score and its interval: the confidence sequence, or the normal interval                             |
-| `evidence`, `thresholds`                          | Sequential: the natural logarithms of the four capitals above, and of `2 / alpha`, `1 / beta`                       |
-| `win_rate`, `lower_bound`, `level`, `family_size` | Baseline: the win rate, its bound, `1 − alpha / k` and `k`                                                          |
+| Field                                             | Content                                                                                                                                              |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `decision`                                        | `a_better`, `b_better`, `no_difference`, `inconclusive`, `pass`, `fail`, `halted` or `not_run`                                                       |
+| `played`, `entered`                               | Pairs in the report, and pairs the test used                                                                                                         |
+| `games`                                           | Matches `a` won, drew and lost over the entered pairs, and the denominator `of`                                                                      |
+| `raw_games`                                       | Recorded rules wins, draws and losses over the whole schedule, and the number of finished games `of`, including finished games whose replay differed |
+| `pair_scores`                                     | Entered pairs by score: `0`, `1/4`, `1/2`, `3/4`, `1`                                                                                                |
+| `unfinished`                                      | Each match with no rules result or a differing replay: its pair, match, `end`, `responsible`, `detail` and `scored`                                  |
+| `halt`                                            | The pair and match that halted the comparison                                                                                                        |
+| `score`, `interval`                               | `a`'s mean pair score and its confidence sequence or fixed-sample Hoeffding interval                                                                 |
+| `evidence`, `thresholds`                          | Sequential: the natural logarithms of the four capitals above, and of `2 / alpha`, `1 / beta`                                                        |
+| `win_rate`, `lower_bound`, `level`, `family_size` | Baseline: the win rate, its bound, `1 − alpha / k` and `k`                                                                                           |
 
 Every figure follows from `pairs.jsonl` and the contest by the rules above, so anyone can
 recompute a judgement without this tool.

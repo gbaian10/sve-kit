@@ -156,6 +156,11 @@ fn drawn(purpose: &str, seed: u64, pair: u64) -> u64 {
         .fold(0, |digest, byte| (digest << 8_u8) | u64::from(*byte))
 }
 
+/// The pairing's engine seed as recorded in a schedule report.
+pub(super) fn report_engine_seed(seed: u64, pair: u64) -> String {
+    drawn("engine", seed, pair).to_string()
+}
+
 /// The authority answers for what it did; a strategy for an answer it did not give or that
 /// was refused; nobody for a match the count limits stopped. The first-player question is
 /// the referee's to answer, so no strategy answers for it.

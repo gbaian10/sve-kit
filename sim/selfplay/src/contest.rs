@@ -8,63 +8,64 @@
 //! reports alone.
 
 use crate::play::Limits;
-use crate::schedule::{Responsible, Side};
+use crate::schedule::{Responsible, Side, report_engine_seed};
 use crate::strength::{Decision, Pair, Sequential, fixed};
 use alloc::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::fs::read_to_string;
 use std::path::Path;
+use sve_battle_contract::Identity;
 
 /// A contest file.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Contest {
+pub(super) struct Contest {
     /// The pool the comparisons are played on and the pools strategies are developed on.
-    pub split: Split,
+    pub(super) split: Split,
     /// What every comparison is played under.
-    pub budget: Budget,
+    pub(super) budget: Budget,
     /// How a match that reached no rules result is scored.
-    pub unfinished: Unfinished,
+    pub(super) unfinished: Unfinished,
     /// The comparisons, each played as one schedule.
-    pub comparisons: Vec<Comparison>,
+    pub(super) comparisons: Vec<Comparison>,
 }
 
 /// The data split, each pool named by the SHA-256 of its file.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Split {
+pub(super) struct Split {
     /// The pool every comparison is played on, kept from development.
-    pub held_out: String,
+    held_out: String,
     /// The pools strategies may be developed and tuned on.
-    pub practice: Vec<String>,
+    practice: Vec<String>,
 }
 
 /// The compute every comparison is played under.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Budget {
+pub(super) struct Budget {
     /// Threads playing each schedule.
-    pub jobs: usize,
+    jobs: usize,
     /// Count-based stops of every match.
-    pub limits: Limits,
+    limits: Limits,
 }
 
 /// The scoring of matches that reached no rules result. A match the authority, the host or
 /// the tool failed always halts its comparison: it is investigated, fixed and played again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Unfinished {
+pub(super) struct Unfinished {
     /// A match whose strategy gave no answer, or answers the authority refused.
-    pub strategy: Forfeit,
+    strategy: Forfeit,
     /// A match a count limit stopped.
-    pub limit: Adjudication,
+    limit: Adjudication,
 }
 
 /// What a strategy's failure in a match counts as.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum Forfeit {
+enum Forfeit {
     /// The strategy at fault loses the match.
     Loss,
     /// The comparison halts there.
@@ -74,7 +75,7 @@ pub enum Forfeit {
 /// What a match a count limit stopped counts as.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum Adjudication {
+enum Adjudication {
     /// A draw.
     Draw,
     /// The comparison halts there.
@@ -84,23 +85,23 @@ pub enum Adjudication {
 /// One comparison: a schedule of the two strategies on the held-out pool and its test.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Comparison {
+pub(super) struct Comparison {
     /// Unique in the contest.
-    pub name: String,
+    name: String,
     /// The schedule's strategies, `a` then `b`, as a schedule names them.
-    pub strategies: [String; 2],
+    strategies: [String; 2],
     /// The schedule's seed.
-    pub seed: u64,
+    seed: u64,
     /// The schedule's pairing units: the sequential test's cap, or a baseline's sample.
-    pub pairs: u64,
+    pairs: u64,
     /// How the pairs are judged.
-    pub test: Test,
+    test: Test,
 }
 
 /// How a comparison's pairs are judged.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum Test {
+enum Test {
     /// Pairs are entered in order until the paired sequential test decides.
     Sequential(Sequential),
     /// Strategy `a` must win more than half of its matches against a baseline, shown by a
@@ -111,25 +112,31 @@ pub enum Test {
 /// A baseline comparison's parameters.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Baseline {
+struct Baseline {
+    /// Sealed with the parameters so a change of estimator requires a new contest digest.
+    method: BaselineMethod,
     /// Chance that some lower bound of the family is wrong.
-    pub alpha: f64,
+    alpha: f64,
     /// The comparisons whose bounds must hold together, such as one strategy's baselines.
-    pub family: String,
+    family: String,
 }
 
-/// What a schedule report states about how it was played.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum BaselineMethod {
+    Hoeffding,
+}
+
 #[derive(Clone, Debug, Deserialize)]
 struct Summary {
     schedule: Stated,
     pool: Pool,
-    identity: Value,
+    identity: Identity,
     inputs_sha256: String,
     executable_sha256: String,
     jobs: usize,
 }
 
-/// A schedule file as a report states it.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 struct Stated {
     seed: u64,
@@ -138,7 +145,6 @@ struct Stated {
     limits: Limits,
 }
 
-/// The pool a schedule was played on.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct Pool {
     date: String,
@@ -151,22 +157,47 @@ struct Pool {
 #[derive(Clone, Debug, Deserialize)]
 struct Reported {
     pair: u64,
+    engine_seed: String,
     games: [Game; 2],
 }
 
-/// A match of a pair line.
 #[derive(Clone, Debug, Deserialize)]
 struct Game {
+    seats: [Side; 2],
     end: String,
+    #[serde(deserialize_with = "Deserialize::deserialize")]
     winner: Option<Side>,
     responsible: Option<Responsible>,
     detail: Option<String>,
     diverged: Option<String>,
 }
 
+impl Game {
+    fn attribution(&self) -> Result<Option<Responsible>, &'static str> {
+        if self.end != "finished" && self.winner.is_some() {
+            return Err("an unfinished game has a winner");
+        }
+        if self.diverged.is_some() || self.responsible == Some(Responsible::Engine) {
+            return Ok(Some(Responsible::Engine));
+        }
+        match (self.end.as_str(), self.responsible) {
+            ("finished" | "decision_limit" | "event_limit", None) => Ok(None),
+            ("no_answer" | "rejected", Some(side)) => Ok(Some(side)),
+            ("no_answer" | "rejected", None) => {
+                Err("a missing or rejected answer needs a responsible party")
+            }
+            (_, Some(_)) => {
+                Err("only a missing or rejected answer can be attributed to a strategy")
+            }
+            // The schedule attributes all other failures to the engine.
+            (_, None) => Ok(Some(Responsible::Engine)),
+        }
+    }
+}
+
 /// A schedule's reports as the judge reads them.
 #[derive(Clone, Debug)]
-pub struct ScheduleReport {
+pub(super) struct ScheduleReport {
     summary: Summary,
     pairs: Vec<Reported>,
 }
@@ -185,7 +216,7 @@ impl ScheduleReport {
     ///
     /// # Errors
     /// A file is missing or does not state a whole schedule.
-    pub fn read(directory: &Path) -> Result<Self, String> {
+    pub(super) fn read(directory: &Path) -> Result<Self, String> {
         let file = |name: &str| {
             let path = directory.join(name);
             read_to_string(&path).map_err(|error| format!("{}: {error}", path.display()))
@@ -199,30 +230,55 @@ impl ScheduleReport {
     /// # Errors
     /// Either does not parse, or the pair report does not hold the schedule's pairing units
     /// in order.
-    pub fn parse(summary: &str, pairs: &str) -> Result<Self, String> {
+    fn parse(summary: &str, pairs: &str) -> Result<Self, String> {
         let summary: Summary =
             serde_json::from_str(summary).map_err(|error| format!("summary.json: {error}"))?;
-        let pairs = pairs
-            .lines()
-            .map(serde_json::from_str)
-            .collect::<Result<Vec<Reported>, _>>()
-            .map_err(|error| format!("pairs.jsonl: {error}"))?;
-        let ordered = pairs
-            .iter()
-            .zip(0_u64..)
-            .all(|(line, pair)| line.pair == pair);
-        if !ordered || u64::try_from(pairs.len()).ok() != Some(summary.schedule.pairs) {
+        if !is_digest(&summary.inputs_sha256) || !is_digest(&summary.executable_sha256) {
+            return Err(
+                "summary.json: expected SHA-256 digests for the inputs and executable".into(),
+            );
+        }
+        let mut reported = Vec::new();
+        for (text, pair) in pairs.lines().zip(0_u64..) {
+            let mut line: Reported = serde_json::from_str(text)
+                .map_err(|error| format!("pairs.jsonl pair {pair}: {error}"))?;
+            if line.pair != pair
+                || line.engine_seed != report_engine_seed(summary.schedule.seed, pair)
+            {
+                return Err(format!(
+                    "pairs.jsonl: pair {pair} does not match its schedule position and seed"
+                ));
+            }
+            for (game, seats) in line
+                .games
+                .iter_mut()
+                .zip([[Side::A, Side::B], [Side::B, Side::A]])
+            {
+                if game.seats != seats {
+                    return Err(format!(
+                        "pairs.jsonl: pair {pair} must play both seat assignments in order"
+                    ));
+                }
+                game.responsible = game
+                    .attribution()
+                    .map_err(|error| format!("pairs.jsonl pair {pair}: {error}"))?;
+            }
+            reported.push(line);
+        }
+        if u64::try_from(reported.len()).ok() != Some(summary.schedule.pairs) {
             return Err(format!(
-                "pairs.jsonl does not hold the schedule's {} pairing units in order",
+                "pairs.jsonl does not hold the schedule's {} pairing units",
                 summary.schedule.pairs
             ));
         }
-        Ok(Self { summary, pairs })
+        Ok(Self {
+            summary,
+            pairs: reported,
+        })
     }
 }
 
 impl Unfinished {
-    /// What a match counts as for strategy `a`.
     fn scored(self, game: &Game) -> Scored {
         match (game.responsible, game.end.as_str()) {
             (None, "finished") => match game.winner {
@@ -261,7 +317,7 @@ impl Contest {
     /// The file does not parse, names a pool by anything but the lowercase SHA-256 of its
     /// file, keeps the held-out pool for practice, has no comparison, repeats a name or the
     /// strategies and seed of a schedule, or states a test parameter out of range.
-    pub fn parse(text: &str) -> Result<Self, String> {
+    pub(super) fn parse(text: &str) -> Result<Self, String> {
         let contest: Self =
             serde_json::from_str(text).map_err(|error| format!("contest: {error}"))?;
         let split = &contest.split;
@@ -275,6 +331,7 @@ impl Contest {
             return Err("contest: budget.jobs and the comparisons must not be empty".into());
         }
         let (mut names, mut schedules) = (BTreeSet::new(), BTreeSet::new());
+        let mut family_alphas = BTreeMap::new();
         for comparison in &contest.comparisons {
             let name = &comparison.name;
             let schedule = (&comparison.strategies, comparison.seed);
@@ -293,6 +350,15 @@ impl Contest {
                         && probability(sequential.beta)
                 }
                 Test::Baseline(baseline) => {
+                    if let Some(previous) =
+                        family_alphas.insert(&baseline.family, baseline.alpha.to_bits())
+                        && previous != baseline.alpha.to_bits()
+                    {
+                        return Err(format!(
+                            "contest: baseline family {:?} must use one alpha",
+                            baseline.family
+                        ));
+                    }
                     comparison.pairs > 1
                         && probability(baseline.alpha)
                         && !baseline.family.is_empty()
@@ -313,7 +379,7 @@ impl Contest {
     /// # Errors
     /// No report, a report played under another budget, on another pool, executable or
     /// inputs than the others, or answering no comparison or one another report answers.
-    pub fn judge(&self, reports: &[ScheduleReport]) -> Result<Judged, String> {
+    pub(super) fn judge(&self, reports: &[ScheduleReport]) -> Result<Judged, String> {
         let first = &reports.first().ok_or("stats: no schedule report")?.summary;
         let mut answered = BTreeMap::new();
         for report in reports {
@@ -321,10 +387,12 @@ impl Contest {
             let stated = &summary.schedule;
             let shared = summary.identity == first.identity
                 && summary.inputs_sha256 == first.inputs_sha256
-                && summary.executable_sha256 == first.executable_sha256;
+                && summary.executable_sha256 == first.executable_sha256
+                && summary.pool == first.pool;
             if !shared {
                 return Err(
-                    "stats: the reports were not all played by one executable on one input".into(),
+                    "stats: reports disagree on the pool, content identity, inputs or executable"
+                        .into(),
                 );
             }
             if summary.pool.sha256 != self.split.held_out
@@ -394,11 +462,11 @@ impl Contest {
 
 /// A contest's judgement.
 #[derive(Clone, Debug)]
-pub struct Judged {
+pub(super) struct Judged {
     /// What all the reports share: the pool, the inputs and the executable.
-    pub reports: Value,
+    pub(super) reports: Value,
     /// One per comparison, in the contest's order: its line in `stats.json` and its summary.
-    pub verdicts: Vec<(Value, String)>,
+    pub(super) verdicts: Vec<(Value, String)>,
 }
 
 /// Matches won, drawn and lost by `a` over some pairs.
@@ -407,8 +475,20 @@ struct Games {
     wins: u64,
     draws: u64,
     losses: u64,
-    /// Twice the pairs.
+    /// Matches included in this tally.
     of: u64,
+}
+
+impl Games {
+    const fn finished(&mut self, winner: Option<Side>) {
+        let count = match winner {
+            Some(Side::A) => &mut self.wins,
+            Some(Side::B) => &mut self.losses,
+            None => &mut self.draws,
+        };
+        *count = count.saturating_add(1);
+        self.of = self.of.saturating_add(1);
+    }
 }
 
 /// The matches of `pairs` and the pairs by score, as counts of 0, 1/4, 1/2, 3/4 and 1.
@@ -441,6 +521,7 @@ fn tally(pairs: &[Pair]) -> (Games, Value) {
 struct Scoring {
     /// The pairs before the first that has a match that halts the comparison.
     entered: Vec<Pair>,
+    raw_games: Games,
     /// That pair and match.
     halt: Option<(u64, usize)>,
     /// Every match that reached no rules result or did not replay, with how it was scored.
@@ -451,12 +532,16 @@ impl ScheduleReport {
     /// Score every match and enter the pairs in order up to the first that halts.
     fn scoring(&self, policy: Unfinished) -> Scoring {
         let mut entered = Vec::new();
+        let mut raw_games = Games::default();
         let mut halt = None;
         let mut unfinished = Vec::new();
         for line in &self.pairs {
             let mut pair = Pair::default();
             let mut halted = None;
             for (index, game) in line.games.iter().enumerate() {
+                if game.end == "finished" {
+                    raw_games.finished(game.winner);
+                }
                 let scored = policy.scored(game);
                 match scored {
                     Scored::Win => pair.wins = pair.wins.saturating_add(1),
@@ -473,7 +558,7 @@ impl ScheduleReport {
                         Scored::Loss => "b",
                         Scored::Halt => "halt",
                     };
-                    let detail = game.detail.as_ref().or(game.diverged.as_ref());
+                    let detail = game.diverged.as_ref().or(game.detail.as_ref());
                     unfinished.push(json!({"pair": line.pair, "game": index, "end": game.end,
                         "responsible": game.responsible, "detail": detail, "scored": counted}));
                 }
@@ -486,6 +571,7 @@ impl ScheduleReport {
         }
         Scoring {
             entered,
+            raw_games,
             halt,
             unfinished,
         }
@@ -501,10 +587,10 @@ impl Comparison {
         (line, format!("{}: not run", self.name))
     }
 
-    /// Test the pairs `report` entered under `policy`.
     fn judge(&self, report: &ScheduleReport, policy: Unfinished, family: u32) -> (Value, String) {
         let Scoring {
             entered,
+            raw_games,
             halt,
             unfinished,
         } = report.scoring(policy);
@@ -558,7 +644,7 @@ impl Comparison {
         let played = report.pairs.len();
         put(
             json!({"decision": decision, "played": played, "entered": used.len(),
-            "games": games, "pair_scores": scores, "unfinished": unfinished}),
+            "games": games, "raw_games": raw_games, "pair_scores": scores, "unfinished": unfinished}),
         );
         let at = match (halt, decision) {
             (Some((pair, game)), "halted") => {
@@ -568,14 +654,18 @@ impl Comparison {
             _ => String::new(),
         };
         let text = format!(
-            "{}: {decision}{at} after {} of {played} pairs; a won {}, drew {}, lost {} of {} \
-             matches{summary}",
+            "{}: {decision}{at} after {} of {played} pairs; scored W/D/L {}/{}/{} of {}; \
+             rules W/D/L {}/{}/{} of {} finished matches{summary}",
             self.name,
             used.len(),
             games.wins,
             games.draws,
             games.losses,
             games.of,
+            raw_games.wins,
+            raw_games.draws,
+            raw_games.losses,
+            raw_games.of,
         );
         (Value::Object(fields), text)
     }
@@ -588,7 +678,7 @@ mod tests {
         reason = "synthetic reports are literal JSON"
     )]
 
-    use super::{Contest, ScheduleReport};
+    use super::{Contest, ScheduleReport, report_engine_seed};
     use core::iter::repeat_with;
     use serde_json::{Value, json};
 
@@ -604,9 +694,9 @@ mod tests {
                 {"name": "x-y", "strategies": ["x", "y"], "seed": 1, "pairs": 3,
                     "test": {"sequential": {"delta": 0.05, "alpha": 0.05, "beta": 0.05}}},
                 {"name": "x-random", "strategies": ["x", "random"], "seed": 2, "pairs": 4,
-                    "test": {"baseline": {"alpha": 0.05, "family": "x"}}},
+                    "test": {"baseline": {"method": "hoeffding", "alpha": 0.05, "family": "x"}}},
                 {"name": "x-basic", "strategies": ["x", "basic"], "seed": 3, "pairs": 4,
-                    "test": {"baseline": {"alpha": 0.05, "family": "x"}}},
+                    "test": {"baseline": {"method": "hoeffding", "alpha": 0.05, "family": "x"}}},
                 {"name": "x-x", "strategies": ["x", "x"], "seed": 4, "pairs": 4,
                     "test": {"sequential": {"delta": 0.05, "alpha": 0.05, "beta": 0.05}}}
             ]
@@ -617,22 +707,41 @@ mod tests {
         json!({"strategy": "loss", "limit": "draw"})
     }
 
-    /// A schedule report of `games`, `a`'s strategy first, played as the contest states.
-    fn report(seed: u64, strategies: [&str; 2], games: &[[Value; 2]]) -> ScheduleReport {
-        let summary = json!({
-            "schedule": {"seed": seed, "pairs": games.len(), "strategies": strategies,
+    fn summary(seed: u64, strategies: [&str; 2], pairs: usize) -> Value {
+        let content = json!({"id": "content", "sha256": PRACTICE});
+        json!({
+            "schedule": {"seed": seed, "pairs": pairs, "strategies": strategies,
                 "limits": {"decisions": 3000, "events": 2000}},
             "pool": {"date": "2026-12-06", "decks": 2, "sha256": HELD_OUT,
                 "restrictions_covered": true},
-            "identity": {"engine": "e"}, "inputs_sha256": "i", "executable_sha256": "x",
+            "identity": {"engine": content, "snapshot": content, "programs": content,
+                "rules": content, "region": "jp"},
+            "inputs_sha256": PRACTICE, "executable_sha256": HELD_OUT,
             "jobs": 4
-        });
-        let lines: Vec<String> = games
+        })
+    }
+
+    fn pair_line(seed: u64, pair: u64, mut games: [Value; 2]) -> Value {
+        games[0]["seats"] = json!(["a", "b"]);
+        games[1]["seats"] = json!(["b", "a"]);
+        json!({"pair": pair, "engine_seed": report_engine_seed(seed, pair), "games": games})
+    }
+
+    fn lines(seed: u64, games: &[[Value; 2]]) -> String {
+        let lines: Vec<_> = games
             .iter()
-            .enumerate()
-            .map(|(pair, games)| json!({"pair": pair, "games": games}).to_string())
+            .zip(0_u64..)
+            .map(|(games, pair)| pair_line(seed, pair, games.clone()).to_string())
             .collect();
-        ScheduleReport::parse(&summary.to_string(), &lines.join("\n")).unwrap()
+        lines.join("\n")
+    }
+
+    fn report(seed: u64, strategies: [&str; 2], games: &[[Value; 2]]) -> ScheduleReport {
+        ScheduleReport::parse(
+            &summary(seed, strategies, games.len()).to_string(),
+            &lines(seed, games),
+        )
+        .unwrap()
     }
 
     fn won(winner: Option<&str>) -> Value {
@@ -668,18 +777,25 @@ mod tests {
             ],
             &[("/comparisons/0/test/sequential/delta", json!(0.5))],
             &[("/comparisons/1/pairs", json!(1))],
-            &[("/budget/threads", json!(4))],
+            &[("/comparisons/2/test/baseline/alpha", json!(0.1))],
         ];
         for change in changes {
             let mut edited = valid.clone();
             for (pointer, value) in change {
-                match edited.pointer_mut(pointer) {
-                    Some(field) => *field = value.clone(),
-                    None => edited["budget"]["threads"] = value.clone(),
-                }
+                *edited.pointer_mut(pointer).unwrap() = value.clone();
             }
             Contest::parse(&edited.to_string()).unwrap_err();
         }
+        let mut old = valid.clone();
+        old["comparisons"][1]["test"]["baseline"]
+            .as_object_mut()
+            .unwrap()
+            .remove("method")
+            .unwrap();
+        Contest::parse(&old.to_string()).unwrap_err();
+        let mut unknown = valid;
+        unknown["budget"]["threads"] = json!(4);
+        Contest::parse(&unknown.to_string()).unwrap_err();
     }
 
     #[test]
@@ -701,6 +817,10 @@ mod tests {
         assert_eq!(
             baseline["games"],
             json!({"wins": 4, "draws": 2, "losses": 2, "of": 8})
+        );
+        assert_eq!(
+            baseline["raw_games"],
+            json!({"wins": 3, "draws": 1, "losses": 1, "of": 5})
         );
         assert_eq!(
             baseline["pair_scores"],
@@ -746,7 +866,7 @@ mod tests {
     #[test]
     fn an_engine_failure_halts_a_sequential_comparison_and_the_cap_leaves_it_inconclusive() {
         let fine = [won(Some("a")), won(Some("b"))];
-        let faulted = [won(Some("a")), failed("engine_fault", Some("engine"))];
+        let faulted = [won(Some("a")), failed("engine_fault", None)];
         let halted = judged(
             &contest(&forfeits()),
             &[report(
@@ -762,6 +882,7 @@ mod tests {
         );
         assert_eq!(halted[0]["halt"], json!({"pair": 1, "game": 1}));
         assert_eq!(halted[0]["unfinished"][0]["scored"], "halt");
+        assert_eq!(halted[0]["unfinished"][0]["responsible"], "engine");
 
         let capped = judged(
             &contest(&forfeits()),
@@ -773,21 +894,83 @@ mod tests {
     }
 
     #[test]
+    fn a_replay_disagreement_is_listed_even_after_a_self_play_decision() {
+        let drawn = [won(None), won(None)];
+        let mut games = vec![drawn; 200];
+        games[199][0] = json!({"end":"finished", "winner":"a", "diverged":"another board"});
+        let mut rules = contest(&forfeits());
+        rules["comparisons"][3]["pairs"] = json!(200);
+        let results = judged(&rules, &[report(4, ["x", "x"], &games)]);
+        let judged = &results[3];
+        assert_eq!(judged["decision"], "no_difference");
+        assert!(judged["entered"].as_u64().unwrap() < 199);
+        assert_eq!(judged["games"]["wins"], 0);
+        assert_eq!(
+            judged["raw_games"],
+            json!({"wins":1, "draws":399, "losses":0, "of":400})
+        );
+        assert_eq!(
+            judged["unfinished"],
+            json!([{"pair":199, "game":0, "end":"finished",
+            "responsible":"engine", "detail":"another board", "scored":"halt"}])
+        );
+    }
+
+    #[test]
+    fn only_complete_scheduled_pairs_with_explicit_results_can_be_judged() {
+        let header = summary(1, ["x", "y"], 1).to_string();
+        let valid = pair_line(1, 0, [won(Some("a")), won(None)]);
+        let mut missing_game = valid.clone();
+        missing_game["games"].as_array_mut().unwrap().pop().unwrap();
+        let mut repeated_game = valid.clone();
+        repeated_game["games"][1] = repeated_game["games"][0].clone();
+        let mut missing_winner = valid;
+        missing_winner["games"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("winner")
+            .unwrap();
+        let other_pair = pair_line(1, 1, [won(None), won(None)]);
+        let other_seed = pair_line(2, 0, [won(None), won(None)]);
+        for invalid in [
+            missing_game,
+            repeated_game,
+            missing_winner,
+            other_pair,
+            other_seed,
+        ] {
+            ScheduleReport::parse(&header, &invalid.to_string()).unwrap_err();
+        }
+        ScheduleReport::parse(&header, "").unwrap_err();
+        let missing_blame = pair_line(1, 0, [failed("rejected", None), won(None)]);
+        ScheduleReport::parse(&header, &missing_blame.to_string()).unwrap_err();
+    }
+
+    #[test]
     fn every_report_must_answer_one_comparison_on_the_held_out_pool_with_one_executable() {
         let contest = Contest::parse(&contest(&forfeits()).to_string()).unwrap();
         let games: Vec<[Value; 2]> = repeat_with(|| [won(Some("a")), won(Some("b"))])
             .take(4)
             .collect();
         let answered = report(2, ["x", "random"], &games);
-        let mut other_pool = answered.clone();
-        other_pool.summary.pool.sha256 = PRACTICE.to_owned();
-        let mut other_build = report(3, ["x", "basic"], &games);
-        other_build.summary.executable_sha256 = "z".to_owned();
+        let changed = |pointer: &str, value: Value| {
+            let mut header = summary(3, ["x", "basic"], games.len());
+            *header.pointer_mut(pointer).unwrap() = value;
+            ScheduleReport::parse(&header.to_string(), &lines(3, &games)).unwrap()
+        };
         for reports in [
-            vec![other_pool],
+            vec![changed("/pool/sha256", json!(PRACTICE))],
+            vec![changed("/jobs", json!(2))],
+            vec![changed("/schedule/limits/events", json!(42))],
             vec![answered.clone(), answered.clone()],
             vec![report(9, ["x", "random"], &games)],
-            vec![answered, other_build],
+            vec![
+                answered.clone(),
+                changed("/executable_sha256", json!(PRACTICE)),
+            ],
+            vec![answered.clone(), changed("/inputs_sha256", json!(HELD_OUT))],
+            vec![answered.clone(), changed("/pool/decks", json!(3))],
+            vec![answered, changed("/identity/region", json!("en"))],
         ] {
             contest.judge(&reports).unwrap_err();
         }
