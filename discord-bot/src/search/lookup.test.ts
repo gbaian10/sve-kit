@@ -109,7 +109,6 @@ describe("query rules", () => {
       ["cc", "BP04-LD01"],
       ["wave", "CP02-104"],
     ] as const)
-      // Typed whole and, the longer name, in part and a character off.
       for (const text of id === "cc" ? ["C.C."] : ["New Wave", "New W", "New Wive"]) {
         expect(hitOf(text, "en")).toEqual({
           cardId: `c:${id}`,
@@ -272,7 +271,6 @@ describe("query rules", () => {
     expect(byNumber.hits.map((hit) => hit.printingId)).toEqual(
       sorted.map((number) => `p:CP04-${number}`),
     )
-    // A name: the number of the printing the card opens as, the one its button shows.
     const byName = choices(lookup(scrambled, "測試主戰者"))
     expect(ids(byName)).toEqual(sorted.map((number) => `c:leader-${number}`))
     // The first of more are the first of that order, plain numbers before lettered.

@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import type { Fetcher } from "../../web/src/data/cdn"
 import { diskCachedFetcher, directoryFetcher } from "./data/fetcher"
 import { type CardData, loadCardData } from "./data/load"
+import { replyToPriceControl, replyToPriceQuery } from "./price/respond"
 import { decodeCustomId, decodeListId, selectedState } from "./reply/custom-id"
 import { type Button, componentsOf, type Reply, type StringSelect } from "./reply/message"
 import {
@@ -290,6 +291,54 @@ describe("replies", () => {
     ])
     expect(await listed("ja")).toEqual(["試作の竜騎士 · BP01-030", "試作の古龍 · BP01-031"])
     expect(await listed("zh-Hant")).toEqual(["試作龍騎士 · BP01-030", "試作古龍 · BP01-031"])
+  })
+
+  it("links to the first card's chosen region when its English name is listed first", async () => {
+    const list = data.records.list.filter((record) => record.entries.en)
+    const alike = spelledAlike(
+      { ...data, records: { ...data.records, list } },
+      "c:bp01-001",
+      "zh-Hant",
+      "en",
+    )
+    const reply = await replyToQuery(alike, "Prototype", { defaultLang: "ja", siteUrl: SITE })
+    expect(candidates(reply)[0]?.label).toBe("試作の見習い兵 · BP01-001")
+    expect(buttons(reply).find((item) => item.url)?.url).toBe(`${SITE}/cards?q=Prototype`)
+  })
+
+  it("keeps the reader's printing when the JP printing has a matching alias but no translated title", async () => {
+    const alike = spelledAlike(data, "c:bp01-030", "zh-Hant")
+    const jp = alike.regions.jp
+    const catalog = {
+      ...jp.catalog,
+      summary(id: string) {
+        const summary = jp.catalog.summary(id)
+        return summary?.intId === 1030
+          ? {
+              ...summary,
+              cardNo: "",
+              printedCode: null,
+              name: { ...summary.name, translations: {} },
+            }
+          : summary
+      },
+    }
+    const untranslated = { ...alike, regions: { ...alike.regions, jp: { ...jp, catalog } } }
+    const english = await replyToQuery(untranslated, "Drag", { defaultLang: "en" })
+    expect(candidates(english).map((item) => item.label)).toEqual([
+      "Prototype Dragoon · BP01EN-030",
+      "Prototype Elder Dragon · BP01EN-031",
+    ])
+    const [suggestion] = suggestCards(untranslated, "Prototype Dragoon", { defaultLang: "zh-Hant" })
+    expect(suggestion?.name).toBe("試作の竜騎士 · 番号なし")
+    const picked = await replyToCommand(untranslated, suggestion?.value ?? "")
+    expect(footer(picked)).toContain("番号なし · ゴールド · 日本語版")
+    const prices = await replyToPriceQuery(untranslated, "Drag", { defaultLang: "zh-Hant" })
+    const candidate = prices.container.components.find((item) => item.type === 1)?.components[0]
+    if (candidate?.type !== 2 || !candidate.custom_id) throw new Error("missing price button")
+    expect(candidate.label).toBe("試作の竜騎士 · 番号なし")
+    const preview = await replyToPriceControl(untranslated, candidate.custom_id, undefined)
+    expect(preview?.container.components[0]).toMatchObject({ type: 10, content: "## 試作の竜騎士" })
   })
 
   it("opens a name typed whole as the same card picked from a list in that language", async () => {

@@ -21,7 +21,7 @@ export interface Hit {
   readonly lang: TextLang
   /** The name the query matched or resembles; absent when a card number matched. */
   readonly matched?: string
-  /** The catalog language of that name, before the reader's settled a shared spelling. */
+  /** Catalog language before resolving a shared name for the reader. */
   readonly matchedLang?: TextLang
 }
 
@@ -76,12 +76,11 @@ interface Found {
 }
 
 /** The printing a name of that language is read on: EN for English where the card has one. */
-function nameRegion(record: CardRecord, lang: TextLang | undefined): Region {
+export function nameRegion(record: CardRecord, lang: TextLang | undefined): Region {
   const preferred: Region = lang === "en" ? "en" : "jp"
   return record.entries[preferred] ? preferred : preferred === "jp" ? "en" : "jp"
 }
 
-/** That printing and its card number, the one a list of candidates shows. */
 function namePrinting(record: CardRecord, lang: TextLang | undefined) {
   const region = nameRegion(record, lang)
   const entry = record.entries[region]

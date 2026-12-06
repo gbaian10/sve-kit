@@ -21,7 +21,7 @@ import {
 } from "./reply/message"
 import { stringsOf } from "./reply/strings"
 import { escapeMarkdown, truncate } from "./reply/text"
-import { type Hit, lookup } from "./search/lookup"
+import { type Hit, lookup, nameRegion } from "./search/lookup"
 
 // From text to replies. Everything Discord-specific stays in the adapter; this is what the
 // command-line trial and the tests call.
@@ -55,11 +55,13 @@ export function choiceOf(data: CardData, hit: Hit, stateOf: StateOf): Choice | n
   const state = stateOf(data, hit)
   const summary = data.regions[hit.region].catalog.summary(hit.printingId)
   if (!state || !summary) return null
-  const name =
-    summary.name.original.lang === hit.lang
-      ? summary.name.original.text
-      : (summary.name.translations[hit.lang] ?? summary.name.original.text)
-  return { state, name, cardNo: listedNumber(summary, hit.lang) }
+  const { original, translations } = summary.name
+  const translated = hit.lang === original.lang ? undefined : translations[hit.lang]
+  return {
+    state,
+    name: translated ?? original.text,
+    cardNo: listedNumber(summary, translated === undefined ? original.lang : hit.lang),
+  }
 }
 
 /**
@@ -96,7 +98,7 @@ function choiceIn(data: CardData, hit: Hit, lang: TextLang): Choice | null {
     // A number typed stays as it was typed; a name shows the number of the printing it opens.
     cardNo:
       hit.matched === undefined || named === undefined || summary === undefined
-        ? listedNumber(matched, lang)
+        ? listedNumber(matched, state.lang)
         : listedNumber(summary, lang),
   }
 }
@@ -138,11 +140,12 @@ function cardChoices(
   ) {
     // The reader's language settled the first name. Where it chose that card's printing too,
     // the list is one typed in it; otherwise only a language button moves a candidate to another.
-    const opens = (lang: TextLang) => choiceIn(data, first, lang)?.state.intId
+    const record = data.records.byId.get(first.cardId)
+    const changedRegion = record && nameRegion(record, original) !== first.region
     const before = named.get(baseline) ?? []
     const after = named.get(first.lang) ?? []
     if (
-      opens(original) !== opens(first.lang) ||
+      changedRegion ||
       (before.length === after.length &&
         before.every((choice, index) => choice.state.intId === after[index]?.state.intId))
     )
@@ -257,13 +260,17 @@ export async function replyForQuery<R>(
   // A hit without a matched name is a card number, whole or its first characters: it says
   // nothing of its reader's language. A name is answered in the language it was typed in.
   const numbers = result.hits.every((hit) => hit.matched === undefined)
+  const [first] = result.hits
+  // An English name on a JP-only card still searches the site in English.
+  const englishWithoutPrinting =
+    first?.matchedLang === "en" && !data.records.byId.get(first.cardId)?.entries.en
   return answers.choices(result.hits, {
     ...(options.userId !== undefined ? { userId: options.userId } : {}),
     ...(options.siteUrl !== undefined ? { siteUrl: options.siteUrl } : {}),
     query: result.query,
     total: result.total,
-    searchRegion: result.hits[0]?.matchedLang === "en" ? "en" : (result.hits[0]?.region ?? "jp"),
-    lang: numbers ? defaultLang : (result.hits[0]?.lang ?? defaultLang),
+    searchRegion: englishWithoutPrinting ? "en" : (first?.region ?? "jp"),
+    lang: numbers ? defaultLang : (first?.lang ?? defaultLang),
   })
 }
 
