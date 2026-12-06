@@ -229,9 +229,11 @@ python -m sve_scan index rec-ft2                                      # index/re
   of training to keep checking that)
 - Stage 3 added a set with a new frame style (GBF) and many new English printings. Continuing stage 2 re-creates
   the class weights from the current gallery, so new cards need no special handling. Against stage 2 on the same
-  gallery (each with its own index), top-1 on 165 new Japanese cards in the maintainer's photos (estimated at
-  least 40% visible, cut exactly at their SIFT-located corners) rose from .927 to .964; the five single-card
-  photo sets scored 397/429 and 399/429 (two runs of the same recipe: 392 and 399)
+  gallery (each with its own index), top-1 on 136 new Japanese cards from 21 maintainer photos rose from
+  124/136 (.912) to 130/136 (.956). The cards were estimated to be at least 40% visible and cropped at their
+  SIFT-located corners. This evaluation excludes the store buylist photo with price labels covering the name
+  bars. The five single-card photo sets scored 397/429 and 399/429 (two runs of the same recipe scored 392 and
+  399).
 
 Train both small candidates on the same gallery and stage 3 augmentation recipe. `rec-distill` uses the trained
 large checkpoint as the frozen teacher and starts both small backbones from ImageNet weights. The command

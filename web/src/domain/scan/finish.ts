@@ -1,7 +1,15 @@
+import {
+  alignedCrops,
+  FINISH_HEIGHT,
+  FINISH_WIDTH,
+  type FinishAlignment,
+  locatePrintings,
+  normalizedArt,
+} from "./finish-align"
+import type { Pixels } from "./geometry"
 import type { ScanCard } from "./search"
 
-// The recogniser cannot tell same-art printings apart; this tells SL from plain by frame hue against
-// each printing's official image. Premium (P) images equal the plain ones, so those stay plain.
+export { FINISH_HEIGHT, FINISH_WIDTH, type FinishAlignment } from "./finish-align"
 
 /** Frame regions as fractions of the card (x0, y0, x1, y1): cost and gem corners, then the name bar. */
 const REGIONS: readonly (readonly [number, number, number, number])[] = [
@@ -20,7 +28,7 @@ const FINISH_MARGIN = 10
 const FINISH_EMA = 0.3
 
 /** The (a, b) chroma of each frame region, in CIE Lab. */
-export type Finish = readonly (readonly [number, number])[]
+type Finish = readonly (readonly [number, number])[]
 
 function linear(v: number): number {
   const c = Math.min(255, v) / 255
@@ -31,16 +39,9 @@ function labF(t: number): number {
   return t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116
 }
 
-/**
- * The frame colours of a card image, RGBA `width` × `height`. `turned` reads the card upside
- * down (its frame is then at the top of the pixels).
- */
-export function finishOf(
-  rgba: Uint8ClampedArray,
-  width: number,
-  height: number,
-  turned = false,
-): Finish {
+function finishOf(rgba: Uint8ClampedArray): Finish {
+  const width = FINISH_WIDTH
+  const height = FINISH_HEIGHT
   const n = width * height
   let r = 0
   let g = 0
@@ -53,8 +54,7 @@ export function finishOf(
   // Gray world: scale each channel so the card's average is neutral.
   const all = (r + g + b) / 3
   const gain = [all / (r + n), all / (g + n), all / (b + n)] as const
-  return REGIONS.map(([rx0, ry0, rx1, ry1]) => {
-    const [x0, y0, x1, y1] = turned ? [1 - rx1, 1 - ry1, 1 - rx0, 1 - ry0] : [rx0, ry0, rx1, ry1]
+  return REGIONS.map(([x0, y0, x1, y1]) => {
     let a = 0
     let bb = 0
     let k = 0
@@ -99,40 +99,56 @@ export function finishGroups(cards: readonly ScanCard[]): Map<string, ScanCard[]
   return groups
 }
 
-/**
- * How far the photographed card is from each printing (mean hue gap over the regions where the
- * printings differ; the better of upright and turned). Null when all printings share one frame.
- */
+export interface FinishReference {
+  readonly finish: Finish
+  readonly art: Float32Array
+}
+
+/** An official image at the finish check's resolution. */
+export function finishReference(data: Uint8ClampedArray): FinishReference {
+  return {
+    finish: finishOf(data),
+    art: normalizedArt({ data, width: FINISH_WIDTH, height: FINISH_HEIGHT }),
+  }
+}
+
+/** Mean hue gap to each printing, reusing transforms from the same group if supplied. */
 export function finishScores(
-  references: readonly Finish[],
-  photo: readonly [Finish, Finish],
-): number[] | null {
+  references: readonly FinishReference[],
+  photo: Pixels,
+  previous?: readonly FinishAlignment[],
+): { scores: number[]; alignments: readonly FinishAlignment[] } | null {
   const first = references[0]
   if (!first) return null
-  const used = REGIONS.map((_, r) =>
-    references.some((ref) => {
-      const p = ref[r]
-      const q = first[r]
-      return p !== undefined && q !== undefined && hueGap(p, q) > FINISH_SPLIT
+  const used = first.finish.map((hue, region) =>
+    references.some(({ finish }) => {
+      const other = finish[region]
+      return other !== undefined && hueGap(other, hue) > FINISH_SPLIT
     }),
   )
   if (!used.some(Boolean)) return null
-  return references.map((ref) => {
-    const gap = (finish: Finish) => {
-      let sum = 0
-      let count = 0
-      used.forEach((on, r) => {
-        const p = finish[r]
-        const q = ref[r]
-        if (on && p !== undefined && q !== undefined) {
-          sum += hueGap(p, q)
-          count += 1
-        }
-      })
-      return sum / Math.max(count, 1)
-    }
-    return Math.min(gap(photo[0]), gap(photo[1]))
+  const alignments =
+    previous ??
+    locatePrintings(
+      photo,
+      references.map(({ art }) => art),
+    )
+  const scores = alignedCrops(photo, alignments).map((crop, index) => {
+    const finish = finishOf(crop)
+    const ref = references[index]?.finish
+    let sum = 0
+    let count = 0
+    used.forEach((on, region) => {
+      const p = finish[region]
+      const q = ref?.[region]
+      if (on && p !== undefined && q !== undefined) {
+        sum += hueGap(p, q)
+        count += 1
+      }
+    })
+    return sum / Math.max(count, 1)
   })
+  return { scores, alignments }
 }
 
 /**

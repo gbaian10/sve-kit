@@ -15,7 +15,7 @@ import {
   withoutMarks,
   withPrinting,
 } from "../../domain/scan/deck-read"
-import { finishOf, finishScores, pickFinish } from "../../domain/scan/finish"
+import { finishScores, pickFinish } from "../../domain/scan/finish"
 import { warpQuad } from "../../domain/scan/geometry"
 import type { ScanEngine } from "./engine"
 import { finishReaderFor } from "./finish-reader"
@@ -176,7 +176,7 @@ export async function readDeckPhoto(
 }
 
 /**
- * Each pick as the printing whose frame colours match its crop (SL against plain). The candidate of
+ * Each pick as the printing whose frame colours match its crop. The candidate of
  * that card shows the same printing, so confirming it in the picker keeps it.
  */
 async function withFinishes(engine: ScanEngine, cards: DeckCard[]): Promise<DeckCard[]> {
@@ -188,11 +188,10 @@ async function withFinishes(engine: ScanEngine, cards: DeckCard[]): Promise<Deck
       if (!card.pick || !group) return card
       const references = await reader.loaded(group)
       if (!references) return card
-      const scores = finishScores(references, [
-        finishOf(card.crop, width, height),
-        finishOf(card.crop, width, height, true),
-      ])
-      const pick = scores ? pickFinish(group, scores, card.pick) : card.pick
+      // Let the page paint between card checks when cached references resolve together.
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      const result = finishScores(references, { data: card.crop, width, height })
+      const pick = result ? pickFinish(group, result.scores, card.pick) : card.pick
       return pick === card.pick ? card : withPrinting(card, pick)
     }),
   )
