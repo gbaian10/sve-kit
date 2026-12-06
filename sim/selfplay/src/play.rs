@@ -1,15 +1,19 @@
-//! One match between two wire players, with its record, costs and failure.
+//! One match on two player channels, with its record, costs and failure.
+//!
+//! The seats answer from one of three sources: one random stream both draw from, a record's
+//! commands, or a strategy per seat that the host consults in the seat's place.
 
-use crate::answer::{NoAnswer, choose};
 use crate::arena::{Arena, Control, Setup, sha256};
 use crate::check::{Checker, printings};
 use crate::pool::{Basis, Deck};
+use crate::strategy::Kind;
 use crate::usage::{Tally, Uses};
 use alloc::collections::{BTreeMap, BTreeSet, VecDeque};
 use core::any::Any;
 use core::cmp::Reverse;
 use core::panic::AssertUnwindSafe;
 use core::slice::Iter;
+use core::time::Duration;
 use rand::{RngExt as _, SeedableRng as _};
 use rand_chacha::ChaCha8Rng;
 use serde::{Deserialize, Serialize};
@@ -22,7 +26,8 @@ use sve_battle_contract::{
     Answer, BattleInput, BattleUpdate, Command, HostMessage, ReceiptResult, RequestId, Seat, Submit,
 };
 use sve_battle_host::{Delivery, LocalSession};
-use sve_engine::game::player::{Input, Viewer};
+use sve_engine::game::player::{Input, SubmissionKind, Viewer};
+use sve_engine::policy::{Choice, PolicyFailure, Reply, Stop, Strategy, random};
 
 /// Count-based stops; neither is a wall-clock limit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -49,13 +54,14 @@ impl Default for Limits {
 pub struct Step {
     /// Seat that submitted.
     pub seat: Seat,
-    /// The command as sent.
-    pub command: Command,
+    /// The command as sent; absent for a strategy's typed reply, which has no wire form.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<Command>,
     /// The host's receipt.
     pub result: ReceiptResult,
 }
 
-/// Everything needed to play a match again: setup and every submission in order.
+/// Everything needed to play a match again: setup, who answered and every submission in order.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Record {
@@ -63,6 +69,10 @@ pub struct Record {
     pub seed: u64,
     /// The host's match parameters.
     pub setup: Setup,
+    /// The strategies that answered, in seat order; absent when the steps' commands are all
+    /// there is to submit again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strategies: Option<[Kind; 2]>,
     /// Every submission, rejected ones included.
     pub steps: Vec<Step>,
 }
@@ -70,7 +80,10 @@ pub struct Record {
 /// Cost of one submission.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct StepCost {
-    /// Host time from the submission to the next stable stop, in microseconds.
+    /// Time the seat took to answer, in microseconds; zero for a recorded command.
+    pub think_micros: u64,
+    /// Host time in microseconds: from the submission to the next stable stop, and before it
+    /// the time to show a consulted strategy its stop.
     pub engine_micros: u64,
     /// Time to serialize the resulting messages, in microseconds.
     pub encode_micros: u64,
@@ -162,8 +175,38 @@ const CONTEXT_KEPT: usize = 8;
 const REJECTIONS_ALLOWED: usize = 3;
 
 enum Source<'record> {
+    /// One stream both seats draw from, in the order they are asked.
     Random(Box<ChaCha8Rng>),
+    /// A record's commands.
     Recorded(Iter<'record, Step>),
+    /// A strategy per seat, in seat order.
+    Seats {
+        kinds: [Kind; 2],
+        seats: [Box<dyn Strategy>; 2],
+        /// The steps the strategies have to give again when a record is replayed.
+        record: Option<Iter<'record, Step>>,
+    },
+}
+
+impl Source<'_> {
+    const fn kinds(&self) -> Option<[Kind; 2]> {
+        match self {
+            Self::Seats { kinds, .. } => Some(*kinds),
+            Self::Random(_) | Self::Recorded(_) => None,
+        }
+    }
+
+    /// Recorded steps that were not played again yet.
+    fn left(&self) -> usize {
+        match self {
+            Self::Recorded(steps)
+            | Self::Seats {
+                record: Some(steps),
+                ..
+            } => steps.len(),
+            Self::Random(_) | Self::Seats { record: None, .. } => 0,
+        }
+    }
 }
 
 #[derive(Default)]
@@ -196,6 +239,43 @@ impl Progress {
             .sort_by_key(|step| Reverse(step.cost.engine_micros));
         self.slow.truncate(SLOW_KEPT);
     }
+
+    /// Put a submission on record before the host is given it, so one that never returns is
+    /// still the record's last step. `step.result` stands in until the receipt arrives.
+    fn note(
+        &mut self,
+        arena: &Arena,
+        update: &BattleUpdate,
+        question: &Question,
+        step: Step,
+        answer: &'static str,
+    ) -> StepContext {
+        let cards = focus(arena, &update.observation, question, step.command.as_ref());
+        let context = StepContext {
+            step: self.steps.len(),
+            seat: step.seat,
+            usage: label(&question.usage),
+            answer,
+            cards: cards.clone(),
+            field: zone_total(&update.observation, true),
+            hand: zone_total(&update.observation, false),
+            pending: update.observation.pending.len(),
+            cost: StepCost::default(),
+        };
+        if self.context.len() == CONTEXT_KEPT {
+            self.context.pop_front();
+        }
+        self.context.push_back(format!(
+            "{} {} {} {}",
+            label(&step.seat),
+            context.usage,
+            context.answer,
+            cards.join(",")
+        ));
+        self.cards = cards;
+        self.steps.push(step);
+        context
+    }
 }
 
 const fn answer_kind(answer: &Answer) -> &'static str {
@@ -217,6 +297,25 @@ const fn answer_kind(answer: &Answer) -> &'static str {
     }
 }
 
+const fn command_kind(command: &Command) -> &'static str {
+    match command {
+        Command::Answer { answer, .. } => answer_kind(answer),
+        Command::Withdraw { .. } => "withdraw",
+        Command::Concede => "concede",
+    }
+}
+
+const fn reply_kind(reply: &Reply) -> &'static str {
+    match reply {
+        Reply::Wire(command) => command_kind(command),
+        Reply::Typed(Choice::Opening(_)) => "opening",
+        Reply::Typed(Choice::Evolution(_)) => "evolution",
+        Reply::Typed(Choice::Closing(_)) => "closing",
+        Reply::Typed(Choice::Decision(_)) => "decision",
+        Reply::Typed(Choice::MainAction { .. }) => "main_action",
+    }
+}
+
 fn label<T>(value: &T) -> String
 where
     T: Serialize,
@@ -227,12 +326,13 @@ where
         .unwrap_or_default()
 }
 
-/// Card numbers the question's processing context and the chosen option name.
+/// Card numbers the question's processing context and the chosen option name. A typed reply
+/// names its option in terms the wire question does not list.
 fn focus(
     arena: &Arena,
     observation: &BattleObservation,
     question: &Question,
-    command: &Command,
+    command: Option<&Command>,
 ) -> Vec<String> {
     let mut found = BTreeSet::new();
     if let Ok(processing) = serde_json::to_value(&question.processing) {
@@ -243,7 +343,7 @@ fn focus(
             printings(&json, &mut found);
         }
     };
-    if let Command::Answer { answer, .. } = command {
+    if let Some(Command::Answer { answer, .. }) = command {
         match (&question.shape, answer) {
             (QuestionShape::ActionWindow { intents }, Answer::ActionWindow { intent, .. }) => {
                 let handle = intents.iter().find_map(|option| match option {
@@ -348,8 +448,70 @@ struct Absorbed {
     failure: Option<Box<Failure>>,
 }
 
+fn whole_micros(time: Duration) -> u64 {
+    u64::try_from(time.as_micros()).unwrap_or(u64::MAX)
+}
+
 fn micros(start: Instant) -> u64 {
-    u64::try_from(start.elapsed().as_micros()).unwrap_or(u64::MAX)
+    whole_micros(start.elapsed())
+}
+
+fn open_question(latest: &[Option<BattleUpdate>; 2]) -> Option<(Seat, &BattleUpdate, &Question)> {
+    latest
+        .iter()
+        .flatten()
+        .find_map(|update| match &update.input {
+            BattleInput::Question { question } => Some((update.viewer, update, &**question)),
+            BattleInput::Waiting { .. }
+            | BattleInput::Finished { .. }
+            | BattleInput::EngineFault { .. } => None,
+        })
+}
+
+/// A seat's strategy as the table consults it. Its reply goes on record the moment it is
+/// handed over, and the instants around it tell the seat's time from the host's.
+struct Asked<'table> {
+    strategy: &'table mut dyn Strategy,
+    arena: &'table Arena,
+    seat: Seat,
+    update: &'table BattleUpdate,
+    question: &'table Question,
+    progress: &'table mut Progress,
+    /// The reply as noted, with when the strategy was asked, replied and got the stop back.
+    noted: Option<(StepContext, [Instant; 3])>,
+    /// Time the strategy took to hear the result.
+    told: Duration,
+}
+
+impl Strategy for Asked<'_> {
+    fn answer(&mut self, stop: &Stop<'_>) -> Result<Reply, PolicyFailure> {
+        let asked = Instant::now();
+        let reply = self.strategy.answer(stop)?;
+        let replied = Instant::now();
+        let given = Step {
+            seat: self.seat,
+            command: match &reply {
+                Reply::Wire(command) => Some(command.clone()),
+                Reply::Typed(_) => None,
+            },
+            result: ReceiptResult::Applied,
+        };
+        let context = self.progress.note(
+            self.arena,
+            self.update,
+            self.question,
+            given,
+            reply_kind(&reply),
+        );
+        self.noted = Some((context, [asked, replied, Instant::now()]));
+        Ok(reply)
+    }
+
+    fn submitted(&mut self, reply: &Reply, result: SubmissionKind) {
+        let start = Instant::now();
+        self.strategy.submitted(reply, result);
+        self.told = start.elapsed();
+    }
 }
 
 impl Table<'_> {
@@ -445,18 +607,6 @@ impl Table<'_> {
         Ok(())
     }
 
-    fn open_question(&self) -> Option<(Seat, &BattleUpdate, &Question)> {
-        self.latest
-            .iter()
-            .flatten()
-            .find_map(|update| match &update.input {
-                BattleInput::Question { question } => Some((update.viewer, update, &**question)),
-                BattleInput::Waiting { .. }
-                | BattleInput::Finished { .. }
-                | BattleInput::EngineFault { .. } => None,
-            })
-    }
-
     #[expect(
         clippy::too_many_lines,
         reason = "The match loop reads top to bottom: absorb, check, ask, answer, submit."
@@ -468,23 +618,31 @@ impl Table<'_> {
     ) -> Result<Option<Seat>, Box<Failure>> {
         let mut deliveries = self.session.start();
         let mut rejections = 0_usize;
-        let mut pending: Option<(StepContext, Instant)> = None;
+        // The submission in flight and, in a replay, the step its record states.
+        let mut pending: Option<(StepContext, Option<&Step>)> = None;
         loop {
-            let engine_micros = pending.as_ref().map_or(0, |(_, start)| micros(*start));
             let mut absorbed = self.absorb(&deliveries, progress);
-            if let Some((mut context, _)) = pending.take() {
+            if let Some((mut context, recorded)) = pending.take() {
                 // The cost and receipt of a submission are kept even when it ended the match.
-                context.cost = StepCost {
-                    engine_micros,
-                    encode_micros: absorbed.encode_micros,
-                    events: absorbed.events,
-                };
+                context.cost.encode_micros = absorbed.encode_micros;
+                context.cost.events = absorbed.events;
                 let (number, events) = (context.step, context.cost.events);
                 progress.costs.push(context.cost);
                 progress.note_slow(context);
-                let recorded = progress.steps.last().map(|step| step.result);
                 if let (Some(result), Some(step)) = (absorbed.receipt, progress.steps.last_mut()) {
                     step.result = result;
+                }
+                // A strategy that gives another submission has left the recorded match; what
+                // the host made of it says nothing about the record.
+                if let Some(stated) = recorded
+                    && progress.steps.last().is_none_or(|given| {
+                        (given.seat, &given.command) != (stated.seat, &stated.command)
+                    })
+                {
+                    return Err(progress.fail(
+                        "replay",
+                        format!("step {number} is not the submission the record states"),
+                    ));
                 }
                 if let Some(failure) = absorbed.failure.take() {
                     return Err(failure);
@@ -492,13 +650,15 @@ impl Table<'_> {
                 let result = absorbed.receipt.ok_or_else(|| {
                     progress.fail("invariant", "receipt: a submission got no receipt".into())
                 })?;
-                if matches!(source, Source::Recorded(_)) && recorded != Some(result) {
+                if let Some(stated) = recorded
+                    && stated.result != result
+                {
                     return Err(progress.fail(
                         "replay",
                         format!(
                             "step {number} got {} where the record says {}",
                             label(&result),
-                            recorded.map(|kind| label(&kind)).unwrap_or_default()
+                            label(&stated.result)
                         ),
                     ));
                 }
@@ -527,7 +687,7 @@ impl Table<'_> {
                 progress.fail("invariant", format!("{}: {}", broken.name, broken.detail))
             })?;
             self.checker.settle(&self.latest);
-            let Some((seat, update, question)) = self.open_question() else {
+            let Some((seat, update, question)) = open_question(&self.latest) else {
                 return match self
                     .latest
                     .iter()
@@ -535,7 +695,7 @@ impl Table<'_> {
                     .map(|update| &update.input)
                     .next()
                 {
-                    Some(BattleInput::Finished { .. }) if matches!(source, Source::Recorded(steps) if steps.len() > 0) => {
+                    Some(BattleInput::Finished { .. }) if source.left() > 0 => {
                         Err(progress.fail("replay", "the match ends before the record does".into()))
                     }
                     Some(BattleInput::Finished { winner, .. }) => Ok(*winner),
@@ -547,95 +707,131 @@ impl Table<'_> {
                     }
                 };
             };
-            if progress.steps.len() >= self.limits.decisions {
+            let number = progress.steps.len();
+            if number >= self.limits.decisions {
                 return Err(progress.fail(
                     "decision_limit",
-                    format!("no result after {} submissions", progress.steps.len()),
+                    format!("no result after {number} submissions"),
                 ));
             }
-            let (actor, command, recorded) = match source {
+            let request_id = RequestId::new(format!("r{number}"));
+            let unanswered = |so_far: &mut Progress, reason: &str| {
+                so_far.cards = focus(self.arena, &update.observation, question, None);
+                so_far.fail(
+                    "no_answer",
+                    format!(
+                        "{} has no answer in its stated domain ({reason})",
+                        label(&question.usage)
+                    ),
+                )
+            };
+            // Where the recorded match stopped without submitting: not a divergence.
+            let record_end = |so_far: &Progress| {
+                so_far.fail(
+                    "record_end",
+                    format!(
+                        "the record has no answer for this {}",
+                        label(&question.usage)
+                    ),
+                )
+            };
+            pending = Some(match source {
                 Source::Random(rng) => {
-                    let command = if question.can_withdraw && rng.random_range(0..20_u8) == 0 {
-                        Command::Withdraw {
-                            question_id: question.id.clone(),
-                        }
-                    } else {
-                        let answer = choose(question, rng).map_err(|missing| {
-                            progress.cards =
-                                focus(self.arena, &update.observation, question, &Command::Concede);
-                            progress.fail(
-                                "no_answer",
-                                format!(
-                                    "{} has no answer in its stated domain ({})",
-                                    label(&question.usage),
-                                    match missing {
-                                        NoAnswer::Proven => "proven",
-                                        NoAnswer::NotFound => "not found by sampling",
-                                    }
-                                ),
-                            )
-                        })?;
-                        Command::Answer {
-                            question_id: question.id.clone(),
-                            answer,
-                        }
+                    let asked = Instant::now();
+                    let command = random::command(question, rng).map_err(|missing| {
+                        let proven = missing == PolicyFailure::NoSolution;
+                        let reason = if proven {
+                            "proven"
+                        } else {
+                            "not found by sampling"
+                        };
+                        unanswered(progress, reason)
+                    })?;
+                    let think_micros = micros(asked);
+                    let step = Step {
+                        seat,
+                        command: Some(command.clone()),
+                        result: ReceiptResult::Applied,
                     };
-                    (seat, command, ReceiptResult::Applied)
+                    let kind = command_kind(&command);
+                    let mut context = progress.note(self.arena, update, question, step, kind);
+                    let submit = Submit {
+                        request_id,
+                        command,
+                    };
+                    let start = Instant::now();
+                    deliveries = self.session.submit(seat, &submit);
+                    context.cost.engine_micros = micros(start);
+                    context.cost.think_micros = think_micros;
+                    (context, None)
                 }
-                Source::Recorded(steps) => match steps.next() {
-                    Some(step) => (step.seat, step.command.clone(), step.result),
-                    // Where the recorded match stopped without submitting: not a divergence.
-                    None => {
+                Source::Recorded(steps) => {
+                    let step = steps.next().ok_or_else(|| record_end(progress))?;
+                    let Some(command) = step.command.clone() else {
                         return Err(progress.fail(
-                            "record_end",
-                            format!(
-                                "the record has no answer for this {}",
-                                label(&question.usage)
-                            ),
+                            "replay",
+                            format!("step {number} has no command to submit again"),
                         ));
-                    }
-                },
-            };
-            let cards = focus(self.arena, &update.observation, question, &command);
-            let context = StepContext {
-                step: progress.steps.len(),
-                seat: actor,
-                usage: label(&question.usage),
-                answer: match &command {
-                    Command::Answer { answer, .. } => answer_kind(answer),
-                    Command::Withdraw { .. } => "withdraw",
-                    Command::Concede => "concede",
-                },
-                cards: cards.clone(),
-                field: zone_total(&update.observation, true),
-                hand: zone_total(&update.observation, false),
-                pending: update.observation.pending.len(),
-                cost: StepCost::default(),
-            };
-            if progress.context.len() == CONTEXT_KEPT {
-                progress.context.pop_front();
-            }
-            progress.context.push_back(format!(
-                "{} {} {} {}",
-                label(&actor),
-                context.usage,
-                context.answer,
-                cards.join(",")
-            ));
-            progress.cards = cards;
-            let submit = Submit {
-                request_id: RequestId::new(format!("r{}", progress.steps.len())),
-                command: command.clone(),
-            };
-            progress.steps.push(Step {
-                seat: actor,
-                command,
-                // Replaced by the receipt once it arrives; a replay compares the two first.
-                result: recorded,
+                    };
+                    let kind = command_kind(&command);
+                    let mut context =
+                        progress.note(self.arena, update, question, step.clone(), kind);
+                    let submit = Submit {
+                        request_id,
+                        command,
+                    };
+                    let start = Instant::now();
+                    deliveries = self.session.submit(step.seat, &submit);
+                    context.cost.engine_micros = micros(start);
+                    (context, Some(step))
+                }
+                Source::Seats { seats, record, .. } => {
+                    let recorded = match record {
+                        Some(steps) => Some(steps.next().ok_or_else(|| record_end(progress))?),
+                        None => None,
+                    };
+                    let [first, second] = seats;
+                    let mut strategy = Asked {
+                        strategy: match seat {
+                            Seat::P1 => &mut **first,
+                            Seat::P2 => &mut **second,
+                        },
+                        arena: self.arena,
+                        seat,
+                        update,
+                        question,
+                        progress: &mut *progress,
+                        noted: None,
+                        told: Duration::ZERO,
+                    };
+                    let start = Instant::now();
+                    let consulted = self.session.consult(seat, request_id, &mut strategy);
+                    let end = Instant::now();
+                    let Asked { noted, told, .. } = strategy;
+                    deliveries = consulted
+                        .map_err(|failure| unanswered(progress, &failure.to_string()))?
+                        .deliveries;
+                    let Some((mut context, [asked, replied, handed])) = noted else {
+                        // The host refused to ask the seat it shows a question, or has stopped.
+                        let refused = self.absorb(&deliveries, progress).failure;
+                        return Err(refused.unwrap_or_else(|| {
+                            progress.fail(
+                                "invariant",
+                                "routing: the host did not ask the seat it shows a question".into(),
+                            )
+                        }));
+                    };
+                    context.cost.think_micros =
+                        whole_micros(replied.duration_since(asked).saturating_add(told));
+                    context.cost.engine_micros = whole_micros(
+                        asked
+                            .duration_since(start)
+                            .saturating_add(end.duration_since(handed))
+                            .saturating_sub(told),
+                    );
+                    (context, recorded)
+                }
             });
-            let start = Instant::now();
-            deliveries = self.session.submit(actor, &submit);
-            pending = Some((context, start));
         }
     }
 }
@@ -649,7 +845,14 @@ fn panic_message(payload: &(dyn Any + Send)) -> String {
         .to_owned()
 }
 
-fn finish(arena: &Arena, seed: u64, setup: Setup, progress: Progress, end: End) -> Match {
+fn finish(
+    arena: &Arena,
+    seed: u64,
+    setup: Setup,
+    strategies: Option<[Kind; 2]>,
+    progress: Progress,
+    end: End,
+) -> Match {
     let mut uses = BTreeMap::<String, Uses>::new();
     for (printing, counted) in progress.tally.merged() {
         uses.entry(arena.number(&printing).to_owned())
@@ -660,6 +863,7 @@ fn finish(arena: &Arena, seed: u64, setup: Setup, progress: Progress, end: End) 
         record: Record {
             seed,
             setup,
+            strategies,
             steps: progress.steps,
         },
         end,
@@ -675,6 +879,7 @@ fn finish(arena: &Arena, seed: u64, setup: Setup, progress: Progress, end: End) 
 
 fn drive(arena: &Arena, seed: u64, setup: Setup, mut source: Source<'_>, limits: Limits) -> Match {
     let mut progress = Progress::default();
+    let strategies = source.kinds();
     let wire = |deck: &Deck| {
         deck.main
             .iter()
@@ -695,11 +900,25 @@ fn drive(arena: &Arena, seed: u64, setup: Setup, mut source: Source<'_>, limits:
         Ok(Ok(session)) => session,
         Ok(Err(stage)) => {
             let failure = progress.fail("load", stage);
-            return finish(arena, seed, setup, progress, End::Failed(*failure));
+            return finish(
+                arena,
+                seed,
+                setup,
+                strategies,
+                progress,
+                End::Failed(*failure),
+            );
         }
         Err(payload) => {
             let failure = progress.fail("panic", panic_message(payload.as_ref()));
-            return finish(arena, seed, setup, progress, End::Failed(*failure));
+            return finish(
+                arena,
+                seed,
+                setup,
+                strategies,
+                progress,
+                End::Failed(*failure),
+            );
         }
     };
     let mut table = Table {
@@ -722,7 +941,7 @@ fn drive(arena: &Arena, seed: u64, setup: Setup, mut source: Source<'_>, limits:
         Ok(Err(failure)) => failed(failure),
         Err(payload) => failed(progress.fail("panic", panic_message(payload.as_ref()))),
     };
-    let mut played = finish(arena, seed, setup, progress, end);
+    let mut played = finish(arena, seed, setup, strategies, progress, end);
     played.board_sha256 = serde_json::to_string(&table.latest)
         .map(|board| sha256(&board))
         .unwrap_or_default();
@@ -809,7 +1028,7 @@ fn no_decks(arena: &Arena, seed: u64, reason: &str) -> Match {
     };
     let progress = Progress::default();
     let failure = progress.fail("load", reason.into());
-    finish(arena, seed, setup, progress, End::Failed(*failure))
+    finish(arena, seed, setup, None, progress, End::Failed(*failure))
 }
 
 /// Play a stated setup: the caller fixes the decks, the first chooser and the engine seed,
@@ -826,16 +1045,48 @@ pub fn play_setup(arena: &Arena, seed: u64, setup: Setup, limits: Limits) -> Mat
     )
 }
 
-/// Submit a record's commands again; any receipt that differs is a `replay` failure.
+fn seated_strategies(kinds: [Kind; 2], seed: u64) -> [Box<dyn Strategy>; 2] {
+    let [first, second] = kinds;
+    [first.seat(Seat::P1, seed), second.seat(Seat::P2, seed)]
+}
+
+/// Play a stated setup with a strategy at each seat, in seat order.
+///
+/// The host consults a seat's strategy in that seat's place, so it is shown that seat's stops
+/// only. `seed` names the match: a strategy that draws is seeded from a digest of it, and the
+/// setup's own seed is the engine's.
+#[must_use]
+pub fn play_seats(
+    arena: &Arena,
+    seed: u64,
+    setup: Setup,
+    kinds: [Kind; 2],
+    limits: Limits,
+) -> Match {
+    let source = Source::Seats {
+        kinds,
+        seats: seated_strategies(kinds, seed),
+        record: None,
+    };
+    drive(arena, seed, setup, source, limits)
+}
+
+/// Play a record again; any receipt that differs is a `replay` failure.
+///
+/// Recorded commands are submitted again. A record that names its strategies has fresh ones
+/// answer instead, and a submission that is not the recorded one is a `replay` failure too.
 #[must_use]
 pub fn replay(arena: &Arena, record: &Record, limits: Limits) -> Match {
-    drive(
-        arena,
-        record.seed,
-        record.setup.clone(),
-        Source::Recorded(record.steps.iter()),
-        limits,
-    )
+    let steps = record.steps.iter();
+    let source = match record.strategies {
+        Some(kinds) => Source::Seats {
+            kinds,
+            seats: seated_strategies(kinds, record.seed),
+            record: Some(steps),
+        },
+        None => Source::Recorded(steps),
+    };
+    drive(arena, record.seed, record.setup.clone(), source, limits)
 }
 
 /// Replay a match and name what did not come out the same: a receipt, the way it ended or the

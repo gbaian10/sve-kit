@@ -1,14 +1,19 @@
-//! Basic strategies consume only player-authorized observations and question data.
+//! Strategies consume only player-authorized observations and question data.
 //!
-//! Selection helpers do not read Game, authority state, object identities or question tokens.
+//! Every strategy answers through [`Strategy`], one instance per seat. Selection helpers do not
+//! read Game, authority state, object identities or question tokens.
 //! Their answers still require native validation by the player submission interface.
 
 mod basic;
 mod decision;
+pub mod random;
 mod selection;
+mod strategy;
 
 pub use basic::{BasicPolicy, Choice};
+pub use random::RandomPolicy;
 pub use selection::{SelectionAnswer, distribute, search, select};
+pub use strategy::{Reply, Stop, Strategy};
 
 /// Failure to construct a complete answer, distinct from an engine fault or game result.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]

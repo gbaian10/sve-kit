@@ -1,9 +1,10 @@
 # sve-selfplay
 
-Random self-play over the local battle host. Both seats are wire players: every decision is a
+Self-play over the local battle host. Both seats are wire players: every decision is a
 battle-contract answer drawn at random from the domain the question states, so a match takes
 the same projection, decoding and rules path as the browser Worker. It looks for matches
 that stop without a rules result, for broken invariants and for slow submissions.
+A [baseline](#baseline) can instead seat a named strategy at each seat.
 
 A seed names the two decks, the first chooser and every answer. Decks follow base
 construction only (40 to 50 main cards and up to 10 evolve cards of one class plus neutral,
@@ -82,6 +83,10 @@ record still has commands, is a `replay` failure and fails the command. A record
 before the match does replays to `record_end`: the `no_answer` matches stop that way,
 because the question that had no answer was never submitted.
 
+A record that names `strategies` replays by seating the same strategies again: a typed reply
+has no command to record, so its step has none. A submission or receipt that differs from the
+recorded one is a `replay` failure.
+
 The standalone `replay` command uses the default submission and event limits. To repeat
 the verification of a baseline with custom limits, run `baseline` with the same definition.
 
@@ -107,7 +112,15 @@ work is measured on the same matches. The file states everything that names them
       "main": { "BP01-001": 3, "…": 1 }
     }
   ],
-  "matches": [{ "decks": ["a", "a"], "first_chooser": "p1", "seed": 1 }]
+  "matches": [
+    { "decks": ["a", "a"], "first_chooser": "p1", "seed": 1 },
+    {
+      "decks": ["a", "a"],
+      "first_chooser": "p1",
+      "seed": 1,
+      "strategies": ["basic", "random"]
+    }
+  ]
 }
 ```
 
@@ -121,21 +134,33 @@ Each entry in `decks` must be admitted under a unique label and have a positive 
 A match names its decks by label in seat order, the seat that chooses who goes first,
 and one seed for the engine and every answer.
 
+`strategies` seats one strategy per seat, in seat order. Without it both seats draw their
+answers from one random stream, as in `run`.
+
+| Strategy | Answers                                                                                  |
+| -------- | ---------------------------------------------------------------------------------------- |
+| `random` | At random inside the domain each question states, each seat from its own stream          |
+| `basic`  | The engine's basic policy, in typed terms: no search, the same answers whatever the seed |
+
+The host consults a seat's strategy in that seat's place. The strategy is given that seat's
+observation and question and nothing of the other seat, the authority or the engine seed:
+a strategy that draws is seeded from a one-way digest of the match's seed.
+
 The command writes every original record to `records.jsonl`. Each unfinished match or
 divergent replay also has an entry in `failures.jsonl` and a failure group in `summary.json`.
 A divergent replay uses the failure kind `replay` and keeps the original result in
 `outcomes`. The baseline summary includes the following fields in addition to the shared
 match statistics from `run`.
 
-| Field                | Content                                                                                                           |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `identity`, `limits` | As the file states them                                                                                           |
-| `inputs_sha256`      | Digest of the full battle inputs document used for this run                                                       |
-| `finished`           | Matches the rules ended                                                                                           |
-| `replayed`           | Finished matches whose replay was the same match                                                                  |
-| `matches`            | Per match: its end, winner, turns, submissions, wall, host and serialization time, board digest and replay result |
-| `peak_rss_kib`       | Peak resident memory: `prepare` while loading the inputs and admitting the decks, `matches` from then on          |
-| `wall_seconds`       | Elapsed whole seconds for all matches, replays and writing their JSONL records                                    |
+| Field                | Content                                                                                                                     |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `identity`, `limits` | As the file states them                                                                                                     |
+| `inputs_sha256`      | Digest of the full battle inputs document used for this run                                                                 |
+| `finished`           | Matches the rules ended                                                                                                     |
+| `replayed`           | Finished matches whose replay was the same match                                                                            |
+| `matches`            | Per match: its end, winner, turns, submissions, wall, thinking, host and serialization time, board digest and replay result |
+| `peak_rss_kib`       | Peak resident memory: `prepare` while loading the inputs and admitting the decks, `matches` from then on                    |
+| `wall_seconds`       | Elapsed whole seconds for all matches, replays and writing their JSONL records                                              |
 
 A replay is the same match when every receipt, the way the match ended and both seats' last
 updates are the same. `board_sha256` is the SHA-256 of those two updates, or an empty string
@@ -151,19 +176,19 @@ vary between runs.
 
 ## What counts as a failure
 
-| Kind             | Meaning                                                                                     |
-| ---------------- | ------------------------------------------------------------------------------------------- |
-| `engine_fault`   | The authority faulted; the detail is its own diagnostic                                     |
-| `host_error`     | The host stopped, usually a stop it could not project; the detail names the native question |
-| `invariant`      | A check below failed                                                                        |
-| `no_answer`      | No answer satisfies the question's stated domain (`proven` when the whole domain was tried) |
-| `rejected`       | The host refused four answers in a row that the stated domain allows                        |
-| `decision_limit` | The match reached the submission limit before a rules result (default 3,000)                |
-| `event_limit`    | One submission exceeded the event limit for a seat (default 2,000)                          |
-| `load`           | The decks did not open                                                                      |
-| `panic`          | The host panicked                                                                           |
-| `replay`         | Only in a replay: the match no longer follows the record                                    |
-| `record_end`     | Only in a replay: the record has no command for the open question                           |
+| Kind             | Meaning                                                                                                                    |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `engine_fault`   | The authority faulted; the detail is its own diagnostic                                                                    |
+| `host_error`     | The host stopped, usually a stop it could not project; the detail names the native question                                |
+| `invariant`      | A check below failed                                                                                                       |
+| `no_answer`      | No answer satisfies the question's stated domain (`proven` when the whole domain was tried), or a seated strategy has none |
+| `rejected`       | The host refused four answers in a row that the stated domain allows                                                       |
+| `decision_limit` | The match reached the submission limit before a rules result (default 3,000)                                               |
+| `event_limit`    | One submission exceeded the event limit for a seat (default 2,000)                                                         |
+| `load`           | The decks did not open                                                                                                     |
+| `panic`          | The host panicked                                                                                                          |
+| `replay`         | Only in a replay: the match or a seated strategy no longer follows the record                                              |
+| `record_end`     | Only in a replay: the record has no command for the open question                                                          |
 
 Both limits count; neither is a wall-clock limit. A submission that never returns cannot be
 counted from outside the engine and shows as a run that stops making progress.
@@ -183,11 +208,12 @@ Invariants, read from the two seats' updates alone:
 
 ## Costs
 
-Every submission, the one that ended the match included, records the host time to the next
-stable stop, the time to serialize the resulting messages and the committed events it produced.
-The summary gives p50, p95, p99 and the maximum, and the slowest submissions with their
-question, cards and board size. A submission that panics inside the host is the exception:
-it has no cost and its recorded receipt is a placeholder.
+Every submission, the one that ended the match included, records the time the seat took to
+answer, the host time to the next stable stop, the time to serialize the resulting messages
+and the committed events it produced. For a seated strategy the host time includes showing it
+its stop. The summary gives p50, p95, p99 and the maximum, and the slowest submissions with
+their question, cards and board size. A submission that panics inside the host is the
+exception: it has no cost and its recorded receipt is a placeholder.
 
 To time the WebAssembly build on the same records:
 
@@ -204,6 +230,13 @@ with `engine_micros + encode_micros` of the native replay. Its `end` is `finishe
 `engine_fault`, `host_error: <reason>`, `load: <stage>`, `replay: …` for a receipt that
 differs (the script then exits with 1), `panic: …` for a trap (it stops there), or
 `unfinished` for every other way a recorded match stopped short.
+
+For a record that names `strategies` the script seats the same strategies in the WebAssembly
+build and consults them, so a call also includes their thinking: compare it with
+`think_micros + engine_micros + encode_micros`. A submission that is not the recorded one is
+a `replay` end too, which makes the run a check that both builds give the same answers.
+So is a seed above 2^53 − 1, which the script cannot read exactly, and a strategy it does
+not know how to seat.
 
 ## Benchmarks
 
@@ -261,5 +294,6 @@ python3 .github/ci/rust_tests.py bench --locked -p sve-selfplay --bench engine -
 ## Tests
 
 `python3 .github/ci/rust_tests.py test --locked -p sve-selfplay` plays a synthetic export end
-to end, a baseline included, and, on the public card inputs the wrapper generates, two fixed
-seeds for 30 submissions each. Large runs and baselines on real cards are a local job.
+to end, baselines with and without seated strategies included, and, on the public card inputs
+the wrapper generates, two fixed seeds for 30 submissions each. Large runs and baselines on
+real cards are a local job.

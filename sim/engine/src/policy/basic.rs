@@ -1,9 +1,9 @@
 use super::{PolicyFailure, decision};
 use crate::game::player::observation::{Observation, TurnObservation};
 use crate::game::player::{
-    Answer, ClosingAnswer, ClosingQuestion, EvolutionAnswer, EvolutionPayment, EvolutionQuestion,
-    MainActionAnswer, MainActions, MainIntent, MainIntentKind, OpeningAnswer, OpeningQuestion,
-    QuestionShape, SubmissionKind, Viewer,
+    Answer, ClosingAnswer, ClosingQuestion, Command, EvolutionAnswer, EvolutionPayment,
+    EvolutionQuestion, MainActionAnswer, MainActions, MainIntent, MainIntentKind, OpeningAnswer,
+    OpeningQuestion, QuestionShape, QuestionToken, SubmissionKind, Viewer,
 };
 use crate::ir::{Cardinality, Nat};
 
@@ -26,6 +26,36 @@ pub enum Choice {
         /// Target or no parameters as advertised by this intent.
         answer: MainActionAnswer,
     },
+}
+
+impl Choice {
+    /// The command that answers the question holding `token` with this choice.
+    #[must_use]
+    pub fn command(&self, token: QuestionToken) -> Command {
+        match self {
+            Self::Opening(answer) => Command::Opening {
+                token,
+                answer: answer.clone(),
+            },
+            Self::Closing(answer) => Command::Closing {
+                token,
+                answer: answer.clone(),
+            },
+            Self::Evolution(answer) => Command::Evolution {
+                token,
+                answer: answer.clone(),
+            },
+            Self::Decision(answer) => Command::Answer {
+                token,
+                answer: answer.clone(),
+            },
+            Self::MainAction { intent, answer } => Command::MainAction {
+                token,
+                intent: intent.id.clone(),
+                answer: answer.clone(),
+            },
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

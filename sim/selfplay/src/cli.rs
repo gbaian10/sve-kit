@@ -172,6 +172,7 @@ fn replay_records(arguments: &[String], log: &mut dyn Write) -> Result<(), Strin
             &json!({
                 "seed": record.seed,
                 "end": end,
+                "think_micros": costs(|cost| cost.think_micros),
                 "engine_micros": costs(|cost| cost.engine_micros),
                 "encode_micros": costs(|cost| cost.encode_micros),
             }),

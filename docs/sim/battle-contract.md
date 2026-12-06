@@ -77,6 +77,7 @@ Worker 與 UI 使用同一 build，一個格式號即可；不一致回 host_err
 初始化由可信宿主載入精確快照／程式包並綁定玩家通道；Ready 每次建局交付一次。
 programs 引用公開整包內容，不能是可枚舉出私人牌組的程式子集合 hash。
 每席一條有序本機通道；UI 只接當前觀看席，policy 綁另一席。熱座切席須清掉舊席畫面、候選與動畫，再載入該席完整基線。
+宿主也可代一個玩家席詢問[策略](player-input.md#策略介面)：策略只取得該席獲授權的觀察與題目，回覆綁回被詢問的那一題後照該席的提交處理。
 重建或本機 rewind 必須銷毀舊通道與 UI 狀態；不接受舊 Worker 延遲訊息，不復用舊題／物件代號，不設線上 reset／resync 協定。
 
 資料可用 UTF-8 JSON 或等價 structured clone；不得混入 BigInt、Map、undefined、函式或 class。

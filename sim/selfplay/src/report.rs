@@ -61,6 +61,7 @@ pub struct Report {
     outcomes: BTreeMap<String, u64>,
     failures: BTreeMap<(String, String), Group>,
     receipts: BTreeMap<String, u64>,
+    think_micros: Vec<u64>,
     engine_micros: Vec<u64>,
     encode_micros: Vec<u64>,
     step_events: Vec<u64>,
@@ -177,6 +178,7 @@ impl Report {
         for cost in &played.costs {
             engine = engine.saturating_add(cost.engine_micros);
             events = events.saturating_add(u64::try_from(cost.events).unwrap_or(u64::MAX));
+            self.think_micros.push(cost.think_micros);
             self.engine_micros.push(cost.engine_micros);
             self.encode_micros.push(cost.encode_micros);
             self.step_events
@@ -354,6 +356,7 @@ impl Report {
             "outcomes": self.outcomes,
             "failures": failures,
             "receipts": self.receipts,
+            "step_think_micros": spread(&self.think_micros),
             "step_engine_micros": spread(&self.engine_micros),
             "step_encode_micros": spread(&self.encode_micros),
             "step_events": spread(&self.step_events),

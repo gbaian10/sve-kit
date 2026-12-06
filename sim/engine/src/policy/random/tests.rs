@@ -5,13 +5,15 @@
     reason = "test fixtures are literal JSON"
 )]
 
-use super::{NoAnswer, choose};
+use super::{PolicyFailure, RandomPolicy, choose, command};
+use crate::game::player::Viewer;
 use alloc::collections::BTreeSet;
+use core::iter::repeat_with;
 use rand::SeedableRng as _;
 use rand_chacha::ChaCha8Rng;
 use serde_json::{Value, json};
-use sve_battle_contract::Answer;
 use sve_battle_contract::question::Question;
+use sve_battle_contract::{Answer, Command};
 
 fn question(usage: &str, shape: &Value) -> Question {
     serde_json::from_value(
@@ -170,7 +172,7 @@ fn a_selection_without_any_answer_is_reported_and_proven_when_small() {
     shape["distinct"] = json!(["rules_name"]);
     let small = question("targets", &json!({"kind":"select","selection":shape}));
     let mut rng = ChaCha8Rng::seed_from_u64(0);
-    assert_eq!(choose(&small, &mut rng), Err(NoAnswer::Proven));
+    assert_eq!(choose(&small, &mut rng), Err(PolicyFailure::NoSolution));
 
     let many: Vec<Value> = (0..20)
         .map(|index| candidate(&format!("c{index}"), "same", 1))
@@ -178,7 +180,10 @@ fn a_selection_without_any_answer_is_reported_and_proven_when_small() {
     let mut crowded = selection(&many, 2, None);
     crowded["distinct"] = json!(["rules_name"]);
     let large = question("targets", &json!({"kind":"select","selection":crowded}));
-    assert_eq!(choose(&large, &mut rng), Err(NoAnswer::NotFound));
+    assert_eq!(
+        choose(&large, &mut rng),
+        Err(PolicyFailure::SearchExhausted)
+    );
 
     // A constraint only an exact subset meets is still found once sampling gives up.
     let costs: Vec<Value> = (0..10)
@@ -222,7 +227,7 @@ fn a_partition_fills_every_bucket_within_its_bounds() {
     );
     assert_eq!(
         choose(&short, &mut ChaCha8Rng::seed_from_u64(0)),
-        Err(NoAnswer::Proven)
+        Err(PolicyFailure::NoSolution)
     );
 }
 
@@ -253,9 +258,12 @@ fn a_distribution_reaches_its_total_within_every_share() {
     }
     let mut rng = ChaCha8Rng::seed_from_u64(0);
     let unreachable = question("damage_distribution", &shape(&recipients, 10, "reject"));
-    assert_eq!(choose(&unreachable, &mut rng), Err(NoAnswer::Proven));
+    assert_eq!(
+        choose(&unreachable, &mut rng),
+        Err(PolicyFailure::NoSolution)
+    );
     let nobody = question("damage_distribution", &shape(&[], 2, "reject"));
-    assert_eq!(choose(&nobody, &mut rng), Err(NoAnswer::Proven));
+    assert_eq!(choose(&nobody, &mut rng), Err(PolicyFailure::NoSolution));
     let allowed = question("damage_distribution", &shape(&[], 2, "allow_without_total"));
     assert_eq!(
         choose(&allowed, &mut rng),
@@ -350,7 +358,7 @@ fn each_simple_shape_answers_inside_its_listed_domain() {
     let empty = question("main_action", &json!({"kind":"action_window","intents":[]}));
     assert_eq!(
         choose(&empty, &mut ChaCha8Rng::seed_from_u64(0)),
-        Err(NoAnswer::Proven)
+        Err(PolicyFailure::NoSolution)
     );
 }
 
@@ -371,4 +379,53 @@ fn a_trigger_that_cannot_be_accepted_still_has_its_listed_refusal() {
             }
         );
     }
+}
+
+#[test]
+fn only_a_declaration_that_allows_it_is_withdrawn_and_then_one_time_in_twenty() {
+    let number = json!({"kind":"integer","bounds":{"min":0,"max":9},"unit":null,"source":null});
+    let mut asked = question("declare_number", &number);
+    let withdrawn = |open: &Question| {
+        let mut rng = ChaCha8Rng::seed_from_u64(0);
+        let sent: Vec<Command> = repeat_with(|| command(open, &mut rng).unwrap())
+            .take(400)
+            .collect();
+        // Every command names the question it was drawn for.
+        assert!(sent.iter().all(|given| match given {
+            Command::Answer { question_id, .. } | Command::Withdraw { question_id } =>
+                question_id == &open.id,
+            Command::Concede => false,
+        }));
+        sent.iter()
+            .filter(|given| matches!(given, Command::Withdraw { .. }))
+            .count()
+    };
+    assert_eq!(withdrawn(&asked), 0);
+    asked.can_withdraw = true;
+    assert!((10..=30).contains(&withdrawn(&asked)), "of 400");
+
+    // A question nothing answers is reported, withdrawable or not.
+    let mut empty = question("main_action", &json!({"kind":"action_window","intents":[]}));
+    empty.can_withdraw = true;
+    let refusals = (0..40)
+        .filter(|&seed| {
+            command(&empty, &mut ChaCha8Rng::seed_from_u64(seed)) == Err(PolicyFailure::NoSolution)
+        })
+        .count();
+    assert!((30..40).contains(&refusals), "{refusals} of 40");
+}
+
+#[test]
+fn each_seat_draws_its_own_stream_of_a_seed() {
+    let number = json!({"kind":"integer","bounds":{"min":0,"max":999},"unit":null,"source":null});
+    let asked = question("declare_number", &number);
+    let drawn = |seed: u64, viewer: Viewer| -> Vec<Command> {
+        let mut seat = RandomPolicy::new(seed, viewer);
+        repeat_with(|| command(&asked, &mut seat.rng).unwrap())
+            .take(8)
+            .collect()
+    };
+    assert_eq!(drawn(7, Viewer::P1), drawn(7, Viewer::P1));
+    assert_ne!(drawn(7, Viewer::P1), drawn(7, Viewer::P2));
+    assert_ne!(drawn(7, Viewer::P1), drawn(8, Viewer::P1));
 }
