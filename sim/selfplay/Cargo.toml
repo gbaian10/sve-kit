@@ -25,3 +25,9 @@ sve-engine = { path = "../engine" }
 [dev-dependencies]
 divan = "0.1.21"
 serde-saphyr = "2.0"
+# The benchmarks time the typed scenario suite.
+sve-scenario-runner = { path = "../scenario-runner" }
+
+[[bench]]
+name = "engine"
+harness = false
