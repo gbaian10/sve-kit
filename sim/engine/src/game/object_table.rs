@@ -11,6 +11,7 @@ use core::ptr::from_ref;
 use core::{fmt, result};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::collections::HashMap;
+use std::sync::OnceLock;
 
 const PAGE_SIZE: usize = 8;
 type Page = Arc<Vec<(Arc<str>, Object)>>;
@@ -54,6 +55,7 @@ pub(super) struct ObjectTable {
     pages: Arc<Vec<Page>>,
     order: Arc<ObjectOrder>,
     slots_by_id: Arc<HashMap<Arc<str>, Slot>>,
+    ex_and_equipment: OnceLock<Option<Arc<[Slot]>>>,
 }
 
 #[expect(
@@ -69,6 +71,7 @@ impl ObjectTable {
         let Err(index) = self.order.search(&id) else {
             return false;
         };
+        drop(self.ex_and_equipment.take());
         let id: Arc<str> = Arc::from(id);
         let slot = Slot(self.order.keys.len());
         Arc::make_mut(&mut self.slots_by_id).insert(Arc::clone(&id), slot);
@@ -127,6 +130,7 @@ impl ObjectTable {
     }
 
     fn object_at_mut(&mut self, slot: Slot) -> Option<&mut Object> {
+        drop(self.ex_and_equipment.take());
         #[cfg(feature = "bench-probes")]
         let table = from_ref(&*self).addr();
         let page = Arc::make_mut(&mut self.pages).get_mut(slot.0 / PAGE_SIZE)?;
@@ -150,6 +154,26 @@ impl ObjectTable {
 
     pub(super) fn values(&self) -> impl Iterator<Item = &Object> {
         self.iter().map(|(_, object)| object)
+    }
+
+    pub(super) fn ex_and_equipment(&self) -> impl Iterator<Item = &str> {
+        // Use the objects' zones in key order, even while seat zone lists are being updated.
+        self.ex_and_equipment
+            .get_or_init(|| {
+                let slots: Vec<_> = self
+                    .order
+                    .keys
+                    .iter()
+                    .filter_map(|key| {
+                        let (_, object) = self.entry(key.slot)?;
+                        matches!(object.zone.as_str(), "ex" | "equipment").then_some(key.slot)
+                    })
+                    .collect();
+                (!slots.is_empty()).then(|| slots.into())
+            })
+            .iter()
+            .flat_map(|slots| slots.iter())
+            .filter_map(|&slot| self.entry(slot).map(|(_, object)| object.id.as_str()))
     }
 
     pub(super) fn iter(&self) -> impl Iterator<Item = (&str, &Object)> {

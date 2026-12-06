@@ -13,6 +13,7 @@ use crate::ir::{
     EventPattern, EventSnapshotPolicy, KeywordId, ObjectFrozen, Predicate, ReceiptId,
     TriggerAggregation, TriggerCondition,
 };
+use alloc::sync::Arc;
 
 pub(super) fn check_header(ability: &Ability) -> Result<()> {
     let Some(trigger) = &ability.trigger else {
@@ -160,7 +161,7 @@ impl Game {
                 .ok_or_else(|| invalid("ability instances exhausted"))?;
             let instance = AbilityInstanceId(next);
             self.card_runtime.next_instance = next;
-            self.card_runtime.instances.insert(key, instance);
+            Arc::make_mut(&mut self.card_runtime.instances).insert(key, instance);
             instance
         };
         Ok(RuntimeAbilitySource {

@@ -136,6 +136,8 @@ pub struct Activation {
     pub resume: ResumeStage,
 }
 
+type PrintedInstanceKey = (String, u64, String, usize, AbilityId);
+
 #[derive(Clone, Debug, Default)]
 pub(in crate::game) struct CardRuntime {
     selected: bool,
@@ -143,8 +145,7 @@ pub(in crate::game) struct CardRuntime {
     pub(in crate::game::internal) definitions: Arc<RuntimeCards>,
     resources: BTreeMap<String, String>,
     unadmitted: BTreeSet<String>,
-    pub(in crate::game::internal) instances:
-        BTreeMap<(String, u64, String, usize, AbilityId), AbilityInstanceId>,
+    pub(in crate::game::internal) instances: Arc<BTreeMap<PrintedInstanceKey, AbilityInstanceId>>,
     pub(in crate::game::internal) keyword_instances:
         BTreeMap<(String, u64, super::grant::GrantOrigin, AbilityId), AbilityInstanceId>,
     pub(in crate::game::internal) granted_definitions:

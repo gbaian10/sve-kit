@@ -1,6 +1,6 @@
 use super::super::{admission, grant};
 use super::{Ability, Game, Located, Result, unsupported};
-use crate::game::object_state::Flag;
+use crate::game::{Seat, object_state::Flag};
 use crate::ir::static_declarations::{self, Family};
 use crate::ir::{
     AbilityKind, AbilityOrigin, AbilityQualification, Action, Bool, CharacteristicPatch,
@@ -267,13 +267,9 @@ impl Game {
         if recipient.zone != "field" {
             return Ok(keywords);
         }
-        let providers = self.field_members().chain(
-            self.state
-                .objects
-                .values()
-                .filter(|object| matches!(object.zone.as_str(), "equipment" | "ex"))
-                .map(|object| object.id.as_str()),
-        );
+        let providers = self
+            .field_members()
+            .chain(self.state.objects.ex_and_equipment());
         for source in providers {
             let object = self.object(source)?;
             let zone = if object.zone == "equipment" {
@@ -286,6 +282,20 @@ impl Game {
             } else {
                 ZoneKind::Field
             };
+            // An admitted front face cannot acquire a printed grant during play.
+            // Copied faces, evolution and installed definitions need the live checks below.
+            if object.copied_characteristics.is_none()
+                && object.state.evolved_with().is_none()
+                && object.state.is_front()
+                && Seat::parse(&object.controller).is_some()
+                && self
+                    .object_printing_slot(object)
+                    .and_then(|slot| self.card_runtime.definitions.admitted_card(slot))
+                    .is_some_and(|program| !program.front_has_static_grant())
+                && !self.internal_has_local_definitions(source)
+            {
+                continue;
+            }
             if !self.effective_printing_loaded(source)?
                 && !self.internal_has_local_definitions(source)
             {
