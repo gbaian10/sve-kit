@@ -283,7 +283,7 @@ impl Game {
         predicate: impl Fn(&str) -> bool,
     ) -> Result<bool> {
         // An additional name cannot invalidate a match already proven by the printed name.
-        if predicate(&self.catalog.rules_label(card, face)?) {
+        if predicate(self.catalog.rules_name(card, face)?) {
             return Ok(true);
         }
         Ok(self
@@ -300,10 +300,12 @@ impl Game {
     ) -> Result<Vec<String>> {
         let mut names = vec![self.catalog.rules_label(card, face)?];
         if !self.card_runtime.is_empty() {
-            names.extend(self.internal_printed_name_aliases(card, face, zone == "field")?);
+            for alias in self.internal_printed_name_aliases(card, face, zone == "field")? {
+                if !names.iter().any(|name| name == alias) {
+                    names.push(alias.to_owned());
+                }
+            }
         }
-        let mut seen = BTreeSet::new();
-        names.retain(|name| seen.insert(name.clone()));
         Ok(names)
     }
 

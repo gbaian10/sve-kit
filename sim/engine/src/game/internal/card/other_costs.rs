@@ -525,19 +525,19 @@ impl Game {
         mut delta: i64,
     ) -> Result<(i64, i64)> {
         let holder = &execution.context.source;
-        for source in self.field_ids() {
-            if !self.effective_printing_loaded(&source)? {
+        for source in self.field_members() {
+            if !self.effective_printing_loaded(source)? {
                 continue;
             }
-            let abilities = self
-                .internal_local_abilities(&source)?
+            let mut abilities = self
+                .internal_local_abilities(source)?
                 .into_iter()
                 .filter(|ability| static_declarations::contains(&ability.node, Family::Cost))
-                .collect::<Vec<_>>();
-            if abilities.is_empty() {
+                .peekable();
+            if abilities.peek().is_none() {
                 continue;
             }
-            let provider = self.provider_execution(&source, Some(execution))?;
+            let provider = self.provider_execution(source, Some(execution))?;
             for ability in abilities {
                 for effect in &ability.node.declarations {
                     let Effect::CostModifier {

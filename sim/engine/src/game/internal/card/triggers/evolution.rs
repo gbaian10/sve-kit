@@ -4,7 +4,6 @@ use crate::game::Frame;
 use crate::game::internal::SubjectHistoryEvent;
 use crate::game::internal::admission::PlannedAbility;
 use crate::game::internal::conditions::subject as subject_condition;
-use crate::game::internal::cost::printed_cost;
 use crate::ir::events::subject::SubjectInformation;
 use crate::ir::events::subject::{SubjectFields, SubjectFilter};
 use crate::ir::{Ability, AbilityOrigin, KeywordId};
@@ -129,7 +128,7 @@ impl Game {
                 })
             });
         let original_cost = if reads_original_cost || form_reads_original_cost {
-            Some(printed_cost(&self.internal_cost_print(holder)?["cost"])?)
+            Some(self.internal_printed_cost(holder)?.amount()?)
         } else {
             None
         };

@@ -33,7 +33,12 @@ fn catalog() -> Arc<Catalog> {
                     "cost":"1","power":"2","hp":"3","traits":[],"text":null,"sections":[]
                 });
                 let faces = if number == "base" {
-                    vec![face.clone(), face]
+                    let reverse = json!({
+                        "name":"back","card_class":"ニュートラル","card_type":"フォロワー",
+                        "cost":"1","power":"2","hp":"3","traits":["reverse trait"],
+                        "text":null,"sections":[]
+                    });
+                    vec![face, reverse]
                 } else {
                     vec![face]
                 };
@@ -151,6 +156,21 @@ fn private_faces_are_known_only_to_their_viewer_and_queries_stay_read_only() {
     let evolve = card(&own, Viewer::P2, ObservedZone::EvolveDeck);
     assert!(!evolve.public);
     assert!(!evolve.face_up);
+}
+
+#[test]
+fn restored_reverse_face_uses_its_own_facts_only_for_the_authorized_viewer() {
+    let original = game(&position("secret-a"));
+    let mut stored = serde_json::to_value(&original).unwrap();
+    stored["state"]["objects"]["own-hand"]["state"]["face"] = json!(1_u8);
+    let restored: Game = serde_json::from_value(stored.clone()).unwrap();
+    let owner = restored.observe(Viewer::P1).unwrap();
+    let hand = card(&owner, Viewer::P1, ObservedZone::Hand);
+    assert_eq!(hand.properties.names, ["back"]);
+    assert_eq!(hand.properties.traits, ["reverse trait"]);
+    let opponent = restored.observe(Viewer::P2).unwrap();
+    assert_eq!(opponent, original.observe(Viewer::P2).unwrap());
+    assert_eq!(serde_json::to_value(restored).unwrap(), stored);
 }
 
 #[test]

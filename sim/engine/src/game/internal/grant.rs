@@ -410,25 +410,8 @@ impl Game {
     }
 
     pub(in crate::game) fn card_traits(&self, holder: &str) -> Result<BTreeSet<String>> {
-        // Minimal catalogs can omit printed traits; generation-bound grants still apply.
-        let printed = self.face(holder)?.get("traits");
-        let mut traits = printed
-            .map(|value| {
-                value
-                    .as_array()
-                    .ok_or_else(|| invalid("missing effective traits"))
-            })
-            .transpose()?
-            .into_iter()
-            .flatten()
-            .map(|value| {
-                value
-                    .as_str()
-                    .map(str::to_owned)
-                    .ok_or_else(|| invalid("invalid effective trait"))
-            })
-            .collect::<Result<BTreeSet<_>>>()?;
         let object = self.object(holder)?;
+        let mut traits = self.printed_face(object)?.traits.clone()?;
         if let Some(state) = self
             .state
             .ir_keywords
@@ -470,8 +453,7 @@ impl Game {
         holder: &str,
     ) -> Result<Vec<EffectiveAbility>> {
         let mut result = self
-            .internal_printed_abilities(holder)?
-            .into_iter()
+            .printed_ability_plans(holder)?
             .map(|definition| EffectiveAbility {
                 definition,
                 grant: None,
@@ -562,15 +544,14 @@ impl Game {
         Ok(result
             .into_iter()
             .flat_map(|ability| {
+                let grant = ability.grant;
                 ability
                     .definition
                     .event_alternatives()
-                    .into_iter()
-                    .map(|definition| EffectiveAbility {
+                    .map(move |definition| EffectiveAbility {
                         definition,
-                        grant: ability.grant.clone(),
+                        grant: grant.clone(),
                     })
-                    .collect::<Vec<_>>()
             })
             .collect())
     }

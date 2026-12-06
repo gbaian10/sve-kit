@@ -320,7 +320,10 @@ impl Game {
                 "fixture cost override cannot witness typed payment",
             ));
         }
-        let printed_base = super::super::cost::printed_play_cost(&self.face(holder)?["cost"])?;
+        let printed_base = self
+            .printed_face(self.object(holder)?)?
+            .cost
+            .play_amount()?;
         let mut base =
             if let Some(CostOverride::SetBase { amount }) = execution.cost_override.as_ref() {
                 amount.0

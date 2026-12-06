@@ -16,7 +16,7 @@ pub(super) fn compile_card(
     program: &WellFormedCardProgram,
 ) -> Result<AdmittedCard> {
     game.check_internal_card(number, program, None)?;
-    AdmittedCard::compile(program)
+    AdmittedCard::compile(program, |face| game.printed_face_ordinal(number, face))
 }
 
 pub(super) fn admit_candidate(

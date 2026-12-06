@@ -1405,7 +1405,12 @@ impl Game {
         context: Context,
         ids: super::super::ObjectIdentities,
     ) -> Result<Execution> {
-        let mut execution = self.provider_card_execution(context, ids);
+        let zone = self
+            .state
+            .objects
+            .get(&context.source)
+            .map(|object| object.zone.as_str());
+        let mut execution = self.provider_card_execution(context, ids, zone);
         execution.play_counts = self.internal_play_counts()?;
         Ok(execution)
     }
@@ -1414,16 +1419,13 @@ impl Game {
         &self,
         context: Context,
         ids: super::super::ObjectIdentities,
+        zone: Option<&str>,
     ) -> Execution {
-        let play_origin =
-            self.state
-                .objects
-                .get(&context.source)
-                .and_then(|object| match object.zone.as_str() {
-                    "hand" => Some(ZoneKind::Hand),
-                    "ex" => Some(ZoneKind::Ex),
-                    _ => None,
-                });
+        let play_origin = match zone {
+            Some("hand") => Some(ZoneKind::Hand),
+            Some("ex") => Some(ZoneKind::Ex),
+            _ => None,
+        };
         Execution {
             plan: None,
             terminated: false,

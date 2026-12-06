@@ -1427,7 +1427,8 @@ impl PartitionWait {
 }
 
 fn search_original_cost(game: &Game, execution: &Execution, reference: ObjectRef) -> Result<i64> {
-    super::cost::printed_cost(&game.internal_cost_print(execution.object_id(reference)?)?["cost"])
+    game.internal_printed_cost(execution.object_id(reference)?)?
+        .amount()
 }
 
 fn capture_facts(

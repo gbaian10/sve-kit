@@ -466,7 +466,7 @@ impl Game {
         ))
     }
 
-    fn printed_face_ordinal(&self, card: &str, face: &FaceId) -> Result<usize> {
+    pub(super) fn printed_face_ordinal(&self, card: &str, face: &FaceId) -> Result<usize> {
         self.card_runtime
             .definitions
             .current
