@@ -30,12 +30,18 @@ pub(super) struct RandomCursors {
 }
 
 impl Game {
-    pub(super) fn first_chooser(&self) -> Seat {
-        self.state
+    /// An explicit null names no chooser, unlike an omitted script that defaults to P1.
+    pub(super) fn first_chooser(&self) -> Option<Seat> {
+        match self
+            .state
             .random
             .as_ref()
-            .and_then(|scripts| scripts.first_chooser.value().copied())
-            .unwrap_or(Seat::P1)
+            .map(|scripts| &scripts.first_chooser)
+        {
+            None | Some(SavedField::Omitted) => Some(Seat::P1),
+            Some(SavedField::Null) => None,
+            Some(SavedField::Value(seat)) => Some(*seat),
+        }
     }
 
     pub(super) fn scripted_shuffle(&self) -> Option<&Value> {
@@ -129,7 +135,7 @@ impl Game {
             let cursor = &mut self.state.random_cursors.dice;
             let index = cursor.unwrap_or_default();
             let value = scripts
-                .shuffles
+                .dice
                 .value()
                 .and_then(|steps| steps.get(index))
                 .ok_or_else(|| invalid("missing or exhausted dice script"))?;

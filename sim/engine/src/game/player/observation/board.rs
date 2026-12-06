@@ -163,9 +163,19 @@ impl Game {
         let Flow::Battle(battle) = &self.state.flow else {
             return Ok(None);
         };
-        let attacker = &battle.attacker;
-        let target = battle.target.as_str();
-        let attacker_generation = battle.attacker_generation;
+        let attacker = battle
+            .attacker
+            .value()
+            .ok_or_else(|| invalid("missing attack participant"))?;
+        let target = battle
+            .target
+            .value()
+            .map(String::as_str)
+            .ok_or_else(|| invalid("missing attack participant"))?;
+        let attacker_generation = *battle
+            .attacker_generation
+            .value()
+            .ok_or_else(|| invalid("missing attack generation"))?;
         let source = self.object(attacker)?;
         if source.zone != "field" || source.generation != attacker_generation {
             return Ok(None);
@@ -174,8 +184,9 @@ impl Game {
             "P1.leader" => EffectRecipient::Leader(Viewer::P1),
             "P2.leader" => EffectRecipient::Leader(Viewer::P2),
             id => {
-                let generation = battle
+                let generation = *battle
                     .target_generation
+                    .value()
                     .ok_or_else(|| invalid("missing attack generation"))?;
                 let object = self.object(id)?;
                 if object.zone != "field" || object.generation != generation {

@@ -3,11 +3,12 @@
     reason = "Validated JSON uses total read indexing; writes target constructed objects."
 )]
 use super::turn_state::{
-    AttackCause, Battle, EndStage, EndingRule, Flow, GameOutcome, StartCheck, TurnPhase,
+    Battle, EndStage, EndingRule, Flow, GameOutcome, SavedField, StartCheck, TurnPhase,
 };
 use crate::game::object_state::{Flag, ObjectNumber};
 use crate::ir::Phase;
 use crate::ir::{ELEMENTAL_TRAITS, trait_matches};
+use alloc::collections::BTreeMap;
 use alloc::sync::Arc;
 use core::mem::take;
 use serde_json::{Value, json};
@@ -242,16 +243,17 @@ impl Game {
         let actor = self.active().to_owned();
         self.player_step_actor(&event, &actor);
         self.state.flow = Flow::Battle(Arc::new(Battle {
-            attacker: id.into(),
-            attacker_generation: self.object(id)?.generation,
-            cause: AttackCause { event },
-            decision: decision.clone(),
-            target: target.into(),
-            target_generation: if target.ends_with(".leader") {
+            attacker: SavedField::Value(id.into()),
+            attacker_generation: SavedField::Value(self.object(id)?.generation),
+            cause: SavedField::Value(json!({"event":event})),
+            decision: SavedField::Value(decision.clone()),
+            target: SavedField::Value(target.into()),
+            target_generation: SavedField::from_option(if target.ends_with(".leader") {
                 None
             } else {
                 Some(self.object(target)?.generation)
-            },
+            }),
+            other: BTreeMap::new(),
         }));
         self.require_ability_sources("event attack subscriptions")?;
         self.group();
@@ -263,13 +265,13 @@ impl Game {
         let Flow::Battle(battle) = &self.state.flow else {
             return Ok(None);
         };
-        if battle.target.strip_suffix(".leader") != Some(defender) {
+        if battle.target().strip_suffix(".leader") != Some(defender) {
             return Ok(None);
         }
-        let attacker = battle.attacker.as_str();
+        let attacker = battle.attacker();
         let current = self.object(attacker)?;
         if current.zone != "field"
-            || current.generation != battle.attacker_generation
+            || battle.attacker_generation.value() != Some(&current.generation)
             || current.controller == defender
             || !self.object_type(attacker)?.contains("フォロワー")
         {
@@ -312,8 +314,8 @@ impl Game {
             return Err(invalid("missing battle while retargeting"));
         };
         let battle = Arc::make_mut(battle);
-        battle.target = target.into();
-        battle.target_generation = generation;
+        battle.target = SavedField::Value(target.into());
+        battle.target_generation = SavedField::from_option(generation);
         Ok(())
     }
 
@@ -322,22 +324,29 @@ impl Game {
             Flow::Battle(battle) => {
                 let battle = Arc::clone(battle);
                 self.state.flow = Flow::MAIN;
-                let source = battle.attacker.as_str();
-                let target = battle.target.as_str();
+                let source = battle.attacker();
+                let target = battle.target();
                 let attacker = self.object(source)?;
                 if attacker.zone != "field"
-                    || attacker.generation != battle.attacker_generation
+                    || battle
+                        .attacker_generation
+                        .value()
+                        .is_some_and(|generation| attacker.generation != *generation)
                     || (!target.ends_with(".leader")
                         && (self.object(target)?.zone != "field"
-                            || battle.target_generation.is_some_and(|generation| {
+                            || battle.target_generation.value().is_some_and(|generation| {
                                 self.object(target)
-                                    .is_ok_and(|object| object.generation != generation)
+                                    .is_ok_and(|object| object.generation != *generation)
                             })))
                 {
                     return Ok(());
                 }
-                let mut frame = self.start_frame(source, Value::Null, &battle.decision)?;
-                frame.cause = json!(battle.cause);
+                let mut frame = self.start_frame(
+                    source,
+                    Value::Null,
+                    battle.decision.value().unwrap_or(&Value::Null),
+                )?;
+                frame.cause = battle.cause.value().cloned().unwrap_or(Value::Null);
                 let mut hits = vec![
                     json!({"source":source,"source_generation":self.object(source)?.generation,"target":target,"amount":self.internal_combat_damage(source)?,"battle":true,"attack":true}),
                 ];

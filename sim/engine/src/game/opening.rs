@@ -92,7 +92,7 @@ impl Game {
     pub(super) fn opening_actor(&self, opening: &OpeningFlow) -> Option<Seat> {
         match opening.stage {
             OpeningStage::Amulet => opening.queue.front().copied(),
-            OpeningStage::First => Some(self.first_chooser()),
+            OpeningStage::First => self.first_chooser(),
             OpeningStage::Mulligan { mulligan_by } => Some(mulligan_by),
         }
     }

@@ -259,6 +259,19 @@ fn legacy_turn_and_room_keep_explicit_null_and_omitted_fields() {
 }
 
 #[test]
+fn null_turn_is_kept_and_observation_reports_it() {
+    let mut initial = position("secret-a");
+    initial["turn"] = Value::Null;
+    let original = game(&initial);
+    let saved = serde_json::to_value(&original).unwrap();
+    assert_eq!(saved["state"]["turn"], Value::Null);
+    let restored: Game = serde_json::from_value(saved.clone()).unwrap();
+    assert_eq!(restored.digest().unwrap(), original.digest().unwrap());
+    assert_eq!(serde_json::to_value(&restored).unwrap(), saved);
+    restored.observe(Viewer::P1).unwrap_err();
+}
+
+#[test]
 fn legacy_save_keeps_anonymous_order_and_resource_fields() {
     let mut initial = position("secret-a");
     initial["players"]["P2"]["zones"]["hand"] = json!([

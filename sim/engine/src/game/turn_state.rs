@@ -16,8 +16,13 @@ pub(super) enum TurnPhase {
     End,
 }
 
+// Strict deck admission probes a position whose turn is null; saves keep that shape.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub(super) struct Turn {
+#[serde(transparent)]
+pub(super) struct Turn(Option<TurnFields>);
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+struct TurnFields {
     #[serde(default, skip_serializing_if = "SavedField::is_omitted")]
     active: SavedField<Seat>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -51,33 +56,42 @@ struct ElapsedTurns {
 }
 
 impl Turn {
-    pub(super) const fn active(&self) -> Option<Seat> {
-        self.active.value().copied()
+    pub(super) const fn is_null(&self) -> bool {
+        self.0.is_none()
     }
 
-    pub(super) const fn set_active(&mut self, seat: Seat) {
-        self.active = SavedField::Value(seat);
+    // Writing into a null turn creates the object, as indexing a null JSON value did.
+    fn fields_mut(&mut self) -> &mut TurnFields {
+        self.0.get_or_insert_with(TurnFields::default)
     }
 
-    pub(super) const fn first_player(&self) -> Option<Seat> {
-        self.first_player.value().copied()
+    pub(super) fn active(&self) -> Option<Seat> {
+        self.0.as_ref()?.active.value().copied()
     }
 
-    pub(super) const fn choose_first(&mut self, seat: Seat) {
-        self.first_player = SavedField::Value(seat);
+    pub(super) fn set_active(&mut self, seat: Seat) {
+        self.fields_mut().active = SavedField::Value(seat);
+    }
+
+    pub(super) fn first_player(&self) -> Option<Seat> {
+        self.0.as_ref()?.first_player.value().copied()
+    }
+
+    pub(super) fn choose_first(&mut self, seat: Seat) {
+        self.fields_mut().first_player = SavedField::Value(seat);
         self.set_active(seat);
     }
 
-    pub(super) const fn phase(&self) -> Option<TurnPhase> {
-        self.phase.value().copied()
+    pub(super) fn phase(&self) -> Option<TurnPhase> {
+        self.0.as_ref()?.phase.value().copied()
     }
 
-    pub(super) const fn set_phase(&mut self, phase: TurnPhase) {
-        self.phase = SavedField::Value(phase);
+    pub(super) fn set_phase(&mut self, phase: TurnPhase) {
+        self.fields_mut().phase = SavedField::Value(phase);
     }
 
     pub(super) fn elapsed(&self, seat: Seat) -> Option<u64> {
-        let turns = self.elapsed_turns.as_ref()?;
+        let turns = self.0.as_ref()?.elapsed_turns.as_ref()?;
         match seat {
             Seat::P1 => turns.p1,
             Seat::P2 => turns.p2,
@@ -92,7 +106,10 @@ impl Turn {
     }
 
     pub(super) fn set_elapsed(&mut self, seat: Seat, count: u64) {
-        let turns = self.elapsed_turns.get_or_insert_with(ElapsedTurns::default);
+        let turns = self
+            .fields_mut()
+            .elapsed_turns
+            .get_or_insert_with(ElapsedTurns::default);
         match seat {
             Seat::P1 => turns.p1 = Some(count),
             Seat::P2 => turns.p2 = Some(count),
@@ -156,21 +173,33 @@ pub(super) enum OpeningStage {
     Mulligan { mulligan_by: Seat },
 }
 
+// Older saves may lack battle members; readers reject them where the JSON reads failed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub(super) struct Battle {
-    pub(super) attacker: String,
-    pub(super) attacker_generation: u64,
-    pub(super) cause: AttackCause,
-    pub(super) decision: Value,
-    pub(super) target: String,
-    pub(super) target_generation: Option<u64>,
+    #[serde(default, skip_serializing_if = "SavedField::is_omitted")]
+    pub(super) attacker: SavedField<String>,
+    #[serde(default, skip_serializing_if = "SavedField::is_omitted")]
+    pub(super) attacker_generation: SavedField<u64>,
+    #[serde(default, skip_serializing_if = "SavedField::is_omitted")]
+    pub(super) cause: SavedField<Value>,
+    #[serde(default, skip_serializing_if = "SavedField::is_omitted")]
+    pub(super) decision: SavedField<Value>,
+    #[serde(default, skip_serializing_if = "SavedField::is_omitted")]
+    pub(super) target: SavedField<String>,
+    #[serde(default, skip_serializing_if = "SavedField::is_omitted")]
+    pub(super) target_generation: SavedField<u64>,
+    #[serde(flatten)]
+    pub(super) other: BTreeMap<String, Value>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(super) struct AttackCause {
-    pub(super) event: String,
+impl Battle {
+    pub(super) fn attacker(&self) -> &str {
+        self.attacker.value().map_or("", String::as_str)
+    }
+
+    pub(super) fn target(&self) -> &str {
+        self.target.value().map_or("", String::as_str)
+    }
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
@@ -277,7 +306,7 @@ impl Room {
 }
 
 // Older packets distinguish omitted members from explicitly null members.
-#[derive(Debug, Default, Clone, Serialize)]
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize)]
 #[serde(untagged)]
 pub(super) enum SavedField<T> {
     #[default]
@@ -287,6 +316,10 @@ pub(super) enum SavedField<T> {
 }
 
 impl<T> SavedField<T> {
+    pub(super) fn from_option(value: Option<T>) -> Self {
+        value.map_or(Self::Null, Self::Value)
+    }
+
     pub(super) const fn is_omitted(&self) -> bool {
         matches!(self, Self::Omitted)
     }
