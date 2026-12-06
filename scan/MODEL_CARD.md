@@ -63,12 +63,13 @@ The models run in `web` (`src/domain/scan/`, `src/pages/scan/`); the Python code
    JavaScript where the browser lacks SIMD). Score = similarity − `hubWeight` × hub; a card counts as recognised
    when its similarity reaches `accept` and it leads the next card by `margin` (artifact format)
 4. **Printing check**: the recogniser treats every printing of one art as one card, and the client shows the
-   plain printing, the one with a plain numeric card number such as `BP01-001`. It then compares
-   the frame colours of the straightened card with each printing's official small image (`finish.ts`). It uses
-   hue after a gray-world white balance, in six frame regions, only where the printings differ by more than 25°.
-   Another printing must lead the plain one by 10°; the live camera smooths this over frames. On official images
-   (each printing's large image as the photo, 2,684 same-art groups), SL printings picked themselves 788 of 804
-   times and plain printings 906 of 910; groups whose frames match the plain one stay plain
+   plain printing by default, the one with a plain numeric card number such as `BP01-001`. The deck reader
+   and live camera align the crop to each printing's official small image using the contrast-normalised
+   illustration at 60 × 84. The search tries both upright and upside-down views over a range of scales and
+   offsets. After resampling the crop into the reference frame, the check measures hue after a gray-world
+   white balance in the six frame regions, using regions where the reference hues differ by more than 25°.
+   Another printing must lead the plain one by at least 10°. The live camera reuses the alignment for up to
+   three frames and smooths the scores over frames.
 
 ## Evaluation
 
@@ -142,12 +143,33 @@ For burst photos, locating and straightening the card before recognition gave be
 those stored crops directly. Both recognisers are included in the release so the app can offer the large model
 for these cases.
 
+### Printing check
+
+The offline comparison used 505 crops from the maintainer's photos and public unboxing photos, labelled
+by reading each card's name bar. The photos were used for evaluation only. Correct printing counts went
+from 367/505 with fixed frame regions to 421/505 with illustration alignment. Plain improved from
+224/258 to 235/258, GBF from 98/173 to 125/173, and SL from 45/74 to 61/74.
+
+The official-image regression used each printing's large image as the crop for 2,448 printings in
+same-art groups with distinct reference frames. The degraded crops had colour casts, blur and JPEG
+compression. The shifted crops also simulated offset or loose detections. The evaluation accepts plain
+and premium (P) interchangeably and reports the counts by the labelled printing.
+
+| Labelled printing | Clean, fixed → aligned | Degraded, fixed → aligned | Shifted, fixed → aligned |
+| ----------------- | ---------------------- | ------------------------- | ------------------------ |
+| Plain             | 1111/1116 → 1109/1116  | 1110/1116 → 1108/1116     | 1082/1116 → 1110/1116    |
+| GBF               | 78/78 → 78/78          | 78/78 → 78/78             | 78/78 → 78/78            |
+| SL                | 815/831 → 822/831      | 819/831 → 822/831         | 801/831 → 823/831        |
+| Premium (P)       | 91/96 → 85/96          | 91/96 → 85/96             | 88/96 → 88/96            |
+| Other             | 257/327 → 192/327      | 251/327 → 193/327         | 212/327 → 209/327        |
+
 ## Limitations
 
-- **Same image, different printing**: SL printings are told apart by their frame colours (see "In the web
-  client"); printings whose official images are pixel-identical (for example P cards) cannot be, and the answer
-  is the plain printing of the same art. Glare or a colour cast makes the check less reliable; when no other
-  printing leads the plain one by at least 10°, the plain printing is shown
+- **Same image, different printing**. The frame check can distinguish plain, SL and GBF printings when
+  their official small images show different frame hues. Printings with identical frames, including
+  many premium (P) cards, default to the plain printing. Glare, colour casts and crops that obscure
+  the illustration or frame make this check less reliable. The plain printing is also shown when
+  the closest alternative leads it by less than 10°.
 - **Small, far cards**: from a side seat, cards far away in the frame are found less often than with the
   previous corner finder (.918 against .973), in exchange for no false boxes on large cards
 - **One row or a single card filling a deck photo**: the deck reader's largest tile is the photo's short side, so
