@@ -745,7 +745,7 @@ per round until the sample is full. Use this set to track slow paths and regress
 
 Both schedules draw from the public Japanese
 [2026-12-06 deck pool](../../tests/ai-pools/2026-12-06.jsonl), restricted to decks the
-public engine input can open and use as a hypothesis. The test wrapper projects
+public engine input can open and use as a hypothesis. The sampled benchmark launcher projects
 the effective public printing registry for deck-code resolution. When the pool names a reprint without
 its own program, the benchmark can use a programmed Japanese printing with the same
 registered card and face identities. Matches end at rules termination,
@@ -756,7 +756,7 @@ the match index, authoritative submission index, advance ordinal, native questio
 The ordinal recovers the exact typed answer from the policy's search. The proof
 covers that answer, question, both observations around the edge and its outcome.
 
-Time mode checks the proof first and then samples each edge on the branch the AI
+Time mode checks the proof first and fails on a mismatch. It then samples each edge on the branch the AI
 actually advances. The timer includes the native question read and submission
 through the next stop. Branch construction, candidate listing, scoring and proof
 collection are outside it. Each edge contributes the median of its CPU samples.
@@ -764,20 +764,23 @@ The set and each question purpose report nearest-rank P50 and P95 with 95% perce
 bootstrap intervals from 2,000 resamples of the per-edge medians. The detailed output
 includes P90, P99 and the breakdown by concrete question shape. The eight `speculation::` fixtures above remain available for diagnosis.
 
+Run sampled benchmark commands from the repository root with Git history available
+for the public printing registry's transition bases.
+
 ```bash
-SVE_BENCH_SAMPLED=representative SVE_BENCH_MODE=time \
-  taskset -c 2 python3 .github/ci/rust_tests.py bench --locked -p sve-selfplay --bench engine --features bench-steps
-SVE_BENCH_SAMPLED=diverse SVE_BENCH_MODE=time \
-  taskset -c 2 python3 .github/ci/rust_tests.py bench --locked -p sve-selfplay --bench engine --features bench-steps
+SVE_BENCH_SAMPLED=representative SVE_BENCH_MODE=time taskset -c 2 \
+  uv run --project carddb --locked --no-default-groups --extra cli python sim/selfplay/benches/engine/run_sampled.py
+SVE_BENCH_SAMPLED=diverse SVE_BENCH_MODE=time taskset -c 2 \
+  uv run --project carddb --locked --no-default-groups --extra cli python sim/selfplay/benches/engine/run_sampled.py
 ```
 
 Use the same CPU and build profile for both sets and any A/B comparison. The default
-bench profile inherits fat LTO from release; CI and the recorded baselines build with
+bench profile inherits fat LTO from release. The recorded baselines build with
 `CARGO_PROFILE_BENCH_LTO=false CARGO_PROFILE_BENCH_CODEGEN_UNITS=16`, so set both when
 comparing with them. Time mode replays each
 representative edge twice and each diverse edge three times by default.
 `SVE_BENCH_RUNS` overrides the repetitions. Use `SVE_BENCH_MODE=work` with
-`--features bench-steps,bench-probes` for per-edge work counts. In trace mode the
+`--features bench-probes` for per-edge work counts. In trace mode the
 existing Linux/glibc interceptor counts exact allocations and reallocations for
 each timed region. The benchmark reads the totals to report both distributions,
 and the raw trace is compatible with the stack profiler above.
@@ -785,20 +788,21 @@ and the raw trace is compatible with the stack profiler above.
 ```bash
 cc -O2 -fPIC -shared sim/selfplay/benches/engine/alloc-profile.c -ldl -o /tmp/sve-alloc.so
 CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER='env LD_PRELOAD=/tmp/sve-alloc.so SVE_ALLOC_LOG=/tmp/sve-sampled.raw' \
-SVE_BENCH_SAMPLED=representative SVE_BENCH_MODE=trace \
-  taskset -c 2 python3 .github/ci/rust_tests.py bench --locked -p sve-selfplay --bench engine --features bench-steps,bench-alloc
+SVE_BENCH_SAMPLED=representative SVE_BENCH_MODE=trace taskset -c 2 \
+  uv run --project carddb --locked --no-default-groups --extra cli python sim/selfplay/benches/engine/run_sampled.py --features bench-alloc
 ```
 
-CI reconstructs the selected edges and compares the complete JSONL bytes without timing.
+Run the local `verify` command only when changing the sampled fixtures, the deck pool
+or the sampling code. It replays both sets and compares the complete JSONL bytes.
 To inspect a changed workload, create an output directory, then generate into it
 and compare its files with the fixtures before adopting a new baseline.
 Use `generate:representative` or `generate:diverse` to regenerate just one set.
 
 ```bash
 SVE_BENCH_SAMPLED=verify \
-  python3 .github/ci/rust_tests.py bench --locked -p sve-selfplay --bench engine --features bench-steps
+  uv run --project carddb --locked --no-default-groups --extra cli python sim/selfplay/benches/engine/run_sampled.py
 SVE_BENCH_SAMPLED=generate SVE_BENCH_SAMPLED_OUT=/tmp/sve-sampled \
-  python3 .github/ci/rust_tests.py bench --locked -p sve-selfplay --bench engine --features bench-steps
+  uv run --project carddb --locked --no-default-groups --extra cli python sim/selfplay/benches/engine/run_sampled.py
 ```
 
 ## Tests

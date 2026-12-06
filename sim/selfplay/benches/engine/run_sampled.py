@@ -1,7 +1,10 @@
-"""Project the effective Japanese printing identities needed to decode benchmark decks."""
+"""Run the sampled engine benchmark with the public printing registry."""
 
+import os
+import subprocess
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING
 
 from sve_carddb.core.json import canonical
@@ -44,5 +47,32 @@ def project(output: Path) -> None:
         handle.write(canonical(rows))
 
 
+def main() -> int:
+    """Keep the printing projection private and alive for the full benchmark."""
+    if not os.environ.get("SVE_BENCH_SAMPLED"):
+        sys.exit("Set SVE_BENCH_SAMPLED to a sampled set or action.")
+    with TemporaryDirectory(prefix="sve-bench-printings-") as temporary:
+        printings = Path(temporary) / "deck-printings.json"
+        project(printings)
+        return subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] -- Cargo receives explicit argument boundaries
+            [
+                sys.executable,
+                str(ROOT / ".github/ci/rust_tests.py"),
+                "bench",
+                "--locked",
+                "-p",
+                "sve-selfplay",
+                "--bench",
+                "engine",
+                "--features",
+                "bench-steps",
+                *sys.argv[1:],
+            ],
+            cwd=ROOT,
+            env={**os.environ, "SVE_BENCH_PRINTINGS": str(printings)},
+            check=False,
+        ).returncode
+
+
 if __name__ == "__main__":
-    project(Path(sys.argv[1]))
+    raise SystemExit(main())

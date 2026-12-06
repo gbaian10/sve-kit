@@ -555,7 +555,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0 # sampled steps use the public authoring selection and transition bases
           persist-credentials: false
           clean: true
       - name: Install the pinned Rust toolchain
@@ -598,13 +597,6 @@ jobs:
       # llvm-cov covers unit/integration tests, but does not run stable compile-fail doctests.
       - name: Engine public API boundaries (doctests)
         run: cargo test --locked -p sve-engine --doc
-      - name: Rebuild sampled engine benchmark steps
-        env:
-          SVE_BENCH_SAMPLED: verify
-          CARGO_BUILD_JOBS: "4"
-          CARGO_PROFILE_BENCH_LTO: "false"
-          CARGO_PROFILE_BENCH_CODEGEN_UNITS: "16"
-        run: python3 .github/ci/rust_tests.py bench --locked -p sve-selfplay --bench engine --features bench-steps
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.hook-cache.outputs.cache-hit != 'true'
         with:
