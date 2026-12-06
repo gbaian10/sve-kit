@@ -49,8 +49,7 @@ impl Game {
         let mut candidates = Vec::new();
         for &material in materials {
             let holder = execution.object_id(material)?;
-            let (card, _) = self.internal_effective_print(holder)?;
-            if !self.card_runtime.is_loaded(&card) {
+            if !self.effective_printing_loaded(holder)? {
                 continue;
             }
             for ability in self.internal_printed_abilities(holder)? {
@@ -160,8 +159,7 @@ impl Game {
             } else {
                 ZoneKind::Ex
             };
-            let (printing, _) = self.internal_effective_print(&holder)?;
-            if !self.card_runtime.is_loaded(&printing) {
+            if !self.effective_printing_loaded(&holder)? {
                 if zone == ZoneKind::Field {
                     self.require_internal_abilities(&holder, "field Fusion observer")?;
                 }

@@ -6,6 +6,7 @@ use super::{
     ResolvedRecipients, Result, RuntimeDamageRecipient, Selector, Slot, ZoneKind, contains, int,
     invalid, player_id, seat_name, unsupported,
 };
+use crate::game::object_state::{Flag, ObjectNumber, ObjectText};
 use crate::ir::AttackEvent;
 use crate::ir::LimitBreakState;
 use crate::ir::ObjectRelation;
@@ -899,19 +900,20 @@ impl Execution {
                     return super::aggregates::numeric_value(game, id, property);
                 }
                 let field = if property == NumericProperty::Attack {
-                    "power"
+                    ObjectNumber::Power
                 } else {
-                    "hp"
+                    ObjectNumber::Hp
                 };
                 // A cemetery follower carries no modifiers, so its printed stats are its stats.
                 if current.zone == "cemetery" && cemetery_pick {
-                    return super::cost::printed_cost(&game.face(id)?[field]);
+                    return super::cost::printed_cost(&game.face(id)?[field.key()]);
                 }
                 if current.zone != "ex" {
                     return Ok(0);
                 }
-                current.state[field]
-                    .as_i64()
+                current
+                    .state
+                    .number(field)
                     .ok_or_else(|| invalid("public follower stat"))
             }),
             "numeric aggregate overflow",
@@ -926,7 +928,9 @@ impl Execution {
             .filter(|object| {
                 object.generation == self.context.generation.0 && object.zone == "field"
             })
-            .map_or(0, |object| int(&object.state["attacks_this_turn"]));
+            .map_or(0, |object| {
+                object.state.number_or_zero(ObjectNumber::AttacksThisTurn)
+            });
         Ok(Nat(u64::try_from(count).map_err(invalid)?))
     }
 
@@ -1403,7 +1407,7 @@ impl Execution {
         let current = game.object(self.object_id(reference)?)?;
         Ok(current.generation == reference.generation.0
             && current.zone == "field"
-            && current.state["acted"].as_bool().unwrap_or(false) == (posture == Posture::Acted))
+            && current.state.is(Flag::Acted) == (posture == Posture::Acted))
     }
 
     fn live_boolean(&self, game: &Game, read: &BoolRead) -> Result<Bool> {
@@ -1466,7 +1470,7 @@ impl Execution {
                 Ok(Bool(
                     current.zone == "field"
                         && current.generation == reference.generation.0
-                        && current.state["entered_from"].as_str() == Some("cemetery"),
+                        && current.state.text(ObjectText::EnteredFrom) == Some("cemetery"),
                 ))
             }
             BoolRead::CardPlayOrigin {

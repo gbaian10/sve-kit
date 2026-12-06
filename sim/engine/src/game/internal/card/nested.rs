@@ -2,9 +2,9 @@ use super::{
     AbilityKind, Context, Execution, Game, Generation, PlayerId, Result, invalid, printed_origin,
     seat_name, unsupported,
 };
-use crate::game::int;
 use crate::game::internal::{InstructionOutcome, player_id};
 use crate::game::knowledge::PublishedKnowledge;
+use crate::game::object_state::{Flag, ObjectText};
 use crate::ir::{advance_entry, nested_play};
 pub(in crate::game::internal) mod ability;
 use crate::ir::{
@@ -59,14 +59,14 @@ impl Game {
                 object.zone == "evolve_deck"
                     && object.owner == seat_name(actor)?
                     && object.controller == seat_name(actor)?
-                    && object.state["face_up"] != true
+                    && !object.state.is(Flag::FaceUp)
                     && self.object_type(holder)? == "スペル・アドバンス"
             } else {
                 object.zone == "cemetery"
             };
             if !origin_allowed
-                || int(&object.state["face"]) != 0
-                || object.state["evolved_with"].is_string()
+                || object.state.signed_face_or_front() != 0
+                || object.state.evolved_with().is_some()
                 || self.restricted(holder, "play")?
                 || self.internal_card_play_forbidden(holder, actor)?
             {
@@ -144,7 +144,9 @@ impl Game {
         } else {
             self.internal_play_move(holder, "resolution", &execution.frame())?;
         }
-        self.object_mut(holder)?.state["entered_from"] = serde_json::json!(object.zone);
+        self.object_mut(holder)?
+            .state
+            .set_text(ObjectText::EnteredFrom, &object.zone);
         execution.context.generation = Generation(self.object(holder)?.generation);
         if let Some(ability) = ability {
             let source = self.internal_card_source(holder, ability.node.id, actor)?;

@@ -1,7 +1,4 @@
-#![expect(
-    clippy::indexing_slicing,
-    reason = "Validated JSON uses total read indexing; writes target constructed objects."
-)]
+use crate::game::object_state::Flag;
 use serde_json::{Value, json};
 
 use super::Game;
@@ -10,7 +7,7 @@ use crate::Result;
 impl Game {
     pub(super) fn change_face_up(&mut self, id: &str, face_up: bool, cause: &Value) -> Result<()> {
         let player_subject = self.player_subject_before(id);
-        self.object_mut(id)?.state["face_up"] = json!(face_up);
+        self.object_mut(id)?.state.set_flag(Flag::FaceUp, face_up);
         let object = self.object(id)?;
         if object.zone == "evolve_deck" {
             let controller = object.controller.clone();
@@ -60,10 +57,8 @@ impl Game {
         let object = self.object_mut(id)?;
         object.controller = controller.into();
         // A previous evolution does not grant attack permission after control changes (Q534).
-        object.state["control_changed_this_turn"] = json!(true);
-        if let Some(state) = object.state.as_object_mut() {
-            state.remove("evolved_after_control_change");
-        }
+        object.state.set_flag(Flag::ControlChangedThisTurn, true);
+        object.state.clear_flag(Flag::EvolvedAfterControlChange);
         self.emit(json!({"kind":"移動","object":id,"from":format!("{}.field",previous.controller),"to":format!("{controller}.field")}),cause,group);
         self.player_movement_after(player_before);
         Ok(())

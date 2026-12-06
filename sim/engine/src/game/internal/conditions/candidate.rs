@@ -5,7 +5,7 @@ use super::{
     SourceNames,
 };
 use crate::game::internal::{Execution, Game, Result, Slot, invalid, unsupported};
-use crate::game::list;
+use crate::game::object_state::{Flag, ObjectNumber};
 use crate::ir::{
     BooleanState, CaptureRef, CardKind, CardName, CharacteristicView, EvolutionState, Expr, Int,
     KeywordId, ObjectReceipt, Posture, Stat,
@@ -121,21 +121,20 @@ impl Reader for Candidate<'_> {
             BooleanProperty::State(BooleanState::Racing) => {
                 let object = self.game.object(self.id)?;
                 Ok(object.zone == "field"
-                    && object.state["racing"] == true
-                    && !list(&object.state["links"]["出走"]).is_empty())
+                    && object.state.is(Flag::Racing)
+                    && object.state.resource_members("出走").next().is_some())
             }
             BooleanProperty::State(BooleanState::FaceUp) => {
-                Ok(self.game.object(self.id)?.state["face_up"] == true)
+                Ok(self.game.object(self.id)?.state.is(Flag::FaceUp))
             }
             BooleanProperty::State(BooleanState::EnteredThisTurn) => {
                 let object = self.game.object(self.id)?;
-                Ok(object.zone == "field" && object.state["entered_this_turn"] == true)
+                Ok(object.zone == "field" && object.state.is(Flag::EnteredThisTurn))
             }
             BooleanProperty::Posture(expected) => {
                 let object = self.game.object(self.id)?;
                 Ok(object.zone == "field"
-                    && object.state["acted"].as_bool().unwrap_or(false)
-                        == (*expected == Posture::Acted))
+                    && object.state.is(Flag::Acted) == (*expected == Posture::Acted))
             }
             BooleanProperty::Evolution(expected) => {
                 let object = self.game.object(self.id)?;
@@ -143,9 +142,9 @@ impl Reader for Candidate<'_> {
                 {
                     return Ok(false);
                 }
-                let actual = if object.state["super_evolved"] == true {
+                let actual = if object.state.is(Flag::SuperEvolved) {
                     EvolutionState::SuperEvolved
-                } else if object.state["evolved"] == true {
+                } else if object.state.is(Flag::Evolved) {
                     EvolutionState::Evolved
                 } else {
                     EvolutionState::Base
@@ -190,8 +189,10 @@ impl Reader for Candidate<'_> {
             }
             NumberProperty::Stat(CharacteristicView::Effective, Stat::Attack) => {
                 if self.game.object_type(self.id)?.contains("フォロワー") {
-                    self.game.object(self.id)?.state["power"]
-                        .as_i64()
+                    self.game
+                        .object(self.id)?
+                        .state
+                        .number(ObjectNumber::Power)
                         .ok_or_else(|| invalid("search candidate power"))?
                 } else {
                     0

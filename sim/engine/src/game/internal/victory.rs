@@ -39,8 +39,7 @@ pub(super) fn check_static(located: &Located<Ability>) -> Result<()> {
 impl Game {
     pub(in crate::game) fn internal_result_forbidden(&self, seat: &str, win: bool) -> Result<bool> {
         for provider in self.field_ids() {
-            let (card, _) = self.internal_effective_print(&provider)?;
-            if !self.card_runtime.is_loaded(&card) {
+            if !self.effective_printing_loaded(&provider)? {
                 continue;
             }
             let own = self.object(&provider)?.controller == seat;

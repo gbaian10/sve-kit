@@ -6,6 +6,7 @@ use super::player::{
 };
 use super::replay::{RecordedCommand, Replay, ReplayNode, ReplaySummary};
 use super::{Game, int};
+use crate::game::object_state::Flag;
 use crate::{EngineFailure, Result, invalid};
 use core::{convert::identity, result};
 use serde_json::json;
@@ -262,10 +263,10 @@ impl ManualOverride {
                 }
                 let id = id.to_owned();
                 let object = game.object_mut(&id)?;
-                if object.state["acted"] == true {
+                if object.state.is(Flag::Acted) {
                     return Ok(None);
                 }
-                object.state["acted"] = json!(true);
+                object.state.set_flag(Flag::Acted, true);
                 attack_expectation(input, attacker, target)
             }
         };

@@ -61,11 +61,11 @@ impl Game {
                     });
                     if can_see {
                         let object = self.object(id)?;
-                        let mut card = object.state.clone();
+                        let mut card = object.state.to_legacy();
                         card["id"] = json!(id);
                         card["card"] = json!(object.card);
                         card["name"] = json!(self.card_name(id)?);
-                        card["face"] = self.information_source(id)?.state["face"].clone();
+                        card["face"] = self.information_source(id)?.state.legacy_face();
                         card["generation"] = json!(object.generation);
                         card["damage"] =
                             json!(int(&card["max_hp"]).saturating_sub(int(&card["hp"])));

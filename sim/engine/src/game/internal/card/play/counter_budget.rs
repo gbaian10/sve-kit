@@ -1,4 +1,5 @@
 use super::{Execution, Game, Result, invalid, unsupported};
+use crate::game::object_state::Flag;
 use crate::ir::{
     Action, Binding, CostSpec, CounterKind, CounterOperation, Expr, Holder, Nat, ObjectOperand,
     Posture, Selector,
@@ -96,7 +97,7 @@ fn validate_source(game: &Game, execution: &Execution, costs: &[&CostSpec]) -> R
             "counter cost source changed".into(),
         ));
     }
-    let mut standing = source.state["acted"] == false;
+    let mut standing = source.state.flag(Flag::Acted) == Some(false);
     for cost in costs {
         let CostSpec::Ordered { steps } = cost else {
             return Err(unsupported("counter cost alternatives"));

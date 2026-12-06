@@ -6,6 +6,7 @@ use super::internal::Label;
 use super::internal::{DamageOccurrence, SourceSnapshot};
 use super::player::events::ActionDetails;
 use super::{BTreeMap, Frame, Game, int, string};
+use crate::game::object_state::{Flag, ObjectNumber};
 use crate::ir::{DamageEvent, DamageFlags, SnapshotId};
 use crate::{EngineFailure, Result, invalid};
 use serde_json::{Value, json};
@@ -80,19 +81,22 @@ impl Game {
                 self.bump(&format!("{seat}.leader_damaged"), 1);
                 (before, life)
             } else {
-                let before = int(&self.object(id)?.state["hp"]);
+                let before = self.object(id)?.state.number_or_zero(ObjectNumber::Hp);
                 self.numeric_damage(id, amount)?;
                 let follower = self.object_type(id)?.contains("フォロワー");
                 let object = self.object_mut(id)?;
                 if amount > 0 && follower {
-                    object.state["damaged_this_turn"] = json!(true);
+                    object.state.set_flag(Flag::DamagedThisTurn, true);
                 }
-                object.state["damage"] = json!(
-                    int(&object.state["damage"])
+                object.state.set_number(
+                    ObjectNumber::Damage,
+                    object
+                        .state
+                        .number_or_zero(ObjectNumber::Damage)
                         .checked_add(amount)
-                        .ok_or_else(|| invalid("damage overflow"))?
+                        .ok_or_else(|| invalid("damage overflow"))?,
                 );
-                (before, int(&object.state["hp"]))
+                (before, object.state.number_or_zero(ObjectNumber::Hp))
             };
             let source_generation = facts
                 .and_then(|facts| facts.get(hit_index))

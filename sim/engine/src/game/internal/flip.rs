@@ -1,5 +1,6 @@
 //! Both flip directions share mutation and the corresponding public-location knowledge change.
 use super::{Execution, Game, InstructionOutcome, Result, invalid, seat_name, unsupported};
+use crate::game::object_state::Flag;
 use crate::ir::{
     Action, FlipOutcome, Instruction, ObjectRef, ResultMember, ResultMemberId, RuntimeObjectView,
     Selector, SnapshotId, public_evolve,
@@ -74,7 +75,7 @@ impl Game {
             if strict
                 && (!current
                     || !owned
-                    || object.state["face_up"] == up
+                    || object.state.flag(Flag::FaceUp) == Some(up)
                     || (!up && self.object_type(id)? != "フォロワー・エボルヴ"))
             {
                 return Err(crate::EngineFailure::IllegalPlay(
@@ -87,7 +88,7 @@ impl Game {
             if !owned {
                 return Err(unsupported("flip requires the controller's evolve deck"));
             }
-            if object.state["face_up"] != up
+            if object.state.flag(Flag::FaceUp) != Some(up)
                 && (!up || strict || self.object_type(id)? == "フォロワー・エボルヴ")
             {
                 planned.push((id.to_owned(), *member));

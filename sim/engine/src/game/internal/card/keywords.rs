@@ -4,7 +4,7 @@ use super::super::{DecisionId, Execution, InputDomain, ObjectRef, Wait, grant, p
 use super::{Ability, Game, KeywordId, Located, Result, invalid, unsupported};
 use crate::game::internal::player::CandidateLinks;
 use crate::game::limit_break::FINAL_LIMIT_BREAK_POSSIBLE;
-use crate::game::list;
+use crate::game::object_state::Flag;
 use crate::ir::events::{banish as banish_header, discard as discard_header};
 use crate::ir::lowering::PrintedKeyword;
 use crate::ir::{Posture, PostureEvent, SourceSpan, ZoneKind, printed_keywords};
@@ -16,7 +16,7 @@ use serde_json::json;
 impl Game {
     /// CR 14.4.3 reads Start Amulet from a deck card, where printed keywords are otherwise idle.
     pub(in crate::game) fn internal_start_amulet(&self, holder: &str) -> Result<Option<bool>> {
-        if !self.card_runtime.is_loaded(&self.object(holder)?.card) {
+        if !self.is_printing_loaded(&self.object(holder)?.card) {
             return Ok(None);
         }
         Ok(Some(
@@ -43,7 +43,7 @@ impl Game {
         } else {
             &self.information_source(holder)?.card
         };
-        if !self.card_runtime.is_loaded(card) {
+        if !self.is_printing_loaded(card) {
             return Ok(None);
         }
         let mut keywords = BTreeSet::new();
@@ -72,12 +72,12 @@ impl Game {
     pub(in crate::game::internal) fn internal_racing_rush(&self, holder: &str) -> Result<bool> {
         let object = self.information_source(holder)?;
         Ok(object.zone == "field"
-            && object.state["racing"] == true
-            && list(&object.state["links"]["出走"]).iter().any(|resource| {
-                resource
-                    .as_str()
-                    .is_some_and(|id| self.object(id).is_ok_and(|linked| linked.zone == "race"))
-            }))
+            && object.state.is(Flag::Racing)
+            && object
+                .state
+                .resource_members("出走")
+                .flatten()
+                .any(|id| self.object(id).is_ok_and(|linked| linked.zone == "race")))
     }
 
     pub(in crate::game::internal) fn internal_ward_entry_choice(
@@ -115,7 +115,7 @@ impl Game {
             .entry("field".into())
             .or_default()
             .push(json!(holder));
-        if prospective.object(holder)?.state["acted"] == true
+        if prospective.object(holder)?.state.is(Flag::Acted)
             || !prospective.keywords(holder)?.contains("guard")
         {
             return Ok(false);

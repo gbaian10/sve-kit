@@ -2,6 +2,7 @@
     clippy::indexing_slicing,
     reason = "Validated JSON uses total read indexing; writes target constructed objects."
 )]
+use crate::game::object_state::{Flag, ObjectNumber};
 use crate::ir::Phase;
 use crate::ir::{ELEMENTAL_TRAITS, trait_matches};
 use core::mem::take;
@@ -194,8 +195,13 @@ impl Game {
         self.change_posture(&[id.into()], true, &cause)?;
         self.bump(&format!("{}.attacks", self.active()), 1);
         self.bump(&format!("{id}.attacks"), 1);
-        let attacks = int(&self.object(id)?.state["attacks_this_turn"]);
-        self.object_mut(id)?.state["attacks_this_turn"] = json!(attacks.saturating_add(1));
+        let attacks = self
+            .object(id)?
+            .state
+            .number_or_zero(ObjectNumber::AttacksThisTurn);
+        self.object_mut(id)?
+            .state
+            .set_number(ObjectNumber::AttacksThisTurn, attacks.saturating_add(1));
         let traits = self.card_traits(id)?;
         let elemental_references = ELEMENTAL_TRAITS.into_iter().filter(|attribute| {
             !traits.contains(*attribute)
@@ -313,10 +319,14 @@ impl Game {
                 if !target.ends_with(".leader") {
                     hits.push(json!({"source":target,"source_generation":self.object(target)?.generation,"target":source,"amount":self.internal_combat_damage(target)?,"battle":true}));
                     if self.keywords(source)?.contains("bane") {
-                        self.object_mut(target)?.state["bane_damaged"] = json!(true);
+                        self.object_mut(target)?
+                            .state
+                            .set_flag(Flag::BaneDamaged, true);
                     }
                     if self.keywords(target)?.contains("bane") {
-                        self.object_mut(source)?.state["bane_damaged"] = json!(true);
+                        self.object_mut(source)?
+                            .state
+                            .set_flag(Flag::BaneDamaged, true);
                     }
                 }
                 self.internal_battle_damage(frame, hits)?;
@@ -468,7 +478,9 @@ impl Game {
         }
         // "このターン中に場に出た" covers both fields, so every new turn clears both.
         for id in [self.zone_ids("P1", "field"), self.zone_ids("P2", "field")].concat() {
-            self.object_mut(&id)?.state["entered_this_turn"] = json!(false);
+            self.object_mut(&id)?
+                .state
+                .set_flag(Flag::EnteredThisTurn, false);
         }
         self.change_posture(&standing, false, &json!({"rule":"7.2.3"}))?;
         self.internal_finish_rule_stand()?;
@@ -594,7 +606,7 @@ impl Game {
         {
             let mut guards = false;
             for id in self.zone_ids(self.active(), "field") {
-                if self.object(&id)?.state["acted"] != true && self.keywords(&id)?.contains("guard")
+                if !self.object(&id)?.state.is(Flag::Acted) && self.keywords(&id)?.contains("guard")
                 {
                     guards = true;
                     break;

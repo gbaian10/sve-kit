@@ -1,4 +1,5 @@
 //! Cost materials use their own strict selection, without target permissions.
+use crate::game::object_state::Flag;
 use crate::ir::{flip_cost, material_sets};
 
 use crate::game::player::{SelectionQuestion, Viewer};
@@ -740,7 +741,7 @@ impl Game {
                 {
                     return Err(unsupported("foreign hand material owner"));
                 }
-                if standing && self.object(&id)?.state["acted"] != false {
+                if standing && self.object(&id)?.state.flag(Flag::Acted) != Some(false) {
                     continue;
                 }
                 if search::matches_candidate(self, &id, condition)? {
@@ -1160,7 +1161,7 @@ impl Game {
                 .collect::<Result<Vec<_>>>()?;
             if ids.iter().any(|id| {
                 self.object(id)
-                    .is_ok_and(|object| object.state["acted"] != false)
+                    .is_ok_and(|object| object.state.flag(Flag::Acted) != Some(false))
             }) {
                 let reason = if matches!(objects, Selector::Objects { .. }) {
                     "whole-card posture cost requires a standing source"

@@ -1,7 +1,6 @@
 use alloc::collections::BTreeSet;
-use serde_json::json;
 
-use super::{Game, Object, scalar, string};
+use super::{Game, Object, ObjectState, scalar, string};
 use crate::{EngineFailure, Result, invalid};
 
 /// Contract 35: a token not yet created is chosen by its rules name (9.1.2.3), so
@@ -74,7 +73,7 @@ impl Game {
         controller: &str,
     ) -> Result<String> {
         let printed = self.catalog.face(card, face)?;
-        let state = json!({"power":scalar(&printed["power"]),"hp":scalar(&printed["hp"]),"max_hp":scalar(&printed["hp"]),"acted":false,"evolved":false,"entered_this_turn":false,"face":face,"damage":0_i64,"counters":{},"keywords":[],"silenced":false,"stats_increased_this_turn":false});
+        let state = ObjectState::new(face, scalar(&printed["power"]), scalar(&printed["hp"]))?;
         let id = loop {
             let next = format!("new-{}", self.state.next_object);
             self.state.next_object = self.state.next_object.saturating_add(1);
@@ -87,6 +86,7 @@ impl Game {
             Object {
                 id: id.clone(),
                 card: card.into(),
+                printing_slot: self.catalog.printing_slot(card),
                 owner: controller.into(),
                 controller: controller.into(),
                 zone: "void".into(),

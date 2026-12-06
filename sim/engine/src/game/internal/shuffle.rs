@@ -1,5 +1,6 @@
 //! Closed placements share ordinary movement, deck ordering, and the existing RNG.
 use super::{Execution, Fact, Game, InstructionOutcome, Result, invalid, seat_name, unsupported};
+use crate::game::object_state::Flag;
 use crate::ir::observation::Consumer;
 use crate::ir::shuffle::{self, Placement};
 use crate::ir::{
@@ -126,7 +127,8 @@ impl Game {
                         continue;
                     }
                     if !matches!(current.zone.as_str(), "cemetery" | "banish")
-                        || (current.zone == "banish" && current.state["face_up"] == false)
+                        || (current.zone == "banish"
+                            && current.state.flag(Flag::FaceUp) == Some(false))
                         || current.owner != seat
                         || current.controller != seat
                     {

@@ -10,6 +10,7 @@ use crate::game::internal::admission::PlannedAbility;
 use crate::game::internal::conditions::subject as subject_condition;
 use crate::game::internal::movement::ENTRY_WITHOUT_FANFARE;
 use crate::game::internal::search::matches_keyword;
+use crate::game::object_state::ObjectText;
 use crate::game::{Frame, Object};
 use crate::ir::events::subject::{SubjectFields, SubjectFilter, SubjectInformation};
 use crate::ir::optional_payment;
@@ -97,8 +98,9 @@ fn entry_origin(game: &Game, previous: &Object) -> Result<EntryOrigin> {
         return Ok(EntryOrigin::Other {});
     }
     let from = if previous.zone == "resolution" {
-        previous.state["entered_from"]
-            .as_str()
+        previous
+            .state
+            .text(ObjectText::EnteredFrom)
             .ok_or_else(|| invalid("missing original play zone"))?
     } else {
         &previous.zone
@@ -155,11 +157,7 @@ impl Game {
                     "ex" => ZoneKind::Ex,
                     _ => ZoneKind::Cemetery,
                 };
-                let abilities = if zone == ZoneKind::Field
-                    || self
-                        .card_runtime
-                        .is_loaded(&self.internal_effective_print(&id)?.0)
-                {
+                let abilities = if zone == ZoneKind::Field || self.effective_printing_loaded(&id)? {
                     self.internal_printed_abilities(&id)?
                         .into_iter()
                         .filter(|ability| {

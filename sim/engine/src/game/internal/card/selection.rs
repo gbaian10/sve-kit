@@ -3,6 +3,7 @@ use super::super::{DecisionToken, DecisionView, InputDomain, QuestionStage, Queu
 use super::{Execution, Game, Nat, ObjectRef, PlayerId, Result, invalid, player_id, unsupported};
 use crate::game::Object;
 use crate::game::internal::player::CandidateLinks;
+use crate::game::object_state::Flag;
 use crate::game::player::Viewer;
 use crate::game::player::observation::{ObservedZone, viewer};
 use crate::game::player::{self, SelectionQuestion};
@@ -823,7 +824,7 @@ fn own_return_group(selector: &Selector) -> bool {
 
 fn public_object(object: &Object) -> bool {
     matches!(object.zone.as_str(), "field" | "ex" | "cemetery")
-        || (object.zone == "banish" && object.state["face_up"] != false)
+        || (object.zone == "banish" && object.state.flag(Flag::FaceUp) != Some(false))
 }
 
 fn candidate_zone(selector: &Selector, allow_resolution_zones: bool) -> Result<&'static str> {
@@ -1560,7 +1561,7 @@ impl Game {
                         || (flip_up
                             && object.owner == actor_seat
                             && object.controller == actor_seat)
-                        || (object.controller == actor_seat && object.state["face_up"] == true))
+                        || (object.controller == actor_seat && object.state.is(Flag::FaceUp)))
                         && object.zone == "evolve_deck"))
                     || object.generation != reference.generation.0
                     || (object.zone == "field"
@@ -1761,8 +1762,8 @@ impl Game {
         Ok(object.zone == "evolve_deck"
             && object.owner == seat
             && object.controller == seat
-            && object.state["face"] == 0_i64
-            && object.state["face_up"] != true
+            && object.state.is_front()
+            && !object.state.is(Flag::FaceUp)
             && printed["card_type"]
                 == match selection.kind {
                     advance_entry::AdvanceKind::Follower => "フォロワー・アドバンス",
@@ -2128,7 +2129,7 @@ impl Execution {
             let object = game.object(&id)?;
             let reference = self.reference(game, &id)?;
             if object.generation == reference.generation.0
-                && object.state["damaged_this_turn"] == true
+                && object.state.is(Flag::DamagedThisTurn)
                 && game.object_type(&id)?.contains("フォロワー")
             {
                 members.push(reference);
@@ -2187,7 +2188,9 @@ impl Execution {
                 let mut members = Vec::new();
                 for player in self.players(game, players)? {
                     for id in game.zone_ids(super::super::seat_name(player)?, zone) {
-                        if zone == "banish" && game.object(&id)?.state["face_up"] == false {
+                        if zone == "banish"
+                            && game.object(&id)?.state.flag(Flag::FaceUp) == Some(false)
+                        {
                             continue;
                         }
                         if matches_candidate(game, &id, &predicate)? {

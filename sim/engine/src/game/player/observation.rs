@@ -35,6 +35,7 @@ use crate::battle::{
     build_objects, build_observation, project_turn,
 };
 use crate::game::internal::{observed_processing, public_number_declaration, zone_capacity};
+use crate::game::object_state::Flag;
 use crate::game::{Game, Object};
 use crate::ir::{EvolutionState, Phase, Posture, Stat};
 use crate::{Result, invalid};
@@ -309,16 +310,18 @@ pub(in crate::game) fn viewer(value: &str) -> Result<Viewer> {
 }
 
 pub(in crate::game) fn face_up(object: &Object) -> Result<bool> {
-    object.state.get("face_up").map_or(
-        Ok(!matches!(
-            object.zone.as_str(),
-            "deck" | "hand" | "evolve_deck"
-        )),
-        |value| {
-            value
-                .as_bool()
-                .ok_or_else(|| invalid("unknown card facing"))
+    object.state.flag(Flag::FaceUp).map_or_else(
+        || {
+            if object.state.has_flag(Flag::FaceUp) {
+                Err(invalid("unknown card facing"))
+            } else {
+                Ok(!matches!(
+                    object.zone.as_str(),
+                    "deck" | "hand" | "evolve_deck"
+                ))
+            }
         },
+        Ok,
     )
 }
 
@@ -810,13 +813,14 @@ impl Game {
 
     pub(in crate::game) fn physical_card_face(&self, id: &str) -> Result<CardFace> {
         let object = self.object(id)?;
-        let face = if let Some(evolved) = object.state["evolved_with"].as_str() {
+        let face = if let Some(evolved) = object.state.evolved_with() {
             self.object(evolved)?;
             // The base stores its evolve card's effective face; its physical front stays zero.
             0
         } else {
-            object.state["face"]
-                .as_u64()
+            object
+                .state
+                .face_ordinal()
                 .ok_or_else(|| invalid("unknown physical card face"))?
         };
         self.catalog
@@ -840,8 +844,9 @@ impl Game {
             )
         } else {
             let source = self.information_source(id)?;
-            let face = source.state["face"]
-                .as_u64()
+            let face = source
+                .state
+                .face_ordinal()
                 .ok_or_else(|| invalid("unknown effective card face"))?;
             (&source.card, face)
         };
@@ -869,7 +874,7 @@ impl Game {
         object: &Object,
     ) -> Result<CardState> {
         let mut counters = Vec::new();
-        if let Some(values) = object.state["counters"].as_object() {
+        if let Some(values) = object.state.counters() {
             for (key, amount) in values {
                 let name = self.catalog.keyword_name(key);
                 counters.push(Counter {
@@ -902,14 +907,14 @@ impl Game {
             None
         };
         Ok(CardState {
-            posture: if object.state["acted"] == true {
+            posture: if object.state.is(Flag::Acted) {
                 Posture::Acted
             } else {
                 Posture::Standing
             },
-            evolution: if object.state["super_evolved"] == true {
+            evolution: if object.state.is(Flag::SuperEvolved) {
                 EvolutionState::SuperEvolved
-            } else if object.state["evolved_with"].is_string() {
+            } else if object.state.evolved_with().is_some() {
                 EvolutionState::Evolved
             } else {
                 EvolutionState::Base

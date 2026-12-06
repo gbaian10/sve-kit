@@ -1,11 +1,10 @@
 //! Physical movement, live banish replacements and successful receipt projections.
 
-use super::{
-    Execution, Fact, Game, InstructionOutcome, Result, int, invalid, player_id, unsupported,
-};
+use super::{Execution, Fact, Game, InstructionOutcome, Result, invalid, player_id, unsupported};
 use crate::game::Object;
 use crate::game::effects::token_erasure_zone;
 use crate::game::limit_break::TREASURE;
+use crate::game::object_state::Flag;
 use crate::ir::Requirements;
 use crate::ir::events::timing::opponent;
 use crate::ir::hand_position;
@@ -414,17 +413,10 @@ pub(super) fn observed_banish(action: &Action) -> bool {
 
 impl Game {
     fn departing_evolution(&self, object: &Object) -> Result<Option<(String, u64)>> {
-        let Some(link) = object
-            .state
-            .get("evolved_with")
-            .filter(|value| !value.is_null())
-        else {
+        let Some(link) = object.state.checked_evolution_link()? else {
             return Ok(None);
         };
-        let form = self.object(
-            link.as_str()
-                .ok_or_else(|| invalid("invalid evolution link"))?,
-        )?;
+        let form = self.object(link)?;
         let base_print = self.catalog.face(&object.card, 0)?;
         let form_print = self.face(&form.id)?;
         if object.zone != "field"
@@ -435,20 +427,14 @@ impl Game {
                 Some("フォロワー・エボルヴ" | "アミュレット・エボルヴ")
             )
             || !super::card::resource_association(self, &object.id, &form.id)?
-            || object.state["face"] != form.state["face"]
-            || form
-                .state
-                .get("evolved_with")
-                .is_some_and(|value| !value.is_null())
-            || form
-                .state
-                .get("links")
-                .is_some_and(|value| !value.is_null())
+            || !object.state.face_matches(&form.state)
+            || form.state.has_evolution_link_value()
+            || form.state.has_links()
             || self
                 .state
                 .objects
                 .values()
-                .filter(|base| base.state["evolved_with"] == form.id)
+                .filter(|base| base.state.evolved_with() == Some(form.id.as_str()))
                 .count()
                 != 1
         {
@@ -467,7 +453,7 @@ impl Game {
             let returned = self.object(form)?;
             if returned.zone != "evolve_deck"
                 || returned.generation != generation.saturating_add(1)
-                || returned.state["face_up"] != true
+                || !returned.state.is(Flag::FaceUp)
             {
                 return Err(invalid(
                     "evolution rule return diverged from departure plan",
@@ -505,7 +491,7 @@ impl Game {
             requested_zone
         };
         let card_type = self.object_type(&previous.id)?;
-        let resource_links = previous.state["links"].as_object().is_some_and(|links| {
+        let resource_links = previous.state.links().is_some_and(|links| {
             links.len() == 1 && (links.contains_key("出走") || links.contains_key("憑依"))
         }) && self.internal_resource_links_valid(&previous.id)?;
         let equipped = self.internal_equipment_links(&previous.id)?;
@@ -546,11 +532,7 @@ impl Game {
                     | "クレスト・トークン"
                     | TREASURE
             ))
-            || (previous
-                .state
-                .get("links")
-                .is_some_and(|value| !value.is_null())
-                && !resource_links)
+            || (previous.state.has_links() && !resource_links)
         {
             return Err(unsupported(
                 "movement requires linked or special-card rules",
@@ -750,7 +732,7 @@ impl Game {
                         && object.owner == actor
                         && object.controller == actor
                         && (banished_hand_return(execution, objects, member)
-                            || (object.state["face_up"] != false
+                            || (object.state.flag(Flag::FaceUp) != Some(false)
                                 && matches!(objects, Selector::Bound { reference }
                                     if execution.targets.contains_key(&reference.key())))))
                     || (kind == ZoneKind::Ex
@@ -868,7 +850,7 @@ impl Game {
         Ok(object.zone == "evolve_deck"
             && object.owner == actor
             && object.controller == actor
-            && object.state["face_up"] != true
+            && !object.state.is(Flag::FaceUp)
             && self.object_type(id)? == "フォロワー・アドバンス")
     }
 
@@ -958,7 +940,7 @@ impl Game {
                 || revealed_match)
                 || object.owner != seat
                 || object.controller != seat
-                || object.state["face"] != 0_i64
+                || !object.state.is_front()
             {
                 return Err(unsupported("admitted controller field entry"));
             }
@@ -1940,8 +1922,11 @@ fn public_zone(zone: &str) -> Result<ZoneKind> {
 fn check_stack_replacement(previous: &Object, current: &Object) -> Result<()> {
     if current.generation != previous.generation
         || current.zone != previous.zone
-        || int(&current.state["counters"]["stack_counter"])
-            != int(&previous.state["counters"]["stack_counter"]).saturating_sub(1)
+        || current.state.counter_or_zero("stack_counter")
+            != previous
+                .state
+                .counter_or_zero("stack_counter")
+                .saturating_sub(1)
     {
         return Err(invalid(
             "Stack replacement diverged from the admitted proposal",

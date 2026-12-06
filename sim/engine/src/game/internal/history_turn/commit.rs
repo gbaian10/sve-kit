@@ -6,6 +6,7 @@ use super::{
 };
 use crate::game::Object;
 use crate::game::internal::{DamageOccurrence, player_id};
+use crate::game::object_state::{Flag, ObjectNumber};
 use crate::game::string;
 use crate::ir::{
     CardKind, CardName, DamageEvent, EventPayload, ExecutionId, PlayerId, RuntimeDamageRecipient,
@@ -13,7 +14,7 @@ use crate::ir::{
 };
 use alloc::collections::BTreeSet;
 use core::iter::once;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 impl Game {
     pub(in crate::game::internal) fn internal_record_stat_gains(
@@ -285,20 +286,16 @@ impl Game {
         self.state.ir_quick_activation_history.clear();
     }
 
-    #[expect(
-        clippy::indexing_slicing,
-        reason = "Turn marks are written on validated object state."
-    )]
     pub(in crate::game) fn internal_reset_object_turn_marks(&mut self) {
         for object in self.state.objects.values_mut() {
-            object.state["stats_increased_this_turn"] = json!(false);
-            if let Some(state) = object.state.as_object_mut() {
-                state.remove("damaged_this_turn");
-                state.remove("control_changed_this_turn");
-                state.remove("evolved_after_control_change");
-            }
-            if object.state.get("attacks_this_turn").is_some() {
-                object.state["attacks_this_turn"] = json!(0_i64);
+            object.state.set_flag(Flag::StatsIncreasedThisTurn, false);
+            object.state.clear_flag(Flag::DamagedThisTurn);
+            object.state.clear_flag(Flag::ControlChangedThisTurn);
+            object.state.clear_flag(Flag::EvolvedAfterControlChange);
+            if object.state.has_number(ObjectNumber::AttacksThisTurn) {
+                object
+                    .state
+                    .set_number(ObjectNumber::AttacksThisTurn, 0_i64);
             }
         }
     }

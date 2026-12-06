@@ -1,4 +1,5 @@
 use super::super::{Execution, Fact, Game, InstructionOutcome, Result, invalid, unsupported};
+use crate::game::object_state::ObjectText;
 use crate::ir::{
     Action, EquipEvent, Instruction, Nat, ObjectOperand, ObjectRef, RuntimeReceiptId, SnapshotId,
     ZoneKind,
@@ -40,8 +41,9 @@ impl Game {
         if source.zone != "equipment" || source.generation != execution.context.generation.0 {
             return Ok(vec![]);
         }
-        let holder = source.state["equipped_to"]
-            .as_str()
+        let holder = source
+            .state
+            .text(ObjectText::EquippedTo)
             .and_then(|id| self.state.objects.get(id))
             .filter(|holder| holder.zone == "field");
         let Some(holder) = holder else {
@@ -59,12 +61,12 @@ impl Game {
             .state
             .objects
             .values()
-            .filter(|object| object.state["equipped_to"] == holder)
+            .filter(|object| object.state.text(ObjectText::EquippedTo) == Some(holder))
         {
             if equipment.zone != "equipment"
                 || self.object(holder)?.zone != "field"
                 || self.object_type(&equipment.id)? != "イクイップメント・トークン"
-                || !self.card_runtime.has_definition(&equipment.card)
+                || !self.has_printing_definition(&equipment.card)
             {
                 return Err(unsupported("equipment departure association"));
             }
@@ -103,7 +105,7 @@ impl Game {
         }
         let controller = object.controller.clone();
         let print = self.catalog.token_print(&template.0)?;
-        if !self.card_runtime.is_loaded(&print) {
+        if !self.is_printing_loaded(&print) {
             return Err(unsupported(
                 "created equipment requires an admitted whole card",
             ));

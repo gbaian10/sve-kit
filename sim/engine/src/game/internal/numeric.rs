@@ -1,12 +1,9 @@
 //! Frozen numeric layers ordered by authority proper-play facts.
 
-#![expect(
-    clippy::indexing_slicing,
-    reason = "Numeric cache writes target constructed object maps."
-)]
-
 pub(super) mod pilot;
 
+use crate::game::ObjectState;
+use crate::game::object_state::{Flag, ObjectNumber};
 use crate::game::player::Viewer;
 use crate::game::player::observation::InstalledEffect;
 
@@ -25,7 +22,6 @@ use crate::ir::{
 use alloc::sync::Arc;
 use core::iter::once;
 use serde::{Deserialize, Serialize};
-use serde_json::json;
 
 /// Causal identity remains authority-only; player projections expose effective numbers.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -419,13 +415,13 @@ impl Game {
         timestamp: u64,
     ) -> Result<()> {
         let object = self.object(holder)?;
-        let maximum = number(&object.state, "max_hp")?;
+        let maximum = number(&object.state, ObjectNumber::MaxHp)?;
         let mut state = if let Some(state) = self.numeric_state(holder) {
             state.clone()
         } else {
             NumericState {
                 generation: object.generation,
-                attack: number(&object.state, "power")?,
+                attack: number(&object.state, ObjectNumber::Power)?,
                 life: maximum,
                 effects: vec![],
                 pilot: None,
@@ -468,8 +464,8 @@ impl Game {
 
     fn commit_numeric_state(&mut self, holder: &str, state: NumericState) -> Result<()> {
         let object = self.object(holder)?;
-        let damage = number(&object.state, "max_hp")?
-            .checked_sub(number(&object.state, "hp")?)
+        let damage = number(&object.state, ObjectNumber::MaxHp)?
+            .checked_sub(number(&object.state, ObjectNumber::Hp)?)
             .ok_or_else(|| invalid("numeric damage overflow"))?;
         self.internal_numeric_cache(holder, state.effective(damage)?)?;
         if state.effects.is_empty() && state.pilot.is_none() {
@@ -512,8 +508,8 @@ impl Game {
             .cloned()
             .unwrap_or_else(|| NumericState {
                 generation: object.generation,
-                attack: super::super::int(&object.state["power"]),
-                life: super::super::int(&object.state["max_hp"]),
+                attack: object.state.number_or_zero(ObjectNumber::Power),
+                life: object.state.number_or_zero(ObjectNumber::MaxHp),
                 effects: Vec::new(),
                 pilot: None,
             });
@@ -550,16 +546,16 @@ impl Game {
 
     pub(in crate::game) fn numeric_damage(&mut self, id: &str, amount: i64) -> Result<()> {
         let object = self.object(id)?;
-        let maximum = number(&object.state, "max_hp")?;
+        let maximum = number(&object.state, ObjectNumber::MaxHp)?;
         let damage = maximum
-            .checked_sub(number(&object.state, "hp")?)
+            .checked_sub(number(&object.state, ObjectNumber::Hp)?)
             .and_then(|damage| damage.checked_add(amount))
             .ok_or_else(|| invalid("numeric damage overflow"))?;
         let after = if let Some(state) = self.numeric_state(id) {
             state.effective(damage)?
         } else {
             (
-                number(&object.state, "power")?,
+                number(&object.state, ObjectNumber::Power)?,
                 maximum
                     .checked_sub(damage)
                     .ok_or_else(|| invalid("numeric life overflow"))?,
@@ -585,15 +581,15 @@ impl Game {
         if object.zone != "field" || !self.object_type(id)?.contains("フォロワー") {
             return Err(unsupported("numeric reads require field followers"));
         }
-        let attack = number(&object.state, "power")?;
-        let life = number(&object.state, "hp")?;
+        let attack = number(&object.state, ObjectNumber::Power)?;
+        let life = number(&object.state, ObjectNumber::Hp)?;
         let effective = if let Some(state) = self
             .state
             .ir_numeric
             .get(id)
             .filter(|state| state.generation == object.generation)
         {
-            let damage = number(&object.state, "max_hp")?
+            let damage = number(&object.state, ObjectNumber::MaxHp)?
                 .checked_sub(life)
                 .ok_or_else(|| invalid("numeric damage overflow"))?;
             let computed = state.effective(damage)?;
@@ -746,9 +742,9 @@ impl Game {
             if !self.object_type(id)?.contains("フォロワー") {
                 continue;
             }
-            let before_attack = number(&object.state, "power")?;
-            let before_life = number(&object.state, "hp")?;
-            let maximum = number(&object.state, "max_hp")?;
+            let before_attack = number(&object.state, ObjectNumber::Power)?;
+            let before_life = number(&object.state, ObjectNumber::Hp)?;
+            let maximum = number(&object.state, ObjectNumber::MaxHp)?;
             let damage = maximum
                 .checked_sub(before_life)
                 .ok_or_else(|| invalid("numeric damage overflow"))?;
@@ -847,7 +843,9 @@ impl Game {
                     .chain(&facets.rest)
                     .any(|facet| facet.delta.0 > 0)
                 {
-                    self.object_mut(&id)?.state["stats_increased_this_turn"] = json!(true);
+                    self.object_mut(&id)?
+                        .state
+                        .set_flag(Flag::StatsIncreasedThisTurn, true);
                 }
                 let fact = StatChangeFact {
                     execution: execution.id,
@@ -927,8 +925,8 @@ impl Game {
         let mut plans = Vec::new();
         for (id, state) in &self.state.ir_numeric {
             let object = self.object(id)?;
-            let damage = number(&object.state, "max_hp")?
-                .checked_sub(number(&object.state, "hp")?)
+            let damage = number(&object.state, ObjectNumber::MaxHp)?
+                .checked_sub(number(&object.state, ObjectNumber::Hp)?)
                 .ok_or_else(|| invalid("numeric damage overflow"))?;
             plans.push((id.clone(), state.effective(damage)?));
         }
@@ -964,8 +962,8 @@ impl Game {
             }
             let object = self.object(id)?;
             // Materialized max/current life carry damage, never the original base characteristics.
-            let damage = number(&object.state, "max_hp")?
-                .checked_sub(number(&object.state, "hp")?)
+            let damage = number(&object.state, ObjectNumber::MaxHp)?
+                .checked_sub(number(&object.state, ObjectNumber::Hp)?)
                 .ok_or_else(|| invalid("numeric damage overflow"))?;
             let after = remaining.effective(damage)?;
             plans.push((id.clone(), remaining, after));
@@ -987,9 +985,9 @@ impl Game {
         (attack, life, maximum): (i64, i64, i64),
     ) -> Result<()> {
         let object = self.object_mut(id)?;
-        object.state["power"] = json!(attack);
-        object.state["hp"] = json!(life);
-        object.state["max_hp"] = json!(maximum);
+        object.state.set_number(ObjectNumber::Power, attack);
+        object.state.set_number(ObjectNumber::Hp, life);
+        object.state.set_number(ObjectNumber::MaxHp, maximum);
         Ok(())
     }
 }
@@ -1029,10 +1027,9 @@ fn changes(
     }
 }
 
-fn number(state: &serde_json::Value, field: &str) -> Result<i64> {
+fn number(state: &ObjectState, field: ObjectNumber) -> Result<i64> {
     state
-        .get(field)
-        .and_then(serde_json::Value::as_i64)
+        .number(field)
         .ok_or_else(|| invalid("missing numeric characteristic"))
 }
 

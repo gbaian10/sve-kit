@@ -1,9 +1,10 @@
 use super::super::duration::{TurnInterval, TurnWindow};
 use super::super::observation::EffectOrigin;
 use super::super::{Execution, InstructionOutcome, Slot};
+use crate::game::object_state::ObjectNumber;
+use crate::game::other;
 use crate::game::player::Viewer;
 use crate::game::player::observation::InstalledEffect;
-use crate::game::{int, other};
 use crate::ir::PlayerId;
 use crate::ir::{
     Bool, DurationEnd, InstallationSubjects, InstallationTime, Interval, Selector, TimeAnchor,
@@ -164,8 +165,7 @@ impl Game {
         let mut targets = self.zone_ids(other(self.active()), "field");
         targets.push(format!("{}.leader", other(self.active())));
         for provider in self.field_ids() {
-            let (card, _) = self.internal_effective_print(&provider)?;
-            if !self.card_runtime.is_loaded(&card) {
+            if !self.effective_printing_loaded(&provider)? {
                 continue;
             }
             let abilities = self
@@ -206,7 +206,7 @@ impl Game {
                         if attacker.zone != "field"
                             || attacker.generation != reference.generation.0
                             || attacker.controller != self.active()
-                            || int(&attacker.state["attacks_this_turn"]) >= 1
+                            || attacker.state.number_or_zero(ObjectNumber::AttacksThisTurn) >= 1
                         {
                             continue;
                         }
@@ -246,8 +246,7 @@ impl Game {
         ignored: Option<(&str, EffectDefinitionId)>,
     ) -> Result<bool> {
         for provider in self.field_ids() {
-            let (card, _) = self.internal_effective_print(&provider)?;
-            if !self.card_runtime.is_loaded(&card) {
+            if !self.effective_printing_loaded(&provider)? {
                 continue;
             }
             let abilities = self

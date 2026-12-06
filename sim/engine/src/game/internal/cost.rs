@@ -2,6 +2,7 @@ use super::duration::EffectEnd;
 use super::number_plan::CostAmountPlan;
 use super::{Execution, Game, InstructionOutcome, Result, invalid, unsupported};
 use crate::game::Frame;
+use crate::game::object_state::ObjectNumber;
 use crate::game::player::Viewer;
 use crate::game::player::observation::InstalledEffect;
 use crate::ir::number_bounds;
@@ -184,14 +185,16 @@ impl Game {
 
     pub(in crate::game) fn internal_effective_cost(&self, id: &str) -> Result<i64> {
         let object = self.object(id)?;
-        if !object.state["evolved_with"].is_string() && super::int(&object.state["face"]) != 0 {
+        if object.state.evolved_with().is_none() && object.state.signed_face_or_front() != 0 {
             return Err(unsupported("evolved cost information"));
         }
-        match object.state.get("cost") {
-            Some(cost) => cost
-                .as_i64()
-                .ok_or_else(|| invalid("invalid effective cost")),
-            None => printed_cost(&self.internal_cost_print(id)?["cost"]),
+        if object.state.has_number(ObjectNumber::Cost) {
+            object
+                .state
+                .number(ObjectNumber::Cost)
+                .ok_or_else(|| invalid("invalid effective cost"))
+        } else {
+            printed_cost(&self.internal_cost_print(id)?["cost"])
         }
         .map(|cost| cost.max(0))
     }
@@ -206,7 +209,7 @@ impl Game {
         if let Some(copied) = &object.copied_characteristics {
             return Ok((&copied.cost.card, copied.cost.face));
         }
-        if object.state["evolved_with"].is_string() {
+        if object.state.evolved_with().is_some() {
             self.internal_effective_print(id)?;
             Ok((&object.card, 0))
         } else {
@@ -441,7 +444,7 @@ impl Game {
             .generation
             .checked_add(1)
             .ok_or_else(|| invalid("rule movement generation exhausted"))?;
-        if let Some(counters) = object.state["counters"].as_object() {
+        if let Some(counters) = object.state.counters() {
             // The callers carry EX and Resolution objects only into Resolution or Field,
             // where moved_attributes retains their state (CR 10.6.2.1.3 and 10.6.2.8.1.1).
             let carries_counters = matches!(object.zone.as_str(), "ex" | "resolution");

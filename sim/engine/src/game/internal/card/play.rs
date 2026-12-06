@@ -13,6 +13,7 @@ use crate::game::internal::{InstructionOutcome, player_id};
 use crate::game::internal::{PlayPhase, TargetDeclaration};
 use crate::game::knowledge::PublishedKnowledge;
 use crate::game::legal::subsets;
+use crate::game::object_state::ObjectText;
 use crate::game::player::events::PendingCancelReason;
 use crate::ir::flip_cost as flip_payment;
 use crate::ir::material_sets;
@@ -934,8 +935,7 @@ fn quick_cost_shape(action: &Action) -> bool {
 impl Game {
     fn internal_choice_any(&self, actor: PlayerId) -> Result<bool> {
         for holder in self.zone_ids(seat_name(actor)?, "ex") {
-            let (card, _) = self.internal_effective_print(&holder)?;
-            if self.card_runtime.is_loaded(&card)
+            if self.effective_printing_loaded(&holder)?
                 && self
                     .internal_printed_abilities(&holder)?
                     .iter()
@@ -1300,7 +1300,9 @@ impl Game {
         execution.spell = true;
         execution.captures(self, &play.captures)?;
         self.internal_play_move(holder, "resolution", &execution.frame())?;
-        self.object_mut(holder)?.state["entered_from"] = json!(object.zone);
+        self.object_mut(holder)?
+            .state
+            .set_text(ObjectText::EnteredFrom, &object.zone);
         execution.context.generation = Generation(self.object(holder)?.generation);
         let source = self.internal_card_source(holder, ability.id, actor)?;
         // The Spell's source is its Resolution generation, never the Hand/EX play-time object.
@@ -1322,9 +1324,9 @@ impl Game {
         if (object.owner != seat && object.zone != "ex")
             || object.controller != seat
             || !matches!(object.zone.as_str(), "hand" | "ex" | "cemetery" | "banish")
-            || int(&object.state["face"]) != 0
+            || object.state.signed_face_or_front() != 0
             || !self.prepared.is_empty()
-            || object.state["evolved_with"].is_string()
+            || object.state.evolved_with().is_some()
         {
             return Ok(false);
         }

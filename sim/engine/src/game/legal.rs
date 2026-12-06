@@ -3,6 +3,7 @@
     reason = "Validated JSON uses total read indexing; writes target constructed objects."
 )]
 
+use crate::game::object_state::Flag;
 use serde_json::{Value, json};
 
 use super::{Game, list, other, string};
@@ -80,7 +81,7 @@ impl Game {
         }
         let mut ids = Vec::new();
         for id in self.zone_ids(seat, "field") {
-            if self.object(&id)?.state["acted"] != true && self.keywords(&id)?.contains("guard") {
+            if !self.object(&id)?.state.is(Flag::Acted) && self.keywords(&id)?.contains("guard") {
                 ids.push(id);
             }
         }
@@ -148,7 +149,7 @@ impl Game {
         let object = self.object(id)?;
         let seat = &object.controller;
         if object.zone != "field"
-            || object.state["acted"] == true
+            || object.state.is(Flag::Acted)
             || seat != self.active()
             || !self.object_type(id)?.contains("フォロワー")
         {
@@ -164,10 +165,10 @@ impl Game {
         {
             return Ok(false);
         }
-        let control_changed = object.state["control_changed_this_turn"] == true;
-        let evolution_allows_attack = object.state["evolved"] == true
-            && (!control_changed || object.state["evolved_after_control_change"] == true);
-        if (object.state["entered_this_turn"] == true || control_changed)
+        let control_changed = object.state.is(Flag::ControlChangedThisTurn);
+        let evolution_allows_attack = object.state.is(Flag::Evolved)
+            && (!control_changed || object.state.is(Flag::EvolvedAfterControlChange));
+        if (object.state.is(Flag::EnteredThisTurn) || control_changed)
             && !keys.contains("storm")
             && (leader || (!keys.contains("rush") && !evolution_allows_attack))
         {
@@ -186,7 +187,7 @@ impl Game {
             {
                 return Ok(false);
             }
-            if target_object.state["acted"] != true && !keys.contains("assail") {
+            if !target_object.state.is(Flag::Acted) && !keys.contains("assail") {
                 return Ok(false);
             }
         }
@@ -195,7 +196,7 @@ impl Game {
         }
         let mut guards = Vec::new();
         for guard in self.zone_ids(other(seat), "field") {
-            if self.object(&guard)?.state["acted"] == true
+            if self.object(&guard)?.state.is(Flag::Acted)
                 && self.object_type(&guard)?.contains("フォロワー")
                 && self.keywords(&guard)?.contains("guard")
                 && !self.keywords(&guard)?.contains("intimidate")

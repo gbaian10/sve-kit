@@ -480,13 +480,20 @@ fn verify_absent(
 }
 
 fn board(game: &Game) -> Value {
-    let cards = game.state.objects.values()
+    let cards = game
+        .state
+        .objects
+        .values()
         .filter(|object| !matches!(object.zone.as_str(), "deck" | "void"))
-        .map(|object| json!({
+        .map(|object| {
+            let state = object.state.to_legacy();
+            json!({
             "id":object.id, "card":object.card, "zone":object.zone, "seat":object.controller,
-            "acted":object.state["acted"] == true, "entered":object.state["entered_this_turn"] == true,
-            "face":object.state["face"], "counters":object.state["counters"],
-        })).collect::<Vec<_>>();
+            "acted":state["acted"] == true, "entered":state["entered_this_turn"] == true,
+            "face":state["face"], "counters":state["counters"],
+            })
+        })
+        .collect::<Vec<_>>();
     let resources = ["P1", "P2"].map(|seat| {
         let player = game.player(seat).unwrap();
         json!({"seat":seat,"life":player.leader["life"],"pp":player.pp,"ep":player.ep,"sep":player.sep,"deck":game.zone_ids(seat, "deck").len()})

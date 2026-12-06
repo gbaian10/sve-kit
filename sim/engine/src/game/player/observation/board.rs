@@ -1,6 +1,7 @@
 //! Public board links retain the authority's participant lifetimes.
 
 use super::{EffectRecipient, ObjectHandle, Viewer};
+use crate::game::object_state::ObjectText;
 use crate::game::{Game, Object};
 use crate::{Result, invalid};
 use alloc::collections::BTreeSet;
@@ -53,24 +54,17 @@ impl Game {
                 }
                 "equipment" | "limit_break" => {
                     let (kind, link_field) = if object.zone == "equipment" {
-                        (RelationshipKind::Equipment, "equipped_to")
+                        (RelationshipKind::Equipment, ObjectText::EquippedTo)
                     } else {
-                        (RelationshipKind::LimitBreak, "limit_break_of")
+                        (RelationshipKind::LimitBreak, ObjectText::LimitBreakOf)
                     };
-                    if let Some(link) = object
-                        .state
-                        .get(link_field)
-                        .filter(|value| !value.is_null())
-                    {
-                        relationships.extend(
-                            self.observed_relationship(
-                                perspective,
-                                kind,
-                                &object.id,
-                                link.as_str()
-                                    .ok_or_else(|| invalid("invalid attachment link"))?,
-                            )?,
-                        );
+                    if let Some(link) = object.state.checked_text(link_field)? {
+                        relationships.extend(self.observed_relationship(
+                            perspective,
+                            kind,
+                            &object.id,
+                            link,
+                        )?);
                     }
                 }
                 _ => {}
@@ -85,33 +79,25 @@ impl Game {
         object: &Object,
         relationships: &mut BTreeSet<Relationship>,
     ) -> Result<()> {
-        if let Some(link) = object
-            .state
-            .get("evolved_with")
-            .filter(|value| !value.is_null())
-        {
-            relationships.extend(
-                self.observed_relationship(
-                    perspective,
-                    RelationshipKind::Evolution,
-                    link.as_str()
-                        .ok_or_else(|| invalid("invalid evolution link"))?,
-                    &object.id,
-                )?,
-            );
+        if let Some(link) = object.state.checked_evolution_link()? {
+            relationships.extend(self.observed_relationship(
+                perspective,
+                RelationshipKind::Evolution,
+                link,
+                &object.id,
+            )?);
         }
-        if let Some(links) = object.state.get("links").filter(|value| !value.is_null()) {
-            for (kind, members) in links
-                .as_object()
+        if object.state.has_links() {
+            for (kind, links) in object
+                .state
+                .links()
                 .ok_or_else(|| invalid("invalid resource links"))?
             {
-                for member in members
-                    .as_array()
+                for member in links
+                    .members()
                     .ok_or_else(|| invalid("invalid resource links"))?
                 {
-                    let id = member
-                        .as_str()
-                        .ok_or_else(|| invalid("invalid resource link"))?;
+                    let id = member.ok_or_else(|| invalid("invalid resource link"))?;
                     // Hidden endpoints must not disclose even their relationship category.
                     if !self.player_knows_object(perspective, id) {
                         continue;

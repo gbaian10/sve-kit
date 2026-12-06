@@ -526,8 +526,7 @@ impl Game {
     ) -> Result<(i64, i64)> {
         let holder = &execution.context.source;
         for source in self.field_ids() {
-            let (card, _) = self.internal_effective_print(&source)?;
-            if !self.card_runtime.is_loaded(&card) {
+            if !self.effective_printing_loaded(&source)? {
                 continue;
             }
             let abilities = self
@@ -584,8 +583,7 @@ impl Game {
         if object.zone != "field" {
             return Ok(0);
         }
-        let (card, _) = self.internal_effective_print(holder)?;
-        if !self.card_runtime.is_loaded(&card) {
+        if !self.effective_printing_loaded(holder)? {
             return Ok(0);
         }
         let abilities = self

@@ -1,5 +1,6 @@
 //! Body posture changes share the ordinary mutation and emit facts only for changed members.
 use super::observation::EffectOrigin;
+use crate::game::object_state::Flag;
 use crate::game::player::Viewer;
 use crate::game::player::observation::InstalledEffect;
 use crate::ir::PlayerId;
@@ -144,8 +145,7 @@ impl Game {
             }
             let before = object
                 .state
-                .get("acted")
-                .and_then(serde_json::Value::as_bool)
+                .flag(Flag::Acted)
                 .ok_or_else(|| invalid("invalid field posture"))?;
             if before != acted {
                 planned.push((
@@ -225,16 +225,15 @@ impl Game {
             return Ok(true);
         }
         let object = self.object(id)?;
-        if object.zone == "field" && object.controller == self.active() {
-            let (card, _) = self.internal_effective_print(id)?;
-            if self.card_runtime.is_loaded(&card)
-                && self
-                    .internal_printed_abilities(id)?
-                    .iter()
-                    .any(|ability| stand_restrictions::is_static(&ability.node))
-            {
-                return Ok(true);
-            }
+        if object.zone == "field"
+            && object.controller == self.active()
+            && self.effective_printing_loaded(id)?
+            && self
+                .internal_printed_abilities(id)?
+                .iter()
+                .any(|ability| stand_restrictions::is_static(&ability.node))
+        {
+            return Ok(true);
         }
         let Some(number) = self.state.ir_objects.get(id) else {
             return Ok(false);

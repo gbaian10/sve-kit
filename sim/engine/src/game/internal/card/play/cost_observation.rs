@@ -399,7 +399,7 @@ impl Game {
         for name in ["hand", "ex"] {
             for id in self.zone_ids(seat(perspective), name) {
                 let object = self.object(&id)?;
-                if self.card_runtime.is_loaded(&object.card)
+                if self.is_object_printing_loaded(object)
                     && object.controller == seat(perspective)
                     && self.player_knows_object(perspective, &id)
                 {
