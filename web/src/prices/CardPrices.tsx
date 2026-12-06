@@ -38,6 +38,7 @@ interface CardPricesProps {
   readonly catalogVersion: string | undefined
   readonly position: PricePosition
   readonly pending?: boolean
+  readonly onHeightReleased?: () => void
 }
 
 export function CardPrices(props: CardPricesProps) {
@@ -58,7 +59,7 @@ interface PanelView {
 }
 
 function VisiblePrices(props: CardPricesProps) {
-  const { pending = false } = props
+  const { pending = false, onHeightReleased } = props
   const [seen, setSeen] = useState(false)
   const [view, setView] = useState<PanelView>(() => ({
     expanded: false,
@@ -71,16 +72,21 @@ function VisiblePrices(props: CardPricesProps) {
   // Another printing's panel starts with a loading line shorter than the panel it replaces; the
   // block keeps the last height until the prices are in, so the card does not move under the reader.
   const holding = useRef(false)
-  const hold = useCallback((held: boolean) => {
-    const section = anchor.current
-    if (!section || holding.current === held) return
-    holding.current = held
-    if (held) section.style.minHeight = `${String(height.current)}px`
-    else {
-      section.style.removeProperty("min-height")
-      height.current = section.getBoundingClientRect().height
-    }
-  }, [])
+  const hold = useCallback(
+    (held: boolean) => {
+      const section = anchor.current
+      if (!section || holding.current === held) return
+      holding.current = held
+      if (held) section.style.minHeight = `${String(height.current)}px`
+      else {
+        section.style.removeProperty("min-height")
+        // The scroll frame can realign before the browser reports a resize.
+        onHeightReleased?.()
+        height.current = section.getBoundingClientRect().height
+      }
+    },
+    [onHeightReleased],
+  )
   const id = useId()
   const { t } = usePriceCopy()
   useEffect(() => {
@@ -226,13 +232,14 @@ function PricePanel({
     }
   }, [nextStaleAt, refreshClock])
 
+  const historyLoading = expanded && history.some((file) => file.loading)
   const loading =
     !status.unavailable &&
     (index === undefined ||
       (familyFiles !== undefined &&
         !latest.failed &&
         !shops.failed &&
-        (latest.loading || directory === undefined)))
+        (latest.loading || directory === undefined || historyLoading)))
   useLayoutEffect(() => {
     onLoading(loading)
   }, [loading, onLoading])
@@ -371,7 +378,7 @@ function PricePanel({
                 }}
               />
             )}
-            {history.some((file) => file.loading) && (
+            {historyLoading && (
               <p role="status" className="text-13 text-text-3">
                 {t.loading}
               </p>

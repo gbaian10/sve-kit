@@ -307,7 +307,7 @@ export function CardView({
     client.snapshot()?.manifestHash,
     cardId,
   )
-  useFrameScroll({
+  const realignFrameScroll = useFrameScroll({
     article: articleRef,
     active: frame !== undefined,
     pending,
@@ -851,6 +851,7 @@ export function CardView({
           catalogVersion={dataVersion}
           position={position}
           pending={pending}
+          onHeightReleased={realignFrameScroll}
         />
       </Suspense>
     ) : null

@@ -1,4 +1,4 @@
-import { type RefObject, useLayoutEffect, useRef } from "react"
+import { type RefObject, useCallback, useLayoutEffect, useRef } from "react"
 
 // Scroll position left on each history entry, so back lands where the reader was (in memory only:
 // a reload starts every card at the top).
@@ -63,6 +63,7 @@ export function useFrameScroll({
   const viewport = useRef<{ top: number; height: number } | null>(null)
   const clickedPrinting = useRef<{ node: Element; top: number } | null>(null)
   const heldAnchor = useRef<{ node: Element; top: number } | null>(null)
+  const realign = useRef<(() => void) | null>(null)
   const shown = !pending && cardId !== undefined
   useLayoutEffect(() => {
     const node = article.current
@@ -98,13 +99,17 @@ export function useFrameScroll({
     const showingEntry = () => placed.current?.entryKey === entryKey
     const maxScroll = () => scroller.scrollHeight - scroller.clientHeight
     const release = () => {
-      if (node.style.minHeight === "") return
-      const bottom = scroller.getBoundingClientRect().top + scroller.clientHeight
-      if (
-        scroller.scrollTop <= 0 ||
-        node.getBoundingClientRect().top + contentHeight(node) >= bottom
-      )
-        holdHeight(node, null)
+      if (scroller.scrollTop <= 0) {
+        if (node.style.minHeight) holdHeight(node, null)
+        return
+      }
+      if (!heldAnchor.current && !node.style.minHeight) return
+      const bottom =
+        scroller.getBoundingClientRect().top + scroller.clientTop + scroller.clientHeight
+      const heightInView = bottom - node.getBoundingClientRect().top
+      // A later shrink can clamp the view before another resize notification arrives.
+      if (heldAnchor.current) holdHeight(node, heightInView)
+      else if (contentHeight(node) >= heightInView) holdHeight(node, null)
     }
     const record = () => {
       viewport.current = { top: scroller.scrollTop, height: node.getBoundingClientRect().height }
@@ -127,7 +132,13 @@ export function useFrameScroll({
         // a block changing size can clamp the view at the content's end before any resize is seen.
         if (Number.isNaN(drift)) heldAnchor.current = null
         else if (Math.abs(drift) > 1) {
-          if (top >= maxScroll() - 1) scrollHeld(scroller, node, drift)
+          const end = maxScroll()
+          // Subtract the effect of scrolling to detect the link moving within the card.
+          const clamped =
+            before && (before.top > end + 1 || drift + top > before.top + 1) && top >= end - 1
+          // Another block can resize before the scroll event for our previous adjustment.
+          const unchanged = before && Math.abs(top - before.top) <= 1
+          if (clamped || unchanged) scrollHeld(scroller, node, drift)
           else heldAnchor.current = null
         }
       }
@@ -172,6 +183,7 @@ export function useFrameScroll({
       )
         holdHeight(node, null)
     }
+    realign.current = onResize
     const resize = new ResizeObserver(onResize)
     for (const child of node.children) resize.observe(child)
     resize.observe(node)
@@ -181,10 +193,14 @@ export function useFrameScroll({
     scroller.addEventListener("click", onClick, { capture: true })
     for (const type of intents) scroller.addEventListener(type, onIntent, { passive: true })
     return () => {
+      realign.current = null
       resize.disconnect()
       scroller.removeEventListener("scroll", onScroll)
       scroller.removeEventListener("click", onClick, { capture: true })
       for (const type of intents) scroller.removeEventListener(type, onIntent)
     }
   }, [article, active, shown, entryKey])
+  return useCallback(() => {
+    realign.current?.()
+  }, [])
 }

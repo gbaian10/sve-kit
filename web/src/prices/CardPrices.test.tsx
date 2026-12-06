@@ -189,6 +189,16 @@ const props = {
   position: "afterLinks",
 } as const
 
+function priceSectionHeight(section: HTMLElement, initialHeight: number) {
+  let naturalHeight = initialHeight
+  vi.spyOn(section, "getBoundingClientRect").mockImplementation(() =>
+    DOMRect.fromRect({ height: Math.max(naturalHeight, parseFloat(section.style.minHeight) || 0) }),
+  )
+  return (height: number) => {
+    naturalHeight = height
+  }
+}
+
 beforeAll(async () => {
   await createI18n("en")
 })
@@ -500,33 +510,60 @@ describe("card prices", () => {
 
   it("keeps the block's height while the next printing's prices load", async () => {
     const { overrides } = api()
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
-      DOMRect.fromRect({ height: 114 }),
-    )
     const view = render(<CardPrices {...props} />)
+    const section = screen.getByRole("region", { name: "Card prices" })
+    const resizeContent = priceSectionHeight(section, 114)
     await intersect()
     await update(() => undefined)
-    const section = screen.getByRole("region", { name: "Card prices" })
-    expect(section.style.minHeight).toBe("")
     const waiting = pending()
     overrides.set(LATEST, () => waiting.response)
+    resizeContent(63)
     view.rerender(<CardPrices {...props} intId={22} />)
     await update(() => undefined)
-    // The loading line is shorter than the panel it replaces; the block keeps the panel's height.
     expect(screen.getByRole("status")).toHaveTextContent("Loading")
-    expect(section.style.minHeight).toBe("114px")
+    expect(section.getBoundingClientRect().height).toBe(114)
+    resizeContent(94)
     await update(() => {
       waiting.finish(latest)
     })
     expect(screen.getByRole("button", { name: "Show details" })).toBeVisible()
-    expect(section.style.minHeight).toBe("")
+    expect(section.getBoundingClientRect().height).toBe(94)
+  })
+
+  it("keeps the expanded block's height while the next printing's history arrives", async () => {
+    const { overrides } = api()
+    const view = render(<CardPrices {...props} />)
+    const section = screen.getByRole("region", { name: "Card prices" })
+    const resizeContent = priceSectionHeight(section, 576)
+    await intersect()
+    await update(() => {
+      fireEvent.click(screen.getByRole("button", { name: "Show details" }))
+    })
+    const waiting = pending()
+    const month = "2026-02"
+    overrides.set(MONTH_KEYS[month] ?? "", () => waiting.response)
+    resizeContent(294)
+    view.rerender(<CardPrices {...props} intId={22} />)
+    await update(() => undefined)
+    expect(screen.getByRole("button", { name: "Hide details" })).toBeVisible()
+    expect(screen.getByRole("status")).toHaveTextContent("Loading")
+    expect(section.getBoundingClientRect().height).toBe(576)
+    resizeContent(416)
+    await update(() => {
+      const result = history(month)
+      waiting.finish({ ...result, printings: { "22": result.printings["21"] } })
+    })
+    expect(section.getBoundingClientRect().height).toBe(416)
   })
 
   it("waits for the price section to come into view again after opening a different card", async () => {
     const { read } = api()
     const view = render(<CardPrices {...props} />)
     await intersect()
-    expect(screen.getByRole("button", { name: "Show details" })).toBeVisible()
+    await update(() => {
+      fireEvent.click(screen.getByRole("button", { name: "Show details" }))
+    })
+    expect(screen.getByRole("button", { name: "Hide details" })).toBeVisible()
     read.mockClear()
 
     view.rerender(<CardPrices {...props} cardId="c:other" intId={22} />)
