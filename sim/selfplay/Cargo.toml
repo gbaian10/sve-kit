@@ -23,4 +23,5 @@ sve-battle-host = { path = "../battle-host" }
 sve-engine = { path = "../engine" }
 
 [dev-dependencies]
+divan = "0.1.21"
 serde-saphyr = "2.0"
