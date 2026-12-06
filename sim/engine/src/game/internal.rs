@@ -1386,9 +1386,7 @@ impl Game {
         concealed: Option<PlayerId>,
     ) -> Result<()> {
         let published = match concealed {
-            Some(controller) => {
-                published.concealing(seat_name(controller)?, &origin.published_knowledge())
-            }
+            Some(controller) => published.concealing(seat_name(controller)?, &origin),
             None => published,
         };
         let epoch = self.state.ir_epoch;
@@ -2119,8 +2117,8 @@ impl Game {
             return Ok(None);
         };
         // Historical identity may remain known; it must not locate the new private slot.
-        for (viewer, knowledge) in &mut self.state.knowledge {
-            if viewer != seat {
+        for (viewer, knowledge) in self.state.knowledge.iter_mut() {
+            if viewer.name() != seat {
                 knowledge.forget_location(&id);
             }
         }

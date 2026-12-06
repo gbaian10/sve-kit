@@ -348,7 +348,7 @@ impl Game {
         ["P1", "P2"].iter().all(|viewer| {
             self.state
                 .knowledge
-                .get(*viewer)
+                .get(viewer)
                 .is_some_and(|known| known.knows_location(id))
         })
     }
@@ -374,7 +374,7 @@ impl Game {
                     && self
                         .state
                         .knowledge
-                        .get(*viewer)
+                        .get(viewer)
                         .is_none_or(|known| !known.knows_location(id))
             })
             .map(str::to_owned)
@@ -547,7 +547,7 @@ impl Execution {
             && ["P1", "P2"].iter().all(|seat| {
                 game.state
                     .knowledge
-                    .get(*seat)
+                    .get(seat)
                     .is_some_and(|known| known.knows_location(id))
             }))
     }

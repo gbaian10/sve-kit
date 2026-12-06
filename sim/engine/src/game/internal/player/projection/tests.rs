@@ -75,6 +75,80 @@ fn restoring_a_public_deck_location_preserves_disclosure_with_new_handles() {
     }
 }
 
+#[test]
+fn nested_restore_retires_handles_without_publishing_a_concealed_declaration() {
+    let mut game = game_in("deck");
+    let origin = game.clone();
+    let id = "s";
+    let viewers = [Viewer::P1, Viewer::P2];
+    for seat in ["P1", "P2"] {
+        game.learn(seat, id, true).unwrap();
+    }
+    let nested = game.clone();
+    let original = viewers.map(|viewer| game.observed_object_handle(viewer, id).unwrap());
+
+    game.shuffle("P1", &[id.into()]).unwrap();
+    for seat in ["P1", "P2"] {
+        game.learn(seat, id, true).unwrap();
+    }
+    let temporary = viewers.map(|viewer| game.observed_object_handle(viewer, id).unwrap());
+    let published = game.published_knowledge();
+    game.restore_player_state(nested, &published).unwrap();
+    let restored = viewers.map(|viewer| game.observed_object_handle(viewer, id).unwrap());
+
+    for ((viewer, old), provisional) in viewers.into_iter().zip(&original).zip(&temporary) {
+        drop(game.resolve_player_object(viewer, old).unwrap_err());
+        drop(game.resolve_player_object(viewer, provisional).unwrap_err());
+    }
+
+    let concealed = game.published_knowledge().concealing("P1", &origin);
+    game.restore_player_state(origin, &concealed).unwrap();
+    let own = game.observe(Viewer::P1).unwrap();
+    let other = game.observe(Viewer::P2).unwrap();
+    assert_eq!(own.remembered.len(), 1);
+    assert_eq!(other.remembered, []);
+
+    let periods = original.into_iter().zip(temporary).zip(restored);
+    for (viewer, ((old, provisional), replacement)) in viewers.into_iter().zip(periods) {
+        drop(game.observed_object_handle(viewer, id).unwrap_err());
+        game.learn(native_cost::seat(viewer), id, true).unwrap();
+        for retired in [old, provisional, replacement] {
+            drop(game.resolve_player_object(viewer, &retired).unwrap_err());
+        }
+        let current = game.observed_object_handle(viewer, id).unwrap();
+        assert_eq!(game.resolve_player_object(viewer, &current).unwrap(), id);
+    }
+}
+
+#[test]
+fn saved_knowledge_keeps_legacy_memories_and_rejects_malformed_seats() {
+    let mut game = game_in("deck");
+    game.learn("P1", "s", true).unwrap();
+    let mut saved = serde_json::to_value(&game).unwrap();
+    let known = &mut saved["state"]["knowledge"]["P1"];
+    known["seen"]["old"] = json!({"id":"old","card":"unit","owner":"P1","from":7_u8,"note":1_u8});
+    known["carried"] = json!([{"object":"s","from":"n0"},{"object":"old","from":null,"x":0_u8}]);
+    let restored: Game = serde_json::from_value(saved.clone()).unwrap();
+    assert_eq!(serde_json::to_value(&restored).unwrap(), saved);
+
+    let mut absent = saved.clone();
+    absent["state"]["knowledge"]
+        .as_object_mut()
+        .unwrap()
+        .remove("P2");
+    let partial: Game = serde_json::from_value(absent.clone()).unwrap();
+    assert_eq!(serde_json::to_value(&partial).unwrap(), absent);
+
+    for (seat, value) in [
+        ("P2", Value::Null),
+        ("P3", saved["state"]["knowledge"]["P2"].clone()),
+    ] {
+        let mut malformed = saved.clone();
+        malformed["state"]["knowledge"][seat] = value;
+        drop(serde_json::from_value::<Game>(malformed).unwrap_err());
+    }
+}
+
 fn execution(game: &mut Game) -> Execution {
     let identities = game.internal_identities().unwrap();
     game.card_execution(
@@ -186,7 +260,7 @@ fn player_projection_card_lists_have_no_authority_object_field() {
             &links,
         )
         .unwrap();
-    let expected = game.state.knowledge["P1"].handle("s").unwrap();
+    let expected = game.state.knowledge.get("P1").unwrap().handle("s").unwrap();
     assert_eq!(
         choices,
         vec![CardOption {
@@ -290,7 +364,7 @@ fn player_projection_candidate_links_do_not_rebind_after_shuffle_and_relearning(
         None
     );
     game.learn("P1", "s", true).unwrap();
-    let original = game.state.knowledge["P1"].handle("s").unwrap();
+    let original = game.state.knowledge.get("P1").unwrap().handle("s").unwrap();
     let links = CandidateLinks::capture(&game, &execution, [reference]).unwrap();
     assert_eq!(
         links.observed(&game, Viewer::P1, Some(reference)).unwrap(),
@@ -314,7 +388,7 @@ fn player_projection_candidate_links_do_not_rebind_after_shuffle_and_relearning(
         None
     );
     game.learn("P1", "s", true).unwrap();
-    let replacement = game.state.knowledge["P1"].handle("s").unwrap();
+    let replacement = game.state.knowledge.get("P1").unwrap().handle("s").unwrap();
     assert_ne!(replacement, original);
     let before = format!("{game:?}");
     for _ in 0..3_u8 {
@@ -358,7 +432,7 @@ fn player_projection_look_continuation_preserves_the_original_identification_per
         binding: Binding::new(2, ScopeId(0)),
         predicate: Box::new(Expr::Literal(Bool(true))),
     };
-    let original = game.state.knowledge["P1"].handle("s").unwrap();
+    let original = game.state.knowledge.get("P1").unwrap().handle("s").unwrap();
     let current =
         CandidateLinks::for_selectors(&game, &execution, [reference], [&selector]).unwrap();
     assert_eq!(
@@ -369,7 +443,7 @@ fn player_projection_look_continuation_preserves_the_original_identification_per
     );
     game.shuffle("P1", &["s".into()]).unwrap();
     game.learn("P1", "s", true).unwrap();
-    let replacement = game.state.knowledge["P1"].handle("s").unwrap();
+    let replacement = game.state.knowledge.get("P1").unwrap().handle("s").unwrap();
     assert_ne!(replacement, original);
     assert!(
         game.observe(Viewer::P1)
