@@ -73,7 +73,8 @@ function configuredOrigin(
 function wholeNumber(values: Map<string, string>, key: string, fallback: number): number {
   const value = values.get(key) ?? ""
   if (value === "") return fallback
-  if (!/^\d{1,6}$/u.test(value)) throw new ConfigError(`${key} must be a whole number`)
+  if (!/^\d{1,6}$/u.test(value))
+    throw new ConfigError(`${key} must be a whole number written with one to six digits`)
   return Number(value)
 }
 

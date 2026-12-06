@@ -23,6 +23,7 @@ afterAll(async () => {
 })
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.useRealTimers()
 })
 
 const INDEX = {
@@ -37,7 +38,7 @@ const INDEX = {
 /** Answers every request with one status and body, and keeps what was asked. */
 function answering(status: number, body: unknown = {}) {
   const fetched = vi.fn((_url: string, _init?: RequestInit) =>
-    Promise.resolve(new Response(JSON.stringify(body), { status })),
+    Promise.resolve(new Response(status === 304 ? null : JSON.stringify(body), { status })),
   )
   vi.stubGlobal("fetch", fetched)
   return fetched
@@ -66,6 +67,7 @@ describe("reading the private quotes", () => {
     }
     expect(await failure(403)).toEqual({ failure: "access" })
     expect(await failure(302)).toEqual({ failure: "access" })
+    expect(await failure(304)).toEqual({ failure: "access" })
     expect(await failure(404)).toEqual({ failure: "missing" })
     expect(await failure(500)).toEqual({ failure: "http" })
     expect(await failure(200, { not: "an index" })).toEqual({ failure: "invalid" })
@@ -103,19 +105,18 @@ const indexOf = (shops: string, latest: Record<string, string>) => ({
 })
 const sizeOf = (body: unknown) => new TextEncoder().encode(JSON.stringify(body)).byteLength
 
-/**
- * A made-up site serving `files` by key, with an ETag on each that an `If-None-Match` matches.
- * `hold` keeps every answer back until `release` is called; `fail` answers one key with a 500.
- */
+/** Holds responses so the tests can control which lookups overlap. */
 function site(files: Map<string, unknown>) {
   const asked: string[] = []
   const failing = new Set<string>()
-  let held: Promise<void> | null = null
-  let release = () => undefined as void
+  let held: { key: string | undefined; arrived: () => void; until: Promise<void> } | undefined
   const fetched = vi.fn(async (url: string, init?: RequestInit) => {
     const key = url.slice(`${ORIGIN}/prices-private/`.length)
     asked.push(key)
-    if (held !== null) await held
+    if (held && (held.key === undefined || held.key === key)) {
+      held.arrived()
+      await held.until
+    }
     if (failing.has(key)) return new Response("{}", { status: 500 })
     const body = files.get(key)
     if (body === undefined) return new Response(null, { status: 404 })
@@ -131,16 +132,17 @@ function site(files: Map<string, unknown>) {
     fetched,
     fail: (key: string) => failing.add(key),
     heal: (key: string) => failing.delete(key),
-    hold: () => {
-      held = new Promise((resolve) => {
-        release = () => {
-          held = null
-          resolve()
-        }
-      })
-    },
-    release: () => {
-      release()
+    hold: (key?: string) => {
+      const started = Promise.withResolvers<void>()
+      const finished = Promise.withResolvers<void>()
+      held = { key, arrived: started.resolve, until: finished.promise }
+      return {
+        started: started.promise,
+        release: () => {
+          held = undefined
+          finished.resolve()
+        },
+      }
     },
   }
 }
@@ -159,24 +161,25 @@ describe("holding the quotes in memory", () => {
   const BP01 = latestKey("bp01", "1")
 
   it("reads each file once while the index is young, then only revalidates the index", async () => {
-    let clock = 1_000_000
+    vi.useFakeTimers({ toFake: ["Date"] })
+    vi.setSystemTime(1_000_000)
     const files = new Map<string, unknown>([
       ["v1/index.json", indexOf(SHOPS_A, { bp01: BP01 })],
       [SHOPS_A, shopsFile()],
       [BP01, latestFile("bp01")],
     ])
     const remote = site(files)
-    const read = privatePriceReader(source(), { indexTtlMs: 60_000, now: () => clock })
+    const read = privatePriceReader(source())
     const first = await read("bp01")
     expect(first).toMatchObject({ checkedAt: 1_000_000, book: { index: { shops: SHOPS_A } } })
-    clock += 59_999
+    vi.advanceTimersByTime(59_999)
     const { seen, timing } = vias()
     // The time shown is when the site gave the index, not when someone asked.
     expect(await read("bp01", timing)).toMatchObject({ checkedAt: 1_000_000 })
     expect(remote.asked).toEqual(["v1/index.json", SHOPS_A, BP01])
     expect(seen).toEqual(["index:cached", "shops:cached", "latest:cached"])
 
-    clock += 1
+    vi.advanceTimersByTime(1)
     const again = vias()
     expect(await read("bp01", again.timing)).toMatchObject({ checkedAt: 1_060_000 })
     // Only the index is asked for again, with its ETag; the site says it is unchanged.
@@ -184,13 +187,14 @@ describe("holding the quotes in memory", () => {
     const [, init] = remote.fetched.mock.calls[3] ?? []
     expect(init?.headers).toHaveProperty("If-None-Match")
     expect(again.seen).toEqual(["index:revalidated", "shops:cached", "latest:cached"])
-    clock += 30_000
+    vi.advanceTimersByTime(30_000)
     await read("bp01")
     expect(remote.asked).toHaveLength(4)
   })
 
   it("reads the files a new index names and lets go of the ones it no longer names", async () => {
-    let clock = 0
+    vi.useFakeTimers({ toFake: ["Date"] })
+    vi.setSystemTime(0)
     const BP01_NEW = latestKey("bp01", "2")
     const files = new Map<string, unknown>([
       ["v1/index.json", indexOf(SHOPS_A, { bp01: BP01 })],
@@ -203,12 +207,11 @@ describe("holding the quotes in memory", () => {
     const reports: PriceCacheReport[] = []
     const read = privatePriceReader(source(), {
       indexTtlMs: 60_000,
-      now: () => clock,
       report: (state) => reports.push(state),
     })
     await read("bp01")
     files.set("v1/index.json", indexOf(SHOPS_B, { bp01: BP01_NEW }))
-    clock = 60_000
+    vi.advanceTimersByTime(60_000)
     const { seen, timing } = vias()
     expect(await read("bp01", timing)).toMatchObject({
       checkedAt: 60_000,
@@ -220,7 +223,7 @@ describe("holding the quotes in memory", () => {
     expect(reports[0]).toMatchObject({ files: 0, bytes: 0, droppedUnlisted: 2, droppedLru: 0 })
   })
 
-  it("lets the least recently used files go when the bytes or the count are over the limit", async () => {
+  it("lets the least recently used file go when the bytes are over the limit", async () => {
     const families = { a: latestKey("a", "1"), b: latestKey("b", "2"), c: latestKey("c", "3") }
     const files = new Map<string, unknown>([
       ["v1/index.json", indexOf(SHOPS_A, families)],
@@ -247,14 +250,29 @@ describe("holding the quotes in memory", () => {
     expect(remote.asked.length).toBe(before)
     await read("b")
     expect(remote.asked.slice(before)).toEqual([families.b])
+  })
 
-    // A count limit lets go of the oldest file the same way, however small the files are.
-    const counted = site(files)
-    const byCount = privatePriceReader(source(), { maxFiles: 2 })
-    await byCount("a")
-    await byCount("b")
-    await byCount("a")
-    expect(counted.asked).toEqual(["v1/index.json", SHOPS_A, families.a, families.b, families.a])
+  it("keeps only 256 files even when their combined bytes fit", async () => {
+    const files = new Map<string, unknown>([[SHOPS_A, shopsFile()]])
+    const families: Record<string, string> = {}
+    for (let i = 0; i < 256; i++) {
+      const family = `family${i}`
+      const key = latestKey(family, "1")
+      families[family] = key
+      files.set(key, latestFile(family))
+    }
+    files.set("v1/index.json", indexOf(SHOPS_A, families))
+    const remote = site(files)
+    const reports: PriceCacheReport[] = []
+    const read = privatePriceReader(source(), { report: (state) => reports.push(state) })
+    for (const family of Object.keys(families).slice(0, 255)) await read(family)
+    await read("family0")
+    await read("family255")
+    expect(reports.at(-1)).toMatchObject({ files: 256, droppedLru: 1 })
+    const before = remote.asked.length
+    await read("family0")
+    await read("family1")
+    expect(remote.asked.slice(before)).toEqual([families["family1"]])
   })
 
   it("uses a file over half the limit without holding it", async () => {
@@ -283,15 +301,19 @@ describe("holding the quotes in memory", () => {
     ])
     const remote = site(files)
     const read = privatePriceReader(source())
-    remote.hold()
+    const held = remote.hold()
     const first = vias()
     const second = vias()
-    const both = Promise.all([read("bp01", first.timing), read("bp01", second.timing)])
-    await vi.waitFor(() => {
-      expect(remote.asked).toHaveLength(1)
+    const access = Promise.withResolvers<void>()
+    const onePending = read("bp01", first.timing)
+    await held.started
+    const twoPending = read("bp01", (stage, ms, bytes, via) => {
+      if (stage === "access") access.resolve()
+      second.timing(stage, ms, bytes, via)
     })
-    remote.release()
-    const [one, two] = await both
+    await access.promise
+    held.release()
+    const [one, two] = await Promise.all([onePending, twoPending])
     expect(one).toEqual(two)
     expect(remote.asked).toEqual(["v1/index.json", SHOPS_A, BP01])
     expect([...first.seen, ...second.seen].filter((seen) => seen.endsWith(":joined"))).toEqual([
@@ -302,45 +324,91 @@ describe("holding the quotes in memory", () => {
   })
 
   it("holds no failure: the next look-up asks again", async () => {
-    let clock = 0
+    vi.useFakeTimers({ toFake: ["Date"] })
+    vi.setSystemTime(0)
     const files = new Map<string, unknown>([
       ["v1/index.json", indexOf(SHOPS_A, { bp01: BP01 })],
       [SHOPS_A, shopsFile()],
       [BP01, latestFile("bp01")],
     ])
     const remote = site(files)
-    const read = privatePriceReader(source(), { indexTtlMs: 60_000, now: () => clock })
+    const read = privatePriceReader(source(), { indexTtlMs: 60_000 })
     remote.fail(BP01)
-    remote.hold()
-    // Look-ups waiting on a failing download all get its failure...
-    const both = Promise.all([read("bp01"), read("bp01")])
-    await vi.waitFor(() => {
-      expect(remote.asked).toHaveLength(1)
+    const held = remote.hold(BP01)
+    const first = read("bp01")
+    await held.started
+    const indexRead = Promise.withResolvers<void>()
+    const second = read("bp01", (stage) => {
+      // Let the lookup resume from its cached index before releasing the pending download.
+      if (stage === "index") queueMicrotask(indexRead.resolve)
     })
-    remote.release()
-    expect(await both).toEqual([{ failure: "http" }, { failure: "http" }])
+    await indexRead.promise
+    held.release()
+    expect(await Promise.all([first, second])).toEqual([{ failure: "http" }, { failure: "http" }])
     expect(remote.asked).toEqual(["v1/index.json", SHOPS_A, BP01])
-    // ...and the next one asks again.
     remote.heal(BP01)
     expect(await read("bp01")).toHaveProperty("book")
     expect(remote.asked).toEqual(["v1/index.json", SHOPS_A, BP01, BP01])
 
     // An index past its time that cannot be read again is not used in its place.
-    clock = 60_000
+    vi.advanceTimersByTime(60_000)
     remote.fail("v1/index.json")
     expect(await read("bp01")).toEqual({ failure: "http" })
     remote.heal("v1/index.json")
     expect(await read("bp01")).toMatchObject({ checkedAt: 60_000 })
   })
 
-  it("reports how full it is every so many look-ups", async () => {
+  it("does not keep a file whose download finishes after the index stops naming it", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] })
+    vi.setSystemTime(0)
+    const indexKey = "v1/index.json"
+    const files = new Map<string, unknown>([
+      [indexKey, indexOf(SHOPS_A, { bp01: BP01 })],
+      [SHOPS_A, shopsFile()],
+      [BP01, latestFile("bp01")],
+    ])
+    const remote = site(files)
+    const read = privatePriceReader(source(), { indexTtlMs: 1_000 })
+    const held = remote.hold(BP01)
+    const pending = read("bp01")
+    await held.started
+    vi.advanceTimersByTime(1_000)
+    files.set(indexKey, indexOf(SHOPS_A, {}))
+    expect(await read(undefined)).toMatchObject({ checkedAt: 1_000 })
+    held.release()
+    expect(await pending).toMatchObject({ checkedAt: 0, book: { printings: {} } })
+
+    vi.advanceTimersByTime(1_000)
+    files.set(indexKey, indexOf(SHOPS_A, { bp01: BP01 }))
+    const before = remote.asked.length
+    expect(await read("bp01")).toMatchObject({ checkedAt: 2_000, book: { printings: {} } })
+    expect(remote.asked.slice(before)).toEqual([indexKey, BP01])
+  })
+
+  it("reports the bytes of an invalid download and retries it on the next lookup", async () => {
+    const badLatest = { format: "sve-price/latest@1", owner: "another-family", printings: {} }
+    const files = new Map<string, unknown>([
+      ["v1/index.json", indexOf(SHOPS_A, { bp01: BP01 })],
+      [SHOPS_A, shopsFile()],
+      [BP01, badLatest],
+    ])
+    const remote = site(files)
+    const read = privatePriceReader(source())
+    const timing = vi.fn<PriceTiming>()
+    expect(await read("bp01", timing)).toEqual({ failure: "invalid" })
+    expect(timing).toHaveBeenCalledWith("latest", expect.any(Number), sizeOf(badLatest), "fetched")
+    files.set(BP01, latestFile("bp01"))
+    expect(await read("bp01")).toHaveProperty("book")
+    expect(remote.asked).toEqual(["v1/index.json", SHOPS_A, BP01, BP01])
+  })
+
+  it("reports cache occupancy every 100 lookups", async () => {
     site(new Map<string, unknown>([["v1/index.json", indexOf(SHOPS_A, {})]]))
     const reports: PriceCacheReport[] = []
     const read = privatePriceReader(source(), {
-      reportEvery: 2,
       report: (state) => reports.push(state),
     })
-    for (let i = 0; i < 5; i++) await read(undefined)
-    expect(reports.map((state) => state.lookups)).toEqual([2, 4])
+    for (let i = 0; i < 201; i++) await read(undefined)
+    expect(reports.map((state) => state.lookups)).toEqual([100, 200])
   })
 })

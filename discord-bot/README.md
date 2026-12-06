@@ -128,18 +128,24 @@ counting. Each quote still carries the time its shop confirmed it, in Japan's ti
 for one that is past its shop's window.
 `bun run try -- --price …` draws the same preview with made-up quotes (`src/price/sample.ts`).
 
-The bot holds what it read in memory, so a card many people look up costs the site one read.
-The price index changes, so it is used for `PRICE_INDEX_TTL_SECONDS` (60 by default) and then
-asked again with its ETag: an unchanged one is confirmed without a download. The shops and the
-latest quotes of a family are in files named by their content, which never change, so they are
-held with no time limit, up to `PRICE_CACHE_MIB` (64 MiB by default, counted as downloaded) and
-256 files; past either, the least recently used go first. A new index lets go of the files it no
-longer names at once, and a file over half the limit is used without being held. Look-ups that
-want the same file while it downloads wait for that one request, and a failed read is never
-held: an index past its time that cannot be read again fails the look-up rather than show old
-quotes. The log line of a look-up counts how each file came (`price_<stage>_fetched`,
-`_revalidated`, `_cached` or `_joined`), and a `price-cache` line gives the number of files and
-bytes held every 100 look-ups and whenever files are let go.
+The price reader shares an in-memory cache across lookups. A cold lookup for a family fetches
+the index, the shops and that family's latest quotes. The reader uses the index for
+`PRICE_INDEX_TTL_SECONDS` (60 by default), then requests it again with its ETag if available.
+The site can confirm that the index is unchanged without sending a body. Shops and latest
+quotes are named by their content and kept without a time limit, up to `PRICE_CACHE_MIB`
+(64 MiB by default, measured before JSON parsing) and 256 files. When either limit is exceeded,
+the least recently used files go first. The reader evicts files a new index no longer names
+and skips caching any file over half the byte budget. Lookups waiting for the same file share
+one request. A failed read is retried on the next lookup. If the index has expired and its
+refresh fails, the lookup fails.
+
+Both settings accept one to six decimal digits. An index TTL of zero revalidates on every
+source lookup, and a file budget of zero disables the reader's shops and latest-quote cache.
+The limits and index TTL apply to the shared reader. The five-minute preview retention
+described above still applies to a button that reorders quotes already shown.
+The lookup log records how each file arrived (`price_<stage>_fetched`, `_revalidated`,
+`_cached` or `_joined`). The `price-cache` log records file and byte totals every 100 source
+lookups, on eviction and when a file is too large to cache.
 
 A command comes "through the guild's install" when it is used in a guild whose install Discord
 names in the interaction's `authorizing_integration_owners`. An authorized guild install also

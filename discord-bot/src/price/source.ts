@@ -78,7 +78,7 @@ export type PriceTiming = (
   via?: PriceVia,
 ) => void
 
-/** What the memory holds, in numbers only, for the line that lets its limits be tuned. */
+/** Numeric fields only because the price data is private. */
 export interface PriceCacheReport {
   /** Look-ups since the reader was made. */
   readonly lookups: number
@@ -91,32 +91,23 @@ export interface PriceCacheReport {
   readonly tooLarge: number
 }
 
-export interface PriceCachePolicy {
+interface PriceCachePolicy {
   /** How long an index is used without asking the site again. */
   readonly indexTtlMs: number
   /** The most bytes of files held, as downloaded (before decoding). */
   readonly maxBytes: number
-  /** The most files held, whatever their size. */
-  readonly maxFiles: number
-  /**
-   * Called after files are let go, after a file too large to hold, and every `reportEvery`
-   * look-ups.
-   */
   readonly report: (state: PriceCacheReport) => void
-  readonly reportEvery: number
-  readonly now: () => number
 }
 
 export const DEFAULT_INDEX_TTL_SECONDS = 60
 export const DEFAULT_CACHE_MIB = 64
+const MAX_CACHED_FILES = 256
+const REPORT_EVERY = 100
 
 const DEFAULT_POLICY: PriceCachePolicy = {
   indexTtlMs: DEFAULT_INDEX_TTL_SECONDS * 1000,
   maxBytes: DEFAULT_CACHE_MIB * 1024 * 1024,
-  maxFiles: 256,
   report: () => undefined,
-  reportEvery: 100,
-  now: Date.now,
 }
 
 /** Reads the quotes of a family of sets; `undefined` reads the index alone. */
@@ -127,14 +118,9 @@ export type PrivatePriceReader = (
 
 interface HeldIndex {
   readonly index: PriceIndex
+  readonly keys: ReadonlySet<string>
   readonly etag: string | null
   readonly checkedAt: number
-}
-
-interface Downloaded {
-  readonly json: unknown
-  readonly bytes: number
-  readonly etag: string | null
 }
 
 /** The content-addressed files an index names, which are the only ones worth holding. */
@@ -145,20 +131,11 @@ function listed(index: PriceIndex): Set<string> {
   return keys
 }
 
-/**
- * A reader that keeps what it read in memory for the next look-ups.
- *
- * The index changes, so it is used for `indexTtlMs` and then asked again, with its ETag so an
- * unchanged one costs no download. The shops and the latest quotes of a family are in files
- * named by their content, which never change: they are held until the memory is full (least
- * recently used first) or the index stops naming them. A failed download is never held, and
- * look-ups that want the same file while it downloads wait for that one request.
- */
 export function privatePriceReader(
   source: PriceSource,
   policy: Partial<PriceCachePolicy> = {},
 ): PrivatePriceReader {
-  const { indexTtlMs, maxBytes, maxFiles, report, reportEvery, now } = {
+  const { indexTtlMs, maxBytes, report } = {
     ...DEFAULT_POLICY,
     ...policy,
   }
@@ -190,13 +167,13 @@ export function privatePriceReader(
       return
     }
     // A download that started before the index moved on is used once and not kept.
-    if (held !== undefined && !listed(held.index).has(key)) return
+    if (!held?.keys.has(key)) return
     drop(key)
     files.set(key, { value, bytes })
     fileBytes += bytes
     let dropped = false
     for (const [old] of files) {
-      if (fileBytes <= maxBytes && files.size <= maxFiles) break
+      if (fileBytes <= maxBytes && files.size <= MAX_CACHED_FILES) break
       drop(old)
       pending.droppedLru++
       dropped = true
@@ -231,7 +208,12 @@ export function privatePriceReader(
     }
   }
 
-  async function read(response: Response, signal: AbortSignal): Promise<Downloaded> {
+  async function read<T>(
+    response: Response,
+    signal: AbortSignal,
+    decode: (json: unknown) => T,
+    downloaded: (bytes: number) => void,
+  ): Promise<{ value: T; bytes: number }> {
     if (response.status === 404) throw new PriceError("missing")
     if (
       response.status === 401 ||
@@ -242,21 +224,10 @@ export function privatePriceReader(
     if (!response.ok) throw new PriceError("http")
     try {
       const body = await response.arrayBuffer()
-      return {
-        json: JSON.parse(new TextDecoder().decode(body)),
-        bytes: body.byteLength,
-        etag: response.headers.get("ETag"),
-      }
+      downloaded(body.byteLength)
+      return { value: decode(JSON.parse(new TextDecoder().decode(body))), bytes: body.byteLength }
     } catch {
       throw new PriceError(signal.aborted ? "network" : "invalid")
-    }
-  }
-
-  function decoded<T>(decode: (json: unknown) => T, json: unknown): T {
-    try {
-      return decode(json)
-    } catch {
-      throw new PriceError("invalid")
     }
   }
 
@@ -265,9 +236,9 @@ export function privatePriceReader(
     timing: PriceTiming,
   ): Promise<HeldIndex> {
     const asked = performance.now()
-    const since = (from: number) => Math.round(performance.now() - from)
-    if (held !== undefined && now() - held.checkedAt < indexTtlMs) {
-      timing("index", since(asked), undefined, "cached")
+    const since = () => Math.round(performance.now() - asked)
+    if (held !== undefined && Date.now() - held.checkedAt < indexTtlMs) {
+      timing("index", since(), undefined, "cached")
       return held
     }
     const { value, joined } = await once(INDEX_KEY, async () => {
@@ -277,26 +248,27 @@ export function privatePriceReader(
       const response = await send(INDEX_KEY, { ...headers, ...conditional }, signal)
       if (previous?.etag && response.status === 304) {
         await response.body?.cancel()
-        held = { ...previous, checkedAt: now() }
-        return { held, bytes: undefined, via: "revalidated" as const }
+        held = { ...previous, checkedAt: Date.now() }
+        timing("index", since(), undefined, "revalidated")
+        return held
       }
-      const got = await read(response, signal)
-      const index = decoded(decodeIndex, got.json)
-      held = { index, etag: got.etag, checkedAt: now() }
-      // Files of an older index are not asked for again: let them go now, not when memory fills.
-      const names = listed(index)
+      const { value: index } = await read(response, signal, decodeIndex, (bytes) =>
+        timing("index", since(), bytes, "fetched"),
+      )
+      const keys = listed(index)
+      held = { index, keys, etag: response.headers.get("ETag"), checkedAt: Date.now() }
       let dropped = false
-      for (const key of [...files.keys()])
-        if (!names.has(key)) {
+      for (const key of files.keys())
+        if (!keys.has(key)) {
           drop(key)
           pending.droppedUnlisted++
           dropped = true
         }
       if (dropped) sendReport()
-      return { held, bytes: got.bytes, via: "fetched" as const }
+      return held
     })
-    timing("index", since(asked), joined ? undefined : value.bytes, joined ? "joined" : value.via)
-    return value.held
+    if (joined) timing("index", since(), undefined, "joined")
+    return value
   }
 
   async function readHashed<T>(
@@ -317,18 +289,22 @@ export function privatePriceReader(
     }
     const { value, joined } = await once(key, async () => {
       const signal = AbortSignal.timeout(15_000)
-      const got = await read(await send(key, headers, signal), signal)
-      const file = decoded(decode, got.json)
-      keep(key, file, got.bytes)
-      return { file, bytes: got.bytes }
+      const { value: file, bytes } = await read(
+        await send(key, headers, signal),
+        signal,
+        decode,
+        (bytes) => timing(stage, since(), bytes, "fetched"),
+      )
+      keep(key, file, bytes)
+      return file
     })
-    timing(stage, since(), joined ? undefined : value.bytes, joined ? "joined" : "fetched")
-    return value.file
+    if (joined) timing(stage, since(), undefined, "joined")
+    return value
   }
 
   return async (family, timing = () => undefined) => {
     lookups++
-    if (lookups % reportEvery === 0) sendReport()
+    if (lookups % REPORT_EVERY === 0) sendReport()
     try {
       const opened = performance.now()
       const headers = await accessHeaders(source.accessFile)
