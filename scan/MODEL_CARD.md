@@ -152,17 +152,18 @@ from 355/476 with fixed frame regions to 417/476 with illustration alignment. Pl
 224/258 to 233/258, GBF from 86/144 to 123/144, and SL from 45/74 to 61/74.
 
 The official-image regression used each printing's large image as the crop for 2,448 printings in
-same-art groups with distinct reference frames. The degraded crops had colour casts, blur and JPEG
-compression. The shifted crops also simulated offset or loose detections. The evaluation accepts plain
-and premium (P) interchangeably and reports the counts by the labelled printing.
+same-art groups with distinct reference frames. The aligned run uses the 60 × 84 search against each
+printing's own reference and includes a scale of 1.0. The degraded crops had colour casts, blur and
+JPEG compression. The shifted crops also simulated offset or loose detections. The evaluation accepts
+plain and premium (P) interchangeably and reports the counts by the labelled printing.
 
 | Labelled printing | Clean, fixed → aligned | Degraded, fixed → aligned | Shifted, fixed → aligned |
 | ----------------- | ---------------------- | ------------------------- | ------------------------ |
-| Plain             | 1111/1116 → 1109/1116  | 1110/1116 → 1108/1116     | 1082/1116 → 1110/1116    |
+| Plain             | 1111/1116 → 1113/1116  | 1110/1116 → 1110/1116     | 1082/1116 → 1109/1116    |
 | GBF               | 78/78 → 78/78          | 78/78 → 78/78             | 78/78 → 78/78            |
-| SL                | 815/831 → 822/831      | 819/831 → 822/831         | 801/831 → 823/831        |
-| Premium (P)       | 91/96 → 85/96          | 91/96 → 85/96             | 88/96 → 88/96            |
-| Other             | 257/327 → 192/327      | 251/327 → 193/327         | 212/327 → 209/327        |
+| SL                | 815/831 → 824/831      | 819/831 → 825/831         | 801/831 → 818/831        |
+| Premium (P)       | 91/96 → 90/96          | 91/96 → 91/96             | 88/96 → 91/96            |
+| Other             | 257/327 → 261/327      | 251/327 → 261/327         | 212/327 → 254/327        |
 
 ## Limitations
 
