@@ -1296,6 +1296,60 @@ fn a_schedule_reports_what_it_played_and_its_records_replay() {
 }
 
 #[test]
+fn a_sealed_contest_judges_the_schedule_it_names_from_its_reports() {
+    let folder = pooled("contest");
+    run_schedule(&folder, &two_decks(), &schedule(6, 3000), (&[], "out", "2")).unwrap();
+    let report = summary(&folder, "out");
+    let sequential = json!({"sequential": {"delta": 0.05, "alpha": 0.05, "beta": 0.05}});
+    let contest = json!({
+        "split": {"held_out": report["pool"]["sha256"], "practice": []},
+        "budget": {"jobs": 2, "limits": {"decisions": 3000, "events": 2000}},
+        "unfinished": {"strategy": "loss", "limit": "draw"},
+        "comparisons": [
+            {"name": "played", "strategies": ["basic", "random"], "seed": 7, "pairs": 6,
+                "test": sequential},
+            {"name": "later", "strategies": ["basic", "random"], "seed": 8, "pairs": 6,
+                "test": sequential}
+        ]
+    })
+    .to_string();
+    write(folder.0.join("contest.json"), &contest).unwrap();
+    let digest = fixture::hex(contest.as_bytes());
+    let sealed = run(&["seal", &folder.text("contest.json")]).unwrap();
+    assert!(sealed.contains(&digest), "{sealed}");
+    let stats = |seal: &str| {
+        run(&[
+            "stats",
+            "--sealed",
+            seal,
+            &folder.text("contest.json"),
+            &folder.text("stats.json"),
+            &folder.text("out"),
+        ])
+    };
+    stats(&"0".repeat(64)).unwrap_err();
+    let log = stats(&digest).unwrap();
+    assert!(
+        log.contains("played: inconclusive after 6 of 6 pairs"),
+        "{log}"
+    );
+
+    let judged: Value =
+        serde_json::from_str(&read_to_string(folder.0.join("stats.json")).unwrap()).unwrap();
+    assert_eq!(judged["contest_sha256"], digest);
+    assert_eq!(judged["reports"]["pool"], report["pool"]);
+    let [played, later] = [&judged["comparisons"][0], &judged["comparisons"][1]];
+    // Six pairs settle nothing, so every match counts and the tally is the schedule's own.
+    let results = &report["results"]["a"];
+    assert_eq!(
+        played["games"],
+        json!({"wins": results["wins"], "draws": results["draws"],
+            "losses": results["losses"], "of": 12})
+    );
+    assert_eq!(later["decision"], "not_run");
+}
+
+#[test]
 fn a_match_the_limits_stop_is_a_failure_attributed_to_nobody() {
     let folder = pooled("schedule-limit");
     let decks = [("only", deck_code(0, 0, 0, 40))];

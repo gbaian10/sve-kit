@@ -40,7 +40,7 @@ pub struct Schedule {
 }
 
 /// One of the two strategies a schedule compares.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Side {
     /// The first strategy the schedule names.
@@ -50,7 +50,7 @@ pub enum Side {
 }
 
 /// Who a match that did not reach a rules result is attributed to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Responsible {
     /// The authority, the host or this tool.

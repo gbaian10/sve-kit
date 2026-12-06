@@ -3,8 +3,9 @@
 Self-play over the local battle host. Both seats submit battle-contract commands through the
 same projection, decoding and rules path as the browser Worker. By default they draw their
 answers from one random stream. A [baseline](#baseline) can name a strategy for each seat,
-and a [schedule](#schedule) compares two strategies over paired matches on a
-[deck pool](#deck-pools).
+a [schedule](#schedule) compares two strategies over paired matches on a
+[deck pool](#deck-pools), and a [contest](#contest) judges schedules by tests sealed in
+advance.
 The run reports matches that stop without a rules result, broken invariants and slow submissions.
 
 A seed names the two decks, the first chooser and every answer. Decks follow base
@@ -304,6 +305,143 @@ refused points at the authority; only reading the failure tells.
 | `games_per_hour`               | Matches per hour of elapsed time, replays and writing included                                                                       |
 | `peak_rss_kib`, `wall_seconds` | As in a baseline's summary                                                                                                           |
 
+### Contest
+
+A contest fixes how strategies are judged before anyone develops them. One file states every
+comparison's schedule and test, which pool they are played on, the compute every match may
+spend and how matches that reached no rules result are scored. `seal <contest.json>` checks
+the file and prints its SHA-256: publish that digest before development starts and keep the
+file, its held-out pool and its seeds private until the comparisons are played. This is the
+default contest: two candidates `x` and `y` against each other and each against both baselines.
+
+```json
+{
+  "split": {
+    "held_out": "<SHA-256 of the held-out pool file>",
+    "practice": ["<SHA-256 of a practice pool file>"]
+  },
+  "budget": { "jobs": 13, "limits": { "decisions": 3000, "events": 2000 } },
+  "unfinished": { "strategy": "loss", "limit": "draw" },
+  "comparisons": [
+    {
+      "name": "x-y",
+      "strategies": ["x", "y"],
+      "seed": 1,
+      "pairs": 2000,
+      "test": { "sequential": { "delta": 0.05, "alpha": 0.05, "beta": 0.05 } }
+    },
+    {
+      "name": "x-random",
+      "strategies": ["x", "random"],
+      "seed": 2,
+      "pairs": 500,
+      "test": { "baseline": { "alpha": 0.05, "family": "x" } }
+    }
+  ]
+}
+```
+
+The other three comparisons, `x-basic`, `y-random` and `y-basic`, follow `x-random` with their
+own seeds; `y`'s name their family `y`.
+
+| Field                 | Content                                                                                                                   |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `split.held_out`      | SHA-256 of the pool file every comparison is played on                                                                    |
+| `split.practice`      | SHA-256 of the pool files strategies may be developed and tuned on; the held-out pool is not one of them                  |
+| `budget`              | `jobs` and `limits` every schedule is played with                                                                         |
+| `unfinished.strategy` | A match whose strategy gave no answer or a refused one: `loss` for that strategy, or `halt`                               |
+| `unfinished.limit`    | A match a count limit stopped: `draw`, or `halt`                                                                          |
+| `comparisons`         | Each a schedule, `a` then `b`, and its test; names are unique and no two comparisons share both their strategies and seed |
+
+A comparison is played as the schedule `seed`, `pairs`, `strategies` and `budget.limits`
+state, on the held-out pool, with `budget.jobs` threads.
+`stats [--sealed <sha256>] <contest.json> <stats.json> <schedule-out-dir>...` reads the
+`summary.json` and `pairs.jsonl` of each directory and writes `stats.json`. With `--sealed`
+it first checks that the contest file has the published digest. Each report must answer one
+comparison, on the held-out pool and under the budget, and all of them must come from one
+executable and one set of inputs. A comparison no report answers is `not_run`.
+
+#### Scoring
+
+A match counts for strategy `a` as 1 for a win, 1/2 for a draw and 0 for a loss. Its pair
+score is the mean over the pairing unit's two matches, so 0, 1/4, 1/2, 3/4 or 1. A match
+that reached no rules result is scored as `unfinished` says, by whom the
+[schedule](#schedule) holds `responsible`. A match held against the `engine`, a replay that
+differed included, always halts the comparison: the batch is investigated, the fault fixed
+and the schedule played again from its first pair. Pairs are entered in the schedule's order
+up to the first one with a halting match. Every unfinished match is listed with how it was
+scored, entered or not.
+
+#### Sequential test
+
+A `sequential` comparison judges `a` against `b` on the pair scores `x_1, x_2, …` alone, with
+no assumption about their distribution beyond lying in [0, 1]. It enters pairs until it
+decides, and is `inconclusive` if the schedule's pairs run out first or `halted` if a halt
+comes first. For a mean `m`, it bets the share `λ_t` of its capital that the score exceeds
+`m`, or falls short of it:
+
+```text
+K+_t(m) = ∏ (1 + min(λ_i, 1 / (2m))     · (x_i − m))   over i ≤ t
+K-_t(m) = ∏ (1 − min(λ_i, 1 / (2(1 − m))) · (x_i − m))
+λ_i     = delta / (v_(i−1) + delta²)
+v_t     = (1/4 + Σ_(j ≤ t) (x_j − u_j)²) / (t + 1)
+u_j     = (1/2 + x_1 + … + x_j) / (j + 1)
+```
+
+`λ_i` is the bet that grows fastest against a shift of `delta` while the scores before pair
+`i` estimate the variance (starting from a pseudo-score of 1/2 with variance 1/4); the
+minimum keeps every factor at least 1/2. If the expected score is at most `m`, `K+(m)`
+cannot grow in expectation, so the chance that it ever reaches `1 / p` is at most `p`
+(Ville's inequality); likewise `K-(m)` if the expected score is at least `m`. After each pair
+the first of these that holds decides:
+
+| Decision        | When                                                          | Wrong with probability at most                |
+| --------------- | ------------------------------------------------------------- | --------------------------------------------- |
+| `a_better`      | `K+(1/2) ≥ 2 / alpha`                                         | `alpha / 2`, when `a` is not better           |
+| `b_better`      | `K-(1/2) ≥ 2 / alpha`                                         | `alpha / 2`, when `b` is not better           |
+| `no_difference` | `K-(1/2 + delta) ≥ 1 / beta` and `K+(1/2 − delta) ≥ 1 / beta` | `beta`, when one is better by `delta` or more |
+
+The interval is the set of means `m` with `K+(m)` and `K-(m)` both below `2 / alpha`: a
+confidence sequence, which holds at level `1 − alpha` at whichever pair the test stopped.
+The test is symmetric: exchanging `a` and `b` mirrors the decision, the evidence and the
+interval. A generalized SPRT that plugs the estimated variance into a normal or pentanomial
+likelihood ratio is not used: with `delta` this large it decides after a pair or two of
+identical scores, and the pairs of two deterministic copies of one strategy all score 1/2.
+
+#### Baseline test
+
+A `baseline` comparison shows that `a` wins more than half its matches against a baseline,
+over all of the schedule's pairs. A pair's win share is the matches `a` won over 2, a draw
+not counting. The win rate is their mean `w` over the `n` pairs and its lower bound is
+`w − z · s / √n`, with `s` the sample standard deviation of the win shares and `z` the
+standard normal quantile at `1 − alpha / k`, `k` being the number of baseline comparisons
+that name the same `family`: the family's bounds hold together with probability
+`1 − alpha`. The comparison is `pass` when the bound exceeds 1/2, otherwise `fail`, and
+`halted` when a halt came before the last pair. The score, draws counting half, is reported
+with its two-sided normal interval at level `1 − alpha`, clipped to [0, 1].
+
+#### Judgement
+
+`stats.json` repeats the contest's `split`, `budget` and `unfinished` and states the
+`contest_sha256` of its file, whether it was checked against a `sealed` digest, and under
+`reports` the pool, the identity, the inputs and the executable all reports share. Each
+comparison repeats its entry in the contest and adds:
+
+| Field                                             | Content                                                                                                             |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `decision`                                        | `a_better`, `b_better`, `no_difference`, `inconclusive`, `pass`, `fail`, `halted` or `not_run`                      |
+| `played`, `entered`                               | Pairs in the report, and pairs the test used                                                                        |
+| `games`                                           | Matches `a` won, drew and lost over the entered pairs, and the denominator `of`                                     |
+| `pair_scores`                                     | Entered pairs by score: `0`, `1/4`, `1/2`, `3/4`, `1`                                                               |
+| `unfinished`                                      | Each match with no rules result or a differing replay: its pair, match, `end`, `responsible`, `detail` and `scored` |
+| `halt`                                            | The pair and match that halted the comparison                                                                       |
+| `score`, `interval`                               | `a`'s mean pair score and its interval: the confidence sequence, or the normal interval                             |
+| `evidence`, `thresholds`                          | Sequential: the natural logarithms of the four capitals above, and of `2 / alpha`, `1 / beta`                       |
+| `win_rate`, `lower_bound`, `level`, `family_size` | Baseline: the win rate, its bound, `1 − alpha / k` and `k`                                                          |
+
+Every figure follows from `pairs.jsonl` and the contest by the rules above, so anyone can
+recompute a judgement without this tool.
+
 ## What counts as a failure
 
 | Kind             | Meaning                                                                                                                    |
@@ -430,5 +568,6 @@ python3 .github/ci/rust_tests.py bench --locked -p sve-selfplay --bench engine -
 
 `python3 .github/ci/rust_tests.py test --locked -p sve-selfplay` plays a synthetic export end
 to end, baselines with and without seated strategies and a schedule on a pool of deck codes
-included, and, on the public card inputs the wrapper generates, two fixed seeds for 30
-submissions each. Large runs, baselines and schedules on real cards are a local job.
+included, judges a sealed contest from that schedule's reports, and, on the public card inputs
+the wrapper generates, plays two fixed seeds for 30 submissions each. Large runs, baselines
+and schedules on real cards are a local job.

@@ -1,8 +1,9 @@
 //! The tool's commands: compose inputs, run seeds, replay records, play a baseline or a
-//! schedule.
+//! schedule, seal a contest and judge it from schedule reports.
 
 use crate::arena::{sha256, sha256_of};
 use crate::baseline::{Baseline, peak_kib, restart_peak};
+use crate::contest::{Contest, ScheduleReport};
 use crate::deck_pool::DeckPool;
 use crate::lineup::Lineup;
 use crate::play::{End, Limits, Record, StepCost, replay};
@@ -24,7 +25,9 @@ const USAGE: &str = "usage:
   sve-selfplay run [--decks <decks.json>] [--verify-games <count>] <inputs.json> <programs.json> <out-dir> <first-seed> <games> [jobs] [records]
   sve-selfplay replay <inputs.json> <programs.json> <records.jsonl> <timings.jsonl>
   sve-selfplay baseline <inputs.json> <programs.json> <baseline.json> <out-dir>
-  sve-selfplay schedule [--replay] <inputs.json> <programs.json> <export-root> <pool.jsonl> <schedule.json> <out-dir> [jobs]";
+  sve-selfplay schedule [--replay] <inputs.json> <programs.json> <export-root> <pool.jsonl> <schedule.json> <out-dir> [jobs]
+  sve-selfplay seal <contest.json>
+  sve-selfplay stats [--sealed <sha256>] <contest.json> <stats.json> <schedule-out-dir>...";
 
 /// The most threads a schedule plays on unless the command line names a number.
 const JOBS_CEILING: usize = 20;
@@ -474,6 +477,73 @@ fn schedule(arguments: &[String], log: &mut dyn Write) -> Result<(), String> {
     )
 }
 
+/// A contest file's bytes, its SHA-256 and the contest it states.
+fn read_contest(file: &str) -> Result<(String, Contest), String> {
+    let bytes = read(file).map_err(failed)?;
+    let contest = Contest::parse(str::from_utf8(&bytes).map_err(failed)?)?;
+    Ok((sha256_of(&bytes), contest))
+}
+
+fn seal(arguments: &[String], log: &mut dyn Write) -> Result<(), String> {
+    let [file] = arguments else {
+        return Err(USAGE.into());
+    };
+    let (digest, contest) = read_contest(file)?;
+    writeln!(
+        log,
+        "contest {digest}: {} comparisons",
+        contest.comparisons.len()
+    )
+    .map_err(failed)
+}
+
+fn stats(arguments: &[String], log: &mut dyn Write) -> Result<(), String> {
+    let (sealed, arguments) = match arguments {
+        [flag, digest, rest @ ..] if flag == "--sealed" => (Some(digest), rest),
+        _ => (None, arguments),
+    };
+    let [file, out, directories @ ..] = arguments else {
+        return Err(USAGE.into());
+    };
+    if directories.is_empty() {
+        return Err(USAGE.into());
+    }
+    let (digest, contest) = read_contest(file)?;
+    if let Some(sealed) = sealed
+        && *sealed != digest
+    {
+        return Err(format!(
+            "stats: the contest's SHA-256 is {digest}, not the sealed {sealed}"
+        ));
+    }
+    let reports = directories
+        .iter()
+        .map(|directory| ScheduleReport::read(Path::new(directory)))
+        .collect::<Result<Vec<_>, _>>()?;
+    let judged = contest.judge(&reports)?;
+    let seal = if sealed.is_some() { ", as sealed" } else { "" };
+    writeln!(log, "contest {digest}{seal}").map_err(failed)?;
+    let mut comparisons = Vec::new();
+    for (verdict, line) in judged.verdicts {
+        writeln!(log, "{line}").map_err(failed)?;
+        comparisons.push(verdict);
+    }
+    let document = json!({
+        "contest_sha256": digest,
+        "sealed": sealed.is_some(),
+        "split": contest.split,
+        "budget": contest.budget,
+        "unfinished": contest.unfinished,
+        "reports": judged.reports,
+        "comparisons": comparisons,
+    });
+    write(
+        out,
+        serde_json::to_string_pretty(&document).map_err(failed)?,
+    )
+    .map_err(failed)
+}
+
 fn prepare(arguments: &[String]) -> Result<(), String> {
     let [reader, export, out] = arguments else {
         return Err(USAGE.into());
@@ -496,6 +566,8 @@ pub fn command(arguments: &[String], log: &mut dyn Write) -> Result<(), String> 
         Some((name, rest)) if name == "replay" => replay_records(rest, log),
         Some((name, rest)) if name == "baseline" => baseline(rest, log),
         Some((name, rest)) if name == "schedule" => schedule(rest, log),
+        Some((name, rest)) if name == "seal" => seal(rest, log),
+        Some((name, rest)) if name == "stats" => stats(rest, log),
         Some(_) | None => Err(USAGE.into()),
     }
 }
