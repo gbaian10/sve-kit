@@ -2,6 +2,7 @@
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
+use core::fmt;
 use core::iter::once;
 use core::num::NonZeroUsize;
 use std::sync::OnceLock;
@@ -153,10 +154,19 @@ impl PrintingSlot {
     }
 }
 
-#[derive(Debug)]
 struct PrintingIndex {
     numbers: BTreeMap<String, PrintingSlot>,
     cards: Vec<Arc<Card>>,
+}
+
+#[derive(Clone, Default)]
+struct PrintingSlots(OnceLock<Arc<PrintingIndex>>);
+
+// Rollback checks compare `Debug` dumps; building this cache from `cards` must not change them.
+impl fmt::Debug for PrintingSlots {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("PrintingSlots")
+    }
 }
 
 /// Shared immutable catalogue, serializable into a self-contained server save.
@@ -164,7 +174,7 @@ struct PrintingIndex {
 pub struct Catalog {
     pub(crate) cards: BTreeMap<String, Arc<Card>>,
     #[serde(skip)]
-    printing_slots: OnceLock<Arc<PrintingIndex>>,
+    printing_slots: PrintingSlots,
     fixtures: BTreeMap<String, FixtureCard>,
     keywords: BTreeMap<String, RuleName>,
     pub(crate) token_definitions: BTreeMap<String, TokenDefinition>,
@@ -408,7 +418,7 @@ impl Catalog {
     }
 
     fn printing_slots(&self) -> &PrintingIndex {
-        self.printing_slots.get_or_init(|| {
+        self.printing_slots.0.get_or_init(|| {
             let (numbers, cards) = self
                 .cards
                 .iter()
