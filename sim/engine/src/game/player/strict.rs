@@ -241,7 +241,8 @@ impl Visitor for Dependencies {
             | NodeRef::Action(_)
             | NodeRef::Effect(_)
             | NodeRef::CostSpec(_)
-            | NodeRef::ObjectOperand(_) => {}
+            | NodeRef::ObjectOperand(_)
+            | NodeRef::NatFrozen(_) => {}
         }
         Traversal::Descend
     }

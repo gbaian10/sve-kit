@@ -673,7 +673,7 @@ variants!(IntFrozen {
     MoveBatchCount { event: Binding<MoveEvent> } => ["read.event-field"],
     StatDelta { event: Binding<StatDelta> } => ["read.event-field"]
 });
-variants!(NatFrozen {
+variants!(@visit NatFrozen {
     SnapshotCounter { object: Expr<RuntimeObjectView>, kind: CounterKind } => ["read.snapshot-counter"],
     SearchFoundCount { found: Binding<super::SearchFound> } => [],
     SearchRevealedCount { revealed: Binding<super::SearchRevealed> } => [],

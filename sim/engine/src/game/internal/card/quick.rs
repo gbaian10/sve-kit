@@ -275,7 +275,7 @@ impl Game {
                             &ability.active_zones,
                         )
                 };
-                if !eligible || !self.internal_quick_preflight(holder, ability, actor, spell)? {
+                if !eligible || !self.internal_quick_preflight(holder, &located, actor, spell)? {
                     continue;
                 }
                 let handle = u64::try_from(actions.len()).map_err(invalid)?;

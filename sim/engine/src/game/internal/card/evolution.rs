@@ -183,11 +183,14 @@ impl Game {
         definition: AbilityId,
         controller: PlayerId,
     ) -> Result<Execution> {
-        let mut execution = self.new_card_execution(Context {
-            source: holder.into(),
-            generation: Generation(self.object(holder)?.generation),
-            controller,
-        })?;
+        let mut execution = self.new_card_execution(
+            Context {
+                source: holder.into(),
+                generation: Generation(self.object(holder)?.generation),
+                controller,
+            },
+            None,
+        )?;
         let origin = self.internal_card_source(holder, definition, controller)?;
         execution.bind_source(self, origin)?;
         Ok(execution)

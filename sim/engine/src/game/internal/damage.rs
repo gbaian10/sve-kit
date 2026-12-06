@@ -245,11 +245,14 @@ impl Game {
         frame: Frame,
         hits: Vec<Value>,
     ) -> Result<()> {
-        let mut execution = self.fresh_card_execution(Context {
-            source: frame.source.clone(),
-            generation: Generation(self.object(&frame.source)?.generation),
-            controller: player_id(&frame.controller)?,
-        })?;
+        let mut execution = self.fresh_card_execution(
+            Context {
+                source: frame.source.clone(),
+                generation: Generation(self.object(&frame.source)?.generation),
+                controller: player_id(&frame.controller)?,
+            },
+            None,
+        )?;
         let remaining = hits
             .into_iter()
             .filter(|hit| int(&hit["amount"]) > 0)

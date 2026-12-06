@@ -92,7 +92,7 @@ impl Game {
         if nested.is_none()
             && let Some(ability) = ability
         {
-            let mut execution = self.spell_execution(holder, actor, &ability.node)?;
+            let mut execution = self.spell_execution(holder, actor, &ability)?;
             self.prepare_ability_play(&mut execution, ability, AbilityCostPolicy::Normal)?;
             return Ok(execution);
         }
@@ -102,9 +102,9 @@ impl Game {
             controller: actor,
         };
         let mut execution = if nested.is_some() {
-            self.fresh_card_execution(context)?
+            self.fresh_card_execution(context, ability.as_ref())?
         } else {
-            self.new_card_execution(context)?
+            self.new_card_execution(context, ability.as_ref())?
         };
         execution.play_origin = Some(match object.zone.as_str() {
             "hand" => ZoneKind::Hand,

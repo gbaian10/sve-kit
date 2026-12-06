@@ -171,7 +171,7 @@ impl Game {
             let current = self.object_type(id)?.to_owned();
             // Later instructions keep referring to the object this execution itself changed.
             for wait in execution.targets.values_mut() {
-                wait.accept_kind_change(*subject, &current);
+                super::card::selection::TargetWait::accept_kind_change(wait, *subject, &current);
             }
         }
         execution.receipts.insert(

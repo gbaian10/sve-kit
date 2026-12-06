@@ -22,7 +22,7 @@ pub(super) const fn purpose(kind: &DecisionKind) -> QuestionPurpose {
 }
 
 impl Wait {
-    const fn purpose(&self) -> QuestionPurpose {
+    fn purpose(&self) -> QuestionPurpose {
         match self {
             Self::Targets(wait) | Self::ResolutionTargets(wait) => purpose(&wait.decision.kind),
             Self::RecipientTargets(wait) => wait.purpose,

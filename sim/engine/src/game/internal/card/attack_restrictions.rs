@@ -186,7 +186,7 @@ impl Game {
                     controller: player_id(&object.controller)?,
                 },
                 ids,
-            )?;
+            );
             for ability in abilities {
                 for effect in &ability.node.declarations {
                     let shape = attack_restrictions::require_projection(effect)
@@ -266,7 +266,7 @@ impl Game {
                     controller: player_id(&object.controller)?,
                 },
                 ids,
-            )?;
+            );
             let attacker = execution.reference(self, attacker)?;
             let recipient = if let Some(target) = target {
                 Some(if let Some(seat) = target.strip_suffix(".leader") {

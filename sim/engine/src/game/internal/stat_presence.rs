@@ -19,7 +19,7 @@ impl Execution {
                 if !self
                     .targets
                     .get(&selection.key())
-                    .is_some_and(super::card::selection::TargetWait::public_board_single)
+                    .is_some_and(|wait| wait.public_board_single())
                 {
                     return Err(unsupported(
                         "stat presence of a private or multiple selection",

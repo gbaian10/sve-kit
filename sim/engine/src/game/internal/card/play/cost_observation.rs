@@ -475,7 +475,7 @@ impl Game {
                 controller: perspective.player(),
             },
             ids,
-        )?;
+        );
         let pp = self
             .internal_quote_card_cost(&execution)
             .map_or(PpQuote::Unavailable, PpQuote::Known);
