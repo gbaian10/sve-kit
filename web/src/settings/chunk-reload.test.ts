@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
-import { reloadOnceForChunkError } from "./chunk-reload"
+import { recoverFromChunkError } from "./chunk-reload"
 
 beforeEach(() => {
   sessionStorage.clear()
@@ -15,66 +15,67 @@ const entryA = "https://example.com/assets/index-aaaaaaaa.js"
 const entryB = "https://example.com/assets/index-bbbbbbbb.js"
 const currentPage = () => true
 
-it("retries once and lets a subsequent deployment recover in the same tab", async () => {
-  const probe = vi.fn<typeof fetch>()
-  vi.stubGlobal("fetch", probe)
-  probe.mockResolvedValue(new Response(null, { status: 404 }))
-  const reload = vi.fn()
+function probe(status: number) {
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockImplementation(() => Promise.resolve(new Response(null, { status })))
+  vi.stubGlobal("fetch", fetcher)
+  return fetcher
+}
 
-  await Promise.all([
-    reloadOnceForChunkError(entryA, reload, currentPage),
-    reloadOnceForChunkError(entryA, reload, currentPage),
-  ])
-  expect(reload).toHaveBeenCalledOnce()
+it("reloads silently once per retired entry and lets a later deployment recover", async () => {
+  probe(404)
+  await expect(recoverFromChunkError(entryA, currentPage)).resolves.toBe("reload-retired")
+  // The reloaded page still ran the retired build: reloading again would loop.
+  await expect(recoverFromChunkError(entryA, currentPage)).resolves.toBe("entry-already-retried")
 
-  probe.mockResolvedValue(new Response(null, { status: 200 }))
-  await reloadOnceForChunkError(entryB, reload, currentPage)
-  expect(reload).toHaveBeenCalledOnce()
-
-  probe.mockResolvedValue(new Response(null, { status: 404 }))
-  await reloadOnceForChunkError(entryB, reload, currentPage)
-  expect(reload).toHaveBeenCalledTimes(2)
+  probe(200)
+  await expect(recoverFromChunkError(entryB, currentPage)).resolves.toBe("report")
+  probe(404)
+  await expect(recoverFromChunkError(entryB, currentPage)).resolves.toBe("reload-retired")
+  // An inconsistent deployment can serve A again after the reload from B.
+  await expect(recoverFromChunkError(entryA, currentPage)).resolves.toBe("entry-already-retried")
 })
 
-it("retries a failure on the current build only once", async () => {
-  vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(new Response()))
-  const reload = vi.fn()
-  await reloadOnceForChunkError(entryA, reload, currentPage)
-  await reloadOnceForChunkError(entryA, reload, currentPage)
-  expect(reload).toHaveBeenCalledOnce()
+it("recovers a restored tab that previously retried with the old build's storage format", async () => {
+  // Builds served before the cache fix persisted this marker across browser restores.
+  sessionStorage.setItem("sve-kit:chunk-reloaded", "current")
+  probe(404)
+  await expect(recoverFromChunkError(entryA, currentPage)).resolves.toBe("reload-retired")
 })
 
-it("leaves the load error in place while offline", async () => {
-  const probe = vi.fn<typeof fetch>().mockResolvedValue(new Response())
-  vi.stubGlobal("fetch", probe)
+it("retries a failure on the current build once and reports it", async () => {
+  probe(200)
+  await expect(recoverFromChunkError(entryA, currentPage)).resolves.toBe("reload-current")
+  await expect(recoverFromChunkError(entryA, currentPage)).resolves.toBe("report")
+})
+
+it("leaves and reports the load error while offline", async () => {
+  const fetcher = probe(200)
   const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false)
-  const reload = vi.fn()
 
-  await reloadOnceForChunkError(entryA, reload, currentPage)
-  expect(reload).not.toHaveBeenCalled()
+  await expect(recoverFromChunkError(entryA, currentPage)).resolves.toBe("report")
+  expect(fetcher).not.toHaveBeenCalled()
 
   online.mockReturnValue(true)
-  await reloadOnceForChunkError(entryA, reload, currentPage)
-  expect(reload).toHaveBeenCalledOnce()
+  await expect(recoverFromChunkError(entryA, currentPage)).resolves.toBe("reload-current")
 })
 
-it("leaves the load error in place if the retry cannot be recorded", async () => {
-  vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(new Response()))
+it("leaves and reports the load error if the build cannot be checked", async () => {
+  vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockRejectedValue(new TypeError("Failed to fetch")))
+  await expect(recoverFromChunkError(entryA, currentPage)).resolves.toBe("report")
+})
+
+it("leaves and reports the load error if the retry cannot be recorded", async () => {
+  probe(404)
   vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
     throw new DOMException("Storage is unavailable", "QuotaExceededError")
   })
-  const reload = vi.fn()
-  await reloadOnceForChunkError(entryA, reload, currentPage)
-  expect(reload).not.toHaveBeenCalled()
+  await expect(recoverFromChunkError(entryA, currentPage)).resolves.toBe("report")
 })
 
 it("does not spend a retry after the reader leaves the failing page", async () => {
-  vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(new Response()))
-  const reload = vi.fn()
-
-  await reloadOnceForChunkError(entryA, reload, () => false)
-  expect(reload).not.toHaveBeenCalled()
-
-  await reloadOnceForChunkError(entryA, reload, currentPage)
-  expect(reload).toHaveBeenCalledOnce()
+  probe(404)
+  await expect(recoverFromChunkError(entryA, () => false)).resolves.toBe("report")
+  await expect(recoverFromChunkError(entryA, currentPage)).resolves.toBe("reload-retired")
 })
