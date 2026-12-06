@@ -42,7 +42,6 @@ export interface RespondOptions extends ReplyContext {
   readonly imageSize?: ImageSize
   /** The language a list of candidates names its cards in, when a language button chose it. */
   readonly listLang?: TextLang
-  /** Card replies get the button that opens the printing's quotes privately. */
   readonly offersPrices?: boolean
 }
 

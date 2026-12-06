@@ -52,11 +52,6 @@ export interface Handlers {
  * in a message is always answered in public; a price preview is private. A control redraws
  * the reply it sits on, so it keeps that reply's visibility. Where a server turns external
  * apps off, Discord makes a user install's reply private by itself.
- *
- * What a reply offers follows from where it is. Through the install of a listed guild it links
- * to the site and opens the quotes of its printing; through a user install the people around
- * have neither the site nor the quotes, so those buttons stay off, also when a control redraws
- * the reply: Discord names for a control the install its reply was answered through.
  */
 export function createHandlers(
   config: BotConfig,
@@ -191,6 +186,7 @@ export function createHandlers(
         await interaction.reply({ content: stringsOf(lang).notOpen, flags: MessageFlags.Ephemeral })
       return
     }
+    // Guild membership alone is insufficient: a listed guild can lack the bot's install.
     const guildInstall =
       allowsGuild(config, interaction.guildId) &&
       interaction.authorizingIntegrationOwners[ApplicationIntegrationType.GuildInstall] ===

@@ -28,9 +28,7 @@ import { PRICE_COMMAND_NAME } from "./commands"
 import { allowsGuild, type BotConfig, type InteractionSource } from "./config"
 import { log, report, type Stopwatch, type Upload } from "./log"
 
-// `/sve-price`, the controls of a price preview and the button on a card that opens one. A
-// preview is private, and so is all it is drawn from: only those allowed are answered, always
-// where nobody else can see, and no log line carries a price, a shop or an address.
+// Keep quote data private in both Discord replies and logs.
 
 interface PriceSource extends Omit<InteractionSource, "component"> {
   /** The guild whose install authorized the interaction (key 0), absent without one. */
@@ -79,10 +77,6 @@ type PriceInteraction =
   | ButtonInteraction
   | StringSelectMenuInteraction
 
-/**
- * The printing a card's price button opens. It sits on a card reply, public or not, and is
- * pressed by anyone who sees it: the preview it opens is a new private message of theirs.
- */
 function cardPriceState(customId: string): CardState | null {
   const state = decodeCustomId(customId)
   return state?.action === "price" ? state : null

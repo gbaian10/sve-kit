@@ -260,10 +260,7 @@ export interface CardReplyOptions extends ReplyContext {
   /** `false` draws the card alone, as it stays once its controls were taken off. */
   readonly controls?: boolean
   readonly imageSize?: ImageSize
-  /**
-   * Add the button that opens the printing's quotes privately. For a reply where those who
-   * see it may be allowed them: the adapter still asks each presser.
-   */
+  /** Offers the button where eligible readers can see it. Authorization happens on press. */
   readonly offersPrices?: boolean
 }
 

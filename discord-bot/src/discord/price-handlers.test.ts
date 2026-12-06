@@ -7,6 +7,7 @@ import { encodeCustomId } from "../reply/custom-id"
 import { samplePrices } from "../price/sample"
 import {
   ASKER,
+  controls,
   GUILD,
   HIDDEN,
   interaction,
@@ -66,7 +67,6 @@ describe("/sve-price", () => {
     if (intId === undefined) throw new Error("BP01-030 is not in the fixture")
     return { intId, lang: "zh-Hant", face: 0 } as const
   }
-  /** The price button under a card reply someone asked for. */
   const cardPriceId = (asker = ASKER) =>
     encodeCustomId({ action: "price", ...state(), origin: state(), userId: asker })
   /** A card reply everyone sees. */
@@ -166,35 +166,64 @@ describe("/sve-price", () => {
   })
 
   describe("the price button under a card", () => {
-    it("opens privately the preview /sve-price draws for that printing, for whoever pressed it", async () => {
-      const handlers = priced()
-      const opened = async (kind: "command" | "button", over: Record<string, unknown>) => {
-        const editReply = vi.fn((_: Sent) => Promise.resolve({ id: "1" }))
+    it("opens the selected printing privately and lets the presser use the preview", async () => {
+      const quotes = samplePrices(data)
+      const reads = vi.fn(() => Promise.resolve(quotes))
+      const handlers = createHandlers(settings(), data, undefined, reads)
+      const card = interaction("command", { options: { getString: () => "BP01-002" } })
+      await handlers.onInteraction(card.fake)
+      const chinese = controls(sent(card.reply)).find(
+        (control) => control.type === 2 && control.label === "繁中",
+      )
+      const translated = interaction("button", { customId: chinese?.custom_id })
+      await handlers.onInteraction(translated.fake)
+      const printings = controls(sent(translated.update)).find((control) => control.type === 3)
+      const alternate = printings?.options.find(({ label }) => label.startsWith("BP01-002a"))
+      const selected = interaction("select", {
+        customId: printings?.custom_id,
+        values: [alternate?.value],
+      })
+      await handlers.onInteraction(selected.fake)
+      const price = controls(sent(selected.update)).find(
+        (control) => control.type === 2 && control.label === "查看價格",
+      )
+      const opened = async (
+        kind: "command" | "button",
+        id: string,
+        over: Record<string, unknown>,
+      ) => {
+        const editReply = vi.fn((_: Sent) => Promise.resolve({ id }))
         const deferReply = vi.fn((_: { flags: number }) => Promise.resolve())
-        const it = interaction(kind, { deferReply, editReply, user: { id: OTHER }, ...over })
-        await handlers.onInteraction(it.fake)
+        const request = interaction(kind, { deferReply, editReply, user: { id: OTHER }, ...over })
+        await handlers.onInteraction(request.fake)
         expect(deferReply.mock.calls).toEqual([[{ flags: HIDDEN }]])
-        return { ...it, body: sent(editReply) }
+        return { ...request, body: sent(editReply) }
       }
       quiet.mockClear()
-      // A member of the listed guild who did not ask for the card.
-      const pressed = await opened("button", { ...onPublic, customId: cardPriceId() })
-      const picked = encodeCustomId({ action: "show", ...state(), origin: state() })
-      const command = await opened("command", {
+      const pressed = await opened("button", "10", { ...onPublic, customId: price?.custom_id })
+      const command = await opened("command", "11", {
         commandName: PRICE_COMMAND_NAME,
-        options: { getString: () => picked },
+        options: { getString: () => "BP01-002a" },
       })
       expect(pressed.body).toEqual(command.body)
       expect(pressed.body.flags).toBe(V2)
-      expect(inside(pressed.body).some((part) => part.content?.includes("BP01-030 ·"))).toBe(true)
-      // The card stays as it is: the preview is a message of its own.
+      expect(inside(pressed.body).some((part) => part.content?.includes("BP01-002a ·"))).toBe(true)
       expect(pressed.update).not.toHaveBeenCalled()
       expect(pressed.reply).not.toHaveBeenCalled()
-      // Its controls are the presser's, so they work on that preview.
-      const own = inside(pressed.body)
-        .flatMap((part) => (part.type === 1 ? (part.components ?? []) : []))
-        .find((item) => item.custom_id?.startsWith("price:"))
-      expect(own?.custom_id).toContain(`:${OTHER}`)
+      expect(reads).toHaveBeenCalledTimes(2)
+      const deferUpdate = vi.fn(() => Promise.resolve())
+      const editReply = vi.fn((_: Sent) => Promise.resolve({ id: "10" }))
+      const sort = interaction("button", {
+        message: { ...onPrivate.message, id: "10" },
+        customId: sortOf(pressed.body)?.custom_id,
+        user: { id: OTHER },
+        deferUpdate,
+        editReply,
+      })
+      await handlers.onInteraction(sort.fake)
+      expect(deferUpdate).toHaveBeenCalledTimes(1)
+      expect(sortOf(sent(editReply))?.label).toBe("改依價格排列")
+      expect(reads).toHaveBeenCalledTimes(2)
       expect(logged("price-card")[0]).toMatchObject({ user_install: 0 })
       numbersOnly(logged("price-card")[0] ?? {}, ["time", "event"])
     })

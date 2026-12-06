@@ -26,7 +26,6 @@ interface Strings {
   readonly base: string
   readonly otherFace: string
   readonly openSite: string
-  /** The button that opens the quotes of the printing shown, for its presser alone. */
   readonly viewPrices: string
   readonly seeAll: string
   readonly printings: string

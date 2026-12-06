@@ -410,9 +410,6 @@ describe("the site link and the price button, by where the reply is", () => {
     await asking.onMessage(fake)
     const both = ["svekit で開く", "価格を見る", "画像を小さく", "操作バーを隠す"]
     expect(outside(sent(reply))).toEqual(both)
-    expect(outsideOf(drawn(sent(reply)))?.components[1]).toMatchObject({
-      custom_id: `v3:price:l:1030:ja:0:1030:ja:0:${ASKER}`,
-    })
     for (const install of [{ 0: GUILD }, { 0: GUILD, 1: ASKER }]) {
       const command = interaction("command", {
         ...typed("BP01-030"),
@@ -458,17 +455,20 @@ describe("the site link and the price button, by where the reply is", () => {
       const small = interaction("button", { ...mine, guildId, customId: shrink?.custom_id })
       await asking.onInteraction(small.fake)
       expect(outside(sent(small.update))).toEqual(["画像を大きく", "操作バーを隠す"])
-      // A printing chosen from the menu.
+      const multiple = interaction("command", { ...mine, ...typed("BP01-002"), guildId })
+      await asking.onInteraction(multiple.fake)
+      const printings = controls(sent(multiple.reply)).find((item) => item.type === 3)
+      const alternate = printings?.options.find(({ label }) => label.startsWith("BP01-002a"))
       const menu = interaction("select", {
         ...mine,
         guildId,
-        customId: `v3:print:l:1002:zh:0:1002:zh:0:${ASKER}`,
-        values: ["1102"],
+        customId: printings?.custom_id,
+        values: [alternate?.value],
       })
       await asking.onInteraction(menu.fake)
-      const chosen = controls(sent(menu.update)).find((item) => item.type === 3)
-      expect(chosen?.custom_id).toBe(`v3:print:l:1102:zh:0:1002:zh:0:${ASKER}`)
-      expect(outside(sent(menu.update))).toEqual(["小圖", "隱藏操作列"])
+      const selected = sent(menu.update)
+      expect(footerOf(drawn(selected))).toContain("BP01-002a")
+      expect(outside(selected)).toEqual(["画像を小さく", "操作バーを隠す"])
     }
   })
 

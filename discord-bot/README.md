@@ -66,12 +66,11 @@ Who sees a reply:
 | `/sve-card` through a user's own install only | everyone        |
 | `/sve-price`                                  | the caller only |
 
-What a card reply offers follows from where it is. Through the install of a listed guild it
-links to the site and has the price button. Through a user install (another server, a DM, a
-listed guild the bot is not installed in), the people around have neither access to the site nor
-to the quotes, so a card has neither button and a list of candidates no link to the site. Discord
-names for a control the install its reply was answered through, so a redraw (another language,
-printing or image size, a private copy for someone else) keeps to the same rule.
+For card replies through the install of a listed guild, `SITE_URL` enables the site link, and
+a configured quote source enables the price button. Replies through a user install alone (in
+another server, a DM, or a listed guild without the bot) hide both buttons and the candidates'
+site link. Redraws and private copies apply the same rule using the control interaction's
+installation authorization from Discord.
 
 `/sve-price` shows private data, always to the caller alone. In a listed guild it answers every
 member, through that guild's install. Anywhere else (another server, a DM, a listed guild the
@@ -81,17 +80,16 @@ same way, whatever its id says, and only on the preview of the person pressing i
 gets the private "not open for use" answer before any quotes are read. `/sve-price` takes one
 query and offers the same autocomplete suggestions as `/sve-card`. Picking a suggestion looks up
 that printing. Users without price access receive an empty suggestion list. Its answer is one
-Discord Components V2 container with the card image, the quotes and the menu of printings. Under
-it is the row a card reply has, in the same order and words: the link to the card's page on the
-site, the image the other size (large across the box, or small beside the name) and the button
-that takes every control off for good. Each control carries the printing, the order of the quotes
-and the image size, so pressing one changes that alone, on the same private reply.
+Discord Components V2 container with the card image, the quotes and the menu of printings. The
+row below can link to the card's page on the configured site, change the image size (large across
+the box or small beside the name), and hide the controls. Each control carries the printing,
+the order of the quotes and the image size, so pressing one changes that alone, on the same
+private reply.
 
-A card reply in a listed guild has a price button ("View prices") when a source of quotes is set
-up. Pressing it opens, as a new reply only the presser sees, the preview `/sve-price` draws for
-the printing and face the card shows; the card stays as it is. Anyone may press it, and it is
-checked as `/sve-price` is, for the person pressing: anyone it would not answer gets the private
-"not open for use" answer before any quotes are read. The preview's controls are the presser's.
+Pressing "View prices" opens the `/sve-price` preview for the card's current printing and face
+in a new reply visible only to the person who pressed it. The bot checks that person's
+`/sve-price` access before reading quotes. It sends a private "not open for use" message when
+access is denied. The person who opens the preview can use its controls.
 
 Each quote is a line of shop (a link to the item's page), condition, price and stock, with the
 time it was checked in small text under it. Discord text has no colours, so the quotes are told
@@ -146,8 +144,8 @@ the top:
 5. Small print: card number, rarity, region, data version, and where a translation comes from.
 6. A rule, then the rows of controls about the card (below).
 
-Under the container, at the top level of the message, is one more row: the link to the site, the
-button that changes the image size and "Hide controls".
+The row below the container can offer the site link, "View prices", the image-size button and
+"Hide controls".
 
 A query that finds one card opens it with the large image, for `[[…]]` and for `/sve-card`, in
 the language its name was typed in: Japanese and Traditional Chinese on the JP printing, English
@@ -239,13 +237,10 @@ with how many there are. A select of mentioned cards has the count as well. When
 more printings than a select holds (25), the same line says so. The line is there only with
 its row. The first two rows have none: their buttons say what they do.
 
-The row under the container is about the reply, not the card: the link to the site, the price
-button (see the price preview above; both only through the install of a listed guild), the button that
-draws the image the other way (named for what pressing it gives, and absent when the card has no
-image), and on a reply everyone sees "Hide controls", which takes all the controls off the message
-for good: the card is drawn again without them and without this row, as large or small as it was,
-ending with its small print. Only the asker may press it; anyone else is told so privately. A
-private reply has Discord's own "dismiss" instead, so its row ends with the image button.
+The row under the container holds the site link and "View prices" when available. The image-size
+button names the size it switches to and appears when the card has an image. On a public reply,
+"Hide controls" lets the asker remove the controls and keep the current image size. Anyone else
+who presses it receives a private message. Private replies can be dismissed through Discord.
 
 Everything a control needs travels in its `custom_id`, so the bot keeps no state and old
 messages keep working after a restart:
@@ -290,7 +285,8 @@ kind of emoji, written before the name in the heading.
 
 Each handled event records the event name, the time (ISO 8601, UTC) and numeric measurements.
 Card queries use `message`, `command` or `control`. Private previews use `price-command`,
-`price-card` (the price button of a card) or `price-control`. A `user_install` value of 1 identifies the user-install authorization path.
+`price-card` (the price button of a card) or `price-control`. A `user_install` value of 1
+identifies the user-install authorization path.
 
 | Field                       | Meaning                                                                 |
 | --------------------------- | ----------------------------------------------------------------------- |
