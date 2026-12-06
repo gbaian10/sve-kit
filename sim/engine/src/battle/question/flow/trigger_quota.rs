@@ -33,4 +33,11 @@ impl Binding {
             self.candidates.chosen(answer)?,
         ))
     }
+
+    pub(super) fn stated(&self, answer: &player::Answer) -> result::Result<Answer, AnswerError> {
+        let player::Answer::TriggerQuota(handle) = answer else {
+            return Err(AnswerError);
+        };
+        self.candidates.named(*handle)
+    }
 }

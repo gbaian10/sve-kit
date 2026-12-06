@@ -1,4 +1,4 @@
-use super::{PolicyFailure, Reply, Stop, Strategy, decision};
+use super::{PolicyFailure, Stop, Strategy, decision};
 use crate::game::player::observation::{Observation, TurnObservation};
 use crate::game::player::{
     Answer, ClosingAnswer, ClosingQuestion, Command, EvolutionAnswer, EvolutionPayment,
@@ -6,6 +6,7 @@ use crate::game::player::{
     OpeningQuestion, QuestionShape, QuestionToken, SubmissionKind, Viewer,
 };
 use crate::ir::{Cardinality, Nat};
+use sve_battle_contract::Command as WireCommand;
 
 /// A proposed player answer. Opaque capabilities are copied only for transport;
 /// the caller binds the current question token when constructing its Command.
@@ -88,6 +89,8 @@ pub struct BasicPolicy {
     viewer: Viewer,
     turn: Option<TurnObservation>,
     spent: Vec<MainKind>,
+    /// The choice behind the command last given as a [`Strategy`], until its result is told.
+    stated: Option<Choice>,
 }
 
 impl BasicPolicy {
@@ -98,6 +101,7 @@ impl BasicPolicy {
             viewer,
             turn: None,
             spent: Vec::new(),
+            stated: None,
         }
     }
 
@@ -232,14 +236,19 @@ impl Strategy for BasicPolicy {
         self.viewer
     }
 
-    fn answer(&mut self, stop: &Stop<'_>) -> Result<Reply, PolicyFailure> {
-        self.choose(stop.observation, stop.question)
-            .map(Reply::Typed)
+    fn answer(&mut self, stop: &Stop<'_>) -> Result<WireCommand, PolicyFailure> {
+        let choice = self.choose(stop.observation(), stop.question())?;
+        // The two views of one question disagree when the contract cannot say the choice.
+        let command = stop
+            .command(&choice)
+            .map_err(|_unstated| PolicyFailure::InvalidQuestion)?;
+        self.stated = Some(choice);
+        Ok(command)
     }
 
-    fn submitted(&mut self, reply: &Reply, result: SubmissionKind) {
-        if let Reply::Typed(choice) = reply {
-            self.record_submission(choice, result);
+    fn submitted(&mut self, _command: &WireCommand, result: SubmissionKind) {
+        if let Some(choice) = self.stated.take() {
+            self.record_submission(&choice, result);
         }
     }
 }

@@ -71,7 +71,15 @@
         "seat": "p2",
         "question": "p2-q1",
         "use": "mulligan",
-        "sent": null,
+        "sent": {
+          "answer": {
+            "bottom_order": [],
+            "kind": "mulligan",
+            "redraw": false
+          },
+          "kind": "answer",
+          "question_id": "p2-q1"
+        },
         "result": "applied",
         "events": "mulligan"
       },
@@ -95,7 +103,15 @@
         "seat": "p2",
         "question": "p2-q2",
         "use": "main_action",
-        "sent": null,
+        "sent": {
+          "answer": {
+            "intent": "p2-q2:c0",
+            "kind": "action_window",
+            "target": null
+          },
+          "kind": "answer",
+          "question_id": "p2-q2"
+        },
         "result": "applied",
         "events": "movement resource_changed card_played movement trigger_pending trigger_pending card_resolved"
       },
@@ -103,7 +119,14 @@
         "seat": "p2",
         "question": "p2-q3",
         "use": "pending_order",
-        "sent": null,
+        "sent": {
+          "answer": {
+            "chosen": ["p2-q3:c0"],
+            "kind": "choose"
+          },
+          "kind": "answer",
+          "question_id": "p2-q3"
+        },
         "result": "applied",
         "events": "ability_played movement ability_resolved"
       },
@@ -111,7 +134,14 @@
         "seat": "p2",
         "question": "p2-q4",
         "use": "pending_order",
-        "sent": null,
+        "sent": {
+          "answer": {
+            "chosen": ["p2-q4:c0"],
+            "kind": "choose"
+          },
+          "kind": "answer",
+          "question_id": "p2-q4"
+        },
         "result": "applied",
         "events": "ability_played movement ability_resolved"
       },
@@ -119,7 +149,15 @@
         "seat": "p2",
         "question": "p2-q5",
         "use": "main_action",
-        "sent": null,
+        "sent": {
+          "answer": {
+            "intent": "p2-q5:c0",
+            "kind": "action_window",
+            "target": null
+          },
+          "kind": "answer",
+          "question_id": "p2-q5"
+        },
         "result": "applied",
         "events": "phase_started"
       },
@@ -204,7 +242,14 @@
         "seat": "p2",
         "question": "p2-q6",
         "use": "quick",
-        "sent": null,
+        "sent": {
+          "answer": {
+            "kind": "quick",
+            "option": null
+          },
+          "kind": "answer",
+          "question_id": "p2-q6"
+        },
         "result": "applied",
         "events": "turn_started phase_started resource_changed resource_changed movement phase_started"
       },
@@ -212,7 +257,15 @@
         "seat": "p2",
         "question": "p2-q7",
         "use": "main_action",
-        "sent": null,
+        "sent": {
+          "answer": {
+            "intent": "p2-q7:c1",
+            "kind": "action_window",
+            "target": null
+          },
+          "kind": "answer",
+          "question_id": "p2-q7"
+        },
         "result": "applied",
         "events": "movement resource_changed card_played movement trigger_pending trigger_pending card_resolved"
       },
@@ -220,7 +273,14 @@
         "seat": "p2",
         "question": "p2-q8",
         "use": "pending_order",
-        "sent": null,
+        "sent": {
+          "answer": {
+            "chosen": ["p2-q8:c0"],
+            "kind": "choose"
+          },
+          "kind": "answer",
+          "question_id": "p2-q8"
+        },
         "result": "applied",
         "events": "ability_played movement ability_resolved"
       },
@@ -228,7 +288,14 @@
         "seat": "p2",
         "question": "p2-q9",
         "use": "pending_order",
-        "sent": null,
+        "sent": {
+          "answer": {
+            "chosen": ["p2-q9:c0"],
+            "kind": "choose"
+          },
+          "kind": "answer",
+          "question_id": "p2-q9"
+        },
         "result": "applied",
         "events": "ability_played ability_resolved result"
       }
@@ -292,7 +359,14 @@
         "seat": "p1",
         "question": "p1-q1",
         "use": "first_player",
-        "sent": null,
+        "sent": {
+          "answer": {
+            "chosen": ["p1-q1:c0"],
+            "kind": "choose"
+          },
+          "kind": "answer",
+          "question_id": "p1-q1"
+        },
         "result": "applied",
         "events": "game_started movement movement movement movement movement movement movement movement"
       },
@@ -300,7 +374,15 @@
         "seat": "p1",
         "question": "p1-q2",
         "use": "mulligan",
-        "sent": null,
+        "sent": {
+          "answer": {
+            "bottom_order": [],
+            "kind": "mulligan",
+            "redraw": false
+          },
+          "kind": "answer",
+          "question_id": "p1-q2"
+        },
         "result": "applied",
         "events": "mulligan"
       },
@@ -324,7 +406,15 @@
         "seat": "p1",
         "question": "p1-q3",
         "use": "main_action",
-        "sent": null,
+        "sent": {
+          "answer": {
+            "intent": "p1-q3:c0",
+            "kind": "action_window",
+            "target": null
+          },
+          "kind": "answer",
+          "question_id": "p1-q3"
+        },
         "result": "applied",
         "events": "movement resource_changed card_played movement trigger_pending trigger_pending card_resolved"
       },
@@ -332,7 +422,14 @@
         "seat": "p1",
         "question": "p1-q4",
         "use": "pending_order",
-        "sent": null,
+        "sent": {
+          "answer": {
+            "chosen": ["p1-q4:c0"],
+            "kind": "choose"
+          },
+          "kind": "answer",
+          "question_id": "p1-q4"
+        },
         "result": "applied",
         "events": "ability_played movement ability_resolved"
       },
@@ -340,7 +437,14 @@
         "seat": "p1",
         "question": "p1-q5",
         "use": "pending_order",
-        "sent": null,
+        "sent": {
+          "answer": {
+            "chosen": ["p1-q5:c0"],
+            "kind": "choose"
+          },
+          "kind": "answer",
+          "question_id": "p1-q5"
+        },
         "result": "applied",
         "events": "ability_played movement ability_resolved"
       },
@@ -348,7 +452,15 @@
         "seat": "p1",
         "question": "p1-q6",
         "use": "main_action",
-        "sent": null,
+        "sent": {
+          "answer": {
+            "intent": "p1-q6:c0",
+            "kind": "action_window",
+            "target": null
+          },
+          "kind": "answer",
+          "question_id": "p1-q6"
+        },
         "result": "applied",
         "events": "phase_started"
       },
@@ -433,7 +545,14 @@
         "seat": "p1",
         "question": "p1-q7",
         "use": "quick",
-        "sent": null,
+        "sent": {
+          "answer": {
+            "kind": "quick",
+            "option": null
+          },
+          "kind": "answer",
+          "question_id": "p1-q7"
+        },
         "result": "applied",
         "events": "turn_started phase_started resource_changed resource_changed movement phase_started"
       },
@@ -441,7 +560,15 @@
         "seat": "p1",
         "question": "p1-q8",
         "use": "main_action",
-        "sent": null,
+        "sent": {
+          "answer": {
+            "intent": "p1-q8:c1",
+            "kind": "action_window",
+            "target": null
+          },
+          "kind": "answer",
+          "question_id": "p1-q8"
+        },
         "result": "applied",
         "events": "movement resource_changed card_played movement trigger_pending trigger_pending card_resolved"
       },
@@ -449,7 +576,14 @@
         "seat": "p1",
         "question": "p1-q9",
         "use": "pending_order",
-        "sent": null,
+        "sent": {
+          "answer": {
+            "chosen": ["p1-q9:c0"],
+            "kind": "choose"
+          },
+          "kind": "answer",
+          "question_id": "p1-q9"
+        },
         "result": "applied",
         "events": "ability_played movement ability_resolved"
       },
@@ -457,7 +591,14 @@
         "seat": "p1",
         "question": "p1-q10",
         "use": "pending_order",
-        "sent": null,
+        "sent": {
+          "answer": {
+            "chosen": ["p1-q10:c0"],
+            "kind": "choose"
+          },
+          "kind": "answer",
+          "question_id": "p1-q10"
+        },
         "result": "applied",
         "events": "ability_played ability_resolved result"
       }

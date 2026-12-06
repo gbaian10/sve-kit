@@ -69,4 +69,15 @@ impl Binding {
             target: handles.first().copied(),
         })
     }
+
+    pub(super) fn stated(&self, answer: &player::Answer) -> result::Result<Answer, AnswerError> {
+        let player::Answer::DriveTrigger { accept, target } = answer else {
+            return Err(AnswerError);
+        };
+        let target = self.candidates.named(target.as_slice())?.into_iter().next();
+        Ok(Answer::DriveTrigger {
+            accept: *accept,
+            target,
+        })
+    }
 }

@@ -1,5 +1,5 @@
 use super::{AnswerError, Context, Result};
-use crate::battle::question::common::seat;
+use crate::battle::question::common::{named_all, seat};
 use crate::battle::{CandidateDetails, ProjectionError};
 use crate::game::player::{CardOption, SelectionMember, Viewer};
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -123,6 +123,11 @@ impl Candidates {
 
     pub(super) fn lookup(&self, ids: &[OptionId]) -> result::Result<Vec<u64>, AnswerError> {
         lookup(&self.coordinates, ids)
+    }
+
+    /// The candidates standing for native `handles`, in the same order.
+    pub(super) fn named(&self, handles: &[u64]) -> result::Result<Vec<OptionId>, AnswerError> {
+        named_all(&self.coordinates, handles)
     }
 
     pub(super) fn into_coordinates(self) -> BTreeMap<OptionId, u64> {

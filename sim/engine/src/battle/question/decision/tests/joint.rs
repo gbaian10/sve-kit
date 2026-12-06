@@ -1,7 +1,7 @@
 use super::super::*;
 use super::select::{
-    board, components, domain, program, project_game, project_question, question, seats,
-    submit_projected,
+    assert_restated, board, components, domain, program, project_game, project_question, question,
+    seats, submit_projected,
 };
 use crate::battle::tests::board_fixtures;
 use crate::game::player::{Question, SubmissionKind, Viewer};
@@ -123,6 +123,7 @@ pub(super) fn submit_exact(game: &mut Game, native: &Question, binding: &Binding
     };
     let before = board_fixtures::exact_authority(game);
     let command = binding.answer(native.token, answer).unwrap();
+    assert_restated(binding, &command);
     assert_eq!(
         game.submit_player(other, command.clone()).kind,
         SubmissionKind::Rejected

@@ -121,4 +121,16 @@ impl Binding {
                 .transpose()?,
         ))
     }
+
+    pub(super) fn stated(&self, answer: &player::Answer) -> result::Result<Answer, AnswerError> {
+        let player::Answer::Quick(chosen) = answer else {
+            return Err(AnswerError);
+        };
+        Ok(Answer::Quick {
+            option: chosen
+                .as_ref()
+                .map(|handle| common::named(&self.coordinates, handle))
+                .transpose()?,
+        })
+    }
 }

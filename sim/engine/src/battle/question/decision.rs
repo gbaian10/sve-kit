@@ -207,6 +207,27 @@ impl Binding {
             Self::Routes(binding) => binding.answer(answer),
         }
     }
+
+    /// The wire answer this binding decodes to `answer`.
+    pub(super) fn stated(&self, answer: &player::Answer) -> result::Result<Answer, AnswerError> {
+        match self {
+            Self::Confirm(binding) => binding.stated(answer),
+            Self::Distribution(binding) => binding.stated(answer),
+            Self::Drive(binding) => binding.stated(answer),
+            Self::Number(binding) => binding.stated(answer),
+            Self::Name(binding) => binding.stated(answer),
+            Self::Resource(binding) => binding.stated(answer),
+            Self::Select(binding) => binding.stated(answer),
+            Self::Order(binding) => binding.stated(answer),
+            Self::Search(binding) => binding.stated(answer),
+            Self::Partition(binding) => binding.stated(answer),
+            Self::Capacity(binding) => binding.stated(answer),
+            Self::Entry(binding) => binding.stated(answer),
+            Self::Modes(binding) => binding.stated(answer),
+            Self::Ability(binding) => binding.stated(answer),
+            Self::Routes(binding) => binding.stated(answer),
+        }
+    }
 }
 
 #[cfg(test)]

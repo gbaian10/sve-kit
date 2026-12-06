@@ -1,5 +1,7 @@
 use super::super::*;
-use super::select::{board, components, domain, project_game, project_question, question, seats};
+use super::select::{
+    assert_stated, board, components, domain, project_game, project_question, question, seats,
+};
 use crate::battle::tests::{board_fixtures, payment_fixtures};
 use crate::game::View;
 use crate::game::player::{SubmissionKind, Viewer};
@@ -76,6 +78,7 @@ fn effective_ability_choices_keep_the_authoritative_source_and_native_handle() {
         let command = binding
             .answer(native.actor, &binding.question().id, &answer)
             .unwrap();
+        assert_stated(&binding, actor, &command);
         assert_eq!(
             game.submit_player(actor, command).kind,
             SubmissionKind::Applied

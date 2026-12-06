@@ -201,4 +201,30 @@ impl Binding {
             answer: decoded,
         })
     }
+
+    /// The wire answer this binding decodes to `intent` with `answer`.
+    pub(super) fn stated(
+        &self,
+        intent: &MainIntentId,
+        answer: &MainActionAnswer,
+    ) -> result::Result<Answer, AnswerError> {
+        let (id, bound) = self
+            .intents
+            .iter()
+            .find(|(_, bound)| bound.native == *intent)
+            .ok_or(AnswerError)?;
+        let target = match (&bound.targets, answer) {
+            (None, MainActionAnswer::None) => None,
+            (Some(targets), MainActionAnswer::Attack(target)) => {
+                Some(common::named(targets, target)?)
+            }
+            (None, MainActionAnswer::Attack(_)) | (Some(_), MainActionAnswer::None) => {
+                return Err(AnswerError);
+            }
+        };
+        Ok(Answer::ActionWindow {
+            intent: id.clone(),
+            target,
+        })
+    }
 }

@@ -1,7 +1,7 @@
 //! One stop binds the complete board, visible input and private answer capability.
 
 use super::{AnswerError, QuestionProjection, question::BoundAnswer};
-use crate::game::player::{self, Viewer};
+use crate::game::player::{self, QuestionToken, Viewer};
 use core::fmt;
 use sve_battle_contract::{
     Answer, BattleInput, Command, QuestionId, observation::BattleObservation,
@@ -111,6 +111,28 @@ impl InputProjection {
                 .withdraw(viewer, question_id),
             Command::Concede if self.can_concede => Ok(player::Command::Concede),
             Command::Concede => Err(AnswerError),
+        }
+    }
+
+    /// The wire command for an answer chosen from the typed question: the inverse of
+    /// [`Self::command`] for an answer. `bind` makes the native command from this question's
+    /// token, which never leaves the authority's side.
+    ///
+    /// # Errors
+    /// Rejects a different viewer, an input that asks nothing, and a native command this
+    /// question as shown does not decode from any wire command.
+    pub fn stated<F>(&self, viewer: Viewer, bind: F) -> Result<Command, AnswerError>
+    where
+        F: FnOnce(QuestionToken) -> player::Command,
+    {
+        let bound = self.answer.as_ref().ok_or(AnswerError)?;
+        let native = bind(bound.token());
+        let stated = bound.stated(viewer, &native)?;
+        // Only a command that decodes to the same submission states it.
+        if self.command(viewer, &stated)? == native {
+            Ok(stated)
+        } else {
+            Err(AnswerError)
         }
     }
 }

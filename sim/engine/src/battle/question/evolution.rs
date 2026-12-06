@@ -1,4 +1,4 @@
-use super::common::{option, seat};
+use super::common::{named, option, seat};
 use super::decision;
 use super::{AnswerError, Binding, Result};
 use crate::battle::{BattleReferences, CandidateDetails, ProjectionError, SelectionProjection};
@@ -250,6 +250,35 @@ pub(super) fn materials_answer(
     answer: &Answer,
 ) -> result::Result<EvolutionAnswer, AnswerError> {
     selection_answer(projection, answer).map(EvolutionAnswer::Materials)
+}
+
+/// The wire answer an evolution binding decodes to `answer`.
+pub(super) fn stated(
+    binding: &Binding,
+    answer: &EvolutionAnswer,
+) -> result::Result<Answer, AnswerError> {
+    match (binding, answer) {
+        (Binding::EvolutionForm(forms), EvolutionAnswer::Form(form)) => Ok(Answer::Choose {
+            chosen: vec![named(forms, form)?],
+        }),
+        (
+            Binding::EvolutionPayment(_),
+            EvolutionAnswer::Payment {
+                pp,
+                ep,
+                super_evolution,
+            },
+        ) => Ok(Answer::EvolutionPayment {
+            pp: Int::try_from(*pp).map_err(|_range| AnswerError)?,
+            use_ep: *ep,
+            super_evolution: *super_evolution,
+        }),
+        (Binding::EvolutionDiscard(projection), EvolutionAnswer::Discard(handles))
+        | (Binding::EvolutionMaterials(projection), EvolutionAnswer::Materials(handles)) => {
+            projection.stated(handles).ok_or(AnswerError)
+        }
+        _ => Err(AnswerError),
+    }
 }
 
 fn selection_answer(

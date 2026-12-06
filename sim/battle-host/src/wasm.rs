@@ -35,8 +35,8 @@ impl Session {
 
     /// Let `strategy` answer the named seat's open question in that seat's place.
     ///
-    /// Returns `{sent, deliveries}` as JSON: `sent` is the command of a reply given in the
-    /// contract's terms and `null` for a typed one, `deliveries` are as from `submit`.
+    /// Returns `{sent, deliveries}` as JSON: `sent` is the strategy's command, or `null` when
+    /// the strategy was not asked, and `deliveries` are as from `submit`.
     /// Returns `null` when the strategy has no answer; nothing was submitted then.
     pub fn consult(&mut self, seat: &str, request_id: &str, strategy: &mut SeatStrategy) -> String {
         let request_id = RequestId::new(request_id.to_owned());

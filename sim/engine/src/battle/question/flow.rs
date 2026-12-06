@@ -106,4 +106,13 @@ impl Binding {
             answer: decoded,
         })
     }
+
+    /// The wire answer this binding decodes to `answer`.
+    pub(super) fn stated(&self, answer: &player::Answer) -> result::Result<Answer, AnswerError> {
+        match self {
+            Self::Quick(binding) => binding.stated(answer),
+            Self::Pending(binding) => binding.stated(answer),
+            Self::TriggerQuota(binding) => binding.stated(answer),
+        }
+    }
 }

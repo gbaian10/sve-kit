@@ -190,6 +190,7 @@ fn confirm_commands_keep_native_tokens_and_submit_to_the_producing_game() {
                 );
                 let wire_answer = Answer::Confirm { accept };
                 let command = projection.answer(actor, &id, &wire_answer).unwrap();
+                super::select::assert_stated(&projection, actor, &command);
                 assert!(
                     matches!(&command, Command::Answer { token, .. } if *token == native.token)
                 );

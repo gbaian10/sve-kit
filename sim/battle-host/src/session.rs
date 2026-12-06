@@ -3,7 +3,7 @@
 //! Commands are processed one at a time. Each answer is decoded by the projection the seat was
 //! last shown, so a stale, foreign or malformed answer is rejected before any native call and
 //! cannot touch rules state or randomness. A strategy consulted in a seat's place is shown that
-//! seat's stop only, and its reply goes the same way.
+//! seat's stop only, and its command goes the same way.
 
 use crate::wire::{
     BattleInput, BattleUpdate, ClientMessage, Command, HostError, HostErrorReason, HostMessage,
@@ -11,8 +11,7 @@ use crate::wire::{
     seat_of, viewer_of,
 };
 use core::fmt;
-use serde::ser::SerializeStruct as _;
-use serde::{Serialize, Serializer};
+use serde::Serialize;
 use sve_battle_contract::observation::BattleObservation;
 use sve_battle_contract::{Format, NoAdvice};
 use sve_engine::battle::{BattleReferences, EventFeed, InputProjection, ProjectionError};
@@ -21,7 +20,7 @@ use sve_engine::game::player::{
     self, HostedGame, Input, QuestionToken, Submission, SubmissionKind, Viewer,
 };
 use sve_engine::host::{HostLimits, HostOutcome, PolicyHost};
-use sve_engine::policy::{PolicyFailure, Reply, Stop, Strategy};
+use sve_engine::policy::{PolicyFailure, Stop, Strategy};
 
 /// Who answers a seat's questions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,38 +40,13 @@ pub struct Delivery {
     pub message: HostMessage,
 }
 
-/// What a consulted strategy replied and what the host sent back.
-///
-/// Serializes as `{sent, deliveries}` for the Worker.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// What a consulted strategy sent and what the host sent back.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Consulted {
-    /// The reply bound to the seat's question; absent when the strategy was not asked.
-    pub reply: Option<Reply>,
+    /// The strategy's command; absent when the strategy was not asked.
+    pub sent: Option<Command>,
     /// The receipt and updates, as from [`LocalSession::submit`].
     pub deliveries: Vec<Delivery>,
-}
-
-impl Consulted {
-    /// The command of a reply given in the contract's terms; a typed reply has no wire form.
-    #[must_use]
-    pub const fn sent(&self) -> Option<&Command> {
-        match &self.reply {
-            Some(Reply::Wire(command)) => Some(command),
-            Some(Reply::Typed(_)) | None => None,
-        }
-    }
-}
-
-impl Serialize for Consulted {
-    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
-    where
-        S: Serializer,
-    {
-        let mut told = serializer.serialize_struct("Consulted", 2)?;
-        told.serialize_field("sent", &self.sent())?;
-        told.serialize_field("deliveries", &self.deliveries)?;
-        told.end()
-    }
 }
 
 #[derive(Debug)]
@@ -295,8 +269,8 @@ impl LocalSession {
     /// Let `strategy` answer `seat`'s open question in that seat's place.
     ///
     /// The strategy is given the question the seat's channel was shown and the seat's own
-    /// observation: nothing of the authority, the other seat or the seed. Its reply is bound to
-    /// that question and processed like the seat's command, and it is told the result.
+    /// observation: nothing of the authority, the other seat or the seed. Its command is
+    /// processed like the seat's own, and it is told the result.
     /// A seat with no question on its channel gets a rejected receipt and its strategy is
     /// not asked.
     ///
@@ -310,7 +284,7 @@ impl LocalSession {
     ) -> Result<Consulted, PolicyFailure> {
         let unasked = |deliveries| {
             Ok(Consulted {
-                reply: None,
+                sent: None,
                 deliveries,
             })
         };
@@ -326,17 +300,12 @@ impl LocalSession {
             Viewer::P1 => first,
             Viewer::P2 => second,
         };
-        let shown = channel.shown.as_ref().and_then(|shown| {
-            if let BattleInput::Question { question } = shown.input() {
-                Some((shown, &**question))
-            } else {
-                None
-            }
-        });
         // The typed question must be the occurrence the channel was shown.
-        let (Input::Question(native), Some((shown, wire)), Some(issued)) =
-            (self.game().input(viewer), shown, &channel.current)
-        else {
+        let (Input::Question(native), Some(shown), Some(issued)) = (
+            self.game().input(viewer),
+            channel.shown.as_ref(),
+            &channel.current,
+        ) else {
             return unasked(vec![receipt(seat, request_id, SubmissionKind::Rejected)]);
         };
         if issued.token != native.token {
@@ -347,21 +316,19 @@ impl LocalSession {
             self.stop(HostErrorReason::Projection, &mut out);
             return unasked(out);
         };
-        let reply = strategy.answer(&Stop {
-            observation: &observation,
-            question: &native.shape,
-            wire,
-        })?;
-        let command = match &reply {
-            Reply::Typed(choice) => Some(choice.command(native.token)),
+        let Some(stop) = Stop::new(&observation, &native.shape, shown) else {
+            return unasked(vec![receipt(seat, request_id, SubmissionKind::Rejected)]);
+        };
+        let given = strategy.answer(&stop)?;
+        let command = match &given {
             // A concession belongs to the seat and cannot answer a particular question.
-            Reply::Wire(Command::Concede) => None,
-            Reply::Wire(command) => shown.command(viewer, command).ok(),
+            Command::Concede => None,
+            Command::Answer { .. } | Command::Withdraw { .. } => shown.command(viewer, &given).ok(),
         };
         let (kind, deliveries) = self.apply(viewer, request_id, command);
-        strategy.submitted(&reply, kind);
+        strategy.submitted(&given, kind);
         Ok(Consulted {
-            reply: Some(reply),
+            sent: Some(given),
             deliveries,
         })
     }
@@ -379,7 +346,7 @@ impl LocalSession {
         match seat_named(seat) {
             Some(seat) => self.consult(seat, request_id, strategy),
             None => Ok(Consulted {
-                reply: None,
+                sent: None,
                 deliveries: self.malformed(),
             }),
         }

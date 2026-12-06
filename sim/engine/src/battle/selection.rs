@@ -11,7 +11,9 @@ use sve_battle_contract::question::{
     Bounds, Candidate, Capacity, CostTotal, Destination, Distinct, Edge, GroupAssignment, Origin,
     RoleSize, Selection, SelectionGroup, SelectionRole,
 };
-use sve_battle_contract::{Answer, Int, Nat, OptionId, QuestionId, Seat, Subject, Zone};
+use sve_battle_contract::{
+    Answer, GroupChoice, Int, Nat, OptionId, QuestionId, RoleChoice, Seat, Subject, Zone,
+};
 
 type Result<T> = result::Result<T, ProjectionError>;
 
@@ -363,6 +365,78 @@ impl SelectionProjection {
             }
             (GroupAssignment::Existence, Some(_)) | (GroupAssignment::Explicit, None) => {
                 Err(ProjectionError::Unavailable)
+            }
+        }
+    }
+
+    /// The candidates standing for native `coordinates`, in the same order.
+    pub(crate) fn options(&self, coordinates: &[u64]) -> Option<Vec<OptionId>> {
+        coordinates
+            .iter()
+            .map(|coordinate| {
+                self.coordinates
+                    .iter()
+                    .find(|(_, bound)| *bound == coordinate)
+                    .map(|(id, _)| id.clone())
+            })
+            .collect()
+    }
+
+    /// The selection of exactly `coordinates`, with neither groups nor roles.
+    pub(crate) fn stated(&self, coordinates: &[u64]) -> Option<Answer> {
+        Some(Answer::Select {
+            selected: self.options(coordinates)?,
+            groups: None,
+            roles: vec![],
+        })
+    }
+
+    /// The selection [`Self::targets`] translates to `answer`.
+    pub(crate) fn stated_targets(&self, answer: &player::Answer) -> Option<Answer> {
+        if let player::Answer::Targets(targets) = answer {
+            return self.stated(targets);
+        }
+        let player::Answer::TargetsWithRoles { targets, roles } = answer else {
+            return None;
+        };
+        Some(Answer::Select {
+            selected: self.options(targets)?,
+            groups: None,
+            roles: roles
+                .iter()
+                .map(|role| {
+                    Some(RoleChoice {
+                        role: Nat::try_from(role.role.0).ok()?,
+                        selected: self.options(&role.targets)?,
+                    })
+                })
+                .collect::<Option<_>>()?,
+        })
+    }
+
+    /// The selection [`Self::search_answer`] translates to `answer`.
+    pub(crate) fn stated_search(&self, answer: &SearchAnswer) -> Option<Answer> {
+        match answer {
+            SearchAnswer::Ungrouped(selected) => self.stated(selected),
+            SearchAnswer::Grouped(groups) => {
+                let groups = groups
+                    .iter()
+                    .enumerate()
+                    .map(|(index, members)| {
+                        Some(GroupChoice {
+                            group: Nat::try_from(index).ok()?,
+                            selected: self.options(members)?,
+                        })
+                    })
+                    .collect::<Option<Vec<_>>>()?;
+                Some(Answer::Select {
+                    selected: groups
+                        .iter()
+                        .flat_map(|group| group.selected.iter().cloned())
+                        .collect(),
+                    groups: Some(groups),
+                    roles: vec![],
+                })
             }
         }
     }

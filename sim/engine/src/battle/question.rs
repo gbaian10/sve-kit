@@ -7,15 +7,15 @@ use crate::game::player::{
     ObjectHandle as NativeHandle, OpeningAnswer, OpeningQuestion, QuestionToken, Viewer,
 };
 use alloc::collections::BTreeMap;
-use core::{fmt, result};
+use core::{fmt, result, slice};
 use sve_battle_contract::{
-    Answer, OptionId, QuestionId,
+    Answer, Command, OptionId, QuestionId,
     observation::{BattleObservation, ProcessingContext, ProcessingStage},
     question as wire,
 };
 
 use closing::{end_guard, hand_limit};
-use common::{seat, selected_cards};
+use common::{named, named_all, seat, selected_cards, stated_cards};
 use evolution::{evolution_form, evolution_payment, evolution_payment_answer};
 use opening::{first_player, mulligan, mulligan_answer, start_amulet};
 
@@ -258,6 +258,10 @@ fn auto_answer(
 }
 
 impl BoundAnswer {
+    pub(super) const fn token(&self) -> QuestionToken {
+        self.token
+    }
+
     /// Withdraw the declaration this exact question belongs to, when it may be withdrawn.
     pub(super) fn withdraw(
         &self,
@@ -375,6 +379,91 @@ impl BoundAnswer {
                 }
             }
         })
+    }
+
+    /// The wire command for a native one that answers this exact question: the inverse of
+    /// [`Self::answer`]. Its caller decodes the result again, so only the binding is looked
+    /// up here, not the stated bounds.
+    pub(super) fn stated(
+        &self,
+        viewer: Viewer,
+        command: &player::Command,
+    ) -> result::Result<Command, AnswerError> {
+        if viewer != self.actor || token_of(command) != Some(self.token) {
+            return Err(AnswerError);
+        }
+        let answer = match (&self.binding, command) {
+            (Binding::Decision(binding), player::Command::Answer { answer, .. }) => {
+                binding.stated(answer)?
+            }
+            (Binding::Flow(binding), player::Command::Answer { answer, .. }) => {
+                binding.stated(answer)?
+            }
+            (Binding::Main(binding), player::Command::MainAction { intent, answer, .. }) => {
+                binding.stated(intent, answer)?
+            }
+            (Binding::FirstPlayer(choices), player::Command::Opening { answer, .. }) => {
+                let OpeningAnswer::FirstPlayer(first) = answer else {
+                    return Err(AnswerError);
+                };
+                Answer::Choose {
+                    chosen: vec![named(choices, first)?],
+                }
+            }
+            (Binding::Mulligan(cards), player::Command::Opening { answer, .. }) => {
+                let (redraw, bottom_order) = match answer {
+                    OpeningAnswer::Keep => (false, vec![]),
+                    OpeningAnswer::Mulligan(order) => (true, named_all(cards, order)?),
+                    OpeningAnswer::StartAmulet(_) | OpeningAnswer::FirstPlayer(_) => {
+                        return Err(AnswerError);
+                    }
+                };
+                Answer::Mulligan {
+                    redraw,
+                    bottom_order,
+                }
+            }
+            (Binding::StartAmulet(cards), player::Command::Opening { answer, .. }) => {
+                let OpeningAnswer::StartAmulet(card) = answer else {
+                    return Err(AnswerError);
+                };
+                stated_cards(cards, slice::from_ref(card))?
+            }
+            (
+                Binding::HandLimit { cards, .. },
+                player::Command::Closing {
+                    answer: ClosingAnswer::Discard(chosen),
+                    ..
+                },
+            )
+            | (
+                Binding::EndGuard(cards),
+                player::Command::Closing {
+                    answer: ClosingAnswer::GuardAct(chosen),
+                    ..
+                },
+            ) => stated_cards(cards, chosen)?,
+            (binding, player::Command::Evolution { answer, .. }) => {
+                evolution::stated(binding, answer)?
+            }
+            _ => return Err(AnswerError),
+        };
+        Ok(Command::Answer {
+            question_id: self.id.clone(),
+            answer,
+        })
+    }
+}
+
+const fn token_of(command: &player::Command) -> Option<QuestionToken> {
+    match command {
+        player::Command::Evolution { token, .. }
+        | player::Command::Opening { token, .. }
+        | player::Command::MainAction { token, .. }
+        | player::Command::Closing { token, .. }
+        | player::Command::Answer { token, .. }
+        | player::Command::Withdraw { token } => Some(*token),
+        player::Command::Concede => None,
     }
 }
 

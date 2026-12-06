@@ -113,6 +113,20 @@ impl Binding {
     pub(super) fn answer(&self, answer: &Answer) -> result::Result<player::Answer, AnswerError> {
         Ok(player::Answer::Pending(self.chosen(answer)?))
     }
+
+    /// The choice of the one candidate standing for `handle`.
+    pub(super) fn named(&self, handle: u64) -> result::Result<Answer, AnswerError> {
+        Ok(Answer::Choose {
+            chosen: vec![common::named(&self.coordinates, &handle)?],
+        })
+    }
+
+    pub(super) fn stated(&self, answer: &player::Answer) -> result::Result<Answer, AnswerError> {
+        let player::Answer::Pending(handle) = answer else {
+            return Err(AnswerError);
+        };
+        self.named(*handle)
+    }
 }
 
 #[cfg(test)]

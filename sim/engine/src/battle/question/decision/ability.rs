@@ -1,6 +1,6 @@
 use super::{AnswerError, Context, Result, text};
 use crate::battle::ProjectionError;
-use crate::battle::question::common::{option, seat};
+use crate::battle::question::common::{named, option, seat};
 use crate::game::player::{self, AbilityChoice};
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::result;
@@ -64,5 +64,14 @@ impl Binding {
         Ok(player::Answer::Ability(
             *self.coordinates.get(choice).ok_or(AnswerError)?,
         ))
+    }
+
+    pub(super) fn stated(&self, answer: &player::Answer) -> result::Result<Answer, AnswerError> {
+        let player::Answer::Ability(handle) = answer else {
+            return Err(AnswerError);
+        };
+        Ok(Answer::Choose {
+            chosen: vec![named(&self.coordinates, handle)?],
+        })
     }
 }

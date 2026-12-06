@@ -62,6 +62,7 @@ fn private_position_roles_need_the_native_owner_and_deck_destination() {
                     .collect(),
             };
             let command = binding.answer(native.token, &answer).unwrap();
+            assert_restated(&binding, &command);
             assert_eq!(
                 game.submit_player(actor, command).kind,
                 SubmissionKind::Applied

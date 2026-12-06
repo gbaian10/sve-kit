@@ -1,5 +1,7 @@
 use super::super::*;
-use super::select::{components, domain, project_game, project_question, question, seats};
+use super::select::{
+    components, domain, project_game, project_question, question, seats, submit_projected,
+};
 use crate::game::internal::SearchAnswer;
 use crate::game::player::{SubmissionKind, Viewer};
 use crate::game::{Game, View};
@@ -42,16 +44,7 @@ fn found_movement_offers_real_original_and_replacement_destinations_for_both_sea
             let answer = Answer::Choose {
                 chosen: vec![options[usize::from(replacement)].id.clone()],
             };
-            assert_eq!(
-                game.submit_player(
-                    actor,
-                    binding
-                        .answer(native.actor, &binding.question().id, &answer)
-                        .unwrap()
-                )
-                .kind,
-                SubmissionKind::Applied
-            );
+            submit_projected(&mut game, &native, &binding, &answer);
             assert!(
                 game.projection(View::Referee).unwrap()[seats(actor).0]
                     [if replacement { "field" } else { "hand" }]

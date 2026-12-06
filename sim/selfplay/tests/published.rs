@@ -592,10 +592,6 @@ fn seated_strategies_play_a_stated_setup_and_answer_again_in_its_replay() {
     assert_eq!(first.record.setup, setup);
     assert_eq!(first.record.strategies, Some(seats));
     assert_eq!(first.costs.len(), first.record.steps.len());
-    // A typed reply has no wire form to record; a reply in the contract's terms is kept.
-    for step in &first.record.steps {
-        assert_eq!(step.command.is_some(), step.seat == Seat::P2, "{step:?}");
-    }
     let again = |seed: u64, kinds: [Kind; 2]| play_seats(arena, seed, setup.clone(), kinds, limits);
     assert_eq!(first.record, again(5, seats).record);
     // The seed feeds only a strategy that draws.
@@ -630,13 +626,10 @@ fn seated_strategies_play_a_stated_setup_and_answer_again_in_its_replay() {
         detail.ends_with("is not the submission the record states"),
         "{detail}"
     );
-    // Without its strategies a record has only its commands, and a typed reply left none.
-    let mut unseated = first.record.clone();
-    unseated.strategies = None;
-    assert_eq!(
-        failure_of(&unseated),
-        ("replay", "step 0 has no command to submit again".into())
-    );
+    // Without its strategies a record is its commands, and they are the whole match.
+    let mut unseated = first.clone();
+    unseated.record.strategies = None;
+    assert_eq!(diverged(arena, &unseated, limits), None);
     let mut longer = first.record.clone();
     longer.steps.push(longer.steps[0].clone());
     assert_eq!(
@@ -854,15 +847,6 @@ fn a_baseline_seats_the_strategies_its_matches_name() {
         let spent = ["think_micros", "engine_micros", "encode_micros"]
             .map(|field| played[field].as_u64().unwrap());
         assert!(wall >= spent.iter().sum::<u64>(), "{played}");
-        // Only the random player's replies have a wire form.
-        for step in record["steps"].as_array().unwrap() {
-            let seat = usize::from(step["seat"] == "p2");
-            assert_eq!(
-                step.get("command").is_some(),
-                strategies[seat] == "random",
-                "{step}"
-            );
-        }
     }
 
     // The records replay on their own: the strategies they name answer again.

@@ -200,21 +200,24 @@ Reverted、Cancelled 分開記錄並可繼續，不是正常終局。
 ## 策略介面
 
 `policy::Strategy` 是所有策略共用的作答介面，每席每局一個實例。
-`answer(&Stop)` 回答該席當前的題目；`submitted(&Reply, SubmissionKind)` 在下一次詢問前
-告知剛才那筆回覆的提交結果。`Stop` 只有本席的 `Observation`（含本席已知與記得的卡面）、
-題目的 `QuestionShape` 與同一題在[對戰契約](battle-contract.md)上的 `Question`，
-沒有 Game、另一席的私有資料、seed 或題目 token。
+`answer(&Stop)` 以[對戰契約](battle-contract.md)的 `Command` 回答該席當前的題目；
+`submitted(&Command, SubmissionKind)` 在下一次詢問前告知剛才那筆指令的提交結果。
+`Stop` 只有本席的 `Observation`（含本席已知與記得的卡面）、題目的 `QuestionShape` 與
+同一題在契約上的 `Question`，沒有 Game、另一席的私有資料、seed 或題目 token。
 
-回覆有兩種形式，都只能答到策略被詢問的那一題，並照常由權威重驗：
-`Reply::Typed(Choice)` 由宿主補上該題的 token；`Reply::Wire(Command)` 以契約的題目代號
-指名題目，由宿主用該席收到的投影解碼。投降是玩家席的獨立命令，宿主會拒絕把它當作策略答案。
+策略的指令與玩家的指令走同一條路：以契約的題目代號指名題目，由宿主用該席收到的投影解碼，
+只能答到策略被詢問的那一題，並照常由權威重驗。從 `QuestionShape` 選答案的策略以
+`Stop::command(&Choice)` 取得同一題的契約指令；它是解碼的反向，只回傳解碼後正是該選擇的
+指令，契約沒有列給該席的選擇沒有指令。每筆答案因此都有完整的契約形式，原生與 WASM 可以
+逐步比對，對局紀錄也記得下來。投降是玩家席的獨立命令，宿主會拒絕把它當作策略答案。
 
-`BasicPolicy` 回覆 `Typed`。`RandomPolicy::new(seed, viewer)` 只讀契約題目，在題目宣告的
-答案域內隨機作答，可撤回的宣告有二十分之一的機率撤回；兩席即使使用同一個 seed，
-也各自從獨立的亂數流抽樣。這個 seed 屬於策略，宿主不得把權威使用的 seed 交給策略。
+`BasicPolicy` 從 `QuestionShape` 選答案，再以 `Stop::command` 送出。
+`RandomPolicy::new(seed, viewer)` 只讀契約題目，在題目宣告的答案域內隨機作答，
+可撤回的宣告有二十分之一的機率撤回；兩席即使使用同一個 seed，也各自從獨立的亂數流抽樣。
+這個 seed 屬於策略，宿主不得把權威使用的 seed 交給策略。
 
 本機宿主以 `LocalSession::consult(seat, request_id, &mut strategy)` 代一個玩家席詢問策略，
 詢問前先核對策略的 `viewer()`，席位不符即回覆拒絕，策略不會收到觀察、題目或提交結果。
-提交回覆後照 `submit` 的順序交付回條與更新。該席的通道沒有待答題、該席由宿主內的
+提交指令後照 `submit` 的順序交付回條與更新。該席的通道沒有待答題、該席由宿主內的
 基礎 policy 控制或宿主已停止時，不詢問策略；策略無解時回傳 `PolicyFailure`，不提交任何東西。
 WASM 的 `Session.consult` 與 `SeatStrategy` 是同一個入口。

@@ -117,4 +117,11 @@ impl Binding {
             .map(player::Answer::Search)
             .map_err(|_projection| AnswerError)
     }
+
+    pub(super) fn stated(&self, answer: &player::Answer) -> result::Result<Answer, AnswerError> {
+        let player::Answer::Search(found) = answer else {
+            return Err(AnswerError);
+        };
+        self.projection.stated_search(found).ok_or(AnswerError)
+    }
 }

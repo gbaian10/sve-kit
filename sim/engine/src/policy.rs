@@ -13,7 +13,7 @@ mod strategy;
 pub use basic::{BasicPolicy, Choice};
 pub use random::RandomPolicy;
 pub use selection::{SelectionAnswer, distribute, search, select};
-pub use strategy::{Reply, Stop, Strategy};
+pub use strategy::{Stop, Strategy};
 
 /// Failure to construct a complete answer, distinct from an engine fault or game result.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]

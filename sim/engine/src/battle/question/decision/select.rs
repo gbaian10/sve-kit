@@ -134,4 +134,17 @@ impl Binding {
             }
         }
     }
+
+    pub(super) fn stated(&self, answer: &player::Answer) -> result::Result<Answer, AnswerError> {
+        match self.kind {
+            Kind::Targets | Kind::EffectDiscard => self.projection.stated_targets(answer),
+            Kind::CostDiscard | Kind::CostMaterial => {
+                let player::Answer::CostMaterials(handles) = answer else {
+                    return Err(AnswerError);
+                };
+                self.projection.stated(handles)
+            }
+        }
+        .ok_or(AnswerError)
+    }
 }

@@ -84,8 +84,9 @@ before the match does replays to `record_end`: the `no_answer` matches stop that
 because the question that had no answer was never submitted.
 
 A record that names `strategies` replays by seating the same strategies again. Replay checks
-the answering seat, every recorded wire command and every receipt. A typed reply records
-only its seat and receipt, so two typed choices with the same receipt can compare equal.
+the answering seat, every command and every receipt: a strategy that sends another command
+than the record states fails at that step, even where the receipt would be the same.
+Without its `strategies` the same record replays as its commands alone.
 
 The standalone `replay` command uses the default submission and event limits. To repeat
 the verification of a baseline with custom limits, run `baseline` with the same definition.
@@ -233,10 +234,10 @@ differs (the script then exits with 1), `panic: …` for a trap (it stops there)
 
 For a record that names `strategies` the script seats the same strategies in the WebAssembly
 build and consults them, so a call also includes their thinking. Compare it with
-`think_micros + engine_micros + encode_micros`. A different answering seat or wire command
-ends the replay with `replay`, as does a missing answer to a recorded step. Typed answers
-are compared by seat and receipt. A seed above 2^53 − 1, which the script cannot read
-exactly, and an unknown strategy also end the replay with `replay`.
+`think_micros + engine_micros + encode_micros`. A different answering seat or command ends
+the replay with `replay`, as does a missing answer to a recorded step. A seed above
+2^53 − 1, which the script cannot read exactly, and an unknown strategy also end the replay
+with `replay`.
 
 ## Benchmarks
 

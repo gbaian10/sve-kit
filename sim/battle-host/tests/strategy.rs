@@ -10,15 +10,16 @@ mod fixture;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
-use sve_battle_contract::question::Question;
+use sve_battle_contract::question::{ChoiceValue, MainIntent, Question, QuestionShape};
 use sve_battle_contract::{
-    BattleInput, BattleUpdate, Command, HostMessage, QuestionId, ReceiptResult, RequestId, Seat,
+    Answer, BattleInput, BattleUpdate, Command, HostMessage, QuestionId, ReceiptResult, RequestId,
+    Seat,
 };
 use sve_battle_host::load::PreparedBattle;
 use sve_battle_host::wire::viewer_of;
 use sve_battle_host::{Consulted, Delivery, LocalSession};
 use sve_engine::game::player::{OpeningAnswer, SubmissionKind, Viewer};
-use sve_engine::policy::{BasicPolicy, Choice, PolicyFailure, RandomPolicy, Reply, Stop, Strategy};
+use sve_engine::policy::{BasicPolicy, Choice, PolicyFailure, RandomPolicy, Stop, Strategy};
 
 fn published() -> (Value, String) {
     serde_json::from_str(include_str!("fixtures/published-battle.json")).unwrap()
@@ -137,7 +138,7 @@ fn play(session: &mut LocalSession, seats: &mut [&mut dyn Strategy; 2]) -> (Vec<
         let request = RequestId::new(format!("r{}", steps.len()));
         let consulted = session.consult(seat, request, &mut **strategy).unwrap();
         steps.push(json!({"seat": seat, "question": id, "use": usage,
-            "sent": consulted.sent(), "result": receipt(&consulted.deliveries),
+            "sent": consulted.sent, "result": receipt(&consulted.deliveries),
             "events": caused(seat, &consulted.deliveries)}));
         absorb(&consulted.deliveries, &mut latest);
     }
@@ -199,6 +200,94 @@ fn both_baselines_finish_matches_with_the_recorded_answers() {
     assert_eq!(seated, [json!([random, basic]), json!([basic, random])]);
 }
 
+/// The basic policy, except that the first card it plays is the last copy it is offered.
+struct OtherCopy {
+    inner: BasicPolicy,
+    swapped: Option<QuestionId>,
+}
+
+impl Strategy for OtherCopy {
+    fn viewer(&self) -> Viewer {
+        self.inner.viewer()
+    }
+
+    fn answer(&mut self, stop: &Stop<'_>) -> Result<Command, PolicyFailure> {
+        let command = self.inner.answer(stop)?;
+        let (
+            None,
+            QuestionShape::ActionWindow { intents },
+            Command::Answer {
+                answer:
+                    Answer::ActionWindow {
+                        intent,
+                        target: None,
+                    },
+                ..
+            },
+        ) = (&self.swapped, &stop.wire().shape, &command)
+        else {
+            return Ok(command);
+        };
+        let play = |option: &MainIntent| match option {
+            MainIntent::Play { id, .. } => Some(id.clone()),
+            MainIntent::Activate { .. }
+            | MainIntent::Evolve { .. }
+            | MainIntent::Attack { .. }
+            | MainIntent::EndPhase { .. } => None,
+        };
+        let plays: Vec<_> = intents.iter().filter_map(play).collect();
+        let Some(other) = plays
+            .last()
+            .filter(|other| plays.contains(intent) && *other != intent)
+        else {
+            return Ok(command);
+        };
+        self.swapped = Some(stop.wire().id.clone());
+        Ok(Command::Answer {
+            question_id: stop.wire().id.clone(),
+            answer: Answer::ActionWindow {
+                intent: other.clone(),
+                target: None,
+            },
+        })
+    }
+
+    fn submitted(&mut self, command: &Command, result: SubmissionKind) {
+        self.inner.submitted(command, result);
+    }
+}
+
+/// Neither the receipt, the events nor the result tell two copies of one card apart: the
+/// command sent is what names the answer, here and on the WebAssembly target.
+#[test]
+fn another_copy_of_the_same_card_differs_at_its_step_by_the_command_alone() {
+    let matches: Vec<Value> =
+        serde_json::from_str(include_str!("fixtures/strategy-matches.json")).unwrap();
+    let recorded = &matches[0];
+    let held = recorded["setup"]["decks"][1]["main"].as_array().unwrap();
+    assert!(held.iter().all(|card| *card == held[0]), "{held:?}");
+    let (document, programs) = published();
+    let prepared = PreparedBattle::new(&document.to_string(), &programs).unwrap();
+    let mut session = prepared.open(&recorded["setup"].to_string()).unwrap();
+    let mut first = named(Seat::P1, &recorded["seats"][0]);
+    let mut second = OtherCopy {
+        inner: BasicPolicy::new(Viewer::P2),
+        swapped: None,
+    };
+    let (steps, winner) = play(&mut session, &mut [first.as_mut(), &mut second]);
+
+    let question = json!(second.swapped.unwrap());
+    let stated = recorded["steps"].as_array().unwrap();
+    let at = stated.iter().position(|step| step["question"] == question);
+    let differs = steps.iter().zip(stated).position(|(now, then)| now != then);
+    assert_eq!(differs, at);
+    let mut restated = steps[at.unwrap()].clone();
+    assert_ne!(restated["sent"], stated[at.unwrap()]["sent"]);
+    restated["sent"] = stated[at.unwrap()]["sent"].clone();
+    assert_eq!(restated, stated[at.unwrap()]);
+    assert_eq!(winner, recorded["winner"]);
+}
+
 /// Answers through `inner` and keeps everything it was shown and told.
 struct Watched<S> {
     inner: S,
@@ -224,14 +313,14 @@ where
         self.inner.viewer()
     }
 
-    fn answer(&mut self, stop: &Stop<'_>) -> Result<Reply, PolicyFailure> {
+    fn answer(&mut self, stop: &Stop<'_>) -> Result<Command, PolicyFailure> {
         self.shown.push(format!("{stop:#?}"));
         self.inner.answer(stop)
     }
 
-    fn submitted(&mut self, reply: &Reply, result: SubmissionKind) {
+    fn submitted(&mut self, command: &Command, result: SubmissionKind) {
         self.told.push(result);
-        self.inner.submitted(reply, result);
+        self.inner.submitted(command, result);
     }
 }
 
@@ -243,14 +332,14 @@ impl Strategy for Passive {
         Viewer::P2
     }
 
-    fn answer(&mut self, stop: &Stop<'_>) -> Result<Reply, PolicyFailure> {
-        Ok(Reply::Wire(Command::Answer {
-            question_id: stop.wire.id.clone(),
-            answer: fixture::passive(stop.wire),
-        }))
+    fn answer(&mut self, stop: &Stop<'_>) -> Result<Command, PolicyFailure> {
+        Ok(Command::Answer {
+            question_id: stop.wire().id.clone(),
+            answer: fixture::passive(stop.wire()),
+        })
     }
 
-    fn submitted(&mut self, _reply: &Reply, _result: SubmissionKind) {}
+    fn submitted(&mut self, _command: &Command, _result: SubmissionKind) {}
 }
 
 #[test]
@@ -282,19 +371,35 @@ fn a_strategy_is_shown_nothing_the_other_seat_holds_privately() {
     }
 }
 
-/// Replies the same thing to every stop.
-struct Fixed(Result<Reply, PolicyFailure>);
+/// Sends the same thing at every stop.
+struct Fixed(Result<Command, PolicyFailure>);
 
 impl Strategy for Fixed {
     fn viewer(&self) -> Viewer {
         Viewer::P1
     }
 
-    fn answer(&mut self, _stop: &Stop<'_>) -> Result<Reply, PolicyFailure> {
+    fn answer(&mut self, _stop: &Stop<'_>) -> Result<Command, PolicyFailure> {
         self.0.clone()
     }
 
-    fn submitted(&mut self, _reply: &Reply, _result: SubmissionKind) {}
+    fn submitted(&mut self, _command: &Command, _result: SubmissionKind) {}
+}
+
+/// Makes the same choice from the typed domain at every stop.
+struct Typed(Choice);
+
+impl Strategy for Typed {
+    fn viewer(&self) -> Viewer {
+        Viewer::P1
+    }
+
+    fn answer(&mut self, stop: &Stop<'_>) -> Result<Command, PolicyFailure> {
+        stop.command(&self.0)
+            .map_err(|_unstated| PolicyFailure::InvalidQuestion)
+    }
+
+    fn submitted(&mut self, _command: &Command, _result: SubmissionKind) {}
 }
 
 fn open_question(session: &mut LocalSession, seat: Seat) -> Option<QuestionId> {
@@ -304,13 +409,19 @@ fn open_question(session: &mut LocalSession, seat: Seat) -> Option<QuestionId> {
 }
 
 #[test]
-fn a_reply_answers_only_the_question_its_strategy_was_shown() {
+fn a_command_answers_only_the_question_its_strategy_was_shown() {
     let mut session = open(["test-t-anchor", "test-t-anchor"], "bound");
     let mut latest = [None, None];
     absorb(&session.start(), &mut latest);
     let (seat, question) = asked(&latest).unwrap();
     assert_eq!(seat, Seat::P1);
     let opening = question.id.clone();
+    let QuestionShape::Choose { options, .. } = &question.shape else {
+        panic!("the match opens by choosing who plays first");
+    };
+    let second = ChoiceValue::Seat { player: Seat::P2 };
+    let second = options.iter().find(|option| option.value == second);
+    let second = second.unwrap().id.clone();
     let mut request = 0_u8;
     let mut consult = |host: &mut LocalSession, strategy: &mut dyn Strategy| {
         request += 1;
@@ -324,20 +435,24 @@ fn a_reply_answers_only_the_question_its_strategy_was_shown() {
         assert_eq!(consulted.deliveries.len(), 1, "a refusal changes nothing");
     };
 
-    // A reply in the contract's terms names its question: another one's is not this one's.
+    // A command names its question: another one's is not this one's.
     let elsewhere = Command::Answer {
         question_id: QuestionId::new("p1-q9".into()),
         answer: fixture::passive(question),
     };
-    let mut misdirected = Watched::new(Fixed(Ok(Reply::Wire(elsewhere))));
+    let mut misdirected = Watched::new(Fixed(Ok(elsewhere)));
     refused(&consult(&mut session, &mut misdirected).unwrap());
     assert_eq!(misdirected.told, [SubmissionKind::Rejected]);
-    let mut concession = Watched::new(Fixed(Ok(Reply::Wire(Command::Concede))));
+    let mut concession = Watched::new(Fixed(Ok(Command::Concede)));
     refused(&consult(&mut session, &mut concession).unwrap());
     assert_eq!(concession.told, [SubmissionKind::Rejected]);
-    // A typed reply is bound to the question shown, so one for another stage does not fit it.
-    let keep = Reply::Typed(Choice::Opening(OpeningAnswer::Keep));
-    refused(&consult(&mut session, &mut Fixed(Ok(keep))).unwrap());
+    // The stop states only choices from its own question: one for another stage has no command.
+    let mut keep = Watched::new(Typed(Choice::Opening(OpeningAnswer::Keep)));
+    assert_eq!(
+        consult(&mut session, &mut keep),
+        Err(PolicyFailure::InvalidQuestion)
+    );
+    assert_eq!(keep.told, []);
     assert_eq!(open_question(&mut session, Seat::P1), Some(opening.clone()));
 
     // A strategy without an answer submits nothing.
@@ -347,13 +462,19 @@ fn a_reply_answers_only_the_question_its_strategy_was_shown() {
         Err(PolicyFailure::NoSolution)
     );
     assert_eq!(stuck.told, []);
-    assert_eq!(open_question(&mut session, Seat::P1), Some(opening));
+    assert_eq!(open_question(&mut session, Seat::P1), Some(opening.clone()));
 
-    let first = Reply::Typed(Choice::Opening(OpeningAnswer::FirstPlayer(Viewer::P2)));
-    let mut chooser = Watched::new(Fixed(Ok(first.clone())));
+    // A choice from the typed domain is sent as the option the contract lists for it.
+    let first = Choice::Opening(OpeningAnswer::FirstPlayer(Viewer::P2));
+    let mut chooser = Watched::new(Typed(first));
     let chosen = consult(&mut session, &mut chooser).unwrap();
-    assert_eq!(chosen.reply, Some(first));
-    assert_eq!(chosen.sent(), None);
+    let stated = Command::Answer {
+        question_id: opening,
+        answer: Answer::Choose {
+            chosen: vec![second],
+        },
+    };
+    assert_eq!(chosen.sent, Some(stated));
     assert_eq!(receipt(&chosen.deliveries), Some(ReceiptResult::Applied));
     assert_eq!(chooser.told, [SubmissionKind::Applied]);
     assert_eq!(chooser.shown.len(), 1);
@@ -366,7 +487,7 @@ fn a_seat_that_is_not_asked_gets_a_refusal_and_its_strategy_no_stop() {
         let request = RequestId::new("r1".into());
         let consulted = host.consult_named(seat, request, &mut strategy).unwrap();
         assert_eq!(strategy.shown, Vec::<String>::new());
-        assert_eq!(consulted.reply, None);
+        assert_eq!(consulted.sent, None);
         consulted.deliveries
     };
 
@@ -416,7 +537,7 @@ fn a_strategy_for_the_other_seat_never_receives_the_open_question() {
         .unwrap();
     assert_eq!(other.shown, Vec::<String>::new());
     assert_eq!(other.told, []);
-    assert_eq!(consulted.reply, None);
+    assert_eq!(consulted.sent, None);
     assert_eq!(
         receipt(&consulted.deliveries),
         Some(ReceiptResult::Rejected)

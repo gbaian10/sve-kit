@@ -27,7 +27,7 @@ use sve_battle_contract::{
 };
 use sve_battle_host::{Delivery, LocalSession};
 use sve_engine::game::player::{Input, SubmissionKind, Viewer};
-use sve_engine::policy::{Choice, PolicyFailure, Reply, Stop, Strategy, random};
+use sve_engine::policy::{PolicyFailure, Stop, Strategy, random};
 
 #[cfg(test)]
 mod tests;
@@ -57,9 +57,8 @@ impl Default for Limits {
 pub struct Step {
     /// Seat that submitted.
     pub seat: Seat,
-    /// The command as sent; absent for a strategy's typed reply, which has no wire form.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub command: Option<Command>,
+    /// The command as sent.
+    pub command: Command,
     /// The host's receipt.
     pub result: ReceiptResult,
 }
@@ -253,7 +252,7 @@ impl Progress {
         step: Step,
         answer: &'static str,
     ) -> StepContext {
-        let cards = focus(arena, &update.observation, question, step.command.as_ref());
+        let cards = focus(arena, &update.observation, question, Some(&step.command));
         let context = StepContext {
             step: self.steps.len(),
             seat: step.seat,
@@ -308,17 +307,6 @@ const fn command_kind(command: &Command) -> &'static str {
     }
 }
 
-const fn reply_kind(reply: &Reply) -> &'static str {
-    match reply {
-        Reply::Wire(command) => command_kind(command),
-        Reply::Typed(Choice::Opening(_)) => "opening",
-        Reply::Typed(Choice::Evolution(_)) => "evolution",
-        Reply::Typed(Choice::Closing(_)) => "closing",
-        Reply::Typed(Choice::Decision(_)) => "decision",
-        Reply::Typed(Choice::MainAction { .. }) => "main_action",
-    }
-}
-
 fn label<T>(value: &T) -> String
 where
     T: Serialize,
@@ -329,8 +317,7 @@ where
         .unwrap_or_default()
 }
 
-/// Card numbers the question's processing context and the chosen option name. A typed reply
-/// names its option in terms the wire question does not list.
+/// Card numbers the question's processing context and the chosen option name.
 fn focus(
     arena: &Arena,
     observation: &BattleObservation,
@@ -471,7 +458,7 @@ fn open_question(latest: &[Option<BattleUpdate>; 2]) -> Option<(Seat, &BattleUpd
         })
 }
 
-/// A seat's strategy as the table consults it. Its reply goes on record the moment it is
+/// A seat's strategy as the table consults it. Its command goes on record the moment it is
 /// handed over, and the instants around it tell the seat's time from the host's.
 struct Asked<'table> {
     strategy: &'table mut dyn Strategy,
@@ -480,7 +467,7 @@ struct Asked<'table> {
     update: &'table BattleUpdate,
     question: &'table Question,
     progress: &'table mut Progress,
-    /// The reply as noted, with when the strategy was asked, replied and got the stop back.
+    /// The command as noted, with when the strategy was asked, replied and got the stop back.
     noted: Option<(StepContext, [Instant; 3])>,
     /// Time the strategy took to hear the result.
     told: Duration,
@@ -491,32 +478,26 @@ impl Strategy for Asked<'_> {
         self.strategy.viewer()
     }
 
-    fn answer(&mut self, stop: &Stop<'_>) -> Result<Reply, PolicyFailure> {
+    fn answer(&mut self, stop: &Stop<'_>) -> Result<Command, PolicyFailure> {
         let asked = Instant::now();
-        let reply = self.strategy.answer(stop)?;
+        let command = self.strategy.answer(stop)?;
         let replied = Instant::now();
         let given = Step {
             seat: self.seat,
-            command: match &reply {
-                Reply::Wire(command) => Some(command.clone()),
-                Reply::Typed(_) => None,
-            },
+            command: command.clone(),
             result: ReceiptResult::Applied,
         };
-        let context = self.progress.note(
-            self.arena,
-            self.update,
-            self.question,
-            given,
-            reply_kind(&reply),
-        );
+        let kind = command_kind(&command);
+        let context = self
+            .progress
+            .note(self.arena, self.update, self.question, given, kind);
         self.noted = Some((context, [asked, replied, Instant::now()]));
-        Ok(reply)
+        Ok(command)
     }
 
-    fn submitted(&mut self, reply: &Reply, result: SubmissionKind) {
+    fn submitted(&mut self, command: &Command, result: SubmissionKind) {
         let start = Instant::now();
-        self.strategy.submitted(reply, result);
+        self.strategy.submitted(command, result);
         self.told = start.elapsed();
     }
 }
@@ -757,7 +738,7 @@ impl Table<'_> {
                     let think_micros = micros(asked);
                     let step = Step {
                         seat,
-                        command: Some(command.clone()),
+                        command: command.clone(),
                         result: ReceiptResult::Applied,
                     };
                     let kind = command_kind(&command);
@@ -774,12 +755,7 @@ impl Table<'_> {
                 }
                 Source::Recorded(steps) => {
                     let step = steps.next().ok_or_else(|| record_end(progress))?;
-                    let Some(command) = step.command.clone() else {
-                        return Err(progress.fail(
-                            "replay",
-                            format!("step {number} has no command to submit again"),
-                        ));
-                    };
+                    let command = step.command.clone();
                     let kind = command_kind(&command);
                     let mut context =
                         progress.note(self.arena, update, question, step.clone(), kind);
@@ -1090,8 +1066,8 @@ pub fn play_seats(
 /// Play a record again; any receipt that differs is a `replay` failure.
 ///
 /// Recorded commands are submitted again. A record that names its strategies has fresh ones
-/// answer instead. A different seat or wire command, or no answer to a recorded step, is
-/// a `replay` failure. Typed replies are checked by seat and receipt.
+/// answer instead: a different seat or command, or no answer to a recorded step, is a
+/// `replay` failure.
 #[must_use]
 pub fn replay(arena: &Arena, record: &Record, limits: Limits) -> Match {
     let steps = record.steps.iter();

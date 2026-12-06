@@ -3,7 +3,7 @@
 //! Only the question is read: an answer the stated constraints allow and the host still
 //! refuses is a finding about the question, not about this player.
 
-use super::{PolicyFailure, Reply, Stop, Strategy};
+use super::{PolicyFailure, Stop, Strategy};
 use crate::game::player::{SubmissionKind, Viewer};
 use alloc::collections::BTreeMap;
 use rand::seq::{IndexedRandom as _, SliceRandom as _};
@@ -607,11 +607,11 @@ impl Strategy for RandomPolicy {
         self.viewer
     }
 
-    fn answer(&mut self, stop: &Stop<'_>) -> Result<Reply, PolicyFailure> {
-        command(stop.wire, &mut self.rng).map(Reply::Wire)
+    fn answer(&mut self, stop: &Stop<'_>) -> Result<Command, PolicyFailure> {
+        command(stop.wire(), &mut self.rng)
     }
 
-    fn submitted(&mut self, _reply: &Reply, _result: SubmissionKind) {}
+    fn submitted(&mut self, _command: &Command, _result: SubmissionKind) {}
 }
 
 #[cfg(test)]

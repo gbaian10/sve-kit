@@ -1,6 +1,7 @@
 use super::super::*;
 use super::select::{
-    board, components, domain, program, project_game, project_question, question, seats,
+    assert_stated, board, components, domain, program, project_game, project_question, question,
+    seats,
 };
 use crate::game::View;
 use crate::game::player::{Input, SubmissionKind};
@@ -91,6 +92,7 @@ fn declaration_modes_preserve_printed_ids_order_count_and_native_answers() {
                 &Answer::Choose { chosen },
             )
             .unwrap();
+        assert_stated(&binding, actor, &command);
         assert_eq!(
             game.submit_player(actor, command).kind,
             SubmissionKind::Applied

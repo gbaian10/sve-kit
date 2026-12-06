@@ -40,4 +40,16 @@ impl Binding {
             Self::May => player::Answer::Integer(Nat(u64::from(*accept))),
         })
     }
+
+    pub(super) const fn stated(self, answer: &player::Answer) -> Result<Answer, AnswerError> {
+        let accept = match (self, answer) {
+            (
+                Self::OptionalCost | Self::ResolutionPayment,
+                player::Answer::OptionalCost(accept),
+            ) => *accept,
+            (Self::May, player::Answer::Integer(Nat(value))) if *value <= 1 => *value == 1,
+            _ => return Err(AnswerError),
+        };
+        Ok(Answer::Confirm { accept })
+    }
 }

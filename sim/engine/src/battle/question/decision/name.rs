@@ -1,6 +1,6 @@
 use super::{AnswerError, Context, Result};
 use crate::battle::ProjectionError;
-use crate::battle::question::common::{option, seat};
+use crate::battle::question::common::{named, option, seat};
 use crate::game::player;
 use alloc::collections::BTreeMap;
 use core::result;
@@ -63,5 +63,14 @@ impl Binding {
             .cloned()
             .map(player::Answer::DeclareName)
             .ok_or(AnswerError)
+    }
+
+    pub(super) fn stated(&self, answer: &player::Answer) -> result::Result<Answer, AnswerError> {
+        let player::Answer::DeclareName(name) = answer else {
+            return Err(AnswerError);
+        };
+        Ok(Answer::Choose {
+            chosen: vec![named(&self.0, name)?],
+        })
     }
 }

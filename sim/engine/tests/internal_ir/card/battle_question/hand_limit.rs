@@ -350,6 +350,8 @@ fn wire_hand_limit_rejects_wrong_sets_and_retired_native_tokens() {
     let command = projection
         .answer(actor, &projection.question().id, &valid)
         .unwrap();
+    let references = &board_fixture::fixture().unwrap().references;
+    assert_stated(&game, actor, references, &command);
     assert_eq!(
         game.submit_player(Viewer::P2, command.clone()).kind,
         SubmissionKind::Rejected

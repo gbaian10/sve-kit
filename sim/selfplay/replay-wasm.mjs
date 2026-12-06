@@ -104,9 +104,9 @@ function replay(record) {
         end = `replay: step ${String(index)} got no answer`
         break
       }
-      // The strategy must give the recorded submission again; a typed reply has no command.
+      // The strategy must send the recorded command again.
       // The record and the host do not write a command's keys in the same order.
-      if (!isDeepStrictEqual(told.sent, step.command ?? null)) {
+      if (!isDeepStrictEqual(told.sent, step.command)) {
         end = `replay: step ${String(index)} is not the submission the record states`
         break
       }
