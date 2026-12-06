@@ -7,7 +7,7 @@
 
 use self::card::play::PlayState;
 use super::knowledge::PublishedKnowledge;
-use super::{Frame, Game, View, int};
+use super::{Frame, Game, View};
 use crate::game::object_state::{Flag, ObjectNumber};
 use crate::game::player::ExchangeRouteChoice;
 use crate::game::player::observation::CardFace;
@@ -2074,7 +2074,10 @@ impl Game {
     fn internal_damage_arithmetic(&self, target: &str, amount: i64) -> Result<()> {
         // Check the arithmetic before applying the shared damage transition.
         let valid = if let Some(seat) = target.strip_suffix(".leader") {
-            int(&self.player(seat)?.leader["life"])
+            self.player(seat)?
+                .leader
+                .life()
+                .unwrap_or_default()
                 .checked_sub(amount)
                 .is_some()
         } else {
@@ -2119,7 +2122,7 @@ impl Game {
         ordinal: Nat,
     ) -> Result<Option<DrawEvent>> {
         let seat = seat_name(player)?;
-        if let Some(id) = self.zone_ids(seat, "deck").first()
+        if let Some(id) = self.zone_ids(seat, "deck").next()
             && self.object(id)?.generation == u64::MAX
         {
             return Err(invalid("draw generation exhausted"));

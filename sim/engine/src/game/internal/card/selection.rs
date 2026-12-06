@@ -1371,10 +1371,7 @@ impl Game {
             && object.zone == "deck"
             && object.owner == actor
             && object.controller == actor
-            && self
-                .zone_ids(actor, "deck")
-                .iter()
-                .any(|current| current == id)
+            && self.zone_ids(actor, "deck").any(|current| current == id)
             && self
                 .state
                 .knowledge
@@ -1691,8 +1688,8 @@ impl Game {
             let seat = super::seat_name(execution.context.controller)?;
             let mut members = Vec::new();
             for id in self.zone_ids(seat, "evolve_deck") {
-                if self.named_advance_candidate(&id, seat, &name)? {
-                    members.push(execution.reference(self, &id)?);
+                if self.named_advance_candidate(id, seat, &name)? {
+                    members.push(execution.reference(self, id)?);
                 }
             }
             return Ok(vec![members]);
@@ -2126,11 +2123,11 @@ impl Execution {
         let mut members = Vec::new();
         let opponent = self.player(game, &opponent())?;
         for id in game.zone_ids(super::super::seat_name(opponent)?, "field") {
-            let object = game.object(&id)?;
-            let reference = self.reference(game, &id)?;
+            let object = game.object(id)?;
+            let reference = self.reference(game, id)?;
             if object.generation == reference.generation.0
                 && object.state.is(Flag::DamagedThisTurn)
-                && game.object_type(&id)?.contains("フォロワー")
+                && game.object_type(id)?.contains("フォロワー")
             {
                 members.push(reference);
             }
@@ -2189,12 +2186,12 @@ impl Execution {
                 for player in self.players(game, players)? {
                     for id in game.zone_ids(super::super::seat_name(player)?, zone) {
                         if zone == "banish"
-                            && game.object(&id)?.state.flag(Flag::FaceUp) == Some(false)
+                            && game.object(id)?.state.flag(Flag::FaceUp) == Some(false)
                         {
                             continue;
                         }
-                        if matches_candidate(game, &id, &predicate)? {
-                            members.push(self.reference(game, &id)?);
+                        if matches_candidate(game, id, &predicate)? {
+                            members.push(self.reference(game, id)?);
                         }
                     }
                 }

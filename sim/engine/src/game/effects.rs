@@ -9,7 +9,7 @@ use core::slice::from_ref;
 use serde_json::{Value, json};
 
 use super::placement::Placement;
-use super::{Frame, Game, Object, list, string};
+use super::{Frame, Game, Member, Object, Zone, list, string};
 use crate::{EngineFailure, Result, invalid};
 
 #[derive(Clone, Copy)]
@@ -92,7 +92,7 @@ impl Game {
     fn rule_carry_movement_ready(
         &self,
         ids: &[String],
-        destinations: &BTreeMap<String, String>,
+        destinations: &BTreeMap<String, Zone>,
         carry_grants: bool,
     ) -> Result<()> {
         for id in ids {
@@ -100,7 +100,7 @@ impl Game {
                 || (self.object(id)?.zone == "ex"
                     && destinations
                         .get(id)
-                        .is_some_and(|destination| destination == "field"))
+                        .is_some_and(|destination| *destination == Zone::Field))
             {
                 self.internal_rule_carry_ready(id)?;
             }
@@ -111,7 +111,7 @@ impl Game {
     fn check_departure_subscriptions(
         &self,
         leaving: &[Object],
-        destinations: &BTreeMap<String, String>,
+        destinations: &BTreeMap<String, Zone>,
     ) -> Result<()> {
         if !leaving.is_empty() {
             self.require_ability_sources("event leave subscriptions")?;
@@ -119,7 +119,7 @@ impl Game {
         if leaving.iter().any(|object| {
             destinations
                 .get(&object.id)
-                .is_some_and(|destination| destination == "cemetery")
+                .is_some_and(|destination| *destination == Zone::Cemetery)
         }) {
             self.require_ability_sources("event field_to_cemetery subscriptions")?;
         }
@@ -187,8 +187,8 @@ impl Game {
             }
             let previous = &plan.previous;
             let id = &previous.id;
-            let destination = plan.destination.as_str();
-            let owner = &plan.controller;
+            let destination = plan.destination.name();
+            let owner = plan.controller.name();
             let face = Self::movement_face(previous, destination)?;
             let initial_acted = destination == "field"
                 && previous.zone != "field"
@@ -196,8 +196,10 @@ impl Game {
             let printed = self.catalog.face(&previous.card, face)?.clone();
             let object = self.object_mut(id)?;
             object.zone = destination.into();
-            object.controller.clone_from(owner);
-            if previous.zone != destination || previous.controller != *owner {
+            if object.controller != owner {
+                object.controller = owner.into();
+            }
+            if previous.zone != destination || previous.controller != owner {
                 object.generation = object.generation.saturating_add(1);
                 object.copied_characteristics = None;
                 object.state = Self::moved_attributes(previous, &printed, destination)?;
@@ -247,7 +249,7 @@ impl Game {
                 destination,
                 carry_grants,
             )?;
-            if previous.zone != destination || previous.controller != *owner {
+            if previous.zone != destination || previous.controller != owner {
                 self.state.ir_ability_suppression.remove(id);
                 if let Some(count) = self.state.counters.get_mut(&format!("{id}.attacks")) {
                     *count = 0;
@@ -282,13 +284,7 @@ impl Game {
         for id in erased {
             let player_subject = self.player_subject_before(&id);
             let object = self.object(&id)?.clone();
-            if let Some(items) = self
-                .player_mut(&object.controller)?
-                .zones
-                .get_mut(&object.zone)
-            {
-                items.retain(|v| v.as_str() != Some(&id));
-            }
+            self.remove_zone_member(&object.controller, &object.zone, &id)?;
             let token = self.object_mut(&id)?;
             token.zone = "void".into();
             // Erasure invalidates every earlier reference to the token (CR 9.1.3, 9.1.4.4).
@@ -305,7 +301,7 @@ impl Game {
         self.release_links(&leaving, frame)?;
         if plans
             .iter()
-            .any(|plan| plan.changed && plan.destination == "ex")
+            .any(|plan| plan.changed && plan.destination == Zone::Ex)
         {
             self.require_ability_sources("event ex_enter subscriptions")?;
         }
@@ -313,8 +309,9 @@ impl Game {
             .iter()
             .filter(|plan| {
                 plan.changed
-                    && plan.destination == "ex"
-                    && (plan.previous.zone != "ex" || plan.previous.controller != plan.controller)
+                    && plan.destination == Zone::Ex
+                    && (plan.previous.zone != "ex"
+                        || plan.previous.controller != plan.controller.name())
             })
             .map(|plan| plan.previous.clone())
             .collect::<Vec<_>>();
@@ -322,7 +319,7 @@ impl Game {
         let milled = plans
             .iter()
             .filter(|plan| {
-                plan.changed && plan.previous.zone == "deck" && plan.destination == "cemetery"
+                plan.changed && plan.previous.zone == "deck" && plan.destination == Zone::Cemetery
             })
             .map(|plan| plan.previous.clone())
             .collect::<Vec<_>>();
@@ -330,7 +327,7 @@ impl Game {
         let banished = plans
             .iter()
             .filter(|plan| {
-                plan.changed && plan.destination == "banish" && plan.previous.zone != "banish"
+                plan.changed && plan.destination == Zone::Banish && plan.previous.zone != "banish"
             })
             .map(|plan| plan.previous.id.clone())
             .collect::<Vec<_>>();
@@ -341,8 +338,8 @@ impl Game {
             .map(|plan| {
                 (
                     plan.previous.clone(),
-                    plan.destination.clone(),
-                    plan.controller.clone(),
+                    plan.destination.name().to_owned(),
+                    plan.controller.name().to_owned(),
                 )
             })
             .collect::<Vec<_>>();
@@ -364,7 +361,7 @@ impl Game {
         let entry_previous = plans
             .iter()
             .filter(|plan| {
-                plan.changed && plan.destination == "field" && plan.previous.zone != "field"
+                plan.changed && plan.destination == Zone::Field && plan.previous.zone != "field"
             })
             .map(|plan| plan.previous.clone())
             .collect::<Vec<_>>();
@@ -401,7 +398,7 @@ impl Game {
             return Ok(None);
         };
         let id = top
-            .as_str()
+            .id()
             .ok_or_else(|| EngineFailure::Unsupported("a filler was observed by drawing".into()))?
             .to_owned();
         let generation = self.object(&id)?.generation;
@@ -472,44 +469,44 @@ impl Game {
     }
 
     pub(super) fn shuffle(&mut self, seat: &str, ids: &[String]) -> Result<()> {
-        let mut deck = self.zone(seat, "deck");
+        let deck = self.zone(seat, "deck");
         let indexes = deck
             .iter()
             .enumerate()
-            .filter(|(_, value)| value.as_str().is_some_and(|id| ids.iter().any(|s| s == id)))
+            .filter(|(_, value)| value.id().is_some_and(|id| ids.iter().any(|s| s == id)))
             .map(|(index, _)| index)
+            .collect::<Vec<_>>();
+        let mut selected = indexes
+            .iter()
+            .map(|&index| deck[index].clone())
             .collect::<Vec<_>>();
         let script = self.state.random["shuffles"]
             .as_array()
-            .and_then(|s| s.get(self.state.random_index))
-            .cloned();
+            .and_then(|s| s.get(self.state.random_index));
         if let Some(script) = script {
             if script["player"] != seat {
                 return Err(invalid("scripted shuffle belongs to another player"));
             }
             self.state.random_index = self.state.random_index.saturating_add(1);
-            let result = list(&script["result"]);
-            let mut before = indexes
-                .iter()
-                .map(|&index| deck[index].to_string())
+            let result = list(&script["result"])
+                .into_iter()
+                .map(Member::from_legacy)
                 .collect::<Vec<_>>();
-            before.sort();
-            let mut after = result.iter().map(Value::to_string).collect::<Vec<_>>();
-            after.sort();
-            if before != after {
+            let mut before = selected.iter().filter_map(Member::id).collect::<Vec<_>>();
+            before.sort_unstable();
+            let mut after = result.iter().filter_map(Member::id).collect::<Vec<_>>();
+            after.sort_unstable();
+            if before != after || after.len() != result.len() {
                 return Err(invalid("scripted shuffle is not a permutation"));
             }
-            for (index, value) in indexes.iter().zip(result) {
-                deck[*index] = value;
-            }
+            selected = result;
         } else {
-            let mut selected = indexes.iter().map(|&i| deck[i].clone()).collect::<Vec<_>>();
             self.state.rng.shuffle(&mut selected);
-            for (index, value) in indexes.iter().zip(selected) {
-                deck[*index] = value;
-            }
         }
-        self.player_mut(seat)?.zones.insert("deck".into(), deck);
+        let updated_deck = self.zone_mut(seat, Zone::Deck)?;
+        for (index, value) in indexes.into_iter().zip(selected) {
+            updated_deck[index] = value;
+        }
         for knowledge in self.state.knowledge.values_mut() {
             for id in ids {
                 knowledge.forget_location(id);

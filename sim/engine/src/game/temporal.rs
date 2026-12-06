@@ -1,11 +1,7 @@
-#![expect(
-    clippy::indexing_slicing,
-    reason = "Validated JSON uses total read indexing; writes target constructed objects."
-)]
-use super::{Game, int};
+use super::Game;
 use crate::Result;
 use crate::ir::SnapshotId;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 impl Game {
     pub(super) fn life_change_triggers(
@@ -24,8 +20,8 @@ impl Game {
     }
 
     pub(super) fn change_life(&mut self, seat: &str, life: i64) -> Result<()> {
-        let previous = int(&self.player(seat)?.leader["life"]);
-        self.player_mut(seat)?.leader["life"] = json!(life);
+        let previous = self.player(seat)?.leader.life().unwrap_or_default();
+        self.player_mut(seat)?.leader.set_life(life);
         self.internal_record_life_history(seat, previous, life);
         Ok(())
     }

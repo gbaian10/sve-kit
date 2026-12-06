@@ -2,6 +2,7 @@ use super::*;
 use crate::catalog::Catalog;
 use crate::game::internal::{CardPlay, InstructionOutcome};
 use crate::game::object_state::ObjectNumber;
+use crate::game::{Member, Zone};
 use crate::ir::*;
 use alloc::sync::Arc;
 use serde_json::{Value, json};
@@ -487,9 +488,9 @@ fn public_and_selected_sums_reject_signed_overflow_and_empty_sums_are_zero() {
         .player_mut("P1")
         .unwrap()
         .zones
-        .get_mut("field")
+        .get_mut(Zone::Field)
         .unwrap()
-        .push("opposer".into());
+        .push(Member::Object("opposer".into()));
     let mut execution = board.typed.as_ref().unwrap().clone();
     let binding = Binding::new(84, ScopeId(1));
     let members = ["s", "opposer"]
@@ -542,7 +543,7 @@ fn public_and_selected_sums_reject_signed_overflow_and_empty_sums_are_zero() {
         .player_mut("P1")
         .unwrap()
         .zones
-        .insert("field".into(), vec![]);
+        .insert(Zone::Field, vec![]);
     assert_eq!(
         aggregate_value(&execution, &board, &public, NumericProperty::Attack).unwrap(),
         Int(0)

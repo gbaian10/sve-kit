@@ -44,18 +44,17 @@ pub(in crate::game) struct EvolutionPlan {
 
 impl Game {
     fn evolution_observers(&self) -> Result<Vec<(String, Vec<PlannedAbility>)>> {
-        self.field_ids()
-            .into_iter()
+        self.field_members()
             .chain(self.zone_ids("P1", "ex"))
             .chain(self.zone_ids("P2", "ex"))
             .map(|id| {
-                let zone = if self.object(&id)?.zone == "ex" {
+                let zone = if self.object(id)?.zone == "ex" {
                     ZoneKind::Ex
                 } else {
                     ZoneKind::Field
                 };
                 let abilities = self
-                    .internal_printed_abilities(&id)?
+                    .internal_printed_abilities(id)?
                     .into_iter()
                     .filter(|ability| {
                         ability.node.active_zones == [zone]
@@ -67,7 +66,7 @@ impl Game {
                             )
                     })
                     .collect();
-                Ok((id, abilities))
+                Ok((id.to_owned(), abilities))
             })
             .collect()
     }

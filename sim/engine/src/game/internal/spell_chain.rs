@@ -44,7 +44,7 @@ impl Game {
         }
         let mut count = 0_u64;
         for id in self.zone_ids(seat_name(player)?, "cemetery") {
-            if self.object_type(&id)? == "スペル" {
+            if self.object_type(id)? == "スペル" {
                 count = count
                     .checked_add(1)
                     .ok_or_else(|| invalid("SpellChain count overflow"))?;

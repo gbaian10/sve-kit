@@ -45,11 +45,11 @@ impl Game {
         }
         let actor = viewer(self.active())?;
         let shape = match self.state.flow["stage"].as_str() {
-            Some("guard") => {
-                ClosingQuestion::GuardAct(self.closing_cards(actor, &self.player_end_guards()?)?)
-            }
+            Some("guard") => ClosingQuestion::GuardAct(
+                self.closing_cards(actor, self.player_end_guards()?.iter().map(String::as_str))?,
+            ),
             Some("discard") => ClosingQuestion::Discard {
-                cards: self.closing_cards(actor, &self.zone_ids(self.active(), "hand"))?,
+                cards: self.closing_cards(actor, self.zone_ids(self.active(), "hand"))?,
                 count: self.hand_excess(self.active())?,
             },
             _ => return Ok(None),
@@ -69,17 +69,15 @@ impl Game {
 
     fn player_end_guards(&self) -> Result<Vec<String>> {
         self.zone_ids(self.active(), "field")
-            .into_iter()
             .filter_map(|id| {
-                match self.object(&id).and_then(|object| {
+                match self.object(id).and_then(|object| {
                     if object.state.is(Flag::Acted) {
                         Ok(false)
                     } else {
-                        self.keywords(&id)
-                            .map(|keywords| keywords.contains("guard"))
+                        self.keywords(id).map(|keywords| keywords.contains("guard"))
                     }
                 }) {
-                    Ok(true) => Some(Ok(id)),
+                    Ok(true) => Some(Ok(id.to_owned())),
                     Ok(false) => None,
                     Err(error) => Some(Err(error)),
                 }
@@ -87,8 +85,12 @@ impl Game {
             .collect()
     }
 
-    fn closing_cards(&self, actor: Viewer, ids: &[String]) -> Result<Vec<CardObservation>> {
-        ids.iter().map(|id| self.observed_card(actor, id)).collect()
+    fn closing_cards<'member>(
+        &self,
+        actor: Viewer,
+        ids: impl Iterator<Item = &'member str>,
+    ) -> Result<Vec<CardObservation>> {
+        ids.map(|id| self.observed_card(actor, id)).collect()
     }
 
     fn closing_action(
@@ -102,7 +104,11 @@ impl Game {
                 QuestionShape::Closing(ClosingQuestion::GuardAct(_)),
                 ClosingAnswer::GuardAct(handles),
             ) => {
-                let ids = self.closing_selection(actor, &handles, &self.player_end_guards()?)?;
+                let ids = self.closing_selection(
+                    actor,
+                    &handles,
+                    &self.player_end_guards()?.iter().map(String::as_str),
+                )?;
                 Ok(Some(Action::GuardAct(ids)))
             }
             (
@@ -120,18 +126,22 @@ impl Game {
         }
     }
 
-    fn closing_selection(
+    fn closing_selection<'member>(
         &self,
         actor: Viewer,
         handles: &[ObjectHandle],
-        candidates: &[String],
+        candidates: &(impl Iterator<Item = &'member str> + Clone),
     ) -> Result<Vec<String>> {
         let ids = handles
             .iter()
             .map(|handle| self.resolve_player_object(actor, handle).map(str::to_owned))
             .collect::<Result<Vec<_>>>()?;
         let unique = ids.iter().collect::<BTreeSet<_>>();
-        if unique.len() != ids.len() || ids.iter().any(|id| !candidates.contains(id)) {
+        if unique.len() != ids.len()
+            || ids
+                .iter()
+                .any(|id| !candidates.clone().any(|candidate| candidate == id))
+        {
             return Err(invalid("invalid closing selection"));
         }
         Ok(ids)

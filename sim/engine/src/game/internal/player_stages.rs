@@ -50,7 +50,7 @@ impl Execution {
                 _ => return Err(invalid("checked whole-zone selector")),
             };
             for id in game.zone_ids(seat, zone) {
-                members.push(self.reference(game, &id)?);
+                members.push(self.reference(game, id)?);
             }
         }
         Ok(members)

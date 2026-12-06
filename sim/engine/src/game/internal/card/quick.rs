@@ -286,7 +286,6 @@ impl Game {
                     zone: object.zone.clone(),
                     position: u64::try_from(
                         self.zone_ids(seat_name(actor)?, &object.zone)
-                            .iter()
                             .position(|id| id == holder)
                             .ok_or_else(|| invalid("Quick source has no zone position"))?,
                     )

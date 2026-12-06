@@ -867,19 +867,18 @@ impl Game {
         for seat in ["P1", "P2"] {
             for holder in self
                 .zone_ids(seat, "field")
-                .into_iter()
                 .chain(self.zone_ids(seat, "ex"))
                 .chain(self.zone_ids(seat, "cemetery"))
             {
-                let zone = match self.object(&holder)?.zone.as_str() {
+                let zone = match self.object(holder)?.zone.as_str() {
                     "ex" => ZoneKind::Ex,
                     "cemetery" => ZoneKind::Cemetery,
                     _ => ZoneKind::Field,
                 };
-                if zone == ZoneKind::Cemetery && !self.effective_printing_loaded(&holder)? {
+                if zone == ZoneKind::Cemetery && !self.effective_printing_loaded(holder)? {
                     continue;
                 }
-                for ability in self.timing_abilities(&holder)? {
+                for ability in self.timing_abilities(holder)? {
                     let Some(trigger) = &ability.node.trigger else {
                         continue;
                     };
@@ -897,7 +896,7 @@ impl Game {
                         let Some((binding, predicate)) = phase_branch else {
                             continue;
                         };
-                        let controller = player_id(&self.object(&holder)?.controller)?;
+                        let controller = player_id(&self.object(holder)?.controller)?;
                         let player = if controller == actor {
                             PlayerRef::Controller {}
                         } else {
@@ -906,7 +905,7 @@ impl Game {
                         if *predicate == phase_predicate(*binding, phase, None)
                             || *predicate == phase_predicate(*binding, phase, Some(player))
                         {
-                            candidates.push((holder.clone(), ability));
+                            candidates.push((holder.to_owned(), ability));
                         }
                     }
                 }

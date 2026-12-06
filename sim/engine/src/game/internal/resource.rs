@@ -1,10 +1,5 @@
 //! Body resource increases record actual changes independently of payment completion.
 
-#![expect(
-    clippy::indexing_slicing,
-    reason = "The PP object fields are validated before mutation."
-)]
-
 use super::{
     Execution, Game, InstructionOutcome, Result, invalid, number_plan::AmountPlan, seat_name,
     unsupported,
@@ -72,13 +67,8 @@ impl Game {
     ) -> Result<Quantity> {
         let seat = seat_name(execution.context.controller)?;
         let pp = &mut self.player_mut(seat)?.pp;
-        let read = |key| {
-            pp.get(key)
-                .and_then(serde_json::Value::as_i64)
-                .ok_or_else(|| invalid("invalid PP value"))
-        };
-        let before = read("max")?;
-        let current = read("current")?;
+        let before = pp.maximum().ok_or_else(|| invalid("invalid PP value"))?;
+        let current = pp.current().ok_or_else(|| invalid("invalid PP value"))?;
         if before < amount.0 {
             return Err(EngineFailure::IllegalPlay("insufficient maximum PP".into()));
         }
@@ -89,8 +79,8 @@ impl Game {
             .0
             .checked_neg()
             .ok_or_else(|| invalid("maximum PP payment overflow"))?;
-        pp["max"] = json!(after);
-        pp["current"] = json!(current.min(after));
+        pp.set_maximum(after);
+        pp.set_current(current.min(after));
         let frame = execution.frame();
         let group = self.group();
         self.emit(
@@ -130,26 +120,26 @@ impl Game {
         let player = execution.context.controller;
         let seat = seat_name(player)?;
         let pp = &self.player(seat)?.pp;
-        let read = |key| {
-            pp.get(key)
-                .and_then(serde_json::Value::as_i64)
-                .ok_or_else(|| invalid("invalid PP value"))
-        };
-        let current = read("current")?;
-        let maximum = read("max")?;
+        let current = pp.current().ok_or_else(|| invalid("invalid PP value"))?;
+        let maximum = pp.maximum().ok_or_else(|| invalid("invalid PP value"))?;
         if !(0..=10).contains(&maximum) || !(0..=maximum).contains(&current) {
             return Err(invalid("invalid PP bounds"));
         }
-        let (key, before, cap) = if resource == Resource::PpMaximum {
-            ("max", maximum, 10)
+        let (before, cap) = if resource == Resource::PpMaximum {
+            (maximum, 10)
         } else {
-            ("current", current, maximum)
+            (current, maximum)
         };
         let actual = requested.0.min(cap.saturating_sub(before));
         let after = before
             .checked_add(actual)
             .ok_or_else(|| invalid("PP recovery overflow"))?;
-        self.player_mut(seat)?.pp[key] = json!(after);
+        let updated_pp = &mut self.player_mut(seat)?.pp;
+        if resource == Resource::PpMaximum {
+            updated_pp.set_maximum(after);
+        } else {
+            updated_pp.set_current(after);
+        }
         if actual > 0 {
             let group = self.group();
             let event = if resource == Resource::PpCurrent {

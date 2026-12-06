@@ -1,7 +1,3 @@
-#![expect(
-    clippy::indexing_slicing,
-    reason = "Validated JSON uses total read indexing and constructed write maps."
-)]
 use super::internal::Label;
 use super::internal::{DamageOccurrence, SourceSnapshot};
 use super::player::events::ActionDetails;
@@ -74,7 +70,7 @@ impl Game {
             let source = string(&hit["source"]);
             let amount = int(&hit["amount"]);
             let (before, after) = if let Some(seat) = id.strip_suffix(".leader") {
-                let before = int(&self.player(seat)?.leader["life"]);
+                let before = self.player(seat)?.leader.life().unwrap_or_default();
                 let life = before.saturating_sub(amount);
                 self.change_life(seat, life)?;
                 life_changes.push((seat.to_owned(), before, life));

@@ -176,8 +176,8 @@ impl Game {
         let mut characters = None;
         let active = player_id(self.active())?;
         let mut holders = self.field_ids();
-        holders.extend(self.zone_ids("P1", "cemetery"));
-        holders.extend(self.zone_ids("P2", "cemetery"));
+        holders.extend(self.zone_ids("P1", "cemetery").map(str::to_owned));
+        holders.extend(self.zone_ids("P2", "cemetery").map(str::to_owned));
         holders.push(id.to_owned());
         for holder in holders {
             let (card, _) = self.internal_effective_print(&holder)?;

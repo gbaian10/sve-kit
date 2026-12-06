@@ -305,15 +305,15 @@ fn check_attack_omissions(
         format!("{opponent}.leader"),
         Some(AttackTarget::Leader(enemy)),
     ))
-    .chain(game.zone_ids(opponent, "field").into_iter().map(|id| {
+    .chain(game.zone_ids(opponent, "field").map(|id| {
         let target = game
-            .observed_object_handle(actor, &id)
+            .observed_object_handle(actor, id)
             .ok()
             .map(AttackTarget::Card);
-        (id, target)
+        (id.to_owned(), target)
     }))
     .collect::<Vec<_>>();
-    for id in game.zone_ids(mine, "field") {
+    for id in game.zone_ids_owned(mine, "field") {
         let source = game.observed_object_handle(actor, &id).ok();
         let card = &game
             .object(&id)
@@ -363,14 +363,14 @@ fn check_omissions(
     }
     for zone in ["hand", "ex", "cemetery", "banish", "field"] {
         for id in game.zone_ids(mine, zone) {
-            if !game.player_knows_object(actor, &id) {
+            if !game.player_knows_object(actor, id) {
                 continue;
             }
             let locating = |error: EngineFailure| {
                 (format!("{id} ({zone})"), Blocked::Fault(error.to_string()))
             };
-            let source = game.observed_object_handle(actor, &id).map_err(locating)?;
-            let card = &game.object(&id).map_err(locating)?.card;
+            let source = game.observed_object_handle(actor, id).map_err(locating)?;
+            let card = &game.object(id).map_err(locating)?.card;
             let listed = |kind| {
                 actions.intents.iter().any(|intent| {
                     intent.id.source.as_ref() == Some(&source) && intent.id.kind == kind
@@ -383,7 +383,7 @@ fn check_omissions(
                     format!("play {card} ({id}, {zone})"),
                     |branch| {
                         branch
-                            .play_main_card(&id, actor.player(), &mut false)
+                            .play_main_card(id, actor.player(), &mut false)
                             .map(|play| play != CardPlay::Cancelled)
                     },
                 )?;
@@ -398,7 +398,7 @@ fn check_omissions(
                     format!("activate {card} ({id}, {zone}) option {ordinal}"),
                     |branch| {
                         branch
-                            .activate_main_option(&id, ordinal, actor, &mut false)
+                            .activate_main_option(id, ordinal, actor, &mut false)
                             .map(|play| play != CardPlay::Cancelled)
                     },
                 )? {
@@ -414,7 +414,7 @@ fn check_omissions(
                         game,
                         actor,
                         format!("evolve {card} ({id}) option {ordinal}"),
-                        |branch| branch.begin_main_evolution(&id, ordinal, actor),
+                        |branch| branch.begin_main_evolution(id, ordinal, actor),
                     )? {
                         break;
                     }
@@ -496,7 +496,7 @@ fn board(game: &Game) -> Value {
         .collect::<Vec<_>>();
     let resources = ["P1", "P2"].map(|seat| {
         let player = game.player(seat).unwrap();
-        json!({"seat":seat,"life":player.leader["life"],"pp":player.pp,"ep":player.ep,"sep":player.sep,"deck":game.zone_ids(seat, "deck").len()})
+        json!({"seat":seat,"life":player.leader.life(),"pp":player.pp,"ep":player.ep,"sep":player.sep,"deck":game.zone_ids(seat, "deck").count()})
     });
     json!({"cards":cards, "resources":resources})
 }

@@ -5,6 +5,7 @@ use super::{
     Result, RuntimeZoneRef, SnapshotId, SourceInformation, TriggerAggregation, TriggerCondition,
     ZoneKind, invalid, optional_payment, player_id, unsupported,
 };
+use crate::game::Zone;
 use crate::game::internal::admission::PlannedAbility;
 use crate::game::internal::conditions::subject as subject_condition;
 use crate::game::internal::grant::EffectiveAbility;
@@ -274,12 +275,8 @@ impl Game {
             "evolve_deck" => ZoneKind::Evolve,
             _ => return Err(unsupported("departure destination")),
         };
-        let to_player = player_id(&Self::placement_controller(
-            previous,
-            destination,
-            side,
-            frame,
-        )?)?;
+        let zone = Zone::parse(destination).ok_or_else(|| invalid("unknown movement zone"))?;
+        let to_player = player_id(Self::placement_controller(previous, zone, side, frame)?.name())?;
         Ok(RuntimeZoneRef {
             player: to_player,
             kind,
@@ -293,13 +290,13 @@ impl Game {
     pub(super) fn movement_departures(
         &mut self,
         id: &str,
-        destinations: &BTreeMap<String, String>,
+        destinations: &BTreeMap<String, Zone>,
         before: SnapshotId,
         side: Option<&str>,
         frame: &Frame,
     ) -> Result<Vec<PendingOccurrence>> {
         let previous = self.object(id)?.clone();
-        let Some(destination) = destinations.get(id).map(String::as_str) else {
+        let Some(destination) = destinations.get(id).copied().map(Zone::name) else {
             return Ok(Vec::new());
         };
         if previous.zone != "field" || destination == "field" {
@@ -398,7 +395,7 @@ impl Game {
                 let mut information = SourceInformation::current(self, source)?;
                 if destinations
                     .get(&holder)
-                    .is_some_and(|zone| zone != "field")
+                    .is_some_and(|zone| *zone != Zone::Field)
                 {
                     information.seal(Some(self.information_snapshot(source.holder)?.at(before)));
                 }

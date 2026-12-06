@@ -21,7 +21,7 @@ use super::{
     Ability, AbilityKind, AbilityOrigin, CardPlay, Context, Game, Located, PlayerId, Result,
     RuntimeAbilitySource, ZoneKind, invalid, printed_origin, unsupported,
 };
-use crate::game::{Frame, Object};
+use crate::game::{Frame, Object, Zone};
 use crate::ir::events::subscriptions;
 use crate::ir::{
     BatchId, Cause, DecisionId, EventHeader, EventId, EventPattern, EventPayload,
@@ -303,7 +303,6 @@ impl Game {
                     super::seat_name(source.controller)?,
                     &self.object(holder)?.zone,
                 )
-                .iter()
                 .position(|id| id == holder)
                 .ok_or_else(|| invalid("trigger source has no public position"))?,
             )
@@ -400,7 +399,7 @@ impl Game {
     fn pending_source_departures(
         &self,
         ids: &[String],
-        destinations: &BTreeMap<String, String>,
+        destinations: &BTreeMap<String, Zone>,
     ) -> Result<Vec<PendingSourceDeparture>> {
         let mut updates = Vec::new();
         for pending in &self.card_runtime.pending {
@@ -412,7 +411,7 @@ impl Game {
                     if object.zone == "field"
                         && object.generation == event.object.generation.0
                         && self.state.ir_objects.get(id) == Some(&event.object.id.0)
-                        && destinations.get(id).is_some_and(|to| to != "field")
+                        && destinations.get(id).is_some_and(|to| *to != Zone::Field)
                     {
                         updates.push(PendingSourceDeparture {
                             pending: pending.id,
@@ -430,7 +429,7 @@ impl Game {
             let departing = if ids.contains(&pending.holder)
                 && destinations.get(&pending.holder).is_some_and(|to| {
                     self.object(&pending.holder).is_ok_and(|object| {
-                        object.zone != *to
+                        object.zone != to.name()
                             && object.generation == pending.source.holder.generation.0
                     })
                 }) {
@@ -439,7 +438,11 @@ impl Game {
                 pending
                     .information
                     .departing_equipment_host(self, &pending.holder, ids)
-                    .filter(|host| destinations.get(&host.id).is_some_and(|to| to != "field"))
+                    .filter(|host| {
+                        destinations
+                            .get(&host.id)
+                            .is_some_and(|to| *to != Zone::Field)
+                    })
             };
             if let Some(departing) = departing {
                 updates.push(PendingSourceDeparture {
@@ -457,7 +460,7 @@ impl Game {
     pub(in crate::game) fn internal_before_departures(
         &mut self,
         ids: &[String],
-        destinations: &BTreeMap<String, String>,
+        destinations: &BTreeMap<String, Zone>,
         side: Option<&str>,
         frame: &Frame,
     ) -> Result<DeparturePlan> {
@@ -470,7 +473,7 @@ impl Game {
         for id in ids {
             plan.history.extend(self.internal_departure_history(
                 id,
-                destinations.get(id).map(String::as_str),
+                destinations.get(id).copied().map(Zone::name),
                 frame,
             )?);
             let object = self.object(id)?.clone();
@@ -479,7 +482,7 @@ impl Game {
             for pending in observed {
                 plan.departures.push((pending, object.clone()));
             }
-            let delayed_destination = destinations.get(id).map_or("", String::as_str);
+            let delayed_destination = destinations.get(id).copied().map_or("", Zone::name);
             let delayed = self.delayed_departures(
                 &object,
                 delayed_destination,
@@ -493,7 +496,7 @@ impl Game {
             for pending in delayed {
                 plan.departures.push((pending, object.clone()));
             }
-            let Some(destination) = destinations.get(id).map(String::as_str) else {
+            let Some(destination) = destinations.get(id).copied().map(Zone::name) else {
                 continue;
             };
             if object.zone != "field" || destination == "field" {

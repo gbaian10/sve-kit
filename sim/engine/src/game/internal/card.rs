@@ -3,7 +3,7 @@ use super::processing;
 use super::tokens::PaidX;
 use super::{
     CandidateAdmission, Context, Execution, Fact, Game, InstructionOutcome, Progress, admission,
-    int, player_id, seat_name, unsupported,
+    player_id, seat_name, unsupported,
 };
 use super::{CostPaymentPurpose, CostStepPayment};
 use crate::catalog::{PrintingSlot, RuntimeCards, SelectedEffects};
@@ -830,7 +830,7 @@ impl Game {
         let cause = execution.frame().cause;
         let seat = seat_name(actor)?;
         let player = self.player_mut(seat)?;
-        let current = int(&player.pp["current"]);
+        let current = player.pp.current().unwrap_or_default();
         if current < amount.0 {
             return Err(crate::EngineFailure::IllegalPlay(
                 "insufficient PP for whole-card payment".into(),
@@ -839,7 +839,7 @@ impl Game {
         let remaining = current
             .checked_sub(amount.0)
             .ok_or_else(|| invalid("PP payment overflow"))?;
-        player.pp["current"] = json!(remaining);
+        player.pp.set_current(remaining);
         self.record_player_resource(seat, "pp", current, remaining, &cause);
         processing::record_pp_payment(execution, actor, amount);
         Ok(Quantity {

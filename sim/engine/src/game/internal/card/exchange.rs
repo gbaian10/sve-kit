@@ -5,7 +5,7 @@ use super::selection::constraints::{
     DistinctProperties, PropertyKey, check_count, original_material_cost, unique_handles,
 };
 use super::selection::groups::GroupConstraints;
-use super::{Execution, Game, Result, int, invalid, seat_name, unsupported};
+use super::{Execution, Game, Result, invalid, seat_name, unsupported};
 use crate::game::internal::player::CandidateLinks;
 use crate::game::internal::{
     DistributionMember, ExchangeMaterialPayment, ExchangePayment, InputDomain, InstructionOutcome,
@@ -544,15 +544,15 @@ impl Game {
         let controller = seat_name(execution.context.controller)?;
         let mut members = Vec::new();
         for id in self.zone_ids(controller, zone) {
-            let object = self.object(&id)?;
+            let object = self.object(id)?;
             if (zone == "hand" && id == execution.context.source)
-                || !search::matches_candidate(self, &id, &condition)?
+                || !search::matches_candidate(self, id, &condition)?
                 || ((posture || standing) && object.state.is(Flag::Acted))
             {
                 continue;
             }
             let original_cost = if constraint.distinct_by == Some(ObjectProperty::Cost) {
-                let Some(cost) = original_material_cost(self, &id)? else {
+                let Some(cost) = original_material_cost(self, id)? else {
                     continue;
                 };
                 Some(cost)
@@ -560,7 +560,7 @@ impl Game {
                 None
             };
             let candidate = MaterialCandidate {
-                reference: execution.reference(self, &id)?,
+                reference: execution.reference(self, id)?,
                 original_cost,
             };
             if zone == "hand" && (object.owner != controller || object.controller != controller) {
@@ -574,12 +574,12 @@ impl Game {
                 } else {
                     "banish"
                 };
-                if object.controller != controller || self.restricted(&id, permission)? {
+                if object.controller != controller || self.restricted(id, permission)? {
                     continue;
                 }
                 // Acting leaves the evolved face and its attachments in place.
                 if !posture {
-                    let kind = self.object_type(&id)?;
+                    let kind = self.object_type(id)?;
                     let evolved = object.state.has_evolution_link_value();
                     if kind.contains("アドバンス")
                         || ((evolved || kind.contains("トークン"))
@@ -587,7 +587,7 @@ impl Game {
                                 || object.owner != controller
                                 || !field_put_special_kind(kind, evolved)))
                         || object.state.has_links()
-                        || self.internal_equipment_links(&id)?
+                        || self.internal_equipment_links(id)?
                     {
                         continue;
                     }
@@ -680,7 +680,13 @@ impl Game {
             execution,
             accepted.then_some(&exchange.definition.change),
         )?;
-        if int(&self.player(seat_name(execution.context.controller)?)?.pp["current"]) < pay_pp {
+        if self
+            .player(seat_name(execution.context.controller)?)?
+            .pp
+            .current()
+            .unwrap_or_default()
+            < pay_pp
+        {
             return Ok(false);
         }
         if accepted && !exchange_shape::pp_increase(&exchange.definition) {

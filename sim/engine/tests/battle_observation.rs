@@ -214,6 +214,52 @@ fn legacy_object_state_preserves_fixture_patches_and_saved_field_presence() {
 }
 
 #[test]
+fn legacy_save_keeps_anonymous_order_and_resource_fields() {
+    let mut initial = position("secret-a");
+    initial["players"]["P2"]["zones"]["hand"] = json!([
+        {"filler":2_u64},
+        {"id":"opponent-secret","card":"secret-a"},
+        {"filler":1_u64}
+    ]);
+    initial["players"]["P2"]["pp"]["annotation"] = Value::Null;
+    let original = game(&initial);
+    let digest = original.digest().unwrap();
+    let saved = serde_json::to_value(original).unwrap();
+    let stored = &saved["state"]["players"]["P2"];
+    assert_eq!(
+        stored["zones"]["hand"],
+        json!([{"filler":2_u64}, "opponent-secret", {"filler":1_u64}])
+    );
+    assert_eq!(stored["pp"], initial["players"]["P2"]["pp"]);
+    // Unknown seats and zones are rejected instead of being dropped from the save.
+    let mut extra_seat = saved.clone();
+    extra_seat["state"]["players"]["P3"] = stored.clone();
+    serde_json::from_value::<Game>(extra_seat).unwrap_err();
+    let mut unknown_zone = saved.clone();
+    unknown_zone["state"]["players"]["P2"]["zones"]["graveyard"] = json!([]);
+    serde_json::from_value::<Game>(unknown_zone).unwrap_err();
+
+    let restored: Game = serde_json::from_value(saved.clone()).unwrap();
+    assert_eq!(restored.digest().unwrap(), digest);
+    assert_eq!(serde_json::to_value(&restored).unwrap(), saved);
+    for viewer in [Viewer::P1, Viewer::P2] {
+        let observation = restored.observe(viewer).unwrap();
+        let hand = observation.players[1]
+            .zones
+            .iter()
+            .find(|zone| zone.kind == ObservedZone::Hand)
+            .unwrap();
+        assert_eq!(hand.count, 4);
+        let positions = hand.cards.iter().map(|card| card.position);
+        if viewer == Viewer::P2 {
+            assert!(positions.eq([Some(2_u64)]));
+        } else {
+            assert_eq!(positions.count(), 0);
+        }
+    }
+}
+
+#[test]
 fn another_seats_private_knowledge_does_not_change_disclosure_metadata() {
     let original = game(&position("secret-a"));
     let mut saved = serde_json::to_value(&original).unwrap();

@@ -23,11 +23,11 @@ impl Game {
         let source = self.object(execution.object_id(reference)?)?;
         let mut members = Vec::new();
         for id in self.zone_ids(&source.controller, "evolve_deck") {
-            if self.evolution_resource_matches(&source.id, &id, 0, &specification.destination)?
-                && self.catalog.face(&self.object(&id)?.card, 0)?["card_type"]
+            if self.evolution_resource_matches(&source.id, id, 0, &specification.destination)?
+                && self.catalog.face(&self.object(id)?.card, 0)?["card_type"]
                     == "フォロワー・エボルヴ"
             {
-                members.push(execution.reference(self, &id)?);
+                members.push(execution.reference(self, id)?);
             }
         }
         Ok(members)

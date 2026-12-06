@@ -2,7 +2,6 @@
 
 use super::super::declarations::probe::{MAX_ANSWERS, cost_selections};
 use super::{cost, destination, intrinsic, non_pp_play, usable};
-use crate::game::int;
 use crate::game::internal::{Context, DeclarationMode, Execution, Game, InputDomain, Result, Wait};
 use crate::game::player::observation::{CardObservation, EffectSource, seat};
 use crate::game::player::{
@@ -69,7 +68,7 @@ impl Game {
         let player = self.player(actor)?;
         Ok(EvolutionPayment {
             total_pp,
-            available_pp: int(&player.pp["current"]),
+            available_pp: player.pp.current().unwrap_or_default(),
             ep_allowed: player.ep > 0 && total_pp > 0,
             super_allowed: player.sep > 0 && self.can_super_evolve(actor),
         })
@@ -83,20 +82,20 @@ impl Game {
     ) -> Result<Vec<Form>> {
         let mut forms = Vec::new();
         for holder in self.zone_ids(seat(actor), "evolve_deck") {
-            if !self.player_knows_object(actor, &holder) {
+            if !self.player_knows_object(actor, holder) {
                 continue;
             }
-            let object = self.object(&holder)?;
-            let card = self.main_object(actor, &holder)?;
+            let object = self.object(holder)?;
+            let card = self.main_object(actor, holder)?;
             let count = self
                 .catalog
                 .cards
                 .get(&object.card)
                 .map_or(0, |definition| definition.faces.len());
             for face in 0..count {
-                if self.evolution_pair(source, &holder, face, destination)? {
+                if self.evolution_pair(source, holder, face, destination)? {
                     forms.push(Form {
-                        holder: holder.clone(),
+                        holder: holder.to_owned(),
                         generation: object.generation,
                         card: card.clone(),
                         face,

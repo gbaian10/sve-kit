@@ -22,7 +22,7 @@ impl Game {
             .state
             .objects
             .values()
-            .filter(|object| object.zone == zone)
+            .filter(|object| object.zone == zone.name())
             .cloned()
             .collect::<Vec<_>>();
         let mut changed = false;
@@ -38,16 +38,9 @@ impl Game {
                 continue;
             };
             if controller != object.controller {
-                self.player_mut(&object.controller)?
-                    .zones
-                    .entry(zone.into())
-                    .or_default()
-                    .retain(|id| id != &object.id);
-                self.player_mut(&controller)?
-                    .zones
-                    .entry(zone.into())
-                    .or_default()
-                    .push(json!(&object.id));
+                self.remove_zone_member(&object.controller, zone.name(), &object.id)?;
+                self.zone_mut(&controller, zone)?
+                    .push(super::Member::Object(object.id.clone()));
                 self.object_mut(&object.id)?
                     .controller
                     .clone_from(&controller);

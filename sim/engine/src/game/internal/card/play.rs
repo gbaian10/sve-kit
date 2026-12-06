@@ -3,7 +3,7 @@ use super::super::{Answer, DecisionToken, DecisionView, DeclarationMode, InputDo
 use super::{
     Ability, Activation, Context, Execution, ExecutionId, Expr, Fact, Game, Generation, Int,
     Located, Nat, Node, PlayerId, Result, ResumeStage, RuntimeAbilitySource, SourceSpan, Step,
-    admission, int, invalid, seat_name, unsupported,
+    admission, invalid, seat_name, unsupported,
 };
 use crate::game::internal::processing::{
     discard_selection_round, disclose_played_source, enter_play_phase, record_target_declaration,
@@ -935,9 +935,9 @@ fn quick_cost_shape(action: &Action) -> bool {
 impl Game {
     fn internal_choice_any(&self, actor: PlayerId) -> Result<bool> {
         for holder in self.zone_ids(seat_name(actor)?, "ex") {
-            if self.effective_printing_loaded(&holder)?
+            if self.effective_printing_loaded(holder)?
                 && self
-                    .internal_printed_abilities(&holder)?
+                    .internal_printed_abilities(holder)?
                     .iter()
                     .any(|ability| choice_rules::is_static(&ability.node))
             {
@@ -1368,7 +1368,7 @@ impl Game {
             let spells = self.internal_spell_chain(PlayerId { seat })?;
             counts.insert(
                 seat,
-                (spells, Nat(u64::try_from(cards.len()).map_err(invalid)?)),
+                (spells, Nat(u64::try_from(cards.count()).map_err(invalid)?)),
             );
         }
         Ok(counts)

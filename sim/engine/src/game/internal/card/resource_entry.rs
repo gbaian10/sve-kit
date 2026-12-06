@@ -6,7 +6,6 @@ use super::{
     Ability, AbilityOrigin, Action, CostSpec, Expr, Game, Int, KeywordId, Located, Nat, Node,
     Result, invalid, seat_name, unsupported,
 };
-use crate::game::int;
 use crate::game::internal::player::CandidateLinks;
 use crate::game::object_state::Flag;
 use crate::game::player::SelectionQuestion;
@@ -379,11 +378,10 @@ impl Game {
             .rule_bindings
             .matches_resource(if ride { "drive_point" } else { "meal_item" }, &[])?;
         for id in self.zone_ids(seat_name(execution.context.controller)?, "evolve_deck") {
-            if !self.object(&id)?.state.is(Flag::FaceUp)
-                && self
-                    .card_matches_resource(&id, if ride { "drive_point" } else { "meal_item" })?
+            if !self.object(id)?.state.is(Flag::FaceUp)
+                && self.card_matches_resource(id, if ride { "drive_point" } else { "meal_item" })?
             {
-                members.push(execution.reference(self, &id)?);
+                members.push(execution.reference(self, id)?);
             }
         }
         Ok(members)
@@ -406,7 +404,12 @@ impl Game {
         let player = self.player(seat_name(execution.context.controller)?)?;
         let ep_allowed = player.ep > 0 && entry.pp > 0;
         if members.len() < count
-            || int(&player.pp["current"]).saturating_add(i64::from(ep_allowed)) < entry.pp
+            || player
+                .pp
+                .current()
+                .unwrap_or_default()
+                .saturating_add(i64::from(ep_allowed))
+                < entry.pp
         {
             return Err(crate::EngineFailure::IllegalPlay(
                 "insufficient entry resources".into(),

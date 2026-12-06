@@ -3,7 +3,7 @@
     reason = "Opening flow is a constructed, serializable protocol state."
 )]
 use super::legal::permutations;
-use super::{Frame, Game, int, list, other, string};
+use super::{Frame, Game, Member, Pp, Zone, list, other, string};
 use crate::game::object_state::Flag;
 use crate::ir::Position;
 use crate::{EngineFailure, Result, invalid};
@@ -66,12 +66,12 @@ impl Game {
     pub(in crate::game) fn start_amulets(&self, seat: &str) -> Result<Vec<String>> {
         let mut ids = Vec::new();
         for id in self.zone_ids(seat, "deck") {
-            let start = match self.internal_start_amulet(&id)? {
+            let start = match self.internal_start_amulet(id)? {
                 Some(start) => start,
-                None => self.keywords(&id)?.contains("start_amulet"),
+                None => self.keywords(id)?.contains("start_amulet"),
             };
             if start {
-                ids.push(id);
+                ids.push(id.to_owned());
             }
         }
         Ok(ids)
@@ -106,7 +106,7 @@ impl Game {
                 .collect(),
             _ => {
                 let mut options = vec![json!({"do":"mulligan","redo":false})];
-                for order in permutations(&self.zone(seat, "hand")) {
+                for order in permutations(self.zone(seat, "hand")) {
                     options.push(json!({"do":"mulligan","redo":true,"order":order}));
                 }
                 options
@@ -188,16 +188,9 @@ impl Game {
 
     fn place_start_amulet(&mut self, seat: &str, id: &str) -> Result<()> {
         let player_before = self.player_movement_before(&[id.into()]);
-        self.player_mut(seat)?
-            .zones
-            .entry("deck".into())
-            .or_default()
-            .retain(|value| value != id);
-        self.player_mut(seat)?
-            .zones
-            .entry("field".into())
-            .or_default()
-            .push(json!(id));
+        self.remove_zone_member(seat, "deck", id)?;
+        self.zone_mut(seat, Zone::Field)?
+            .push(Member::Object(id.into()));
         let object = self.object_mut(id)?;
         object.zone = "field".into();
         object.generation = object.generation.saturating_add(1);
@@ -221,19 +214,21 @@ impl Game {
         let mut deck = Vec::new();
         for item in self.zone(seat, "deck") {
             if remaining == 0 {
-                deck.push(item);
+                deck.push(item.clone());
                 continue;
             }
-            if let Some(id) = item.as_str() {
+            if let Some(id) = item.id() {
                 ids.push(id.to_owned());
                 remaining = remaining.saturating_sub(1);
             } else {
-                let count = int(&item["filler"]);
+                let count = item.anonymous_count();
                 let take = count.min(remaining);
                 remaining = remaining.saturating_sub(take);
                 unknown = unknown.saturating_add(take);
                 if count > take {
-                    deck.push(json!({"filler":count.saturating_sub(take)}));
+                    deck.push(Member::Filler {
+                        filler: u64::try_from(count.saturating_sub(take)).map_err(invalid)?,
+                    });
                 }
             }
         }
@@ -241,13 +236,11 @@ impl Game {
             return Err(invalid("opening deck has fewer than four cards"));
         }
         self.move_objects(&ids, "hand", None, None, frame)?;
-        self.player_mut(seat)?.zones.insert("deck".into(), deck);
+        *self.zone_mut(seat, Zone::Deck)? = deck;
         if unknown > 0 {
-            self.player_mut(seat)?
-                .zones
-                .entry("hand".into())
-                .or_default()
-                .push(json!({"filler":unknown}));
+            self.zone_mut(seat, Zone::Hand)?.push(Member::Filler {
+                filler: u64::try_from(unknown).map_err(invalid)?,
+            });
         }
         Ok(())
     }
@@ -256,13 +249,14 @@ impl Game {
         let first = string(&self.state.turn["first_player"]).to_owned();
         for seat in ["P1", "P2"] {
             let player = self.player_mut(seat)?;
-            player.pp = json!({"current":i64::from(seat==first),"max":i64::from(seat==first)});
+            let starting_pp = i64::from(seat == first);
+            player.pp = Pp::new(starting_pp, starting_pp);
             player.ep = if seat == first { 0 } else { 3 };
             player.ep_capacity = player.ep;
             player.sep = 1;
             player.sep_available_from = Some(super::sep_unlock_turn(&first, seat));
-            player.leader["life"] = json!(20_i64);
-            let public = self.zone_ids(seat, "field");
+            player.leader.set_life(20);
+            let public = self.zone_ids_owned(seat, "field");
             for id in &public {
                 self.object_mut(id)?
                     .state
@@ -280,6 +274,13 @@ impl Game {
     }
 
     fn shuffle_opening_decks(&mut self) -> Result<()> {
+        fn multiset(items: &[Member]) -> (Vec<&str>, i64) {
+            let mut ids = items.iter().filter_map(Member::id).collect::<Vec<_>>();
+            ids.sort_unstable();
+            let fillers = items.iter().map(Member::anonymous_count).sum::<i64>();
+            (ids, fillers)
+        }
+
         for seat in ["P1", "P2"] {
             let deck = self.zone(seat, "deck");
             let script = self.state.random["shuffles"]
@@ -290,35 +291,32 @@ impl Game {
                 if script["player"] != seat || script["zone"] != "deck" {
                     return Err(invalid("opening shuffle belongs to another zone"));
                 }
-                let result = list(&script["result"]);
-                let multiset = |items: &[Value]| {
-                    let mut ids = items
-                        .iter()
-                        .filter(|value| value.is_string())
-                        .map(Value::to_string)
-                        .collect::<Vec<_>>();
-                    ids.sort();
-                    let fillers = items.iter().map(|value| int(&value["filler"])).sum::<i64>();
-                    (ids, fillers)
-                };
-                if multiset(&deck) != multiset(&result) {
+                let result = list(&script["result"])
+                    .into_iter()
+                    .map(Member::from_legacy)
+                    .collect::<Vec<_>>();
+                if multiset(deck) != multiset(&result) {
                     return Err(invalid("opening shuffle changed the card multiset"));
                 }
-                self.player_mut(seat)?.zones.insert("deck".into(), result);
+                *self.zone_mut(seat, Zone::Deck)? = result;
                 self.state.random_index = self.state.random_index.saturating_add(1);
-                let ids = self.zone_ids(seat, "deck");
+                let ids = self.zone_ids_owned(seat, "deck");
                 for knowledge in self.state.knowledge.values_mut() {
                     for id in &ids {
                         knowledge.forget_location(id);
                     }
                 }
             } else {
-                if deck.iter().any(Value::is_object) {
+                if deck.iter().any(|member| match member {
+                    Member::Object(_) => false,
+                    Member::Filler { .. } => true,
+                    Member::Legacy(value) => value.is_object(),
+                }) {
                     return Err(EngineFailure::Unsupported(
                         "anonymous pregame cards require a scripted shuffle".into(),
                     ));
                 }
-                self.shuffle(seat, &self.zone_ids(seat, "deck"))?;
+                self.shuffle(seat, &self.zone_ids_owned(seat, "deck"))?;
             }
         }
         Ok(())

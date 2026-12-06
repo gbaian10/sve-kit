@@ -164,7 +164,7 @@ impl Game {
             let deck = self.zone(seat, "deck");
             let Some(top) = deck.first() else { break };
             let id = top
-                .as_str()
+                .id()
                 .ok_or_else(|| unsupported("unidentified Drive top"))?
                 .to_owned();
             self.object(&id)?
@@ -202,13 +202,13 @@ impl Game {
                 let mut targets = Vec::new();
                 if matches!(icon, TriggerIcon::Critical | TriggerIcon::Stand) {
                     for candidate in self.zone_ids(seat, "field") {
-                        if self.object_type(&candidate)?.contains("フォロワー") {
+                        if self.object_type(candidate)?.contains("フォロワー") {
                             let handle = u64::try_from(wait.candidates.len()).map_err(invalid)?;
-                            wait.candidates.push(execution.reference(self, &candidate)?);
+                            wait.candidates.push(execution.reference(self, candidate)?);
                             targets.push(OrderCard {
                                 handle,
-                                card: self.object(&candidate)?.card.clone(),
-                                name: self.card_name(&candidate)?,
+                                card: self.object(candidate)?.card.clone(),
+                                name: self.card_name(candidate)?,
                                 object: None,
                             });
                         }

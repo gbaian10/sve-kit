@@ -127,8 +127,7 @@ impl Game {
                 super::super::seat_name(original.controller)?,
                 &self.object(&holder)?.zone,
             )
-            .iter()
-            .position(|id| id == &holder)
+            .position(|id| id == holder)
             .ok_or_else(|| invalid("delayed source position"))?,
         )
         .map_err(invalid)?;

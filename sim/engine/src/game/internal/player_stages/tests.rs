@@ -255,8 +255,8 @@ fn prohibited_empty_deck_does_not_fail_while_the_other_player_finishes_drawing()
     .unwrap();
     assert!(!game.state.draws_failed.contains("P1"));
     assert!(game.state.draws_failed.contains("P2"));
-    assert_eq!(game.zone_ids("P1", "hand").len(), 0);
-    assert_eq!(game.zone_ids("P2", "hand").len(), 2);
+    assert_eq!(game.zone_ids("P1", "hand").count(), 0);
+    assert_eq!(game.zone_ids("P2", "hand").count(), 2);
     assert_eq!(
         execution.receipts[&ReceiptId(1)],
         InstructionOutcome::Cards(CardQuantityOutcome {

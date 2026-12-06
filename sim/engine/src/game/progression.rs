@@ -138,7 +138,7 @@ impl Game {
             || !(0..=1).contains(&ep)
             || !(0..=1).contains(&sep)
             || pp.saturating_add(ep) != cost
-            || int(&player.pp["current"]) < pp
+            || player.pp.current().unwrap_or_default() < pp
             || player.ep < ep
             || player.sep < sep
             || (sep > 0 && !self.can_super_evolve(&frame.controller))
@@ -165,8 +165,8 @@ impl Game {
             ));
         }
         let resources = self.player_mut(&frame.controller)?;
-        let before = int(&resources.pp["current"]);
-        resources.pp["current"] = json!(before.saturating_sub(pp));
+        let before = resources.pp.current().unwrap_or_default();
+        resources.pp.set_current(before.saturating_sub(pp));
         resources.set_ep(resources.ep.saturating_sub(ep));
         resources.sep = resources.sep.saturating_sub(sep);
         self.record_player_resource(

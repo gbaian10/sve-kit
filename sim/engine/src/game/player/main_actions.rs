@@ -135,25 +135,25 @@ impl Game {
         let leader = format!("{}.leader", other(seat(actor)));
         let mut intents = Vec::new();
         for id in self.zone_ids(seat(actor), "field") {
-            if !self.object_type(&id)?.contains("フォロワー") {
+            if !self.object_type(id)?.contains("フォロワー") {
                 continue;
             }
             let mut targets = Vec::new();
-            if self.can_attack(&id, &leader)? {
+            if self.can_attack(id, &leader)? {
                 targets.push(AttackTarget::Leader(opponent));
             }
             for target in self.zone_ids(seat(opponent), "field") {
-                if self.can_attack(&id, &target)? {
-                    targets.push(AttackTarget::Card(self.main_object(actor, &target)?.handle));
+                if self.can_attack(id, target)? {
+                    targets.push(AttackTarget::Card(self.main_object(actor, target)?.handle));
                 }
             }
             if !targets.is_empty() {
-                let attacker = self.main_object(actor, &id)?;
+                let attacker = self.main_object(actor, id)?;
                 intents.push(MainIntent {
                     id: MainIntentId {
                         token,
                         source: Some(attacker.handle.clone()),
-                        generation: Some(self.object(&id)?.generation),
+                        generation: Some(self.object(id)?.generation),
                         kind: IntentKind::Attack,
                     },
                     kind: MainIntentKind::Attack {
@@ -165,17 +165,17 @@ impl Game {
         }
         for zone in ["hand", "ex", "cemetery", "banish"] {
             for id in self.zone_ids(seat(actor), zone) {
-                if !self.player_knows_object(actor, &id)
-                    || !self.main_card_declaration_available(&id, actor.player())?
+                if !self.player_knows_object(actor, id)
+                    || !self.main_card_declaration_available(id, actor.player())?
                 {
                     continue;
                 }
-                let card = self.main_object(actor, &id)?;
+                let card = self.main_object(actor, id)?;
                 intents.push(MainIntent {
                     id: MainIntentId {
                         token,
                         source: Some(card.handle.clone()),
-                        generation: Some(self.object(&id)?.generation),
+                        generation: Some(self.object(id)?.generation),
                         kind: IntentKind::Play,
                     },
                     kind: MainIntentKind::Play {
@@ -186,16 +186,16 @@ impl Game {
         }
         for zone in ["field", "hand", "ex", "cemetery"] {
             for id in self.zone_ids(seat(actor), zone) {
-                if !self.player_knows_object(actor, &id) {
+                if !self.player_knows_object(actor, id) {
                     continue;
                 }
-                for option in self.main_activation_options(&id, actor)? {
-                    let holder = self.main_object(actor, &id)?;
+                for option in self.main_activation_options(id, actor)? {
+                    let holder = self.main_object(actor, id)?;
                     intents.push(MainIntent {
                         id: MainIntentId {
                             token,
                             source: Some(holder.handle.clone()),
-                            generation: Some(self.object(&id)?.generation),
+                            generation: Some(self.object(id)?.generation),
                             kind: IntentKind::Activate(option.ordinal),
                         },
                         kind: MainIntentKind::Activate {
@@ -229,13 +229,13 @@ impl Game {
     ) -> Result<Vec<MainIntent>> {
         let mut intents = Vec::new();
         for id in self.zone_ids(seat(actor), "field") {
-            for option in self.main_evolution_options(&id, actor)? {
-                let holder = self.main_object(actor, &id)?;
+            for option in self.main_evolution_options(id, actor)? {
+                let holder = self.main_object(actor, id)?;
                 intents.push(MainIntent {
                     id: MainIntentId {
                         token,
                         source: Some(holder.handle.clone()),
-                        generation: Some(self.object(&id)?.generation),
+                        generation: Some(self.object(id)?.generation),
                         kind: IntentKind::Evolve(option.ordinal),
                     },
                     kind: MainIntentKind::Evolve {

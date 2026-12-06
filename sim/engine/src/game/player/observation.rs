@@ -40,7 +40,6 @@ use crate::game::{Game, Object};
 use crate::ir::{EvolutionState, Phase, Posture, Stat};
 use crate::{Result, invalid};
 use core::result;
-use serde_json::Value;
 use sve_battle_contract::{
     QuestionId, Seat,
     observation::{self as wire, LimitBreakStage, TurnView},
@@ -345,10 +344,8 @@ pub(in crate::game) fn zone(value: &str) -> Result<ObservedZone> {
     }
 }
 
-fn public_resource(value: &Value) -> Result<i64> {
-    value
-        .as_i64()
-        .ok_or_else(|| invalid("invalid public resource"))
+fn public_resource(value: Option<i64>) -> Result<i64> {
+    value.ok_or_else(|| invalid("invalid public resource"))
 }
 
 const fn rule_stage(shape: &QuestionShape) -> Option<wire::ProcessingStage> {
@@ -691,7 +688,8 @@ impl Game {
     fn observed_player(&self, perspective: Viewer, player: Viewer) -> Result<PlayerObservation> {
         let data = self.player(seat(player))?;
         let mut zones = Vec::new();
-        for (name, items) in &data.zones {
+        for (kind, items) in data.zones.iter() {
+            let name = kind.name();
             if name == "void" {
                 continue;
             }
@@ -699,25 +697,20 @@ impl Game {
             let mut cards = Vec::new();
             let mut offset = 0_u64;
             for item in items {
-                if let Some(id) = item.as_str() {
-                    if self.player_knows_object(perspective, id) {
-                        cards.push(ZoneCard {
-                            position: ordered.then_some(offset),
-                            card: self.observed_card(perspective, id)?,
-                        });
-                    }
-                    offset = offset
-                        .checked_add(1)
-                        .ok_or_else(|| invalid("zone count overflow"))?;
-                } else {
-                    offset = offset
-                        .checked_add(
-                            item["filler"]
-                                .as_u64()
-                                .ok_or_else(|| invalid("invalid anonymous zone member"))?,
-                        )
-                        .ok_or_else(|| invalid("zone count overflow"))?;
+                if let Some(id) = item.id()
+                    && self.player_knows_object(perspective, id)
+                {
+                    cards.push(ZoneCard {
+                        position: ordered.then_some(offset),
+                        card: self.observed_card(perspective, id)?,
+                    });
                 }
+                let width = item
+                    .observed_width()
+                    .ok_or_else(|| invalid("invalid anonymous zone member"))?;
+                offset = offset
+                    .checked_add(width)
+                    .ok_or_else(|| invalid("zone count overflow"))?;
             }
             if !ordered {
                 cards.sort_by(|left, right| left.card.handle.cmp(&right.card.handle));
@@ -734,9 +727,9 @@ impl Game {
         Ok(PlayerObservation {
             player,
             resources: Resources {
-                life: public_resource(&data.leader["life"])?,
-                pp: public_resource(&data.pp["current"])?,
-                maximum_pp: public_resource(&data.pp["max"])?,
+                life: public_resource(data.leader.life())?,
+                pp: public_resource(data.pp.current())?,
+                maximum_pp: public_resource(data.pp.maximum())?,
                 ep: data.ep,
                 ep_capacity: data.ep_capacity,
                 ep_used: data

@@ -24,8 +24,7 @@ impl Game {
         }
         let life = payer
             .leader
-            .get("life")
-            .and_then(serde_json::Value::as_i64)
+            .life()
             .ok_or_else(|| invalid("invalid leader life"))?;
         if life < amount {
             return Err(EngineFailure::IllegalPlay(
@@ -62,8 +61,7 @@ impl Game {
         let before = self
             .player(seat)?
             .leader
-            .get("life")
-            .and_then(serde_json::Value::as_i64)
+            .life()
             .ok_or_else(|| invalid("invalid leader life"))?;
         let after = match change {
             NumericChange::Add { amount } => before

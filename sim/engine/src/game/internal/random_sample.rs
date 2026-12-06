@@ -91,7 +91,7 @@ impl Game {
             return Err(invalid("one hand sample player"));
         };
         let seat = seat_name(*player)?;
-        let hand = self.zone_ids(seat, "hand");
+        let hand = self.zone_ids_owned(seat, "hand");
         // Anonymous members belong to the population; drawing around them would bias the sample.
         if i64::try_from(hand.len()).map_err(invalid)? != self.zone_count(seat, "hand") {
             return Err(unsupported("sampling anonymous hand members"));
