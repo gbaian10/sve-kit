@@ -400,7 +400,8 @@ comparison, on the held-out pool and under the budget, and all of them must come
 executable and one set of inputs. The pair file must contain the scheduled number of rows,
 numbered from zero, with the corresponding engine seed and both seat assignments in order.
 A truncated pair or an absent `winner` field is an error. A rules draw has an explicit
-`"winner": null`. A comparison no report answers is `not_run`.
+`"winner": null`. A comparison no report answers is `not_run`. The digest seals the contest
+file's bytes. Changes to how `stats` decides a verdict belong to the tool version.
 
 #### Scoring
 
@@ -485,9 +486,9 @@ interval    = [L, U] if L ≤ U, otherwise [0, 1]
 
 Lower predicted variance permits larger stakes and can narrow the interval for consistent
 scores. Earlier pairs set each stake, so changing the pair order can change the bounds for
-the same observed win rate. The win-rate lower bound can exceed the observed rate. Bisect
-each end as for the sequential interval. If the two score tails have no overlap, report
-the full feasible range [0, 1]. This conservative interval preserves coverage.
+the same observed win rate. Bisect each end as for the sequential interval. If the two score
+tails have no overlap, report the full feasible range [0, 1]. This conservative interval
+preserves coverage.
 
 The schedule draws from the same pool and weights on every pair, giving each value a
 common conditional mean given the past. If each conditional mean is at most `m`, the
@@ -499,8 +500,11 @@ together with probability at least `1 − alpha`. Allocating `alpha / 2` per tai
 score interval coverage of at least `1 − alpha`. Both guarantees include small samples
 and pairs in which one player wins both games.
 
-The comparison is `pass` when `lower_bound > 1/2` and `fail` otherwise. A halting match
-in any scheduled pair yields `halted` and the report omits the fixed-sample bounds.
+The comparison is `pass` when both `lower_bound > 1/2` and `w > 1/2`, and `fail`
+otherwise. Requiring an observed majority prevents a pass when a nonstationary pair
+sequence pushes the lower bound above half while the observed win rate is at most half.
+A halting match in any scheduled pair yields `halted` and the report omits the fixed-sample
+bounds.
 
 #### Judgement
 

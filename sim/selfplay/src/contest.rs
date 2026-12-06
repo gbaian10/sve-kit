@@ -629,7 +629,7 @@ impl Comparison {
                 );
                 put(json!(compared));
                 put(json!({"family_size": family}));
-                let decision = if compared.lower_bound > 0.5_f64 {
+                let decision = if compared.lower_bound > 0.5_f64 && compared.win_rate > 0.5_f64 {
                     "pass"
                 } else {
                     "fail"
@@ -860,6 +860,21 @@ mod tests {
         assert_eq!(strict[1]["halt"], json!({"pair": 2, "game": 0}));
         assert!(strict[1].get("lower_bound").is_none());
         assert!(strict[1].get("interval").is_none());
+    }
+
+    #[test]
+    fn a_baseline_fails_at_half_wins_even_when_the_lower_bound_exceeds_half() {
+        // The opening sweeps give later wins larger bets than the closing losses.
+        let mut games = vec![[won(Some("a")), won(Some("a"))]; 100];
+        games.resize(200, [won(Some("b")), won(Some("b"))]);
+        let mut rules = contest(&forfeits());
+        rules["comparisons"][1]["pairs"] = json!(games.len());
+        let results = judged(&rules, &[report(2, ["x", "random"], &games)]);
+        let baseline = &results[1];
+
+        assert_eq!(baseline["win_rate"], 0.5);
+        assert!(baseline["lower_bound"].as_f64().unwrap() > 0.5);
+        assert_eq!(baseline["decision"], "fail");
     }
 
     #[test]
