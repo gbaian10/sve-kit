@@ -100,6 +100,12 @@ export interface PriceContext {
   readonly upload: (reply: Pick<Reply, "image">, watch: Stopwatch) => Promise<Upload[]>
   /** Null answers that prices are switched off. */
   readonly readPrices: PriceReader | null
+  /** The card handler applies the installation rules for card replies. */
+  readonly openCard: (
+    interaction: ButtonInteraction,
+    state: CardState,
+    watch: Stopwatch,
+  ) => Promise<void>
 }
 
 /** The quotes a shown preview was drawn from, by message: another order needs no download. */
@@ -113,7 +119,14 @@ const HELD_MS = 5 * 60_000
 
 type Edit = (payload: InteractionEditReplyOptions) => Promise<{ id: string }>
 
-export function createPriceHandler({ config, data, base, upload, readPrices }: PriceContext) {
+export function createPriceHandler({
+  config,
+  data,
+  base,
+  upload,
+  readPrices,
+  openCard,
+}: PriceContext) {
   const shown = new Map<string, LoadedPrices>()
   const latestEdits = new Map<string, symbol>()
   const edits = new Map<string, Promise<void>>()
@@ -201,6 +214,22 @@ export function createPriceHandler({ config, data, base, upload, readPrices }: P
         await whisper(stringsOf(lang).notOpen)
         return
       }
+      const selection = interaction.isStringSelectMenu() ? (interaction.values[0] ?? "") : undefined
+      let control: ReturnType<typeof readPriceControl> = null
+      if (!interaction.isChatInputCommand() && opened === null) {
+        control = readPriceControl(interaction.customId, selection)
+        if (
+          !interaction.message.flags.has(MessageFlags.Ephemeral) ||
+          (control && control.state.userId !== userId)
+        ) {
+          await whisper(stringsOf(lang).notOpen)
+          return
+        }
+        if (!control) {
+          await whisper(stringsOf(lang).botUpdated)
+          return
+        }
+      }
       if (readPrices === null) {
         log("price-off")
         await whisper(pricesOff(lang))
@@ -260,18 +289,10 @@ export function createPriceHandler({ config, data, base, upload, readPrices }: P
         await preview("price-card", () => replyToPriceState(data, opened, options))
         return
       }
-      const selection = interaction.isStringSelectMenu() ? interaction.values[0] : undefined
-      const control = readPriceControl(interaction.customId, selection)
-      if (
-        !interaction.message.flags.has(MessageFlags.Ephemeral) ||
-        (control && control.state.userId !== userId)
-      ) {
-        await whisper(stringsOf(lang).notOpen)
-        return
-      }
-      // An id this version cannot read: the message is from an older one.
-      if (!control) {
-        await whisper(stringsOf(lang).botUpdated)
+      if (control?.state.action === "card" && interaction.isButton()) {
+        const { intId, lang: cardLang, face } = control.state
+        await openCard(interaction, { intId, lang: cardLang, face }, watch)
+        done("price-view-card")
         return
       }
       const messageId = interaction.message.id

@@ -70,6 +70,16 @@ describe("custom_id", () => {
         origin: ORIGIN,
         userId: "123456789012345678",
       },
+      { action: "card", ...ORIGIN, imageSize: "large", origin: ORIGIN },
+      {
+        action: "price",
+        intId: 1030,
+        lang: "ja",
+        face: 0,
+        imageSize: "small",
+        origin: ORIGIN,
+        userId: "123456789012345678",
+      },
     ]
     for (const state of states) expect(decodeCustomId(encodeCustomId(state))).toEqual(state)
     expect(encodeCustomId(states[0]!)).toBe("v3:show:l:60593:zh:0:60593:zh:0")

@@ -81,15 +81,21 @@ gets the private "not open for use" answer before any quotes are read. `/sve-pri
 query and offers the same autocomplete suggestions as `/sve-card`. Picking a suggestion looks up
 that printing. Users without price access receive an empty suggestion list. Its answer is one
 Discord Components V2 container with the card image, the quotes and the menu of printings. The
-row below can link to the card's page on the configured site, change the image size (large across
-the box or small beside the name), and hide the controls. Each control carries the printing,
-the order of the quotes and the image size, so pressing one changes that alone, on the same
-private reply.
+row below can link to the card's page on the configured site, open the card, change the image size
+(large across the box or small beside the name), and hide the controls. The preview's redraw
+controls carry the printing, quote order and image size so each changes only the requested part
+of the same private reply.
 
 Pressing "View prices" opens the `/sve-price` preview for the card's current printing and face
 in a new reply visible only to the person who pressed it. The bot checks that person's
 `/sve-price` access before reading quotes. It sends a private "not open for use" message when
 access is denied. The person who opens the preview can use its controls.
+
+Pressing "View card" on a preview answers with the `/sve-card` reply for the printing and face the
+preview shows, in a new reply visible only to the person who pressed it. The button uses the
+preview's access and ownership checks. The card's site link and "View prices" button follow
+the installation rules above, and its controls redraw that private card. Its "View prices"
+button opens another private preview.
 
 Each quote is a line of shop (a link to the item's page), condition, price and stock, with the
 time it was checked in small text under it. Discord text has no colours, so the quotes are told
@@ -283,8 +289,8 @@ kind of emoji, written before the name in the heading.
 
 Each handled event records the event name, the time (ISO 8601, UTC) and numeric measurements.
 Card queries use `message`, `command` or `control`. Private previews use `price-command`,
-`price-card` (the price button of a card) or `price-control`. A `user_install` value of 1
-identifies the user-install authorization path.
+`price-card` (the price button of a card) or `price-control`. The card button of a preview uses
+`price-view-card`. A `user_install` value of 1 identifies the user-install authorization path.
 
 | Field                       | Meaning                                                                 |
 | --------------------------- | ----------------------------------------------------------------------- |
