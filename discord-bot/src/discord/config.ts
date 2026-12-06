@@ -4,7 +4,7 @@ import path from "node:path"
 
 import type { TextLang } from "../../../web/src/domain/search"
 import { parseEnv } from "../env-file"
-import type { PriceSource } from "../price/source"
+import { DEFAULT_CACHE_MIB, DEFAULT_INDEX_TTL_SECONDS, type PriceSource } from "../price/source"
 
 // Settings and secrets live in one file outside the repository (owner-only permissions). Nothing
 // here prints a value: error messages name the key that is wrong, never what it holds.
@@ -33,6 +33,10 @@ export interface BotConfig {
    * The names are private data, so the list lives here and not in the repository.
    */
   readonly priceShopOrder: readonly string[]
+  /** How long the price index is used before the site is asked again, in milliseconds. */
+  readonly priceIndexTtlMs: number
+  /** The most bytes of price files held in memory, as downloaded. */
+  readonly priceCacheBytes: number
   readonly defaultLang: TextLang
 }
 
@@ -64,6 +68,13 @@ function configuredOrigin(
       `${key} must be ${key === "PRICE_ORIGIN" ? "an HTTPS origin" : "an HTTP or HTTPS origin"}`,
     )
   return url.origin
+}
+
+function wholeNumber(values: Map<string, string>, key: string, fallback: number): number {
+  const value = values.get(key) ?? ""
+  if (value === "") return fallback
+  if (!/^\d{1,6}$/u.test(value)) throw new ConfigError(`${key} must be a whole number`)
+  return Number(value)
 }
 
 /** Settings from the parsed file. `home` resolves a leading `~/` in paths. */
@@ -110,6 +121,9 @@ export function readConfig(values: Map<string, string>, home: string): BotConfig
       .split(",")
       .map((shop) => shop.trim())
       .filter((shop) => shop !== ""),
+    priceIndexTtlMs:
+      wholeNumber(values, "PRICE_INDEX_TTL_SECONDS", DEFAULT_INDEX_TTL_SECONDS) * 1000,
+    priceCacheBytes: wholeNumber(values, "PRICE_CACHE_MIB", DEFAULT_CACHE_MIB) * 1024 * 1024,
     defaultLang,
   }
 }

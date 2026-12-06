@@ -121,11 +121,25 @@ The quotes are read from the site `PRICE_ORIGIN` names, which keeps them behind 
 Access, with the service token in the file `PRICE_ACCESS_FILE` names. Neither is written in this
 repository; without the two settings the command stays registered and answers the users it
 would show prices to with "not set up", and `check` and the `ready` line say `"prices": 0`.
-A preview stays up as it was drawn. The small line under the lowest price says when its quotes
-were read as a Discord timestamp (`<t:…:R>`), so every reader sees how long ago that was, in
-their own language, and the figure keeps counting. Each quote still carries the time its shop
-confirmed it, in Japan's time, and the mark for one that is past its shop's window.
+A preview stays up as it was drawn. The small line under the lowest price says when the site
+last gave or confirmed the index its quotes were drawn from, as a Discord timestamp (`<t:…:R>`),
+so every reader sees how long ago that was, in their own language, and the figure keeps
+counting. Each quote still carries the time its shop confirmed it, in Japan's time, and the mark
+for one that is past its shop's window.
 `bun run try -- --price …` draws the same preview with made-up quotes (`src/price/sample.ts`).
+
+The bot holds what it read in memory, so a card many people look up costs the site one read.
+The price index changes, so it is used for `PRICE_INDEX_TTL_SECONDS` (60 by default) and then
+asked again with its ETag: an unchanged one is confirmed without a download. The shops and the
+latest quotes of a family are in files named by their content, which never change, so they are
+held with no time limit, up to `PRICE_CACHE_MIB` (64 MiB by default, counted as downloaded) and
+256 files; past either, the least recently used go first. A new index lets go of the files it no
+longer names at once, and a file over half the limit is used without being held. Look-ups that
+want the same file while it downloads wait for that one request, and a failed read is never
+held: an index past its time that cannot be read again fails the look-up rather than show old
+quotes. The log line of a look-up counts how each file came (`price_<stage>_fetched`,
+`_revalidated`, `_cached` or `_joined`), and a `price-cache` line gives the number of files and
+bytes held every 100 look-ups and whenever files are let go.
 
 A command comes "through the guild's install" when it is used in a guild whose install Discord
 names in the interaction's `authorizing_integration_owners`. An authorized guild install also
@@ -328,21 +342,23 @@ One `KEY=value` file, by default `~/.config/svekit-bot/dev.env`; pass `--env <fi
 `SVEKIT_BOT_ENV` for another. It holds the bot token, so the bot refuses to start unless only
 its owner can read the file (`chmod 600`). The token is never logged.
 
-| Key                      | Required | Meaning                                                                   |
-| ------------------------ | -------- | ------------------------------------------------------------------------- |
-| `DISCORD_TOKEN`          | yes      | Bot token                                                                 |
-| `DISCORD_APPLICATION_ID` | yes      | Application id                                                            |
-| `ALLOWED_GUILD_IDS`      | yes      | Comma-separated guild ids the bot serves                                  |
-| `EXPORT_ROOT`            | yes      | Local export root (the directory holding `snapshots/` and `images/`)      |
-| `SNAPSHOT_ENTRY`         | no       | `preview` (default) or `index` for a release root                         |
-| `ALLOWED_USER_IDS`       | no       | Users answered, prices included, through their own install elsewhere      |
-| `ALLOWED_CHANNEL_IDS`    | no       | Answer `[[…]]` only in these channels and their threads                   |
-| `CACHE_DIR`              | no       | Disk cache for content-addressed snapshot files                           |
-| `SITE_URL`               | no       | Site origin for card links; without it replies carry no links             |
-| `PRICE_ORIGIN`           | no       | HTTPS origin of the site the quotes are read from; with the next, or none |
-| `PRICE_ACCESS_FILE`      | no       | `KEY=value` file with the id and secret of its Access service token       |
-| `PRICE_SHOP_ORDER`       | no       | Shops of a price preview listed shop by shop, in order: ids or names      |
-| `DEFAULT_LANG`           | no       | `zh-Hant` (default), `ja` or `en`: the reader's language for `[[…]]`      |
+| Key                       | Required | Meaning                                                                   |
+| ------------------------- | -------- | ------------------------------------------------------------------------- |
+| `DISCORD_TOKEN`           | yes      | Bot token                                                                 |
+| `DISCORD_APPLICATION_ID`  | yes      | Application id                                                            |
+| `ALLOWED_GUILD_IDS`       | yes      | Comma-separated guild ids the bot serves                                  |
+| `EXPORT_ROOT`             | yes      | Local export root (the directory holding `snapshots/` and `images/`)      |
+| `SNAPSHOT_ENTRY`          | no       | `preview` (default) or `index` for a release root                         |
+| `ALLOWED_USER_IDS`        | no       | Users answered, prices included, through their own install elsewhere      |
+| `ALLOWED_CHANNEL_IDS`     | no       | Answer `[[…]]` only in these channels and their threads                   |
+| `CACHE_DIR`               | no       | Disk cache for content-addressed snapshot files                           |
+| `SITE_URL`                | no       | Site origin for card links; without it replies carry no links             |
+| `PRICE_ORIGIN`            | no       | HTTPS origin of the site the quotes are read from; with the next, or none |
+| `PRICE_ACCESS_FILE`       | no       | `KEY=value` file with the id and secret of its Access service token       |
+| `PRICE_SHOP_ORDER`        | no       | Shops of a price preview listed shop by shop, in order: ids or names      |
+| `PRICE_INDEX_TTL_SECONDS` | no       | Seconds the price index is used before it is asked again (default 60)     |
+| `PRICE_CACHE_MIB`         | no       | Memory for price files held between look-ups, in MiB (default 64)         |
+| `DEFAULT_LANG`            | no       | `zh-Hant` (default), `ja` or `en`: the reader's language for `[[…]]`      |
 
 ```bash
 bun run check       # load the settings and the data, then exit (no connection)

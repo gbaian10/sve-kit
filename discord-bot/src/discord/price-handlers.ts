@@ -19,7 +19,7 @@ import {
   replyLayout,
 } from "../price/preview"
 import { replyToPriceCommand, replyToPriceControl, replyToPriceState } from "../price/respond"
-import { loadPrivatePrices, type PriceTiming, type PrivatePrices } from "../price/source"
+import { type PriceTiming, type PrivatePrices, privatePriceReader } from "../price/source"
 import { type CardState, decodeCustomId } from "../reply/custom-id"
 import type { Reply } from "../reply/message"
 import { stringsOf } from "../reply/strings"
@@ -68,7 +68,22 @@ export type PriceReader = (
 /** The reader for the source the settings name; null when they name none. */
 export function priceReader(config: BotConfig): PriceReader | null {
   const source = config.priceSource
-  return source === null ? null : (family, timing) => loadPrivatePrices(source, family, timing)
+  if (source === null) return null
+  return privatePriceReader(source, {
+    indexTtlMs: config.priceIndexTtlMs,
+    maxBytes: config.priceCacheBytes,
+    // How full the memory is, to tune its limits by: numbers only.
+    report: (state) => {
+      log("price-cache", {
+        lookups: state.lookups,
+        files: state.files,
+        bytes: state.bytes,
+        dropped_lru: state.droppedLru,
+        dropped_unlisted: state.droppedUnlisted,
+        too_large: state.tooLarge,
+      })
+    },
+  })
 }
 
 type PriceInteraction =
@@ -255,9 +270,11 @@ export function createPriceHandler({
             return held.prices
           }
           const result = await watch.time("price", () =>
-            readPrices(family, (stage, ms, bytes) => {
+            readPrices(family, (stage, ms, bytes, via) => {
               watch.add(`price_${stage}_ms`, ms)
               if (bytes !== undefined) watch.add(`price_${stage}_bytes`, bytes)
+              // Counts by how the file came, so the log shows how often memory answered.
+              if (via !== undefined) watch.add(`price_${stage}_${via}`, 1)
             }),
           )
           if ("failure" in result) log(`price-source-${result.failure}`)

@@ -1000,9 +1000,9 @@ describe("the line that reports a price look-up", () => {
   it("says the same for a price look-up, with each download apart, and nothing about its content", async () => {
     const priced = createHandlers(settings(), data, undefined, (_, timing) => {
       timing?.("access", 1)
-      timing?.("index", 20, 3000)
-      timing?.("shops", 30, 400)
-      timing?.("latest", 40, 50000)
+      timing?.("index", 20, 3000, "fetched")
+      timing?.("shops", 0, undefined, "cached")
+      timing?.("latest", 40, 50000, "fetched")
       return Promise.resolve({
         checkedAt: Date.now(),
         book: {
@@ -1034,15 +1034,19 @@ describe("the line that reports a price look-up", () => {
       price_access_ms: 1,
       price_index_ms: 20,
       price_index_bytes: 3000,
-      price_shops_ms: 30,
-      price_shops_bytes: 400,
+      price_index_fetched: 1,
+      // A file held in memory says so, and downloads nothing.
+      price_shops_ms: 0,
+      price_shops_cached: 1,
       price_latest_ms: 40,
       price_latest_bytes: 50000,
+      price_latest_fetched: 1,
       image_ms: expect.any(Number),
       image_bytes: expect.any(Number),
       edit_ms: expect.any(Number),
       ms: expect.any(Number),
     })
+    expect(line).not.toHaveProperty("price_shops_bytes")
     numbersOnly(line ?? {}, ["event", "time"])
   })
 })
