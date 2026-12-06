@@ -31,7 +31,7 @@ interface CardPricesProps {
 export function CardPrices(props: CardPricesProps) {
   const prefs = usePricePrefs()
   if (!prefs.enabled || prefs.position !== props.position) return null
-  return <VisiblePrices key={props.family + "/" + String(props.intId)} {...props} />
+  return <VisiblePrices {...props} />
 }
 
 function VisiblePrices(props: CardPricesProps) {
@@ -58,7 +58,9 @@ function VisiblePrices(props: CardPricesProps) {
       <h3 id={id} className="mb-1.5 text-13 font-semibold text-text-3">
         {t.title}
       </h3>
-      {seen && <PricePanel {...props} />}
+      {/* Another printing gets a fresh panel, but the block stays open: shrinking it back to
+          its heading would move the card while the next printing's prices load. */}
+      {seen && <PricePanel key={props.family + "/" + String(props.intId)} {...props} />}
     </section>
   )
 }

@@ -1,6 +1,6 @@
-import { fireEvent, render } from "@testing-library/react"
+import { act, fireEvent, render } from "@testing-library/react"
 import { useRef } from "react"
-import { beforeEach, describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { useFrameScroll } from "./useFrameScroll"
 
@@ -21,7 +21,10 @@ function Frame({
   const article = useRef<HTMLElement>(null)
   useFrameScroll({ article, active: true, pending, cardId, entryKey, faceHash })
   const content = (
-    <article ref={article}>
+    <article ref={article} data-testid="article">
+      <a href="#printing" data-testid="printing">
+        printing
+      </a>
       <section
         id="f:back"
         ref={(node) => {
@@ -59,7 +62,30 @@ function setup(first: Shown, modal = false) {
       scroller.scrollTop = top
       fireEvent.scroll(scroller)
     },
+    article: view.getByTestId("article"),
+    link: view.getByTestId("printing"),
   }
+}
+
+// jsdom lays nothing out: tests place the elements they read by their test id.
+const tops = new Map<string, number>()
+const heights = new Map<string, number>()
+function place(testId: string, top: number, height = 0) {
+  tops.set(testId, top)
+  heights.set(testId, height)
+}
+afterEach(() => {
+  tops.clear()
+  heights.clear()
+  vi.restoreAllMocks()
+})
+function layout() {
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    const id = this.dataset["testid"] ?? ""
+    return DOMRect.fromRect({ y: tops.get(id) ?? 0, height: heights.get(id) ?? 0 })
+  })
 }
 
 // History keys are unique per entry; the saved positions outlive a render, so each case gets its own.
@@ -108,6 +134,116 @@ describe("scrolling inside the card frame", () => {
       expect(frame.scroller.scrollTop).toBe(40)
     },
   )
+
+  it("keeps the position when going back to another printing of the same card", () => {
+    const frame = setup(card("a", "c:a"))
+    frame.scrollTo(300)
+    frame.show(card("b", "c:a"))
+    frame.scrollTo(40)
+    // Back to the printing it came from: the reader's place, not the one left on that entry.
+    frame.show(card("a", "c:a"))
+    expect(frame.scroller.scrollTop).toBe(40)
+  })
+
+  it("holds the clicked printing link where it was when the text above it changes", () => {
+    layout()
+    const frame = setup(card("a", "c:a"))
+    frame.scrollTo(300)
+    place("printing", 500)
+    fireEvent.click(frame.link)
+    // The new printing's text is 60px longer, so its link renders lower in the frame.
+    place("printing", 560)
+    frame.show(card("b", "c:a"))
+    expect(frame.scroller.scrollTop).toBe(360)
+  })
+
+  it("keeps the card's height while another printing loads and lets it go at the top", () => {
+    layout()
+    const frame = setup(card("a", "c:a"))
+    Object.defineProperty(frame.scroller, "clientHeight", { value: 900 })
+    place("article", 0, 1800)
+    frame.scrollTo(900)
+    frame.show(card("b", "c:a"))
+    expect(frame.article.style.minHeight).toBe("1800px")
+    expect(frame.scroller.scrollTop).toBe(900)
+    // Its own rows end above the view's bottom, so letting the height go would move the view.
+    frame.scrollTo(800)
+    expect(frame.article.style.minHeight).toBe("1800px")
+    frame.scrollTo(0)
+    expect(frame.article.style.minHeight).toBe("")
+  })
+
+  it("holds the card taller when the link cannot be kept in place within its current height", () => {
+    layout()
+    const frame = setup(card("a", "c:a"))
+    // A browser stops scrolling at the content's end: 1800px of card in a 900px view.
+    let top = 0
+    Object.defineProperty(frame.scroller, "scrollTop", {
+      get: () => top,
+      set: (value: number) => {
+        top = Math.min(value, Math.max(1800, parseFloat(frame.article.style.minHeight) || 0) - 900)
+      },
+    })
+    place("article", 0, 1800)
+    frame.scrollTo(900)
+    place("printing", 500)
+    fireEvent.click(frame.link)
+    // Longer text above the link while a block below it is still loading: no room to scroll 60px.
+    place("printing", 560)
+    frame.show(card("b", "c:a"))
+    expect(frame.scroller.scrollTop).toBe(960)
+    expect(frame.article.style.minHeight).toBe("1860px")
+  })
+
+  it("keeps holding the link while blocks load, until something else moves the view", () => {
+    layout()
+    const resized: ResizeObserverCallback[] = []
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: ResizeObserverCallback) {
+          resized.push(callback)
+        }
+        observe() {}
+        disconnect() {}
+      },
+    )
+    const loaded = () => {
+      act(() => {
+        for (const callback of resized) callback([], {} as ResizeObserver)
+      })
+    }
+    try {
+      const frame = setup(card("a", "c:a"))
+      frame.scrollTo(300)
+      place("printing", 500)
+      fireEvent.click(frame.link)
+      frame.show(card("b", "c:a"))
+      // A block above the link finishes loading 40px taller: the view follows the link.
+      place("printing", 540)
+      loaded()
+      expect(frame.scroller.scrollTop).toBe(340)
+      fireEvent.scroll(frame.scroller)
+      // Anything else that scrolls the view (find in page, a script) ends the hold.
+      frame.scrollTo(100)
+      place("printing", 580)
+      loaded()
+      expect(frame.scroller.scrollTop).toBe(100)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it("opens another card at the top without the height held for a printing", () => {
+    layout()
+    const frame = setup(card("a", "c:a"))
+    place("article", 0, 1800)
+    frame.scrollTo(900)
+    frame.show(card("b", "c:a"))
+    frame.show(card("c", "c:c"))
+    expect(frame.article.style.minHeight).toBe("")
+    expect(frame.scroller.scrollTop).toBe(0)
+  })
 
   it("keeps the position when another printing of the same card replaces the entry", () => {
     const frame = setup(card("a", "c:a"))

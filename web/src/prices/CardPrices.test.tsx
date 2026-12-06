@@ -468,6 +468,19 @@ describe("card prices", () => {
     )
   })
 
+  it("keeps the section open on a printing switch instead of folding it back to its heading", async () => {
+    api()
+    const view = render(<CardPrices {...props} />)
+    await intersect()
+    await update(() => undefined)
+    expect(screen.getByRole("button", { name: "Show details" })).toHaveTextContent("1,200")
+    // Without another intersection the next printing's panel takes the place of the old one.
+    observe = undefined
+    view.rerender(<CardPrices {...props} intId={22} />)
+    await update(() => undefined)
+    expect(screen.getByRole("button", { name: "Show details" })).not.toHaveTextContent("1,200")
+  })
+
   it("cancels the request on a printing switch or a total switch-off and ignores late replies", async () => {
     const { overrides, read } = api()
     const waiting = pending()
