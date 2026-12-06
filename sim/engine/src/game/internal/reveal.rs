@@ -145,7 +145,7 @@ impl Game {
             return Ok(true);
         }
         // Other seats' private knowledge must not change this viewer's metadata.
-        let mut current = self.typed.as_ref();
+        let mut current = self.typed.as_deref();
         while let Some(execution) = current {
             if execution.reveals.iter().any(|reveal| {
                 reveal.links_location

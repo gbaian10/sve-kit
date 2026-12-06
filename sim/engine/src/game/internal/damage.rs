@@ -12,6 +12,7 @@ use crate::ir::{
     Int, Nat, PlayerId, PositiveInt, ReceiptId, RuntimeDamageRecipient,
 };
 use alloc::collections::BTreeSet;
+use alloc::sync::Arc;
 use core::num::NonZeroU64;
 use serde_json::{Value, json};
 
@@ -270,7 +271,7 @@ impl Game {
         let run = DamageRun::new(DamageOrigin::Battle(Box::new(frame)), remaining);
         self.continue_damage(&mut execution, run, None)?;
         if execution.waiting.is_some() {
-            self.typed = Some(execution);
+            self.typed = Some(Arc::new(execution));
         }
         Ok(())
     }

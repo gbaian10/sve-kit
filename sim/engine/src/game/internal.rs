@@ -739,7 +739,7 @@ pub(super) struct Execution {
     reason = "Serde serialize_with requires a reference to the field."
 )]
 pub(super) fn serialize_idle<S>(
-    value: &Option<Execution>,
+    value: &Option<Arc<Execution>>,
     serializer: S,
 ) -> result::Result<S::Ok, S::Error>
 where
@@ -787,7 +787,7 @@ impl Game {
             *self = before;
             return result;
         }
-        if let Some(execution) = self.typed.as_mut() {
+        if let Some(execution) = self.typed.as_mut().map(Arc::make_mut) {
             // This entry owns preparation too, so deferred failures must undo both phases.
             execution.origin = Some(Arc::new(before));
         }
@@ -932,7 +932,7 @@ impl Game {
             let progress = execution.progress();
             if !progress.complete && !execution.terminated {
                 processing::disclose_source(self, &mut execution);
-                self.typed = Some(execution);
+                self.typed = Some(Arc::new(execution));
             }
             Ok(progress)
         })();
@@ -975,7 +975,7 @@ impl Game {
     ) -> Result<Progress> {
         let before = (!self
             .typed
-            .as_ref()
+            .as_deref()
             .is_some_and(Execution::probing_declaration))
         .then(|| self.clone());
         let published = self.published_knowledge();
@@ -984,10 +984,11 @@ impl Game {
             .map(|(_, controller)| controller);
         let mut rollback = None;
         let result = (|| {
-            let mut execution = self
+            let mut continuation = self
                 .typed
                 .take()
                 .ok_or_else(|| invalid("no internal input point"))?;
+            let execution = Arc::make_mut(&mut continuation);
             let (view, wait) = execution
                 .waiting
                 .take()
@@ -1018,9 +1019,9 @@ impl Game {
                     );
                 }
                 (Wait::Ability(wait), Answer::Ability(handle)) => {
-                    let source = wait.validate(self, &execution, handle)?;
+                    let source = wait.validate(self, execution, handle)?;
                     rollback = execution.answer_origin(validated);
-                    wait.bind(&mut execution, Some(source));
+                    wait.bind(execution, Some(source));
                 }
                 (
                     Wait::ResourceEntryPayment(wait),
@@ -1036,16 +1037,16 @@ impl Game {
                         .selected = Some(payment);
                 }
                 (Wait::CostDiscard(wait), Answer::CostMaterials(handles)) => {
-                    let members = wait.validate(self, &execution, &handles)?;
+                    let members = wait.validate(self, execution, &handles)?;
                     rollback = execution.answer_origin(validated);
                     let declaration = wait.play_declaration(actor, &members);
-                    wait.record(&mut execution, members);
+                    wait.record(execution, members);
                     if let Some(declaration) = declaration {
-                        processing::record_play_declaration(&mut execution, declaration);
+                        processing::record_play_declaration(execution, declaration);
                     }
                     if let Some(payment) = wait.resolution_payment {
                         self.resolve_internal_payment(
-                            &mut execution,
+                            execution,
                             &payment.costs,
                             payment.on_paid,
                             payment.receipt,
@@ -1054,9 +1055,9 @@ impl Game {
                     }
                 }
                 (Wait::Discard(wait), Answer::Targets(handles)) => {
-                    let members = wait.validate(self, &execution, &handles)?;
+                    let members = wait.validate(self, execution, &handles)?;
                     rollback = execution.answer_origin(validated);
-                    self.internal_discard_answer(&mut execution, &wait, &members)?;
+                    self.internal_discard_answer(execution, &wait, &members)?;
                 }
                 (
                     Wait::WardEntry {
@@ -1069,7 +1070,7 @@ impl Game {
                     rollback = execution.answer_origin(validated);
                     execution.ward_entries.push((object, acted));
                     if let Some(arrival) = search {
-                        self.internal_search_arrival(&mut execution, *arrival)?;
+                        self.internal_search_arrival(execution, *arrival)?;
                     }
                 }
                 (Wait::OptionalCost, Answer::OptionalCost(accepted)) => {
@@ -1081,25 +1082,25 @@ impl Game {
                             .as_ref()
                             .is_some_and(PlayState::required_head_pending);
                     if declined_child {
-                        self.cancel_nested_card(&mut execution, &published)?;
+                        self.cancel_nested_card(execution, &published)?;
                     } else {
-                        let handled = card::optional::accept(&mut execution, actor, accepted)?;
+                        let handled = card::optional::accept(execution, actor, accepted)?;
                         if !handled {
-                            card::exchange::accept(&mut execution, actor, accepted)?;
+                            card::exchange::accept(execution, actor, accepted)?;
                         }
                     }
                 }
                 (Wait::ResolutionPayment(payment), Answer::OptionalCost(accepted)) => {
                     rollback = execution.answer_origin(validated);
-                    self.answer_resolution_payment(&mut execution, payment, accepted)?;
+                    self.answer_resolution_payment(execution, payment, accepted)?;
                 }
                 (Wait::MaterialParameter(wait), Answer::CostMaterials(handles)) => {
                     let members = wait.validate(&handles)?;
                     rollback = execution.answer_origin(validated);
                     let declaration = wait.play_declaration(actor, &members);
-                    wait.bind(&mut execution, members);
+                    wait.bind(execution, members);
                     if let Some(declaration) = declaration {
-                        processing::record_play_declaration(&mut execution, declaration);
+                        processing::record_play_declaration(execution, declaration);
                     }
                 }
                 (Wait::ExchangeRoute { affordable, .. }, Answer::Integer(route)) => {
@@ -1108,9 +1109,9 @@ impl Game {
                         return Err(invalid("unavailable exchange route"));
                     }
                     rollback = execution.answer_origin(validated);
-                    card::exchange::choose_route(&mut execution, index)?;
+                    card::exchange::choose_route(execution, index)?;
                     processing::record_play_declaration(
-                        &mut execution,
+                        execution,
                         PlayDeclaration::ExchangeRoute {
                             player: actor,
                             decision: token.decision,
@@ -1122,8 +1123,8 @@ impl Game {
                     let members = wait.validate(&handles)?;
                     rollback = execution.answer_origin(validated);
                     let declaration = wait.play_declaration(actor, &members);
-                    card::exchange::select(&mut execution, members)?;
-                    processing::record_play_declaration(&mut execution, declaration);
+                    card::exchange::select(execution, members)?;
+                    processing::record_play_declaration(execution, declaration);
                 }
                 (Wait::TriggerQuota { count }, Answer::TriggerQuota(handle))
                     if usize::try_from(handle)
@@ -1144,42 +1145,36 @@ impl Game {
                         },
                     );
                     if let Some(declaration) = declaration {
-                        processing::record_play_declaration(&mut execution, declaration);
+                        processing::record_play_declaration(execution, declaration);
                     }
                 }
                 (Wait::Targets(wait), Answer::TargetsWithRoles { targets, roles }) => {
                     let (objects, answers) = wait.validate_roles(&targets, &roles)?;
                     rollback = execution.answer_origin(validated);
                     execution.bind_target_roles(&wait, &answers);
-                    Self::internal_target_answer(&mut execution, &wait, actor, objects, answers)?;
+                    Self::internal_target_answer(execution, &wait, actor, objects, answers)?;
                 }
                 (Wait::Targets(wait), Answer::Targets(handles)) => {
                     let objects = wait.validate(&handles)?;
                     rollback = execution.answer_origin(validated);
-                    Self::internal_target_answer(
-                        &mut execution,
-                        &wait,
-                        actor,
-                        objects,
-                        Vec::new(),
-                    )?;
+                    Self::internal_target_answer(execution, &wait, actor, objects, Vec::new())?;
                 }
                 (Wait::ResolutionTargets(wait), Answer::TargetsWithRoles { targets, roles }) => {
                     let (objects, answers) = wait.validate_roles(&targets, &roles)?;
-                    wait.check_advance_current(self, &execution, &objects)?;
+                    wait.check_advance_current(self, execution, &objects)?;
                     rollback = execution.answer_origin(validated);
                     execution.bind_target_roles(&wait, &answers);
                     execution.bind_targets(&wait, objects);
                 }
                 (Wait::ResolutionTargets(wait), Answer::Targets(handles)) => {
                     let objects = wait.validate(&handles)?;
-                    wait.check_advance_current(self, &execution, &objects)?;
+                    wait.check_advance_current(self, execution, &objects)?;
                     rollback = execution.answer_origin(validated);
                     execution.bind_targets(&wait, objects);
                 }
                 (Wait::Dice(wait), Answer::Integer(number)) if number.0 <= 1 => {
                     rollback = execution.answer_origin(validated);
-                    self.internal_dice_answer(&mut execution, *wait, number.0 == 1)?;
+                    self.internal_dice_answer(execution, *wait, number.0 == 1)?;
                 }
                 (Wait::Alternative(wait), Answer::Modes(modes)) => {
                     let body = wait.validate(&modes)?;
@@ -1206,29 +1201,29 @@ impl Game {
                 (Wait::TokenCapacity(wait), Answer::TokenCapacity(handle)) => {
                     let prints = wait.validate(handle)?;
                     rollback = execution.answer_origin(validated);
-                    self.internal_token_capacity_answer(&mut execution, &wait, &prints)?;
+                    self.internal_token_capacity_answer(execution, &wait, &prints)?;
                 }
                 (Wait::TokenAllocation(wait), Answer::TokenCapacity(handle)) => {
                     let index = wait.validate(handle)?;
                     rollback = execution.answer_origin(validated);
-                    self.internal_token_allocation_answer(&mut execution, &wait, index)?;
+                    self.internal_token_allocation_answer(execution, &wait, index)?;
                 }
                 (Wait::TransformTemplates(wait), Answer::TokenCapacity(handle)) => {
                     let prints = wait.validate(handle)?;
                     rollback = execution.answer_origin(validated);
-                    self.internal_transform_answer(&mut execution, *wait, prints)?;
+                    self.internal_transform_answer(execution, *wait, prints)?;
                 }
                 (Wait::MovementCapacity(wait), Answer::SearchPartition(handles)) => {
                     let chosen = wait.validate(&handles)?;
                     rollback = execution.answer_origin(validated);
-                    self.internal_movement_capacity_answer(&mut execution, &wait, chosen)?;
+                    self.internal_movement_capacity_answer(execution, &wait, chosen)?;
                 }
                 (Wait::Modes(wait), Answer::Modes(modes)) => {
                     if !wait.chosen.accepts_answer(wait.count, &modes) {
                         return Err(invalid("invalid mode selection"));
                     }
                     rollback = execution.answer_origin(validated);
-                    processing::record_modes(&mut execution, actor, &wait.chosen, &modes)?;
+                    processing::record_modes(execution, actor, &wait.chosen, &modes)?;
                     execution
                         .play
                         .as_mut()
@@ -1239,43 +1234,40 @@ impl Game {
                 (Wait::Distribution(wait), Answer::Distribution(shares)) => {
                     let allocation = execution.distribution_answer(&wait, &shares)?;
                     rollback = execution.answer_origin(validated);
-                    Self::internal_play_distribution_captures(
-                        &mut execution,
-                        wait.producer_decision(),
-                    )?;
+                    Self::internal_play_distribution_captures(execution, wait.producer_decision())?;
                     if let Some(declaration) = wait.play_declaration(actor, allocation) {
-                        processing::record_play_declaration(&mut execution, declaration);
+                        processing::record_play_declaration(execution, declaration);
                     }
                 }
                 (Wait::Drive(wait), Answer::DriveTrigger { accept, target }) => {
                     let selected = wait.validate(accept, target)?;
                     *validated = true;
-                    self.internal_drive_answer(&mut execution, *wait, accept, selected)?;
+                    self.internal_drive_answer(execution, *wait, accept, selected)?;
                 }
                 (Wait::DamageReplacements(wait), Answer::Order(handles)) => {
                     let ordered = wait.validate(&handles)?;
                     rollback = execution.answer_origin(validated);
-                    self.continue_damage(&mut execution, *wait, Some(ordered))?;
+                    self.continue_damage(execution, *wait, Some(ordered))?;
                 }
                 (Wait::Order(wait), Answer::Order(handles)) => {
                     let ordered = wait.validate(&handles)?;
                     rollback = execution.answer_origin(validated);
-                    self.internal_order_answer(&mut execution, &wait, ordered)?;
+                    self.internal_order_answer(execution, &wait, ordered)?;
                 }
                 (Wait::Search(wait), Answer::Search(answer)) => {
-                    let found = self.internal_search_validate(&execution, &wait, answer)?;
+                    let found = self.internal_search_validate(execution, &wait, answer)?;
                     rollback = execution.answer_origin(validated);
-                    self.internal_search_answer(&mut execution, &wait, found)?;
+                    self.internal_search_answer(execution, &wait, found)?;
                 }
                 (Wait::SearchPartition(wait), Answer::SearchPartition(handles)) => {
                     let cards =
-                        self.internal_search_partition_validate(&execution, &wait, &handles)?;
+                        self.internal_search_partition_validate(execution, &wait, &handles)?;
                     rollback = execution.answer_origin(validated);
-                    self.internal_search_partition_answer(&mut execution, &wait, cards)?;
+                    self.internal_search_partition_answer(execution, &wait, cards)?;
                 }
                 (Wait::SearchReplacement(wait), Answer::SearchReplacement(answer)) => {
                     rollback = execution.answer_origin(validated);
-                    self.internal_search_replacement_answer(&mut execution, &wait, answer)?;
+                    self.internal_search_replacement_answer(execution, &wait, answer)?;
                 }
                 (
                     Wait::Integer {
@@ -1288,21 +1280,16 @@ impl Game {
                     Answer::Integer(number),
                 ) if contains(bounds, number) => {
                     rollback = execution.answer_origin(validated);
-                    binding.assign(&mut execution, number)?;
+                    binding.assign(execution, number)?;
                     match declaration {
                         Some(receipt) => {
                             execution
                                 .receipts
                                 .insert(receipt, InstructionOutcome::Declared(number));
-                            processing::record_number_declaration(
-                                self,
-                                &mut execution,
-                                actor,
-                                number,
-                            );
+                            processing::record_number_declaration(self, execution, actor, number);
                         }
                         None if source == IntegerSource::XCost => {
-                            processing::record_x(&mut execution, actor, number);
+                            processing::record_x(execution, actor, number);
                         }
                         None => {}
                     }
@@ -1322,7 +1309,7 @@ impl Game {
                         actual.0 = actual
                             .0
                             .checked_add(u64::from(self.internal_draw(
-                                &mut execution,
+                                execution,
                                 &instruction,
                                 player,
                                 Nat(actual.0.saturating_add(1)),
@@ -1330,7 +1317,7 @@ impl Game {
                             .ok_or_else(|| invalid("draw outcome overflow"))?;
                         if remaining > 1 {
                             self.internal_draw_wait(
-                                &mut execution,
+                                execution,
                                 instruction,
                                 player,
                                 requested,
@@ -1355,13 +1342,13 @@ impl Game {
                 }
                 _ => return Err(invalid("answer is outside the internal domain")),
             }
-            processing::capture_declarations(self, &mut execution);
-            self.internal_run(&mut execution, &published)?;
+            processing::capture_declarations(self, execution);
+            self.internal_run(execution, &published)?;
             execution.origin = rollback.take();
             let progress = execution.progress();
             if !progress.complete && !execution.terminated {
-                processing::disclose_source(self, &mut execution);
-                self.typed = Some(execution);
+                processing::disclose_source(self, execution);
+                self.typed = Some(continuation);
             }
             Ok(progress)
         })();

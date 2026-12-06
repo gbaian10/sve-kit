@@ -1,10 +1,11 @@
 use super::super::{Result, invalid, tokens};
 use crate::ir::events::subscriptions;
 use crate::ir::lowering::CurrentCardProgram;
+use crate::ir::printed_keywords;
 use crate::ir::walk::{self, NodeRef, Traversal, Visitor};
 use crate::ir::{
-    Ability, AbilityId, Action, CardProgram, FaceId, Instruction, InstructionId, Located, Node,
-    Program, ReceiptId, SourceSpan, WellFormedCardProgram, WellFormedProgram,
+    Ability, AbilityId, Action, CardProgram, FaceId, Instruction, InstructionId, KeywordId,
+    Located, Node, Program, ReceiptId, SourceSpan, WellFormedCardProgram, WellFormedProgram,
 };
 use alloc::collections::BTreeMap;
 use alloc::sync::Arc;
@@ -218,6 +219,8 @@ impl fmt::Debug for Definition {
 pub(in crate::game::internal) struct PlannedAbility {
     definition: Definition,
     plan: Arc<BodyPlan>,
+    // The structural keyword check rebuilds its IR, and the checked definition is immutable.
+    printed_keyword: Option<KeywordId>,
 }
 impl Deref for PlannedAbility {
     type Target = Located<Ability>;
@@ -239,6 +242,7 @@ impl PlannedAbility {
         Ok(Self {
             definition: owner,
             plan: Arc::new(compiler.finish(definition.node.body.as_ref())?),
+            printed_keyword: printed_keywords::card_declaration(&definition.node),
         })
     }
     pub(in crate::game::internal) fn event_alternatives(self) -> impl Iterator<Item = Self> {
@@ -249,6 +253,7 @@ impl PlannedAbility {
                     let mut definition = self.located().clone();
                     definition.node = node;
                     Self {
+                        printed_keyword: printed_keywords::card_declaration(&definition.node),
                         definition: Definition::Owned(Arc::new(definition)),
                         plan: Arc::clone(&self.plan),
                     }
@@ -266,6 +271,10 @@ impl PlannedAbility {
     }
     pub(in crate::game::internal) fn located(&self) -> &Located<Ability> {
         self.definition.located()
+    }
+
+    pub(in crate::game::internal) const fn printed_keyword(&self) -> Option<KeywordId> {
+        self.printed_keyword
     }
 }
 
@@ -325,6 +334,7 @@ impl BodyPlan {
         PlannedAbility {
             definition: Definition::Owned(Arc::new(definition)),
             plan: Arc::clone(&ability.plan),
+            printed_keyword: ability.printed_keyword,
         }
     }
     pub(in crate::game::internal) fn delayed(
@@ -353,6 +363,7 @@ impl BodyPlan {
             return Err(invalid("callback differs from admitted delayed definition"));
         }
         Ok(PlannedAbility {
+            printed_keyword: printed_keywords::card_declaration(&callback.node),
             definition: Definition::Owned(Arc::new(callback)),
             plan: Arc::clone(plan),
         })
