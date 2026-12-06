@@ -4,6 +4,7 @@ use super::{
 };
 use crate::game::internal::{InstructionOutcome, player_id};
 use crate::game::knowledge::PublishedKnowledge;
+use crate::game::object_state::{Flag, ObjectText};
 use crate::ir::{advance_entry, nested_play};
 pub(in crate::game::internal) mod ability;
 use crate::ir::{
@@ -58,7 +59,7 @@ impl Game {
                 object.zone == "evolve_deck"
                     && object.owner == seat_name(actor)?
                     && object.controller == seat_name(actor)?
-                    && object.state["face_up"] != true
+                    && !object.state.is(Flag::FaceUp)
                     && self.object_type(holder)? == "スペル・アドバンス"
             } else {
                 object.zone == "cemetery"
@@ -143,7 +144,9 @@ impl Game {
         } else {
             self.internal_play_move(holder, "resolution", &execution.frame())?;
         }
-        self.object_mut(holder)?.state["entered_from"] = serde_json::json!(object.zone);
+        self.object_mut(holder)?
+            .state
+            .set_text(ObjectText::EnteredFrom, &object.zone);
         execution.context.generation = Generation(self.object(holder)?.generation);
         if let Some(ability) = ability {
             let source = self.internal_card_source(holder, ability.node.id, actor)?;

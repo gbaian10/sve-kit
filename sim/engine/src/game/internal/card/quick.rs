@@ -5,6 +5,7 @@ use super::{
     unsupported,
 };
 use crate::game::internal::observation::ObjectLink;
+use crate::game::object_state::Flag;
 use crate::game::player::QuickChoice;
 use crate::game::player::Viewer;
 use crate::game::player::observation::zone;
@@ -237,7 +238,7 @@ impl Game {
             let object = self.object(holder)?.clone();
             if object.controller != seat_name(actor)?
                 || object.state.signed_face_or_front() != 0
-                || object.state["silenced"] == true
+                || object.state.is(Flag::Silenced)
                 || !QUICK_ZONES.contains(&object.zone.as_str())
             {
                 continue;

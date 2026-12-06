@@ -4,6 +4,7 @@
 )]
 
 use crate::game::effects::RevealAccess;
+use crate::game::object_state::Flag;
 use core::slice;
 use serde_json::{Value, json};
 
@@ -39,7 +40,7 @@ impl Game {
     pub(in crate::game) fn can_receive_evolution(&self, source: &str) -> Result<bool> {
         let object = self.object(source)?;
         Ok(object.zone == "field"
-            && (object.state["evolved"] != true || self.copy_replaced_resource(source)?.is_some())
+            && (!object.state.is(Flag::Evolved) || self.copy_replaced_resource(source)?.is_some())
             && !string(&self.face(source)?["card_type"]).contains("エボルヴ"))
     }
 
@@ -66,7 +67,7 @@ impl Game {
         let owned_resource = next.owner == next.controller;
         if !self.can_receive_evolution(source)?
             || next.zone != "evolve_deck"
-            || next.state["face_up"] == true
+            || next.state.is(Flag::FaceUp)
             || object.controller != next.controller
             || !owned_resource
         {
@@ -205,9 +206,11 @@ impl Game {
         };
         self.object_mut(evolve)?.state.set_face(face)?;
         self.move_objects(&[evolve.into()], "evolution", None, None, frame)?;
-        self.object_mut(source)?.state["evolved"] = json!(true);
-        if self.object(source)?.state["control_changed_this_turn"] == true {
-            self.object_mut(source)?.state["evolved_after_control_change"] = json!(true);
+        self.object_mut(source)?.state.set_flag(Flag::Evolved, true);
+        if self.object(source)?.state.is(Flag::ControlChangedThisTurn) {
+            self.object_mut(source)?
+                .state
+                .set_flag(Flag::EvolvedAfterControlChange, true);
         }
         self.object_mut(source)?.state.set_evolved_with(evolve);
         self.object_mut(source)?.state.set_face(face)?;
@@ -260,7 +263,9 @@ impl Game {
             self.group();
         }
         if !self.card_runtime.is_empty() {
-            self.object_mut(source)?.state["super_evolved"] = json!(sep > 0);
+            self.object_mut(source)?
+                .state
+                .set_flag(Flag::SuperEvolved, sep > 0);
         }
         if let Some(step) = player_super_step {
             let subjects = self.player_subject_before(source);

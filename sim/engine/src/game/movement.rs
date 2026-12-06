@@ -2,7 +2,8 @@
     clippy::indexing_slicing,
     reason = "Validated JSON uses total read indexing; writes target constructed objects."
 )]
-use super::{Frame, Game, Object, ObjectState, list, scalar, string};
+use super::{Frame, Game, Object, ObjectState, scalar, string};
+use crate::game::object_state::{Flag, ObjectNumber, ObjectText};
 use crate::ir::{Position, SnapshotId};
 use crate::{Result, invalid};
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -23,10 +24,10 @@ impl Attachment {
         }
     }
 
-    pub(super) const fn link(self) -> &'static str {
+    pub(super) const fn link(self) -> ObjectText {
         match self {
-            Self::Equipment => "equipped_to",
-            Self::LimitBreak => "limit_break_of",
+            Self::Equipment => ObjectText::EquippedTo,
+            Self::LimitBreak => ObjectText::LimitBreakOf,
         }
     }
 
@@ -62,7 +63,7 @@ impl Game {
         if previous.zone == "void"
             && matches!(destination, "ex" | "equipment" | "cemetery" | "banish")
         {
-            if previous.state["creation_print_selected"] == true {
+            if previous.state.is(Flag::CreationPrintSelected) {
                 event["card"] = json!(previous.card);
             }
             event["source"] = json!(frame.source);
@@ -105,8 +106,8 @@ impl Game {
         let group = self.group();
         let mut changed = Vec::new();
         for id in ids {
-            if self.object(id)?.state["acted"] != acted {
-                self.object_mut(id)?.state["acted"] = json!(acted);
+            if self.object(id)?.state.flag(Flag::Acted) != Some(acted) {
+                self.object_mut(id)?.state.set_flag(Flag::Acted, acted);
                 changed.push(self.object(id)?.clone());
                 self.emit(
                     json!({"kind":if acted {"アクト"} else {"スタンド"},"object":id}),
@@ -222,12 +223,14 @@ impl Game {
             return Ok(previous.state.clone());
         }
         let face = Self::movement_face(previous, destination)?;
-        let acted = destination == "field" && previous.state["acted"] == true;
-        let mut attributes = json!({"power":scalar(&printed["power"]),"hp":scalar(&printed["hp"]),"max_hp":scalar(&printed["hp"]),"acted":acted,"evolved":false,"entered_this_turn":false,"damage":0_i64,"counters":{},"keywords":[],"silenced":false,"stats_increased_this_turn":false,"attacks_this_turn":0_i64});
+        let acted = destination == "field" && previous.state.is(Flag::Acted);
+        let mut state = ObjectState::new(face, scalar(&printed["power"]), scalar(&printed["hp"]))?;
+        state.set_flag(Flag::Acted, acted);
+        state.set_number(ObjectNumber::AttacksThisTurn, 0);
         if destination == "banish" {
-            attributes["face_up"] = json!(true);
+            state.set_flag(Flag::FaceUp, true);
         }
-        ObjectState::new(attributes, face)
+        Ok(state)
     }
 
     pub(super) fn single_rules_name_matches_role(&self, id: &str, role: &str) -> Result<bool> {
@@ -257,7 +260,7 @@ impl Game {
     ) -> Result<Vec<String>> {
         let object = self.object(id)?;
         let mut names = self.printed_card_names(card, face, &object.zone)?;
-        if object.state["silenced"] == true || self.internal_suppresses_printed(id, card, face) {
+        if object.state.is(Flag::Silenced) || self.internal_suppresses_printed(id, card, face) {
             names.truncate(1);
         }
         Ok(names)
@@ -352,7 +355,7 @@ impl Game {
         };
         self.move_objects(ids, "evolve_deck", None, None, &frame)?;
         for id in ids {
-            self.object_mut(id)?.state["face_up"] = json!(true);
+            self.object_mut(id)?.state.set_flag(Flag::FaceUp, true);
         }
         for seat in ["P1", "P2"] {
             self.learn_members(seat, ids, true)?;
@@ -373,7 +376,9 @@ impl Game {
         {
             return Err(invalid("equipment attachment endpoints"));
         }
-        self.object_mut(equipment)?.state["equipped_to"] = json!(holder);
+        self.object_mut(equipment)?
+            .state
+            .set_text(ObjectText::EquippedTo, holder);
         let group = self.group();
         let player_step = self.emit(
             json!({"kind":"装備","object":holder,"equipment":equipment}),
@@ -399,7 +404,7 @@ impl Game {
         let attachment = self.object_mut(id)?;
         attachment.zone = "void".into();
         attachment.generation = generation;
-        attachment.state[kind.link()] = Value::Null;
+        attachment.state.clear_text_to_null(kind.link());
         let group = self.group();
         let player_step = self.emit(
             json!({"kind":"消去","object":id,"by":format!("rule-{}", kind.erasure_rule())}),
@@ -417,14 +422,11 @@ impl Game {
             if let Some(evolve) = object.state.evolved_with() {
                 resources.insert(evolve.to_owned());
             }
-            if let Some(links) = object.state["links"].as_object() {
+            if let Some(links) = object.state.links() {
                 for linked_ids in links.values() {
-                    resources.extend(
-                        list(linked_ids)
-                            .iter()
-                            .filter_map(Value::as_str)
-                            .map(str::to_owned),
-                    );
+                    if let Some(members) = linked_ids.members() {
+                        resources.extend(members.flatten().map(str::to_owned));
+                    }
                 }
             }
             for kind in [Attachment::Equipment, Attachment::LimitBreak] {
@@ -433,7 +435,8 @@ impl Game {
                         .objects
                         .values()
                         .filter(|item| {
-                            item.zone == kind.zone() && item.state[kind.link()] == object.id
+                            item.zone == kind.zone()
+                                && item.state.text(kind.link()) == Some(object.id.as_str())
                         })
                         .map(|item| (kind, item.id.clone())),
                 );
@@ -452,7 +455,7 @@ impl Game {
                 .values
                 .insert("movement_rule".into(), json!(format!("rule-{rule}")));
             self.move_objects(from_ref(&id), "evolve_deck", None, None, &rule_frame)?;
-            self.object_mut(&id)?.state["face_up"] = json!(true);
+            self.object_mut(&id)?.state.set_flag(Flag::FaceUp, true);
         }
         for (kind, id) in attachments {
             self.erase_attachment(&id, kind)?;

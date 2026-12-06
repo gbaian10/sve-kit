@@ -6,11 +6,12 @@ use super::{
     Ability, AbilityOrigin, Action, CostSpec, Expr, Game, Int, KeywordId, Located, Nat, Node,
     Result, invalid, seat_name, unsupported,
 };
+use crate::game::int;
 use crate::game::internal::player::CandidateLinks;
+use crate::game::object_state::Flag;
 use crate::game::player::SelectionQuestion;
 use crate::game::player::Viewer;
 use crate::game::player::observation::{PaymentKind, PaymentPurpose, ProcessingPayment};
-use crate::game::{int, list};
 use crate::ir::ride;
 use crate::ir::{
     AbilityKind, AssociationId, Cardinality, CostStep, DecisionId, Instruction, InstructionContext,
@@ -18,7 +19,6 @@ use crate::ir::{
     Resource, ResourceOperation, ScopeId, Selector, ZoneKind,
 };
 use alloc::collections::BTreeSet;
-use serde_json::json;
 
 const MAX_RACES: u64 = 10_000;
 
@@ -296,11 +296,8 @@ impl Game {
     pub(in crate::game) fn internal_resource_links_valid(&self, holder: &str) -> Result<bool> {
         let source = self.object(holder)?;
         for (kind, zone) in [("出走", "race"), ("憑依", "drive")] {
-            let links = list(&source.state["links"][kind]);
-            for linked in &links {
-                let resource = linked
-                    .as_str()
-                    .ok_or_else(|| invalid("invalid resource entry link"))?;
+            for linked in source.state.resource_members(kind) {
+                let resource = linked.ok_or_else(|| invalid("invalid resource entry link"))?;
                 if !self.internal_resource_link_current(holder, resource, zone)? {
                     return Ok(false);
                 }
@@ -348,8 +345,8 @@ impl Game {
         let object = self.object(holder)?;
         if object.zone != "field"
             || (match kind {
-                EntryKind::Ride => object.state["ride_used"] == true,
-                EntryKind::Meal => !list(&object.state["links"]["出走"]).is_empty(),
+                EntryKind::Ride => object.state.is(Flag::RideUsed),
+                EntryKind::Meal => object.state.resource_members("出走").next().is_some(),
                 EntryKind::Advance => false,
             })
             || self
@@ -382,7 +379,7 @@ impl Game {
             .rule_bindings
             .matches_resource(if ride { "drive_point" } else { "meal_item" }, &[])?;
         for id in self.zone_ids(seat_name(execution.context.controller)?, "evolve_deck") {
-            if self.object(&id)?.state["face_up"] != true
+            if !self.object(&id)?.state.is(Flag::FaceUp)
                 && self
                     .card_matches_resource(&id, if ride { "drive_point" } else { "meal_item" })?
             {
@@ -541,14 +538,20 @@ impl Game {
             None,
             &execution.frame(),
         )?;
-        self.object_mut(&execution.context.source)?.state["links"][if entry.kind == EntryKind::Ride
-        {
-            "憑依"
-        } else {
-            "出走"
-        }] = json!(ids);
+        self.object_mut(&execution.context.source)?
+            .state
+            .set_resource_links(
+                if entry.kind == EntryKind::Ride {
+                    "憑依"
+                } else {
+                    "出走"
+                },
+                ids.clone(),
+            );
         if entry.kind == EntryKind::Ride {
-            self.object_mut(&execution.context.source)?.state["ride_used"] = json!(true);
+            self.object_mut(&execution.context.source)?
+                .state
+                .set_flag(Flag::RideUsed, true);
         }
         let source = self.internal_current_reference(&execution.context.source)?;
         for resource in &ids {
@@ -679,12 +682,15 @@ impl Game {
         {
             return Ok(());
         }
-        let links = list(&self.object(&holder)?.state["links"]["出走"]);
-        let resource = links
-            .first()
-            .and_then(serde_json::Value::as_str)
-            .ok_or_else(|| unsupported("race without meal association"))?;
-        let resource = self.internal_current_reference(resource)?;
+        let resource = self
+            .object(&holder)?
+            .state
+            .resource_members("出走")
+            .next()
+            .flatten()
+            .ok_or_else(|| unsupported("race without meal association"))?
+            .to_owned();
+        let resource = self.internal_current_reference(&resource)?;
         let next = AssociationId(
             u64::try_from(self.card_runtime.links.len())
                 .map_err(invalid)?
@@ -701,7 +707,7 @@ impl Game {
                 resource.generation.0,
             ))
             .or_insert(next);
-        self.object_mut(&holder)?.state["racing"] = json!(true);
+        self.object_mut(&holder)?.state.set_flag(Flag::Racing, true);
         for ordinal in 1..=count {
             let event = RaceEvent {
                 subject: reference,

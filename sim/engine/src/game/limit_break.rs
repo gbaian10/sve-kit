@@ -1,9 +1,6 @@
-#![expect(
-    clippy::indexing_slicing,
-    reason = "Attachment state uses total reads and writes to constructed objects."
-)]
 use super::{Frame, Game, Object};
 use crate::Result;
+use crate::game::object_state::{Flag, ObjectText};
 use crate::ir::LimitBreakState;
 use serde_json::json;
 use sve_battle_contract::observation::LimitBreakStage;
@@ -12,11 +9,11 @@ pub(super) const TREASURE: &str = "トレジャー・トークン";
 pub(super) const FINAL_LIMIT_BREAK_POSSIBLE: &str = "final_limit_break_possible";
 pub(super) const LIMIT_BREAK_COUNTER: &str = "limit_break";
 
-pub(super) const fn stage(final_break: bool) -> &'static str {
+const fn stage(final_break: bool) -> Flag {
     if final_break {
-        "final_limit_broken"
+        Flag::FinalLimitBroken
     } else {
-        "limit_broken"
+        Flag::LimitBroken
     }
 }
 
@@ -29,16 +26,16 @@ impl Game {
         Ok(self.object(id)?.zone == "field"
             && self
                 .limit_break_materials(id)
-                .any(|material| material.state[stage(final_break)] == true))
+                .any(|material| material.state.is(stage(final_break))))
     }
 
     pub(super) fn limit_break_stage(&self, id: &str) -> LimitBreakStage {
         let mut current = LimitBreakStage::None;
         for material in self.limit_break_materials(id) {
-            if material.state[stage(true)] == true {
+            if material.state.is(stage(true)) {
                 return LimitBreakStage::Final;
             }
-            if material.state[stage(false)] == true {
+            if material.state.is(stage(false)) {
                 current = LimitBreakStage::Broken;
             }
         }
@@ -47,7 +44,8 @@ impl Game {
 
     fn limit_break_materials(&self, id: &str) -> impl Iterator<Item = &Object> {
         self.state.objects.values().filter(move |material| {
-            material.zone == "limit_break" && material.state["limit_break_of"] == id
+            material.zone == "limit_break"
+                && material.state.text(ObjectText::LimitBreakOf) == Some(id)
         })
     }
 
@@ -81,9 +79,13 @@ impl Game {
             if self.object(material)?.zone != "limit_break" {
                 return Ok(false);
             }
-            self.object_mut(material)?.state["limit_break_of"] = json!(holder);
+            self.object_mut(material)?
+                .state
+                .set_text(ObjectText::LimitBreakOf, holder);
         }
-        self.object_mut(material)?.state[stage(final_break)] = json!(true);
+        self.object_mut(material)?
+            .state
+            .set_flag(stage(final_break), true);
         self.add_limit_break_bonus(holder, material, final_break, timestamp)?;
         let controller = &self.object(holder)?.controller;
         self.bump(&format!("{controller}.{LIMIT_BREAK_COUNTER}"), 1);
@@ -106,7 +108,7 @@ impl Game {
             .cloned()
             .collect::<Vec<_>>();
         for material in materials {
-            let Some(holder) = material.state["limit_break_of"].as_str() else {
+            let Some(holder) = material.state.text(ObjectText::LimitBreakOf) else {
                 continue;
             };
             if self
@@ -116,7 +118,7 @@ impl Game {
                 .is_some_and(|object| object.zone == "field")
             {
                 for final_break in [false, true] {
-                    if material.state[stage(final_break)] == true {
+                    if material.state.is(stage(final_break)) {
                         self.add_limit_break_bonus(holder, &material.id, final_break, 0)?;
                     }
                 }
@@ -126,7 +128,7 @@ impl Game {
     }
 
     pub(super) fn remove_limit_break_bonus(&mut self, material: &Object) -> Result<()> {
-        if let Some(holder) = material.state["limit_break_of"].as_str()
+        if let Some(holder) = material.state.text(ObjectText::LimitBreakOf)
             && self
                 .state
                 .objects

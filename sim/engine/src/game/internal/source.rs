@@ -3,6 +3,7 @@
 use super::observation::{EffectOrigin, SourceIdentity};
 use super::{Execution, Game, Result, Slot, invalid, unsupported};
 use crate::game::limit_break::TREASURE;
+use crate::game::object_state::{ObjectNumber, ObjectText};
 use crate::game::player::Viewer;
 use crate::game::{Frame, Object};
 use crate::ir::events::numbers;
@@ -14,7 +15,6 @@ use crate::ir::{
     SnapshotId, Stat, TraitId, ZoneKind,
 };
 use alloc::collections::BTreeMap;
-use serde_json::Value;
 
 #[derive(Clone, Debug)]
 pub(super) struct SourceInformation {
@@ -466,7 +466,7 @@ impl SourceInformation {
         if equipment.zone != "equipment" || equipment.generation != self.holder.generation.0 {
             return None;
         }
-        let host = equipment.state.get("equipped_to").and_then(Value::as_str)?;
+        let host = equipment.state.text(ObjectText::EquippedTo)?;
         if !ids.iter().any(|id| id == host) {
             return None;
         }
@@ -647,12 +647,13 @@ impl Game {
         if object.zone != "ex" || !self.object_type(id)?.contains("フォロワー") {
             return Err(unsupported("EX stats require EX followers"));
         }
-        object.state[match stat {
-            Stat::Attack => "power",
-            Stat::Life => "hp",
-        }]
-        .as_i64()
-        .ok_or_else(|| invalid("public EX follower stat"))
+        object
+            .state
+            .number(match stat {
+                Stat::Attack => ObjectNumber::Power,
+                Stat::Life => ObjectNumber::Hp,
+            })
+            .ok_or_else(|| invalid("public EX follower stat"))
     }
 
     pub(super) fn information_snapshot(&self, reference: ObjectRef) -> Result<SourceSnapshot> {
@@ -712,8 +713,7 @@ impl Game {
             limit_broken: self.is_limit_broken(id, false)?,
             counters: current
                 .state
-                .get("counters")
-                .and_then(Value::as_object)
+                .counters()
                 .map(|counters| {
                     counters
                         .keys()

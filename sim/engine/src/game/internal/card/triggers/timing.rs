@@ -12,6 +12,7 @@ use crate::game::internal::conditions::subject as subject_condition;
 use crate::game::internal::grant;
 use crate::game::internal::source::SourceSnapshot;
 use crate::game::internal::{DamageOccurrence, SubjectHistoryEvent};
+use crate::game::object_state::ObjectNumber;
 use crate::game::{int, string};
 use crate::ir::dice as ir_dice;
 use crate::ir::events::damage::DamageFilter;
@@ -362,10 +363,12 @@ impl Game {
             attacker: self.internal_current_reference(attacker)?,
             target,
             controller: actor,
-            ordinal: Nat(
-                u64::try_from(int(&self.object(attacker)?.state["attacks_this_turn"]))
-                    .map_err(invalid)?,
-            ),
+            ordinal: Nat(u64::try_from(
+                self.object(attacker)?
+                    .state
+                    .number_or_zero(ObjectNumber::AttacksThisTurn),
+            )
+            .map_err(invalid)?),
         };
         let header =
             self.pending_header(actor, Cause::PlayerAction { player: actor }, None, before)?;

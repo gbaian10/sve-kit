@@ -1,5 +1,4 @@
 use alloc::collections::BTreeSet;
-use serde_json::json;
 
 use super::{Game, Object, ObjectState, scalar, string};
 use crate::{EngineFailure, Result, invalid};
@@ -74,7 +73,7 @@ impl Game {
         controller: &str,
     ) -> Result<String> {
         let printed = self.catalog.face(card, face)?;
-        let state = json!({"power":scalar(&printed["power"]),"hp":scalar(&printed["hp"]),"max_hp":scalar(&printed["hp"]),"acted":false,"evolved":false,"entered_this_turn":false,"damage":0_i64,"counters":{},"keywords":[],"silenced":false,"stats_increased_this_turn":false});
+        let state = ObjectState::new(face, scalar(&printed["power"]), scalar(&printed["hp"]))?;
         let id = loop {
             let next = format!("new-{}", self.state.next_object);
             self.state.next_object = self.state.next_object.saturating_add(1);
@@ -93,7 +92,7 @@ impl Game {
                 zone: "void".into(),
                 generation: 0,
                 copied_characteristics: None,
-                state: ObjectState::new(state, face)?,
+                state,
             },
         );
         Ok(id)
