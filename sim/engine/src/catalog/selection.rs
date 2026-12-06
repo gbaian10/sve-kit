@@ -1,7 +1,9 @@
 //! Internal batch selection; current programs remain candidates pending runtime admission.
 
 use super::current::CurrentCard;
-use super::{Card, Catalog, EngineFailure, EngineIdentityInput, PrintingSlot, Result, invalid};
+use super::{
+    Catalog, EngineFailure, EngineIdentityInput, PrintingSlot, Result, SnapshotCard, invalid,
+};
 use crate::game::internal::{AdmittedCard, CandidateAdmission};
 use crate::ir::lowering::{CurrentCardProgram, ExpandedLowerer};
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -54,6 +56,14 @@ impl RuntimeCards {
             Some(PrintingAdmission::Admitted(card)) => Some(card),
             _ => None,
         }
+    }
+
+    pub(crate) fn admitted_card_for(
+        &self,
+        catalog: &Catalog,
+        number: &str,
+    ) -> Option<&AdmittedCard> {
+        self.admitted_card(catalog.printing_slot(number)?)
     }
 
     pub(crate) fn is_loaded(&self, slot: PrintingSlot) -> bool {
@@ -177,7 +187,7 @@ impl SelectedEffects {
 pub struct CurrentSelectionLoader {
     lowerer: ExpandedLowerer,
     candidates: Mutex<BTreeMap<String, Arc<CandidateAdmission>>>,
-    snapshot_cards: Mutex<BTreeMap<String, Arc<Card>>>,
+    snapshot_cards: Mutex<BTreeMap<String, Arc<SnapshotCard>>>,
 }
 
 impl CurrentSelectionLoader {
@@ -259,7 +269,7 @@ impl CurrentSelectionLoader {
         })
     }
 
-    fn read_card(&self, line: &str) -> Result<Arc<Card>> {
+    fn read_card(&self, line: &str) -> Result<Arc<SnapshotCard>> {
         // A printing number alone cannot identify changed facts in related snapshots.
         let cached = self
             .snapshot_cards
@@ -524,7 +534,7 @@ fn select_using(
     handoff: &Value,
     rules: Option<(&str, &EngineIdentityInput)>,
     compile: impl FnMut(&Value) -> Result<Arc<CandidateAdmission>>,
-    read_card: impl FnMut(&str) -> Result<Arc<Card>>,
+    read_card: impl FnMut(&str) -> Result<Arc<SnapshotCard>>,
 ) -> Result<SelectedEffects> {
     let handoff = read_handoff(handoff)?;
     let mut catalogue = Catalog::read_snapshot_using(snapshot, keywords, read_card)?;

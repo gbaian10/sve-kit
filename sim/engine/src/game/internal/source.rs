@@ -342,7 +342,7 @@ impl Execution {
                 && *view == CharacteristicView::Original
                 && matches!(read, NumberRead::Cost { .. })
             {
-                return super::cost::printed_cost(&game.internal_cost_print(id)?["cost"]);
+                return game.internal_printed_cost(id)?.amount();
             }
             if *view != CharacteristicView::Effective {
                 return Err(unsupported("number characteristic view"));
@@ -653,7 +653,7 @@ impl Game {
             return Err(invalid("stale Current information read"));
         }
         let printed = self.face(id)?;
-        let cost = super::cost::printed_cost(&self.internal_cost_print(id)?["cost"])?;
+        let cost = self.internal_printed_cost(id)?.amount()?;
         // A non-follower has no attack/life; only a valid view can yield rules-absent zero.
         let (original_attack, original_life, attack, life) =
             if self.object_type(id)?.contains("フォロワー") {

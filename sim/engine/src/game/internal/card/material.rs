@@ -913,10 +913,7 @@ impl Game {
             .iter()
             .map(|member| {
                 let id = execution.object_id(*member)?;
-                Ok((
-                    *member,
-                    super::super::cost::printed_cost(&self.internal_cost_print(id)?["cost"])?,
-                ))
+                Ok((*member, self.internal_printed_cost(id)?.amount()?))
             })
             .collect::<Result<Vec<_>>>()?;
         Ok(Some(CostFloor { minimum, costs }))

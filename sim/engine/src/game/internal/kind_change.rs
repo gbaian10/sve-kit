@@ -86,9 +86,7 @@ impl Game {
         if object.zone != "field" || self.card_runtime.is_empty() {
             return Ok(None);
         }
-        let token = self.face(id)?["card_type"]
-            .as_str()
-            .is_some_and(|kind| kind.contains("トークン"));
+        let token = self.printed_face(object)?.kind.contains("トークン");
         for effect in self.card_runtime.kind_changes.iter().rev() {
             if effect.id == id
                 && effect.subject.generation.0 == object.generation
@@ -102,17 +100,21 @@ impl Game {
             return Ok(None);
         }
         let mut current = None;
-        for ability in self.internal_characteristic_abilities(id)? {
-            for effect in &ability.node.declarations {
-                if let Some((kind, condition)) = kind_change::projection(effect) {
-                    let execution = self.provider_execution(id, None)?;
-                    if condition
-                        .map(|condition| execution.boolean(self, condition))
-                        .transpose()?
-                        .is_none_or(|value| value.0)
-                    {
-                        current = Some(name(kind, token)?);
-                    }
+        let abilities = self.internal_characteristic_abilities(id)?;
+        let mut declarations = abilities
+            .iter()
+            .flat_map(|ability| &ability.node.declarations)
+            .filter_map(kind_change::projection)
+            .peekable();
+        if declarations.peek().is_some() {
+            let execution = self.provider_execution(id, None)?;
+            for (kind, condition) in declarations {
+                if condition
+                    .map(|condition| execution.boolean(self, condition))
+                    .transpose()?
+                    .is_none_or(|value| value.0)
+                {
+                    current = Some(name(kind, token)?);
                 }
             }
         }

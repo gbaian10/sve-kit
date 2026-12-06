@@ -1669,10 +1669,7 @@ impl Game {
             .iter()
             .map(|reference| {
                 let id = execution.object_id(*reference)?;
-                Ok((
-                    *reference,
-                    super::super::cost::printed_cost(&self.internal_cost_print(id)?["cost"])?,
-                ))
+                Ok((*reference, self.internal_printed_cost(id)?.amount()?))
             })
             .collect::<Result<Vec<_>>>()?;
         Ok(Some(CostCap { limit, costs }))

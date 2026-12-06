@@ -7,9 +7,7 @@ use crate::ir::{
 
 pub(super) fn numeric_value(game: &Game, id: &str, property: NumericProperty) -> Result<i64> {
     match property {
-        NumericProperty::OriginalCost => {
-            super::cost::printed_cost(&game.internal_cost_print(id)?["cost"])
-        }
+        NumericProperty::OriginalCost => game.internal_printed_cost(id)?.amount(),
         NumericProperty::Cost => game.internal_effective_cost(id),
         NumericProperty::Attack => game.internal_numeric_stat(id, Stat::Attack),
         NumericProperty::Life => game.internal_numeric_stat(id, Stat::Life),

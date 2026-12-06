@@ -3,8 +3,8 @@ use crate::ir::events::subscriptions;
 use crate::ir::lowering::CurrentCardProgram;
 use crate::ir::walk::{self, NodeRef, Traversal, Visitor};
 use crate::ir::{
-    Ability, AbilityId, Action, CardProgram, Instruction, InstructionId, Located, Node, Program,
-    ReceiptId, SourceSpan, WellFormedCardProgram, WellFormedProgram,
+    Ability, AbilityId, Action, CardProgram, FaceId, Instruction, InstructionId, Located, Node,
+    Program, ReceiptId, SourceSpan, WellFormedCardProgram, WellFormedProgram,
 };
 use alloc::collections::BTreeMap;
 use alloc::sync::Arc;
@@ -15,28 +15,30 @@ use std::sync::OnceLock;
 #[derive(Clone, Debug)]
 pub(crate) struct AdmittedCard {
     checked: Arc<WellFormedCardProgram>,
-    abilities: Vec<PlannedAbility>,
+    abilities: BTreeMap<usize, Vec<PlannedAbility>>,
     observes_payment_pp: bool,
 }
 
 impl AdmittedCard {
-    pub(super) fn compile(checked: &WellFormedCardProgram) -> Result<Self> {
+    pub(super) fn compile(
+        checked: &WellFormedCardProgram,
+        ordinal: impl Fn(&FaceId) -> Result<usize>,
+    ) -> Result<Self> {
         let checked = Arc::new(checked.clone());
-        let abilities = checked
-            .card()
-            .abilities
-            .iter()
-            .enumerate()
-            .map(|(index, definition)| {
-                PlannedAbility::from_definition(
+        let mut abilities = BTreeMap::<_, Vec<_>>::new();
+        for (index, definition) in checked.card().abilities.iter().enumerate() {
+            let (face, _) = super::super::card::printed_origin(&definition.node.source.origin)?;
+            abilities
+                .entry(ordinal(face)?)
+                .or_default()
+                .push(PlannedAbility::from_definition(
                     Definition::Card {
                         owner: Arc::clone(&checked),
                         index,
                     },
                     definition,
-                )
-            })
-            .collect::<Result<_>>()?;
+                )?);
+        }
         let observes_payment_pp = checked
             .card()
             .abilities
@@ -56,13 +58,19 @@ impl AdmittedCard {
     pub(crate) fn card(&self) -> &CardProgram {
         self.checked.card()
     }
+
+    pub(in crate::game::internal) fn face_abilities(&self, face: usize) -> &[PlannedAbility] {
+        self.abilities.get(&face).map_or(&[], Vec::as_slice)
+    }
+
     pub(in crate::game::internal) fn granted(
         &self,
         parent: AbilityId,
         definition: &Located<Ability>,
     ) -> Result<PlannedAbility> {
         self.abilities
-            .iter()
+            .values()
+            .flatten()
             .find(|ability| ability.node.id == parent)
             .ok_or_else(|| invalid("missing grant provider plan"))?
             .plan
@@ -76,7 +84,8 @@ impl AdmittedCard {
         definition: &Located<Ability>,
     ) -> Result<PlannedAbility> {
         self.abilities
-            .iter()
+            .values()
+            .flatten()
             .find(|ability| ability.located() == definition)
             .cloned()
             .ok_or_else(|| invalid("ability differs from admitted definition"))
@@ -115,7 +124,16 @@ impl CandidateAdmission {
 
     pub(super) fn compiled(&self) -> Result<Arc<AdmittedCard>> {
         self.compiled
-            .get_or_init(|| AdmittedCard::compile(&self.candidate.program).map(Arc::new))
+            .get_or_init(|| {
+                AdmittedCard::compile(&self.candidate.program, |face| {
+                    self.candidate
+                        .face_ordinals
+                        .get(&face.0)
+                        .copied()
+                        .ok_or_else(|| invalid("foreign current face"))
+                })
+                .map(Arc::new)
+            })
             .clone()
     }
 
@@ -223,21 +241,24 @@ impl PlannedAbility {
             plan: Arc::new(compiler.finish(definition.node.body.as_ref())?),
         })
     }
-    pub(in crate::game::internal) fn event_alternatives(self) -> Vec<Self> {
-        if !subscriptions::compound(&self.node) {
-            return vec![self];
-        }
-        subscriptions::alternatives(&self.node)
-            .into_iter()
-            .map(|node| {
-                let mut definition = self.located().clone();
-                definition.node = node;
-                Self {
-                    definition: Definition::Owned(Arc::new(definition)),
-                    plan: Arc::clone(&self.plan),
-                }
-            })
-            .collect()
+    pub(in crate::game::internal) fn event_alternatives(self) -> impl Iterator<Item = Self> {
+        let (single, expanded) = if subscriptions::compound(&self.node) {
+            let expanded = subscriptions::alternatives(&self.node)
+                .into_iter()
+                .map(|node| {
+                    let mut definition = self.located().clone();
+                    definition.node = node;
+                    Self {
+                        definition: Definition::Owned(Arc::new(definition)),
+                        plan: Arc::clone(&self.plan),
+                    }
+                })
+                .collect::<Vec<_>>();
+            (None, expanded)
+        } else {
+            (Some(self), Vec::new())
+        };
+        single.into_iter().chain(expanded)
     }
 
     pub(in crate::game::internal) fn into_parts(self) -> (Ability, Arc<BodyPlan>) {

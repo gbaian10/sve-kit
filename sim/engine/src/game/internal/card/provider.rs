@@ -23,6 +23,7 @@ impl Game {
                 controller: player_id(&object.controller)?,
             },
             ids,
+            Some(&object.zone),
         ))
     }
 }

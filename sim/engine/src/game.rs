@@ -59,7 +59,7 @@ use player_state::{Leader, Member, Players, Pp, Seat, Zone, Zones};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::catalog::{Catalog, PrintingSlot};
+use crate::catalog::{Catalog, PrintedFaceFacts, PrintingSlot};
 use crate::random::Random;
 use crate::{EngineFailure, Result, invalid};
 
@@ -780,39 +780,62 @@ impl Game {
     }
 
     fn information_source(&self, id: &str) -> Result<&Object> {
-        let object = self.object(id)?;
-        Ok(object
+        Ok(self.information_source_for(self.object(id)?))
+    }
+
+    fn information_source_for<'game>(&'game self, object: &'game Object) -> &'game Object {
+        object
             .state
             .evolved_with()
             .and_then(|evolved_id| self.state.objects.get(evolved_id))
-            .unwrap_or(object))
+            .unwrap_or(object)
     }
     fn information_print(&self, id: &str) -> Result<(&str, usize)> {
         let object = self.object(id)?;
         if let Some(copied) = &object.copied_characteristics {
             return Ok((&copied.print.card, copied.print.face));
         }
-        self.physical_information_print(id)
-    }
-
-    fn physical_information_print(&self, id: &str) -> Result<(&str, usize)> {
-        let (source, face) = self.physical_information_face(id)?;
+        let (source, face) = self.physical_information_face(object)?;
         Ok((&source.card, face))
     }
 
-    fn physical_information_face(&self, id: &str) -> Result<(&Object, usize)> {
-        let source = self.information_source(id)?;
+    fn physical_information_print(&self, id: &str) -> Result<(&str, usize)> {
+        let (source, face) = self.physical_information_face(self.object(id)?)?;
+        Ok((&source.card, face))
+    }
+
+    fn physical_information_face<'game>(
+        &'game self,
+        object: &'game Object,
+    ) -> Result<(&'game Object, usize)> {
+        let source = self.information_source_for(object);
         let face = usize::try_from(source.state.signed_face_or_front()).map_err(invalid)?;
         Ok((source, face))
     }
 
-    fn face(&self, id: &str) -> Result<&Value> {
-        if let Some(copied) = &self.object(id)?.copied_characteristics {
-            return self.catalog.face(&copied.print.card, copied.print.face);
+    fn information_face<'game>(
+        &'game self,
+        object: &'game Object,
+    ) -> Result<(&'game str, usize, Option<PrintingSlot>)> {
+        if let Some(copied) = &object.copied_characteristics {
+            return Ok((
+                &copied.print.card,
+                copied.print.face,
+                self.catalog.printing_slot(&copied.print.card),
+            ));
         }
-        let (source, face) = self.physical_information_face(id)?;
-        self.catalog
-            .face_at(self.object_printing_slot(source), &source.card, face)
+        let (source, face) = self.physical_information_face(object)?;
+        Ok((&source.card, face, self.object_printing_slot(source)))
+    }
+
+    fn face(&self, id: &str) -> Result<&Value> {
+        let (card, face, slot) = self.information_face(self.object(id)?)?;
+        self.catalog.face_at(slot, card, face)
+    }
+
+    fn printed_face(&self, object: &Object) -> Result<&PrintedFaceFacts> {
+        let (card, face, slot) = self.information_face(object)?;
+        self.catalog.printed_face(slot, card, face)
     }
     fn object_type(&self, id: &str) -> Result<&str> {
         if let Some(kind) = self.internal_effective_kind(id)? {
@@ -822,7 +845,7 @@ impl Game {
         Ok(object
             .state
             .text(ObjectText::CardType)
-            .unwrap_or(string(&self.face(id)?["card_type"])))
+            .unwrap_or(&self.printed_face(object)?.kind))
     }
     fn require_ability_sources(&self, query: &str) -> Result<()> {
         if !self.card_runtime.is_empty() {

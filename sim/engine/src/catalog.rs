@@ -5,6 +5,7 @@ use alloc::sync::Arc;
 use core::fmt;
 use core::iter::once;
 use core::num::NonZeroUsize;
+use core::ops::Deref;
 use std::sync::OnceLock;
 
 use serde::{Deserialize, Serialize, de::IgnoredAny};
@@ -14,9 +15,11 @@ use crate::ir::TriggerIcon;
 use crate::{EngineFailure, Result, invalid};
 
 pub(crate) mod current;
+mod facts;
 mod rule_bindings;
 mod selection;
 
+pub(crate) use facts::{PrintedCost, PrintedFaceFacts};
 pub use rule_bindings::{EngineIdentityInput, FaceIdentity};
 pub(crate) use selection::RuntimeCards;
 pub use selection::{CurrentSelectionLoader, ProgramPrinting, SelectedEffects, SnapshotPrograms};
@@ -28,6 +31,36 @@ pub struct Card {
     pub number: String,
     /// Every face, in snapshot order.
     pub faces: Vec<Value>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(transparent)]
+pub(crate) struct SnapshotCard {
+    card: Card,
+    #[serde(skip)]
+    facts: OnceLock<Vec<PrintedFaceFacts>>,
+}
+
+impl Deref for SnapshotCard {
+    type Target = Card;
+
+    fn deref(&self) -> &Card {
+        &self.card
+    }
+}
+
+impl fmt::Debug for SnapshotCard {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.card.fmt(f)
+    }
+}
+
+impl SnapshotCard {
+    fn printed_face(&self, ordinal: usize) -> Option<&PrintedFaceFacts> {
+        self.facts
+            .get_or_init(|| self.faces.iter().map(PrintedFaceFacts::read).collect())
+            .get(ordinal)
+    }
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
@@ -156,7 +189,7 @@ impl PrintingSlot {
 
 struct PrintingIndex {
     numbers: BTreeMap<String, PrintingSlot>,
-    cards: Vec<Arc<Card>>,
+    cards: Vec<Arc<SnapshotCard>>,
 }
 
 #[derive(Clone, Default)]
@@ -172,7 +205,7 @@ impl fmt::Debug for PrintingSlots {
 /// Shared immutable catalogue, serializable into a self-contained server save.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Catalog {
-    pub(crate) cards: BTreeMap<String, Arc<Card>>,
+    pub(crate) cards: BTreeMap<String, Arc<SnapshotCard>>,
     #[serde(skip)]
     printing_slots: PrintingSlots,
     fixtures: BTreeMap<String, FixtureCard>,
@@ -312,14 +345,14 @@ impl Catalog {
         Ok(())
     }
 
-    fn read_snapshot_card(line: &str) -> Result<Arc<Card>> {
+    fn read_snapshot_card(line: &str) -> Result<Arc<SnapshotCard>> {
         serde_json::from_str(line).map(Arc::new).map_err(invalid)
     }
 
     fn read_snapshot_using(
         snapshot: &str,
         keywords: &str,
-        mut read_card: impl FnMut(&str) -> Result<Arc<Card>>,
+        mut read_card: impl FnMut(&str) -> Result<Arc<SnapshotCard>>,
     ) -> Result<Self> {
         let mut catalog = Self::default();
         for line in snapshot.lines() {
@@ -392,15 +425,18 @@ impl Catalog {
     }
 
     pub(super) fn rules_label(&self, card: &str, ordinal: usize) -> Result<String> {
-        let face = self.face(card, ordinal)?;
+        self.rules_name(card, ordinal).map(str::to_owned)
+    }
+
+    pub(super) fn rules_name(&self, card: &str, ordinal: usize) -> Result<&str> {
+        let face = self.printed_face(self.printing_slot(card), card, ordinal)?;
         self.token_definitions
             .get(card)
             .filter(|definition| definition.name_override)
             .map(|definition| definition.name.as_str())
             .or_else(|| self.fixtures.get(card)?.rules_name.as_deref())
             .or_else(|| self.rules_names.get(card)?.get(ordinal)?.as_deref())
-            .or_else(|| face["name"].as_str())
-            .map(str::to_owned)
+            .or(face.name.as_deref())
             .ok_or_else(|| invalid("referenced face has no rules name"))
     }
 
@@ -439,6 +475,17 @@ impl Catalog {
 
     pub(crate) fn printing_slot(&self, number: &str) -> Option<PrintingSlot> {
         self.printing_slots().numbers.get(number).copied()
+    }
+
+    pub(crate) fn printed_face(
+        &self,
+        slot: Option<PrintingSlot>,
+        number: &str,
+        face: usize,
+    ) -> Result<&PrintedFaceFacts> {
+        slot.and_then(|slot| self.printing_slots().cards.get(slot.index()))
+            .and_then(|card| card.printed_face(face))
+            .ok_or_else(|| invalid(format!("unknown card face: {number}/{face}")))
     }
 
     pub(crate) fn face_at(
