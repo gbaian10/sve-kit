@@ -16,7 +16,7 @@ fn versioned_state_restores_mid_buffer() {
     let encoded = serde_json::to_value(&original).unwrap();
     let mut fork = original.clone();
     fork.bounded(6).unwrap();
-    fork.shuffle(&mut [0, 1, 2]);
+    fork.shuffle(&mut [0_u8, 1, 2]);
     assert_eq!(serde_json::to_value(&original).unwrap(), encoded);
 
     let mut restored: Random = serde_json::from_value(encoded).unwrap();
