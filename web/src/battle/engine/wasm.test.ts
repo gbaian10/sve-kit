@@ -2,6 +2,7 @@
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 import path from "node:path"
+import { Worker } from "node:worker_threads"
 
 import { beforeAll, describe, expect, it } from "vitest"
 
@@ -40,10 +41,38 @@ interface StrategyMatch {
   winner: Seat | null
 }
 
-function seated(seat: Seat, named: NamedStrategy): SeatStrategy {
-  return named.strategy === "random"
-    ? SeatStrategy.random(seat, BigInt(named.seed))
-    : SeatStrategy.basic(seat)
+interface WorkerMatch {
+  start: string
+  answers: string[]
+}
+
+async function playInWorker(
+  recorded: StrategyMatch,
+  inputs: string,
+  programs: string,
+): Promise<WorkerMatch> {
+  const worker = new Worker(
+    new URL(
+      "../../../../sim/battle-host/tests/fixtures/strategy-match.worker.mjs",
+      import.meta.url,
+    ),
+  )
+  try {
+    return await new Promise<WorkerMatch>((resolve, reject) => {
+      worker.once("message", resolve)
+      worker.once("error", reject)
+      worker.postMessage({
+        wasm: readFileSync(path.join(import.meta.dirname, "generated/engine_bg.wasm")),
+        inputs,
+        programs,
+        setup: recorded.setup,
+        seats: recorded.seats,
+        actors: recorded.steps.map((step) => step.seat),
+      })
+    })
+  } finally {
+    await worker.terminate()
+  }
 }
 
 function asked(
@@ -162,68 +191,52 @@ describe("engine WebAssembly", () => {
     }
   })
 
-  it("has the baseline strategies give the native host's answers to the same questions", () => {
+  it("has the Worker strategies give the native host's answers to the same questions", async () => {
     expect(() => SeatStrategy.basic("p3")).toThrow(/^format$/)
     const [document, attachment] = hostFixture("published-battle.json") as [unknown, string]
-    const prepared = new PreparedMatch(JSON.stringify(document), attachment)
-    try {
-      for (const recorded of hostFixture("strategy-matches.json") as StrategyMatch[]) {
-        const session = prepared.open(JSON.stringify(recorded.setup))
-        const [first, second] = recorded.seats
-        const strategies = { p1: seated("p1", first), p2: seated("p2", second) }
-        try {
-          const latest = new Map<Seat, BattleUpdate>()
-          const absorb = (deliveries: Delivery[]) => {
-            for (const { seat, message } of deliveries) {
-              if (message.kind === "update") latest.set(seat, message)
-            }
-          }
-          absorb(JSON.parse(session.start()) as Delivery[])
-          const steps: StrategyStep[] = []
-          for (let stop = asked(latest); stop !== undefined; stop = asked(latest)) {
-            const { seat, question } = stop
-            const request = `r${String(steps.length)}`
-            const told = JSON.parse(session.consult(seat, request, strategies[seat])) as {
-              sent: Command | null
-              deliveries: Delivery[]
-            } | null
-            if (told === null) throw new Error(`${seat} has no answer for ${question.id}`)
-            const receipt = told.deliveries.flatMap(({ message }) =>
-              message.kind === "receipt" ? [message.result] : [],
-            )
-            const events = told.deliveries
-              .flatMap(({ seat: to, message }) =>
-                to === seat && message.kind === "update" && message.events.status === "available"
-                  ? message.events.batches
-                  : [],
-              )
-              .flatMap((batch) => batch.events.map((event) => event.body.kind))
-            steps.push({
-              seat,
-              question: question.id,
-              use: question.use,
-              sent: told.sent,
-              result: receipt[0],
-              events: events.join(" "),
-            })
-            absorb(told.deliveries)
-          }
-          const results = SEATS.flatMap((seat) => {
-            const input = latest.get(seat)?.input
-            return input?.kind === "finished" ? [input.winner] : []
-          })
-          expect({ steps, winner: results[0] }).toEqual({
-            steps: recorded.steps,
-            winner: recorded.winner,
-          })
-        } finally {
-          session.free()
-          strategies.p1.free()
-          strategies.p2.free()
+    for (const recorded of hostFixture("strategy-matches.json") as StrategyMatch[]) {
+      const match = await playInWorker(recorded, JSON.stringify(document), attachment)
+      const latest = new Map<Seat, BattleUpdate>()
+      const absorb = (deliveries: Delivery[]) => {
+        for (const { seat, message } of deliveries) {
+          if (message.kind === "update") latest.set(seat, message)
         }
       }
-    } finally {
-      prepared.free()
+      absorb(JSON.parse(match.start) as Delivery[])
+      const steps: StrategyStep[] = []
+      for (const text of match.answers) {
+        const stop = asked(latest)
+        if (stop === undefined)
+          throw new Error("the Worker returned an answer after the match ended")
+        const { seat, question } = stop
+        const told = JSON.parse(text) as { sent: Command | null; deliveries: Delivery[] } | null
+        if (told === null) throw new Error(`${seat} has no answer for ${question.id}`)
+        const receipt = told.deliveries.flatMap(({ message }) =>
+          message.kind === "receipt" ? [message.result] : [],
+        )
+        const events = told.deliveries
+          .flatMap(({ seat: to, message }) =>
+            to === seat && message.kind === "update" && message.events.status === "available"
+              ? message.events.batches
+              : [],
+          )
+          .flatMap((batch) => batch.events.map((event) => event.body.kind))
+        steps.push({
+          seat,
+          question: question.id,
+          use: question.use,
+          sent: told.sent,
+          result: receipt[0],
+          events: events.join(" "),
+        })
+        absorb(told.deliveries)
+      }
+      const results = SEATS.map((seat) => {
+        const input = latest.get(seat)?.input
+        return input?.kind === "finished" ? input.winner : undefined
+      })
+      expect(steps).toEqual(recorded.steps)
+      expect(results).toEqual([recorded.winner, recorded.winner])
     }
   })
 })
