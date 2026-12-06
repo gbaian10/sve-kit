@@ -25,7 +25,11 @@ pub(super) struct Turn(Option<TurnFields>);
 struct TurnFields {
     #[serde(default, skip_serializing_if = "SavedField::is_omitted")]
     active: SavedField<Seat>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present_value"
+    )]
     elapsed_turns: Option<ElapsedTurns>,
     #[serde(default, skip_serializing_if = "SavedField::is_omitted")]
     first_player: SavedField<Seat>,
@@ -41,14 +45,14 @@ struct ElapsedTurns {
         rename = "P1",
         default,
         skip_serializing_if = "Option::is_none",
-        deserialize_with = "count"
+        deserialize_with = "present_value"
     )]
     p1: Option<u64>,
     #[serde(
         rename = "P2",
         default,
         skip_serializing_if = "Option::is_none",
-        deserialize_with = "count"
+        deserialize_with = "present_value"
     )]
     p2: Option<u64>,
     #[serde(flatten)]
@@ -161,8 +165,18 @@ pub(super) enum EndStage {
 pub(super) struct OpeningFlow {
     #[serde(flatten)]
     pub(super) stage: OpeningStage,
-    pub(super) queue: VecDeque<Seat>,
-    pub(super) selections: BTreeMap<Seat, String>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present_value"
+    )]
+    pub(super) queue: Option<VecDeque<Seat>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present_value"
+    )]
+    pub(super) selections: Option<BTreeMap<Seat, String>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -344,11 +358,12 @@ where
     }
 }
 
-fn count<'de, D>(deserializer: D) -> Result<Option<u64>, D::Error>
+fn present_value<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
 where
     D: Deserializer<'de>,
+    T: Deserialize<'de>,
 {
-    u64::deserialize(deserializer).map(Some)
+    T::deserialize(deserializer).map(Some)
 }
 
 // State saves emitted JSON objects with lexicographically ordered keys.

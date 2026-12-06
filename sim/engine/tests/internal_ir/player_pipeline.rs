@@ -245,13 +245,11 @@ fn player_pipeline_failed_draw_ends_by_rules_after_the_answer() {
 }
 
 #[test]
-fn player_pipeline_unknown_procedure_cannot_appear_as_a_rule_choice() {
+fn a_saved_unknown_procedure_cannot_enter_the_player_pipeline() {
     let mut state = serde_json::to_value(game(1, 3)).unwrap();
     state["state"]["flow"] = json!({"kind":"unknown-procedure"});
-    let mut game: Game = serde_json::from_value(state).unwrap();
-    assert_eq!(game.input(Viewer::P1), Input::EngineFault);
-    game.advance_player_input();
-    assert_eq!(game.input(Viewer::P2), Input::EngineFault);
+    let error = serde_json::from_value::<Game>(state).unwrap_err();
+    assert!(error.to_string().contains("unknown-procedure"));
 }
 
 // A host supplies its selected coordinates; this adapter never inspects authority state.

@@ -108,9 +108,14 @@ impl Game {
             let player = seat(viewer);
             let reserved = usize::from(
                 !game.start_amulets(player)?.is_empty()
-                    && game.state.flow.opening().is_some_and(|opening| {
-                        Seat::parse(player).is_some_and(|seat| opening.queue.contains(&seat))
-                    }),
+                    && game
+                        .state
+                        .flow
+                        .opening()
+                        .and_then(|opening| opening.queue.as_ref())
+                        .is_some_and(|queue| {
+                            Seat::parse(player).is_some_and(|seat| queue.contains(&seat))
+                        }),
             );
             if game
                 .zone_ids(player, "deck")

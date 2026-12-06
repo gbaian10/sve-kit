@@ -98,7 +98,9 @@ fn main_begin_blocks_actions_once_for_first_and_normal_turns() {
                 json!({"kind":"pregame","stage":"mulligan","mulligan_by":"P2"});
             checkpoint["state"]["turn"]["first_player"] = json!("P1");
             checkpoint["state"]["turn"]["active"] = json!("P1");
+            let flow = checkpoint["state"]["flow"].clone();
             game = serde_json::from_value(checkpoint).unwrap();
+            assert_eq!(serde_json::to_value(&game).unwrap()["state"]["flow"], flow);
         }
         game.load_internal_card("unit-follower", &program).unwrap();
         game.load_internal_card("unit-spell", &card(vec![]))

@@ -66,8 +66,8 @@ impl Game {
         };
         self.state.flow = Flow::Pregame(OpeningFlow {
             stage,
-            queue,
-            selections: BTreeMap::new(),
+            queue: Some(queue),
+            selections: Some(BTreeMap::new()),
         });
         if stage == OpeningStage::First {
             self.shuffle_opening_decks()?;
@@ -91,7 +91,7 @@ impl Game {
 
     pub(super) fn opening_actor(&self, opening: &OpeningFlow) -> Option<Seat> {
         match opening.stage {
-            OpeningStage::Amulet => opening.queue.front().copied(),
+            OpeningStage::Amulet => opening.queue.as_ref()?.front().copied(),
             OpeningStage::First => self.first_chooser(),
             OpeningStage::Mulligan { mulligan_by } => Some(mulligan_by),
         }
@@ -152,9 +152,16 @@ impl Game {
                 let Flow::Pregame(opening) = &mut self.state.flow else {
                     return Err(invalid("not in opening"));
                 };
-                opening.selections.insert(player, id.into());
-                opening.queue.pop_front();
-                if opening.queue.is_empty() {
+                let queue = opening
+                    .queue
+                    .as_mut()
+                    .ok_or_else(|| invalid("missing opening queue"))?;
+                opening
+                    .selections
+                    .get_or_insert_with(BTreeMap::new)
+                    .insert(player, id.into());
+                queue.pop_front();
+                if queue.is_empty() {
                     opening.stage = OpeningStage::First;
                     self.shuffle_opening_decks()?;
                 }
