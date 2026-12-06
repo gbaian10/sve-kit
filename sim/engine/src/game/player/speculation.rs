@@ -1,0 +1,363 @@
+//! A hypothetical copy of a position, made of what one seat may know.
+//!
+//! Every card the seat can locate stays where it is. A card it cannot locate is dealt again: the
+//! seat's own among the places they occupy, the other seat's from a deck the seat assumes. The
+//! copy draws from its own random stream and runs the effects admitted for the assumed decks,
+//! so nothing in it follows from a card, an order, a seed or a deck the seat was never shown.
+
+use super::observation::seat;
+use super::{AdmissionGapReason, DecisionShape, Input, PlayerDeck, QuestionShape, Viewer};
+use crate::catalog::{Catalog, SelectedEffects};
+use crate::game::replay::Coordinates;
+use crate::game::{Game, ZONES, internal, other, scalar};
+use crate::random::Random;
+use crate::{EngineFailure, Result, invalid};
+use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::sync::Arc;
+use core::fmt;
+use core::result;
+use serde_json::json;
+
+#[cfg(all(test, feature = "runner"))]
+#[path = "../../../tests/selfplay/speculation.rs"]
+mod tests;
+
+/// The randomness a fixture scripts for the real game's own decisions.
+const SCRIPTED: [&str; 3] = ["shuffles", "random_selections", "dice"];
+
+#[derive(Clone, Default)]
+struct Lists {
+    main: Vec<String>,
+    evolve: Vec<String>,
+}
+
+/// What a seat assumes of the cards it cannot see: two deck lists in seat order, its own and
+/// the one it supposes the other seat plays, with the effects of every card they reach.
+///
+/// It is prepared from the public catalogue alone and serves any number of hypothetical
+/// copies. The order of a list means nothing, only how many copies of each card it holds.
+#[derive(Clone)]
+pub struct Hypothesis {
+    catalogue: Arc<Catalog>,
+    runtime: internal::CardRuntime,
+    lists: [Lists; 2],
+}
+
+impl fmt::Debug for Hypothesis {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Hypothesis").finish_non_exhaustive()
+    }
+}
+
+/// Why two assumed decks cannot serve a hypothetical copy.
+#[derive(Debug, thiserror::Error)]
+pub enum HypothesisError {
+    /// These listed cards, or cards they create, cannot enter a strict game.
+    #[error("the assumed decks reach cards that cannot be admitted")]
+    Unadmitted(Vec<String>),
+    /// The selection is damaged or was accepted for other inputs.
+    #[error("the assumed decks could not be prepared")]
+    Selection(#[from] EngineFailure),
+}
+
+/// Why a position has no hypothetical copy for a seat.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum SpeculationError {
+    /// The stop was given no position to copy.
+    #[error("this stop cannot be speculated on")]
+    Unavailable,
+    /// The hypothesis describes another card snapshot than the game.
+    #[error("the hypothesis belongs to another snapshot")]
+    Snapshot,
+    /// Cards the seat can see, or holds in its own deck, that the hypothesis admits no
+    /// effects for. Prepare one whose lists include them.
+    #[error("the hypothesis lacks cards this seat knows")]
+    Unassumed(Vec<String>),
+    /// The assumed deck has no card to stand for a hidden one.
+    #[error("the assumed deck is empty")]
+    Empty,
+    /// The seat is choosing among cards whose places it cannot see, as when it searches its
+    /// deck. No copy keeps both that choice and what is hidden, so this stop has none.
+    #[error("the open question chooses among hidden cards")]
+    HiddenChoice,
+    /// With the hidden cards dealt again the seat would be asked something else, so its
+    /// question already tells it this deal is not the real one. Another seed may agree.
+    #[error("the supposed game asks another question")]
+    Diverged,
+    /// The position cannot be copied; why stays with the authority.
+    #[error("the position cannot be copied")]
+    Position,
+}
+
+impl Hypothesis {
+    /// Admit two assumed decks, in seat order, from a selection of the public catalogue such as
+    /// [`Game::select_snapshot_decks`] gives for the same two decks.
+    ///
+    /// Construction limits are not applied: a list may add every card the other seat has
+    /// shown to the deck supposed for it.
+    ///
+    /// # Errors
+    /// A listed card or one it creates cannot enter a strict game, or the selection is damaged.
+    pub fn new(
+        selected: &SelectedEffects,
+        decks: &[PlayerDeck; 2],
+    ) -> result::Result<Self, HypothesisError> {
+        let (probe, report) = Game::prepare_strict_player_decks(selected, decks)?;
+        let refused: BTreeSet<_> = [Viewer::P1, Viewer::P2]
+            .into_iter()
+            .flat_map(|viewer| report.gaps(viewer))
+            .filter(|gap| gap.reason != AdmissionGapReason::DeckRuleViolation)
+            .map(|gap| gap.card_no.clone())
+            .collect();
+        if !refused.is_empty() {
+            return Err(HypothesisError::Unadmitted(refused.into_iter().collect()));
+        }
+        Ok(Self {
+            catalogue: Arc::clone(&selected.catalogue),
+            runtime: probe.card_runtime,
+            lists: decks.each_ref().map(|deck| {
+                // Sorted, so two lists of the same cards deal the same hypothetical copies.
+                let sorted = |cards: &[String]| {
+                    let mut cards = cards.to_vec();
+                    cards.sort_unstable();
+                    cards
+                };
+                Lists {
+                    main: sorted(&deck.main),
+                    evolve: sorted(&deck.evolve),
+                }
+            }),
+        })
+    }
+
+    fn list(&self, owner: &str, evolve: bool) -> &[String] {
+        let [first, second] = &self.lists;
+        let lists = if owner == "P1" { first } else { second };
+        if evolve { &lists.evolve } else { &lists.main }
+    }
+}
+
+impl Game {
+    /// A copy of this position as `viewer` may suppose it, on its own random stream.
+    ///
+    /// Two games that differ only in what `viewer` cannot know give equal copies for equal
+    /// hypotheses and seeds.
+    pub(crate) fn hypothetical(
+        &self,
+        viewer: Viewer,
+        hypothesis: &Hypothesis,
+        seed: u64,
+    ) -> result::Result<Self, SpeculationError> {
+        let background = |catalogue: &Catalog| {
+            catalogue
+                .rule_bindings
+                .snapshot_background()
+                .map(|(region, digest)| (region.to_owned(), digest.to_owned()))
+        };
+        if !Arc::ptr_eq(&self.catalog, &hypothesis.catalogue)
+            && background(&self.catalog)
+                .is_none_or(|own| background(&hypothesis.catalogue) != Some(own))
+        {
+            return Err(SpeculationError::Snapshot);
+        }
+        if self.player_fault.is_some() {
+            return Err(SpeculationError::Position);
+        }
+        if let Input::Question(question) = self.input(viewer)
+            && matches!(
+                question.shape,
+                QuestionShape::Decision(
+                    DecisionShape::Search(_)
+                        | DecisionShape::SearchPartition(_)
+                        | DecisionShape::SearchReplacement(_)
+                )
+            )
+        {
+            return Err(SpeculationError::HiddenChoice);
+        }
+        let mut copy = self.clone();
+        // The assumed effects were resolved against the hypothesis's own catalogue.
+        copy.catalog = Arc::clone(&hypothesis.catalogue);
+        copy.replay = Coordinates::default();
+        copy.emitted.clear();
+        #[cfg(feature = "runner")]
+        drop(copy.referee_events.take());
+        copy.state.rng = Random::speculative(seed);
+        if let Some(scripts) = copy.state.random.as_object_mut() {
+            for kind in SCRIPTED {
+                scripts.remove(kind);
+            }
+        }
+        let dealt =
+            copy.deal_hidden_cards(viewer, hypothesis)
+                .map_err(|failure| match failure {
+                    Dealing::Empty => SpeculationError::Empty,
+                    Dealing::Engine(_private) => SpeculationError::Position,
+                })?;
+        let unassumed: BTreeSet<_> = copy
+            .state
+            .objects
+            .values()
+            .filter(|object| {
+                object.zone != "void" && !copy.assumed_admits(&hypothesis.runtime, &object.id)
+            })
+            .map(|object| object.card.clone())
+            .collect();
+        if !unassumed.is_empty() {
+            return Err(SpeculationError::Unassumed(unassumed.into_iter().collect()));
+        }
+        copy.adopt_assumed_cards(&hypothesis.runtime, &dealt)
+            .and_then(|()| copy.relearn_dealt_cards(viewer))
+            .map_err(|_private| SpeculationError::Position)?;
+        if let Some(player) = copy.state.players.get_mut(other(seat(viewer))) {
+            // The list the other seat really plays, kept for the referee's view alone.
+            player.deck_list = serde_json::Value::Null;
+        }
+        Ok(copy)
+    }
+
+    /// Deal again every card `viewer` cannot locate, by zone position so that the result does
+    /// not depend on which hidden object held which card. Objects keep their identities and
+    /// places, so everything the rules froze about a place still names it.
+    fn deal_hidden_cards(
+        &mut self,
+        viewer: Viewer,
+        hypothesis: &Hypothesis,
+    ) -> result::Result<BTreeSet<String>, Dealing> {
+        let own = seat(viewer);
+        let mut places = BTreeMap::<(&str, bool), Vec<String>>::new();
+        for player in ["P1", "P2"] {
+            for zone in ZONES {
+                if zone == "void" {
+                    continue;
+                }
+                let members = self.zone(player, zone);
+                if members.iter().any(|member| !member.is_string()) {
+                    return Err(Dealing::Engine(EngineFailure::Unsupported(
+                        "anonymous cards have no hypothetical copy".into(),
+                    )));
+                }
+                for id in members.iter().filter_map(|member| member.as_str()) {
+                    let id = id.to_owned();
+                    if self.player_knows_object(viewer, &id) {
+                        continue;
+                    }
+                    let owner = if self.object(&id)?.owner == own {
+                        own
+                    } else {
+                        other(own)
+                    };
+                    places
+                        .entry((owner, zone == "evolve_deck"))
+                        .or_default()
+                        .push(id);
+                }
+            }
+        }
+        let mut deal = self.state.rng.fork("hidden-cards");
+        let mut dealt = BTreeSet::new();
+        for ((owner, evolve), ids) in places {
+            let cards = if owner == own {
+                // The seat knows which of its cards are out of sight, not where each one is.
+                let mut cards = ids
+                    .iter()
+                    .map(|id| self.object(id).map(|object| object.card.clone()))
+                    .collect::<Result<Vec<_>>>()?;
+                cards.sort_unstable();
+                deal.shuffle(&mut cards);
+                cards
+            } else {
+                let list = hypothesis.list(owner, evolve);
+                self.assumed_cards(viewer, owner, list, ids.len(), &mut deal)?
+            };
+            for (id, card) in ids.iter().zip(cards) {
+                self.place_card(id, &card)?;
+            }
+            dealt.extend(ids);
+        }
+        Ok(dealt)
+    }
+
+    /// `count` cards for the hidden cards of `owner`: its assumed list less every copy
+    /// `viewer` can locate, dealt in random order.
+    fn assumed_cards(
+        &self,
+        viewer: Viewer,
+        owner: &str,
+        list: &[String],
+        count: usize,
+        deal: &mut Random,
+    ) -> result::Result<Vec<String>, Dealing> {
+        if list.is_empty() {
+            return Err(Dealing::Empty);
+        }
+        let mut pool = list.to_vec();
+        for object in self.state.objects.values() {
+            if object.owner == owner
+                && self.player_knows_object(viewer, &object.id)
+                && let Some(index) = pool.iter().position(|card| *card == object.card)
+            {
+                pool.remove(index);
+            }
+        }
+        deal.shuffle(&mut pool);
+        // A seat that assumed fewer cards than are hidden is dealt its list again.
+        while pool.len() < count {
+            let mut again = list.to_vec();
+            deal.shuffle(&mut again);
+            pool.extend(again);
+        }
+        pool.truncate(count);
+        Ok(pool)
+    }
+
+    /// Make the hidden object `id` the card `card`. Only what a card prints differs between
+    /// two cards in a hidden place; the rest of the object describes the place.
+    fn place_card(&mut self, id: &str, card: &str) -> Result<()> {
+        let face = self.object(id)?.state["face"].as_u64().unwrap_or_default();
+        let printed = self
+            .catalog
+            .face(card, usize::try_from(face).map_err(invalid)?)?
+            .clone();
+        let object = self.object_mut(id)?;
+        object.card = card.into();
+        object.copied_characteristics = None;
+        object.state["power"] = json!(scalar(&printed["power"]));
+        object.state["hp"] = json!(scalar(&printed["hp"]));
+        object.state["max_hp"] = json!(scalar(&printed["hp"]));
+        Ok(())
+    }
+
+    /// The other seat knows the cards it can locate; in the copy those are the dealt ones, so
+    /// it learns them again under identities from the copy's own stream.
+    fn relearn_dealt_cards(&mut self, viewer: Viewer) -> Result<()> {
+        let opponent = other(seat(viewer));
+        let Some(known) = self.state.knowledge.get_mut(opponent) else {
+            return Ok(());
+        };
+        let located = known.forget_cards();
+        self.learn_members(opponent, &located, true)
+    }
+
+    /// How many objects differ from `base`'s, of how many this game holds.
+    pub(crate) fn objects_written_since(&self, base: &Self) -> (usize, usize) {
+        let written = self
+            .state
+            .objects
+            .iter()
+            .filter(|(id, object)| base.state.objects.get(*id) != Some(*object))
+            .count();
+        (written, self.state.objects.len())
+    }
+}
+
+enum Dealing {
+    Empty,
+    Engine(EngineFailure),
+}
+
+impl From<EngineFailure> for Dealing {
+    fn from(failure: EngineFailure) -> Self {
+        Self::Engine(failure)
+    }
+}

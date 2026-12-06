@@ -6,12 +6,19 @@
     reason = "Fixture assertions can panic and pattern checks only handle the expected variants."
 )]
 
+use sve_engine::game::player::observation::ObservedZone;
 use sve_engine::game::player::{
-    CardOption, DamageShare, DistributionQuestion, SearchAnswer, SearchQuestion, SelectionGroup,
-    SelectionMember, SelectionQuestion, SelectionRole, TargetRoleAssignment, Viewer,
+    AbilityChoice, Answer, CardOption, DamageShare, DecisionShape, DiscardKind,
+    DistributionQuestion, EvolutionAnswer, EvolutionQuestion, IntegerSource, PartitionQuestion,
+    PendingChoice, QuestionShape, QuotaQuestion, ReplacementChoice, SearchAnswer,
+    SearchPartitionQuestion, SearchQuestion, SearchReplacementQuestion, SelectionGroup,
+    SelectionMember, SelectionQuestion, SelectionRole, TargetRoleAssignment, TokenCapacityQuestion,
+    Viewer,
 };
-use sve_engine::ir::{Cardinality, Nat, RoleCardinality};
-use sve_engine::policy::{self, PolicyFailure};
+use sve_engine::ir::{
+    Cardinality, ModeId, Nat, RoleCardinality, SearchReplacementAnswer, StepwiseAnswer, TriggerIcon,
+};
+use sve_engine::policy::{self, Choice, PolicyFailure};
 
 const fn bounds(minimum: u64, maximum: u64) -> Cardinality {
     Cardinality {
@@ -454,4 +461,344 @@ fn distribution_is_complete_and_obeys_empty_membership_exception() {
         policy::distribute(&question),
         Err(PolicyFailure::InvalidQuestion)
     );
+}
+
+/// The answers listed for one decision, and whether the question admits others.
+fn listed(shape: DecisionShape, limit: usize) -> Result<(Vec<Answer>, bool), PolicyFailure> {
+    let found = policy::candidates(&QuestionShape::Decision(shape), limit)?;
+    let answers = found.choices.into_iter().filter_map(|choice| match choice {
+        Choice::Decision(answer) => Some(answer),
+        _ => None,
+    });
+    Ok((answers.collect(), found.partial))
+}
+
+const fn option(handle: u64) -> CardOption {
+    CardOption {
+        handle,
+        card: String::new(),
+        name: String::new(),
+        object: None,
+        rules_names: None,
+        original_cost: None,
+    }
+}
+
+#[test]
+fn candidates_keep_the_order_their_question_states() {
+    let integer = |value| Answer::Integer(Nat(value));
+    let ability = |handle| AbilityChoice {
+        handle,
+        source_card: String::new(),
+        source_line: 1,
+        source_section: None,
+        holder: None,
+        source: None,
+    };
+    let pending = |handle| PendingChoice {
+        handle,
+        card: String::new(),
+        line: 1,
+        event: String::new(),
+        occurrence: None,
+        source: None,
+    };
+    let quota = QuotaQuestion {
+        candidates: vec![pending(6), pending(1)],
+        earlier: Vec::new(),
+    };
+    let tokens = TokenCapacityQuestion {
+        destination: Viewer::P1,
+        zone: ObservedZone::Field,
+        available: Nat(1),
+        choices: vec![vec!["a".into()], vec!["b".into()]],
+        faces: None,
+        placements: None,
+    };
+    let replacement = SearchReplacementQuestion {
+        original: None,
+        replacement: None,
+    };
+    let reroll = |remaining| DecisionShape::DiceReroll {
+        value: Nat(3),
+        remaining: Nat(remaining),
+    };
+    let cases = [
+        (reroll(1), vec![integer(0), integer(1)]),
+        (reroll(0), vec![integer(0)]),
+        (
+            DecisionShape::ResolutionPayment,
+            vec![Answer::OptionalCost(true), Answer::OptionalCost(false)],
+        ),
+        (
+            DecisionShape::BeforeDraw,
+            [StepwiseAnswer::Stop, StepwiseAnswer::Continue]
+                .map(Answer::Stepwise)
+                .to_vec(),
+        ),
+        (
+            DecisionShape::SearchReplacement(replacement),
+            [
+                SearchReplacementAnswer::Original,
+                SearchReplacementAnswer::Replacement,
+            ]
+            .map(Answer::SearchReplacement)
+            .to_vec(),
+        ),
+        (
+            DecisionShape::DeclareName(vec!["b".into(), "a".into()]),
+            vec![
+                Answer::DeclareName("b".into()),
+                Answer::DeclareName("a".into()),
+            ],
+        ),
+        (
+            DecisionShape::Integer {
+                bounds: bounds(2, 4),
+                source: IntegerSource::Other,
+            },
+            vec![integer(2), integer(3), integer(4)],
+        ),
+        (
+            DecisionShape::Abilities(vec![ability(4), ability(2)]),
+            vec![Answer::Ability(4), Answer::Ability(2)],
+        ),
+        (
+            DecisionShape::TriggerQuota(quota),
+            vec![Answer::TriggerQuota(6), Answer::TriggerQuota(1)],
+        ),
+        (
+            DecisionShape::TokenCapacity(tokens),
+            vec![Answer::TokenCapacity(0), Answer::TokenCapacity(1)],
+        ),
+    ];
+    for (shape, expected) in cases {
+        assert_eq!(listed(shape, 64), Ok((expected, false)));
+    }
+}
+
+#[test]
+fn candidate_sets_come_smallest_first_and_a_cut_list_says_so() {
+    let partition = |cardinality| {
+        DecisionShape::SearchPartition(SearchPartitionQuestion {
+            selection: PartitionQuestion {
+                cards: [7, 3, 5].map(option).to_vec(),
+                cardinality,
+            },
+            facts: None,
+        })
+    };
+    let sets = |sets: &[&[u64]]| -> Vec<Answer> {
+        let answers = sets.iter().map(|set| Answer::SearchPartition(set.to_vec()));
+        answers.collect()
+    };
+    let all = sets(&[&[7], &[3], &[5], &[7, 3], &[7, 5], &[3, 5]]);
+    assert_eq!(
+        listed(partition(bounds(1, 2)), 64),
+        Ok((all.clone(), false))
+    );
+    // As many as fit is the whole list; one fewer is a cut one.
+    assert_eq!(listed(partition(bounds(1, 2)), 6), Ok((all.clone(), false)));
+    assert_eq!(
+        listed(partition(bounds(1, 2)), 5),
+        Ok((all[..5].to_vec(), true))
+    );
+    // Choosing no card is listed where the question allows it, after every set that holds one.
+    let or_none = [all, sets(&[&[]])].concat();
+    assert_eq!(listed(partition(bounds(0, 2)), 64), Ok((or_none, false)));
+    assert_eq!(
+        listed(partition(bounds(0, 0)), 64),
+        Ok((sets(&[&[]]), false))
+    );
+}
+
+#[test]
+fn candidate_orders_start_from_the_order_given() {
+    let replacement = |handle| ReplacementChoice {
+        handle,
+        card: String::new(),
+        name: String::new(),
+        line: None,
+        object: None,
+        source: None,
+    };
+    let shape = || DecisionShape::DamageReplacements([7, 3, 5].map(replacement).to_vec());
+    let orders = [
+        [7, 3, 5],
+        [7, 5, 3],
+        [3, 7, 5],
+        [3, 5, 7],
+        [5, 7, 3],
+        [5, 3, 7],
+    ];
+    let all: Vec<Answer> = orders.map(|order| Answer::Order(order.to_vec())).to_vec();
+    assert_eq!(listed(shape(), 64), Ok((all.clone(), false)));
+    assert_eq!(listed(shape(), 2), Ok((all[..2].to_vec(), true)));
+}
+
+#[test]
+fn candidates_say_when_a_question_has_answers_they_do_not_list() {
+    let integer = |maximum| DecisionShape::Integer {
+        bounds: Cardinality {
+            minimum: Nat(2),
+            maximum,
+        },
+        source: IntegerSource::XCost,
+    };
+    let unbounded = (vec![Answer::Integer(Nat(2))], true);
+    assert_eq!(listed(integer(None), 64), Ok(unbounded));
+    let inverted = listed(integer(Some(Nat(1))), 64);
+    assert_eq!(inverted, Err(PolicyFailure::InvalidQuestion));
+
+    let modes = |cardinality, count| DecisionShape::Modes {
+        modes: vec![ModeId(4), ModeId(9)],
+        cardinality,
+        count: Nat(count),
+    };
+    let either = vec![
+        Answer::Modes(vec![ModeId(4)]),
+        Answer::Modes(vec![ModeId(9)]),
+    ];
+    assert_eq!(
+        listed(modes(bounds(1, 1), 2), 64),
+        Ok((either.clone(), false))
+    );
+    // Only the smallest size that holds a mode is listed: both modes, or none, are left out.
+    assert_eq!(
+        listed(modes(bounds(1, 2), 2), 64),
+        Ok((either.clone(), true))
+    );
+    assert_eq!(listed(modes(bounds(0, 1), 2), 64), Ok((either, true)));
+    let unavailable = (vec![Answer::Modes(Vec::new())], false);
+    assert_eq!(listed(modes(bounds(1, 1), 0), 64), Ok(unavailable));
+
+    // Whether a drive trigger may be answered the other way is not in its question.
+    let drive = |icon, targets: &[u64]| DecisionShape::DriveTrigger {
+        icon,
+        targets: targets.iter().copied().map(option).collect(),
+    };
+    let taken = |accept, target| Answer::DriveTrigger { accept, target };
+    let stood = vec![taken(true, Some(8)), taken(true, Some(2))];
+    assert_eq!(
+        listed(drive(TriggerIcon::Stand, &[8, 2]), 64),
+        Ok((stood, true))
+    );
+    let drawn = (vec![taken(true, None)], true);
+    assert_eq!(listed(drive(TriggerIcon::Draw, &[]), 64), Ok(drawn));
+    let front = (vec![taken(false, None)], true);
+    assert_eq!(listed(drive(TriggerIcon::Front, &[]), 64), Ok(front));
+
+    // One way to share an amount stands for all of them.
+    let shares = DistributionQuestion {
+        members: vec![member(9, &[], 0), member(2, &[], 0)],
+        total: Nat(7),
+        minimum: Nat(2),
+    };
+    let split = Answer::Distribution(policy::distribute(&shares).unwrap());
+    let distribution = listed(DecisionShape::Distribution(shares), 64);
+    assert_eq!(distribution, Ok((vec![split], true)));
+
+    // A selection too large to search through is listed as far as the search went.
+    let many = (0..20).map(|handle| member(handle, &[], 0)).collect();
+    let (found, partial) = listed(
+        DecisionShape::Targets(question(many, bounds(1, 20))),
+        usize::MAX,
+    )
+    .unwrap();
+    assert!(partial && found.len() > 20, "{}", found.len());
+}
+
+#[test]
+fn candidate_selections_answer_through_the_channel_of_their_question() {
+    let cards = || {
+        question(
+            vec![member(5, &["a"], 1), member(8, &["b"], 2)],
+            bounds(1, 1),
+        )
+    };
+    let discard = |kind| DecisionShape::Discard {
+        kind,
+        cards: cards(),
+    };
+    let paid = [5, 8].map(|handle| Answer::CostMaterials(vec![handle]));
+    assert_eq!(
+        listed(discard(DiscardKind::Cost), 64),
+        Ok((paid.to_vec(), false))
+    );
+    let discarded = [5, 8].map(|handle| Answer::Targets(vec![handle]));
+    assert_eq!(
+        listed(discard(DiscardKind::Effect), 64),
+        Ok((discarded.to_vec(), false))
+    );
+
+    // With the EP first, as the default answer pays.
+    let payment = |ep_allowed| DecisionShape::ResourceEntryPayment {
+        materials: cards(),
+        ep_allowed,
+    };
+    let entered = |handle, use_ep| Answer::ResourceEntryPayment {
+        materials: vec![handle],
+        use_ep,
+    };
+    let with_ep = vec![
+        entered(5, true),
+        entered(8, true),
+        entered(5, false),
+        entered(8, false),
+    ];
+    assert_eq!(listed(payment(true), 64), Ok((with_ep.clone(), false)));
+    assert_eq!(listed(payment(true), 3), Ok((with_ep[..3].to_vec(), true)));
+    assert_eq!(
+        listed(payment(false), 64),
+        Ok((with_ep[2..].to_vec(), false))
+    );
+
+    let evolving = |question| {
+        let found = policy::candidates(&QuestionShape::Evolution(question), 64);
+        found.map(|found| found.choices)
+    };
+    let materials =
+        [5, 8].map(|handle| Choice::Evolution(EvolutionAnswer::Materials(vec![handle])));
+    assert_eq!(
+        evolving(EvolutionQuestion::Materials(cards())),
+        Ok(materials.to_vec())
+    );
+    let hand = [5, 8].map(|handle| Choice::Evolution(EvolutionAnswer::Discard(vec![handle])));
+    assert_eq!(
+        evolving(EvolutionQuestion::Discard(cards())),
+        Ok(hand.to_vec())
+    );
+
+    // Only targets carry roles, and their answer assigns every one.
+    let mut roled = cards();
+    roled.roles = vec![role(8, RoleCardinality::Remainder {})];
+    let unroled = listed(DecisionShape::CostMaterials(roled.clone()), 64);
+    assert_eq!(unroled, Err(PolicyFailure::InvalidQuestion));
+    let (targets, partial) = listed(DecisionShape::Targets(roled), 64).unwrap();
+    let assigned = |answer: &Answer| matches!(answer, Answer::TargetsWithRoles { roles, .. } if roles.len() == 1);
+    assert!(
+        targets.len() == 2 && targets.iter().all(assigned) && !partial,
+        "{targets:?}"
+    );
+}
+
+#[test]
+fn searches_are_listed_in_the_order_the_default_answer_prefers() {
+    let selection = question(
+        vec![member(9, &["a"], 1), member(4, &["b"], 2)],
+        bounds(0, 2),
+    );
+    let search = || DecisionShape::Search(searching(&selection, false));
+    let found = |sets: &[&[u64]]| -> Vec<Answer> {
+        let answers = sets
+            .iter()
+            .map(|set| Answer::Search(SearchAnswer::Ungrouped(set.to_vec())));
+        answers.collect()
+    };
+    // Finding nothing is allowed, and comes last.
+    let all = found(&[&[9], &[4], &[9, 4], &[]]);
+    assert_eq!(listed(search(), 64), Ok((all.clone(), false)));
+    assert_eq!(listed(search(), 1), Ok((all[..1].to_vec(), true)));
+    let preferred = policy::search(&searching(&selection, false)).unwrap();
+    assert_eq!(all[0], Answer::Search(preferred));
 }

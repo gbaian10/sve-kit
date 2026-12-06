@@ -128,6 +128,16 @@ impl Knowledge {
         self.located.remove(id);
         self.handles.remove(id);
     }
+
+    /// Forget every card and identity, keeping only how many identities were issued so none
+    /// is issued twice. Returns what was located, for the seat to learn again.
+    pub(super) fn forget_cards(&mut self) -> Vec<String> {
+        self.seen.clear();
+        self.faces.clear();
+        self.carried.clear();
+        self.handles.clear();
+        take(&mut self.located).into_iter().collect()
+    }
 }
 
 impl Game {

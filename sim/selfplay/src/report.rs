@@ -411,6 +411,7 @@ mod tests {
     fn a_divergent_replay_is_reported_alongside_the_original_result() {
         let arena = Arena {
             open: Box::new(|_| Err("no decks".into())),
+            assume: None,
             pools: Pools::new(Vec::new(), &BTreeSet::new()),
             lineup: None,
             printings: BTreeMap::new(),

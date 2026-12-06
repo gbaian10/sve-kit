@@ -16,12 +16,7 @@ pub struct SelectionAnswer {
     pub roles: Vec<TargetRoleAssignment>,
 }
 
-/// Choose a complete legal selection using only frozen public constraints.
-/// Prefers the smallest nonempty answer, then candidate order; empty is the fallback.
-///
-/// # Errors
-/// Returns malformed-question, exhaustive-no-solution or search-budget errors separately.
-pub fn select(question: &SelectionQuestion) -> Result<SelectionAnswer, PolicyFailure> {
+fn selection_problem(question: &SelectionQuestion) -> Result<Problem<'_>, PolicyFailure> {
     let needs_cost = question.distinct_original_costs
         || question.minimum_original_cost.is_some()
         || question.maximum_original_cost.is_some();
@@ -47,7 +42,7 @@ pub fn select(question: &SelectionQuestion) -> Result<SelectionAnswer, PolicyFai
     if question.groups.is_empty() {
         return Err(PolicyFailure::InvalidQuestion);
     }
-    let problem = Problem {
+    Ok(Problem {
         candidates,
         bounds: question.cardinality,
         groups: &question.groups,
@@ -56,23 +51,42 @@ pub fn select(question: &SelectionQuestion) -> Result<SelectionAnswer, PolicyFai
         distinct_costs: question.distinct_original_costs,
         floor: question.minimum_original_cost,
         cap: question.maximum_original_cost,
-    };
-    let solution = problem.solve()?;
+    })
+}
+
+/// Choose a complete legal selection using only frozen public constraints.
+/// Prefers the smallest nonempty answer, then candidate order; empty is the fallback.
+///
+/// # Errors
+/// Returns malformed-question, exhaustive-no-solution or search-budget errors separately.
+pub fn select(question: &SelectionQuestion) -> Result<SelectionAnswer, PolicyFailure> {
+    let solution = selection_problem(question)?.solve()?;
     Ok(SelectionAnswer {
         targets: solution.targets,
         roles: solution.roles,
     })
 }
 
-/// Select all search groups together, preserving their printed order and empty rows.
-///
-/// # Errors
-/// Returns malformed-question, exhaustive-no-solution or search-budget errors separately.
-pub fn search(question: &SearchQuestion) -> Result<SearchAnswer, PolicyFailure> {
+/// Complete legal selections in the order [`select`] prefers them, at most `limit`, and
+/// whether the search budget ran out before every one was found. Each selected set appears
+/// once, with one assignment of its roles; no selection at all is an empty list.
+pub(super) fn selections(
+    question: &SelectionQuestion,
+    limit: usize,
+) -> Result<(Vec<SelectionAnswer>, bool), PolicyFailure> {
+    let (solutions, cut) = selection_problem(question)?.solutions(limit)?;
+    let answers = solutions.into_iter().map(|solution| SelectionAnswer {
+        targets: solution.targets,
+        roles: solution.roles,
+    });
+    Ok((answers.collect(), cut))
+}
+
+fn search_problem(question: &SearchQuestion) -> Result<Problem<'_>, PolicyFailure> {
     if question.groups.as_ref().is_some_and(Vec::is_empty) {
         return Err(PolicyFailure::InvalidQuestion);
     }
-    let problem = Problem {
+    Ok(Problem {
         candidates: question
             .cards
             .iter()
@@ -89,13 +103,37 @@ pub fn search(question: &SearchQuestion) -> Result<SearchAnswer, PolicyFailure> 
         distinct_costs: false,
         floor: None,
         cap: question.maximum_original_cost,
-    };
-    let solution = problem.solve()?;
-    Ok(if question.groups.is_some() {
+    })
+}
+
+fn search_answer(question: &SearchQuestion, solution: Solution) -> SearchAnswer {
+    if question.groups.is_some() {
         SearchAnswer::Grouped(solution.groups)
     } else {
         SearchAnswer::Ungrouped(solution.targets)
-    })
+    }
+}
+
+/// Select all search groups together, preserving their printed order and empty rows.
+///
+/// # Errors
+/// Returns malformed-question, exhaustive-no-solution or search-budget errors separately.
+pub fn search(question: &SearchQuestion) -> Result<SearchAnswer, PolicyFailure> {
+    let solution = search_problem(question)?.solve()?;
+    Ok(search_answer(question, solution))
+}
+
+/// Complete search answers in the order [`search`] prefers them, at most `limit`, and whether
+/// the search budget ran out before every one was found.
+pub(super) fn searches(
+    question: &SearchQuestion,
+    limit: usize,
+) -> Result<(Vec<SearchAnswer>, bool), PolicyFailure> {
+    let (solutions, cut) = search_problem(question)?.solutions(limit)?;
+    let answers = solutions
+        .into_iter()
+        .map(|solution| search_answer(question, solution));
+    Ok((answers.collect(), cut))
 }
 
 /// Give every recipient its minimum, then the first recipient the remaining amount.
@@ -241,42 +279,56 @@ impl Problem<'_> {
     }
 
     fn solve(&self) -> Result<Solution, PolicyFailure> {
+        let (found, _cut) = self.solutions(1)?;
+        found.into_iter().next().ok_or(PolicyFailure::NoSolution)
+    }
+
+    /// The first `limit` solutions, nonempty ones by size and then the empty one, and whether
+    /// the budget ran out before the search was over.
+    fn solutions(&self, limit: usize) -> Result<(Vec<Solution>, bool), PolicyFailure> {
         self.validate()?;
         let (minimum, maximum) = limits(self.bounds, self.candidates.len())?;
         let mut budget = Budget(100_000);
-        for count in minimum.max(1)..=maximum {
-            if let Some(solution) = self.with_count(count, &mut budget)? {
-                return Ok(solution);
+        let mut found = Vec::new();
+        let counts = (minimum.max(1)..=maximum).chain((minimum == 0).then_some(0));
+        for count in counts {
+            if found.len() >= limit {
+                break;
+            }
+            match self.with_count(count, &mut budget, limit, &mut found) {
+                Ok(()) => {}
+                // What the budget did reach is still a list of legal answers.
+                Err(PolicyFailure::SearchExhausted) if !found.is_empty() => {
+                    return Ok((found, true));
+                }
+                Err(failure) => return Err(failure),
             }
         }
-        if minimum == 0
-            && let Some(solution) = self.with_count(0, &mut budget)?
-        {
-            return Ok(solution);
-        }
-        Err(PolicyFailure::NoSolution)
+        Ok((found, false))
     }
 
     fn with_count(
         &self,
         count: usize,
         budget: &mut Budget,
-    ) -> Result<Option<Solution>, PolicyFailure> {
+        limit: usize,
+        found: &mut Vec<Solution>,
+    ) -> Result<(), PolicyFailure> {
         let Some(role_counts) = role_counts(self.roles, count) else {
-            return Ok(None);
+            return Ok(());
         };
         let mut group_minimum = 0_usize;
         let mut group_maximum = 0_usize;
         for group in self.groups {
             let (minimum, maximum) = limits(group.cardinality, group.handles.len())?;
             if minimum > maximum {
-                return Ok(None);
+                return Ok(());
             }
             group_minimum = group_minimum.saturating_add(minimum);
             group_maximum = group_maximum.saturating_add(maximum);
         }
         if !self.groups.is_empty() && (count < group_minimum || count > group_maximum) {
-            return Ok(None);
+            return Ok(());
         }
         let mut selected = Vec::with_capacity(count);
         let mut cursor = 0;
@@ -286,11 +338,14 @@ impl Problem<'_> {
             if selected.len() == count
                 && let Some(solution) = self.complete(&selected, &role_counts, budget)?
             {
-                return Ok(Some(solution));
+                found.push(solution);
+                if found.len() >= limit {
+                    return Ok(());
+                }
             }
             if selected.len() < count && self.reachable(&selected, cursor, count) {
                 let Some(candidate) = self.candidates.get(cursor) else {
-                    return Ok(None);
+                    return Ok(());
                 };
                 if self.compatible(&selected, candidate) {
                     selected.push(cursor);
@@ -299,7 +354,7 @@ impl Problem<'_> {
                 continue;
             }
             let Some(previous) = selected.pop() else {
-                return Ok(None);
+                return Ok(());
             };
             cursor = previous.saturating_add(1);
         }

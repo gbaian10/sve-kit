@@ -1135,9 +1135,39 @@ pub fn play_setup_with_validation(
     )
 }
 
-fn seated_strategies(kinds: [Kind; 2], seed: u64) -> [Box<dyn Strategy>; 2] {
+/// Both seats' strategies. A kind that supposes hidden cards assumes the two decks of the
+/// setup, as in a room where deck lists are open: which cards, never where they lie.
+fn seated_strategies(
+    arena: &Arena,
+    setup: &Setup,
+    kinds: [Kind; 2],
+    seed: u64,
+) -> Result<[Box<dyn Strategy>; 2], String> {
+    let assumed = if kinds.iter().any(|kind| kind.supposes()) {
+        let assume = arena.assume.as_ref().ok_or("this arena assumes no decks")?;
+        Some(assume(&setup.decks)?)
+    } else {
+        None
+    };
     let [first, second] = kinds;
-    [first.seat(Seat::P1, seed), second.seat(Seat::P2, seed)]
+    Ok([
+        first.seat_assuming(Seat::P1, seed, assumed.clone()),
+        second.seat_assuming(Seat::P2, seed, assumed),
+    ])
+}
+
+/// A match that never opened because its strategies could not be seated.
+fn unseated(arena: &Arena, seed: u64, setup: Setup, kinds: [Kind; 2], detail: String) -> Match {
+    let progress = Progress::default();
+    let failure = progress.fail("strategy", detail);
+    finish(
+        arena,
+        seed,
+        setup,
+        Some(kinds),
+        progress,
+        End::Failed(*failure),
+    )
 }
 
 /// The seats behind a referee when a schedule fixed who plays first.
@@ -1161,9 +1191,13 @@ pub fn play_seats(
     kinds: [Kind; 2],
     limits: Limits,
 ) -> Match {
+    let seats = match seated_strategies(arena, &setup, kinds, seed) {
+        Ok(seats) => seats,
+        Err(detail) => return unseated(arena, seed, setup, kinds, detail),
+    };
     let source = Source::Seats {
         kinds,
-        seats: seated_strategies(kinds, seed),
+        seats,
         first_player: None,
         record: None,
     };
@@ -1184,13 +1218,18 @@ pub fn play_refereed(
     first: Seat,
     limits: Limits,
 ) -> Match {
-    let source = Source::Seats {
-        kinds,
-        seats: ruled(seated_strategies(kinds, seed), Some(first)),
-        first_player: Some(first),
-        record: None,
+    let mut played = match seated_strategies(arena, &setup, kinds, seed) {
+        Ok(seats) => {
+            let source = Source::Seats {
+                kinds,
+                seats: ruled(seats, Some(first)),
+                first_player: Some(first),
+                record: None,
+            };
+            drive(arena, seed, setup, source, limits, Validation::Full)
+        }
+        Err(detail) => unseated(arena, seed, setup, kinds, detail),
     };
-    let mut played = drive(arena, seed, setup, source, limits, Validation::Full);
     played.record.first_player = Some(first);
     played.record.limits = (limits != Limits::default()).then_some(limits);
     played
@@ -1205,11 +1244,16 @@ pub fn play_refereed(
 pub fn replay(arena: &Arena, record: &Record, limits: Limits) -> Match {
     let steps = record.steps.iter();
     let source = match record.strategies {
-        Some(kinds) => Source::Seats {
-            kinds,
-            seats: ruled(seated_strategies(kinds, record.seed), record.first_player),
-            first_player: record.first_player,
-            record: Some(steps),
+        Some(kinds) => match seated_strategies(arena, &record.setup, kinds, record.seed) {
+            Ok(seats) => Source::Seats {
+                kinds,
+                seats: ruled(seats, record.first_player),
+                first_player: record.first_player,
+                record: Some(steps),
+            },
+            Err(detail) => {
+                return unseated(arena, record.seed, record.setup.clone(), kinds, detail);
+            }
         },
         None => Source::Recorded(steps),
     };

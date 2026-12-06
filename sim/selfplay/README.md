@@ -151,14 +151,20 @@ and one seed for the engine and every answer.
 `strategies` seats one strategy per seat, in seat order. Without it both seats draw their
 answers from one random stream, as in `run`.
 
-| Strategy | Answers                                                                                                 |
-| -------- | ------------------------------------------------------------------------------------------------------- |
-| `random` | At random inside the domain each question states, each seat from its own stream                         |
-| `basic`  | The engine's basic policy chooses deterministically from the seat's current question and strategy state |
+| Strategy    | Answers                                                                                                 |
+| ----------- | ------------------------------------------------------------------------------------------------------- |
+| `random`    | At random inside the domain each question states, each seat from its own stream                         |
+| `basic`     | The engine's basic policy chooses deterministically from the seat's current question and strategy state |
+| `lookahead` | The engine's one-step policy tries each answer on a hypothetical game and keeps the best-valued outcome |
 
 The host consults a seat's strategy in that seat's place. The strategy is given that seat's
 observation and question and nothing of the other seat, the authority or the engine seed:
 a strategy that draws is seeded from a one-way digest of the match's seed.
+
+A `lookahead` seat supposes the cards it cannot see. It assumes the two deck lists of the
+match's setup, as in a room where both lists are public: how many copies of each card, never
+their order or where they are. Its hypothetical games draw from the seat's own stream. The
+native tool seats it; `replay-wasm.mjs` does not.
 
 The command writes every original record to `records.jsonl`. Each unfinished match or
 divergent replay also has an entry in `failures.jsonl` and a failure group in `summary.json`.

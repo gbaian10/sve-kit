@@ -1,0 +1,304 @@
+//! Strategies that suppose the cards their seat cannot see, on the published synthetic match.
+
+#![expect(
+    clippy::unwrap_used,
+    reason = "A malformed synthetic fixture invalidates these tests."
+)]
+
+#[path = "support/fixture.rs"]
+mod fixture;
+#[path = "support/table.rs"]
+mod table;
+
+use serde_json::{Value, json};
+use sve_battle_contract::{Command, RequestId, Seat};
+use sve_battle_host::LocalSession;
+use sve_battle_host::load::{LoadError, PreparedBattle};
+use sve_engine::game::player::{Hypothesis, SpeculationError, SubmissionKind, Viewer};
+use sve_engine::policy::{BasicPolicy, Choice, Lookahead, PolicyFailure, Stop, Strategy, Thought};
+use table::{Passive, Survey, Thinking, everything_shown, open, play, prepared, published, survey};
+
+/// Two assumed lists in seat order, as the host is given them.
+fn lists(mains: [&[&str]; 2]) -> String {
+    let deck = |main: &[&str]| json!({"construction":{"kind":"class","value":"ニュートラル"},"main":main,"evolve":[]});
+    json!(mains.map(deck)).to_string()
+}
+
+/// Eight copies of one card for each seat, as the table's own setups hold.
+fn assumed(decks: [&str; 2]) -> Hypothesis {
+    let [first, second] = decks.map(|card| [card; 8]);
+    prepared().assume(&lists([&first, &second])).unwrap()
+}
+
+fn applied(steps: &[Value]) -> bool {
+    steps.iter().all(|step| step["result"] == "applied")
+}
+
+/// The other seat never shows a card, so two matches that differ only in what it holds are the
+/// same match to this seat: its strategy must find the same answers at the same price.
+#[test]
+fn a_seat_supposes_the_same_games_whatever_the_other_seat_holds() {
+    let watch = |hidden: &str| {
+        let mut session = open(["test-t-anchor", hidden], "kept-by-the-authority");
+        let supposed = assumed(["test-t-anchor", "test-t-anchor"]);
+        let mut active = Thinking::new(Viewer::P1, supposed, 11);
+        // A step's value is everything the seat would be shown after it.
+        active.inner = active.inner.valuing(everything_shown);
+        active.surveying = 64;
+        let (steps, winner) = play(&mut session, &mut [&mut active, &mut Passive]);
+        assert_eq!(active.refused, []);
+        (active.thoughts, active.surveyed, steps, winner)
+    };
+    let (thoughts, surveyed, steps, winner) = watch("test-t-anchor");
+    let (against_other_cards, other_surveyed, other_steps, other_winner) = watch("test-t-unused");
+
+    // Candidates, their values, the choice and the count of what the think spent.
+    assert_eq!(thoughts, against_other_cards);
+    // And all a supposed game can tell its seat, the other seat's supposed question included.
+    assert_eq!(surveyed, other_surveyed);
+    assert_eq!(surveyed.len(), thoughts.len());
+    assert_eq!((&steps, &winner), (&other_steps, &other_winner));
+    assert!(applied(&steps), "{steps:#?}");
+    let thoughts: Vec<&Thought> = thoughts.iter().flatten().collect();
+    assert!(thoughts.len() > 4, "{}", thoughts.len());
+    // The seat did see alternatives: some stop had several answers that led to different boards.
+    assert!(thoughts.iter().any(|thought| {
+        let valued: Vec<i64> = thought.scores.iter().flatten().copied().collect();
+        valued.len() > 1 && valued.iter().any(|score| *score != valued[0])
+    }));
+    for thought in thoughts {
+        assert_eq!(thought.candidates.len(), thought.scores.len());
+        assert_eq!(thought.meter.written.len(), thought.candidates.len());
+        assert_eq!(
+            thought.meter.copies,
+            u64::try_from(thought.candidates.len()).unwrap() + 1
+        );
+        assert!(thought.meter.edges >= thought.meter.copies - 1);
+        assert_eq!(thought.meter.rejected, 0);
+        let best = thought.scores.iter().flatten().max();
+        let chosen = thought.chosen.map(|index| thought.scores[index]);
+        assert_eq!(chosen.flatten().as_ref(), best);
+    }
+}
+
+/// Surveys every stop twice from equal inputs, then answers as the basic policy does without
+/// regard to what it found.
+struct Idle {
+    basic: BasicPolicy,
+    hypothesis: Hypothesis,
+    surveyed: Vec<[Survey; 2]>,
+    stated: Option<Choice>,
+}
+
+impl Idle {
+    fn survey(&mut self, stop: &Stop<'_>) {
+        let seed = u64::try_from(self.surveyed.len()).unwrap();
+        let twice = [(); 2].map(|()| {
+            let root = stop.speculate(&self.hypothesis, seed).unwrap();
+            survey(stop, &root, 64)
+        });
+        self.surveyed.push(twice);
+    }
+}
+
+impl Strategy for Idle {
+    fn viewer(&self) -> Viewer {
+        self.basic.viewer()
+    }
+
+    fn answer(&mut self, stop: &Stop<'_>) -> Result<Command, PolicyFailure> {
+        self.survey(stop);
+        let choice = self.basic.choose(stop.observation(), stop.question())?;
+        let command = stop
+            .command(&choice)
+            .map_err(|_unstated| PolicyFailure::InvalidQuestion)?;
+        self.stated = Some(choice);
+        Ok(command)
+    }
+
+    fn submitted(&mut self, _command: &Command, result: SubmissionKind) {
+        let choice = self.stated.take().unwrap();
+        self.basic.record_submission(&choice, result);
+    }
+}
+
+fn basic_match(session: &mut LocalSession, first: &mut dyn Strategy) -> (Vec<Value>, Value) {
+    let mut second = BasicPolicy::new(Viewer::P2);
+    play(session, &mut [first, &mut second])
+}
+
+#[test]
+fn speculation_leaves_the_match_as_it_would_have_been_played() {
+    let decks = ["test-t-anchor", "test-t-unused"];
+    let plain = basic_match(
+        &mut open(decks, "unmoved"),
+        &mut BasicPolicy::new(Viewer::P1),
+    );
+    let mut idle = Idle {
+        basic: BasicPolicy::new(Viewer::P1),
+        hypothesis: assumed(decks),
+        surveyed: Vec::new(),
+        stated: None,
+    };
+    let surveyed = basic_match(&mut open(decks, "unmoved"), &mut idle);
+
+    assert_eq!(surveyed, plain);
+    assert!(applied(&plain.0));
+    assert!(idle.surveyed.len() > 4, "{}", idle.surveyed.len());
+    let mut stepped = 0;
+    for [(outcomes, meter), again] in &idle.surveyed {
+        // Equal inputs: the same outcomes for the same count.
+        assert_eq!(&(outcomes.clone(), meter.clone()), again);
+        // Every listed answer was one the rules took: the one refusal is the survey's own
+        // unlisted answer. Each step was counted.
+        assert_eq!(meter.rejected, 1);
+        assert_eq!(meter.written.len(), outcomes.len());
+        stepped += meter.edges;
+    }
+    assert!(
+        stepped > u64::try_from(idle.surveyed.len()).unwrap(),
+        "{stepped}"
+    );
+}
+
+#[test]
+fn one_step_seats_finish_a_match_against_each_other() {
+    let decks = ["test-t-anchor", "test-t-unused"];
+    let mut session = open(decks, "both-suppose");
+    let mut first = Thinking::new(Viewer::P1, assumed(decks), 3);
+    let mut second = Thinking::new(Viewer::P2, assumed(decks), 4);
+    let (steps, winner) = play(&mut session, &mut [&mut first, &mut second]);
+
+    assert!(applied(&steps), "{steps:#?}");
+    assert!(
+        winner == json!(Seat::P1) || winner == json!(Seat::P2),
+        "{winner}"
+    );
+    for seat in [&first, &second] {
+        assert_eq!(seat.refused, []);
+        assert!(seat.thoughts.iter().flatten().count() > 2);
+    }
+}
+
+/// Without a hypothesis nothing can be supposed, and the seat is the basic policy.
+#[test]
+fn a_seat_that_assumes_nothing_answers_as_the_basic_policy() {
+    let decks = ["test-t-anchor", "test-t-unused"];
+    let plain = basic_match(&mut open(decks, "plain"), &mut BasicPolicy::new(Viewer::P1));
+    let mut unassuming = Lookahead::new(Viewer::P1, None, 9);
+    let played = basic_match(&mut open(decks, "plain"), &mut unassuming);
+
+    assert_eq!(played, plain);
+    assert_eq!(unassuming.refused(), Some(&SpeculationError::Unavailable));
+    assert_eq!(unassuming.thought(), None);
+}
+
+#[test]
+fn a_think_keeps_to_its_budget_and_to_the_answers_it_may_list() {
+    let decks = ["test-t-anchor", "test-t-unused"];
+    let mut frugal = Thinking::new(Viewer::P1, assumed(decks), 3);
+    frugal.inner = frugal.inner.limited(2, 64);
+    let mut narrow = Thinking::new(Viewer::P2, assumed(decks), 4);
+    narrow.inner = narrow.inner.limited(5_000, 1);
+    let (steps, _winner) = play(&mut open(decks, "limited"), &mut [&mut frugal, &mut narrow]);
+
+    assert!(applied(&steps), "{steps:#?}");
+    let frugal: Vec<&Thought> = frugal.thoughts.iter().flatten().collect();
+    assert!(frugal.iter().all(|thought| thought.meter.edges <= 2));
+    // An answer the budget did not reach has no value, and none is invented for it.
+    assert!(frugal.iter().any(|thought| thought.scores.contains(&None)));
+    let narrow: Vec<&Thought> = narrow.thoughts.iter().flatten().collect();
+    assert!(narrow.iter().all(|thought| thought.candidates.len() <= 1));
+    assert!(narrow.iter().any(|thought| thought.partial));
+}
+
+/// Supposes one game at its stop, keeps why none was made and gives no answer.
+struct Supposing(Hypothesis, Vec<SpeculationError>);
+
+impl Strategy for Supposing {
+    fn viewer(&self) -> Viewer {
+        Viewer::P1
+    }
+
+    fn answer(&mut self, stop: &Stop<'_>) -> Result<Command, PolicyFailure> {
+        self.1.extend(stop.speculate(&self.0, 0).err());
+        Err(PolicyFailure::NoSolution)
+    }
+
+    fn submitted(&mut self, _command: &Command, _result: SubmissionKind) {}
+}
+
+/// Why the first stop of the anchor seat cannot be supposed from `hypothesis`, if it cannot.
+fn refusals(hypothesis: Hypothesis) -> Vec<SpeculationError> {
+    let mut session = open(["test-t-anchor", "test-t-unused"], "refused");
+    let mut seat = Supposing(hypothesis, Vec::new());
+    let mut latest = [None, None];
+    table::absorb(&session.start(), &mut latest);
+    let request = RequestId::new("r0".into());
+    let consulted = session.consult(Seat::P1, request, &mut seat);
+    assert_eq!(
+        consulted,
+        Err(PolicyFailure::NoSolution),
+        "the seat gave no answer"
+    );
+    seat.1
+}
+
+#[test]
+fn a_hypothesis_must_admit_every_card_its_seat_knows() {
+    let refused = refusals(assumed(["test-t-unused", "test-t-unused"]));
+    let [SpeculationError::Unassumed(cards)] = refused.as_slice() else {
+        panic!("{refused:?}");
+    };
+    // The refusal names the seat's own card, which the hypothesis has to add.
+    assert_eq!(cards.len(), 1, "{cards:?}");
+}
+
+/// The synthetic export with its unused card reworded: the same printings under another
+/// snapshot identity.
+fn another_snapshot() -> PreparedBattle {
+    let (mut document, programs) = published();
+    let text = |pointer: &str| {
+        let found = document.pointer(pointer).and_then(Value::as_str);
+        found.unwrap().to_owned()
+    };
+    let snapshot = text("/snapshot").replace("\"text\":null", "\"text\":\"Reworded.\"");
+    let digest = fixture::hex(snapshot.as_bytes());
+    let mut rules: Value = serde_json::from_str(&text("/rules")).unwrap();
+    *rules.pointer_mut("/input/snapshot_sha256").unwrap() = json!(digest);
+    let rules = rules.to_string();
+    for (pointer, value) in [
+        ("/identity/rules/sha256", fixture::hex(rules.as_bytes())),
+        ("/rules", rules),
+        ("/references/snapshot_sha256", digest.clone()),
+        ("/engine_identity/Resolved/snapshot_sha256", digest),
+        ("/snapshot", snapshot),
+    ] {
+        *document.pointer_mut(pointer).unwrap() = json!(value);
+    }
+    PreparedBattle::new(&document.to_string(), &programs).unwrap()
+}
+
+/// Effects admitted against other card texts say nothing of this match's cards.
+#[test]
+fn a_hypothesis_of_another_snapshot_supposes_nothing() {
+    let own = ["test-t-anchor"; 8];
+    let foreign = another_snapshot().assume(&lists([&own, &own])).unwrap();
+    assert_eq!(refusals(foreign), [SpeculationError::Snapshot]);
+}
+
+#[test]
+fn hidden_cards_are_dealt_from_the_assumed_list_however_short() {
+    let own = ["test-t-anchor"; 8];
+    let assume = |other: &[&str]| prepared().assume(&lists([&own, other]));
+    // One assumed card stands for all eight the other seat hides.
+    assert_eq!(refusals(assume(&["test-t-unused"]).unwrap()), []);
+    // No assumed card leaves nothing to deal.
+    assert_eq!(refusals(assume(&[]).unwrap()), [SpeculationError::Empty]);
+    // A list is admitted like a deck: a printing outside the snapshot is refused.
+    assert_eq!(
+        assume(&["test-t-absent"]).err(),
+        Some(LoadError::DeckPrinting)
+    );
+    assert_eq!(prepared().assume("[]").err(), Some(LoadError::Format));
+}

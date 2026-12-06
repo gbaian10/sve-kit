@@ -12,6 +12,7 @@ extern crate alloc;
 
 use super::{fixture, rule_fixtures};
 use alloc::collections::BTreeSet;
+use alloc::sync::Arc;
 use serde_json::Value;
 use std::env::var_os;
 use std::fs::read_to_string;
@@ -20,9 +21,11 @@ use std::sync::OnceLock;
 use sve_battle_contract::Seat;
 use sve_battle_host::{LocalSession, SeatControl};
 use sve_engine::battle::BattleReferences;
-use sve_engine::catalog::{CurrentSelectionLoader, EngineIdentityInput};
+use sve_engine::catalog::{CurrentSelectionLoader, EngineIdentityInput, SelectedEffects};
 use sve_engine::game::Game;
-use sve_engine::game::player::{DeckConstruction, PlayerDeck, StrictStartError, Viewer};
+use sve_engine::game::player::{
+    DeckConstruction, Hypothesis, PlayerDeck, StrictStartError, Viewer,
+};
 use sve_engine::host::HostLimits;
 use sve_selfplay::arena::{Arena, Setup};
 use sve_selfplay::pool::{Basis, Deck, PoolCard, Pools};
@@ -103,52 +106,67 @@ fn cards(snapshot: &str, selection: &Value) -> Vec<PoolCard> {
         .collect()
 }
 
+/// The inputs every selection reads: opening a match and assuming decks both select from them.
+struct Selecting {
+    loader: CurrentSelectionLoader,
+    inputs: Inputs,
+}
+
+impl Selecting {
+    fn select(&self, decks: &[PlayerDeck; 2]) -> Result<SelectedEffects, String> {
+        let Inputs {
+            snapshot,
+            keywords,
+            selection,
+            rules,
+            identity,
+        } = &self.inputs;
+        let rules = Some((rules.as_str(), identity));
+        Game::select_player_decks(&self.loader, snapshot, keywords, selection, rules, decks)
+            .map_err(|error| error.to_string())
+    }
+}
+
+fn player_decks(decks: &[Deck; 2]) -> [PlayerDeck; 2] {
+    decks.each_ref().map(|deck| PlayerDeck {
+        construction: match &deck.construction {
+            Basis::Class(class) => DeckConstruction::Class(class.clone()),
+            Basis::Title(title) => DeckConstruction::Title(title.clone()),
+        },
+        main: deck.main.clone(),
+        evolve: deck.evolve.clone(),
+    })
+}
+
 /// Every deck reference is the card's own number; opening selects what the two decks reach.
 pub(crate) fn arena(inputs: Inputs) -> Arena {
-    let Inputs {
-        snapshot,
-        keywords,
-        selection,
-        rules,
-        identity,
-    } = inputs;
-    let pool = cards(&snapshot, &selection);
+    let pool = cards(&inputs.snapshot, &inputs.selection);
     let printings = pool
         .iter()
         .map(|card| (card.reference.clone(), format!("test-{}", card.number)))
         .collect();
-    let numbers = snapshot
+    let numbers = inputs
+        .snapshot
         .lines()
         .filter_map(|line| serde_json::from_str::<Value>(line).ok())
         .filter_map(|record| record["number"].as_str().map(str::to_owned))
         .map(|number| (format!("test-{number}"), number))
         .collect();
-    let loader = CurrentSelectionLoader::new().unwrap();
+    let selecting = Arc::new(Selecting {
+        loader: CurrentSelectionLoader::new().unwrap(),
+        inputs,
+    });
+    let assuming = Arc::clone(&selecting);
     // Every match has the same snapshot faces, so bind their synthetic IDs just once.
     let references = OnceLock::new();
     Arena {
         open: Box::new(move |setup: &Setup| {
-            let deck = |deck: &Deck| PlayerDeck {
-                construction: match &deck.construction {
-                    Basis::Class(class) => DeckConstruction::Class(class.clone()),
-                    Basis::Title(title) => DeckConstruction::Title(title.clone()),
-                },
-                main: deck.main.clone(),
-                evolve: deck.evolve.clone(),
-            };
-            let decks = [deck(&setup.decks[0]), deck(&setup.decks[1])];
-            let selected = Game::select_player_decks(
-                &loader,
-                &snapshot,
-                &keywords,
-                &selection,
-                Some((&rules, &identity)),
-                &decks,
-            )
-            .map_err(|error| error.to_string())?;
+            let decks = player_decks(&setup.decks);
+            let selected = selecting.select(&decks)?;
             let references = references
                 .get_or_init(|| {
-                    BattleReferences::new(&selected.catalogue, fixture::references(&snapshot))
+                    let faces = fixture::references(&selecting.inputs.snapshot);
+                    BattleReferences::new(&selected.catalogue, faces)
                         .map_err(|error| error.to_string())
                 })
                 .clone()?;
@@ -172,6 +190,11 @@ pub(crate) fn arena(inputs: Inputs) -> Arena {
                 HostLimits::default(),
             ))
         }),
+        assume: Some(Box::new(move |decks: &[Deck; 2]| {
+            let decks = player_decks(decks);
+            let selected = assuming.select(&decks)?;
+            Hypothesis::new(&selected, &decks).map_err(|error| error.to_string())
+        })),
         pools: Pools::new(pool, &BTreeSet::new()),
         lineup: None,
         printings,

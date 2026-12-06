@@ -1,10 +1,12 @@
 #[path = "../../../battle-host/tests/support/play_copy.rs"]
 mod play_copy;
 
-use super::{End, Limits, Source, Step, Validation, drive, play_seats, replay};
-use crate::arena::Setup;
+use super::{End, Limits, Source, Step, Validation, diverged, drive, play_seats, replay};
+use crate::arena::{Arena, Setup};
+use crate::pool::Pools;
 use crate::published::Published;
 use crate::strategy::Kind;
+use alloc::collections::{BTreeMap, BTreeSet};
 use play_copy::PlayCopy;
 use serde_json::Value;
 use sve_battle_contract::question::QuestionUse;
@@ -138,4 +140,43 @@ fn another_copy_played_is_a_match_by_its_commands_but_not_what_the_strategies_se
             format!("step {at} is not the submission the record states")
         )
     );
+}
+
+/// A seat that supposes hidden cards assumes the decks of its setup, admitted by the arena
+/// from the public catalogue.
+#[test]
+fn a_one_step_seat_is_seated_only_where_the_arena_assumes_decks() {
+    let (published, setup) = copies();
+    let (arena, limits) = (published.arena(), Limits::default());
+    let kinds = [Kind::Lookahead; 2];
+    let played = play_seats(arena, 0, setup.clone(), kinds, limits);
+    assert!(
+        matches!(played.end, End::Finished { .. }),
+        "{:?}",
+        played.end
+    );
+    assert_eq!(played.record.strategies, Some(kinds));
+    assert_eq!(diverged(arena, &played, limits), None);
+
+    let opens_only = Arena {
+        open: Box::new(|_| Err("never opened".into())),
+        assume: None,
+        pools: Pools::new(Vec::new(), &BTreeSet::new()),
+        lineup: None,
+        printings: BTreeMap::new(),
+        numbers: BTreeMap::new(),
+    };
+    for unseated in [
+        play_seats(&opens_only, 0, setup, kinds, limits),
+        replay(&opens_only, &played.record, limits),
+    ] {
+        let End::Failed(failure) = unseated.end else {
+            panic!("the seat has nothing to suppose from")
+        };
+        assert_eq!(
+            (failure.kind, failure.detail.as_str()),
+            ("strategy", "this arena assumes no decks")
+        );
+        assert_eq!(unseated.record.steps, []);
+    }
 }

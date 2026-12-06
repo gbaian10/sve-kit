@@ -97,20 +97,20 @@ pub struct Step {
     pub events: Vec<Value>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct PrintedFace {
     card: String,
     face: usize,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct CopiedCharacteristics {
     print: PrintedFace,
     cost: PrintedFace,
     replaced_form: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct Object {
     id: String,
     card: String,

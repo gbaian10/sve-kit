@@ -1,9 +1,10 @@
 //! The one interface a seat's strategy answers through, whichever view it reads.
 
-use super::{Choice, PolicyFailure};
+use super::{Choice, PolicyFailure, Speculation, Standing};
 use crate::battle::{AnswerError, InputProjection};
+use crate::game::Game;
 use crate::game::player::observation::Observation;
-use crate::game::player::{QuestionShape, SubmissionKind, Viewer};
+use crate::game::player::{Hypothesis, QuestionShape, SpeculationError, SubmissionKind, Viewer};
 use core::fmt;
 use sve_battle_contract::question::Question;
 use sve_battle_contract::{BattleInput, Command};
@@ -20,6 +21,9 @@ pub struct Stop<'stop> {
     wire: &'stop Question,
     /// What the seat was shown, which says a typed choice in the contract's terms.
     shown: &'stop InputProjection,
+    /// The position behind the two views. Nothing reads it but [`Self::speculate`], which
+    /// keeps of it only what the seat may know.
+    authority: Option<&'stop Game>,
 }
 
 impl fmt::Debug for Stop<'_> {
@@ -50,7 +54,45 @@ impl<'stop> Stop<'stop> {
             question,
             wire,
             shown,
+            authority: None,
         })
+    }
+
+    /// The same stop, open to [`Self::speculate`]. `authority` must be the game both views
+    /// were taken from: a supposed game keeps what that game's seat may know.
+    #[must_use]
+    pub const fn over(mut self, authority: &'stop Game) -> Self {
+        self.authority = Some(authority);
+        self
+    }
+
+    /// A hypothetical game at this stop, made of what the seat may know: the cards it can
+    /// locate stay, every other card is dealt again from `hypothesis` on the stream `seed`
+    /// names. Two stops that differ only in what the seat cannot know give equal games for
+    /// equal hypotheses and seeds, and the position behind the stop is never changed.
+    ///
+    /// # Errors
+    /// The host opened no position to this stop, the hypothesis does not cover what the seat
+    /// sees, or the supposed game would not ask the seat this same question.
+    pub fn speculate(
+        &self,
+        hypothesis: &Hypothesis,
+        seed: u64,
+    ) -> Result<Speculation, SpeculationError> {
+        let viewer = self.observation.viewer;
+        let authority = self.authority.ok_or(SpeculationError::Unavailable)?;
+        let supposed = Speculation::new(authority.hypothetical(viewer, hypothesis, seed)?, viewer);
+        // A choice names its option by position, so it means the same only in the same question.
+        match supposed.standing() {
+            Standing::Asked { actor, question }
+                if actor == viewer && question == *self.question =>
+            {
+                Ok(supposed)
+            }
+            Standing::Asked { .. } | Standing::Finished { .. } | Standing::Fault => {
+                Err(SpeculationError::Diverged)
+            }
+        }
     }
 
     /// The seat's authorized board.
