@@ -74,7 +74,10 @@ export function plainPriceReply(content: string): PriceReply {
 /** The top-level components of a preview: the container, then the rows under it. */
 export function replyLayout(reply: PriceReply): Reply["components"] {
   return [
-    { ...reply.container, components: [...reply.container.components, ...reply.components] },
+    {
+      ...reply.container,
+      components: [...reply.container.components, ...reply.components],
+    },
     ...(reply.outside ?? []),
   ]
 }
@@ -232,7 +235,10 @@ const CONDITION_ORDER = new Map(
   ["a", "a-", "b", "c", "d", "unknown"].map((condition, index) => [condition, index]),
 )
 const CONDITION_LABELS = new Intl.Collator("ja")
-const YEN = new Intl.NumberFormat("ja-JP", { style: "currency", currency: "JPY" })
+const YEN = new Intl.NumberFormat("ja-JP", {
+  style: "currency",
+  currency: "JPY",
+})
 const JAPAN_TIME = new Intl.DateTimeFormat("sv-SE", {
   timeZone: "Asia/Tokyo",
   year: "numeric",
@@ -382,7 +388,11 @@ export function priceReply(view: CardView, options: PriceReplyOptions): PriceRep
     return href && href.length <= 300 ? `[${name}](${href})` : name
   }
   const variantTags = (offer: Offer) => {
-    const variants = { sealed: copy.sealed, opened: copy.opened, damaged: copy.damaged }
+    const variants = {
+      sealed: copy.sealed,
+      opened: copy.opened,
+      damaged: copy.damaged,
+    }
     return (offer.variant || "")
       .split("+")
       .filter(Boolean)
@@ -489,7 +499,9 @@ export function priceReply(view: CardView, options: PriceReplyOptions): PriceRep
               type: 2,
               style: 2,
               label: sort === "price" ? copy.sortByShop : copy.sortByPrice,
-              custom_id: to("show", { sort: sort === "price" ? "shop" : "price" }),
+              custom_id: to("show", {
+                sort: sort === "price" ? "shop" : "price",
+              }),
             },
           ],
         }
@@ -497,7 +509,14 @@ export function priceReply(view: CardView, options: PriceReplyOptions): PriceRep
 
   const imageName = `${String(view.state.intId)}.webp`
   const title = truncate(view.name, 256)
-  const cardTitle = `## ${escapeLabel(clean(title, 256))}`
+  // Small print under the heading, as a card look-up has it: the printed name, plain text so it
+  // can be copied to search elsewhere. Only a translated name has one.
+  const cardTitle = [
+    `## ${escapeLabel(clean(title, 256))}`,
+    ...(view.originalName === undefined
+      ? []
+      : [`-# ${escapeMarkdown(truncate(view.originalName, 256))}`]),
+  ].join("\n")
   const printing = `${escapeMarkdown(printingLabel(view))} · ${strings.region[view.region]}`
   const overview = [
     ...(options.note === undefined ? [] : [options.note]),

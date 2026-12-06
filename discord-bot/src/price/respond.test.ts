@@ -19,7 +19,10 @@ const SITE = "https://site.invalid"
 
 let data: CardData
 beforeAll(async () => {
-  data = await loadCardData(BASE, { fetch: directoryFetcher(BASE, ROOT), entry: "index" })
+  data = await loadCardData(BASE, {
+    fetch: directoryFetcher(BASE, ROOT),
+    entry: "index",
+  })
 })
 
 /** Every row of a preview: those among the quotes, then those that go last in its container. */
@@ -67,10 +70,15 @@ describe("several cards matching a price look-up", () => {
 
   it("are the first row of ten or more, with the link to all of them", async () => {
     const cards = await replyToQuery(data, "Prototype", { siteUrl: SITE })
-    const prices = await replyToPriceQuery(data, "Prototype", { siteUrl: SITE })
+    const prices = await replyToPriceQuery(data, "Prototype", {
+      siteUrl: SITE,
+    })
     expect(prices.container.components[0]).toEqual(boxOf(cards)?.components[0])
     expect(rows(prices).map((row) => row.components.length)).toEqual([2, 1])
-    expect(buttons(prices)[2]).toMatchObject({ style: 5, url: `${SITE}/cards?q=Prototype&ed=en` })
+    expect(buttons(prices)[2]).toMatchObject({
+      style: 5,
+      url: `${SITE}/cards?q=Prototype&ed=en`,
+    })
   })
 })
 
@@ -82,12 +90,37 @@ describe("a name spelled the same on both printings", () => {
       ["ja", "試作の竜騎士", "BP01-030"],
       ["zh-Hant", "試作龍騎士", "BP01-030"],
     ] as const) {
-      const priced = await replyToPriceQuery(alike, "Prototype Dragoon", { defaultLang })
+      const priced = await replyToPriceQuery(alike, "Prototype Dragoon", {
+        defaultLang,
+      })
       const texts = priced.container.components.flatMap((item) =>
         item.type === 10 ? [item.content] : [],
       )
-      expect(texts[0]).toBe(`## ${name}`)
+      expect(texts[0]?.split("\n")[0]).toBe(`## ${name}`)
       expect(texts.some((text) => text.includes(`${number} ·`))).toBe(true)
+    }
+  })
+
+  it("has the printed name small under a translated title, and none repeated under the original", async () => {
+    for (const [defaultLang, original] of [
+      ["zh-Hant", true],
+      ["ja", false],
+    ] as const) {
+      // No image, a large one (heading, gallery) and a small one (heading beside it).
+      for (const imageSize of [undefined, "large", "small"] as const) {
+        const priced = await replyToPriceQuery(data, "BP01-030", {
+          defaultLang,
+          ...(imageSize === undefined ? {} : { imageSize, hasImage: () => Promise.resolve(true) }),
+        })
+        const [first, second] = priced.container.components
+        const heading =
+          first?.type === 9 ? first.components[0]?.content : first?.type === 10 ? first.content : ""
+        expect(heading).toBe(original ? "## 試作龍騎士\n-# 試作の竜騎士" : "## 試作の竜騎士")
+        // Small: heading and facts are one section; otherwise the gallery or the facts follow.
+        expect(second?.type).toBe(
+          imageSize === "large" ? 12 : imageSize === undefined ? 10 : undefined,
+        )
+      }
     }
   })
 })
@@ -148,7 +181,9 @@ describe("a price preview", () => {
       shops: Object.fromEntries(
         SHOPS.map((id) => [id, { ...shop, name: `卡店 ${id.toUpperCase()}` }]),
       ),
-      printings: { "1002": { card_no: "BP01-002", variant_key: "", offers: [...offers] } },
+      printings: {
+        "1002": { card_no: "BP01-002", variant_key: "", offers: [...offers] },
+      },
     },
   })
   /** The rows among the quotes: the button for the other order, when there is one. */
@@ -209,7 +244,12 @@ describe("a price preview", () => {
   const GAP_LINE = `-# ${String.fromCodePoint(0x200b)}`
   const gapsOf = (reply: PriceReply) =>
     reply.container.components.filter((part) => part.type === 14 && part.divider === false)
-  const trend = { type: 2, style: 5, label: "在 svekit 看走勢", url: `${SITE}/cards/BP01-002` }
+  const trend = {
+    type: 2,
+    style: 5,
+    label: "在 svekit 看走勢",
+    url: `${SITE}/cards/BP01-002`,
+  }
   const MORE = "-# 更多報價請到 svekit 卡片頁查看。"
   // One shop with every kind of quote and another with one, the two taking turns.
   const mixed = [
@@ -253,7 +293,9 @@ describe("a price preview", () => {
   })
 
   it("offers the other order right after the last quote, inside the container", async () => {
-    const reply = await draw({ offers: [offer(1, "a", 1980), sealed(2, "b"), sealed(3, "c")] })
+    const reply = await draw({
+      offers: [offer(1, "a", 1980), sealed(2, "b"), sealed(3, "c")],
+    })
     expect(rowsInside(reply)).toEqual([
       {
         type: 1,
@@ -271,7 +313,10 @@ describe("a price preview", () => {
     const at = parts.findIndex((part) => part.type === 1)
     // After the other kinds of item, the last of the quotes; before the line and the
     // lowest prices of the other printings.
-    expect(parts[at - 1]).toMatchObject({ type: 10, content: expect.stringContaining("/3)") })
+    expect(parts[at - 1]).toMatchObject({
+      type: 10,
+      content: expect.stringContaining("/3)"),
+    })
     expect(parts[at + 1]).toEqual({ type: 14 })
     expect(parts[at + 2]).toMatchObject({
       type: 10,
@@ -283,7 +328,10 @@ describe("a price preview", () => {
       offers: Array.from({ length: 150 }, (_, index) => offer(index + 1, "a", 1000 + index)),
     })
     const row = many.container.components.findIndex((part) => part.type === 1)
-    expect(many.container.components[row - 1]).toEqual({ type: 10, content: MORE })
+    expect(many.container.components[row - 1]).toEqual({
+      type: 10,
+      content: MORE,
+    })
     // One quote, or none, has no other order.
     expect(rowsInside(await draw({ offers: [offer(1, "a", 1980)] }))).toEqual([])
     expect(rowsInside(await draw({ offers: [] }))).toEqual([])
@@ -320,7 +368,9 @@ describe("a price preview", () => {
 
   it("keeps the price column for a quote without a price, sold out or yet to be priced", async () => {
     const text = texts(
-      await draw({ offers: [offer(1, "a", 1980), offer(2, "b", null, "a", false)] }),
+      await draw({
+        offers: [offer(1, "a", 1980), offer(2, "b", null, "a", false)],
+      }),
     ).join("\n")
     expect(text).toContain("[卡店 B](https://example.invalid/2) · A · ￥— · 🔴 售完")
     expect(texts(await draw()).join("\n")).toContain(
@@ -480,12 +530,18 @@ describe("a price preview", () => {
   })
 
   it("lists every quote while the text limit allows", async () => {
-    const uploaded: EmojiTable = { get: (base) => `<:sve_${base}_1a2b3c4d:1234567890123456789>` }
+    const uploaded: EmojiTable = {
+      get: (base) => `<:sve_${base}_1a2b3c4d:1234567890123456789>`,
+    }
     const offers = Array.from({ length: 24 }, (_, index) =>
       offer(index + 1, SHOPS[index % 5] ?? "a", 1000 + index),
     )
     for (const sort of [undefined, "shop"] as const) {
-      const reply = await draw({ emoji: uploaded, offers, ...(sort ? { sort } : {}) })
+      const reply = await draw({
+        emoji: uploaded,
+        offers,
+        ...(sort ? { sort } : {}),
+      })
       expect(quotes(reply)).toBe(24)
       expect(texts(reply)).not.toContain(MORE)
     }
@@ -566,7 +622,10 @@ describe("a price preview", () => {
       expect(small.container.components[0]).toEqual({
         type: 9,
         components: [heading, overview],
-        accessory: { type: 11, ...(gallery?.type === 12 ? gallery.items[0] : {}) },
+        accessory: {
+          type: 11,
+          ...(gallery?.type === 12 ? gallery.items[0] : {}),
+        },
       })
       expect(small.container.components.some((part) => part.type === 12)).toBe(false)
       expect(small.container.components.slice(1).map((part) => part.type)).toEqual(
@@ -649,9 +708,15 @@ describe("a price preview", () => {
   })
 
   it("says a printing has no quotes, when the prices list none for it or nothing of its set", async () => {
-    const none = { ...loaded(few), book: { ...loaded(few).book, printings: {} } }
+    const none = {
+      ...loaded(few),
+      book: { ...loaded(few).book, printings: {} },
+    }
     for (const prices of [loaded(few), none]) {
-      const options = { siteUrl: SITE, loadPrices: () => Promise.resolve(prices) }
+      const options = {
+        siteUrl: SITE,
+        loadPrices: () => Promise.resolve(prices),
+      }
       const reply = await replyToPriceQuery(data, "BP01-002", options)
       const select = reply.components[0]?.components[0]
       if (select?.type !== 3) throw new Error("the preview has no menu of printings")
@@ -669,7 +734,10 @@ describe("a price preview", () => {
 
   it("names a printing without a card number in the site's words in its menu and heading", async () => {
     const bare = withoutNumber(data, 1102)
-    const options = { siteUrl: SITE, loadPrices: () => Promise.resolve(loaded(few)) }
+    const options = {
+      siteUrl: SITE,
+      loadPrices: () => Promise.resolve(loaded(few)),
+    }
     const reply = await replyToPriceQuery(bare, "BP01-002", options)
     const select = reply.components[0]?.components[0]
     if (select?.type !== 3) throw new Error("the preview has no menu of printings")
