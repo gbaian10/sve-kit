@@ -33,9 +33,11 @@ fn catalog() -> Arc<Catalog> {
                     "cost":"1","power":"2","hp":"3","traits":[],"text":null,"sections":[]
                 });
                 let faces = if number == "base" {
-                    let mut reverse = face.clone();
-                    reverse["name"] = json!("back");
-                    reverse["traits"] = json!(["reverse trait"]);
+                    let reverse = json!({
+                        "name":"back","card_class":"ニュートラル","card_type":"フォロワー",
+                        "cost":"1","power":"2","hp":"3","traits":["reverse trait"],
+                        "text":null,"sections":[]
+                    });
                     vec![face, reverse]
                 } else {
                     vec![face]
