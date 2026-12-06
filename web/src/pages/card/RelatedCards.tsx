@@ -182,6 +182,7 @@ function Thumbnail({
         state={link.state}
         onClick={linkClick(link)}
         preventScrollReset={current !== undefined}
+        data-card-printing={current === undefined ? undefined : ""}
         aria-current={current ? "page" : undefined}
         aria-label={t("card.imageAlt", { name: name.primary.text, cardNo: card.cardNo })}
         title={name.primary.text}

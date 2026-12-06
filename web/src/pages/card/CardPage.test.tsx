@@ -53,7 +53,7 @@ vi.mock("../cards/CardOverlayContent", () => ({
   CardOverlayContent: ({ frame }: { readonly frame: CardFrame }) => <CardPage frame={frame} />,
 }))
 
-function CardPanel() {
+function CardPanel({ deckAction }: { readonly deckAction?: CardFrame["deckAction"] } = {}) {
   const [entry] = useListEntryState()
   const overlay = useCardOverlay({
     entry,
@@ -65,6 +65,7 @@ function CardPanel() {
     root: useRef<HTMLElement>(null),
     onReturned: () => undefined,
     presentation: "panel",
+    ...(deckAction ? { deckAction } : {}),
   })
   return (
     <ToastProvider>
@@ -674,6 +675,34 @@ it("reports the current card from the side panel and returns to it on close or B
   expect(screen.queryByRole("dialog", { name: report })).toBeNull()
   expect(router.state.location.key).toBe(nextKey)
   expect(panel).toBeVisible()
+})
+
+it("keeps the previous card's controls in place without operating on it during a switch", async () => {
+  state.reportable = true
+  state.order = [
+    { key: "p:synthetic", printingId: "p:synthetic", cardNo: "BP-SYNTHETIC" },
+    { key: "p:second", printingId: "p:second", cardNo: "BP-SECOND" },
+  ]
+  const path = "/cards?q=synthetic&card=BP-SYNTHETIC"
+  const { router } = await renderRoutes(
+    [{ path: "/cards", element: <CardPanel deckAction={() => <button>Add to deck</button>} /> }],
+    { initialEntries: [path] },
+  )
+  const next = screen.getByRole("button", { name: "下一張" })
+  const report = screen.getByRole("button", { name: "回報這張卡的問題" })
+  const deckAction = screen.getByRole("button", { name: "Add to deck" })
+  expect(next).toBeEnabled()
+  expect(report).toBeEnabled()
+
+  state.navigating = true
+  await act(() => router.navigate(path))
+  expect(next).toBeVisible()
+  expect(next).toBeDisabled()
+  expect(report).toBeVisible()
+  expect(report).toBeDisabled()
+  expect(deckAction.closest("[inert]")).toBeInTheDocument()
+  await userEvent.keyboard("{ArrowRight}")
+  expect(router.state.location.search).toBe("?q=synthetic&card=BP-SYNTHETIC")
 })
 
 describe("original card titles", () => {
