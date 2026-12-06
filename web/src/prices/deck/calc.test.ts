@@ -80,13 +80,13 @@ function quote(
   })
 }
 
-const ANY: ShopMode = { kind: "cheapest", maxShops: 99 }
+const UP_TO_FOUR_SHOPS: ShopMode = { kind: "cheapest", maxShops: 4 }
 
 describe("quoteDeck", () => {
   it("splits copies across lots when one shop has too few", () => {
     const cards = [card("one", { 1: 3 }, [[1, "sr"]])]
     const lots = lotMap([lot(1, "shop-a", 100, 2), lot(1, "shop-b", 150, 5)])
-    const result = quote(cards, lots, ANY)
+    const result = quote(cards, lots, UP_TO_FOUR_SHOPS)
     expect(result.total).toBe(350)
     expect(result.cards[0]?.lines.map((line) => line.copies)).toEqual([2, 1])
   })
@@ -167,7 +167,7 @@ describe("quoteDeck", () => {
       ]),
     ]
     const lots = lotMap([lot(1, "shop-a", 900, 5), lot(2, "shop-b", 50, 5)])
-    const result = quote(cards, lots, ANY, { rarities: new Set(["sr"]) })
+    const result = quote(cards, lots, UP_TO_FOUR_SHOPS, { rarities: new Set(["sr"]) })
     expect(result.total).toBe(0)
     expect(result.blockedCopies).toBe(2)
     expect(result.missingCopies).toBe(2)
@@ -182,7 +182,7 @@ describe("quoteDeck", () => {
       ]),
     ]
     const lots = lotMap([lot(1, "shop-a", 900, 5), lot(2, "shop-b", 50, 5)])
-    const result = quote(cards, lots, ANY, {
+    const result = quote(cards, lots, UP_TO_FOUR_SHOPS, {
       rarities: new Set(["sr"]),
       outsideRarity: "replace",
     })
@@ -271,7 +271,7 @@ describe("high-end preset", () => {
         [1, 1],
       ],
     })
-    const result = quote(cards, lots, ANY, { choices })
+    const result = quote(cards, lots, UP_TO_FOUR_SHOPS, { choices })
     expect(result.cards[0]?.lines.map((line) => line.lot.intId)).toEqual([2, 1])
     expect(result.missingCopies).toBe(1)
   })

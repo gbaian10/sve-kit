@@ -168,6 +168,13 @@ describe("deck prices", () => {
     expect(total()).toHaveTextContent("￥3,400")
     await user.click(screen.getByRole("radio", { name: "As coded" }))
 
+    const comparison = screen.getByRole("region", { name: "Totals by preset" })
+    expect(
+      within(comparison)
+        .getAllByRole("columnheader")
+        .map((header) => header.textContent),
+    ).toEqual(["Printings", "≤ 2 shops", "Chosen shops"])
+
     await user.click(screen.getByRole("radio", { name: "1" }))
     expect(total()).toHaveTextContent("￥1,100")
     expect(total()).toHaveTextContent("1 cards missing or short")
