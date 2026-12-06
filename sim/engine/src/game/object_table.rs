@@ -6,6 +6,7 @@ use alloc::collections::BTreeMap;
 use alloc::sync::Arc;
 use core::{fmt, result};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use std::collections::HashMap;
 
 #[derive(Clone, Copy, Debug)]
 struct Slot(usize);
@@ -41,6 +42,7 @@ impl ObjectOrder {
 pub(super) struct ObjectTable {
     slots: Vec<(Arc<str>, Object)>,
     order: Arc<ObjectOrder>,
+    slots_by_id: Arc<HashMap<Arc<str>, Slot>>,
 }
 
 impl ObjectTable {
@@ -54,6 +56,7 @@ impl ObjectTable {
         };
         let id: Arc<str> = Arc::from(id);
         let slot = Slot(self.slots.len());
+        Arc::make_mut(&mut self.slots_by_id).insert(Arc::clone(&id), slot);
         Arc::make_mut(&mut self.order).keys.insert(
             index,
             ObjectKey {
@@ -80,10 +83,7 @@ impl ObjectTable {
     }
 
     fn slot(&self, id: &str) -> Option<Slot> {
-        self.order
-            .keys
-            .get(self.order.search(id).ok()?)
-            .map(|key| key.slot)
+        self.slots_by_id.get(id).copied()
     }
 
     pub(super) fn contains_key(&self, id: &str) -> bool {
