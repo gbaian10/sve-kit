@@ -205,6 +205,60 @@ with `engine_micros + encode_micros` of the native replay. Its `end` is `finishe
 differs (the script then exits with 1), `panic: …` for a trap (it stops there), or
 `unfinished` for every other way a recorded match stopped short.
 
+## Benchmarks
+
+`benches/engine` times the engine with [Divan](https://docs.rs/divan) on the public card inputs
+the test wrapper generates, so every number can be measured again from a checkout. From the
+repository root:
+
+```bash
+python3 .github/ci/rust_tests.py bench --locked -p sve-selfplay --bench engine
+```
+
+| Benchmark                 | One iteration                                                                                                                    | Checked first                                                          |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `matches::full_match`     | One fixed match: opening it, then every decision drawn, submitted and checked until the rules end the game                       | It ends by the rules and its replay gives the same receipts and board  |
+| `matches::open_match`     | Opening alone: selecting and admitting what the two decks reach and starting the game                                            | The match opens                                                        |
+| `scenarios::typed_suite`  | Every scenario of one kind of question (`card`, `flow` or `rule`) in the shared rule exam, on the typed path                     | Every verdict is the one `tests/engine/typed-known-results.yaml` lists |
+| `loading::compile_schema` | Compiling the bundled expanded schema into a lowerer                                                                             | The schema compiles                                                    |
+| `loading::lower_authors`  | Validating and lowering every accepted author input with a prepared lowerer                                                      | Every input lowers                                                     |
+| `loading::select_all`     | The whole selection through a new loader: snapshot records, author registration, rule bindings, lowering and candidate admission | The selection is accepted                                              |
+
+A check runs once before the samples of its benchmark and is not timed. Neither are reading
+the inputs, building the arena, loading the selection the scenarios share and preparing its
+runtime cards, which their first run does, making the setup, loader or adapter of an
+iteration, and dropping what an iteration returns.
+
+`benches/engine/matches.json` names the fixed matches. Its `decks` are six synthetic decks, one
+per class, in the shape of a deck list: random piles of up to three copies a card, drawn once
+from the public pool, not played lists. Its `matches` are three named matches between them,
+each in the shape of a baseline match. They open through the author path of the test inputs,
+which selects what the two decks reach out of the whole selection, not from a prepared
+export; `open_match` times that part alone so it can be told apart from play. The decks stay
+the same while the pool grows, but a match is only as fixed as its cards and the rules: a
+changed effect or engine behaviour can change the decisions drawn, and then it is another
+match. The three kinds of question are the prefixes of the identifiers in
+`tests/rules-scenarios/questions`; together they are the whole bank.
+
+After Divan's table the run lists the size of the data each benchmark ran on: a match's
+turns, submissions, events and deck sizes, a kind's questions, scenarios and verdicts, the
+author inputs, the snapshot records and the printings with a program. Compare those before
+reading a time difference as a speed difference.
+
+Arguments after `--` go to Divan. A regular expression runs the benchmarks whose path it
+matches anywhere, `--list` only names them and `--test` runs each one once. Every benchmark
+takes 10 samples of one iteration, except `compile_schema`, which keeps Divan's defaults;
+`--sample-count` overrides both.
+
+The whole suite runs for a few minutes after a release build. The subset for a pull request
+takes about a quarter of that and keeps one of each kind: loading, the smallest kind of
+question and one match.
+
+```bash
+python3 .github/ci/rust_tests.py bench --locked -p sve-selfplay --bench engine -- \
+  'loading|typed_suite.*flow|_match.*elf-royal'
+```
+
 ## Tests
 
 `python3 .github/ci/rust_tests.py test --locked -p sve-selfplay` plays a synthetic export end
