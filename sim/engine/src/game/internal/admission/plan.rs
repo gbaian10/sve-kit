@@ -2,6 +2,7 @@ use super::super::{Result, invalid, tokens};
 use crate::ir::events::subscriptions;
 use crate::ir::lowering::CurrentCardProgram;
 use crate::ir::printed_keywords;
+use crate::ir::static_declarations::{self, Family};
 use crate::ir::walk::{self, NodeRef, Traversal, Visitor};
 use crate::ir::{
     Ability, AbilityId, Action, CardProgram, FaceId, Instruction, InstructionId, KeywordId,
@@ -18,6 +19,7 @@ pub(crate) struct AdmittedCard {
     checked: Arc<WellFormedCardProgram>,
     abilities: BTreeMap<usize, Vec<PlannedAbility>>,
     observes_payment_pp: bool,
+    front_has_static_grant: bool,
 }
 
 impl AdmittedCard {
@@ -45,15 +47,25 @@ impl AdmittedCard {
             .abilities
             .iter()
             .any(super::super::card::payment_dependent);
+        let front_has_static_grant = abilities.get(&0).is_some_and(|front| {
+            front
+                .iter()
+                .any(|ability| static_declarations::contains(&ability.node, Family::Grant))
+        });
         Ok(Self {
             checked,
             abilities,
             observes_payment_pp,
+            front_has_static_grant,
         })
     }
 
     pub(in crate::game::internal) const fn observes_payment_pp(&self) -> bool {
         self.observes_payment_pp
+    }
+
+    pub(in crate::game::internal) const fn front_has_static_grant(&self) -> bool {
+        self.front_has_static_grant
     }
 
     pub(crate) fn card(&self) -> &CardProgram {
