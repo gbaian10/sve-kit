@@ -1,13 +1,13 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::{Game, other};
+use super::{Game, Seat};
 use crate::{EngineFailure, Result, invalid};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct TurnDirective {
-    player: String,
+    player: Seat,
     count: u32,
 }
 
@@ -16,7 +16,7 @@ struct TurnDirective {
 pub(super) struct TurnSchedule {
     extra: Vec<TurnDirective>,
     skipped: Vec<TurnDirective>,
-    normal: Option<String>,
+    normal: Option<Seat>,
     /// Only turns which actually begin receive an identity, including extra turns.
     current: u64,
     closed: bool,
@@ -52,20 +52,12 @@ impl TurnSchedule {
             serde_json::from_value(value.clone()).map_err(invalid)?
         };
         if schedule
-            .normal
-            .as_ref()
-            .is_some_and(|player| !matches!(player.as_str(), "P1" | "P2"))
-            || schedule
-                .extra
-                .iter()
-                .chain(&schedule.skipped)
-                .any(|directive| {
-                    !matches!(directive.player.as_str(), "P1" | "P2") || directive.count == 0
-                })
+            .extra
+            .iter()
+            .chain(&schedule.skipped)
+            .any(|directive| directive.count == 0)
         {
-            return Err(invalid(
-                "turn directives require a player and a positive count",
-            ));
+            return Err(invalid("turn directives require a positive count"));
         }
         schedule.check_size()?;
         Ok(schedule)
@@ -87,9 +79,9 @@ impl TurnSchedule {
         Ok(())
     }
 
-    fn pop_extra(&mut self) -> Option<String> {
+    fn pop_extra(&mut self) -> Option<Seat> {
         let directive = self.extra.last_mut()?;
-        let player = directive.player.clone();
+        let player = directive.player;
         directive.count = directive.count.saturating_sub(1);
         if directive.count == 0 {
             self.extra.pop();
@@ -97,7 +89,7 @@ impl TurnSchedule {
         Some(player)
     }
 
-    fn consume_skip(&mut self, player: &str) -> bool {
+    fn consume_skip(&mut self, player: Seat) -> bool {
         let Some(index) = self
             .skipped
             .iter()
@@ -117,7 +109,7 @@ impl TurnSchedule {
 }
 
 impl Game {
-    pub(super) fn insert_extra_turns(&mut self, player: String, count: u32) -> Result<()> {
+    pub(super) fn insert_extra_turns(&mut self, player: Seat, count: u32) -> Result<()> {
         self.state
             .schedule
             .extra
@@ -125,7 +117,7 @@ impl Game {
         self.state.schedule.check_size()
     }
 
-    pub(super) fn skip_next_turn(&mut self, player: String) -> Result<()> {
+    pub(super) fn skip_next_turn(&mut self, player: Seat) -> Result<()> {
         self.state
             .schedule
             .skipped
@@ -133,21 +125,21 @@ impl Game {
         self.state.schedule.check_size()
     }
 
-    pub(super) fn next_scheduled_player(&mut self) -> Result<String> {
+    pub(super) fn next_scheduled_player(&mut self) -> Result<Seat> {
         self.state.schedule.check_size()?;
         let mut normal = self
             .state
             .schedule
             .normal
             .take()
-            .unwrap_or_else(|| other(self.active()).into());
+            .unwrap_or_else(|| self.state.turn.active().map_or(Seat::P1, Seat::opponent));
         loop {
             let extra = self.state.schedule.pop_extra();
-            let candidate = extra.clone().unwrap_or_else(|| normal.clone());
+            let candidate = extra.unwrap_or(normal);
             if extra.is_none() {
-                normal = other(&candidate).into();
+                normal = candidate.opponent();
             }
-            if self.state.schedule.consume_skip(&candidate) {
+            if self.state.schedule.consume_skip(candidate) {
                 let group = self.group();
                 self.emit(
                     json!({"kind":"ターンスキップ","player":candidate,"extra":extra.is_some()}),

@@ -7,7 +7,8 @@ use core::fmt::Write as _;
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
 
-use super::{Game, Member, View, Zone, int, string};
+use super::turn_state::SavedOutcome;
+use super::{Game, Member, View, Zone, int};
 use crate::{EngineFailure, Result, invalid};
 
 impl Game {
@@ -34,11 +35,18 @@ impl Game {
 
     fn project(&self, view: View) -> Result<Value> {
         let seat = view.player();
-        let mut packet = json!({"version":"astra-state/1","turn":self.state.turn,"room":self.state.room,"game":self.state.game,"objects":{}});
+        let mut packet = json!({"version":"astra-state/1","turn":self.state.turn,"room":self.state.room,"objects":{}});
+        packet["game"] = json!(SavedOutcome::from(self.state.game));
         for player in ["P1", "P2"] {
             let data = self.player(player)?;
             let mut value = json!({"leader":data.leader,"pp":data.pp,"ep":data.ep,"sep":data.sep,"construction":data.construction,"title":data.title,"title_code":data.title_code});
-            if (self.state.room["open_decklists"] == true || seat.is_none() || seat == Some(player))
+            if (self
+                .state
+                .room
+                .as_ref()
+                .is_some_and(|room| room.open_decklists())
+                || seat.is_none()
+                || seat == Some(player))
                 && !data.deck_list.is_null()
             {
                 value["deck_list"] = data.deck_list.clone();
@@ -112,11 +120,11 @@ impl Game {
         } else {
             self.awaited(view)?
         };
-        if seat.is_none_or(|seat| self.input_point()["by"] == seat) {
+        if seat.is_none_or(|seat| self.input_point().is_some_and(|(actor, _)| actor == seat)) {
             packet["legal"] = json!(self.legal_actions()?);
         }
-        packet["flow"] = self.state.flow.clone();
-        if self.state.flow["kind"] == "pregame"
+        packet["flow"] = json!(self.state.flow);
+        if self.state.flow.opening().is_some()
             && let Some(viewer) = seat
             && let Some(selections) = packet["flow"]["selections"].as_object_mut()
         {
@@ -172,16 +180,14 @@ impl Game {
     }
 
     fn awaited(&self, view: View) -> Result<Value> {
-        if self.state.game["ended"] == true {
+        let Some((seat, stop)) = self.input_point() else {
             return Ok(Value::Null);
-        }
-        let point = self.input_point();
-        let seat = string(&point["by"]);
+        };
         if view.player().is_some_and(|viewer| viewer != seat) {
             return Ok(json!({"by":seat}));
         }
         let choices = self.legal_actions()?;
-        Ok(json!({"by":seat,"at":point["at"],"choices":choices}))
+        Ok(json!({"by":seat,"at":stop.name(),"choices":choices}))
     }
 
     /// Reads a public zone count or a path from the packet used by clients.

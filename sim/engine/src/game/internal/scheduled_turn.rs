@@ -1,6 +1,7 @@
 //! Typed insertion uses the same queue and next-turn selection as rule turns.
 
-use super::{Execution, Game, InstructionOutcome, Result, seat_name, unsupported};
+use super::{Execution, Game, InstructionOutcome, Result, invalid, seat_name, unsupported};
+use crate::game::Seat;
 use crate::ir::{Action, Instruction, PlayerRef, ScheduleAnchor, ScheduleToken, TurnOperation};
 
 pub(super) fn check_action(action: &Action) -> Result<()> {
@@ -29,6 +30,8 @@ impl Game {
     ) -> Result<()> {
         check_action(&instruction.action)?;
         let player = execution.player(self, &PlayerRef::Controller {})?;
+        let seat =
+            Seat::parse(seat_name(player)?).ok_or_else(|| invalid("invalid scheduled seat"))?;
         if matches!(
             instruction.action,
             Action::ScheduleTurn {
@@ -36,9 +39,9 @@ impl Game {
                 ..
             }
         ) {
-            self.skip_next_turn(seat_name(player)?.to_owned())?;
+            self.skip_next_turn(seat)?;
         } else {
-            self.insert_extra_turns(seat_name(player)?.to_owned(), 1)?;
+            self.insert_extra_turns(seat, 1)?;
         }
         execution.receipts.insert(
             instruction.receipt,

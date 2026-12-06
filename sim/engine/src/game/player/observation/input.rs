@@ -1,5 +1,7 @@
 //! Waiting summaries reuse authorized board contexts instead of another seat's question payload.
 
+use crate::game::turn_state::EndingRule;
+
 use super::{
     BattleReferences, Game, Input, ProjectionError, QuestionId, Viewer, build_observation,
 };
@@ -27,8 +29,7 @@ impl Game {
         references: &BattleReferences,
     ) -> Result<InputProjection, ProjectionError> {
         references.validate_catalog(&self.catalog)?;
-        let can_concede =
-            self.state.game["ended"] != true && self.state.ir_epoch.checked_add(1).is_some();
+        let can_concede = self.state.game.is_none() && self.state.ir_epoch.checked_add(1).is_some();
         let native = self.input(viewer);
         if let Input::Question(question) = native {
             return self
@@ -80,11 +81,15 @@ impl Game {
         &self,
         winner: Option<Viewer>,
     ) -> Result<ResultReason, ProjectionError> {
-        match self.state.game["by"].as_str() {
-            Some("1.2.3") if winner.is_some() => Ok(ResultReason::Concession),
-            Some("1.2.4") => Ok(ResultReason::Effect),
-            Some("1.2.2") if winner.is_none() => Ok(ResultReason::SimultaneousDefeat),
-            Some("11.2.1" | "11.2.2") if winner.is_some() => Ok(ResultReason::Defeat),
+        match self.state.game.map(|outcome| outcome.rule) {
+            Some(EndingRule::Concession) if winner.is_some() => Ok(ResultReason::Concession),
+            Some(EndingRule::Effect) => Ok(ResultReason::Effect),
+            Some(EndingRule::SimultaneousDefeat) if winner.is_none() => {
+                Ok(ResultReason::SimultaneousDefeat)
+            }
+            Some(EndingRule::Life | EndingRule::DrawFailure) if winner.is_some() => {
+                Ok(ResultReason::Defeat)
+            }
             _ => Err(ProjectionError::Unavailable),
         }
     }

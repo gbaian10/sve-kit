@@ -107,7 +107,7 @@ impl Game {
             .ok()
             .and_then(|player| player.sep_available_from)
             .is_some_and(|turn| {
-                u64::try_from(int(&self.state.turn["elapsed_turns"][seat]))
+                u64::try_from(self.state.turn.signed_elapsed(seat))
                     .is_ok_and(|elapsed| elapsed >= turn)
             })
     }

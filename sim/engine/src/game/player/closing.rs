@@ -1,5 +1,7 @@
 //! Turn-closing choices reuse the rule primitives after capability and cardinality checks.
 
+use crate::game::turn_state::{EndStage, Flow};
+
 use super::observation::{CardObservation, viewer};
 use super::{
     Input, ObjectHandle, Question, QuestionPurpose, QuestionShape, QuestionToken, SubmissionKind,
@@ -40,19 +42,19 @@ enum Action {
 
 impl Game {
     pub(super) fn player_closing_question(&self) -> Result<Option<Question>> {
-        if self.state.flow["kind"] != "end" {
+        let Flow::End { stage } = self.state.flow else {
             return Ok(None);
-        }
+        };
         let actor = viewer(self.active())?;
-        let shape = match self.state.flow["stage"].as_str() {
-            Some("guard") => ClosingQuestion::GuardAct(
+        let shape = match stage {
+            EndStage::Guard => ClosingQuestion::GuardAct(
                 self.closing_cards(actor, self.player_end_guards()?.iter().map(String::as_str))?,
             ),
-            Some("discard") => ClosingQuestion::Discard {
+            EndStage::Discard => ClosingQuestion::Discard {
                 cards: self.closing_cards(actor, self.zone_ids(self.active(), "hand"))?,
                 count: self.hand_excess(self.active())?,
             },
-            _ => return Ok(None),
+            EndStage::Triggers | EndStage::Quick => return Ok(None),
         };
         Ok(Some(Question {
             token: QuestionToken {

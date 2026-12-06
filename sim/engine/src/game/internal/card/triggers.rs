@@ -10,6 +10,7 @@ use crate::game::player::events::{
 use crate::game::player::observation::EffectSource;
 use crate::game::player::observation::PendingTrigger;
 use crate::game::player::observation::TriggerTiming;
+use crate::game::turn_state::TurnPhase;
 use crate::ir::events::fusion::material_filter;
 use crate::ir::events::timing::leave_filter;
 use crate::ir::optional_payment;
@@ -251,9 +252,9 @@ impl Game {
             source,
             time: GameTime {
                 turn: TurnId(self.state.schedule.current()?),
-                phase: match self.state.turn["phase"].as_str() {
-                    Some("end") => Phase::End,
-                    Some("start") => Phase::Start,
+                phase: match self.state.turn.phase() {
+                    Some(TurnPhase::End) => Phase::End,
+                    Some(TurnPhase::Start) => Phase::Start,
                     _ => Phase::Main,
                 },
                 point: Timestamp(id),
@@ -642,7 +643,7 @@ impl Game {
     }
 
     fn prepare_pending_order(&mut self) -> Result<Option<DecisionView>> {
-        if self.state.game["ended"] == true {
+        if self.state.game.is_some() {
             self.card_runtime.pending.clear();
             return Ok(None);
         }

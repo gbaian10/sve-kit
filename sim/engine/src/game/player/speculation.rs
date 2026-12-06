@@ -25,7 +25,6 @@ use core::result;
 mod tests;
 
 /// The randomness a fixture scripts for the real game's own decisions.
-const SCRIPTED: [&str; 3] = ["shuffles", "random_selections", "dice"];
 
 #[derive(Clone, Default)]
 struct Lists {
@@ -162,11 +161,7 @@ impl Game {
         #[cfg(feature = "runner")]
         drop(copy.referee_events.take());
         copy.state.rng = Random::speculative(seed);
-        if let Some(scripts) = copy.state.random.as_object_mut() {
-            for kind in SCRIPTED {
-                scripts.remove(kind);
-            }
-        }
+        copy.clear_random_scripts();
         copy.deal_opposing_hand_order(viewer);
         let dealt =
             copy.deal_hidden_cards(viewer, hypothesis)

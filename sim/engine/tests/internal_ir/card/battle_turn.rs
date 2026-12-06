@@ -159,16 +159,11 @@ fn wire_turn_view_preserves_each_phase_and_checks_each_seat_count_without_secret
             "active":"p2","first_player":null,"phase":"main","elapsed_turns":[0,0]
         })
     );
-    let mut initial = setup(1, json!([]));
-    initial["turn"]["phase"] = json!("unknown-phase");
-    assert_eq!(
-        game(&initial).battle_turn(Viewer::P1),
-        Err(ProjectionError::Unavailable)
-    );
 }
 
 #[test]
-fn wire_turn_view_refuses_malformed_authority_fields_instead_of_defaulting_them() {
+fn malformed_turn_fields_are_refused_when_loading_authority() {
+    let saved = serde_json::to_value(game(&setup(1, json!([])))).unwrap();
     for (field, value) in [
         ("elapsed_turns", json!(null)),
         ("elapsed_turns", json!([])),
@@ -181,16 +176,27 @@ fn wire_turn_view_refuses_malformed_authority_fields_instead_of_defaulting_them(
         ("first_player", json!(false)),
         ("phase", json!(0)),
         ("phase", json!([])),
+        ("phase", json!("unknown-phase")),
     ] {
         let mut initial = setup(1, json!([]));
-        initial["turn"][field] = value;
-        let game = game(&initial);
-        let before = exact_authority(&game);
-        for viewer in [Viewer::P1, Viewer::P2] {
-            game.observe(viewer).unwrap_err();
-            assert_eq!(game.battle_turn(viewer), Err(ProjectionError::Unavailable));
-        }
-        assert_eq!(exact_authority(&game), before);
+        initial["turn"][field] = value.clone();
+        assert!(
+            Game::new(
+                Arc::clone(&fixture().catalog),
+                &initial,
+                &Value::Null,
+                &Value::Null,
+                "wire-turn",
+            )
+            .is_err(),
+            "malformed initial turn field {field}"
+        );
+        let mut malformed = saved.clone();
+        malformed["state"]["turn"][field] = value;
+        assert!(
+            serde_json::from_value::<Game>(malformed).is_err(),
+            "malformed saved turn field {field}"
+        );
     }
 }
 

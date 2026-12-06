@@ -480,18 +480,16 @@ impl Game {
             .iter()
             .map(|&index| deck[index].clone())
             .collect::<Vec<_>>();
-        let script = self.state.random["shuffles"]
-            .as_array()
-            .and_then(|s| s.get(self.state.random_index));
+        let script = self.scripted_shuffle();
         if let Some(script) = script {
             if script["player"] != seat {
                 return Err(invalid("scripted shuffle belongs to another player"));
             }
-            self.state.random_index = self.state.random_index.saturating_add(1);
             let result = list(&script["result"])
                 .into_iter()
                 .map(Member::from_legacy)
                 .collect::<Vec<_>>();
+            self.state.random_index = self.state.random_index.saturating_add(1);
             let mut before = selected.iter().filter_map(Member::id).collect::<Vec<_>>();
             before.sort_unstable();
             let mut after = result.iter().filter_map(Member::id).collect::<Vec<_>>();

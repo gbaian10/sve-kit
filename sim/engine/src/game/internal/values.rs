@@ -6,6 +6,7 @@ use super::{
     ResolvedRecipients, Result, RuntimeDamageRecipient, Selector, Slot, ZoneKind, contains,
     invalid, player_id, seat_name, unsupported,
 };
+use crate::game::Seat;
 use crate::game::object_state::{Flag, ObjectNumber, ObjectText};
 use crate::ir::AttackEvent;
 use crate::ir::LimitBreakState;
@@ -937,8 +938,8 @@ impl Execution {
         match read {
             NatRead::TurnOrdinal { player } => {
                 let seat = seat_name(self.player(game, player)?)?;
-                game.state.turn["elapsed_turns"][seat]
-                    .as_u64()
+                Seat::parse(seat)
+                    .and_then(|seat| game.state.turn.elapsed(seat))
                     .map(Nat)
                     .ok_or_else(|| invalid("missing player turn ordinal"))
             }
