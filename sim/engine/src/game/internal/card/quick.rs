@@ -9,6 +9,7 @@ use crate::game::object_state::Flag;
 use crate::game::player::QuickChoice;
 use crate::game::player::Viewer;
 use crate::game::player::observation::zone;
+use crate::game::turn_state::{EndStage, Flow, TurnPhase};
 use crate::ir::quick::{card_condition, card_permission, printed_activation};
 use crate::ir::{Ability, Control, Located, Node, Program};
 use crate::ir::{
@@ -47,7 +48,7 @@ struct Candidate {
 pub(in crate::game::internal) struct Question {
     pub(in crate::game::internal) view: DecisionView,
     procedure: WellFormedProcedure,
-    continuation: Value,
+    continuation: Flow,
     actions: Vec<Candidate>,
 }
 
@@ -155,16 +156,15 @@ impl Game {
             .all(|zone| self.zone_count(seat, zone) == 0)
     }
 
-    fn quick_window(&self) -> Option<QuickWindow> {
-        if self.state.game["ended"] == true {
+    const fn quick_window(&self) -> Option<QuickWindow> {
+        if self.state.game.is_some() {
             return None;
         }
-        match (
-            self.state.flow["kind"].as_str(),
-            self.state.flow["stage"].as_str(),
-        ) {
-            (Some("battle"), _) => Some(QuickWindow::Attack),
-            (Some("end"), Some("quick")) => Some(QuickWindow::EndPhase),
+        match &self.state.flow {
+            Flow::Battle(_) => Some(QuickWindow::Attack),
+            Flow::End {
+                stage: EndStage::Quick,
+            } => Some(QuickWindow::EndPhase),
             _ => None,
         }
     }
@@ -182,8 +182,8 @@ impl Game {
             && self.quick_window().is_some()
             && self.active() != seat)
             || (self.card_runtime.quick.is_none()
-                && self.state.flow["kind"] == "main"
-                && self.state.turn["phase"] == "main"
+                && matches!(self.state.flow, Flow::Main { .. })
+                && self.state.turn.phase() == Some(TurnPhase::Main)
                 && self.active() == seat)
     }
 

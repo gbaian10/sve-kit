@@ -1,12 +1,14 @@
 //! Trusted deck input and capability-based answers for the existing opening rules.
 
 use super::observation::{CardObservation, seat};
+use super::pipeline::viewer_for_seat;
 use super::{
     ObjectHandle, Question, QuestionPurpose, QuestionShape, QuestionToken, StrictStartError,
     SubmissionKind, Viewer,
 };
 use crate::catalog::SelectedEffects;
 use crate::game::Game;
+use crate::game::{Seat, turn_state::OpeningStage};
 use crate::{EngineFailure, Result, invalid};
 use alloc::collections::BTreeSet;
 use core::result;
@@ -106,9 +108,9 @@ impl Game {
             let player = seat(viewer);
             let reserved = usize::from(
                 !game.start_amulets(player)?.is_empty()
-                    && game.state.flow["queue"]
-                        .as_array()
-                        .is_some_and(|queue| queue.iter().any(|value| value == player)),
+                    && game.state.flow.opening().is_some_and(|opening| {
+                        Seat::parse(player).is_some_and(|seat| opening.queue.contains(&seat))
+                    }),
             );
             if game
                 .zone_ids(player, "deck")
@@ -132,21 +134,24 @@ impl Game {
         {
             return Err(invalid("opening overlaps an authority continuation"));
         }
-        let point = self.opening_point();
-        let actor = point["by"]
-            .as_str()
-            .and_then(super::pipeline::viewer)
+        let opening = self
+            .state
+            .flow
+            .opening()
+            .ok_or_else(|| invalid("not in opening"))?;
+        let actor = self
+            .opening_actor(opening)
+            .map(viewer_for_seat)
             .ok_or_else(|| invalid("invalid opening actor"))?;
-        let shape = match self.state.flow["stage"].as_str() {
-            Some("amulet") => OpeningQuestion::StartAmulet(self.opening_cards(
+        let shape = match opening.stage {
+            OpeningStage::Amulet => OpeningQuestion::StartAmulet(self.opening_cards(
                 actor,
                 self.start_amulets(seat(actor))?.iter().map(String::as_str),
             )?),
-            Some("first") => OpeningQuestion::FirstPlayer,
-            Some("mulligan") => OpeningQuestion::Mulligan(
+            OpeningStage::First => OpeningQuestion::FirstPlayer,
+            OpeningStage::Mulligan { .. } => OpeningQuestion::Mulligan(
                 self.opening_cards(actor, self.zone_ids(seat(actor), "hand"))?,
             ),
-            _ => return Err(invalid("invalid opening stage")),
         };
         Ok(Question {
             token: QuestionToken {
@@ -170,8 +175,13 @@ impl Game {
     }
 
     fn opening_payload(&self, actor: Viewer, answer: OpeningAnswer) -> Result<Value> {
-        let mut payload = match (self.state.flow["stage"].as_str(), answer) {
-            (Some("amulet"), OpeningAnswer::StartAmulet(handle)) => {
+        let opening = self
+            .state
+            .flow
+            .opening()
+            .ok_or_else(|| invalid("not in opening"))?;
+        let mut payload = match (opening.stage, answer) {
+            (OpeningStage::Amulet, OpeningAnswer::StartAmulet(handle)) => {
                 let id = self.resolve_player_object(actor, &handle)?;
                 if !self
                     .start_amulets(seat(actor))?
@@ -182,11 +192,13 @@ impl Game {
                 }
                 json!({"do":"choose-start-amulet","object":id})
             }
-            (Some("first"), OpeningAnswer::FirstPlayer(first)) => {
+            (OpeningStage::First, OpeningAnswer::FirstPlayer(first)) => {
                 json!({"do":"choose-first","first":seat(first)})
             }
-            (Some("mulligan"), OpeningAnswer::Keep) => json!({"do":"mulligan","redo":false}),
-            (Some("mulligan"), OpeningAnswer::Mulligan(handles)) => {
+            (OpeningStage::Mulligan { .. }, OpeningAnswer::Keep) => {
+                json!({"do":"mulligan","redo":false})
+            }
+            (OpeningStage::Mulligan { .. }, OpeningAnswer::Mulligan(handles)) => {
                 let ids = handles
                     .iter()
                     .map(|handle| self.resolve_player_object(actor, handle))
@@ -218,7 +230,7 @@ impl Game {
         if self.player_fault.is_some() {
             return SubmissionKind::EngineFault;
         }
-        if self.state.game["ended"] == true || self.state.flow["kind"] != "pregame" {
+        if self.state.game.is_some() || self.state.flow.opening().is_none() {
             return SubmissionKind::Rejected;
         }
         let input = inputs.read(self, actor);

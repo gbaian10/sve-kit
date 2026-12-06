@@ -8,6 +8,7 @@ use crate::game::player::{
     EvolutionAnswer, EvolutionForm, EvolutionFormId, EvolutionPayment, EvolutionQuestion,
     ObjectHandle, QuestionToken, Viewer,
 };
+use crate::game::turn_state::{Flow, TurnPhase};
 use crate::ir::evolution_destination::Destination;
 use crate::ir::{Ability, AbilityId, CostSpec, Decision, ObjectRef, PlaySpec};
 use crate::{EngineFailure, invalid};
@@ -361,8 +362,8 @@ impl Declaration {
         if source.generation != self.source.generation.0
             || source.controller != seat(self.actor)
             || source.zone != "field"
-            || game.state.flow["kind"] != "main"
-            || game.state.turn["phase"] != "main"
+            || !matches!(game.state.flow, Flow::Main { .. })
+            || game.state.turn.phase() != Some(TurnPhase::Main)
             || game.active() != seat(self.actor)
         {
             return Err(illegal("evolution source changed"));

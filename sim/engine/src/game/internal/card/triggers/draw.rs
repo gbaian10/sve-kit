@@ -6,6 +6,7 @@ use super::{
 };
 use crate::game::internal::admission::PlannedAbility;
 use crate::game::internal::{Execution, seat_name};
+use crate::game::turn_state::TurnPhase;
 use crate::ir::events::draw::predicate as draw_predicate;
 use crate::ir::{Bool, DrawEvent, Expr, LimitSpec, Nat};
 
@@ -62,7 +63,8 @@ impl Game {
     fn draw_observers(&self, seat: &str) -> Result<Vec<(String, PlannedAbility)>> {
         let mut observers = Vec::new();
         for controller in ["P1", "P2"] {
-            let includes_own = controller == seat && self.state.turn["phase"] != "start";
+            let includes_own =
+                controller == seat && self.state.turn.phase() != Some(TurnPhase::Start);
             let matches_draw = |ability: &Ability| {
                 scope(ability).is_some_and(|scope| scope == DrawScope::EveryPlayer || includes_own)
             };

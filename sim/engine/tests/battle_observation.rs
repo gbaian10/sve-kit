@@ -234,6 +234,31 @@ fn legacy_object_state_preserves_fixture_patches_and_saved_field_presence() {
 }
 
 #[test]
+fn legacy_turn_and_room_keep_explicit_null_and_omitted_fields() {
+    let mut initial = position("secret-a");
+    initial["turn"] = json!({
+        "active":"P1", "elapsed_turns":{"P1":3_u64}, "phase":null, "extra_turns":[]
+    });
+    initial["room"] = json!({"open_decklists":null, "comment":"fixture"});
+    let original = game(&initial);
+    let saved = serde_json::to_value(&original).unwrap();
+    assert_eq!(saved["state"]["turn"], initial["turn"]);
+    assert_eq!(saved["state"]["room"], initial["room"]);
+    let restored: Game = serde_json::from_value(saved.clone()).unwrap();
+    assert_eq!(restored.digest().unwrap(), original.digest().unwrap());
+    assert_eq!(serde_json::to_value(&restored).unwrap(), saved);
+    let turn = restored.observe(Viewer::P1).unwrap().turn;
+    assert_eq!(turn.active, Some(Viewer::P1));
+    assert_eq!(turn.first_player, None);
+    assert_eq!(turn.phase, None);
+    assert_eq!(turn.elapsed_turns, [3, 0]);
+
+    let mut invalid = saved;
+    invalid["state"]["turn"]["elapsed_turns"]["P2"] = json!("zero");
+    serde_json::from_value::<Game>(invalid).unwrap_err();
+}
+
+#[test]
 fn legacy_save_keeps_anonymous_order_and_resource_fields() {
     let mut initial = position("secret-a");
     initial["players"]["P2"]["zones"]["hand"] = json!([

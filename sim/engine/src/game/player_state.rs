@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 use super::{Player, int};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub(super) enum Seat {
     P1,
     P2,
@@ -18,6 +18,13 @@ impl Seat {
             "P1" => Some(Self::P1),
             "P2" => Some(Self::P2),
             _ => None,
+        }
+    }
+
+    pub(super) const fn opponent(self) -> Self {
+        match self {
+            Self::P1 => Self::P2,
+            Self::P2 => Self::P1,
         }
     }
 

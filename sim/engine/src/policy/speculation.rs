@@ -271,9 +271,7 @@ impl Speculation {
                 Ok(_) | Err(Closed::Finished(_)) => return self.decides(),
                 Err(Closed::Fault) => return false,
             };
-            let Ok(turn) = self.game.game().observed_turn(other) else {
-                return false;
-            };
+            let turn = self.game.game().observed_turn(other);
             let Ok(choice) = policy.decide(turn, &question.shape) else {
                 return false;
             };

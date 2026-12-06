@@ -2,6 +2,7 @@
 
 use super::observation::{CardObservation, EffectSource, seat};
 use super::{Input, ObjectHandle, QuestionShape, QuestionToken, SubmissionKind, Viewer};
+use crate::game::turn_state::{Flow, TurnPhase};
 use crate::game::{Game, other};
 use crate::{EngineFailure, Result, invalid};
 use core::fmt;
@@ -355,7 +356,9 @@ impl Game {
         else {
             return SubmissionKind::Rejected;
         };
-        if self.state.flow["kind"] != "main" || self.state.turn["phase"] != "main" {
+        if !matches!(self.state.flow, Flow::Main { .. })
+            || self.state.turn.phase() != Some(TurnPhase::Main)
+        {
             return SubmissionKind::Rejected;
         }
         let action = match self.main_action(actor, selected, answer) {

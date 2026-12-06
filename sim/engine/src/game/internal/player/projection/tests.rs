@@ -3,6 +3,7 @@ use crate::catalog::Catalog;
 use crate::game::internal::{Context, DecisionToken, DecisionView, OrderCard};
 use crate::game::player::observation as native_cost;
 use crate::game::player::{CardOption, Command, Input, SubmissionKind};
+use crate::game::turn_state::{EndStage, Flow};
 use crate::ir::{Binding, DecisionId, ExecutionId, Generation, Program, ReceiptId, ScopeId};
 use alloc::sync::Arc;
 use serde_json::{Value, json};
@@ -267,7 +268,9 @@ fn player_projection_pending_and_quota_caches_are_checked_at_handoff() {
 #[test]
 fn player_projection_quick_cache_is_checked_at_handoff() {
     let mut game = game();
-    game.state.flow = json!({"kind":"end","stage":"quick"});
+    game.state.flow = Flow::End {
+        stage: EndStage::Quick,
+    };
     game.internal_quick_choice().unwrap().unwrap();
     game.card_runtime.quick.as_mut().unwrap().view.domain = InputDomain::Integer(bounds());
     assert_persistent_fault(game);

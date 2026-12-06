@@ -1,5 +1,4 @@
 use super::{Execution, Game, InstructionOutcome, Result, seat_name, unsupported};
-use crate::game::int;
 use crate::ir::player_rules::PlayerRule;
 use crate::ir::{
     AbilitySource, Action, InstallationSubjects, InstallationTime, Instruction, PlayerId, PlayerRef,
@@ -32,7 +31,7 @@ impl Game {
             PlayerRule::UnlimitedHand => self.player_mut(seat)?.unlimited_hand = true,
             PlayerRule::CannotLoseDefense => self.player_mut(seat)?.defense_protected = true,
             PlayerRule::DoubleFanfare => {
-                let next_own_turn = int(&self.state.turn["elapsed_turns"][seat]).saturating_add(1);
+                let next_own_turn = self.state.turn.signed_elapsed(seat).saturating_add(1);
                 self.player_mut(seat)?.double_fanfare.insert(next_own_turn);
             }
         }
@@ -51,12 +50,12 @@ impl Game {
             && self
                 .player(seat)?
                 .double_fanfare
-                .contains(&int(&self.state.turn["elapsed_turns"][seat])))
+                .contains(&self.state.turn.signed_elapsed(seat)))
     }
 
     pub(in crate::game) fn internal_expire_fanfare_multiplier(&mut self) -> Result<()> {
         let seat = self.active().to_owned();
-        let turn = int(&self.state.turn["elapsed_turns"][&seat]);
+        let turn = self.state.turn.signed_elapsed(&seat);
         self.player_mut(&seat)?
             .double_fanfare
             .retain(|ordinal| *ordinal > turn);

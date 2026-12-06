@@ -1688,7 +1688,7 @@ impl Game {
             }
             result => result?,
         };
-        if self.state.game["ended"] == true && !progress.complete {
+        if self.state.game.is_some() && !progress.complete {
             return Ok(CardPlay::GameEnded(
                 self.internal_effect_terminal(token.execution, progress),
             ));

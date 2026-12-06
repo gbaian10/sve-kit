@@ -2,15 +2,38 @@
     clippy::indexing_slicing,
     reason = "Validated JSON uses total read indexing; writes target constructed objects."
 )]
+use super::turn_state::{
+    AttackCause, Battle, EndStage, EndingRule, Flow, GameOutcome, StartCheck, TurnPhase,
+};
 use crate::game::object_state::{Flag, ObjectNumber};
 use crate::ir::Phase;
 use crate::ir::{ELEMENTAL_TRAITS, trait_matches};
+use alloc::sync::Arc;
 use core::mem::take;
 use serde_json::{Value, json};
 
-use super::{Frame, Game, Step, int, list, other, string};
+use super::{Frame, Game, Seat, Step, list, other, string};
 use crate::ir::SnapshotId;
 use crate::{EngineFailure, Result, invalid};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum RuleStop {
+    Opening,
+    Main,
+    Quick,
+    Closing,
+}
+
+impl RuleStop {
+    pub(super) const fn name(self) -> &'static str {
+        match self {
+            Self::Opening => "pregame",
+            Self::Main => "main",
+            Self::Quick => "quick",
+            Self::Closing => "end",
+        }
+    }
+}
 
 impl Game {
     pub(in crate::game) fn apply_rule_decision(
@@ -27,10 +50,11 @@ impl Game {
         self.emitted.clear();
         let point = self.input_point();
         let mut request = decision.clone();
-        for field in ["by", "at"] {
-            if request.get(field).is_none() {
-                request[field] = point[field].clone();
-            }
+        if request.get("by").is_none() {
+            request["by"] = json!(point.map(|(seat, _)| seat));
+        }
+        if request.get("at").is_none() {
+            request["at"] = json!(point.map(|(_, stop)| stop.name()));
         }
         match self.decide_inner(&request).and_then(|outcome| {
             // Grants or new objects could add triggers whose waits typed layers cannot order yet;
@@ -56,28 +80,22 @@ impl Game {
     fn decide_inner(&mut self, decision: &Value) -> Result<String> {
         let before = self.state.clone();
         let operation = string(&decision["do"]);
-        if self.state.game["ended"] == true {
+        let Some((seat, stop)) = self.input_point() else {
             return Ok("game-end".into());
-        }
-        let point = self.input_point();
-        let by = decision["by"]
-            .as_str()
-            .unwrap_or_else(|| string(&point["by"]));
-        let at = decision["at"]
-            .as_str()
-            .unwrap_or_else(|| string(&point["at"]));
-        if by != string(&point["by"]) || at != string(&point["at"]) {
+        };
+        let by = decision["by"].as_str().unwrap_or(seat);
+        let at = decision["at"].as_str().unwrap_or_else(|| stop.name());
+        if by != seat || at != stop.name() {
             return Ok(Self::rejection(operation).into());
         }
-        let timing_matches = match at {
-            "main" => matches!(operation, "evolve" | "attack" | "end-phase"),
-            "quick" => operation == "pass",
-            "pregame" => matches!(
+        let timing_matches = match stop {
+            RuleStop::Main => matches!(operation, "evolve" | "attack" | "end-phase"),
+            RuleStop::Quick => operation == "pass",
+            RuleStop::Opening => matches!(
                 operation,
                 "choose-start-amulet" | "choose-first" | "mulligan"
             ),
-            "end" => matches!(operation, "guard-act" | "end-discard"),
-            _ => false,
+            RuleStop::Closing => matches!(operation, "guard-act" | "end-discard"),
         };
         if !timing_matches {
             return Ok(Self::rejection(operation).into());
@@ -117,7 +135,7 @@ impl Game {
         if self.typed.is_none() {
             self.checks()?;
         }
-        Ok(if self.state.game["ended"] == true {
+        Ok(if self.state.game.is_some() {
             "game-end"
         } else {
             "resolved"
@@ -133,25 +151,26 @@ impl Game {
         }
     }
 
-    pub(super) fn input_point(&self) -> Value {
-        if self.state.game["ended"] == true {
-            return Value::Null;
+    pub(super) fn input_point(&self) -> Option<(&'static str, RuleStop)> {
+        if self.state.game.is_some() {
+            return None;
         }
-        if self.state.flow["kind"] == "pregame" {
-            return self.opening_point();
-        }
-        match string(&self.state.flow["kind"]) {
-            "battle" => json!({"by":other(self.active()),"at":"quick"}),
-            "end" => {
-                if matches!(string(&self.state.flow["stage"]), "guard" | "discard") {
-                    json!({"by":self.active(),"at":"end"})
-                } else {
-                    json!({"by":other(self.active()),"at":"quick"})
-                }
-            }
-            _ => json!({"by":self.active(),"at":"main"}),
-        }
+        Some(match &self.state.flow {
+            Flow::Pregame(opening) => (
+                self.opening_actor(opening).map_or("", Seat::name),
+                RuleStop::Opening,
+            ),
+            Flow::Battle(_)
+            | Flow::End {
+                stage: EndStage::Triggers | EndStage::Quick,
+            } => (other(self.active()), RuleStop::Quick),
+            Flow::End {
+                stage: EndStage::Guard | EndStage::Discard,
+            } => (self.active(), RuleStop::Closing),
+            Flow::Main { .. } => (self.active(), RuleStop::Main),
+        })
     }
+
     pub(super) fn start_frame(
         &self,
         source: &str,
@@ -222,7 +241,18 @@ impl Game {
         );
         let actor = self.active().to_owned();
         self.player_step_actor(&event, &actor);
-        self.state.flow = json!({"kind":"battle","attacker":id,"attacker_generation":self.object(id)?.generation,"target":target,"target_generation":if target.ends_with(".leader") { None } else { Some(self.object(target)?.generation) },"decision":decision,"cause":{"event":event}});
+        self.state.flow = Flow::Battle(Arc::new(Battle {
+            attacker: id.into(),
+            attacker_generation: self.object(id)?.generation,
+            cause: AttackCause { event },
+            decision: decision.clone(),
+            target: target.into(),
+            target_generation: if target.ends_with(".leader") {
+                None
+            } else {
+                Some(self.object(target)?.generation)
+            },
+        }));
         self.require_ability_sources("event attack subscriptions")?;
         self.group();
         self.internal_attack_event(id, target, before)?;
@@ -230,19 +260,16 @@ impl Game {
     }
 
     pub(in crate::game) fn attacker_against_leader(&self, defender: &str) -> Result<Option<&str>> {
-        let flow = &self.state.flow;
-        if flow["kind"] != "battle"
-            || flow["target"]
-                .as_str()
-                .and_then(|target| target.strip_suffix(".leader"))
-                != Some(defender)
-        {
+        let Flow::Battle(battle) = &self.state.flow else {
+            return Ok(None);
+        };
+        if battle.target.strip_suffix(".leader") != Some(defender) {
             return Ok(None);
         }
-        let attacker = string(&flow["attacker"]);
+        let attacker = battle.attacker.as_str();
         let current = self.object(attacker)?;
         if current.zone != "field"
-            || Some(current.generation) != flow["attacker_generation"].as_u64()
+            || current.generation != battle.attacker_generation
             || current.controller == defender
             || !self.object_type(attacker)?.contains("フォロワー")
         {
@@ -281,38 +308,36 @@ impl Game {
             }
         }
         // The original declaration remains the history and cause of this battle.
-        self.state.flow["target"] = json!(target);
-        self.state.flow["target_generation"] = json!(generation);
+        let Flow::Battle(battle) = &mut self.state.flow else {
+            return Err(invalid("missing battle while retargeting"));
+        };
+        let battle = Arc::make_mut(battle);
+        battle.target = target.into();
+        battle.target_generation = generation;
         Ok(())
     }
 
     fn pass(&mut self) -> Result<()> {
-        match string(&self.state.flow["kind"]) {
-            "battle" => {
-                let flow = self.state.flow.clone();
-                let source = string(&flow["attacker"]);
-                let target = string(&flow["target"]);
-                self.state.flow = json!({"kind":"main"});
-                if self.object(source)?.zone != "field"
-                    || flow["attacker_generation"]
-                        .as_u64()
-                        .is_some_and(|generation| {
-                            self.object(source)
-                                .is_ok_and(|o| o.generation != generation)
-                        })
+        match &self.state.flow {
+            Flow::Battle(battle) => {
+                let battle = Arc::clone(battle);
+                self.state.flow = Flow::MAIN;
+                let source = battle.attacker.as_str();
+                let target = battle.target.as_str();
+                let attacker = self.object(source)?;
+                if attacker.zone != "field"
+                    || attacker.generation != battle.attacker_generation
                     || (!target.ends_with(".leader")
                         && (self.object(target)?.zone != "field"
-                            || flow["target_generation"]
-                                .as_u64()
-                                .is_some_and(|generation| {
-                                    self.object(target)
-                                        .is_ok_and(|o| o.generation != generation)
-                                })))
+                            || battle.target_generation.is_some_and(|generation| {
+                                self.object(target)
+                                    .is_ok_and(|object| object.generation != generation)
+                            })))
                 {
                     return Ok(());
                 }
-                let mut frame = self.start_frame(source, Value::Null, &flow["decision"])?;
-                frame.cause = flow["cause"].clone();
+                let mut frame = self.start_frame(source, Value::Null, &battle.decision)?;
+                frame.cause = json!(battle.cause);
                 let mut hits = vec![
                     json!({"source":source,"source_generation":self.object(source)?.generation,"target":target,"amount":self.internal_combat_damage(source)?,"battle":true,"attack":true}),
                 ];
@@ -331,17 +356,21 @@ impl Game {
                 }
                 self.internal_battle_damage(frame, hits)?;
             }
-            "end" => self.state.flow["stage"] = json!("discard"),
-            _ => return Err(invalid("pass outside Quick")),
+            Flow::End { .. } => {
+                self.state.flow = Flow::End {
+                    stage: EndStage::Discard,
+                }
+            }
+            Flow::Main { .. } | Flow::Pregame(_) => return Err(invalid("pass outside Quick")),
         }
         Ok(())
     }
 
     /// Opening and turn start share this entry so Main Begin fires exactly once per turn.
     pub(super) fn start_main(&mut self) -> Result<()> {
-        self.state.turn["phase"] = json!("main");
+        self.state.turn.set_phase(TurnPhase::Main);
         self.record_player_phase();
-        self.state.flow = json!({"kind":"main"});
+        self.state.flow = Flow::MAIN;
         self.internal_phase_event(Phase::Main, SnapshotId(self.state.ir_epoch))?;
         self.require_ability_sources("event main_start subscriptions")?;
         self.group();
@@ -350,9 +379,11 @@ impl Game {
 
     pub(in crate::game) fn start_end(&mut self) -> Result<()> {
         let before = SnapshotId(self.state.ir_epoch);
-        self.state.turn["phase"] = json!("end");
+        self.state.turn.set_phase(TurnPhase::End);
         self.record_player_phase();
-        self.state.flow = json!({"kind":"end","stage":"triggers"});
+        self.state.flow = Flow::End {
+            stage: EndStage::Triggers,
+        };
         self.require_ability_sources("event end subscriptions")?;
         // Preserve the coordinates of the end-phase and delayed-event batches in the referee trace.
         self.group();
@@ -361,7 +392,10 @@ impl Game {
         Ok(())
     }
     fn guard_act(&mut self, decision: &Value) -> Result<bool> {
-        if self.state.flow["stage"] != "guard"
+        if self.state.flow
+            != (Flow::End {
+                stage: EndStage::Guard,
+            })
             || !self
                 .end_choices(self.active())?
                 .iter()
@@ -385,12 +419,17 @@ impl Game {
 
     pub(in crate::game) fn apply_end_guard(&mut self, selected: &[String]) -> Result<()> {
         self.change_posture(selected, true, &json!({"decision":self.node}))?;
-        self.state.flow["stage"] = json!("quick");
+        self.state.flow = Flow::End {
+            stage: EndStage::Quick,
+        };
         Ok(())
     }
 
     fn end_discard(&mut self, decision: &Value) -> Result<bool> {
-        if self.state.flow["stage"] != "discard"
+        if self.state.flow
+            != (Flow::End {
+                stage: EndStage::Discard,
+            })
             || !self
                 .end_choices(self.active())?
                 .iter()
@@ -438,8 +477,9 @@ impl Game {
         self.internal_preventions_end_turn(turn);
         self.internal_phase_restrictions_end_turn();
         self.internal_expire_fanfare_multiplier()?;
-        let seat = self.next_scheduled_player()?;
-        self.state.turn["active"] = json!(seat);
+        let active = self.next_scheduled_player()?;
+        let seat = active.name();
+        self.state.turn.set_active(active);
         self.state.schedule.begin()?;
         self.internal_numeric_begin_turn()?;
         self.internal_keywords_begin_turn()?;
@@ -447,18 +487,20 @@ impl Game {
         self.internal_preventions_begin_turn()?;
         self.internal_player_cost_begin_turn()?;
         self.internal_attack_restrictions_begin_turn()?;
-        self.player_mut(&seat)?.defense_protected = false;
-        self.state.turn["phase"] = json!("start");
-        self.state.flow = json!({"kind":"main"});
-        self.state.turn["elapsed_turns"][&seat] =
-            json!(int(&self.state.turn["elapsed_turns"][&seat]).saturating_add(1));
+        self.player_mut(seat)?.defense_protected = false;
+        self.state.turn.set_phase(TurnPhase::Start);
+        self.state.flow = Flow::MAIN;
+        let elapsed = self.state.turn.signed_elapsed(seat).saturating_add(1);
+        self.state
+            .turn
+            .set_elapsed(active, u64::try_from(elapsed).map_err(invalid)?);
         self.record_player_turn_started();
         self.record_player_phase();
         self.internal_reset_turn_counters_and_facts();
         self.internal_reset_object_turn_marks();
         let prevent_gain = self.restricted(&format!("{seat}.leader"), "normal_max_pp_gain")?;
         let prevent_draw = self.restricted(&format!("{seat}.leader"), "normal_draw")?;
-        let player = self.player_mut(&seat)?;
+        let player = self.player_mut(seat)?;
         let (before_max, before) = (
             player.pp.maximum().unwrap_or_default(),
             player.pp.current().unwrap_or_default(),
@@ -466,15 +508,15 @@ impl Game {
         let max = before_max.saturating_add(i64::from(!prevent_gain)).min(10);
         player.pp = super::Pp::new(max, max);
         self.record_player_resource(
-            &seat,
+            seat,
             "maximum_pp",
             before_max,
             max,
             &json!({"rule":"7.2.1"}),
         );
-        self.record_player_resource(&seat, "pp", before, max, &json!({"rule":"7.2.2"}));
+        self.record_player_resource(seat, "pp", before, max, &json!({"rule":"7.2.2"}));
         let mut standing = Vec::new();
-        for id in self.zone_ids(&seat, "field") {
+        for id in self.zone_ids(seat, "field") {
             if !self.restricted(id, "normal_stand")? && !self.internal_rule_stand_blocked(id)? {
                 standing.push(id.to_owned());
             }
@@ -488,18 +530,20 @@ impl Game {
         self.change_posture(&standing, false, &json!({"rule":"7.2.3"}))?;
         self.internal_finish_rule_stand()?;
         let frame = Frame {
-            controller: seat.clone(),
+            controller: seat.into(),
             cause: json!({"rule":"7.2.4"}),
             ..Frame::default()
         };
         if !prevent_draw
             && let Some(drawn) =
-                self.draw(&seat, &frame, super::player::events::MovementMethod::Draw)?
+                self.draw(seat, &frame, super::player::events::MovementMethod::Draw)?
         {
-            self.internal_rule_draw_event(&seat, &drawn)?;
+            self.internal_rule_draw_event(seat, &drawn)?;
         }
         // Start checks can leave typed occurrences that must finish before Main begins.
-        self.state.flow = json!({"kind":"main","stage":"start-check"});
+        self.state.flow = Flow::Main {
+            stage: Some(StartCheck::StartCheck),
+        };
         self.checks()
     }
 
@@ -511,7 +555,13 @@ impl Game {
             }
         }
         if !winners.is_empty() {
-            self.state.game = json!({"ended":true,"winner":if winners.len()==1 {winners.first()} else {None},"by":"1.2.4"});
+            self.state.game = Some(GameOutcome {
+                winner: match winners.as_slice() {
+                    [winner] => Seat::parse(winner),
+                    _ => None,
+                },
+                rule: EndingRule::Effect,
+            });
             let group = self.group();
             // Players made to win together are one result: no single one of them won.
             let player_batch = self.player_event_mark();
@@ -539,10 +589,13 @@ impl Game {
         }
         // In a two-seat game, a single loss immediately gives the other seat the win.
         let winner = match losers.as_slice() {
-            [loser] => Some(other(loser)),
+            [loser] => Seat::parse(loser).map(Seat::opponent),
             _ => None,
         };
-        self.state.game = json!({"ended":true,"winner":winner,"by":"1.2.4"});
+        self.state.game = Some(GameOutcome {
+            winner,
+            rule: EndingRule::Effect,
+        });
         let group = self.group();
         let player_batch = self.player_event_mark();
         for loser in losers {
@@ -557,36 +610,42 @@ impl Game {
     }
 
     pub(super) fn checks(&mut self) -> Result<()> {
-        if self.state.game["ended"] == true {
+        if self.state.game.is_some() {
             self.internal_terminal_cleanup();
             return Ok(());
         }
         let mut losers = Vec::new();
-        for seat in ["P1", "P2"] {
-            if self.restricted(&format!("{seat}.leader"), "lose")? {
+        for seat in Seat::ALL {
+            let name = seat.name();
+            if self.restricted(&format!("{name}.leader"), "lose")? {
                 continue;
             }
-            if self.player(seat)?.leader.life().unwrap_or_default() <= 0 {
-                losers.push((seat, "11.2.1"));
+            if self.player(name)?.leader.life().unwrap_or_default() <= 0 {
+                losers.push((seat, EndingRule::Life));
                 continue;
             }
-            if self.state.draws_failed.contains(seat) {
-                losers.push((seat, "11.2.2"));
+            if self.state.draws_failed.contains(name) {
+                losers.push((seat, EndingRule::DrawFailure));
             }
         }
         self.state.draws_failed.clear();
         if !losers.is_empty() {
-            let ending_rule = if losers.len() == 2 {
-                "1.2.2"
-            } else {
-                losers.first().map_or("11.2.1", |(_, rule)| *rule)
-            };
-            self.state.game = json!({"ended":true,"winner":if losers.len()==2 {None} else {losers.first().map(|(seat,_)|other(seat))},"by":ending_rule});
+            self.state.game = Some(match losers.as_slice() {
+                [(seat, rule)] => GameOutcome {
+                    winner: Some(seat.opponent()),
+                    rule: *rule,
+                },
+                _ => GameOutcome {
+                    winner: None,
+                    rule: EndingRule::SimultaneousDefeat,
+                },
+            });
             let group = self.group();
             // Players defeated at the same check lose together: neither result alone says
             // that the other player did not win.
             let player_batch = self.player_event_mark();
             for (seat, rule) in losers {
+                let rule = rule.number();
                 self.emit(
                     json!({"kind":"敗北","player":seat,"by":format!("rule-{rule}")}),
                     &json!({"rule":rule}),
@@ -600,12 +659,21 @@ impl Game {
         if self.clean_attachment_rules()? || self.clean_field_rules()? {
             return self.checks();
         }
-        if !self.card_runtime.has_pending() && self.state.flow["stage"] == "start-check" {
+        if !self.card_runtime.has_pending()
+            && matches!(
+                self.state.flow,
+                Flow::Main {
+                    stage: Some(StartCheck::StartCheck)
+                }
+            )
+        {
             self.start_main()?;
         }
         if !self.card_runtime.has_pending()
-            && self.state.flow["kind"] == "end"
-            && self.state.flow["stage"] == "triggers"
+            && self.state.flow
+                == (Flow::End {
+                    stage: EndStage::Triggers,
+                })
         {
             let mut guards = false;
             for id in self.zone_ids(self.active(), "field") {
@@ -614,11 +682,19 @@ impl Game {
                     break;
                 }
             }
-            self.state.flow["stage"] = json!(if guards { "guard" } else { "quick" });
+            self.state.flow = Flow::End {
+                stage: if guards {
+                    EndStage::Guard
+                } else {
+                    EndStage::Quick
+                },
+            };
         }
         if !self.card_runtime.has_pending()
-            && self.state.flow["kind"] == "end"
-            && self.state.flow["stage"] == "discard"
+            && self.state.flow
+                == (Flow::End {
+                    stage: EndStage::Discard,
+                })
             && self.hand_excess(self.active())? == 0
         {
             self.next_turn()?;

@@ -543,8 +543,7 @@ impl Game {
         self.player_events
             .settle_presentation(self.player_fault.is_some());
         // Every suspended execution may still restore an origin, including nested plays.
-        if self.player_events.active() && (self.typed.is_none() || self.state.game["ended"] == true)
-        {
+        if self.player_events.active() && (self.typed.is_none() || self.state.game.is_some()) {
             self.player_events.commit();
         }
     }
@@ -561,11 +560,8 @@ impl Game {
         if !self.player_events.active() {
             return;
         }
-        let views = [Viewer::P1, Viewer::P2].map(|viewer| {
-            self.observed_turn(viewer)
-                .map(|turn| Some(event(turn)))
-                .map_err(|_authority_error| EventError::ProjectionGap)
-        });
+        let views =
+            [Viewer::P1, Viewer::P2].map(|viewer| Ok(Some(event(self.observed_turn(viewer)))));
         let serial = self.player_events.serial;
         self.player_events.push(
             views,

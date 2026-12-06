@@ -2,6 +2,7 @@
 
 use super::{EffectRecipient, ObjectHandle, Viewer};
 use crate::game::object_state::ObjectText;
+use crate::game::turn_state::Flow;
 use crate::game::{Game, Object};
 use crate::{Result, invalid};
 use alloc::collections::BTreeSet;
@@ -159,19 +160,12 @@ impl Game {
     }
 
     pub(super) fn observed_attack(&self, perspective: Viewer) -> Result<Option<AttackObservation>> {
-        let flow = &self.state.flow;
-        if flow["kind"] != "battle" {
+        let Flow::Battle(battle) = &self.state.flow else {
             return Ok(None);
-        }
-        let attacker = flow["attacker"]
-            .as_str()
-            .ok_or_else(|| invalid("missing attack participant"))?;
-        let target = flow["target"]
-            .as_str()
-            .ok_or_else(|| invalid("missing attack participant"))?;
-        let attacker_generation = flow["attacker_generation"]
-            .as_u64()
-            .ok_or_else(|| invalid("missing attack generation"))?;
+        };
+        let attacker = &battle.attacker;
+        let target = battle.target.as_str();
+        let attacker_generation = battle.attacker_generation;
         let source = self.object(attacker)?;
         if source.zone != "field" || source.generation != attacker_generation {
             return Ok(None);
@@ -180,8 +174,8 @@ impl Game {
             "P1.leader" => EffectRecipient::Leader(Viewer::P1),
             "P2.leader" => EffectRecipient::Leader(Viewer::P2),
             id => {
-                let generation = flow["target_generation"]
-                    .as_u64()
+                let generation = battle
+                    .target_generation
                     .ok_or_else(|| invalid("missing attack generation"))?;
                 let object = self.object(id)?;
                 if object.zone != "field" || object.generation != generation {

@@ -1,9 +1,10 @@
 use super::{Game, Result};
+use crate::game::turn_state::TurnPhase;
 use crate::ir::{PlayerRelation, draw_restrictions};
 
 impl Game {
     pub(in crate::game) fn internal_draw_forbidden(&self, seat: &str) -> Result<bool> {
-        if self.state.turn["phase"] == "start" {
+        if self.state.turn.phase() == Some(TurnPhase::Start) {
             return Ok(false);
         }
         for provider in self.field_ids() {
