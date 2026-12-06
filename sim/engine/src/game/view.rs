@@ -50,7 +50,7 @@ impl Game {
                 || seat == Some(player))
                 && !data.deck_list.is_null()
             {
-                value["deck_list"] = data.deck_list.clone();
+                value["deck_list"] = data.deck_list.as_ref().clone();
             }
             for (zone, items) in data.zones.iter() {
                 let zone = zone.name();

@@ -185,7 +185,7 @@ impl Game {
             .map_err(|_private| SpeculationError::Position)?;
         if let Some(opponent) = Seat::parse(other(seat(viewer))) {
             // The list the other seat really plays, kept for the referee's view alone.
-            copy.state.players.get_mut(opponent).deck_list = serde_json::Value::Null;
+            copy.state.players.get_mut(opponent).deck_list = Arc::new(serde_json::Value::Null);
         }
         Ok(copy)
     }

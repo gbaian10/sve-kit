@@ -41,28 +41,31 @@ impl Seat {
 #[serde(deny_unknown_fields)]
 pub(super) struct Players {
     #[serde(rename = "P1")]
-    p1: Player,
+    p1: Arc<Player>,
     #[serde(rename = "P2")]
-    p2: Player,
+    p2: Arc<Player>,
 }
 
 impl Players {
     pub(super) fn new([p1, p2]: [Player; 2]) -> Self {
-        Self { p1, p2 }
+        Self {
+            p1: Arc::new(p1),
+            p2: Arc::new(p2),
+        }
     }
 
-    pub(super) const fn get(&self, seat: Seat) -> &Player {
+    pub(super) fn get(&self, seat: Seat) -> &Player {
         match seat {
             Seat::P1 => &self.p1,
             Seat::P2 => &self.p2,
         }
     }
 
-    pub(super) const fn get_mut(&mut self, seat: Seat) -> &mut Player {
-        match seat {
+    pub(super) fn get_mut(&mut self, seat: Seat) -> &mut Player {
+        Arc::make_mut(match seat {
             Seat::P1 => &mut self.p1,
             Seat::P2 => &mut self.p2,
-        }
+        })
     }
 }
 

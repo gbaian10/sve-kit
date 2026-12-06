@@ -140,17 +140,21 @@ impl Speculation {
         }
     }
 
-    fn open(&self) -> Result<Box<Question>, Closed> {
-        let game = self.game.game();
-        let input = match game.input(self.viewer) {
-            Input::Waiting(waiting) => game.input(waiting.actor),
+    fn open(&self) -> Result<&Question, Closed> {
+        let input = match self.game.input(self.viewer) {
+            Input::Waiting(waiting) => self.game.input(waiting.actor),
             input @ (Input::Question(_) | Input::Finished { .. } | Input::EngineFault) => input,
         };
         match input {
             Input::Question(question) => Ok(question),
-            Input::Finished { winner } => Err(Closed::Finished(winner)),
+            Input::Finished { winner } => Err(Closed::Finished(*winner)),
             Input::Waiting(_) | Input::EngineFault => Err(Closed::Fault),
         }
+    }
+
+    pub(super) fn asks(&self, actor: Viewer, shape: &QuestionShape) -> bool {
+        self.open()
+            .is_ok_and(|question| question.actor == actor && &question.shape == shape)
     }
 
     /// What the game waits for.
@@ -159,7 +163,7 @@ impl Speculation {
         match self.open() {
             Ok(question) => Standing::Asked {
                 actor: question.actor,
-                question: question.shape,
+                question: question.shape.clone(),
             },
             Err(Closed::Finished(winner)) => Standing::Finished { winner },
             Err(Closed::Fault) => Standing::Fault,
@@ -208,10 +212,9 @@ impl Speculation {
             return None;
         }
         let question = self.open().ok()?;
-        let kind = self
+        let (kind, _) = self
             .game
-            .submit(question.actor, choice.command(question.token))
-            .kind;
+            .apply(question.actor, choice.command(question.token));
         meter.charge(kind);
         Some(kind)
     }

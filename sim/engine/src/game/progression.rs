@@ -97,9 +97,9 @@ impl Game {
         })
     }
 
-    pub(in crate::game) fn evolution_pp(&self, base_pp: i64, frame: &Frame) -> Result<i64> {
+    pub(in crate::game) fn evolution_pp(&self, source: &str, base_pp: i64) -> Result<i64> {
         self.require_ability_sources("cost adjustment")?;
-        self.internal_installed_evolution_cost(&frame.source, base_pp.max(0))
+        self.internal_installed_evolution_cost(source, base_pp.max(0))
             .map(|cost| cost.max(0))
     }
 
@@ -130,7 +130,7 @@ impl Game {
             return Ok(false);
         }
         let mut frame = self.start_frame(source, self.reference(source, &Value::Null), decision)?;
-        let cost = self.evolution_pp(base_pp, &frame)?;
+        let cost = self.evolution_pp(source, base_pp)?;
         let pp = int(&decision["pay"]["pp"]);
         let ep = int(&decision["pay"]["ep"]);
         let sep = int(&decision["pay"]["sep"]);
