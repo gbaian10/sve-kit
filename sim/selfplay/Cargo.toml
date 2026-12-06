@@ -13,6 +13,7 @@ workspace = true
 [features]
 bench-alloc = []
 bench-probes = ["sve-engine/bench-probes"]
+bench-steps = ["sve-engine/bench-steps"]
 
 [dependencies]
 # Deck codes are base64url.

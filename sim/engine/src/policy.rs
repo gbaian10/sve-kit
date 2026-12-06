@@ -5,6 +5,8 @@
 //! Their answers still require native validation by the player submission interface.
 
 mod basic;
+#[cfg(feature = "bench-steps")]
+pub mod bench_steps;
 mod candidates;
 mod decision;
 mod lookahead;

@@ -32,7 +32,12 @@ export interface PriceBook {
 
 type Failure = "credentials" | "access" | "missing" | "http" | "network" | "invalid"
 export type PrivatePrices =
-  { readonly book: PriceBook; readonly checkedAt: number } | { readonly failure: Failure }
+  | {
+      readonly book: PriceBook
+      /** When the site last gave or confirmed the index the book was drawn from. */
+      readonly checkedAt: number
+    }
+  | { readonly failure: Failure }
 
 class PriceError extends Error {
   readonly reason: Failure
@@ -56,66 +61,267 @@ async function accessHeaders(file: string): Promise<Record<string, string>> {
   throw new PriceError("credentials")
 }
 
-/** Reports how long a stage of loading took and, for a download, how many bytes it read. */
+/**
+ * How a stage came by its file: downloaded, confirmed unchanged by the site (the index only),
+ * taken from memory without asking, or waited for while another look-up downloaded it.
+ */
+export type PriceVia = "fetched" | "revalidated" | "cached" | "joined"
+
+/**
+ * Reports how long a stage of loading took, how many bytes it downloaded, and how it came by
+ * its file (absent for reading the credential).
+ */
 export type PriceTiming = (
   stage: "access" | "index" | "shops" | "latest",
   ms: number,
   bytes?: number,
+  via?: PriceVia,
 ) => void
 
-export async function loadPrivatePrices(
-  source: PriceSource,
+/** Numeric fields only because the price data is private. */
+export interface PriceCacheReport {
+  /** Look-ups since the reader was made. */
+  readonly lookups: number
+  readonly files: number
+  readonly bytes: number
+  /** Files let go since the last report: least recently used, and no longer in the index. */
+  readonly droppedLru: number
+  readonly droppedUnlisted: number
+  /** Files too large to hold since the last report, used once and not kept. */
+  readonly tooLarge: number
+}
+
+interface PriceCachePolicy {
+  /** How long an index is used without asking the site again. */
+  readonly indexTtlMs: number
+  /** The most bytes of files held, as downloaded (before decoding). */
+  readonly maxBytes: number
+  readonly report: (state: PriceCacheReport) => void
+}
+
+export const DEFAULT_INDEX_TTL_SECONDS = 60
+export const DEFAULT_CACHE_MIB = 64
+const MAX_CACHED_FILES = 256
+const REPORT_EVERY = 100
+
+const DEFAULT_POLICY: PriceCachePolicy = {
+  indexTtlMs: DEFAULT_INDEX_TTL_SECONDS * 1000,
+  maxBytes: DEFAULT_CACHE_MIB * 1024 * 1024,
+  report: () => undefined,
+}
+
+/** Reads the quotes of a family of sets; `undefined` reads the index alone. */
+export type PrivatePriceReader = (
   family: string | undefined,
-  timing: PriceTiming = () => undefined,
-): Promise<PrivatePrices> {
-  try {
-    const opened = performance.now()
-    const headers = await accessHeaders(source.accessFile)
-    timing("access", Math.round(performance.now() - opened))
-    const get = async <T>(
-      stage: "index" | "shops" | "latest",
-      key: string,
-      decode: (body: unknown) => T,
-    ): Promise<T> => {
-      let response: Response
-      const signal = AbortSignal.timeout(15_000)
-      const asked = performance.now()
+  timing?: PriceTiming,
+) => Promise<PrivatePrices>
+
+interface HeldIndex {
+  readonly index: PriceIndex
+  readonly keys: ReadonlySet<string>
+  readonly etag: string | null
+  readonly checkedAt: number
+}
+
+/** The content-addressed files an index names, which are the only ones worth holding. */
+function listed(index: PriceIndex): Set<string> {
+  const keys = new Set([index.shops])
+  for (const family of Object.values(index.families))
+    if (family.latest !== null) keys.add(family.latest)
+  return keys
+}
+
+export function privatePriceReader(
+  source: PriceSource,
+  policy: Partial<PriceCachePolicy> = {},
+): PrivatePriceReader {
+  const { indexTtlMs, maxBytes, report } = {
+    ...DEFAULT_POLICY,
+    ...policy,
+  }
+  let held: HeldIndex | undefined
+  // Map order is use order: the first entry is the least recently used.
+  const files = new Map<string, { readonly value: unknown; readonly bytes: number }>()
+  let fileBytes = 0
+  let lookups = 0
+  const pending = { droppedLru: 0, droppedUnlisted: 0, tooLarge: 0 }
+  const flights = new Map<string, Promise<unknown>>()
+
+  function sendReport(): void {
+    report({ lookups, files: files.size, bytes: fileBytes, ...pending })
+    pending.droppedLru = pending.droppedUnlisted = pending.tooLarge = 0
+  }
+
+  function drop(key: string): void {
+    const file = files.get(key)
+    if (file === undefined) return
+    files.delete(key)
+    fileBytes -= file.bytes
+  }
+
+  function keep(key: string, value: unknown, bytes: number): void {
+    // A file this large would push out most of the rest for a single family.
+    if (bytes > maxBytes / 2) {
+      pending.tooLarge++
+      sendReport()
+      return
+    }
+    // A download that started before the index moved on is used once and not kept.
+    if (!held?.keys.has(key)) return
+    drop(key)
+    files.set(key, { value, bytes })
+    fileBytes += bytes
+    let dropped = false
+    for (const [old] of files) {
+      if (fileBytes <= maxBytes && files.size <= MAX_CACHED_FILES) break
+      drop(old)
+      pending.droppedLru++
+      dropped = true
+    }
+    if (dropped) sendReport()
+  }
+
+  async function once<T>(key: string, onJoined: () => void, work: () => Promise<T>): Promise<T> {
+    const running = flights.get(key) as Promise<T> | undefined
+    if (running !== undefined) {
       try {
-        response = await fetch(`${source.origin}${PRICE_PREFIX}/${key}`, {
-          headers: { ...headers, Accept: "application/json", "Cache-Control": "no-cache" },
-          cache: "no-cache",
-          redirect: "manual",
-          signal,
-        })
-      } catch {
-        throw new PriceError("network")
-      }
-      if (response.status === 404) throw new PriceError("missing")
-      if (
-        response.status === 401 ||
-        response.status === 403 ||
-        (response.status >= 300 && response.status < 400)
-      )
-        throw new PriceError("access")
-      if (!response.ok) throw new PriceError("http")
-      try {
-        const body = await response.arrayBuffer()
-        timing(stage, Math.round(performance.now() - asked), body.byteLength)
-        return decode(JSON.parse(new TextDecoder().decode(body)))
-      } catch {
-        throw new PriceError(signal.aborted ? "network" : "invalid")
+        return await running
+      } finally {
+        onJoined()
       }
     }
-    const index = await get("index", INDEX_KEY, decodeIndex)
-    const checkedAt = Date.now()
-    const latest = family === undefined ? undefined : shopEntry(index.families, family)?.latest
-    if (!family || !latest) return { book: { index, shops: {}, printings: {} }, checkedAt }
-    const [shops, prices] = await Promise.all([
-      get("shops", index.shops, decodeShops),
-      get("latest", latest, (body) => decodeLatest(body, family)),
-    ])
-    return { book: { index, shops, printings: prices.printings }, checkedAt }
-  } catch (error) {
-    return { failure: error instanceof PriceError ? error.reason : "invalid" }
+    // Settled before anyone awaiting it resumes: a failure is not handed to a later look-up.
+    const started = work().finally(() => flights.delete(key))
+    flights.set(key, started)
+    return started
+  }
+
+  async function send(
+    key: string,
+    headers: Record<string, string>,
+    signal: AbortSignal,
+  ): Promise<Response> {
+    try {
+      return await fetch(`${source.origin}${PRICE_PREFIX}/${key}`, {
+        headers: { ...headers, Accept: "application/json", "Cache-Control": "no-cache" },
+        cache: "no-cache",
+        redirect: "manual",
+        signal,
+      })
+    } catch {
+      throw new PriceError("network")
+    }
+  }
+
+  async function read<T>(
+    response: Response,
+    signal: AbortSignal,
+    decode: (json: unknown) => T,
+    downloaded: (bytes: number) => void,
+  ): Promise<{ value: T; bytes: number }> {
+    if (response.status === 404) throw new PriceError("missing")
+    if (
+      response.status === 401 ||
+      response.status === 403 ||
+      (response.status >= 300 && response.status < 400)
+    )
+      throw new PriceError("access")
+    if (!response.ok) throw new PriceError("http")
+    try {
+      const body = await response.arrayBuffer()
+      downloaded(body.byteLength)
+      return { value: decode(JSON.parse(new TextDecoder().decode(body))), bytes: body.byteLength }
+    } catch {
+      throw new PriceError(signal.aborted ? "network" : "invalid")
+    }
+  }
+
+  async function readIndex(
+    headers: Record<string, string>,
+    timing: PriceTiming,
+  ): Promise<HeldIndex> {
+    const asked = performance.now()
+    const since = () => Math.round(performance.now() - asked)
+    if (held !== undefined && Date.now() - held.checkedAt < indexTtlMs) {
+      timing("index", since(), undefined, "cached")
+      return held
+    }
+    const joined = () => timing("index", since(), undefined, "joined")
+    return once(INDEX_KEY, joined, async () => {
+      const previous = held
+      const signal = AbortSignal.timeout(15_000)
+      const conditional = previous?.etag ? { "If-None-Match": previous.etag } : {}
+      const response = await send(INDEX_KEY, { ...headers, ...conditional }, signal)
+      if (previous?.etag && response.status === 304) {
+        await response.body?.cancel()
+        held = { ...previous, checkedAt: Date.now() }
+        timing("index", since(), undefined, "revalidated")
+        return held
+      }
+      const { value: index } = await read(response, signal, decodeIndex, (bytes) =>
+        timing("index", since(), bytes, "fetched"),
+      )
+      const keys = listed(index)
+      held = { index, keys, etag: response.headers.get("ETag"), checkedAt: Date.now() }
+      let dropped = false
+      for (const key of files.keys())
+        if (!keys.has(key)) {
+          drop(key)
+          pending.droppedUnlisted++
+          dropped = true
+        }
+      if (dropped) sendReport()
+      return held
+    })
+  }
+
+  async function readHashed<T>(
+    stage: "shops" | "latest",
+    key: string,
+    headers: Record<string, string>,
+    decode: (json: unknown) => T,
+    timing: PriceTiming,
+  ): Promise<T> {
+    const asked = performance.now()
+    const since = () => Math.round(performance.now() - asked)
+    const kept = files.get(key)
+    if (kept !== undefined) {
+      files.delete(key)
+      files.set(key, kept)
+      timing(stage, since(), undefined, "cached")
+      return kept.value as T
+    }
+    const joined = () => timing(stage, since(), undefined, "joined")
+    return once(key, joined, async () => {
+      const signal = AbortSignal.timeout(15_000)
+      const { value: file, bytes } = await read(
+        await send(key, headers, signal),
+        signal,
+        decode,
+        (bytes) => timing(stage, since(), bytes, "fetched"),
+      )
+      keep(key, file, bytes)
+      return file
+    })
+  }
+
+  return async (family, timing = () => undefined) => {
+    lookups++
+    if (lookups % REPORT_EVERY === 0) sendReport()
+    try {
+      const opened = performance.now()
+      const headers = await accessHeaders(source.accessFile)
+      timing("access", Math.round(performance.now() - opened))
+      const { index, checkedAt } = await readIndex(headers, timing)
+      const latest = family === undefined ? undefined : shopEntry(index.families, family)?.latest
+      if (!family || !latest) return { book: { index, shops: {}, printings: {} }, checkedAt }
+      const [shops, prices] = await Promise.all([
+        readHashed("shops", index.shops, headers, decodeShops, timing),
+        readHashed("latest", latest, headers, (json) => decodeLatest(json, family), timing),
+      ])
+      return { book: { index, shops, printings: prices.printings }, checkedAt }
+    } catch (error) {
+      return { failure: error instanceof PriceError ? error.reason : "invalid" }
+    }
   }
 }

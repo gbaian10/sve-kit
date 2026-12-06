@@ -733,10 +733,12 @@ describe("/sve-price", () => {
     expect(reads).toHaveBeenCalledTimes(2)
   })
 
-  it("reads the quotes again for a button pressed five minutes after they were read", async () => {
+  it("reuses the preview for five minutes after loading quotes from an already checked index", async () => {
     vi.useFakeTimers({ toFake: ["Date"] })
     try {
-      const reads = vi.fn(() => Promise.resolve(samplePrices(data)))
+      const checkedAt = Date.now() - 30_000
+      const timestamp = `<t:${Math.floor(checkedAt / 1000)}:R>`
+      const reads = vi.fn(() => Promise.resolve(samplePrices(data, checkedAt)))
       const showing = createHandlers(settings(), data, undefined, reads)
       const editReply = vi.fn((_: Sent) => Promise.resolve({ id: "77" }))
       const command = interaction("command", {
@@ -746,6 +748,7 @@ describe("/sve-price", () => {
         editReply,
       })
       await showing.onInteraction(command.fake)
+      expect(inside(sent(editReply)).some((part) => part.content?.includes(timestamp))).toBe(true)
       const press = () =>
         showing.onInteraction(
           interaction("button", {
@@ -758,6 +761,9 @@ describe("/sve-price", () => {
       vi.advanceTimersByTime(5 * 60_000 - 1)
       await press()
       expect(reads).toHaveBeenCalledTimes(1)
+      expect(inside(sent(editReply, 1)).some((part) => part.content?.includes(timestamp))).toBe(
+        true,
+      )
       vi.advanceTimersByTime(1)
       await press()
       expect(reads).toHaveBeenCalledTimes(2)
@@ -1000,9 +1006,9 @@ describe("the line that reports a price look-up", () => {
   it("says the same for a price look-up, with each download apart, and nothing about its content", async () => {
     const priced = createHandlers(settings(), data, undefined, (_, timing) => {
       timing?.("access", 1)
-      timing?.("index", 20, 3000)
-      timing?.("shops", 30, 400)
-      timing?.("latest", 40, 50000)
+      timing?.("index", 20, 3000, "fetched")
+      timing?.("shops", 0, undefined, "cached")
+      timing?.("latest", 40, 50000, "fetched")
       return Promise.resolve({
         checkedAt: Date.now(),
         book: {
@@ -1034,15 +1040,19 @@ describe("the line that reports a price look-up", () => {
       price_access_ms: 1,
       price_index_ms: 20,
       price_index_bytes: 3000,
-      price_shops_ms: 30,
-      price_shops_bytes: 400,
+      price_index_fetched: 1,
+      // A file held in memory says so, and downloads nothing.
+      price_shops_ms: 0,
+      price_shops_cached: 1,
       price_latest_ms: 40,
       price_latest_bytes: 50000,
+      price_latest_fetched: 1,
       image_ms: expect.any(Number),
       image_bytes: expect.any(Number),
       edit_ms: expect.any(Number),
       ms: expect.any(Number),
     })
+    expect(line).not.toHaveProperty("price_shops_bytes")
     numbersOnly(line ?? {}, ["event", "time"])
   })
 })

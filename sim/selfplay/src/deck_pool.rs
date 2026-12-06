@@ -75,6 +75,13 @@ pub struct Admitted {
 }
 
 impl DeckPool {
+    /// Labels, relative weights and deck codes in file order.
+    pub fn codes(&self) -> impl Iterator<Item = (&str, u64, &str)> {
+        self.decks
+            .iter()
+            .map(|deck| (deck.label.as_str(), deck.weight, deck.code.as_str()))
+    }
+
     /// Read a pool file.
     ///
     /// # Errors
