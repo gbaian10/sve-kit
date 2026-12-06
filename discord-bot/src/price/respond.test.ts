@@ -3,12 +3,19 @@ import { beforeAll, describe, expect, it } from "vitest"
 
 import { directoryFetcher } from "../data/fetcher"
 import { type CardData, loadCardData } from "../data/load"
+import { readCardView } from "../reply/card"
 import type { EmojiTable } from "../reply/emoji"
 import type { ActionRow, Button, Reply } from "../reply/message"
 import { replyToQuery } from "../respond"
 import { spelledAlike, withoutNumber } from "../test-utils/cards"
 import { boxOf, buttonsOf, refusalsOf } from "../test-utils/layout"
-import { priceControlId, type PriceReply, readPriceControl, replyLayout } from "./preview"
+import {
+  priceControlId,
+  type PriceReply,
+  priceReply,
+  readPriceControl,
+  replyLayout,
+} from "./preview"
 import { replyToPriceControl, replyToPriceQuery } from "./respond"
 
 // web's committed synthetic snapshot, read the way the bot reads a local export root. Every
@@ -85,42 +92,17 @@ describe("several cards matching a price look-up", () => {
 describe("a name spelled the same on both printings", () => {
   it("is priced as the printing a card look-up opens for that reader", async () => {
     const alike = spelledAlike(data, "c:bp01-030", "zh-Hant")
-    for (const [defaultLang, name, number] of [
-      ["en", "Prototype Dragoon", "BP01EN-030"],
-      ["ja", "試作の竜騎士", "BP01-030"],
-      ["zh-Hant", "試作龍騎士", "BP01-030"],
+    for (const [defaultLang, heading, number] of [
+      ["en", "## Prototype Dragoon", "BP01EN-030"],
+      ["ja", "## 試作の竜騎士", "BP01-030"],
+      ["zh-Hant", "## 試作龍騎士\n-# 試作の竜騎士", "BP01-030"],
     ] as const) {
       const priced = await replyToPriceQuery(alike, "Prototype Dragoon", {
         defaultLang,
       })
-      const texts = priced.container.components.flatMap((item) =>
-        item.type === 10 ? [item.content] : [],
-      )
-      expect(texts[0]?.split("\n")[0]).toBe(`## ${name}`)
-      expect(texts.some((text) => text.includes(`${number} ·`))).toBe(true)
-    }
-  })
-
-  it("has the printed name small under a translated title, and none repeated under the original", async () => {
-    for (const [defaultLang, original] of [
-      ["zh-Hant", true],
-      ["ja", false],
-    ] as const) {
-      // No image, a large one (heading, gallery) and a small one (heading beside it).
-      for (const imageSize of [undefined, "large", "small"] as const) {
-        const priced = await replyToPriceQuery(data, "BP01-030", {
-          defaultLang,
-          ...(imageSize === undefined ? {} : { imageSize, hasImage: () => Promise.resolve(true) }),
-        })
-        const [first, second] = priced.container.components
-        const heading =
-          first?.type === 9 ? first.components[0]?.content : first?.type === 10 ? first.content : ""
-        expect(heading).toBe(original ? "## 試作龍騎士\n-# 試作の竜騎士" : "## 試作の竜騎士")
-        // Small: heading and facts are one section; otherwise the gallery or the facts follow.
-        expect(second?.type).toBe(
-          imageSize === "large" ? 12 : imageSize === undefined ? 10 : undefined,
-        )
-      }
+      const [title, overview] = priced.container.components
+      expect(title).toEqual({ type: 10, content: heading })
+      expect(overview).toMatchObject({ type: 10, content: expect.stringContaining(`${number} ·`) })
     }
   })
 })
@@ -562,7 +544,6 @@ describe("a price preview", () => {
   })
 
   describe("the image size and hiding the controls", () => {
-    const TITLE = { type: 10, content: expect.stringMatching(/^## /u) }
     const shown = (offers: readonly Quote[] = few) => ({
       siteUrl: SITE,
       hasImage: () => true,
@@ -618,7 +599,7 @@ describe("a price preview", () => {
       const large = await press(await first(), "改依店家排列")
       const small = await press(large, "小圖")
       const [heading, gallery, overview] = large.container.components
-      expect(heading).toEqual(TITLE)
+      expect(heading).toEqual({ type: 10, content: "## 試作隊長\n-# 試作の隊長" })
       expect(small.container.components[0]).toEqual({
         type: 9,
         components: [heading, overview],
@@ -687,6 +668,24 @@ describe("a price preview", () => {
       ]
       expect(written.reduce((sum, text) => sum + text.length, 0)).toBeLessThanOrEqual(4000)
       expect(texts(full)).toContain(MORE)
+    })
+
+    it("counts the escaped printed name when the quotes fill the message", async () => {
+      const view = await readCardView(data, { intId: 1002, lang: "zh-Hant", face: 0 })
+      if (!view) throw new Error("the synthetic printing has no card view")
+      const decoration = "*".repeat(100)
+      const escaped = "\\*".repeat(100)
+      const offers = Array.from({ length: 80 }, (_, index) => offer(index + 1, "a", 1000 + index))
+      const reply = priceReply(
+        { ...view, originalName: `${decoration}試作の隊長${decoration}` },
+        { lang: "zh-Hant", image: true, imageSize: "small", prices: loaded(offers) },
+      )
+      const [section] = reply.container.components
+      if (section?.type !== 9) throw new Error("the preview has no thumbnail section")
+      expect(section.components[0]?.content).toBe(`## 試作隊長\n-# ${escaped}試作の隊長${escaped}`)
+      const written = [...section.components.map((part) => part.content), ...texts(reply)]
+      expect(written).toContain(MORE)
+      expect(written.reduce((sum, text) => sum + text.length, 0)).toBeLessThanOrEqual(4000)
     })
 
     it("reads its own controls: the menu alone takes a choice", () => {

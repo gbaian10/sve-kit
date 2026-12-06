@@ -509,8 +509,7 @@ export function priceReply(view: CardView, options: PriceReplyOptions): PriceRep
 
   const imageName = `${String(view.state.intId)}.webp`
   const title = truncate(view.name, 256)
-  // Small print under the heading, as a card look-up has it: the printed name, plain text so it
-  // can be copied to search elsewhere. Only a translated name has one.
+  // Keep the printed name copyable for searches in the original language.
   const cardTitle = [
     `## ${escapeLabel(clean(title, 256))}`,
     ...(view.originalName === undefined
