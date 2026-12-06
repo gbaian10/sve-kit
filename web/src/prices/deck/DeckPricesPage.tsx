@@ -273,7 +273,6 @@ function ReadyQuote({
           return {
             name,
             limited: name === preset ? cheapest : quoteWith(set, { kind: "cheapest", maxShops }),
-            unlimited: quoteWith(set, { kind: "cheapest", maxShops: null }),
             chosen:
               name === preset
                 ? chosenQuote

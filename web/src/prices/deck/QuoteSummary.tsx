@@ -70,7 +70,6 @@ export function QuoteSummary({
 export interface CompareRow {
   readonly name: PrintingPreset | "custom"
   readonly limited: Quote
-  readonly unlimited: Quote
   readonly chosen: Quote
 }
 
@@ -107,9 +106,6 @@ export function PresetCompare({
                 {fill(copy.colLimited, { n: maxShops })}
               </th>
               <th scope="col" className="px-3 py-2 text-right font-normal">
-                {copy.colAny}
-              </th>
-              <th scope="col" className="px-3 py-2 text-right font-normal">
                 {copy.colChosen}
               </th>
             </tr>
@@ -123,7 +119,7 @@ export function PresetCompare({
                 <th scope="row" className="px-3 py-2 text-left font-medium whitespace-nowrap">
                   {label[row.name]}
                 </th>
-                {[row.limited, row.unlimited, row.chosen].map((value, i) => (
+                {[row.limited, row.chosen].map((value, i) => (
                   <td key={i} className="px-3 py-2 text-right tabular-nums">
                     {yen(value.total)}
                     {!value.exact && (

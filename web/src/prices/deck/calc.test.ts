@@ -80,7 +80,7 @@ function quote(
   })
 }
 
-const ANY: ShopMode = { kind: "cheapest", maxShops: null }
+const ANY: ShopMode = { kind: "cheapest", maxShops: 99 }
 
 describe("quoteDeck", () => {
   it("splits copies across lots when one shop has too few", () => {

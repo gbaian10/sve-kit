@@ -85,7 +85,7 @@ export type PrintingPreset = "code" | "budget" | "premium"
 type OutsideRarity = "missing" | "replace"
 
 export type ShopMode =
-  | { readonly kind: "cheapest"; readonly maxShops: number | null }
+  | { readonly kind: "cheapest"; readonly maxShops: number }
   | { readonly kind: "chosen"; readonly shops: readonly string[] }
 
 export interface QuoteInput {
@@ -343,7 +343,7 @@ function chooseShops(
   }
   const bits = [...index.values()]
   const evaluate = (mask: bigint) => fill(demands, index, shipping, mask)
-  const k = mode.maxShops === null ? n : Math.min(mode.maxShops, n)
+  const k = Math.min(mode.maxShops, n)
   const free = shipping.every((fee) => fee === 0)
   // Without shipping another shop never costs more, so sets of exactly k shops are enough; with
   // shipping a smaller set can win, so every size up to k is tried.
