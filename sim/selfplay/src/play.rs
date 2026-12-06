@@ -1082,8 +1082,8 @@ pub fn replay(arena: &Arena, record: &Record, limits: Limits) -> Match {
     drive(arena, record.seed, record.setup.clone(), source, limits)
 }
 
-/// Replay a match and name what did not come out the same: a receipt, the way it ended or the
-/// board it stopped on. `None` when the replay is the same match.
+/// Replay a match and report a difference in submissions, receipts, outcome or final board.
+/// Returns `None` when they agree.
 #[must_use]
 pub fn diverged(arena: &Arena, played: &Match, limits: Limits) -> Option<String> {
     let replayed = replay(arena, &played.record, limits);

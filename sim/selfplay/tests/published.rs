@@ -830,7 +830,9 @@ fn a_baseline_seats_the_strategies_its_matches_name() {
     }
     let log = run_baseline(&folder, &file, "out").unwrap();
     assert!(
-        log.contains("3 of 3 matches finished, 3 replayed to the same receipts and board"),
+        log.contains(
+            "3 of 3 matches finished, 3 replayed to the same submissions, receipts and board"
+        ),
         "{log}"
     );
 
@@ -871,6 +873,21 @@ fn a_baseline_seats_the_strategies_its_matches_name() {
             record["steps"].as_array().map(Vec::len)
         );
     }
+
+    let mut wrong_seat = records[0].clone();
+    let step = &mut wrong_seat["steps"][0];
+    step["seat"] = if step["seat"] == "p1" { "p2" } else { "p1" }.into();
+    let changed = folder.text("out/other.jsonl");
+    write(&changed, wrong_seat.to_string()).unwrap();
+    let error = run(&[
+        "replay",
+        &folder.text("inputs/inputs.json"),
+        &folder.text("inputs/programs.json"),
+        &changed,
+        &folder.text("out/other-timings.jsonl"),
+    ])
+    .unwrap_err();
+    assert_eq!(error, "records with replay differences: 1");
 
     let unknown = |change: fn(&mut Value)| {
         let mut other = file.clone();

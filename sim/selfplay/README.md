@@ -1,10 +1,9 @@
 # sve-selfplay
 
-Self-play over the local battle host. Both seats are wire players: every decision is a
-battle-contract answer drawn at random from the domain the question states, so a match takes
-the same projection, decoding and rules path as the browser Worker. It looks for matches
-that stop without a rules result, for broken invariants and for slow submissions.
-A [baseline](#baseline) can instead seat a named strategy at each seat.
+Self-play over the local battle host. Both seats submit battle-contract commands through the
+same projection, decoding and rules path as the browser Worker. By default they draw their
+answers from one random stream. A [baseline](#baseline) can name a strategy for each seat.
+The run reports matches that stop without a rules result, broken invariants and slow submissions.
 
 A seed names the two decks, the first chooser and every answer. Decks follow base
 construction only (40 to 50 main cards and up to 10 evolve cards of one class plus neutral,
@@ -75,9 +74,9 @@ play is established and in `resolved` when they finish. `triggered` counts occur
 admitted to the pending queue, including ones later cancelled. `built` and `failed` count a
 card at most once per match.
 
-`replay <inputs.json> <programs.json> <records.jsonl> <timings.jsonl>` submits each record's
-commands again and writes the cost of every submission. A record holds the host's setup and
-every command, so it replays without this crate's generators. Lines of `failures.jsonl` are
+`replay <inputs.json> <programs.json> <records.jsonl> <timings.jsonl>` writes the cost of
+every submission. A record holds the host's setup and every command. For a record without
+`strategies`, replay submits those commands to the host again. Lines of `failures.jsonl` are
 accepted as they are. A receipt that differs from the record, or a match that ends while the
 record still has commands, is a `replay` failure and fails the command. A record that stops
 before the match does replays to `record_end`: the `no_answer` matches stop that way,
@@ -163,11 +162,11 @@ match statistics from `run`.
 | `peak_rss_kib`       | Peak resident memory: `prepare` while loading the inputs and admitting the decks, `matches` from then on                    |
 | `wall_seconds`       | Elapsed whole seconds for all matches, replays and writing their JSONL records                                              |
 
-A replay is the same match when every receipt, the way the match ended and both seats' last
-updates are the same. `board_sha256` is the SHA-256 of those two updates, or an empty string
-if the match never opened. `diverged` names the first difference. Only finished matches are
-replayed. The command fails, after writing the files, unless every match finished and
-replayed to the same result and board.
+The baseline checks every receipt, the way the match ended and both seats' last updates.
+For named strategies it also checks who answered and the full command at each step.
+`board_sha256` is the SHA-256 of those two updates, or an empty string if the match never
+opened. `diverged` names the first difference. The baseline replays each finished match
+and fails after writing the files if any match stopped short or any replay differed.
 
 `wall_micros` covers the first play from opening the match, the harness included. The peaks
 come from `/proc/self/status` and are `null` where it does not exist. Where the system cannot
@@ -228,16 +227,16 @@ node sim/selfplay/replay-wasm.mjs <work>/wasm/sve_battle_host.js \
 
 The WebAssembly call includes decoding the command and encoding the messages, so compare it
 with `engine_micros + encode_micros` of the native replay. Its `end` is `finished`,
-`engine_fault`, `host_error: <reason>`, `load: <stage>`, `replay: …` for a receipt that
-differs (the script then exits with 1), `panic: …` for a trap (it stops there), or
+`engine_fault`, `host_error: <reason>`, `load: <stage>`, `replay: …` when the match
+diverges from the record (the script then exits with 1), `panic: …` for a trap (it stops there), or
 `unfinished` for every other way a recorded match stopped short.
 
 For a record that names `strategies` the script seats the same strategies in the WebAssembly
 build and consults them, so a call also includes their thinking. Compare it with
 `think_micros + engine_micros + encode_micros`. A different answering seat or command ends
-the replay with `replay`, as does a missing answer to a recorded step. A seed above
-2^53 − 1, which the script cannot read exactly, and an unknown strategy also end the replay
-with `replay`.
+the replay with `replay`, as does a missing answer to a recorded step. A named strategy
+must be known and its match seed must be an integer from 0 through 2^53 − 1 for the
+script to read it exactly. A record outside those limits ends with `replay`.
 
 ## Benchmarks
 

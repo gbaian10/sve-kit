@@ -151,6 +151,7 @@ fn replay_records(arguments: &[String], log: &mut dyn Write) -> Result<(), Strin
     let (published, _) = load(inputs, programs, log)?;
     let mut out = BufWriter::new(File::create(timings).map_err(failed)?);
     let mut ends = BTreeMap::<String, u64>::new();
+    let mut named_divergence = false;
     for text in read_to_string(records).map_err(failed)?.lines() {
         // A line of `failures.jsonl` wraps its record; a line of `records.jsonl` is one.
         let mut entry: Value = serde_json::from_str(text).map_err(failed)?;
@@ -166,6 +167,7 @@ fn replay_records(arguments: &[String], log: &mut dyn Write) -> Result<(), Strin
         };
         let count = ends.entry(kind.to_owned()).or_default();
         *count = count.saturating_add(1);
+        named_divergence |= kind == "replay" && record.strategies.is_some();
         let costs = |pick: fn(&StepCost) -> u64| played.costs.iter().map(pick).collect::<Vec<_>>();
         write_line(
             &mut out,
@@ -180,11 +182,14 @@ fn replay_records(arguments: &[String], log: &mut dyn Write) -> Result<(), Strin
     }
     out.flush().map_err(failed)?;
     writeln!(log, "replayed: {}", json!(ends)).map_err(failed)?;
-    // Timings are written either way; a receipt that changed is still the caller's failure.
+    // Keep the original diagnostic for a batch of command-only replays.
     ends.get("replay").map_or(Ok(()), |diverged| {
-        Err(format!(
-            "{diverged} records did not replay to their receipts"
-        ))
+        let message = if named_divergence {
+            format!("records with replay differences: {diverged}")
+        } else {
+            format!("{diverged} records did not replay to their receipts")
+        };
+        Err(message)
     })
 }
 
@@ -263,9 +268,18 @@ fn baseline(arguments: &[String], log: &mut dyn Write) -> Result<(), String> {
         serde_json::to_string_pretty(&summary).map_err(failed)?,
     )
     .map_err(failed)?;
+    let agreement = if baseline
+        .matches
+        .iter()
+        .any(|pair| pair.strategies.is_some())
+    {
+        "the same submissions, receipts and board"
+    } else {
+        "the same receipts and board"
+    };
     writeln!(
         log,
-        "{finished} of {} matches finished, {replayed} replayed to the same receipts and board",
+        "{finished} of {} matches finished, {replayed} replayed to {agreement}",
         fixtures.len()
     )
     .map_err(failed)?;
@@ -274,7 +288,7 @@ fn baseline(arguments: &[String], log: &mut dyn Write) -> Result<(), String> {
         Ok(())
     } else {
         Err(format!(
-            "baseline: {} of {} matches did not finish and replay to the same receipts and board",
+            "baseline: {} of {} matches did not finish and replay to {agreement}",
             fixtures.len().saturating_sub(replayed),
             fixtures.len()
         ))

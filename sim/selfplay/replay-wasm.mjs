@@ -54,9 +54,9 @@ function replay(record) {
       return { end: "replay: expected one strategy per seat", micros }
     }
     // A seed JSON.parse rounded would seat other random players than the record's.
-    if (!Number.isSafeInteger(record.seed)) {
+    if (!Number.isSafeInteger(record.seed) || record.seed < 0) {
       return {
-        end: "replay: the seed is too large to seat the record's strategies exactly",
+        end: "replay: the strategy seed must be a nonnegative safe integer",
         micros,
       }
     }
@@ -129,6 +129,7 @@ function replay(record) {
 
 writeFileSync(output, "")
 let diverged = 0
+let namedDivergence = false
 for (const line of readFileSync(records, "utf8").split("\n")) {
   if (line === "") continue
   // A line of failures.jsonl wraps its record; a line of records.jsonl is one.
@@ -145,7 +146,10 @@ for (const line of readFileSync(records, "utf8").split("\n")) {
     )
     process.exit(1)
   }
-  if (result.end.startsWith("replay")) diverged += 1
+  if (result.end.startsWith("replay")) {
+    diverged += 1
+    if (record.strategies != null) namedDivergence = true
+  }
   appendFileSync(
     output,
     `${JSON.stringify({ seed: record.seed, end: result.end, engine_micros: result.micros })}\n`,
@@ -153,6 +157,10 @@ for (const line of readFileSync(records, "utf8").split("\n")) {
 }
 prepared.free()
 if (diverged > 0) {
-  console.error(`${String(diverged)} records did not replay to their receipts`)
+  console.error(
+    namedDivergence
+      ? `records with replay differences: ${String(diverged)}`
+      : `${String(diverged)} records did not replay to their receipts`,
+  )
   process.exit(1)
 }
