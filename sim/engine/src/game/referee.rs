@@ -4,6 +4,7 @@
 use super::Game;
 use super::player::{ObjectHandle, Viewer};
 use crate::EngineFailure;
+use alloc::sync::Arc;
 use core::mem::take;
 use serde_json::{Value, json};
 
@@ -55,7 +56,7 @@ impl Game {
         if let Some(node) = &self.replay.node {
             self.replay
                 .executions
-                .insert(execution, (node.clone(), ability));
+                .insert(execution, (Arc::clone(node), ability));
         }
     }
 

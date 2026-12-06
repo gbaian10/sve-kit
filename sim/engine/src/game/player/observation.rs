@@ -38,6 +38,7 @@ use crate::battle::{
     build_objects, build_observation, project_turn,
 };
 use crate::game::internal::{observed_processing, public_number_declaration, zone_capacity};
+use crate::game::knowledge::Knowledge;
 use crate::game::object_state::Flag;
 use crate::game::{Game, Object};
 use crate::ir::{EvolutionState, Phase, Posture, Stat};
@@ -731,10 +732,10 @@ impl Game {
             .knowledge
             .get(seat(perspective))
             .into_iter()
-            .flat_map(|knowledge| &knowledge.faces)
+            .flat_map(Knowledge::faces)
             .map(|face| {
                 Ok(CardMemory {
-                    card: face.card.clone(),
+                    card: face.card.to_string(),
                     face: face.face,
                     owner: viewer(&face.owner)?,
                 })
@@ -782,12 +783,21 @@ impl Game {
             .get(seat(perspective))
             .and_then(|knowledge| knowledge.handle(id))
             .ok_or_else(|| invalid("card is not identifiable"))?;
-        self.resolve_player_object(perspective, &handle)?;
+        if !self.player_knows_object(perspective, id) {
+            self.resolve_player_object(perspective, &handle)?;
+        }
         Ok(handle)
     }
 
     pub(in crate::game) fn physical_card_face(&self, id: &str) -> Result<CardFace> {
         let object = self.object(id)?;
+        Ok(CardFace {
+            card: object.card.clone(),
+            face: self.physical_face_ordinal(object)?,
+        })
+    }
+
+    pub(in crate::game) fn physical_face_ordinal(&self, object: &Object) -> Result<u64> {
         let face = if let Some(evolved) = object.state.evolved_with() {
             self.object(evolved)?;
             // The base stores its evolve card's effective face; its physical front stays zero.
@@ -800,10 +810,7 @@ impl Game {
         };
         self.catalog
             .face(&object.card, usize::try_from(face).map_err(invalid)?)?;
-        Ok(CardFace {
-            card: object.card.clone(),
-            face,
-        })
+        Ok(face)
     }
 
     pub(in crate::game) fn observed_card_properties(
