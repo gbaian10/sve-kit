@@ -28,7 +28,7 @@ fn broken_material_question() -> Game {
         generation: Generation(game.object("s").unwrap().generation),
         controller: Viewer::P1.player(),
     };
-    let selection = game.new_card_execution(source.clone()).unwrap();
+    let selection = game.new_card_execution(source.clone(), None).unwrap();
     game.player_evolution = Some(Box::new(Declaration {
         actor: Viewer::P1,
         source,

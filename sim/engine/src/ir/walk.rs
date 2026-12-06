@@ -1,8 +1,8 @@
 //! Read-only structural traversal; callbacks never establish execution or read permission.
 
 use super::{
-    Ability, Action, CardProgram, Control, CostSpec, Effect, Instruction, Located, ObjectOperand,
-    Program, SourceSpan, Walk as _,
+    Ability, Action, CardProgram, Control, CostSpec, Effect, Instruction, Located, NatFrozen,
+    ObjectOperand, Program, SourceSpan, Walk as _,
 };
 
 /// Typed structural positions, paired on entry and exit at the same IR path.
@@ -26,6 +26,8 @@ pub enum NodeRef<'node> {
     CostSpec(&'node CostSpec),
     /// An object operand, including instruction provenance and nested expressions.
     ObjectOperand(&'node ObjectOperand),
+    /// A frozen natural-number read, including its rule timing.
+    NatFrozen(&'node NatFrozen),
 }
 
 /// An observer's traversal choice, not an admission decision.

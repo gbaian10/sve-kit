@@ -6,7 +6,8 @@ use crate::ir::static_declarations::{self, Family};
 use crate::ir::walk::{self, NodeRef, Traversal, Visitor};
 use crate::ir::{
     Ability, AbilityId, Action, CardProgram, FaceId, Instruction, InstructionId, KeywordId,
-    Located, Node, Program, ReceiptId, SourceSpan, WellFormedCardProgram, WellFormedProgram,
+    Located, NatFrozen, Node, Program, ReceiptId, SourceSpan, SpellCountTime,
+    WellFormedCardProgram, WellFormedProgram,
 };
 use alloc::collections::BTreeMap;
 use alloc::sync::Arc;
@@ -285,6 +286,10 @@ impl PlannedAbility {
         self.definition.located()
     }
 
+    pub(in crate::game::internal) fn reads_play_counts(&self) -> bool {
+        self.plan.reads_play_counts
+    }
+
     pub(in crate::game::internal) const fn printed_keyword(&self) -> Option<KeywordId> {
         self.printed_keyword
     }
@@ -296,6 +301,7 @@ pub(in crate::game::internal) struct BodyPlan {
     grants: Vec<(Option<Instruction>, PlannedAbility)>,
     delays: BTreeMap<InstructionId, (Instruction, Arc<Self>)>,
     unconditional_numbers: Vec<ReceiptId>,
+    reads_play_counts: bool,
 }
 impl BodyPlan {
     fn compile(program: &Program, source: &SourceSpan) -> Result<Self> {
@@ -391,6 +397,7 @@ struct Compiler {
     grants: Vec<(Option<Instruction>, PlannedAbility)>,
     delays: BTreeMap<InstructionId, (Instruction, Arc<BodyPlan>)>,
     error: Option<crate::EngineFailure>,
+    reads_play_counts: bool,
 }
 impl Compiler {
     fn new(source: &SourceSpan) -> Self {
@@ -403,6 +410,7 @@ impl Compiler {
             grants: vec![],
             delays: BTreeMap::new(),
             error: None,
+            reads_play_counts: false,
         }
     }
     fn finish(self, body: Option<&Program>) -> Result<BodyPlan> {
@@ -414,6 +422,7 @@ impl Compiler {
             grants: self.grants,
             delays: self.delays,
             unconditional_numbers: unconditional_numbers(body),
+            reads_play_counts: self.reads_play_counts,
         })
     }
     fn observe(&mut self, node: NodeRef<'_>) -> Result<Traversal> {
@@ -461,6 +470,16 @@ impl Compiler {
                     return Ok(Traversal::Skip);
                 }
             }
+            NodeRef::NatFrozen(
+                NatFrozen::SpellChain {
+                    at: SpellCountTime::AtPlay,
+                    ..
+                }
+                | NatFrozen::NecroCharge {
+                    at: SpellCountTime::AtPlay,
+                    ..
+                },
+            ) => self.reads_play_counts = true,
             NodeRef::CostSpec(_) => return Ok(Traversal::Skip),
             _ => {}
         }

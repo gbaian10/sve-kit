@@ -295,11 +295,14 @@ impl Game {
         continuation: Box<Continuation>,
     ) -> Result<Execution> {
         self.check_internal_resources()?;
-        let mut execution = self.fresh_card_execution(Context {
-            source: holder.into(),
-            generation: Generation(source.holder.generation.0),
-            controller: source.controller,
-        })?;
+        let mut execution = self.fresh_card_execution(
+            Context {
+                source: holder.into(),
+                generation: Generation(source.holder.generation.0),
+                controller: source.controller,
+            },
+            Some(&ability),
+        )?;
         execution.nested = Some(continuation);
         execution.bind_source(self, source)?;
         if let Some(play) = &ability.node.play {

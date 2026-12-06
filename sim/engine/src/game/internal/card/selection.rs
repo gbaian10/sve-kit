@@ -31,6 +31,7 @@ use crate::ir::{Position, ReceiptLocation, hand_position};
 use crate::ir::{advance_entry, effect_evolution};
 use crate::ir::{follow_keyword, public_evolve, public_numbers};
 use alloc::collections::{BTreeMap, BTreeSet, VecDeque};
+use alloc::sync::Arc;
 use core::iter::from_fn;
 use serde_json::{Value, json};
 
@@ -133,13 +134,26 @@ pub(in crate::game::internal) fn characteristics(
 }
 
 impl TargetWait {
-    pub(in crate::game::internal) fn accept_kind_change(&mut self, subject: ObjectRef, kind: &str) {
-        if let Some((_, saved)) = self
+    pub(in crate::game::internal) fn accept_kind_change(
+        wait: &mut Arc<Self>,
+        subject: ObjectRef,
+        kind: &str,
+    ) {
+        Self::update_characteristics(wait, subject, |saved| kind.clone_into(&mut saved.kind));
+    }
+
+    fn update_characteristics(
+        wait: &mut Arc<Self>,
+        member: ObjectRef,
+        update: impl FnOnce(&mut TargetCharacteristics),
+    ) {
+        if let Some(index) = wait
             .characteristics
-            .iter_mut()
-            .find(|(reference, _)| *reference == subject)
+            .iter()
+            .position(|(reference, _)| *reference == member)
+            && let Some((_, saved)) = Arc::make_mut(wait).characteristics.get_mut(index)
         {
-            kind.clone_into(&mut saved.kind);
+            update(saved);
         }
     }
 
@@ -1427,7 +1441,7 @@ impl Game {
                 }]
             )
         {
-            execution.bind_targets(&wait, Vec::new());
+            execution.bind_targets(&Arc::new(wait), Vec::new());
             return execution.captures(self, &decision.captures);
         }
         if wait.bounds.minimum.0 > wait.capacity()? {
@@ -1445,7 +1459,7 @@ impl Game {
                 actor: execution.context.controller,
                 domain: InputDomain::Targets(domain),
             },
-            Wait::Targets(wait),
+            Wait::Targets(Arc::new(wait)),
         ));
         // This direct formal wait always replaces its stage; no branch may keep the prior one.
         execution.question_stage = Some(QuestionStage::Target);
@@ -1477,7 +1491,7 @@ impl Game {
             decision.id,
             actor,
             InputDomain::Targets(domain),
-            Wait::ResolutionTargets(wait),
+            Wait::ResolutionTargets(Arc::new(wait)),
         )?;
         execution.question_stage = Some(QuestionStage::Resolve);
         Ok(())
@@ -1808,6 +1822,7 @@ impl Game {
                     continue;
                 }
                 let (wait, _) = self.target_domain(&probe, decision)?;
+                let wait = Arc::new(wait);
                 for member in &wait.members {
                     let members = vec![*member];
                     if !wait.compatible(&members)?
@@ -1920,6 +1935,7 @@ impl Game {
         ) {
             return Ok(false);
         }
+        let wait = Arc::new(wait);
         let mut attempts = 0_u32;
         for members in sized_selections(&wait.members, wait.bounds) {
             if !wait.compatible(&members)? || wait.priority_score(&members) != wait.required_score {
@@ -2006,10 +2022,13 @@ impl Execution {
         before: &str,
         after: &str,
     ) {
-        let targets = self
-            .targets
-            .values_mut()
-            .flat_map(|wait| wait.characteristics.iter_mut());
+        for wait in self.targets.values_mut() {
+            TargetWait::update_characteristics(wait, member, |saved| {
+                if saved.controller == before {
+                    after.clone_into(&mut saved.controller);
+                }
+            });
+        }
         let recipients = self
             .slots
             .values_mut()
@@ -2025,7 +2044,7 @@ impl Execution {
             })
             .flat_map(|characteristics| characteristics.iter_mut());
         // Only the successful producer's controller delta may advance a frozen target.
-        for (candidate, saved) in targets.chain(recipients) {
+        for (candidate, saved) in recipients {
             if *candidate == member && saved.controller == before {
                 after.clone_into(&mut saved.controller);
             }
@@ -2302,13 +2321,13 @@ impl Execution {
 
     pub(in crate::game::internal) fn bind_target_roles(
         &mut self,
-        wait: &TargetWait,
+        wait: &Arc<TargetWait>,
         answers: &[TargetRoleAnswer],
     ) {
         if let Some(spec) = wait.roles() {
             for role in &spec.roles {
                 if let Some(answer) = answers.iter().find(|answer| answer.role == role.role) {
-                    self.targets.insert(role.binding.key(), wait.clone());
+                    self.targets.insert(role.binding.key(), Arc::clone(wait));
                     self.slots.insert(
                         role.binding.key(),
                         Slot::Objects {
@@ -2323,7 +2342,7 @@ impl Execution {
 
     pub(in crate::game::internal) fn bind_targets(
         &mut self,
-        wait: &TargetWait,
+        wait: &Arc<TargetWait>,
         members: Vec<ObjectRef>,
     ) {
         if let Some(names) = wait.quote_names(self.id, &members) {
@@ -2331,7 +2350,7 @@ impl Execution {
         } else {
             self.selected_target_names.remove(&wait.binding.key());
         }
-        self.targets.insert(wait.binding.key(), wait.clone());
+        self.targets.insert(wait.binding.key(), Arc::clone(wait));
         self.slots.insert(
             wait.binding.key(),
             Slot::Objects {

@@ -858,7 +858,7 @@ impl Execution {
         if !self
             .targets
             .get(&reference.key())
-            .is_some_and(super::card::selection::TargetWait::public_original_cost_single)
+            .is_some_and(|wait| wait.public_original_cost_single())
         {
             return Err(unsupported(
                 "original cost of a private or multiple selection",

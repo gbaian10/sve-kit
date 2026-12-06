@@ -159,7 +159,6 @@ fn execution(game: &mut Game) -> Execution {
         },
         identities,
     )
-    .unwrap()
 }
 
 fn view(domain: InputDomain) -> DecisionView {
@@ -282,16 +281,14 @@ fn player_projection_card_lists_have_no_authority_object_field() {
 fn player_projection_waiting_viewer_does_not_build_the_private_shape() {
     let mut game = game();
     let identities = game.internal_identities().unwrap();
-    let mut execution = game
-        .card_execution(
-            Context {
-                source: "s".into(),
-                generation: Generation(0),
-                controller: Viewer::P1.player(),
-            },
-            identities,
-        )
-        .unwrap();
+    let mut execution = game.card_execution(
+        Context {
+            source: "s".into(),
+            generation: Generation(0),
+            controller: Viewer::P1.player(),
+        },
+        identities,
+    );
     execution.waiting = Some((
         view(InputDomain::BeforeDraw),
         Wait::May {

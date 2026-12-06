@@ -956,21 +956,25 @@ impl Game {
     pub(in crate::game::internal) fn internal_quick_preflight(
         &self,
         holder: &str,
-        ability: &Ability,
+        ability: &admission::PlannedAbility,
         actor: PlayerId,
         spell: bool,
     ) -> Result<bool> {
-        if !spell && self.internal_ability_forbidden(holder, ability)? {
+        if !spell && self.internal_ability_forbidden(holder, &ability.node)? {
             return Ok(false);
         }
         // Allocate evaluation slots on a disposable authority, without moving cards or running effects.
         let mut probe = self.clone();
-        let mut execution = probe.new_card_execution(Context {
-            source: holder.into(),
-            generation: Generation(self.object(holder)?.generation),
-            controller: actor,
-        })?;
+        let mut execution = probe.new_card_execution(
+            Context {
+                source: holder.into(),
+                generation: Generation(self.object(holder)?.generation),
+                controller: actor,
+            },
+            Some(ability),
+        )?;
         let play = ability
+            .node
             .play
             .as_ref()
             .ok_or_else(|| invalid("missing Quick PlaySpec"))?;
@@ -983,7 +987,7 @@ impl Game {
             || (!spell && play.limit.is_some())
             || super::qualification(&play.costs)?.is_some()
         {
-            let source = probe.internal_card_source(holder, ability.id, actor)?;
+            let source = probe.internal_card_source(holder, ability.node.id, actor)?;
             execution.bind_source(&probe, source)?;
             probe.card_runtime.active_source = Some(source);
             if !spell
@@ -1034,10 +1038,11 @@ impl Game {
         }
         let groups = collect_modes(
             ability
+                .node
                 .body
                 .as_ref()
                 .ok_or_else(|| invalid("missing Quick body"))?,
-            conditional_play_modes(ability),
+            conditional_play_modes(&ability.node),
         )?;
         let targets = play
             .parameters
@@ -1051,12 +1056,13 @@ impl Game {
     fn quick_costs_available(
         &self,
         holder: &str,
-        ability: &Ability,
+        ability: &admission::PlannedAbility,
         execution: &Execution,
         actor: PlayerId,
         spell: bool,
     ) -> Result<bool> {
         let costs = &ability
+            .node
             .play
             .as_ref()
             .ok_or_else(|| invalid("missing Quick PlaySpec"))?
@@ -1084,7 +1090,7 @@ impl Game {
             probe.spell_execution(holder, actor, ability)?
         } else {
             let mut payment = execution.clone();
-            let source = probe.internal_card_source(holder, ability.id, actor)?;
+            let source = probe.internal_card_source(holder, ability.node.id, actor)?;
             payment.bind_source(&probe, source)?;
             payment
         };
@@ -1100,7 +1106,7 @@ impl Game {
     fn quick_additional_costs_available(
         &self,
         holder: &str,
-        ability: &Ability,
+        ability: &admission::PlannedAbility,
         actor: PlayerId,
         execution: &Execution,
     ) -> Result<bool> {
@@ -1118,6 +1124,7 @@ impl Game {
             let mut selection = probe.spell_execution(holder, actor, ability)?;
             probe.card_runtime.active_source = selection.ability;
             let play = ability
+                .node
                 .play
                 .as_ref()
                 .ok_or_else(|| invalid("missing Quick play"))?;
@@ -1138,6 +1145,7 @@ impl Game {
         let mut selection = probe.spell_execution(holder, actor, ability)?;
         probe.card_runtime.active_source = selection.ability;
         let play = ability
+            .node
             .play
             .as_ref()
             .ok_or_else(|| invalid("missing Quick play"))?;
@@ -1287,7 +1295,7 @@ impl Game {
         &mut self,
         holder: &str,
         actor: PlayerId,
-        ability: &Ability,
+        ability: &admission::PlannedAbility,
     ) -> Result<Execution> {
         let object = self.object(holder)?.clone();
         let old_context = Context {
@@ -1295,11 +1303,12 @@ impl Game {
             generation: Generation(object.generation),
             controller: actor,
         };
-        let mut execution = self.new_card_execution(old_context)?;
+        let mut execution = self.new_card_execution(old_context, Some(ability))?;
         execution.play_origin = Some(spell_origin(&object.zone)?);
         execution.play_origin_object = Some(execution.reference(self, holder)?);
         execution.play_origin_player = Some(player_id(&object.controller)?);
         let play = ability
+            .node
             .play
             .as_ref()
             .ok_or_else(|| invalid("missing Spell play"))?;
@@ -1310,7 +1319,7 @@ impl Game {
             .state
             .set_text(ObjectText::EnteredFrom, &object.zone);
         execution.context.generation = Generation(self.object(holder)?.generation);
-        let source = self.internal_card_source(holder, ability.id, actor)?;
+        let source = self.internal_card_source(holder, ability.node.id, actor)?;
         // The Spell's source is its Resolution generation, never the Hand/EX play-time object.
         execution.bind_source(self, source)?;
         Ok(execution)
@@ -1356,7 +1365,7 @@ impl Game {
         source: RuntimeAbilitySource,
         spell: bool,
     ) -> Result<Execution> {
-        let mut execution = self.new_card_execution(context)?;
+        let mut execution = self.new_card_execution(context, Some(&ability))?;
         execution.bind_source(self, source)?;
         execution.spell = spell;
         if let Some(play) = &ability.node.play {
@@ -1380,9 +1389,13 @@ impl Game {
         Ok(counts)
     }
 
-    pub(super) fn new_card_execution(&mut self, context: Context) -> Result<Execution> {
+    pub(super) fn new_card_execution(
+        &mut self,
+        context: Context,
+        ability: Option<&admission::PlannedAbility>,
+    ) -> Result<Execution> {
         self.emitted.clear();
-        let execution = self.fresh_card_execution(context)?;
+        let execution = self.fresh_card_execution(context, ability)?;
         #[cfg(feature = "runner")]
         self.referee_trace_execution(execution.id.0, None);
         Ok(execution)
@@ -1391,6 +1404,7 @@ impl Game {
     pub(in crate::game::internal) fn fresh_card_execution(
         &mut self,
         context: Context,
+        ability: Option<&admission::PlannedAbility>,
     ) -> Result<Execution> {
         self.state.ir_epoch = self
             .state
@@ -1403,22 +1417,25 @@ impl Game {
             .checked_add(1)
             .ok_or_else(|| invalid("proper play time exhausted"))?;
         let ids = self.internal_identities()?;
-        self.card_execution(context, ids)
+        let mut execution = self.card_execution(context, ids);
+        if ability.is_some_and(admission::PlannedAbility::reads_play_counts) {
+            // A Spell can leave the cemetery before an AtPlay mode reads these counts.
+            execution.play_counts = self.internal_play_counts()?;
+        }
+        Ok(execution)
     }
 
     pub(in crate::game::internal) fn card_execution(
         &self,
         context: Context,
         ids: super::super::ObjectIdentities,
-    ) -> Result<Execution> {
+    ) -> Execution {
         let zone = self
             .state
             .objects
             .get(&context.source)
             .map(|object| object.zone.as_str());
-        let mut execution = self.provider_card_execution(context, ids, zone);
-        execution.play_counts = self.internal_play_counts()?;
-        Ok(execution)
+        self.provider_card_execution(context, ids, zone)
     }
 
     pub(in crate::game::internal) fn provider_card_execution(
@@ -2369,7 +2386,7 @@ impl Game {
 
     pub(in crate::game::internal) fn internal_target_answer(
         execution: &mut Execution,
-        wait: &super::selection::TargetWait,
+        wait: &Arc<super::selection::TargetWait>,
         actor: PlayerId,
         objects: Vec<ObjectRef>,
         roles: Vec<TargetRoleAnswer>,

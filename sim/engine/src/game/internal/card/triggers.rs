@@ -802,7 +802,7 @@ impl Game {
                 generation: pending.source.holder.generation,
                 controller: pending.source.controller,
             };
-            let mut execution = self.new_card_execution(context)?;
+            let mut execution = self.new_card_execution(context, Some(&pending.ability))?;
             #[cfg(feature = "runner")]
             if let Ok((_, line)) = printed_origin(&pending.ability.node.source.origin) {
                 let ability = serde_json::json!({"source":pending.holder,"line":line.0});

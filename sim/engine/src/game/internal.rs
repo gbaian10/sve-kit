@@ -631,9 +631,9 @@ enum Wait {
     TriggerQuota {
         count: usize,
     },
-    Targets(card::selection::TargetWait),
+    Targets(Arc<card::selection::TargetWait>),
     RecipientTargets(card::recipient_targets::RecipientWait),
-    ResolutionTargets(card::selection::TargetWait),
+    ResolutionTargets(Arc<card::selection::TargetWait>),
     Modes(card::play::ModeWait),
     Alternative(alternatives::AlternativeWait),
     May {
@@ -712,7 +712,8 @@ pub(super) struct Execution {
     source_information: Option<source::SourceInformation>,
     trigger_occurrence: Option<u64>,
     event_reads: event_reads::EventReads,
-    targets: BTreeMap<(ScopeId, u64), card::selection::TargetWait>,
+    // Answers retain the same captured target facts across forks until a rule updates them.
+    targets: BTreeMap<(ScopeId, u64), Arc<card::selection::TargetWait>>,
     selected_target_names: BTreeMap<(ScopeId, u64), play_target_cost::SelectedNames>,
     play: Option<PlayState>,
     spell: bool,

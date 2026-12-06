@@ -10,6 +10,7 @@ use crate::ir::{
     Selector, ZoneKind,
 };
 use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::sync::Arc;
 
 #[cfg(test)]
 mod tests;
@@ -303,7 +304,7 @@ pub(super) struct ProcedureLocals {
 #[derive(Clone, Debug, Default)]
 struct Locals {
     slots: Vec<((ScopeId, u64), Slot)>,
-    targets: Vec<((ScopeId, u64), super::card::selection::TargetWait)>,
+    targets: Vec<((ScopeId, u64), Arc<super::card::selection::TargetWait>)>,
     receipts: Vec<(ReceiptId, InstructionOutcome)>,
     // A Look receipt keeps its viewer and the candidate identities captured when it looked;
     // knowledge still revokes the observation after a shuffle or other deck change.
@@ -340,7 +341,8 @@ impl Visitor for LocalNames {
             | NodeRef::Action(_)
             | NodeRef::Effect(_)
             | NodeRef::CostSpec(_)
-            | NodeRef::ObjectOperand(_) => {}
+            | NodeRef::ObjectOperand(_)
+            | NodeRef::NatFrozen(_) => {}
         }
         Traversal::Descend
     }

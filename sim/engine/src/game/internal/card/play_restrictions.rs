@@ -112,11 +112,14 @@ impl Game {
         }
         // Legality probes must leave allocation clocks and ability instances untouched.
         let mut probe = self.clone();
-        let mut execution = probe.new_card_execution(Context {
-            source: holder.into(),
-            generation: Generation(self.object(holder)?.generation),
-            controller: actor,
-        })?;
+        let mut execution = probe.new_card_execution(
+            Context {
+                source: holder.into(),
+                generation: Generation(self.object(holder)?.generation),
+                controller: actor,
+            },
+            None,
+        )?;
         let source = probe.internal_card_source(holder, ability.id, actor)?;
         execution.bind_source(&probe, source)?;
         Ok(execution.boolean(&probe, predicate)?.0)

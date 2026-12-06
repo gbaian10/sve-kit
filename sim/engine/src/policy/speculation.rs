@@ -233,7 +233,7 @@ impl Speculation {
     #[cfg(feature = "bench-steps")]
     #[must_use]
     pub fn bench_question(&self) -> Option<Box<Question>> {
-        self.open().ok()
+        self.open().ok().map(|question| Box::new(question.clone()))
     }
 
     /// Give every open question its default answer, for either seat, until a seat must choose
