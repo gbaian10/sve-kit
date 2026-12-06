@@ -20,6 +20,7 @@ mod rule_fixtures;
 mod table;
 
 use public_cards::{arena, inputs};
+use std::sync::LazyLock;
 use sve_battle_contract::{RequestId, Seat};
 use sve_engine::game::player::Viewer;
 use sve_engine::policy::{Strategy, Thought};
@@ -27,6 +28,8 @@ use sve_selfplay::arena::{Arena, Setup};
 use sve_selfplay::play::{End, Limits, diverged, play, play_seats};
 use sve_selfplay::strategy::Kind;
 use table::{Passive, Survey, Thinking, absorb, asked, everything_shown};
+
+static ARENA: LazyLock<Arena> = LazyLock::new(|| arena(inputs()));
 
 /// One stop of the first seat: what it was shown, what its think found and what a survey of
 /// its supposed game found.
@@ -90,13 +93,12 @@ fn same_findings(left: &[Seen], right: &[Seen]) {
 #[test]
 fn hidden_cards_change_nothing_a_one_step_seat_finds() {
     const STOPS: usize = 7;
-    let arena = arena(inputs());
     let opening = Limits {
         decisions: 1,
         ..Limits::default()
     };
-    let setup = play(&arena, 1, opening).record.setup;
-    let seen = first_stops(&arena, &setup, STOPS);
+    let setup = play(&ARENA, 1, opening).record.setup;
+    let seen = first_stops(&ARENA, &setup, STOPS);
     assert_eq!(seen.len(), STOPS);
     let thought: Vec<&Thought> = seen.iter().filter_map(|stop| stop.1.as_ref()).collect();
     assert!(
@@ -117,7 +119,7 @@ fn hidden_cards_change_nothing_a_one_step_seat_finds() {
     let mut other_hand = setup.clone();
     other_hand.decks[1].main.reverse();
     assert_ne!(other_hand.decks[1].main, setup.decks[1].main);
-    let against_other_hand = first_stops(&arena, &other_hand, STOPS);
+    let against_other_hand = first_stops(&ARENA, &other_hand, STOPS);
     assert_eq!(alike(&seen, &against_other_hand), STOPS);
     same_findings(&seen, &against_other_hand);
 
@@ -133,7 +135,7 @@ fn hidden_cards_change_nothing_a_one_step_seat_finds() {
         }
         let mut other_order = setup.clone();
         other_order.decks[0].main.swap(low, high);
-        let with_other_order = first_stops(&arena, &other_order, STOPS);
+        let with_other_order = first_stops(&ARENA, &other_order, STOPS);
         let shared = alike(&seen, &with_other_order);
         same_findings(&seen[..shared], &with_other_order[..shared]);
         match shared {
@@ -152,13 +154,12 @@ fn hidden_cards_change_nothing_a_one_step_seat_finds() {
 
 #[test]
 fn a_one_step_seat_plays_real_cards_and_replays() {
-    let arena = arena(inputs());
     let limits = Limits {
         decisions: 40,
         ..Limits::default()
     };
     let setup = play(
-        &arena,
+        &ARENA,
         2,
         Limits {
             decisions: 1,
@@ -167,7 +168,7 @@ fn a_one_step_seat_plays_real_cards_and_replays() {
     )
     .record
     .setup;
-    let played = play_seats(&arena, 2, setup, [Kind::Lookahead, Kind::Basic], limits);
+    let played = play_seats(&ARENA, 2, setup, [Kind::Lookahead, Kind::Basic], limits);
     let stopped = match &played.end {
         End::Finished { .. } => true,
         End::Failed(failure) => failure.kind == "decision_limit",
@@ -178,10 +179,10 @@ fn a_one_step_seat_plays_real_cards_and_replays() {
         Some([Kind::Lookahead, Kind::Basic])
     );
     // The seat's streams are its own: the same match again gives the same answers.
-    assert_eq!(diverged(&arena, &played, limits), None);
+    assert_eq!(diverged(&ARENA, &played, limits), None);
     // It does not answer as the basic policy would have.
     let baseline = play_seats(
-        &arena,
+        &ARENA,
         2,
         played.record.setup.clone(),
         [Kind::Basic; 2],

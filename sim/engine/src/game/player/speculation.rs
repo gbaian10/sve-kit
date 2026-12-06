@@ -2,8 +2,7 @@
 //!
 //! Every card the seat can locate stays where it is. A card it cannot locate is dealt again: the
 //! seat's own among the places they occupy, the other seat's from a deck the seat assumes. The
-//! copy draws from its own random stream and runs the effects admitted for the assumed decks,
-//! so nothing in it follows from a card, an order, a seed or a deck the seat was never shown.
+//! copy draws from its own random stream and installs the effects admitted for the assumed decks.
 
 use super::observation::seat;
 use super::{AdmissionGapReason, DecisionShape, Input, PlayerDeck, QuestionShape, Viewer};
@@ -139,9 +138,6 @@ impl Hypothesis {
 
 impl Game {
     /// A copy of this position as `viewer` may suppose it, on its own random stream.
-    ///
-    /// Two games that differ only in what `viewer` cannot know give equal copies for equal
-    /// hypotheses and seeds.
     pub(crate) fn hypothetical(
         &self,
         viewer: Viewer,
@@ -180,6 +176,8 @@ impl Game {
         copy.catalog = Arc::clone(&hypothesis.catalogue);
         copy.replay = Coordinates::default();
         copy.emitted.clear();
+        copy.player_events = super::events::Journal::silent();
+        copy.player_notices = super::notices::Notices::default();
         #[cfg(feature = "runner")]
         drop(copy.referee_events.take());
         copy.state.rng = Random::speculative(seed);

@@ -131,11 +131,19 @@ impl Lookahead {
         }
     }
 
-    /// The same strategy with other limits for one think.
+    /// Lower the decision and candidate limits for one think.
     #[must_use]
     pub const fn limited(mut self, edges: u64, candidates: usize) -> Self {
-        self.edges = edges;
-        self.limit = candidates;
+        self.edges = if edges < THINK_EDGES {
+            edges
+        } else {
+            THINK_EDGES
+        };
+        self.limit = if candidates < THINK_CANDIDATES {
+            candidates
+        } else {
+            THINK_CANDIDATES
+        };
         self
     }
 

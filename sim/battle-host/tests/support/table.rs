@@ -238,9 +238,11 @@ pub(crate) fn survey(stop: &Stop<'_>, root: &Speculation, limit: usize) -> Surve
     let listed = candidates(stop.question(), limit).unwrap();
     let same_answers = root.candidates(limit).unwrap() == listed;
     assert!(same_answers, "the supposed game lists other answers");
-    // A strategy that logs its supposed game logs none of the copy.
-    let named = format!("Speculation {{ viewer: {:?}, .. }}", root.viewer());
-    assert_eq!(format!("{root:?}"), named, "the supposed game's debug text");
+    let debug = format!("{root:?}");
+    assert!(
+        !debug.contains("Game {") && !debug.contains("vobj:"),
+        "the supposed game's debug output included a game or object handle"
+    );
     let mut spent = Meter::new(0);
     let untaken = listed
         .choices

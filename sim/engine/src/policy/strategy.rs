@@ -68,8 +68,8 @@ impl<'stop> Stop<'stop> {
 
     /// A hypothetical game at this stop, made of what the seat may know: the cards it can
     /// locate stay, every other card is dealt again from `hypothesis` on the stream `seed`
-    /// names. Two stops that differ only in what the seat cannot know give equal games for
-    /// equal hypotheses and seeds, and the position behind the stop is never changed.
+    /// names. The position behind the stop stays unchanged. Suspended secret choices, rollback
+    /// origins and the opponent's opening knowledge can carry private information into a branch.
     ///
     /// # Errors
     /// The host opened no position to this stop, the hypothesis does not cover what the seat

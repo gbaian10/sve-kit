@@ -672,20 +672,24 @@ fn candidates_say_when_a_question_has_answers_they_do_not_list() {
     let unavailable = (vec![Answer::Modes(Vec::new())], false);
     assert_eq!(listed(modes(bounds(1, 1), 0), 64), Ok(unavailable));
 
-    // Whether a drive trigger may be answered the other way is not in its question.
+    // Declining a Drive trigger never designates a target.
     let drive = |icon, targets: &[u64]| DecisionShape::DriveTrigger {
         icon,
         targets: targets.iter().copied().map(option).collect(),
     };
     let taken = |accept, target| Answer::DriveTrigger { accept, target };
-    let stood = vec![taken(true, Some(8)), taken(true, Some(2))];
+    let stood = vec![
+        taken(true, Some(8)),
+        taken(true, Some(2)),
+        taken(false, None),
+    ];
     assert_eq!(
         listed(drive(TriggerIcon::Stand, &[8, 2]), 64),
-        Ok((stood, true))
+        Ok((stood, false))
     );
-    let drawn = (vec![taken(true, None)], true);
+    let drawn = (vec![taken(true, None), taken(false, None)], false);
     assert_eq!(listed(drive(TriggerIcon::Draw, &[]), 64), Ok(drawn));
-    let front = (vec![taken(false, None)], true);
+    let front = (vec![taken(false, None)], false);
     assert_eq!(listed(drive(TriggerIcon::Front, &[]), 64), Ok(front));
 
     // One way to share an amount stands for all of them.
@@ -695,8 +699,13 @@ fn candidates_say_when_a_question_has_answers_they_do_not_list() {
         minimum: Nat(2),
     };
     let split = Answer::Distribution(policy::distribute(&shares).unwrap());
-    let distribution = listed(DecisionShape::Distribution(shares), 64);
+    let distribution = listed(DecisionShape::Distribution(shares.clone()), 64);
     assert_eq!(distribution, Ok((vec![split], true)));
+    let exact = DistributionQuestion {
+        total: Nat(4),
+        ..shares
+    };
+    assert!(!listed(DecisionShape::Distribution(exact), 64).unwrap().1);
 
     // A selection too large to search through is listed as far as the search went.
     let many = (0..20).map(|handle| member(handle, &[], 0)).collect();
@@ -801,4 +810,33 @@ fn searches_are_listed_in_the_order_the_default_answer_prefers() {
     assert_eq!(listed(search(), 1), Ok((all[..1].to_vec(), true)));
     let preferred = policy::search(&searching(&selection, false)).unwrap();
     assert_eq!(all[0], Answer::Search(preferred));
+}
+
+#[test]
+fn assignments_of_the_same_cards_can_be_different_answers() {
+    let mut selection = question(vec![member(9, &[], 0), member(4, &[], 0)], bounds(2, 2));
+    let exactly_one = RoleCardinality::Fixed {
+        cardinality: bounds(1, 1),
+    };
+    selection.roles = vec![role(1, exactly_one), role(2, exactly_one)];
+    let (answers, partial) = listed(DecisionShape::Targets(selection.clone()), 64).unwrap();
+    assert!(
+        partial || answers.len() == 2,
+        "either target can take the first role"
+    );
+
+    selection.groups = vec![
+        SelectionGroup {
+            handles: vec![9, 4],
+            cardinality: bounds(1, 1)
+        };
+        2
+    ];
+    let shape = DecisionShape::Search(searching(&selection, true));
+    let exchanged = |a, b| Answer::Search(SearchAnswer::Grouped(vec![vec![a], vec![b]]));
+    assert_eq!(
+        listed(shape.clone(), 64),
+        Ok((vec![exchanged(9, 4), exchanged(4, 9)], false))
+    );
+    assert_eq!(listed(shape, 1), Ok((vec![exchanged(9, 4)], true)));
 }

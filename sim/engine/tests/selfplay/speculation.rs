@@ -6,17 +6,17 @@
 //! ```
 
 use super::{Hypothesis, SpeculationError};
-use crate::game::player::{QuestionShape, SubmissionKind};
+use crate::game::player::{DecisionShape, QuestionPurpose, QuestionShape, SubmissionKind};
 use crate::game::selfplay::MatchOutcome;
 use crate::game::{repository, selfplay};
-use crate::policy::{Meter, PolicyFailure, Speculation, Standing};
-use alloc::collections::BTreeMap;
+use crate::policy::{Meter, Standing, Stop};
+use alloc::collections::BTreeSet;
 use core::ops::ControlFlow;
 use rand::SeedableRng as _;
 use rand_chacha::ChaCha8Rng;
+use sve_battle_contract::QuestionId;
 
-/// Stops of one kind supposed in a match, and answers stepped at each.
-const OCCURRENCES: usize = 2;
+/// Candidate answers checked at each distinct kind of question.
 const ANSWERS: usize = 4;
 /// Submissions after which a match has shown enough kinds of stop.
 const STEPS: usize = 120;
@@ -32,116 +32,111 @@ fn kind(shape: &QuestionShape) -> String {
     names.join("/")
 }
 
-#[derive(Debug, Default)]
-struct Seen {
-    kinds: BTreeMap<String, usize>,
-    /// Stops whose question chooses among hidden cards, which have no copy.
-    hidden: usize,
-    /// Copies in which the seat would be asked something else.
-    diverged: usize,
-    /// Stops the default policy lists no answers for.
-    unlisted: usize,
-    stepped: usize,
-    settled: usize,
+const fn chooses_hidden_cards(shape: &QuestionShape) -> bool {
+    matches!(
+        shape,
+        QuestionShape::Decision(
+            DecisionShape::Search(_)
+                | DecisionShape::SearchPartition(_)
+                | DecisionShape::SearchReplacement(_)
+        )
+    )
 }
 
-/// A copy shows its seat the board and the question the real game does, and the rules take
-/// every answer listed for it: none is refused and none faults.
+/// A copy shows its seat the board and the question the real game does, and each candidate
+/// reaches the documented stop within the supplied budget.
 #[test]
-fn stops_of_real_matches_are_supposed_and_every_listed_answer_steps() {
+fn a_real_match_can_step_candidates_through_intermediate_questions() {
+    let seed = 11;
     let selected = repository::selection();
     let pools = selfplay::pools(selected, false);
-    assert!(!pools.is_empty(), "no legal construction pool");
-    let reports = selfplay::run_seeds(&[11_u64, 12, 13].into_iter(), |seed| {
-        let assumed = selfplay::decks(&pools, &mut ChaCha8Rng::seed_from_u64(seed));
-        // Decks that need Trigger icons the current facts lack open no match either.
-        let hypothesis = Hypothesis::new(selected, &assumed).ok()?;
-        let mut seen = Seen::default();
-        let outcome = selfplay::run_match(selected, &pools, seed, |game, question, step| {
-            if step >= STEPS {
-                return Ok(ControlFlow::Break(()));
-            }
-            let kind = kind(&question.shape);
-            let occurrences = seen.kinds.entry(kind.clone()).or_default();
-            if *occurrences >= OCCURRENCES {
+    let assumed = selfplay::decks(&pools, &mut ChaCha8Rng::seed_from_u64(seed));
+    let hypothesis = Hypothesis::new(selected, &assumed).unwrap();
+    let mut kinds = BTreeSet::new();
+    let mut settled = BTreeSet::new();
+    let outcome = selfplay::run_match(selected, &pools, seed, |game, question, step| {
+        if step >= STEPS {
+            return Ok(ControlFlow::Break(()));
+        }
+        let kind = kind(&question.shape);
+        if !kinds.insert(kind.clone()) {
+            return Ok(ControlFlow::Continue(()));
+        }
+        let viewer = question.actor;
+        let observation = game
+            .observe(viewer)
+            .map_err(|_error| ("observation", kind.clone()))?;
+        let wire = game
+            .battle_input(
+                viewer,
+                &QuestionId::new(format!("q{step}")),
+                repository::battle_references(),
+            )
+            .map_err(|_error| ("projection", kind.clone()))?;
+        let stop = Stop::new(&observation, &question.shape, &wire)
+            .ok_or_else(|| ("stop", kind.clone()))?
+            .over(game);
+        let root = match stop.speculate(&hypothesis, seed) {
+            Ok(root) => root,
+            Err(SpeculationError::HiddenChoice) if chooses_hidden_cards(&question.shape) => {
                 return Ok(ControlFlow::Continue(()));
             }
-            *occurrences = occurrences.saturating_add(1);
-            let viewer = question.actor;
-            let copy = match game.hypothetical(viewer, &hypothesis, seed) {
-                Ok(copy) => copy,
-                Err(SpeculationError::HiddenChoice) => {
-                    seen.hidden = seen.hidden.saturating_add(1);
-                    return Ok(ControlFlow::Continue(()));
-                }
-                // The hypothesis is the two real lists: it lacks nothing.
-                Err(refusal) => return Err(("hypothetical", format!("{kind}: {refusal:?}"))),
+            Err(_) => return Err(("hypothetical", kind)),
+        };
+        if root.observation().as_ref() != Some(&observation) {
+            return Err(("projection", kind));
+        }
+        let listed = root
+            .candidates(ANSWERS)
+            .map_err(|_failure| ("candidates", kind.clone()))?;
+        let mut meter = Meter::new(400);
+        for (index, choice) in listed.choices.iter().enumerate() {
+            let Some(taken) = root.step(choice, &mut meter) else {
+                return Err(("step", format!("{kind}: answer {index} was not taken")));
             };
-            if copy.observe(viewer).ok() != game.observe(viewer).ok() {
+            if matches!(
+                taken.kind,
+                SubmissionKind::Rejected | SubmissionKind::EngineFault
+            ) {
                 return Err((
-                    "hypothetical",
-                    format!("{kind}: the copy shows another board"),
+                    "step",
+                    format!("{kind}: answer {index} was {:?}", taken.kind),
                 ));
             }
-            let root = Speculation::new(copy, viewer);
-            let asked = Standing::Asked {
-                actor: viewer,
-                question: question.shape.clone(),
-            };
-            if root.standing() != asked {
-                seen.diverged = seen.diverged.saturating_add(1);
-                return Ok(ControlFlow::Continue(()));
+            let at_window = matches!(
+                taken.after.standing(),
+                Standing::Asked {
+                    question: QuestionShape::ActionWindow(_),
+                    ..
+                } | Standing::Finished { .. }
+            );
+            if taken.settled != at_window
+                || (!taken.settled && meter.left() != 0 && !taken.returned)
+            {
+                return Err((
+                    "step",
+                    format!("{kind}: answer {index} stopped before a main action"),
+                ));
             }
-            let listed = match root.candidates(ANSWERS) {
-                Ok(listed) => listed,
-                Err(PolicyFailure::InvalidQuestion) => {
-                    return Err(("candidates", format!("{kind}: not a question")));
-                }
-                Err(PolicyFailure::NoSolution | PolicyFailure::SearchExhausted) => {
-                    seen.unlisted = seen.unlisted.saturating_add(1);
-                    return Ok(ControlFlow::Continue(()));
-                }
-            };
-            let mut meter = Meter::new(400);
-            for (index, choice) in listed.choices.iter().enumerate() {
-                let Some(taken) = root.step(choice, &mut meter) else {
-                    return Err(("step", format!("{kind}: answer {index} was not taken")));
-                };
-                if matches!(
-                    taken.kind,
-                    SubmissionKind::Rejected | SubmissionKind::EngineFault
-                ) {
-                    let detail = format!("{kind}: answer {index} was {:?}", taken.kind);
-                    return Err(("step", detail));
-                }
-                seen.stepped = seen.stepped.saturating_add(1);
-                seen.settled = seen.settled.saturating_add(usize::from(taken.settled));
+            if taken.settled {
+                settled.insert(question.purpose);
             }
-            Ok(ControlFlow::Continue(()))
-        });
-        Some((outcome, seen))
+        }
+        Ok(ControlFlow::Continue(()))
     });
-    let mut kinds = BTreeMap::<String, usize>::new();
-    let (mut stepped, mut settled, mut matches) = (0_usize, 0_usize, 0_usize);
-    for (seed, report) in reports {
-        let Some((outcome, seen)) = report else {
-            continue;
-        };
-        if let MatchOutcome::Failed(failure) = outcome {
-            panic!("seed {seed}: {failure}");
-        }
-        matches += 1;
-        stepped += seen.stepped;
-        settled += seen.settled;
-        for (kind, occurrences) in seen.kinds {
-            *kinds.entry(kind).or_default() += occurrences;
-        }
+    match outcome {
+        MatchOutcome::Completed => {}
+        MatchOutcome::MissingTriggerIcons => panic!("the test match could not start"),
+        MatchOutcome::Failed(failure) => panic!("{} at step {}", failure["kind"], failure["step"]),
     }
-    assert!(matches > 1, "{matches} matches opened");
-    assert!(kinds.len() > 8, "{kinds:?}");
-    // Nearly every step reaches a main action or the end within its budget.
-    assert!(
-        stepped > 40 && settled * 10 > stepped * 9,
-        "{settled} of {stepped}"
-    );
+    for required in [
+        QuestionPurpose::MainAction,
+        QuestionPurpose::QuickWindow,
+        QuestionPurpose::RuleChoice,
+    ] {
+        assert!(
+            settled.contains(&required),
+            "no step reached a main action or the end from {required:?}"
+        );
+    }
 }

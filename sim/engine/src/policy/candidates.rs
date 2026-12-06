@@ -45,7 +45,7 @@ impl Listing {
     }
 
     fn extend(&mut self, choices: impl IntoIterator<Item = Choice>) {
-        for choice in choices {
+        for choice in choices.into_iter().take(self.left().saturating_add(1)) {
             self.push(choice);
         }
     }
@@ -111,6 +111,9 @@ fn combinations(len: usize, size: usize, limit: usize, out: &mut Vec<Vec<usize>>
 fn subsets(len: usize, minimum: usize, maximum: usize, limit: usize) -> Vec<Vec<usize>> {
     let mut out = Vec::new();
     for size in minimum..=maximum.min(len) {
+        if out.len() >= limit {
+            break;
+        }
         combinations(len, size, limit, &mut out);
     }
     out
@@ -161,6 +164,9 @@ fn bounds(cardinality: Cardinality, available: usize) -> (usize, usize) {
 
 fn main_actions(listing: &mut Listing, actions: &MainActions) {
     for intent in &actions.intents {
+        if listing.partial {
+            break;
+        }
         if let MainIntentKind::Attack { targets, .. } = &intent.kind {
             listing.extend(targets.iter().map(|target| Choice::MainAction {
                 intent: intent.clone(),
@@ -315,13 +321,12 @@ fn drive_trigger(listing: &mut Listing, icon: TriggerIcon, targets: &[CardOption
                 target: None,
             }]);
         }
-        TriggerIcon::Front => listing.answers([Answer::DriveTrigger {
-            accept: false,
-            target: None,
-        }]),
+        TriggerIcon::Front => {}
     }
-    // Whether the opposite answer is legal depends on rules the question does not state.
-    listing.partial = true;
+    listing.answers([Answer::DriveTrigger {
+        accept: false,
+        target: None,
+    }]);
 }
 
 #[expect(
@@ -403,18 +408,14 @@ fn decision(listing: &mut Listing, question: &DecisionShape) -> Result<(), Polic
         DecisionShape::Integer { bounds, .. } => {
             let Some(maximum) = bounds.maximum else {
                 listing.answers([Answer::Integer(bounds.minimum)]);
-                listing.partial = true;
+                listing.partial |= bounds.minimum.0 < u64::MAX;
                 return Ok(());
             };
             if maximum.0 < bounds.minimum.0 {
                 return Err(PolicyFailure::InvalidQuestion);
             }
-            let ask = u64::try_from(listing.left().saturating_add(1)).unwrap_or(u64::MAX);
-            listing.answers(
-                (bounds.minimum.0..=maximum.0)
-                    .take(usize::try_from(ask).unwrap_or(usize::MAX))
-                    .map(|value| Answer::Integer(Nat(value))),
-            );
+            listing
+                .answers((bounds.minimum.0..=maximum.0).map(|value| Answer::Integer(Nat(value))));
         }
         DecisionShape::DeclareName(names) => {
             listing.answers(names.iter().cloned().map(Answer::DeclareName));
@@ -440,8 +441,12 @@ fn decision(listing: &mut Listing, question: &DecisionShape) -> Result<(), Polic
         DecisionShape::SearchPartition(question) => partitions(listing, &question.selection)?,
         DecisionShape::MovementCapacity(question) => partitions(listing, &question.selection)?,
         DecisionShape::Distribution(question) => {
-            listing.answers([Answer::Distribution(distribute(question)?)]);
-            listing.partial |= question.members.len() > 1;
+            let shares = distribute(question)?;
+            listing.partial |= shares.len() > 1
+                && shares
+                    .first()
+                    .is_some_and(|share| share.amount.0 > question.minimum.0);
+            listing.answers([Answer::Distribution(shares)]);
         }
         DecisionShape::SearchReplacement(_) => listing.answers([
             Answer::SearchReplacement(SearchReplacementAnswer::Original),

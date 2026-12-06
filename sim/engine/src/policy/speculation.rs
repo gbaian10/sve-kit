@@ -31,8 +31,8 @@ pub enum Standing {
     Fault,
 }
 
-/// How much of a game one branch wrote: what a copy that shared unwritten objects with its
-/// origin would have had to copy.
+/// Object counts from comparing the final branch to its origin. Writes later undone or
+/// repeated with the same value are invisible to this comparison.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Written {
     /// Objects that differ from the origin's, new ones included.
@@ -96,9 +96,8 @@ pub struct Step {
 
 /// A hypothetical game as one seat may suppose it.
 ///
-/// Every card the seat cannot locate was dealt again, and the game draws from its own random
-/// stream, so nothing here follows from the other seat's real cards, a real order or the real
-/// seed. Stepping it never changes the real game.
+/// Hidden cards are dealt on the copy's own stream. Stepping a branch leaves its origin and
+/// the host's game unchanged. See [`super::Stop::speculate`] for limitations on suspended rules.
 pub struct Speculation {
     game: HostedGame,
     viewer: Viewer,
@@ -124,12 +123,6 @@ impl Speculation {
             game: HostedGame::new(game),
             viewer,
         }
-    }
-
-    /// The seat this game was supposed for.
-    #[must_use]
-    pub const fn viewer(&self) -> Viewer {
-        self.viewer
     }
 
     fn open(&self) -> Result<Box<Question>, Closed> {
@@ -248,21 +241,29 @@ impl Speculation {
         let kind = after.advance(choice, meter)?;
         let (settled, returned) = match kind {
             SubmissionKind::Applied | SubmissionKind::Cancelled => after.settle(meter),
-            SubmissionKind::Reverted => (true, true),
+            SubmissionKind::Reverted => (
+                matches!(
+                    after.standing(),
+                    Standing::Asked {
+                        question: QuestionShape::ActionWindow(_),
+                        ..
+                    } | Standing::Finished { .. }
+                ),
+                true,
+            ),
             SubmissionKind::Rejected | SubmissionKind::EngineFault => (false, false),
         };
         meter.written.push(after.written_since(self));
         Some(Step {
             kind,
-            returned: returned || kind == SubmissionKind::Reverted,
+            returned,
             settled,
             after,
         })
     }
 
-    /// How much of `origin` this game wrote since it branched from it.
-    #[must_use]
-    pub fn written_since(&self, origin: &Self) -> Written {
+    /// Object counts for the completed step relative to its origin.
+    fn written_since(&self, origin: &Self) -> Written {
         let (written, objects) = self.game.game().objects_written_since(origin.game.game());
         Written { written, objects }
     }

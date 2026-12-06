@@ -46,6 +46,7 @@ fn selection_problem(question: &SelectionQuestion) -> Result<Problem<'_>, Policy
         candidates,
         bounds: question.cardinality,
         groups: &question.groups,
+        grouped_answer: false,
         roles: &question.roles,
         distinct_names: question.distinct_names,
         distinct_costs: question.distinct_original_costs,
@@ -75,11 +76,12 @@ pub(super) fn selections(
     limit: usize,
 ) -> Result<(Vec<SelectionAnswer>, bool), PolicyFailure> {
     let (solutions, cut) = selection_problem(question)?.solutions(limit)?;
+    let partial = cut || solutions.iter().any(|solution| solution.other_roles);
     let answers = solutions.into_iter().map(|solution| SelectionAnswer {
         targets: solution.targets,
         roles: solution.roles,
     });
-    Ok((answers.collect(), cut))
+    Ok((answers.collect(), partial))
 }
 
 fn search_problem(question: &SearchQuestion) -> Result<Problem<'_>, PolicyFailure> {
@@ -98,6 +100,7 @@ fn search_problem(question: &SearchQuestion) -> Result<Problem<'_>, PolicyFailur
             .collect(),
         bounds: question.cardinality,
         groups: question.groups.as_deref().unwrap_or_default(),
+        grouped_answer: question.groups.is_some(),
         roles: &[],
         distinct_names: question.distinct_names,
         distinct_costs: false,
@@ -197,6 +200,7 @@ struct Problem<'question> {
     candidates: Vec<Candidate<'question>>,
     bounds: Cardinality,
     groups: &'question [SelectionGroup],
+    grouped_answer: bool,
     roles: &'question [SelectionRole],
     distinct_names: bool,
     distinct_costs: bool,
@@ -208,6 +212,7 @@ struct Solution {
     targets: Vec<u64>,
     groups: Vec<Vec<u64>>,
     roles: Vec<TargetRoleAssignment>,
+    other_roles: bool,
 }
 
 struct Budget(u64);
@@ -314,7 +319,7 @@ impl Problem<'_> {
         limit: usize,
         found: &mut Vec<Solution>,
     ) -> Result<(), PolicyFailure> {
-        let Some(role_counts) = role_counts(self.roles, count) else {
+        let Some((role_counts, other_roles)) = role_counts(self.roles, count) else {
             return Ok(());
         };
         let mut group_minimum = 0_usize;
@@ -335,10 +340,16 @@ impl Problem<'_> {
         // Iterative backtracking keeps large candidate domains off the call stack.
         loop {
             budget.spend()?;
-            if selected.len() == count
-                && let Some(solution) = self.complete(&selected, &role_counts, budget)?
-            {
-                found.push(solution);
+            if selected.len() == count {
+                self.complete(&selected, &role_counts, budget, |targets, groups, roles| {
+                    found.push(Solution {
+                        targets: targets.to_vec(),
+                        groups: groups.to_vec(),
+                        roles: roles.to_vec(),
+                        other_roles,
+                    });
+                    found.len() >= limit || !self.grouped_answer
+                })?;
                 if found.len() >= limit {
                     return Ok(());
                 }
@@ -429,7 +440,8 @@ impl Problem<'_> {
         selected: &[usize],
         counts: &[usize],
         budget: &mut Budget,
-    ) -> Result<Option<Solution>, PolicyFailure> {
+        mut accept: impl FnMut(&[u64], &[Vec<u64>], &[TargetRoleAssignment]) -> bool,
+    ) -> Result<(), PolicyFailure> {
         let candidates: Vec<_> = selected
             .iter()
             .filter_map(|index| self.candidates.get(*index))
@@ -439,20 +451,17 @@ impl Problem<'_> {
                 .iter()
                 .try_fold(0_i64, |sum, candidate| sum.checked_add(candidate.cost?));
             let Some(sum) = sum else {
-                return Ok(None);
+                return Ok(());
             };
             if self.floor.is_some_and(|floor| sum < floor) || self.cap.is_some_and(|cap| sum > cap)
             {
-                return Ok(None);
+                return Ok(());
             }
         }
         let targets: Vec<_> = candidates
             .iter()
             .map(|candidate| candidate.handle)
             .collect();
-        let Some(groups) = assign_groups(&targets, self.groups, budget)? else {
-            return Ok(None);
-        };
         let mut remaining = targets.as_slice();
         let mut roles = Vec::new();
         for (role, count) in self.roles.iter().zip(counts) {
@@ -465,17 +474,15 @@ impl Problem<'_> {
             });
             remaining = rest;
         }
-        Ok(Some(Solution {
-            targets,
-            groups,
-            roles,
-        }))
+        assign_groups(&targets, self.groups, budget, |rows| {
+            accept(&targets, rows, &roles)
+        })
     }
 }
 
-fn role_counts(roles: &[SelectionRole], count: usize) -> Option<Vec<usize>> {
+fn role_counts(roles: &[SelectionRole], count: usize) -> Option<(Vec<usize>, bool)> {
     if roles.is_empty() {
-        return Some(Vec::new());
+        return Some((Vec::new(), false));
     }
     let mut ranges = Vec::new();
     let mut required = 0_usize;
@@ -495,24 +502,33 @@ fn role_counts(roles: &[SelectionRole], count: usize) -> Option<Vec<usize>> {
         ranges.push((minimum, maximum));
     }
     let mut left = count.checked_sub(required)?;
-    let counts = ranges
-        .into_iter()
-        .map(|(minimum, maximum)| {
+    let counts: Vec<_> = ranges
+        .iter()
+        .map(|&(minimum, maximum)| {
             let extra = left.min(maximum.saturating_sub(minimum));
             left = left.saturating_sub(extra);
             minimum.saturating_add(extra)
         })
         .collect();
-    (left == 0).then_some(counts)
+    // Two occupied roles can swap targets. A sole occupied role may give one to an empty role.
+    let another = counts.iter().filter(|n| **n > 0).count() > 1
+        || (ranges.iter().zip(&counts).any(|((min, _), n)| n > min)
+            && ranges
+                .iter()
+                .zip(&counts)
+                .any(|((_, max), n)| *n == 0 && *max > 0));
+    (left == 0).then_some((counts, another))
 }
 
 fn assign_groups(
     targets: &[u64],
     groups: &[SelectionGroup],
     budget: &mut Budget,
-) -> Result<Option<Vec<Vec<u64>>>, PolicyFailure> {
+    mut accept: impl FnMut(&[Vec<u64>]) -> bool,
+) -> Result<(), PolicyFailure> {
     if groups.is_empty() {
-        return Ok(Some(Vec::new()));
+        accept(&[]);
+        return Ok(());
     }
     let mut rows = vec![Vec::new(); groups.len()];
     let mut assigned = Vec::<usize>::new();
@@ -523,8 +539,9 @@ fn assign_groups(
         if index == targets.len() {
             if groups.iter().zip(&rows).all(|(group, row)| {
                 u64::try_from(row.len()).is_ok_and(|count| count >= group.cardinality.minimum.0)
-            }) {
-                return Ok(Some(rows));
+            }) && accept(&rows)
+            {
+                return Ok(());
             }
         } else {
             let handle = targets.get(index).ok_or(PolicyFailure::InvalidQuestion)?;
@@ -550,7 +567,7 @@ fn assign_groups(
             }
         }
         let Some(previous) = assigned.pop() else {
-            return Ok(None);
+            return Ok(());
         };
         rows.get_mut(previous)
             .ok_or(PolicyFailure::InvalidQuestion)?

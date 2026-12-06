@@ -75,7 +75,7 @@ impl Game {
         source: impl Fn(&Self, Viewer) -> Option<EffectSource>,
     ) -> Result<()> {
         let ordered = kind != NoticeKind::TemporaryReveal;
-        if !ordered && ids.is_empty() {
+        if self.player_events.suppressed() || (!ordered && ids.is_empty()) {
             return Ok(());
         }
         let mut cards = ids

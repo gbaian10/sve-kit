@@ -32,8 +32,8 @@ fn with_secret(
     initial["players"][them]["zones"]["hand"] = json!([{"id":"other-secret","card":secret}]);
     initial["players"][me]["zones"]["hand"] = json!(
         hand.iter()
-            .enumerate()
-            .map(|(i, card)| json!({"id":format!("quick-{i}"),"card":card}))
+            .zip((0..hand.len()).rev())
+            .map(|(card, id)| json!({"id":format!("quick-{id}"),"card":card}))
             .collect::<Vec<_>>()
     );
     initial["players"][them]["zones"]["field"] = json!([
@@ -173,6 +173,8 @@ fn later_identical_quick_card_keeps_its_native_handle_and_private_origin() {
                 &["unit-amulet", "unit-spell", "unit-spell"],
                 false,
             );
+            let me = if actor == Viewer::P1 { "P1" } else { "P2" };
+            let initial = game.projection(View::Referee).unwrap();
             let native = question(&game, actor);
             let original = native_options(&game, actor).unwrap();
             assert_eq!(original.len(), 2);
@@ -240,20 +242,19 @@ fn later_identical_quick_card_keeps_its_native_handle_and_private_origin() {
                 game.submit_player(actor, command.clone()).kind,
                 SubmissionKind::Applied
             );
-            let me = if actor == Viewer::P1 { "P1" } else { "P2" };
             let state = game.projection(View::Referee).unwrap();
             assert_eq!(state[me]["pp"]["current"], 3);
             assert!(
                 state[me]["cemetery"]
                     .as_array()
                     .unwrap()
-                    .contains(&json!("quick-2"))
+                    .contains(&initial[me]["hand"][2])
             );
             assert!(
                 state[me]["hand"]
                     .as_array()
                     .unwrap()
-                    .contains(&json!("quick-1"))
+                    .contains(&initial[me]["hand"][1])
             );
             let after = exact_authority(&game);
             assert_eq!(

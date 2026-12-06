@@ -911,6 +911,9 @@ impl Game {
         let node = self.replay.node.as_deref().unwrap_or(&self.node);
         let id = format!("{node}:e{}", self.state.next_event);
         self.state.next_event = self.state.next_event.saturating_add(1);
+        if self.player_events.suppressed() {
+            return id;
+        }
         if event.get("by").is_none()
             && let Some(rule) = cause["rule"].as_str()
         {

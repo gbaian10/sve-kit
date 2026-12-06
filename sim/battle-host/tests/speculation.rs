@@ -199,7 +199,7 @@ fn a_think_keeps_to_its_budget_and_to_the_answers_it_may_list() {
     let mut frugal = Thinking::new(Viewer::P1, assumed(decks), 3);
     frugal.inner = frugal.inner.limited(2, 64);
     let mut narrow = Thinking::new(Viewer::P2, assumed(decks), 4);
-    narrow.inner = narrow.inner.limited(5_000, 1);
+    narrow.inner = narrow.inner.limited(u64::MAX, 1);
     let (steps, _winner) = play(&mut open(decks, "limited"), &mut [&mut frugal, &mut narrow]);
 
     assert!(applied(&steps), "{steps:#?}");
@@ -208,7 +208,11 @@ fn a_think_keeps_to_its_budget_and_to_the_answers_it_may_list() {
     // An answer the budget did not reach has no value, and none is invented for it.
     assert!(frugal.iter().any(|thought| thought.scores.contains(&None)));
     let narrow: Vec<&Thought> = narrow.thoughts.iter().flatten().collect();
-    assert!(narrow.iter().all(|thought| thought.candidates.len() <= 1));
+    assert!(
+        narrow
+            .iter()
+            .all(|thought| thought.candidates.len() <= 1 && thought.meter.budget == 5_000)
+    );
     assert!(narrow.iter().any(|thought| thought.partial));
 }
 
@@ -251,7 +255,7 @@ fn a_hypothesis_must_admit_every_card_its_seat_knows() {
         panic!("{refused:?}");
     };
     // The refusal names the seat's own card, which the hypothesis has to add.
-    assert_eq!(cards.len(), 1, "{cards:?}");
+    assert_eq!(cards, &["t-anchor"]);
 }
 
 /// The synthetic export with its unused card reworded: the same printings under another
