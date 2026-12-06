@@ -2,6 +2,7 @@ import { statSync } from "node:fs"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 
 import type { CardData } from "../data/load"
+import { samplePrices } from "../price/sample"
 import {
   ASKER,
   CHANNEL,
@@ -392,6 +393,99 @@ describe("a user install, outside the listed guilds", () => {
     const { fake, reply } = message("[[BP01-030]]", { guildId: STRANGER })
     await handlers.onMessage(fake)
     expect(reply).not.toHaveBeenCalled()
+  })
+})
+
+describe("the site link and the price button, by where the reply is", () => {
+  const typed = (query: string) => ({ options: { getString: () => query } })
+  const priced = () =>
+    createHandlers(settings(), data, undefined, () => Promise.resolve(samplePrices(data)))
+  const outside = (body: Sent) =>
+    outsideOf(drawn(body))?.components.map((item) => (item as { label: string }).label)
+  const mine = { authorizingIntegrationOwners: { 1: ASKER } }
+
+  it("are under a card answered in a listed guild, the price button only with a source of quotes", async () => {
+    const asking = priced()
+    const { fake, reply } = message("[[BP01-030]]")
+    await asking.onMessage(fake)
+    const both = ["svekit で開く", "価格を見る", "画像を小さく", "操作バーを隠す"]
+    expect(outside(sent(reply))).toEqual(both)
+    for (const install of [{ 0: GUILD }, { 0: GUILD, 1: ASKER }]) {
+      const command = interaction("command", {
+        ...typed("BP01-030"),
+        authorizingIntegrationOwners: install,
+      })
+      await asking.onInteraction(command.fake)
+      expect(outside(sent(command.reply))).toEqual(both)
+    }
+    const unpriced = interaction("command", typed("BP01-030"))
+    await handlers.onInteraction(unpriced.fake)
+    expect(outside(sent(unpriced.reply))).toEqual([
+      "svekit で開く",
+      "画像を小さく",
+      "操作バーを隠す",
+    ])
+  })
+
+  it("stay off a card answered through a user install, however it is redrawn", async () => {
+    const asking = priced()
+    // Another server, a DM, and a listed guild the bot is not installed in.
+    for (const guildId of [null, STRANGER, GUILD]) {
+      const command = interaction("command", { ...mine, ...typed("BP01-030"), guildId })
+      await asking.onInteraction(command.fake)
+      const body = sent(command.reply)
+      expect(outside(body)).toEqual(["画像を小さく", "操作バーを隠す"])
+      // Each control of the reply draws it the same: the asker's redraw, a copy for anyone
+      // else, the other image size.
+      const english = controls(body).find((item) => "label" in item && item.label === "English")
+      const shrink = controls(body).find((item) => "label" in item && item.label === "画像を小さく")
+      const own = interaction("button", { ...mine, guildId, customId: english?.custom_id })
+      await asking.onInteraction(own.fake)
+      expect(title(sent(own.update))).toBe("Prototype Dragoon")
+      expect(outside(sent(own.update))).toEqual(["Small image", "Hide controls"])
+      const guest = interaction("button", {
+        ...mine,
+        guildId,
+        customId: english?.custom_id,
+        user: { id: OTHER },
+      })
+      await asking.onInteraction(guest.fake)
+      expect(sent(guest.reply).flags).toBe(V2 | HIDDEN)
+      expect(outside(sent(guest.reply))).toEqual(["Small image"])
+      const small = interaction("button", { ...mine, guildId, customId: shrink?.custom_id })
+      await asking.onInteraction(small.fake)
+      expect(outside(sent(small.update))).toEqual(["画像を大きく", "操作バーを隠す"])
+      const multiple = interaction("command", { ...mine, ...typed("BP01-002"), guildId })
+      await asking.onInteraction(multiple.fake)
+      const printings = controls(sent(multiple.reply)).find((item) => item.type === 3)
+      const alternate = printings?.options.find(({ label }) => label.startsWith("BP01-002a"))
+      const menu = interaction("select", {
+        ...mine,
+        guildId,
+        customId: printings?.custom_id,
+        values: [alternate?.value],
+      })
+      await asking.onInteraction(menu.fake)
+      const selected = sent(menu.update)
+      expect(footerOf(drawn(selected))).toContain("BP01-002a")
+      expect(outside(selected)).toEqual(["画像を小さく", "操作バーを隠す"])
+    }
+  })
+
+  it("leave the list of candidates without the link to the site through a user install", async () => {
+    const link = (body: Sent) => controls(body).some((item) => "url" in item)
+    const here = interaction("command", typed("BP01-0"))
+    await handlers.onInteraction(here.fake)
+    expect(link(sent(here.reply))).toBe(true)
+    const elsewhere = interaction("command", { ...mine, ...typed("BP01-0"), guildId: null })
+    await handlers.onInteraction(elsewhere.fake)
+    expect(link(sent(elsewhere.reply))).toBe(false)
+    const language = controls(sent(elsewhere.reply)).find(
+      (item) => "label" in item && item.label === "English",
+    )
+    const read = interaction("button", { ...mine, guildId: null, customId: language?.custom_id })
+    await handlers.onInteraction(read.fake)
+    expect(link(sent(read.update))).toBe(false)
   })
 })
 
