@@ -2,6 +2,7 @@
 
 use super::number_plan::NaturalAmountPlan;
 use super::{Execution, Game, InstructionOutcome, Result, invalid, seat_name, unsupported};
+use crate::game::rule_event::NumberChange;
 use crate::ir::{
     Action, Binding, ChoiceDomain, Control, CounterChangeEvent, CounterKind, CounterOperation,
     Expr, FollowPermission, Holder, Instruction, Int, IntOperation, Nat, NatRead, ObjectOperand,
@@ -9,7 +10,6 @@ use crate::ir::{
     Selector, ZoneKind,
 };
 use crate::ir::{counter_caps, x_pp};
-use serde_json::json;
 
 const fn object_holder(holder: &Holder) -> bool {
     matches!(
@@ -190,14 +190,18 @@ impl Game {
         if change.delta.0 == 0 {
             return Ok(());
         }
-        let id = execution.object_id(object)?.to_owned();
-        self.object_mut(&id)?
+        let id = execution.object_id(object)?;
+        self.object_mut(id)?
             .state
             .set_counter(&change.kind.0, change.after.0);
-        let name = self.catalog.counter_name(&change.kind.0);
-        self.emit(
-            json!({"kind":"カウンター","object":id,"name":name,"delta":change.delta.0,
-                "before":change.before.0,"after":change.after.0}),
+        self.emit_counter_change(
+            id,
+            &change.kind.0,
+            NumberChange {
+                before: change.before.0.into(),
+                after: change.after.0.into(),
+                amount: change.delta.0,
+            },
             &execution.frame().cause,
             group,
         );
@@ -315,28 +319,20 @@ impl Game {
             .map_err(invalid)?
             .checked_sub(i64::try_from(before.0).map_err(invalid)?)
             .ok_or_else(|| invalid("counter delta overflow"))?;
-        let key = self.catalog.keyword_id(&kind.0);
+        let change = CounterChangeEvent {
+            holder: RuntimeHolder::Object { object: reference },
+            kind: CounterKind(self.catalog.keyword_id(&kind.0)),
+            before,
+            after: Nat(after),
+            delta: Int(delta),
+        };
         if delta != 0 {
-            self.object_mut(&id)?.state.set_counter(&key, after);
             let group = self.group();
-            let name = self.catalog.counter_name(&key);
-            self.emit(
-                json!({"kind":"カウンター","object":id,"name":name,"delta":delta,
-                    "before":before.0,"after":after}),
-                &execution.frame().cause,
-                group,
-            );
+            self.commit_counter_change(execution, &change, group)?;
         }
-        execution.receipts.insert(
-            instruction.receipt,
-            InstructionOutcome::Counter(CounterChangeEvent {
-                holder: RuntimeHolder::Object { object: reference },
-                kind: CounterKind(key),
-                before,
-                after: Nat(after),
-                delta: Int(delta),
-            }),
-        );
+        execution
+            .receipts
+            .insert(instruction.receipt, InstructionOutcome::Counter(change));
         Ok(Quantity {
             amount: Int(delta.saturating_abs()),
             unit: QuantityUnit::Counters,

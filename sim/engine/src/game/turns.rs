@@ -1,5 +1,6 @@
+use crate::game::rule_event::{EventCause, RuleEvent};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use super::{Game, Seat};
 use crate::{EngineFailure, Result, invalid};
@@ -142,8 +143,11 @@ impl Game {
             if self.state.schedule.consume_skip(candidate) {
                 let group = self.group();
                 self.emit(
-                    json!({"kind":"ターンスキップ","player":candidate,"extra":extra.is_some()}),
-                    &json!({"rule":"5.26.2"}),
+                    &RuleEvent::SkipTurn {
+                        player: candidate.name(),
+                        extra: extra.is_some(),
+                    },
+                    &EventCause::rule("5.26.2"),
                     group,
                 );
             } else {

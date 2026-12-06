@@ -6,6 +6,7 @@ use super::turn_state::{
     Battle, EndStage, EndingRule, Flow, GameOutcome, SavedField, StartCheck, TurnPhase,
 };
 use crate::game::object_state::{Flag, ObjectNumber};
+use crate::game::rule_event::{EventCause, RuleEvent};
 use crate::ir::Phase;
 use crate::ir::{ELEMENTAL_TRAITS, trait_matches};
 use alloc::collections::BTreeMap;
@@ -181,7 +182,7 @@ impl Game {
         let mut frame = self.frame_for(source)?;
         frame.reference = reference;
         frame.decision = decision.clone();
-        frame.cause = json!({"decision":self.node});
+        frame.cause = EventCause::Decision(Arc::clone(&self.node));
         Ok(frame)
     }
 
@@ -211,7 +212,7 @@ impl Game {
             return Ok(false);
         }
         let before = SnapshotId(self.state.ir_epoch);
-        let cause = json!({"decision":self.node});
+        let cause = EventCause::Decision(Arc::clone(&self.node));
         self.change_posture(&[id.into()], true, &cause)?;
         self.bump(&format!("{}.attacks", self.active()), 1);
         self.bump(&format!("{id}.attacks"), 1);
@@ -236,7 +237,10 @@ impl Game {
         }
         let group = self.group();
         let event = self.emit(
-            json!({"kind":"攻撃","attacker":id,"target":target}),
+            &RuleEvent::Attack {
+                attacker: id,
+                target,
+            },
             &cause,
             group,
         );
@@ -245,7 +249,7 @@ impl Game {
         self.state.flow = Flow::Battle(Arc::new(Battle {
             attacker: SavedField::Value(id.into()),
             attacker_generation: SavedField::Value(self.object(id)?.generation),
-            cause: SavedField::Value(json!({"event":event})),
+            cause: SavedField::Value(EventCause::Event(event)),
             decision: SavedField::Value(decision.clone()),
             target: SavedField::Value(target.into()),
             target_generation: SavedField::from_option(if target.ends_with(".leader") {
@@ -346,7 +350,7 @@ impl Game {
                     Value::Null,
                     battle.decision.value().unwrap_or(&Value::Null),
                 )?;
-                frame.cause = battle.cause.value().cloned().unwrap_or(Value::Null);
+                frame.cause = battle.cause.value().cloned().unwrap_or_default();
                 let mut hits = vec![
                     json!({"source":source,"source_generation":self.object(source)?.generation,"target":target,"amount":self.internal_combat_damage(source)?,"battle":true,"attack":true}),
                 ];
@@ -427,7 +431,11 @@ impl Game {
     }
 
     pub(in crate::game) fn apply_end_guard(&mut self, selected: &[String]) -> Result<()> {
-        self.change_posture(selected, true, &json!({"decision":self.node}))?;
+        self.change_posture(
+            selected,
+            true,
+            &EventCause::Decision(Arc::clone(&self.node)),
+        )?;
         self.state.flow = Flow::End {
             stage: EndStage::Quick,
         };
@@ -457,7 +465,7 @@ impl Game {
     pub(in crate::game) fn apply_end_discard(&mut self, selected: &[String]) -> Result<()> {
         let frame = Frame {
             controller: self.active().into(),
-            cause: json!({"rule":"7.4.7"}),
+            cause: EventCause::rule("7.4.7"),
             ..Frame::default()
         };
         let pending = self.internal_prepare_rule_discard(selected, &frame)?;
@@ -521,9 +529,9 @@ impl Game {
             "maximum_pp",
             before_max,
             max,
-            &json!({"rule":"7.2.1"}),
+            &EventCause::rule("7.2.1"),
         );
-        self.record_player_resource(seat, "pp", before, max, &json!({"rule":"7.2.2"}));
+        self.record_player_resource(seat, "pp", before, max, &EventCause::rule("7.2.2"));
         let mut standing = Vec::new();
         for id in self.zone_ids(seat, "field") {
             if !self.restricted(id, "normal_stand")? && !self.internal_rule_stand_blocked(id)? {
@@ -536,11 +544,11 @@ impl Game {
                 .state
                 .set_flag(Flag::EnteredThisTurn, false);
         }
-        self.change_posture(&standing, false, &json!({"rule":"7.2.3"}))?;
+        self.change_posture(&standing, false, &EventCause::rule("7.2.3"))?;
         self.internal_finish_rule_stand()?;
         let frame = Frame {
             controller: seat.into(),
-            cause: json!({"rule":"7.2.4"}),
+            cause: EventCause::rule("7.2.4"),
             ..Frame::default()
         };
         if !prevent_draw
@@ -576,7 +584,11 @@ impl Game {
             let player_batch = self.player_event_mark();
             for seat in winners {
                 self.emit(
-                    json!({"kind":"勝利","player":seat,"ability":frame.reference}),
+                    &RuleEvent::Result {
+                        player: &seat,
+                        won: true,
+                        ability: Some(&frame.reference),
+                    },
                     &frame.cause,
                     group,
                 );
@@ -609,7 +621,11 @@ impl Game {
         let player_batch = self.player_event_mark();
         for loser in losers {
             self.emit(
-                json!({"kind":"敗北","player":loser,"ability":frame.reference}),
+                &RuleEvent::Result {
+                    player: &loser,
+                    won: false,
+                    ability: Some(&frame.reference),
+                },
                 &frame.cause,
                 group,
             );
@@ -656,8 +672,12 @@ impl Game {
             for (seat, rule) in losers {
                 let rule = rule.number();
                 self.emit(
-                    json!({"kind":"敗北","player":seat,"by":format!("rule-{rule}")}),
-                    &json!({"rule":rule}),
+                    &RuleEvent::Result {
+                        player: seat.name(),
+                        won: false,
+                        ability: None,
+                    },
+                    &EventCause::rule(rule),
                     group,
                 );
             }

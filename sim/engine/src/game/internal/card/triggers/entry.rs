@@ -5,6 +5,8 @@ use super::{
     Game, PlayerId, Result, SnapshotId, SourceInformation, TriggerAggregation, TriggerCondition,
     ZoneKind, invalid, player_id, unsupported,
 };
+#[cfg(feature = "runner")]
+use crate::game::EventCause;
 use crate::game::internal::admission::PlannedAbility;
 use crate::game::internal::conditions::subject as subject_condition;
 use crate::game::internal::movement::ENTRY_WITHOUT_FANFARE;
@@ -13,7 +15,7 @@ use crate::game::object_state::ObjectText;
 use crate::game::{Frame, Object};
 use crate::ir::events::subject::{SubjectFields, SubjectFilter, SubjectInformation};
 use crate::ir::optional_payment;
-use crate::ir::{EnterFieldEvent, EntryMethod, EntryOrigin, ExecutionId, ObjectRef};
+use crate::ir::{EnterFieldEvent, EntryMethod, EntryOrigin, ObjectRef};
 use crate::ir::{KeywordId, LimitSpec};
 use core::mem;
 use serde_json::Value;
@@ -117,27 +119,23 @@ fn entry_origin(game: &Game, previous: &Object) -> Result<EntryOrigin> {
 }
 
 fn entry_cause(frame: &Frame) -> Result<(Cause, PlayerId, EntryMethod)> {
-    Ok(
-        if let Some(execution) = frame.cause["effect"]["execution"].as_u64() {
-            (
-                Cause::Effect {
-                    execution: ExecutionId(execution),
-                },
-                player_id(&frame.controller)?,
-                EntryMethod::AbilityPut,
-            )
-        } else if frame.decision["do"] == "play" {
-            (
-                Cause::PlayerAction {
-                    player: player_id(&frame.controller)?,
-                },
-                player_id(&frame.controller)?,
-                EntryMethod::Play,
-            )
-        } else {
-            return Err(unsupported("entry without admitted authority cause"));
-        },
-    )
+    Ok(if let Some(execution) = frame.cause.execution() {
+        (
+            Cause::Effect { execution },
+            player_id(&frame.controller)?,
+            EntryMethod::AbilityPut,
+        )
+    } else if frame.decision["do"] == "play" {
+        (
+            Cause::PlayerAction {
+                player: player_id(&frame.controller)?,
+            },
+            player_id(&frame.controller)?,
+            EntryMethod::Play,
+        )
+    } else {
+        return Err(unsupported("entry without admitted authority cause"));
+    })
 }
 
 impl Game {
@@ -235,7 +233,7 @@ impl Game {
         previous: &[Object],
         before: SnapshotId,
         frame: &Frame,
-        #[cfg(feature = "runner")] entered: &[(Object, Value)],
+        #[cfg(feature = "runner")] entered: &[(Object, EventCause)],
     ) -> Result<()> {
         if previous.is_empty()
             || (!self.has_delayed_entries()
@@ -366,7 +364,7 @@ impl Game {
 #[cfg(feature = "runner")]
 fn retain_entry_cause(
     pending: &mut super::PendingOccurrence,
-    entered: &[(Object, Value)],
+    entered: &[(Object, EventCause)],
     id: &str,
 ) {
     pending.entry_cause = entered

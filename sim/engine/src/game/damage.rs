@@ -3,9 +3,10 @@ use super::internal::{DamageOccurrence, SourceSnapshot};
 use super::player::events::ActionDetails;
 use super::{BTreeMap, Frame, Game, int, string};
 use crate::game::object_state::{Flag, ObjectNumber};
+use crate::game::rule_event::{NumberChange, RuleEvent};
 use crate::ir::{DamageEvent, DamageFlags, SnapshotId};
 use crate::{EngineFailure, Result, invalid};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 pub(super) fn damage_flags(hit: &Value) -> DamageFlags {
     let combat = hit["battle"] == true
@@ -105,7 +106,15 @@ impl Game {
                 .or_else(|| self.battle_source_generation(hit));
             let player_source = self.player_source_before(source, source_generation);
             let player_step = self.emit(
-                json!({"kind":"ダメージ","source":source,"target":id,"amount":amount,"before":before,"after":after}),
+                &RuleEvent::Damage {
+                    source,
+                    target: id,
+                    change: NumberChange {
+                        before,
+                        after,
+                        amount,
+                    },
+                },
                 &frame.cause,
                 group,
             );

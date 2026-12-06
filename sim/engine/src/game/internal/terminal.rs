@@ -1,10 +1,10 @@
 //! Termination commits the executed prefix and releases every continuation without rollback.
 
 use super::{ExecutionId, Game, PlayerId, Progress, Result, invalid, seat_name};
+use crate::game::rule_event::{EventCause, RuleEvent};
 use crate::game::turn_state::{EndingRule, GameOutcome};
 use crate::game::{Seat, Step};
 use core::mem::take;
-use serde_json::json;
 
 /// Successful rules termination; an interrupted execution has no resolved fact.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -69,8 +69,12 @@ impl Game {
         });
         let group = self.group();
         self.emit(
-            json!({"kind":"敗北","player":seat,"by":"rule-1.2.3"}),
-            &json!({"rule":"1.2.3"}),
+            &RuleEvent::Result {
+                player: seat,
+                won: false,
+                ability: None,
+            },
+            &EventCause::rule("1.2.3"),
             group,
         );
         Ok(Terminal {

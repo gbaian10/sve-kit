@@ -3,7 +3,6 @@ use crate::game::player::events::{
     ActionEvent, EventCard, EventSubject, PresentationOp, ProvisionalBatch,
 };
 use crate::game::player::observation::CardProperties;
-use serde_json::json;
 
 fn result(rule: &str) -> EventKind {
     EventKind::Result {
@@ -19,12 +18,12 @@ fn journal(rules: &[&str]) -> Journal {
         recording: Recording::Active,
         ..Journal::default()
     };
-    for rule in rules {
+    for &rule in rules {
         journal.push(
             [Ok(Some(result(rule))), Ok(Some(result(rule)))],
             None,
-            &json!({"rule":rule}),
-            format!("unit/{rule}"),
+            &EventCause::Rule(rule.to_owned().into()),
+            EventGroup::Fact(journal.serial),
             None,
             true,
         );
@@ -179,8 +178,8 @@ fn a_fault_withdraws_exactly_the_discarded_scopes_and_never_reissues_them() {
         journal.push(
             [Ok(Some(result(rule))), Ok(Some(result(rule)))],
             None,
-            &json!({"rule":rule}),
-            format!("unit/{rule}"),
+            &EventCause::Rule(rule.to_owned().into()),
+            EventGroup::Fact(journal.serial),
             None,
             true,
         );
@@ -219,8 +218,8 @@ fn a_fault_withdraws_exactly_the_discarded_scopes_and_never_reissues_them() {
     journal.push(
         [Ok(Some(result("retry"))), Ok(Some(result("retry")))],
         None,
-        &json!({"rule":"retry"}),
-        "unit/retry".into(),
+        &EventCause::rule("retry"),
+        EventGroup::Fact(journal.serial),
         None,
         true,
     );
@@ -258,8 +257,8 @@ fn a_restoration_that_keeps_a_shown_batch_withdraws_and_promotes_nothing() {
     journal.push(
         [Ok(Some(result("lost"))), Ok(Some(result("lost")))],
         None,
-        &json!({"rule":"lost"}),
-        "unit/lost".into(),
+        &EventCause::rule("lost"),
+        EventGroup::Fact(journal.serial),
         None,
         true,
     );
@@ -292,8 +291,8 @@ fn a_rules_rollback_of_a_shown_batch_stops_that_viewers_history() {
     journal.push(
         [Ok(Some(result("shown"))), Ok(Some(result("shown")))],
         None,
-        &json!({"rule":"shown"}),
-        "unit/shown".into(),
+        &EventCause::rule("shown"),
+        EventGroup::Fact(journal.serial),
         None,
         true,
     );
@@ -370,8 +369,8 @@ fn reveal_and_hide(journal: &mut Journal) {
         journal.push(
             [Ok(Some(kind.clone())), Ok(Some(kind))],
             None,
-            &json!({"rule":name}),
-            format!("unit/{name}"),
+            &EventCause::Rule(name.to_owned().into()),
+            EventGroup::Fact(journal.serial),
             None,
             true,
         );
@@ -436,8 +435,8 @@ fn a_batch_the_viewer_cannot_identify_keeps_holding_back_what_is_recorded_after_
     journal.push(
         [Ok(Some(reveal("board"))), Ok(Some(reveal("board")))],
         None,
-        &json!({"rule":"later"}),
-        "unit/later".into(),
+        &EventCause::rule("later"),
+        EventGroup::Fact(journal.serial),
         None,
         true,
     );
@@ -523,8 +522,8 @@ fn record(journal: &mut Journal, rule: &str) {
     journal.push(
         [Ok(Some(result(rule))), Ok(Some(result(rule)))],
         None,
-        &json!({"rule":rule}),
-        format!("unit/{rule}"),
+        &EventCause::Rule(rule.to_owned().into()),
+        EventGroup::Fact(journal.serial),
         None,
         true,
     );

@@ -1,5 +1,6 @@
 //! Evolution facts are captured around the actual rule procedure, after its effective print changes.
 use super::{Cause, Game, Result, SnapshotId, player_id, unsupported};
+use crate::game::EventCause;
 use crate::game::Frame;
 use crate::game::internal::SubjectHistoryEvent;
 use crate::game::internal::admission::PlannedAbility;
@@ -8,8 +9,8 @@ use crate::ir::events::subject::SubjectInformation;
 use crate::ir::events::subject::{SubjectFields, SubjectFilter};
 use crate::ir::{Ability, AbilityOrigin, KeywordId};
 use crate::ir::{
-    Characteristics, EventPattern, EventPayload, EvolutionState, EvolveEvent, ExecutionId,
-    TriggerCondition, ZoneKind,
+    Characteristics, EventPattern, EventPayload, EvolutionState, EvolveEvent, TriggerCondition,
+    ZoneKind,
 };
 
 use crate::ir::events::subscriptions;
@@ -145,17 +146,15 @@ impl Game {
         form: &str,
         super_evolved: bool,
         plan: Option<EvolutionPlan>,
-        original_cause: &serde_json::Value,
+        original_cause: &EventCause,
         frame: &Frame,
     ) -> Result<()> {
         self.internal_record_subject_event(holder, SubjectHistoryEvent::Evolve)?;
         let Some(plan) = plan else { return Ok(()) };
         let observers = self.evolution_observers()?;
         let subject_controller = player_id(&self.object(holder)?.controller)?;
-        let cause = if let Some(execution) = original_cause["effect"]["execution"].as_u64() {
-            Cause::Effect {
-                execution: ExecutionId(execution),
-            }
+        let cause = if let Some(execution) = original_cause.execution() {
+            Cause::Effect { execution }
         } else if frame.decision["do"] == "evolve" {
             Cause::PlayerAction {
                 player: subject_controller,

@@ -37,6 +37,7 @@ use crate::battle::tests::rule_fixtures;
 pub mod replay;
 mod resources;
 mod restrictions;
+mod rule_event;
 mod rules;
 #[cfg(all(test, feature = "runner"))]
 #[path = "../tests/selfplay/run.rs"]
@@ -57,6 +58,7 @@ use object_state::ObjectState;
 use object_table::{ObjectNumbers, ObjectTable};
 use player_state::{Leader, Member, Players, Pp, Seat, Zone, Zones};
 use randomness::{RandomCursors, RandomScripts};
+use rule_event::EventCause;
 use turn_state::{Flow, GameOutcome, Room, Turn};
 
 use serde::{Deserialize, Serialize};
@@ -174,7 +176,8 @@ struct Frame {
     values: BTreeMap<String, Value>,
     reference: Value,
     decision: Value,
-    cause: Value,
+    cause: EventCause,
+    movement_rules: BTreeMap<String, &'static str>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -274,6 +277,8 @@ pub struct Game {
     state: State,
     #[serde(skip)]
     emitted: Vec<Value>,
+    #[serde(skip)]
+    skip_step_events: bool,
     #[serde(skip)]
     node: Arc<str>,
     #[serde(
@@ -629,6 +634,7 @@ impl Game {
             catalog,
             state,
             emitted: Vec::new(),
+            skip_step_events: false,
             node: "opening".into(),
             typed: None,
             prepared: BTreeMap::new(),
@@ -931,29 +937,6 @@ impl Game {
             .unwrap_or_else(|| Arc::from(format!("{prefix}{}", self.state.next_decision)))
     }
 
-    fn emit(&mut self, mut event: Value, cause: &Value, group: u64) -> String {
-        let node = self.replay.node.as_deref().unwrap_or(&self.node);
-        let id = format!("{node}:e{}", self.state.next_event);
-        self.state.next_event = self.state.next_event.saturating_add(1);
-        if self.player_events.suppressed() {
-            return id;
-        }
-        if event.get("by").is_none()
-            && let Some(rule) = cause["rule"].as_str()
-        {
-            event["by"] = json!(format!("rule-{rule}"));
-        }
-        event["id"] = json!(id);
-        event["cause"] = cause.clone();
-        event["group"] = json!(group);
-        self.record_player_step(&event);
-        #[cfg(feature = "runner")]
-        if self.referee_events.is_some() {
-            self.referee_trace_event(event.clone());
-        }
-        self.emitted.push(event);
-        id
-    }
     const fn group(&mut self) -> u64 {
         let group = self.state.next_group;
         self.state.next_group = group.saturating_add(1);

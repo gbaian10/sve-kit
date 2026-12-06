@@ -95,6 +95,9 @@ impl HostedGame {
     #[must_use]
     pub fn new(mut game: Game) -> Self {
         game.player_inputs = InputCache(Some(OnceLock::new()));
+        // Hosts consume the player journal. Only the authority-facing APIs need Step JSON.
+        game.skip_step_events = true;
+        game.emitted.clear();
         Self(game)
     }
 

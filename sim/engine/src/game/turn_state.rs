@@ -1,3 +1,4 @@
+use crate::game::EventCause;
 use alloc::collections::{BTreeMap, VecDeque};
 use alloc::sync::Arc;
 use serde::de::Error as _;
@@ -195,7 +196,7 @@ pub(super) struct Battle {
     #[serde(default, skip_serializing_if = "SavedField::is_omitted")]
     pub(super) attacker_generation: SavedField<u64>,
     #[serde(default, skip_serializing_if = "SavedField::is_omitted")]
-    pub(super) cause: SavedField<Value>,
+    pub(super) cause: SavedField<EventCause>,
     #[serde(default, skip_serializing_if = "SavedField::is_omitted")]
     pub(super) decision: SavedField<Value>,
     #[serde(default, skip_serializing_if = "SavedField::is_omitted")]

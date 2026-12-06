@@ -129,8 +129,9 @@ impl Game {
         }
         let actor = player_id(&frame.controller)?;
         let rule = self.rule_id(
-            frame.cause["rule"]
-                .as_str()
+            frame
+                .cause
+                .rule_number()
                 .ok_or_else(|| invalid("missing discard rule"))?,
         )?;
         let pending =

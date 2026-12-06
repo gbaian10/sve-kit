@@ -15,6 +15,7 @@ use crate::game::knowledge::PublishedKnowledge;
 use crate::game::legal::subsets;
 use crate::game::object_state::ObjectText;
 use crate::game::player::events::PendingCancelReason;
+use crate::game::rule_event::RuleEvent;
 use crate::ir::flip_cost as flip_payment;
 use crate::ir::material_sets;
 use crate::ir::quick::{is_printed_quick, printed_activation};
@@ -44,7 +45,7 @@ use alloc::borrow::Cow;
 use alloc::collections::{BTreeMap, BTreeSet, VecDeque};
 use alloc::sync::Arc;
 use core::slice::from_ref;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 /// A formal play exposes a question or a fully committed result, never partial receipts.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1989,7 +1990,9 @@ impl Game {
             self.internal_commit_card_play(&execution.context.source, seat_name(controller)?)?;
             let group = self.group();
             let player_step = self.emit(
-                json!({"kind":"プレイ","object":execution.context.source}),
+                &RuleEvent::Play {
+                    object: &execution.context.source,
+                },
                 &execution.frame().cause,
                 group,
             );

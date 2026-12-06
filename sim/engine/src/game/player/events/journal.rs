@@ -4,12 +4,13 @@ use super::{
     ActionKind, EventError, EventId, EventKind, EventLocation, PlayerEvent, PlayerEventBatch,
     Viewer,
 };
+use crate::game::EventCause;
 use crate::game::Game;
 use crate::game::player::ObjectHandle;
+use crate::ir::{EffectId, ExecutionId};
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
 use core::mem::take;
-use serde_json::Value;
 
 pub(super) const fn index(viewer: Viewer) -> usize {
     match viewer {
@@ -18,12 +19,15 @@ pub(super) const fn index(viewer: Viewer) -> usize {
     }
 }
 
-fn coordinate(map: &mut Arc<BTreeMap<String, u64>>, key: &str) -> u64 {
+fn coordinate<K>(map: &mut Arc<BTreeMap<K, u64>>, key: &K) -> u64
+where
+    K: Clone + Ord,
+{
     if let Some(value) = map.get(key) {
         return *value;
     }
     let value = u64::try_from(map.len()).unwrap_or(u64::MAX);
-    Arc::make_mut(map).insert(key.into(), value);
+    Arc::make_mut(map).insert(key.clone(), value);
     value
 }
 
@@ -32,9 +36,9 @@ struct ViewerLog {
     stream: Arc<()>,
     chunks: Arc<[Arc<PlayerEventBatch>]>,
     count: u64,
-    causes: Arc<BTreeMap<String, u64>>,
-    groups: Arc<BTreeMap<String, u64>>,
-    parents: Arc<BTreeMap<String, EventId>>,
+    causes: Arc<BTreeMap<EventCause, u64>>,
+    groups: Arc<BTreeMap<EventGroup, u64>>,
+    parents: Arc<BTreeMap<Arc<str>, EventId>>,
     fault: bool,
     presentation: Presentation,
 }
@@ -64,10 +68,9 @@ impl ViewerLog {
 pub(super) struct Pending {
     serial: u64,
     batch: u64,
-    pub(super) step: Option<String>,
-    cause: String,
-    parent: Option<String>,
-    group: String,
+    pub(super) step: Option<Arc<str>>,
+    cause: EventCause,
+    group: EventGroup,
     pub(super) object: Option<String>,
     pub(super) generation: Option<u64>,
     pub(super) before_generation: Option<u64>,
@@ -76,6 +79,17 @@ pub(super) struct Pending {
     prefix: bool,
     ordering: BatchOrder,
     pub(super) views: [Result<Option<EventKind>, EventError>; 2],
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(in crate::game) enum EventGroup {
+    Step(u64),
+    Fact(u64),
+    Stat {
+        execution: ExecutionId,
+        effect: EffectId,
+    },
+    Phase(u64),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -247,9 +261,9 @@ impl Journal {
     pub(super) fn push(
         &mut self,
         views: [Result<Option<EventKind>, EventError>; 2],
-        step: Option<String>,
-        cause: &Value,
-        group: String,
+        step: Option<Arc<str>>,
+        cause: &EventCause,
+        group: EventGroup,
         object: Option<String>,
         sealed: bool,
     ) {
@@ -274,8 +288,7 @@ impl Journal {
             serial,
             batch: serial,
             step,
-            cause: cause.to_string(),
-            parent: cause["event"].as_str().map(str::to_owned),
+            cause: cause.clone(),
             group,
             object,
             generation: None,
@@ -330,12 +343,12 @@ impl Journal {
                 let cause = coordinate(&mut log.causes, &entry.cause);
                 let group = coordinate(&mut log.groups, &entry.group);
                 let parent = entry
-                    .parent
-                    .as_ref()
+                    .cause
+                    .parent()
                     .and_then(|key| log.parents.get(key))
                     .cloned();
                 if let Some(step) = &entry.step {
-                    Arc::make_mut(&mut log.parents).insert(step.clone(), id.clone());
+                    Arc::make_mut(&mut log.parents).insert(Arc::clone(step), id.clone());
                 }
                 batch.push(PlayerEvent {
                     id,
@@ -352,7 +365,7 @@ impl Journal {
             }
             // Everything uncommitted has now committed, so a scope left open lost its source.
             log.fault |= !log.presentation.settled();
-            if !log.fault {
+            if !log.fault && !batches.is_empty() {
                 let mut chunks = log.chunks.to_vec();
                 chunks.extend(batches);
                 log.chunks = Arc::from(chunks);
@@ -512,21 +525,21 @@ impl Game {
         &mut self,
         views: [Result<Option<EventKind>, EventError>; 2],
     ) {
-        self.record_player_fact_views(views, &serde_json::json!({"rule":"pending"}), None);
+        self.record_player_fact_views(views, &EventCause::rule("pending"), None);
     }
 
     pub(in crate::game) fn record_player_fact_views(
         &mut self,
         views: [Result<Option<EventKind>, EventError>; 2],
-        cause: &Value,
-        group: Option<String>,
+        cause: &EventCause,
+        group: Option<EventGroup>,
     ) {
         let serial = self.player_events.serial;
         self.player_events.push(
             views,
             None,
             cause,
-            group.unwrap_or_else(|| format!("fact/{serial}")),
+            group.unwrap_or(EventGroup::Fact(serial)),
             None,
             true,
         );
@@ -569,8 +582,8 @@ impl Game {
         self.player_events.push(
             views,
             None,
-            &serde_json::json!({"rule":"phase"}),
-            format!("phase/{serial}"),
+            &EventCause::rule("phase"),
+            EventGroup::Phase(serial),
             None,
             true,
         );

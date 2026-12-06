@@ -6,6 +6,7 @@ use super::legal::permutations;
 use super::turn_state::{Flow, OpeningFlow, OpeningStage, TurnPhase};
 use super::{Frame, Game, Member, Pp, Seat, Zone, list, string};
 use crate::game::object_state::Flag;
+use crate::game::rule_event::{EventCause, Location, RuleEvent};
 use crate::ir::Position;
 use crate::{EngineFailure, Result, invalid};
 use alloc::collections::{BTreeMap, VecDeque};
@@ -50,7 +51,7 @@ impl Game {
             if opening_resources {
                 let frame = Frame {
                     controller: seat.into(),
-                    cause: json!({"rule":"14.3.1.2"}),
+                    cause: EventCause::rule("14.3.1.2"),
                     ..Frame::default()
                 };
                 for _ in 0_u8..5 {
@@ -174,7 +175,7 @@ impl Game {
                 for controller in ["P1", "P2"] {
                     let frame = Frame {
                         controller: controller.into(),
-                        cause: json!({"rule":"6.2.1.7"}),
+                        cause: EventCause::rule("6.2.1.7"),
                         ..Frame::default()
                     };
                     self.deal_opening(controller, &frame)?;
@@ -186,7 +187,7 @@ impl Game {
                 if decision["redo"] == true {
                     let frame = Frame {
                         controller: seat.into(),
-                        cause: json!({"rule":"6.2.1.8"}),
+                        cause: EventCause::rule("6.2.1.8"),
                         ..Frame::default()
                     };
                     let order = list(&decision["order"])
@@ -232,8 +233,20 @@ impl Game {
         self.learn(seat, id, true)?;
         let group = self.group();
         self.emit(
-            json!({"kind":"場に出す","object":id,"from":format!("{seat}.deck"),"to":format!("{seat}.field"),"face_up":false}),
-            &json!({"rule":"14.4.3.1"}),
+            &RuleEvent::Enter {
+                object: id,
+                from: Location {
+                    controller: seat,
+                    zone: "deck",
+                },
+                to: Location {
+                    controller: seat,
+                    zone: "field",
+                },
+                card: None,
+                face_up: Some(false),
+            },
+            &EventCause::rule("14.4.3.1"),
             group,
         );
         self.player_movement_after(player_before);

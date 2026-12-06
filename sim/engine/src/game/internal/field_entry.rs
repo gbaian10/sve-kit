@@ -52,7 +52,7 @@ impl Game {
         let Some(source) = &frame.entry_source else {
             return Ok(None);
         };
-        if frame.cause["effect"]["execution"].as_u64() != Some(source.execution.0) {
+        if frame.cause.execution() != Some(source.execution) {
             return Err(invalid("entry source disagrees with the executing ability"));
         }
         if let Some(id) = self.state.ir_objects.id(source.source.holder.id.0)
@@ -75,7 +75,7 @@ impl Game {
         previous: &[Object],
         frame: &Frame,
     ) -> Result<()> {
-        let method = if frame.cause["effect"]["execution"].as_u64().is_some() {
+        let method = if frame.cause.execution().is_some() {
             Some(EntryMethod::AbilityPut)
         } else if frame.decision["do"] == "play" {
             Some(EntryMethod::Play)

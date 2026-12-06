@@ -1,6 +1,7 @@
 //! Committed, perspective-specific rules history. The current position remains `observe`.
 
 mod journal;
+pub(in crate::game) use journal::EventGroup;
 mod ordering;
 mod presentation;
 mod steps;

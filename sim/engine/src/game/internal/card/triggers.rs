@@ -2,6 +2,8 @@
 use super::super::Slot;
 use super::super::history_turn::subject_count_at;
 use super::super::observation::EffectOrigin;
+#[cfg(feature = "runner")]
+use crate::game::EventCause;
 use crate::game::player::PendingChoice;
 use crate::game::player::Viewer;
 use crate::game::player::events::{
@@ -101,7 +103,7 @@ pub(in crate::game::internal) struct PendingOccurrence {
     captures: Vec<((ScopeId, u64), Slot)>,
     installed: bool,
     #[cfg(feature = "runner")]
-    entry_cause: Option<serde_json::Value>,
+    entry_cause: Option<EventCause>,
 }
 
 pub(in crate::game) struct DeparturePlan {
@@ -318,17 +320,14 @@ impl Game {
     }
 
     fn departure_cause(&mut self, id: &str, frame: &Frame) -> Result<Cause> {
-        let cause = if let Some(number) = frame.cause["effect"]["execution"].as_u64() {
-            Cause::Effect {
-                execution: ExecutionId(number),
-            }
+        let cause = if let Some(execution) = frame.cause.execution() {
+            Cause::Effect { execution }
         } else {
             let rule = frame
-                .values
-                .get("movement_rules")
-                .and_then(|rules| rules.get(id))
-                .and_then(serde_json::Value::as_str)
-                .or_else(|| frame.cause["rule"].as_str())
+                .movement_rules
+                .get(id)
+                .copied()
+                .or_else(|| frame.cause.rule_number())
                 .ok_or_else(|| unsupported("departure without authority cause"))?;
             Cause::Rule {
                 rule: self.rule_id(rule)?,

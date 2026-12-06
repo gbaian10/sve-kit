@@ -3,7 +3,8 @@
 use super::{Execution, Fact, Game};
 use crate::game::player::Viewer;
 use crate::game::player::events::{
-    ActionDetails, ActionEvent, ActionKind, EventError, EventKind, EventSubject, NumberFacet,
+    ActionDetails, ActionEvent, ActionKind, EventError, EventGroup, EventKind, EventSubject,
+    NumberFacet,
 };
 use crate::game::player::observation::EffectSource;
 use crate::game::player::observation::ObservedZone;
@@ -98,7 +99,10 @@ impl Execution {
             let views = [Viewer::P1, Viewer::P2]
                 .map(|perspective| self.project_fact(game, perspective, &fact));
             let group = match &fact {
-                Fact::StatChange(change) => Some(format!("stat/{}/{}", self.id.0, change.effect.0)),
+                Fact::StatChange(change) => Some(EventGroup::Stat {
+                    execution: self.id,
+                    effect: change.effect,
+                }),
                 _ => None,
             };
             game.record_player_fact_views(views, &self.frame().cause, group);

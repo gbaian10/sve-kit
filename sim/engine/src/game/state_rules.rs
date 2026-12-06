@@ -1,8 +1,6 @@
-#![expect(
-    clippy::indexing_slicing,
-    reason = "Validated JSON uses total read indexing; writes target constructed objects."
-)]
 use crate::game::object_state::{Flag, ObjectNumber};
+use crate::game::rule_event::{EventCause, RuleEvent};
+use alloc::collections::BTreeMap;
 use serde_json::json;
 
 use super::movement::Attachment;
@@ -45,7 +43,15 @@ impl Game {
                     .controller
                     .clone_from(&controller);
                 let group = self.group();
-                self.emit(json!({"kind":"支配変更","object":object.id,"from":object.controller,"to":controller}), &json!({"rule":kind.controller_rule()}), group);
+                self.emit(
+                    &RuleEvent::Control {
+                        object: &object.id,
+                        from: &object.controller,
+                        to: &controller,
+                    },
+                    &EventCause::rule(kind.controller_rule()),
+                    group,
+                );
                 changed = true;
             }
         }
@@ -54,7 +60,7 @@ impl Game {
 
     pub(super) fn clean_field_rules(&mut self) -> Result<bool> {
         let mut previous = Vec::new();
-        let mut rules = json!({});
+        let mut rules = BTreeMap::new();
         let mut destroyed = Vec::new();
         for id in self.field_ids() {
             let object = self.object(&id)?.clone();
@@ -73,13 +79,16 @@ impl Game {
                 destroyed.push((id.clone(), if depleted { "11.3.1" } else { "11.3.2" }));
             }
             if empty_stack || destroy {
-                rules[&id] = json!(if empty_stack {
-                    "11.7.1"
-                } else if depleted {
-                    "11.3.1"
-                } else {
-                    "11.3.2"
-                });
+                rules.insert(
+                    id,
+                    if empty_stack {
+                        "11.7.1"
+                    } else if depleted {
+                        "11.3.1"
+                    } else {
+                        "11.3.2"
+                    },
+                );
                 previous.push(object);
             }
         }
@@ -94,17 +103,20 @@ impl Game {
             .collect::<Vec<_>>();
         for (id, rule) in destroyed {
             self.emit(
-                json!({"kind":"破壊","object":id}),
-                &json!({"rule":rule}),
+                &RuleEvent::Destroy {
+                    object: &id,
+                    source: None,
+                },
+                &EventCause::rule(rule),
                 group,
             );
         }
         self.seal_player_event_batch(player_batch);
         let mut frame = Frame {
-            cause: json!({"rule":"11"}),
+            cause: EventCause::rule("11"),
             ..Frame::default()
         };
-        frame.values.insert("movement_rules".into(), rules);
+        frame.movement_rules = rules;
         frame
             .values
             .insert("destroyed_subjects".into(), json!(destroyed_subjects));

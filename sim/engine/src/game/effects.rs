@@ -3,10 +3,11 @@
     reason = "Validated JSON uses total read indexing; writes target constructed objects."
 )]
 use crate::game::object_state::{Flag, ObjectText};
+use crate::game::rule_event::{EventCause, Location, NumberChange, RuleEvent};
 use crate::ir::{Position, SnapshotId};
 use alloc::collections::BTreeMap;
 use core::slice::from_ref;
-use serde_json::{Value, json};
+use serde_json::json;
 
 use super::placement::Placement;
 use super::{Frame, Game, Member, Object, Zone, list, string};
@@ -148,9 +149,23 @@ impl Game {
                     .state
                     .set_counter("stack_counter", count.saturating_sub(1));
                 let group = self.group();
-                self.emit(json!({"kind":"取代","object":id,"original":"場を離れる（墓場に置く）","replacement":"スタックカウンターを1個取り除き、場に残る"}),&frame.cause,group);
                 self.emit(
-                    json!({"kind":"カウンター","object":id,"name":self.catalog.counter_name("stack_counter"),"delta":-1_i64,"before":count,"after":count.saturating_sub(1)}),
+                    &RuleEvent::Replacement {
+                        object: id,
+                        original: "場を離れる（墓場に置く）",
+                        replacement: "スタックカウンターを1個取り除き、場に残る",
+                    },
+                    &frame.cause,
+                    group,
+                );
+                self.emit_counter_change(
+                    id,
+                    "stack_counter",
+                    NumberChange {
+                        before: count.into(),
+                        after: count.saturating_sub(1).into(),
+                        amount: -1,
+                    },
                     &frame.cause,
                     group,
                 );
@@ -210,7 +225,6 @@ impl Game {
             {
                 object.state.set_flag(Flag::FaceUp, true);
             }
-            let from = format!("{}.{}", previous.controller, previous.zone);
             if destination == "field" {
                 if initial_acted || frame.values.get("field_entry_acted") == Some(&json!(true)) {
                     object.state.set_flag(Flag::Acted, true);
@@ -233,14 +247,29 @@ impl Game {
                     object.state.set_text(ObjectText::EnteredFrom, origin);
                     object.state.set_text(ObjectText::EnteredBy, "effect");
                 }
-                let mut event = json!({"kind":"場に出す","object":id,"from":from,"to":format!("{owner}.field")});
-                if previous.zone != "void" || previous.state.is(Flag::CreationPrintSelected) {
-                    event["card"] = json!(previous.card);
-                }
-                let event_id = self.emit(event, &frame.cause, group);
-                entered.push((self.object(id)?.clone(), json!({"event":event_id})));
+                let card = (previous.zone != "void"
+                    || previous.state.is(Flag::CreationPrintSelected))
+                .then_some(previous.card.as_str());
+                let event_id = self.emit(
+                    &RuleEvent::Enter {
+                        object: id,
+                        from: Location {
+                            controller: &previous.controller,
+                            zone: &previous.zone,
+                        },
+                        to: Location {
+                            controller: owner,
+                            zone: "field",
+                        },
+                        card,
+                        face_up: None,
+                    },
+                    &frame.cause,
+                    group,
+                );
+                entered.push((self.object(id)?.clone(), EventCause::Event(event_id)));
             } else {
-                self.emit_zone_movement(previous, destination, position, frame, group)?;
+                self.emit_zone_movement(previous, owner, destination, position, frame, group);
             }
             self.commit_movement_grants(
                 id,
@@ -290,8 +319,8 @@ impl Game {
             // Erasure invalidates every earlier reference to the token (CR 9.1.3, 9.1.4.4).
             token.generation = token.generation.saturating_add(1);
             let player_step = self.emit(
-                json!({"kind":"消去","object":id,"by":"rule-9.1.4.4"}),
-                &json!({"rule":"9.1.4.4"}),
+                &RuleEvent::Erase { object: &id },
+                &EventCause::rule("9.1.4.4"),
                 erase_group,
             );
             self.player_subject_after(&player_step, player_subject);
@@ -351,7 +380,7 @@ impl Game {
     fn finish_field_entries(
         &mut self,
         plans: &[Placement],
-        entered: &[(Object, Value)],
+        entered: &[(Object, EventCause)],
         typed_entry_before: SnapshotId,
         frame: &Frame,
     ) -> Result<()> {
@@ -411,7 +440,10 @@ impl Game {
         self.player_movement_method(player_mark, from_ref(&id), method);
         let group = self.group();
         self.emit(
-            json!({"kind":"引く","player":seat,"object":id}),
+            &RuleEvent::Draw {
+                player: seat,
+                object: &id,
+            },
             &frame.cause,
             group,
         );
@@ -456,7 +488,11 @@ impl Game {
         }
         for id in ids {
             let step = self.emit(
-                json!({"kind":"公開","object":id,"to":to,"source":frame.source}),
+                &RuleEvent::Reveal {
+                    object: id,
+                    to,
+                    source: &frame.source,
+                },
                 &frame.cause,
                 group,
             );

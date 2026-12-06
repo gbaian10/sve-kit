@@ -1,13 +1,14 @@
-use super::journal::index;
+use super::journal::{EventGroup, index};
 use super::{
     ActionDetails, ActionEvent, ActionKind, EventCard, EventError, EventKind, EventLocation,
     EventSubject, MovementBefore, MovementMethod, NumberFacet, Viewer,
 };
 use crate::game::Game;
 use crate::game::player::observation::{seat, viewer, zone, zone_positions_visible};
+use crate::game::rule_event::{EventCause, NumberChange, ResourceChange, RuleEvent};
 use crate::ir::EvolutionState;
 use alloc::collections::{BTreeMap, BTreeSet};
-use serde_json::Value;
+use alloc::sync::Arc;
 
 type Projected = Result<Option<EventKind>, EventError>;
 
@@ -22,37 +23,6 @@ pub(super) const fn action(kind: ActionKind) -> ActionEvent {
         face_up: None,
         details: None,
     }
-}
-
-fn action_kind(tag: &str) -> Result<ActionKind, EventError> {
-    Ok(match tag {
-        "プレイ" => ActionKind::Play,
-        "解決" => ActionKind::Resolve,
-        "ダメージ" => ActionKind::Damage,
-        "アクト" => ActionKind::Act,
-        "スタンド" => ActionKind::Stand,
-        "公開" => ActionKind::Reveal,
-        "表向き／裏向き" => ActionKind::Facing,
-        "攻撃" => ActionKind::Attack,
-        "破壊" => ActionKind::Destroy,
-        "消滅" => ActionKind::Banish,
-        "取代" => ActionKind::Replacement,
-        "消去" => ActionKind::Erase,
-        "装備" => ActionKind::Equip,
-        "上限解放" => ActionKind::LimitBreak,
-        "最終上限解放" => ActionKind::FinalLimitBreak,
-        "進化" | "超進化" => ActionKind::Evolve,
-        "カウンター" => ActionKind::Counter,
-        "回復" | "PP最大値変化" | "EP変化" | "体力増加" => ActionKind::Resource,
-        "サイコロ" => ActionKind::Dice,
-        "ターンスキップ" => ActionKind::TurnSkipped,
-        "支配変更" => ActionKind::Control,
-        // These are frozen prototype continuation traces, outside typed player history.
-        "待機" | "待機取消" | "費用成立" | "抑制" => {
-            return Err(EventError::ProjectionGap);
-        }
-        _ => return Err(EventError::ProjectionGap),
-    })
 }
 
 impl Game {
@@ -294,11 +264,7 @@ impl Game {
                 Some(EventKind::Action(event))
             })
             .map_err(|_authority_error| EventError::ProjectionGap);
-        self.record_player_fact_views(
-            [view.clone(), view],
-            &serde_json::json!({"rule":"opening"}),
-            None,
-        );
+        self.record_player_fact_views([view.clone(), view], &EventCause::rule("opening"), None);
     }
 
     pub(in crate::game) fn record_player_opening_reveal(&mut self, ids: &[String]) {
@@ -313,7 +279,7 @@ impl Game {
                 result.subjects.push(self.player_event_subject(viewer, id)?);
                 Ok(Some(EventKind::Action(result)))
             });
-            self.record_player_fact_views(views, &serde_json::json!({"rule":"14.4"}), None);
+            self.record_player_fact_views(views, &EventCause::rule("14.4"), None);
         }
         self.seal_player_event_batch(player_batch);
     }
@@ -330,7 +296,7 @@ impl Game {
         name: &str,
         before: i64,
         after: i64,
-        cause: &Value,
+        cause: &EventCause,
     ) {
         if !self.player_events.active() || before == after {
             return;
@@ -565,7 +531,7 @@ impl Game {
                     Err(EventError::ProjectionGap),
                     Err(EventError::ProjectionGap),
                 ],
-                &Value::Null,
+                &EventCause::None,
                 None,
             );
         }
@@ -582,31 +548,37 @@ impl Game {
         }
     }
 
-    pub(in crate::game) fn record_player_step(&mut self, event: &Value) {
+    pub(in crate::game) fn record_player_step(
+        &mut self,
+        event: &RuleEvent<'_>,
+        step: &Arc<str>,
+        cause: &EventCause,
+        group: u64,
+    ) {
         if !self.player_events.active() {
             return;
         }
-        let tag = event["kind"].as_str().unwrap_or_default();
-        // The draw/discard adapters enrich the move itself; their declaration traces are not extra moves.
-        if matches!(tag, "引く" | "捨てる") {
+        // The movement event carries the draw or discard method.
+        if matches!(event, RuleEvent::Draw { .. } | RuleEvent::Discard { .. }) {
             return;
         }
-        let movement = matches!(tag, "移動" | "場に出す");
+        let movement = matches!(event, RuleEvent::Move { .. } | RuleEvent::Enter { .. });
         let views = if movement {
             [Ok(None), Ok(None)]
         } else {
-            [Viewer::P1, Viewer::P2].map(|perspective| self.project_player_step(perspective, event))
+            [Viewer::P1, Viewer::P2]
+                .map(|perspective| self.project_player_step(perspective, event, cause))
         };
+        let object = event.object();
         self.player_events.push(
             views,
-            event["id"].as_str().map(str::to_owned),
-            &event["cause"],
-            format!("step/{}", event["group"]),
-            event["object"].as_str().map(str::to_owned),
+            Some(Arc::clone(step)),
+            cause,
+            EventGroup::Step(group),
+            object.map(str::to_owned),
             !movement,
         );
-        let generation = event["object"]
-            .as_str()
+        let generation = object
             .and_then(|id| self.state.objects.get(id))
             .map(|object| object.generation);
         if let Some(entry) = self.player_events.pending.last_mut() {
@@ -614,116 +586,190 @@ impl Game {
         }
     }
 
-    /// The unchanged owner and both controllers of a control change, as its producer
-    /// recorded them.
-    fn control_details(&self, event: &Value) -> Result<ActionDetails, EventError> {
-        let seat_at = |name: Option<&str>| {
-            name.and_then(|seat| viewer(seat).ok())
-                .ok_or(EventError::ProjectionGap)
-        };
-        let owner = event["object"]
-            .as_str()
-            .and_then(|id| self.object(id).ok())
-            .map(|object| object.owner.as_str());
+    fn control_details(&self, id: &str, from: &str, to: &str) -> Result<ActionDetails, EventError> {
+        let owner = self
+            .object(id)
+            .map_err(|_authority_error| EventError::ProjectionGap)?
+            .owner
+            .as_str();
         Ok(ActionDetails::Control {
-            owner: seat_at(owner)?,
-            before: seat_at(event["from"].as_str())?,
-            after: seat_at(event["to"].as_str())?,
+            owner: event_viewer(owner)?,
+            before: event_viewer(from)?,
+            after: event_viewer(to)?,
         })
     }
 
-    fn project_player_step(&self, perspective: Viewer, event: &Value) -> Projected {
-        let tag = event["kind"].as_str().ok_or(EventError::ProjectionGap)?;
-        if matches!(tag, "勝利" | "敗北") {
-            let player = event["player"].as_str().ok_or(EventError::ProjectionGap)?;
-            let player = viewer(player).map_err(|_authority_error| EventError::ProjectionGap)?;
-            return Ok(Some(EventKind::Result {
-                winner: (tag == "勝利").then_some(player),
-                loser: (tag == "敗北").then_some(player),
-                rule: event["by"].as_str().map(str::to_owned),
-            }));
-        }
-        let kind = action_kind(tag)?;
-        let mut result = action(kind);
-        result.player = event["player"]
-            .as_str()
-            .map(viewer)
-            .transpose()
-            .map_err(|_authority_error| EventError::ProjectionGap)?;
-        if kind == ActionKind::Reveal {
-            let permitted = event["to"] == "all" || event["to"] == seat(perspective);
-            if !permitted {
-                return Ok(None);
+    #[expect(
+        clippy::too_many_lines,
+        reason = "Projection keeps each event's authorized subjects and data together."
+    )]
+    fn project_player_step(
+        &self,
+        perspective: Viewer,
+        event: &RuleEvent<'_>,
+        cause: &EventCause,
+    ) -> Projected {
+        let subject = |id| self.player_event_subject(perspective, id);
+        let with_subjects = |kind, subjects| ActionEvent {
+            subjects,
+            ..action(kind)
+        };
+        let result = match *event {
+            RuleEvent::Move { .. }
+            | RuleEvent::Enter { .. }
+            | RuleEvent::Draw { .. }
+            | RuleEvent::Discard { .. } => return Ok(None),
+            RuleEvent::Result { player, won, .. } => {
+                let player = event_viewer(player)?;
+                return Ok(Some(EventKind::Result {
+                    winner: won.then_some(player),
+                    loser: (!won).then_some(player),
+                    rule: cause.rule_number().map(|rule| format!("rule-{rule}")),
+                }));
             }
-            let id = event["object"].as_str().ok_or(EventError::ProjectionGap)?;
-            result.subjects.push(
-                self.event_card(perspective, id, true)?
-                    .map(|card| EventSubject::Card(Box::new(card))),
-            );
-        } else {
-            for key in [
-                "object",
-                "source",
-                "attacker",
-                "target",
-                "equipment",
-                "material",
-                "with",
-            ] {
-                if let Some(id) = event[key].as_str() {
-                    result.subjects.push(
-                        if key == "source" || (key == "object" && kind == ActionKind::Resolve) {
-                            None
-                        } else {
-                            self.player_event_subject(perspective, id)?
-                        },
-                    );
+            RuleEvent::Play { object } => with_subjects(ActionKind::Play, vec![subject(object)?]),
+            RuleEvent::Resolve { .. } => with_subjects(ActionKind::Resolve, vec![None]),
+            RuleEvent::Damage { target, change, .. } => ActionEvent {
+                numbers: vec![number_change(change)],
+                ..with_subjects(ActionKind::Damage, vec![None, subject(target)?])
+            },
+            RuleEvent::Posture { object, acted } => with_subjects(
+                if acted {
+                    ActionKind::Act
+                } else {
+                    ActionKind::Stand
+                },
+                vec![subject(object)?],
+            ),
+            RuleEvent::Reveal { object, to, .. } => {
+                if to != "all" && to != seat(perspective) {
+                    return Ok(None);
                 }
+                let card = self
+                    .event_card(perspective, object, true)?
+                    .map(|card| EventSubject::Card(Box::new(card)));
+                with_subjects(ActionKind::Reveal, vec![card])
             }
-        }
-        if matches!(kind, ActionKind::Counter | ActionKind::Resource) {
-            result.name = if kind == ActionKind::Counter {
-                event["name"].as_str().map(str::to_owned)
-            } else {
-                Some(
-                    match tag {
-                        "回復" => "pp",
-                        "PP最大値変化" => "maximum_pp",
-                        "EP変化" => "ep",
-                        _ => "life",
-                    }
-                    .into(),
+            RuleEvent::Facing { object, face_up } => ActionEvent {
+                face_up: Some(face_up),
+                ..with_subjects(ActionKind::Facing, vec![subject(object)?])
+            },
+            RuleEvent::Attack { attacker, target } => with_subjects(
+                ActionKind::Attack,
+                vec![subject(attacker)?, subject(target)?],
+            ),
+            RuleEvent::Destroy { object, source } | RuleEvent::Banish { object, source } => {
+                let target = subject(object)?;
+                let subjects = if source.is_some() {
+                    vec![target, None]
+                } else {
+                    vec![target]
+                };
+                let kind = if matches!(event, RuleEvent::Destroy { .. }) {
+                    ActionKind::Destroy
+                } else {
+                    ActionKind::Banish
+                };
+                with_subjects(kind, subjects)
+            }
+            RuleEvent::Replacement { object, .. } => {
+                with_subjects(ActionKind::Replacement, vec![subject(object)?])
+            }
+            RuleEvent::Erase { object } => with_subjects(ActionKind::Erase, vec![subject(object)?]),
+            RuleEvent::Equip { object, equipment } => with_subjects(
+                ActionKind::Equip,
+                vec![subject(object)?, subject(equipment)?],
+            ),
+            RuleEvent::LimitBreak {
+                object,
+                material,
+                final_break,
+            } => with_subjects(
+                if final_break {
+                    ActionKind::FinalLimitBreak
+                } else {
+                    ActionKind::LimitBreak
+                },
+                vec![subject(object)?, subject(material)?],
+            ),
+            RuleEvent::Evolve { object, with } => ActionEvent {
+                details: Some(ActionDetails::Evolution(EvolutionState::Evolved)),
+                ..with_subjects(ActionKind::Evolve, vec![subject(object)?, subject(with)?])
+            },
+            RuleEvent::SuperEvolve { object } => ActionEvent {
+                details: Some(ActionDetails::Evolution(EvolutionState::SuperEvolved)),
+                ..with_subjects(ActionKind::Evolve, vec![subject(object)?])
+            },
+            RuleEvent::Counter {
+                object,
+                name,
+                change,
+            } => ActionEvent {
+                numbers: vec![NumberFacet {
+                    stat: None,
+                    before: i64::try_from(change.before).ok(),
+                    after: i64::try_from(change.after).ok(),
+                    amount: change.amount,
+                }],
+                name: Some(name.into()),
+                ..with_subjects(ActionKind::Counter, vec![subject(object)?])
+            },
+            RuleEvent::Resource {
+                player,
+                kind,
+                change,
+            } => ActionEvent {
+                player: Some(event_viewer(player)?),
+                numbers: vec![number_change(change)],
+                name: Some(kind.name().into()),
+                ..with_subjects(
+                    ActionKind::Resource,
+                    match kind {
+                        ResourceChange::Pp => Vec::new(),
+                        ResourceChange::MaximumPp { .. } | ResourceChange::Ep { .. } => vec![None],
+                    },
                 )
-            };
-        }
-        let number = event["amount"]
-            .as_i64()
-            .or_else(|| event["delta"].as_i64())
-            .or_else(|| event["result"].as_i64());
-        if let Some(amount) = number {
-            result.numbers.push(NumberFacet {
-                stat: None,
-                before: event["before"].as_i64(),
-                after: event["after"].as_i64(),
-                amount,
-            });
-        }
-        if kind == ActionKind::Evolve {
-            result.details = Some(ActionDetails::Evolution(if tag == "超進化" {
-                EvolutionState::SuperEvolved
-            } else {
-                EvolutionState::Evolved
-            }));
-        }
-        if kind == ActionKind::TurnSkipped {
-            result.details = Some(ActionDetails::TurnSkipped {
-                extra: event["extra"].as_bool().ok_or(EventError::ProjectionGap)?,
-            });
-        }
-        if kind == ActionKind::Control {
-            result.details = Some(self.control_details(event)?);
-        }
-        result.face_up = event["face_up"].as_bool();
+            },
+            RuleEvent::Dice {
+                player,
+                result: value,
+            } => ActionEvent {
+                player: Some(event_viewer(player)?),
+                numbers: i64::try_from(value)
+                    .ok()
+                    .into_iter()
+                    .map(|amount| NumberFacet {
+                        stat: None,
+                        before: None,
+                        after: None,
+                        amount,
+                    })
+                    .collect(),
+                ..action(ActionKind::Dice)
+            },
+            RuleEvent::SkipTurn { player, extra } => ActionEvent {
+                player: Some(event_viewer(player)?),
+                details: Some(ActionDetails::TurnSkipped { extra }),
+                ..action(ActionKind::TurnSkipped)
+            },
+            RuleEvent::Control { object, from, to } => ActionEvent {
+                details: Some(self.control_details(object, from, to)?),
+                ..with_subjects(ActionKind::Control, vec![subject(object)?])
+            },
+        };
         Ok(Some(EventKind::Action(result)))
+    }
+}
+
+fn event_viewer(seat: &str) -> Result<Viewer, EventError> {
+    viewer(seat).map_err(|_authority_error| EventError::ProjectionGap)
+}
+
+const fn number_change(change: NumberChange) -> NumberFacet {
+    NumberFacet {
+        stat: None,
+        before: Some(change.before),
+        after: Some(change.after),
+        amount: change.amount,
     }
 }
