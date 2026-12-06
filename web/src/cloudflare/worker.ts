@@ -123,12 +123,24 @@ async function asset(request: Request, env: Env, pathname: string): Promise<Resp
     // With the binding's fallback disabled, only page requests can use the SPA shell.
     const shell = new URL(request.url)
     shell.pathname = "/"
-    return env.ASSETS.fetch(new Request(shell, request))
+    return page(await env.ASSETS.fetch(new Request(shell, request)))
   }
   if (!HASHED_ASSET.test(pathname) || (response.status !== 200 && response.status !== 304))
-    return response
+    return page(response)
+  return withCacheControl(response, HASHED_ASSET_CACHE_CONTROL)
+}
+
+// Chromium loads a restored or reawakened tab from its HTTP cache without revalidating, so a
+// cached page would start a build whose chunks a later deployment removed. Only no-store keeps
+// the page out of that cache.
+function page(response: Response): Response {
+  if (!response.headers.get("Content-Type")?.startsWith("text/html")) return response
+  return withCacheControl(response, "no-store")
+}
+
+function withCacheControl(response: Response, value: string): Response {
   const headers = new Headers(response.headers)
-  headers.set("Cache-Control", HASHED_ASSET_CACHE_CONTROL)
+  headers.set("Cache-Control", value)
   return new Response(response.body, {
     status: response.status,
     statusText: response.statusText,
