@@ -8,7 +8,7 @@
 //! reports alone.
 
 use crate::play::Limits;
-use crate::schedule::{Responsible, Side, report_engine_seed};
+use crate::schedule::{Responsible, Side, engine_seed};
 use crate::strength::{Decision, Pair, Sequential, fixed};
 use alloc::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
@@ -241,9 +241,7 @@ impl ScheduleReport {
         for (text, pair) in pairs.lines().zip(0_u64..) {
             let mut line: Reported = serde_json::from_str(text)
                 .map_err(|error| format!("pairs.jsonl pair {pair}: {error}"))?;
-            if line.pair != pair
-                || line.engine_seed != report_engine_seed(summary.schedule.seed, pair)
-            {
+            if line.pair != pair || line.engine_seed != engine_seed(summary.schedule.seed, pair) {
                 return Err(format!(
                     "pairs.jsonl: pair {pair} does not match its schedule position and seed"
                 ));
@@ -678,7 +676,7 @@ mod tests {
         reason = "synthetic reports are literal JSON"
     )]
 
-    use super::{Contest, ScheduleReport, report_engine_seed};
+    use super::{Contest, ScheduleReport, engine_seed};
     use core::iter::repeat_with;
     use serde_json::{Value, json};
 
@@ -724,7 +722,7 @@ mod tests {
     fn pair_line(seed: u64, pair: u64, mut games: [Value; 2]) -> Value {
         games[0]["seats"] = json!(["a", "b"]);
         games[1]["seats"] = json!(["b", "a"]);
-        json!({"pair": pair, "engine_seed": report_engine_seed(seed, pair), "games": games})
+        json!({"pair": pair, "engine_seed": engine_seed(seed, pair), "games": games})
     }
 
     fn lines(seed: u64, games: &[[Value; 2]]) -> String {

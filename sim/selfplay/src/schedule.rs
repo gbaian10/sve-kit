@@ -156,8 +156,8 @@ fn drawn(purpose: &str, seed: u64, pair: u64) -> u64 {
         .fold(0, |digest, byte| (digest << 8_u8) | u64::from(*byte))
 }
 
-/// The pairing's engine seed as recorded in a schedule report.
-pub(super) fn report_engine_seed(seed: u64, pair: u64) -> String {
+/// The engine seed of a pairing unit, as its setup takes it and its pair report states it.
+pub(super) fn engine_seed(seed: u64, pair: u64) -> String {
     drawn("engine", seed, pair).to_string()
 }
 
@@ -255,7 +255,7 @@ impl Schedule {
                 // The referee answers whoever is asked; asking the first player keeps the
                 // opening the one of a player who chose to go first.
                 first_chooser: first_player,
-                seed: drawn("engine", self.seed, pair).to_string(),
+                seed: engine_seed(self.seed, pair),
                 control: [Control::Player, Control::Player],
                 max_submissions: 0,
             },
