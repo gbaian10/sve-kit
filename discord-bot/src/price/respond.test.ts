@@ -6,7 +6,7 @@ import { type CardData, loadCardData } from "../data/load"
 import type { EmojiTable } from "../reply/emoji"
 import type { ActionRow, Button, Reply } from "../reply/message"
 import { replyToQuery } from "../respond"
-import { withoutNumber } from "../test-utils/cards"
+import { spelledAlike, withoutNumber } from "../test-utils/cards"
 import { boxOf, buttonsOf, refusalsOf } from "../test-utils/layout"
 import { priceControlId, type PriceReply, readPriceControl, replyLayout } from "./preview"
 import { replyToPriceControl, replyToPriceQuery } from "./respond"
@@ -71,6 +71,24 @@ describe("several cards matching a price look-up", () => {
     expect(prices.container.components[0]).toEqual(boxOf(cards)?.components[0])
     expect(rows(prices).map((row) => row.components.length)).toEqual([2, 1])
     expect(buttons(prices)[2]).toMatchObject({ style: 5, url: `${SITE}/cards?q=Prototype&ed=en` })
+  })
+})
+
+describe("a name spelled the same on both printings", () => {
+  it("is priced as the printing a card look-up opens for that reader", async () => {
+    const alike = spelledAlike(data, "c:bp01-030", "zh-Hant")
+    for (const [defaultLang, name, number] of [
+      ["en", "Prototype Dragoon", "BP01EN-030"],
+      ["ja", "試作の竜騎士", "BP01-030"],
+      ["zh-Hant", "試作龍騎士", "BP01-030"],
+    ] as const) {
+      const priced = await replyToPriceQuery(alike, "Prototype Dragoon", { defaultLang })
+      const texts = priced.container.components.flatMap((item) =>
+        item.type === 10 ? [item.content] : [],
+      )
+      expect(texts[0]).toBe(`## ${name}`)
+      expect(texts.some((text) => text.includes(`${number} ·`))).toBe(true)
+    }
   })
 })
 

@@ -26,8 +26,15 @@ import {
   topOf,
 } from "./test-utils/layout"
 import { buildRecords } from "./search/records"
-import { withoutNumber } from "./test-utils/cards"
-import { repliesToMessage, replyToListControl, replyToQuery, replyToState } from "./respond"
+import { spelledAlike, withoutNumber } from "./test-utils/cards"
+import {
+  repliesToMessage,
+  replyToCommand,
+  replyToListControl,
+  replyToQuery,
+  replyToState,
+  suggestCards,
+} from "./respond"
 
 // web's committed synthetic snapshot (`web/fixtures/snapshot`), read the way the bot reads a local
 // export root. Card names here are made up; the real-name query examples live in lookup.test.ts.
@@ -249,6 +256,40 @@ describe("replies", () => {
       expect(title(english)).toBe("Prototype Dragoon")
       expect(footer(english)).toContain("BP01EN-030 · Gold · EN")
     }
+  })
+
+  it("opens a name spelled the same on both printings as its reader reads cards", async () => {
+    // Prototype Dragoon as the card's Japanese name too, or its Chinese one, as some real names are.
+    for (const shared of ["ja", "zh-Hant"] as const) {
+      const alike = spelledAlike(data, "c:bp01-030", shared)
+      for (const [defaultLang, name, print] of [
+        ["en", "Prototype Dragoon", "BP01EN-030 · Gold · EN"],
+        ["ja", "試作の竜騎士", "BP01-030 · ゴールド · 日本語版"],
+        ["zh-Hant", "試作龍騎士", "BP01-030 · 金 · 日版"],
+      ] as const) {
+        const reply = await replyToQuery(alike, "Prototype Dragoon", { defaultLang })
+        expect(title(reply)).toBe(name)
+        expect(footer(reply)).toContain(print)
+        // Autocomplete names the printing it opens, and that is the one the text typed opens.
+        const [suggestion] = suggestCards(alike, "Prototype Dragoon", { defaultLang })
+        expect(suggestion?.name).toBe(`${name} · ${print.split(" · ")[0] ?? ""}`)
+        const picked = await replyToCommand(alike, suggestion?.value ?? "", { defaultLang })
+        expect(title(picked)).toBe(name)
+        expect(footer(picked)).toContain(print)
+      }
+    }
+  })
+
+  it("reads a list that starts with such a name as its reader does, the same cards in order", async () => {
+    const alike = spelledAlike(data, "c:bp01-030", "zh-Hant")
+    const listed = async (defaultLang: "ja" | "zh-Hant" | "en") =>
+      candidates(await replyToQuery(alike, "Drag", { defaultLang })).map((item) => item.label)
+    expect(await listed("en")).toEqual([
+      "Prototype Dragoon · BP01EN-030",
+      "Prototype Elder Dragon · BP01EN-031",
+    ])
+    expect(await listed("ja")).toEqual(["試作の竜騎士 · BP01-030", "試作の古龍 · BP01-031"])
+    expect(await listed("zh-Hant")).toEqual(["試作龍騎士 · BP01-030", "試作古龍 · BP01-031"])
   })
 
   it("opens a name typed whole as the same card picked from a list in that language", async () => {

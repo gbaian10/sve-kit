@@ -136,12 +136,15 @@ function cardChoices(
     first.lang !== original &&
     languages.includes(first.lang)
   ) {
-    // Only an explicit language button may select another candidate's regional printing.
+    // The reader's language settled the first name. Where it chose that card's printing too,
+    // the list is one typed in it; otherwise only a language button moves a candidate to another.
+    const opens = (lang: TextLang) => choiceIn(data, first, lang)?.state.intId
     const before = named.get(baseline) ?? []
     const after = named.get(first.lang) ?? []
     if (
-      before.length === after.length &&
-      before.every((choice, index) => choice.state.intId === after[index]?.state.intId)
+      opens(original) !== opens(first.lang) ||
+      (before.length === after.length &&
+        before.every((choice, index) => choice.state.intId === after[index]?.state.intId))
     )
       nameLang = first.lang
   }

@@ -170,3 +170,28 @@ export function withoutNumber(data: CardData, intId: number): CardData {
   }) as typeof catalog
   return { ...data, regions: { ...data.regions, jp: { ...data.regions.jp, catalog: bare } } }
 }
+
+/**
+ * The card data with one card's English name also its name in `lang` on the JP printing: a
+ * spelling that tells neither the language nor the printing.
+ */
+export function spelledAlike(data: CardData, cardId: string, lang: TextLang): CardData {
+  const { list, byId, sets } = data.records
+  const english = byId.get(cardId)?.entries.en?.names.find((name) => name.lang === "en")
+  if (!english) throw new Error(`${cardId} has no English name`)
+  const records = buildRecords(
+    (["jp", "en"] as const).map((region) => ({
+      region,
+      sets: sets[region],
+      isEvolved: (id: string) => byId.get(id)?.evolved === true,
+      entries: list.flatMap((record) => {
+        const entry = record.entries[region]
+        if (!entry) return []
+        return region === "jp" && record.cardId === cardId
+          ? { ...entry, aliases: [...entry.aliases, { ...english, lang }] }
+          : entry
+      }),
+    })),
+  )
+  return { ...data, records }
+}
