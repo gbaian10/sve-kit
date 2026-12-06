@@ -141,6 +141,18 @@ impl Game {
     /// Submit an authenticated answer or surrender, then prepare the next input point.
     #[must_use]
     pub fn submit_player(&mut self, viewer: Viewer, command: Command) -> Submission {
+        let kind = self.apply_player_command(viewer, command);
+        Submission {
+            kind,
+            input: self.input(viewer),
+        }
+    }
+
+    pub(super) fn apply_player_command(
+        &mut self,
+        viewer: Viewer,
+        command: Command,
+    ) -> SubmissionKind {
         let inputs = mem::take(&mut self.player_inputs);
         let kind = match command {
             Command::Evolution { token, answer } => {
@@ -185,10 +197,7 @@ impl Game {
         if kind == SubmissionKind::Rejected || !self.player_inputs.enabled() {
             self.player_inputs = inputs.after_submission(kind);
         }
-        Submission {
-            kind,
-            input: self.input(viewer),
-        }
+        kind
     }
 
     fn submit_player_answer(

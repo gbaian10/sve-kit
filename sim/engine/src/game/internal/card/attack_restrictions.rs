@@ -9,6 +9,7 @@ use crate::ir::PlayerId;
 use crate::ir::{
     Bool, DurationEnd, InstallationSubjects, InstallationTime, Interval, Selector, TimeAnchor,
 };
+use core::iter::once;
 use serde::{Deserialize, Serialize};
 
 use super::super::{Context, ObjectIdentities, admission, invalid, player_id};
@@ -162,25 +163,25 @@ impl Game {
     }
 
     pub(in crate::game) fn internal_attack_required(&self) -> Result<bool> {
-        let mut targets = self.zone_ids_owned(other(self.active()), "field");
-        targets.push(format!("{}.leader", other(self.active())));
-        for provider in self.field_ids() {
-            if !self.effective_printing_loaded(&provider)? {
+        let opponent = other(self.active());
+        let leader = format!("{opponent}.leader");
+        for provider in self.field_members() {
+            if !self.effective_printing_loaded(provider)? {
                 continue;
             }
             let abilities = self
-                .internal_effective_abilities(&provider)?
+                .internal_effective_abilities(provider)?
                 .into_iter()
                 .filter(|ability| attack_restrictions::is_required_static(&ability.node))
                 .collect::<Vec<_>>();
             if abilities.is_empty() {
                 continue;
             }
-            let object = self.object(&provider)?;
+            let object = self.object(provider)?;
             let ids = ObjectIdentities::Ordered(self.state.objects.order());
             let execution = self.card_execution(
                 Context {
-                    source: provider,
+                    source: provider.to_owned(),
                     generation: Generation(object.generation),
                     controller: player_id(&object.controller)?,
                 },
@@ -203,8 +204,14 @@ impl Game {
                         {
                             continue;
                         }
-                        for target in &targets {
-                            if self.can_attack(id, target)? {
+                        let Some(mut check) = self.attack_check(id)? else {
+                            continue;
+                        };
+                        for target in self
+                            .zone_ids(opponent, "field")
+                            .chain(once(leader.as_str()))
+                        {
+                            if check.allows(target, None)? {
                                 return Ok(true);
                             }
                         }
@@ -238,23 +245,23 @@ impl Game {
         project: fn(&Effect) -> Option<AttackPermission<'_>>,
         ignored: Option<(&str, EffectDefinitionId)>,
     ) -> Result<bool> {
-        for provider in self.field_ids() {
-            if !self.effective_printing_loaded(&provider)? {
+        for provider in self.field_members() {
+            if !self.effective_printing_loaded(provider)? {
                 continue;
             }
             let abilities = self
-                .internal_printed_abilities(&provider)?
+                .internal_printed_abilities(provider)?
                 .into_iter()
                 .filter(|ability| is_static(&ability.node))
                 .collect::<Vec<_>>();
             if abilities.is_empty() {
                 continue;
             }
-            let object = self.object(&provider)?;
+            let object = self.object(provider)?;
             let ids = ObjectIdentities::Ordered(self.state.objects.order());
             let execution = self.card_execution(
                 Context {
-                    source: provider,
+                    source: provider.to_owned(),
                     generation: Generation(object.generation),
                     controller: player_id(&object.controller)?,
                 },
