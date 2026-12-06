@@ -4,8 +4,10 @@ use super::{
 };
 use crate::battle::{BattleReferences, EventFeed, FeedUpdate, ProjectionError};
 #[cfg(feature = "bench-probes")]
-use crate::bench_probes::copied_game;
+use crate::bench_probes::{copied_game, live_table};
 use crate::game::Game;
+#[cfg(feature = "bench-probes")]
+use core::ptr::from_ref;
 use std::sync::OnceLock;
 use sve_battle_contract::presentation::Notice;
 
@@ -121,6 +123,8 @@ impl HostedGame {
     /// Submit an authenticated command and prepare the next input.
     #[must_use]
     pub fn submit(&mut self, viewer: Viewer, command: Command) -> Submission {
+        #[cfg(feature = "bench-probes")]
+        let _live = live_table(from_ref(&self.0.state.objects).addr());
         self.0.submit_player(viewer, command)
     }
 

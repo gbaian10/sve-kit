@@ -10,6 +10,7 @@ use std::sync::LazyLock;
 use std::{fs, path::Path};
 use sve_battle_contract::{RequestId, Submit};
 use sve_battle_host::Delivery;
+use sve_engine::game::View;
 use sve_selfplay::arena::{Arena, Control, Setup};
 use sve_selfplay::baseline::{Fixture, Pairing};
 use sve_selfplay::lineup::{ListedDeck, shape};
@@ -168,7 +169,9 @@ pub(super) fn verify(folder: &Path) {
             ));
         }
         let bytes = serde_json::to_vec(record).unwrap();
-        let terminal = session.game().digest().unwrap();
+        // Game::digest refuses games with loaded cards; the referee projection is the full board.
+        let terminal =
+            hex(&serde_json::to_vec(&session.game().projection(View::Referee).unwrap()).unwrap());
         fs::write(folder.join(format!("{name}.record.json")), &bytes).unwrap();
         fs::write(folder.join(format!("{name}.wire.bin")), &wire).unwrap();
         fs::write(

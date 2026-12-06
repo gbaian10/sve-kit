@@ -438,8 +438,8 @@ python3 .github/ci/rust_tests.py bench --locked -p sve-selfplay --bench engine -
 
 `speculation.json` fixes the authoritative match prefix and the sequence of native candidate
 indices. The branch workload uses equal weights, hypothesis seed 2825, 64 candidates and
-5,000 decision edges. The benchmark checks the snapshot, selection, rule inputs and the
-fingerprint of each prefix, authorized stop, candidate sequence, outcome and complete decision.
+5,000 decision edges. The benchmark checks the loaded snapshot, selection, resolved rules and
+keywords, and the fingerprint of each prefix, authorized stop, candidate sequence, outcome and complete decision.
 It reopens the stop before sampling. The opening case also changes the opponent's hidden hand
 while keeping the same authorized stop and hypothesis. Treat fixture or weight changes as a
 new baseline.
@@ -462,7 +462,7 @@ python3 .github/ci/rust_tests.py bench --locked -p sve-selfplay --bench engine -
 For adjacent A/B runs, build the same harness and inputs against each engine revision and use
 the same logical CPU. The serial entry point names one operation and fixture with
 `SVE_BENCH_CASE=operation:case`. `SVE_BENCH_RUNS` controls the number of samples.
-Time mode emits wall and Linux thread CPU nanoseconds plus process peak RSS in KiB.
+Time mode emits wall and thread CPU (`CLOCK_THREAD_CPUTIME_ID`) nanoseconds plus process peak RSS in KiB.
 Compare medians and tails per edge
 for `advance_native` and per submission for `full_match`. For `decision`, retain the
 per-decision total and report candidate and successful edge counts alongside it.
@@ -476,8 +476,12 @@ Measure allocations separately with `--features bench-alloc` and the Divan entry
 Its counts distinguish new allocations from reallocations. A separate serial work run
 uses `SVE_BENCH_MODE=work` and `--features bench-probes`. It counts whole-game clones,
 mutable object accesses and insertions, distinct slot indices and logical pages of 16 slots.
-Slot and page counts include temporary probes and deduplicate by slot number across tables.
-These are logical pages over the flat table. Sibling preparations stay outside the sample.
+`writes`, `slots` and `pages` include temporary probes, rollback targets and hypothetical
+deals, and deduplicate by slot number across tables. The `live_` counts keep only the table
+of the game a hosted submission is applied to, during that submission, in the host and in
+every hypothetical branch. These are logical pages over the flat table. `game_clones` counts
+copies of the whole game, not the separate state copy each rule decision makes. Sibling
+preparations stay outside the sample.
 
 On Linux/glibc, the allocation trace counts allocations exactly and samples stacks independently.
 Use a build with line tables, compile the interceptor and apply it to the benchmark executable.
@@ -494,10 +498,11 @@ python3 sim/selfplay/benches/engine/profile.py target/release/deps/engine-REPLAC
 ```
 
 The report lists alloc/realloc counts and requested bytes by sample, plus stack groups and
-ranked call paths. The groups count each sampled allocation once. Whole-game copy calls
-take precedence over the data structures they copy. `SVE_BENCH_EVIDENCE` takes an existing
-directory and writes the three full-match records, ordered length-framed deliveries with
-their destination seats, and terminal authority digests for byte comparison.
+ranked call paths. The groups count each sampled allocation once. Whole-game and state copy
+calls take precedence over the data structures they copy. `SVE_BENCH_EVIDENCE` takes an
+existing directory and writes the three full-match records, ordered length-framed deliveries
+with their destination seats, and the SHA-256 of the terminal referee projection for byte
+comparison.
 
 ## Tests
 

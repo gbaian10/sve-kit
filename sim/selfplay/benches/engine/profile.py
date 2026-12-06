@@ -30,14 +30,9 @@ def resolve(binary: Path, addresses: set[str]) -> dict[str, list[str]]:
 def category(stack: str) -> str:
     """Use prioritized stack matches so a sample counts once."""
     groups = (
-        (
-            "whole_game_copy",
-            (
-                "game::Game as core::clone::Clone",
-                "drop_in_place<sve_engine::game::Game",
-                "drop_glue::<sve_engine::game::Game",
-            ),
-        ),
+        ("whole_game_copy", ("game::Game as core::clone::Clone",)),
+        # Rule decisions also copy the state alone as their own rollback target.
+        ("state_copy", ("game::State as core::clone::Clone",)),
         (
             "event_journal",
             (

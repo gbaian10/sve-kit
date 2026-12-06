@@ -6,6 +6,8 @@ use crate::bench_probes::wrote_slot;
 use crate::ir::ObjectId;
 use alloc::collections::BTreeMap;
 use alloc::sync::Arc;
+#[cfg(feature = "bench-probes")]
+use core::ptr::from_ref;
 use core::{fmt, result};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::collections::HashMap;
@@ -68,7 +70,7 @@ impl ObjectTable {
         );
         // Void objects retain their identities. A rollback restores the table and its index together.
         #[cfg(feature = "bench-probes")]
-        wrote_slot(slot.0);
+        wrote_slot(from_ref(&*self).addr(), slot.0);
         self.slots.push((id, object));
         true
     }
@@ -100,9 +102,11 @@ impl ObjectTable {
 
     pub(super) fn get_mut(&mut self, id: &str) -> Option<&mut Object> {
         let slot = self.slot(id)?;
+        #[cfg(feature = "bench-probes")]
+        let table = from_ref(&*self).addr();
         self.slots.get_mut(slot.0).map(|(_, object)| {
             #[cfg(feature = "bench-probes")]
-            wrote_slot(slot.0);
+            wrote_slot(table, slot.0);
             object
         })
     }
@@ -131,10 +135,12 @@ impl ObjectTable {
     }
 
     pub(super) fn for_each_mut(&mut self, mut visit: impl FnMut(&mut Object)) {
+        #[cfg(feature = "bench-probes")]
+        let table = from_ref(&*self).addr();
         for key in &self.order.keys {
             if let Some((_, object)) = self.slots.get_mut(key.slot.0) {
                 #[cfg(feature = "bench-probes")]
-                wrote_slot(key.slot.0);
+                wrote_slot(table, key.slot.0);
                 visit(object);
             }
         }

@@ -3,13 +3,11 @@
 use crate::fixture::hex;
 use crate::matches::{ARENA, FIXTURES};
 use crate::measure::Samples;
-use crate::note;
+use crate::{INPUTS, note};
 use alloc::collections::BTreeSet;
 use core::fmt::Write as _;
 use core::iter::repeat_with;
 use divan::{Bencher, black_box};
-use std::env::var_os;
-use std::fs::read;
 use std::sync::LazyLock;
 use sve_battle_contract::{Command, HostMessage, RequestId, Seat, Submit};
 use sve_battle_host::{Delivery, LocalSession};
@@ -139,41 +137,34 @@ struct Case {
 static CASES: LazyLock<Vec<Case>> =
     LazyLock::new(|| serde_json::from_str(include_str!("speculation.json")).unwrap());
 
+// The bytes the benchmark actually loaded, after the rules are bound to the snapshot.
 static INPUT_PIN: LazyLock<()> = LazyLock::new(|| {
-    for (key, expected) in [
+    for (name, bytes, expected) in [
         (
-            "SVE_TEST_SNAPSHOT",
+            "snapshot",
+            INPUTS.snapshot.as_bytes().to_vec(),
             "4c3e10c653b8849bfce978eba5e71f110805abbfb79acb24863e016d2614de8b",
         ),
         (
-            "SVE_TEST_CURRENT_SELECTION",
+            "selection",
+            serde_json::to_vec(&INPUTS.selection).unwrap(),
             "fee688a556ad2ced5e6df77a108c2b59d0902da1e83a5201c977c9b2609b05b7",
         ),
         (
-            "SVE_TEST_BATTLE_PROJECTION",
-            "f1ad2c5a0998a57e13a104fe2c5a560e1fb2512b731ab96a4b8a73a72dd8f861",
-        ),
-    ] {
-        let actual = hex(&read(var_os(key).unwrap()).unwrap());
-        assert_eq!(
-            actual, expected,
-            "fixed native branch inputs changed: {key}"
-        );
-    }
-    for (bytes, expected) in [
-        (
-            include_bytes!("../../../../authored/rules/engine/index.yaml").as_slice(),
-            "999790bc4a68637578d9e34bbf217b96465f239156837dbc8629f2bf6dabac76",
+            "rules",
+            INPUTS.rules.as_bytes().to_vec(),
+            "62a18c078ba1f9afecad61ea2b2e339b3ec73b6ad404d5ba2fb9b35456b0201d",
         ),
         (
-            include_bytes!("../../../../authored/rules/keyword-registry.yaml").as_slice(),
+            "keywords",
+            INPUTS.keywords.as_bytes().to_vec(),
             "ce7a7afa881dbff2fc796bcea9dbc6f9b53e12ed1508079345e5ee9f2fd0046e",
         ),
     ] {
         assert_eq!(
-            hex(bytes),
+            hex(&bytes),
             expected,
-            "fixed native branch rules or keywords changed"
+            "fixed native branch inputs changed: {name}"
         );
     }
 });

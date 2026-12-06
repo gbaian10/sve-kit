@@ -2,8 +2,8 @@
 
 use super::note;
 use divan::{Bencher, black_box};
+use rustix::time::{ClockId, clock_gettime};
 use std::env::{VarError, var};
-use std::fs::read_to_string;
 use std::io::{Write as _, stdout};
 use std::time::Instant;
 #[cfg(feature = "bench-probes")]
@@ -41,13 +41,13 @@ impl Mode {
     }
 }
 
+// schedstat only advances at scheduler accounting points, too coarse for sub-millisecond edges.
 fn cpu_ns() -> u64 {
-    read_to_string("/proc/thread-self/schedstat")
+    let time = clock_gettime(ClockId::ThreadCPUTime);
+    u64::try_from(time.tv_sec)
         .unwrap()
-        .split_whitespace()
-        .next()
-        .unwrap()
-        .parse()
+        .checked_mul(1_000_000_000)
+        .and_then(|seconds| seconds.checked_add(u64::try_from(time.tv_nsec).unwrap()))
         .unwrap()
 }
 
@@ -105,11 +105,14 @@ where
     let (output, work) = bench_probes::measure(operation);
     drop(black_box(output));
     note(format!(
-        "work {name} game_clones={} writes={} slots={} pages={}",
+        "work {name} game_clones={} writes={} slots={} pages={} live_writes={} live_slots={} live_pages={}",
         work.clones,
-        work.writes,
-        work.slots.len(),
-        work.pages()
+        work.all.writes,
+        work.all.slots.len(),
+        work.all.pages(),
+        work.live.writes,
+        work.live.slots.len(),
+        work.live.pages()
     ));
 }
 
