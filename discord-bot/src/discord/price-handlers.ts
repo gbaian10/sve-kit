@@ -127,6 +127,8 @@ export interface PriceContext {
 interface LoadedPrices {
   readonly family: string | undefined
   readonly prices: Extract<PrivatePrices, { book: unknown }>
+  // The reader can use an index that was checked before the preview loaded its quotes.
+  readonly loadedAt: number
 }
 
 /** How long quotes are drawn from again as they are; older ones are read anew. */
@@ -145,7 +147,7 @@ export function createPriceHandler({
   const shown = new Map<string, LoadedPrices>()
   const latestEdits = new Map<string, symbol>()
   const edits = new Map<string, Promise<void>>()
-  const fresh = (held: LoadedPrices) => Date.now() - held.prices.checkedAt < HELD_MS
+  const fresh = (held: LoadedPrices) => Date.now() - held.loadedAt < HELD_MS
 
   // A Discord edit already in flight cannot be cancelled. Send the edits of a message in order.
   async function editInOrder(messageId: string, work: () => Promise<void>): Promise<void> {
@@ -278,7 +280,7 @@ export function createPriceHandler({
             }),
           )
           if ("failure" in result) log(`price-source-${result.failure}`)
-          else drawnFrom.loaded = { family, prices: result }
+          else drawnFrom.loaded = { family, prices: result, loadedAt: Date.now() }
           return result
         },
       }

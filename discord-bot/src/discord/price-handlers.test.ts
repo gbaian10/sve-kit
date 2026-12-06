@@ -733,10 +733,12 @@ describe("/sve-price", () => {
     expect(reads).toHaveBeenCalledTimes(2)
   })
 
-  it("reads the quotes again for a button pressed five minutes after they were read", async () => {
+  it("reuses the preview for five minutes after loading quotes from an already checked index", async () => {
     vi.useFakeTimers({ toFake: ["Date"] })
     try {
-      const reads = vi.fn(() => Promise.resolve(samplePrices(data)))
+      const checkedAt = Date.now() - 30_000
+      const timestamp = `<t:${Math.floor(checkedAt / 1000)}:R>`
+      const reads = vi.fn(() => Promise.resolve(samplePrices(data, checkedAt)))
       const showing = createHandlers(settings(), data, undefined, reads)
       const editReply = vi.fn((_: Sent) => Promise.resolve({ id: "77" }))
       const command = interaction("command", {
@@ -746,6 +748,7 @@ describe("/sve-price", () => {
         editReply,
       })
       await showing.onInteraction(command.fake)
+      expect(inside(sent(editReply)).some((part) => part.content?.includes(timestamp))).toBe(true)
       const press = () =>
         showing.onInteraction(
           interaction("button", {
@@ -758,6 +761,9 @@ describe("/sve-price", () => {
       vi.advanceTimersByTime(5 * 60_000 - 1)
       await press()
       expect(reads).toHaveBeenCalledTimes(1)
+      expect(inside(sent(editReply, 1)).some((part) => part.content?.includes(timestamp))).toBe(
+        true,
+      )
       vi.advanceTimersByTime(1)
       await press()
       expect(reads).toHaveBeenCalledTimes(2)

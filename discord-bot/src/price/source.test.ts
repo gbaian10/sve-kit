@@ -338,14 +338,16 @@ describe("holding the quotes in memory", () => {
     const first = read("bp01")
     await held.started
     const indexRead = Promise.withResolvers<void>()
-    const second = read("bp01", (stage) => {
+    const timing = vi.fn<PriceTiming>((stage) => {
       // Let the lookup resume from its cached index before releasing the pending download.
       if (stage === "index") queueMicrotask(indexRead.resolve)
     })
+    const second = read("bp01", timing)
     await indexRead.promise
     held.release()
     expect(await Promise.all([first, second])).toEqual([{ failure: "http" }, { failure: "http" }])
     expect(remote.asked).toEqual(["v1/index.json", SHOPS_A, BP01])
+    expect(timing).toHaveBeenCalledWith("latest", expect.any(Number), undefined, "joined")
     remote.heal(BP01)
     expect(await read("bp01")).toHaveProperty("book")
     expect(remote.asked).toEqual(["v1/index.json", SHOPS_A, BP01, BP01])

@@ -111,9 +111,9 @@ offer), then in stock without a price yet, then sold out. The button after the l
 them shop by shop instead, each shop's by condition and price, the shops in the order
 `PRICE_SHOP_ORDER` gives and the rest as the price data has them; pressed again it goes back.
 Like the image size and hiding the controls, it draws from the quotes the preview already holds,
-without reading them again, while they are under five minutes old; after that a press reads them
-anew. The other kinds of item (sealed and the like) follow under their own heading, ordered the
-same way. Between the groups, tiers or shops, is a small separator; where the separators would
+without reading them again for five minutes after the preview loads them. After that a press
+reads them anew. Other kinds of item (sealed and the like) follow under their own heading, ordered
+the same way. Between the groups, tiers or shops, is a small separator; where the separators would
 take the message past Discord's 40 components, the gap is a small empty line inside one text
 instead.
 

@@ -181,14 +181,19 @@ export function privatePriceReader(
     if (dropped) sendReport()
   }
 
-  /** Runs `work` once for look-ups that ask for the same key while it runs. */
-  async function once<T>(key: string, work: () => Promise<T>) {
+  async function once<T>(key: string, onJoined: () => void, work: () => Promise<T>): Promise<T> {
     const running = flights.get(key) as Promise<T> | undefined
-    if (running !== undefined) return { value: await running, joined: true }
+    if (running !== undefined) {
+      try {
+        return await running
+      } finally {
+        onJoined()
+      }
+    }
     // Settled before anyone awaiting it resumes: a failure is not handed to a later look-up.
     const started = work().finally(() => flights.delete(key))
     flights.set(key, started)
-    return { value: await started, joined: false }
+    return started
   }
 
   async function send(
@@ -241,7 +246,8 @@ export function privatePriceReader(
       timing("index", since(), undefined, "cached")
       return held
     }
-    const { value, joined } = await once(INDEX_KEY, async () => {
+    const joined = () => timing("index", since(), undefined, "joined")
+    return once(INDEX_KEY, joined, async () => {
       const previous = held
       const signal = AbortSignal.timeout(15_000)
       const conditional = previous?.etag ? { "If-None-Match": previous.etag } : {}
@@ -267,8 +273,6 @@ export function privatePriceReader(
       if (dropped) sendReport()
       return held
     })
-    if (joined) timing("index", since(), undefined, "joined")
-    return value
   }
 
   async function readHashed<T>(
@@ -287,7 +291,8 @@ export function privatePriceReader(
       timing(stage, since(), undefined, "cached")
       return kept.value as T
     }
-    const { value, joined } = await once(key, async () => {
+    const joined = () => timing(stage, since(), undefined, "joined")
+    return once(key, joined, async () => {
       const signal = AbortSignal.timeout(15_000)
       const { value: file, bytes } = await read(
         await send(key, headers, signal),
@@ -298,8 +303,6 @@ export function privatePriceReader(
       keep(key, file, bytes)
       return file
     })
-    if (joined) timing(stage, since(), undefined, "joined")
-    return value
   }
 
   return async (family, timing = () => undefined) => {
