@@ -7,20 +7,23 @@ afterEach(() => {
 })
 
 it("asks the network for the entry under a URL no cache can hold", async () => {
-  const fetcher = vi
-    .fn<typeof fetch>()
-    .mockResolvedValueOnce(new Response(null, { status: 404 }))
-    .mockResolvedValueOnce(new Response(null, { status: 200 }))
-  vi.stubGlobal("fetch", fetcher)
   const entry = "https://example.com/assets/index-aaaaaaaa.js"
+  // A restored tab can use a cached URL even when fetch requests no-store.
+  const cachedUrls = new Map([[entry, 200]])
+  let deployedStatus = 404
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>((input, init) => {
+      const url = new URL(input instanceof Request ? input.url : input)
+      expect(url.origin + url.pathname).toBe(entry)
+      expect(init?.method).toBe("HEAD")
+      const status = cachedUrls.get(url.href) ?? deployedStatus
+      cachedUrls.set(url.href, status)
+      return Promise.resolve(new Response(null, { status }))
+    }),
+  )
 
   await expect(isBuildEntryMissing(entry)).resolves.toBe(true)
+  deployedStatus = 200
   await expect(isBuildEntryMissing(entry)).resolves.toBe(false)
-
-  const urls = fetcher.mock.calls.map(([url]) => new URL(url as URL))
-  expect(urls.map((url) => url.origin + url.pathname)).toEqual([entry, entry])
-  // A tab restored from the HTTP cache answers a cached URL from that cache even under no-store.
-  expect(urls[0]?.search).not.toBe("")
-  expect(urls[0]?.search).not.toBe(urls[1]?.search)
-  expect(fetcher.mock.calls[0]?.[1]).toMatchObject({ method: "HEAD", cache: "no-store" })
 })

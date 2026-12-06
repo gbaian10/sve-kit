@@ -1,9 +1,7 @@
 export async function isBuildEntryMissing(entry: string): Promise<boolean> {
-  // The cached entry can outlive the deployment that served it. A tab Chromium restored from its
-  // HTTP cache answers even no-store requests for a cached URL from that cache, so the probe uses
-  // a URL the cache cannot hold.
+  // A restored Chromium tab can reuse a cached entry even for a no-store request.
   const probe = new URL(entry)
-  probe.searchParams.set("probe", `${String(Date.now())}-${String(Math.random()).slice(2)}`)
+  probe.searchParams.set("probe", crypto.randomUUID())
   const response = await fetch(probe, {
     method: "HEAD",
     cache: "no-store",

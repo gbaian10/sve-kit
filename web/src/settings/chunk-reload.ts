@@ -2,33 +2,39 @@ import { isBuildEntryMissing } from "../data"
 
 const RETRIED = "sve-kit:chunk-reloaded"
 
-export interface ChunkErrorRecovery {
-  /** Reload the page to pick up the current deployment. */
-  readonly reload: boolean
-  /** Report the error: it is not a deployment the reload recovers from. */
-  readonly report: boolean
-}
+type ChunkErrorRecovery = "reload-retired" | "reload-current" | "entry-already-retried" | "report"
 
-const LEAVE: ChunkErrorRecovery = { reload: false, report: true }
+function retriedEntries(): string[] {
+  const stored = sessionStorage.getItem(RETRIED)
+  if (stored === null) return []
+  // Older builds stored a single entry URL or the marker "current".
+  if (!stored.startsWith("[")) return [stored]
+  const entries: unknown = JSON.parse(stored)
+  if (!Array.isArray(entries) || !entries.every((entry) => typeof entry === "string")) {
+    throw new Error("Invalid chunk reload history")
+  }
+  return entries
+}
 
 export async function recoverFromChunkError(
   entry: string,
   isCurrentPage: () => boolean,
 ): Promise<ChunkErrorRecovery> {
-  if (!navigator.onLine) return LEAVE
+  if (!navigator.onLine || !isCurrentPage()) return "report"
   let retired: boolean
   try {
     // The reload this page came from did not help; another one would loop.
-    if (sessionStorage.getItem(RETRIED) === entry) return LEAVE
+    if (retriedEntries().includes(entry)) return "entry-already-retried"
     // A missing entry allows a later deployment to recover even after a previous retry.
     retired = await isBuildEntryMissing(entry)
-    const previous = sessionStorage.getItem(RETRIED)
-    if (previous === entry || (previous !== null && !retired)) return LEAVE
-    if (!isCurrentPage()) return { reload: false, report: !retired }
-    sessionStorage.setItem(RETRIED, retired ? entry : "current")
+    const previous = retriedEntries()
+    if (!isCurrentPage()) return "report"
+    if (previous.includes(entry)) return "entry-already-retried"
+    if (previous.length > 0 && !retired) return "report"
+    sessionStorage.setItem(RETRIED, JSON.stringify([...previous, retired ? entry : "current"]))
   } catch {
     // If the network or storage is unavailable, let the import's original error surface.
-    return LEAVE
+    return "report"
   }
-  return { reload: true, report: !retired }
+  return retired ? "reload-retired" : "reload-current"
 }

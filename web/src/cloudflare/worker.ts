@@ -115,27 +115,21 @@ function matchesEtag(condition: string | null, etag: string): boolean {
 }
 
 async function asset(request: Request, env: Env, pathname: string): Promise<Response> {
-  const response = await env.ASSETS.fetch(request)
-  if (response.status === 404) {
+  let response = await env.ASSETS.fetch(request)
+  if (response.status === 404 && pathname !== "/") {
     if (pathname.startsWith("/assets/")) return failure(404)
-    if (pathname === "/") return response
     if (request.method !== "GET" && request.method !== "HEAD") return failure(405)
     // With the binding's fallback disabled, only page requests can use the SPA shell.
     const shell = new URL(request.url)
     shell.pathname = "/"
-    return page(await env.ASSETS.fetch(new Request(shell, request)))
+    response = await env.ASSETS.fetch(new Request(shell, request))
   }
-  if (!HASHED_ASSET.test(pathname) || (response.status !== 200 && response.status !== 304))
-    return page(response)
-  return withCacheControl(response, HASHED_ASSET_CACHE_CONTROL)
-}
-
-// Chromium loads a restored or reawakened tab from its HTTP cache without revalidating, so a
-// cached page would start a build whose chunks a later deployment removed. Only no-store keeps
-// the page out of that cache.
-function page(response: Response): Response {
-  if (!response.headers.get("Content-Type")?.startsWith("text/html")) return response
-  return withCacheControl(response, "no-store")
+  // Chromium can restore a tab from its HTTP cache without revalidating the old shell.
+  if (/^text\/html(?:\s*;|$)/i.test(response.headers.get("Content-Type") ?? ""))
+    return withCacheControl(response, "no-store")
+  if (HASHED_ASSET.test(pathname) && (response.status === 200 || response.status === 304))
+    return withCacheControl(response, HASHED_ASSET_CACHE_CONTROL)
+  return response
 }
 
 function withCacheControl(response: Response, value: string): Response {

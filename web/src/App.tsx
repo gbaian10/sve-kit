@@ -5,8 +5,11 @@ import { routes } from "./app/routes"
 import { createSiteRouter, reportRouterError } from "./app/sentry-browser"
 
 const router = createSiteRouter(routes)
-const onError = recoverChunkErrors(router, reportRouterError)
+const { onPreloadError, onRouterError } = recoverChunkErrors(router, reportRouterError, () => {
+  window.location.reload()
+})
+window.addEventListener("vite:preloadError", onPreloadError)
 
 export function App() {
-  return <RouterProvider router={router} {...(onError === undefined ? {} : { onError })} />
+  return <RouterProvider router={router} onError={onRouterError} />
 }
