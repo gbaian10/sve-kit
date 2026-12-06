@@ -51,7 +51,7 @@ impl Game {
         Ok(copy
             .replaced_form
             .as_deref()
-            .filter(|resource| object.state["evolved_with"] == *resource))
+            .filter(|resource| object.state.evolved_with() == Some(*resource)))
     }
 
     pub(in crate::game) fn evolution_resource_matches(
@@ -151,7 +151,7 @@ impl Game {
         if probe {
             return Ok(true);
         }
-        self.object_mut(evolve)?.state["face"] = json!(face);
+        self.object_mut(evolve)?.state.set_face(face)?;
         self.reveal(
             &[evolve.into()],
             "all",
@@ -203,14 +203,14 @@ impl Game {
                 .checked_sub(scalar(&old[field]))
                 .ok_or_else(|| invalid("evolution delta overflow"))
         };
-        self.object_mut(evolve)?.state["face"] = json!(face);
+        self.object_mut(evolve)?.state.set_face(face)?;
         self.move_objects(&[evolve.into()], "evolution", None, None, frame)?;
         self.object_mut(source)?.state["evolved"] = json!(true);
         if self.object(source)?.state["control_changed_this_turn"] == true {
             self.object_mut(source)?.state["evolved_after_control_change"] = json!(true);
         }
-        self.object_mut(source)?.state["evolved_with"] = json!(evolve);
-        self.object_mut(source)?.state["face"] = json!(face);
+        self.object_mut(source)?.state.set_evolved_with(evolve);
+        self.object_mut(source)?.state.set_face(face)?;
         if let Some(form) = returned {
             self.move_objects(
                 slice::from_ref(&form),

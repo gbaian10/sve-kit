@@ -98,8 +98,7 @@ impl Game {
                 return name(effect.kind, token).map(Some);
             }
         }
-        let (card, _) = self.internal_effective_print(id)?;
-        if !self.card_runtime.is_loaded(&card) {
+        if !self.effective_printing_loaded(id)? {
             return Ok(None);
         }
         let mut current = None;

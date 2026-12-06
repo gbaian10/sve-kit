@@ -16,7 +16,7 @@ use serde_json::json;
 impl Game {
     /// CR 14.4.3 reads Start Amulet from a deck card, where printed keywords are otherwise idle.
     pub(in crate::game) fn internal_start_amulet(&self, holder: &str) -> Result<Option<bool>> {
-        if !self.card_runtime.is_loaded(&self.object(holder)?.card) {
+        if !self.is_printing_loaded(&self.object(holder)?.card) {
             return Ok(None);
         }
         Ok(Some(
@@ -43,7 +43,7 @@ impl Game {
         } else {
             &self.information_source(holder)?.card
         };
-        if !self.card_runtime.is_loaded(card) {
+        if !self.is_printing_loaded(card) {
             return Ok(None);
         }
         let mut keywords = BTreeSet::new();

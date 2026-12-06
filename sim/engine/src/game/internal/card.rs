@@ -6,7 +6,7 @@ use super::{
     int, player_id, seat_name, unsupported,
 };
 use super::{CostPaymentPurpose, CostStepPayment};
-use crate::catalog::{RuntimeCards, SelectedEffects};
+use crate::catalog::{PrintingSlot, RuntimeCards, SelectedEffects};
 use crate::game::knowledge::PublishedKnowledge;
 use crate::game::limit_break::TREASURE;
 use crate::game::player::observation::AbilityQuota;
@@ -257,12 +257,8 @@ impl CardRuntime {
             && self.banish_play.is_empty()
     }
 
-    pub(in crate::game) fn is_loaded(&self, card: &str) -> bool {
-        self.definitions.cards.contains_key(card)
-    }
-
-    pub(super) fn has_definition(&self, card: &str) -> bool {
-        self.definitions.cards.contains_key(card) || self.definitions.current.contains_key(card)
+    fn is_loaded(&self, slot: Option<PrintingSlot>) -> bool {
+        slot.is_some_and(|slot| self.definitions.is_loaded(slot))
     }
 }
 
@@ -276,6 +272,28 @@ where
 }
 
 impl Game {
+    pub(super) fn is_printing_loaded(&self, card: &str) -> bool {
+        self.card_runtime
+            .is_loaded(self.catalog.printing_slot(card))
+    }
+
+    pub(super) fn is_object_printing_loaded(&self, object: &super::super::Object) -> bool {
+        self.card_runtime
+            .is_loaded(self.object_printing_slot(object))
+    }
+
+    pub(super) fn has_printing_definition(&self, card: &str) -> bool {
+        self.catalog
+            .printing_slot(card)
+            .is_some_and(|slot| self.card_runtime.definitions.has_definition(slot))
+    }
+
+    fn admission_slot(&self, card: &str) -> Result<PrintingSlot> {
+        self.catalog
+            .printing_slot(card)
+            .ok_or_else(|| invalid("no slot for admitted printing"))
+    }
+
     pub(in crate::game) fn observed_quotas(
         &self,
         perspective: Viewer,
@@ -284,8 +302,7 @@ impl Game {
         use crate::game::player::observation::AbilityQuota;
         let object = self.object(holder)?;
         let turn = self.state.schedule.current()?;
-        if !self.player_knows_object(perspective, holder)
-            || !self.card_runtime.is_loaded(&object.card)
+        if !self.player_knows_object(perspective, holder) || !self.is_object_printing_loaded(object)
         {
             return Err(invalid("ability quota context unavailable"));
         }
@@ -401,7 +418,7 @@ impl Game {
             card
         };
         self.catalog.check_current_printing(number, &card)?;
-        definitions.current.insert(number.into(), card);
+        definitions.register_current(self.admission_slot(number)?, number, card);
         Ok(())
     }
 
@@ -503,17 +520,20 @@ impl Game {
         card: &WellFormedCardProgram,
     ) -> Result<()> {
         let admitted = admission::compile_card(self, card_no, card)?;
-        Arc::make_mut(&mut self.card_runtime.definitions)
-            .cards
-            .insert(card_no.into(), Arc::new(admitted));
+        let slot = self.admission_slot(card_no)?;
+        Arc::make_mut(&mut self.card_runtime.definitions).register_admitted(
+            slot,
+            card_no,
+            Arc::new(admitted),
+        );
         Ok(())
     }
 
     fn load_accepted_card(&mut self, card_no: &str, accepted: &CandidateAdmission) -> Result<()> {
         let admitted = admission::admit_candidate(self, card_no, accepted)?;
+        let slot = self.admission_slot(card_no)?;
         Arc::make_mut(&mut self.card_runtime.definitions)
-            .cards
-            .insert(card_no.into(), admitted);
+            .register_admitted(slot, card_no, admitted);
         Ok(())
     }
 

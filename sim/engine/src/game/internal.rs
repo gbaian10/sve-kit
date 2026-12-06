@@ -1510,7 +1510,7 @@ impl Game {
                     self.catalog.require_fixture_card(&source.card)?;
                 }
             }
-            if self.card_runtime.is_loaded(&object.card)
+            if self.is_object_printing_loaded(object)
                 && !self.internal_resource_links_valid(&object.id)?
             {
                 return Err(unsupported(
@@ -1518,7 +1518,7 @@ impl Game {
                 ));
             }
             if (self.card_runtime.is_empty() && !self.setup_keywords(&object.id)?.is_empty())
-                || (self.card_runtime.is_loaded(&object.card)
+                || (self.is_object_printing_loaded(object)
                     && !super::list(&object.state["keywords"]).is_empty())
             {
                 return Err(unsupported("fixture carries unadmitted keywords"));

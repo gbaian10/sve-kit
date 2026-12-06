@@ -18,8 +18,7 @@ impl Game {
         let mut population = BTreeSet::new();
         let mut replaced = false;
         for provider in self.field_ids() {
-            let (card, _) = self.internal_effective_print(&provider)?;
-            if !self.card_runtime.is_loaded(&card)
+            if !self.effective_printing_loaded(&provider)?
                 && !self.internal_has_local_definitions(&provider)
             {
                 continue;

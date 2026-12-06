@@ -126,8 +126,8 @@ impl Game {
         let object = self.object(holder)?;
         if object.controller != seat(actor)
             || !self.can_receive_evolution(holder)?
-            || (object.copied_characteristics.is_none() && object.state["face"] != 0_i64)
-            || !self.card_runtime.is_loaded(&object.card)
+            || (object.copied_characteristics.is_none() && !object.state.is_front())
+            || !self.is_object_printing_loaded(object)
         {
             return Ok(vec![]);
         }

@@ -22,9 +22,7 @@ impl Game {
         actor: PlayerId,
     ) -> Result<bool> {
         let object = self.object(holder)?;
-        if !self.card_runtime.is_loaded(&object.card)
-            || !self.card_play_permission(holder, actor)?
-        {
+        if !self.is_object_printing_loaded(object) || !self.card_play_permission(holder, actor)? {
             return Ok(false);
         }
         let kind = self.object_type(holder)?;
@@ -62,7 +60,7 @@ impl Game {
         actor: Viewer,
     ) -> Result<Vec<ActivationCandidate>> {
         let object = self.object(holder)?;
-        if !self.card_runtime.is_loaded(&object.card) || object.controller != seat(actor) {
+        if !self.is_object_printing_loaded(object) || object.controller != seat(actor) {
             return Ok(vec![]);
         }
         let mut candidates = Vec::new();

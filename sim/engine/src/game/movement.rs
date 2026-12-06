@@ -2,7 +2,7 @@
     clippy::indexing_slicing,
     reason = "Validated JSON uses total read indexing; writes target constructed objects."
 )]
-use super::{Frame, Game, Object, list, scalar, string};
+use super::{Frame, Game, Object, ObjectState, list, scalar, string};
 use crate::ir::{Position, SnapshotId};
 use crate::{Result, invalid};
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -201,8 +201,9 @@ impl Game {
         let face = if previous.zone == "void"
             || (previous.zone == "evolve_deck" && destination == "evolution")
         {
-            previous.state["face"]
-                .as_u64()
+            previous
+                .state
+                .face_ordinal()
                 .ok_or_else(|| invalid("unknown movement face"))?
         } else {
             0
@@ -214,7 +215,7 @@ impl Game {
         previous: &Object,
         printed: &Value,
         destination: &str,
-    ) -> Result<Value> {
+    ) -> Result<ObjectState> {
         if matches!(previous.zone.as_str(), "ex" | "resolution")
             && matches!(destination, "resolution" | "field")
         {
@@ -222,11 +223,11 @@ impl Game {
         }
         let face = Self::movement_face(previous, destination)?;
         let acted = destination == "field" && previous.state["acted"] == true;
-        let mut attributes = json!({"power":scalar(&printed["power"]),"hp":scalar(&printed["hp"]),"max_hp":scalar(&printed["hp"]),"acted":acted,"evolved":false,"entered_this_turn":false,"face":face,"damage":0_i64,"counters":{},"keywords":[],"silenced":false,"stats_increased_this_turn":false,"attacks_this_turn":0_i64});
+        let mut attributes = json!({"power":scalar(&printed["power"]),"hp":scalar(&printed["hp"]),"max_hp":scalar(&printed["hp"]),"acted":acted,"evolved":false,"entered_this_turn":false,"damage":0_i64,"counters":{},"keywords":[],"silenced":false,"stats_increased_this_turn":false,"attacks_this_turn":0_i64});
         if destination == "banish" {
             attributes["face_up"] = json!(true);
         }
-        Ok(attributes)
+        ObjectState::new(attributes, face)
     }
 
     pub(super) fn single_rules_name_matches_role(&self, id: &str, role: &str) -> Result<bool> {
@@ -413,7 +414,7 @@ impl Game {
         let mut resources = BTreeSet::new();
         let mut attachments = BTreeSet::new();
         for object in leaving {
-            if let Some(evolve) = object.state["evolved_with"].as_str() {
+            if let Some(evolve) = object.state.evolved_with() {
                 resources.insert(evolve.to_owned());
             }
             if let Some(links) = object.state["links"].as_object() {

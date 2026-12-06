@@ -85,20 +85,13 @@ impl Game {
         object: &Object,
         relationships: &mut BTreeSet<Relationship>,
     ) -> Result<()> {
-        if let Some(link) = object
-            .state
-            .get("evolved_with")
-            .filter(|value| !value.is_null())
-        {
-            relationships.extend(
-                self.observed_relationship(
-                    perspective,
-                    RelationshipKind::Evolution,
-                    link.as_str()
-                        .ok_or_else(|| invalid("invalid evolution link"))?,
-                    &object.id,
-                )?,
-            );
+        if let Some(link) = object.state.checked_evolution_link()? {
+            relationships.extend(self.observed_relationship(
+                perspective,
+                RelationshipKind::Evolution,
+                link,
+                &object.id,
+            )?);
         }
         if let Some(links) = object.state.get("links").filter(|value| !value.is_null()) {
             for (kind, members) in links

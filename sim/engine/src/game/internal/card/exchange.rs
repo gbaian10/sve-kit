@@ -579,7 +579,7 @@ impl Game {
                 // Acting leaves the evolved face and its attachments in place.
                 if !posture {
                     let kind = self.object_type(&id)?;
-                    let evolved = !object.state["evolved_with"].is_null();
+                    let evolved = object.state.has_evolution_link_value();
                     if kind.contains("アドバンス")
                         || ((evolved || kind.contains("トークン"))
                             && (!field_put

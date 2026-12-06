@@ -3,6 +3,8 @@
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
 use core::iter::once;
+use core::num::NonZeroUsize;
+use std::sync::OnceLock;
 
 use serde::{Deserialize, Serialize, de::IgnoredAny};
 use serde_json::{Value, json};
@@ -141,10 +143,28 @@ enum FixtureStatus {
     Unsupported,
 }
 
+/// Index into admission tables for this exact catalogue.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct PrintingSlot(NonZeroUsize);
+
+impl PrintingSlot {
+    pub(crate) const fn index(self) -> usize {
+        self.0.get() - 1
+    }
+}
+
+#[derive(Debug)]
+struct PrintingIndex {
+    numbers: BTreeMap<String, PrintingSlot>,
+    cards: Vec<Arc<Card>>,
+}
+
 /// Shared immutable catalogue, serializable into a self-contained server save.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Catalog {
     pub(crate) cards: BTreeMap<String, Arc<Card>>,
+    #[serde(skip)]
+    printing_slots: OnceLock<Arc<PrintingIndex>>,
     fixtures: BTreeMap<String, FixtureCard>,
     keywords: BTreeMap<String, RuleName>,
     pub(crate) token_definitions: BTreeMap<String, TokenDefinition>,
@@ -324,6 +344,7 @@ impl Catalog {
             }
         }
         catalog.validate_keyword_names()?;
+        catalog.printing_slots();
         Ok(catalog)
     }
 
@@ -384,6 +405,46 @@ impl Catalog {
             return Err(invalid("snapshot has no declarable card names"));
         }
         Ok(names.into_iter().collect())
+    }
+
+    fn printing_slots(&self) -> &PrintingIndex {
+        self.printing_slots.get_or_init(|| {
+            let (numbers, cards) = self
+                .cards
+                .iter()
+                .enumerate()
+                .map(|(index, (number, card))| {
+                    (
+                        (
+                            number.clone(),
+                            PrintingSlot(NonZeroUsize::MIN.saturating_add(index)),
+                        ),
+                        Arc::clone(card),
+                    )
+                })
+                .unzip();
+            Arc::new(PrintingIndex { numbers, cards })
+        })
+    }
+
+    pub(crate) fn printing_slot(&self, number: &str) -> Option<PrintingSlot> {
+        self.printing_slots().numbers.get(number).copied()
+    }
+
+    pub(crate) fn face_at(
+        &self,
+        slot: Option<PrintingSlot>,
+        number: &str,
+        face: usize,
+    ) -> Result<&Value> {
+        let Some(slot) = slot else {
+            return self.face(number, face);
+        };
+        self.printing_slots()
+            .cards
+            .get(slot.index())
+            .and_then(|card| card.faces.get(face))
+            .ok_or_else(|| invalid(format!("unknown card face: {number}/{face}")))
     }
 
     pub(crate) fn face(&self, number: &str, index: usize) -> Result<&Value> {

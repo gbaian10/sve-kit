@@ -873,11 +873,8 @@ impl Game {
                     "cemetery" => ZoneKind::Cemetery,
                     _ => ZoneKind::Field,
                 };
-                if zone == ZoneKind::Cemetery {
-                    let (card, _) = self.internal_effective_print(&holder)?;
-                    if !self.card_runtime.is_loaded(&card) {
-                        continue;
-                    }
+                if zone == ZoneKind::Cemetery && !self.effective_printing_loaded(&holder)? {
+                    continue;
                 }
                 for ability in self.timing_abilities(&holder)? {
                     let Some(trigger) = &ability.node.trigger else {

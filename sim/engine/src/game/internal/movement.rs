@@ -414,17 +414,10 @@ pub(super) fn observed_banish(action: &Action) -> bool {
 
 impl Game {
     fn departing_evolution(&self, object: &Object) -> Result<Option<(String, u64)>> {
-        let Some(link) = object
-            .state
-            .get("evolved_with")
-            .filter(|value| !value.is_null())
-        else {
+        let Some(link) = object.state.checked_evolution_link()? else {
             return Ok(None);
         };
-        let form = self.object(
-            link.as_str()
-                .ok_or_else(|| invalid("invalid evolution link"))?,
-        )?;
+        let form = self.object(link)?;
         let base_print = self.catalog.face(&object.card, 0)?;
         let form_print = self.face(&form.id)?;
         if object.zone != "field"
@@ -435,11 +428,8 @@ impl Game {
                 Some("フォロワー・エボルヴ" | "アミュレット・エボルヴ")
             )
             || !super::card::resource_association(self, &object.id, &form.id)?
-            || object.state["face"] != form.state["face"]
-            || form
-                .state
-                .get("evolved_with")
-                .is_some_and(|value| !value.is_null())
+            || !object.state.face_matches(&form.state)
+            || form.state.has_evolution_link_value()
             || form
                 .state
                 .get("links")
@@ -448,7 +438,7 @@ impl Game {
                 .state
                 .objects
                 .values()
-                .filter(|base| base.state["evolved_with"] == form.id)
+                .filter(|base| base.state.evolved_with() == Some(form.id.as_str()))
                 .count()
                 != 1
         {
@@ -958,7 +948,7 @@ impl Game {
                 || revealed_match)
                 || object.owner != seat
                 || object.controller != seat
-                || object.state["face"] != 0_i64
+                || !object.state.is_front()
             {
                 return Err(unsupported("admitted controller field entry"));
             }

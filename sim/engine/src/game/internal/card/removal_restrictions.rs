@@ -33,8 +33,7 @@ impl Game {
         if self.object(id)?.zone != "field" {
             return Ok(false);
         }
-        let (card, _) = self.internal_effective_print(id)?;
-        if !self.card_runtime.is_loaded(&card) {
+        if !self.effective_printing_loaded(id)? {
             return Ok(false);
         }
         Ok(self.internal_printed_abilities(id)?.iter().any(|ability| {

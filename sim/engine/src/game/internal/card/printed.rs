@@ -1,6 +1,7 @@
 //! Effective printed definitions are resolved once at the catalogue boundary.
 use super::{Game, Result, invalid, player_id, printed_origin};
 use crate::EngineFailure;
+use crate::catalog::PrintingSlot;
 use crate::game::Object;
 use crate::game::limit_break::TREASURE;
 use crate::ir::names;
@@ -54,17 +55,17 @@ impl Game {
     ) -> Result<()> {
         // Every admitted print has a validated base face.
         if object.copied_characteristics.is_none()
-            && !object.state["evolved_with"].is_string()
-            && object.state["face"] == 0_u64
-            && self.card_runtime.is_loaded(&object.card)
+            && object.state.evolved_with().is_none()
+            && object.state.is_front()
+            && self.is_object_printing_loaded(object)
         {
             return Ok(());
         }
-        let (card, face) = self.effective_print(object)?;
-        if self.card_runtime.is_loaded(card) {
+        let (card, face, slot) = self.effective_print(object)?;
+        if self.card_runtime.is_loaded(slot) {
             return Ok(());
         }
-        let printed = object.state["evolved_with"].as_str().unwrap_or(&object.id);
+        let printed = object.state.evolved_with().unwrap_or(&object.id);
         // A reverse face is selected before reveal while the resource is still in the deck.
         // Resting-face validation belongs to the input boundary, not these availability probes.
         let deck_resource = self
@@ -85,27 +86,38 @@ impl Game {
         ))
     }
 
+    pub(in crate::game::internal) fn effective_printing_loaded(
+        &self,
+        holder: &str,
+    ) -> Result<bool> {
+        let (_, _, slot) = self.effective_print(self.object(holder)?)?;
+        Ok(self.card_runtime.is_loaded(slot))
+    }
+
     pub(in crate::game::internal) fn internal_effective_print(
         &self,
         holder: &str,
     ) -> Result<(String, usize)> {
-        let (card, face) = self.effective_print(self.object(holder)?)?;
+        let (card, face, _) = self.effective_print(self.object(holder)?)?;
         Ok((card.into(), face))
     }
 
-    fn effective_print<'game>(&'game self, object: &'game Object) -> Result<(&'game str, usize)> {
-        let effective = if let Some(form) = object.state["evolved_with"].as_str() {
+    fn effective_print<'game>(
+        &'game self,
+        object: &'game Object,
+    ) -> Result<(&'game str, usize, Option<PrintingSlot>)> {
+        let effective = if let Some(form) = object.state.evolved_with() {
             let form = self.object(form)?;
             if object.zone != "field"
                 || form.zone != "evolution"
                 || (form.owner != object.owner
-                    && (object.state["face"] != form.state["face"]
+                    && (!object.state.face_matches(&form.state)
                         || !super::evolution::resource_association(self, &object.id, &form.id)?
                         || self
                             .state
                             .objects
                             .values()
-                            .filter(|base| base.state["evolved_with"] == form.id)
+                            .filter(|base| base.state.evolved_with() == Some(form.id.as_str()))
                             .count()
                             != 1))
                 || !self.object_type(&form.id)?.contains("エボルヴ")
@@ -116,16 +128,22 @@ impl Game {
         } else {
             object
         };
-        let face = effective.state["face"]
-            .as_u64()
+        let face = effective
+            .state
+            .face_ordinal()
             .ok_or_else(|| invalid("missing printed face"))?;
         let face = usize::try_from(face).map_err(invalid)?;
-        self.catalog.face(&effective.card, face)?;
+        let slot = self.object_printing_slot(effective);
+        self.catalog.face_at(slot, &effective.card, face)?;
         if let Some(copied) = &object.copied_characteristics {
             self.catalog.face(&copied.print.card, copied.print.face)?;
-            return Ok((&copied.print.card, copied.print.face));
+            return Ok((
+                &copied.print.card,
+                copied.print.face,
+                self.catalog.printing_slot(&copied.print.card),
+            ));
         }
-        Ok((&effective.card, face))
+        Ok((&effective.card, face, slot))
     }
 
     pub(in crate::game::internal) fn internal_printed_abilities(
@@ -162,24 +180,25 @@ impl Game {
             }
             return Ok(Vec::new());
         }
-        self.require_internal_abilities(holder, "printed ability set")?;
-        let (card, face) = self.internal_effective_print(holder)?;
-        let Some(program) = self.card_runtime.definitions.cards.get(&card) else {
-            let printed = self.catalog.face(&card, face)?;
+        self.require_object_abilities(object, "printed ability set")?;
+        let (card, face, slot) = self.effective_print(object)?;
+        let Some(program) = slot.and_then(|slot| self.card_runtime.definitions.admitted_card(slot))
+        else {
+            let printed = self.catalog.face_at(slot, card, face)?;
             if printed["text"].as_str() == Some("")
                 && printed["sections"].as_array().is_some_and(Vec::is_empty)
             {
                 return Ok(Vec::new());
             }
             return Err(unavailable(
-                &card,
+                card,
                 face,
                 holder,
                 object.generation,
                 "printed ability set",
             ));
         };
-        if object.state["silenced"] == true || self.internal_suppresses_printed(holder, &card, face)
+        if object.state["silenced"] == true || self.internal_suppresses_printed(holder, card, face)
         {
             return Ok(Vec::new());
         }
@@ -189,7 +208,7 @@ impl Game {
             .iter()
             .filter(|ability| {
                 printed_origin(&ability.node.source.origin).is_ok_and(|(printed, _)| {
-                    self.printed_face_ordinal(&card, printed)
+                    self.printed_face_ordinal(card, printed)
                         .is_ok_and(|ordinal| ordinal == face)
                 })
             })
@@ -293,7 +312,7 @@ impl Game {
         holder: &str,
     ) -> Result<Vec<AssociationId>> {
         let object = self.object(holder)?.clone();
-        let Some(form) = object.state["evolved_with"].as_str() else {
+        let Some(form) = object.state.evolved_with() else {
             return Ok(Vec::new());
         };
         self.internal_effective_print(holder)?;
@@ -431,7 +450,7 @@ impl Game {
             face: self.printed_face_id(&card, face)?,
             evolution: if object.state["super_evolved"] == true {
                 EvolutionState::SuperEvolved
-            } else if object.state["evolved_with"].is_string() {
+            } else if object.state.evolved_with().is_some() {
                 EvolutionState::Evolved
             } else {
                 EvolutionState::Base

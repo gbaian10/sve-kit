@@ -2,7 +2,7 @@
 
 use super::observation::EffectOrigin;
 use super::{
-    Execution, Fact, Game, InputDomain, InstructionOutcome, OrderCard, Result, Wait, int, invalid,
+    Execution, Fact, Game, InputDomain, InstructionOutcome, OrderCard, Result, Wait, invalid,
     player_id, seat_name, unsupported,
 };
 use crate::catalog::PrintedTriggerIcon;
@@ -251,7 +251,7 @@ impl Game {
             return Ok(icon.effect());
         }
         let source = self.information_source(id)?;
-        let face = usize::try_from(int(&source.state["face"])).map_err(invalid)?;
+        let face = usize::try_from(source.state.signed_face_or_front()).map_err(invalid)?;
         self.catalog
             .trigger_icon(&source.card, face)?
             .map(PrintedTriggerIcon::effect)

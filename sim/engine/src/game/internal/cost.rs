@@ -184,7 +184,7 @@ impl Game {
 
     pub(in crate::game) fn internal_effective_cost(&self, id: &str) -> Result<i64> {
         let object = self.object(id)?;
-        if !object.state["evolved_with"].is_string() && super::int(&object.state["face"]) != 0 {
+        if object.state.evolved_with().is_none() && object.state.signed_face_or_front() != 0 {
             return Err(unsupported("evolved cost information"));
         }
         match object.state.get("cost") {
@@ -206,7 +206,7 @@ impl Game {
         if let Some(copied) = &object.copied_characteristics {
             return Ok((&copied.cost.card, copied.cost.face));
         }
-        if object.state["evolved_with"].is_string() {
+        if object.state.evolved_with().is_some() {
             self.internal_effective_print(id)?;
             Ok((&object.card, 0))
         } else {

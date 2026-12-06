@@ -164,8 +164,7 @@ impl Game {
         let mut targets = self.zone_ids(other(self.active()), "field");
         targets.push(format!("{}.leader", other(self.active())));
         for provider in self.field_ids() {
-            let (card, _) = self.internal_effective_print(&provider)?;
-            if !self.card_runtime.is_loaded(&card) {
+            if !self.effective_printing_loaded(&provider)? {
                 continue;
             }
             let abilities = self
@@ -246,8 +245,7 @@ impl Game {
         ignored: Option<(&str, EffectDefinitionId)>,
     ) -> Result<bool> {
         for provider in self.field_ids() {
-            let (card, _) = self.internal_effective_print(&provider)?;
-            if !self.card_runtime.is_loaded(&card) {
+            if !self.effective_printing_loaded(&provider)? {
                 continue;
             }
             let abilities = self

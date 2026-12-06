@@ -41,7 +41,7 @@ impl Game {
                 card: cost_card.to_owned(),
                 face: cost_face,
             },
-            replaced_form: source.state["evolved_with"].as_str().map(str::to_owned),
+            replaced_form: source.state.evolved_with().map(str::to_owned),
         };
         self.require_internal_abilities(id, "original information copied")?;
         let printed = self.catalog.face(&copy.print.card, copy.print.face)?;

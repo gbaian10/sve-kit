@@ -123,12 +123,10 @@ impl Game {
                 let object = self.object_mut(&id)?;
                 if let Some(kind) = pilot.kind {
                     object.state["card_type"] = kind;
+                } else if object.state.is_object() {
+                    object.state.remove("card_type");
                 } else {
-                    object
-                        .state
-                        .as_object_mut()
-                        .ok_or_else(|| super::invalid("object state is not a map"))?
-                        .remove("card_type");
+                    return Err(super::invalid("object state is not a map"));
                 }
                 for (key, value) in [
                     ("power", pilot.attack),

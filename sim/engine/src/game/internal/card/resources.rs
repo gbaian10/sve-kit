@@ -33,7 +33,7 @@ impl Game {
             return Ok(false);
         };
         let object = self.object(holder)?;
-        if &object.card != card || (object.zone != "evolution" && object.state["face"] != 0_u8) {
+        if &object.card != card || (object.zone != "evolution" && !object.state.is_front()) {
             return Err(invalid("evolution resource identity or face changed"));
         }
         match object.zone.as_str() {
@@ -45,13 +45,13 @@ impl Game {
                     .state
                     .objects
                     .values()
-                    .filter(|base| base.state["evolved_with"] == holder)
+                    .filter(|base| base.state.evolved_with() == Some(holder))
                     .collect::<Vec<_>>();
                 let [base] = bases.as_slice() else {
                     return Err(invalid("evolution resource needs exactly one base"));
                 };
                 if base.zone != "field"
-                    || base.state["face"] != object.state["face"]
+                    || !base.state.face_matches(&object.state)
                     || !string(&self.face(holder)?["card_type"]).contains("エボルヴ")
                     || !super::evolution::resource_association(self, &base.id, holder)?
                 {

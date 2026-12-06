@@ -1761,7 +1761,7 @@ impl Game {
         Ok(object.zone == "evolve_deck"
             && object.owner == seat
             && object.controller == seat
-            && object.state["face"] == 0_i64
+            && object.state.is_front()
             && object.state["face_up"] != true
             && printed["card_type"]
                 == match selection.kind {
