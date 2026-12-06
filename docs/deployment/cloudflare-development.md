@@ -187,7 +187,9 @@ Workers 免費方案每天 10 萬次，超過會失敗（官方文件，2026-10-
 `cdn.svekit.app` 不經 Worker，是否保留 `run_worker_first` 上線前評估。
 `/assets/` 缺檔時由 Worker 回傳 404 和 `Cache-Control: no-store`，其他靜態路徑缺檔時由 Worker 提供 SPA 首頁。
 `/assets/` 下以內容雜湊命名的建置輸出（200／304）改為 `private, max-age=31536000, immutable`，
-重新整理時不必逐檔回源確認；`index.html` 與 `public/` 的固定檔名檔案維持平台預設的重新驗證。
+重新整理時不必逐檔回源確認。頁面 HTML（`text/html`，含 SPA 首頁與 304）改為 `no-store`：
+Chromium 還原或喚醒分頁時會直接用 HTTP 快取的頁面而不重新驗證，可能啟動已被新部署移除 chunk 的舊版；
+`public/` 的固定檔名檔案維持平台預設的重新驗證。
 `/cdn-preview/` 僅接受 GET／HEAD 與 2.0 公開 JSON／三檔 WebP key，缺件或拒絕均不回 HTML；
 拍卡另只放行 `scan/manifest.json`、`scan/models/<sha256>.onnx` 與 `scan/index/<sha256>.{i8,scale,hub,json}`；
 雜湊檔與 snapshot blob 一樣進邊緣快取，清單與版本索引一樣每次讀 R2。
