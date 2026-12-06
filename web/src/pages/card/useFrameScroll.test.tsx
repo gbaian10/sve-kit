@@ -229,6 +229,25 @@ describe("scrolling inside the card frame", () => {
     expect(frame.link.getBoundingClientRect().top).toBe(linkTop)
   })
 
+  it("keeps the link in place when a block below it shrinks after the switch", () => {
+    const frame = setup(card("a", "c:a"))
+    const resizeContent = scrollRange(frame, 1800)
+    frame.scrollTo(900)
+    vi.spyOn(frame.link, "getBoundingClientRect").mockImplementation(() =>
+      DOMRect.fromRect({ y: 1400 - frame.scroller.scrollTop }),
+    )
+    const linkTop = frame.link.getBoundingClientRect().top
+    fireEvent.click(frame.link)
+    frame.show(card("b", "c:a"))
+    // The card's own rows already filled the view, so its held height was let go; then the next
+    // printing's prices come in 400px shorter and the browser clamps the view before any resize.
+    frame.article.style.minHeight = ""
+    resizeContent(1400)
+    fireEvent.scroll(frame.scroller)
+    expect(frame.link.getBoundingClientRect().top).toBe(linkTop)
+    expect(frame.scroller.scrollTop).toBe(900)
+  })
+
   it("keeps holding the link while blocks load, until something else moves the view", () => {
     layout()
     const resized: ResizeObserverCallback[] = []
@@ -249,6 +268,11 @@ describe("scrolling inside the card frame", () => {
     }
     try {
       const frame = setup(card("a", "c:a"))
+      // Far from the content's end, so a move to 100 cannot be the browser clamping the view.
+      Object.defineProperties(frame.scroller, {
+        clientHeight: { value: 900 },
+        scrollHeight: { value: 3000 },
+      })
       frame.scrollTo(300)
       place("printing", 500)
       fireEvent.click(frame.link)
@@ -263,6 +287,42 @@ describe("scrolling inside the card frame", () => {
       place("printing", 580)
       loaded()
       expect(frame.scroller.scrollTop).toBe(100)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it("keeps holding the link after the browser's own anchoring moved the view", () => {
+    layout()
+    const resized: ResizeObserverCallback[] = []
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: ResizeObserverCallback) {
+          resized.push(callback)
+        }
+        observe() {}
+        disconnect() {}
+      },
+    )
+    try {
+      const frame = setup(card("a", "c:a"))
+      Object.defineProperties(frame.scroller, {
+        clientHeight: { value: 900 },
+        scrollHeight: { value: 3000 },
+      })
+      frame.scrollTo(300)
+      place("printing", 500)
+      fireEvent.click(frame.link)
+      frame.show(card("b", "c:a"))
+      // Prices above the link grow 200px and the browser scrolls with them: the link stays put.
+      frame.scrollTo(500)
+      // Then the chart under them comes in 40px taller.
+      place("printing", 540)
+      act(() => {
+        for (const callback of resized) callback([], {} as ResizeObserver)
+      })
+      expect(frame.scroller.scrollTop).toBe(540)
     } finally {
       vi.unstubAllGlobals()
     }

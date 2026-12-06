@@ -62,7 +62,7 @@ export function useFrameScroll({
   const placed = useRef<{ entryKey: string; cardId: string } | null>(null)
   const viewport = useRef<{ top: number; height: number } | null>(null)
   const clickedPrinting = useRef<{ node: Element; top: number } | null>(null)
-  const heldAnchor = useRef<{ node: Element; top: number; scrollTop: number } | null>(null)
+  const heldAnchor = useRef<{ node: Element; top: number } | null>(null)
   const shown = !pending && cardId !== undefined
   useLayoutEffect(() => {
     const node = article.current
@@ -81,7 +81,7 @@ export function useFrameScroll({
       scroller.scrollTop = before.top
       if (anchor?.node.isConnected && node.contains(anchor.node)) {
         scrollHeld(scroller, node, anchor.node.getBoundingClientRect().top - anchor.top)
-        heldAnchor.current = { ...anchor, scrollTop: scroller.scrollTop }
+        heldAnchor.current = anchor
       }
     } else {
       const saved = leftAt.get(entryKey)
@@ -96,6 +96,7 @@ export function useFrameScroll({
     const scroller = node && active ? scrollerOf(node) : null
     if (!node || !scroller) return
     const showingEntry = () => placed.current?.entryKey === entryKey
+    const maxScroll = () => scroller.scrollHeight - scroller.clientHeight
     const release = () => {
       if (node.style.minHeight === "") return
       const bottom = scroller.getBoundingClientRect().top + scroller.clientHeight
@@ -120,7 +121,16 @@ export function useFrameScroll({
         return
       }
       const hold = heldAnchor.current
-      if (hold && Math.abs(top - hold.scrollTop) > 1) heldAnchor.current = null
+      if (hold) {
+        const drift = hold.node.isConnected ? hold.node.getBoundingClientRect().top - hold.top : NaN
+        // The browser's own scroll anchoring can move the view first and keep the link in place;
+        // a block changing size can clamp the view at the content's end before any resize is seen.
+        if (Number.isNaN(drift)) heldAnchor.current = null
+        else if (Math.abs(drift) > 1) {
+          if (top >= maxScroll() - 1) scrollHeld(scroller, node, drift)
+          else heldAnchor.current = null
+        }
+      }
       // Once the reader scrolls down again, let them reach the new card's actual end.
       if (node.style.minHeight && !heldAnchor.current && before && top > before.top)
         holdHeight(node, null)
@@ -135,7 +145,6 @@ export function useFrameScroll({
       const hold = heldAnchor.current
       if (hold?.node.isConnected) {
         scrollHeld(scroller, node, hold.node.getBoundingClientRect().top - hold.top)
-        hold.scrollTop = scroller.scrollTop
       } else heldAnchor.current = null
       release()
       record()
@@ -159,7 +168,7 @@ export function useFrameScroll({
         event instanceof WheelEvent &&
         event.deltaY > 0 &&
         showingEntry() &&
-        scroller.scrollTop >= scroller.scrollHeight - scroller.clientHeight - 1
+        scroller.scrollTop >= maxScroll() - 1
       )
         holdHeight(node, null)
     }
