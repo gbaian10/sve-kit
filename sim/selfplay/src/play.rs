@@ -29,6 +29,9 @@ use sve_battle_host::{Delivery, LocalSession};
 use sve_engine::game::player::{Input, SubmissionKind, Viewer};
 use sve_engine::policy::{Choice, PolicyFailure, Reply, Stop, Strategy, random};
 
+#[cfg(test)]
+mod tests;
+
 /// Count-based stops; neither is a wall-clock limit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -813,7 +816,16 @@ impl Table<'_> {
                     let end = Instant::now();
                     let Asked { noted, told, .. } = strategy;
                     deliveries = consulted
-                        .map_err(|failure| unanswered(progress, &failure.to_string()))?
+                        .map_err(|failure| {
+                            if recorded.is_some() {
+                                progress.fail(
+                                    "replay",
+                                    format!("step {number} has a recorded submission but the strategy gave no answer ({failure})"),
+                                )
+                            } else {
+                                unanswered(progress, &failure.to_string())
+                            }
+                        })?
                         .deliveries;
                     let Some((mut context, [asked, replied, handed])) = noted else {
                         // The host refused to ask the seat it shows a question, or has stopped.
@@ -1078,7 +1090,8 @@ pub fn play_seats(
 /// Play a record again; any receipt that differs is a `replay` failure.
 ///
 /// Recorded commands are submitted again. A record that names its strategies has fresh ones
-/// answer instead, and a submission that is not the recorded one is a `replay` failure too.
+/// answer instead. A different seat or wire command, or no answer to a recorded step, is
+/// a `replay` failure. Typed replies are checked by seat and receipt.
 #[must_use]
 pub fn replay(arena: &Arena, record: &Record, limits: Limits) -> Match {
     let steps = record.steps.iter();

@@ -83,9 +83,9 @@ record still has commands, is a `replay` failure and fails the command. A record
 before the match does replays to `record_end`: the `no_answer` matches stop that way,
 because the question that had no answer was never submitted.
 
-A record that names `strategies` replays by seating the same strategies again: a typed reply
-has no command to record, so its step has none. A submission or receipt that differs from the
-recorded one is a `replay` failure.
+A record that names `strategies` replays by seating the same strategies again. Replay checks
+the answering seat, every recorded wire command and every receipt. A typed reply records
+only its seat and receipt, so two typed choices with the same receipt can compare equal.
 
 The standalone `replay` command uses the default submission and event limits. To repeat
 the verification of a baseline with custom limits, run `baseline` with the same definition.
@@ -137,10 +137,10 @@ and one seed for the engine and every answer.
 `strategies` seats one strategy per seat, in seat order. Without it both seats draw their
 answers from one random stream, as in `run`.
 
-| Strategy | Answers                                                                                  |
-| -------- | ---------------------------------------------------------------------------------------- |
-| `random` | At random inside the domain each question states, each seat from its own stream          |
-| `basic`  | The engine's basic policy, in typed terms: no search, the same answers whatever the seed |
+| Strategy | Answers                                                                                                 |
+| -------- | ------------------------------------------------------------------------------------------------------- |
+| `random` | At random inside the domain each question states, each seat from its own stream                         |
+| `basic`  | The engine's basic policy chooses deterministically from the seat's current question and strategy state |
 
 The host consults a seat's strategy in that seat's place. The strategy is given that seat's
 observation and question and nothing of the other seat, the authority or the engine seed:
@@ -232,11 +232,11 @@ differs (the script then exits with 1), `panic: …` for a trap (it stops there)
 `unfinished` for every other way a recorded match stopped short.
 
 For a record that names `strategies` the script seats the same strategies in the WebAssembly
-build and consults them, so a call also includes their thinking: compare it with
-`think_micros + engine_micros + encode_micros`. A submission that is not the recorded one is
-a `replay` end too, which makes the run a check that both builds give the same answers.
-So is a seed above 2^53 − 1, which the script cannot read exactly, and a strategy it does
-not know how to seat.
+build and consults them, so a call also includes their thinking. Compare it with
+`think_micros + engine_micros + encode_micros`. A different answering seat or wire command
+ends the replay with `replay`, as does a missing answer to a recorded step. Typed answers
+are compared by seat and receipt. A seed above 2^53 − 1, which the script cannot read
+exactly, and an unknown strategy also end the replay with `replay`.
 
 ## Benchmarks
 

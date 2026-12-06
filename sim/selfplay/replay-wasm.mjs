@@ -20,7 +20,7 @@ const prepared = new PreparedMatch(readFileSync(inputs, "utf8"), readFileSync(pr
 
 /** Fresh strategies for a record that names them, by seat; `undefined` for a record of commands. */
 function seated(record) {
-  if (record.strategies === undefined) return undefined
+  if (record.strategies == null) return undefined
   // As `strategy::drawn` of the crate: strategies draw from a digest of the match's seed.
   const seed = createHash("sha256")
     .update(`sve-selfplay strategies ${String(record.seed)}`)
@@ -32,12 +32,16 @@ function seated(record) {
 }
 
 /** How the last messages say the match stands for the seats that were told. */
-function standing(deliveries, before) {
+function standing(deliveries, before, asked) {
   const error = deliveries.find(({ message }) => message.kind === "host_error")
   if (error !== undefined) return `host_error: ${String(error.message.reason)}`
-  const kinds = deliveries
-    .filter(({ message }) => message.kind === "update")
-    .map(({ message }) => message.input.kind)
+  const kinds = []
+  for (const { seat, message } of deliveries) {
+    if (message.kind !== "update") continue
+    kinds.push(message.input.kind)
+    if (message.input.kind === "question") asked.add(seat)
+    else asked.delete(seat)
+  }
   if (kinds.includes("finished")) return "finished"
   if (kinds.includes("engine_fault")) return "engine_fault"
   return kinds.length === 0 ? before : "unfinished"
@@ -45,7 +49,10 @@ function standing(deliveries, before) {
 
 function replay(record) {
   const micros = []
-  if (record.strategies !== undefined) {
+  if (record.strategies != null) {
+    if (!Array.isArray(record.strategies) || record.strategies.length !== 2) {
+      return { end: "replay: expected one strategy per seat", micros }
+    }
     // A seed JSON.parse rounded would seat other random players than the record's.
     if (!Number.isSafeInteger(record.seed)) {
       return {
@@ -68,8 +75,14 @@ function replay(record) {
     return { end: `load: ${String(error.message)}`, micros }
   }
   const strategies = seated(record)
-  let end = standing(JSON.parse(session.start()), "unfinished")
+  const asked = new Set()
+  let end = standing(JSON.parse(session.start()), "unfinished", asked)
   for (const [index, step] of record.steps.entries()) {
+    if (end === "finished") {
+      end = "replay: the match ends before the record does"
+      break
+    }
+    if (end.startsWith("host_error") || end === "engine_fault") break
     const request = `r${String(index)}`
     let deliveries
     if (strategies === undefined) {
@@ -79,6 +92,10 @@ function replay(record) {
       micros.push(Math.round((performance.now() - start) * 1000))
       deliveries = JSON.parse(text)
     } else {
+      if (!asked.has(step.seat)) {
+        end = `replay: step ${String(index)} is not from the seat with the open question`
+        break
+      }
       const start = performance.now()
       const text = session.consult(step.seat, request, strategies[step.seat])
       micros.push(Math.round((performance.now() - start) * 1000))
@@ -96,7 +113,7 @@ function replay(record) {
       deliveries = told.deliveries
     }
     const receipt = deliveries.find(({ message: sent }) => sent.kind === "receipt")
-    end = standing(deliveries, end)
+    end = standing(deliveries, end, asked)
     // A stopped host answers nothing more; the commands left in the record are not a divergence.
     if (end.startsWith("host_error")) break
     if (receipt?.message.result !== step.result) {

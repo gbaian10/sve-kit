@@ -18,8 +18,8 @@ pub enum Kind {
 
 /// The seed the strategies of the match `seed` names draw from.
 ///
-/// A baseline names the engine's seed by the same number, and no strategy may be handed that
-/// one: this is a digest of it, which does not lead back.
+/// A baseline also uses the match number as its engine seed. The domain-separated digest
+/// initializes the random seats' streams.
 #[must_use]
 pub fn drawn(seed: u64) -> u64 {
     Sha256::digest(format!("sve-selfplay strategies {seed}"))
