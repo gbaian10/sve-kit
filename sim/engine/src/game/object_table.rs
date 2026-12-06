@@ -1,6 +1,8 @@
 //! Physical slots and the two IR numbering scopes over them.
 
 use super::{Object, Result, invalid};
+#[cfg(feature = "bench-probes")]
+use crate::bench_probes::wrote_slot;
 use crate::ir::ObjectId;
 use alloc::collections::BTreeMap;
 use alloc::sync::Arc;
@@ -65,6 +67,8 @@ impl ObjectTable {
             },
         );
         // Void objects retain their identities. A rollback restores the table and its index together.
+        #[cfg(feature = "bench-probes")]
+        wrote_slot(slot.0);
         self.slots.push((id, object));
         true
     }
@@ -96,7 +100,11 @@ impl ObjectTable {
 
     pub(super) fn get_mut(&mut self, id: &str) -> Option<&mut Object> {
         let slot = self.slot(id)?;
-        self.slots.get_mut(slot.0).map(|(_, object)| object)
+        self.slots.get_mut(slot.0).map(|(_, object)| {
+            #[cfg(feature = "bench-probes")]
+            wrote_slot(slot.0);
+            object
+        })
     }
 
     fn resolve(&self, id: &Arc<str>, slot: Option<Slot>) -> Option<&Object> {
@@ -125,6 +133,8 @@ impl ObjectTable {
     pub(super) fn for_each_mut(&mut self, mut visit: impl FnMut(&mut Object)) {
         for key in &self.order.keys {
             if let Some((_, object)) = self.slots.get_mut(key.slot.0) {
+                #[cfg(feature = "bench-probes")]
+                wrote_slot(key.slot.0);
                 visit(object);
             }
         }

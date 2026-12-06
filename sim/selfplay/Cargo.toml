@@ -10,6 +10,10 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+bench-alloc = []
+bench-probes = ["sve-engine/bench-probes"]
+
 [dependencies]
 # Deck codes are base64url.
 base64 = "0.23"

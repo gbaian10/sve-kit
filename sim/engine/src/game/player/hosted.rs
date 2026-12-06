@@ -3,6 +3,8 @@ use super::{
     Waiting,
 };
 use crate::battle::{BattleReferences, EventFeed, FeedUpdate, ProjectionError};
+#[cfg(feature = "bench-probes")]
+use crate::bench_probes::copied_game;
 use crate::game::Game;
 use std::sync::OnceLock;
 use sve_battle_contract::presentation::Notice;
@@ -12,6 +14,8 @@ pub(in crate::game) struct InputCache(Option<OnceLock<[Input; 2]>>);
 
 impl Clone for InputCache {
     fn clone(&self) -> Self {
+        #[cfg(feature = "bench-probes")]
+        copied_game();
         // Rule probes and rollback targets are free to mutate independently.
         Self::default()
     }
