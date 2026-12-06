@@ -45,6 +45,58 @@ fn decks() -> [PlayerDeck; 2] {
     })
 }
 
+/// An opening procedure already holds where the other seat's cards are: its opening amulet
+/// is located before any deck is shuffled. No seat speculates there, so the other seat's deck
+/// order cannot reach a supposed game.
+#[test]
+fn speculation_of_opening_is_independent_of_the_other_seats_private_deck_position() {
+    use sve_engine::game::player::{Hypothesis, SpeculationError};
+    use sve_engine::policy::{Meter, Stop};
+
+    let mut decks = decks();
+    for deck in &mut decks {
+        deck.construction = DeckConstruction::Title("cardfight_vanguard".into());
+        deck.main[0] = "CSD03a-016".into();
+    }
+    let hypothesis = Hypothesis::new(selection(), &decks).unwrap();
+    let inspect = |position| {
+        let mut decks = decks.clone();
+        decks[1].main.swap(0, position);
+        let viewer = Viewer::P1;
+        let game =
+            Game::start_player_game(selection().clone(), decks, viewer, "paired-opening").unwrap();
+        let observation = game.observe(viewer).unwrap();
+        let question = question(&game, viewer);
+        let wire = game
+            .battle_input(
+                viewer,
+                &sve_battle_contract::QuestionId::new("first".into()),
+                repository::battle_references(),
+            )
+            .unwrap();
+        let stop = Stop::new(&observation, &question.shape, &wire)
+            .unwrap()
+            .over(&game);
+        let mut meter = Meter::new(1);
+        let refused = stop.speculate(&hypothesis, 37, &mut meter).err();
+        (observation, question.shape, refused, meter)
+    };
+    let baseline = inspect(0);
+    assert_eq!(baseline.2, Some(SpeculationError::Unsettled));
+    assert_eq!(baseline.3, Meter::new(1), "a refusal made a copy");
+    for position in 1..decks[1].main.len() {
+        let variant = inspect(position);
+        assert!(
+            baseline.0 == variant.0 && baseline.1 == variant.1,
+            "the stop must match"
+        );
+        assert!(
+            baseline.2 == variant.2 && baseline.3 == variant.3,
+            "the refusal exposed the private position"
+        );
+    }
+}
+
 #[test]
 #[expect(
     clippy::cognitive_complexity,

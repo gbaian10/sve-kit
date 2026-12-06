@@ -53,6 +53,59 @@ fn hand_pick(board: &mut Game, question: &DecisionView, choose: bool) -> CardPla
         .unwrap()
 }
 
+/// The first seat's secret pick is locked while the second seat chooses. No seat speculates
+/// part-way through a resolution, so the pick cannot reach a supposed game.
+#[test]
+fn speculation_of_a_secret_joint_choice_depends_only_on_the_answering_seats_information() {
+    use sve_engine::game::player::{DeckConstruction, Hypothesis, Input, PlayerDeck};
+    use sve_engine::game::player::SpeculationError;
+    use sve_engine::policy::{Meter, Stop};
+
+    let (mut chose, first) = genesis_start("BP01-006", false);
+    let mut declined = chose.clone();
+    hand_pick(&mut declined, &first, false);
+    hand_pick(&mut chose, &first, true);
+    let viewer = Viewer::P2;
+    // Compared without printing either board: a board's text holds card names.
+    let same_board = declined.observe(viewer).unwrap() == chose.observe(viewer).unwrap();
+    let same_question = declined.input(viewer) == chose.input(viewer);
+    assert!(same_board && same_question, "the second seat must see the same stop");
+    let decks = [
+        vec!["GFB01a-023EN".into(), "BP01-037".into(), "BP01-037".into()],
+        vec!["BP01-006".into()],
+    ]
+    .map(|main| PlayerDeck {
+        construction: DeckConstruction::Class("ニュートラル".into()),
+        main,
+        evolve: Vec::new(),
+    });
+    let hypothesis = Hypothesis::new(selection(), &decks).unwrap();
+    let outcome = |game: &Game| {
+        let Input::Question(question) = game.input(viewer) else {
+            panic!("expected the second private choice");
+        };
+        let observation = game.observe(viewer).unwrap();
+        let wire = game
+            .battle_input(
+                viewer,
+                &sve_battle_contract::QuestionId::new("second".into()),
+                repository::battle_references(),
+            )
+            .unwrap();
+        let stop = Stop::new(&observation, &question.shape, &wire)
+            .unwrap()
+            .over(game);
+        let mut meter = Meter::new(1);
+        (stop.speculate(&hypothesis, 11, &mut meter).err(), meter)
+    };
+    let refused = outcome(&declined);
+    assert_eq!(refused.0, Some(SpeculationError::Unsettled));
+    assert!(
+        refused == outcome(&chose),
+        "identical visible inputs were refused differently"
+    );
+}
+
 #[test]
 fn genesis_choices_stay_private_until_both_players_answer_and_ties_enter_together() {
     let (mut board, first) = genesis_start("BP01-006", false);

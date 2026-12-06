@@ -1,12 +1,14 @@
 //! A hypothetical copy of a position, made of what one seat may know.
 //!
+//! A position has one only where its seat chooses a main action. The rules then hold no
+//! procedure, so what the seat cannot know is which card is where and what chance will bring.
 //! Every card the seat can locate stays where it is. A card it cannot locate is dealt again: the
 //! seat's own among the places they occupy, the other seat's from a deck the seat assumes. The
 //! copy draws from its own random stream and installs the effects admitted for the assumed decks.
 
 use super::observation::seat;
-use super::{AdmissionGapReason, DecisionShape, Input, PlayerDeck, QuestionShape, Viewer};
-use crate::catalog::{Catalog, SelectedEffects};
+use super::{AdmissionGapReason, Input, PlayerDeck, QuestionShape, Viewer};
+use crate::catalog::{Catalog, SelectedEffects, same_sources};
 use crate::game::replay::Coordinates;
 use crate::game::{Game, ZONES, internal, other, scalar};
 use crate::random::Random;
@@ -65,9 +67,15 @@ pub enum SpeculationError {
     /// The stop was given no position to copy.
     #[error("this stop cannot be speculated on")]
     Unavailable,
-    /// The hypothesis describes another card snapshot than the game.
-    #[error("the hypothesis belongs to another snapshot")]
-    Snapshot,
+    /// The hypothesis was not prepared from the catalogue this game runs on, so its cards,
+    /// rules or effects may be another version's. Prepare it from the same loaded sources.
+    #[error("the hypothesis was prepared from other sources")]
+    Foreign,
+    /// The seat is not choosing a main action, so the rules are part-way through a procedure:
+    /// an opening, a play being declared, an effect resolving, a response window. What a
+    /// procedure already holds of the other seat's cannot be left out of a copy.
+    #[error("the seat is not choosing a main action")]
+    Unsettled,
     /// Cards the seat can see, or holds in its own deck, that the hypothesis admits no
     /// effects for. Prepare one whose lists include them.
     #[error("the hypothesis lacks cards this seat knows")]
@@ -75,14 +83,6 @@ pub enum SpeculationError {
     /// The assumed deck has no card to stand for a hidden one.
     #[error("the assumed deck is empty")]
     Empty,
-    /// The seat is choosing among cards whose places it cannot see, as when it searches its
-    /// deck. No copy keeps both that choice and what is hidden, so this stop has none.
-    #[error("the open question chooses among hidden cards")]
-    HiddenChoice,
-    /// With the hidden cards dealt again the seat would be asked something else, so its
-    /// question already tells it this deal is not the real one. Another seed may agree.
-    #[error("the supposed game asks another question")]
-    Diverged,
     /// The position cannot be copied; why stays with the authority.
     #[error("the position cannot be copied")]
     Position,
@@ -144,36 +144,16 @@ impl Game {
         hypothesis: &Hypothesis,
         seed: u64,
     ) -> result::Result<Self, SpeculationError> {
-        let background = |catalogue: &Catalog| {
-            catalogue
-                .rule_bindings
-                .snapshot_background()
-                .map(|(region, digest)| (region.to_owned(), digest.to_owned()))
-        };
-        if !Arc::ptr_eq(&self.catalog, &hypothesis.catalogue)
-            && background(&self.catalog)
-                .is_none_or(|own| background(&hypothesis.catalogue) != Some(own))
-        {
-            return Err(SpeculationError::Snapshot);
+        if !same_sources(&self.catalog, &hypothesis.catalogue) {
+            return Err(SpeculationError::Foreign);
         }
         if self.player_fault.is_some() {
             return Err(SpeculationError::Position);
         }
-        if let Input::Question(question) = self.input(viewer)
-            && matches!(
-                question.shape,
-                QuestionShape::Decision(
-                    DecisionShape::Search(_)
-                        | DecisionShape::SearchPartition(_)
-                        | DecisionShape::SearchReplacement(_)
-                )
-            )
-        {
-            return Err(SpeculationError::HiddenChoice);
+        if !self.chooses_main_action(viewer) {
+            return Err(SpeculationError::Unsettled);
         }
         let mut copy = self.clone();
-        // The assumed effects were resolved against the hypothesis's own catalogue.
-        copy.catalog = Arc::clone(&hypothesis.catalogue);
         copy.replay = Coordinates::default();
         copy.emitted.clear();
         copy.player_events = super::events::Journal::silent();
@@ -185,6 +165,9 @@ impl Game {
             for kind in SCRIPTED {
                 scripts.remove(kind);
             }
+        }
+        if !copy.release_cost_origins() {
+            return Err(SpeculationError::Position);
         }
         let dealt =
             copy.deal_hidden_cards(viewer, hypothesis)
@@ -204,6 +187,7 @@ impl Game {
         if !unassumed.is_empty() {
             return Err(SpeculationError::Unassumed(unassumed.into_iter().collect()));
         }
+        copy.forget_modifiers(&dealt);
         copy.adopt_assumed_cards(&hypothesis.runtime, &dealt)
             .and_then(|()| copy.relearn_dealt_cards(viewer))
             .map_err(|_private| SpeculationError::Position)?;
@@ -212,6 +196,20 @@ impl Game {
             player.deck_list = serde_json::Value::Null;
         }
         Ok(copy)
+    }
+
+    /// Whether `viewer` is choosing a main action. The rules ask for one only with nothing under
+    /// way: no opening, no declaration, no resolution, no trigger waiting, no response window.
+    fn chooses_main_action(&self, viewer: Viewer) -> bool {
+        let Input::Question(question) = self.input(viewer) else {
+            return false;
+        };
+        question.actor == viewer
+            && matches!(question.shape, QuestionShape::ActionWindow(_))
+            && self.typed.is_none()
+            && self.prepared.is_empty()
+            && self.player_evolution.is_none()
+            && self.internal_card_stage().is_none()
     }
 
     /// Deal again every card `viewer` cannot locate, by zone position so that the result does
@@ -312,18 +310,34 @@ impl Game {
     /// Make the hidden object `id` the card `card`. Only what a card prints differs between
     /// two cards in a hidden place; the rest of the object describes the place.
     fn place_card(&mut self, id: &str, card: &str) -> Result<()> {
-        let face = self.object(id)?.state["face"].as_u64().unwrap_or_default();
+        let face = self.object(id)?.state.signed_face_or_front();
         let printed = self
             .catalog
             .face(card, usize::try_from(face).map_err(invalid)?)?
             .clone();
+        let slot = self.catalog.printing_slot(card);
         let object = self.object_mut(id)?;
         object.card = card.into();
+        object.printing_slot = slot;
         object.copied_characteristics = None;
         object.state["power"] = json!(scalar(&printed["power"]));
         object.state["hp"] = json!(scalar(&printed["hp"]));
         object.state["max_hp"] = json!(scalar(&printed["hp"]));
         Ok(())
+    }
+
+    /// A card dealt again carries nothing the rules installed on the card it stands for: the
+    /// seat sees nothing of a card it cannot locate, not even how an effect changed it.
+    fn forget_modifiers(&mut self, dealt: &BTreeSet<String>) {
+        let state = &mut self.state;
+        for id in dealt {
+            state.ir_cost.remove(id);
+            state.ir_numeric.remove(id);
+            state.ir_keywords.remove(id);
+            state.ir_ability_suppression.remove(id);
+            state.ir_drive_gained.remove(id);
+            state.ir_no_leader_attack.remove(id);
+        }
     }
 
     /// The other seat knows the cards it can locate; in the copy those are the dealt ones, so
@@ -335,17 +349,6 @@ impl Game {
         };
         let located = known.forget_cards();
         self.learn_members(opponent, &located, true)
-    }
-
-    /// How many objects differ from `base`'s, of how many this game holds.
-    pub(crate) fn objects_written_since(&self, base: &Self) -> (usize, usize) {
-        let written = self
-            .state
-            .objects
-            .iter()
-            .filter(|(id, object)| base.state.objects.get(*id) != Some(*object))
-            .count();
-        (written, self.state.objects.len())
     }
 }
 

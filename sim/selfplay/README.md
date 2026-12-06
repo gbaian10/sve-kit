@@ -151,11 +151,11 @@ and one seed for the engine and every answer.
 `strategies` seats one strategy per seat, in seat order. Without it both seats draw their
 answers from one random stream, as in `run`.
 
-| Strategy    | Answers                                                                                                 |
-| ----------- | ------------------------------------------------------------------------------------------------------- |
-| `random`    | At random inside the domain each question states, each seat from its own stream                         |
-| `basic`     | The engine's basic policy chooses deterministically from the seat's current question and strategy state |
-| `lookahead` | The engine's one-step policy tries each answer on a hypothetical game and keeps the best-valued outcome |
+| Strategy    | Answers                                                                                                                                                                                                         |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `random`    | At random inside the domain each question states, each seat from its own stream                                                                                                                                 |
+| `basic`     | The engine's basic policy chooses deterministically from the seat's current question and strategy state                                                                                                         |
+| `lookahead` | At each main action, the engine's one-step policy tries each action on a hypothetical game up to its seat's next main action and keeps the best-valued outcome; it answers every other question as `basic` does |
 
 The host consults a seat's strategy in that seat's place. The strategy is given that seat's
 observation and question and nothing of the other seat, the authority or the engine seed:

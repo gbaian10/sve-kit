@@ -171,6 +171,11 @@ struct SelectionOrigin {
 }
 
 impl PlayState {
+    /// Drop the board this play read its targets from.
+    pub(in crate::game::internal) fn forget_snapshot(&mut self) {
+        self.snapshot = None;
+    }
+
     pub(super) fn card_play_payment_receipt(&self, execution: &Execution) -> Result<ReceiptId> {
         if execution.ability.is_none() {
             return Ok(ReceiptId(0));

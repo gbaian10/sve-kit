@@ -32,8 +32,8 @@ use table::{Passive, Survey, Thinking, absorb, asked, everything_shown};
 static ARENA: LazyLock<Arena> = LazyLock::new(|| arena(inputs()));
 
 /// One stop of the first seat: what it was shown, what its think found and what a survey of
-/// its supposed game found.
-type Seen = (String, Option<Thought>, Survey);
+/// its supposed game found. Only a main action has a think and a survey.
+type Seen = (String, Option<Thought>, Option<Survey>);
 
 /// What a one-step first seat met at its first `stops` stops, against a seat that never shows
 /// a card.
@@ -92,7 +92,7 @@ fn same_findings(left: &[Seen], right: &[Seen]) {
 /// these matches: the cards the other seat holds, and the order of its own deck.
 #[test]
 fn hidden_cards_change_nothing_a_one_step_seat_finds() {
-    const STOPS: usize = 7;
+    const STOPS: usize = 12;
     let opening = Limits {
         decisions: 1,
         ..Limits::default()

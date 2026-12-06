@@ -1,6 +1,6 @@
 //! The one interface a seat's strategy answers through, whichever view it reads.
 
-use super::{Choice, PolicyFailure, Speculation, Standing};
+use super::{Choice, Meter, PolicyFailure, Speculation, Standing};
 use crate::battle::{AnswerError, InputProjection};
 use crate::game::Game;
 use crate::game::player::observation::Observation;
@@ -68,21 +68,27 @@ impl<'stop> Stop<'stop> {
 
     /// A hypothetical game at this stop, made of what the seat may know: the cards it can
     /// locate stay, every other card is dealt again from `hypothesis` on the stream `seed`
-    /// names. The position behind the stop stays unchanged. Suspended secret choices, rollback
-    /// origins and the opponent's opening knowledge can carry private information into a branch.
+    /// names. Only a stop at which the seat chooses a main action has one. The position behind
+    /// the stop stays unchanged, and the copy is counted in `meter`, the one meter of this
+    /// think.
     ///
     /// # Errors
-    /// The host opened no position to this stop, the hypothesis does not cover what the seat
-    /// sees, or the supposed game would not ask the seat this same question.
+    /// The host opened no position to this stop, the seat is not choosing a main action, the
+    /// hypothesis was prepared from other sources or does not cover what the seat knows, or
+    /// the position cannot be copied.
     pub fn speculate(
         &self,
         hypothesis: &Hypothesis,
         seed: u64,
+        meter: &mut Meter,
     ) -> Result<Speculation, SpeculationError> {
         let viewer = self.observation.viewer;
         let authority = self.authority.ok_or(SpeculationError::Unavailable)?;
         let supposed = Speculation::new(authority.hypothetical(viewer, hypothesis, seed)?, viewer);
-        // A choice names its option by position, so it means the same only in the same question.
+        meter.copies = meter.copies.saturating_add(1);
+        // A choice names its option by position, so it means the same only in the same
+        // question. The copy asks it, unless the stop was not taken from `authority` or an
+        // action's legality reads a place the seat cannot see.
         match supposed.standing() {
             Standing::Asked { actor, question }
                 if actor == viewer && question == *self.question =>
@@ -90,7 +96,7 @@ impl<'stop> Stop<'stop> {
                 Ok(supposed)
             }
             Standing::Asked { .. } | Standing::Finished { .. } | Standing::Fault => {
-                Err(SpeculationError::Diverged)
+                Err(SpeculationError::Position)
             }
         }
     }

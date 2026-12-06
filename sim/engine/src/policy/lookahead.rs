@@ -3,7 +3,6 @@
 
 use super::{
     BasicPolicy, Candidates, Choice, Meter, PolicyFailure, Speculation, Standing, Stop, Strategy,
-    candidates,
 };
 use crate::game::player::observation::{Observation, ObservedZone, PlayerObservation};
 use crate::game::player::{Hypothesis, SpeculationError, SubmissionKind, Viewer};
@@ -27,8 +26,8 @@ pub struct Thought {
     /// Whether the question admits answers that were not listed.
     pub partial: bool,
     /// The value of each answer's step, in the same order. `None` when the step did not
-    /// reach a main action or the end, was returned to its origin, or was never taken
-    /// because the budget ran out.
+    /// reach the seat's next main action or the end, was returned to its origin, or was
+    /// never taken because the budget ran out.
     pub scores: Vec<Option<i64>>,
     /// Position of the answer chosen: the highest value, the earliest among equals. `None`
     /// when no step had a value and the default answer was given instead.
@@ -82,10 +81,11 @@ pub fn material(observation: &Observation) -> i64 {
 
 /// One seat's one-step strategy.
 ///
-/// At every stop it supposes the hidden cards once, from its hypothesis and its own random
-/// stream, takes each listed answer one step on a branch, and values the board its seat
-/// would then see. Where it cannot speculate it answers as [`BasicPolicy`] does; given no
-/// hypothesis, that is every stop.
+/// Where its seat chooses a main action it supposes the hidden cards once, from its
+/// hypothesis and its own random stream, takes each listed action one step on a branch, to
+/// where the seat next chooses one, and values the board its seat would then see. Every other
+/// question, and every stop it cannot speculate on, it answers as [`BasicPolicy`] does;
+/// given no hypothesis, that is every stop.
 #[derive(Debug)]
 pub struct Lookahead {
     viewer: Viewer,
@@ -178,15 +178,23 @@ impl Lookahead {
         }
     }
 
-    /// Value one step of each listed answer of the stop's question, which is also the
+    /// Value one step of each listed main action of the stop's question, which is also the
     /// supposed game's.
-    fn think(&mut self, stop: &Stop<'_>, listed: Candidates) -> Result<Thought, SpeculationError> {
+    fn think(&mut self, stop: &Stop<'_>) -> Result<Thought, SpeculationError> {
         let seed = self.seed.wrapping_add(self.thinks);
         self.thinks = self.thinks.wrapping_add(1);
         let mut meter = Meter::new(self.edges);
         let hypothesis = self.hypothesis.as_ref();
-        let root = stop.speculate(hypothesis.ok_or(SpeculationError::Unavailable)?, seed)?;
-        meter.copies = meter.copies.saturating_add(1);
+        let root = stop.speculate(
+            hypothesis.ok_or(SpeculationError::Unavailable)?,
+            seed,
+            &mut meter,
+        )?;
+        // An action window the shared list cannot enumerate is answered by default.
+        let listed = root.candidates(self.limit).unwrap_or(Candidates {
+            choices: Vec::new(),
+            partial: true,
+        });
         let mut scores = Vec::with_capacity(listed.choices.len());
         for choice in &listed.choices {
             let taken = root.step(choice, &mut meter);
@@ -237,8 +245,7 @@ impl Strategy for Lookahead {
         self.refused = None;
         let mut choice = default;
         if !self.wary && self.acted < TURN_ACTIONS {
-            let listed = candidates(stop.question(), self.limit)?;
-            match self.think(stop, listed) {
+            match self.think(stop) {
                 Ok(thought) => {
                     if let Some(found) = thought
                         .chosen

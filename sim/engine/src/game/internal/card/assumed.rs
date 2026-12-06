@@ -10,7 +10,7 @@ impl Game {
     /// admitted that very card as a resource without text.
     pub(in crate::game) fn assumed_admits(&self, assumed: &CardRuntime, holder: &str) -> bool {
         self.state.objects.get(holder).is_some_and(|object| {
-            assumed.is_loaded(&object.card)
+            assumed.is_loaded(self.object_printing_slot(object))
                 || self.card_runtime.resources.get(holder) == Some(&object.card)
         })
     }

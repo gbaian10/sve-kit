@@ -527,6 +527,21 @@ impl Game {
 }
 
 impl Game {
+    /// Drop the boards installed cost formulas still hold from the plays that installed them: a
+    /// formula reads the current board alone. `false` when one of them cannot be dropped.
+    pub(in crate::game) fn release_cost_origins(&mut self) -> bool {
+        for formula in self.card_runtime.live_costs.values_mut() {
+            if formula.execution.nested.is_some() {
+                return false;
+            }
+            formula.execution.origin = None;
+            if let Some(play) = formula.execution.play.as_mut() {
+                play.forget_snapshot();
+            }
+        }
+        true
+    }
+
     pub(super) fn observed_cost_effects(
         &self,
         perspective: Viewer,

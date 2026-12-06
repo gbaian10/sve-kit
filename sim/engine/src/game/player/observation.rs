@@ -386,7 +386,7 @@ impl Game {
             .map_err(|_authority_error| invalid("player observation unavailable"))
     }
 
-    pub(super) fn observed_turn(&self, perspective: Viewer) -> Result<TurnObservation> {
+    pub(crate) fn observed_turn(&self, perspective: Viewer) -> Result<TurnObservation> {
         self.observed_from(perspective).player_turn()
     }
 

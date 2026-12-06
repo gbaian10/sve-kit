@@ -15,8 +15,13 @@ use sve_battle_contract::{Command, RequestId, Seat};
 use sve_battle_host::LocalSession;
 use sve_battle_host::load::{LoadError, PreparedBattle};
 use sve_engine::game::player::{Hypothesis, SpeculationError, SubmissionKind, Viewer};
-use sve_engine::policy::{BasicPolicy, Choice, Lookahead, PolicyFailure, Stop, Strategy, Thought};
-use table::{Passive, Survey, Thinking, everything_shown, open, play, prepared, published, survey};
+use sve_engine::policy::{
+    BasicPolicy, Choice, Lookahead, Meter, PolicyFailure, Stop, Strategy, Thought,
+};
+use table::{
+    Passive, Survey, Thinking, chooses_main_action, everything_shown, open, play, prepared,
+    published, survey,
+};
 
 /// Two assumed lists in seat order, as the host is given them.
 fn lists(mains: [&[&str]; 2]) -> String {
@@ -68,7 +73,6 @@ fn a_seat_supposes_the_same_games_whatever_the_other_seat_holds() {
     }));
     for thought in thoughts {
         assert_eq!(thought.candidates.len(), thought.scores.len());
-        assert_eq!(thought.meter.written.len(), thought.candidates.len());
         assert_eq!(
             thought.meter.copies,
             u64::try_from(thought.candidates.len()).unwrap() + 1
@@ -87,14 +91,29 @@ struct Idle {
     basic: BasicPolicy,
     hypothesis: Hypothesis,
     surveyed: Vec<[Survey; 2]>,
+    /// Stops part-way through a procedure, which no seat speculates on.
+    unsettled: usize,
     stated: Option<Choice>,
 }
 
 impl Idle {
     fn survey(&mut self, stop: &Stop<'_>) {
         let seed = u64::try_from(self.surveyed.len()).unwrap();
+        if !chooses_main_action(stop) {
+            let mut meter = Meter::new(0);
+            let refused = stop.speculate(&self.hypothesis, seed, &mut meter).err();
+            assert_eq!(
+                refused,
+                Some(SpeculationError::Unsettled),
+                "a stop part-way through a procedure was supposed"
+            );
+            assert_eq!(meter, Meter::new(0), "a refusal made a copy");
+            self.unsettled = self.unsettled.saturating_add(1);
+            return;
+        }
         let twice = [(); 2].map(|()| {
-            let root = stop.speculate(&self.hypothesis, seed).unwrap();
+            let mut meter = Meter::new(0);
+            let root = stop.speculate(&self.hypothesis, seed, &mut meter).unwrap();
             survey(stop, &root, 64)
         });
         self.surveyed.push(twice);
@@ -138,21 +157,24 @@ fn speculation_leaves_the_match_as_it_would_have_been_played() {
         basic: BasicPolicy::new(Viewer::P1),
         hypothesis: assumed(decks),
         surveyed: Vec::new(),
+        unsettled: 0,
         stated: None,
     };
     let surveyed = basic_match(&mut open(decks, "unmoved"), &mut idle);
 
     assert_eq!(surveyed, plain);
     assert!(applied(&plain.0));
-    assert!(idle.surveyed.len() > 4, "{}", idle.surveyed.len());
+    assert!(idle.surveyed.len() > 2, "{}", idle.surveyed.len());
+    assert!(idle.unsettled > 2, "{}", idle.unsettled);
     let mut stepped = 0;
     for [(outcomes, meter), again] in &idle.surveyed {
         // Equal inputs: the same outcomes for the same count.
-        assert_eq!(&(outcomes.clone(), meter.clone()), again);
+        assert_eq!(&(outcomes.clone(), *meter), again);
         // Every listed answer was one the rules took: the one refusal is the survey's own
-        // unlisted answer. Each step was counted.
+        // unlisted answer. Each step made one branch.
         assert_eq!(meter.rejected, 1);
-        assert_eq!(meter.written.len(), outcomes.len());
+        assert_eq!(meter.faults, 0);
+        assert_eq!(meter.copies, u64::try_from(outcomes.len()).unwrap() + 1);
         stepped += meter.edges;
     }
     assert!(
@@ -176,7 +198,7 @@ fn one_step_seats_finish_a_match_against_each_other() {
     );
     for seat in [&first, &second] {
         assert_eq!(seat.refused, []);
-        assert!(seat.thoughts.iter().flatten().count() > 2);
+        assert!(seat.thoughts.iter().flatten().count() > 1);
     }
 }
 
@@ -216,8 +238,14 @@ fn a_think_keeps_to_its_budget_and_to_the_answers_it_may_list() {
     assert!(narrow.iter().any(|thought| thought.partial));
 }
 
-/// Supposes one game at its stop, keeps why none was made and gives no answer.
-struct Supposing(Hypothesis, Vec<SpeculationError>);
+/// Answers as the basic policy does up to its seat's first main action. There it supposes one
+/// game, keeps why none was made and gives no answer.
+struct Supposing {
+    basic: BasicPolicy,
+    hypothesis: Hypothesis,
+    refused: Vec<SpeculationError>,
+    stated: Option<Choice>,
+}
 
 impl Strategy for Supposing {
     fn viewer(&self) -> Viewer {
@@ -225,27 +253,66 @@ impl Strategy for Supposing {
     }
 
     fn answer(&mut self, stop: &Stop<'_>) -> Result<Command, PolicyFailure> {
-        self.1.extend(stop.speculate(&self.0, 0).err());
-        Err(PolicyFailure::NoSolution)
+        if chooses_main_action(stop) {
+            let made = stop.speculate(&self.hypothesis, 0, &mut Meter::new(0));
+            self.refused.extend(made.err());
+            return Err(PolicyFailure::NoSolution);
+        }
+        let choice = self.basic.choose(stop.observation(), stop.question())?;
+        let command = stop
+            .command(&choice)
+            .map_err(|_unstated| PolicyFailure::InvalidQuestion)?;
+        self.stated = Some(choice);
+        Ok(command)
     }
 
-    fn submitted(&mut self, _command: &Command, _result: SubmissionKind) {}
+    fn submitted(&mut self, _command: &Command, result: SubmissionKind) {
+        if let Some(choice) = self.stated.take() {
+            self.basic.record_submission(&choice, result);
+        }
+    }
 }
 
-/// Why the first stop of the anchor seat cannot be supposed from `hypothesis`, if it cannot.
-fn refusals(hypothesis: Hypothesis) -> Vec<SpeculationError> {
-    let mut session = open(["test-t-anchor", "test-t-unused"], "refused");
-    let mut seat = Supposing(hypothesis, Vec::new());
+/// Why the first seat's first main action in `session` cannot be supposed from `hypothesis`,
+/// if it cannot. Both seats answer as the basic policy does until then; `None` if the match
+/// ends first.
+fn refusals_in(mut session: LocalSession, hypothesis: Hypothesis) -> Option<Vec<SpeculationError>> {
+    let mut seat = Supposing {
+        basic: BasicPolicy::new(Viewer::P1),
+        hypothesis,
+        refused: Vec::new(),
+        stated: None,
+    };
+    let mut other = BasicPolicy::new(Viewer::P2);
     let mut latest = [None, None];
     table::absorb(&session.start(), &mut latest);
-    let request = RequestId::new("r0".into());
-    let consulted = session.consult(Seat::P1, request, &mut seat);
-    assert_eq!(
-        consulted,
-        Err(PolicyFailure::NoSolution),
-        "the seat gave no answer"
-    );
-    seat.1
+    for round in 0_u32..100 {
+        let (asked, _question) = table::asked(&latest)?;
+        let request = RequestId::new(format!("r{round}"));
+        let consulted = if asked == Seat::P1 {
+            session.consult(Seat::P1, request, &mut seat)
+        } else {
+            session.consult(Seat::P2, request, &mut other)
+        };
+        match consulted {
+            Ok(consulted) => table::absorb(&consulted.deliveries, &mut latest),
+            Err(failure) => {
+                assert_eq!(
+                    failure,
+                    PolicyFailure::NoSolution,
+                    "the seat gave no answer"
+                );
+                return Some(seat.refused);
+            }
+        }
+    }
+    None
+}
+
+/// Why the anchor seat's first main action cannot be supposed from `hypothesis`, if it cannot.
+fn refusals(hypothesis: Hypothesis) -> Vec<SpeculationError> {
+    let session = open(["test-t-anchor", "test-t-unused"], "refused");
+    refusals_in(session, hypothesis).unwrap()
 }
 
 #[test]
@@ -288,7 +355,40 @@ fn another_snapshot() -> PreparedBattle {
 fn a_hypothesis_of_another_snapshot_supposes_nothing() {
     let own = ["test-t-anchor"; 8];
     let foreign = another_snapshot().assume(&lists([&own, &own])).unwrap();
-    assert_eq!(refusals(foreign), [SpeculationError::Snapshot]);
+    assert_eq!(refusals(foreign), [SpeculationError::Foreign]);
+}
+
+/// The same card texts under another version of the rules: a hypothesis prepared from it
+/// would run other rules than the match.
+#[test]
+fn speculation_requires_the_same_rules_even_when_card_bytes_match() {
+    let (mut document, programs) = published();
+    let home = PreparedBattle::new(&document.to_string(), &programs).unwrap();
+    let mut rules: Value = serde_json::from_str(document["rules"].as_str().unwrap()).unwrap();
+    rules["scope"]["rules_version"] = json!("synthetic-2");
+    let rules = rules.to_string();
+    document["identity"]["rules"]["sha256"] = json!(fixture::hex(rules.as_bytes()));
+    document["rules"] = json!(rules);
+    let away = PreparedBattle::new(&document.to_string(), &programs).unwrap();
+    let deck = ["test-t-anchor"; 8];
+    let experiment = |assets: &PreparedBattle| {
+        let setup = table::setup(["test-t-anchor"; 2], "same-card-input", ["player"; 2]);
+        let session = home.open(&setup.to_string()).unwrap();
+        refusals_in(session, assets.assume(&lists([&deck, &deck])).unwrap()).unwrap()
+    };
+    assert_eq!(experiment(&home), []);
+    assert_eq!(experiment(&away), [SpeculationError::Foreign]);
+}
+
+/// Two loads of the same published inputs are one version: a hypothesis prepared by one serves
+/// a match the other opened.
+#[test]
+fn a_hypothesis_from_another_load_of_the_same_inputs_is_accepted() {
+    let own = ["test-t-anchor"; 8];
+    let session =
+        prepared().open(&table::setup(["test-t-anchor"; 2], "reloaded", ["player"; 2]).to_string());
+    let reloaded = prepared().assume(&lists([&own, &own])).unwrap();
+    assert_eq!(refusals_in(session.unwrap(), reloaded).unwrap(), []);
 }
 
 #[test]

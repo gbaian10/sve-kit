@@ -17,7 +17,7 @@ use serde_json::Value;
 use std::env::var_os;
 use std::fs::read_to_string;
 use std::path::PathBuf;
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 use sve_battle_contract::Seat;
 use sve_battle_host::{LocalSession, SeatControl};
 use sve_engine::battle::BattleReferences;
@@ -110,10 +110,25 @@ fn cards(snapshot: &str, selection: &Value) -> Vec<PoolCard> {
 struct Selecting {
     loader: CurrentSelectionLoader,
     inputs: Inputs,
+    /// Selections already made. A published arena loads one catalogue for every match; here
+    /// each selection loads its own, so the same decks share theirs, and a hypothesis of a
+    /// match's own two lists runs on the match's catalogue.
+    made: Mutex<Vec<([PlayerDeck; 2], SelectedEffects)>>,
 }
 
 impl Selecting {
     fn select(&self, decks: &[PlayerDeck; 2]) -> Result<SelectedEffects, String> {
+        let poisoned = |_poisoned| "a selection failed while another was kept".to_owned();
+        let made = self
+            .made
+            .lock()
+            .map_err(poisoned)?
+            .iter()
+            .find(|(selected, _)| selected == decks)
+            .map(|(_, selection)| selection.clone());
+        if let Some(selection) = made {
+            return Ok(selection);
+        }
         let Inputs {
             snapshot,
             keywords,
@@ -122,8 +137,14 @@ impl Selecting {
             identity,
         } = &self.inputs;
         let rules = Some((rules.as_str(), identity));
-        Game::select_player_decks(&self.loader, snapshot, keywords, selection, rules, decks)
-            .map_err(|error| error.to_string())
+        let selection =
+            Game::select_player_decks(&self.loader, snapshot, keywords, selection, rules, decks)
+                .map_err(|error| error.to_string())?;
+        self.made
+            .lock()
+            .map_err(poisoned)?
+            .push((decks.clone(), selection.clone()));
+        Ok(selection)
     }
 }
 
@@ -155,6 +176,7 @@ pub(crate) fn arena(inputs: Inputs) -> Arena {
     let selecting = Arc::new(Selecting {
         loader: CurrentSelectionLoader::new().unwrap(),
         inputs,
+        made: Mutex::default(),
     });
     let assuming = Arc::clone(&selecting);
     // Every match has the same snapshot faces, so bind their synthetic IDs just once.

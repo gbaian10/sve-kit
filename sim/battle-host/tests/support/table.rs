@@ -15,7 +15,9 @@ use sve_battle_contract::{
 use sve_battle_host::load::PreparedBattle;
 use sve_battle_host::{Delivery, LocalSession};
 use sve_engine::game::player::observation::Observation;
-use sve_engine::game::player::{Answer, Hypothesis, SpeculationError, SubmissionKind, Viewer};
+use sve_engine::game::player::{
+    Answer, Hypothesis, QuestionShape, SpeculationError, SubmissionKind, Viewer,
+};
 use sve_engine::policy::{
     Choice, Lookahead, Meter, PolicyFailure, Speculation, Standing, Stop, Strategy, Thought,
     candidates,
@@ -302,7 +304,8 @@ pub(crate) struct Thinking {
     pub(crate) shown: Vec<String>,
     pub(crate) thoughts: Vec<Option<Thought>>,
     pub(crate) refused: Vec<SpeculationError>,
-    pub(crate) surveyed: Vec<Survey>,
+    /// One entry a stop while surveying; only a main action has a survey.
+    pub(crate) surveyed: Vec<Option<Survey>>,
 }
 
 impl Thinking {
@@ -321,11 +324,24 @@ impl Thinking {
     /// The survey draws from a stream of its own, named by the stop's position.
     fn survey(&mut self, stop: &Stop<'_>) {
         let seed = u64::try_from(self.shown.len()).unwrap();
-        match stop.speculate(&self.hypothesis, seed) {
-            Ok(root) => self.surveyed.push(survey(stop, &root, self.surveying)),
-            Err(refusal) => self.refused.push(refusal),
+        let mut meter = Meter::new(0);
+        match stop.speculate(&self.hypothesis, seed, &mut meter) {
+            Ok(root) => {
+                assert_eq!(meter.copies, 1, "the copy was not counted");
+                self.surveyed
+                    .push(Some(survey(stop, &root, self.surveying)));
+            }
+            Err(refusal) => {
+                self.surveyed.push(None);
+                self.refused.push(refusal);
+            }
         }
     }
+}
+
+/// Whether `stop` asks its seat for a main action, the only stop a seat can speculate on.
+pub(crate) const fn chooses_main_action(stop: &Stop<'_>) -> bool {
+    matches!(stop.question(), QuestionShape::ActionWindow(_))
 }
 
 impl Strategy for Thinking {
@@ -335,12 +351,21 @@ impl Strategy for Thinking {
 
     fn answer(&mut self, stop: &Stop<'_>) -> Result<Command, PolicyFailure> {
         self.shown.push(format!("{stop:?}"));
+        let main = chooses_main_action(stop);
         if self.surveying > 0 {
-            self.survey(stop);
+            if main {
+                self.survey(stop);
+            } else {
+                self.surveyed.push(None);
+            }
         }
         let command = self.inner.answer(stop);
         self.thoughts.push(self.inner.thought().cloned());
-        self.refused.extend(self.inner.refused().cloned());
+        match self.inner.refused() {
+            // Every other stop is part-way through a procedure.
+            Some(SpeculationError::Unsettled) if !main => {}
+            refused => self.refused.extend(refused.cloned()),
+        }
         command
     }
 

@@ -356,3 +356,95 @@ fn beast_tamer_both_printings_filter_pale_moon_and_keep_ward_and_named_evolution
         }
     }
 }
+
+/// A play that cannot pay its fee is returned to its origin, a copy of the whole game. No seat
+/// speculates while a play is being declared, so a supposed game never holds an origin taken
+/// from the real one, and the seat's own deck order cannot reach it.
+#[test]
+fn speculation_of_an_unaffordable_fee_is_refused_whatever_the_draw_order() {
+    use sve_engine::game::player::{DeckConstruction, Hypothesis, Input, PlayerDeck};
+    use sve_engine::game::player::SpeculationError;
+    use sve_engine::policy::{Meter, Stop};
+
+    let fee_position = |reverse: bool| {
+        let mut initial = saito_position("BP18-118");
+        let mut deck = ["BP01-037", "BP01-171", "BP01-171"];
+        if reverse {
+            deck.reverse();
+        }
+        initial["players"]["P1"]["zones"]["deck"] = json!(
+            deck.iter()
+                .enumerate()
+                .map(|(i, card)| json!({"id":format!("own{i}"),"card":card}))
+                .collect::<Vec<_>>()
+        );
+        let mut game = board(&initial);
+        game.internal_rule_action(
+            &json!({"do":"evolve","source":"source","evolve_card":"form","pay":{"pp":1_u8}}),
+        )
+        .unwrap();
+        checks(&mut game);
+        let pending = game.internal_pending_choice().unwrap().unwrap();
+        let InputDomain::Pending(options) = pending.domain else {
+            panic!("expected pending options")
+        };
+        let CardPlay::Awaiting(modes) = game
+            .answer_internal_card(
+                pending.actor,
+                pending.token,
+                Answer::Pending(options[0].handle),
+            )
+            .unwrap()
+        else {
+            panic!("expected modes")
+        };
+        let CardPlay::Awaiting(_) = game
+            .answer_internal_card(modes.actor, modes.token, Answer::Modes(vec![ModeId(3)]))
+            .unwrap()
+        else {
+            panic!("expected a fee")
+        };
+        game
+    };
+    let left = fee_position(false);
+    let right = fee_position(true);
+    let viewer = Viewer::P1;
+    // Compared without printing either board: a board's text holds card names.
+    let same_board = left.observe(viewer).unwrap() == right.observe(viewer).unwrap();
+    let same_question = left.input(viewer) == right.input(viewer);
+    assert!(same_board && same_question, "the seat must see the same stop");
+    let decks = [
+        PlayerDeck {
+            construction: DeckConstruction::Class("ニュートラル".into()),
+            main: ["BP18-117", "BP01-037", "BP01-171", "BP01-171"]
+                .map(str::to_owned)
+                .to_vec(),
+            evolve: vec!["BP18-118".into()],
+        },
+        PlayerDeck {
+            construction: DeckConstruction::Class("ニュートラル".into()),
+            main: vec!["BP01-171".into(); 5],
+            evolve: vec![],
+        },
+    ];
+    let hypothesis = Hypothesis::new(selection(), &decks).unwrap();
+    let run = |game: &Game| {
+        let Input::Question(q) = game.input(viewer) else {
+            panic!("expected optional cost")
+        };
+        let seen = game.observe(viewer).unwrap();
+        let wire = game
+            .battle_input(
+                viewer,
+                &sve_battle_contract::QuestionId::new("fee".into()),
+                repository::battle_references(),
+            )
+            .unwrap();
+        let stop = Stop::new(&seen, &q.shape, &wire).unwrap().over(game);
+        let mut meter = Meter::new(100);
+        (stop.speculate(&hypothesis, 37, &mut meter).err(), meter)
+    };
+    let refused = run(&left);
+    assert_eq!(refused, (Some(SpeculationError::Unsettled), Meter::new(100)));
+    assert_eq!(run(&right), refused, "the refusal followed the real deck");
+}

@@ -18,7 +18,7 @@ pub use candidates::{Candidates, candidates};
 pub use lookahead::{Lookahead, THINK_CANDIDATES, THINK_EDGES, Thought, material};
 pub use random::RandomPolicy;
 pub use selection::{SelectionAnswer, distribute, search, select};
-pub use speculation::{Meter, Speculation, Standing, Step, Written};
+pub use speculation::{Meter, Speculation, Standing, Step};
 pub use strategy::{Stop, Strategy};
 
 /// Failure to construct a complete answer, distinct from an engine fault or game result.

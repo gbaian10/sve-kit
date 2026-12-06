@@ -118,20 +118,28 @@ impl BasicPolicy {
         if observation.viewer != self.viewer {
             return Err(PolicyFailure::InvalidQuestion);
         }
+        self.decide(observation.turn, question)
+    }
+
+    /// [`Self::choose`] for a seat that reads nothing of its board but the turn.
+    pub(crate) fn decide(
+        &mut self,
+        turn: TurnObservation,
+        question: &QuestionShape,
+    ) -> Result<Choice, PolicyFailure> {
         if self.turn.is_none_or(|previous| {
-            previous.active != observation.turn.active
-                || previous.elapsed_turns != observation.turn.elapsed_turns
+            previous.active != turn.active || previous.elapsed_turns != turn.elapsed_turns
         }) {
             self.spent.clear();
         }
-        self.turn = Some(observation.turn);
+        self.turn = Some(turn);
         if let Some(choice) = reply(self.viewer, question)? {
             return Ok(choice);
         }
         let QuestionShape::ActionWindow(actions) = question else {
             return Err(PolicyFailure::InvalidQuestion);
         };
-        if observation.turn.active != Some(self.viewer) {
+        if turn.active != Some(self.viewer) {
             return Err(PolicyFailure::InvalidQuestion);
         }
         self.main(actions)
