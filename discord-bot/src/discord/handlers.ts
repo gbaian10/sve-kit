@@ -47,12 +47,8 @@ export interface Handlers {
   readonly leaveIfUnlisted: (guild: { id: string; leave: () => Promise<unknown> }) => void
 }
 
-/**
- * Who sees a reply: a card is public, through the guild's install or a user's own, and `[[…]]`
- * in a message is always answered in public; a price preview is private. A control redraws
- * the reply it sits on, so it keeps that reply's visibility. Where a server turns external
- * apps off, Discord makes a user install's reply private by itself.
- */
+// A server can block external apps from replying publicly. Discord applies that visibility
+// to user-install replies, so redraws preserve the visibility of the original reply.
 export function createHandlers(
   config: BotConfig,
   data: CardData,

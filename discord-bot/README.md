@@ -122,11 +122,9 @@ confirmed it, in Japan's time, and the mark for one that is past its shop's wind
 `bun run try -- --price …` draws the same preview with made-up quotes (`src/price/sample.ts`).
 
 A command comes "through the guild's install" when it is used in a guild whose install Discord
-names in the interaction's `authorizing_integration_owners`: any guild the bot is in. In other
-servers and in DMs only the user's own install is named. Both answer alike: what a listed
-guild's install adds is `[[…]]` in its channels. A control redraws the reply it sits
-on, so a private reply stays private. On a public reply, whoever asked redraws the message;
-anyone else gets a private copy.
+names in the interaction's `authorizing_integration_owners`. An authorized guild install also
+answers `[[…]]` in its channels. When the person who asked changes the card, the reply keeps
+its visibility. Other readers get a private copy when they change the card on a public reply.
 
 ### Layout
 

@@ -245,7 +245,6 @@ export function createPriceHandler({ config, data, base, upload, readPrices }: P
         })
       }
       const edit: Edit = (payload) => interaction.editReply(payload)
-      // The command and a card's button both answer with a new private preview.
       const preview = async (event: string, draw: () => Promise<PriceReply>) => {
         await watch.time("defer", () => interaction.deferReply({ flags: MessageFlags.Ephemeral }))
         const reply = await watch.time("draw", draw)

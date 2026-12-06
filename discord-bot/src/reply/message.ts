@@ -408,8 +408,6 @@ export function cardReply(view: CardView, options: CardReplyOptions = {}): Reply
       label: `↺ ${strings.reset}`,
       custom_id: to("reset", origin),
     })
-  // What is about the reply as a whole, not the card, sits under the box in a row of its own:
-  // the site link, the quotes, the image size and the button that removes the controls.
   const outside: Button[] = []
   if (options.siteUrl !== undefined)
     outside.push({
