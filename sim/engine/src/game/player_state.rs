@@ -1,4 +1,5 @@
 use alloc::collections::BTreeMap;
+use alloc::sync::Arc;
 use serde::{Deserialize, Deserializer, Serialize, Serializer, ser::SerializeMap as _};
 use serde_json::{Value, json};
 
@@ -175,7 +176,8 @@ impl Member {
 }
 
 #[derive(Debug, Clone, Default)]
-pub(super) struct Zones([Option<Vec<Member>>; Zone::ALL.len()]);
+#[expect(clippy::rc_buffer, reason = "Zones change size when cards move.")]
+pub(super) struct Zones([Option<Arc<Vec<Member>>>; Zone::ALL.len()]);
 
 #[expect(
     clippy::indexing_slicing,
@@ -184,19 +186,19 @@ pub(super) struct Zones([Option<Vec<Member>>; Zone::ALL.len()]);
 )]
 impl Zones {
     pub(super) fn get(&self, zone: Zone) -> Option<&[Member]> {
-        self.0[zone as usize].as_deref()
+        self.0[zone as usize].as_deref().map(Vec::as_slice)
     }
 
-    pub(super) const fn get_mut(&mut self, zone: Zone) -> Option<&mut Vec<Member>> {
-        self.0[zone as usize].as_mut()
+    pub(super) fn get_mut(&mut self, zone: Zone) -> Option<&mut Vec<Member>> {
+        self.0[zone as usize].as_mut().map(Arc::make_mut)
     }
 
     pub(super) fn insert(&mut self, zone: Zone, items: Vec<Member>) {
-        self.0[zone as usize] = Some(items);
+        self.0[zone as usize] = Some(Arc::new(items));
     }
 
     pub(super) fn ensure(&mut self, zone: Zone) -> &mut Vec<Member> {
-        self.0[zone as usize].get_or_insert_with(Vec::new)
+        Arc::make_mut(self.0[zone as usize].get_or_insert_with(Arc::default))
     }
 
     pub(super) fn iter(&self) -> impl Iterator<Item = (Zone, &[Member])> {
@@ -206,7 +208,7 @@ impl Zones {
     }
 
     pub(super) fn values_mut(&mut self) -> impl Iterator<Item = &mut Vec<Member>> {
-        self.0.iter_mut().flatten()
+        self.0.iter_mut().flatten().map(Arc::make_mut)
     }
 }
 

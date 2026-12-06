@@ -409,9 +409,13 @@ impl Game {
             }
         }
         if !candidates.is_empty() {
-            // Quote-local identity allocation never touches the authoritative game or its RNG.
-            let mut probe = self.clone();
-            let ids = probe.internal_identities().ok();
+            // Quote-local numbering can assign new IDs while the rest of the game is borrowed.
+            let mut numbers = self.state.ir_objects.clone();
+            let mut next = self.state.next_ir_object;
+            let ids = numbers
+                .assign(&self.state.objects, &mut next)
+                .ok()
+                .map(|()| ObjectIdentities::Numbered(numbers));
             for id in candidates {
                 let knowledge = self
                     .state
@@ -423,7 +427,7 @@ impl Game {
                     .ok_or_else(|| crate::invalid("missing cost card handle"))?;
                 let cost = ids
                     .as_ref()
-                    .and_then(|ids| probe.card_cost_preview(id, perspective, ids.clone()).ok())
+                    .and_then(|ids| self.card_cost_preview(id, perspective, ids.clone()).ok())
                     .unwrap_or_else(|| {
                         summary(
                             QuoteBasis::CurrentContext,

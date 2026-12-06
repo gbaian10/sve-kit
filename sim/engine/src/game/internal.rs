@@ -706,7 +706,7 @@ pub(super) struct Execution {
     player_receipt_links: BTreeMap<ReceiptId, player::CandidateLinks>,
     reveals: Vec<reveal::PublicReveal>,
     allocations: BTreeMap<(ScopeId, u64), allocation::Allocation>,
-    origin: Option<Box<Game>>,
+    origin: Option<Arc<Game>>,
     ability: Option<RuntimeAbilitySource>,
     source_information: Option<source::SourceInformation>,
     trigger_occurrence: Option<u64>,
@@ -788,7 +788,7 @@ impl Game {
         }
         if let Some(execution) = self.typed.as_mut() {
             // This entry owns preparation too, so deferred failures must undo both phases.
-            execution.origin = Some(Box::new(before));
+            execution.origin = Some(Arc::new(before));
         }
         result
     }
@@ -860,7 +860,7 @@ impl Game {
         }
         // Admission is pure over the immutable checked body; only the context can go stale.
         self.internal_context(&prepared.context)?;
-        let before = self.clone();
+        let before = Arc::new(self.clone());
         let published = before.published_knowledge();
         let result = (|| {
             self.prepared.remove(&play.execution);
@@ -904,7 +904,7 @@ impl Game {
                 player_receipt_links: BTreeMap::new(),
                 reveals: Vec::new(),
                 allocations: BTreeMap::new(),
-                origin: Some(Box::new(before.clone())),
+                origin: Some(Arc::clone(&before)),
                 ability: None,
                 source_information: None,
                 trigger_occurrence: None,
@@ -936,7 +936,7 @@ impl Game {
             Ok(progress)
         })();
         if result.is_err() {
-            *self = before;
+            *self = Arc::unwrap_or_clone(before);
         }
         result
     }
@@ -1369,7 +1369,7 @@ impl Game {
         {
             if let Some(origin) = rollback {
                 self.state.ir_epoch = self.state.ir_epoch.max(before.state.ir_epoch);
-                self.restore_play_origin(*origin, published, concealed)?;
+                self.restore_play_origin(Arc::unwrap_or_clone(origin), published, concealed)?;
             } else {
                 *self = before;
             }
