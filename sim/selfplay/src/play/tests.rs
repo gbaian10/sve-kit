@@ -1,9 +1,13 @@
+#[path = "../../../battle-host/tests/support/play_copy.rs"]
+mod play_copy;
+
 use super::{End, Limits, Source, Step, drive, play_seats, replay};
 use crate::arena::Setup;
 use crate::published::Published;
 use crate::strategy::Kind;
+use play_copy::PlayCopy;
 use serde_json::Value;
-use sve_battle_contract::{Answer, Command, OptionId, QuestionId, ReceiptResult, Seat};
+use sve_battle_contract::{Command, ReceiptResult, Seat};
 use sve_engine::game::player::{SubmissionKind, Viewer};
 use sve_engine::policy::{PolicyFailure, Stop, Strategy};
 
@@ -69,39 +73,42 @@ fn a_missing_answer_diverges_only_when_the_record_has_a_submission() {
     }
 }
 
-/// The option a main-action step names, with its question.
-fn window(step: &mut Step) -> Option<(QuestionId, &mut OptionId)> {
-    if let Command::Answer {
-        question_id,
-        answer: Answer::ActionWindow { intent, .. },
-    } = &mut step.command
-    {
-        Some((question_id.clone(), intent))
-    } else {
-        None
-    }
-}
-
 /// Receipts, events and results do not tell two copies of one card apart; the recorded
 /// command does.
 #[test]
 fn another_copy_played_is_a_match_by_its_commands_but_not_what_the_strategies_send() {
     let (published, setup) = copies();
     let (arena, limits, kinds) = (published.arena(), Limits::default(), [Kind::Basic; 2]);
-    let played = play_seats(arena, 0, setup, kinds, limits);
+    let played = play_seats(arena, 0, setup.clone(), kinds, limits);
     assert!(
         matches!(played.end, End::Finished { .. }),
         "{:?}",
         played.end
     );
-    // The first card played is the first copy its seat holds; the next option is another.
+    let with_other_copy = drive(
+        arena,
+        0,
+        setup,
+        Source::Seats {
+            kinds,
+            seats: [
+                Box::new(PlayCopy::new(Viewer::P1, 1)),
+                Kind::Basic.seat(Seat::P2, 0),
+            ],
+            record: None,
+        },
+        limits,
+    );
+    assert_eq!(with_other_copy.end, played.end);
+    // Substitute just the command for the other copy the seat was offered.
     let mut other = played.record;
-    let mut steps = other.steps.iter_mut().enumerate();
-    let (at, (question, intent)) = steps
-        .find_map(|(at, step)| Some((at, window(step)?)))
+    let at = other
+        .steps
+        .iter()
+        .zip(&with_other_copy.record.steps)
+        .position(|(original, alternate)| original.command != alternate.command)
         .unwrap();
-    assert_eq!(intent.as_str(), format!("{}:c0", question.as_str()));
-    *intent = OptionId::new(format!("{}:c1", question.as_str()));
+    other.steps[at].command = with_other_copy.record.steps[at].command.clone();
 
     // By its commands alone that is a match too: every receipt is the recorded one.
     other.strategies = None;

@@ -29,7 +29,7 @@ interface StrategyStep {
   seat: Seat
   question: string
   use: string
-  sent: Command | null
+  sent: Command
   result: string | undefined
   events: string
 }
@@ -210,7 +210,8 @@ describe("engine WebAssembly", () => {
           throw new Error("the Worker returned an answer after the match ended")
         const { seat, question } = stop
         const told = JSON.parse(text) as { sent: Command | null; deliveries: Delivery[] } | null
-        if (told === null) throw new Error(`${seat} has no answer for ${question.id}`)
+        if (told === null || told.sent === null)
+          throw new Error(`${seat} gave no command for ${question.id}`)
         const receipt = told.deliveries.flatMap(({ message }) =>
           message.kind === "receipt" ? [message.result] : [],
         )

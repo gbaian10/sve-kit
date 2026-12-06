@@ -5,12 +5,18 @@
     reason = "A malformed synthetic fixture invalidates these tests."
 )]
 
+extern crate alloc;
+
 #[path = "support/fixture.rs"]
 mod fixture;
+#[path = "support/play_copy.rs"]
+mod play_copy;
 
+use alloc::collections::BTreeSet;
+use play_copy::PlayCopy;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use sve_battle_contract::question::{ChoiceValue, MainIntent, Question, QuestionShape};
+use sve_battle_contract::question::{ChoiceValue, Question, QuestionShape};
 use sve_battle_contract::{
     Answer, BattleInput, BattleUpdate, Command, HostMessage, QuestionId, ReceiptResult, RequestId,
     Seat,
@@ -200,65 +206,7 @@ fn both_baselines_finish_matches_with_the_recorded_answers() {
     assert_eq!(seated, [json!([random, basic]), json!([basic, random])]);
 }
 
-/// The basic policy, except that the first card it plays is the last copy it is offered.
-struct OtherCopy {
-    inner: BasicPolicy,
-    swapped: Option<QuestionId>,
-}
-
-impl Strategy for OtherCopy {
-    fn viewer(&self) -> Viewer {
-        self.inner.viewer()
-    }
-
-    fn answer(&mut self, stop: &Stop<'_>) -> Result<Command, PolicyFailure> {
-        let command = self.inner.answer(stop)?;
-        let (
-            None,
-            QuestionShape::ActionWindow { intents },
-            Command::Answer {
-                answer:
-                    Answer::ActionWindow {
-                        intent,
-                        target: None,
-                    },
-                ..
-            },
-        ) = (&self.swapped, &stop.wire().shape, &command)
-        else {
-            return Ok(command);
-        };
-        let play = |option: &MainIntent| match option {
-            MainIntent::Play { id, .. } => Some(id.clone()),
-            MainIntent::Activate { .. }
-            | MainIntent::Evolve { .. }
-            | MainIntent::Attack { .. }
-            | MainIntent::EndPhase { .. } => None,
-        };
-        let plays: Vec<_> = intents.iter().filter_map(play).collect();
-        let Some(other) = plays
-            .last()
-            .filter(|other| plays.contains(intent) && *other != intent)
-        else {
-            return Ok(command);
-        };
-        self.swapped = Some(stop.wire().id.clone());
-        Ok(Command::Answer {
-            question_id: stop.wire().id.clone(),
-            answer: Answer::ActionWindow {
-                intent: other.clone(),
-                target: None,
-            },
-        })
-    }
-
-    fn submitted(&mut self, command: &Command, result: SubmissionKind) {
-        self.inner.submitted(command, result);
-    }
-}
-
-/// Neither the receipt, the events nor the result tell two copies of one card apart: the
-/// command sent is what names the answer, here and on the WebAssembly target.
+/// Each offered copy has a distinct command even when the receipts and winner are the same.
 #[test]
 fn another_copy_of_the_same_card_differs_at_its_step_by_the_command_alone() {
     let matches: Vec<Value> =
@@ -268,24 +216,38 @@ fn another_copy_of_the_same_card_differs_at_its_step_by_the_command_alone() {
     assert!(held.iter().all(|card| *card == held[0]), "{held:?}");
     let (document, programs) = published();
     let prepared = PreparedBattle::new(&document.to_string(), &programs).unwrap();
-    let mut session = prepared.open(&recorded["setup"].to_string()).unwrap();
-    let mut first = named(Seat::P1, &recorded["seats"][0]);
-    let mut second = OtherCopy {
-        inner: BasicPolicy::new(Viewer::P2),
-        swapped: None,
-    };
-    let (steps, winner) = play(&mut session, &mut [first.as_mut(), &mut second]);
-
-    let question = json!(second.swapped.unwrap());
     let stated = recorded["steps"].as_array().unwrap();
-    let at = stated.iter().position(|step| step["question"] == question);
-    let differs = steps.iter().zip(stated).position(|(now, then)| now != then);
-    assert_eq!(differs, at);
-    let mut restated = steps[at.unwrap()].clone();
-    assert_ne!(restated["sent"], stated[at.unwrap()]["sent"]);
-    restated["sent"] = stated[at.unwrap()]["sent"].clone();
-    assert_eq!(restated, stated[at.unwrap()]);
-    assert_eq!(winner, recorded["winner"]);
+    let mut intents = BTreeSet::new();
+
+    for copy in 1..4 {
+        let mut session = prepared.open(&recorded["setup"].to_string()).unwrap();
+        let mut first = named(Seat::P1, &recorded["seats"][0]);
+        let mut second = PlayCopy::new(Viewer::P2, copy);
+        let (steps, winner) = play(&mut session, &mut [first.as_mut(), &mut second]);
+        let question = json!(second.play_question.unwrap());
+        let at = stated
+            .iter()
+            .position(|step| step["question"] == question)
+            .unwrap();
+        assert_eq!(
+            steps.iter().zip(stated).position(|(now, then)| now != then),
+            Some(at)
+        );
+        assert_eq!(steps[at]["result"], "applied");
+        for step in [&steps[at], &stated[at]] {
+            intents.insert(
+                step["sent"]["answer"]["intent"]
+                    .as_str()
+                    .unwrap()
+                    .to_owned(),
+            );
+        }
+        let mut restated = steps[at].clone();
+        restated["sent"] = stated[at]["sent"].clone();
+        assert_eq!(restated, stated[at]);
+        assert_eq!(winner, recorded["winner"]);
+    }
+    assert_eq!(intents.len(), 4);
 }
 
 /// Answers through `inner` and keeps everything it was shown and told.
