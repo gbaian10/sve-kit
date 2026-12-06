@@ -1,5 +1,6 @@
 import {
   ApplicationIntegrationType,
+  type AutocompleteInteraction,
   type ButtonInteraction,
   type ChatInputCommandInteraction,
   type Interaction,
@@ -17,11 +18,11 @@ import {
   readPriceControl,
   replyLayout,
 } from "../price/preview"
-import { replyToPriceControl, replyToPriceQuery } from "../price/respond"
+import { replyToPriceCommand, replyToPriceControl } from "../price/respond"
 import { loadPrivatePrices, type PriceTiming, type PrivatePrices } from "../price/source"
 import type { Reply } from "../reply/message"
 import { stringsOf } from "../reply/strings"
-import type { RespondOptions } from "../respond"
+import { type RespondOptions, suggestCards } from "../respond"
 import { PRICE_COMMAND_NAME } from "./commands"
 import { allowsGuild, type BotConfig, type InteractionSource } from "./config"
 import { log, report, type Stopwatch, type Upload } from "./log"
@@ -49,6 +50,16 @@ function authorizesPrice(config: BotConfig, source: PriceSource): "guild" | "use
   return config.userIds.has(source.userId) && source.installerId === source.userId ? "user" : null
 }
 
+function sourceOf(interaction: PriceInteraction): PriceSource {
+  return {
+    guildId: interaction.guildId,
+    userId: interaction.user.id,
+    guildInstallId:
+      interaction.authorizingIntegrationOwners[ApplicationIntegrationType.GuildInstall],
+    installerId: interaction.authorizingIntegrationOwners[ApplicationIntegrationType.UserInstall],
+  }
+}
+
 /** Reads the quotes of a family of sets, reporting how long each stage took. */
 export type PriceReader = (
   family: string | undefined,
@@ -62,11 +73,13 @@ export function priceReader(config: BotConfig): PriceReader | null {
 }
 
 type PriceInteraction =
-  ChatInputCommandInteraction | ButtonInteraction | StringSelectMenuInteraction
+  | AutocompleteInteraction
+  | ChatInputCommandInteraction
+  | ButtonInteraction
+  | StringSelectMenuInteraction
 
-/** The interaction as one about prices, the command or a control of a preview; else null. */
 function priceInteraction(interaction: Interaction): PriceInteraction | null {
-  if (interaction.isChatInputCommand())
+  if (interaction.isChatInputCommand() || interaction.isAutocomplete())
     return interaction.commandName === PRICE_COMMAND_NAME ? interaction : null
   return (interaction.isButton() || interaction.isStringSelectMenu()) &&
     isPriceControl(interaction.customId)
@@ -148,12 +161,25 @@ export function createPriceHandler({ config, data, base, upload, readPrices }: P
   ): Promise<boolean> {
     const interaction = priceInteraction(event)
     if (!interaction) return false
-    await answer(interaction, lang, watch, started)
+    if (interaction.isAutocomplete()) await suggest(interaction, lang)
+    else await answer(interaction, lang, watch, started)
     return true
   }
 
+  async function suggest(interaction: AutocompleteInteraction, lang: TextLang): Promise<void> {
+    // Keep the price command's access policy even when only public card names would be shown.
+    if (authorizesPrice(config, sourceOf(interaction)) === null) {
+      log("price-denied")
+      await interaction.respond([])
+      return
+    }
+    await interaction.respond(
+      suggestCards(data, interaction.options.getFocused(), { defaultLang: lang }),
+    )
+  }
+
   async function answer(
-    interaction: PriceInteraction,
+    interaction: Exclude<PriceInteraction, AutocompleteInteraction>,
     lang: TextLang,
     watch: Stopwatch,
     started: number,
@@ -162,14 +188,7 @@ export function createPriceHandler({ config, data, base, upload, readPrices }: P
     const whisper = (content: string) =>
       interaction.reply({ content, flags: MessageFlags.Ephemeral })
     try {
-      const install = authorizesPrice(config, {
-        guildId: interaction.guildId,
-        userId,
-        guildInstallId:
-          interaction.authorizingIntegrationOwners[ApplicationIntegrationType.GuildInstall],
-        installerId:
-          interaction.authorizingIntegrationOwners[ApplicationIntegrationType.UserInstall],
-      })
+      const install = authorizesPrice(config, sourceOf(interaction))
       // Refused before anything is read: no quotes are loaded for someone not allowed.
       if (install === null) {
         log("price-denied")
@@ -220,7 +239,7 @@ export function createPriceHandler({ config, data, base, upload, readPrices }: P
       if (interaction.isChatInputCommand()) {
         await watch.time("defer", () => interaction.deferReply({ flags: MessageFlags.Ephemeral }))
         const reply = await watch.time("draw", () =>
-          replyToPriceQuery(data, interaction.options.getString("query", true), options),
+          replyToPriceCommand(data, interaction.options.getString("query", true), options),
         )
         await publish(edit, reply, watch, drawnFrom.loaded)
         done("price-command")

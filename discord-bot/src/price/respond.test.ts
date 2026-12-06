@@ -1,12 +1,13 @@
 import { fileURLToPath } from "node:url"
-import { beforeAll, describe, expect, it } from "vitest"
+import { beforeAll, describe, expect, it, vi } from "vitest"
 
 import { directoryFetcher } from "../data/fetcher"
 import { type CardData, loadCardData } from "../data/load"
 import { readCardView } from "../reply/card"
+import { encodeCustomId } from "../reply/custom-id"
 import type { EmojiTable } from "../reply/emoji"
 import type { ActionRow, Button, Reply } from "../reply/message"
-import { replyToQuery } from "../respond"
+import { replyToQuery, suggestCards } from "../respond"
 import { spelledAlike, withoutNumber } from "../test-utils/cards"
 import { boxOf, buttonsOf, refusalsOf } from "../test-utils/layout"
 import {
@@ -16,7 +17,7 @@ import {
   readPriceControl,
   replyLayout,
 } from "./preview"
-import { replyToPriceControl, replyToPriceQuery } from "./respond"
+import { replyToPriceCommand, replyToPriceControl, replyToPriceQuery } from "./respond"
 
 // web's committed synthetic snapshot, read the way the bot reads a local export root. Every
 // quote, shop and price here is made up: the real ones are private and never reach a test.
@@ -103,7 +104,33 @@ describe("a name spelled the same on both printings", () => {
       const [title, overview] = priced.container.components
       expect(title).toEqual({ type: 10, content: heading })
       expect(overview).toMatchObject({ type: 10, content: expect.stringContaining(`${number} ·`) })
+      // The suggestion /sve-card offers for the name prices that same printing once picked.
+      const [suggestion] = suggestCards(alike, "Prototype Dragoon", { defaultLang })
+      expect(suggestion?.name).toBe(`${heading.slice(3).split("\n")[0] ?? ""} · ${number}`)
+      const picked = await replyToPriceCommand(alike, suggestion?.value ?? "", { defaultLang })
+      expect(picked).toEqual(priced)
     }
+  })
+})
+
+describe("the value /sve-price is sent", () => {
+  it("looks up an obsolete suggestion as text", async () => {
+    const obsolete = "v2:show:1:ja:0:1:ja:0"
+    const reply = await replyToPriceCommand(data, obsolete, { defaultLang: "en" })
+    expect(reply.container.components).toEqual([
+      { type: 10, content: `No card found for "${obsolete}"` },
+    ])
+  })
+
+  it("asks to search again without reading quotes when a suggestion's printing is missing", async () => {
+    const state = { intId: 999999, lang: "ja", face: 0 } as const
+    const value = encodeCustomId({ action: "show", ...state, origin: state })
+    const loadPrices = vi.fn()
+    const reply = await replyToPriceCommand(data, value, { defaultLang: "en", loadPrices })
+    expect(reply.container.components).toEqual([
+      { type: 10, content: "The card data has been updated. Please search again" },
+    ])
+    expect(loadPrices).not.toHaveBeenCalled()
   })
 })
 

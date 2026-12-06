@@ -20,7 +20,7 @@ import {
   STRANGER,
   V2,
 } from "../test-utils/discord"
-import { COMMANDS, PRICE_COMMAND_NAME } from "./commands"
+import { CARD_COMMAND_NAME, COMMANDS, PRICE_COMMAND_NAME } from "./commands"
 import { createHandlers } from "./handlers"
 
 // `/sve-price` through the adapter, with made-up quotes: the real ones are private, and no
@@ -86,9 +86,39 @@ describe("/sve-price", () => {
     expect(inside(body).some((part) => part.content?.includes("Sample Shop A"))).toBe(true)
   })
 
-  it("has the query as its only option, as /sve-card does", () => {
-    for (const command of COMMANDS)
-      expect(command.options.map((option) => option.name)).toEqual(["query"])
+  it("has the query as its only option, as /sve-card does, with its autocomplete", () => {
+    const price = COMMANDS.find((command) => command.name === PRICE_COMMAND_NAME)
+    expect(price?.options.map((option) => option.name)).toEqual(["query"])
+    expect(price?.options[0].autocomplete).toBe(true)
+  })
+
+  it("suggests what /sve-card suggests while typing, and prices the card picked", async () => {
+    const handlers = priced()
+    for (const [query, number] of [
+      ["試作龍", "BP01-030"],
+      ["BP01EN-030", "BP01EN-030"],
+    ] as const) {
+      const typing = (commandName: string) =>
+        interaction("autocomplete", { commandName, options: { getFocused: () => query } })
+      const price = typing(PRICE_COMMAND_NAME)
+      const card = typing(CARD_COMMAND_NAME)
+      await handlers.onInteraction(price.fake)
+      await handlers.onInteraction(card.fake)
+      const suggestions = price.respond.mock.calls[0]?.[0] ?? []
+      expect(suggestions.map((item) => item.name)).toEqual([expect.stringContaining(number)])
+      expect(suggestions).toEqual(card.respond.mock.calls[0]?.[0])
+
+      const editReply = vi.fn((_: Sent) => Promise.resolve({ id: "1" }))
+      const picked = interaction("command", {
+        commandName: PRICE_COMMAND_NAME,
+        options: { getString: () => suggestions[0]?.value },
+        deferReply: vi.fn(() => Promise.resolve()),
+        editReply,
+      })
+      await handlers.onInteraction(picked.fake)
+      const texts = inside(sent(editReply)).map((part) => part.content ?? "")
+      expect(texts.some((text) => text.includes(`${number} ·`))).toBe(true)
+    }
   })
 
   it("says prices are not set up when the settings name no source, to those it would answer", async () => {
@@ -158,6 +188,44 @@ describe("/sve-price", () => {
       expect(logged("price-denied")).toHaveLength(1)
     }
     const ownInstall = { authorizingIntegrationOwners: { 1: ASKER } }
+
+    it("uses the price command's access rules for suggestions without reading any quotes", async () => {
+      const reads = vi.fn(() => Promise.resolve(samplePrices(data)))
+      const asking = createHandlers(settings(), data, undefined, reads)
+      const typing = (over: Record<string, unknown>) =>
+        interaction("autocomplete", {
+          commandName: PRICE_COMMAND_NAME,
+          options: { getFocused: () => "BP01-030" },
+          ...over,
+        })
+      const theirs = { authorizingIntegrationOwners: { 1: OTHER }, user: { id: OTHER } }
+      for (const over of [
+        { ...theirs, guildId: STRANGER },
+        { ...theirs, guildId: null },
+        // A listed guild the bot is not installed in, through someone else's install.
+        theirs,
+        { guildId: STRANGER, authorizingIntegrationOwners: { 0: STRANGER } },
+        { guildId: STRANGER, authorizingIntegrationOwners: { 1: OTHER } },
+        { guildId: null, authorizingIntegrationOwners: { 0: "0" } },
+      ]) {
+        const refusedTyping = typing(over)
+        await asking.onInteraction(refusedTyping.fake)
+        expect(refusedTyping.respond.mock.calls).toEqual([[[]]])
+        expect(refusedTyping.reply).not.toHaveBeenCalled()
+      }
+      // A listed user's own install anywhere, and every member of a listed guild, see them.
+      for (const over of [
+        ownInstall,
+        { ...ownInstall, guildId: STRANGER },
+        { ...ownInstall, guildId: null },
+        { user: { id: OTHER } },
+      ]) {
+        const allowed = typing(over)
+        await asking.onInteraction(allowed.fake)
+        expect(allowed.respond.mock.calls[0]?.[0]).toHaveLength(1)
+      }
+      expect(reads).not.toHaveBeenCalled()
+    })
 
     it("answers a listed user's own install anywhere: another server, a DM", async () => {
       for (const place of [{ guildId: STRANGER }, { guildId: null }]) {
