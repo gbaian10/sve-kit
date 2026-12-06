@@ -265,7 +265,7 @@ impl Game {
             }
         }
         let source = self.information_source(id)?;
-        let visible = json!({"card": object.card, "face":source.state["face"],
+        let visible = json!({"card": object.card, "face":source.state.legacy_face(),
             "owner": object.owner, "controller":object.controller});
         Ok((
             format!("{}/{}", object.controller, object.zone),

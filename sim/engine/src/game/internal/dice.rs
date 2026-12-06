@@ -149,8 +149,7 @@ impl Game {
         let roller = execution.player(self, &instruction.actor)?;
         let mut remaining = 0_u64;
         for holder in self.zone_ids(seat_name(roller)?, "field") {
-            let (card, _) = self.internal_effective_print(&holder)?;
-            if !self.card_runtime.is_loaded(&card) {
+            if !self.effective_printing_loaded(&holder)? {
                 continue;
             }
             for ability in self.internal_printed_abilities(&holder)? {

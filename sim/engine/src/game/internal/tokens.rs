@@ -276,7 +276,7 @@ pub(super) fn check_template(game: &Game, name: &str, zone: ZoneKind) -> Result<
             "field creation requires a follower or amulet token",
         ));
     }
-    if !game.card_runtime.has_definition(&card) {
+    if !game.has_printing_definition(&card) {
         return Err(unsupported("created token requires an admitted whole card"));
     }
     Ok(())
@@ -584,7 +584,7 @@ impl Game {
         for (name, count) in requests {
             let card = self.catalog.token_print(name)?;
             check_template(self, name, destination)?;
-            if !self.card_runtime.is_loaded(&card) {
+            if !self.is_printing_loaded(&card) {
                 return Err(unsupported("created token requires an admitted whole card"));
             }
             requested.extend(vec![

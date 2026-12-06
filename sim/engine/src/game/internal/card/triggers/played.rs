@@ -173,8 +173,7 @@ impl Game {
             } else {
                 ZoneKind::Cemetery
             };
-            let (card, _) = self.internal_effective_print(&holder)?;
-            if !self.card_runtime.is_loaded(&card) {
+            if !self.effective_printing_loaded(&holder)? {
                 if zone == ZoneKind::Field {
                     self.require_internal_abilities(&holder, "field Play observer")?;
                 }

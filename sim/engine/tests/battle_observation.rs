@@ -173,6 +173,21 @@ fn damaged_required_face_or_facing_stops_observation() {
 }
 
 #[test]
+fn legacy_save_round_trip_preserves_missing_face_and_null_evolution_link() {
+    let original = game(&position("secret-a"));
+    let mut saved = serde_json::to_value(&original).unwrap();
+    let state = &mut saved["state"]["objects"]["own-hand"]["state"];
+    assert_eq!(state["face"], 0_u64);
+    assert!(state.get("evolved_with").is_none());
+    state.as_object_mut().unwrap().remove("face");
+    state["evolved_with"] = Value::Null;
+    saved["state"]["objects"]["opponent-secret"]["state"]["face"] = Value::Null;
+
+    let restored: Game = serde_json::from_value(saved.clone()).unwrap();
+    assert_eq!(serde_json::to_value(restored).unwrap(), saved);
+}
+
+#[test]
 fn another_seats_private_knowledge_does_not_change_disclosure_metadata() {
     let original = game(&position("secret-a"));
     let mut saved = serde_json::to_value(&original).unwrap();

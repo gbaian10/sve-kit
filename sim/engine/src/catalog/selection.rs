@@ -1,7 +1,7 @@
 //! Internal batch selection; current programs remain candidates pending runtime admission.
 
 use super::current::CurrentCard;
-use super::{Card, Catalog, EngineFailure, EngineIdentityInput, Result, invalid};
+use super::{Card, Catalog, EngineFailure, EngineIdentityInput, PrintingSlot, Result, invalid};
 use crate::game::internal::{AdmittedCard, CandidateAdmission};
 use crate::ir::lowering::{CurrentCardProgram, ExpandedLowerer};
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -31,11 +31,71 @@ pub struct SelectedEffects {
 }
 
 #[derive(Clone, Default)]
+enum PrintingAdmission {
+    #[default]
+    Absent,
+    Current,
+    Admitted(Arc<AdmittedCard>),
+}
+
+#[derive(Clone, Default)]
 pub(crate) struct RuntimeCards {
     pub(crate) cards: BTreeMap<String, Arc<AdmittedCard>>,
     pub(crate) current: BTreeMap<String, Arc<CurrentCard>>,
+    // Update the ordered maps and the slot table together through registration.
+    admissions: Vec<PrintingAdmission>,
     /// Source proofs are keyed by permanent card ID even when only an alternate printing is admitted.
     pub(crate) representatives: BTreeMap<String, Arc<CurrentCard>>,
+}
+
+impl RuntimeCards {
+    pub(crate) fn admitted_card(&self, slot: PrintingSlot) -> Option<&AdmittedCard> {
+        match self.admissions.get(slot.index()) {
+            Some(PrintingAdmission::Admitted(card)) => Some(card),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn is_loaded(&self, slot: PrintingSlot) -> bool {
+        self.admitted_card(slot).is_some()
+    }
+
+    pub(crate) fn has_definition(&self, slot: PrintingSlot) -> bool {
+        matches!(
+            self.admissions.get(slot.index()),
+            Some(PrintingAdmission::Current | PrintingAdmission::Admitted(_))
+        )
+    }
+
+    fn set_admission(&mut self, slot: PrintingSlot, admission: PrintingAdmission) {
+        let index = slot.index();
+        if let Some(entry) = self.admissions.get_mut(index) {
+            *entry = admission;
+        } else {
+            self.admissions.resize(index, PrintingAdmission::Absent);
+            self.admissions.push(admission);
+        }
+    }
+
+    pub(crate) fn register_current(
+        &mut self,
+        slot: PrintingSlot,
+        number: &str,
+        card: Arc<CurrentCard>,
+    ) {
+        self.current.insert(number.into(), card);
+        self.set_admission(slot, PrintingAdmission::Current);
+    }
+
+    pub(crate) fn register_admitted(
+        &mut self,
+        slot: PrintingSlot,
+        number: &str,
+        card: Arc<AdmittedCard>,
+    ) {
+        self.cards.insert(number.into(), Arc::clone(&card));
+        self.set_admission(slot, PrintingAdmission::Admitted(card));
+    }
 }
 
 impl fmt::Debug for RuntimeCards {

@@ -155,11 +155,7 @@ impl Game {
                     "ex" => ZoneKind::Ex,
                     _ => ZoneKind::Cemetery,
                 };
-                let abilities = if zone == ZoneKind::Field
-                    || self
-                        .card_runtime
-                        .is_loaded(&self.internal_effective_print(&id)?.0)
-                {
+                let abilities = if zone == ZoneKind::Field || self.effective_printing_loaded(&id)? {
                     self.internal_printed_abilities(&id)?
                         .into_iter()
                         .filter(|ability| {

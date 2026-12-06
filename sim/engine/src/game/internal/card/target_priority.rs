@@ -45,8 +45,7 @@ impl Game {
             {
                 continue;
             }
-            let (card, _) = self.internal_effective_print(id)?;
-            if !self.card_runtime.is_loaded(&card) {
+            if !self.effective_printing_loaded(id)? {
                 continue;
             }
             let count = self

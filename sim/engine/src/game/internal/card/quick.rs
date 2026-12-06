@@ -1,8 +1,8 @@
 //! Rule-owned Quick questions; actions never accept caller-supplied sources or programs.
 use super::super::{Answer, DecisionToken, DecisionView, InputDomain};
 use super::{
-    AbilityKind, CardPlay, Game, Generation, PlayerId, Result, int, invalid, printed_origin,
-    seat_name, unsupported,
+    AbilityKind, CardPlay, Game, Generation, PlayerId, Result, invalid, printed_origin, seat_name,
+    unsupported,
 };
 use crate::game::internal::observation::ObjectLink;
 use crate::game::player::QuickChoice;
@@ -236,7 +236,7 @@ impl Game {
         for holder in self.state.objects.keys() {
             let object = self.object(holder)?.clone();
             if object.controller != seat_name(actor)?
-                || int(&object.state["face"]) != 0
+                || object.state.signed_face_or_front() != 0
                 || object.state["silenced"] == true
                 || !QUICK_ZONES.contains(&object.zone.as_str())
             {

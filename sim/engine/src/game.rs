@@ -18,6 +18,7 @@ mod knowledge;
 mod legal;
 mod limit_break;
 mod movement;
+mod object_state;
 mod opening;
 mod placement;
 pub mod player;
@@ -48,11 +49,12 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
 use core::fmt;
 use knowledge::Knowledge;
+use object_state::ObjectState;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::catalog::Catalog;
+use crate::catalog::{Catalog, PrintingSlot};
 use crate::random::Random;
 use crate::{EngineFailure, Result, invalid};
 
@@ -107,11 +109,13 @@ struct CopiedCharacteristics {
 struct Object {
     id: String,
     card: String,
+    #[serde(skip)]
+    printing_slot: Option<PrintingSlot>,
     owner: String,
     controller: String,
     zone: String,
     generation: u64,
-    state: Value,
+    state: ObjectState,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     copied_characteristics: Option<CopiedCharacteristics>,
 }
@@ -469,12 +473,13 @@ impl Game {
                             id.clone(),
                             Object {
                                 id: id.clone(),
+                                printing_slot: catalog.printing_slot(&card),
                                 card,
                                 owner: owner.into(),
                                 controller: seat.into(),
                                 zone: zone.into(),
                                 generation: 0,
-                                state: attrs,
+                                state: ObjectState::from_legacy(attrs),
                                 copied_characteristics: None,
                             },
                         )
@@ -651,7 +656,7 @@ impl Game {
         let ids: Vec<_> = self.state.objects.keys().cloned().collect();
         for id in ids {
             let object = self.object(&id)?.clone();
-            let evolved = string(&object.state["evolved_with"]);
+            let evolved = object.state.evolved_with().unwrap_or_default();
             if evolved.is_empty() {
                 continue;
             }
@@ -748,10 +753,18 @@ impl Game {
             .map(|v| v.get("filler").map_or(1, int))
             .sum()
     }
+    fn object_printing_slot(&self, object: &Object) -> Option<PrintingSlot> {
+        // Older saves carry the printing number; resolve the slot against their loaded catalogue.
+        object
+            .printing_slot
+            .or_else(|| self.catalog.printing_slot(&object.card))
+    }
+
     fn information_source(&self, id: &str) -> Result<&Object> {
         let object = self.object(id)?;
-        Ok(object.state["evolved_with"]
-            .as_str()
+        Ok(object
+            .state
+            .evolved_with()
             .and_then(|evolved_id| self.state.objects.get(evolved_id))
             .unwrap_or(object))
     }
@@ -764,16 +777,23 @@ impl Game {
     }
 
     fn physical_information_print(&self, id: &str) -> Result<(&str, usize)> {
+        let (source, face) = self.physical_information_face(id)?;
+        Ok((&source.card, face))
+    }
+
+    fn physical_information_face(&self, id: &str) -> Result<(&Object, usize)> {
         let source = self.information_source(id)?;
-        Ok((
-            &source.card,
-            usize::try_from(int(&source.state["face"])).map_err(invalid)?,
-        ))
+        let face = usize::try_from(source.state.signed_face_or_front()).map_err(invalid)?;
+        Ok((source, face))
     }
 
     fn face(&self, id: &str) -> Result<&Value> {
-        let (card, face) = self.information_print(id)?;
-        self.catalog.face(card, face)
+        if let Some(copied) = &self.object(id)?.copied_characteristics {
+            return self.catalog.face(&copied.print.card, copied.print.face);
+        }
+        let (source, face) = self.physical_information_face(id)?;
+        self.catalog
+            .face_at(self.object_printing_slot(source), &source.card, face)
     }
     fn object_type(&self, id: &str) -> Result<&str> {
         if let Some(kind) = self.internal_effective_kind(id)? {
@@ -803,8 +823,9 @@ impl Game {
         }
         let mut value = json!({"source":id,"line":ability["line"]});
         if let Some(object) = self.state.objects.get(id)
-            && let Some(evolved) = object.state["evolved_with"]
-                .as_str()
+            && let Some(evolved) = object
+                .state
+                .evolved_with()
                 .and_then(|evolved_id| self.state.objects.get(evolved_id))
         {
             value["card"] = json!(evolved.card);

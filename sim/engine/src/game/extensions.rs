@@ -61,9 +61,7 @@ impl Game {
         object.controller = controller.into();
         // A previous evolution does not grant attack permission after control changes (Q534).
         object.state["control_changed_this_turn"] = json!(true);
-        if let Some(state) = object.state.as_object_mut() {
-            state.remove("evolved_after_control_change");
-        }
+        object.state.remove("evolved_after_control_change");
         self.emit(json!({"kind":"移動","object":id,"from":format!("{}.field",previous.controller),"to":format!("{controller}.field")}),cause,group);
         self.player_movement_after(player_before);
         Ok(())

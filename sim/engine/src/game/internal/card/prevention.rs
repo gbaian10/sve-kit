@@ -908,9 +908,7 @@ impl Game {
                 ZoneKind::Field
             };
             let (card, _) = self.internal_effective_print(&provider)?;
-            if !self.card_runtime.is_loaded(&card)
-                && !self.internal_has_local_definitions(&provider)
-            {
+            if !self.is_printing_loaded(&card) && !self.internal_has_local_definitions(&provider) {
                 continue;
             }
             let abilities = self

@@ -12,8 +12,7 @@ impl Game {
 
     fn health_combat_basis(&self, source: &str) -> Result<bool> {
         for provider in self.field_ids() {
-            let (card, _) = self.internal_effective_print(&provider)?;
-            if !self.card_runtime.is_loaded(&card)
+            if !self.effective_printing_loaded(&provider)?
                 && !self.internal_has_local_definitions(&provider)
             {
                 continue;

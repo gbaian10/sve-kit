@@ -284,8 +284,8 @@ impl Game {
             } else {
                 ZoneKind::Field
             };
-            let (card, _) = self.internal_effective_print(&source)?;
-            if !self.card_runtime.is_loaded(&card) && !self.internal_has_local_definitions(&source)
+            if !self.effective_printing_loaded(&source)?
+                && !self.internal_has_local_definitions(&source)
             {
                 continue;
             }

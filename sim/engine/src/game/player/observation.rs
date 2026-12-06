@@ -810,13 +810,14 @@ impl Game {
 
     pub(in crate::game) fn physical_card_face(&self, id: &str) -> Result<CardFace> {
         let object = self.object(id)?;
-        let face = if let Some(evolved) = object.state["evolved_with"].as_str() {
+        let face = if let Some(evolved) = object.state.evolved_with() {
             self.object(evolved)?;
             // The base stores its evolve card's effective face; its physical front stays zero.
             0
         } else {
-            object.state["face"]
-                .as_u64()
+            object
+                .state
+                .face_ordinal()
                 .ok_or_else(|| invalid("unknown physical card face"))?
         };
         self.catalog
@@ -840,8 +841,9 @@ impl Game {
             )
         } else {
             let source = self.information_source(id)?;
-            let face = source.state["face"]
-                .as_u64()
+            let face = source
+                .state
+                .face_ordinal()
                 .ok_or_else(|| invalid("unknown effective card face"))?;
             (&source.card, face)
         };
@@ -909,7 +911,7 @@ impl Game {
             },
             evolution: if object.state["super_evolved"] == true {
                 EvolutionState::SuperEvolved
-            } else if object.state["evolved_with"].is_string() {
+            } else if object.state.evolved_with().is_some() {
                 EvolutionState::Evolved
             } else {
                 EvolutionState::Base

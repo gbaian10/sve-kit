@@ -64,7 +64,7 @@ impl Game {
             if equipment.zone != "equipment"
                 || self.object(holder)?.zone != "field"
                 || self.object_type(&equipment.id)? != "イクイップメント・トークン"
-                || !self.card_runtime.has_definition(&equipment.card)
+                || !self.has_printing_definition(&equipment.card)
             {
                 return Err(unsupported("equipment departure association"));
             }
@@ -103,7 +103,7 @@ impl Game {
         }
         let controller = object.controller.clone();
         let print = self.catalog.token_print(&template.0)?;
-        if !self.card_runtime.is_loaded(&print) {
+        if !self.is_printing_loaded(&print) {
             return Err(unsupported(
                 "created equipment requires an admitted whole card",
             ));

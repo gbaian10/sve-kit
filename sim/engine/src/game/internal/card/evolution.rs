@@ -260,7 +260,7 @@ impl Game {
         let holder = string(&decision["source"]);
         let object = self.object(holder)?;
         if !self.can_receive_evolution(holder)?
-            || (object.copied_characteristics.is_none() && object.state["face"] != 0_i64)
+            || (object.copied_characteristics.is_none() && !object.state.is_front())
             || decision.get("ability").is_some()
         {
             return Ok(false);
@@ -358,7 +358,7 @@ pub(in crate::game::internal) fn resource_association(
 ) -> Result<bool> {
     let object = game.object(base)?;
     let form_object = game.object(form)?;
-    let face = usize::try_from(super::int(&form_object.state["face"])).map_err(invalid)?;
+    let face = usize::try_from(form_object.state.signed_face_or_front()).map_err(invalid)?;
     let copied = object
         .copied_characteristics
         .as_ref()
@@ -405,8 +405,7 @@ pub(in crate::game::internal) fn resource_association(
 impl Game {
     pub(in crate::game) fn internal_unlimited_evolution(&self, seat: &str) -> Result<bool> {
         for provider in self.zone_ids(seat, "field") {
-            let (card, _) = self.internal_effective_print(&provider)?;
-            if !self.card_runtime.is_loaded(&card) {
+            if !self.effective_printing_loaded(&provider)? {
                 continue;
             }
             for ability in self.internal_printed_abilities(&provider)? {

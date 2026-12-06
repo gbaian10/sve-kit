@@ -934,8 +934,7 @@ fn quick_cost_shape(action: &Action) -> bool {
 impl Game {
     fn internal_choice_any(&self, actor: PlayerId) -> Result<bool> {
         for holder in self.zone_ids(seat_name(actor)?, "ex") {
-            let (card, _) = self.internal_effective_print(&holder)?;
-            if self.card_runtime.is_loaded(&card)
+            if self.effective_printing_loaded(&holder)?
                 && self
                     .internal_printed_abilities(&holder)?
                     .iter()
@@ -1322,9 +1321,9 @@ impl Game {
         if (object.owner != seat && object.zone != "ex")
             || object.controller != seat
             || !matches!(object.zone.as_str(), "hand" | "ex" | "cemetery" | "banish")
-            || int(&object.state["face"]) != 0
+            || object.state.signed_face_or_front() != 0
             || !self.prepared.is_empty()
-            || object.state["evolved_with"].is_string()
+            || object.state.evolved_with().is_some()
         {
             return Ok(false);
         }

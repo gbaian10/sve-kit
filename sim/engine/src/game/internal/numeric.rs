@@ -7,6 +7,7 @@
 
 pub(super) mod pilot;
 
+use crate::game::ObjectState;
 use crate::game::player::Viewer;
 use crate::game::player::observation::InstalledEffect;
 
@@ -1029,7 +1030,7 @@ fn changes(
     }
 }
 
-fn number(state: &serde_json::Value, field: &str) -> Result<i64> {
+fn number(state: &ObjectState, field: &str) -> Result<i64> {
     state
         .get(field)
         .and_then(serde_json::Value::as_i64)
