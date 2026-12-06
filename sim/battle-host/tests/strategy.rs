@@ -220,6 +220,10 @@ impl<S> Strategy for Watched<S>
 where
     S: Strategy,
 {
+    fn viewer(&self) -> Viewer {
+        self.inner.viewer()
+    }
+
     fn answer(&mut self, stop: &Stop<'_>) -> Result<Reply, PolicyFailure> {
         self.shown.push(format!("{stop:#?}"));
         self.inner.answer(stop)
@@ -235,6 +239,10 @@ where
 struct Passive;
 
 impl Strategy for Passive {
+    fn viewer(&self) -> Viewer {
+        Viewer::P2
+    }
+
     fn answer(&mut self, stop: &Stop<'_>) -> Result<Reply, PolicyFailure> {
         Ok(Reply::Wire(Command::Answer {
             question_id: stop.wire.id.clone(),
@@ -278,6 +286,10 @@ fn a_strategy_is_shown_nothing_the_other_seat_holds_privately() {
 struct Fixed(Result<Reply, PolicyFailure>);
 
 impl Strategy for Fixed {
+    fn viewer(&self) -> Viewer {
+        Viewer::P1
+    }
+
     fn answer(&mut self, _stop: &Stop<'_>) -> Result<Reply, PolicyFailure> {
         self.0.clone()
     }
@@ -320,6 +332,9 @@ fn a_reply_answers_only_the_question_its_strategy_was_shown() {
     let mut misdirected = Watched::new(Fixed(Ok(Reply::Wire(elsewhere))));
     refused(&consult(&mut session, &mut misdirected).unwrap());
     assert_eq!(misdirected.told, [SubmissionKind::Rejected]);
+    let mut concession = Watched::new(Fixed(Ok(Reply::Wire(Command::Concede))));
+    refused(&consult(&mut session, &mut concession).unwrap());
+    assert_eq!(concession.told, [SubmissionKind::Rejected]);
     // A typed reply is bound to the question shown, so one for another stage does not fit it.
     let keep = Reply::Typed(Choice::Opening(OpeningAnswer::Keep));
     refused(&consult(&mut session, &mut Fixed(Ok(keep))).unwrap());
@@ -388,4 +403,56 @@ fn a_seat_that_is_not_asked_gets_a_refusal_and_its_strategy_no_stop() {
     };
     assert!(stopped(&unasked(&mut hosted, "p3")));
     assert!(stopped(&unasked(&mut hosted, "p1")));
+}
+
+#[test]
+fn a_strategy_for_the_other_seat_never_receives_the_open_question() {
+    let mut session = open(["test-t-anchor", "test-t-unused"], "seats");
+    let _opening = session.start();
+    let question = open_question(&mut session, Seat::P1).unwrap();
+    let mut other = Watched::new(RandomPolicy::new(7, Viewer::P2));
+    let consulted = session
+        .consult(Seat::P1, RequestId::new("wrong-seat".into()), &mut other)
+        .unwrap();
+    assert_eq!(other.shown, Vec::<String>::new());
+    assert_eq!(other.told, []);
+    assert_eq!(consulted.reply, None);
+    assert_eq!(
+        receipt(&consulted.deliveries),
+        Some(ReceiptResult::Rejected)
+    );
+    assert_eq!(open_question(&mut session, Seat::P1), Some(question));
+}
+
+#[test]
+fn random_seats_draw_reproducibly_from_separate_streams() {
+    let prepared = prepared();
+    let choices = |seat| {
+        let mut options = setup(["test-t-anchor"; 2], "fixed", ["player"; 2]);
+        options["first_chooser"] = json!(seat);
+        let setup = options.to_string();
+        (0..12)
+            .map(|seed| {
+                let mut session = prepared.open(&setup).unwrap();
+                let _opening = session.start();
+                let mut strategy = RandomPolicy::new(seed, viewer_of(seat));
+                let turn = session
+                    .consult(seat, RequestId::new("first".into()), &mut strategy)
+                    .unwrap();
+                turn.deliveries
+                    .iter()
+                    .find_map(|delivery| match &delivery.message {
+                        HostMessage::Update(update) => update.observation.turn.first_player,
+                        HostMessage::Ready(_)
+                        | HostMessage::Receipt(_)
+                        | HostMessage::HostError(_) => None,
+                    })
+                    .unwrap()
+            })
+            .collect::<Vec<_>>()
+    };
+    let first = choices(Seat::P1);
+    assert!(first.contains(&Seat::P1) && first.contains(&Seat::P2));
+    assert_eq!(first, choices(Seat::P1));
+    assert_ne!(first, choices(Seat::P2));
 }

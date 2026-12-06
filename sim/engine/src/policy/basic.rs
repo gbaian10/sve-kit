@@ -1,4 +1,4 @@
-use super::{PolicyFailure, decision};
+use super::{PolicyFailure, Reply, Stop, Strategy, decision};
 use crate::game::player::observation::{Observation, TurnObservation};
 use crate::game::player::{
     Answer, ClosingAnswer, ClosingQuestion, Command, EvolutionAnswer, EvolutionPayment,
@@ -224,6 +224,23 @@ impl BasicPolicy {
             }
         }
         Err(PolicyFailure::NoSolution)
+    }
+}
+
+impl Strategy for BasicPolicy {
+    fn viewer(&self) -> Viewer {
+        self.viewer
+    }
+
+    fn answer(&mut self, stop: &Stop<'_>) -> Result<Reply, PolicyFailure> {
+        self.choose(stop.observation, stop.question)
+            .map(Reply::Typed)
+    }
+
+    fn submitted(&mut self, reply: &Reply, result: SubmissionKind) {
+        if let Reply::Typed(choice) = reply {
+            self.record_submission(choice, result);
+        }
     }
 }
 

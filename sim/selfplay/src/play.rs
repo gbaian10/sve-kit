@@ -484,6 +484,10 @@ struct Asked<'table> {
 }
 
 impl Strategy for Asked<'_> {
+    fn viewer(&self) -> Viewer {
+        self.strategy.viewer()
+    }
+
     fn answer(&mut self, stop: &Stop<'_>) -> Result<Reply, PolicyFailure> {
         let asked = Instant::now();
         let reply = self.strategy.answer(stop)?;

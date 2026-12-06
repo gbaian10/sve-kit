@@ -318,6 +318,9 @@ impl LocalSession {
             return unasked(vec![host_error(seat, reason)]);
         }
         let viewer = viewer_of(seat);
+        if strategy.viewer() != viewer {
+            return unasked(vec![receipt(seat, request_id, SubmissionKind::Rejected)]);
+        }
         let [first, second] = &self.channels;
         let channel = match viewer {
             Viewer::P1 => first,
@@ -351,6 +354,8 @@ impl LocalSession {
         })?;
         let command = match &reply {
             Reply::Typed(choice) => Some(choice.command(native.token)),
+            // A concession belongs to the seat and cannot answer a particular question.
+            Reply::Wire(Command::Concede) => None,
             Reply::Wire(command) => shown.command(viewer, command).ok(),
         };
         let (kind, deliveries) = self.apply(viewer, request_id, command);

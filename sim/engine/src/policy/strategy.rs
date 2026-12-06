@@ -1,8 +1,8 @@
 //! The one interface a seat's strategy answers through, whichever view it reads.
 
-use super::{BasicPolicy, Choice, PolicyFailure};
+use super::{Choice, PolicyFailure};
 use crate::game::player::observation::Observation;
-use crate::game::player::{QuestionShape, SubmissionKind};
+use crate::game::player::{QuestionShape, SubmissionKind, Viewer};
 use sve_battle_contract::Command;
 use sve_battle_contract::question::Question;
 
@@ -33,6 +33,9 @@ pub enum Reply {
 /// One seat's strategy. Keep one instance per seat for a whole match and never show it
 /// another seat's stop.
 pub trait Strategy {
+    /// The fixed player perspective this instance may be shown.
+    fn viewer(&self) -> Viewer;
+
     /// Answer the seat's open question.
     ///
     /// # Errors
@@ -41,17 +44,4 @@ pub trait Strategy {
 
     /// What became of the reply this strategy just gave, told before it is asked again.
     fn submitted(&mut self, reply: &Reply, result: SubmissionKind);
-}
-
-impl Strategy for BasicPolicy {
-    fn answer(&mut self, stop: &Stop<'_>) -> Result<Reply, PolicyFailure> {
-        self.choose(stop.observation, stop.question)
-            .map(Reply::Typed)
-    }
-
-    fn submitted(&mut self, reply: &Reply, result: SubmissionKind) {
-        if let Reply::Typed(choice) = reply {
-            self.record_submission(choice, result);
-        }
-    }
 }

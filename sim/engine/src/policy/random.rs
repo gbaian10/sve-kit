@@ -583,6 +583,7 @@ pub fn command(question: &Question, rng: &mut ChaCha8Rng) -> Result<Command, Pol
 /// One seat's random player.
 #[derive(Clone, Debug)]
 pub struct RandomPolicy {
+    viewer: Viewer,
     rng: ChaCha8Rng,
 }
 
@@ -597,11 +598,15 @@ impl RandomPolicy {
             Viewer::P1 => 0,
             Viewer::P2 => 1,
         });
-        Self { rng }
+        Self { viewer, rng }
     }
 }
 
 impl Strategy for RandomPolicy {
+    fn viewer(&self) -> Viewer {
+        self.viewer
+    }
+
     fn answer(&mut self, stop: &Stop<'_>) -> Result<Reply, PolicyFailure> {
         command(stop.wire, &mut self.rng).map(Reply::Wire)
     }
