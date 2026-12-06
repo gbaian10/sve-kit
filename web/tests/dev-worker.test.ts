@@ -791,6 +791,7 @@ describe("development Worker", () => {
       const req = request(path)
       const response = await worker.fetch(req, f.env, f.ctx)
       expect(response.headers.get("Content-Type")).toBe("text/html")
+      expect(response.headers.get("Cache-Control")).toBe("no-store")
       expect(f.assets).toHaveBeenCalledExactlyOnceWith(req)
       expect(f.get).not.toHaveBeenCalled()
     },
@@ -882,7 +883,14 @@ describe("development Worker", () => {
     f.assets.mockImplementation((req) =>
       Promise.resolve(
         new URL(req.url).pathname === "/" && req.headers.get("If-None-Match") === '"shell"'
-          ? new Response(null, { status: 304, headers: { ETag: '"shell"' } })
+          ? new Response(null, {
+              status: 304,
+              headers: {
+                ETag: '"shell"',
+                "Content-Type": "text/html; charset=utf-8",
+                "Cache-Control": "public, max-age=0, must-revalidate",
+              },
+            })
           : new Response(null, { status: 404 }),
       ),
     )
@@ -893,6 +901,25 @@ describe("development Worker", () => {
     )
     expect(response.status).toBe(304)
     expect(response.headers.get("ETag")).toBe('"shell"')
+    expect(response.headers.get("Cache-Control")).toBe("no-store")
+  })
+
+  it("keeps pages out of the browser's HTTP cache", async () => {
+    // A tab Chromium restores loads its page from that cache without asking the Worker.
+    const f = fixture()
+    f.assets.mockResolvedValue(
+      new Response("<html>shell</html>", {
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "public, max-age=0, must-revalidate",
+          ETag: '"shell"',
+        },
+      }),
+    )
+    const response = await worker.fetch(request("/"), f.env, f.ctx)
+    expect(response.headers.get("Cache-Control")).toBe("no-store")
+    expect(response.headers.get("ETag")).toBe('"shell"')
+    expect(await response.text()).toBe("<html>shell</html>")
   })
 
   it("returns a method error for a request with a body to a missing page", async () => {
