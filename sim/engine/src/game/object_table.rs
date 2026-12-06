@@ -1,4 +1,4 @@
-//! Physical slots and the two IR numbering scopes over them.
+//! Physical slots shared by snapshots, and the two IR numbering scopes over them.
 
 use super::{Object, Result, invalid};
 #[cfg(feature = "bench-probes")]
@@ -11,6 +11,9 @@ use core::ptr::from_ref;
 use core::{fmt, result};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::collections::HashMap;
+
+const PAGE_SIZE: usize = 8;
+type Page = Arc<Vec<(Arc<str>, Object)>>;
 
 #[derive(Clone, Copy, Debug)]
 struct Slot(usize);
@@ -44,11 +47,19 @@ impl ObjectOrder {
 
 #[derive(Clone, Default)]
 pub(super) struct ObjectTable {
-    slots: Vec<(Arc<str>, Object)>,
+    #[expect(
+        clippy::rc_buffer,
+        reason = "The page directory grows when slots are appended."
+    )]
+    pages: Arc<Vec<Page>>,
     order: Arc<ObjectOrder>,
     slots_by_id: Arc<HashMap<Arc<str>, Slot>>,
 }
 
+#[expect(
+    clippy::integer_division,
+    reason = "Slots are partitioned into fixed-size pages."
+)]
 impl ObjectTable {
     pub(super) fn insert(&mut self, object: Object) -> bool {
         self.insert_key(object.id.clone(), object)
@@ -59,7 +70,7 @@ impl ObjectTable {
             return false;
         };
         let id: Arc<str> = Arc::from(id);
-        let slot = Slot(self.slots.len());
+        let slot = Slot(self.order.keys.len());
         Arc::make_mut(&mut self.slots_by_id).insert(Arc::clone(&id), slot);
         Arc::make_mut(&mut self.order).keys.insert(
             index,
@@ -71,7 +82,14 @@ impl ObjectTable {
         // Void objects retain their identities. A rollback restores the table and its index together.
         #[cfg(feature = "bench-probes")]
         wrote_slot(from_ref(&*self).addr(), slot.0);
-        self.slots.push((id, object));
+        let pages = Arc::make_mut(&mut self.pages);
+        if let Some(page) = pages.last_mut().filter(|page| page.len() < PAGE_SIZE) {
+            Arc::make_mut(page).push((id, object));
+        } else {
+            let mut page = Vec::with_capacity(PAGE_SIZE);
+            page.push((id, object));
+            pages.push(Arc::new(page));
+        }
         true
     }
 
@@ -97,23 +115,30 @@ impl ObjectTable {
     }
 
     pub(super) fn get(&self, id: &str) -> Option<&Object> {
-        self.slots.get(self.slot(id)?.0).map(|(_, object)| object)
+        self.entry(self.slot(id)?).map(|(_, object)| object)
     }
 
     pub(super) fn get_mut(&mut self, id: &str) -> Option<&mut Object> {
-        let slot = self.slot(id)?;
+        self.object_at_mut(self.slot(id)?)
+    }
+
+    fn entry(&self, slot: Slot) -> Option<&(Arc<str>, Object)> {
+        self.pages.get(slot.0 / PAGE_SIZE)?.get(slot.0 % PAGE_SIZE)
+    }
+
+    fn object_at_mut(&mut self, slot: Slot) -> Option<&mut Object> {
         #[cfg(feature = "bench-probes")]
         let table = from_ref(&*self).addr();
-        self.slots.get_mut(slot.0).map(|(_, object)| {
-            #[cfg(feature = "bench-probes")]
-            wrote_slot(table, slot.0);
-            object
-        })
+        let page = Arc::make_mut(&mut self.pages).get_mut(slot.0 / PAGE_SIZE)?;
+        let (_, object) = Arc::make_mut(page).get_mut(slot.0 % PAGE_SIZE)?;
+        #[cfg(feature = "bench-probes")]
+        wrote_slot(table, slot.0);
+        Some(object)
     }
 
     fn resolve(&self, id: &Arc<str>, slot: Option<Slot>) -> Option<&Object> {
         // Older scopes can outlive rollback, and restored saves can lay out the same IDs differently.
-        slot.and_then(|slot| self.slots.get(slot.0))
+        slot.and_then(|slot| self.entry(slot))
             .filter(|(key, _)| Arc::ptr_eq(key, id) || key == id)
             .map(|(_, object)| object)
             .or_else(|| self.get(id))
@@ -129,18 +154,23 @@ impl ObjectTable {
 
     pub(super) fn iter(&self) -> impl Iterator<Item = (&str, &Object)> {
         self.order.keys.iter().filter_map(|key| {
-            let (id, object) = self.slots.get(key.slot.0)?;
+            let (id, object) = self.entry(key.slot)?;
             Some((id.as_ref(), object))
         })
     }
 
-    pub(super) fn for_each_mut(&mut self, mut visit: impl FnMut(&mut Object)) {
-        #[cfg(feature = "bench-probes")]
-        let table = from_ref(&*self).addr();
-        for key in &self.order.keys {
-            if let Some((_, object)) = self.slots.get_mut(key.slot.0) {
-                #[cfg(feature = "bench-probes")]
-                wrote_slot(table, key.slot.0);
+    pub(super) fn update_where(
+        &mut self,
+        select: impl Fn(&Object) -> bool,
+        mut visit: impl FnMut(&mut Object),
+    ) {
+        let order = self.order();
+        for key in &order.keys {
+            if self
+                .entry(key.slot)
+                .is_some_and(|(_, object)| select(object))
+                && let Some(object) = self.object_at_mut(key.slot)
+            {
                 visit(object);
             }
         }
@@ -201,13 +231,15 @@ impl ObjectNumbers {
         {
             return Err(invalid("typed object identity was reused"));
         }
-        if self.0.numbered_slots == objects.slots.len() {
+        let slots = objects.order.keys.len();
+        if self.0.numbered_slots == slots {
             return Ok(());
         }
         let index = Arc::make_mut(&mut self.0);
         let mut pending = objects
-            .slots
+            .pages
             .iter()
+            .flat_map(|page| page.iter())
             .enumerate()
             .skip(index.numbered_slots)
             .filter(|(_, (id, _))| !index.by_id.contains_key(id))
@@ -224,7 +256,7 @@ impl ObjectNumbers {
                 .insert(number, (Arc::clone(id), Some(Slot(slot))));
         }
         *next = end;
-        index.numbered_slots = objects.slots.len();
+        index.numbered_slots = slots;
         Ok(())
     }
 

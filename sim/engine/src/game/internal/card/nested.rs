@@ -11,11 +11,12 @@ use crate::ir::{
     AbilityCostPolicy, Action, CostOverride, Instruction, Int, ObjectOperand, ReceiptId,
     RuntimeAbilitySource, Selector, ZoneKind,
 };
+use alloc::sync::Arc;
 
 #[derive(Clone, Debug)]
 pub(in crate::game::internal) struct Continuation {
     pub(in crate::game::internal) parent: Execution,
-    before: Box<Game>,
+    before: Arc<Game>,
     receipt: ReceiptId,
     cost_override: Option<CostOverride>,
     pub(in crate::game::internal) committed: bool,
@@ -286,10 +287,10 @@ impl Game {
         cost_override: Option<CostOverride>,
         prepare: impl FnOnce(&mut Self, Box<Continuation>) -> Result<Execution>,
     ) -> Result<()> {
-        let before = self.clone();
+        let before = Arc::new(self.clone());
         let continuation = Box::new(Continuation {
             parent: execution.clone(),
-            before: Box::new(before.clone()),
+            before: Arc::clone(&before),
             receipt,
             cost_override,
             committed: false,
@@ -298,7 +299,7 @@ impl Game {
             Ok(child) => *execution = child,
             Err(crate::EngineFailure::IllegalPlay(_)) => {
                 let epoch = self.state.ir_epoch;
-                *self = before;
+                *self = Arc::unwrap_or_clone(before);
                 self.state.ir_epoch = self.state.ir_epoch.max(epoch);
                 execution
                     .receipts
@@ -335,7 +336,7 @@ impl Game {
         let epoch = self.state.ir_epoch;
         // Dispatch owns the live source; its temporary binding is outside child rollback.
         let active_source = self.card_runtime.active_source;
-        self.restore_player_state(*nested.before, published)?;
+        self.restore_player_state(Arc::unwrap_or_clone(nested.before), published)?;
         self.state.ir_epoch = self.state.ir_epoch.max(epoch);
         self.card_runtime.active_source = active_source;
         let mut parent = nested.parent;

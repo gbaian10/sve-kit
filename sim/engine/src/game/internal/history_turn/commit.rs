@@ -285,16 +285,30 @@ impl Game {
     }
 
     pub(in crate::game) fn internal_reset_object_turn_marks(&mut self) {
-        self.state.objects.for_each_mut(|object| {
-            object.state.set_flag(Flag::StatsIncreasedThisTurn, false);
-            object.state.clear_flag(Flag::DamagedThisTurn);
-            object.state.clear_flag(Flag::ControlChangedThisTurn);
-            object.state.clear_flag(Flag::EvolvedAfterControlChange);
-            if object.state.has_number(ObjectNumber::AttacksThisTurn) {
-                object
-                    .state
-                    .set_number(ObjectNumber::AttacksThisTurn, 0_i64);
-            }
-        });
+        let removed = [
+            Flag::DamagedThisTurn,
+            Flag::ControlChangedThisTurn,
+            Flag::EvolvedAfterControlChange,
+        ];
+        let attacks = ObjectNumber::AttacksThisTurn;
+        self.state.objects.update_where(
+            |object| {
+                let state = &object.state;
+                // Missing and malformed fixture fields must still be normalized as before.
+                state.flag(Flag::StatsIncreasedThisTurn) != Some(false)
+                    || removed.into_iter().any(|flag| state.has_flag(flag))
+                    || (state.has_number(attacks) && state.number(attacks) != Some(0))
+            },
+            |object| {
+                let state = &mut object.state;
+                state.set_flag(Flag::StatsIncreasedThisTurn, false);
+                for flag in removed {
+                    state.clear_flag(flag);
+                }
+                if state.has_number(attacks) {
+                    state.set_number(attacks, 0_i64);
+                }
+            },
+        );
     }
 }
