@@ -335,9 +335,6 @@ impl ObjectState {
 
     pub(super) fn to_legacy(&self) -> Value {
         let mut attrs = self.attributes.clone();
-        let Some(map) = attrs.as_object_mut() else {
-            return attrs;
-        };
         for (key, value) in [
             (FACE, self.face.export(|ordinal| Value::from(*ordinal))),
             (
@@ -360,22 +357,22 @@ impl ObjectState {
             ),
         ] {
             if let Some(value) = value {
-                map.insert(key.into(), value);
+                attrs[key] = value;
             }
         }
         for &flag in Flag::ALL {
             if let Some(value) = self.flag(flag) {
-                map.insert(flag.key().into(), Value::Bool(value));
+                attrs[flag.key()] = Value::Bool(value);
             }
         }
         for &number in ObjectNumber::ALL {
             if let Some(value) = self.number(number) {
-                map.insert(number.key().into(), Value::from(value));
+                attrs[number.key()] = Value::from(value);
             }
         }
         for &text in ObjectText::ALL {
             if let Some(value) = self.text(text) {
-                map.insert(text.key().into(), Value::from(value));
+                attrs[text.key()] = Value::from(value);
             }
         }
         attrs
@@ -642,5 +639,26 @@ impl<'de> Deserialize<'de> for ObjectState {
         D: Deserializer<'de>,
     {
         Value::deserialize(deserializer).map(Self::from_legacy)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ObjectState;
+    use serde_json::{Value, json};
+
+    #[test]
+    #[expect(
+        clippy::unwrap_used,
+        reason = "A legacy null state must deserialize and accept a face write."
+    )]
+    fn a_face_write_materializes_a_legacy_null_state_on_export() {
+        let mut state: ObjectState = serde_json::from_value(Value::Null).unwrap();
+        state.set_face(1).unwrap();
+        state.set_evolved_with("original");
+        assert_eq!(
+            serde_json::to_value(&state).unwrap(),
+            json!({"face":1_u64, "evolved_with":"original"})
+        );
     }
 }
