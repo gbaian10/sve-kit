@@ -6,6 +6,7 @@ use crate::game::object_state::{Flag, ObjectText};
 use crate::game::rule_event::{EventCause, Location, NumberChange, RuleEvent};
 use crate::ir::{Position, SnapshotId};
 use alloc::collections::BTreeMap;
+use alloc::sync::Arc;
 use core::slice::from_ref;
 use serde_json::json;
 
@@ -196,6 +197,7 @@ impl Game {
         let banish_zone = self.internal_before_banish_zone(&movable, &destinations, frame)?;
         let player_before = self.player_movement_before(&movable);
         let plans = self.place_zone_batch(&movable, &destinations, side, position, frame)?;
+        let catalog = Arc::clone(&self.catalog);
         for plan in &plans {
             if !plan.changed {
                 continue;
@@ -208,7 +210,7 @@ impl Game {
             let initial_acted = destination == "field"
                 && previous.zone != "field"
                 && self.internal_entry_acted(&previous.card, face)?;
-            let printed = self.catalog.face(&previous.card, face)?.clone();
+            let printed = catalog.face(&previous.card, face)?;
             let object = self.object_mut(id)?;
             object.zone = destination.into();
             if object.controller != owner {
@@ -217,7 +219,7 @@ impl Game {
             if previous.zone != destination || previous.controller != owner {
                 object.generation = object.generation.saturating_add(1);
                 object.copied_characteristics = None;
-                object.state = Self::moved_attributes(previous, &printed, destination)?;
+                object.state = Self::moved_attributes(previous, printed, destination)?;
             }
             if previous.zone == "evolution"
                 && destination == "evolve_deck"
@@ -280,8 +282,14 @@ impl Game {
             )?;
             if previous.zone != destination || previous.controller != owner {
                 self.state.ir_ability_suppression.remove(id);
-                if let Some(count) = self.state.counters.get_mut(&format!("{id}.attacks")) {
-                    *count = 0;
+                let attacks = format!("{id}.attacks");
+                if self
+                    .state
+                    .counters
+                    .get(&attacks)
+                    .is_some_and(|count| *count != 0)
+                {
+                    Arc::make_mut(&mut self.state.counters).insert(attacks, 0);
                 }
             }
             self.collect_movement_knowledge(id, owner, destination, &mut learned);

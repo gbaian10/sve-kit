@@ -189,6 +189,10 @@ struct EventOccurrence {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[expect(
+    clippy::rc_buffer,
+    reason = "Forks share turn histories until one branch appends a fact."
+)]
 struct State {
     players: Players,
     objects: ObjectTable,
@@ -198,17 +202,18 @@ struct State {
     room: Option<Arc<Room>>,
     #[serde(serialize_with = "turn_state::serialize_sorted")]
     flow: Flow,
-    counters: BTreeMap<String, i64>,
+    // Declaration and rollback branches share these facts until the branch changes them.
+    counters: Arc<BTreeMap<String, i64>>,
     #[serde(default)]
     event_occurrences: BTreeMap<String, EventOccurrence>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    ir_subject_history: Vec<internal::SubjectHistoryFact>,
+    ir_subject_history: Arc<Vec<internal::SubjectHistoryFact>>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    ir_discard_traits: BTreeMap<String, Vec<BTreeSet<String>>>,
+    ir_discard_traits: Arc<BTreeMap<String, Vec<BTreeSet<String>>>>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    ir_field_entries: BTreeMap<String, internal::FieldEntry>,
+    ir_field_entries: Arc<BTreeMap<String, internal::FieldEntry>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    ir_damage_history: Vec<internal::DamageHistoryFact>,
+    ir_damage_history: Arc<Vec<internal::DamageHistoryFact>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     ir_stat_gain_history: Vec<internal::StatGainHistoryFact>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -558,12 +563,12 @@ impl Game {
             turn,
             room,
             flow: Flow::MAIN,
-            counters: BTreeMap::new(),
+            counters: Arc::default(),
             event_occurrences: BTreeMap::new(),
-            ir_subject_history: Vec::new(),
-            ir_discard_traits: BTreeMap::new(),
-            ir_field_entries: BTreeMap::new(),
-            ir_damage_history: Vec::new(),
+            ir_subject_history: Arc::default(),
+            ir_discard_traits: Arc::default(),
+            ir_field_entries: Arc::default(),
+            ir_damage_history: Arc::default(),
             ir_stat_gain_history: Vec::new(),
             ir_ub_history: Vec::new(),
             ir_quick_activation_history: Vec::new(),
@@ -613,7 +618,7 @@ impl Game {
                 "attacks",
                 "earth_rite_stack_removed",
             ] {
-                state.counters.insert(format!("{seat}.{counter}"), 0);
+                Arc::make_mut(&mut state.counters).insert(format!("{seat}.{counter}"), 0);
             }
         }
         if let Some(counters) = position["semantic_state"]["counters_this_turn"].as_object() {
@@ -621,11 +626,12 @@ impl Game {
                 if let Some(entries) = value.as_object() {
                     for (name, count) in entries {
                         if let Some(count) = count.as_i64() {
-                            state.counters.insert(format!("{key}.{name}"), count);
+                            Arc::make_mut(&mut state.counters)
+                                .insert(format!("{key}.{name}"), count);
                         }
                     }
                 } else if let Some(count) = value.as_i64() {
-                    state.counters.insert(key.clone(), count);
+                    Arc::make_mut(&mut state.counters).insert(key.clone(), count);
                 } else {
                     return Err(invalid("turn counter must be an integer or player map"));
                 }
@@ -929,7 +935,9 @@ impl Game {
         })
     }
     fn bump(&mut self, key: &str, amount: i64) {
-        let value = self.state.counters.entry(key.into()).or_default();
+        let value = Arc::make_mut(&mut self.state.counters)
+            .entry(key.into())
+            .or_default();
         *value = value.saturating_add(amount);
     }
     fn rule_node(&self, prefix: &str) -> Arc<str> {

@@ -1,17 +1,27 @@
 use super::Random;
+use alloc::sync::Arc;
 use rand::Rng as _;
 use serde_json::json;
+
+fn next_word(random: &mut Random) -> u64 {
+    Arc::make_mut(&mut random.0).next_u64()
+}
 
 #[test]
 fn versioned_state_restores_mid_buffer() {
     let mut original = Random::new("seed");
     for _ in 0_u32..35 {
-        original.0.next_u64();
+        next_word(&mut original);
     }
     let encoded = serde_json::to_value(&original).unwrap();
+    let mut fork = original.clone();
+    fork.bounded(6).unwrap();
+    fork.shuffle(&mut [0, 1, 2]);
+    assert_eq!(serde_json::to_value(&original).unwrap(), encoded);
+
     let mut restored: Random = serde_json::from_value(encoded).unwrap();
     for _ in 0_u32..100 {
-        assert_eq!(restored.0.next_u64(), original.0.next_u64());
+        assert_eq!(next_word(&mut restored), next_word(&mut original));
     }
 }
 
@@ -34,16 +44,16 @@ fn upstream_zero_seed_vector_and_full_width_cursor_survive_json() {
     let mut wire = serde_json::to_value(Random::new("zero")).unwrap();
     wire["state"]["seed"] = json!([0_u8; 32].to_vec());
     let mut random: Random = serde_json::from_value(wire.clone()).unwrap();
-    assert_eq!(random.0.next_u64(), 0x53f9_5507_6a9a_f49b);
+    assert_eq!(next_word(&mut random), 0x53f9_5507_6a9a_f49b);
     wire["state"]["stream"] = json!(7_u64);
     wire["state"]["word_pos"] = json!([u64::MAX, 15_u64]);
     let mut last: Random = serde_json::from_value(wire.clone()).unwrap();
     assert_eq!(serde_json::to_value(&last).unwrap(), wire);
-    last.0.next_u64();
+    next_word(&mut last);
     let mut restored: Random =
         serde_json::from_str(&serde_json::to_string(&last).unwrap()).unwrap();
     for _ in 0_u32..100 {
-        assert_eq!(last.0.next_u64(), restored.0.next_u64());
+        assert_eq!(next_word(&mut last), next_word(&mut restored));
     }
     assert_eq!(
         serde_json::to_value(last).unwrap()["state"]["word_pos"],
@@ -117,7 +127,7 @@ fn words_range_sampling_and_shuffle_have_fixed_version_vectors() {
         4_741_826_302_327_044_720,
         7_255_809_787_263_060_270,
     ] {
-        assert_eq!(random.0.next_u64(), word);
+        assert_eq!(next_word(&mut random), word);
     }
     for roll in [5_u64, 2, 0, 1, 5, 2, 0, 2] {
         assert_eq!(random.bounded(6).unwrap(), roll);
