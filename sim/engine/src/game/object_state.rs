@@ -648,10 +648,6 @@ mod tests {
     use serde_json::{Value, json};
 
     #[test]
-    #[expect(
-        clippy::unwrap_used,
-        reason = "A legacy null state must deserialize and accept a face write."
-    )]
     fn a_face_write_materializes_a_legacy_null_state_on_export() {
         let mut state: ObjectState = serde_json::from_value(Value::Null).unwrap();
         state.set_face(1).unwrap();
