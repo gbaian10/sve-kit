@@ -303,7 +303,7 @@ fn player_projection_waiting_viewer_does_not_build_the_private_shape() {
             receipt: ReceiptId(1),
         },
     ));
-    game.typed = Some(execution);
+    game.typed = Some(Arc::new(execution));
     let before = format!("{game:?}");
     assert!(
         matches!(game.input(Viewer::P2), Input::Waiting(waiting) if waiting.actor == Viewer::P1 && waiting.dice.is_none()),

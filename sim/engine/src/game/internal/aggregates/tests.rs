@@ -186,7 +186,7 @@ fn followed_sum_uses_a_real_receipt_and_rejects_redirected_stale_or_displaced_me
         },
         permission: FollowPermission::SameEffectExplicitReference {},
     };
-    let execution = board.typed.as_ref().unwrap();
+    let execution = board.typed.as_deref().unwrap();
     assert_eq!(
         followed_sum(execution, &board, &objects, NumericProperty::OriginalCost).unwrap(),
         4_i64
@@ -232,7 +232,7 @@ fn followed_life_reads_current_continuous_changes_from_either_players_context() 
     for seat in [1_u32, 2] {
         for delta in [2_i64, -1, -4] {
             let mut board = paused_after_ex_entry();
-            let mut execution = board.typed.as_ref().unwrap().clone();
+            let mut execution = board.typed.as_deref().unwrap().clone();
             let before = execution.reference(&board, "arrived").unwrap();
             let (moved, _) = board
                 .internal_move_members(
@@ -326,7 +326,7 @@ fn followed_life_reads_current_continuous_changes_from_either_players_context() 
 #[test]
 fn public_look_reads_require_same_resolution_revelation_and_current_generation() {
     let board = paused_after_ex_entry();
-    let mut execution = board.typed.as_ref().unwrap().clone();
+    let mut execution = board.typed.as_deref().unwrap().clone();
     let objects = Selector::ReceiptMembers {
         receipt: ObjectReceipt::Look {
             receipt: ReceiptReference::new(ReceiptId(2)),
@@ -428,7 +428,7 @@ fn aggregate_value(
 #[test]
 fn public_selected_and_attack_sums_share_signed_stats_but_keep_stale_policies() {
     let mut board = paused_after_ex_entry();
-    let mut execution = board.typed.as_ref().unwrap().clone();
+    let mut execution = board.typed.as_deref().unwrap().clone();
     let reference = execution.reference(&board, "s").unwrap();
     let binding = Binding::new(81, ScopeId(1));
     execution
@@ -491,7 +491,7 @@ fn public_and_selected_sums_reject_signed_overflow_and_empty_sums_are_zero() {
         .get_mut(Zone::Field)
         .unwrap()
         .push(Member::Object("opposer".into()));
-    let mut execution = board.typed.as_ref().unwrap().clone();
+    let mut execution = board.typed.as_deref().unwrap().clone();
     let binding = Binding::new(84, ScopeId(1));
     let members = ["s", "opposer"]
         .map(|id| execution.reference(&board, id).unwrap())
@@ -553,7 +553,7 @@ fn public_and_selected_sums_reject_signed_overflow_and_empty_sums_are_zero() {
 #[test]
 fn public_followed_and_revealed_sums_agree_on_original_cost() {
     let mut board = paused_after_ex_entry();
-    let mut execution = board.typed.as_ref().unwrap().clone();
+    let mut execution = board.typed.as_deref().unwrap().clone();
     let followed = Selector::MoveAfter {
         receipt: MovementReceipt::Move {
             receipt: ReceiptReference::new(ReceiptId(1)),
@@ -607,7 +607,7 @@ fn public_followed_and_revealed_sums_agree_on_original_cost() {
 #[test]
 fn ex_stats_remain_unavailable_to_field_only_aggregates() {
     let board = paused_after_ex_entry();
-    let execution = board.typed.as_ref().unwrap();
+    let execution = board.typed.as_deref().unwrap();
     for (property, stat, field) in [
         (NumericProperty::Attack, Stat::Attack, 2),
         (NumericProperty::Life, Stat::Life, 3),

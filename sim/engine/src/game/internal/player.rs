@@ -156,7 +156,7 @@ impl Game {
         let origin = self
             .typed
             .as_mut()
-            .and_then(|execution| execution.origin.take())
+            .and_then(|execution| Arc::make_mut(execution).origin.take())
             .ok_or_else(|| invalid("withdrawn play lost its origin"))?;
         self.restore_play_origin(Arc::unwrap_or_clone(origin), published, concealed)
     }

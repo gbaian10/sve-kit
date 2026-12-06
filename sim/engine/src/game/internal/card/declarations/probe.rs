@@ -8,6 +8,7 @@ use super::super::selection::{selection_indices, sized_selections};
 use crate::game::player::events::Journal;
 use crate::ir::{Cardinality, Nat, PlayerId, RoleCardinality};
 use crate::{EngineFailure, Result, invalid};
+use alloc::sync::Arc;
 use core::iter::once;
 
 /// Count answers across all branches of one intent, including rejected answers and retries.
@@ -48,7 +49,7 @@ impl Game {
             if execution.waiting.is_none() {
                 return Ok(true);
             }
-            self.typed = Some(execution);
+            self.typed = Some(Arc::new(execution));
             self.follow_declaration(&mut budget)
         })();
         let payable = rejected_branch(attempt)?;
@@ -62,9 +63,9 @@ impl Game {
             .ok_or_else(|| invalid("missing declaration execution"))?;
         let (view, wait) = execution
             .waiting
-            .clone()
+            .as_ref()
             .ok_or_else(|| invalid("missing declaration question"))?;
-        let mut answers = declaration_answers(&view.domain, &wait)?.peekable();
+        let mut answers = declaration_answers(&view.domain, wait)?.peekable();
         let (actor, token) = (view.actor, view.token);
         while *budget > 0 {
             let Some(answer) = answers.next() else {
@@ -72,11 +73,12 @@ impl Game {
             };
             *budget = budget.saturating_sub(1);
             if *budget == 0 || answers.peek().is_none() {
+                drop(answers);
                 self.typed = Some(execution);
                 return self.try_declaration_answer(actor, token, answer, budget);
             }
             let mut branch = self.clone();
-            branch.typed = Some(execution.clone());
+            branch.typed = Some(Arc::clone(&execution));
             if branch.try_declaration_answer(actor, token, answer, budget)? {
                 return Ok(true);
             }

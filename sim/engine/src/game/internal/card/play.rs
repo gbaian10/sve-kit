@@ -1609,7 +1609,7 @@ impl Game {
             }
             return result;
         }
-        if let Some(execution) = self.typed.as_mut() {
+        if let Some(execution) = self.typed.as_mut().map(Arc::make_mut) {
             execution.origin = Some(Arc::new(before));
         }
         result
@@ -1624,7 +1624,7 @@ impl Game {
         super::super::processing::disclose_source(self, &mut execution);
         if let Some((view, _)) = &execution.waiting {
             let view = view.clone();
-            self.typed = Some(execution);
+            self.typed = Some(Arc::new(execution));
             Ok(CardPlay::Awaiting(view))
         } else if let Some(entry) = self.card_runtime.entry_result.take() {
             Ok(CardPlay::Entered(entry))
@@ -1679,7 +1679,7 @@ impl Game {
                     .is_some_and(|payment| payment.required)
             })
             .and_then(|execution| execution.trigger_occurrence.map(|id| (id, execution.id)));
-        let source = self.typed.as_ref().and_then(Execution::root_ability);
+        let source = self.typed.as_deref().and_then(Execution::root_ability);
         let spell = self.typed.as_ref().is_some_and(|execution| execution.spell);
         let progress = match self.answer_internal_step(actor, token, answer, validated) {
             Err(crate::EngineFailure::IllegalPlay(_)) if occurrence.is_some() => {
