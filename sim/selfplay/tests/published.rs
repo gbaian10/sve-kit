@@ -15,6 +15,7 @@ mod fixture;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use core::slice::from_ref;
 use serde_json::{Value, json};
 use std::env::temp_dir;
 use std::fs::{create_dir_all, read_dir, read_to_string, remove_dir_all, write};
@@ -1005,8 +1006,9 @@ fn pooled(name: &str) -> Folder {
     let locator = json!({"format_version": "4.1.0", "region": "jp", "file_keys": ["catalog"],
         "cards": cards})
     .to_string();
-    let manifest = json!({"format_version": "4.2.0", "files": [{"key": "card-location/jp",
-        "path": "blobs/locator.json",
+    let version = "20261206T000000Z-0001";
+    let manifest = json!({"format_version": "4.2.0", "data_version": version, "files": [{"key": "card-location/jp",
+        "path": "blobs/locator.json", "purpose": "card-location", "region": "jp",
         "sha256": format!("sha256:{}", fixture::hex(locator.as_bytes()))}]})
     .to_string();
     let snapshot = fixture::hex(manifest.as_bytes());
@@ -1017,7 +1019,7 @@ fn pooled(name: &str) -> Folder {
     }
     write_export(&folder, &reader, &programs);
     let index = json!({"construction_index_format": 1, "region": "jp",
-        "snapshot": {"manifest_sha256": format!("sha256:{snapshot}")},
+        "snapshot": {"data_version": version, "manifest_sha256": format!("sha256:{snapshot}")},
         "classes": ["neutral"],
         "cards": {"id": (0..CARDS).map(|index| identifier("c", index)).collect::<Vec<_>>(),
             "name": (0..CARDS).collect::<Vec<_>>(), "class": vec![0; CARDS]},
@@ -1220,6 +1222,7 @@ fn a_match_the_limits_stop_is_a_failure_attributed_to_nobody() {
     let pairs = json_lines(&folder.0.join("out/pairs.jsonl"));
     let failures = json_lines(&folder.0.join("out/failures.jsonl"));
     let records = json_lines(&folder.0.join("out/records.jsonl"));
+    assert_eq!((failures.len(), records.len()), (2, 2));
     for (game, failure) in failures.iter().enumerate() {
         let stated = &pairs[0]["games"][game];
         assert_eq!(stated["end"], "decision_limit");
@@ -1237,6 +1240,18 @@ fn a_match_the_limits_stop_is_a_failure_attributed_to_nobody() {
     assert_eq!(
         report["failed"],
         json!([{"end": "decision_limit", "responsible": null, "count": 2}])
+    );
+    let replayed = run(&[
+        "replay",
+        &folder.text("inputs/inputs.json"),
+        &folder.text("inputs/programs.json"),
+        &folder.text("out/records.jsonl"),
+        &folder.text("timings.jsonl"),
+    ])
+    .unwrap();
+    assert!(
+        replayed.contains(r#"replayed: {"decision_limit":2}"#),
+        "{replayed}"
     );
 }
 
@@ -1265,9 +1280,19 @@ fn a_pool_with_a_deck_that_is_not_admitted_is_refused_whole() {
     );
     assert!(!folder.0.join("out").exists(), "nothing is played");
 
-    // An export root whose manifest is not the one the inputs name is not read.
     let manifests = folder.0.join("export/snapshots/manifests");
     let manifest = read_dir(manifests).unwrap().next().unwrap().unwrap().path();
+    let index = folder
+        .0
+        .join("export/construction")
+        .join(manifest.file_stem().unwrap())
+        .join("jp.json");
+    let mut wrong: Value = serde_json::from_str(&read_to_string(&index).unwrap()).unwrap();
+    wrong["snapshot"]["data_version"] = json!("20261205T000000Z-0001");
+    write(&index, wrong.to_string()).unwrap();
+    assert!(attempt(from_ref(&fine)).contains("not of the inputs' snapshot and region"));
+
+    // The manifest itself must still be the one the inputs name.
     write(
         &manifest,
         format!("{} ", read_to_string(&manifest).unwrap()),

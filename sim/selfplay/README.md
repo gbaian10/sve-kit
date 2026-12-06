@@ -100,7 +100,8 @@ the answering seat, every command and every receipt: a strategy that sends anoth
 than the record states fails at that step, even where the receipt would be the same.
 Without its `strategies` the same record replays as its commands alone.
 
-The standalone `replay` command uses the default submission and event limits. To repeat
+The standalone `replay` command uses the submission and event limits in a schedule record,
+or the defaults when the record omits them. To repeat
 the verification of a baseline with custom limits, run `baseline` with the same definition.
 
 ### Baseline
@@ -240,12 +241,14 @@ there. Each strategy so plays each deck and each turn order once.
 A referee answers the opening's first-player question with the scheduled seat. The answer is
 a step of the record like any other, but the strategy of the seat asked is neither asked nor
 told of it, so no strategy chooses the turn order. A record keeps the scheduled seat as
-`first_player`, and replay seats the referee again.
+`first_player`, plus `limits` when the schedule changes the default stops. Replay seats the
+referee again.
 
 Everything a pairing unit plays is drawn from the schedule's seed and the unit's number
 through separate digests: one for the decks and the first player, one for the engine seed and
-one for each match's seed, which seeds a strategy that draws. `jobs` threads play the units;
-without it the tool uses the available cores, at most 20. The reports list the units in the
+one for each match's seed, which seeds a strategy that draws. `jobs` caps the threads
+playing and writing reports together. It defaults to the number of available cores, up to 20.
+The reports list the units in the
 schedule's order, and `pairs.jsonl`, `records.jsonl` and `failures.jsonl` hold no time: the
 same inputs, pool, schedule and executable write the same three files on any number of
 threads.
@@ -274,6 +277,7 @@ adds `diverged`.
 | ----------- | -------------------------------------------------------------------------- | ------------------------------------------------------------ |
 | `engine`    | `engine_fault`, `host_error`, `invariant`, `load`, `panic`, `first_player` | The authority, the host or this tool                         |
 | `engine`    | `no_answer`, `rejected` at the first-player question                       | The referee answers that question, not a strategy            |
+| `engine`    | `replay`                                                                   | The replay differed from the recorded match                  |
 | `a` or `b`  | Any other `no_answer`, `rejected`                                          | The strategy of the seat whose answer was missing or refused |
 | absent      | `decision_limit`, `event_limit`                                            | Nobody: a count limit stopped the match                      |
 
@@ -306,6 +310,7 @@ refused points at the authority; only reading the failure tells.
 | `invariant`      | A check below failed                                                                                                       |
 | `no_answer`      | No answer satisfies the question's stated domain (`proven` when the whole domain was tried), or a seated strategy has none |
 | `rejected`       | The host refused four answers in a row that the stated domain allows                                                       |
+| `first_player`   | A match reached a rules result with a different first player than its schedule specified                                   |
 | `decision_limit` | The match reached the submission limit before a rules result (default 3,000)                                               |
 | `event_limit`    | One submission exceeded the event limit for a seat (default 2,000)                                                         |
 | `load`           | The decks did not open                                                                                                     |
@@ -362,8 +367,8 @@ build and consults them, so a call also includes their thinking. Compare it with
 the replay with `replay`, as does a missing answer to a recorded step. A named strategy
 must be known and its match seed must be an integer from 0 through 2^53 − 1 for the
 script to read it exactly. A record outside those limits ends with `replay`. For a record
-of a [schedule](#schedule) the script submits the referee's recorded answer to the
-first-player question itself and consults no strategy for it.
+of a [schedule](#schedule) the script checks the referee's command against the open
+question and the scheduled seat before submitting it.
 
 ## Benchmarks
 

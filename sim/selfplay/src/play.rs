@@ -90,6 +90,9 @@ pub struct Record {
     /// answered the opening's first-player question with it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub first_player: Option<Seat>,
+    /// A schedule's non-default stops, for standalone replay with the same budget.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limits: Option<Limits>,
     /// Every submission, rejected ones included.
     pub steps: Vec<Step>,
 }
@@ -135,7 +138,7 @@ pub struct StepContext {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Failure {
     /// Stable class: `engine_fault`, `host_error`, `invariant`, `no_answer`, `rejected`,
-    /// `decision_limit`, `event_limit`, `load`, `panic`, `replay` or `record_end`.
+    /// `decision_limit`, `event_limit`, `load`, `panic`, `first_player`, `replay` or `record_end`.
     pub kind: &'static str,
     /// Authority diagnostic or the broken invariant.
     pub detail: String,
@@ -208,6 +211,7 @@ enum Source<'record> {
     Seats {
         kinds: [Kind; 2],
         seats: [Box<dyn Strategy>; 2],
+        first_player: Option<Seat>,
         /// The steps the strategies have to give again when a record is replayed.
         record: Option<Iter<'record, Step>>,
     },
@@ -895,6 +899,7 @@ fn finish(
             setup,
             strategies,
             first_player: None,
+            limits: None,
             steps: progress.steps,
         },
         end,
@@ -971,17 +976,26 @@ fn drive(
         }
         End::Failed(*failure)
     };
+    let first_player = table
+        .latest
+        .iter()
+        .flatten()
+        .find_map(|update| update.observation.turn.first_player);
+    let wrong_first = matches!(
+        source,
+        Source::Seats { first_player: Some(scheduled), .. } if Some(scheduled) != first_player
+    );
     let end = match result {
+        Ok(Ok(_)) if wrong_first => failed(progress.fail(
+            "first_player",
+            "the opening did not seat the scheduled first player".into(),
+        )),
         Ok(Ok(winner)) => End::Finished { winner },
         Ok(Err(failure)) => failed(failure),
         Err(payload) => failed(progress.fail("panic", panic_message(payload.as_ref()))),
     };
     let mut played = finish(arena, seed, setup, strategies, progress, end);
-    played.first_player = table
-        .latest
-        .iter()
-        .flatten()
-        .find_map(|update| update.observation.turn.first_player);
+    played.first_player = first_player;
     played.board_sha256 = serde_json::to_string(&table.latest)
         .map(|board| sha256(&board))
         .unwrap_or_default();
@@ -1150,6 +1164,7 @@ pub fn play_seats(
     let source = Source::Seats {
         kinds,
         seats: seated_strategies(kinds, seed),
+        first_player: None,
         record: None,
     };
     drive(arena, seed, setup, source, limits, Validation::Full)
@@ -1172,10 +1187,12 @@ pub fn play_refereed(
     let source = Source::Seats {
         kinds,
         seats: ruled(seated_strategies(kinds, seed), Some(first)),
+        first_player: Some(first),
         record: None,
     };
     let mut played = drive(arena, seed, setup, source, limits, Validation::Full);
     played.record.first_player = Some(first);
+    played.record.limits = (limits != Limits::default()).then_some(limits);
     played
 }
 
@@ -1191,6 +1208,7 @@ pub fn replay(arena: &Arena, record: &Record, limits: Limits) -> Match {
         Some(kinds) => Source::Seats {
             kinds,
             seats: ruled(seated_strategies(kinds, record.seed), record.first_player),
+            first_player: record.first_player,
             record: Some(steps),
         },
         None => Source::Recorded(steps),
@@ -1205,6 +1223,7 @@ pub fn replay(arena: &Arena, record: &Record, limits: Limits) -> Match {
     );
     // Only seated strategies have a referee to seat again.
     played.record.first_player = record.strategies.and(record.first_player);
+    played.record.limits = record.limits;
     played
 }
 

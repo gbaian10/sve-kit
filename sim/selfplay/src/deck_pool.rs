@@ -11,6 +11,7 @@ use crate::pool::Basis;
 use crate::published::Published;
 use alloc::collections::{BTreeMap, BTreeSet};
 use serde::Deserialize;
+use std::path::Path;
 
 /// The format a pool's decks are built for, as the export names it.
 const FORMAT: &str = "standard";
@@ -24,33 +25,45 @@ struct Header {
 /// One deck of a pool.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct PoolDeck {
+pub(crate) struct PoolDeck {
     /// Name for schedules and reports, unique in the pool.
-    pub label: String,
+    label: String,
     /// Relative weight, at least one.
-    pub weight: u64,
+    weight: u64,
     /// The deck as a deck code.
-    pub code: String,
+    code: String,
 }
 
 /// A pool file.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DeckPool {
     /// The day the pool is dated, `YYYY-MM-DD`.
-    pub date: String,
+    pub(crate) date: String,
     /// Decks in file order.
-    pub decks: Vec<PoolDeck>,
+    pub(crate) decks: Vec<PoolDeck>,
 }
 
 fn dated(text: &str) -> bool {
-    text.len() == 10
-        && text.bytes().enumerate().all(|(position, byte)| {
-            if matches!(position, 4 | 7) {
-                byte == b'-'
-            } else {
-                byte.is_ascii_digit()
-            }
-        })
+    let mut parts = text.split('-');
+    let mut number = |width| {
+        let part = parts
+            .next()
+            .filter(|part| part.len() == width && part.bytes().all(|byte| byte.is_ascii_digit()))?;
+        part.parse::<u16>().ok()
+    };
+    let (Some(year), Some(month), Some(day)) = (number(4), number(2), number(2)) else {
+        return false;
+    };
+    let last = match month {
+        2 if year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400)) => {
+            29
+        }
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        _ => return false,
+    };
+    year > 0 && (1..=last).contains(&day) && parts.next().is_none()
 }
 
 /// What admitting a pool found besides its decks.
@@ -105,9 +118,10 @@ impl DeckPool {
     /// pass the admission of a listed deck, startup included.
     ///
     /// # Errors
-    /// The export has no restrictions for the format, or the decks refused, each with its
-    /// reason; nothing is installed then.
-    pub fn admit(&self, export: &Export, published: &mut Published) -> Result<Admitted, String> {
+    /// The export at `root` does not match the battle inputs, lacks the format's restrictions,
+    /// or a deck is refused. A refused pool leaves the current lineup in place.
+    pub fn admit(&self, root: &Path, published: &mut Published) -> Result<Admitted, String> {
+        let export = Export::read(root, published.identity())?;
         let rules = export
             .rules(FORMAT)
             .ok_or_else(|| format!("deck pool: the export has no {FORMAT} restrictions"))?;
@@ -115,7 +129,7 @@ impl DeckPool {
         let mut refused = Vec::new();
         let mut listed = Vec::new();
         for deck in &self.decks {
-            match self.list(deck, export, rules, &classes) {
+            match self.list(deck, &export, rules, &classes) {
                 Ok(entry) => listed.push(entry),
                 Err(reason) => refused.push(Refused {
                     label: deck.label.clone(),
@@ -239,27 +253,26 @@ mod tests {
     use sve_battle_contract::Region;
 
     /// The pools kept in the repository, each named by its date.
-    const KEPT: [(&str, &str); 1] = [(
+    const KEPT: [(&str, usize, &str); 1] = [(
         "2026-12-06",
+        22,
         include_str!("../../../tests/ai-pools/2026-12-06.jsonl"),
     )];
 
     #[test]
     fn the_kept_pools_are_dated_japanese_standard_decks() {
-        for (date, text) in KEPT {
+        for (date, decks, text) in KEPT {
             let pool = DeckPool::parse(text).unwrap();
             assert_eq!(pool.date, date);
+            assert_eq!(pool.decks.len(), decks);
             for deck in &pool.decks {
                 let code = decode(&deck.code).unwrap();
                 let size = |entries: &[Entry]| entries.iter().map(|entry| entry.count).sum::<u64>();
-                assert_eq!(
-                    (code.edition, code.format, size(&code.main)),
-                    (Region::Jp, Format::Standard, 40),
-                    "{}",
-                    deck.label
-                );
+                assert_eq!((code.edition, code.format), (Region::Jp, Format::Standard));
                 assert!(
-                    size(&code.evolve) <= 10 && deck.weight > 0,
+                    (40..=50).contains(&size(&code.main))
+                        && size(&code.evolve) <= 10
+                        && deck.weight > 0,
                     "{}",
                     deck.label
                 );
@@ -270,12 +283,12 @@ mod tests {
     #[test]
     fn a_pool_file_is_a_date_line_and_one_deck_per_line() {
         let pool = DeckPool::parse(concat!(
-            "{\"date\":\"2026-12-06\"}\n",
+            "{\"date\":\"2028-02-29\"}\n",
             "{\"label\":\"a\",\"weight\":3,\"code\":\"SVEK-x\"}\n",
             "{\"label\":\"b\",\"weight\":1,\"code\":\"SVEK-y\"}\n",
         ))
         .unwrap();
-        assert_eq!(pool.date, "2026-12-06");
+        assert_eq!(pool.date, "2028-02-29");
         let decks: Vec<_> = pool
             .decks
             .iter()
@@ -294,6 +307,10 @@ mod tests {
             "deck pool: the file names no deck"
         );
         let deck = "{\"label\":\"a\",\"weight\":1,\"code\":\"SVEK-x\"}\n";
+        assert!(
+            refused(&format!("{{\"date\":\"2026-02-29\"}}\n{deck}"))
+                .contains("not a YYYY-MM-DD date")
+        );
         assert_eq!(
             refused(&format!("{{\"date\":\"2026-12-06\"}}\n{deck}{deck}")),
             "deck pool: two decks are labelled a"

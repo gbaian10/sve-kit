@@ -83,7 +83,10 @@ impl Reader<'_> {
         loop {
             let next = self.byte()?;
             let part = u64::from(next & 0x7f);
-            // Zero bits change nothing, however far they are shifted.
+            // The web decoder's scale becomes infinite at bit 1024, even for a zero group.
+            if shift >= 1024 {
+                return Err("integer too large".into());
+            }
             if part != 0 {
                 value = part
                     .checked_shl(shift)
@@ -291,5 +294,10 @@ mod tests {
             2, 0, 0, 0, 0, 0x85, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0, 0, 0, 0,
         ]);
         assert_eq!(decode(&padded).unwrap().leader, Some(5));
+        let infinite_scale = [&[2, 0, 0, 0, 0][..], &[0x80; 147], &[0, 0, 0, 0]].concat();
+        assert_eq!(
+            decode(&coded(&infinite_scale)).unwrap_err(),
+            "integer too large"
+        );
     }
 }

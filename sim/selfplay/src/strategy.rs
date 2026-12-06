@@ -91,7 +91,7 @@ impl Strategy for Refereed {
 /// `seat` in a match whose schedule fixes who plays first: a referee answers the opening's
 /// first-player question with `first`, and the strategy is neither asked nor told of it.
 #[must_use]
-pub fn refereed(seat: Box<dyn Strategy>, first: Seat) -> Box<dyn Strategy> {
+pub(crate) fn refereed(seat: Box<dyn Strategy>, first: Seat) -> Box<dyn Strategy> {
     Box::new(Refereed {
         seat,
         first,

@@ -186,6 +186,7 @@ pub struct Export {
 #[derive(Deserialize)]
 struct Manifest {
     format_version: String,
+    data_version: String,
     files: Vec<Descriptor>,
 }
 
@@ -194,6 +195,8 @@ struct Descriptor {
     key: String,
     path: String,
     sha256: String,
+    purpose: String,
+    region: Option<Region>,
 }
 
 /// One printing of the locator: card number, `int_id`, card number state and file.
@@ -212,6 +215,7 @@ struct Locator {
 
 #[derive(Deserialize)]
 struct Bound {
+    data_version: String,
     manifest_sha256: String,
 }
 
@@ -232,9 +236,6 @@ struct Index {
     cards: Columns,
     formats: BTreeMap<String, FormatRules>,
 }
-
-/// A card number state of the locator: the printing has no card number.
-const NUMBERLESS: u8 = 2;
 
 /// The snapshot format read, registered exactly as the transport contract requires: the
 /// version of the manifest and the version its card-number locator carries.
@@ -282,6 +283,11 @@ impl Export {
             .iter()
             .find(|file| file.key == key)
             .ok_or_else(|| format!("{manifest_path}: no {key}"))?;
+        if located.purpose != "card-location" || located.region != Some(identity.region) {
+            return Err(format!(
+                "{key}: the manifest descriptor names another purpose or region"
+            ));
+        }
         let locator_text = read(&root.join(&located.path))?;
         if format!("sha256:{}", sha256(&locator_text)) != located.sha256 {
             return Err(format!("{}: not the file the manifest names", located.path));
@@ -295,7 +301,8 @@ impl Export {
         if index.construction_index_format != 1 {
             return Err(format!("{index_path}: unknown construction index format"));
         }
-        let bound = index.snapshot.manifest_sha256 == format!("sha256:{snapshot}");
+        let bound = index.snapshot.manifest_sha256 == format!("sha256:{snapshot}")
+            && index.snapshot.data_version == manifest.data_version;
         if !bound || index.region != region || locator.region != region {
             return Err(format!(
                 "{index_path}: not of the inputs' snapshot and region"
@@ -321,7 +328,11 @@ impl Export {
             for (number, int, state, _) in listed {
                 let printing = Printing {
                     card: card.clone(),
-                    number: (state != NUMBERLESS).then_some(number),
+                    number: match state {
+                        0 | 1 => Some(number),
+                        2 => None,
+                        _ => return Err(format!("{key}: unknown card number state {state}")),
+                    },
                 };
                 if printings.insert(int, printing).is_some() {
                     return Err(format!("{key}: printing {int} is listed twice"));

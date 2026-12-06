@@ -176,20 +176,14 @@ fn responsible(failure: &Failure, seats: [Side; 2]) -> Option<Responsible> {
 }
 
 impl Game {
-    fn line(&self, scheduled: Seat) -> GameLine {
+    fn line(&self) -> GameLine {
         let played = &self.played;
         let [first, second] = self.seats;
         let (end, winner, responsible, detail) = match &played.end {
-            End::Finished { .. } if played.first_player != Some(scheduled) => (
-                "first_player",
-                None,
-                Some(Responsible::Engine),
-                Some("the opening did not seat the scheduled first player".to_owned()),
-            ),
             End::Finished { winner } => (
                 "finished",
                 winner.map(|seat| if seat == Seat::P1 { first } else { second }),
-                None,
+                self.diverged.as_ref().map(|_| Responsible::Engine),
                 None,
             ),
             End::Failed(failure) => (
@@ -234,10 +228,7 @@ impl Paired {
                 .map(|position| lineup.label(position).to_owned()),
             first_player: pairing.first_player,
             engine_seed: pairing.setup.seed.clone(),
-            games: [
-                first.line(pairing.first_player),
-                second.line(pairing.first_player),
-            ],
+            games: [first.line(), second.line()],
         }
     }
 }
@@ -328,22 +319,26 @@ impl Schedule {
             .filter(|lineup| !lineup.is_empty())
             .ok_or("schedule: the arena has no deck pool")?;
         let next = AtomicU64::new(0);
+        let play_next = || {
+            let pair = next
+                .try_update(Ordering::Relaxed, Ordering::Relaxed, |pair| {
+                    (pair < self.pairs).then(|| pair.saturating_add(1))
+                })
+                .ok()?;
+            let pairing = self.pairing(lineup, pair)?;
+            let games = self.play(arena, &pairing, replays);
+            Some(Paired { pairing, games })
+        };
         let (sender, receiver) = channel();
         thread::scope(|scope| {
-            for _ in 0..jobs.max(1) {
+            let threads = jobs.min(usize::try_from(self.pairs).unwrap_or(usize::MAX));
+            // The caller plays as well as writing reports, so both fit in the thread budget.
+            for _ in 1..threads {
                 let sender = sender.clone();
-                let next = &next;
+                let play_next = &play_next;
                 scope.spawn(move || {
-                    loop {
-                        let pair = next.fetch_add(1, Ordering::Relaxed);
-                        if pair >= self.pairs {
-                            break;
-                        }
-                        let Some(pairing) = self.pairing(lineup, pair) else {
-                            break;
-                        };
-                        let games = self.play(arena, &pairing, replays);
-                        if sender.send(Paired { pairing, games }).is_err() {
+                    while let Some(paired) = play_next() {
+                        if sender.send(paired).is_err() {
                             break;
                         }
                     }
@@ -352,21 +347,27 @@ impl Schedule {
             drop(sender);
             let mut early = BTreeMap::new();
             let mut due = 0_u64;
-            let mut handed = Ok(());
-            for paired in receiver {
+            let mut hand = |paired: Paired| {
                 early.insert(paired.pairing.pair, paired);
-                while handed.is_ok()
-                    && let Some(ready) = early.remove(&due)
-                {
-                    handed = sink(ready);
+                while let Some(ready) = early.remove(&due) {
+                    if let Err(error) = sink(ready) {
+                        next.store(self.pairs, Ordering::Relaxed);
+                        return Err(error);
+                    }
                     due = due.saturating_add(1);
                 }
-                if handed.is_err() {
-                    // The units in play end unreported.
-                    next.store(self.pairs, Ordering::Relaxed);
+                Ok(())
+            };
+            while let Some(paired) = play_next() {
+                hand(paired)?;
+                for ready in receiver.try_iter() {
+                    hand(ready)?;
                 }
             }
-            handed
+            for ready in receiver {
+                hand(ready)?;
+            }
+            Ok(())
         })
     }
 }
@@ -393,7 +394,6 @@ impl Results {
 /// Totals over the pairing units of a schedule.
 #[derive(Debug, Default)]
 pub struct Standing {
-    games: u64,
     finished: u64,
     pairs_finished: u64,
     overall: Results,
@@ -410,7 +410,6 @@ impl Standing {
     pub fn add(&mut self, paired: &Paired, line: &PairLine) {
         let mut both = true;
         for (game, stated) in paired.games.iter().zip(&line.games) {
-            self.games = self.games.saturating_add(1);
             self.play_micros.push(game.play_micros);
             if stated.diverged.is_some() {
                 self.diverged = self.diverged.saturating_add(1);

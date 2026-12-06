@@ -4,7 +4,6 @@
 use crate::arena::{sha256, sha256_of};
 use crate::baseline::{Baseline, peak_kib, restart_peak};
 use crate::deck_pool::DeckPool;
-use crate::export::Export;
 use crate::lineup::Lineup;
 use crate::play::{End, Limits, Record, StepCost, replay};
 use crate::published::{Published, compose};
@@ -14,7 +13,6 @@ use alloc::collections::BTreeMap;
 use core::fmt::Display;
 use core::num::NonZero;
 use serde_json::{Value, json};
-use std::env::current_exe;
 use std::fs::{File, create_dir_all, read, read_to_string, write};
 use std::io::{BufWriter, Write};
 use std::path::Path;
@@ -178,7 +176,11 @@ fn replay_records(arguments: &[String], log: &mut dyn Write) -> Result<(), Strin
         let mut entry: Value = serde_json::from_str(text).map_err(failed)?;
         let wrapped = entry.get_mut("record").map(Value::take);
         let record: Record = serde_json::from_value(wrapped.unwrap_or(entry)).map_err(failed)?;
-        let played = replay(published.arena(), &record, Limits::default());
+        let played = replay(
+            published.arena(),
+            &record,
+            record.limits.unwrap_or_default(),
+        );
         let (kind, end) = match &played.end {
             End::Finished { .. } => ("finished", "finished".to_owned()),
             End::Failed(failure) => (
@@ -349,15 +351,9 @@ fn play_schedule(
         for (index, (game, stated)) in paired.games.iter().zip(&line.games).enumerate() {
             let record = &game.played.record;
             write_line(&mut records, &json!(record))?;
-            let failed_entry = report
-                .add_checked(arena, &game.played, game.diverged.as_deref())
-                .or_else(|| {
-                    (stated.end != "finished").then(|| {
-                        json!({"seed": record.seed, "record": record,
-                            "failure": {"kind": stated.end, "detail": stated.detail}})
-                    })
-                });
-            if let Some(mut entry) = failed_entry {
+            if let Some(mut entry) =
+                report.add_checked(arena, &game.played, game.diverged.as_deref())
+            {
                 if let Some(fields) = entry.as_object_mut() {
                     fields.insert("pair".into(), json!(line.pair));
                     fields.insert("game".into(), json!(index));
@@ -428,11 +424,12 @@ fn schedule(arguments: &[String], log: &mut dyn Write) -> Result<(), String> {
     let [inputs, programs, export, pool, file, out, rest @ ..] = arguments else {
         return Err(USAGE.into());
     };
-    let jobs = match rest.first() {
-        Some(text) => text.parse::<NonZero<usize>>().map_err(failed)?.get(),
-        None => available_parallelism()
+    let jobs = match rest {
+        [text] => text.parse::<NonZero<usize>>().map_err(failed)?.get(),
+        [] => available_parallelism()
             .map_or(1, NonZero::get)
             .min(JOBS_CEILING),
+        _ => return Err(USAGE.into()),
     };
     let (mut published, document) = load(inputs, programs, log)?;
     let inputs_sha256 = sha256(&document);
@@ -441,10 +438,7 @@ fn schedule(arguments: &[String], log: &mut dyn Write) -> Result<(), String> {
         .map_err(|error| format!("schedule: {error}"))?;
     let pool_text = read_to_string(pool).map_err(failed)?;
     let decks = DeckPool::parse(&pool_text)?;
-    let admitted = decks.admit(
-        &Export::read(Path::new(export), published.identity())?,
-        &mut published,
-    )?;
+    let admitted = decks.admit(Path::new(export), &mut published)?;
     writeln!(
         log,
         "pool {}: {} decks{}",
@@ -457,11 +451,9 @@ fn schedule(arguments: &[String], log: &mut dyn Write) -> Result<(), String> {
         }
     )
     .map_err(failed)?;
-    // The executable is the build of the engine, the strategies and this tool.
-    let executable = current_exe()
-        .and_then(read)
-        .ok()
-        .map(|bytes| sha256_of(&bytes));
+    // The installed path can be replaced while these engine and strategy builds are running.
+    let executable =
+        sha256_of(&read("/proc/self/exe").map_err(|error| format!("running executable: {error}"))?);
     let header = json!({
         "schedule": schedule,
         "pool": {"date": decks.date, "decks": decks.decks.len(), "sha256": sha256(&pool_text),

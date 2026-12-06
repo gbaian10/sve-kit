@@ -57,6 +57,7 @@ fn a_missing_answer_diverges_only_when_the_record_has_a_submission() {
         let source = Source::Seats {
             kinds: [Kind::Basic; 2],
             seats: [Box::new(Exhausted), Kind::Basic.seat(Seat::P2, 0)],
+            first_player: None,
             record,
         };
         let played = drive(
@@ -100,6 +101,7 @@ fn another_copy_played_is_a_match_by_its_commands_but_not_what_the_strategies_se
                 Box::new(PlayCopy::new(Viewer::P1, 1)),
                 Kind::Basic.seat(Seat::P2, 0),
             ],
+            first_player: None,
             record: None,
         },
         limits,

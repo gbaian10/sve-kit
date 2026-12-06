@@ -33,7 +33,7 @@ function seated(record) {
 
 /**
  * How the last messages say the match stands for the seats that were told; `asked` keeps the
- * use of each seat's open question.
+ * open question for each seat so the referee can answer from its current options.
  */
 function standing(deliveries, before, asked) {
   const error = deliveries.find(({ message }) => message.kind === "host_error")
@@ -42,7 +42,7 @@ function standing(deliveries, before, asked) {
   for (const { seat, message } of deliveries) {
     if (message.kind !== "update") continue
     kinds.push(message.input.kind)
-    if (message.input.kind === "question") asked.set(seat, message.input.question.use)
+    if (message.input.kind === "question") asked.set(seat, message.input.question)
     else asked.delete(seat)
   }
   if (kinds.includes("finished")) return "finished"
@@ -88,9 +88,26 @@ function replay(record) {
     if (end.startsWith("host_error") || end === "engine_fault") break
     const request = `r${String(index)}`
     let deliveries
-    // A schedule's referee, not the seat's strategy, answered the first-player question.
-    const ruled = record.first_player != null && asked.get(step.seat) === "first_player"
+    const question = asked.get(step.seat)
+    const ruled =
+      strategies !== undefined && record.first_player != null && question?.use === "first_player"
     if (strategies === undefined || ruled) {
+      if (ruled) {
+        const option = question.shape.options?.find(
+          ({ value }) => value.kind === "seat" && value.player === record.first_player,
+        )
+        if (
+          option === undefined ||
+          !isDeepStrictEqual(step.command, {
+            kind: "answer",
+            question_id: question.id,
+            answer: { kind: "choose", chosen: [option.id] },
+          })
+        ) {
+          end = `replay: step ${String(index)} differs from the scheduled first-player ruling`
+          break
+        }
+      }
       const message = JSON.stringify({ kind: "submit", request_id: request, command: step.command })
       const start = performance.now()
       const text = session.submit(step.seat, message)
