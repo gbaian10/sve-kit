@@ -1,4 +1,5 @@
 use super::super::{Execution, Fact, Game, InstructionOutcome, Result, invalid, unsupported};
+use crate::game::object_state::ObjectText;
 use crate::ir::{
     Action, EquipEvent, Instruction, Nat, ObjectOperand, ObjectRef, RuntimeReceiptId, SnapshotId,
     ZoneKind,
@@ -40,8 +41,9 @@ impl Game {
         if source.zone != "equipment" || source.generation != execution.context.generation.0 {
             return Ok(vec![]);
         }
-        let holder = source.state["equipped_to"]
-            .as_str()
+        let holder = source
+            .state
+            .text(ObjectText::EquippedTo)
             .and_then(|id| self.state.objects.get(id))
             .filter(|holder| holder.zone == "field");
         let Some(holder) = holder else {
@@ -59,7 +61,7 @@ impl Game {
             .state
             .objects
             .values()
-            .filter(|object| object.state["equipped_to"] == holder)
+            .filter(|object| object.state.text(ObjectText::EquippedTo) == Some(holder))
         {
             if equipment.zone != "equipment"
                 || self.object(holder)?.zone != "field"

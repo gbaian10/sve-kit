@@ -1,11 +1,7 @@
-#![expect(
-    clippy::indexing_slicing,
-    reason = "Validated JSON uses total read indexing; writes target constructed objects."
-)]
 use alloc::collections::BTreeSet;
 use serde_json::Value;
 
-use super::{Game, list};
+use super::Game;
 use crate::Result;
 
 impl Game {
@@ -20,12 +16,14 @@ impl Game {
 
     pub(super) fn setup_keywords(&self, id: &str) -> Result<BTreeSet<String>> {
         let object = self.object(id)?;
-        let mut result: BTreeSet<String> = list(&object.state["keywords"])
+        let mut result: BTreeSet<String> = object
+            .state
+            .fixture_keywords()
             .iter()
             .filter_map(Value::as_str)
             .map(str::to_owned)
             .collect();
-        if !list(&object.state["links"]["出走"]).is_empty() {
+        if object.state.resource_members("出走").next().is_some() {
             result.insert("rush".into());
         }
         Ok(result)

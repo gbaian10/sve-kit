@@ -4,6 +4,7 @@ use crate::EngineFailure;
 use crate::catalog::PrintingSlot;
 use crate::game::Object;
 use crate::game::limit_break::TREASURE;
+use crate::game::object_state::Flag;
 use crate::ir::names;
 use crate::ir::{
     AbilityQualification, AssociationId, CardKind, CardName, Characteristics, ClassId,
@@ -175,7 +176,7 @@ impl Game {
     ) -> Result<Vec<super::super::admission::PlannedAbility>> {
         let object = self.object(holder)?;
         if self.card_runtime.is_empty() {
-            if object.state["silenced"] != true {
+            if !object.state.is(Flag::Silenced) {
                 self.internal_effective_print(holder)?;
             }
             return Ok(Vec::new());
@@ -198,8 +199,7 @@ impl Game {
                 "printed ability set",
             ));
         };
-        if object.state["silenced"] == true || self.internal_suppresses_printed(holder, card, face)
-        {
+        if object.state.is(Flag::Silenced) || self.internal_suppresses_printed(holder, card, face) {
             return Ok(Vec::new());
         }
         program
@@ -448,7 +448,7 @@ impl Game {
             life,
             abilities,
             face: self.printed_face_id(&card, face)?,
-            evolution: if object.state["super_evolved"] == true {
+            evolution: if object.state.is(Flag::SuperEvolved) {
                 EvolutionState::SuperEvolved
             } else if object.state.evolved_with().is_some() {
                 EvolutionState::Evolved

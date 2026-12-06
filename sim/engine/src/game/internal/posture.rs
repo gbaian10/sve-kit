@@ -1,5 +1,6 @@
 //! Body posture changes share the ordinary mutation and emit facts only for changed members.
 use super::observation::EffectOrigin;
+use crate::game::object_state::Flag;
 use crate::game::player::Viewer;
 use crate::game::player::observation::InstalledEffect;
 use crate::ir::PlayerId;
@@ -144,8 +145,7 @@ impl Game {
             }
             let before = object
                 .state
-                .get("acted")
-                .and_then(serde_json::Value::as_bool)
+                .flag(Flag::Acted)
                 .ok_or_else(|| invalid("invalid field posture"))?;
             if before != acted {
                 planned.push((

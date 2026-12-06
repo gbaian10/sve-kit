@@ -1,5 +1,6 @@
 use super::super::{admission, grant};
 use super::{Ability, Game, Located, Result, unsupported};
+use crate::game::object_state::Flag;
 use crate::ir::static_declarations::{self, Family};
 use crate::ir::{
     AbilityKind, AbilityOrigin, AbilityQualification, Action, Bool, CharacteristicPatch,
@@ -275,7 +276,7 @@ impl Game {
         );
         for source in providers {
             let zone = if self.object(&source)?.zone == "equipment" {
-                if recipient.state["silenced"] == true {
+                if recipient.state.is(Flag::Silenced) {
                     continue;
                 }
                 ZoneKind::Equipment

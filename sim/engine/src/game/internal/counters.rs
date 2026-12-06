@@ -1,10 +1,5 @@
 //! Card counters share the object's authoritative counter map.
 
-#![expect(
-    clippy::indexing_slicing,
-    reason = "Counter writes address a constructed object state map."
-)]
-
 use super::number_plan::NaturalAmountPlan;
 use super::{Execution, Game, InstructionOutcome, Result, invalid, seat_name, unsupported};
 use crate::ir::{
@@ -94,7 +89,7 @@ impl Game {
         let key = self.catalog.keyword_id(&kind.0);
         let value = object
             .state
-            .get("counters")
+            .counters()
             .and_then(|counters| counters.get(&key));
         let count = value.map_or(Ok(0), |value| {
             value
@@ -196,7 +191,9 @@ impl Game {
             return Ok(());
         }
         let id = execution.object_id(object)?.to_owned();
-        self.object_mut(&id)?.state["counters"][&change.kind.0] = json!(change.after.0);
+        self.object_mut(&id)?
+            .state
+            .set_counter(&change.kind.0, change.after.0);
         let name = self.catalog.counter_name(&change.kind.0);
         self.emit(
             json!({"kind":"カウンター","object":id,"name":name,"delta":change.delta.0,
@@ -320,7 +317,7 @@ impl Game {
             .ok_or_else(|| invalid("counter delta overflow"))?;
         let key = self.catalog.keyword_id(&kind.0);
         if delta != 0 {
-            self.object_mut(&id)?.state["counters"][&key] = json!(after);
+            self.object_mut(&id)?.state.set_counter(&key, after);
             let group = self.group();
             let name = self.catalog.counter_name(&key);
             self.emit(

@@ -1,11 +1,12 @@
 //! Printed amulets become followers for one turn without changing physical identity.
 
 use super::{EffectEnd, Execution, Game, InstructionOutcome, NumericState, Result, unsupported};
+use crate::game::object_state::{ObjectNumber, ObjectText};
 use crate::game::player::Viewer;
 use crate::game::player::observation::InstalledEffect;
 use crate::ir::{Action, BoxPilotMode, DurationEnd, Instruction, ObjectOperand, TimeAnchor};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(super) struct State {
@@ -74,11 +75,11 @@ impl Game {
                         &instruction.source,
                     )?,
                     end,
-                    kind: object.state.get("card_type").cloned(),
-                    attack: object.state["power"].clone(),
-                    life: object.state["hp"].clone(),
-                    maximum: object.state["max_hp"].clone(),
-                    damage: object.state["damage"].clone(),
+                    kind: object.state.legacy_text(ObjectText::CardType),
+                    attack: object.state.legacy_number(ObjectNumber::Power),
+                    life: object.state.legacy_number(ObjectNumber::Hp),
+                    maximum: object.state.legacy_number(ObjectNumber::MaxHp),
+                    damage: object.state.legacy_number(ObjectNumber::Damage),
                 };
                 let state = NumericState {
                     generation: object.generation,
@@ -89,12 +90,15 @@ impl Game {
                 };
                 self.state.ir_numeric.insert(id.clone(), state);
                 let holder = self.object_mut(&id)?;
-                holder.state["card_type"] = json!(if kind == "アミュレット・トークン" {
-                    "フォロワー・トークン"
-                } else {
-                    "フォロワー"
-                });
-                holder.state["damage"] = json!(0_i64);
+                holder.state.set_text(
+                    ObjectText::CardType,
+                    if kind == "アミュレット・トークン" {
+                        "フォロワー・トークン"
+                    } else {
+                        "フォロワー"
+                    },
+                );
+                holder.state.set_number(ObjectNumber::Damage, 0_i64);
                 self.internal_numeric_cache(&id, (attack, life, life))?;
                 piloted.push(subject);
             }
@@ -121,20 +125,19 @@ impl Game {
         for (id, generation, pilot) in expired {
             if self.object(&id)?.generation == generation {
                 let object = self.object_mut(&id)?;
-                if let Some(kind) = pilot.kind {
-                    object.state["card_type"] = kind;
-                } else if object.state.is_object() {
-                    object.state.remove("card_type");
-                } else {
+                if pilot.kind.is_none() && !object.state.is_object() {
                     return Err(super::invalid("object state is not a map"));
                 }
+                object
+                    .state
+                    .set_legacy_text(ObjectText::CardType, pilot.kind);
                 for (key, value) in [
-                    ("power", pilot.attack),
-                    ("hp", pilot.life),
-                    ("max_hp", pilot.maximum),
-                    ("damage", pilot.damage),
+                    (ObjectNumber::Power, pilot.attack),
+                    (ObjectNumber::Hp, pilot.life),
+                    (ObjectNumber::MaxHp, pilot.maximum),
+                    (ObjectNumber::Damage, pilot.damage),
                 ] {
-                    object.state[key] = value;
+                    object.state.set_legacy_number(key, value);
                 }
             }
             // CR 5.32 / Q1583: the next pilot starts from printed values, including life.

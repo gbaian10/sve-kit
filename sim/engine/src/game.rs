@@ -5,6 +5,7 @@
     reason = "Validated JSON uses total read indexing; writes target constructed objects."
 )]
 
+use crate::game::object_state::{Flag, ObjectNumber, ObjectText};
 use crate::ir::{AdditionalMaterial, RuntimeReceiptId};
 
 pub mod assist;
@@ -640,10 +641,11 @@ impl Game {
                 .values()
                 .filter(|object| {
                     object.zone != "void"
-                        && !(object.zone == "banish" && object.state["face_up"] == false)
+                        && !(object.zone == "banish"
+                            && object.state.flag(Flag::FaceUp) == Some(false))
                         && (!matches!(object.zone.as_str(), "hand" | "deck" | "evolve_deck")
                             || (object.controller == seat && object.zone != "deck")
-                            || (object.zone == "evolve_deck" && object.state["face_up"] == true))
+                            || (object.zone == "evolve_deck" && object.state.is(Flag::FaceUp)))
                 })
                 .map(|object| object.id.clone())
                 .collect::<Vec<_>>();
@@ -670,13 +672,22 @@ impl Game {
                 .unwrap_or(Value::Null);
             let attrs = &mut self.object_mut(&id)?.state;
             if patch["state"].get("power").is_none() {
-                attrs["power"] = json!(int(&attrs["power"]).saturating_add(dp));
+                attrs.set_number(
+                    ObjectNumber::Power,
+                    attrs.number_or_zero(ObjectNumber::Power).saturating_add(dp),
+                );
             }
             if patch["state"].get("hp").is_none() {
-                attrs["hp"] = json!(int(&attrs["hp"]).saturating_add(dh));
+                attrs.set_number(
+                    ObjectNumber::Hp,
+                    attrs.number_or_zero(ObjectNumber::Hp).saturating_add(dh),
+                );
             }
             if patch["state"].get("max_hp").is_none() {
-                attrs["max_hp"] = json!(int(&attrs["max_hp"]).saturating_add(dh));
+                attrs.set_number(
+                    ObjectNumber::MaxHp,
+                    attrs.number_or_zero(ObjectNumber::MaxHp).saturating_add(dh),
+                );
             }
         }
         Ok(())
@@ -684,10 +695,12 @@ impl Game {
 
     fn initialize_history(&mut self, setup: &Value) -> Result<()> {
         for object in self.state.objects.values_mut() {
-            if object.state.get("attacks_this_turn").is_none()
+            if !object.state.has_number(ObjectNumber::AttacksThisTurn)
                 && let Some(count) = self.state.counters.get(&format!("{}.attacks", object.id))
             {
-                object.state["attacks_this_turn"] = json!(count);
+                object
+                    .state
+                    .set_number(ObjectNumber::AttacksThisTurn, *count);
             }
         }
         let semantic = &setup["semantic_state"];
@@ -800,8 +813,9 @@ impl Game {
             return Ok(kind);
         }
         let object = self.object(id)?;
-        Ok(object.state["card_type"]
-            .as_str()
+        Ok(object
+            .state
+            .text(ObjectText::CardType)
             .unwrap_or(string(&self.face(id)?["card_type"])))
     }
     fn require_ability_sources(&self, query: &str) -> Result<()> {

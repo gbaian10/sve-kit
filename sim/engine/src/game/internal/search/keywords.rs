@@ -1,4 +1,5 @@
 use super::{Game, KeywordId, Result};
+use crate::game::object_state::Flag;
 use crate::ir::quick;
 use crate::ir::{Ability, AbilityOrigin, Control, CostSpec, Node, Program, RepeatBody};
 
@@ -15,7 +16,7 @@ pub(super) fn matches(game: &Game, id: &str, keyword: KeywordId) -> Result<bool>
             .iter()
             .any(|ability| has_keyword(&ability.node, keyword))
     };
-    if ability_matches || keyword != KeywordId::EarthRite || object.state["silenced"] == true {
+    if ability_matches || keyword != KeywordId::EarthRite || object.state.is(Flag::Silenced) {
         return Ok(ability_matches);
     }
     let (card, face) = game.internal_effective_print(id)?;

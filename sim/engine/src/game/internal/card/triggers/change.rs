@@ -4,9 +4,10 @@ use super::{
     Game, LimitSpec, Result, SnapshotId, TriggerAggregation, TriggerCondition, ZoneKind, invalid,
     optional_payment, player_id, unsupported,
 };
+use crate::game::Object;
 use crate::game::internal::admission::PlannedAbility;
 use crate::game::internal::conditions::subject as subject_condition;
-use crate::game::{Object, int};
+use crate::game::object_state::ObjectNumber;
 use crate::ir::events::change::{PostureFilter, StatFilter};
 use crate::ir::events::subscriptions;
 use crate::ir::{ExecutionId, ObjectRef, PlayerId, RuntimeHolder};
@@ -256,9 +257,12 @@ impl Game {
         }
         let current = self.object(&previous.id)?;
         let mut facets = Vec::new();
-        for (field, property) in [("power", Stat::Attack), ("hp", Stat::Life)] {
-            let old = int(&previous.state[field]);
-            let new = int(&current.state[field]);
+        for (field, property) in [
+            (ObjectNumber::Power, Stat::Attack),
+            (ObjectNumber::Hp, Stat::Life),
+        ] {
+            let old = previous.state.number_or_zero(field);
+            let new = current.state.number_or_zero(field);
             if old != new {
                 facets.push(StatDelta {
                     property,
