@@ -315,9 +315,7 @@ export function CardView({
     entryKey: location.key,
     faceHash: location.hash,
   })
-  // Keyed by the card rather than the shown printing's catalog: another printing of the same card
-  // keeps the complete list it already read, so the chips and thumbnails do not fall back to the
-  // printing's own partial list (and reshuffle under the pointer) until it is read again.
+  // The displayed catalog can be partial, which would reshuffle the chips and thumbnails.
   const printingsKey = JSON.stringify([
     client.base,
     client.snapshot()?.manifestHash,
@@ -412,11 +410,12 @@ export function CardView({
   const [settledNavigation, setSettledNavigation] = useState(sequenceShown)
   if (!pending && settledNavigation !== sequenceShown) setSettledNavigation(sequenceShown)
   const navigationShown = pending ? settledNavigation : sequenceShown
-  const previous = sequence.phase === "found" ? sequence.previous : undefined
-  const next = sequence.phase === "found" ? sequence.next : undefined
+  const hasSequence = !pending && sequence.phase === "found"
+  const previous = hasSequence ? sequence.previous : undefined
+  const next = hasSequence ? sequence.next : undefined
   // A card placed through its card or art cell tells the list which cell to mark. Only the list's
   // own state changes: writing history here could land on an entry the user already left.
-  const placedKey = sequence.phase === "found" ? sequence.key : undefined
+  const placedKey = hasSequence ? sequence.key : undefined
   const storedKey = typeof entry?.["resultKey"] === "string" ? entry["resultKey"] : undefined
   const place = useEffectEvent((key: string) => {
     frame?.onPlaced(key)
@@ -674,8 +673,8 @@ export function CardView({
     sameCard: boolean,
   ): CardLink => {
     const { cardNo, cardNoState, intId, route } = target
-    if (frame)
-      return frame.link(
+    if (frame) {
+      const link = frame.link(
         {
           cardNo,
           ...(cardNoState === undefined ? {} : { cardNoState }),
@@ -685,6 +684,9 @@ export function CardView({
         },
         printingId ?? undefined,
       )
+      // A related card opens at its top even if its printing was visited just before this one.
+      return !sameCard && link.back ? { ...link, back: false } : link
+    }
     // A link pushes an entry that remembers the printing it left; the one it left from decides
     // whether this link goes back instead.
     const { resultKey: _resultKey, previous: _previous, ...listEntry } = entry ?? {}
@@ -708,7 +710,7 @@ export function CardView({
         ...routeState(target),
         printingId: target.printingId,
       },
-      false,
+      frame !== undefined && target.cardId === cardId,
     )
   const printingEntries = printingGroups(printings).map(
     ({ region: printingRegion, printings: regionalPrintings }) => ({
@@ -853,8 +855,8 @@ export function CardView({
   const reportCardNo =
     resolved && !unlisted && !usesIntRoute(resolved.cardNoState) ? resolved.cardNo : null
   const reportPrintingId = reportCardNo === null ? (resolved?.intId ?? null) : null
-  const reportable = Boolean((reportCardNo || reportPrintingId) && dataVersion)
-  const canReport = !pending && (reportCardNo || reportPrintingId) && dataVersion
+  const reportable = (reportCardNo || reportPrintingId) && dataVersion
+  const canReport = reportable && !pending
   const openReport = (initialType: ReportType) => {
     if (!canReport) return
     const draft: CardReportDraft = {
@@ -887,7 +889,11 @@ export function CardView({
       {/* The deck builder fills the deck slot; elsewhere it only keeps the bar balanced. */}
       {frame &&
         (frame.deckAction ? (
-          <span data-deck-slot="" className="flex shrink-0 items-center justify-center">
+          <span
+            data-deck-slot=""
+            inert={pending}
+            className="flex shrink-0 items-center justify-center"
+          >
             {frame.deckAction(summary)}
           </span>
         ) : (
@@ -1286,6 +1292,7 @@ export function CardView({
                             state={link.state}
                             onClick={linkClick(link)}
                             preventScrollReset
+                            data-card-printing=""
                             aria-current={id === printingId ? "page" : undefined}
                             className="inline-flex h-8 items-center rounded-pill border border-border px-2.5 font-mono text-13 hover:bg-surface-2 aria-[current=page]:border-accent aria-[current=page]:bg-accent-soft aria-[current=page]:font-semibold"
                           >

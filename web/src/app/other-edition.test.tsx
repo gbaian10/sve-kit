@@ -20,6 +20,7 @@ import { DEFAULT_QUERY } from "../domain/query/model"
 import { DEFAULT_PREFS, prefsStore, showsOtherEdition, usePrefs } from "../settings"
 import { renderInRouter } from "../test-utils"
 import { memoryCache } from "../test-utils/cache"
+import { pinCardClient } from "./card-content"
 import { useOtherEdition } from "./other-edition"
 import { useRouteEdition } from "./snapshot"
 
@@ -139,6 +140,21 @@ it("keeps a downloaded comparison while the selected edition rechecks its data",
   })
   expect(h.requests).toHaveLength(requested)
   expect(result.current.catalog).toBeDefined()
+})
+
+it("keeps the other edition visible while a same-card printing switches clients", async () => {
+  const { client } = harness()
+  const input = { namespace: "official", key: "BP01-002" } as const
+  const { snapshot, printing } = await locateCard(client, input)
+  const { result, rerender } = renderHook(
+    (pinned) => useOtherEdition(pinned, "jp", true, true, snapshot.manifestHash, printing.cardId),
+    { initialProps: pinCardClient(client, snapshot, printing.cardId) },
+  )
+  await waitFor(() => {
+    expect(result.current.phase).toBe("ready")
+  })
+  rerender(pinCardClient(client, snapshot, printing.cardId))
+  expect(result.current.phase).toBe("ready")
 })
 
 it("clears a cancelled comparison and retries a failed read", async () => {

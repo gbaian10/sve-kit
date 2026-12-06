@@ -25,7 +25,14 @@ export function useOtherEdition(
     state: Comparison
   }>()
   const key = JSON.stringify([manifestHash, edition, cardId])
-  const last = result?.client === client && result.key === key ? result : undefined
+  // Preparing another printing pins a new client to the same card data.
+  const sameCardData =
+    cardId !== undefined &&
+    manifestHash !== undefined &&
+    result?.state.phase === "ready" &&
+    result.client.base === client.base
+  const last =
+    result?.key === key && (result.client === client || sameCardData) ? result : undefined
   const state = last?.attempt === attempt ? last.state : undefined
   // Background rechecks toggle readiness; a finished comparison must not be requested again.
   const loaded = state?.phase === "ready"
