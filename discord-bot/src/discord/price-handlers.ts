@@ -100,6 +100,15 @@ export interface PriceContext {
   readonly upload: (reply: Pick<Reply, "image">, watch: Stopwatch) => Promise<Upload[]>
   /** Null answers that prices are switched off. */
   readonly readPrices: PriceReader | null
+  /**
+   * Answers a press with the card a preview prices, privately, as `/sve-card` draws it where
+   * it was pressed: the card handler owns what a card reply offers.
+   */
+  readonly openCard: (
+    interaction: ButtonInteraction,
+    state: CardState,
+    watch: Stopwatch,
+  ) => Promise<void>
 }
 
 /** The quotes a shown preview was drawn from, by message: another order needs no download. */
@@ -113,7 +122,14 @@ const HELD_MS = 5 * 60_000
 
 type Edit = (payload: InteractionEditReplyOptions) => Promise<{ id: string }>
 
-export function createPriceHandler({ config, data, base, upload, readPrices }: PriceContext) {
+export function createPriceHandler({
+  config,
+  data,
+  base,
+  upload,
+  readPrices,
+  openCard,
+}: PriceContext) {
   const shown = new Map<string, LoadedPrices>()
   const latestEdits = new Map<string, symbol>()
   const edits = new Map<string, Promise<void>>()
@@ -272,6 +288,13 @@ export function createPriceHandler({ config, data, base, upload, readPrices }: P
       // An id this version cannot read: the message is from an older one.
       if (!control) {
         await whisper(stringsOf(lang).botUpdated)
+        return
+      }
+      // The card is a reply of its own, so the preview stays as it is under it.
+      if (control.state.action === "card" && interaction.isButton()) {
+        const { intId, lang: cardLang, face } = control.state
+        await openCard(interaction, { intId, lang: cardLang, face }, watch)
+        done("price-view-card")
         return
       }
       const messageId = interaction.message.id
