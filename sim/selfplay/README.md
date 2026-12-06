@@ -485,9 +485,9 @@ interval    = [L, U] if L ≤ U, otherwise [0, 1]
 
 Lower predicted variance permits larger stakes and can narrow the interval for consistent
 scores. Earlier pairs set each stake, so changing the pair order can change the bounds for
-the same observed win rate. The win-rate lower bound can exceed the observed rate. Bisect
-each end as for the sequential interval. If the two score tails have no overlap, report
-the full feasible range [0, 1]. This conservative interval preserves coverage.
+the same observed win rate. Bisect each end as for the sequential interval. If the two score
+tails have no overlap, report the full feasible range [0, 1]. This conservative interval
+preserves coverage.
 
 The schedule draws from the same pool and weights on every pair, giving each value a
 common conditional mean given the past. If each conditional mean is at most `m`, the
@@ -499,8 +499,12 @@ together with probability at least `1 − alpha`. Allocating `alpha / 2` per tai
 score interval coverage of at least `1 − alpha`. Both guarantees include small samples
 and pairs in which one player wins both games.
 
-The comparison is `pass` when `lower_bound > 1/2` and `fail` otherwise. A halting match
-in any scheduled pair yields `halted` and the report omits the fixed-sample bounds.
+The comparison is `pass` when both `lower_bound > 1/2` and `w > 1/2`, and `fail`
+otherwise. Requiring an observed majority prevents a pass when a nonstationary pair
+sequence pushes the lower bound above half while the observed win rate is at most half.
+The contest digest seals only the file's bytes, so this rule belongs to the version of
+`stats` that reads them. A halting match in any scheduled pair yields `halted` and the
+report omits the fixed-sample bounds.
 
 #### Judgement
 
