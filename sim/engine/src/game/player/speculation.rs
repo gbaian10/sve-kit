@@ -6,10 +6,10 @@
 //! seat's own among the places they occupy, the other seat's from a deck the seat assumes. The
 //! copy draws from its own random stream and installs the effects admitted for the assumed decks.
 
-use super::observation::seat;
+use super::observation::{card_state_visible, seat};
 use super::{AdmissionGapReason, Input, PlayerDeck, QuestionShape, Viewer};
 use crate::catalog::{Catalog, SelectedEffects, same_sources};
-use crate::game::object_state::ObjectNumber;
+use crate::game::object_state::{Flag, ObjectState, ObjectText};
 use crate::game::player_state::{Member, Seat, Zone};
 use crate::game::replay::Coordinates;
 use crate::game::{Game, internal, other, scalar};
@@ -167,9 +167,6 @@ impl Game {
                 scripts.remove(kind);
             }
         }
-        if !copy.release_cost_origins() {
-            return Err(SpeculationError::Position);
-        }
         copy.deal_opposing_hand_order(viewer);
         let dealt =
             copy.deal_hidden_cards(viewer, hypothesis)
@@ -177,19 +174,17 @@ impl Game {
                     Dealing::Empty => SpeculationError::Empty,
                     Dealing::Engine(_private) => SpeculationError::Position,
                 })?;
+        if !copy.release_cost_origins() {
+            return Err(SpeculationError::Position);
+        }
         let unassumed: BTreeSet<_> = copy
-            .state
-            .objects
-            .values()
-            .filter(|object| {
-                object.zone != "void" && !copy.assumed_admits(&hypothesis.runtime, &object.id)
-            })
+            .objects_to_validate()
+            .filter(|object| !copy.assumed_admits(&hypothesis.runtime, &object.id))
             .map(|object| object.card.clone())
             .collect();
         if !unassumed.is_empty() {
             return Err(SpeculationError::Unassumed(unassumed.into_iter().collect()));
         }
-        copy.forget_modifiers(&dealt);
         copy.adopt_assumed_cards(&hypothesis.runtime, &dealt)
             .and_then(|()| copy.rebuild_speculative_knowledge(viewer))
             .map_err(|_private| SpeculationError::Position)?;
@@ -272,6 +267,9 @@ impl Game {
                     .collect();
                 for id in ids {
                     if self.player_knows_object(viewer, &id) {
+                        if !card_state_visible(viewer, self.object(&id)?) {
+                            self.restore_known_face(viewer, &id)?;
+                        }
                         continue;
                     }
                     let owner = if self.object(&id)?.owner == own {
@@ -303,7 +301,7 @@ impl Game {
                 self.assumed_cards(viewer, owner, list, ids.len(), &mut deal)?
             };
             for (id, card) in ids.iter().zip(cards) {
-                self.place_card(id, &card)?;
+                self.place_card(id, &card, 0, false)?;
             }
             dealt.extend(ids);
         }
@@ -343,43 +341,44 @@ impl Game {
         Ok(pool)
     }
 
-    /// Make the hidden object `id` the card `card`. Only what a card prints differs between
-    /// two cards in a hidden place; the rest of the object describes the place.
-    fn place_card(&mut self, id: &str, card: &str) -> Result<()> {
-        let face = self.object(id)?.state.signed_face_or_front();
-        let printed = self
-            .catalog
-            .face(card, usize::try_from(face).map_err(invalid)?)?
-            .clone();
+    /// Tracking a printing in a hidden zone does not disclose its posture, counters or effects.
+    fn restore_known_face(&mut self, viewer: Viewer, id: &str) -> Result<()> {
+        let visible = self.observed_card(viewer, id)?;
+        let face = usize::try_from(visible.physical.face).map_err(invalid)?;
+        self.place_card(id, &visible.physical.card, face, visible.face_up)?;
+        if self.object_type(id)? != visible.properties.kind {
+            self.object_mut(id)?
+                .state
+                .set_text(ObjectText::CardType, &visible.properties.kind);
+        }
+        if self.observed_card(viewer, id)? != visible {
+            return Err(invalid(
+                "unsupported visible characteristics in a hidden zone",
+            ));
+        }
+        Ok(())
+    }
+
+    /// The holder and zone belong to the place. The face and state belong to the card dealt there.
+    fn place_card(&mut self, id: &str, card: &str, face: usize, face_up: bool) -> Result<()> {
+        let printed = self.catalog.face(card, face)?;
+        let mut card_state =
+            ObjectState::new(face, scalar(&printed["power"]), scalar(&printed["hp"]))?;
+        card_state.set_flag(Flag::FaceUp, face_up);
         let slot = self.catalog.printing_slot(card);
         let object = self.object_mut(id)?;
         object.card = card.into();
         object.printing_slot = slot;
         object.copied_characteristics = None;
-        object
-            .state
-            .set_number(ObjectNumber::Power, scalar(&printed["power"]));
-        object
-            .state
-            .set_number(ObjectNumber::Hp, scalar(&printed["hp"]));
-        object
-            .state
-            .set_number(ObjectNumber::MaxHp, scalar(&printed["hp"]));
-        Ok(())
-    }
-
-    /// A card dealt again carries nothing the rules installed on the card it stands for: the
-    /// seat sees nothing of a card it cannot locate, not even how an effect changed it.
-    fn forget_modifiers(&mut self, dealt: &BTreeSet<String>) {
+        object.state = card_state;
         let state = &mut self.state;
-        for id in dealt {
-            state.ir_cost.remove(id);
-            state.ir_numeric.remove(id);
-            state.ir_keywords.remove(id);
-            state.ir_ability_suppression.remove(id);
-            state.ir_drive_gained.remove(id);
-            state.ir_no_leader_attack.remove(id);
-        }
+        state.ir_cost.remove(id);
+        state.ir_numeric.remove(id);
+        state.ir_keywords.remove(id);
+        state.ir_ability_suppression.remove(id);
+        state.ir_drive_gained.remove(id);
+        state.ir_no_leader_attack.remove(id);
+        Ok(())
     }
 }
 

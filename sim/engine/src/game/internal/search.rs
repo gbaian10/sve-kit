@@ -108,6 +108,15 @@ struct PartitionContinuation {
     arrival: FieldArrival,
 }
 
+/// A search selects a set. Its frozen domain determines movement and subsequent partition order.
+fn in_search_order(domain: &[ObjectRef], selected: &[ObjectRef]) -> Vec<ObjectRef> {
+    domain
+        .iter()
+        .copied()
+        .filter(|object| selected.contains(object))
+        .collect()
+}
+
 #[derive(Clone, Debug)]
 pub(super) struct PartitionWait {
     continuation: PartitionContinuation,
@@ -542,18 +551,23 @@ impl Game {
             game: self,
             execution,
         }))?;
-        let mut members = Vec::new();
+        let mut eligible = Vec::new();
         for id in &deck {
             let object = self.object(id)?;
             if object.owner != seat || object.controller != seat || object.zone != "deck" {
                 return Err(unsupported("search deck membership"));
             }
             if matches_candidate(self, id, &condition)? {
-                members.push(execution.reference(self, id)?);
+                eligible.push((execution.reference(self, id)?, object.card.as_str()));
             }
         }
-        // Handles describe a set, not the deck's hidden slot order or a destination permutation.
-        members.sort_by_key(|object| object.id);
+        // A hypothetical search must not carry the real deck's object identities into its handles.
+        if self.replay.deal.is_some() {
+            eligible.sort_by_key(|(_, printing)| *printing);
+        } else {
+            eligible.sort_unstable_by_key(|(object, _)| object.id);
+        }
+        let members: Vec<_> = eligible.into_iter().map(|(object, _)| object).collect();
         let cards = members
             .iter()
             .enumerate()
@@ -721,7 +735,7 @@ impl Game {
         if !answer.matches_domain(&wait.members, wait.group_members.as_deref()) {
             return Err(invalid("search answer does not match its frozen domain"));
         }
-        let mut found = match &answer {
+        let found = match &answer {
             SearchSelectionAnswer::Ungrouped { cards } => cards.clone(),
             SearchSelectionAnswer::Grouped { groups } => {
                 let views = wait
@@ -766,8 +780,7 @@ impl Game {
                 wait.player,
             )?;
         }
-        found.sort_by_key(|object| object.id);
-        Ok(found)
+        Ok(in_search_order(&wait.members, &found))
     }
 
     #[expect(
@@ -1130,7 +1143,7 @@ impl Game {
         wait: &PartitionWait,
         handles: &[u64],
     ) -> Result<Vec<ObjectRef>> {
-        let mut cards = handles
+        let cards = handles
             .iter()
             .map(|handle| {
                 let index = wait
@@ -1155,8 +1168,7 @@ impl Game {
             &wait.partition.zone,
             wait.continuation.player,
         )?;
-        cards.sort_by_key(|object| object.id);
-        Ok(cards)
+        Ok(in_search_order(&wait.continuation.remaining, &cards))
     }
 
     pub(super) fn internal_search_partition_answer(

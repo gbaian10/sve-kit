@@ -847,11 +847,20 @@ impl Game {
             .text(ObjectText::CardType)
             .unwrap_or(&self.printed_face(object)?.kind))
     }
+    fn objects_to_validate(&self) -> impl Iterator<Item = &Object> {
+        // Erased objects retain their identities for earlier effects, but cannot supply a rule
+        // or require a printing to have been admitted by a hypothetical deck.
+        self.state
+            .objects
+            .values()
+            .filter(|object| self.replay.deal.is_none() || object.zone != "void")
+    }
+
     fn require_ability_sources(&self, query: &str) -> Result<()> {
         if !self.card_runtime.is_empty() {
             // A subscription can originate outside the field.
             let query = format!("{query} active zones");
-            for object in self.state.objects.values() {
+            for object in self.objects_to_validate() {
                 self.require_object_abilities(object, &query)?;
             }
         }

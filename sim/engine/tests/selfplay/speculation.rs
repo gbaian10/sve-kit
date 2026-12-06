@@ -310,3 +310,58 @@ fn a_card_tracked_in_the_other_hand_has_no_private_slot_in_a_deal() {
         "the other seat played from its real private hand order"
     );
 }
+
+#[test]
+fn tracking_an_opposing_hand_card_does_not_reveal_its_private_state_to_a_deal() {
+    use crate::game::Game;
+    use crate::game::object_state::{Flag, ObjectText};
+    use crate::game::player::{DeckConstruction, PlayerDeck};
+    use crate::ir::Posture;
+    use serde_json::{Value, json};
+
+    let selected = repository::selection();
+    let setup = json!({
+        "history":"explicit", "turn":{"active":"P1","first_player":"P1","phase":"main","elapsed_turns":{"P1":4_u8,"P2":4_u8}},
+        "players":{
+            "P1":{"leader":{"life":20_u8},"pp":{"current":5_u8,"max":5_u8},"zones":{"deck":[{"id":"draw","card":"BP01-171"}]}},
+            "P2":{"leader":{"life":20_u8},"pp":{"current":5_u8,"max":5_u8},"zones":{"hand":[{"id":"tracked","card":"BP01-171"}]}}
+        }
+    });
+    let mut game = Game::from_selected_effects(
+        selected.clone(),
+        &setup,
+        &Value::Null,
+        &Value::Null,
+        "tracked-card",
+    )
+    .unwrap();
+    game.learn("P1", "tracked", true).unwrap();
+    let decks = [(); 2].map(|()| PlayerDeck {
+        construction: DeckConstruction::Class("ニュートラル".into()),
+        main: vec!["BP01-171".into()],
+        evolve: vec![],
+    });
+    let assumed = Hypothesis::new(selected, &decks).unwrap();
+    let seen = game.observe(Viewer::P1).unwrap();
+    let known = game.observed_card(Viewer::P1, "tracked").unwrap();
+    assert!(known.properties.state.is_none());
+    for acted in [false, true] {
+        game.object_mut("tracked")
+            .unwrap()
+            .state
+            .set_flag(Flag::Acted, acted);
+        assert_eq!(game.observe(Viewer::P1).unwrap(), seen);
+        let deal = game.hypothetical(Viewer::P1, &assumed, 37).unwrap();
+        assert_eq!(deal.observed_card(Viewer::P1, "tracked").unwrap(), known);
+        let card = deal.observed_card(Viewer::P2, "tracked").unwrap();
+        assert_eq!(card.properties.state.unwrap().posture, Posture::Standing);
+    }
+    game.object_mut("tracked")
+        .unwrap()
+        .state
+        .set_text(ObjectText::CardType, "スペル");
+    let changed = game.observed_card(Viewer::P1, "tracked").unwrap();
+    assert_ne!(changed.properties.kind, known.properties.kind);
+    let deal = game.hypothetical(Viewer::P1, &assumed, 37).unwrap();
+    assert_eq!(deal.observed_card(Viewer::P1, "tracked").unwrap(), changed);
+}

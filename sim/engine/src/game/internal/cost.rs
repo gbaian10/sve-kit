@@ -530,6 +530,8 @@ impl Game {
     /// Drop the boards installed cost formulas still hold from the plays that installed them: a
     /// formula reads the current board alone. `false` when one of them cannot be dropped.
     pub(in crate::game) fn release_cost_origins(&mut self) -> bool {
+        // A formula whose last holder was dealt again no longer contributes to this game.
+        self.retain_live_costs();
         for formula in self.card_runtime.live_costs.values_mut() {
             if formula.execution.nested.is_some() {
                 return false;
