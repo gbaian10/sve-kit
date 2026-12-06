@@ -151,7 +151,6 @@ export function normalizedArt(pixels: Pixels): Float32Array {
   return detail.map((v, i) => v / Math.sqrt((variance[i] ?? 0) + 16))
 }
 
-// Valid template placements fit in this grid, so circular correlation cannot wrap at them.
 const CELLS = GRID * GRID
 const bitReverse = Array.from({ length: GRID }, (_, i) => {
   let reversed = 0
