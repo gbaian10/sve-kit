@@ -292,7 +292,8 @@ python -m sve_scan det export det-e det_det-e.w8.onnx
 - The model's four corners are clockwise from an arbitrary start; every client orders them (artifact format)
 
 To export an existing checkpoint for batched deck detection, use a fresh `SVE_SCAN_WORK` containing the
-checkpoint as `det_${DET_TAG}.pt`, with `DET_TAG` set to its tag:
+checkpoint as `det_${DET_TAG}.pt`, with `DET_TAG` set to its tag. The export writes `det_${DET_TAG}.fp32.onnx`
+and `det_${DET_TAG}.w8.onnx` in the work folder, so a fresh folder keeps the published export untouched:
 
 ```bash
 python -m sve_scan det export "$DET_TAG" "$SVE_SCAN_WORK/det_${DET_TAG}.w8.onnx" --dynamic-batch
