@@ -31,7 +31,10 @@ function seated(record) {
   return { p1: seat("p1", record.strategies[0]), p2: seat("p2", record.strategies[1]) }
 }
 
-/** How the last messages say the match stands for the seats that were told. */
+/**
+ * How the last messages say the match stands for the seats that were told; `asked` keeps the
+ * use of each seat's open question.
+ */
 function standing(deliveries, before, asked) {
   const error = deliveries.find(({ message }) => message.kind === "host_error")
   if (error !== undefined) return `host_error: ${String(error.message.reason)}`
@@ -39,7 +42,7 @@ function standing(deliveries, before, asked) {
   for (const { seat, message } of deliveries) {
     if (message.kind !== "update") continue
     kinds.push(message.input.kind)
-    if (message.input.kind === "question") asked.add(seat)
+    if (message.input.kind === "question") asked.set(seat, message.input.question.use)
     else asked.delete(seat)
   }
   if (kinds.includes("finished")) return "finished"
@@ -75,7 +78,7 @@ function replay(record) {
     return { end: `load: ${String(error.message)}`, micros }
   }
   const strategies = seated(record)
-  const asked = new Set()
+  const asked = new Map()
   let end = standing(JSON.parse(session.start()), "unfinished", asked)
   for (const [index, step] of record.steps.entries()) {
     if (end === "finished") {
@@ -85,7 +88,9 @@ function replay(record) {
     if (end.startsWith("host_error") || end === "engine_fault") break
     const request = `r${String(index)}`
     let deliveries
-    if (strategies === undefined) {
+    // A schedule's referee, not the seat's strategy, answered the first-player question.
+    const ruled = record.first_player != null && asked.get(step.seat) === "first_player"
+    if (strategies === undefined || ruled) {
       const message = JSON.stringify({ kind: "submit", request_id: request, command: step.command })
       const start = performance.now()
       const text = session.submit(step.seat, message)

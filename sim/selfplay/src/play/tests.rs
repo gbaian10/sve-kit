@@ -7,6 +7,7 @@ use crate::published::Published;
 use crate::strategy::Kind;
 use play_copy::PlayCopy;
 use serde_json::Value;
+use sve_battle_contract::question::QuestionUse;
 use sve_battle_contract::{Command, ReceiptResult, Seat};
 use sve_engine::game::player::{SubmissionKind, Viewer};
 use sve_engine::policy::{PolicyFailure, Stop, Strategy};
@@ -71,6 +72,9 @@ fn a_missing_answer_diverges_only_when_the_record_has_a_submission() {
             panic!("the next question has no answer")
         };
         assert_eq!(failure.kind, expected, "{}", failure.detail);
+        // Only the missing answer names the seat that was asked and what it was asked.
+        let asked = (expected == "no_answer").then_some((Seat::P1, QuestionUse::FirstPlayer));
+        assert_eq!(failure.seat.zip(failure.usage), asked);
     }
 }
 

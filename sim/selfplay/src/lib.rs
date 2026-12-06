@@ -4,8 +4,9 @@
 //! Both seats submit contract [`commands`](sve_battle_contract::Command) through the same
 //! projection, decoding and rules path as the browser Worker. By default the two seats
 //! draw their answers from one random stream. A [`baseline`] can specify the decks, seeds
-//! and a [`strategy`] for each seat. Replay submits the recorded commands or checks that
-//! the named strategies give those same commands again.
+//! and a [`strategy`] for each seat. A [`schedule`] compares two strategies over paired
+//! matches on decks drawn from a dated [`deck_pool`]. Replay submits the recorded commands
+//! or checks that the named strategies give those same commands again.
 
 #![expect(
     clippy::multiple_crate_versions,
@@ -18,10 +19,14 @@ pub mod arena;
 pub mod baseline;
 pub mod check;
 pub mod cli;
+pub mod code;
+pub mod deck_pool;
+pub mod export;
 pub mod lineup;
 pub mod play;
 pub mod pool;
 pub mod published;
 pub mod report;
+pub mod schedule;
 pub mod strategy;
 pub mod usage;

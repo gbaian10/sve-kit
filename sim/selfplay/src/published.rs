@@ -398,6 +398,11 @@ impl Published {
         self.arena.lineup = Some(lineup);
     }
 
+    /// The class a deck card is printed with, by its card number.
+    pub(crate) fn printed_class(&self, number: &str) -> Option<&str> {
+        self.deck_cards.get(number)?.class.as_deref()
+    }
+
     pub(crate) fn admit_list(&self, list: DeckList) -> (Lineup, Vec<Refused>) {
         let mut lineup = Lineup::default();
         let mut refused = Vec::new();

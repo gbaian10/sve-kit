@@ -11,7 +11,11 @@ use sve_battle_host::LocalSession;
 
 /// Lowercase hexadecimal SHA-256 of a text, the form content identities are stated in.
 pub(crate) fn sha256(text: &str) -> String {
-    Sha256::digest(text.as_bytes())
+    sha256_of(text.as_bytes())
+}
+
+pub(crate) fn sha256_of(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
         .iter()
         .flat_map(|byte| [byte >> 4_u8, byte & 15])
         .filter_map(|nibble| char::from_digit(u32::from(nibble), 16))
