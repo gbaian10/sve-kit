@@ -285,6 +285,7 @@ differs keeps its result, adds `diverged` and is held against the `engine`; its 
 | Responsible | Ends                                                                       | Meaning                                                      |
 | ----------- | -------------------------------------------------------------------------- | ------------------------------------------------------------ |
 | `engine`    | `engine_fault`, `host_error`, `invariant`, `load`, `panic`, `first_player` | The authority, the host or this tool                         |
+| `engine`    | `strategy`                                                                 | The arena could not supply a strategy's assumed decks        |
 | `engine`    | `no_answer`, `rejected` at the first-player question                       | The referee answers that question, not a strategy            |
 | `engine`    | `replay`                                                                   | The replay differed from the recorded match                  |
 | `a` or `b`  | Any other `no_answer`, `rejected`                                          | The strategy of the seat whose answer was missing or refused |
@@ -322,8 +323,9 @@ refused points at the authority; only reading the failure tells.
 | `first_player`   | A match reached a rules result with a different first player than its schedule specified                                   |
 | `decision_limit` | The match reached the submission limit before a rules result (default 3,000)                                               |
 | `event_limit`    | One submission exceeded the event limit for a seat (default 2,000)                                                         |
+| `strategy`       | The arena could not supply the assumed decks a strategy needs before play                                                  |
 | `load`           | The decks did not open                                                                                                     |
-| `panic`          | The host panicked                                                                                                          |
+| `panic`          | The host panicked while preparing decks, opening or running the match                                                      |
 | `replay`         | Only in a replay: the match or a seated strategy no longer follows the record                                              |
 | `record_end`     | Only in a replay: the record has no command for the open question                                                          |
 

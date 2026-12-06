@@ -138,7 +138,7 @@ pub struct StepContext {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Failure {
     /// Stable class: `engine_fault`, `host_error`, `invariant`, `no_answer`, `rejected`,
-    /// `decision_limit`, `event_limit`, `load`, `panic`, `first_player`, `replay` or `record_end`.
+    /// `decision_limit`, `event_limit`, `load`, `strategy`, `panic`, `first_player`, `replay` or `record_end`.
     pub kind: &'static str,
     /// Authority diagnostic or the broken invariant.
     pub detail: String,
@@ -879,6 +879,19 @@ fn panic_message(payload: &(dyn Any + Send)) -> String {
         .to_owned()
 }
 
+// A host panic during setup belongs to this match even before it has any decisions to report.
+fn prepare_match<T>(
+    refusal: &'static str,
+    factory: impl FnOnce() -> Result<T, String>,
+) -> Result<T, Box<Failure>> {
+    let (kind, detail) = match catch_unwind(AssertUnwindSafe(factory)) {
+        Ok(Ok(value)) => return Ok(value),
+        Ok(Err(detail)) => (refusal, detail),
+        Err(payload) => ("panic", panic_message(payload.as_ref())),
+    };
+    Err(Progress::default().fail(kind, detail))
+}
+
 fn finish(
     arena: &Arena,
     seed: u64,
@@ -924,23 +937,9 @@ fn drive(
 ) -> Match {
     let mut progress = Progress::default();
     let strategies = source.kinds();
-    // Opening lowers and admits the decks; a panic there must not take the whole run down.
-    let opened = catch_unwind(AssertUnwindSafe(|| (arena.open)(&setup)));
-    let session = match opened {
-        Ok(Ok(session)) => session,
-        Ok(Err(stage)) => {
-            let failure = progress.fail("load", stage);
-            return finish(
-                arena,
-                seed,
-                setup,
-                strategies,
-                progress,
-                End::Failed(*failure),
-            );
-        }
-        Err(payload) => {
-            let failure = progress.fail("panic", panic_message(payload.as_ref()));
+    let session = match prepare_match("load", || (arena.open)(&setup)) {
+        Ok(session) => session,
+        Err(failure) => {
             return finish(
                 arena,
                 seed,
@@ -1142,10 +1141,12 @@ fn seated_strategies(
     setup: &Setup,
     kinds: [Kind; 2],
     seed: u64,
-) -> Result<[Box<dyn Strategy>; 2], String> {
+) -> Result<[Box<dyn Strategy>; 2], Box<Failure>> {
     let assumed = if kinds.iter().any(|kind| kind.supposes()) {
-        let assume = arena.assume.as_ref().ok_or("this arena assumes no decks")?;
-        Some(assume(&setup.decks)?)
+        Some(prepare_match("strategy", || {
+            let assume = arena.assume.as_ref().ok_or("this arena assumes no decks")?;
+            assume(&setup.decks)
+        })?)
     } else {
         None
     };
@@ -1156,26 +1157,40 @@ fn seated_strategies(
     ])
 }
 
-/// A match that never opened because its strategies could not be seated.
-fn unseated(arena: &Arena, seed: u64, setup: Setup, kinds: [Kind; 2], detail: String) -> Match {
-    let progress = Progress::default();
-    let failure = progress.fail("strategy", detail);
-    finish(
-        arena,
-        seed,
-        setup,
-        Some(kinds),
-        progress,
-        End::Failed(*failure),
-    )
-}
-
-/// The seats behind a referee when a schedule fixed who plays first.
-fn ruled(seats: [Box<dyn Strategy>; 2], first: Option<Seat>) -> [Box<dyn Strategy>; 2] {
-    match first {
-        Some(first) => seats.map(|seat| refereed(seat, first)),
-        None => seats,
-    }
+fn drive_seats(
+    arena: &Arena,
+    seed: u64,
+    setup: Setup,
+    kinds: [Kind; 2],
+    first_player: Option<Seat>,
+    record: Option<Iter<'_, Step>>,
+    limits: Limits,
+) -> Match {
+    let mut played = match seated_strategies(arena, &setup, kinds, seed) {
+        Ok(seats) => {
+            let seats = match first_player {
+                Some(first) => seats.map(|seat| refereed(seat, first)),
+                None => seats,
+            };
+            let source = Source::Seats {
+                kinds,
+                seats,
+                first_player,
+                record,
+            };
+            drive(arena, seed, setup, source, limits, Validation::Full)
+        }
+        Err(failure) => finish(
+            arena,
+            seed,
+            setup,
+            Some(kinds),
+            Progress::default(),
+            End::Failed(*failure),
+        ),
+    };
+    played.record.first_player = first_player;
+    played
 }
 
 /// Play a stated setup with a strategy at each seat, in seat order.
@@ -1191,17 +1206,7 @@ pub fn play_seats(
     kinds: [Kind; 2],
     limits: Limits,
 ) -> Match {
-    let seats = match seated_strategies(arena, &setup, kinds, seed) {
-        Ok(seats) => seats,
-        Err(detail) => return unseated(arena, seed, setup, kinds, detail),
-    };
-    let source = Source::Seats {
-        kinds,
-        seats,
-        first_player: None,
-        record: None,
-    };
-    drive(arena, seed, setup, source, limits, Validation::Full)
+    drive_seats(arena, seed, setup, kinds, None, None, limits)
 }
 
 /// Play a stated setup with a strategy at each seat and the first player a schedule fixed.
@@ -1218,19 +1223,7 @@ pub fn play_refereed(
     first: Seat,
     limits: Limits,
 ) -> Match {
-    let mut played = match seated_strategies(arena, &setup, kinds, seed) {
-        Ok(seats) => {
-            let source = Source::Seats {
-                kinds,
-                seats: ruled(seats, Some(first)),
-                first_player: Some(first),
-                record: None,
-            };
-            drive(arena, seed, setup, source, limits, Validation::Full)
-        }
-        Err(detail) => unseated(arena, seed, setup, kinds, detail),
-    };
-    played.record.first_player = Some(first);
+    let mut played = drive_seats(arena, seed, setup, kinds, Some(first), None, limits);
     played.record.limits = (limits != Limits::default()).then_some(limits);
     played
 }
@@ -1243,30 +1236,26 @@ pub fn play_refereed(
 #[must_use]
 pub fn replay(arena: &Arena, record: &Record, limits: Limits) -> Match {
     let steps = record.steps.iter();
-    let source = match record.strategies {
-        Some(kinds) => match seated_strategies(arena, &record.setup, kinds, record.seed) {
-            Ok(seats) => Source::Seats {
-                kinds,
-                seats: ruled(seats, record.first_player),
-                first_player: record.first_player,
-                record: Some(steps),
-            },
-            Err(detail) => {
-                return unseated(arena, record.seed, record.setup.clone(), kinds, detail);
-            }
-        },
-        None => Source::Recorded(steps),
+    let setup = record.setup.clone();
+    let mut played = match record.strategies {
+        Some(kinds) => drive_seats(
+            arena,
+            record.seed,
+            setup,
+            kinds,
+            record.first_player,
+            Some(steps),
+            limits,
+        ),
+        None => drive(
+            arena,
+            record.seed,
+            setup,
+            Source::Recorded(steps),
+            limits,
+            Validation::Full,
+        ),
     };
-    let mut played = drive(
-        arena,
-        record.seed,
-        record.setup.clone(),
-        source,
-        limits,
-        Validation::Full,
-    );
-    // Only seated strategies have a referee to seat again.
-    played.record.first_player = record.strategies.and(record.first_player);
     played.record.limits = record.limits;
     played
 }
