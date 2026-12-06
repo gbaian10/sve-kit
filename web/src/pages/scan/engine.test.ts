@@ -19,6 +19,7 @@ function fakeOrt(
   runs: Run[],
   life = { created: 0, released: 0, failOn: "" },
   providers: string[][] = [],
+  detBatch: number | string = 1,
 ) {
   class Tensor {
     readonly data: Float32Array
@@ -29,6 +30,7 @@ function fakeOrt(
     }
   }
   const session = (model: string) => ({
+    inputMetadata: [{ name: "image", isTensor: true, shape: [detBatch, 3, 256, 256] }],
     release: () => {
       life.released += 1
       return Promise.resolve()
@@ -38,11 +40,18 @@ function fakeOrt(
       const { data, dims } = feeds.image
       runs.push({ model, dims, data: data.slice() })
       if (model.startsWith("det")) {
-        const heat = new Float32Array(32 * 32)
-        heat[33] = 0.9
+        const cells = 32 * 32
+        const count = dims[0] ?? 0
+        const heat = new Float32Array(count * cells)
+        const corners = new Float32Array(count * 8 * cells)
+        for (let slot = 0; slot < count; slot += 1) {
+          const peak = 33 + slot
+          heat[slot * cells + peak] = 0.9
+          corners[slot * 8 * cells + peak] = slot * 0.5
+        }
         return Promise.resolve({
           heat: { data: heat },
-          corners: { data: new Float32Array(8 * 32 * 32) },
+          corners: { data: corners },
         })
       }
       // Each sample's embedding is its first and last red value, so order and turns are visible.
@@ -88,11 +97,15 @@ async function installedModels() {
 }
 
 /** The shared engine for JP, built from the stored models with a stand-in runtime. */
-async function engineWith(runs: Run[] = [], life = { created: 0, released: 0, failOn: "" }) {
+async function engineWith(
+  runs: Run[] = [],
+  life = { created: 0, released: 0, failOn: "" },
+  detBatch: number | string = 1,
+) {
   const models = await installedModels()
   return openScanEngine("jp", "rec", undefined, {
     load: () => Promise.resolve(models),
-    runtime: () => Promise.resolve(fakeOrt(runs, life) as unknown as typeof Ort),
+    runtime: () => Promise.resolve(fakeOrt(runs, life, [], detBatch) as unknown as typeof Ort),
   })
 }
 
@@ -158,8 +171,28 @@ describe("scan engine", () => {
     const engine = await engineWith(runs)
     const found = await engine.detect(new Uint8ClampedArray(256 * 256 * 4), 0.5)
     expect(runs[0]?.dims).toEqual([1, 3, 256, 256])
+    expect(engine.detBatchSize).toBe(1)
     expect(found).toHaveLength(1)
     expect(found[0]?.quad[0]).toEqual([12, 12])
+  })
+
+  it("finds each tile in a dynamic batch using that tile's own heat and corners", async () => {
+    const runs: Run[] = []
+    const engine = await engineWith(runs, undefined, "n")
+    const first = new Uint8ClampedArray(256 * 256 * 4)
+    const second = first.slice()
+    first[0] = 255
+    second[1] = 255
+    const found = await engine.detectBatch([first, second], 0.5)
+    expect(runs).toHaveLength(1)
+    expect(runs[0]?.dims).toEqual([2, 3, 256, 256])
+    expect(runs[0]?.data[0]).toBe(1)
+    expect(runs[0]?.data[4 * 256 * 256]).toBe(1)
+    expect(found.map((boxes) => boxes[0]?.quad[0])).toEqual([
+      [12, 12],
+      [20, 12],
+    ])
+    expect(found[1]?.[0]?.quad).toContainEqual([24, 12])
   })
 
   it("embeds every sample, and its 180° turn when asked, in one batch and in order", async () => {

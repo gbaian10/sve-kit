@@ -21,6 +21,8 @@ import type { Region } from "../../domain/search"
 // One recogniser per page load, shared by the single-card and deck screens, so the models are read
 // and compiled once.
 
+const DECK_DET_BATCH_SIZE = 8
+
 interface ScanSample {
   /** RGBA pixels of a straightened card, `rec.width` × `rec.height`. */
   readonly pixels: Uint8ClampedArray
@@ -31,11 +33,14 @@ interface ScanSample {
 export interface ScanEngine {
   readonly edition: Region
   readonly det: DetModel
+  readonly detBatchSize: number
   readonly index: ScanIndex
   /** Card size the recogniser reads, in pixels. */
   readonly cardSize: { readonly width: number; readonly height: number }
   /** Finds cards in `det.input` × `det.input` RGBA pixels; quads are in those pixels. */
   detect(pixels: Uint8ClampedArray, threshold: number): Promise<Detection[]>
+  /** Up to `detBatchSize` tiles per call, returning one list of finds per tile in order. */
+  detectBatch(pixels: readonly Uint8ClampedArray[], threshold: number): Promise<Detection[][]>
   /** One embedding per sample (and per turn), in order: [sample0, sample0 turned, sample1, …]. */
   embed(samples: readonly ScanSample[]): Promise<Float32Array[]>
   /** The best `limit` different cards for the views of one crop, within the picked classes. */
@@ -105,7 +110,48 @@ async function createScanEngine(
   }
   const det = models.det.model
   const rec = models.rec.model
-  const detBuffer = new Float32Array(3 * det.input * det.input)
+  const detInput = detSession.inputMetadata.find((input) => input.name === "image")
+  const detBatchSize =
+    detInput?.isTensor && typeof detInput.shape[0] === "string" ? DECK_DET_BATCH_SIZE : 1
+  const detSampleSize = 3 * det.input * det.input
+  const grid = det.input / det.stride
+  const cells = grid * grid
+  let detBuffer: Float32Array | undefined
+  const detectBatch = (pixels: readonly Uint8ClampedArray[], threshold: number) =>
+    guarded(async () => {
+      if (pixels.length === 0 || pixels.length > detBatchSize)
+        throw new RangeError("card finder batch size is out of range")
+      const length = pixels.length * detSampleSize
+      const buffer = detBuffer && detBuffer.length >= length ? detBuffer : new Float32Array(length)
+      // A camera inference can overlap a deck inference while switching screens.
+      detBuffer = undefined
+      try {
+        for (const [slot, sample] of pixels.entries()) writeSample(sample, buffer, slot)
+        const out = await detSession.run({
+          image: new ort.Tensor("float32", buffer.subarray(0, length), [
+            pixels.length,
+            3,
+            det.input,
+            det.input,
+          ]),
+        })
+        const heat = out["heat"]?.data as Float32Array | undefined
+        const corners = out["corners"]?.data as Float32Array | undefined
+        if (!heat || !corners) throw new Error("card finder returned no output")
+        return pixels.map((_, slot) =>
+          decodeDetections(
+            heat.subarray(slot * cells, (slot + 1) * cells),
+            corners.subarray(slot * 8 * cells, (slot + 1) * 8 * cells),
+            grid,
+            det.stride,
+            threshold,
+            det.grow,
+          ),
+        )
+      } finally {
+        detBuffer ??= buffer
+      }
+    })
   const plane = rec.width * rec.height
   const index: ScanIndex = {
     dim: rec.dim,
@@ -120,26 +166,11 @@ async function createScanEngine(
   return {
     edition,
     det,
+    detBatchSize,
     index,
     cardSize: { width: rec.width, height: rec.height },
-    detect: (pixels, threshold) =>
-      guarded(async () => {
-        writeSample(pixels, detBuffer, 0)
-        const out = await detSession.run({
-          image: new ort.Tensor("float32", detBuffer, [1, 3, det.input, det.input]),
-        })
-        const heat = out["heat"]
-        const corners = out["corners"]
-        if (!heat || !corners) throw new Error("card finder returned no output")
-        return decodeDetections(
-          heat.data as Float32Array,
-          corners.data as Float32Array,
-          det.input / det.stride,
-          det.stride,
-          threshold,
-          det.grow,
-        )
-      }),
+    detect: async (pixels, threshold) => (await detectBatch([pixels], threshold))[0] ?? [],
+    detectBatch,
     embed: (samples) =>
       guarded(async () => {
         const count = samples.reduce((n, sample) => n + (sample.turned ? 2 : 1), 0)
