@@ -1,11 +1,90 @@
 use crate::game::object_state::Flag;
 use crate::game::rules::RuleStop;
 use crate::game::turn_state::{EndStage, Flow};
+use alloc::collections::BTreeSet;
 use serde_json::{Value, json};
 
 use super::{Game, list, other};
 use crate::ir::EffectDefinitionId;
 use crate::{Result, invalid};
+
+pub(super) struct AttackCheck<'game> {
+    game: &'game Game,
+    attacker: &'game str,
+    controller: &'game str,
+    keywords: BTreeSet<String>,
+    restricted: Option<bool>,
+    can_attack_when_new: bool,
+    can_attack_leader_when_new: bool,
+    guards: Option<Vec<&'game str>>,
+}
+
+impl<'game> AttackCheck<'game> {
+    fn guards(&self) -> Result<Vec<&'game str>> {
+        if self.game.restricted(self.attacker, "ignore_guard")? {
+            return Ok(vec![]);
+        }
+        let mut guards = Vec::new();
+        for guard in self.game.zone_ids(other(self.controller), "field") {
+            if self.game.object(guard)?.state.is(Flag::Acted)
+                && self.game.object_type(guard)?.contains("フォロワー")
+            {
+                let keywords = self.game.keywords(guard)?;
+                if keywords.contains("guard") && !keywords.contains("intimidate") {
+                    guards.push(guard);
+                }
+            }
+        }
+        Ok(guards)
+    }
+
+    pub(super) fn allows(
+        &mut self,
+        target: &str,
+        ignored: Option<(&str, EffectDefinitionId)>,
+    ) -> Result<bool> {
+        let game = self.game;
+        if game.internal_attack_restricted(self.attacker, target, ignored)? {
+            return Ok(false);
+        }
+        let restricted = match self.restricted {
+            Some(restricted) => restricted,
+            None => *self
+                .restricted
+                .insert(game.restricted(self.attacker, "attack")?),
+        };
+        if restricted {
+            return Ok(false);
+        }
+        if let Some(seat) = target.strip_suffix(".leader") {
+            if game.restricted(self.attacker, "attack_leader")?
+                || game.internal_leader_attack_locked(self.attacker)?
+                || !self.can_attack_leader_when_new
+                || seat != other(self.controller)
+            {
+                return Ok(false);
+            }
+        } else {
+            if !self.can_attack_when_new {
+                return Ok(false);
+            }
+            let object = game.object(target)?;
+            if object.controller == self.controller
+                || object.zone != "field"
+                || !game.object_type(target)?.contains("フォロワー")
+                || game.keywords(target)?.contains("intimidate")
+                || (!object.state.is(Flag::Acted) && !self.keywords.contains("assail"))
+            {
+                return Ok(false);
+            }
+        }
+        let guards = match &self.guards {
+            Some(guards) => guards,
+            None => self.guards.insert(self.guards()?),
+        };
+        Ok(guards.is_empty() || guards.contains(&target))
+    }
+}
 
 pub(super) fn subsets(items: &[String], min: usize, max: usize) -> Vec<Vec<String>> {
     fn visit(
@@ -148,6 +227,14 @@ impl Game {
         target: &str,
         ignored: Option<(&str, EffectDefinitionId)>,
     ) -> Result<bool> {
+        self.attack_check(id)?
+            .map_or(Ok(false), |mut check| check.allows(target, ignored))
+    }
+
+    pub(super) fn attack_check<'game>(
+        &'game self,
+        id: &'game str,
+    ) -> Result<Option<AttackCheck<'game>>> {
         if !self.card_runtime.is_empty() {
             self.require_internal_abilities(id, "attack")?;
         }
@@ -158,58 +245,26 @@ impl Game {
             || seat != self.active()
             || !self.object_type(id)?.contains("フォロワー")
         {
-            return Ok(false);
+            return Ok(None);
         }
-        let keys = self.keywords(id)?;
-        let leader = target.ends_with(".leader");
-        if self.internal_attack_restricted(id, target, ignored)?
-            || self.restricted(id, "attack")?
-            || (leader
-                && (self.restricted(id, "attack_leader")?
-                    || self.internal_leader_attack_locked(id)?))
-        {
-            return Ok(false);
-        }
+        let keywords = self.keywords(id)?;
         let control_changed = object.state.is(Flag::ControlChangedThisTurn);
+        let needs_entry_permission = object.state.is(Flag::EnteredThisTurn) || control_changed;
         let evolution_allows_attack = object.state.is(Flag::Evolved)
             && (!control_changed || object.state.is(Flag::EvolvedAfterControlChange));
-        if (object.state.is(Flag::EnteredThisTurn) || control_changed)
-            && !keys.contains("storm")
-            && (leader || (!keys.contains("rush") && !evolution_allows_attack))
-        {
-            return Ok(false);
-        }
-        if leader {
-            if target != format!("{}.leader", other(seat)) {
-                return Ok(false);
-            }
-        } else {
-            let target_object = self.object(target)?;
-            if target_object.controller == *seat
-                || target_object.zone != "field"
-                || !self.object_type(target)?.contains("フォロワー")
-                || self.keywords(target)?.contains("intimidate")
-            {
-                return Ok(false);
-            }
-            if !target_object.state.is(Flag::Acted) && !keys.contains("assail") {
-                return Ok(false);
-            }
-        }
-        if self.restricted(id, "ignore_guard")? {
-            return Ok(true);
-        }
-        let mut guards = Vec::new();
-        for guard in self.zone_ids(other(seat), "field") {
-            if self.object(guard)?.state.is(Flag::Acted)
-                && self.object_type(guard)?.contains("フォロワー")
-                && self.keywords(guard)?.contains("guard")
-                && !self.keywords(guard)?.contains("intimidate")
-            {
-                guards.push(guard);
-            }
-        }
-        Ok(guards.is_empty() || guards.contains(&target))
+        let can_attack_leader_when_new = !needs_entry_permission || keywords.contains("storm");
+        let can_attack_when_new =
+            can_attack_leader_when_new || keywords.contains("rush") || evolution_allows_attack;
+        Ok(Some(AttackCheck {
+            game: self,
+            attacker: id,
+            controller: seat,
+            keywords,
+            restricted: None,
+            can_attack_when_new,
+            can_attack_leader_when_new,
+            guards: None,
+        }))
     }
 
     pub(super) fn targetable_by(&self, id: &str, controller: &str) -> Result<bool> {

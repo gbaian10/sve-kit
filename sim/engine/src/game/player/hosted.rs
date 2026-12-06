@@ -6,13 +6,15 @@ use crate::battle::{BattleReferences, EventFeed, FeedUpdate, ProjectionError};
 #[cfg(feature = "bench-probes")]
 use crate::bench_probes::{copied_game, live_table};
 use crate::game::Game;
+use alloc::borrow::Cow;
+use alloc::sync::Arc;
 #[cfg(feature = "bench-probes")]
 use core::ptr::from_ref;
 use std::sync::OnceLock;
 use sve_battle_contract::presentation::Notice;
 
 #[derive(Default)]
-pub(in crate::game) struct InputCache(Option<OnceLock<[Input; 2]>>);
+pub(in crate::game) struct InputCache(Option<OnceLock<Arc<[Input; 2]>>>);
 
 impl Clone for InputCache {
     fn clone(&self) -> Self {
@@ -29,19 +31,30 @@ impl InputCache {
     }
 
     pub(super) fn prepared(question: Question) -> Self {
-        Self(Some(OnceLock::from(Self::split(Box::new(question)))))
+        let input = Self::split(Box::new(question));
+        Self(Some(OnceLock::from(Arc::new(input))))
     }
 
     pub(super) fn read(&self, game: &Game, viewer: Viewer) -> Input {
-        let Some(stop) = &self.0 else {
-            return game.compute_player_input(Some(viewer));
-        };
-        let [first, second] = stop.get_or_init(|| Self::read_stop(game));
-        match viewer {
+        self.inspect(game, viewer).into_owned()
+    }
+
+    pub(super) fn inspect(&self, game: &Game, viewer: Viewer) -> Cow<'_, Input> {
+        self.cached(game, viewer).map_or_else(
+            || Cow::Owned(game.compute_player_input(Some(viewer))),
+            Cow::Borrowed,
+        )
+    }
+
+    fn cached(&self, game: &Game, viewer: Viewer) -> Option<&Input> {
+        let stop = self.0.as_ref()?;
+        let [first, second] = stop
+            .get_or_init(|| Arc::new(Self::read_stop(game)))
+            .as_ref();
+        Some(match viewer {
             Viewer::P1 => first,
             Viewer::P2 => second,
-        }
-        .clone()
+        })
     }
 
     fn read_stop(game: &Game) -> [Input; 2] {
@@ -107,6 +120,13 @@ impl HostedGame {
         &self.0
     }
 
+    pub(crate) fn input(&self, viewer: Viewer) -> &Input {
+        self.0
+            .player_inputs
+            .cached(&self.0, viewer)
+            .unwrap_or(&Input::EngineFault)
+    }
+
     /// A separate game at the same stop. It keeps the input already prepared for this stop,
     /// which a plain copy of the game would have to work out again.
     pub(crate) fn fork(&self) -> Self {
@@ -126,9 +146,18 @@ impl HostedGame {
     /// Submit an authenticated command and prepare the next input.
     #[must_use]
     pub fn submit(&mut self, viewer: Viewer, command: Command) -> Submission {
+        let (kind, input) = self.apply(viewer, command);
+        Submission {
+            kind,
+            input: input.clone(),
+        }
+    }
+
+    pub(crate) fn apply(&mut self, viewer: Viewer, command: Command) -> (SubmissionKind, &Input) {
         #[cfg(feature = "bench-probes")]
         let _live = live_table(from_ref(&self.0.state.objects).addr());
-        self.0.submit_player(viewer, command)
+        let kind = self.0.apply_player_command(viewer, command);
+        (kind, self.input(viewer))
     }
 
     /// Transfer short-lived disclosures to this seat's channel.

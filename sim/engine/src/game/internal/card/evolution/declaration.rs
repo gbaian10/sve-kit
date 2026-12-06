@@ -61,11 +61,7 @@ fn illegal(message: &str) -> EngineFailure {
 impl Game {
     fn evolution_quote(&self, source: &str, base_pp: i64) -> Result<EvolutionPayment> {
         let actor = &self.object(source)?.controller;
-        let probe = self.clone();
-        // Current evolution cost readers depend on the source, never the selected form or face.
-        let decision = json!({"do":"evolve","source":source,"by":actor,"at":"main"});
-        let frame = probe.start_frame(source, probe.reference(source, &Value::Null), &decision)?;
-        let total_pp = probe.evolution_pp(base_pp, &frame)?;
+        let total_pp = self.evolution_pp(source, base_pp)?;
         let player = self.player(actor)?;
         Ok(EvolutionPayment {
             total_pp,
