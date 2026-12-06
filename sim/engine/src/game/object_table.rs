@@ -14,7 +14,9 @@ use std::collections::HashMap;
 use std::sync::OnceLock;
 
 const PAGE_SIZE: usize = 8;
-type Page = Arc<Vec<(Arc<str>, Object)>>;
+type Entry = (Arc<str>, Object);
+// Speculative writes usually touch a single object in each copied page.
+type Page = Arc<Vec<Arc<Entry>>>;
 
 #[derive(Clone, Copy, Debug)]
 struct Slot(usize);
@@ -85,12 +87,13 @@ impl ObjectTable {
         // Void objects retain their identities. A rollback restores the table and its index together.
         #[cfg(feature = "bench-probes")]
         wrote_slot(from_ref(&*self).addr(), slot.0);
+        let entry = Arc::new((id, object));
         let pages = Arc::make_mut(&mut self.pages);
         if let Some(page) = pages.last_mut().filter(|page| page.len() < PAGE_SIZE) {
-            Arc::make_mut(page).push((id, object));
+            Arc::make_mut(page).push(entry);
         } else {
             let mut page = Vec::with_capacity(PAGE_SIZE);
-            page.push((id, object));
+            page.push(entry);
             pages.push(Arc::new(page));
         }
         true
@@ -125,8 +128,11 @@ impl ObjectTable {
         self.object_at_mut(self.slot(id)?)
     }
 
-    fn entry(&self, slot: Slot) -> Option<&(Arc<str>, Object)> {
-        self.pages.get(slot.0 / PAGE_SIZE)?.get(slot.0 % PAGE_SIZE)
+    fn entry(&self, slot: Slot) -> Option<&Entry> {
+        self.pages
+            .get(slot.0 / PAGE_SIZE)?
+            .get(slot.0 % PAGE_SIZE)
+            .map(Arc::as_ref)
     }
 
     fn object_at_mut(&mut self, slot: Slot) -> Option<&mut Object> {
@@ -134,7 +140,8 @@ impl ObjectTable {
         #[cfg(feature = "bench-probes")]
         let table = from_ref(&*self).addr();
         let page = Arc::make_mut(&mut self.pages).get_mut(slot.0 / PAGE_SIZE)?;
-        let (_, object) = Arc::make_mut(page).get_mut(slot.0 % PAGE_SIZE)?;
+        let entry = Arc::make_mut(page).get_mut(slot.0 % PAGE_SIZE)?;
+        let (_, object) = Arc::make_mut(entry);
         #[cfg(feature = "bench-probes")]
         wrote_slot(table, slot.0);
         Some(object)
@@ -263,7 +270,7 @@ impl ObjectNumbers {
         let mut pending = objects
             .pages
             .iter()
-            .flat_map(|page| page.iter())
+            .flat_map(|page| page.iter().map(Arc::as_ref))
             .enumerate()
             .skip(index.numbered_slots)
             .filter(|(_, (id, _))| !index.by_id.contains_key(id))
