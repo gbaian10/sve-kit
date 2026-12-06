@@ -386,6 +386,10 @@ impl Game {
             .map_err(|_authority_error| invalid("player observation unavailable"))
     }
 
+    pub(super) fn observed_turn(&self, perspective: Viewer) -> Result<TurnObservation> {
+        self.observed_from(perspective).player_turn()
+    }
+
     /// The state a seat may see: other seats see an unplayed declaration's origin, since it can
     /// still be withdrawn without a trace.
     fn observed_from(&self, perspective: Viewer) -> &Self {
@@ -610,7 +614,7 @@ impl Game {
         project_turn(&observation.turn)
     }
 
-    fn player_observation(&self, perspective: Viewer) -> Result<Observation> {
+    fn player_turn(&self) -> Result<TurnObservation> {
         let turn = &self.state.turn;
         if !turn.is_object() {
             return Err(invalid("invalid turn state"));
@@ -655,14 +659,18 @@ impl Game {
         } else {
             active
         };
+        Ok(TurnObservation {
+            active,
+            first_player,
+            phase,
+            elapsed_turns: [elapsed_turns("P1")?, elapsed_turns("P2")?],
+        })
+    }
+
+    fn player_observation(&self, perspective: Viewer) -> Result<Observation> {
         Ok(Observation {
             viewer: perspective,
-            turn: TurnObservation {
-                active,
-                first_player,
-                phase,
-                elapsed_turns: [elapsed_turns("P1")?, elapsed_turns("P2")?],
-            },
+            turn: self.player_turn()?,
             attack: self.observed_attack(perspective)?,
             players: [
                 self.observed_player(perspective, Viewer::P1)?,
