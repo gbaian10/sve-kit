@@ -11,6 +11,7 @@ use crate::game::internal::{
     DistributionMember, ExchangeMaterialPayment, ExchangePayment, InputDomain, InstructionOutcome,
     Slot, Wait, search,
 };
+use crate::game::object_state::Flag;
 use crate::game::player::ExchangeRouteChoice;
 use crate::game::player::SelectionQuestion;
 use crate::game::player::Viewer;
@@ -546,7 +547,7 @@ impl Game {
             let object = self.object(&id)?;
             if (zone == "hand" && id == execution.context.source)
                 || !search::matches_candidate(self, &id, &condition)?
-                || ((posture || standing) && object.state["acted"] == true)
+                || ((posture || standing) && object.state.is(Flag::Acted))
             {
                 continue;
             }
@@ -585,7 +586,7 @@ impl Game {
                             && (!field_put
                                 || object.owner != controller
                                 || !field_put_special_kind(kind, evolved)))
-                        || !object.state["links"].is_null()
+                        || object.state.has_links()
                         || self.internal_equipment_links(&id)?
                     {
                         continue;

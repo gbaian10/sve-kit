@@ -1,6 +1,7 @@
 use super::*;
 use crate::catalog::Catalog;
 use crate::game::internal::{CardPlay, InstructionOutcome};
+use crate::game::object_state::ObjectNumber;
 use crate::ir::*;
 use alloc::sync::Arc;
 use serde_json::{Value, json};
@@ -446,11 +447,11 @@ fn public_selected_and_attack_sums_share_signed_stats_but_keep_stale_policies() 
     let attack = attack::target_selector(event, Binding::new(83, ScopeId(1)));
     let public = zone_population(ZoneKind::Field);
     for (property, key) in [
-        (NumericProperty::Attack, "power"),
-        (NumericProperty::Life, "hp"),
+        (NumericProperty::Attack, ObjectNumber::Power),
+        (NumericProperty::Life, ObjectNumber::Hp),
     ] {
         for number in [-3_i64, 0, 7, i64::MAX] {
-            board.object_mut("s").unwrap().state[key] = json!(number);
+            board.object_mut("s").unwrap().state.set_number(key, number);
             for objects in [&public, &selected, &attack] {
                 assert_eq!(
                     aggregate_value(&execution, &board, objects, property).unwrap(),
@@ -499,8 +500,16 @@ fn public_and_selected_sums_reject_signed_overflow_and_empty_sums_are_zero() {
         .insert(binding.key(), super::super::Slot::Created(members));
     let selected = Selector::Bound { reference: binding };
     let public = zone_population(ZoneKind::Field);
-    board.object_mut("s").unwrap().state["power"] = json!(2_i64);
-    board.object_mut("opposer").unwrap().state["power"] = json!(3_i64);
+    board
+        .object_mut("s")
+        .unwrap()
+        .state
+        .set_number(ObjectNumber::Power, 2_i64);
+    board
+        .object_mut("opposer")
+        .unwrap()
+        .state
+        .set_number(ObjectNumber::Power, 3_i64);
     for objects in [&public, &selected] {
         assert_eq!(
             aggregate_value(&execution, &board, objects, NumericProperty::Attack).unwrap(),
@@ -508,8 +517,16 @@ fn public_and_selected_sums_reject_signed_overflow_and_empty_sums_are_zero() {
         );
     }
     for (first, second) in [(i64::MAX, 1_i64), (i64::MIN, -1_i64)] {
-        board.object_mut("s").unwrap().state["power"] = json!(first);
-        board.object_mut("opposer").unwrap().state["power"] = json!(second);
+        board
+            .object_mut("s")
+            .unwrap()
+            .state
+            .set_number(ObjectNumber::Power, first);
+        board
+            .object_mut("opposer")
+            .unwrap()
+            .state
+            .set_number(ObjectNumber::Power, second);
         for objects in [&public, &selected] {
             aggregate_value(&execution, &board, objects, NumericProperty::Attack).unwrap_err();
         }
@@ -562,8 +579,16 @@ fn public_followed_and_revealed_sums_agree_on_original_cost() {
         );
     }
     for cost in [1_i64, -2] {
-        board.object_mut("arrived").unwrap().state["cost"] = json!(cost);
-        board.object_mut("tail").unwrap().state["cost"] = json!(cost);
+        board
+            .object_mut("arrived")
+            .unwrap()
+            .state
+            .set_number(ObjectNumber::Cost, cost);
+        board
+            .object_mut("tail")
+            .unwrap()
+            .state
+            .set_number(ObjectNumber::Cost, cost);
         for objects in [zone_population(ZoneKind::Ex), looked.clone()] {
             assert_eq!(
                 aggregate_value(&execution, &board, &objects, NumericProperty::Cost).unwrap(),

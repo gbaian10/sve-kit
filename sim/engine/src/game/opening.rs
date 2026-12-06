@@ -4,6 +4,7 @@
 )]
 use super::legal::permutations;
 use super::{Frame, Game, int, list, other, string};
+use crate::game::object_state::Flag;
 use crate::ir::Position;
 use crate::{EngineFailure, Result, invalid};
 use serde_json::{Value, json};
@@ -200,8 +201,8 @@ impl Game {
         let object = self.object_mut(id)?;
         object.zone = "field".into();
         object.generation = object.generation.saturating_add(1);
-        object.state["pregame_hidden"] = json!(true);
-        object.state["face_up"] = json!(false);
+        object.state.set_flag(Flag::PregameHidden, true);
+        object.state.set_flag(Flag::FaceUp, false);
         self.learn(seat, id, true)?;
         let group = self.group();
         self.emit(
@@ -263,8 +264,10 @@ impl Game {
             player.leader["life"] = json!(20_i64);
             let public = self.zone_ids(seat, "field");
             for id in &public {
-                self.object_mut(id)?.state["pregame_hidden"] = json!(false);
-                self.object_mut(id)?.state["face_up"] = json!(true);
+                self.object_mut(id)?
+                    .state
+                    .set_flag(Flag::PregameHidden, false);
+                self.object_mut(id)?.state.set_flag(Flag::FaceUp, true);
             }
             self.learn_members("P1", &public, true)?;
             self.learn_members("P2", &public, true)?;

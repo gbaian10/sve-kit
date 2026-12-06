@@ -1,5 +1,6 @@
 use super::super::number_plan::{CostAmountPlan, CostConditionPlan};
 use super::{Execution, Game, Result, WellFormedCardProgram, invalid, unsupported};
+use crate::game::object_state::ObjectNumber;
 use crate::ir::flip_cost as flip_payment;
 use crate::ir::play_target_cost;
 use crate::ir::quick::card_permission;
@@ -308,7 +309,7 @@ impl Game {
     ) -> Result<i64> {
         let holder = &execution.context.source;
         let object = self.object(holder)?;
-        if object.state.get("cost").is_some() {
+        if object.state.has_number(ObjectNumber::Cost) {
             // A saved cost override belongs to this card and cannot witness typed payment.
             if execution.probing_declaration() {
                 return Err(crate::EngineFailure::IllegalPlay(

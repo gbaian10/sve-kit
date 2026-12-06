@@ -4,6 +4,7 @@ use super::super::grant::EffectiveAbility;
 use super::super::unsupported;
 use super::{Context, Game, player_id, seat_name};
 use super::{activation_type, printed_origin, quick_activation_type, resource_entry};
+use crate::game::object_state::Flag;
 use crate::ir::quick::is_printed_quick;
 use crate::ir::{AbilityInstanceId, AbilityKind, Generation, PlayerId, TurnId, ZoneKind};
 use crate::{Result, invalid};
@@ -71,7 +72,7 @@ impl Game {
             || object.controller != seat
             || !self.internal_play_timing(actor, is_printed_quick(&ability.node))
             // Installed grants follow initial ability loss; equipment grants are filtered upstream.
-            || (object.state["silenced"] == true && ability.grant.is_none())
+            || (object.state.is(Flag::Silenced) && ability.grant.is_none())
             || !activation_type(self.object_type(holder)?, &ability.node.active_zones)
             || (is_printed_quick(&ability.node)
                 && !quick_activation_type(self.object_type(holder)?, &ability.node.active_zones))

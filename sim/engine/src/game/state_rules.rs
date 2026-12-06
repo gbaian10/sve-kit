@@ -2,10 +2,11 @@
     clippy::indexing_slicing,
     reason = "Validated JSON uses total read indexing; writes target constructed objects."
 )]
+use crate::game::object_state::{Flag, ObjectNumber};
 use serde_json::json;
 
 use super::movement::Attachment;
-use super::{Frame, Game, int};
+use super::{Frame, Game};
 use crate::{EngineFailure, Result};
 
 impl Game {
@@ -26,8 +27,9 @@ impl Game {
             .collect::<Vec<_>>();
         let mut changed = false;
         for object in attachments {
-            let holder = object.state[kind.link()]
-                .as_str()
+            let holder = object
+                .state
+                .text(kind.link())
                 .and_then(|id| self.state.objects.get(id))
                 .filter(|holder| holder.zone == "field");
             let Some(controller) = holder.map(|holder| holder.controller.clone()) else {
@@ -64,13 +66,15 @@ impl Game {
         for id in self.field_ids() {
             let object = self.object(&id)?.clone();
             let empty_stack = self.keywords(&id)?.contains("stack")
-                && int(&object.state["counters"]["stack_counter"]) <= 0;
-            let depleted = int(&object.state["hp"]) <= 0;
-            let bane = object.state["bane_damaged"] == true;
+                && object.state.counter_or_zero("stack_counter") <= 0;
+            let depleted = object.state.number_or_zero(ObjectNumber::Hp) <= 0;
+            let bane = object.state.is(Flag::BaneDamaged);
             let destroy = self.object_type(&id)?.contains("フォロワー")
                 && (depleted || (bane && !self.restricted(&id, "ability_destroy")?));
             if bane {
-                self.object_mut(&id)?.state["bane_damaged"] = json!(false);
+                self.object_mut(&id)?
+                    .state
+                    .set_flag(Flag::BaneDamaged, false);
             }
             if destroy {
                 destroyed.push((id.clone(), if depleted { "11.3.1" } else { "11.3.2" }));
@@ -126,7 +130,7 @@ impl Game {
             self.state.objects.get(&before.id).is_some_and(|after| {
                 after.zone == before.zone
                     && after.generation == before.generation
-                    && after.state["counters"] == before.state["counters"]
+                    && after.state.counters_match(&before.state)
             })
         }) {
             return Err(EngineFailure::Unsupported(

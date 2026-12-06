@@ -6,6 +6,7 @@ use super::{
     Viewer,
 };
 use crate::game::Game;
+use crate::game::object_state::Flag;
 use crate::{EngineFailure, Result, invalid};
 use alloc::collections::BTreeSet;
 
@@ -71,7 +72,7 @@ impl Game {
             .into_iter()
             .filter_map(|id| {
                 match self.object(&id).and_then(|object| {
-                    if object.state["acted"] == true {
+                    if object.state.is(Flag::Acted) {
                         Ok(false)
                     } else {
                         self.keywords(&id)

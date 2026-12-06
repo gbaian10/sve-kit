@@ -1,7 +1,3 @@
-#![expect(
-    clippy::indexing_slicing,
-    reason = "Validated JSON has total read indexing and constructed write maps."
-)]
 use super::{EventOccurrence, Frame, Game, int, list};
 use crate::{Result, invalid};
 use serde_json::{Value, json};
@@ -24,7 +20,7 @@ impl Game {
         Ok(object.zone == "field"
             && zone != "field"
             && self.keywords(id)?.contains("stack")
-            && int(&object.state["counters"]["stack_counter"]) > 0)
+            && object.state.counter_or_zero("stack_counter") > 0)
     }
 
     pub(super) fn initialize_entry_counters(&mut self, id: &str, frame: &Frame) -> Result<()> {
@@ -34,9 +30,10 @@ impl Game {
                 .get("stack_entry_counts")
                 .and_then(|counts| counts.get(id))
                 .map_or(1, int);
-            let old = int(&self.object(id)?.state["counters"]["stack_counter"]);
-            self.object_mut(id)?.state["counters"]["stack_counter"] =
-                json!(old.saturating_add(count));
+            let old = self.object(id)?.state.counter_or_zero("stack_counter");
+            self.object_mut(id)?
+                .state
+                .set_counter("stack_counter", old.saturating_add(count));
         }
         Ok(())
     }

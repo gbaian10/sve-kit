@@ -13,6 +13,7 @@ use crate::game::internal::{InstructionOutcome, player_id};
 use crate::game::internal::{PlayPhase, TargetDeclaration};
 use crate::game::knowledge::PublishedKnowledge;
 use crate::game::legal::subsets;
+use crate::game::object_state::ObjectText;
 use crate::game::player::events::PendingCancelReason;
 use crate::ir::flip_cost as flip_payment;
 use crate::ir::material_sets;
@@ -1299,7 +1300,9 @@ impl Game {
         execution.spell = true;
         execution.captures(self, &play.captures)?;
         self.internal_play_move(holder, "resolution", &execution.frame())?;
-        self.object_mut(holder)?.state["entered_from"] = json!(object.zone);
+        self.object_mut(holder)?
+            .state
+            .set_text(ObjectText::EnteredFrom, &object.zone);
         execution.context.generation = Generation(self.object(holder)?.generation);
         let source = self.internal_card_source(holder, ability.id, actor)?;
         // The Spell's source is its Resolution generation, never the Hand/EX play-time object.

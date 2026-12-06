@@ -188,6 +188,32 @@ fn legacy_save_round_trip_preserves_missing_face_and_null_evolution_link() {
 }
 
 #[test]
+fn legacy_object_state_preserves_fixture_patches_and_saved_field_presence() {
+    let mut patched = position("secret-a");
+    patched["players"]["P1"]["zones"]["field"][0]["state"] = json!({
+        "acted": true, "damage": 2_i64, "hp": null, "face_up": true,
+        "evolved_with": "physical-evolved",
+        "counters": {"sample_counter": 3_u64}, "fixture_extension": {"note": "kept"}
+    });
+    let patched = game(&patched);
+    let mut save = serde_json::to_value(patched).unwrap();
+    let state = &mut save["state"]["objects"]["physical-base"]["state"];
+    assert_eq!(state["acted"], true);
+    assert_eq!(state["damage"], 2_i64);
+    assert_eq!(state["hp"], Value::Null);
+    assert_eq!(state["counters"], json!({"sample_counter": 3_u64}));
+    assert_eq!(state["fixture_extension"], json!({"note": "kept"}));
+
+    let state = state.as_object_mut().unwrap();
+    state.remove("acted");
+    state.insert("attacks_this_turn".into(), Value::Null);
+    state.insert("max_hp".into(), json!(u64::MAX));
+    state.insert("links".into(), json!({"出走": ["material", null]}));
+    let restored = serde_json::from_value::<Game>(save.clone()).unwrap();
+    assert_eq!(serde_json::to_value(restored).unwrap(), save);
+}
+
+#[test]
 fn another_seats_private_knowledge_does_not_change_disclosure_metadata() {
     let original = game(&position("secret-a"));
     let mut saved = serde_json::to_value(&original).unwrap();

@@ -2,13 +2,14 @@
     clippy::indexing_slicing,
     reason = "Validated JSON uses total read indexing; writes target constructed objects."
 )]
+use crate::game::object_state::{Flag, ObjectText};
 use crate::ir::{Position, SnapshotId};
 use alloc::collections::BTreeMap;
 use core::slice::from_ref;
 use serde_json::{Value, json};
 
 use super::placement::Placement;
-use super::{Frame, Game, Object, int, list, string};
+use super::{Frame, Game, Object, list, string};
 use crate::{EngineFailure, Result, invalid};
 
 #[derive(Clone, Copy)]
@@ -142,9 +143,10 @@ impl Game {
         let mut movable = Vec::new();
         for id in ids {
             if self.stack_replaces_departure(id, zone)? {
-                let count = int(&self.object(id)?.state["counters"]["stack_counter"]);
-                self.object_mut(id)?.state["counters"]["stack_counter"] =
-                    json!(count.saturating_sub(1));
+                let count = self.object(id)?.state.counter_or_zero("stack_counter");
+                self.object_mut(id)?
+                    .state
+                    .set_counter("stack_counter", count.saturating_sub(1));
                 let group = self.group();
                 self.emit(json!({"kind":"取代","object":id,"original":"場を離れる（墓場に置く）","replacement":"スタックカウンターを1個取り除き、場に残る"}),&frame.cause,group);
                 self.emit(
@@ -204,31 +206,33 @@ impl Game {
                 && destination == "evolve_deck"
                 && position == Some(Position::Top {})
             {
-                object.state["face_up"] = json!(true);
+                object.state.set_flag(Flag::FaceUp, true);
             }
             let from = format!("{}.{}", previous.controller, previous.zone);
             if destination == "field" {
                 if initial_acted || frame.values.get("field_entry_acted") == Some(&json!(true)) {
-                    object.state["acted"] = json!(true);
+                    object.state.set_flag(Flag::Acted, true);
                 }
-                object.state["entered_this_turn"] = json!(true);
-                object.state["entered_from"] = if previous.zone == "resolution" {
-                    previous.state["entered_from"].clone()
-                } else if matches!(
-                    previous.zone.as_str(),
-                    "hand" | "ex" | "cemetery" | "deck" | "evolve_deck"
-                ) {
-                    json!(previous.zone)
+                object.state.set_flag(Flag::EnteredThisTurn, true);
+                if previous.zone == "resolution" {
+                    object
+                        .state
+                        .copy_text_or_null(&previous.state, ObjectText::EnteredFrom);
+                    object.state.set_text(ObjectText::EnteredBy, "play");
                 } else {
-                    json!("other")
-                };
-                object.state["entered_by"] = json!(if previous.zone == "resolution" {
-                    "play"
-                } else {
-                    "effect"
-                });
+                    let origin = if matches!(
+                        previous.zone.as_str(),
+                        "hand" | "ex" | "cemetery" | "deck" | "evolve_deck"
+                    ) {
+                        previous.zone.as_str()
+                    } else {
+                        "other"
+                    };
+                    object.state.set_text(ObjectText::EnteredFrom, origin);
+                    object.state.set_text(ObjectText::EnteredBy, "effect");
+                }
                 let mut event = json!({"kind":"場に出す","object":id,"from":from,"to":format!("{owner}.field")});
-                if previous.zone != "void" || previous.state["creation_print_selected"] == true {
+                if previous.zone != "void" || previous.state.is(Flag::CreationPrintSelected) {
                     event["card"] = json!(previous.card);
                 }
                 let event_id = self.emit(event, &frame.cause, group);

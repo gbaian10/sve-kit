@@ -8,6 +8,7 @@
 use self::card::play::PlayState;
 use super::knowledge::PublishedKnowledge;
 use super::{Frame, Game, View, int};
+use crate::game::object_state::{Flag, ObjectNumber};
 use crate::game::player::ExchangeRouteChoice;
 use crate::game::player::observation::CardFace;
 use crate::game::player::{IntegerSource, Viewer};
@@ -1502,7 +1503,7 @@ impl Game {
 
     pub(in crate::game) fn check_internal_fixture(&self) -> Result<()> {
         for object in self.state.objects.values() {
-            if self.card_runtime.is_empty() && object.state["silenced"] != true {
+            if self.card_runtime.is_empty() && !object.state.is(Flag::Silenced) {
                 let source = self.information_source(&object.id)?;
                 if !self.treasure_abilities_inactive(&object.id)?
                     && !self.internal_evolution_resource(&source.id)?
@@ -1519,7 +1520,7 @@ impl Game {
             }
             if (self.card_runtime.is_empty() && !self.setup_keywords(&object.id)?.is_empty())
                 || (self.is_object_printing_loaded(object)
-                    && !super::list(&object.state["keywords"]).is_empty())
+                    && !object.state.fixture_keywords().is_empty())
             {
                 return Err(unsupported("fixture carries unadmitted keywords"));
             }
@@ -2078,8 +2079,16 @@ impl Game {
                 .is_some()
         } else {
             let object = self.object(target)?;
-            int(&object.state["hp"]).checked_sub(amount).is_some()
-                && int(&object.state["damage"]).checked_add(amount).is_some()
+            object
+                .state
+                .number_or_zero(ObjectNumber::Hp)
+                .checked_sub(amount)
+                .is_some()
+                && object
+                    .state
+                    .number_or_zero(ObjectNumber::Damage)
+                    .checked_add(amount)
+                    .is_some()
         };
         if !valid {
             return Err(invalid("damage state arithmetic overflow"));
