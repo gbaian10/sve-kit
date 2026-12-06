@@ -192,6 +192,8 @@ fn seeds_run_from_a_composed_export_and_their_records_replay() {
         serde_json::from_str(&read_to_string(folder.0.join("out/summary.json")).unwrap()).unwrap();
     assert_eq!(summary["games"], 3);
     assert_eq!(summary["first_seed"], 7);
+    assert_eq!(summary["verify_games"], 0);
+    assert_eq!(summary["step_encode_micros"]["total"], 0);
     assert_eq!(summary["failures"], json!([]), "{summary}");
     // Vanilla followers can only be played and attack: every match ends by the rules.
     let finished: u64 = ["p1", "p2", "draw"]
@@ -257,15 +259,7 @@ fn listed(label: &str, weight: u64, first: usize, size: usize) -> Value {
 
 #[test]
 fn listed_decks_are_drawn_by_weight_and_their_cards_counted() {
-    let folder = Folder::new("listed");
-    written(&folder);
-    run(&[
-        "prepare",
-        &folder.text("reader"),
-        &folder.text("export"),
-        &folder.text("inputs"),
-    ])
-    .unwrap();
+    let folder = composed("listed");
     let mut unknown = listed("unknown", 5, 0, 40);
     unknown["main"]["t-999"] = json!(1);
     unknown["main"].as_object_mut().unwrap().remove("t-000");
@@ -289,6 +283,8 @@ fn listed_decks_are_drawn_by_weight_and_their_cards_counted() {
     write(folder.0.join("decks.json"), list.to_string()).unwrap();
     let log = run(&[
         "run",
+        "--verify-games",
+        "2",
         "--decks",
         &folder.text("decks.json"),
         &folder.text("inputs/inputs.json"),
@@ -316,6 +312,8 @@ fn listed_decks_are_drawn_by_weight_and_their_cards_counted() {
 
     let summary: Value =
         serde_json::from_str(&read_to_string(folder.0.join("out/summary.json")).unwrap()).unwrap();
+    assert_eq!(summary["verify_games"], 2);
+    assert!(summary["step_encode_micros"]["total"].as_u64().unwrap() > 0);
     assert_eq!(summary["failures"], json!([]), "{summary}");
     let lineup = summary["lineup"].as_array().unwrap();
     let seats = |label: &str| {

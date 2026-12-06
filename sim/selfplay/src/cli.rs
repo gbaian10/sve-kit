@@ -5,7 +5,7 @@ use crate::baseline::{Baseline, peak_kib, restart_peak};
 use crate::lineup::Lineup;
 use crate::play::{End, Limits, Record, StepCost, replay};
 use crate::published::{Published, compose};
-use crate::report::{Report, run_seeds};
+use crate::report::{Report, run_seeds_with_validation};
 use alloc::collections::BTreeMap;
 use core::fmt::Display;
 use serde_json::{Value, json};
@@ -16,7 +16,7 @@ use std::time::Instant;
 
 const USAGE: &str = "usage:
   sve-selfplay prepare <reader-dir> <export-root> <out-dir>
-  sve-selfplay run [--decks <decks.json>] <inputs.json> <programs.json> <out-dir> <first-seed> <games> [jobs] [records]
+  sve-selfplay run [--decks <decks.json>] [--verify-games <count>] <inputs.json> <programs.json> <out-dir> <first-seed> <games> [jobs] [records]
   sve-selfplay replay <inputs.json> <programs.json> <records.jsonl> <timings.jsonl>
   sve-selfplay baseline <inputs.json> <programs.json> <baseline.json> <out-dir>";
 
@@ -55,11 +55,18 @@ fn number(text: Option<&String>, default: u64) -> Result<u64, String> {
     text.map_or(Ok(default), |value| value.parse().map_err(failed))
 }
 
-fn run(arguments: &[String], log: &mut dyn Write) -> Result<(), String> {
-    let (decks, arguments) = match arguments {
-        [flag, path, rest @ ..] if flag == "--decks" => (Some(path), rest),
-        _ => (None, arguments),
-    };
+fn run(mut arguments: &[String], log: &mut dyn Write) -> Result<(), String> {
+    let mut decks = None;
+    let mut verify_games = None;
+    while let [flag, value, rest @ ..] = arguments {
+        match flag.as_str() {
+            "--decks" if decks.is_none() => decks = Some(value),
+            "--verify-games" if verify_games.is_none() => verify_games = Some(value),
+            "--decks" | "--verify-games" => return Err(USAGE.into()),
+            _ => break,
+        }
+        arguments = rest;
+    }
     let [inputs, programs, out, first, games, rest @ ..] = arguments else {
         return Err(USAGE.into());
     };
@@ -69,6 +76,7 @@ fn run(arguments: &[String], log: &mut dyn Write) -> Result<(), String> {
     );
     let jobs = usize::try_from(number(rest.first(), 4)?).map_err(failed)?;
     let records = number(rest.get(1), 0)?;
+    let verify_games = number(verify_games, 0)?.min(games);
     let (mut published, _) = load(inputs, programs, log)?;
     let out = Path::new(out);
     create_dir_all(out).map_err(failed)?;
@@ -101,8 +109,9 @@ fn run(arguments: &[String], log: &mut dyn Write) -> Result<(), String> {
     let mut problem = None;
     let start = Instant::now();
     let limits = Limits::default();
-    run_seeds(published.arena(), first, games, jobs, limits, |played| {
-        report.add(published.arena(), &played);
+    let arena = published.arena();
+    run_seeds_with_validation(arena, first, games, jobs, limits, verify_games, |played| {
+        report.add(arena, &played);
         done = done.saturating_add(1);
         let mut write_out = || -> Result<(), String> {
             if let End::Failed(failure) = &played.end {
@@ -129,10 +138,11 @@ fn run(arguments: &[String], log: &mut dyn Write) -> Result<(), String> {
         }
     });
     kept.flush().map_err(failed)?;
-    let mut summary = report.summary(published.arena());
+    let mut summary = report.summary(arena);
     if let Some(fields) = summary.as_object_mut() {
         fields.insert("first_seed".into(), json!(first));
         fields.insert("jobs".into(), json!(jobs));
+        fields.insert("verify_games".into(), json!(verify_games));
         fields.insert("wall_seconds".into(), json!(start.elapsed().as_secs()));
     }
     write(

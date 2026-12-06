@@ -1,7 +1,7 @@
 //! Running many seeds and summarising what they found.
 
 use crate::arena::Arena;
-use crate::play::{End, Limits, Match, StepContext, play};
+use crate::play::{End, Limits, Match, StepContext, Validation, play_with_validation};
 use crate::usage::Uses;
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::cmp::Reverse;
@@ -14,10 +14,24 @@ use sve_battle_contract::Seat;
 const SEEDS_KEPT: usize = 10;
 const SLOW_KEPT: usize = 20;
 
-/// Play every seed of `first..first + games` on `jobs` threads, handing each finished match
-/// to `sink` on the calling thread in completion order.
-pub fn run_seeds<F>(arena: &Arena, first: u64, games: u64, jobs: usize, limits: Limits, mut sink: F)
+/// Play and validate every seed of `first..first + games` on `jobs` threads. The
+/// calling thread hands the matches to `sink` in completion order.
+pub fn run_seeds<F>(arena: &Arena, first: u64, games: u64, jobs: usize, limits: Limits, sink: F)
 where
+    F: FnMut(Match),
+{
+    run_seeds_with_validation(arena, first, games, jobs, limits, games, sink);
+}
+
+pub(crate) fn run_seeds_with_validation<F>(
+    arena: &Arena,
+    first: u64,
+    games: u64,
+    jobs: usize,
+    limits: Limits,
+    verify_games: u64,
+    mut sink: F,
+) where
     F: FnMut(Match),
 {
     let next = AtomicU64::new(0);
@@ -32,7 +46,17 @@ where
                     if offset >= games {
                         break;
                     }
-                    let played = play(arena, first.saturating_add(offset), limits);
+                    let validation = if offset < verify_games {
+                        Validation::Full
+                    } else {
+                        Validation::Skip
+                    };
+                    let played = play_with_validation(
+                        arena,
+                        first.saturating_add(offset),
+                        limits,
+                        validation,
+                    );
                     if sender.send(played).is_err() {
                         break;
                     }
@@ -380,6 +404,7 @@ impl Report {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::play::play;
     use crate::pool::Pools;
 
     #[test]
