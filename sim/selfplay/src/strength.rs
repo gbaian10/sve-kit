@@ -232,7 +232,7 @@ fn interval_end(
     inside
 }
 
-/// Fixed-sample Hoeffding bounds for independent pairs with outcomes in [0, 1].
+/// Fixed-sample betting bounds for independent pairs with outcomes in [0, 1].
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub(super) struct Fixed {
     /// `a`'s win rate: the mean over pairs of the share of the two matches it won.
@@ -247,31 +247,42 @@ pub(super) struct Fixed {
     pub(super) interval: [f64; 2],
 }
 
-/// Fixed-sample bounds on pair means, including when every observed pair has the same score.
+/// Bets on `values` in pair order for a bound at `log_level` over `count` pairs: the stake
+/// that minimises the bound's width to first order at the variance of earlier values alone.
+fn fixed_bets(values: impl Iterator<Item = f64>, count: f64, log_level: f64) -> Vec<(f64, f64)> {
+    let mut estimate = Estimate::default();
+    values
+        .map(|value| {
+            let bet = (2.0 * log_level / (count * estimate.variance())).sqrt();
+            estimate.add(value);
+            (value, bet)
+        })
+        .collect()
+}
+
+/// Fixed-sample bounds on pair means, valid for any distribution of pairs on [0, 1], also
+/// when every observed pair has the same score.
 #[must_use]
 pub(super) fn fixed(pairs: &[Pair], alpha: f64, family: u32) -> Option<Fixed> {
-    let mut count = 0.0_f64;
-    let mut wins = 0.0_f64;
-    let mut scores = 0.0_f64;
-    for pair in pairs {
-        count += 1.0_f64;
-        wins += pair.win_share();
-        scores += pair.score();
-    }
+    let count = f64::from(u32::try_from(pairs.len()).ok()?);
     if count < 2.0_f64 {
         return None;
     }
-    let win_rate = wins / count;
-    let score = scores / count;
-    let family = f64::from(family);
-    let radius = |log_tails: f64| ((log_tails - alpha.ln()) / (2.0 * count)).sqrt();
-    let half = radius(LN_2);
+    let family = f64::from(family.max(1));
+    let one_sided = family.ln() - alpha.ln();
+    let two_sided = LN_2 - alpha.ln();
+    let wins = fixed_bets(pairs.iter().map(|pair| pair.win_share()), count, one_sided);
+    let scores = fixed_bets(pairs.iter().map(|pair| pair.score()), count, two_sided);
+    let mean = |bets: &[(f64, f64)]| bets.iter().map(|&(value, _)| value).sum::<f64>() / count;
     Some(Fixed {
-        win_rate,
-        lower_bound: (win_rate - radius(family.ln())).max(0.0),
+        win_rate: mean(&wins),
+        lower_bound: interval_end(&wins, one_sided, up, 0.0, 1.0),
         level: 1.0 - alpha / family,
-        score,
-        interval: [(score - half).max(0.0), (score + half).min(1.0)],
+        score: mean(&scores),
+        interval: [
+            interval_end(&scores, two_sided, up, 0.0, 1.0),
+            interval_end(&scores, two_sided, down, 1.0, 0.0),
+        ],
     })
 }
 
@@ -414,18 +425,33 @@ mod tests {
         assert!(rates[0] <= 0.083 && rates[1] <= 0.083, "{rates:?}");
     }
 
+    /// A fair opponent whose pairs are all sweeps is where a normal approximation passes too
+    /// often; the betting bound keeps a family of two within its level there.
+    #[test]
+    fn a_baseline_bound_keeps_its_level_when_every_pair_is_a_sweep() {
+        let runs = 1000_u32;
+        let passed = (0..runs)
+            .filter(|run| {
+                let pairs = drawn([1, 0, 0, 0, 1], 100, u64::from(*run));
+                fixed(&pairs, 0.05, 2).unwrap().lower_bound > 0.5
+            })
+            .count();
+        assert!(passed <= 25, "{passed} of {runs}");
+    }
+
     #[test]
     fn a_baseline_bound_reads_wins_while_the_score_counts_draws_half() {
         let pairs = [SCORED[4], SCORED[4], SCORED[1], SCORED[0]].repeat(25);
         let compared = fixed(&pairs, 0.05, 3).unwrap();
-        // Python math references for 100 pairs, three win-rate bounds and one score interval.
+        // References from an independent Python implementation of the README's formulas for
+        // 100 pairs, a family of three win-rate bounds and one score interval.
         for (value, expected) in [
             (compared.win_rate, 0.5),
             (compared.score, 0.5625),
             (compared.level, 59.0 / 60.0),
-            (compared.lower_bound, 0.356_920_571_670_451_16),
-            (compared.interval[0], 0.426_689_848_425_938_05),
-            (compared.interval[1], 0.698_310_151_574_062),
+            (compared.lower_bound, 0.357_946_620_026_337_8),
+            (compared.interval[0], 0.438_554_741_535_464_25),
+            (compared.interval[1], 0.677_574_015_196_345_1),
         ] {
             assert!((value - expected).abs() < 1e-12, "{compared:?}");
         }

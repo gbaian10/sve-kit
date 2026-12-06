@@ -337,7 +337,7 @@ example seeds with fresh private seeds and the placeholders with the pool digest
       "seed": 2,
       "pairs": 500,
       "test": {
-        "baseline": { "method": "hoeffding", "alpha": 0.05, "family": "x" }
+        "baseline": { "method": "betting", "alpha": 0.05, "family": "x" }
       }
     },
     {
@@ -346,7 +346,7 @@ example seeds with fresh private seeds and the placeholders with the pool digest
       "seed": 3,
       "pairs": 500,
       "test": {
-        "baseline": { "method": "hoeffding", "alpha": 0.05, "family": "x" }
+        "baseline": { "method": "betting", "alpha": 0.05, "family": "x" }
       }
     },
     {
@@ -355,7 +355,7 @@ example seeds with fresh private seeds and the placeholders with the pool digest
       "seed": 4,
       "pairs": 500,
       "test": {
-        "baseline": { "method": "hoeffding", "alpha": 0.05, "family": "y" }
+        "baseline": { "method": "betting", "alpha": 0.05, "family": "y" }
       }
     },
     {
@@ -364,7 +364,7 @@ example seeds with fresh private seeds and the placeholders with the pool digest
       "seed": 5,
       "pairs": 500,
       "test": {
-        "baseline": { "method": "hoeffding", "alpha": 0.05, "family": "y" }
+        "baseline": { "method": "betting", "alpha": 0.05, "family": "y" }
       }
     }
   ]
@@ -457,22 +457,33 @@ of reaching the cap without a decision depends on the pair distribution.
 #### Baseline test
 
 A `baseline` comparison uses all `n` scheduled pairs. For each pair count the games awarded
-to `a` under the sealed policy and divide by two. Their mean `w` estimates the win rate.
-Let `s` be the mean pair score, which gives half credit for a draw. Every baseline in the
+to `a` under the sealed policy and divide by two. These win shares have mean `w`, the win
+rate. The pair scores give half credit for a draw and have mean `s`. Every baseline in the
 same `family` uses one shared `alpha`. The family size `k` includes unplayed comparisons.
-The required `method` value `hoeffding` binds the estimator to the sealed contest bytes.
+The required `method` value `betting` binds the estimator to the sealed contest bytes.
 
-For independent pairs in [0, 1], Hoeffding's inequality gives finite-sample bounds even
-when every observed pair has the same result. Bonferroni allocates `alpha / k` to each
-one-sided win-rate bound, so all bounds in the family cover together with probability at
-least `1 − alpha`. The score interval covers each comparison individually with probability
-at least `1 − alpha`. Use natural logarithms. [Hoeffding's inequality](https://doi.org/10.1080/01621459.1963.10500830)
+Each bound bets on one sequence of values `y_i` in pair order, the win shares or the
+scores, like the sequential test but with stakes tuned to the fixed `n`. With `v` computed
+from the same `y` as in the sequential test, and natural logarithms:
 
 ```text
-lower_bound = max(0, w − sqrt(ln(k / alpha) / (2n)))
-margin      = sqrt(ln(2 / alpha) / (2n))
-interval    = [max(0, s − margin), min(1, s + margin)]
+c           = ln(k / alpha) for the win rate, ln(2 / alpha) for each end of the score interval
+λ_i         = sqrt(2c / (n · v_(i−1)))
+K+(m)       = ∏ (1 + min(λ_i, 1 / (2m))       · (y_i − m))
+K-(m)       = ∏ (1 − min(λ_i, 1 / (2(1 − m))) · (y_i − m))
+lower_bound = the least m with ln K+(m) < c, over the win shares
+interval    = [least m with ln K+(m) < c, greatest m with ln K-(m) < c], over the scores
 ```
+
+`λ_i` minimises the bound's width to first order at the variance of the earlier values.
+The ends are bisected as for the sequential interval. When the expected value is at most
+`m`, the expected capital `K+(m)` is at most 1, so it reaches `e^c` with probability at most
+`e^(−c)` (Markov's inequality); likewise `K-(m)`. Bonferroni allocates `alpha / k` to each
+one-sided win-rate bound, so all bounds in a family hold together with probability at
+least `1 − alpha`, and each score interval holds with probability at least `1 − alpha`, for
+any distribution of independent pairs on [0, 1] and any `n`. Unlike Hoeffding's bound it
+narrows with the variance of the pairs, and unlike a normal approximation it keeps its
+level when most pairs are sweeps or when `n` is small.
 
 The comparison is `pass` when `lower_bound > 1/2` and `fail` otherwise. A halting match
 in any scheduled pair yields `halted` and the report omits the fixed-sample bounds.
@@ -493,7 +504,7 @@ comparison repeats its entry in the contest and adds:
 | `pair_scores`                                     | Entered pairs by score: `0`, `1/4`, `1/2`, `3/4`, `1`                                                                                                |
 | `unfinished`                                      | Each match with no rules result or a differing replay: its pair, match, `end`, `responsible`, `detail` and `scored`                                  |
 | `halt`                                            | The pair and match that halted the comparison                                                                                                        |
-| `score`, `interval`                               | `a`'s mean pair score and its confidence sequence or fixed-sample Hoeffding interval                                                                 |
+| `score`, `interval`                               | `a`'s mean pair score and its confidence sequence or fixed-sample betting interval                                                                   |
 | `evidence`, `thresholds`                          | Sequential: the natural logarithms of the four capitals above, and of `2 / alpha`, `1 / beta`                                                        |
 | `win_rate`, `lower_bound`, `level`, `family_size` | Baseline: the win rate, its bound, `1 − alpha / k` and `k`                                                                                           |
 

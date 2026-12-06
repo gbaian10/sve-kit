@@ -124,7 +124,7 @@ struct Baseline {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum BaselineMethod {
-    Hoeffding,
+    Betting,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -694,9 +694,9 @@ mod tests {
                 {"name": "x-y", "strategies": ["x", "y"], "seed": 1, "pairs": 3,
                     "test": {"sequential": {"delta": 0.05, "alpha": 0.05, "beta": 0.05}}},
                 {"name": "x-random", "strategies": ["x", "random"], "seed": 2, "pairs": 4,
-                    "test": {"baseline": {"method": "hoeffding", "alpha": 0.05, "family": "x"}}},
+                    "test": {"baseline": {"method": "betting", "alpha": 0.05, "family": "x"}}},
                 {"name": "x-basic", "strategies": ["x", "basic"], "seed": 3, "pairs": 4,
-                    "test": {"baseline": {"method": "hoeffding", "alpha": 0.05, "family": "x"}}},
+                    "test": {"baseline": {"method": "betting", "alpha": 0.05, "family": "x"}}},
                 {"name": "x-x", "strategies": ["x", "x"], "seed": 4, "pairs": 4,
                     "test": {"sequential": {"delta": 0.05, "alpha": 0.05, "beta": 0.05}}}
             ]
