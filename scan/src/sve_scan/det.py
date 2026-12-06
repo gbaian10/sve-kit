@@ -12,9 +12,10 @@ usage: python -m sve_scan det sheet <out.png>            synthetic samples with 
        python -m sve_scan det train <tag> <iters> [bs]   train (REC_TAG=<rec tag>: end with the phone checks)
        python -m sve_scan det eval <tag> [sheet.png]     phone-save check only (needs REC_TAG)
        python -m sve_scan det realval <tag>              side-seat burst check only (needs REC_TAG)
-       python -m sve_scan det export <tag> <dst.onnx>    phone graph (weight-only int8)
+       python -m sve_scan det export <tag> <dst.onnx> [--dynamic-batch]  weights-only int8 ONNX
 """
 
+import argparse
 import json
 import math
 import os
@@ -653,8 +654,7 @@ def targets(labels: list[list[dict]]) -> tuple[torch.Tensor, torch.Tensor, list[
 
 # ---------------- model ----------------
 class Det(nn.Module):
-    """Stride-8 head on MobileNetV3-Small strides 8/16/32. Static shapes only (no Shape/Resize-by-size ops),
-    so the phone's WebGPU runs the whole graph."""
+    """Stride-8 head on MobileNetV3-Small with fixed spatial sizes for WebGPU."""
 
     def __init__(self, arch: str = "mobilenetv3_small_100", ch: int = 48, pretrained: bool = True):
         super().__init__()
@@ -1042,7 +1042,7 @@ def real_val(model: nn.Module, rec, dec=None) -> dict:
 
 
 class Exported(nn.Module):
-    """Phone graph: image [1,3,256,256] RGB 0..1 → heat [1,1,32,32] (sigmoid) and corners [1,8,32,32]
+    """Phone graph: image [N,3,256,256] RGB 0..1 → heat [N,1,32,32] (sigmoid) and corners [N,8,32,32]
     (offsets in cells from each cell centre, clockwise x,y pairs). Peak picking happens in the page."""
 
     def __init__(self, m: Det):
@@ -1054,7 +1054,7 @@ class Exported(nn.Module):
         return torch.sigmoid(hl), co
 
 
-def cmd_export(tag: str, dst: str) -> None:
+def cmd_export(tag: str, dst: Path, *, dynamic_batch: bool = False) -> None:
     import onnx  # noqa: E402
     import onnxruntime as ort  # noqa: E402
 
@@ -1064,12 +1064,14 @@ def cmd_export(tag: str, dst: str) -> None:
     m.load_state_dict(torch.load(OUT / f"det_{tag}.pt", map_location="cpu"))
     w = Exported(m).eval()
     f32 = OUT / f"det_{tag}.fp32.onnx"
+    names = ("image", "heat", "corners")
     torch.onnx.export(
         w,
         torch.rand(1, 3, S, S),
         str(f32),
-        input_names=["image"],
-        output_names=["heat", "corners"],
+        input_names=[names[0]],
+        output_names=list(names[1:]),
+        dynamic_axes={name: {0: "n"} for name in names} if dynamic_batch else None,
         opset_version=17,
         dynamo=False,
     )
@@ -1077,7 +1079,7 @@ def cmd_export(tag: str, dst: str) -> None:
     weight_only_int8(f32, w8)
     ops = sorted({n.op_type for n in onnx.load(str(w8)).graph.node})
     print("ops:", ops)
-    x = torch.rand(1, 3, S, S)
+    x = torch.rand(2 if dynamic_batch else 1, 3, S, S)
     with torch.no_grad():
         ref = [t.numpy() for t in w(x)]
     for p in (f32, w8):
@@ -1090,7 +1092,7 @@ def cmd_export(tag: str, dst: str) -> None:
             "corners",
             float(np.abs(got[1] - ref[1]).max()),
         )
-    Path(dst).write_bytes(w8.read_bytes())
+    dst.write_bytes(w8.read_bytes())
     print("copied to", dst)
 
 
@@ -1105,7 +1107,12 @@ if __name__ == "__main__":
         mdl.load_state_dict(torch.load(OUT / f"det_{sys.argv[2]}.pt", map_location=DEV))
         print(phone_eval(mdl, recogniser(), sys.argv[3] if len(sys.argv) > 3 else None))
     elif cmd == "export":
-        cmd_export(sys.argv[2], sys.argv[3])
+        parser = argparse.ArgumentParser(prog=f"{sys.argv[0]} export", description="Export a weights-only int8 model.")
+        parser.add_argument("tag")
+        parser.add_argument("dst", type=Path)
+        parser.add_argument("--dynamic-batch", action="store_true", help="allow one or more inputs per inference")
+        args = parser.parse_args(sys.argv[2:])
+        cmd_export(args.tag, args.dst, dynamic_batch=args.dynamic_batch)
     elif cmd == "realval":
         mdl = Det(pretrained=False).to(DEV)
         mdl.load_state_dict(torch.load(OUT / f"det_{sys.argv[2]}.pt", map_location=DEV))

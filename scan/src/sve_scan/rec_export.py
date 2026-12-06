@@ -17,7 +17,6 @@ import torch.nn.functional as F
 from onnx import helper, numpy_helper
 
 from sve_scan import paths, runtime
-from sve_scan import rec_train as T
 
 
 class Wrapped(nn.Module):
@@ -35,12 +34,16 @@ class Wrapped(nn.Module):
 
 def prep(arr: np.ndarray) -> np.ndarray:
     """uint8 [N,H,W,3] crops -> the model input (same resize as training)."""
+    from sve_scan import rec_train as T
+
     x = torch.from_numpy(np.ascontiguousarray(arr)).permute(0, 3, 1, 2).float() / 255
     x = F.interpolate(x, size=(T.IN_H, T.IN_W), mode="bilinear", antialias=True, align_corners=False)
     return x.numpy()
 
 
 def export_fp32(arch: str, tag: str) -> Path:
+    from sve_scan import rec_train as T
+
     out = paths.work() / f"{tag}.fp32.onnx"
     m = T.Embedder(arch, pretrained=False)
     m.load_state_dict(torch.load(paths.work() / f"model_{tag}.pt", map_location="cpu", weights_only=True))

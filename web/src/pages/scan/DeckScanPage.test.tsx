@@ -54,6 +54,7 @@ vi.mock("onnxruntime-web/webgpu", () => {
     return { heat: { data: heat }, corners: { data: corners } }
   }
   const session = (model: string) => ({
+    inputMetadata: [{ name: "image", isTensor: true, shape: [1, 3, 256, 256] }],
     outputNames: model.startsWith("det") ? ["heat", "corners"] : ["embedding"],
     run: (feeds: { image: Tensor }) => {
       if (model.startsWith("rec-small")) {

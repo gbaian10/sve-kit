@@ -55,7 +55,9 @@ image.
 The models run in `web` (`src/domain/scan/`, `src/pages/scan/`); the Python code here only evaluates them.
 
 1. **Corner finder**: around the aiming frame, or on overlapping tiles of a deck photo; each card is straightened
-   to 224×312
+   to 224×312. The deck reader can send up to eight tiles per inference to a model exported with a dynamic
+   batch dimension; such a re-export keeps the checkpoint's weights and weights-only int8 recipe. The live
+   camera sends a single image per inference
 2. **Recogniser**: one vector for the card upright and one turned 180°. The deck reader also reads a card that
    looks like it lies on its side turned a quarter, and takes that reading only when its similarity is at
    least 0.02 higher
