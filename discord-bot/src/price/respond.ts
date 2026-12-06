@@ -1,6 +1,6 @@
 import type { CardData } from "../data/load"
 import { readCardView } from "../reply/card"
-import type { CardState, ImageSize } from "../reply/custom-id"
+import { type CardState, decodeCustomId, type ImageSize } from "../reply/custom-id"
 import { choicesBox } from "../reply/message"
 import { stringsOf } from "../reply/strings"
 import { choiceOf, DEFAULT_LANG, replyForQuery, type RespondOptions } from "../respond"
@@ -85,6 +85,21 @@ export async function replyToPriceQuery(
       ),
     plain: plainPriceReply,
   })
+}
+
+/**
+ * `/sve-price query:<value>`: a picked suggestion, the same as `/sve-card` offers, prices that
+ * printing; typed text is a look-up.
+ */
+export async function replyToPriceCommand(
+  data: CardData,
+  value: string,
+  options: PriceRespondOptions = {},
+): Promise<PriceReply> {
+  const picked = decodeCustomId(value)
+  return picked
+    ? drawPrice(data, { intId: picked.intId, lang: picked.lang, face: picked.face }, options)
+    : replyToPriceQuery(data, value, options)
 }
 
 export async function replyToPriceControl(

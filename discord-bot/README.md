@@ -44,7 +44,7 @@ pinned in `bun.lock`.
 | `config.ts`         | Settings file outside the repository; guild, channel and user allow lists               |
 | `commands.ts`       | Slash command definitions for card lookup and the price preview                         |
 | `handlers.ts`       | `[[…]]` in messages, `/sve-card` with autocomplete, buttons and selects, leaving guilds |
-| `price-handlers.ts` | `/sve-price` and a preview's controls: who is shown prices, when a preview is put away  |
+| `price-handlers.ts` | `/sve-price` and its suggestions, a preview's controls: who sees prices, when it goes   |
 | `log.ts`            | One JSON line per handled event                                                         |
 | `main.ts`           | Client, intents (Guilds, Guild Messages, Message Content) and the `register` command    |
 | `emoji-sync.ts`     | Uploads the icons as application emojis                                                 |
@@ -72,11 +72,12 @@ bot is not installed in) it answers the users listed in `ALLOWED_USER_IDS` alone
 own install; someone else's install is not enough. Every control on a preview is checked the
 same way, whatever its id says, and only on the preview of the person pressing it. Anyone else
 gets the private "not open for use" answer before any quotes are read. Like `/sve-card` it
-takes the query alone. Its answer is one Discord Components
-V2 container with the card image, the quotes and the menu of printings. Under it is the row a
-card reply has, in the same order and words: the link to the card's page on the site, the image
-the other size (large across the box, or small beside the name) and the button that takes every
-control off for good. Each control carries the printing, the order of the quotes and the image
+takes the query alone, with the same autocomplete suggestions; a picked suggestion prices the
+printing it names, and anyone the command would refuse is suggested nothing. Its answer is one
+Discord Components V2 container with the card image, the quotes and the menu of printings. Under
+it is the row a card reply has, in the same order and words: the link to the card's page on the
+site, the image the other size (large across the box, or small beside the name) and the button
+that takes every control off for good. Each control carries the printing, the order of the quotes and the image
 size, so pressing one changes that alone, on the same private reply.
 
 Each quote is a line of shop (a link to the item's page), condition, price and stock, with the

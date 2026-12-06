@@ -6,7 +6,7 @@ import { type CardData, loadCardData } from "../data/load"
 import { readCardView } from "../reply/card"
 import type { EmojiTable } from "../reply/emoji"
 import type { ActionRow, Button, Reply } from "../reply/message"
-import { replyToQuery } from "../respond"
+import { replyToQuery, suggestCards } from "../respond"
 import { spelledAlike, withoutNumber } from "../test-utils/cards"
 import { boxOf, buttonsOf, refusalsOf } from "../test-utils/layout"
 import {
@@ -16,7 +16,7 @@ import {
   readPriceControl,
   replyLayout,
 } from "./preview"
-import { replyToPriceControl, replyToPriceQuery } from "./respond"
+import { replyToPriceCommand, replyToPriceControl, replyToPriceQuery } from "./respond"
 
 // web's committed synthetic snapshot, read the way the bot reads a local export root. Every
 // quote, shop and price here is made up: the real ones are private and never reach a test.
@@ -103,7 +103,35 @@ describe("a name spelled the same on both printings", () => {
       const [title, overview] = priced.container.components
       expect(title).toEqual({ type: 10, content: heading })
       expect(overview).toMatchObject({ type: 10, content: expect.stringContaining(`${number} ·`) })
+      // The suggestion /sve-card offers for the name prices that same printing once picked.
+      const [suggestion] = suggestCards(alike, "Prototype Dragoon", { defaultLang })
+      expect(suggestion?.name).toBe(`${heading.slice(3).split("\n")[0] ?? ""} · ${number}`)
+      const picked = await replyToPriceCommand(alike, suggestion?.value ?? "", { defaultLang })
+      expect(picked).toEqual(priced)
     }
+  })
+})
+
+describe("the value /sve-price is sent", () => {
+  it("prices the printing a picked suggestion names, the EN or the JP one", async () => {
+    for (const [typed, number] of [
+      ["BP01EN-030", "BP01EN-030"],
+      ["BP01-030", "BP01-030"],
+    ] as const) {
+      const [suggestion] = suggestCards(data, typed)
+      expect(suggestion?.name).toContain(`· ${number}`)
+      const picked = await replyToPriceCommand(data, suggestion?.value ?? "", { defaultLang: "en" })
+      const overview = picked.container.components[1]
+      expect(overview).toMatchObject({ type: 10, content: expect.stringContaining(`${number} ·`) })
+    }
+  })
+
+  it("looks up typed text as a query, and a value it cannot read as nothing found", async () => {
+    expect(await replyToPriceCommand(data, "BP01-002")).toEqual(
+      await replyToPriceQuery(data, "BP01-002"),
+    )
+    const missing = await replyToPriceCommand(data, "zzzzzz", { defaultLang: "en" })
+    expect(missing).toEqual(await replyToPriceQuery(data, "zzzzzz", { defaultLang: "en" }))
   })
 })
 
