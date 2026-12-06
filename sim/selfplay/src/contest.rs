@@ -798,12 +798,11 @@ mod tests {
 
     #[test]
     fn unfinished_matches_are_scored_as_the_contest_states_and_listed_apart() {
+        // Forfeits and limit draws give the adjudicated tally a larger denominator.
         let games = [
             [won(Some("a")), won(Some("a"))],
             [won(None), won(Some("a"))],
-            // `b` gave no answer; then `a` lost on the rules.
             [failed("no_answer", Some("b")), won(Some("b"))],
-            // A count limit stopped the first match; `a`'s answer was refused in the second.
             [
                 failed("decision_limit", None),
                 failed("rejected", Some("a")),
