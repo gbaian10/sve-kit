@@ -652,6 +652,76 @@ python3 .github/ci/rust_tests.py bench --locked -p sve-selfplay --bench engine -
   '::matches::(full_match|open_match)(::elf-royal|\[elf-royal\])$'
 ```
 
+### Native branches
+
+`speculation.json` fixes the authoritative match prefix and the sequence of native candidate
+indices. The branch workload uses equal weights, hypothesis seed 2825, 64 candidates and
+5,000 decision edges. The benchmark checks the loaded snapshot, selection, resolved rules and
+keywords, and the fingerprint of each prefix, authorized stop, candidate sequence, outcome and complete decision.
+It reopens the stop before sampling. The opening case also changes the opponent's hidden hand
+while keeping the same authorized stop and hypothesis. Treat fixture or weight changes as a
+new baseline.
+
+The decision suite samples each distinct authority stop once. The additional turn start and
+rollback cases reuse the opening and payment stops to measure other native edges from them.
+
+| Benchmark                                                   | Measured operation                                                                                                                                  |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `speculation::advance_native`                               | Apply the last fixed answer on a prepared fork, through to the next native stop. Includes the rules' own copies and question building.              |
+| `speculation::fork_drop`, `speculation::fork_drop_siblings` | Fork and drop one branch while holding the parent, with zero or three other live siblings.                                                          |
+| `speculation::root`                                         | Construct a new hypothetical game from the authorized stop and a prepared hypothesis.                                                               |
+| `speculation::score`                                        | Build the branch's authorized observation and evaluate it with the material scorer.                                                                 |
+| `speculation::decision`                                     | Ask a fresh one-step strategy for a command. Includes root creation, candidate enumeration, the rules' advances, scoring and dropping the branches. |
+
+```bash
+python3 .github/ci/rust_tests.py bench --locked -p sve-selfplay --bench engine -- 'speculation::'
+```
+
+For adjacent A/B runs, build the same harness and inputs against each engine revision and use
+the same logical CPU. The serial entry point names one operation and fixture with
+`SVE_BENCH_CASE=operation:case`. `SVE_BENCH_RUNS` controls the number of samples.
+Time mode emits wall and thread CPU (`CLOCK_THREAD_CPUTIME_ID`) nanoseconds plus process peak RSS in KiB.
+Compare medians and tails per edge
+for `advance_native` and per submission for `full_match`. For `decision`, retain the
+per-decision total and report candidate and successful edge counts alongside it.
+
+```bash
+SVE_BENCH_CASE=full_match:elf-royal SVE_BENCH_RUNS=10 \
+  taskset -c 2 python3 .github/ci/rust_tests.py bench --locked -p sve-selfplay --bench engine
+```
+
+Measure allocations separately with `--features bench-alloc` and the Divan entry point.
+Its counts distinguish new allocations from reallocations. A separate serial work run
+uses `SVE_BENCH_MODE=work` and `--features bench-probes`. It counts whole-game clones,
+mutable object accesses and insertions, distinct slot indices and logical pages of 16 slots.
+`writes`, `slots` and `pages` include temporary probes, rollback targets and hypothetical
+deals, and deduplicate by slot number across tables. The `live_` counts keep only the table
+of the game a hosted submission is applied to, during that submission, in the host and in
+every hypothetical branch. These are logical pages over the flat table. `game_clones` counts
+copies of the whole game, not the separate state copy each rule decision makes. Sibling
+preparations stay outside the sample.
+
+On Linux/glibc, the allocation trace counts allocations exactly and samples stacks independently.
+Use a build with line tables, compile the interceptor and apply it to the benchmark executable.
+The Cargo runner keeps the interceptor scoped to that executable. Run the summary against
+the exact executable reported by Cargo.
+
+```bash
+cc -O2 -fPIC -shared sim/selfplay/benches/engine/alloc-profile.c -ldl -o /tmp/sve-alloc.so
+CARGO_PROFILE_RELEASE_DEBUG=line-tables-only \
+CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER='env LD_PRELOAD=/tmp/sve-alloc.so SVE_ALLOC_LOG=/tmp/sve-alloc.raw' \
+SVE_BENCH_CASE=full_match:elf-royal SVE_BENCH_MODE=trace SVE_BENCH_RUNS=4 \
+  taskset -c 2 python3 .github/ci/rust_tests.py bench --locked -p sve-selfplay --bench engine
+python3 sim/selfplay/benches/engine/profile.py target/release/deps/engine-REPLACE_WITH_HASH /tmp/sve-alloc.raw
+```
+
+The report lists alloc/realloc counts and requested bytes by sample, plus stack groups and
+ranked call paths. The groups count each sampled allocation once. Whole-game and state copy
+calls take precedence over the data structures they copy. `SVE_BENCH_EVIDENCE` takes an
+existing directory and writes the three full-match records, ordered length-framed deliveries
+with their destination seats, and the SHA-256 of the terminal referee projection for byte
+comparison.
+
 ## Tests
 
 `python3 .github/ci/rust_tests.py test --locked -p sve-selfplay` plays a synthetic export end

@@ -13,6 +13,7 @@ workspace = true
 [features]
 default = ["runner"]
 runner = ["dep:sve-scenario-runner"]
+bench-probes = []
 
 [dependencies]
 serde = { version = "1", features = ["derive", "rc"] }

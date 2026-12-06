@@ -13,14 +13,19 @@ extern crate alloc;
 mod fixture;
 mod loading;
 mod matches;
+mod measure;
 #[path = "../../tests/support/public_cards.rs"]
 mod public_cards;
 #[path = "../../../engine/tests/support/rule_fixtures.rs"]
 mod rule_fixtures;
 mod scenarios;
+mod speculation;
 
+use measure::{Mode, Samples};
 use public_cards::Inputs;
+use std::env::{var, var_os};
 use std::io::{Write as _, stdout};
+use std::path::Path;
 use std::sync::{LazyLock, Mutex};
 
 static INPUTS: LazyLock<Inputs> = LazyLock::new(public_cards::inputs);
@@ -28,12 +33,32 @@ static INPUTS: LazyLock<Inputs> = LazyLock::new(public_cards::inputs);
 // Writing during a benchmark would interrupt Divan's timing table.
 static NOTES: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
+#[cfg(feature = "bench-alloc")]
+#[global_allocator]
+static ALLOC: divan::AllocProfiler = divan::AllocProfiler::system();
+
 fn note(line: String) {
     NOTES.lock().unwrap().push(line);
 }
 
 fn main() {
-    divan::main();
+    if let Some(folder) = var_os("SVE_BENCH_EVIDENCE") {
+        matches::verify(Path::new(&folder));
+    } else if let Ok(selection) = var("SVE_BENCH_CASE") {
+        let (operation, case) = selection.split_once(':').unwrap();
+        let samples = Samples::Serial {
+            name: selection.clone(),
+            mode: Mode::from_env(),
+            runs: var("SVE_BENCH_RUNS").map_or(1, |value| value.parse().unwrap()),
+        };
+        if operation == "full_match" {
+            matches::measure(case, samples);
+        } else {
+            speculation::measure(operation, case, samples);
+        }
+    } else {
+        divan::main();
+    }
     let mut output = stdout().lock();
     for line in NOTES.lock().unwrap().iter() {
         drop(writeln!(output, "{line}"));
