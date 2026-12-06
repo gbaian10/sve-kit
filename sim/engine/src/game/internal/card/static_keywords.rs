@@ -267,41 +267,42 @@ impl Game {
         if recipient.zone != "field" {
             return Ok(keywords);
         }
-        let providers = self.field_ids().into_iter().chain(
+        let providers = self.field_members().chain(
             self.state
                 .objects
                 .values()
                 .filter(|object| matches!(object.zone.as_str(), "equipment" | "ex"))
-                .map(|object| object.id.clone()),
+                .map(|object| object.id.as_str()),
         );
         for source in providers {
-            let zone = if self.object(&source)?.zone == "equipment" {
+            let object = self.object(source)?;
+            let zone = if object.zone == "equipment" {
                 if recipient.state.is(Flag::Silenced) {
                     continue;
                 }
                 ZoneKind::Equipment
-            } else if self.object(&source)?.zone == "ex" {
+            } else if object.zone == "ex" {
                 ZoneKind::Ex
             } else {
                 ZoneKind::Field
             };
-            if !self.effective_printing_loaded(&source)?
-                && !self.internal_has_local_definitions(&source)
+            if !self.effective_printing_loaded(source)?
+                && !self.internal_has_local_definitions(source)
             {
                 continue;
             }
-            let static_abilities = self
-                .internal_local_abilities(&source)?
+            let mut static_abilities = self
+                .internal_local_abilities(source)?
                 .into_iter()
                 .filter(|located| {
                     static_declarations::contains(&located.node, Family::Grant)
                         && located.node.active_zones.contains(&zone)
                 })
-                .collect::<Vec<_>>();
-            if static_abilities.is_empty() {
+                .peekable();
+            if static_abilities.peek().is_none() {
                 continue;
             }
-            let execution = self.provider_execution(&source, None)?;
+            let execution = self.provider_execution(source, None)?;
             let member = execution.reference(self, holder)?;
             for located in static_abilities {
                 for effect in &located.node.declarations {
@@ -332,7 +333,7 @@ impl Game {
                     for ability in abilities {
                         keywords.push((
                             ability.clone(),
-                            self.internal_static_origin(&source, &located, id.0)?,
+                            self.internal_static_origin(source, &located, id.0)?,
                         ));
                     }
                 }

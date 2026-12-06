@@ -255,12 +255,8 @@ impl Execution {
             .event_reads
             .entry_subject()
             .filter(|subject| subject.information.is_some())
-            && let Some((id, _)) = game
-                .state
-                .ir_objects
-                .iter()
-                .find(|(_, id)| **id == subject.reference.id.0)
-            && ids.contains(id)
+            && let Some(id) = game.state.ir_objects.id(subject.reference.id.0)
+            && ids.iter().any(|candidate| candidate == id)
             && game.object(id)?.zone == "field"
             && game.object(id)?.generation == subject.reference.generation.0
         {
@@ -346,7 +342,7 @@ impl Execution {
                 && *view == CharacteristicView::Original
                 && matches!(read, NumberRead::Cost { .. })
             {
-                return super::cost::printed_cost(&game.internal_cost_print(id)?["cost"]);
+                return game.internal_printed_cost(id)?.amount();
             }
             if *view != CharacteristicView::Effective {
                 return Err(unsupported("number characteristic view"));
@@ -393,11 +389,7 @@ impl Execution {
             .filter(|subject| subject.expression == expression)
             .ok_or_else(|| invalid("numeric read belongs to another event"))?;
         if matches!(object, ObjectView::LastKnown { .. })
-            && let Some((id, _)) = game
-                .state
-                .ir_objects
-                .iter()
-                .find(|(_, id)| **id == subject.reference.id.0)
+            && let Some(id) = game.state.ir_objects.id(subject.reference.id.0)
             && game.state.objects.get(id).is_some_and(|current| {
                 current.zone == "field" && current.generation == subject.reference.generation.0
             })
@@ -478,9 +470,7 @@ impl SourceInformation {
         let id = game
             .state
             .ir_objects
-            .iter()
-            .find(|(_, number)| **number == source.holder.id.0)
-            .map(|(id, _)| id.as_str())
+            .id(source.holder.id.0)
             .ok_or_else(|| invalid("missing source identity"))?;
         if snapshot.view.object != source.holder {
             return Err(invalid("foreign source snapshot"));
@@ -520,9 +510,7 @@ impl SourceInformation {
         let id = game
             .state
             .ir_objects
-            .iter()
-            .find(|(_, number)| **number == after.id.0)
-            .map(|(id, _)| id.as_str())
+            .id(after.id.0)
             .ok_or_else(|| invalid("missing followed source identity"))?;
         self.holder = after;
         self.event_holder = after;
@@ -571,9 +559,7 @@ impl SourceInformation {
         let id = game
             .state
             .ir_objects
-            .iter()
-            .find(|(_, number)| **number == self.holder.id.0)
-            .map(|(id, _)| id.as_str())
+            .id(self.holder.id.0)
             .ok_or_else(|| invalid("missing source identity"))?;
         if game.object(id)?.zone != self.zone {
             return Err(invalid(
@@ -660,16 +646,14 @@ impl Game {
         let id = self
             .state
             .ir_objects
-            .iter()
-            .find(|(_, number)| **number == reference.id.0)
-            .map(|(id, _)| id.as_str())
+            .id(reference.id.0)
             .ok_or_else(|| invalid("unregistered source identity"))?;
         let current = self.object(id)?;
         if current.generation != reference.generation.0 {
             return Err(invalid("stale Current information read"));
         }
         let printed = self.face(id)?;
-        let cost = super::cost::printed_cost(&self.internal_cost_print(id)?["cost"])?;
+        let cost = self.internal_printed_cost(id)?.amount()?;
         // A non-follower has no attack/life; only a valid view can yield rules-absent zero.
         let (original_attack, original_life, attack, life) =
             if self.object_type(id)?.contains("フォロワー") {

@@ -5,8 +5,8 @@ use sha2::{Digest as _, Sha256};
 use sve_battle_contract::question::{ChoiceValue, QuestionShape, QuestionUse};
 use sve_battle_contract::{Answer, Command, Seat};
 use sve_battle_host::wire::viewer_of;
-use sve_engine::game::player::{SubmissionKind, Viewer};
-use sve_engine::policy::{BasicPolicy, PolicyFailure, RandomPolicy, Stop, Strategy};
+use sve_engine::game::player::{Hypothesis, SubmissionKind, Viewer};
+use sve_engine::policy::{BasicPolicy, Lookahead, PolicyFailure, RandomPolicy, Stop, Strategy};
 
 /// A strategy as a baseline and a record name it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -16,6 +16,8 @@ pub enum Kind {
     Random,
     /// The engine's basic policy.
     Basic,
+    /// The engine's one-step policy, which supposes the cards its seat cannot see.
+    Lookahead,
 }
 
 /// The seed the strategies of the match `seed` names draw from.
@@ -37,10 +39,37 @@ impl Kind {
     /// its own stream.
     #[must_use]
     pub fn seat(self, seat: Seat, seed: u64) -> Box<dyn Strategy> {
+        self.seat_assuming(seat, seed, None)
+    }
+
+    /// Whether a seat of this kind supposes hidden cards, and so plays as it is named only
+    /// when it is given a hypothesis.
+    #[must_use]
+    pub const fn supposes(self) -> bool {
+        matches!(self, Self::Lookahead)
+    }
+
+    /// [`Self::seat`] for a seat that may assume `assumed` of the cards it cannot see. A kind
+    /// that supposes nothing ignores it.
+    #[must_use]
+    pub fn seat_assuming(
+        self,
+        seat: Seat,
+        seed: u64,
+        assumed: Option<Hypothesis>,
+    ) -> Box<dyn Strategy> {
         let viewer = viewer_of(seat);
         match self {
             Self::Random => Box::new(RandomPolicy::new(drawn(seed), viewer)),
             Self::Basic => Box::new(BasicPolicy::new(viewer)),
+            Self::Lookahead => {
+                // Each seat supposes on streams of its own.
+                let stream = match seat {
+                    Seat::P1 => drawn(seed),
+                    Seat::P2 => !drawn(seed),
+                };
+                Box::new(Lookahead::new(viewer, assumed, stream))
+            }
         }
     }
 }

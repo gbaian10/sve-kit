@@ -1,6 +1,6 @@
-use super::super::{Context, Execution, player_id};
+use super::super::{Context, Execution, ObjectIdentities, player_id};
 use super::{Game, Result};
-use crate::ir::{Generation, ObjectId};
+use crate::ir::Generation;
 
 impl Game {
     pub(in crate::game::internal) fn provider_execution(
@@ -11,15 +11,7 @@ impl Game {
         let object = self.object(source)?;
         // Payment selectors must use the caller's identities, without inheriting its private slots.
         let ids = caller.map_or_else(
-            || {
-                self.state
-                    .objects
-                    .keys()
-                    .cloned()
-                    .zip(1_u64..)
-                    .map(|(id, number)| (ObjectId(number), id))
-                    .collect()
-            },
+            || ObjectIdentities::Ordered(self.state.objects.order()),
             |execution| execution.ids.clone(),
         );
         // Provider reads cannot recursively capture play counts or inherit private caller slots.
@@ -31,6 +23,7 @@ impl Game {
                 controller: player_id(&object.controller)?,
             },
             ids,
+            Some(&object.zone),
         ))
     }
 }

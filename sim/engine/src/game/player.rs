@@ -17,6 +17,7 @@ mod occurrences;
 mod opening;
 mod pipeline;
 mod selection;
+mod speculation;
 mod strict;
 
 pub use closing::{ClosingAnswer, ClosingQuestion};
@@ -45,6 +46,7 @@ pub use selection::{
     DistributionQuestion, SelectionDestination, SelectionGroup, SelectionMember, SelectionQuestion,
     SelectionRole,
 };
+pub use speculation::{Hypothesis, HypothesisError, SpeculationError};
 pub use strict::{AdmissionGap, AdmissionGapReason, StrictAdmission, StrictStartError};
 
 pub use super::internal::{Answer, DamageShare, SearchAnswer, TargetRoleAssignment};

@@ -165,7 +165,7 @@ impl Reader for Candidate<'_> {
                 i64::try_from(self.game.card_counter(self.id, kind)?.0).map_err(invalid)?
             }
             NumberProperty::Cost(CharacteristicView::Original) => {
-                super::super::cost::printed_cost(&self.game.internal_cost_print(self.id)?["cost"])?
+                self.game.internal_printed_cost(self.id)?.amount()?
             }
             NumberProperty::Cost(CharacteristicView::Effective) => {
                 self.game.internal_effective_cost(self.id)?

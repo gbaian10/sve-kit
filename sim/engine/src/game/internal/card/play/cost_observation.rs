@@ -2,6 +2,7 @@
 
 use super::x_pp::Budget;
 use super::{Execution, Game, PlayState, Result, Slot, Wait};
+use crate::game::object_table::ObjectIdentities;
 use crate::game::player::Viewer;
 use crate::game::player::observation::{
     CardCostQuote, CostGroup, CostGroupKind, CostLine, CostObservation, CostSummary, PendingCost,
@@ -9,9 +10,9 @@ use crate::game::player::observation::{
 };
 use crate::ir::{
     AbilityKind, Action, Binding, CostSpec, CostStep, DecisionKind, DiscardMode, Generation, Int,
-    Nat, NumericChange, ObjectId, PlaySlot, Resource, Selector, x_pp,
+    Nat, NumericChange, PlaySlot, Resource, Selector, x_pp,
 };
-use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::collections::BTreeSet;
 
 fn pp_binding(costs: &CostSpec) -> Option<Binding<Nat>> {
     let CostSpec::Ordered { steps } = costs else {
@@ -460,7 +461,7 @@ impl Game {
         &self,
         holder: &str,
         perspective: Viewer,
-        ids: BTreeMap<ObjectId, String>,
+        ids: ObjectIdentities,
     ) -> Result<CostSummary> {
         let object = self.object(holder)?;
         let execution = self.card_execution(

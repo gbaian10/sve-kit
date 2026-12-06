@@ -1066,7 +1066,7 @@ impl Game {
             .iter()
             .map(|&card| {
                 let id = execution.object_id(card)?;
-                let cost = super::cost::printed_cost(&self.internal_cost_print(id)?["cost"])?;
+                let cost = self.internal_printed_cost(id)?.amount()?;
                 Ok((card, cost))
             })
             .collect::<Result<Vec<_>>>()?;

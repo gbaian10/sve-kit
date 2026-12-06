@@ -1,5 +1,4 @@
 //! Entry matching runs after the whole successful batch has installed its effective information.
-use super::super::super::cost::printed_cost;
 use super::delayed::DelayedEntry;
 use super::{
     Ability, AbilityKind, AbilityOrigin, Cause, EventPattern, EventPayload, EventSnapshotPolicy,
@@ -265,7 +264,7 @@ impl Game {
             let entry_controller = player_id(&self.object(&old.id)?.controller)?;
             let characters = self.internal_characteristics(&old.id)?;
             let original_cost = if reads_original_cost {
-                Some(printed_cost(&self.internal_cost_print(&old.id)?["cost"])?)
+                Some(self.internal_printed_cost(&old.id)?.amount()?)
             } else {
                 None
             };

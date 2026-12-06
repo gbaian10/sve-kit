@@ -49,6 +49,11 @@ pub(in crate::game) fn zone_positions_visible(zone: &str, owned: bool) -> bool {
     zone != "limit_break" && (zone != "hand" || owned)
 }
 
+pub(super) fn card_state_visible(perspective: Viewer, object: &Object) -> bool {
+    !matches!(object.zone.as_str(), "hand" | "deck" | "evolve_deck")
+        || (object.controller == seat(perspective) && object.zone != "deck")
+}
+
 /// Player-visible zones, including attached evolution cards.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ObservedZone {
@@ -386,7 +391,7 @@ impl Game {
             .map_err(|_authority_error| invalid("player observation unavailable"))
     }
 
-    pub(super) fn observed_turn(&self, perspective: Viewer) -> Result<TurnObservation> {
+    pub(crate) fn observed_turn(&self, perspective: Viewer) -> Result<TurnObservation> {
         self.observed_from(perspective).player_turn()
     }
 
@@ -843,9 +848,7 @@ impl Game {
                 .ok_or_else(|| invalid("unknown effective card face"))?;
             (&source.card, face)
         };
-        let public_state = !matches!(object.zone.as_str(), "hand" | "deck" | "evolve_deck")
-            || (object.controller == seat(perspective) && object.zone != "deck");
-        let state = public_state
+        let state = card_state_visible(perspective, object)
             .then(|| self.observed_card_state(perspective, id, object))
             .transpose()?;
         Ok(CardProperties {

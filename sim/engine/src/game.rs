@@ -20,6 +20,7 @@ mod legal;
 mod limit_break;
 mod movement;
 mod object_state;
+mod object_table;
 mod opening;
 mod placement;
 pub mod player;
@@ -52,12 +53,13 @@ use alloc::sync::Arc;
 use core::fmt;
 use knowledge::Knowledge;
 use object_state::ObjectState;
+use object_table::{ObjectNumbers, ObjectTable};
 use player_state::{Leader, Member, Players, Pp, Seat, Zone, Zones};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::catalog::{Catalog, PrintingSlot};
+use crate::catalog::{Catalog, PrintedFaceFacts, PrintingSlot};
 use crate::random::Random;
 use crate::{EngineFailure, Result, invalid};
 
@@ -183,7 +185,7 @@ struct EventOccurrence {
 #[serde(deny_unknown_fields)]
 struct State {
     players: Players,
-    objects: BTreeMap<String, Object>,
+    objects: ObjectTable,
     turn: Value,
     room: Value,
     flow: Value,
@@ -225,7 +227,7 @@ struct State {
     ir_epoch: u64,
     /// Typed physical identities; numbers are never reassigned within one game.
     #[serde(default)]
-    ir_objects: BTreeMap<String, u64>,
+    ir_objects: ObjectNumbers,
     #[serde(default)]
     next_ir_object: u64,
     #[serde(default)]
@@ -411,7 +413,7 @@ impl Game {
                 "legacy extra-turn state does not record the suspended normal turn".into(),
             ));
         }
-        let mut objects = BTreeMap::new();
+        let mut objects = ObjectTable::default();
         let mut read_player = |seat: Seat| {
             let seat = seat.name();
             let entry = &position["players"][seat];
@@ -472,23 +474,17 @@ impl Game {
                     if let Some(face_up) = item.get("face_up") {
                         attrs["face_up"] = face_up.clone();
                     }
-                    if objects
-                        .insert(
-                            id.clone(),
-                            Object {
-                                id: id.clone(),
-                                printing_slot: catalog.printing_slot(&card),
-                                card,
-                                owner: owner.into(),
-                                controller: seat.into(),
-                                zone: zone.into(),
-                                generation: 0,
-                                state: ObjectState::from_legacy(attrs),
-                                copied_characteristics: None,
-                            },
-                        )
-                        .is_some()
-                    {
+                    if !objects.insert(Object {
+                        id: id.clone(),
+                        printing_slot: catalog.printing_slot(&card),
+                        card,
+                        owner: owner.into(),
+                        controller: seat.into(),
+                        zone: zone.into(),
+                        generation: 0,
+                        state: ObjectState::from_legacy(attrs),
+                        copied_characteristics: None,
+                    }) {
                         return Err(invalid(format!("duplicate physical id: {id}")));
                     }
                     ids.push(Member::Object(id));
@@ -566,7 +562,7 @@ impl Game {
             next_decision: 1,
             draws_failed: BTreeSet::new(),
             ir_epoch: 0,
-            ir_objects: BTreeMap::new(),
+            ir_objects: ObjectNumbers::default(),
             next_ir_object: 0,
             ir_numeric: BTreeMap::new(),
             ir_keywords: BTreeMap::new(),
@@ -656,7 +652,7 @@ impl Game {
     }
 
     fn initialize_evolved(&mut self, setup: &Value) -> Result<()> {
-        let ids: Vec<_> = self.state.objects.keys().cloned().collect();
+        let ids: Vec<_> = self.state.objects.keys().map(str::to_owned).collect();
         for id in ids {
             let object = self.object(&id)?.clone();
             let evolved = object.state.evolved_with().unwrap_or_default();
@@ -695,7 +691,7 @@ impl Game {
     }
 
     fn initialize_history(&mut self, setup: &Value) -> Result<()> {
-        for object in self.state.objects.values_mut() {
+        self.state.objects.for_each_mut(|object| {
             if !object.state.has_number(ObjectNumber::AttacksThisTurn)
                 && let Some(count) = self.state.counters.get(&format!("{}.attacks", object.id))
             {
@@ -703,7 +699,7 @@ impl Game {
                     .state
                     .set_number(ObjectNumber::AttacksThisTurn, *count);
             }
-        }
+        });
         let semantic = &setup["semantic_state"];
         for key in [
             "continuous_effects",
@@ -784,39 +780,62 @@ impl Game {
     }
 
     fn information_source(&self, id: &str) -> Result<&Object> {
-        let object = self.object(id)?;
-        Ok(object
+        Ok(self.information_source_for(self.object(id)?))
+    }
+
+    fn information_source_for<'game>(&'game self, object: &'game Object) -> &'game Object {
+        object
             .state
             .evolved_with()
             .and_then(|evolved_id| self.state.objects.get(evolved_id))
-            .unwrap_or(object))
+            .unwrap_or(object)
     }
     fn information_print(&self, id: &str) -> Result<(&str, usize)> {
         let object = self.object(id)?;
         if let Some(copied) = &object.copied_characteristics {
             return Ok((&copied.print.card, copied.print.face));
         }
-        self.physical_information_print(id)
-    }
-
-    fn physical_information_print(&self, id: &str) -> Result<(&str, usize)> {
-        let (source, face) = self.physical_information_face(id)?;
+        let (source, face) = self.physical_information_face(object)?;
         Ok((&source.card, face))
     }
 
-    fn physical_information_face(&self, id: &str) -> Result<(&Object, usize)> {
-        let source = self.information_source(id)?;
+    fn physical_information_print(&self, id: &str) -> Result<(&str, usize)> {
+        let (source, face) = self.physical_information_face(self.object(id)?)?;
+        Ok((&source.card, face))
+    }
+
+    fn physical_information_face<'game>(
+        &'game self,
+        object: &'game Object,
+    ) -> Result<(&'game Object, usize)> {
+        let source = self.information_source_for(object);
         let face = usize::try_from(source.state.signed_face_or_front()).map_err(invalid)?;
         Ok((source, face))
     }
 
-    fn face(&self, id: &str) -> Result<&Value> {
-        if let Some(copied) = &self.object(id)?.copied_characteristics {
-            return self.catalog.face(&copied.print.card, copied.print.face);
+    fn information_face<'game>(
+        &'game self,
+        object: &'game Object,
+    ) -> Result<(&'game str, usize, Option<PrintingSlot>)> {
+        if let Some(copied) = &object.copied_characteristics {
+            return Ok((
+                &copied.print.card,
+                copied.print.face,
+                self.catalog.printing_slot(&copied.print.card),
+            ));
         }
-        let (source, face) = self.physical_information_face(id)?;
-        self.catalog
-            .face_at(self.object_printing_slot(source), &source.card, face)
+        let (source, face) = self.physical_information_face(object)?;
+        Ok((&source.card, face, self.object_printing_slot(source)))
+    }
+
+    fn face(&self, id: &str) -> Result<&Value> {
+        let (card, face, slot) = self.information_face(self.object(id)?)?;
+        self.catalog.face_at(slot, card, face)
+    }
+
+    fn printed_face(&self, object: &Object) -> Result<&PrintedFaceFacts> {
+        let (card, face, slot) = self.information_face(object)?;
+        self.catalog.printed_face(slot, card, face)
     }
     fn object_type(&self, id: &str) -> Result<&str> {
         if let Some(kind) = self.internal_effective_kind(id)? {
@@ -826,13 +845,22 @@ impl Game {
         Ok(object
             .state
             .text(ObjectText::CardType)
-            .unwrap_or(string(&self.face(id)?["card_type"])))
+            .unwrap_or(&self.printed_face(object)?.kind))
     }
+    fn objects_to_validate(&self) -> impl Iterator<Item = &Object> {
+        // Erased objects retain their identities for earlier effects, but cannot supply a rule
+        // or require a printing to have been admitted by a hypothetical deck.
+        self.state
+            .objects
+            .values()
+            .filter(|object| self.replay.deal.is_none() || object.zone != "void")
+    }
+
     fn require_ability_sources(&self, query: &str) -> Result<()> {
         if !self.card_runtime.is_empty() {
             // A subscription can originate outside the field.
             let query = format!("{query} active zones");
-            for object in self.state.objects.values() {
+            for object in self.objects_to_validate() {
                 self.require_object_abilities(object, &query)?;
             }
         }
@@ -892,6 +920,9 @@ impl Game {
         let node = self.replay.node.as_deref().unwrap_or(&self.node);
         let id = format!("{node}:e{}", self.state.next_event);
         self.state.next_event = self.state.next_event.saturating_add(1);
+        if self.player_events.suppressed() {
+            return id;
+        }
         if event.get("by").is_none()
             && let Some(rule) = cause["rule"].as_str()
         {

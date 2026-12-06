@@ -27,7 +27,7 @@ use crate::ir::{
 };
 use crate::ir::{
     AbilityKind, AbilityQualification, Action, Binding, Bool, Cardinality, LimitSpec, ModeUse,
-    ObjectId, ObjectOperand, ObjectRef, PaymentTime, PlaySpec, PlayerRef, ReceiptId, RecipientSet,
+    ObjectOperand, ObjectRef, PaymentTime, PlaySpec, PlayerRef, ReceiptId, RecipientSet,
     SelectionSnapshot, Selector, TargetRoleAnswer, TurnId,
 };
 use crate::ir::{
@@ -171,6 +171,11 @@ struct SelectionOrigin {
 }
 
 impl PlayState {
+    /// Drop the board this play read its targets from.
+    pub(in crate::game::internal) fn forget_snapshot(&mut self) {
+        self.snapshot = None;
+    }
+
     pub(super) fn card_play_payment_receipt(&self, execution: &Execution) -> Result<ReceiptId> {
         if execution.ability.is_none() {
             return Ok(ReceiptId(0));
@@ -1403,9 +1408,14 @@ impl Game {
     pub(in crate::game::internal) fn card_execution(
         &self,
         context: Context,
-        ids: BTreeMap<ObjectId, String>,
+        ids: super::super::ObjectIdentities,
     ) -> Result<Execution> {
-        let mut execution = self.provider_card_execution(context, ids);
+        let zone = self
+            .state
+            .objects
+            .get(&context.source)
+            .map(|object| object.zone.as_str());
+        let mut execution = self.provider_card_execution(context, ids, zone);
         execution.play_counts = self.internal_play_counts()?;
         Ok(execution)
     }
@@ -1413,17 +1423,14 @@ impl Game {
     pub(in crate::game::internal) fn provider_card_execution(
         &self,
         context: Context,
-        ids: BTreeMap<ObjectId, String>,
+        ids: super::super::ObjectIdentities,
+        zone: Option<&str>,
     ) -> Execution {
-        let play_origin =
-            self.state
-                .objects
-                .get(&context.source)
-                .and_then(|object| match object.zone.as_str() {
-                    "hand" => Some(ZoneKind::Hand),
-                    "ex" => Some(ZoneKind::Ex),
-                    _ => None,
-                });
+        let play_origin = match zone {
+            Some("hand") => Some(ZoneKind::Hand),
+            Some("ex") => Some(ZoneKind::Ex),
+            _ => None,
+        };
         Execution {
             plan: None,
             terminated: false,

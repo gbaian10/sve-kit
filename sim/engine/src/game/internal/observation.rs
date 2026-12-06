@@ -147,11 +147,7 @@ impl ObjectLink {
     }
 
     pub(super) fn reference(game: &Game, number: u64, generation: u64) -> Option<Self> {
-        let (holder, _) = game
-            .state
-            .ir_objects
-            .iter()
-            .find(|(_, value)| **value == number)?;
+        let holder = game.state.ir_objects.id(number)?;
         Some(Self::capture(game, holder, generation))
     }
 

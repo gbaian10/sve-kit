@@ -152,14 +152,20 @@ and one seed for the engine and every answer.
 `strategies` seats one strategy per seat, in seat order. Without it both seats draw their
 answers from one random stream, as in `run`.
 
-| Strategy | Answers                                                                                                 |
-| -------- | ------------------------------------------------------------------------------------------------------- |
-| `random` | At random inside the domain each question states, each seat from its own stream                         |
-| `basic`  | The engine's basic policy chooses deterministically from the seat's current question and strategy state |
+| Strategy    | Answers                                                                                                                                                                                                         |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `random`    | At random inside the domain each question states, each seat from its own stream                                                                                                                                 |
+| `basic`     | The engine's basic policy chooses deterministically from the seat's current question and strategy state                                                                                                         |
+| `lookahead` | At each main action, the engine's one-step policy tries each action on a hypothetical game up to its seat's next main action and keeps the best-valued outcome; it answers every other question as `basic` does |
 
 The host consults a seat's strategy in that seat's place. The strategy is given that seat's
 observation and question and nothing of the other seat, the authority or the engine seed:
 a strategy that draws is seeded from a one-way digest of the match's seed.
+
+A `lookahead` seat supposes the cards it cannot see. It assumes the two deck lists of the
+match's setup, as in a room where both lists are public: how many copies of each card, never
+their order or where they are. Its hypothetical games draw from the seat's own stream. The
+native tool seats it; `replay-wasm.mjs` does not.
 
 The command writes every original record to `records.jsonl`. Each unfinished match or
 divergent replay also has an entry in `failures.jsonl` and a failure group in `summary.json`.
@@ -280,6 +286,7 @@ differs keeps its result, adds `diverged` and is held against the `engine`; its 
 | Responsible | Ends                                                                       | Meaning                                                      |
 | ----------- | -------------------------------------------------------------------------- | ------------------------------------------------------------ |
 | `engine`    | `engine_fault`, `host_error`, `invariant`, `load`, `panic`, `first_player` | The authority, the host or this tool                         |
+| `engine`    | `strategy`                                                                 | The arena could not supply a strategy's assumed decks        |
 | `engine`    | `no_answer`, `rejected` at the first-player question                       | The referee answers that question, not a strategy            |
 | `engine`    | `replay`                                                                   | The replay differed from the recorded match                  |
 | `a` or `b`  | Any other `no_answer`, `rejected`                                          | The strategy of the seat whose answer was missing or refused |
@@ -530,8 +537,9 @@ recompute a judgement without this tool.
 | `first_player`   | A match reached a rules result with a different first player than its schedule specified                                   |
 | `decision_limit` | The match reached the submission limit before a rules result (default 3,000)                                               |
 | `event_limit`    | One submission exceeded the event limit for a seat (default 2,000)                                                         |
+| `strategy`       | The arena could not supply the assumed decks a strategy needs before play                                                  |
 | `load`           | The decks did not open                                                                                                     |
-| `panic`          | The host panicked                                                                                                          |
+| `panic`          | The host panicked while preparing decks, opening or running the match                                                      |
 | `replay`         | Only in a replay: the match or a seated strategy no longer follows the record                                              |
 | `record_end`     | Only in a replay: the record has no command for the open question                                                          |
 

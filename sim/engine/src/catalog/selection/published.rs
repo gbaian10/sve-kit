@@ -1,18 +1,19 @@
 //! Prepare one verified snapshot's programs for reuse by matches.
 
 use super::{CandidateAdmission, Catalog, Owner, SelectedEffects, accept, register_printing};
+use crate::catalog::rule_bindings::digest;
 use crate::catalog::{EngineIdentityInput, PrintedTriggerIcon};
 use crate::ir::lowering::{CurrentCardProgram, ProgramFace, lower_program};
 use crate::{Result, invalid};
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
 use core::mem::take;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::Mutex;
 
 /// Permanent identity and rules facts for one native printing in the same snapshot.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ProgramPrinting {
     /// Permanent identifier of this printing.
@@ -92,6 +93,20 @@ impl SnapshotPrograms {
         catalogue.validate_token_templates()?;
         catalogue.bind_rules(snapshot, keywords, &[], rules, identity)?;
         verified.bind_trigger_icons(&mut catalogue, icons)?;
+        let printings = serde_json::to_vec(printings).map_err(invalid)?;
+        let identity = serde_json::to_vec(identity).map_err(invalid)?;
+        // Each input's own digest, so that no two different inputs frame into the same bytes.
+        let framed = [
+            snapshot.as_bytes(),
+            keywords.as_bytes(),
+            programs.as_bytes(),
+            &printings,
+            rules.as_bytes(),
+            &identity,
+        ]
+        .map(digest)
+        .join(":");
+        catalogue.sources = Some(digest(framed.as_bytes()));
         Ok(Self {
             catalogue: Arc::new(catalogue),
             programs: bound,

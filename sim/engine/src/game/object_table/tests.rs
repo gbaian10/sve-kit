@@ -1,0 +1,100 @@
+use super::*;
+use crate::game::ObjectState;
+
+fn card(id: &str) -> Object {
+    Object {
+        id: id.into(),
+        card: "unit".into(),
+        printing_slot: None,
+        owner: "P1".into(),
+        controller: "P1".into(),
+        zone: "field".into(),
+        generation: 0,
+        state: ObjectState::new(0, 1, 1).unwrap(),
+        copied_characteristics: None,
+    }
+}
+
+#[test]
+fn providers_keep_their_original_order_while_new_objects_receive_later_numbers() {
+    let mut table = ObjectTable::default();
+    assert!(table.insert(card("z")));
+    assert!(table.insert(card("m")));
+    let mut numbers = ObjectNumbers::default();
+    let mut next = 0;
+    numbers.assign(&table, &mut next).unwrap();
+    let provider = ObjectIdentities::Ordered(table.order());
+    assert!(table.insert(card("a")));
+    numbers.assign(&table, &mut next).unwrap();
+
+    let stable = ObjectIdentities::Numbered(numbers);
+    assert_eq!(stable.number("m"), Some(ObjectId(0)));
+    assert_eq!(stable.number("z"), Some(ObjectId(1)));
+    assert_eq!(stable.number("a"), Some(ObjectId(2)));
+    assert_eq!(provider.number("m"), Some(ObjectId(1)));
+    assert_eq!(provider.number("a"), None);
+    assert_eq!(provider.get(ObjectId(2)), Some("z"));
+    assert_eq!(table.keys().collect::<Vec<_>>(), ["a", "m", "z"]);
+
+    let mut visited = Vec::new();
+    table.for_each_mut(|object| visited.push(object.id.clone()));
+    assert_eq!(visited, ["a", "m", "z"]);
+    let encoded = serde_json::to_string(&table).unwrap();
+    let restored: ObjectTable = serde_json::from_str(&encoded).unwrap();
+    assert_eq!(serde_json::to_string(&restored).unwrap(), encoded);
+    assert_eq!(stable.object(&restored, ObjectId(1)).unwrap().id, "z");
+}
+
+#[test]
+fn old_scopes_cannot_resolve_another_object_in_a_rolled_back_slot() {
+    let mut table = ObjectTable::default();
+    assert!(table.insert(card("source")));
+    let mut numbers = ObjectNumbers::default();
+    let mut next = 0;
+    numbers.assign(&table, &mut next).unwrap();
+    let checkpoint = (table.clone(), numbers.clone(), next);
+
+    assert!(table.insert(card("transient")));
+    numbers.assign(&table, &mut next).unwrap();
+    let old_scope = ObjectIdentities::Numbered(numbers);
+    let transient = old_scope.number("transient").unwrap();
+    (table, numbers, next) = checkpoint;
+    assert!(old_scope.object(&table, transient).is_none());
+
+    assert!(table.insert(card("replacement")));
+    numbers.assign(&table, &mut next).unwrap();
+    let current_scope = ObjectIdentities::Numbered(numbers);
+    assert_eq!(current_scope.number("replacement"), Some(transient));
+    assert!(old_scope.object(&table, transient).is_none());
+    assert_eq!(old_scope.get(transient), Some("transient"));
+
+    assert!(table.insert(card("transient")));
+    let object = table.get_mut("transient").unwrap();
+    object.zone = "void".into();
+    object.generation = 1;
+    assert_eq!(old_scope.object(&table, transient).unwrap().zone, "void");
+    assert_eq!(old_scope.object(&table, transient).unwrap().generation, 1);
+}
+
+#[test]
+fn allocation_respects_saved_number_limits_and_existing_physical_ids() {
+    let mut table = ObjectTable::default();
+    assert!(table.insert(card("new-1")));
+    let mut next_physical = 1;
+    assert_eq!(table.allocate_id(&mut next_physical).unwrap(), "new-2");
+    assert_eq!(next_physical, 3);
+
+    next_physical = u64::MAX;
+    let last = table.allocate_id(&mut next_physical).unwrap();
+    assert_eq!(last, format!("new-{}", u64::MAX));
+    assert!(table.insert(card(&last)));
+    table.allocate_id(&mut next_physical).unwrap_err();
+
+    let saved = serde_json::json!({"new-1": u64::MAX - 1});
+    let mut numbers: ObjectNumbers = serde_json::from_value(saved.clone()).unwrap();
+    assert_eq!(numbers.object(&table, u64::MAX - 1).unwrap().id, "new-1");
+    let mut next_ir = u64::MAX;
+    assert!(numbers.assign(&table, &mut next_ir).is_err());
+    assert_eq!(next_ir, u64::MAX);
+    assert_eq!(serde_json::to_value(numbers).unwrap(), saved);
+}

@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
 use sve_battle_contract::Seat;
 use sve_battle_host::LocalSession;
+use sve_engine::game::player::Hypothesis;
 
 /// Lowercase hexadecimal SHA-256 of a text, the form content identities are stated in.
 pub(crate) fn sha256(text: &str) -> String {
@@ -49,10 +50,19 @@ pub struct Setup {
 /// Opens a session for a setup, or says which load stage refused it.
 pub type Open = Box<dyn Fn(&Setup) -> Result<LocalSession, String> + Send + Sync>;
 
+/// Admits two deck lists, in seat order, as what a strategy may assume of hidden cards.
+///
+/// It reads the snapshot's public catalogue and the lists it is given, no match and no deck
+/// it was not handed, and says which load stage refused them.
+pub type Assume = Box<dyn Fn(&[Deck; 2]) -> Result<Hypothesis, String> + Send + Sync>;
+
 /// One prepared snapshot: how to open matches on it and what its printings are.
 pub struct Arena {
     /// Session factory.
     pub open: Open,
+    /// Hypothesis factory for strategies that suppose hidden cards; absent where the arena
+    /// can only open matches.
+    pub assume: Option<Assume>,
     /// Construction pools over the admitted cards.
     pub pools: Pools,
     /// Listed decks drawn by weight in place of random construction.

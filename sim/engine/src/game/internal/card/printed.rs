@@ -1,5 +1,5 @@
 //! Effective printed definitions are resolved once at the catalogue boundary.
-use super::{Game, Result, invalid, player_id, printed_origin};
+use super::{Game, Result, invalid, player_id};
 use crate::EngineFailure;
 use crate::catalog::PrintingSlot;
 use crate::game::Object;
@@ -103,7 +103,7 @@ impl Game {
         Ok((card.into(), face))
     }
 
-    fn effective_print<'game>(
+    pub(in crate::game::internal) fn effective_print<'game>(
         &'game self,
         object: &'game Object,
     ) -> Result<(&'game str, usize, Option<PrintingSlot>)> {
@@ -151,45 +151,56 @@ impl Game {
         &self,
         holder: &str,
     ) -> Result<Vec<super::super::admission::PlannedAbility>> {
+        Ok(self.printed_ability_plans(holder)?.collect())
+    }
+
+    pub(in crate::game::internal) fn printed_ability_plans<'game>(
+        &'game self,
+        holder: &str,
+    ) -> Result<impl Iterator<Item = super::super::admission::PlannedAbility> + use<'game>> {
         let object = self.object(holder)?;
-        if self.treasure_abilities_inactive(holder)? {
-            return Ok(Vec::new());
-        }
-        let field = object.zone == "field";
-        let ub_enabled = self.internal_ub_enabled(holder)?;
-        Ok(self
-            .internal_characteristic_abilities(holder)?
-            .into_iter()
-            .filter(|ability| {
+        let (abilities, field, ub_enabled) = if self.treasure_abilities_inactive(holder)? {
+            (&[][..], false, false)
+        } else {
+            let ub_enabled = self.internal_ub_enabled(holder)?;
+            (
+                self.internal_characteristic_abilities(holder)?,
+                object.zone == "field",
+                ub_enabled,
+            )
+        };
+        Ok(abilities
+            .iter()
+            .filter(move |ability| {
                 (super::printed_keywords::card_declaration(&ability.node).is_none() || field)
                     && (ability.node.qualification != AbilityQualification::UnionBurst
                         || ub_enabled)
             })
-            .flat_map(super::super::admission::PlannedAbility::event_alternatives)
-            .collect())
+            .cloned()
+            .flat_map(super::super::admission::PlannedAbility::event_alternatives))
     }
 
     // A card can have a printed keyword while its zone prevents that keyword from acting.
     pub(in crate::game::internal) fn internal_characteristic_abilities(
         &self,
         holder: &str,
-    ) -> Result<Vec<super::super::admission::PlannedAbility>> {
+    ) -> Result<&[super::super::admission::PlannedAbility]> {
         let object = self.object(holder)?;
         if self.card_runtime.is_empty() {
             if !object.state.is(Flag::Silenced) {
                 self.internal_effective_print(holder)?;
             }
-            return Ok(Vec::new());
+            return Ok(&[]);
         }
-        self.require_object_abilities(object, "printed ability set")?;
         let (card, face, slot) = self.effective_print(object)?;
         let Some(program) = slot.and_then(|slot| self.card_runtime.definitions.admitted_card(slot))
         else {
+            self.require_object_abilities(object, "printed ability set")?;
             let printed = self.catalog.face_at(slot, card, face)?;
             if printed["text"].as_str() == Some("")
                 && printed["sections"].as_array().is_some_and(Vec::is_empty)
             {
-                return Ok(Vec::new());
+                return Ok(&[]);
             }
             return Err(unavailable(
                 card,
@@ -200,20 +211,9 @@ impl Game {
             ));
         };
         if object.state.is(Flag::Silenced) || self.internal_suppresses_printed(holder, card, face) {
-            return Ok(Vec::new());
+            return Ok(&[]);
         }
-        program
-            .card()
-            .abilities
-            .iter()
-            .filter(|ability| {
-                printed_origin(&ability.node.source.origin).is_ok_and(|(printed, _)| {
-                    self.printed_face_ordinal(card, printed)
-                        .is_ok_and(|ordinal| ordinal == face)
-                })
-            })
-            .map(|ability| program.ability(ability))
-            .collect::<Result<Vec<_>>>()
+        Ok(program.face_abilities(face))
     }
 
     pub(in crate::game::internal) fn internal_print_has_keyword(
@@ -224,16 +224,11 @@ impl Game {
     ) -> bool {
         self.card_runtime
             .definitions
-            .cards
-            .get(card)
+            .admitted_card_for(&self.catalog, card)
             .is_some_and(|program| {
-                program.card().abilities.iter().any(|ability| {
-                    (super::printed_keywords::card_declaration(&ability.node) == Some(keyword)
-                        || super::super::search::has_keyword(&ability.node, keyword))
-                        && printed_origin(&ability.node.source.origin).is_ok_and(|(printed, _)| {
-                            self.printed_face_ordinal(card, printed)
-                                .is_ok_and(|ordinal| ordinal == face)
-                        })
+                program.face_abilities(face).iter().any(|ability| {
+                    super::printed_keywords::card_declaration(&ability.node) == Some(keyword)
+                        || super::super::search::has_keyword(&ability.node, keyword)
                 })
             })
             || (keyword == KeywordId::EarthRite
@@ -265,30 +260,26 @@ impl Game {
         card: &str,
         face: usize,
         field: bool,
-    ) -> Result<Vec<String>> {
-        let Some(program) = self.card_runtime.definitions.cards.get(card) else {
+    ) -> Result<impl Iterator<Item = &str>> {
+        let program = self
+            .card_runtime
+            .definitions
+            .admitted_card_for(&self.catalog, card);
+        if program.is_none() {
             let printed = self.catalog.face(card, face)?;
-            if printed["text"].as_str() == Some("")
-                && printed["sections"].as_array().is_some_and(Vec::is_empty)
+            if printed["text"].as_str() != Some("")
+                || !printed["sections"].as_array().is_some_and(Vec::is_empty)
             {
-                return Ok(Vec::new());
+                return Err(super::unsupported(&format!(
+                    "unloaded whole card {card}/{face}, query complete card names: current ability definitions unavailable"
+                )));
             }
-            return Err(super::unsupported(&format!(
-                "unloaded whole card {card}/{face}, query complete card names: current ability definitions unavailable"
-            )));
-        };
+        }
         Ok(program
-            .card()
-            .abilities
+            .map_or(&[][..], |program| program.face_abilities(face))
             .iter()
-            .filter(|ability| {
-                printed_origin(&ability.node.source.origin).is_ok_and(|(printed, _)| {
-                    self.printed_face_ordinal(card, printed)
-                        .is_ok_and(|ordinal| ordinal == face)
-                }) && (field || ability.node.active_zones == names::ALL_ZONES)
-            })
-            .filter_map(|ability| names::name(&ability.node).map(|name| name.0.clone()))
-            .collect())
+            .filter(move |ability| field || ability.node.active_zones == names::ALL_ZONES)
+            .filter_map(|ability| names::name(&ability.node).map(|name| name.0.as_str())))
     }
 
     pub(in crate::game::internal) fn internal_current_reference(
@@ -297,9 +288,7 @@ impl Game {
     ) -> Result<ObjectRef> {
         let id = self
             .internal_identities()?
-            .into_iter()
-            .find(|(_, physical)| physical == holder)
-            .map(|(id, _)| id)
+            .number(holder)
             .ok_or_else(|| invalid("missing current object identity"))?;
         Ok(ObjectRef {
             id,
@@ -441,9 +430,7 @@ impl Game {
             class,
             title,
             cost: Info::Present(Int(self.internal_effective_cost(holder)?)),
-            original_cost: Int(super::super::cost::printed_cost(
-                &self.internal_cost_print(holder)?["cost"],
-            )?),
+            original_cost: Int(self.internal_printed_cost(holder)?.amount()?),
             attack,
             life,
             abilities,

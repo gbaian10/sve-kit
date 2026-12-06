@@ -79,7 +79,7 @@ impl Game {
             .find(|id| {
                 self.state
                     .objects
-                    .get(*id)
+                    .get(id)
                     .is_some_and(|object| object.zone == "ex")
             })
             .ok_or_else(|| invalid("missing proposed EX departure"))?;

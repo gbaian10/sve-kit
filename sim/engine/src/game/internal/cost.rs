@@ -1,6 +1,7 @@
 use super::duration::EffectEnd;
 use super::number_plan::CostAmountPlan;
 use super::{Execution, Game, InstructionOutcome, Result, invalid, unsupported};
+use crate::catalog::{PrintedCost, PrintingSlot};
 use crate::game::Frame;
 use crate::game::object_state::ObjectNumber;
 use crate::game::player::Viewer;
@@ -127,23 +128,11 @@ pub(super) fn check_action(action: &Action) -> Result<()> {
 }
 
 pub(super) fn printed_cost(value: &Value) -> Result<i64> {
-    match value {
-        Value::Null => Ok(0),
-        Value::String(text) if text == "-" => Ok(0),
-        Value::String(text) => text.parse().map_err(invalid),
-        _ => value
-            .as_i64()
-            .ok_or_else(|| invalid("invalid printed cost")),
-    }
+    PrintedCost::read(value).amount()
 }
 
 pub(super) fn printed_play_cost(value: &Value) -> Result<i64> {
-    let cost = match value {
-        Value::String(text) => text.parse::<i64>().ok(),
-        _ => value.as_i64(),
-    };
-    cost.filter(|cost| *cost >= 0)
-        .ok_or_else(|| unsupported("missing printed card cost or nonnumeric/negative cost"))
+    PrintedCost::read(value).play_amount()
 }
 
 impl Game {
@@ -194,7 +183,7 @@ impl Game {
                 .number(ObjectNumber::Cost)
                 .ok_or_else(|| invalid("invalid effective cost"))
         } else {
-            printed_cost(&self.internal_cost_print(id)?["cost"])
+            self.internal_printed_cost(id)?.amount()
         }
         .map(|cost| cost.max(0))
     }
@@ -204,16 +193,30 @@ impl Game {
         self.catalog.face(card, face)
     }
 
+    pub(super) fn internal_printed_cost(&self, id: &str) -> Result<&PrintedCost> {
+        let (card, face, slot) = self.cost_face(id)?;
+        Ok(&self.catalog.printed_face(slot, card, face)?.cost)
+    }
+
     pub(super) fn internal_cost_coordinate(&self, id: &str) -> Result<(&str, usize)> {
+        let (card, face, _) = self.cost_face(id)?;
+        Ok((card, face))
+    }
+
+    fn cost_face(&self, id: &str) -> Result<(&str, usize, Option<PrintingSlot>)> {
         let object = self.object(id)?;
         if let Some(copied) = &object.copied_characteristics {
-            return Ok((&copied.cost.card, copied.cost.face));
+            return Ok((
+                &copied.cost.card,
+                copied.cost.face,
+                self.catalog.printing_slot(&copied.cost.card),
+            ));
         }
         if object.state.evolved_with().is_some() {
-            self.internal_effective_print(id)?;
-            Ok((&object.card, 0))
+            self.effective_print(object)?;
+            Ok((&object.card, 0, self.object_printing_slot(object)))
         } else {
-            self.information_print(id)
+            self.information_face(object)
         }
     }
 
@@ -524,6 +527,23 @@ impl Game {
 }
 
 impl Game {
+    /// Drop the boards installed cost formulas still hold from the plays that installed them: a
+    /// formula reads the current board alone. `false` when one of them cannot be dropped.
+    pub(in crate::game) fn release_cost_origins(&mut self) -> bool {
+        // A formula whose last holder was dealt again no longer contributes to this game.
+        self.retain_live_costs();
+        for formula in self.card_runtime.live_costs.values_mut() {
+            if formula.execution.nested.is_some() {
+                return false;
+            }
+            formula.execution.origin = None;
+            if let Some(play) = formula.execution.play.as_mut() {
+                play.forget_snapshot();
+            }
+        }
+        true
+    }
+
     pub(super) fn observed_cost_effects(
         &self,
         perspective: Viewer,

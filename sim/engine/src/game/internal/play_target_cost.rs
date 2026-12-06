@@ -70,7 +70,7 @@ impl Game {
             .ability
             .ok_or_else(|| invalid("missing spell quote authority"))?;
         if source.controller != execution.context.controller
-            || execution.ids.get(&source.holder.id) != Some(&execution.context.source)
+            || execution.ids.get(source.holder.id) != Some(execution.context.source.as_str())
         {
             return Err(invalid("foreign spell quote authority"));
         }

@@ -10,7 +10,7 @@ use sha2::{Digest as _, Sha256};
 use sve_engine::battle::{BattleReferences, ReferenceInput};
 use sve_engine::catalog::{Catalog, EngineIdentityInput, ProgramPrinting, SnapshotPrograms};
 use sve_engine::game::Game;
-use sve_engine::game::player::{DeckConstruction, PlayerDeck, StrictStartError};
+use sve_engine::game::player::{DeckConstruction, Hypothesis, PlayerDeck, StrictStartError};
 use sve_engine::host::HostLimits;
 
 /// The trusted host's match parameters. The seed and first chooser stay inside the Worker.
@@ -236,6 +236,22 @@ impl PreparedBattle {
             shared: LoadError::Match,
             seats,
         })
+    }
+
+    /// What a seat's strategy may assume of the cards it cannot see: two deck lists in seat
+    /// order, in the setup's deck shape, admitted from these public assets alone. No match
+    /// and no other deck is consulted, and construction limits are not applied.
+    ///
+    /// # Errors
+    /// Refuses malformed lists, unknown printings and cards the engine cannot admit.
+    pub fn assume(&self, decks: &str) -> Result<Hypothesis, LoadError> {
+        let lists: [Box<RawValue>; 2] =
+            serde_json::from_str(decks).map_err(|_error| LoadError::Format)?;
+        let [first, second] = lists.each_ref().map(|input| self.resolve_deck(input));
+        let resolved = [first?, second?];
+        let selected = Game::select_snapshot_decks(&self.programs, &resolved)
+            .map_err(|_error| LoadError::Selection)?;
+        Hypothesis::new(&selected, &resolved).map_err(|_error| LoadError::DeckAdmission)
     }
 
     fn resolve_deck(&self, input: &RawValue) -> Result<PlayerDeck, LoadError> {

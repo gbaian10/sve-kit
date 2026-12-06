@@ -62,6 +62,7 @@ use serde::ser::Error as _;
 use serde_json::json;
 
 pub(in crate::game) mod ability_restrictions;
+mod assumed;
 pub(in crate::game) mod attack_restrictions;
 mod costs;
 mod effect_evolution;
@@ -466,7 +467,7 @@ impl Game {
         ))
     }
 
-    fn printed_face_ordinal(&self, card: &str, face: &FaceId) -> Result<usize> {
+    pub(super) fn printed_face_ordinal(&self, card: &str, face: &FaceId) -> Result<usize> {
         self.card_runtime
             .definitions
             .current
