@@ -1,5 +1,15 @@
 import { ArrowDownToLine, ArrowUpToLine, ChevronDown } from "lucide-react"
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react"
+import {
+  type Dispatch,
+  type SetStateAction,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 
 import { Button } from "../components/ui/Button"
 import { Chip } from "../components/ui/Chip"
@@ -36,11 +46,41 @@ export function CardPrices(props: CardPricesProps) {
   return <VisiblePrices key={props.cardId} {...props} />
 }
 
+const RANGES = ["30", "90", "180"] as const
+
+/** How the reader set the panel up; another printing of the same card opens the same way. */
+interface PanelView {
+  readonly expanded: boolean
+  readonly range: (typeof RANGES)[number]
+  readonly condition: string
+  // A new generation remounts the chart while its latest file loads; the legend choice must outlive it.
+  readonly hiddenLines: ReadonlySet<string>
+}
+
 function VisiblePrices(props: CardPricesProps) {
   const { pending = false } = props
   const [seen, setSeen] = useState(false)
+  const [view, setView] = useState<PanelView>(() => ({
+    expanded: false,
+    range: "30",
+    condition: "a",
+    hiddenLines: new Set(),
+  }))
   const anchor = useRef<HTMLElement>(null)
   const height = useRef(0)
+  // Another printing's panel starts with a loading line shorter than the panel it replaces; the
+  // block keeps the last height until the prices are in, so the card does not move under the reader.
+  const holding = useRef(false)
+  const hold = useCallback((held: boolean) => {
+    const section = anchor.current
+    if (!section || holding.current === held) return
+    holding.current = held
+    if (held) section.style.minHeight = `${String(height.current)}px`
+    else {
+      section.style.removeProperty("min-height")
+      height.current = section.getBoundingClientRect().height
+    }
+  }, [])
   const id = useId()
   const { t } = usePriceCopy()
   useEffect(() => {
@@ -56,15 +96,13 @@ function VisiblePrices(props: CardPricesProps) {
   useLayoutEffect(() => {
     const section = anchor.current
     if (!section || !seen) return
+    // Cancelling the old panel's requests must not shrink the card under the reader either.
     if (pending) {
-      // Cancelling the old panel's requests must not shrink the card under the reader.
-      section.style.minHeight = `${String(height.current)}px`
-      return () => {
-        section.style.removeProperty("min-height")
-      }
+      hold(true)
+      return
     }
     const measure = () => {
-      height.current = section.getBoundingClientRect().height
+      if (!holding.current) height.current = section.getBoundingClientRect().height
     }
     measure()
     const observer = new ResizeObserver(measure)
@@ -72,7 +110,7 @@ function VisiblePrices(props: CardPricesProps) {
     return () => {
       observer.disconnect()
     }
-  }, [seen, pending])
+  }, [seen, pending, hold])
   return (
     <section
       ref={anchor}
@@ -84,12 +122,19 @@ function VisiblePrices(props: CardPricesProps) {
       </h3>
       {/* Another printing gets a fresh panel, but the block stays open: shrinking it back to
           its heading would move the card while the next printing's prices load. */}
-      {seen && !pending && <PricePanel key={props.family + "/" + String(props.intId)} {...props} />}
+      {seen && !pending && (
+        <PricePanel
+          key={props.family + "/" + String(props.intId)}
+          {...props}
+          view={view}
+          setView={setView}
+          onLoading={hold}
+        />
+      )}
     </section>
   )
 }
 
-const RANGES = ["30", "90", "180"] as const
 const MAX_TIMER_MS = 2_147_483_647
 
 function PanelStatus({
@@ -114,16 +159,27 @@ function PanelStatus({
   )
 }
 
-function PricePanel({ family, intId, catalogVersion, position }: CardPricesProps) {
+function PricePanel({
+  family,
+  intId,
+  catalogVersion,
+  position,
+  view,
+  setView,
+  onLoading,
+}: CardPricesProps & {
+  readonly view: PanelView
+  readonly setView: Dispatch<SetStateAction<PanelView>>
+  readonly onLoading: (loading: boolean) => void
+}) {
   const { t, yen, confirmedAgo } = usePriceCopy()
   const prefs = usePricePrefs()
   const status = usePriceIndex()
   const { index, now, refreshClock } = status
-  const [expanded, setExpanded] = useState(false)
-  const [range, setRange] = useState<(typeof RANGES)[number]>("30")
-  const [condition, setCondition] = useState("a")
-  // A new generation remounts the chart while its latest file loads; the legend choice must outlive it.
-  const [hiddenLines, setHiddenLines] = useState<ReadonlySet<string>>(() => new Set())
+  const { expanded, range, condition, hiddenLines } = view
+  const update = (change: Partial<PanelView>) => {
+    setView((current) => ({ ...current, ...change }))
+  }
   const details = useId()
   const summary = useId()
 
@@ -170,6 +226,17 @@ function PricePanel({ family, intId, catalogVersion, position }: CardPricesProps
     }
   }, [nextStaleAt, refreshClock])
 
+  const loading =
+    !status.unavailable &&
+    (index === undefined ||
+      (familyFiles !== undefined &&
+        !latest.failed &&
+        !shops.failed &&
+        (latest.loading || directory === undefined)))
+  useLayoutEffect(() => {
+    onLoading(loading)
+  }, [loading, onLoading])
+
   if (status.unavailable) return <PanelStatus message={t.unavailable} retry={resources.retry} />
   if (index === undefined) return <PanelStatus message={t.loading} />
   if (familyFiles === undefined) return <PanelStatus message={t.noData} />
@@ -205,7 +272,7 @@ function PricePanel({ family, intId, catalogVersion, position }: CardPricesProps
           aria-label={expanded ? t.collapse : t.expand}
           aria-describedby={summary}
           onClick={() => {
-            setExpanded(!expanded)
+            update({ expanded: !expanded })
           }}
           className="flex min-h-9 min-w-0 flex-1 items-center gap-x-2 text-left"
         >
@@ -282,7 +349,7 @@ function PricePanel({ family, intId, catalogVersion, position }: CardPricesProps
                     key={id}
                     selected={id === selected}
                     onClick={() => {
-                      setCondition(id)
+                      update({ condition: id })
                     }}
                   >
                     {conditionLabel(id, t)}
@@ -299,7 +366,9 @@ function PricePanel({ family, intId, catalogVersion, position }: CardPricesProps
                   label: t.days.replace("{days}", value),
                 }))}
                 value={range}
-                onChange={setRange}
+                onChange={(value) => {
+                  update({ range: value })
+                }}
               />
             )}
             {history.some((file) => file.loading) && (
@@ -318,7 +387,12 @@ function PricePanel({ family, intId, catalogVersion, position }: CardPricesProps
                 allowed={allowed}
                 condition={selected}
                 hidden={hiddenLines}
-                setHidden={setHiddenLines}
+                setHidden={(lines) => {
+                  setView((current) => ({
+                    ...current,
+                    hiddenLines: typeof lines === "function" ? lines(current.hiddenLines) : lines,
+                  }))
+                }}
               />
             )}
             {ordinary.length > 0 && (

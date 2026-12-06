@@ -482,6 +482,46 @@ describe("card prices", () => {
     expect(screen.getByRole("button", { name: "Show details" })).not.toHaveTextContent("1,200")
   })
 
+  it("opens the next printing's panel the way the reader left it", async () => {
+    api()
+    const view = render(<CardPrices {...props} />)
+    await intersect()
+    await update(() => undefined)
+    await update(() => {
+      fireEvent.click(screen.getByRole("button", { name: "Show details" }))
+    })
+    view.rerender(<CardPrices {...props} intId={22} />)
+    await update(() => undefined)
+    expect(screen.getByRole("button", { name: "Hide details" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    )
+  })
+
+  it("keeps the block's height while the next printing's prices load", async () => {
+    const { overrides } = api()
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+      DOMRect.fromRect({ height: 114 }),
+    )
+    const view = render(<CardPrices {...props} />)
+    await intersect()
+    await update(() => undefined)
+    const section = screen.getByRole("region", { name: "Card prices" })
+    expect(section.style.minHeight).toBe("")
+    const waiting = pending()
+    overrides.set(LATEST, () => waiting.response)
+    view.rerender(<CardPrices {...props} intId={22} />)
+    await update(() => undefined)
+    // The loading line is shorter than the panel it replaces; the block keeps the panel's height.
+    expect(screen.getByRole("status")).toHaveTextContent("Loading")
+    expect(section.style.minHeight).toBe("114px")
+    await update(() => {
+      waiting.finish(latest)
+    })
+    expect(screen.getByRole("button", { name: "Show details" })).toBeVisible()
+    expect(section.style.minHeight).toBe("")
+  })
+
   it("waits for the price section to come into view again after opening a different card", async () => {
     const { read } = api()
     const view = render(<CardPrices {...props} />)
