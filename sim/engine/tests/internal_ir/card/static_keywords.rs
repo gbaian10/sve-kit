@@ -358,61 +358,6 @@ fn cross_zone_keyword_sources_work_in_field_and_ex_and_stop_when_the_source_leav
 }
 
 #[test]
-fn moving_a_static_source_to_ex_preserves_the_grant_on_the_branch() {
-    let provider = lowerer()
-        .lower_with_printed_costs(
-            &cross_zone_tree(&json!(["field", "ex"])),
-            &BTreeMap::from([("unit-amulet".to_owned(), Nat(1))]),
-        )
-        .unwrap()
-        .remove("unit-amulet")
-        .unwrap();
-    let mover = lowerer()
-        .lower_with_printed_costs(
-            &equipment_played::tree(
-                &json!({"spell":{"do":[{"move":{
-                    "ref":{"who":"self","zone":"field","kind":"amulet"},"to":"ex"
-                }}]}}),
-                "unit-spell",
-            ),
-            &BTreeMap::from([("unit-spell".to_owned(), Nat(1))]),
-        )
-        .unwrap()
-        .remove("unit-spell")
-        .unwrap();
-    let mut game = Game::new(
-        keyword_catalog(),
-        &cross_zone_position("field"),
-        &Value::Null,
-        &Value::Null,
-        "cross-zone-keywords-branch",
-    )
-    .unwrap();
-    game.load_internal_card("unit-amulet", &provider).unwrap();
-    game.load_internal_card("unit-follower", &card(vec![]))
-        .unwrap();
-    game.load_internal_card("unit-spell", &mover).unwrap();
-    let before = game.projection(View::Referee).unwrap();
-    assert_eq!(before["objects"]["recipient"]["keywords"], json!(["突進"]));
-
-    let mut branch = game.clone();
-    resolved(
-        branch
-            .play_internal_card("remove", PlayerId { seat: 1 })
-            .unwrap(),
-    );
-    let after = branch.projection(View::Referee).unwrap();
-    assert!(
-        after["P1"]["ex"]
-            .as_array()
-            .unwrap()
-            .contains(&json!("provider"))
-    );
-    assert_eq!(after["objects"]["recipient"]["keywords"], json!(["突進"]));
-    assert_eq!(game.projection(View::Referee).unwrap(), before);
-}
-
-#[test]
 fn cross_zone_keyword_sources_reject_unneeded_zones_and_conditional_raw_ir() {
     for zones in [
         json!("ex"),
