@@ -45,7 +45,7 @@ export type LookupResult =
   | { readonly kind: "none"; readonly query: string }
 
 export interface LookupOptions {
-  /** Reader language for JP card-number hits and ambiguous names. */
+  /** Reader language for JP card-number hits and names that do not tell theirs. */
   readonly defaultLang?: TextLang
   /** How many of several cards to return, instead of the rule of `LIST_ALL` and one row. */
   readonly choiceLimit?: number
@@ -76,31 +76,46 @@ interface Found {
 }
 
 /** The printing a name of that language is read on: EN for English where the card has one. */
-function nameRegion(record: CardRecord, lang: TextLang | undefined): Region {
+export function nameRegion(record: CardRecord, lang: TextLang | undefined): Region {
   const preferred: Region = lang === "en" ? "en" : "jp"
   return record.entries[preferred] ? preferred : preferred === "jp" ? "en" : "jp"
 }
 
-function nameHit(item: Found, reader: TextLang): Hit | undefined {
-  const { record, name } = item
-  const region = nameRegion(record, name?.lang)
+function namePrinting(record: CardRecord, lang: TextLang | undefined) {
+  const region = nameRegion(record, lang)
   const entry = record.entries[region]
   const printingId = entry ? representativePrinting(entry, region) : undefined
-  if (printingId === undefined) return undefined
-  // An evolved name can point to its base. Resolve the spelling on the card that matched,
-  // but only offer the reader's language on the printing that will actually open.
-  const shared =
-    name &&
-    name.lang !== reader &&
-    region === nameRegion(record, reader) &&
-    (item.matchedEvolution ?? record).names.some(
-      (other) => other.lang === reader && other.normalized === name.normalized,
-    )
+  if (!entry || printingId === undefined) return undefined
+  const cardNo = entry.printings.find((printing) => printing.id === printingId)?.cardNo ?? ""
+  return { region, printingId, cardNo }
+}
+
+// 風神 is a card's name in Japanese and in Chinese, C.C. in English too: the reader's language
+// says which was typed, and for a spelling of both printings which of them to open as well.
+function typedLang(item: Found, name: CardName, reader: TextLang): TextLang {
+  const { record } = item
+  // An evolved name can point to its base: the spelling is that of the card that matched.
+  const spelled = (item.matchedEvolution ?? record).names
+    .filter((other) => other.normalized === name.normalized)
+    .map((other) => other.lang)
+  const open =
+    spelled.includes(reader) || new Set(spelled.map((lang) => nameRegion(record, lang))).size > 1
+  // Japanese is read on the JP printing alone and English on the EN one.
+  const readable =
+    reader === "zh-Hant" || nameRegion(record, reader) === (reader === "en" ? "en" : "jp")
+  return open && readable ? reader : name.lang
+}
+
+function nameHit(item: Found, reader: TextLang): Hit | undefined {
+  const { record, name } = item
+  const lang = name && typedLang(item, name, reader)
+  const printing = namePrinting(record, lang)
+  if (!printing) return undefined
   return {
     cardId: record.cardId,
-    printingId,
-    region,
-    lang: shared ? reader : (name?.lang ?? (region === "en" ? "en" : reader)),
+    printingId: printing.printingId,
+    region: printing.region,
+    lang: lang ?? (printing.region === "en" ? "en" : reader),
     ...(name ? { matched: name.text, matchedLang: name.lang } : {}),
   }
 }
@@ -162,22 +177,25 @@ function settle(
 ): LookupResult {
   const reader = options.defaultLang ?? "zh-Hant"
   const answers = found.flatMap((item) => {
-    const hit: Hit | undefined =
-      item.printingId !== undefined && item.region !== undefined
-        ? {
-            cardId: item.record.cardId,
-            printingId: item.printingId,
-            region: item.region,
-            lang: item.region === "en" ? "en" : reader,
-          }
-        : nameHit(item, reader)
-    if (!hit) return []
-    // The number of the printing the hit opens: the one that matched, or the card's
-    // representative printing for a name. It is the number a list of candidates shows.
-    const cardNo =
-      item.record.entries[hit.region]?.printings.find((printing) => printing.id === hit.printingId)
-        ?.cardNo ?? ""
-    return { item, hit, cardNo }
+    const { record } = item
+    if (item.printingId !== undefined && item.region !== undefined) {
+      const { region, printingId } = item
+      const cardNo =
+        record.entries[region]?.printings.find((printing) => printing.id === printingId)?.cardNo ??
+        ""
+      const hit: Hit = {
+        cardId: record.cardId,
+        printingId,
+        region,
+        lang: region === "en" ? "en" : reader,
+      }
+      return { item, hit, cardNo }
+    }
+    // A name is listed under the number of the printing its catalog language is read on, so
+    // the order of a list is the same whoever asks.
+    const listed = namePrinting(record, item.name?.lang)
+    const hit = nameHit(item, reader)
+    return listed && hit ? { item, hit, cardNo: listed.cardNo } : []
   })
   // Better matches first, in a list of candidates as among autocomplete's suggestions: of ten
   // or more only the first row is offered, and it should be the names that start with what was

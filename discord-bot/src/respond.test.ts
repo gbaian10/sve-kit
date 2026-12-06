@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import type { Fetcher } from "../../web/src/data/cdn"
 import { diskCachedFetcher, directoryFetcher } from "./data/fetcher"
 import { type CardData, loadCardData } from "./data/load"
+import { replyToPriceControl, replyToPriceQuery } from "./price/respond"
 import { decodeCustomId, decodeListId, selectedState } from "./reply/custom-id"
 import { type Button, componentsOf, type Reply, type StringSelect } from "./reply/message"
 import {
@@ -26,8 +27,15 @@ import {
   topOf,
 } from "./test-utils/layout"
 import { buildRecords } from "./search/records"
-import { withoutNumber } from "./test-utils/cards"
-import { repliesToMessage, replyToListControl, replyToQuery, replyToState } from "./respond"
+import { spelledAlike, withoutNumber } from "./test-utils/cards"
+import {
+  repliesToMessage,
+  replyToCommand,
+  replyToListControl,
+  replyToQuery,
+  replyToState,
+  suggestCards,
+} from "./respond"
 
 // web's committed synthetic snapshot (`web/fixtures/snapshot`), read the way the bot reads a local
 // export root. Card names here are made up; the real-name query examples live in lookup.test.ts.
@@ -249,6 +257,88 @@ describe("replies", () => {
       expect(title(english)).toBe("Prototype Dragoon")
       expect(footer(english)).toContain("BP01EN-030 · Gold · EN")
     }
+  })
+
+  it("opens a name spelled the same on both printings as its reader reads cards", async () => {
+    // Prototype Dragoon as the card's Japanese name too, or its Chinese one, as some real names are.
+    for (const shared of ["ja", "zh-Hant"] as const) {
+      const alike = spelledAlike(data, "c:bp01-030", shared)
+      for (const [defaultLang, name, print] of [
+        ["en", "Prototype Dragoon", "BP01EN-030 · Gold · EN"],
+        ["ja", "試作の竜騎士", "BP01-030 · ゴールド · 日本語版"],
+        ["zh-Hant", "試作龍騎士", "BP01-030 · 金 · 日版"],
+      ] as const) {
+        const reply = await replyToQuery(alike, "Prototype Dragoon", { defaultLang })
+        expect(title(reply)).toBe(name)
+        expect(footer(reply)).toContain(print)
+        // Autocomplete names the printing it opens, and that is the one the text typed opens.
+        const [suggestion] = suggestCards(alike, "Prototype Dragoon", { defaultLang })
+        expect(suggestion?.name).toBe(`${name} · ${print.split(" · ")[0] ?? ""}`)
+        const picked = await replyToCommand(alike, suggestion?.value ?? "", { defaultLang })
+        expect(title(picked)).toBe(name)
+        expect(footer(picked)).toContain(print)
+      }
+    }
+  })
+
+  it("reads a list that starts with such a name as its reader does, the same cards in order", async () => {
+    const alike = spelledAlike(data, "c:bp01-030", "zh-Hant")
+    const listed = async (defaultLang: "ja" | "zh-Hant" | "en") =>
+      candidates(await replyToQuery(alike, "Drag", { defaultLang })).map((item) => item.label)
+    expect(await listed("en")).toEqual([
+      "Prototype Dragoon · BP01EN-030",
+      "Prototype Elder Dragon · BP01EN-031",
+    ])
+    expect(await listed("ja")).toEqual(["試作の竜騎士 · BP01-030", "試作の古龍 · BP01-031"])
+    expect(await listed("zh-Hant")).toEqual(["試作龍騎士 · BP01-030", "試作古龍 · BP01-031"])
+  })
+
+  it("links to the first card's chosen region when its English name is listed first", async () => {
+    const list = data.records.list.filter((record) => record.entries.en)
+    const alike = spelledAlike(
+      { ...data, records: { ...data.records, list } },
+      "c:bp01-001",
+      "zh-Hant",
+      "en",
+    )
+    const reply = await replyToQuery(alike, "Prototype", { defaultLang: "ja", siteUrl: SITE })
+    expect(candidates(reply)[0]?.label).toBe("試作の見習い兵 · BP01-001")
+    expect(buttons(reply).find((item) => item.url)?.url).toBe(`${SITE}/cards?q=Prototype`)
+  })
+
+  it("keeps the reader's printing when the JP printing has a matching alias but no translated title", async () => {
+    const alike = spelledAlike(data, "c:bp01-030", "zh-Hant")
+    const jp = alike.regions.jp
+    const catalog = {
+      ...jp.catalog,
+      summary(id: string) {
+        const summary = jp.catalog.summary(id)
+        return summary?.intId === 1030
+          ? {
+              ...summary,
+              cardNo: "",
+              printedCode: null,
+              name: { ...summary.name, translations: {} },
+            }
+          : summary
+      },
+    }
+    const untranslated = { ...alike, regions: { ...alike.regions, jp: { ...jp, catalog } } }
+    const english = await replyToQuery(untranslated, "Drag", { defaultLang: "en" })
+    expect(candidates(english).map((item) => item.label)).toEqual([
+      "Prototype Dragoon · BP01EN-030",
+      "Prototype Elder Dragon · BP01EN-031",
+    ])
+    const [suggestion] = suggestCards(untranslated, "Prototype Dragoon", { defaultLang: "zh-Hant" })
+    expect(suggestion?.name).toBe("試作の竜騎士 · 番号なし")
+    const picked = await replyToCommand(untranslated, suggestion?.value ?? "")
+    expect(footer(picked)).toContain("番号なし · ゴールド · 日本語版")
+    const prices = await replyToPriceQuery(untranslated, "Drag", { defaultLang: "zh-Hant" })
+    const candidate = prices.container.components.find((item) => item.type === 1)?.components[0]
+    if (candidate?.type !== 2 || !candidate.custom_id) throw new Error("missing price button")
+    expect(candidate.label).toBe("試作の竜騎士 · 番号なし")
+    const preview = await replyToPriceControl(untranslated, candidate.custom_id, undefined)
+    expect(preview?.container.components[0]).toMatchObject({ type: 10, content: "## 試作の竜騎士" })
   })
 
   it("opens a name typed whole as the same card picked from a list in that language", async () => {

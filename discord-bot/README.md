@@ -139,11 +139,15 @@ A query that finds one card opens it with the large image, for `[[…]]` and for
 the language its name was typed in: Japanese and Traditional Chinese on the JP printing, English
 on the EN one, with the other languages a button away. A card number says nothing of the
 language its reader wants, so it opens the printing it names: a JP number in Japanese, an EN
-number in English. For a name spelled the same in two languages of one printing (風神 in
-Japanese and Traditional Chinese), the bot prefers the reader's language when it is one of them:
-the user's Discord language for `/sve-card`, or `DEFAULT_LANG` for `[[…]]`. Otherwise the first
-matching name in catalog order wins. The reader's language never chooses the printing, so the
-order of a list and the printing a price is for do not depend on who asks. An EN-only card with
+number in English. A name spelled the same in two languages does not tell which was typed, so
+the reader's language does: the user's Discord language for `/sve-card`, or `DEFAULT_LANG` for
+`[[…]]`. For two languages of one printing (風神 in Japanese and Traditional Chinese) the card
+opens in the reader's when it is one of them, otherwise in the first matching name's in
+catalog order. A name spelled the same in English and on the JP printing (C.C.) leaves the
+printing open as well, and the card opens as its reader reads cards: the EN printing in
+English, the JP printing in Japanese, or the JP printing in Traditional Chinese. A price
+look-up prices that printing. Nothing else follows the reader: a name of one language opens in
+it whoever asks, and a list holds the same cards in the same order. An EN-only card with
 a Traditional Chinese name can open in Traditional Chinese on its EN printing. When the printing
 has no name in the requested language, it opens in its printed language. Untranslated effect
 text is shown as printed. Autocomplete suggestions show the name and number of the printing they
@@ -163,15 +167,17 @@ order as autocomplete's suggestions: a whole name, then names that start with wh
 then names that contain it, then names that are a typo away. So the row offered of ten or more
 holds the names that start with the text. Equally good matches are listed by card number, read
 the way a reader counts (digits by value, so LD2 before LD10): the number of the printing that
-matched, or for a name the number of the printing the card opens as, which is the one its button
-shows. A reply that is only a sentence ("not found") is a single text without a container. A
+matched, or for a name the number of the printing its first matching name is read on, whoever
+asks. A reply that is only a sentence ("not found") is a single text without a container. A
 line said about a card ("Did you mean …?") is a text above its container.
 
 The list of a card look-up ends with the language buttons of a card reply: those of the
 languages any of the cards listed can be read in, and no row when that is one alone. A name is
-answered in the language it was typed in. If the first name is shared, the list uses the reader's
-language for its card names when every button would still open the same printing. Otherwise the
-card names start in the first match's catalog language. A card number, whole or its first
+answered in the language it was typed in. If the first name is spelled the same in two languages,
+the reader's settles which, as for a card. Where that chooses the first card's printing too
+(C.C.), the list is one typed in the reader's language. Between Japanese and Traditional Chinese
+the list takes the reader's only when every button would still open the same printing, and
+otherwise starts in the first match's catalog language. A card number, whole or its first
 characters, says nothing of the language its reader wants: its list is worded in the reader's
 language, and names the cards in Japanese as a card opens (in English for an EN number).
 Pressing a language redraws the list with the cards named in it, the wording as it was, and each

@@ -90,37 +90,69 @@ describe("query rules", () => {
     })
   })
 
-  it("lets the reader's language choose no printing, so neither the order of a list", () => {
-    // C.C. is this card's name in all three languages: English would be the EN printing.
-    const everywhere = testRecords([
+  it("opens a name spelled the same on both printings as its reader reads cards", () => {
+    // C.C. is that card's name in every language; New Wave in Chinese and English, not Japanese.
+    const alike = testRecords([
       { id: "cc", ja: "C.C.", zh: "C.C.", en: "C.C.", jp: ["BP04-LD01"], enNos: ["BP04-LD01EN"] },
+      {
+        id: "wave",
+        ja: "ニューウェーブ",
+        zh: "New Wave",
+        en: "New Wave",
+        jp: ["CP02-104"],
+        enNos: ["CP02-104EN"],
+      },
     ])
-    for (const [reader, lang] of [
-      ["ja", "ja"],
-      ["zh-Hant", "zh-Hant"],
-      ["en", "ja"],
+    const hitOf = (text: string, defaultLang: TextLang) =>
+      card(lookup(alike, text, { defaultLang })).hit
+    for (const [id, number] of [
+      ["cc", "BP04-LD01"],
+      ["wave", "CP02-104"],
     ] as const)
-      expect(card(lookup(everywhere, "C.C.", { defaultLang: reader })).hit).toMatchObject({
-        printingId: "p:BP04-LD01",
-        region: "jp",
-        lang,
-      })
-    // Made-up names that share a word, numbered in opposite orders in the two catalogs.
-    const clubs = testRecords(
-      Array.from({ length: 10 }, (_, index) => ({
-        id: `club-${String(index)}`,
-        ja: `Club J${String(index)}`,
-        zh: `社團${String(index)}`,
-        en: `Club E${String(index)}`,
-        jp: [`BP01-0${String(10 + index)}`],
-        enNos: [`BP01-0${String(30 - index)}EN`],
-      })),
-    )
-    const offered = (reader: TextLang) =>
-      choices(lookup(clubs, "Club", { defaultLang: reader })).hits.map((hit) => hit.printingId)
-    expect(offered("ja")).toEqual(["p:BP01-010", "p:BP01-011"])
-    expect(offered("en")).toEqual(offered("ja"))
-    expect(offered("zh-Hant")).toEqual(offered("ja"))
+      for (const text of id === "cc" ? ["C.C."] : ["New Wave", "New W", "New Wive"]) {
+        expect(hitOf(text, "en")).toEqual({
+          cardId: `c:${id}`,
+          printingId: `p:${number}EN`,
+          region: "en",
+          lang: "en",
+          matched: id === "cc" ? "C.C." : "New Wave",
+          matchedLang: id === "cc" ? "ja" : "zh-Hant",
+        })
+        for (const reader of ["ja", "zh-Hant"] as const)
+          expect(hitOf(text, reader)).toMatchObject({
+            printingId: `p:${number}`,
+            region: "jp",
+            lang: reader,
+          })
+      }
+    // A name of one language alone says which was typed, whoever reads.
+    expect(hitOf("ニューウェーブ", "en")).toMatchObject({ region: "jp", lang: "ja" })
+  })
+
+  it("lists the same cards in the same order, whoever asks", () => {
+    // Made-up names, numbered in opposite orders in the two catalogs.
+    const clubs = (name: (lang: string, index: number) => string) =>
+      testRecords(
+        Array.from({ length: 10 }, (_, index) => ({
+          id: `club-${String(index)}`,
+          ja: name("J", index),
+          zh: name("Z", index),
+          en: name("E", index),
+          jp: [`BP01-0${String(10 + index)}`],
+          enNos: [`BP01-0${String(30 - index)}EN`],
+        })),
+      )
+    const offered = (records: ReturnType<typeof testRecords>, reader: TextLang) =>
+      choices(lookup(records, "Club", { defaultLang: reader })).hits.map((hit) => hit.printingId)
+    // Names of one language each: Japanese is the first that matches, so the JP printing it is.
+    const apart = clubs((lang, index) => `Club ${lang}${String(index)}`)
+    for (const reader of ["ja", "zh-Hant", "en"] as const)
+      expect(offered(apart, reader)).toEqual(["p:BP01-010", "p:BP01-011"])
+    // One spelling in every language: the reader's printing of the same two cards.
+    const alike = clubs((_, index) => `Club ${String(index)}`)
+    expect(offered(alike, "ja")).toEqual(["p:BP01-010", "p:BP01-011"])
+    expect(offered(alike, "zh-Hant")).toEqual(["p:BP01-010", "p:BP01-011"])
+    expect(offered(alike, "en")).toEqual(["p:BP01-030EN", "p:BP01-029EN"])
   })
 
   it("answers a whole name in any language with one card, in that language", () => {
@@ -239,7 +271,6 @@ describe("query rules", () => {
     expect(byNumber.hits.map((hit) => hit.printingId)).toEqual(
       sorted.map((number) => `p:CP04-${number}`),
     )
-    // A name: the number of the printing the card opens as, the one its button shows.
     const byName = choices(lookup(scrambled, "測試主戰者"))
     expect(ids(byName)).toEqual(sorted.map((number) => `c:leader-${number}`))
     // The first of more are the first of that order, plain numbers before lettered.
