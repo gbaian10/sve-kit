@@ -204,6 +204,16 @@ impl Speculation {
     /// Give `choice` for the seat that is asked. `None`, with nothing submitted, when no seat
     /// is asked or the budget is spent.
     pub fn advance(&mut self, choice: &Choice, meter: &mut Meter) -> Option<SubmissionKind> {
+        #[cfg(feature = "bench-steps")]
+        if let Some(result) = super::bench_steps::intercept(self, choice, |branch| {
+            branch.advance_inner(choice, meter)
+        }) {
+            return result;
+        }
+        self.advance_inner(choice, meter)
+    }
+
+    fn advance_inner(&mut self, choice: &Choice, meter: &mut Meter) -> Option<SubmissionKind> {
         if meter.left() == 0 {
             return None;
         }
@@ -214,6 +224,13 @@ impl Speculation {
             .kind;
         meter.charge(kind);
         Some(kind)
+    }
+
+    /// The current hypothetical question for benchmark workload classification.
+    #[cfg(feature = "bench-steps")]
+    #[must_use]
+    pub fn bench_question(&self) -> Option<Box<Question>> {
+        self.open().ok()
     }
 
     /// Give every open question its default answer, for either seat, until a seat must choose

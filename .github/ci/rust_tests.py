@@ -170,10 +170,8 @@ def keep(cache: Path, digest: str, folder: Path) -> None:
         shutil.rmtree(staging, ignore_errors=True)
 
 
-def generate(
-    output: Path, selection: Path, battle_projection: Path
-) -> subprocess.Popen[bytes]:
-    """Start writing the public card inputs; Cargo can build meanwhile."""
+def run_carddb(arguments: list[str]) -> subprocess.Popen[bytes]:
+    """Run a public input projector with carddb's locked environment."""
     return subprocess.Popen(  # ruff: ignore[subprocess-without-shell-equals-true] -- fixed local test adapter
         [
             executable("uv"),
@@ -185,6 +183,17 @@ def generate(
             "--extra",
             "cli",
             "python",
+            *arguments,
+        ]
+    )
+
+
+def generate(
+    output: Path, selection: Path, battle_projection: Path
+) -> subprocess.Popen[bytes]:
+    """Start writing the public card inputs; Cargo can build meanwhile."""
+    return run_carddb(
+        [
             "-m",
             "tests.support.repository_current",
             str(output),
@@ -349,6 +358,13 @@ def main(arguments: list[str]) -> int:
             "SVE_TEST_BATTLE_PROJECTION": str(folder / OUTPUTS[2]),
         }
         if shard is None:
+            if "SVE_BENCH_SAMPLED" in environment:
+                printings = folder / "deck-printings.json"
+                projector = ROOT / "sim/selfplay/benches/engine/printings.py"
+                projection = run_carddb([str(projector), str(printings)])
+                if code := projection.wait():
+                    return code
+                environment["SVE_BENCH_PRINTINGS"] = str(printings)
             return cargo(arguments or DEFAULT, env=environment).returncode
         if isinstance(names, int):
             return names

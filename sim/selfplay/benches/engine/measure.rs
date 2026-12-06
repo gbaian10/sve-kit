@@ -42,7 +42,7 @@ impl Mode {
 }
 
 // schedstat only advances at scheduler accounting points, too coarse for sub-millisecond edges.
-fn cpu_ns() -> u64 {
+pub(super) fn cpu_ns() -> u64 {
     let time = clock_gettime(ClockId::ThreadCPUTime);
     u64::try_from(time.tv_sec)
         .unwrap()
@@ -86,24 +86,30 @@ where
                 ));
             }
             Mode::Trace => {
-                let mut out = stdout().lock();
-                out.write_all(b"SVE_ALLOC_START\n").unwrap();
-                let output = black_box(operation(input));
-                out.write_all(b"SVE_ALLOC_STOP\n").unwrap();
-                drop(output);
+                drop(trace(|| operation(input)));
             }
-            Mode::Work => work(name, || operation(input)),
+            Mode::Work => drop(work(name, || operation(input))),
         }
     }
 }
 
+pub(super) fn trace<O, F>(operation: F) -> O
+where
+    F: FnOnce() -> O,
+{
+    let mut out = stdout().lock();
+    out.write_all(b"SVE_ALLOC_START\n").unwrap();
+    let output = black_box(operation());
+    out.write_all(b"SVE_ALLOC_STOP\n").unwrap();
+    output
+}
+
 #[cfg(feature = "bench-probes")]
-fn work<O, F>(name: &str, operation: F)
+pub(super) fn work<O, F>(name: &str, operation: F) -> O
 where
     F: FnOnce() -> O,
 {
     let (output, work) = bench_probes::measure(operation);
-    drop(black_box(output));
     note(format!(
         "work {name} game_clones={} writes={} slots={} pages={} live_writes={} live_slots={} live_pages={}",
         work.clones,
@@ -114,6 +120,7 @@ where
         work.live.slots.len(),
         work.live.pages()
     ));
+    black_box(output)
 }
 
 #[cfg(not(feature = "bench-probes"))]
@@ -121,7 +128,7 @@ where
     clippy::panic,
     reason = "A work run requires a build with the counters."
 )]
-fn work<O, F>(_name: &str, _operation: F)
+pub(super) fn work<O, F>(_name: &str, _operation: F) -> O
 where
     F: FnOnce() -> O,
 {

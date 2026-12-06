@@ -18,6 +18,8 @@ mod measure;
 mod public_cards;
 #[path = "../../../engine/tests/support/rule_fixtures.rs"]
 mod rule_fixtures;
+#[cfg(feature = "bench-steps")]
+mod sampled;
 mod scenarios;
 mod speculation;
 
@@ -42,6 +44,19 @@ fn note(line: String) {
 }
 
 fn main() {
+    run();
+    let mut output = stdout().lock();
+    for line in NOTES.lock().unwrap().iter() {
+        drop(writeln!(output, "{line}"));
+    }
+}
+
+fn run() {
+    #[cfg(feature = "bench-steps")]
+    if let Ok(action) = var("SVE_BENCH_SAMPLED") {
+        sampled::run(&action);
+        return;
+    }
     if let Some(folder) = var_os("SVE_BENCH_EVIDENCE") {
         matches::verify(Path::new(&folder));
     } else if let Ok(selection) = var("SVE_BENCH_CASE") {
@@ -58,9 +73,5 @@ fn main() {
         }
     } else {
         divan::main();
-    }
-    let mut output = stdout().lock();
-    for line in NOTES.lock().unwrap().iter() {
-        drop(writeln!(output, "{line}"));
     }
 }
