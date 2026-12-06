@@ -1,3 +1,4 @@
+import { createFinishFft, GRID } from "./finish-fft"
 import type { Pixels } from "./geometry"
 
 export const FINISH_WIDTH = 120
@@ -151,7 +152,6 @@ export function normalizedArt(pixels: Pixels): Float32Array {
 }
 
 // Valid template placements fit in this grid, so circular correlation cannot wrap at them.
-const GRID = 128
 const CELLS = GRID * GRID
 const bitReverse = Array.from({ length: GRID }, (_, i) => {
   let reversed = 0
@@ -223,6 +223,8 @@ function fftInverse(real: Float32Array, imag: Float32Array, rows: number): void 
   for (let y = 0; y < rows; y += 1) fftRow(real, imag, y * GRID, 1)
 }
 
+let simd: ReturnType<typeof createFinishFft> | undefined
+
 const STRIDE = SEARCH_WIDTH + 1
 
 function windowSum(table: Float64Array, x: number, y: number, width: number, height: number) {
@@ -242,8 +244,14 @@ export function locatePrintings(
 ): FinishAlignment[] {
   const photo = normalizedArt(pixels)
   // Pack the upright and turned photos into the two components of one complex FFT.
-  const real = new Float32Array(CELLS)
-  const imag = new Float32Array(CELLS)
+  if (simd === undefined) simd = createFinishFft(bitReverse, cosines, sines)
+  const real = simd?.real ?? new Float32Array(CELLS)
+  const imag = simd?.imag ?? new Float32Array(CELLS)
+  real.fill(0)
+  imag.fill(0)
+  // SIMD processes four contiguous columns at once, so start and end with image rows as columns.
+  const stepX = simd ? GRID : 1
+  const stepY = simd ? 1 : GRID
   const sums = new Float64Array(STRIDE * (SEARCH_HEIGHT + 1))
   const squares = new Float64Array(sums.length)
   for (let y = 0; y < SEARCH_HEIGHT; y += 1) {
@@ -253,18 +261,19 @@ export function locatePrintings(
       const inside = x >= PAD && x < WIDTH + PAD && y >= PAD && y < HEIGHT + PAD
       const i = (y - PAD) * WIDTH + x - PAD
       const value = inside ? (photo[i] ?? 0) : 0
-      real[y * GRID + x] = value
-      imag[y * GRID + x] = inside ? (photo[photo.length - 1 - i] ?? 0) : 0
+      real[y * stepY + x * stepX] = value
+      imag[y * stepY + x * stepX] = inside ? (photo[photo.length - 1 - i] ?? 0) : 0
       sum += value
       square += value * value
       sums[(y + 1) * STRIDE + x + 1] = (sums[y * STRIDE + x + 1] ?? 0) + sum
       squares[(y + 1) * STRIDE + x + 1] = (squares[y * STRIDE + x + 1] ?? 0) + square
     }
   }
-  fftForward(real, imag, SEARCH_HEIGHT)
+  if (simd) simd.forwardPhoto(SEARCH_HEIGHT)
+  else fftForward(real, imag, SEARCH_HEIGHT)
 
-  const corrReal = new Float32Array(CELLS)
-  const corrImag = new Float32Array(CELLS)
+  const corrReal = simd?.corrReal ?? new Float32Array(CELLS)
+  const corrImag = simd?.corrImag ?? new Float32Array(CELLS)
   return references.map((reference) => {
     let bestScore = -2
     let best = { scale: 1, x: 0, y: 0, turned: false }
@@ -288,7 +297,7 @@ export function locatePrintings(
       for (let y = 0; y < th; y += 1)
         for (let x = 0; x < tw; x += 1) {
           const v = (scaled[(top + y) * width + left + x] ?? 0) - mean
-          corrReal[y * GRID + x] = v
+          corrReal[y * stepY + x * stepX] = v
           energy += v * v
         }
       const maxX = SEARCH_WIDTH - tw
@@ -296,16 +305,19 @@ export function locatePrintings(
       const flat = energy / n <= Number.EPSILON
       if (!flat) {
         // The inverse of photo × conjugate(template) yields both correlation maps.
-        fftForward(corrReal, corrImag, th)
-        for (let i = 0; i < CELLS; i += 1) {
-          const tr = corrReal[i] ?? 0
-          const ti = corrImag[i] ?? 0
-          const pr = real[i] ?? 0
-          const pi = imag[i] ?? 0
-          corrReal[i] = pr * tr + pi * ti
-          corrImag[i] = pi * tr - pr * ti
+        if (simd) simd.correlate(th, maxY + 1)
+        else {
+          fftForward(corrReal, corrImag, th)
+          for (let i = 0; i < CELLS; i += 1) {
+            const tr = corrReal[i] ?? 0
+            const ti = corrImag[i] ?? 0
+            const pr = real[i] ?? 0
+            const pi = imag[i] ?? 0
+            corrReal[i] = pr * tr + pi * ti
+            corrImag[i] = pi * tr - pr * ti
+          }
+          fftInverse(corrReal, corrImag, maxY + 1)
         }
-        fftInverse(corrReal, corrImag, maxY + 1)
       }
       for (const turned of [false, true]) {
         const correlation = turned ? corrImag : corrReal
@@ -324,7 +336,8 @@ export function locatePrintings(
                     -1,
                     Math.min(
                       1,
-                      (correlation[y * GRID + x] ?? 0) / (CELLS * Math.sqrt(energy * pEnergy)),
+                      (correlation[y * stepY + x * stepX] ?? 0) /
+                        (CELLS * Math.sqrt(energy * pEnergy)),
                     ),
                   )
             if (score > bestScore || (score === bestScore && best.turned && !turned)) {

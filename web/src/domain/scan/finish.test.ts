@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import {
   finishGroups,
@@ -83,36 +83,57 @@ describe("printing frame check", () => {
     expect(pickFinish(group, scores?.scores ?? [], plain)).toBe(sl)
   })
 
-  it.each([false, true])("recovers a shifted and smaller card (upside down = %s)", (upsideDown) => {
-    // Off centre, so the upside-down search must normalise by the mirrored window.
-    const x = 9
-    const y = 6
-    const scale = 0.91
-    const left = -x / scale
-    const top = -y / scale
-    const right = (W - x) / scale
-    const bottom = (H - y) / scale
-    const crop = warpQuad(
-      photo(slImage),
-      [
-        [left, top],
-        [right, top],
-        [right, bottom],
-        [left, bottom],
-      ],
-      W,
-      H,
-    )
-    const result = finishScores(references, photo(upsideDown ? turned(crop) : crop))
-    expect(pickFinish(group, result?.scores ?? [], plain)).toBe(sl)
-    expect(result?.alignments).toHaveLength(2)
-    for (const alignment of result?.alignments ?? []) {
-      expect(alignment.turned).toBe(upsideDown)
-      expect(Math.abs(alignment.x - x)).toBeLessThan(3)
-      expect(Math.abs(alignment.y - y)).toBeLessThan(3)
-      expect(Math.abs(alignment.scale - scale)).toBeLessThan(0.04)
-    }
-  })
+  it.each([false, true])(
+    "recovers a shifted and smaller card (upside down = %s)",
+    async (upsideDown) => {
+      // Off centre, so the upside-down search must normalise by the mirrored window.
+      const x = 9
+      const y = 6
+      const scale = 0.91
+      const left = -x / scale
+      const top = -y / scale
+      const right = (W - x) / scale
+      const bottom = (H - y) / scale
+      const crop = warpQuad(
+        photo(slImage),
+        [
+          [left, top],
+          [right, top],
+          [right, bottom],
+          [left, bottom],
+        ],
+        W,
+        H,
+      )
+      const pixels = photo(upsideDown ? turned(crop) : crop)
+      const validate = vi.spyOn(WebAssembly, "validate")
+      vi.resetModules()
+      try {
+        const simd = (await import("./finish")).finishScores(references, pixels)
+        expect(validate).toHaveReturnedWith(true)
+        validate.mockReturnValue(false)
+        vi.resetModules()
+        const js = (await import("./finish")).finishScores(references, pixels)
+        if (!simd || !js) throw new Error("expected distinct printing frames")
+        expect(simd.alignments).toEqual(js.alignments)
+        expect(simd.scores).toHaveLength(js.scores.length)
+        js.scores.forEach((score, i) => {
+          expect(simd.scores[i]).toBeCloseTo(score, 6)
+        })
+
+        expect(pickFinish(group, simd.scores, plain)).toBe(sl)
+        expect(simd.alignments).toHaveLength(2)
+        for (const alignment of simd.alignments) {
+          expect(alignment.turned).toBe(upsideDown)
+          expect(Math.abs(alignment.x - x)).toBeLessThan(3)
+          expect(Math.abs(alignment.y - y)).toBeLessThan(3)
+          expect(Math.abs(alignment.scale - scale)).toBeLessThan(0.04)
+        }
+      } finally {
+        validate.mockRestore()
+      }
+    },
+  )
 
   it("keeps the plain printing for a plain card", () => {
     const result = finishScores(references, photo(card(GREEN, [GREEN, GREEN], [0.9, 1, 1.1])))

@@ -65,9 +65,11 @@ The models run in `web` (`src/domain/scan/`, `src/pages/scan/`); the Python code
 4. **Printing check**: the recogniser treats every printing of one art as one card, and the client shows the
    plain printing by default, the one with a plain numeric card number such as `BP01-001`. The deck reader
    and live camera align the crop to each printing's official small image using the contrast-normalised
-   illustration at 60 × 84. The search tries both upright and upside-down views over a range of scales and
-   offsets. After resampling the crop into the reference frame, the check measures hue after a gray-world
-   white balance in the six frame regions, using regions where the reference hues differ by more than 25°.
+   illustration at 60 × 84. The FFT and frequency-domain multiplication use WebAssembly SIMD
+   (`finish-fft.wat`), with plain JavaScript as a fallback. The search tries both upright and upside-down
+   views over a range of scales and offsets. After resampling the crop into the reference frame, the check
+   measures hue after a gray-world white balance in the six frame regions, using regions where the reference
+   hues differ by more than 25°.
    Another printing must lead the plain one by at least 10°. The live camera reuses the alignment for up to
    three frames and smooths the scores over frames.
 
