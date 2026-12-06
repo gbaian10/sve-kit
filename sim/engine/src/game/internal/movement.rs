@@ -5,6 +5,7 @@ use crate::game::Object;
 use crate::game::effects::token_erasure_zone;
 use crate::game::limit_break::TREASURE;
 use crate::game::object_state::Flag;
+use crate::game::rule_event::RuleEvent;
 use crate::ir::Requirements;
 use crate::ir::events::timing::opponent;
 use crate::ir::hand_position;
@@ -1787,7 +1788,10 @@ impl Game {
             }
             if method == MoveMethod::Destroy && !banish_replaced {
                 let player_step = self.emit(
-                    json!({"kind":"破壊","object":id,"source":frame.source}),
+                    &RuleEvent::Destroy {
+                        object: &id,
+                        source: Some(&frame.source),
+                    },
                     &frame.cause,
                     group,
                 );

@@ -5,11 +5,11 @@ use super::{
     unsupported,
 };
 use crate::EngineFailure;
+use crate::game::rule_event::{NumberChange, ResourceChange, RuleEvent};
 use crate::ir::{
     Action, Expr, Instruction, Int, PlayerId, PlayerRef, Quantity, QuantityUnit, Resource,
     ResourceOperation,
 };
-use serde_json::json;
 
 /// Authority-only result of one body resource instruction.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -84,8 +84,17 @@ impl Game {
         let frame = execution.frame();
         let group = self.group();
         self.emit(
-            json!({"kind":"PP最大値変化","player":seat,"source":frame.source,
-                "delta":delta,"before":before,"after":after}),
+            &RuleEvent::Resource {
+                player: seat,
+                kind: ResourceChange::MaximumPp {
+                    source: &frame.source,
+                },
+                change: NumberChange {
+                    before,
+                    after,
+                    amount: delta,
+                },
+            },
             &frame.cause,
             group,
         );
@@ -142,13 +151,27 @@ impl Game {
         }
         if actual > 0 {
             let group = self.group();
-            let event = if resource == Resource::PpCurrent {
-                json!({"kind":"回復","player":seat,"amount":actual,"before":before,"after":after})
+            let frame = execution.frame();
+            let kind = if resource == Resource::PpCurrent {
+                ResourceChange::Pp
             } else {
-                json!({"kind":"PP最大値変化","player":seat,"source":execution.frame().source,
-                    "delta":actual,"before":before,"after":after})
+                ResourceChange::MaximumPp {
+                    source: &frame.source,
+                }
             };
-            self.emit(event, &execution.frame().cause, group);
+            self.emit(
+                &RuleEvent::Resource {
+                    player: seat,
+                    kind,
+                    change: NumberChange {
+                        before,
+                        after,
+                        amount: actual,
+                    },
+                },
+                &frame.cause,
+                group,
+            );
         }
         execution.receipts.insert(
             instruction.receipt,
@@ -183,8 +206,17 @@ impl Game {
         if requested.0 > 0 {
             let group = self.group();
             self.emit(
-                json!({"kind":"EP変化","player":seat,"source":execution.frame().source,
-                    "delta":requested.0,"before":before,"after":after}),
+                &RuleEvent::Resource {
+                    player: seat,
+                    kind: ResourceChange::Ep {
+                        source: &execution.frame().source,
+                    },
+                    change: NumberChange {
+                        before,
+                        after,
+                        amount: requested.0,
+                    },
+                },
                 &execution.frame().cause,
                 group,
             );

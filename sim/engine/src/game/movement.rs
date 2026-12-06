@@ -1,9 +1,6 @@
-#![expect(
-    clippy::indexing_slicing,
-    reason = "Validated JSON uses total read indexing; writes target constructed objects."
-)]
-use super::{Frame, Game, Object, ObjectState, Seat, Zone, scalar, string};
+use super::{Frame, Game, Object, ObjectState, Seat, Zone, scalar};
 use crate::game::object_state::{Flag, ObjectNumber, ObjectText};
+use crate::game::rule_event::{EventCause, Location, RuleEvent};
 use crate::ir::{Position, SnapshotId};
 use crate::{Result, invalid};
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -50,56 +47,45 @@ impl Game {
     pub(super) fn emit_zone_movement(
         &mut self,
         previous: &Object,
+        controller: &str,
         destination: &str,
         position: Option<Position>,
         frame: &Frame,
         group: u64,
-    ) -> Result<()> {
+    ) {
         let id = &previous.id;
-        let owner = &self.object(id)?.controller;
-        let from = format!("{}.{}", previous.controller, previous.zone);
-        let mut event =
-            json!({"kind":"移動","object":id,"from":from,"to":format!("{owner}.{destination}")});
-        if previous.zone == "void"
-            && matches!(destination, "ex" | "equipment" | "cemetery" | "banish")
-        {
-            if previous.state.is(Flag::CreationPrintSelected) {
-                event["card"] = json!(previous.card);
-            }
-            event["source"] = json!(frame.source);
-        }
-        if destination == "deck"
-            && let Some(position) = position
-        {
-            event["position"] = match position {
-                Position::Top {} => json!(1_u8),
-                Position::Bottom {} => json!("bottom"),
-                Position::Index { index } => json!(index.0.get()),
-            };
-        }
-        if let Some(rule) = frame.values.get("movement_rule") {
-            event["by"] = rule.clone();
-        }
+        let created = previous.zone == "void"
+            && matches!(destination, "ex" | "equipment" | "cemetery" | "banish");
         let cause = frame
-            .values
-            .get("movement_rules")
-            .and_then(|rules| rules.get(id))
-            .map_or_else(
-                || frame.cause.clone(),
-                |rule| {
-                    event["by"] = json!(format!("rule-{}", string(rule)));
-                    json!({"rule":rule})
+            .movement_rules
+            .get(id)
+            .map(|rule| EventCause::rule(rule));
+        self.emit(
+            &RuleEvent::Move {
+                object: id,
+                from: Location {
+                    controller: &previous.controller,
+                    zone: &previous.zone,
                 },
-            );
-        self.emit(event, &cause, group);
-        Ok(())
+                to: Location {
+                    controller,
+                    zone: destination,
+                },
+                position: position.filter(|_| destination == "deck"),
+                creation_card: (created && previous.state.is(Flag::CreationPrintSelected))
+                    .then_some(previous.card.as_str()),
+                creation_source: created.then_some(frame.source.as_str()),
+            },
+            cause.as_ref().unwrap_or(&frame.cause),
+            group,
+        );
     }
 
     pub(super) fn change_posture(
         &mut self,
         ids: &[String],
         acted: bool,
-        cause: &Value,
+        cause: &EventCause,
     ) -> Result<Vec<String>> {
         let before = SnapshotId(self.state.ir_epoch);
         let player_batch = self.player_event_mark();
@@ -109,11 +95,7 @@ impl Game {
             if self.object(id)?.state.flag(Flag::Acted) != Some(acted) {
                 self.object_mut(id)?.state.set_flag(Flag::Acted, acted);
                 changed.push(self.object(id)?.clone());
-                self.emit(
-                    json!({"kind":if acted {"アクト"} else {"スタンド"},"object":id}),
-                    cause,
-                    group,
-                );
+                self.emit(&RuleEvent::Posture { object: id, acted }, cause, group);
             }
         }
         self.seal_player_event_batch(player_batch);
@@ -144,7 +126,10 @@ impl Game {
                     && !matches!(self.object(id)?.zone.as_str(), "banish" | "void")
                 {
                     self.emit(
-                        json!({"kind":"消滅","object":id,"source":frame.source}),
+                        &RuleEvent::Banish {
+                            object: id,
+                            source: Some(&frame.source),
+                        },
                         &frame.cause,
                         group,
                     );
@@ -169,7 +154,10 @@ impl Game {
         for object in &discarded {
             self.internal_record_discard_history(&object.controller);
             self.emit(
-                json!({"kind":"捨てる","player":object.controller,"object":object.id}),
+                &RuleEvent::Discard {
+                    player: &object.controller,
+                    object: &object.id,
+                },
                 &frame.cause,
                 group,
             );
@@ -341,9 +329,30 @@ impl Game {
                 requested
             };
             if destination != requested {
-                self.emit(json!({"kind":"取代","object":id,"original":if frame.values.get("paying_cost") == Some(&json!(true)) && id == &frame.source {"これを墓場に置く"} else {"場から墓場に置く"},"replacement":"消滅させる"}),&frame.cause,group);
+                self.emit(
+                    &RuleEvent::Replacement {
+                        object: id,
+                        original: if frame.values.get("paying_cost") == Some(&json!(true))
+                            && id == &frame.source
+                        {
+                            "これを墓場に置く"
+                        } else {
+                            "場から墓場に置く"
+                        },
+                        replacement: "消滅させる",
+                    },
+                    &frame.cause,
+                    group,
+                );
                 if destination == Zone::Banish {
-                    self.emit(json!({"kind":"消滅","object":id}), &frame.cause, group);
+                    self.emit(
+                        &RuleEvent::Banish {
+                            object: id,
+                            source: None,
+                        },
+                        &frame.cause,
+                        group,
+                    );
                 }
             }
             destinations.insert(id.clone(), destination);
@@ -356,7 +365,7 @@ impl Game {
             return Ok(());
         }
         let frame = Frame {
-            cause: json!({"rule":"9.2.2"}),
+            cause: EventCause::rule("9.2.2"),
             ..Frame::default()
         };
         self.move_objects(ids, "evolve_deck", None, None, &frame)?;
@@ -387,7 +396,10 @@ impl Game {
             .set_text(ObjectText::EquippedTo, holder);
         let group = self.group();
         let player_step = self.emit(
-            json!({"kind":"装備","object":holder,"equipment":equipment}),
+            &RuleEvent::Equip {
+                object: holder,
+                equipment,
+            },
             &frame.cause,
             group,
         );
@@ -409,8 +421,8 @@ impl Game {
         attachment.state.clear_text_to_null(kind.link());
         let group = self.group();
         let player_step = self.emit(
-            json!({"kind":"消去","object":id,"by":format!("rule-{}", kind.erasure_rule())}),
-            &json!({"rule":kind.erasure_rule()}),
+            &RuleEvent::Erase { object: id },
+            &EventCause::rule(kind.erasure_rule()),
             group,
         );
         self.player_subject_after(&player_step, player_subject);
@@ -452,10 +464,7 @@ impl Game {
                 _ => continue,
             };
             let mut rule_frame = frame.clone();
-            rule_frame.cause = json!({"rule":rule});
-            rule_frame
-                .values
-                .insert("movement_rule".into(), json!(format!("rule-{rule}")));
+            rule_frame.cause = EventCause::rule(rule);
             self.move_objects(from_ref(&id), "evolve_deck", None, None, &rule_frame)?;
             self.object_mut(&id)?.state.set_flag(Flag::FaceUp, true);
         }

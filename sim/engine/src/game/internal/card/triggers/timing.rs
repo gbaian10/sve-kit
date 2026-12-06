@@ -4,6 +4,7 @@ use super::{
     Game, KeywordId, PendingOccurrence, Phase, Result, SnapshotId, SourceInformation,
     TriggerAggregation, TriggerCondition, TurnId, ZoneKind, invalid, player_id, unsupported,
 };
+use crate::game::EventCause;
 use crate::game::Frame;
 #[cfg(feature = "runner")]
 use crate::game::Step;
@@ -20,6 +21,7 @@ use crate::ir::events::fusion;
 use crate::ir::events::subscriptions;
 use crate::ir::history_turn::source_link::SourceLink;
 use crate::ir::optional_payment;
+use crate::ir::printed_keywords;
 use crate::ir::{
     AttackEvent, Edge, EventPayload as Event, Generation, Nat, ObjectRef, PhaseEvent, PlayerId,
     PlayerRef, RuntimeDamageRecipient,
@@ -27,7 +29,6 @@ use crate::ir::{
 use crate::ir::{BatchPolicy, LimitSpec, TriggerSpec};
 use crate::ir::{DamageEvent, DamageFlags, PositiveInt, RuntimeObjectView};
 use crate::ir::{EntryOrigin, Expr, ObjectFrozen, Predicate};
-use crate::ir::{ExecutionId, printed_keywords};
 use core::num::NonZeroU64;
 use serde_json::Value;
 
@@ -575,14 +576,13 @@ impl Game {
                 continue;
             }
             let (cause, actor, source) = if event.flags == DamageFlags::Ability {
-                let execution = frame.cause["effect"]["execution"]
-                    .as_u64()
+                let execution = frame
+                    .cause
+                    .execution()
                     .ok_or_else(|| invalid("missing damage execution cause"))?;
                 let source = self.card_runtime.active_source;
                 (
-                    Cause::Effect {
-                        execution: ExecutionId(execution),
-                    },
+                    Cause::Effect { execution },
                     source.map_or(event.controller, |source| source.controller),
                     source,
                 )
@@ -732,7 +732,7 @@ impl Game {
     pub(in crate::game) fn internal_life_change_events(
         &mut self,
         changes: &[(String, i64, i64)],
-        cause: &Value,
+        cause: &EventCause,
         battle: bool,
         snapshot: SnapshotId,
     ) -> Result<()> {
@@ -806,12 +806,9 @@ impl Game {
             } else {
                 self.card_runtime.active_source
             };
-            let (authority, actor) = if let Some(execution) = cause["effect"]["execution"].as_u64()
-            {
+            let (authority, actor) = if let Some(execution) = cause.execution() {
                 (
-                    Cause::Effect {
-                        execution: ExecutionId(execution),
-                    },
+                    Cause::Effect { execution },
                     source.map_or(event.subject, |source| source.controller),
                 )
             } else if battle {

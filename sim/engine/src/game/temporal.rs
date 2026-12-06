@@ -1,13 +1,13 @@
 use super::Game;
 use crate::Result;
+use crate::game::EventCause;
 use crate::ir::SnapshotId;
-use serde_json::Value;
 
 impl Game {
     pub(super) fn life_change_triggers(
         &mut self,
         changes: &[(String, i64, i64)],
-        cause: &Value,
+        cause: &EventCause,
         battle: bool,
         snapshot: SnapshotId,
     ) -> Result<()> {

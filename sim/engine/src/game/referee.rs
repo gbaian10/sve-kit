@@ -4,6 +4,7 @@
 use super::Game;
 use super::player::{ObjectHandle, Viewer};
 use crate::EngineFailure;
+use crate::game::EventCause;
 use alloc::sync::Arc;
 use core::mem::take;
 use serde_json::{Value, json};
@@ -31,11 +32,9 @@ impl Game {
         self.normalized_state_digest()
     }
 
-    pub(super) fn referee_trace_event(&mut self, mut event: Value) {
-        if let Some(execution) = event
-            .pointer("/cause/effect/execution")
-            .and_then(Value::as_u64)
-            && let Some((node, ability)) = self.replay.executions.get(&execution)
+    pub(super) fn referee_trace_event(&mut self, mut event: Value, cause: &EventCause) {
+        if let Some(execution) = cause.execution()
+            && let Some((node, ability)) = self.replay.executions.get(&execution.0)
             && let Some(fields) = event.as_object_mut()
         {
             fields.insert("cause".into(), json!({"decision": node}));
@@ -65,13 +64,13 @@ impl Game {
         pending: u64,
         source: &str,
         line: u64,
-        cause: &Value,
+        cause: &EventCause,
     ) {
         if let Some(node) = &self.replay.node
             && let Some(log) = &mut self.referee_events
         {
             log.push(json!({"id":format!("{node}:p{pending}"),"kind":"待機",
-                "ability":{"source":source,"line":line}, "cause":cause}));
+                "ability":{"source":source,"line":line}, "cause":cause.legacy_packet()}));
         }
     }
 

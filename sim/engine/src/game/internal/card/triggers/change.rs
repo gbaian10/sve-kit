@@ -4,14 +4,14 @@ use super::{
     Game, LimitSpec, Result, SnapshotId, TriggerAggregation, TriggerCondition, ZoneKind, invalid,
     optional_payment, player_id, unsupported,
 };
+use crate::game::EventCause;
 use crate::game::Object;
 use crate::game::internal::admission::PlannedAbility;
 use crate::game::internal::conditions::subject as subject_condition;
 use crate::game::object_state::ObjectNumber;
 use crate::ir::events::change::{PostureFilter, StatFilter};
 use crate::ir::events::subscriptions;
-use crate::ir::{ExecutionId, ObjectRef, PlayerId, RuntimeHolder};
-use serde_json::Value;
+use crate::ir::{ObjectRef, PlayerId, RuntimeHolder};
 
 fn subscribes(ability: &Ability) -> bool {
     matches!(
@@ -59,7 +59,7 @@ impl Game {
         &mut self,
         changed: &[Object],
         acted: bool,
-        cause: &Value,
+        cause: &EventCause,
         before: SnapshotId,
     ) -> Result<()> {
         use crate::ir::{Posture, PostureEvent};
@@ -92,7 +92,7 @@ impl Game {
     pub(in crate::game) fn internal_change_events(
         &mut self,
         events: &[EventPayload],
-        cause: &Value,
+        cause: &EventCause,
         before: SnapshotId,
     ) -> Result<()> {
         self.internal_record_stat_gains(events);
@@ -123,17 +123,15 @@ impl Game {
                 continue;
             }
             let source = self.card_runtime.active_source;
-            let authority = if let Some(number) = cause["effect"]["execution"].as_u64() {
-                Cause::Effect {
-                    execution: ExecutionId(number),
-                }
-            } else if cause["decision"].is_string() {
+            let authority = if let Some(execution) = cause.execution() {
+                Cause::Effect { execution }
+            } else if cause.is_decision() {
                 Cause::PlayerAction { player: active }
             } else {
                 Cause::Rule {
                     rule: self.rule_id(
-                        cause["rule"]
-                            .as_str()
+                        cause
+                            .rule_number()
                             .ok_or_else(|| unsupported("change without authority cause"))?,
                     )?,
                 }
@@ -245,7 +243,7 @@ impl Game {
     pub(in crate::game) fn internal_super_stat_event(
         &mut self,
         previous: &Object,
-        cause: &Value,
+        cause: &EventCause,
         before: SnapshotId,
     ) -> Result<()> {
         use crate::ir::{

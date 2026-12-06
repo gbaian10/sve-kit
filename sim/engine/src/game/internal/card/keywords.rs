@@ -5,14 +5,13 @@ use super::{Ability, Game, KeywordId, Located, Result, invalid, unsupported};
 use crate::game::internal::player::CandidateLinks;
 use crate::game::limit_break::FINAL_LIMIT_BREAK_POSSIBLE;
 use crate::game::object_state::Flag;
-use crate::game::{Member, Seat, Zone};
+use crate::game::{EventCause, Member, Seat, Zone};
 use crate::ir::events::{banish as banish_header, discard as discard_header};
 use crate::ir::lowering::PrintedKeyword;
 use crate::ir::{Posture, PostureEvent, SourceSpan, ZoneKind, printed_keywords};
 use alloc::collections::BTreeSet;
 use core::slice::from_ref;
 use serde_json::Value;
-use serde_json::json;
 
 impl Game {
     /// CR 14.4.3 reads Start Amulet from a deck card, where printed keywords are otherwise idle.
@@ -165,7 +164,7 @@ impl Game {
                 if !self.keywords(&id)?.contains("guard") {
                     return Err(invalid("Ward is unavailable after entry"));
                 }
-                self.change_posture(from_ref(&id), true, &json!({"rule":"12.8.2"}))?;
+                self.change_posture(from_ref(&id), true, &EventCause::rule("12.8.2"))?;
                 execution.record_fact(
                     self,
                     super::Fact::Posture(PostureEvent {

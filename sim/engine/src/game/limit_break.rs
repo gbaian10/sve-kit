@@ -1,8 +1,8 @@
 use super::{Frame, Game, Object};
 use crate::Result;
 use crate::game::object_state::{Flag, ObjectText};
+use crate::game::rule_event::RuleEvent;
 use crate::ir::LimitBreakState;
-use serde_json::json;
 use sve_battle_contract::observation::LimitBreakStage;
 
 pub(super) const TREASURE: &str = "トレジャー・トークン";
@@ -91,7 +91,11 @@ impl Game {
         self.bump(&format!("{controller}.{LIMIT_BREAK_COUNTER}"), 1);
         let group = self.group();
         let player_step = self.emit(
-            json!({"kind":if final_break {"最終上限解放"} else {"上限解放"},"object":holder,"material":material}),
+            &RuleEvent::LimitBreak {
+                object: holder,
+                material,
+                final_break,
+            },
             &frame.cause,
             group,
         );

@@ -365,3 +365,76 @@ fn tracking_an_opposing_hand_card_does_not_reveal_its_private_state_to_a_deal() 
     let deal = game.hypothetical(Viewer::P1, &assumed, 37).unwrap();
     assert_eq!(deal.observed_card(Viewer::P1, "tracked").unwrap(), changed);
 }
+
+#[test]
+fn a_hypothetical_attack_keeps_live_rule_history_without_publishing_events() {
+    use crate::game::Game;
+    use crate::game::player::observation::HistoryEvent;
+    use crate::game::player::{DeckConstruction, PlayerDeck};
+    use serde_json::{Value, json};
+
+    let selected = repository::selection();
+    let input = json!({
+        "history":"explicit", "turn":{"active":"P1","first_player":"P1","phase":"main","elapsed_turns":{"P1":4_u8,"P2":4_u8}},
+        "players":{
+            "P1":{"leader":{"life":20_u8},"pp":{"current":0_u8,"max":0_u8},"zones":{"field":[{"id":"attacker","card":"BP01-037"}]}},
+            "P2":{"leader":{"life":20_u8},"pp":{"current":0_u8,"max":0_u8},"zones":{}}
+        }
+    });
+    let mut live = Game::from_selected_effects(
+        selected.clone(),
+        &input,
+        &Value::Null,
+        &Value::Null,
+        "attack-facts",
+    )
+    .unwrap();
+    let decks = [
+        PlayerDeck {
+            construction: DeckConstruction::Class("ニュートラル".into()),
+            main: vec!["BP01-037".into()],
+            evolve: vec![],
+        },
+        PlayerDeck {
+            construction: DeckConstruction::Class("ニュートラル".into()),
+            main: vec!["BP01-171".into()],
+            evolve: vec![],
+        },
+    ];
+    let assumed = Hypothesis::new(selected, &decks).unwrap();
+    live.advance_player_input();
+    let mut branch = live.hypothetical(Viewer::P1, &assumed, 37).unwrap();
+    let attack = json!({"do":"attack","attacker":"attacker","target":"P2.leader"});
+    let live_step = live.internal_rule_action(&attack).unwrap();
+    let branch_step = branch.internal_rule_action(&attack).unwrap();
+    assert_eq!(live_step.outcome, "resolved");
+    assert_eq!(branch_step.outcome, live_step.outcome);
+    assert!(
+        live_step
+            .events
+            .iter()
+            .any(|event| event.get("kind").and_then(Value::as_str) == Some("攻撃"))
+    );
+    assert_eq!(branch_step.events, Vec::<Value>::new());
+
+    live.advance_player_input();
+    branch.advance_player_input();
+    let attacks = |game: &Game| {
+        game.observe(Viewer::P1)
+            .unwrap()
+            .history
+            .subjects
+            .into_iter()
+            .filter(|fact| fact.event == HistoryEvent::Attack)
+            .map(|mut fact| {
+                fact.current = None;
+                fact
+            })
+            .collect::<Vec<_>>()
+    };
+    let live_attacks = attacks(&live);
+    assert_eq!(live_attacks.len(), 1);
+    assert_eq!(attacks(&branch), live_attacks);
+    assert!(live.events(Viewer::P1, None).unwrap().count() > 0);
+    assert_eq!(branch.events(Viewer::P1, None).unwrap().count(), 0);
+}

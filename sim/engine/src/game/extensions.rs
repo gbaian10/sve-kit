@@ -1,11 +1,16 @@
 use crate::game::object_state::Flag;
-use serde_json::{Value, json};
+use crate::game::rule_event::{EventCause, Location, RuleEvent};
 
 use super::Game;
 use crate::Result;
 
 impl Game {
-    pub(super) fn change_face_up(&mut self, id: &str, face_up: bool, cause: &Value) -> Result<()> {
+    pub(super) fn change_face_up(
+        &mut self,
+        id: &str,
+        face_up: bool,
+        cause: &EventCause,
+    ) -> Result<()> {
         let player_subject = self.player_subject_before(id);
         self.object_mut(id)?.state.set_flag(Flag::FaceUp, face_up);
         let object = self.object(id)?;
@@ -25,7 +30,10 @@ impl Game {
         }
         let group = self.group();
         let player_step = self.emit(
-            json!({"kind":"表向き／裏向き","object":id,"face_up":face_up}),
+            &RuleEvent::Facing {
+                object: id,
+                face_up,
+            },
             cause,
             group,
         );
@@ -39,7 +47,7 @@ impl Game {
         &mut self,
         id: &str,
         controller: &str,
-        cause: &Value,
+        cause: &EventCause,
         group: u64,
     ) -> Result<()> {
         let player_before = self.player_movement_before(&[id.into()]);
@@ -52,7 +60,24 @@ impl Game {
         // A previous evolution does not grant attack permission after control changes (Q534).
         object.state.set_flag(Flag::ControlChangedThisTurn, true);
         object.state.clear_flag(Flag::EvolvedAfterControlChange);
-        self.emit(json!({"kind":"移動","object":id,"from":format!("{}.field",previous.controller),"to":format!("{controller}.field")}),cause,group);
+        self.emit(
+            &RuleEvent::Move {
+                object: id,
+                from: Location {
+                    controller: &previous.controller,
+                    zone: "field",
+                },
+                to: Location {
+                    controller,
+                    zone: "field",
+                },
+                position: None,
+                creation_card: None,
+                creation_source: None,
+            },
+            cause,
+            group,
+        );
         self.player_movement_after(player_before);
         Ok(())
     }

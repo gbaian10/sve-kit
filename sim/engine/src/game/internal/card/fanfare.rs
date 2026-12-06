@@ -6,6 +6,7 @@ use super::{
 use crate::game::internal::PlayPhase;
 use crate::game::internal::processing::enter_play_phase;
 use crate::game::internal::processing::entry_additional_payment;
+use crate::game::rule_event::{EventCause, RuleEvent};
 use crate::ir::LimitSpec;
 use crate::ir::optional_payment;
 use crate::ir::{
@@ -86,14 +87,10 @@ impl Game {
         self.internal_commit_card_play(&holder, seat)?;
         self.internal_played_card_events(execution, ReceiptId(0))?;
         let group = self.group();
-        let event = self.emit(
-            json!({"kind":"プレイ","object":holder}),
-            &frame.cause,
-            group,
-        );
+        let event = self.emit(&RuleEvent::Play { object: &holder }, &frame.cause, group);
         self.player_step_actor(&event, seat);
         self.player_play_prefix(execution.began);
-        frame.cause = json!({"event":event});
+        frame.cause = EventCause::Event(event);
         if execution.nested.is_some() {
             self.move_effect_playing_card(&holder, seat, "field", &frame)?;
         } else {
@@ -105,7 +102,7 @@ impl Game {
         let player_source = self.player_subject_before(&holder);
         let resolve_group = self.group();
         let player_step = self.emit(
-            json!({"kind":"解決","object":holder}),
+            &RuleEvent::Resolve { object: &holder },
             &frame.cause,
             resolve_group,
         );

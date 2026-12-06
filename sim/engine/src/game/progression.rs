@@ -5,8 +5,9 @@
 
 use crate::game::effects::RevealAccess;
 use crate::game::object_state::Flag;
+use crate::game::rule_event::{EventCause, RuleEvent};
 use core::slice;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use super::{Frame, Game, int, scalar, string};
 use crate::ir::evolution_destination::Destination;
@@ -240,12 +241,15 @@ impl Game {
         );
         let group = self.group();
         let event = self.emit(
-            json!({"kind":"進化","object":source,"with":evolve}),
+            &RuleEvent::Evolve {
+                object: source,
+                with: evolve,
+            },
             &frame.cause,
             group,
         );
         self.player_step_actor(&event, &frame.controller);
-        frame.cause = json!({"event":event});
+        frame.cause = EventCause::Event(event);
         self.record_evolution_stat_change(&previous)?;
         self.require_ability_sources("event evolve subscriptions")?;
         self.group();
@@ -253,7 +257,7 @@ impl Game {
         if sep > 0 {
             let super_group = self.group();
             let player_step = self.emit(
-                json!({"kind":"超進化","object":source}),
+                &RuleEvent::SuperEvolve { object: source },
                 &frame.cause,
                 super_group,
             );

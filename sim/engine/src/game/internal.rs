@@ -13,6 +13,7 @@ use crate::game::object_state::{Flag, ObjectNumber};
 use crate::game::player::ExchangeRouteChoice;
 use crate::game::player::observation::CardFace;
 use crate::game::player::{IntegerSource, Viewer};
+use crate::game::rule_event::{EventCause, RuleEvent};
 use crate::ir::BatchOutcome;
 use crate::ir::LimitBreakEvent;
 use crate::ir::ScheduleToken;
@@ -1657,7 +1658,9 @@ impl Game {
             let player_source = self.player_source_before(&frame.source, frame.source_generation);
             let group = self.group();
             let player_step = self.emit(
-                json!({"kind":"解決","object":execution.context.source}),
+                &RuleEvent::Resolve {
+                    object: &execution.context.source,
+                },
                 &execution.frame().cause,
                 group,
             );
@@ -2165,7 +2168,7 @@ impl Execution {
             controller: seat_name(self.context.controller)
                 .unwrap_or_default()
                 .to_owned(),
-            cause: json!({"effect":{"execution":self.id.0}}),
+            cause: EventCause::Execution(self.id),
             ..Frame::default()
         }
     }

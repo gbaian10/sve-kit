@@ -1,6 +1,7 @@
 //! A roll accepts one final value after its instruction-local optional rerolls.
 use super::{Execution, Game, InputDomain, Result, Slot, Wait, invalid, seat_name, unsupported};
 use crate::game::player::observation::DiceHistory;
+use crate::game::rule_event::RuleEvent;
 use crate::ir::PlayerId;
 use crate::ir::dice as ir_dice;
 use crate::ir::events::timing::opponent_of;
@@ -8,7 +9,6 @@ use crate::ir::{
     Action, Comparison, Control, DecisionId, DiceEvent, DiceOperation, DieFace, Expr, Instruction,
     Nat, Node, PlayerRef, RollId, Termination,
 };
-use serde_json::json;
 
 #[derive(Clone, Debug)]
 pub(super) struct RollWait {
@@ -232,7 +232,10 @@ impl Game {
         self.internal_record_dice_history(wait.event.roller, value)?;
         let group = self.group();
         self.emit(
-            json!({"kind":"サイコロ","player":seat_name(wait.event.roller)?,"result":value.0}),
+            &RuleEvent::Dice {
+                player: seat_name(wait.event.roller)?,
+                result: value.0,
+            },
             &execution.frame().cause,
             group,
         );

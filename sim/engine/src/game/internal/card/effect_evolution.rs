@@ -242,7 +242,7 @@ impl Game {
                 association: *association,
             },
         );
-        if let Some(step) = frame.cause["event"].as_str() {
+        if let Some(step) = frame.cause.parent() {
             self.enrich_player_step(
                 step,
                 Some(ActionKind::EffectEvolve),

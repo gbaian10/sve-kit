@@ -447,6 +447,29 @@ fn attacking_game(target: &str) -> Value {
 }
 
 #[test]
+fn legacy_battle_causes_keep_saved_packet_bytes() {
+    let missing = attacking_game("P2.leader");
+    let mut saved = missing.clone();
+    let causes = [
+        Value::Null,
+        json!({"event":"original:e17"}),
+        json!({"event":"original:e17","fixture_note":"keep"}),
+        json!("old-fixture-cause"),
+    ];
+    for cause in causes {
+        saved["state"]["flow"]["cause"] = cause;
+        let old_bytes = serde_json::to_vec(&saved).unwrap();
+        let restored: Game = serde_json::from_slice(&old_bytes).unwrap();
+        assert_eq!(
+            serde_json::to_vec(&serde_json::to_value(restored).unwrap()).unwrap(),
+            old_bytes
+        );
+    }
+    let restored: Game = serde_json::from_value(missing.clone()).unwrap();
+    assert_eq!(serde_json::to_value(restored).unwrap(), missing);
+}
+
+#[test]
 fn board_attack_rejects_missing_required_participants_and_generations() {
     for key in ["attacker", "attacker_generation", "target"] {
         let mut saved = attacking_game("P2.leader");
