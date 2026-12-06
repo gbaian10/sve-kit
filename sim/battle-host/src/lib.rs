@@ -1,7 +1,8 @@
 //! Local battle host shared by the browser Worker (WASM) and native tests.
 //!
 //! One engine authority, one ordered channel per player seat, policy seats answered
-//! inside the host. Every message in [`wire`] is the battle contract's.
+//! inside the host, and a strategy consulted in a player seat's place.
+//! Every message in [`wire`] is the battle contract's.
 
 #![expect(
     clippy::multiple_crate_versions,
@@ -16,4 +17,4 @@ pub mod session;
 pub mod wasm;
 pub mod wire;
 
-pub use session::{Delivery, LocalSession, SeatControl};
+pub use session::{Consulted, Delivery, LocalSession, SeatControl};

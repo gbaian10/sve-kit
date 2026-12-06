@@ -63,4 +63,14 @@ impl Binding {
             use_ep: *use_ep,
         })
     }
+
+    pub(super) fn stated(&self, answer: &player::Answer) -> result::Result<Answer, AnswerError> {
+        let player::Answer::ResourceEntryPayment { materials, use_ep } = answer else {
+            return Err(AnswerError);
+        };
+        Ok(Answer::ResourcePayment {
+            materials: self.materials.options(materials).ok_or(AnswerError)?,
+            use_ep: *use_ep,
+        })
+    }
 }

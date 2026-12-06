@@ -1,11 +1,11 @@
-//! Random self-play over the local battle host.
+//! Self-play over the local battle host.
 //!
 //! Decks are drawn at random from every admitted printing, or by weight from a deck list.
-//! Both seats are wire players: every decision is a contract [`Answer`](sve_battle_contract::Answer)
-//! chosen at random inside the domain the question states, so a match exercises the same
-//! projection, decoding and rules path as the browser Worker. A seed names the decks and
-//! every answer, or a [`baseline`] states the decks and seeds its matches; the record of a
-//! match replays without this crate's generators.
+//! Both seats submit contract [`commands`](sve_battle_contract::Command) through the same
+//! projection, decoding and rules path as the browser Worker. By default the two seats
+//! draw their answers from one random stream. A [`baseline`] can specify the decks, seeds
+//! and a [`strategy`] for each seat. Replay submits the recorded commands or checks that
+//! the named strategies give those same commands again.
 
 #![expect(
     clippy::multiple_crate_versions,
@@ -14,7 +14,6 @@
 
 extern crate alloc;
 
-pub mod answer;
 pub mod arena;
 pub mod baseline;
 pub mod check;
@@ -24,4 +23,5 @@ pub mod play;
 pub mod pool;
 pub mod published;
 pub mod report;
+pub mod strategy;
 pub mod usage;

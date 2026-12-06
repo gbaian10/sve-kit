@@ -2,12 +2,13 @@
 //!
 //! Commands are processed one at a time. Each answer is decoded by the projection the seat was
 //! last shown, so a stale, foreign or malformed answer is rejected before any native call and
-//! cannot touch rules state or randomness.
+//! cannot touch rules state or randomness. A strategy consulted in a seat's place is shown that
+//! seat's stop only, and its command goes the same way.
 
 use crate::wire::{
-    BattleInput, BattleUpdate, ClientMessage, HostError, HostErrorReason, HostMessage, Identity,
-    Nat, QuestionId, Ready, Receipt, ReceiptResult, RequestId, Seat, Submit, seat_named, seat_of,
-    viewer_of,
+    BattleInput, BattleUpdate, ClientMessage, Command, HostError, HostErrorReason, HostMessage,
+    Identity, Nat, QuestionId, Ready, Receipt, ReceiptResult, RequestId, Seat, Submit, seat_named,
+    seat_of, viewer_of,
 };
 use core::fmt;
 use serde::Serialize;
@@ -16,10 +17,10 @@ use sve_battle_contract::{Format, NoAdvice};
 use sve_engine::battle::{BattleReferences, EventFeed, InputProjection, ProjectionError};
 use sve_engine::game::Game;
 use sve_engine::game::player::{
-    HostedGame, Input, QuestionToken, Submission, SubmissionKind, Viewer,
+    self, HostedGame, Input, QuestionToken, Submission, SubmissionKind, Viewer,
 };
 use sve_engine::host::{HostLimits, HostOutcome, PolicyHost};
-use sve_engine::policy::PolicyFailure;
+use sve_engine::policy::{PolicyFailure, Stop, Strategy};
 
 /// Who answers a seat's questions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -37,6 +38,15 @@ pub struct Delivery {
     pub seat: Seat,
     /// Message for that channel only.
     pub message: HostMessage,
+}
+
+/// What a consulted strategy sent and what the host sent back.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Consulted {
+    /// The strategy's command; absent when the strategy was not asked.
+    pub sent: Option<Command>,
+    /// The receipt and updates, as from [`LocalSession::submit`].
+    pub deliveries: Vec<Delivery>,
 }
 
 #[derive(Debug)]
@@ -243,36 +253,132 @@ impl LocalSession {
 
     /// Process one command. The receipt precedes every update the command caused.
     pub fn submit(&mut self, seat: Seat, submit: &Submit) -> Vec<Delivery> {
-        let mut out = Vec::new();
         if let Some(reason) = self.stopped {
-            out.push(host_error(seat, reason));
-            return out;
+            return vec![host_error(seat, reason)];
         }
         let viewer = viewer_of(seat);
-        let request_id = submit.request_id.clone();
         // Only what this seat was shown can decode its command; a policy seat was shown nothing.
         let decoded = self
             .channel(viewer)
             .shown
             .as_ref()
             .and_then(|shown| shown.command(viewer, &submit.command).ok());
-        let Some(command) = decoded else {
+        self.apply(viewer, submit.request_id.clone(), decoded).1
+    }
+
+    /// Let `strategy` answer `seat`'s open question in that seat's place.
+    ///
+    /// The strategy is given the question the seat's channel was shown and the seat's own
+    /// observation: nothing of the authority, the other seat or the seed. Its command is
+    /// processed like the seat's own, and it is told the result.
+    /// A seat with no question on its channel gets a rejected receipt and its strategy is
+    /// not asked.
+    ///
+    /// # Errors
+    /// The strategy has no answer; nothing was submitted.
+    pub fn consult(
+        &mut self,
+        seat: Seat,
+        request_id: RequestId,
+        strategy: &mut dyn Strategy,
+    ) -> Result<Consulted, PolicyFailure> {
+        let unasked = |deliveries| {
+            Ok(Consulted {
+                sent: None,
+                deliveries,
+            })
+        };
+        if let Some(reason) = self.stopped {
+            return unasked(vec![host_error(seat, reason)]);
+        }
+        let viewer = viewer_of(seat);
+        if strategy.viewer() != viewer {
+            return unasked(vec![receipt(seat, request_id, SubmissionKind::Rejected)]);
+        }
+        let [first, second] = &self.channels;
+        let channel = match viewer {
+            Viewer::P1 => first,
+            Viewer::P2 => second,
+        };
+        // The typed question must be the occurrence the channel was shown.
+        let (Input::Question(native), Some(shown), Some(issued)) = (
+            self.game().input(viewer),
+            channel.shown.as_ref(),
+            &channel.current,
+        ) else {
+            return unasked(vec![receipt(seat, request_id, SubmissionKind::Rejected)]);
+        };
+        if issued.token != native.token {
+            return unasked(vec![receipt(seat, request_id, SubmissionKind::Rejected)]);
+        }
+        let Ok(observation) = self.game().observe(viewer) else {
+            let mut out = Vec::new();
+            self.stop(HostErrorReason::Projection, &mut out);
+            return unasked(out);
+        };
+        let Some(stop) = Stop::new(&observation, &native.shape, shown) else {
+            return unasked(vec![receipt(seat, request_id, SubmissionKind::Rejected)]);
+        };
+        let given = strategy.answer(&stop)?;
+        let command = match &given {
+            // A concession belongs to the seat and cannot answer a particular question.
+            Command::Concede => None,
+            Command::Answer { .. } | Command::Withdraw { .. } => shown.command(viewer, &given).ok(),
+        };
+        let (kind, deliveries) = self.apply(viewer, request_id, command);
+        strategy.submitted(&given, kind);
+        Ok(Consulted {
+            sent: Some(given),
+            deliveries,
+        })
+    }
+
+    /// [`Self::consult`] routed by seat name; an unknown name stops interaction.
+    ///
+    /// # Errors
+    /// The strategy has no answer; nothing was submitted.
+    pub fn consult_named(
+        &mut self,
+        seat: &str,
+        request_id: RequestId,
+        strategy: &mut dyn Strategy,
+    ) -> Result<Consulted, PolicyFailure> {
+        match seat_named(seat) {
+            Some(seat) => self.consult(seat, request_id, strategy),
+            None => Ok(Consulted {
+                sent: None,
+                deliveries: self.malformed(),
+            }),
+        }
+    }
+
+    /// Submit a seat's decoded command, or refuse one that did not decode. The receipt precedes
+    /// every update the command caused.
+    fn apply(
+        &mut self,
+        viewer: Viewer,
+        request_id: RequestId,
+        command: Option<player::Command>,
+    ) -> (SubmissionKind, Vec<Delivery>) {
+        let seat = seat_of(viewer);
+        let mut out = Vec::new();
+        let Some(command) = command else {
             out.push(receipt(seat, request_id, SubmissionKind::Rejected));
-            return out;
+            return (SubmissionKind::Rejected, out);
         };
         let kind = self.game.submit(viewer, command).kind;
         out.push(receipt(seat, request_id, kind));
         if kind == SubmissionKind::Rejected {
-            return out;
+            return (kind, out);
         }
         // Accepted, rolled back or cancelled questions never revive, even with an equal token.
         self.channel(viewer).current = None;
         if let Err(reason) = self.advance_policies() {
             self.stop(reason, &mut out);
-            return out;
+            return (kind, out);
         }
         self.publish(viewer, false, &mut out);
-        out
+        (kind, out)
     }
 
     /// Answer every consecutive policy-seat question.

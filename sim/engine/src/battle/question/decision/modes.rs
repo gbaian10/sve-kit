@@ -1,6 +1,6 @@
 use super::{AnswerError, Context, Result};
 use crate::battle::ProjectionError;
-use crate::battle::question::common::{option, seat};
+use crate::battle::question::common::{named_all, option, seat};
 use crate::battle::selection::bounds;
 use crate::game::player;
 use crate::ir::{Cardinality, ModeId, Nat};
@@ -98,5 +98,14 @@ impl Binding {
             .collect::<result::Result<_, _>>()?;
         // Native validation still checks the original mode decision and evaluated count.
         Ok(player::Answer::Modes(selected))
+    }
+
+    pub(super) fn stated(&self, answer: &player::Answer) -> result::Result<Answer, AnswerError> {
+        let player::Answer::Modes(modes) = answer else {
+            return Err(AnswerError);
+        };
+        Ok(Answer::Choose {
+            chosen: named_all(&self.coordinates, modes)?,
+        })
     }
 }

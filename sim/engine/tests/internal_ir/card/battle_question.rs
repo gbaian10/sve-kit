@@ -3,7 +3,7 @@ use crate::board_fixture;
 use sve_battle_contract::{
     Answer as WireAnswer, OptionId, QuestionId, Seat, Subject, Zone, question as wire,
 };
-use sve_engine::battle::{AnswerError, ProjectionError, QuestionProjection};
+use sve_engine::battle::{AnswerError, BattleReferences, ProjectionError, QuestionProjection};
 use sve_engine::game::player::observation::CardObservation;
 use sve_engine::game::player::{
     Command, Input, OpeningAnswer, OpeningQuestion, QuestionShape, SubmissionKind, Viewer,
@@ -78,6 +78,18 @@ fn project(game: &Game, actor: Viewer, id: &str) -> QuestionProjection {
     )
     .unwrap()
     .unwrap()
+}
+/// A typed choice of what `command` submits is stated as a wire command that decodes to it.
+fn assert_stated(game: &Game, viewer: Viewer, references: &BattleReferences, command: &Command) {
+    let input = game
+        .battle_input(viewer, &QuestionId::new("stated".into()), references)
+        .unwrap();
+    let stated = input.stated(viewer, command).unwrap();
+    assert_eq!(
+        input.command(viewer, &stated).as_ref(),
+        Ok(command),
+        "the stated command must decode to the same submission"
+    );
 }
 fn first_answer(projection: &QuestionProjection, first: Viewer) -> Option<WireAnswer> {
     let wire::QuestionShape::Choose { options, .. } = &projection.question().shape else {
@@ -296,6 +308,8 @@ fn wire_opening_questions_round_trip_mulligan_for_both_seats() {
                         },
                     )
                     .unwrap();
+                let references = &board_fixture::fixture().unwrap().references;
+                assert_stated(&game, actor, references, &command);
                 let Command::Opening { token, answer } = &command else {
                     panic!("native opening answer")
                 };
@@ -370,6 +384,14 @@ fn wire_opening_answers_bind_the_actor_and_question_id_before_decoding() {
     let command = projection
         .answer(actor, &projection.question().id, &answer)
         .unwrap();
+    let input = game
+        .battle_input(
+            actor,
+            &projection.question().id,
+            &board_fixture::fixture().unwrap().references,
+        )
+        .unwrap();
+    assert_eq!(input.stated(opposite(actor), &command), Err(AnswerError));
     assert_eq!(
         game.submit_player(opposite(actor), command.clone()).kind,
         SubmissionKind::Rejected

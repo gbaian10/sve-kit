@@ -1,5 +1,5 @@
 use super::super::super::*;
-use super::super::select::project_game;
+use super::super::select::{assert_stated, project_game};
 use crate::battle::tests::{board_fixture, board_fixtures, history_fixture, payment_fixtures};
 use crate::game::player::observation::DiceHistory;
 use crate::game::player::{HostedGame, Input, Question, QuestionShape, SubmissionKind, Viewer};
@@ -251,6 +251,7 @@ fn real_dice_commands_keep_public_waiting_values_and_native_reroll_semantics() {
                     &Answer::DiceReroll { choice },
                 )
                 .unwrap();
+            assert_stated(&binding, native.actor, &command);
             assert_eq!(
                 game.submit(other, command.clone()).kind,
                 SubmissionKind::Rejected

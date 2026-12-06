@@ -7,7 +7,7 @@ use crate::game::player::observation::ObservedZone;
 use crate::game::player::{self, SearchPartitionQuestion};
 use alloc::collections::BTreeSet;
 use core::result;
-use sve_battle_contract::{Answer, Nat, question as wire};
+use sve_battle_contract::{Answer, BucketChoice, Nat, question as wire};
 
 #[derive(Clone)]
 pub(in crate::battle::question) struct Binding {
@@ -124,5 +124,32 @@ impl Binding {
         Ok(player::Answer::SearchPartition(
             selected.ok_or(AnswerError)?,
         ))
+    }
+
+    pub(super) fn stated(&self, answer: &player::Answer) -> result::Result<Answer, AnswerError> {
+        let player::Answer::SearchPartition(handles) = answer else {
+            return Err(AnswerError);
+        };
+        let selected = self.candidates.named(handles)?;
+        // The second bucket is the remainder: every item the answer leaves where it was.
+        let rest = self
+            .candidates
+            .values
+            .iter()
+            .map(|candidate| candidate.id.clone())
+            .filter(|id| !selected.contains(id))
+            .collect();
+        Ok(Answer::Partition {
+            buckets: vec![
+                BucketChoice {
+                    bucket: Nat::ZERO,
+                    items: selected,
+                },
+                BucketChoice {
+                    bucket: Nat::from(1_u32),
+                    items: rest,
+                },
+            ],
+        })
     }
 }

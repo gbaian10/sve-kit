@@ -1,31 +1,26 @@
-//! A random answer inside the domain a wire question states.
+//! A random player inside the domain a wire question states.
 //!
 //! Only the question is read: an answer the stated constraints allow and the host still
 //! refuses is a finding about the question, not about this player.
 
+use super::{PolicyFailure, Stop, Strategy};
+use crate::game::player::{SubmissionKind, Viewer};
 use alloc::collections::BTreeMap;
-use rand::RngExt as _;
 use rand::seq::{IndexedRandom as _, SliceRandom as _};
+use rand::{RngExt as _, SeedableRng as _};
 use rand_chacha::ChaCha8Rng;
 use sve_battle_contract::question::{
     Bounds, Candidate, Distinct, EmptyDistribution, GroupAssignment, MainIntent, PartitionBucket,
     Question, QuestionShape, RoleSize, Selection, SelectionGroup, SelectionRole,
 };
-use sve_battle_contract::{Answer, BucketChoice, GroupChoice, Nat, OptionId, RoleChoice, Share};
+use sve_battle_contract::{
+    Answer, BucketChoice, Command, GroupChoice, Nat, OptionId, RoleChoice, Share,
+};
 
 /// Random attempts before the exhaustive search of a selection.
 const SAMPLES: usize = 64;
 /// Largest candidate count the exhaustive search covers.
 const EXHAUSTIVE: usize = 16;
-
-/// Why no answer was produced.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NoAnswer {
-    /// Every answer of the stated domain was tried: the question cannot be answered.
-    Proven,
-    /// Sampling found none and the domain is too large to enumerate.
-    NotFound,
-}
 
 fn count(value: Nat) -> usize {
     usize::try_from(value.get()).unwrap_or(usize::MAX)
@@ -314,21 +309,21 @@ fn exhaustive(selection: &Selection, rng: &mut ChaCha8Rng) -> Option<Selected> {
     })
 }
 
-fn select(selection: &Selection, rng: &mut ChaCha8Rng) -> Result<Selected, NoAnswer> {
+fn select(selection: &Selection, rng: &mut ChaCha8Rng) -> Result<Selected, PolicyFailure> {
     if let Some(selected) = (0..SAMPLES).find_map(|_| sample(selection, rng)) {
         return Ok(selected);
     }
     if selection.candidates.len() > EXHAUSTIVE {
-        return Err(NoAnswer::NotFound);
+        return Err(PolicyFailure::SearchExhausted);
     }
-    exhaustive(selection, rng).ok_or(NoAnswer::Proven)
+    exhaustive(selection, rng).ok_or(PolicyFailure::NoSolution)
 }
 
 fn partition(
     items: &[Candidate],
     buckets: &[PartitionBucket],
     rng: &mut ChaCha8Rng,
-) -> Result<Answer, NoAnswer> {
+) -> Result<Answer, PolicyFailure> {
     let mut order: Vec<&Candidate> = items.iter().collect();
     order.shuffle(rng);
     let mut placed: BTreeMap<Nat, Vec<OptionId>> = buckets
@@ -344,7 +339,7 @@ fn partition(
                 .map(|item| item.id.clone()),
         );
         if slot.len() < count(bucket.bounds.min) {
-            return Err(NoAnswer::Proven);
+            return Err(PolicyFailure::NoSolution);
         }
     }
     for item in rest {
@@ -356,7 +351,7 @@ fn partition(
                 })
             })
             .collect();
-        let bucket = open.choose(rng).ok_or(NoAnswer::Proven)?;
+        let bucket = open.choose(rng).ok_or(PolicyFailure::NoSolution)?;
         placed
             .entry(bucket.bucket)
             .or_default()
@@ -379,11 +374,11 @@ fn distribute(
     share: Bounds,
     empty: EmptyDistribution,
     rng: &mut ChaCha8Rng,
-) -> Result<Answer, NoAnswer> {
+) -> Result<Answer, PolicyFailure> {
     if recipients.is_empty() {
         return match empty {
             EmptyDistribution::AllowWithoutTotal => Ok(Answer::Distribute { shares: Vec::new() }),
-            EmptyDistribution::Reject => Err(NoAnswer::Proven),
+            EmptyDistribution::Reject => Err(PolicyFailure::NoSolution),
         };
     }
     let minimum = share.min.get();
@@ -391,7 +386,7 @@ fn distribute(
     let mut left = total
         .get()
         .checked_sub(minimum.saturating_mul(people))
-        .ok_or(NoAnswer::Proven)?;
+        .ok_or(PolicyFailure::NoSolution)?;
     let room = share
         .max
         .map_or(left, |maximum| maximum.get().saturating_sub(minimum));
@@ -405,7 +400,7 @@ fn distribute(
         let least = left.saturating_sub(after.saturating_mul(room));
         let most = left.min(room);
         if least > most {
-            return Err(NoAnswer::Proven);
+            return Err(PolicyFailure::NoSolution);
         }
         let extra = rng.random_range(least..=most);
         left = left.saturating_sub(extra);
@@ -417,15 +412,13 @@ fn distribute(
     Ok(Answer::Distribute { shares })
 }
 
-/// A random answer the question's stated domain allows.
-///
-/// # Errors
-/// No answer satisfies the stated domain, or none was found in a domain too large to search.
+/// A random answer the question's stated domain allows: `NoSolution` when every answer of the
+/// domain was tried, `SearchExhausted` when sampling found none in a domain too large to list.
 #[expect(
     clippy::too_many_lines,
     reason = "One arm per wire shape keeps the whole answer domain in view."
 )]
-pub fn choose(question: &Question, rng: &mut ChaCha8Rng) -> Result<Answer, NoAnswer> {
+fn choose(question: &Question, rng: &mut ChaCha8Rng) -> Result<Answer, PolicyFailure> {
     match &question.shape {
         QuestionShape::Select { selection } => {
             let selected = select(selection, rng)?;
@@ -445,7 +438,7 @@ pub fn choose(question: &Question, rng: &mut ChaCha8Rng) -> Result<Answer, NoAns
             if available == 0 {
                 return Ok(Answer::Choose { chosen: Vec::new() });
             }
-            let (minimum, maximum) = sizes(*bounds, available).ok_or(NoAnswer::Proven)?;
+            let (minimum, maximum) = sizes(*bounds, available).ok_or(PolicyFailure::NoSolution)?;
             let take = rng.random_range(minimum..=maximum);
             let mut chosen: Vec<OptionId> =
                 options.iter().map(|option| option.id.clone()).collect();
@@ -467,11 +460,17 @@ pub fn choose(question: &Question, rng: &mut ChaCha8Rng) -> Result<Answer, NoAns
             })
         }
         QuestionShape::ActionWindow { intents } => {
-            let intent = intents.choose(rng).ok_or(NoAnswer::Proven)?;
+            let intent = intents.choose(rng).ok_or(PolicyFailure::NoSolution)?;
             Ok(match intent {
                 MainIntent::Attack { id, targets, .. } => Answer::ActionWindow {
                     intent: id.clone(),
-                    target: Some(targets.choose(rng).ok_or(NoAnswer::Proven)?.id.clone()),
+                    target: Some(
+                        targets
+                            .choose(rng)
+                            .ok_or(PolicyFailure::NoSolution)?
+                            .id
+                            .clone(),
+                    ),
                 },
                 MainIntent::Play { id, .. }
                 | MainIntent::Activate { id, .. }
@@ -488,7 +487,7 @@ pub fn choose(question: &Question, rng: &mut ChaCha8Rng) -> Result<Answer, NoAns
                 .map(|option| option.id.clone()),
         }),
         QuestionShape::EvolutionPayment { payments } => {
-            let payment = payments.choose(rng).ok_or(NoAnswer::Proven)?;
+            let payment = payments.choose(rng).ok_or(PolicyFailure::NoSolution)?;
             Ok(Answer::EvolutionPayment {
                 pp: payment.pp,
                 use_ep: payment.use_ep,
@@ -503,7 +502,7 @@ pub fn choose(question: &Question, rng: &mut ChaCha8Rng) -> Result<Answer, NoAns
             use_ep: *ep_allowed && rng.random(),
         }),
         QuestionShape::Confirm { allowed, .. } => Ok(Answer::Confirm {
-            accept: *allowed.choose(rng).ok_or(NoAnswer::Proven)?,
+            accept: *allowed.choose(rng).ok_or(PolicyFailure::NoSolution)?,
         }),
         QuestionShape::Integer { bounds, .. } => {
             let minimum = bounds.min.get();
@@ -513,14 +512,14 @@ pub fn choose(question: &Question, rng: &mut ChaCha8Rng) -> Result<Answer, NoAns
                 Nat::get,
             );
             if minimum > maximum {
-                return Err(NoAnswer::Proven);
+                return Err(PolicyFailure::NoSolution);
             }
             Ok(Answer::Integer {
                 value: Nat::try_from(rng.random_range(minimum..=maximum)).unwrap_or(Nat::MAX),
             })
         }
         QuestionShape::DiceReroll { allowed, .. } => Ok(Answer::DiceReroll {
-            choice: *allowed.choose(rng).ok_or(NoAnswer::Proven)?,
+            choice: *allowed.choose(rng).ok_or(PolicyFailure::NoSolution)?,
         }),
         QuestionShape::Order { items, .. } => {
             let mut order: Vec<OptionId> = items.iter().map(|item| item.id.clone()).collect();
@@ -551,7 +550,7 @@ pub fn choose(question: &Question, rng: &mut ChaCha8Rng) -> Result<Answer, NoAns
                         .flatten();
                     Some(Answer::DriveTrigger { accept, target })
                 })
-                .ok_or(NoAnswer::Proven)
+                .ok_or(PolicyFailure::NoSolution)
         }
         QuestionShape::Partition { items, buckets } => partition(items, buckets, rng),
         QuestionShape::Distribute {
@@ -561,6 +560,58 @@ pub fn choose(question: &Question, rng: &mut ChaCha8Rng) -> Result<Answer, NoAns
             empty,
         } => distribute(recipients, *total, *share, *empty, rng),
     }
+}
+
+/// What a random player sends for `question`: one time in twenty the withdrawal of a
+/// declaration that allows it, otherwise a random answer the stated domain allows.
+///
+/// # Errors
+/// `NoSolution` when no answer satisfies the stated domain, `SearchExhausted` when none was
+/// found in a domain too large to search.
+pub fn command(question: &Question, rng: &mut ChaCha8Rng) -> Result<Command, PolicyFailure> {
+    if question.can_withdraw && rng.random_range(0..20_u8) == 0 {
+        return Ok(Command::Withdraw {
+            question_id: question.id.clone(),
+        });
+    }
+    Ok(Command::Answer {
+        question_id: question.id.clone(),
+        answer: choose(question, rng)?,
+    })
+}
+
+/// One seat's random player.
+#[derive(Clone, Debug)]
+pub struct RandomPolicy {
+    viewer: Viewer,
+    rng: ChaCha8Rng,
+}
+
+impl RandomPolicy {
+    /// The seat's own stream of `seed`: two seats given one seed still draw independently.
+    ///
+    /// The seed is the strategies' own. A host must not pass the one its authority draws from.
+    #[must_use]
+    pub fn new(seed: u64, viewer: Viewer) -> Self {
+        let mut rng = ChaCha8Rng::seed_from_u64(seed);
+        rng.set_stream(match viewer {
+            Viewer::P1 => 0,
+            Viewer::P2 => 1,
+        });
+        Self { viewer, rng }
+    }
+}
+
+impl Strategy for RandomPolicy {
+    fn viewer(&self) -> Viewer {
+        self.viewer
+    }
+
+    fn answer(&mut self, stop: &Stop<'_>) -> Result<Command, PolicyFailure> {
+        command(stop.wire(), &mut self.rng)
+    }
+
+    fn submitted(&mut self, _command: &Command, _result: SubmissionKind) {}
 }
 
 #[cfg(test)]

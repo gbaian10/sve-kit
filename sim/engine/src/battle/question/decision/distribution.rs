@@ -4,7 +4,7 @@ use crate::battle::ProjectionError;
 use crate::game::player::{self, DistributionQuestion};
 use crate::ir::Nat;
 use core::result;
-use sve_battle_contract::{Answer, Nat as WireNat, question as wire};
+use sve_battle_contract::{Answer, Nat as WireNat, Share, question as wire};
 
 #[derive(Clone)]
 pub(in crate::battle::question) struct Binding {
@@ -93,5 +93,25 @@ impl Binding {
             return Err(AnswerError);
         }
         Ok(player::Answer::Distribution(values))
+    }
+
+    pub(super) fn stated(&self, answer: &player::Answer) -> result::Result<Answer, AnswerError> {
+        let player::Answer::Distribution(shares) = answer else {
+            return Err(AnswerError);
+        };
+        let recipients = self
+            .candidates
+            .named(&shares.iter().map(|share| share.handle).collect::<Vec<_>>())?;
+        let shares = recipients
+            .into_iter()
+            .zip(shares)
+            .map(|(option, share)| {
+                Ok(Share {
+                    option,
+                    amount: WireNat::try_from(share.amount.0).map_err(|_range| AnswerError)?,
+                })
+            })
+            .collect::<result::Result<_, AnswerError>>()?;
+        Ok(Answer::Distribute { shares })
     }
 }

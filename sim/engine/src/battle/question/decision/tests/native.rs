@@ -33,6 +33,51 @@ fn question(game: &Game, actor: Viewer) -> Option<Question> {
     }
 }
 
+#[test]
+fn a_declared_rules_name_is_stated_as_the_option_for_that_name() {
+    use sve_battle_contract::{Answer as WireAnswer, BattleInput, Command as WireCommand};
+
+    let actor = Viewer::P1;
+    let program = super::select::program(json!({"cost":{"pp":0_u8},
+        "do":[{"declare":{"kind":"name","bind":"declared"}}]}));
+    let mut game = super::select::board(actor, &program);
+    let id = QuestionId::new("name".into());
+    let input = game
+        .battle_input(actor, &id, &board_fixture::fixture().unwrap().references)
+        .unwrap();
+    let BattleInput::Question { question: shown } = input.input() else {
+        panic!("the declaration asks for a name")
+    };
+    assert_eq!(shown.usage, wire::QuestionUse::DeclareName);
+    let wire::QuestionShape::Choose { options, .. } = &shown.shape else {
+        panic!("the seat receives the available names")
+    };
+    let option = &options[1];
+    let wire::ChoiceValue::CardName { rules_name } = &option.value else {
+        panic!("the option names the card to declare")
+    };
+    let native = Command::Answer {
+        token: question(&game, actor).unwrap().token,
+        answer: player::Answer::DeclareName(rules_name.clone()),
+    };
+    let stated = input.stated(actor, &native).unwrap();
+    assert_eq!(
+        stated,
+        WireCommand::Answer {
+            question_id: id,
+            answer: WireAnswer::Choose {
+                chosen: vec![option.id.clone()]
+            },
+        }
+    );
+    let decoded = input.command(actor, &stated).unwrap();
+    assert_eq!(decoded, native);
+    assert_eq!(
+        game.submit_player(actor, decoded).kind,
+        SubmissionKind::Applied
+    );
+}
+
 fn program(scenario: Scenario) -> WellFormedCardProgram {
     let body = json!([{"life":{"who":"self","delta":1_i32}}]);
     let (head, body) = match scenario {
@@ -190,6 +235,7 @@ fn confirm_commands_keep_native_tokens_and_submit_to_the_producing_game() {
                 );
                 let wire_answer = Answer::Confirm { accept };
                 let command = projection.answer(actor, &id, &wire_answer).unwrap();
+                super::select::assert_stated(&projection, actor, &command);
                 assert!(
                     matches!(&command, Command::Answer { token, .. } if *token == native.token)
                 );

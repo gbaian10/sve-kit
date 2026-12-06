@@ -1,11 +1,12 @@
-use super::{PolicyFailure, decision};
+use super::{PolicyFailure, Stop, Strategy, decision};
 use crate::game::player::observation::{Observation, TurnObservation};
 use crate::game::player::{
-    Answer, ClosingAnswer, ClosingQuestion, EvolutionAnswer, EvolutionPayment, EvolutionQuestion,
-    MainActionAnswer, MainActions, MainIntent, MainIntentKind, OpeningAnswer, OpeningQuestion,
-    QuestionShape, SubmissionKind, Viewer,
+    Answer, ClosingAnswer, ClosingQuestion, Command, EvolutionAnswer, EvolutionPayment,
+    EvolutionQuestion, MainActionAnswer, MainActions, MainIntent, MainIntentKind, OpeningAnswer,
+    OpeningQuestion, QuestionShape, QuestionToken, SubmissionKind, Viewer,
 };
 use crate::ir::{Cardinality, Nat};
+use sve_battle_contract::Command as WireCommand;
 
 /// A proposed player answer. Opaque capabilities are copied only for transport;
 /// the caller binds the current question token when constructing its Command.
@@ -26,6 +27,36 @@ pub enum Choice {
         /// Target or no parameters as advertised by this intent.
         answer: MainActionAnswer,
     },
+}
+
+impl Choice {
+    /// The command that answers the question holding `token` with this choice.
+    #[must_use]
+    pub fn command(&self, token: QuestionToken) -> Command {
+        match self {
+            Self::Opening(answer) => Command::Opening {
+                token,
+                answer: answer.clone(),
+            },
+            Self::Closing(answer) => Command::Closing {
+                token,
+                answer: answer.clone(),
+            },
+            Self::Evolution(answer) => Command::Evolution {
+                token,
+                answer: answer.clone(),
+            },
+            Self::Decision(answer) => Command::Answer {
+                token,
+                answer: answer.clone(),
+            },
+            Self::MainAction { intent, answer } => Command::MainAction {
+                token,
+                intent: intent.id.clone(),
+                answer: answer.clone(),
+            },
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -58,6 +89,8 @@ pub struct BasicPolicy {
     viewer: Viewer,
     turn: Option<TurnObservation>,
     spent: Vec<MainKind>,
+    /// The choice behind the command last given as a [`Strategy`], until its result is told.
+    stated: Option<Choice>,
 }
 
 impl BasicPolicy {
@@ -68,6 +101,7 @@ impl BasicPolicy {
             viewer,
             turn: None,
             spent: Vec::new(),
+            stated: None,
         }
     }
 
@@ -194,6 +228,28 @@ impl BasicPolicy {
             }
         }
         Err(PolicyFailure::NoSolution)
+    }
+}
+
+impl Strategy for BasicPolicy {
+    fn viewer(&self) -> Viewer {
+        self.viewer
+    }
+
+    fn answer(&mut self, stop: &Stop<'_>) -> Result<WireCommand, PolicyFailure> {
+        let choice = self.choose(stop.observation(), stop.question())?;
+        // The two views of one question disagree when the contract cannot say the choice.
+        let command = stop
+            .command(&choice)
+            .map_err(|_unstated| PolicyFailure::InvalidQuestion)?;
+        self.stated = Some(choice);
+        Ok(command)
+    }
+
+    fn submitted(&mut self, _command: &WireCommand, result: SubmissionKind) {
+        if let Some(choice) = self.stated.take() {
+            self.record_submission(&choice, result);
+        }
     }
 }
 

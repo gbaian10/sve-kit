@@ -21,8 +21,9 @@ use std::process::id;
 use sve_battle_contract::Seat;
 use sve_selfplay::baseline::Baseline;
 use sve_selfplay::cli::command;
-use sve_selfplay::play::{End, Limits, Record, diverged, play, play_setup, replay};
+use sve_selfplay::play::{End, Limits, Record, diverged, play, play_seats, play_setup, replay};
 use sve_selfplay::published::Published;
+use sve_selfplay::strategy::Kind;
 
 const CARDS: usize = 60;
 
@@ -579,6 +580,67 @@ fn a_stated_setup_plays_one_match_and_a_replay_that_differs_is_named() {
     assert!(named.starts_with("replay: step 0 got rejected"), "{named}");
 }
 
+#[test]
+fn seated_strategies_play_a_stated_setup_and_answer_again_in_its_replay() {
+    let published = published();
+    let (arena, limits) = (published.arena(), Limits::default());
+    let setup = play(arena, 11, limits).record.setup;
+    let seats = [Kind::Basic, Kind::Random];
+
+    let first = play_seats(arena, 5, setup.clone(), seats, limits);
+    assert!(matches!(first.end, End::Finished { .. }), "{:?}", first.end);
+    assert_eq!(first.record.setup, setup);
+    assert_eq!(first.record.strategies, Some(seats));
+    assert_eq!(first.costs.len(), first.record.steps.len());
+    let again = |seed: u64, kinds: [Kind; 2]| play_seats(arena, seed, setup.clone(), kinds, limits);
+    assert_eq!(first.record, again(5, seats).record);
+    // The seed feeds only a strategy that draws.
+    assert_ne!(first.record.steps, again(6, seats).record.steps);
+    let basic = [Kind::Basic; 2];
+    assert_eq!(again(5, basic).record.steps, again(6, basic).record.steps);
+    // Each seat draws from its own stream: the other seat's strategy does not move it.
+    let random = again(5, [Kind::Random; 2]);
+    assert!(
+        matches!(random.end, End::Finished { .. }),
+        "{:?}",
+        random.end
+    );
+    let opening =
+        |record: &Record, seat: Seat| record.steps.iter().find(|step| step.seat == seat).cloned();
+    assert_eq!(
+        opening(&first.record, Seat::P2),
+        opening(&random.record, Seat::P2)
+    );
+
+    assert_eq!(diverged(arena, &first, limits), None);
+    let failure_of = |record: &Record| match replay(arena, record, limits).end {
+        End::Failed(failure) => (failure.kind, failure.detail),
+        End::Finished { .. } => panic!("a changed record must not replay to a result"),
+    };
+    // Other strategies do not give the recorded submissions.
+    let mut reseated = first.record.clone();
+    reseated.strategies = Some([Kind::Basic, Kind::Basic]);
+    let (kind, detail) = failure_of(&reseated);
+    assert_eq!(kind, "replay");
+    assert!(
+        detail.ends_with("is not the submission the record states"),
+        "{detail}"
+    );
+    // Without its strategies a record is its commands, and they are the whole match.
+    let mut unseated = first.clone();
+    unseated.record.strategies = None;
+    assert_eq!(diverged(arena, &unseated, limits), None);
+    let mut longer = first.record.clone();
+    longer.steps.push(longer.steps[0].clone());
+    assert_eq!(
+        failure_of(&longer),
+        ("replay", "the match ends before the record does".into())
+    );
+    let mut shorter = first.record;
+    shorter.steps.pop();
+    assert_eq!(failure_of(&shorter).0, "record_end");
+}
+
 /// A folder holding the synthetic export composed into battle inputs.
 fn composed(name: &str) -> Folder {
     let folder = Folder::new(name);
@@ -751,6 +813,95 @@ fn a_baseline_keeps_its_records_and_names_the_same_matches_again() {
             .collect()
     };
     assert_eq!(played("out"), played("again"));
+}
+
+#[test]
+fn a_baseline_seats_the_strategies_its_matches_name() {
+    let folder = composed("baseline-strategies");
+    let mut file = baseline(&folder);
+    let seats = [["random", "basic"], ["basic", "random"], ["basic", "basic"]];
+    for (pairing, strategies) in file["matches"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .zip(seats)
+    {
+        pairing["strategies"] = json!(strategies);
+    }
+    let log = run_baseline(&folder, &file, "out").unwrap();
+    assert!(
+        log.contains(
+            "3 of 3 matches finished, 3 replayed to the same submissions, receipts and board"
+        ),
+        "{log}"
+    );
+
+    let report = summary(&folder, "out");
+    assert_eq!(report["failures"], json!([]), "{report}");
+    let matches = report["matches"].as_array().unwrap();
+    let records = json_lines(&folder.0.join("out/records.jsonl"));
+    assert_eq!(matches.len(), 3);
+    for ((played, record), strategies) in matches.iter().zip(&records).zip(seats) {
+        assert_eq!(played["strategies"], json!(strategies));
+        assert_eq!(record["strategies"], json!(strategies));
+        assert_eq!(played["diverged"], Value::Null);
+        let wall = played["wall_micros"].as_u64().unwrap();
+        let spent = ["think_micros", "engine_micros", "encode_micros"]
+            .map(|field| played[field].as_u64().unwrap());
+        assert!(wall >= spent.iter().sum::<u64>(), "{played}");
+    }
+
+    // The records replay on their own: the strategies they name answer again.
+    let replayed = run(&[
+        "replay",
+        &folder.text("inputs/inputs.json"),
+        &folder.text("inputs/programs.json"),
+        &folder.text("out/records.jsonl"),
+        &folder.text("out/timings.jsonl"),
+    ])
+    .unwrap();
+    assert!(
+        replayed.contains(r#"replayed: {"finished":3}"#),
+        "{replayed}"
+    );
+    for (timing, record) in json_lines(&folder.0.join("out/timings.jsonl"))
+        .iter()
+        .zip(&records)
+    {
+        assert_eq!(
+            timing["think_micros"].as_array().map(Vec::len),
+            record["steps"].as_array().map(Vec::len)
+        );
+    }
+
+    let mut wrong_seat = records[0].clone();
+    let step = &mut wrong_seat["steps"][0];
+    step["seat"] = if step["seat"] == "p1" { "p2" } else { "p1" }.into();
+    let changed = folder.text("out/other.jsonl");
+    write(&changed, wrong_seat.to_string()).unwrap();
+    let error = run(&[
+        "replay",
+        &folder.text("inputs/inputs.json"),
+        &folder.text("inputs/programs.json"),
+        &changed,
+        &folder.text("out/other-timings.jsonl"),
+    ])
+    .unwrap_err();
+    assert_eq!(error, "records with replay differences: 1");
+
+    let unknown = |change: fn(&mut Value)| {
+        let mut other = file.clone();
+        change(&mut other);
+        run_baseline(&folder, &other, "refused").unwrap_err()
+    };
+    let named = unknown(|other| other["matches"][0]["strategies"] = json!(["random", "expert"]));
+    assert!(
+        named.starts_with("baseline: unknown variant `expert`"),
+        "{named}"
+    );
+    let one = unknown(|other| other["matches"][0]["strategies"] = json!(["random"]));
+    assert!(one.starts_with("baseline: invalid length 1"), "{one}");
+    assert!(!folder.0.join("refused").exists(), "nothing was played");
 }
 
 #[test]

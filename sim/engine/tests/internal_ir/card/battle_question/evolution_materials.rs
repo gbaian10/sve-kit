@@ -301,6 +301,7 @@ fn wire_materials_choose_the_later_cemetery_twin_and_pay_only_after_discard() {
         let command = projection
             .answer(actor, &projection.question().id, &answer)
             .unwrap();
+        assert_stated(&game, actor, &references, &command);
         assert!(
             matches!(&command, Command::Evolution { answer: EvolutionAnswer::Materials(handles), .. } if handles == &vec![native.members[1].handle])
         );

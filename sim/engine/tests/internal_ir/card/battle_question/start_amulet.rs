@@ -71,6 +71,7 @@ fn choose_last(game: &mut Game, actor: Viewer, references: &BattleReferences) {
             &select(&candidates.last().unwrap().id),
         )
         .unwrap();
+    assert_stated(game, actor, references, &command);
     assert_eq!(
         game.submit_player(actor, command).kind,
         SubmissionKind::Applied,

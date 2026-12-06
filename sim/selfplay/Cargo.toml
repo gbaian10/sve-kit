@@ -1,7 +1,7 @@
 [package]
 name = "sve-selfplay"
 version = "0.1.0"
-description = "Random self-play over the battle host: whole-catalogue or listed decks, pinned baselines, invariants, replay records and timings"
+description = "Self-play over the battle host: whole-catalogue or listed decks, pinned baselines with a strategy per seat, invariants, replay records and timings"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

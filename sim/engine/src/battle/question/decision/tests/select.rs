@@ -7,7 +7,7 @@ use crate::ir::lowering::ExpandedLowerer;
 use crate::ir::{CardProgram, PlayerId, WellFormedCardProgram, payment_expanded_tree};
 use alloc::sync::Arc;
 use serde_json::{Value, json};
-use sve_battle_contract::{QuestionId, Subject, Zone, observation::BattleObservation};
+use sve_battle_contract::{Command, QuestionId, Subject, Zone, observation::BattleObservation};
 
 mod privacy;
 mod roles;
@@ -169,10 +169,39 @@ pub(super) fn submit_projected(
     let command = projection
         .answer(native.actor, &projection.question().id, answer)
         .unwrap();
+    assert_stated(projection, native.actor, &command);
     assert_eq!(
         game.submit_player(native.actor, command).kind,
         SubmissionKind::Applied
     );
+}
+
+/// A typed choice of the answer `command` gives is stated as a command that decodes to it.
+pub(super) fn assert_stated(
+    projection: &QuestionProjection,
+    actor: Viewer,
+    command: &player::Command,
+) {
+    let Command::Answer {
+        question_id,
+        answer,
+    } = projection.answer.stated(actor, command).unwrap()
+    else {
+        panic!("an answer is stated as an answer")
+    };
+    assert_eq!(
+        projection.answer(actor, &question_id, &answer).as_ref(),
+        Ok(command)
+    );
+}
+
+/// [`assert_stated`] on a decision's own binding.
+pub(super) fn assert_restated(binding: &Binding, command: &player::Command) {
+    let player::Command::Answer { token, answer } = command else {
+        panic!("a decision is answered")
+    };
+    let stated = binding.stated(answer).unwrap();
+    assert_eq!(binding.answer(*token, &stated).as_ref(), Ok(command));
 }
 
 fn pick_first(shape: &wire::QuestionShape) -> Answer {

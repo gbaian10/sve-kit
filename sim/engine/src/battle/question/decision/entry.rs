@@ -169,4 +169,23 @@ impl Binding {
             }
         }
     }
+
+    pub(super) fn stated(&self, answer: &player::Answer) -> result::Result<Answer, AnswerError> {
+        match (self, answer) {
+            (Self::Ward, player::Answer::WardEntry(accept)) => {
+                Ok(Answer::Confirm { accept: *accept })
+            }
+            (Self::Draw { go, .. }, player::Answer::Stepwise(StepwiseAnswer::Continue)) => {
+                Ok(Answer::Choose {
+                    chosen: vec![go.clone()],
+                })
+            }
+            (Self::Draw { stop, .. }, player::Answer::Stepwise(StepwiseAnswer::Stop)) => {
+                Ok(Answer::Choose {
+                    chosen: vec![stop.clone()],
+                })
+            }
+            _ => Err(AnswerError),
+        }
+    }
 }

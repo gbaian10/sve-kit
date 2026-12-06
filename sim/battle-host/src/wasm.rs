@@ -4,7 +4,9 @@
 
 use crate::load::PreparedBattle;
 use crate::session::{Delivery, LocalSession};
-use crate::wire::Seat;
+use crate::wire::{RequestId, Seat, seat_named, viewer_of};
+use core::fmt;
+use sve_engine::policy::{BasicPolicy, RandomPolicy, Strategy};
 use wasm_bindgen::prelude::{JsError, wasm_bindgen};
 
 /// One local match inside the Worker.
@@ -29,6 +31,61 @@ impl Session {
     /// Resend the named seat's complete current state.
     pub fn baseline(&mut self, seat: &str) -> String {
         deliveries(&self.inner.baseline_named(seat))
+    }
+
+    /// Let `strategy` answer the named seat's open question in that seat's place.
+    ///
+    /// Returns `{sent, deliveries}` as JSON: `sent` is the strategy's command, or `null` when
+    /// the strategy was not asked, and `deliveries` are as from `submit`.
+    /// Returns `null` when the strategy has no answer; nothing was submitted then.
+    pub fn consult(&mut self, seat: &str, request_id: &str, strategy: &mut SeatStrategy) -> String {
+        let request_id = RequestId::new(request_id.to_owned());
+        self.inner
+            .consult_named(seat, request_id, strategy.inner.as_mut())
+            // As in `deliveries`: contract messages cannot fail to serialize.
+            .map_or_else(
+                |_| "null".to_owned(),
+                |consulted| serde_json::to_string(&consulted).unwrap_or_default(),
+            )
+    }
+}
+
+/// One seat's strategy, kept by the Worker for a whole match.
+#[wasm_bindgen]
+pub struct SeatStrategy {
+    inner: Box<dyn Strategy>,
+}
+
+impl fmt::Debug for SeatStrategy {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // A strategy's state is its seat's private knowledge.
+        f.debug_struct("SeatStrategy").finish_non_exhaustive()
+    }
+}
+
+#[wasm_bindgen]
+impl SeatStrategy {
+    /// The basic policy for the seat named `seat`.
+    ///
+    /// # Errors
+    /// Throws `format` for an unknown seat name.
+    pub fn basic(seat: &str) -> Result<Self, JsError> {
+        let seat = seat_named(seat).ok_or_else(|| JsError::new("format"))?;
+        Ok(Self {
+            inner: Box::new(BasicPolicy::new(viewer_of(seat))),
+        })
+    }
+
+    /// The random player drawing from the named seat's own stream of `seed`, which must not
+    /// be the match's private seed.
+    ///
+    /// # Errors
+    /// Throws `format` for an unknown seat name.
+    pub fn random(seat: &str, seed: u64) -> Result<Self, JsError> {
+        let seat = seat_named(seat).ok_or_else(|| JsError::new("format"))?;
+        Ok(Self {
+            inner: Box::new(RandomPolicy::new(seed, viewer_of(seat))),
+        })
     }
 }
 

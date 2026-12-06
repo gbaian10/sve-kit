@@ -131,6 +131,44 @@ pub(super) fn selected_cards(
     Ok(handles)
 }
 
+/// The option a binding lists for `value`: the inverse of looking an answered option up.
+pub(super) fn named<V>(
+    options: &BTreeMap<OptionId, V>,
+    value: &V,
+) -> result::Result<OptionId, AnswerError>
+where
+    V: PartialEq,
+{
+    options
+        .iter()
+        .find(|(_, bound)| *bound == value)
+        .map(|(id, _)| id.clone())
+        .ok_or(AnswerError)
+}
+
+/// [`named`] for every value, in the same order.
+pub(super) fn named_all<V>(
+    options: &BTreeMap<OptionId, V>,
+    values: &[V],
+) -> result::Result<Vec<OptionId>, AnswerError>
+where
+    V: PartialEq,
+{
+    values.iter().map(|value| named(options, value)).collect()
+}
+
+/// The selection [`selected_cards`] reads as exactly these cards.
+pub(super) fn stated_cards(
+    cards: &BTreeMap<OptionId, NativeHandle>,
+    chosen: &[NativeHandle],
+) -> result::Result<Answer, AnswerError> {
+    Ok(Answer::Select {
+        selected: named_all(cards, chosen)?,
+        groups: None,
+        roles: vec![],
+    })
+}
+
 pub(super) fn option(question: &QuestionId, index: usize) -> OptionId {
     OptionId::new(format!("{}:c{index}", question.as_str()))
 }

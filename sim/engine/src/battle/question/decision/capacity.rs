@@ -1,5 +1,5 @@
 use super::{AnswerError, Context, Result};
-use crate::battle::question::common::{option, seat};
+use crate::battle::question::common::{named, option, seat};
 use crate::battle::selection::zone;
 use crate::battle::{CandidateDetails, ProjectionError, SelectionProjection};
 use crate::game::player::observation::{CardFace, ObservedZone};
@@ -253,6 +253,20 @@ impl Binding {
                     .map(player::Answer::TokenCapacity)
                     .ok_or(AnswerError)
             }
+        }
+    }
+
+    pub(super) fn stated(&self, answer: &player::Answer) -> result::Result<Answer, AnswerError> {
+        match (self, answer) {
+            (Self::Movement(projection), player::Answer::SearchPartition(handles)) => {
+                projection.stated(handles).ok_or(AnswerError)
+            }
+            (Self::Tokens(coordinates), player::Answer::TokenCapacity(handle)) => {
+                Ok(Answer::Choose {
+                    chosen: vec![named(coordinates, handle)?],
+                })
+            }
+            _ => Err(AnswerError),
         }
     }
 }

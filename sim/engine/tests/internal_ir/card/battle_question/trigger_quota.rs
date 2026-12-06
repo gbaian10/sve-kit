@@ -340,6 +340,8 @@ fn quota_answers_reject_bad_shapes_incomplete_duplicate_foreign_wrong_seat_and_s
             Err(AnswerError)
         );
         let command = projection.answer(actor, id, &answer).unwrap();
+        let references = &board_fixture::fixture().unwrap().references;
+        assert_stated(&game, actor, references, &command);
         assert_eq!(
             game.submit_player(opposite(actor), command.clone()).kind,
             SubmissionKind::Rejected

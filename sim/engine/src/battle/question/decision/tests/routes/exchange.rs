@@ -111,16 +111,7 @@ fn affordable_exchange_indices_keep_gaps_and_real_before_payment_costs() {
             let answer = Answer::Choose {
                 chosen: vec![option.id.clone()],
             };
-            assert_eq!(
-                game.submit_player(
-                    actor,
-                    binding
-                        .answer(native.actor, &binding.question().id, &answer)
-                        .unwrap()
-                )
-                .kind,
-                SubmissionKind::Applied
-            );
+            submit_projected(&mut game, &native, &binding, &answer);
             let material = question(&game, actor).unwrap();
             let player::QuestionShape::Decision(DecisionShape::CostMaterials(materials)) =
                 &material.shape

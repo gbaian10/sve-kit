@@ -1,7 +1,7 @@
 use super::candidates::Candidates;
 use super::{AnswerError, Context, Result};
 use crate::battle::ProjectionError;
-use crate::battle::question::common::seat;
+use crate::battle::question::common::{named_all, seat};
 use crate::game::player::observation::ObservedZone;
 use crate::game::player::{self, OrderQuestion};
 use crate::ir::Position;
@@ -81,5 +81,14 @@ impl Binding {
             &self.coordinates,
             order,
         )?))
+    }
+
+    pub(super) fn stated(&self, answer: &player::Answer) -> result::Result<Answer, AnswerError> {
+        let player::Answer::Order(handles) = answer else {
+            return Err(AnswerError);
+        };
+        Ok(Answer::Order {
+            order: named_all(&self.coordinates, handles)?,
+        })
     }
 }

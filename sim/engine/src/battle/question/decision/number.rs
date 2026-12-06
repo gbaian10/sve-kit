@@ -85,4 +85,22 @@ impl Binding {
             }
         }
     }
+
+    pub(super) fn stated(&self, answer: &player::Answer) -> result::Result<Answer, AnswerError> {
+        let player::Answer::Integer(Nat(value)) = answer else {
+            return Err(AnswerError);
+        };
+        match self {
+            Self::Integer(_) => Ok(Answer::Integer {
+                value: WireNat::try_from(*value).map_err(|_range| AnswerError)?,
+            }),
+            Self::DiceReroll { .. } => Ok(Answer::DiceReroll {
+                choice: match value {
+                    0 => wire::DiceChoice::Keep,
+                    1 => wire::DiceChoice::Reroll,
+                    _ => return Err(AnswerError),
+                },
+            }),
+        }
+    }
 }

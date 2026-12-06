@@ -473,6 +473,7 @@ fn wire_evolution_discard_rejects_bad_selections_and_bindings() {
     let command = projection
         .answer(actor, &projection.question().id, &valid)
         .unwrap();
+    assert_stated(&game, actor, &references, &command);
     assert_eq!(
         game.submit_player(opposite(actor), command).kind,
         SubmissionKind::Rejected

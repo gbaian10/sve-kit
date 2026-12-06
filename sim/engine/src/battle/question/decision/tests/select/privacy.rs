@@ -57,6 +57,7 @@ fn submit_complete(
     let command = binding
         .answer(native.actor, &binding.question().id, answer)
         .unwrap();
+    assert_stated(binding, actor, &command);
     assert_eq!(
         game.submit_player(other, command.clone()).kind,
         SubmissionKind::Rejected

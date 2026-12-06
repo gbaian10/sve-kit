@@ -5,8 +5,9 @@
 
 use crate::arena::{Arena, Control, Setup};
 use crate::lineup::{DeckList, ListedDeck};
-use crate::play::{End, Limits, Match, StepCost, diverged, play_setup};
+use crate::play::{End, Limits, Match, StepCost, diverged, play_seats, play_setup};
 use crate::published::Published;
+use crate::strategy::Kind;
 use alloc::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use std::fs::{read_to_string, write};
@@ -35,6 +36,10 @@ pub struct Pairing {
     pub first_chooser: Seat,
     /// Seeds the engine and every answer.
     pub seed: u64,
+    /// The strategy at each seat, in seat order. Absent, both seats draw their answers from
+    /// one random stream.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strategies: Option<[Kind; 2]>,
 }
 
 /// A baseline file.
@@ -78,6 +83,8 @@ pub struct Checked {
     pub decisions: usize,
     /// Wall time of the first play from opening the match, in microseconds.
     pub wall_micros: u64,
+    /// Time the seats took to answer, in microseconds.
+    pub think_micros: u64,
     /// Host time of all submissions, in microseconds.
     pub engine_micros: u64,
     /// Time to serialize all messages, in microseconds.
@@ -159,7 +166,11 @@ impl Fixture {
     #[must_use]
     pub fn play(&self, arena: &Arena, limits: Limits) -> (Match, Checked) {
         let start = Instant::now();
-        let mut played = play_setup(arena, self.pairing.seed, self.setup.clone(), limits);
+        let (seed, setup) = (self.pairing.seed, self.setup.clone());
+        let mut played = match self.pairing.strategies {
+            Some(kinds) => play_seats(arena, seed, setup, kinds, limits),
+            None => play_setup(arena, seed, setup, limits),
+        };
         let wall_micros = u64::try_from(start.elapsed().as_micros()).unwrap_or(u64::MAX);
         played.listed = Some(self.listed);
         let (end, winner, diverged) = match &played.end {
@@ -180,6 +191,7 @@ impl Fixture {
             turns: played.turns,
             decisions: played.record.steps.len(),
             wall_micros,
+            think_micros: total(|cost| cost.think_micros),
             engine_micros: total(|cost| cost.engine_micros),
             encode_micros: total(|cost| cost.encode_micros),
             board_sha256: played.board_sha256.clone(),

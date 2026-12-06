@@ -202,7 +202,7 @@ impl PolicyHost {
                 }));
             }
         };
-        let command = command(&choice, question.token);
+        let command = choice.command(question.token);
         self.pending = Some(Attempt {
             actor: question.actor,
             token: question.token,
@@ -302,31 +302,5 @@ const fn terminal(input: &Input) -> Option<HostOutcome> {
         Input::Finished { winner } => Some(HostOutcome::Finished { winner: *winner }),
         Input::EngineFault => Some(HostOutcome::EngineFault),
         Input::Question(_) | Input::Waiting(_) => None,
-    }
-}
-
-fn command(choice: &Choice, token: QuestionToken) -> Command {
-    match choice {
-        Choice::Opening(answer) => Command::Opening {
-            token,
-            answer: answer.clone(),
-        },
-        Choice::Closing(answer) => Command::Closing {
-            token,
-            answer: answer.clone(),
-        },
-        Choice::Evolution(answer) => Command::Evolution {
-            token,
-            answer: answer.clone(),
-        },
-        Choice::Decision(answer) => Command::Answer {
-            token,
-            answer: answer.clone(),
-        },
-        Choice::MainAction { intent, answer } => Command::MainAction {
-            token,
-            intent: intent.id.clone(),
-            answer: answer.clone(),
-        },
     }
 }

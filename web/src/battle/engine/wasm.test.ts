@@ -2,16 +2,88 @@
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 import path from "node:path"
+import { Worker } from "node:worker_threads"
 
 import { beforeAll, describe, expect, it } from "vitest"
 
-import { initSync, PreparedMatch } from "./generated/engine"
+import type { Question } from "../contract"
+import { initSync, PreparedMatch, SeatStrategy } from "./generated/engine"
 import { BattleHost } from "./host"
-import type { MatchOptions, SeatMessage } from "./protocol"
+import type { BattleUpdate, Command, Delivery, MatchOptions, Seat, SeatMessage } from "./protocol"
+import { SEATS } from "./protocol"
 
 beforeAll(() => {
   initSync({ module: readFileSync(path.join(import.meta.dirname, "generated/engine_bg.wasm")) })
 })
+
+/** A fixture of the native host's tests, so both targets are held to the same file. */
+function hostFixture(name: string): unknown {
+  const fixtures = path.join(import.meta.dirname, "../../../../sim/battle-host/tests/fixtures")
+  return JSON.parse(readFileSync(path.join(fixtures, name), "utf8"))
+}
+
+type NamedStrategy = { strategy: "random"; seed: number } | { strategy: "basic" }
+
+/** One consulted answer as the native test states it from the host's messages. */
+interface StrategyStep {
+  seat: Seat
+  question: string
+  use: string
+  sent: Command
+  result: string | undefined
+  events: string
+}
+
+interface StrategyMatch {
+  setup: MatchOptions
+  seats: [NamedStrategy, NamedStrategy]
+  steps: StrategyStep[]
+  winner: Seat | null
+}
+
+interface WorkerMatch {
+  start: string
+  answers: string[]
+}
+
+async function playInWorker(
+  recorded: StrategyMatch,
+  inputs: string,
+  programs: string,
+): Promise<WorkerMatch> {
+  const worker = new Worker(
+    new URL(
+      "../../../../sim/battle-host/tests/fixtures/strategy-match.worker.mjs",
+      import.meta.url,
+    ),
+  )
+  try {
+    return await new Promise<WorkerMatch>((resolve, reject) => {
+      worker.once("message", resolve)
+      worker.once("error", reject)
+      worker.postMessage({
+        wasm: readFileSync(path.join(import.meta.dirname, "generated/engine_bg.wasm")),
+        inputs,
+        programs,
+        setup: recorded.setup,
+        seats: recorded.seats,
+        actors: recorded.steps.map((step) => step.seat),
+      })
+    })
+  } finally {
+    await worker.terminate()
+  }
+}
+
+function asked(
+  latest: ReadonlyMap<Seat, BattleUpdate>,
+): { seat: Seat; question: Question } | undefined {
+  for (const seat of SEATS) {
+    const input = latest.get(seat)?.input
+    if (input?.kind === "question") return { seat, question: input.question }
+  }
+  return undefined
+}
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex")
 const content = (id: string, sha: string) => ({ id, sha256: sha })
@@ -75,15 +147,7 @@ describe("engine WebAssembly", () => {
   })
 
   it("routes two different WebAssembly deck errors to the submitting port", async () => {
-    const [document, attachment] = JSON.parse(
-      readFileSync(
-        path.join(
-          import.meta.dirname,
-          "../../../../sim/battle-host/tests/fixtures/published-battle.json",
-        ),
-        "utf8",
-      ),
-    ) as [unknown, string]
+    const [document, attachment] = hostFixture("published-battle.json") as [unknown, string]
     const prepared = new PreparedMatch(JSON.stringify(document), attachment)
     const deck = (printing: string): MatchOptions["decks"][number] => ({
       construction: { kind: "class", value: "ニュートラル" },
@@ -124,6 +188,56 @@ describe("engine WebAssembly", () => {
       }
     } finally {
       prepared.free()
+    }
+  })
+
+  it("has the Worker strategies give the native host's answers to the same questions", async () => {
+    expect(() => SeatStrategy.basic("p3")).toThrow(/^format$/)
+    const [document, attachment] = hostFixture("published-battle.json") as [unknown, string]
+    for (const recorded of hostFixture("strategy-matches.json") as StrategyMatch[]) {
+      const match = await playInWorker(recorded, JSON.stringify(document), attachment)
+      const latest = new Map<Seat, BattleUpdate>()
+      const absorb = (deliveries: Delivery[]) => {
+        for (const { seat, message } of deliveries) {
+          if (message.kind === "update") latest.set(seat, message)
+        }
+      }
+      absorb(JSON.parse(match.start) as Delivery[])
+      const steps: StrategyStep[] = []
+      for (const text of match.answers) {
+        const stop = asked(latest)
+        if (stop === undefined)
+          throw new Error("the Worker returned an answer after the match ended")
+        const { seat, question } = stop
+        const told = JSON.parse(text) as { sent: Command | null; deliveries: Delivery[] } | null
+        if (told === null || told.sent === null)
+          throw new Error(`${seat} gave no command for ${question.id}`)
+        const receipt = told.deliveries.flatMap(({ message }) =>
+          message.kind === "receipt" ? [message.result] : [],
+        )
+        const events = told.deliveries
+          .flatMap(({ seat: to, message }) =>
+            to === seat && message.kind === "update" && message.events.status === "available"
+              ? message.events.batches
+              : [],
+          )
+          .flatMap((batch) => batch.events.map((event) => event.body.kind))
+        steps.push({
+          seat,
+          question: question.id,
+          use: question.use,
+          sent: told.sent,
+          result: receipt[0],
+          events: events.join(" "),
+        })
+        absorb(told.deliveries)
+      }
+      const results = SEATS.map((seat) => {
+        const input = latest.get(seat)?.input
+        return input?.kind === "finished" ? input.winner : undefined
+      })
+      expect(steps).toEqual(recorded.steps)
+      expect(results).toEqual([recorded.winner, recorded.winner])
     }
   })
 })

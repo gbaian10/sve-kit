@@ -1,8 +1,10 @@
 // Replays self-play records on the WebAssembly battle host and writes the time of every
 // submission, in the shape of `sve-selfplay replay`. See the crate README.
+import { createHash } from "node:crypto"
 import { createRequire } from "node:module"
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs"
 import path from "node:path"
+import { isDeepStrictEqual } from "node:util"
 
 const [glue, inputs, programs, records, output] = process.argv.slice(2)
 if (output === undefined) {
@@ -13,16 +15,33 @@ if (output === undefined) {
 }
 
 // wasm-bindgen's nodejs target emits CommonJS.
-const { PreparedMatch } = createRequire(import.meta.url)(path.resolve(glue))
+const { PreparedMatch, SeatStrategy } = createRequire(import.meta.url)(path.resolve(glue))
 const prepared = new PreparedMatch(readFileSync(inputs, "utf8"), readFileSync(programs, "utf8"))
 
+/** Fresh strategies for a record that names them, by seat; `undefined` for a record of commands. */
+function seated(record) {
+  if (record.strategies == null) return undefined
+  // As `strategy::drawn` of the crate: strategies draw from a digest of the match's seed.
+  const seed = createHash("sha256")
+    .update(`sve-selfplay strategies ${String(record.seed)}`)
+    .digest()
+    .readBigUInt64BE(0)
+  const seat = (name, kind) =>
+    kind === "random" ? SeatStrategy.random(name, seed) : SeatStrategy.basic(name)
+  return { p1: seat("p1", record.strategies[0]), p2: seat("p2", record.strategies[1]) }
+}
+
 /** How the last messages say the match stands for the seats that were told. */
-function standing(deliveries, before) {
+function standing(deliveries, before, asked) {
   const error = deliveries.find(({ message }) => message.kind === "host_error")
   if (error !== undefined) return `host_error: ${String(error.message.reason)}`
-  const kinds = deliveries
-    .filter(({ message }) => message.kind === "update")
-    .map(({ message }) => message.input.kind)
+  const kinds = []
+  for (const { seat, message } of deliveries) {
+    if (message.kind !== "update") continue
+    kinds.push(message.input.kind)
+    if (message.input.kind === "question") asked.add(seat)
+    else asked.delete(seat)
+  }
   if (kinds.includes("finished")) return "finished"
   if (kinds.includes("engine_fault")) return "engine_fault"
   return kinds.length === 0 ? before : "unfinished"
@@ -30,6 +49,22 @@ function standing(deliveries, before) {
 
 function replay(record) {
   const micros = []
+  if (record.strategies != null) {
+    if (!Array.isArray(record.strategies) || record.strategies.length !== 2) {
+      return { end: "replay: expected one strategy per seat", micros }
+    }
+    // A seed JSON.parse rounded would seat other random players than the record's.
+    if (!Number.isSafeInteger(record.seed) || record.seed < 0) {
+      return {
+        end: "replay: the strategy seed must be a nonnegative safe integer",
+        micros,
+      }
+    }
+    const unknown = record.strategies.find((kind) => kind !== "random" && kind !== "basic")
+    if (unknown !== undefined) {
+      return { end: `replay: this script cannot seat the strategy ${String(unknown)}`, micros }
+    }
+  }
   let session
   try {
     session = prepared.open(JSON.stringify(record.setup))
@@ -39,19 +74,46 @@ function replay(record) {
     // The host throws its stage code when the decks do not open.
     return { end: `load: ${String(error.message)}`, micros }
   }
-  let end = standing(JSON.parse(session.start()), "unfinished")
+  const strategies = seated(record)
+  const asked = new Set()
+  let end = standing(JSON.parse(session.start()), "unfinished", asked)
   for (const [index, step] of record.steps.entries()) {
-    const message = JSON.stringify({
-      kind: "submit",
-      request_id: `r${String(index)}`,
-      command: step.command,
-    })
-    const start = performance.now()
-    const text = session.submit(step.seat, message)
-    micros.push(Math.round((performance.now() - start) * 1000))
-    const deliveries = JSON.parse(text)
+    if (end === "finished") {
+      end = "replay: the match ends before the record does"
+      break
+    }
+    if (end.startsWith("host_error") || end === "engine_fault") break
+    const request = `r${String(index)}`
+    let deliveries
+    if (strategies === undefined) {
+      const message = JSON.stringify({ kind: "submit", request_id: request, command: step.command })
+      const start = performance.now()
+      const text = session.submit(step.seat, message)
+      micros.push(Math.round((performance.now() - start) * 1000))
+      deliveries = JSON.parse(text)
+    } else {
+      if (!asked.has(step.seat)) {
+        end = `replay: step ${String(index)} is not from the seat with the open question`
+        break
+      }
+      const start = performance.now()
+      const text = session.consult(step.seat, request, strategies[step.seat])
+      micros.push(Math.round((performance.now() - start) * 1000))
+      const told = JSON.parse(text)
+      if (told === null) {
+        end = `replay: step ${String(index)} got no answer`
+        break
+      }
+      // The strategy must send the recorded command again.
+      // The record and the host do not write a command's keys in the same order.
+      if (!isDeepStrictEqual(told.sent, step.command)) {
+        end = `replay: step ${String(index)} is not the submission the record states`
+        break
+      }
+      deliveries = told.deliveries
+    }
     const receipt = deliveries.find(({ message: sent }) => sent.kind === "receipt")
-    end = standing(deliveries, end)
+    end = standing(deliveries, end, asked)
     // A stopped host answers nothing more; the commands left in the record are not a divergence.
     if (end.startsWith("host_error")) break
     if (receipt?.message.result !== step.result) {
@@ -60,11 +122,14 @@ function replay(record) {
     }
   }
   session.free()
+  strategies?.p1.free()
+  strategies?.p2.free()
   return { end, micros }
 }
 
 writeFileSync(output, "")
 let diverged = 0
+let namedDivergence = false
 for (const line of readFileSync(records, "utf8").split("\n")) {
   if (line === "") continue
   // A line of failures.jsonl wraps its record; a line of records.jsonl is one.
@@ -81,7 +146,10 @@ for (const line of readFileSync(records, "utf8").split("\n")) {
     )
     process.exit(1)
   }
-  if (result.end.startsWith("replay")) diverged += 1
+  if (result.end.startsWith("replay")) {
+    diverged += 1
+    if (record.strategies != null) namedDivergence = true
+  }
   appendFileSync(
     output,
     `${JSON.stringify({ seed: record.seed, end: result.end, engine_micros: result.micros })}\n`,
@@ -89,6 +157,10 @@ for (const line of readFileSync(records, "utf8").split("\n")) {
 }
 prepared.free()
 if (diverged > 0) {
-  console.error(`${String(diverged)} records did not replay to their receipts`)
+  console.error(
+    namedDivergence
+      ? `records with replay differences: ${String(diverged)}`
+      : `${String(diverged)} records did not replay to their receipts`,
+  )
   process.exit(1)
 }

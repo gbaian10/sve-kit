@@ -1,5 +1,5 @@
 use super::{AnswerError, Context, Result};
-use crate::battle::question::common::{option, seat};
+use crate::battle::question::common::{named, option, seat};
 use crate::battle::{ProjectionError, costs, selection};
 use crate::game::player::observation::ObservedZone;
 use crate::game::player::observation::QuoteBasis;
@@ -155,5 +155,11 @@ impl Binding {
             return Err(AnswerError);
         };
         self.coordinates.get(choice).cloned().ok_or(AnswerError)
+    }
+
+    pub(super) fn stated(&self, answer: &player::Answer) -> result::Result<Answer, AnswerError> {
+        Ok(Answer::Choose {
+            chosen: vec![named(&self.coordinates, answer)?],
+        })
     }
 }

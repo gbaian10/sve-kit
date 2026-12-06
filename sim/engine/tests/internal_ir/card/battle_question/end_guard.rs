@@ -477,6 +477,7 @@ fn wire_end_guard_rejects_invalid_sets_and_wrong_bindings() {
     let command = projection
         .answer(actor, &projection.question().id, &valid)
         .unwrap();
+    assert_stated(&game, actor, &references, &command);
     assert_eq!(
         game.submit_player(Viewer::P2, command).kind,
         SubmissionKind::Rejected
