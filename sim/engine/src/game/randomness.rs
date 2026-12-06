@@ -1,21 +1,65 @@
-use super::{Game, list, string};
+use super::turn_state::SavedField;
+use super::{Game, Seat, list, string};
 use crate::{Result, invalid};
-use alloc::collections::BTreeSet;
+use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::sync::Arc;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(super) struct RandomScripts {
+    #[serde(default, skip_serializing_if = "SavedField::is_omitted")]
+    dice: SavedField<Arc<[Value]>>,
+    #[serde(default, skip_serializing_if = "SavedField::is_omitted")]
+    first_chooser: SavedField<Seat>,
+    #[serde(default, skip_serializing_if = "SavedField::is_omitted")]
+    random_selections: SavedField<Arc<[Value]>>,
+    #[serde(default, skip_serializing_if = "SavedField::is_omitted")]
+    shuffles: SavedField<Arc<[Value]>>,
+    #[serde(flatten)]
+    other: BTreeMap<String, Value>,
+}
+
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct RandomCursors {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    dice: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    random_selections: Option<usize>,
+}
+
 impl Game {
-    fn next_random_script(&mut self, kind: &str) -> Result<Option<Value>> {
-        let Some(script) = self.state.random.get(kind) else {
-            return Ok(None);
-        };
-        let index = self.state.random_cursors.entry(kind.into()).or_default();
-        let value = script
-            .as_array()
-            .and_then(|values| values.get(*index))
-            .ok_or_else(|| invalid(format!("missing or exhausted {kind} script")))?
-            .clone();
-        *index = index.saturating_add(1);
-        Ok(Some(value))
+    /// An explicit null names no chooser, unlike an omitted script that defaults to P1.
+    pub(super) fn first_chooser(&self) -> Option<Seat> {
+        match self
+            .state
+            .random
+            .as_ref()
+            .map(|scripts| &scripts.first_chooser)
+        {
+            None | Some(SavedField::Omitted) => Some(Seat::P1),
+            Some(SavedField::Null) => None,
+            Some(SavedField::Value(seat)) => Some(*seat),
+        }
+    }
+
+    pub(super) fn scripted_shuffle(&self) -> Option<&Value> {
+        self.state
+            .random
+            .as_ref()?
+            .shuffles
+            .value()?
+            .get(self.state.random_index)
+    }
+
+    pub(super) fn clear_random_scripts(&mut self) {
+        if let Some(scripts) = self.state.random.as_mut() {
+            let scripts = Arc::make_mut(scripts);
+            scripts.shuffles = SavedField::Omitted;
+            scripts.random_selections = SavedField::Omitted;
+            scripts.dice = SavedField::Omitted;
+        }
     }
 
     fn bounded_random(&mut self, bound: u64) -> Result<u64> {
@@ -31,8 +75,19 @@ impl Game {
         if count == 0 {
             return Ok(vec![]);
         }
-        if let Some(script) = self.next_random_script("random_selections")? {
-            return self.scripted_selection(&script, &candidates, count);
+        if let Some(scripts) = &self.state.random
+            && !scripts.random_selections.is_omitted()
+        {
+            let cursor = &mut self.state.random_cursors.random_selections;
+            let index = cursor.unwrap_or_default();
+            let step = scripts
+                .random_selections
+                .value()
+                .and_then(|steps| steps.get(index))
+                .ok_or_else(|| invalid("missing or exhausted random_selections script"))?;
+            let consumed = index.saturating_add(1);
+            *cursor = Some(consumed);
+            return self.scripted_selection(step, &candidates, count, consumed);
         }
         let mut chosen = Vec::new();
         for _ in 0..count {
@@ -48,14 +103,9 @@ impl Game {
         script: &Value,
         candidates: &[String],
         count: usize,
+        consumed: usize,
     ) -> Result<Vec<String>> {
-        if script["n"].as_u64()
-            != self
-                .state
-                .random_cursors
-                .get("random_selections")
-                .and_then(|n| u64::try_from(*n).ok())
-        {
+        if script["n"].as_u64() != u64::try_from(consumed).ok() {
             return Err(invalid("random selection script occurrence mismatch"));
         }
         for id in candidates {
@@ -79,12 +129,22 @@ impl Game {
     }
 
     pub(super) fn roll_die(&mut self) -> Result<i64> {
-        match self.next_random_script("dice")? {
-            Some(value) => value
+        if let Some(scripts) = &self.state.random
+            && !scripts.dice.is_omitted()
+        {
+            let cursor = &mut self.state.random_cursors.dice;
+            let index = cursor.unwrap_or_default();
+            let value = scripts
+                .dice
+                .value()
+                .and_then(|steps| steps.get(index))
+                .ok_or_else(|| invalid("missing or exhausted dice script"))?;
+            *cursor = Some(index.saturating_add(1));
+            return value
                 .as_i64()
                 .filter(|n| (1..=6).contains(n))
-                .ok_or_else(|| invalid("scripted die must be an integer from one to six")),
-            None => i64::try_from(self.bounded_random(6)?.saturating_add(1)).map_err(invalid),
+                .ok_or_else(|| invalid("scripted die must be an integer from one to six"));
         }
+        i64::try_from(self.bounded_random(6)?.saturating_add(1)).map_err(invalid)
     }
 }

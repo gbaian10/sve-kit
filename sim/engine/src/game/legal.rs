@@ -1,12 +1,9 @@
-#![expect(
-    clippy::indexing_slicing,
-    reason = "Validated JSON uses total read indexing; writes target constructed objects."
-)]
-
 use crate::game::object_state::Flag;
+use crate::game::rules::RuleStop;
+use crate::game::turn_state::{EndStage, Flow};
 use serde_json::{Value, json};
 
-use super::{Game, list, other, string};
+use super::{Game, list, other};
 use crate::ir::EffectDefinitionId;
 use crate::{Result, invalid};
 
@@ -75,7 +72,11 @@ pub(super) fn unordered_selection_matches(candidate: &Value, decision: &Value) -
 
 impl Game {
     pub(super) fn end_choices(&self, seat: &str) -> Result<Vec<Value>> {
-        if self.state.flow["stage"] == "discard" {
+        if self.state.flow
+            == (Flow::End {
+                stage: EndStage::Discard,
+            })
+        {
             let excess = usize::try_from(self.hand_excess(seat)?).map_err(invalid)?;
             return Ok(subsets(&self.zone_ids_owned(seat, "hand"), excess, excess)
                 .into_iter()
@@ -102,20 +103,22 @@ impl Game {
             || self.card_runtime.checkpoint.is_some()
             || self.card_runtime.requires_typed_play()
             || self.card_runtime.has_pending()
-            || self.state.game["ended"] == true
-            || (!self.card_runtime.is_empty() && self.input_point()["at"] == "quick")
+            || self.state.game.is_some()
+            || (!self.card_runtime.is_empty()
+                && self
+                    .input_point()
+                    .is_some_and(|(_, stop)| stop == RuleStop::Quick))
         {
             return Ok(Vec::new());
         }
-        if self.state.flow["kind"] == "pregame" {
-            return self.opening_choices();
-        }
-        let point = self.input_point();
-        let seat = string(&point["by"]);
-        match string(&point["at"]) {
-            "end" => self.end_choices(seat),
-            "quick" => Ok(vec![json!({"do":"pass"})]),
-            "main" => {
+        let Some((seat, stop)) = self.input_point() else {
+            return Ok(Vec::new());
+        };
+        match stop {
+            RuleStop::Opening => self.opening_choices(),
+            RuleStop::Closing => self.end_choices(seat),
+            RuleStop::Quick => Ok(vec![json!({"do":"pass"})]),
+            RuleStop::Main => {
                 let mut actions = Vec::new();
                 if !self.attack_required()? {
                     actions.push(json!({"do":"end-phase"}));
@@ -132,7 +135,6 @@ impl Game {
                 }
                 Ok(actions)
             }
-            _ => Ok(Vec::new()),
         }
     }
 

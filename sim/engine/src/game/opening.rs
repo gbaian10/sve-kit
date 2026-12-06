@@ -3,10 +3,12 @@
     reason = "Opening flow is a constructed, serializable protocol state."
 )]
 use super::legal::permutations;
-use super::{Frame, Game, Member, Pp, Zone, list, other, string};
+use super::turn_state::{Flow, OpeningFlow, OpeningStage, TurnPhase};
+use super::{Frame, Game, Member, Pp, Seat, Zone, list, string};
 use crate::game::object_state::Flag;
 use crate::ir::Position;
 use crate::{EngineFailure, Result, invalid};
+use alloc::collections::{BTreeMap, VecDeque};
 use serde_json::{Value, json};
 
 impl Game {
@@ -27,8 +29,9 @@ impl Game {
     }
 
     pub(in crate::game) fn initialize_opening(&mut self) -> Result<()> {
-        let mut queue = Vec::new();
-        for seat in ["P1", "P2"] {
+        let mut queue = VecDeque::new();
+        for viewer in Seat::ALL {
+            let seat = viewer.name();
             let player = self.player(seat)?;
             let start_selection = player.construction == "title"
                 && self
@@ -41,7 +44,7 @@ impl Game {
                     .rule_bindings
                     .capability(&player.title_code, "opening_ex_resource");
             if start_selection && !self.start_amulets(seat)?.is_empty() {
-                queue.push(json!(seat));
+                queue.push_back(viewer);
                 self.learn_members(seat, &self.start_amulets(seat)?, true)?;
             }
             if opening_resources {
@@ -56,8 +59,17 @@ impl Game {
                 }
             }
         }
-        self.state.flow = json!({"kind":"pregame","stage":if queue.is_empty(){"first"}else{"amulet"},"queue":queue,"selections":{}});
-        if self.state.flow["stage"] == "first" {
+        let stage = if queue.is_empty() {
+            OpeningStage::First
+        } else {
+            OpeningStage::Amulet
+        };
+        self.state.flow = Flow::Pregame(OpeningFlow {
+            stage,
+            queue: Some(queue),
+            selections: Some(BTreeMap::new()),
+        });
+        if stage == OpeningStage::First {
             self.shuffle_opening_decks()?;
         }
         Ok(())
@@ -77,34 +89,35 @@ impl Game {
         Ok(ids)
     }
 
-    pub(super) fn opening_point(&self) -> Value {
-        let by = match string(&self.state.flow["stage"]) {
-            "amulet" => self.state.flow["queue"][0].clone(),
-            "first" => self
-                .state
-                .random
-                .get("first_chooser")
-                .cloned()
-                .unwrap_or_else(|| json!("P1")),
-            _ => self.state.flow["mulligan_by"].clone(),
-        };
-        json!({"at":"pregame","by":by})
+    pub(super) fn opening_actor(&self, opening: &OpeningFlow) -> Option<Seat> {
+        match opening.stage {
+            OpeningStage::Amulet => opening.queue.as_ref()?.front().copied(),
+            OpeningStage::First => self.first_chooser(),
+            OpeningStage::Mulligan { mulligan_by } => Some(mulligan_by),
+        }
     }
 
     pub(super) fn opening_choices(&self) -> Result<Vec<Value>> {
-        let point = self.opening_point();
-        let seat = string(&point["by"]);
-        Ok(match string(&self.state.flow["stage"]) {
-            "amulet" => self
+        let opening = self
+            .state
+            .flow
+            .opening()
+            .ok_or_else(|| invalid("not in opening"))?;
+        let seat = self
+            .opening_actor(opening)
+            .ok_or_else(|| invalid("missing opening actor"))?
+            .name();
+        Ok(match opening.stage {
+            OpeningStage::Amulet => self
                 .start_amulets(seat)?
                 .into_iter()
                 .map(|id| json!({"do":"choose-start-amulet","object":id}))
                 .collect(),
-            "first" => ["P1", "P2"]
+            OpeningStage::First => ["P1", "P2"]
                 .into_iter()
                 .map(|first| json!({"do":"choose-first","first":first}))
                 .collect(),
-            _ => {
+            OpeningStage::Mulligan { .. } => {
                 let mut options = vec![json!({"do":"mulligan","redo":false})];
                 for order in permutations(self.zone(seat, "hand")) {
                     options.push(json!({"do":"mulligan","redo":true,"order":order}));
@@ -129,24 +142,35 @@ impl Game {
     }
 
     pub(in crate::game) fn apply_opening_decision(&mut self, decision: &Value) -> Result<()> {
-        let seat = string(&decision["by"]);
+        let player =
+            Seat::parse(string(&decision["by"])).ok_or_else(|| invalid("invalid opening actor"))?;
+        let seat = player.name();
         match string(&decision["do"]) {
             "choose-start-amulet" => {
                 let id = string(&decision["object"]);
                 self.place_start_amulet(seat, id)?;
-                self.state.flow["selections"][seat] = json!(id);
-                let mut queue = list(&self.state.flow["queue"]);
-                queue.remove(0);
-                self.state.flow["queue"] = json!(queue);
+                let Flow::Pregame(opening) = &mut self.state.flow else {
+                    return Err(invalid("not in opening"));
+                };
+                let queue = opening
+                    .queue
+                    .as_mut()
+                    .ok_or_else(|| invalid("missing opening queue"))?;
+                opening
+                    .selections
+                    .get_or_insert_with(BTreeMap::new)
+                    .insert(player, id.into());
+                queue.pop_front();
                 if queue.is_empty() {
-                    self.state.flow["stage"] = json!("first");
+                    opening.stage = OpeningStage::First;
                     self.shuffle_opening_decks()?;
                 }
             }
             "choose-first" => {
-                self.state.turn["first_player"] = decision["first"].clone();
-                self.state.turn["active"] = decision["first"].clone();
-                self.record_player_opening(string(&decision["first"]), None);
+                let first = Seat::parse(string(&decision["first"]))
+                    .ok_or_else(|| invalid("invalid first player"))?;
+                self.state.turn.choose_first(first);
+                self.record_player_opening(first.name(), None);
                 for controller in ["P1", "P2"] {
                     let frame = Frame {
                         controller: controller.into(),
@@ -155,8 +179,7 @@ impl Game {
                     };
                     self.deal_opening(controller, &frame)?;
                 }
-                self.state.flow["stage"] = json!("mulligan");
-                self.state.flow["mulligan_by"] = decision["first"].clone();
+                self.set_mulligan_actor(first)?;
             }
             "mulligan" => {
                 let mut redrawn = 0;
@@ -175,14 +198,24 @@ impl Game {
                     self.deal_opening(seat, &frame)?;
                 }
                 self.record_player_opening(seat, Some(redrawn));
-                if self.state.turn["first_player"] == seat {
-                    self.state.flow["mulligan_by"] = json!(other(seat));
+                if self.state.turn.first_player() == Some(player) {
+                    self.set_mulligan_actor(player.opponent())?;
                 } else {
                     self.finish_opening()?;
                 }
             }
             _ => return Err(invalid("unknown opening procedure")),
         }
+        Ok(())
+    }
+
+    fn set_mulligan_actor(&mut self, player: Seat) -> Result<()> {
+        let Flow::Pregame(opening) = &mut self.state.flow else {
+            return Err(invalid("not in opening"));
+        };
+        opening.stage = OpeningStage::Mulligan {
+            mulligan_by: player,
+        };
         Ok(())
     }
 
@@ -246,15 +279,19 @@ impl Game {
     }
 
     fn finish_opening(&mut self) -> Result<()> {
-        let first = string(&self.state.turn["first_player"]).to_owned();
+        let first = self
+            .state
+            .turn
+            .first_player()
+            .ok_or_else(|| invalid("missing first player"))?;
         for seat in ["P1", "P2"] {
             let player = self.player_mut(seat)?;
-            let starting_pp = i64::from(seat == first);
+            let starting_pp = i64::from(seat == first.name());
             player.pp = Pp::new(starting_pp, starting_pp);
-            player.ep = if seat == first { 0 } else { 3 };
+            player.ep = if seat == first.name() { 0 } else { 3 };
             player.ep_capacity = player.ep;
             player.sep = 1;
-            player.sep_available_from = Some(super::sep_unlock_turn(&first, seat));
+            player.sep_available_from = Some(super::sep_unlock_turn(first.name(), seat));
             player.leader.set_life(20);
             let public = self.zone_ids_owned(seat, "field");
             for id in &public {
@@ -267,8 +304,8 @@ impl Game {
             self.learn_members("P2", &public, true)?;
             self.record_player_opening_reveal(&public);
         }
-        self.state.turn["elapsed_turns"][&first] = json!(1_i64);
-        self.state.turn["phase"] = json!("main");
+        self.state.turn.set_elapsed(first, 1);
+        self.state.turn.set_phase(TurnPhase::Main);
         self.record_player_turn_started();
         self.start_main()
     }
@@ -283,10 +320,7 @@ impl Game {
 
         for seat in ["P1", "P2"] {
             let deck = self.zone(seat, "deck");
-            let script = self.state.random["shuffles"]
-                .as_array()
-                .and_then(|entries| entries.get(self.state.random_index))
-                .cloned();
+            let script = self.scripted_shuffle();
             if let Some(script) = script {
                 if script["player"] != seat || script["zone"] != "deck" {
                     return Err(invalid("opening shuffle belongs to another zone"));

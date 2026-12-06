@@ -1,5 +1,8 @@
 //! Closed, read-only player observations without authority identities.
 
+use super::pipeline::viewer_for_seat;
+use crate::game::turn_state::TurnPhase;
+
 mod context;
 mod input;
 mod processing;
@@ -621,54 +624,28 @@ impl Game {
 
     fn player_turn(&self) -> Result<TurnObservation> {
         let turn = &self.state.turn;
-        if !turn.is_object() {
+        if turn.is_null() {
             return Err(invalid("invalid turn state"));
         }
-        let phase = match turn["phase"].as_str() {
-            Some("start") => Some(Phase::Start),
-            Some("main") => Some(Phase::Main),
-            Some("end") => Some(Phase::End),
-            Some("pregame") => None,
-            None if turn["phase"].is_null() => None,
-            Some(_) | None => return Err(invalid("unknown turn phase")),
+        let phase = match turn.phase() {
+            Some(TurnPhase::Start) => Some(Phase::Start),
+            Some(TurnPhase::Main) => Some(Phase::Main),
+            Some(TurnPhase::End) => Some(Phase::End),
+            Some(TurnPhase::Pregame) | None => None,
         };
-        let optional_seat = |key: &str| {
-            turn.get(key)
-                .filter(|value| !value.is_null())
-                .map(|value| {
-                    value
-                        .as_str()
-                        .ok_or_else(|| invalid("invalid turn seat"))
-                        .and_then(viewer)
-                })
-                .transpose()
-        };
-        let elapsed_turns = |player: &str| {
-            let Some(counts) = turn.get("elapsed_turns") else {
-                return Ok(0);
-            };
-            let counts = counts
-                .as_object()
-                .ok_or_else(|| invalid("invalid elapsed turn counts"))?;
-            counts.get(player).map_or(Ok(0), |count| {
-                count
-                    .as_u64()
-                    .ok_or_else(|| invalid("invalid elapsed turn count"))
-            })
-        };
-        let first_player = optional_seat("first_player")?;
-        let active = optional_seat("active")?;
+        let first_player = turn.first_player().map(viewer_for_seat);
         // Opening keeps an authority-only placeholder before the first-player choice.
-        let active = if turn["phase"] == "pregame" && first_player.is_none() {
+        let active = if turn.phase() == Some(TurnPhase::Pregame) && first_player.is_none() {
             None
         } else {
-            active
+            turn.active().map(viewer_for_seat)
         };
         Ok(TurnObservation {
             active,
             first_player,
             phase,
-            elapsed_turns: [elapsed_turns("P1")?, elapsed_turns("P2")?],
+            elapsed_turns: super::super::Seat::ALL
+                .map(|seat| turn.elapsed(seat).unwrap_or_default()),
         })
     }
 

@@ -543,8 +543,7 @@ impl Game {
         self.player_events
             .settle_presentation(self.player_fault.is_some());
         // Every suspended execution may still restore an origin, including nested plays.
-        if self.player_events.active() && (self.typed.is_none() || self.state.game["ended"] == true)
-        {
+        if self.player_events.active() && (self.typed.is_none() || self.state.game.is_some()) {
             self.player_events.commit();
         }
     }

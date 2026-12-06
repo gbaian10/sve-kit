@@ -95,7 +95,7 @@ impl Game {
     /// suspensions without an origin, never qualify.
     pub(in crate::game) fn provisional_stop(&self) -> bool {
         self.player_fault.is_none()
-            && self.state.game["ended"] != true
+            && self.state.game.is_none()
             && self.typed.as_ref().is_some_and(|execution| {
                 execution.waiting.is_some() && execution.origin.is_some() && execution.established()
             })
