@@ -54,17 +54,12 @@ import { currentUiLanguage } from "../../i18n"
 import { prefsStore, recentStore, usePrefs, useRecent } from "../../settings"
 import { CardBrowser } from "./CardBrowser"
 import { useCardOverlay } from "./CardOverlay"
+import { resultCell } from "./follow-cell"
 
 const DEBOUNCE_MS = 150
 /** How long a cell returned to from a card stays outlined (#522: about a second). */
 const RETURN_FLASH_MS = 1000
 const RETURN_FRAMES = 30
-
-function resultCell(root: HTMLElement | null, key: string): HTMLElement | undefined {
-  return [...(root?.querySelectorAll<HTMLElement>("a[data-result-key]") ?? [])].find(
-    (link) => link.getAttribute("data-result-key") === key,
-  )
-}
 
 function cardPath(summary: CardSummary): string {
   return printingPath(summary)
