@@ -1121,6 +1121,7 @@ dependencies = [
 name = "sve-selfplay"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "divan",
  "rand",
  "rand_chacha",
