@@ -9,15 +9,16 @@
 use super::observation::seat;
 use super::{AdmissionGapReason, Input, PlayerDeck, QuestionShape, Viewer};
 use crate::catalog::{Catalog, SelectedEffects, same_sources};
+use crate::game::object_state::ObjectNumber;
+use crate::game::player_state::{Member, Seat, Zone};
 use crate::game::replay::Coordinates;
-use crate::game::{Game, ZONES, internal, other, scalar};
+use crate::game::{Game, internal, other, scalar};
 use crate::random::Random;
 use crate::{EngineFailure, Result, invalid};
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
 use core::fmt;
 use core::result;
-use serde_json::json;
 
 #[cfg(all(test, feature = "runner"))]
 #[path = "../../../tests/selfplay/speculation.rs"]
@@ -192,9 +193,9 @@ impl Game {
         copy.adopt_assumed_cards(&hypothesis.runtime, &dealt)
             .and_then(|()| copy.rebuild_speculative_knowledge(viewer))
             .map_err(|_private| SpeculationError::Position)?;
-        if let Some(player) = copy.state.players.get_mut(other(seat(viewer))) {
+        if let Some(opponent) = Seat::parse(other(seat(viewer))) {
             // The list the other seat really plays, kept for the referee's view alone.
-            player.deck_list = serde_json::Value::Null;
+            copy.state.players.get_mut(opponent).deck_list = serde_json::Value::Null;
         }
         Ok(copy)
     }
@@ -220,21 +221,25 @@ impl Game {
         let Some(known) = self.state.knowledge.get(own) else {
             return;
         };
+        let Some(opponent) = Seat::parse(other(own)) else {
+            return;
+        };
         let Some(hand) = self
             .state
             .players
-            .get_mut(other(own))
-            .and_then(|player| player.zones.get_mut("hand"))
+            .get_mut(opponent)
+            .zones
+            .get_mut(Zone::Hand)
         else {
             return;
         };
         if hand.len() > 1
             && hand
                 .iter()
-                .filter_map(|card| card.as_str())
+                .filter_map(Member::id)
                 .any(|id| known.knows_location(id))
         {
-            hand.sort_by_cached_key(|card| known.handle(card.as_str()?));
+            hand.sort_by_cached_key(|card| known.handle(card.id()?));
             self.state.rng.fork("opposing-hand-slots").shuffle(hand);
         }
     }
@@ -249,19 +254,23 @@ impl Game {
     ) -> result::Result<BTreeSet<String>, Dealing> {
         let own = seat(viewer);
         let mut places = BTreeMap::<(&str, bool), Vec<String>>::new();
-        for player in ["P1", "P2"] {
-            for zone in ZONES {
-                if zone == "void" {
+        for player in Seat::ALL {
+            for zone in Zone::ALL {
+                if zone == Zone::Void {
                     continue;
                 }
-                let members = self.zone(player, zone);
-                if members.iter().any(|member| !member.is_string()) {
+                let members = self.zone(player.name(), zone.name());
+                if members.iter().any(|member| member.id().is_none()) {
                     return Err(Dealing::Engine(EngineFailure::Unsupported(
                         "anonymous cards have no hypothetical copy".into(),
                     )));
                 }
-                for id in members.iter().filter_map(|member| member.as_str()) {
-                    let id = id.to_owned();
+                let ids: Vec<String> = members
+                    .iter()
+                    .filter_map(Member::id)
+                    .map(str::to_owned)
+                    .collect();
+                for id in ids {
                     if self.player_knows_object(viewer, &id) {
                         continue;
                     }
@@ -271,7 +280,7 @@ impl Game {
                         other(own)
                     };
                     places
-                        .entry((owner, zone == "evolve_deck"))
+                        .entry((owner, zone == Zone::EvolveDeck))
                         .or_default()
                         .push(id);
                 }
@@ -347,9 +356,15 @@ impl Game {
         object.card = card.into();
         object.printing_slot = slot;
         object.copied_characteristics = None;
-        object.state["power"] = json!(scalar(&printed["power"]));
-        object.state["hp"] = json!(scalar(&printed["hp"]));
-        object.state["max_hp"] = json!(scalar(&printed["hp"]));
+        object
+            .state
+            .set_number(ObjectNumber::Power, scalar(&printed["power"]));
+        object
+            .state
+            .set_number(ObjectNumber::Hp, scalar(&printed["hp"]));
+        object
+            .state
+            .set_number(ObjectNumber::MaxHp, scalar(&printed["hp"]));
         Ok(())
     }
 
