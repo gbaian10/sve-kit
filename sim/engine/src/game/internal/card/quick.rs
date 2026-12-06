@@ -232,13 +232,18 @@ impl Game {
         self.check_internal_resources()?;
         self.check_internal_fixture()?;
         let actor = super::player_id(super::super::super::other(self.active()))?;
+        let seat = seat_name(actor)?;
         let mut actions = Vec::new();
         let mut options = Vec::new();
-        for (holder, object) in self.state.objects.iter() {
-            if object.controller != seat_name(actor)?
+        // A question's option order must not encode the authority's physical object IDs.
+        for (position, holder) in QUICK_ZONES
+            .into_iter()
+            .flat_map(|zone| self.zone_ids(seat, zone).enumerate())
+        {
+            let object = self.object(holder)?;
+            if object.controller != seat
                 || object.state.signed_face_or_front() != 0
                 || object.state.is(Flag::Silenced)
-                || !QUICK_ZONES.contains(&object.zone.as_str())
             {
                 continue;
             }
@@ -247,7 +252,7 @@ impl Game {
                 let ability = &located.node;
                 let spell = ability.kind == AbilityKind::Spell;
                 let eligible = if spell {
-                    object.owner == seat_name(actor)?
+                    object.owner == seat
                         && matches!(
                             self.object_type(holder)?,
                             "スペル" | "スペル・トークン" | "スペル・アドバンス"
@@ -283,14 +288,10 @@ impl Game {
                         Some(printed_origin(&ability.source.origin)?.1.0)
                     },
                     zone: object.zone.clone(),
-                    position: u64::try_from(
-                        self.zone_ids(seat_name(actor)?, &object.zone)
-                            .position(|id| id == holder)
-                            .ok_or_else(|| invalid("Quick source has no zone position"))?,
-                    )
-                    .map_err(invalid)?
-                    .checked_add(1)
-                    .ok_or_else(|| invalid("Quick position exhausted"))?,
+                    position: u64::try_from(position)
+                        .map_err(invalid)?
+                        .checked_add(1)
+                        .ok_or_else(|| invalid("Quick position exhausted"))?,
                 });
                 actions.push(Candidate {
                     link: ObjectLink::capture(self, holder, object.generation),

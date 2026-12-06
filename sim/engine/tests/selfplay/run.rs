@@ -201,6 +201,11 @@ fn choice_count(
     Ok(rng.random_range(minimum..=maximum))
 }
 
+/// The two decks a match draws first from its seed, in seat order.
+pub(super) fn decks(pools: &[DeckPool], rng: &mut ChaCha8Rng) -> [PlayerDeck; 2] {
+    [(); 2].map(|()| deck(pools.choose(rng).unwrap(), rng))
+}
+
 const STEP_LIMIT: usize = 2_000;
 
 #[derive(Default)]
@@ -348,10 +353,7 @@ pub(super) fn run_match(
     inspect: impl FnMut(&Game, &Question, usize) -> Inspect,
 ) -> MatchOutcome {
     let mut rng = ChaCha8Rng::seed_from_u64(seed);
-    let decks = [
-        deck(pools.choose(&mut rng).unwrap(), &mut rng),
-        deck(pools.choose(&mut rng).unwrap(), &mut rng),
-    ];
+    let decks = decks(pools, &mut rng);
     let mut trace = Trace::default();
     let result = catch_unwind(AssertUnwindSafe(|| {
         play(selected, decks.clone(), seed, &mut rng, &mut trace, inspect)

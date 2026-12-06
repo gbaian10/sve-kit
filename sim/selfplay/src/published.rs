@@ -1,9 +1,10 @@
 //! An arena over a verified public export: the same inputs and loader as the browser Worker.
 
-use crate::arena::{Arena, Control, Open, Setup, sha256};
+use crate::arena::{Arena, Assume, Control, Open, Setup, sha256};
 use crate::lineup::{DeckList, Lineup, ListedDeck, Refused, shape};
 use crate::pool::{Basis, Deck, NAME_LIMIT, NEUTRAL, PoolCard, Pools};
 use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::sync::Arc;
 use core::fmt;
 use core::iter::repeat_n;
 use serde_json::{Value, json};
@@ -193,11 +194,20 @@ fn admission_gaps(
     Ok(Some(reasons.into_iter().collect::<Vec<_>>().join("+")))
 }
 
-fn opener(prepared: PreparedBattle) -> Open {
+fn opener(prepared: Arc<PreparedBattle>) -> Open {
     Box::new(move |setup: &Setup| {
         let encoded = serde_json::to_string(setup).map_err(|error| error.to_string())?;
         prepared
             .open(&encoded)
+            .map_err(|error| error.code().to_owned())
+    })
+}
+
+fn assumer(prepared: Arc<PreparedBattle>) -> Assume {
+    Box::new(move |decks: &[Deck; 2]| {
+        let encoded = serde_json::to_string(decks).map_err(|error| error.to_string())?;
+        prepared
+            .assume(&encoded)
             .map_err(|error| error.code().to_owned())
     })
 }
@@ -251,8 +261,9 @@ impl Published {
     /// # Errors
     /// The documents are not a consistent battle input, with the host's stage code.
     pub fn new(inputs: &str, programs: &str) -> Result<Self, String> {
-        let prepared =
-            PreparedBattle::new(inputs, programs).map_err(|error| error.code().to_owned())?;
+        let prepared = Arc::new(
+            PreparedBattle::new(inputs, programs).map_err(|error| error.code().to_owned())?,
+        );
         let document = parse(inputs, "inputs")?;
         // The host has just checked this identity against the programs, rules and references.
         let identity =
@@ -336,7 +347,8 @@ impl Published {
         }));
         Ok(Self {
             arena: Arena {
-                open: opener(prepared),
+                open: opener(Arc::clone(&prepared)),
+                assume: Some(assumer(prepared)),
                 pools,
                 lineup: None,
                 printings: arena_printings,

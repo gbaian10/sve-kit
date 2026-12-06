@@ -118,66 +118,31 @@ impl BasicPolicy {
         if observation.viewer != self.viewer {
             return Err(PolicyFailure::InvalidQuestion);
         }
+        self.decide(observation.turn, question)
+    }
+
+    /// [`Self::choose`] for a seat that reads nothing of its board but the turn.
+    pub(crate) fn decide(
+        &mut self,
+        turn: TurnObservation,
+        question: &QuestionShape,
+    ) -> Result<Choice, PolicyFailure> {
         if self.turn.is_none_or(|previous| {
-            previous.active != observation.turn.active
-                || previous.elapsed_turns != observation.turn.elapsed_turns
+            previous.active != turn.active || previous.elapsed_turns != turn.elapsed_turns
         }) {
             self.spent.clear();
         }
-        self.turn = Some(observation.turn);
-        Ok(match question {
-            QuestionShape::Decision(question) => Choice::Decision(decision::answer(question)?),
-            QuestionShape::Opening(question) => Choice::Opening(match question {
-                OpeningQuestion::StartAmulet(cards) => OpeningAnswer::StartAmulet(
-                    cards
-                        .first()
-                        .ok_or(PolicyFailure::NoSolution)?
-                        .handle
-                        .clone(),
-                ),
-                OpeningQuestion::FirstPlayer => OpeningAnswer::FirstPlayer(self.viewer),
-                OpeningQuestion::Mulligan(_) => OpeningAnswer::Keep,
-            }),
-            QuestionShape::Evolution(question) => Choice::Evolution(match question {
-                EvolutionQuestion::Form(forms) => {
-                    EvolutionAnswer::Form(forms.first().ok_or(PolicyFailure::NoSolution)?.id)
-                }
-                EvolutionQuestion::Materials(question) => {
-                    EvolutionAnswer::Materials(decision::materials(question)?)
-                }
-                EvolutionQuestion::Discard(question) => {
-                    EvolutionAnswer::Discard(decision::materials(question)?)
-                }
-                EvolutionQuestion::Payment(payment) => payment_answer(*payment)?,
-            }),
-            QuestionShape::Closing(question) => Choice::Closing(match question {
-                ClosingQuestion::GuardAct(cards) => {
-                    ClosingAnswer::GuardAct(cards.iter().map(|card| card.handle.clone()).collect())
-                }
-                ClosingQuestion::Discard { cards, count } => {
-                    let count = decision::count(
-                        Cardinality {
-                            minimum: Nat(*count),
-                            maximum: Some(Nat(*count)),
-                        },
-                        cards.len(),
-                    )?;
-                    ClosingAnswer::Discard(
-                        cards
-                            .iter()
-                            .take(count)
-                            .map(|card| card.handle.clone())
-                            .collect(),
-                    )
-                }
-            }),
-            QuestionShape::ActionWindow(actions) => {
-                if observation.turn.active != Some(self.viewer) {
-                    return Err(PolicyFailure::InvalidQuestion);
-                }
-                self.main(actions)?
-            }
-        })
+        self.turn = Some(turn);
+        if let Some(choice) = reply(self.viewer, question)? {
+            return Ok(choice);
+        }
+        let QuestionShape::ActionWindow(actions) = question else {
+            return Err(PolicyFailure::InvalidQuestion);
+        };
+        if turn.active != Some(self.viewer) {
+            return Err(PolicyFailure::InvalidQuestion);
+        }
+        self.main(actions)
     }
 
     /// Immediately record the result for the exact Choice that was submitted.
@@ -251,6 +216,66 @@ impl Strategy for BasicPolicy {
             self.record_submission(&choice, result);
         }
     }
+}
+
+/// The answer [`BasicPolicy`] gives `viewer` for a question that is no main action: the first
+/// option or the smallest complete selection. `None` for an action window, whose answer
+/// depends on what the seat already did this turn.
+///
+/// # Errors
+/// Rejects malformed questions or an unavailable complete answer.
+pub(super) fn reply(
+    viewer: Viewer,
+    question: &QuestionShape,
+) -> Result<Option<Choice>, PolicyFailure> {
+    Ok(Some(match question {
+        QuestionShape::Decision(question) => Choice::Decision(decision::answer(question)?),
+        QuestionShape::Opening(question) => Choice::Opening(match question {
+            OpeningQuestion::StartAmulet(cards) => OpeningAnswer::StartAmulet(
+                cards
+                    .first()
+                    .ok_or(PolicyFailure::NoSolution)?
+                    .handle
+                    .clone(),
+            ),
+            OpeningQuestion::FirstPlayer => OpeningAnswer::FirstPlayer(viewer),
+            OpeningQuestion::Mulligan(_) => OpeningAnswer::Keep,
+        }),
+        QuestionShape::Evolution(question) => Choice::Evolution(match question {
+            EvolutionQuestion::Form(forms) => {
+                EvolutionAnswer::Form(forms.first().ok_or(PolicyFailure::NoSolution)?.id)
+            }
+            EvolutionQuestion::Materials(question) => {
+                EvolutionAnswer::Materials(decision::materials(question)?)
+            }
+            EvolutionQuestion::Discard(question) => {
+                EvolutionAnswer::Discard(decision::materials(question)?)
+            }
+            EvolutionQuestion::Payment(payment) => payment_answer(*payment)?,
+        }),
+        QuestionShape::Closing(question) => Choice::Closing(match question {
+            ClosingQuestion::GuardAct(cards) => {
+                ClosingAnswer::GuardAct(cards.iter().map(|card| card.handle.clone()).collect())
+            }
+            ClosingQuestion::Discard { cards, count } => {
+                let count = decision::count(
+                    Cardinality {
+                        minimum: Nat(*count),
+                        maximum: Some(Nat(*count)),
+                    },
+                    cards.len(),
+                )?;
+                ClosingAnswer::Discard(
+                    cards
+                        .iter()
+                        .take(count)
+                        .map(|card| card.handle.clone())
+                        .collect(),
+                )
+            }
+        }),
+        QuestionShape::ActionWindow(_) => return Ok(None),
+    }))
 }
 
 fn payment_answer(payment: EvolutionPayment) -> Result<EvolutionAnswer, PolicyFailure> {

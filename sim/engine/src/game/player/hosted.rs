@@ -98,6 +98,22 @@ impl HostedGame {
         &self.0
     }
 
+    /// A separate game at the same stop. It keeps the input already prepared for this stop,
+    /// which a plain copy of the game would have to work out again.
+    pub(crate) fn fork(&self) -> Self {
+        let mut game = self.0.clone();
+        game.player_inputs = InputCache(Some(
+            self.0
+                .player_inputs
+                .0
+                .as_ref()
+                .and_then(OnceLock::get)
+                .cloned()
+                .map_or_else(OnceLock::new, OnceLock::from),
+        ));
+        Self(game)
+    }
+
     /// Submit an authenticated command and prepare the next input.
     #[must_use]
     pub fn submit(&mut self, viewer: Viewer, command: Command) -> Submission {

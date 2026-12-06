@@ -1484,7 +1484,7 @@ impl Game {
     }
 
     pub(in crate::game) fn check_internal_fixture(&self) -> Result<()> {
-        for object in self.state.objects.values() {
+        for object in self.objects_to_validate() {
             if self.card_runtime.is_empty() && !object.state.is(Flag::Silenced) {
                 let source = self.information_source(&object.id)?;
                 if !self.treasure_abilities_inactive(&object.id)?

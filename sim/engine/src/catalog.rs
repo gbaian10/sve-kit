@@ -221,6 +221,21 @@ pub struct Catalog {
     pub(crate) rules_names: BTreeMap<String, Vec<Option<String>>>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     trigger_icons: BTreeMap<String, BTreeMap<usize, PrintedTriggerIcon>>,
+    /// Digest of every published input this catalogue and its programmes were built from;
+    /// absent for a catalogue assembled any other way. A save does not carry it: a restored
+    /// catalogue is the same as no other.
+    #[serde(skip)]
+    sources: Option<String>,
+}
+
+/// Whether two catalogues are one version of the cards, keywords, rules and programmes: the
+/// same loaded catalogue, or two loads of the same published inputs.
+pub(crate) fn same_sources(first: &Arc<Catalog>, second: &Arc<Catalog>) -> bool {
+    Arc::ptr_eq(first, second)
+        || first
+            .sources
+            .as_ref()
+            .is_some_and(|sources| second.sources.as_ref() == Some(sources))
 }
 
 impl Catalog {

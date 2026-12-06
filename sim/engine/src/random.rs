@@ -77,6 +77,15 @@ impl Random {
         Self(Box::new(ChaCha12Rng::from_seed(hash.finalize().into())))
     }
 
+    /// The stream of one hypothetical copy of a game. Its domain is apart from [`Self::new`]
+    /// and [`Self::fork`], so no number a strategy picks names a stream a real game draws from.
+    pub(crate) fn speculative(seed: u64) -> Self {
+        let mut hash = Sha256::new();
+        hash.update(b"sve-engine/speculation/v0\0");
+        hash.update(seed.to_le_bytes());
+        Self(Box::new(ChaCha12Rng::from_seed(hash.finalize().into())))
+    }
+
     pub(crate) fn fork(&self, label: &str) -> Self {
         let mut hash = Sha256::new();
         hash.update(b"sve-engine/private-fork/v0\0");

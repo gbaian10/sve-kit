@@ -85,9 +85,17 @@ enum BatchOrder {
     Disclosure,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Recording {
+    #[default]
+    Inactive,
+    Active,
+    Suppressed,
+}
+
 #[derive(Clone, Debug, Default)]
 pub(in crate::game) struct Journal {
-    active: bool,
+    recording: Recording,
     serial: u64,
     committed: u64,
     logs: [ViewerLog; 2],
@@ -97,7 +105,7 @@ pub(in crate::game) struct Journal {
 /// Only published prefixes cross an authority origin rollback.
 #[derive(Clone, Debug)]
 pub(in crate::game) struct PublishedEvents {
-    active: bool,
+    recording: Recording,
     logs: [ViewerLog; 2],
     committed: u64,
 }
@@ -185,19 +193,36 @@ fn sealed_batches(pending: &[Pending], perspective: usize, unplayed: Option<u64>
 
 impl Journal {
     pub(in crate::game) const fn active(&self) -> bool {
-        self.active
+        matches!(self.recording, Recording::Active)
+    }
+
+    pub(in crate::game) const fn suppressed(&self) -> bool {
+        matches!(self.recording, Recording::Suppressed)
+    }
+
+    pub(in crate::game) fn silent() -> Self {
+        Self {
+            recording: Recording::Suppressed,
+            ..Self::default()
+        }
     }
 
     pub(in crate::game) fn published(&self) -> PublishedEvents {
         PublishedEvents {
-            active: self.active,
+            recording: self.recording,
             logs: self.logs.clone(),
             committed: self.committed,
         }
     }
 
     pub(in crate::game) fn restore(&mut self, published: &PublishedEvents) {
-        self.active |= published.active;
+        if published.recording == Recording::Suppressed {
+            *self = Self::silent();
+            return;
+        }
+        if published.recording == Recording::Active {
+            self.recording = Recording::Active;
+        }
         self.logs.clone_from(&published.logs);
         self.committed = published.committed;
         self.serial = self.serial.max(self.committed);
@@ -228,7 +253,7 @@ impl Journal {
         object: Option<String>,
         sealed: bool,
     ) {
-        if !self.active {
+        if !self.active() {
             return;
         }
         let Some(serial) = self.serial.checked_add(1) else {
@@ -508,10 +533,9 @@ impl Game {
     }
 
     pub(in crate::game) const fn enable_player_events(&mut self) {
-        if self.player_events.active {
-            return;
+        if matches!(self.player_events.recording, Recording::Inactive) {
+            self.player_events.recording = Recording::Active;
         }
-        self.player_events.active = true;
     }
 
     pub(in crate::game) fn publish_player_events(&mut self) {
@@ -519,7 +543,8 @@ impl Game {
         self.player_events
             .settle_presentation(self.player_fault.is_some());
         // Every suspended execution may still restore an origin, including nested plays.
-        if self.player_events.active && (self.typed.is_none() || self.state.game["ended"] == true) {
+        if self.player_events.active() && (self.typed.is_none() || self.state.game["ended"] == true)
+        {
             self.player_events.commit();
         }
     }
@@ -533,7 +558,7 @@ impl Game {
     }
 
     fn record_turn_state(&mut self, event: fn(TurnObservation) -> EventKind) {
-        if !self.player_events.active {
+        if !self.player_events.active() {
             return;
         }
         let views = [Viewer::P1, Viewer::P2].map(|viewer| {

@@ -16,7 +16,7 @@ fn result(rule: &str) -> EventKind {
 /// One sealed single-member batch per rule name, visible to both viewers.
 fn journal(rules: &[&str]) -> Journal {
     let mut journal = Journal {
-        active: true,
+        recording: Recording::Active,
         ..Journal::default()
     };
     for rule in rules {
@@ -153,6 +153,22 @@ fn roll_back(journal: &mut Journal, origin: &Journal) {
     let mut target = origin.clone();
     target.restore(&published);
     *journal = target;
+}
+
+#[test]
+fn a_speculative_rollback_discards_the_origins_published_events() {
+    let mut origin = journal(&["private"]);
+    origin.commit();
+    let mut branch = Journal::silent();
+    roll_back(&mut branch, &origin);
+    for viewer in [Viewer::P1, Viewer::P2] {
+        assert_eq!(branch.read(viewer, None).unwrap().count(), 0);
+        assert_eq!(origin.read(viewer, None).unwrap().count(), 1);
+    }
+    assert!(
+        !branch.active(),
+        "future answers must keep the branch silent"
+    );
 }
 
 #[test]

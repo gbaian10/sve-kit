@@ -269,8 +269,9 @@ impl LocalSession {
     /// Let `strategy` answer `seat`'s open question in that seat's place.
     ///
     /// The strategy is given the question the seat's channel was shown and the seat's own
-    /// observation: nothing of the authority, the other seat or the seed. Its command is
-    /// processed like the seat's own, and it is told the result.
+    /// observation: nothing of the authority, the other seat or the seed. It may speculate on
+    /// hypothetical copies of the stop, which keep only what the seat may know. Its command
+    /// is processed like the seat's own, and it is told the result.
     /// A seat with no question on its channel gets a rejected receipt and its strategy is
     /// not asked.
     ///
@@ -319,7 +320,8 @@ impl LocalSession {
         let Some(stop) = Stop::new(&observation, &native.shape, shown) else {
             return unasked(vec![receipt(seat, request_id, SubmissionKind::Rejected)]);
         };
-        let given = strategy.answer(&stop)?;
+        // A strategy may suppose this position; it is shown only copies it supposed itself.
+        let given = strategy.answer(&stop.over(self.game()))?;
         let command = match &given {
             // A concession belongs to the seat and cannot answer a particular question.
             Command::Concede => None,
