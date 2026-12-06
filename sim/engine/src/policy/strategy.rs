@@ -78,7 +78,7 @@ impl<'stop> Stop<'stop> {
     /// The question as the contract states it has no answer that means `choice`.
     pub fn command(&self, choice: &Choice) -> Result<Command, AnswerError> {
         self.shown
-            .stated(self.observation.viewer, |token| choice.command(token))
+            .bind_answer(self.observation.viewer, |token| choice.command(token))
     }
 }
 

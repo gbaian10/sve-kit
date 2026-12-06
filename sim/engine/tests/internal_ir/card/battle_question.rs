@@ -84,7 +84,7 @@ fn assert_stated(game: &Game, viewer: Viewer, references: &BattleReferences, com
     let input = game
         .battle_input(viewer, &QuestionId::new("stated".into()), references)
         .unwrap();
-    let stated = input.stated(viewer, |_token| command.clone()).unwrap();
+    let stated = input.stated(viewer, command).unwrap();
     assert_eq!(
         input.command(viewer, &stated).as_ref(),
         Ok(command),
@@ -384,6 +384,14 @@ fn wire_opening_answers_bind_the_actor_and_question_id_before_decoding() {
     let command = projection
         .answer(actor, &projection.question().id, &answer)
         .unwrap();
+    let input = game
+        .battle_input(
+            actor,
+            &projection.question().id,
+            &board_fixture::fixture().unwrap().references,
+        )
+        .unwrap();
+    assert_eq!(input.stated(opposite(actor), &command), Err(AnswerError));
     assert_eq!(
         game.submit_player(opposite(actor), command.clone()).kind,
         SubmissionKind::Rejected

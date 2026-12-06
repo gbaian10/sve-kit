@@ -54,7 +54,7 @@ fn submit(game: &mut Game, actor: Viewer, input: &InputProjection, answer: WireA
         )
         .unwrap();
     // A strategy that chooses this answer from the typed question can state it.
-    let stated = input.stated(actor, |_token| command.clone()).unwrap();
+    let stated = input.stated(actor, &command).unwrap();
     assert_eq!(
         input.command(actor, &stated),
         Ok(command.clone()),
