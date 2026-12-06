@@ -1,7 +1,7 @@
 #[path = "../../../battle-host/tests/support/play_copy.rs"]
 mod play_copy;
 
-use super::{End, Limits, Source, Step, drive, play_seats, replay};
+use super::{End, Limits, Source, Step, Validation, drive, play_seats, replay};
 use crate::arena::Setup;
 use crate::published::Published;
 use crate::strategy::Kind;
@@ -64,6 +64,7 @@ fn a_missing_answer_diverges_only_when_the_record_has_a_submission() {
             setup.clone(),
             source,
             Limits::default(),
+            Validation::Full,
         );
         assert_eq!(played.record.steps, []);
         let End::Failed(failure) = played.end else {
@@ -98,6 +99,7 @@ fn another_copy_played_is_a_match_by_its_commands_but_not_what_the_strategies_se
             record: None,
         },
         limits,
+        Validation::Full,
     );
     assert_eq!(with_other_copy.end, played.end);
     // Substitute just the command for the other copy the seat was offered.

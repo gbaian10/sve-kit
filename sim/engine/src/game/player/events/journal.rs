@@ -537,8 +537,8 @@ impl Game {
             return;
         }
         let views = [Viewer::P1, Viewer::P2].map(|viewer| {
-            self.observe(viewer)
-                .map(|observation| Some(event(observation.turn)))
+            self.observed_turn(viewer)
+                .map(|turn| Some(event(turn)))
                 .map_err(|_authority_error| EventError::ProjectionGap)
         });
         let serial = self.player_events.serial;

@@ -9,7 +9,7 @@ use std::sync::LazyLock;
 use sve_selfplay::arena::{Arena, Control, Setup};
 use sve_selfplay::baseline::{Fixture, Pairing};
 use sve_selfplay::lineup::{ListedDeck, shape};
-use sve_selfplay::play::{Limits, play_setup};
+use sve_selfplay::play::{Limits, Validation, play_setup_with_validation};
 use sve_selfplay::pool::Deck;
 
 #[derive(Deserialize)]
@@ -95,6 +95,23 @@ fn full_match(bencher: Bencher<'_, '_>, name: &str) {
         "{name} did not finish by the rules"
     );
     assert_eq!(checked.diverged, None, "{name} replay diverged");
+    let play_typed = |setup| {
+        play_setup_with_validation(
+            &ARENA,
+            fixture.pairing.seed,
+            setup,
+            limits,
+            Validation::Skip,
+        )
+    };
+    let typed = play_typed(fixture.setup.clone());
+    assert!(typed.record == played.record, "{name} submissions diverged");
+    assert!(typed.end == played.end, "{name} outcome diverged");
+    assert_eq!(
+        typed.board_sha256, played.board_sha256,
+        "{name} board diverged"
+    );
+    drop(typed);
     let events = played
         .costs
         .iter()
@@ -108,7 +125,7 @@ fn full_match(bencher: Bencher<'_, '_>, name: &str) {
     ));
     bencher
         .with_inputs(|| fixture.setup.clone())
-        .bench_values(|setup| play_setup(&ARENA, fixture.pairing.seed, setup, limits));
+        .bench_values(play_typed);
 }
 
 #[divan::bench(args = names(), sample_count = 10, sample_size = 1)]

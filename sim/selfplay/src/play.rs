@@ -20,6 +20,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::panic::catch_unwind;
 use std::time::Instant;
+use sve_battle_contract::event::EventDelivery;
 use sve_battle_contract::observation::{BattleObservation, Knowledge};
 use sve_battle_contract::question::{MainIntent, Question, QuestionShape};
 use sve_battle_contract::{
@@ -49,6 +50,15 @@ impl Default for Limits {
             events: 2_000,
         }
     }
+}
+
+/// Whether to exercise the wire contract and check invariants at each stop.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Validation {
+    /// Round-trip host messages through the wire codec and check both seat feeds.
+    Full,
+    /// Use the host's typed messages directly while enforcing the match limits.
+    Skip,
 }
 
 /// One submission and the receipt it got.
@@ -87,7 +97,7 @@ pub struct StepCost {
     /// Host time in microseconds: from the submission to the next stable stop, and before it
     /// the time to show a consulted strategy its stop.
     pub engine_micros: u64,
-    /// Time to serialize the resulting messages, in microseconds.
+    /// Time to serialize the resulting messages for validation, in microseconds.
     pub encode_micros: u64,
     /// Committed events the submission produced for the seat that saw most.
     pub events: usize,
@@ -425,7 +435,7 @@ fn native_question(session: &LocalSession) -> String {
 struct Table<'arena> {
     arena: &'arena Arena,
     session: LocalSession,
-    checker: Checker,
+    checker: Option<Checker>,
     latest: [Option<BattleUpdate>; 2],
     limits: Limits,
 }
@@ -503,7 +513,7 @@ impl Strategy for Asked<'_> {
 }
 
 impl Table<'_> {
-    /// Take in what the host sent: check every message and keep each seat's newest update.
+    /// Take in what the host sent and keep each seat's newest update.
     fn absorb(&mut self, deliveries: &[Delivery], progress: &mut Progress) -> Absorbed {
         let mut absorbed = Absorbed {
             receipt: None,
@@ -526,10 +536,30 @@ impl Table<'_> {
         progress: &mut Progress,
         absorbed: &mut Absorbed,
     ) -> Result<(), Box<Failure>> {
-        let start = Instant::now();
-        let text = serde_json::to_string(&delivery.message)
-            .map_err(|error| progress.fail("invariant", format!("unserializable: {error}")))?;
-        absorbed.encode_micros = absorbed.encode_micros.saturating_add(micros(start));
+        if let Some(checker) = &mut self.checker {
+            let start = Instant::now();
+            let text = serde_json::to_string(&delivery.message)
+                .map_err(|error| progress.fail("invariant", format!("unserializable: {error}")))?;
+            absorbed.encode_micros = absorbed.encode_micros.saturating_add(micros(start));
+            if sve_battle_contract::decode::<HostMessage>(&text)
+                .ok()
+                .as_ref()
+                != Some(&delivery.message)
+            {
+                return Err(progress.fail(
+                    "invariant",
+                    "wire_round_trip: the contract does not decode what the host sent".into(),
+                ));
+            }
+            if let HostMessage::Update(update) = &delivery.message {
+                let json: Value = serde_json::from_str(&text).map_err(|error| {
+                    progress.fail("invariant", format!("wire_round_trip: {error}"))
+                })?;
+                checker.update(update, &json).map_err(|broken| {
+                    progress.fail("invariant", format!("{}: {}", broken.name, broken.detail))
+                })?;
+            }
+        }
         let update = match &delivery.message {
             HostMessage::Ready(_) => return Ok(()),
             HostMessage::Receipt(receipt) => {
@@ -544,30 +574,12 @@ impl Table<'_> {
             }
             HostMessage::Update(update) => update,
         };
-        if sve_battle_contract::decode::<HostMessage>(&text)
-            .ok()
-            .as_ref()
-            != Some(&delivery.message)
-        {
-            return Err(progress.fail(
-                "invariant",
-                "wire_round_trip: the contract does not decode what the host sent".into(),
-            ));
-        }
-        let json: Value = serde_json::from_str(&text).unwrap_or_default();
-        self.checker.update(update, &json).map_err(|broken| {
-            progress.fail("invariant", format!("{}: {}", broken.name, broken.detail))
-        })?;
-        let events = json
-            .pointer("/events/batches")
-            .and_then(Value::as_array)
-            .map_or(0, |batches| {
-                batches
-                    .iter()
-                    .filter_map(|batch| batch.get("events").and_then(Value::as_array))
-                    .map(Vec::len)
-                    .sum()
-            });
+        let events = match &update.events {
+            EventDelivery::Available { batches, .. } => {
+                batches.iter().map(|batch| batch.events.len()).sum()
+            }
+            EventDelivery::Unavailable { .. } => 0,
+        };
         absorbed.events = absorbed.events.max(events);
         progress.tally.update(update.viewer, &update.events);
         progress.seen.extend(
@@ -671,10 +683,12 @@ impl Table<'_> {
             if let Some(failure) = absorbed.failure {
                 return Err(failure);
             }
-            self.checker.stop(&self.latest).map_err(|broken| {
-                progress.fail("invariant", format!("{}: {}", broken.name, broken.detail))
-            })?;
-            self.checker.settle(&self.latest);
+            if let Some(checker) = &mut self.checker {
+                checker.stop(&self.latest).map_err(|broken| {
+                    progress.fail("invariant", format!("{}: {}", broken.name, broken.detail))
+                })?;
+                checker.settle(&self.latest);
+            }
             let Some((seat, update, question)) = open_question(&self.latest) else {
                 return match self
                     .latest
@@ -869,23 +883,16 @@ fn finish(
     }
 }
 
-fn drive(arena: &Arena, seed: u64, setup: Setup, mut source: Source<'_>, limits: Limits) -> Match {
+fn drive(
+    arena: &Arena,
+    seed: u64,
+    setup: Setup,
+    mut source: Source<'_>,
+    limits: Limits,
+    validation: Validation,
+) -> Match {
     let mut progress = Progress::default();
     let strategies = source.kinds();
-    let wire = |deck: &Deck| {
-        deck.main
-            .iter()
-            .chain(&deck.evolve)
-            .map(|reference| {
-                arena
-                    .printings
-                    .get(reference)
-                    .cloned()
-                    .unwrap_or_else(|| reference.clone())
-            })
-            .collect::<Vec<_>>()
-    };
-    let decks = [wire(&setup.decks[0]), wire(&setup.decks[1])];
     // Opening lowers and admits the decks; a panic there must not take the whole run down.
     let opened = catch_unwind(AssertUnwindSafe(|| (arena.open)(&setup)));
     let session = match opened {
@@ -913,10 +920,20 @@ fn drive(arena: &Arena, seed: u64, setup: Setup, mut source: Source<'_>, limits:
             );
         }
     };
+    let checker = (validation == Validation::Full).then(|| {
+        let decks = setup.decks.each_ref().map(|deck| {
+            deck.main
+                .iter()
+                .chain(&deck.evolve)
+                .map(|reference| arena.printings.get(reference).unwrap_or(reference).clone())
+                .collect()
+        });
+        Checker::new(&decks)
+    });
     let mut table = Table {
         arena,
         session,
-        checker: Checker::new(&decks),
+        checker,
         latest: [None, None],
         limits,
     };
@@ -972,8 +989,17 @@ fn setup(arena: &Arena, seed: u64, rng: &mut ChaCha8Rng, singles: bool) -> Optio
 /// otherwise random decks.
 #[must_use]
 pub fn play(arena: &Arena, seed: u64, limits: Limits) -> Match {
+    play_with_validation(arena, seed, limits, Validation::Full)
+}
+
+pub(crate) fn play_with_validation(
+    arena: &Arena,
+    seed: u64,
+    limits: Limits,
+    validation: Validation,
+) -> Match {
     let Some(lineup) = &arena.lineup else {
-        return play_random(arena, seed, limits);
+        return play_random(arena, seed, limits, validation);
     };
     let mut rng = ChaCha8Rng::seed_from_u64(seed);
     let drawn = lineup.draw(&mut rng).zip(lineup.draw(&mut rng));
@@ -981,21 +1007,35 @@ pub fn play(arena: &Arena, seed: u64, limits: Limits) -> Match {
         return no_decks(arena, seed, "no admitted listed deck");
     };
     let setup = seated(seed, [first_deck, second_deck], &mut rng);
-    let mut played = drive(arena, seed, setup, Source::Random(Box::new(rng)), limits);
+    let mut played = drive(
+        arena,
+        seed,
+        setup,
+        Source::Random(Box::new(rng)),
+        limits,
+        validation,
+    );
     played.listed = Some([first, second]);
     played
 }
 
 /// Random decks; ones with several copies that a printed construction restriction refuses
 /// are rebuilt with one copy per name.
-fn play_random(arena: &Arena, seed: u64, limits: Limits) -> Match {
+fn play_random(arena: &Arena, seed: u64, limits: Limits, validation: Validation) -> Match {
     let mut last = None;
     for singles in [false, true] {
         let mut rng = ChaCha8Rng::seed_from_u64(seed);
         let Some(setup) = setup(arena, seed, &mut rng, singles) else {
             break;
         };
-        let played = drive(arena, seed, setup, Source::Random(Box::new(rng)), limits);
+        let played = drive(
+            arena,
+            seed,
+            setup,
+            Source::Random(Box::new(rng)),
+            limits,
+            validation,
+        );
         let refused = matches!(&played.end, End::Failed(failure) if failure.kind == "load" && failure.detail == "match");
         last = Some(played);
         if !refused {
@@ -1027,6 +1067,18 @@ fn no_decks(arena: &Arena, seed: u64, reason: &str) -> Match {
 /// and `seed` draws only the answers.
 #[must_use]
 pub fn play_setup(arena: &Arena, seed: u64, setup: Setup, limits: Limits) -> Match {
+    play_setup_with_validation(arena, seed, setup, limits, Validation::Full)
+}
+
+/// Play a stated setup with the selected validation mode.
+#[must_use]
+pub fn play_setup_with_validation(
+    arena: &Arena,
+    seed: u64,
+    setup: Setup,
+    limits: Limits,
+    validation: Validation,
+) -> Match {
     let answers = ChaCha8Rng::seed_from_u64(seed);
     drive(
         arena,
@@ -1034,6 +1086,7 @@ pub fn play_setup(arena: &Arena, seed: u64, setup: Setup, limits: Limits) -> Mat
         setup,
         Source::Random(Box::new(answers)),
         limits,
+        validation,
     )
 }
 
@@ -1060,7 +1113,7 @@ pub fn play_seats(
         seats: seated_strategies(kinds, seed),
         record: None,
     };
-    drive(arena, seed, setup, source, limits)
+    drive(arena, seed, setup, source, limits, Validation::Full)
 }
 
 /// Play a record again; any receipt that differs is a `replay` failure.
@@ -1079,7 +1132,14 @@ pub fn replay(arena: &Arena, record: &Record, limits: Limits) -> Match {
         },
         None => Source::Recorded(steps),
     };
-    drive(arena, record.seed, record.setup.clone(), source, limits)
+    drive(
+        arena,
+        record.seed,
+        record.setup.clone(),
+        source,
+        limits,
+        Validation::Full,
+    )
 }
 
 /// Replay a match and report a difference in submissions, receipts, outcome or final board.

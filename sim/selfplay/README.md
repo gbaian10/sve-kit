@@ -26,7 +26,17 @@ cargo run --locked --release -p sve-selfplay -- \
 
 `run` takes the first seed, the number of matches, the worker threads (default 4) and how
 many of the first seeds also keep their record (default 0). `--decks <decks.json>` before the
-other arguments plays listed decks instead of random ones (see below). It writes:
+other arguments plays listed decks instead of random ones (see below).
+
+By default, `run` uses the host's typed updates and receipts directly. Add
+`--verify-games <count>` before the positional arguments to round-trip all host messages and
+check the board and event invariants for the first `count` scheduled matches, up to the total
+number of matches. This sample is independent of the number of workers and which matches keep
+their records. `summary.json` records the sample size as `verify_games`. Serialization timing
+is zero for matches outside the sample. Both modes enforce the submission and event limits.
+`baseline` and `replay` always use full validation.
+
+`run` writes these files.
 
 | File                 | Content                                                                                                                                       |
 | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -249,7 +259,7 @@ python3 .github/ci/rust_tests.py bench --locked -p sve-selfplay --bench engine
 
 | Benchmark                 | One iteration                                                                                          | Checked first                                                                                                              |
 | ------------------------- | ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
-| `matches::full_match`     | Open a fixed match, then draw, submit and check each decision until the rules end the game             | The match finishes and replay reproduces its receipts, outcome and final board                                             |
+| `matches::full_match`     | Open a fixed match and play it through the typed host path                                             | Full validation and replay pass. The timed path produces the same record, outcome and final board.                         |
 | `matches::open_match`     | Select and admit the cards reachable from both decks and start the game                                | The match opens                                                                                                            |
 | `scenarios::typed_suite`  | Run all scenarios of one question kind in the shared rule exam on the typed path                       | The count matches the question files. Each scenario passes or matches its entry in `tests/engine/typed-known-results.yaml` |
 | `loading::compile_schema` | Compile the bundled expanded schema into a lowerer                                                     | The schema compiles                                                                                                        |
