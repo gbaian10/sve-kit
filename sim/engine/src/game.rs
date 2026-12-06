@@ -147,7 +147,7 @@ struct Player {
     construction: String,
     title: String,
     title_code: String,
-    deck_list: Value,
+    deck_list: Arc<Value>,
     zones: Zones,
 }
 
@@ -547,7 +547,7 @@ impl Game {
                 construction: string(&entry["construction"]).into(),
                 title: string(&entry["title"]).into(),
                 title_code: title_code.unwrap_or_default(),
-                deck_list: entry["deck_list"].clone(),
+                deck_list: Arc::new(entry["deck_list"].clone()),
                 zones,
             })
         };

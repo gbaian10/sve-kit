@@ -19,7 +19,7 @@ import {
   replyLayout,
 } from "../price/preview"
 import { replyToPriceCommand, replyToPriceControl, replyToPriceState } from "../price/respond"
-import { loadPrivatePrices, type PriceTiming, type PrivatePrices } from "../price/source"
+import { type PriceTiming, type PrivatePrices, privatePriceReader } from "../price/source"
 import { type CardState, decodeCustomId } from "../reply/custom-id"
 import type { Reply } from "../reply/message"
 import { stringsOf } from "../reply/strings"
@@ -68,7 +68,22 @@ export type PriceReader = (
 /** The reader for the source the settings name; null when they name none. */
 export function priceReader(config: BotConfig): PriceReader | null {
   const source = config.priceSource
-  return source === null ? null : (family, timing) => loadPrivatePrices(source, family, timing)
+  if (source === null) return null
+  return privatePriceReader(source, {
+    indexTtlMs: config.priceIndexTtlMs,
+    maxBytes: config.priceCacheBytes,
+    // How full the memory is, to tune its limits by: numbers only.
+    report: (state) => {
+      log("price-cache", {
+        lookups: state.lookups,
+        files: state.files,
+        bytes: state.bytes,
+        dropped_lru: state.droppedLru,
+        dropped_unlisted: state.droppedUnlisted,
+        too_large: state.tooLarge,
+      })
+    },
+  })
 }
 
 type PriceInteraction =
@@ -100,12 +115,20 @@ export interface PriceContext {
   readonly upload: (reply: Pick<Reply, "image">, watch: Stopwatch) => Promise<Upload[]>
   /** Null answers that prices are switched off. */
   readonly readPrices: PriceReader | null
+  /** The card handler applies the installation rules for card replies. */
+  readonly openCard: (
+    interaction: ButtonInteraction,
+    state: CardState,
+    watch: Stopwatch,
+  ) => Promise<void>
 }
 
 /** The quotes a shown preview was drawn from, by message: another order needs no download. */
 interface LoadedPrices {
   readonly family: string | undefined
   readonly prices: Extract<PrivatePrices, { book: unknown }>
+  // The reader can use an index that was checked before the preview loaded its quotes.
+  readonly loadedAt: number
 }
 
 /** How long quotes are drawn from again as they are; older ones are read anew. */
@@ -113,11 +136,18 @@ const HELD_MS = 5 * 60_000
 
 type Edit = (payload: InteractionEditReplyOptions) => Promise<{ id: string }>
 
-export function createPriceHandler({ config, data, base, upload, readPrices }: PriceContext) {
+export function createPriceHandler({
+  config,
+  data,
+  base,
+  upload,
+  readPrices,
+  openCard,
+}: PriceContext) {
   const shown = new Map<string, LoadedPrices>()
   const latestEdits = new Map<string, symbol>()
   const edits = new Map<string, Promise<void>>()
-  const fresh = (held: LoadedPrices) => Date.now() - held.prices.checkedAt < HELD_MS
+  const fresh = (held: LoadedPrices) => Date.now() - held.loadedAt < HELD_MS
 
   // A Discord edit already in flight cannot be cancelled. Send the edits of a message in order.
   async function editInOrder(messageId: string, work: () => Promise<void>): Promise<void> {
@@ -201,6 +231,22 @@ export function createPriceHandler({ config, data, base, upload, readPrices }: P
         await whisper(stringsOf(lang).notOpen)
         return
       }
+      const selection = interaction.isStringSelectMenu() ? (interaction.values[0] ?? "") : undefined
+      let control: ReturnType<typeof readPriceControl> = null
+      if (!interaction.isChatInputCommand() && opened === null) {
+        control = readPriceControl(interaction.customId, selection)
+        if (
+          !interaction.message.flags.has(MessageFlags.Ephemeral) ||
+          (control && control.state.userId !== userId)
+        ) {
+          await whisper(stringsOf(lang).notOpen)
+          return
+        }
+        if (!control) {
+          await whisper(stringsOf(lang).botUpdated)
+          return
+        }
+      }
       if (readPrices === null) {
         log("price-off")
         await whisper(pricesOff(lang))
@@ -226,13 +272,15 @@ export function createPriceHandler({ config, data, base, upload, readPrices }: P
             return held.prices
           }
           const result = await watch.time("price", () =>
-            readPrices(family, (stage, ms, bytes) => {
+            readPrices(family, (stage, ms, bytes, via) => {
               watch.add(`price_${stage}_ms`, ms)
               if (bytes !== undefined) watch.add(`price_${stage}_bytes`, bytes)
+              // Counts by how the file came, so the log shows how often memory answered.
+              if (via !== undefined) watch.add(`price_${stage}_${via}`, 1)
             }),
           )
           if ("failure" in result) log(`price-source-${result.failure}`)
-          else drawnFrom.loaded = { family, prices: result }
+          else drawnFrom.loaded = { family, prices: result, loadedAt: Date.now() }
           return result
         },
       }
@@ -260,18 +308,10 @@ export function createPriceHandler({ config, data, base, upload, readPrices }: P
         await preview("price-card", () => replyToPriceState(data, opened, options))
         return
       }
-      const selection = interaction.isStringSelectMenu() ? interaction.values[0] : undefined
-      const control = readPriceControl(interaction.customId, selection)
-      if (
-        !interaction.message.flags.has(MessageFlags.Ephemeral) ||
-        (control && control.state.userId !== userId)
-      ) {
-        await whisper(stringsOf(lang).notOpen)
-        return
-      }
-      // An id this version cannot read: the message is from an older one.
-      if (!control) {
-        await whisper(stringsOf(lang).botUpdated)
+      if (control?.state.action === "card" && interaction.isButton()) {
+        const { intId, lang: cardLang, face } = control.state
+        await openCard(interaction, { intId, lang: cardLang, face }, watch)
+        done("price-view-card")
         return
       }
       const messageId = interaction.message.id

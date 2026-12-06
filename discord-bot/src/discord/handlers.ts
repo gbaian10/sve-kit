@@ -5,6 +5,7 @@ import path from "node:path"
 import {
   type APIMessageTopLevelComponent,
   ApplicationIntegrationType,
+  type ButtonInteraction,
   type Interaction,
   type Message,
   type MessageComponentInteraction,
@@ -13,7 +14,7 @@ import {
 
 import type { TextLang } from "../../../web/src/domain/search"
 import type { CardData } from "../data/load"
-import { decodeCustomId, decodeListId, selectedState } from "../reply/custom-id"
+import { type CardState, decodeCustomId, decodeListId, selectedState } from "../reply/custom-id"
 import { type EmojiTable, NO_EMOJI } from "../reply/emoji"
 import type { Reply } from "../reply/message"
 import { stringsOf } from "../reply/strings"
@@ -118,12 +119,36 @@ export function createHandlers(
     const files = await upload(reply, watch)
     await watch.time("update", () => interaction.update(edited(reply, files)))
   }
+  // Guild membership alone is insufficient: a listed guild can lack the bot's install.
+  const drawingFor = (interaction: Interaction): RespondOptions =>
+    allowsGuild(config, interaction.guildId) &&
+    interaction.authorizingIntegrationOwners[ApplicationIntegrationType.GuildInstall] ===
+      interaction.guildId
+      ? inGuild
+      : plain
+  // Reset returns to the printing and face the preview showed.
+  async function openCard(
+    interaction: ButtonInteraction,
+    state: CardState,
+    watch: Stopwatch,
+  ): Promise<void> {
+    const reply = await watch.time("draw", () =>
+      replyToState(data, state, {
+        ...drawingFor(interaction),
+        userId: interaction.user.id,
+        origin: state,
+      }),
+    )
+    const files = await upload(reply, watch)
+    await watch.time("reply", () => interaction.reply(created(reply, files, true)))
+  }
   const onPrice = createPriceHandler({
     config,
     data,
     base: { ...plain, ...site },
     upload,
     readPrices,
+    openCard,
   })
 
   const leaveIfUnlisted = (guild: { id: string; leave: () => Promise<unknown> }): void => {
@@ -182,12 +207,7 @@ export function createHandlers(
         await interaction.reply({ content: stringsOf(lang).notOpen, flags: MessageFlags.Ephemeral })
       return
     }
-    // Guild membership alone is insufficient: a listed guild can lack the bot's install.
-    const guildInstall =
-      allowsGuild(config, interaction.guildId) &&
-      interaction.authorizingIntegrationOwners[ApplicationIntegrationType.GuildInstall] ===
-        interaction.guildId
-    const drawing = guildInstall ? inGuild : plain
+    const drawing = drawingFor(interaction)
     const done = (event: string) => {
       log(event, {
         user_install: Number(install === "user"),
@@ -241,7 +261,7 @@ export function createHandlers(
     const state = interaction.isButton()
       ? decodeCustomId(interaction.customId)
       : selectedState(interaction.customId, interaction.values[0])
-    if (!state) {
+    if (!state || state.action === "card") {
       await interaction.reply({
         content: stringsOf(lang).botUpdated,
         flags: MessageFlags.Ephemeral,

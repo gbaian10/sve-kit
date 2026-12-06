@@ -38,6 +38,8 @@ describe("settings file", () => {
       // No source of quotes is named: the price preview stays switched off.
       priceSource: null,
       priceShopOrder: [],
+      priceIndexTtlMs: 60_000,
+      priceCacheBytes: 64 * 1024 * 1024,
       defaultLang: "zh-Hant",
     })
   })
@@ -50,7 +52,8 @@ describe("settings file", () => {
             `ALLOWED_USER_IDS=${OWNER}\n` +
             "CACHE_DIR=/var/cache/bot\nSITE_URL=https://site.invalid/\nDEFAULT_LANG=ja\n" +
             "PRICE_ORIGIN=https://prices.invalid/\nPRICE_ACCESS_FILE=~/keys/access.env\n" +
-            "PRICE_SHOP_ORDER=卡店 B, Card Shop A,,c",
+            "PRICE_SHOP_ORDER=卡店 B, Card Shop A,,c\n" +
+            "PRICE_INDEX_TTL_SECONDS=0\nPRICE_CACHE_MIB=16",
         ),
       ),
       "/home/someone",
@@ -68,6 +71,9 @@ describe("settings file", () => {
       },
       // Names may hold spaces; only the commas divide them.
       priceShopOrder: ["卡店 B", "Card Shop A", "c"],
+      // Zero asks the site for the index on every look-up.
+      priceIndexTtlMs: 0,
+      priceCacheBytes: 16 * 1024 * 1024,
       defaultLang: "ja",
     })
   })
@@ -92,6 +98,8 @@ describe("settings file", () => {
         env("PRICE_ORIGIN=prices.invalid\nPRICE_ACCESS_FILE=~/keys/access.env"),
         "PRICE_ORIGIN must be",
       ],
+      [env("PRICE_INDEX_TTL_SECONDS=1m"), "PRICE_INDEX_TTL_SECONDS must be"],
+      [env("PRICE_CACHE_MIB=-1"), "PRICE_CACHE_MIB must be"],
     ]
     for (const origin of [
       "http://prices.invalid",

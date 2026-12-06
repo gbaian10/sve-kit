@@ -1,6 +1,6 @@
 //! The one interface a seat's strategy answers through, whichever view it reads.
 
-use super::{Choice, Meter, PolicyFailure, Speculation, Standing};
+use super::{Choice, Meter, PolicyFailure, Speculation};
 use crate::battle::{AnswerError, InputProjection};
 use crate::game::Game;
 use crate::game::player::observation::Observation;
@@ -88,17 +88,11 @@ impl<'stop> Stop<'stop> {
         // A choice names its option by position, so it means the same only in the same
         // question. The copy asks it, unless the stop was not taken from `authority` or an
         // action's legality reads a place the seat cannot see.
-        match supposed.standing() {
-            Standing::Asked { actor, question }
-                if actor == viewer && question == *self.question =>
-            {
-                meter.copies = meter.copies.saturating_add(1);
-                Ok(supposed)
-            }
-            Standing::Asked { .. } | Standing::Finished { .. } | Standing::Fault => {
-                Err(SpeculationError::Position)
-            }
+        if !supposed.asks(viewer, self.question) {
+            return Err(SpeculationError::Position);
         }
+        meter.copies = meter.copies.saturating_add(1);
+        Ok(supposed)
     }
 
     /// The seat's authorized board.

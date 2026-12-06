@@ -20,6 +20,7 @@ const ACTIONS = [
   "image",
   "close",
   "price",
+  "card",
 ] as const
 /** The action keeps custom IDs distinct when controls carry the same card state. */
 export type Action = (typeof ACTIONS)[number]

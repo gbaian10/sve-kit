@@ -90,12 +90,8 @@ const PRICE_SORTS = ["price", "shop"] as const
 export type PriceSort = (typeof PRICE_SORTS)[number]
 const SORT_CODES: Record<PriceSort, string> = { price: "p", shop: "s" }
 
-/**
- * What a control on a preview does: `show` draws a printing (a candidate, or the quotes in the
- * other order), `print` is the menu of printings, `image` draws the card image the other size
- * and `close` takes the controls off for good. All but `close` carry the look they lead to.
- */
-const PRICE_ACTIONS = ["show", "print", "image", "close"] as const
+/** `show` serves both candidate picks and quote reordering because both redraw one printing. */
+const PRICE_ACTIONS = ["show", "print", "image", "close", "card"] as const
 type PriceAction = (typeof PRICE_ACTIONS)[number]
 
 /**
@@ -471,9 +467,7 @@ export function priceReply(view: CardView, options: PriceReplyOptions): PriceRep
         },
       ],
     })
-  // What is about the reply as a whole sits under the container, as on a card reply and in
-  // its order: the link to the site, the image the other size, and the button that takes the
-  // controls away.
+  // Match the order of the controls under a card reply.
   const under: ActionRow["components"] = []
   if (controls) {
     if (options.siteUrl !== undefined)
@@ -483,6 +477,7 @@ export function priceReply(view: CardView, options: PriceReplyOptions): PriceRep
         label: copy.trend,
         url: `${options.siteUrl}${view.sitePath}`,
       })
+    under.push({ type: 2, style: 2, label: strings.viewCard, custom_id: to("card") })
     if (options.image)
       under.push(imageSizeButton(lang, imageSize, (size) => to("image", { imageSize: size })))
     under.push(closeButton(lang, to("close")))

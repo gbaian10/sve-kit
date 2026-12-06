@@ -830,8 +830,7 @@ impl Game {
         }
         let cause = execution.frame().cause;
         let seat = seat_name(actor)?;
-        let player = self.player_mut(seat)?;
-        let current = player.pp.current().unwrap_or_default();
+        let current = self.player(seat)?.pp.current().unwrap_or_default();
         if current < amount.0 {
             return Err(crate::EngineFailure::IllegalPlay(
                 "insufficient PP for whole-card payment".into(),
@@ -840,7 +839,7 @@ impl Game {
         let remaining = current
             .checked_sub(amount.0)
             .ok_or_else(|| invalid("PP payment overflow"))?;
-        player.pp.set_current(remaining);
+        self.player_mut(seat)?.pp.set_current(remaining);
         self.record_player_resource(seat, "pp", current, remaining, &cause);
         processing::record_pp_payment(execution, actor, amount);
         Ok(Quantity {

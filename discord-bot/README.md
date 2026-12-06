@@ -81,15 +81,21 @@ gets the private "not open for use" answer before any quotes are read. `/sve-pri
 query and offers the same autocomplete suggestions as `/sve-card`. Picking a suggestion looks up
 that printing. Users without price access receive an empty suggestion list. Its answer is one
 Discord Components V2 container with the card image, the quotes and the menu of printings. The
-row below can link to the card's page on the configured site, change the image size (large across
-the box or small beside the name), and hide the controls. Each control carries the printing,
-the order of the quotes and the image size, so pressing one changes that alone, on the same
-private reply.
+row below can link to the card's page on the configured site, open the card, change the image size
+(large across the box or small beside the name), and hide the controls. The preview's redraw
+controls carry the printing, quote order and image size so each changes only the requested part
+of the same private reply.
 
 Pressing "View prices" opens the `/sve-price` preview for the card's current printing and face
 in a new reply visible only to the person who pressed it. The bot checks that person's
 `/sve-price` access before reading quotes. It sends a private "not open for use" message when
 access is denied. The person who opens the preview can use its controls.
+
+Pressing "View card" on a preview answers with the `/sve-card` reply for the printing and face the
+preview shows, in a new reply visible only to the person who pressed it. The button uses the
+preview's access and ownership checks. The card's site link and "View prices" button follow
+the installation rules above, and its controls redraw that private card. Its "View prices"
+button opens another private preview.
 
 Each quote is a line of shop (a link to the item's page), condition, price and stock, with the
 time it was checked in small text under it. Discord text has no colours, so the quotes are told
@@ -105,9 +111,9 @@ offer), then in stock without a price yet, then sold out. The button after the l
 them shop by shop instead, each shop's by condition and price, the shops in the order
 `PRICE_SHOP_ORDER` gives and the rest as the price data has them; pressed again it goes back.
 Like the image size and hiding the controls, it draws from the quotes the preview already holds,
-without reading them again, while they are under five minutes old; after that a press reads them
-anew. The other kinds of item (sealed and the like) follow under their own heading, ordered the
-same way. Between the groups, tiers or shops, is a small separator; where the separators would
+without reading them again for five minutes after the preview loads them. After that a press
+reads them anew. Other kinds of item (sealed and the like) follow under their own heading, ordered
+the same way. Between the groups, tiers or shops, is a small separator; where the separators would
 take the message past Discord's 40 components, the gap is a small empty line inside one text
 instead.
 
@@ -115,11 +121,31 @@ The quotes are read from the site `PRICE_ORIGIN` names, which keeps them behind 
 Access, with the service token in the file `PRICE_ACCESS_FILE` names. Neither is written in this
 repository; without the two settings the command stays registered and answers the users it
 would show prices to with "not set up", and `check` and the `ready` line say `"prices": 0`.
-A preview stays up as it was drawn. The small line under the lowest price says when its quotes
-were read as a Discord timestamp (`<t:…:R>`), so every reader sees how long ago that was, in
-their own language, and the figure keeps counting. Each quote still carries the time its shop
-confirmed it, in Japan's time, and the mark for one that is past its shop's window.
+A preview stays up as it was drawn. The small line under the lowest price says when the site
+last gave or confirmed the index its quotes were drawn from, as a Discord timestamp (`<t:…:R>`),
+so every reader sees how long ago that was, in their own language, and the figure keeps
+counting. Each quote still carries the time its shop confirmed it, in Japan's time, and the mark
+for one that is past its shop's window.
 `bun run try -- --price …` draws the same preview with made-up quotes (`src/price/sample.ts`).
+
+The price reader shares an in-memory cache across lookups. A cold lookup for a family fetches
+the index, the shops and that family's latest quotes. The reader uses the index for
+`PRICE_INDEX_TTL_SECONDS` (60 by default), then requests it again with its ETag if available.
+The site can confirm that the index is unchanged without sending a body. Shops and latest
+quotes are named by their content and kept without a time limit, up to `PRICE_CACHE_MIB`
+(64 MiB by default, measured before JSON parsing) and 256 files. When either limit is exceeded,
+the least recently used files go first. The reader evicts files a new index no longer names
+and skips caching any file over half the byte budget. Lookups waiting for the same file share
+one request. A failed read is retried on the next lookup. If the index has expired and its
+refresh fails, the lookup fails.
+
+Both settings accept one to six decimal digits. An index TTL of zero revalidates on every
+source lookup, and a file budget of zero disables the reader's shops and latest-quote cache.
+The limits and index TTL apply to the shared reader. The five-minute preview retention
+described above still applies to a button that reorders quotes already shown.
+The lookup log records how each file arrived (`price_<stage>_fetched`, `_revalidated`,
+`_cached` or `_joined`). The `price-cache` log records file and byte totals every 100 source
+lookups, on eviction and when a file is too large to cache.
 
 A command comes "through the guild's install" when it is used in a guild whose install Discord
 names in the interaction's `authorizing_integration_owners`. An authorized guild install also
@@ -283,8 +309,8 @@ kind of emoji, written before the name in the heading.
 
 Each handled event records the event name, the time (ISO 8601, UTC) and numeric measurements.
 Card queries use `message`, `command` or `control`. Private previews use `price-command`,
-`price-card` (the price button of a card) or `price-control`. A `user_install` value of 1
-identifies the user-install authorization path.
+`price-card` (the price button of a card) or `price-control`. The card button of a preview uses
+`price-view-card`. A `user_install` value of 1 identifies the user-install authorization path.
 
 | Field                       | Meaning                                                                 |
 | --------------------------- | ----------------------------------------------------------------------- |
@@ -322,21 +348,23 @@ One `KEY=value` file, by default `~/.config/svekit-bot/dev.env`; pass `--env <fi
 `SVEKIT_BOT_ENV` for another. It holds the bot token, so the bot refuses to start unless only
 its owner can read the file (`chmod 600`). The token is never logged.
 
-| Key                      | Required | Meaning                                                                   |
-| ------------------------ | -------- | ------------------------------------------------------------------------- |
-| `DISCORD_TOKEN`          | yes      | Bot token                                                                 |
-| `DISCORD_APPLICATION_ID` | yes      | Application id                                                            |
-| `ALLOWED_GUILD_IDS`      | yes      | Comma-separated guild ids the bot serves                                  |
-| `EXPORT_ROOT`            | yes      | Local export root (the directory holding `snapshots/` and `images/`)      |
-| `SNAPSHOT_ENTRY`         | no       | `preview` (default) or `index` for a release root                         |
-| `ALLOWED_USER_IDS`       | no       | Users answered, prices included, through their own install elsewhere      |
-| `ALLOWED_CHANNEL_IDS`    | no       | Answer `[[…]]` only in these channels and their threads                   |
-| `CACHE_DIR`              | no       | Disk cache for content-addressed snapshot files                           |
-| `SITE_URL`               | no       | Site origin for card links; without it replies carry no links             |
-| `PRICE_ORIGIN`           | no       | HTTPS origin of the site the quotes are read from; with the next, or none |
-| `PRICE_ACCESS_FILE`      | no       | `KEY=value` file with the id and secret of its Access service token       |
-| `PRICE_SHOP_ORDER`       | no       | Shops of a price preview listed shop by shop, in order: ids or names      |
-| `DEFAULT_LANG`           | no       | `zh-Hant` (default), `ja` or `en`: the reader's language for `[[…]]`      |
+| Key                       | Required | Meaning                                                                   |
+| ------------------------- | -------- | ------------------------------------------------------------------------- |
+| `DISCORD_TOKEN`           | yes      | Bot token                                                                 |
+| `DISCORD_APPLICATION_ID`  | yes      | Application id                                                            |
+| `ALLOWED_GUILD_IDS`       | yes      | Comma-separated guild ids the bot serves                                  |
+| `EXPORT_ROOT`             | yes      | Local export root (the directory holding `snapshots/` and `images/`)      |
+| `SNAPSHOT_ENTRY`          | no       | `preview` (default) or `index` for a release root                         |
+| `ALLOWED_USER_IDS`        | no       | Users answered, prices included, through their own install elsewhere      |
+| `ALLOWED_CHANNEL_IDS`     | no       | Answer `[[…]]` only in these channels and their threads                   |
+| `CACHE_DIR`               | no       | Disk cache for content-addressed snapshot files                           |
+| `SITE_URL`                | no       | Site origin for card links; without it replies carry no links             |
+| `PRICE_ORIGIN`            | no       | HTTPS origin of the site the quotes are read from; with the next, or none |
+| `PRICE_ACCESS_FILE`       | no       | `KEY=value` file with the id and secret of its Access service token       |
+| `PRICE_SHOP_ORDER`        | no       | Shops of a price preview listed shop by shop, in order: ids or names      |
+| `PRICE_INDEX_TTL_SECONDS` | no       | Seconds the price index is used before it is asked again (default 60)     |
+| `PRICE_CACHE_MIB`         | no       | Memory for price files held between look-ups, in MiB (default 64)         |
+| `DEFAULT_LANG`            | no       | `zh-Hant` (default), `ja` or `en`: the reader's language for `[[…]]`      |
 
 ```bash
 bun run check       # load the settings and the data, then exit (no connection)

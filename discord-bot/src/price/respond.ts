@@ -112,7 +112,8 @@ export async function replyToPriceControl(
   options: PriceRespondOptions = {},
 ): Promise<PriceReply | null> {
   const control = readPriceControl(customId, selection)
-  if (!control || control.state.userId !== options.userId) return null
+  if (!control || control.state.action === "card" || control.state.userId !== options.userId)
+    return null
   const { state, sort } = control
   const selected = data.printingByIntId.get(state.intId)
   const current = data.printingByIntId.get(state.origin.intId)

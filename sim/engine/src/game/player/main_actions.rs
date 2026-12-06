@@ -5,6 +5,8 @@ use super::{Input, ObjectHandle, QuestionShape, QuestionToken, SubmissionKind, V
 use crate::game::turn_state::{Flow, TurnPhase};
 use crate::game::{Game, other};
 use crate::{EngineFailure, Result, invalid};
+use alloc::collections::BTreeMap;
+use alloc::collections::btree_map::Entry;
 use core::fmt;
 
 #[cfg(all(test, feature = "runner"))]
@@ -128,42 +130,7 @@ impl Game {
         actor: Viewer,
         token: QuestionToken,
     ) -> Result<MainActions> {
-        let opponent = if actor == Viewer::P1 {
-            Viewer::P2
-        } else {
-            Viewer::P1
-        };
-        let leader = format!("{}.leader", other(seat(actor)));
-        let mut intents = Vec::new();
-        for id in self.zone_ids(seat(actor), "field") {
-            if !self.object_type(id)?.contains("フォロワー") {
-                continue;
-            }
-            let mut targets = Vec::new();
-            if self.can_attack(id, &leader)? {
-                targets.push(AttackTarget::Leader(opponent));
-            }
-            for target in self.zone_ids(seat(opponent), "field") {
-                if self.can_attack(id, target)? {
-                    targets.push(AttackTarget::Card(self.main_object(actor, target)?.handle));
-                }
-            }
-            if !targets.is_empty() {
-                let attacker = self.main_object(actor, id)?;
-                intents.push(MainIntent {
-                    id: MainIntentId {
-                        token,
-                        source: Some(attacker.handle.clone()),
-                        generation: Some(self.intent_generation(id)?),
-                        kind: IntentKind::Attack,
-                    },
-                    kind: MainIntentKind::Attack {
-                        attacker: Box::new(attacker),
-                        targets,
-                    },
-                });
-            }
-        }
+        let mut intents = self.main_attack_intents(actor, token)?;
         for zone in ["hand", "ex", "cemetery", "banish"] {
             for id in self.zone_ids(seat(actor), zone) {
                 if !self.player_knows_object(actor, id)
@@ -221,6 +188,56 @@ impl Game {
             });
         }
         Ok(MainActions { intents })
+    }
+
+    fn main_attack_intents(&self, actor: Viewer, token: QuestionToken) -> Result<Vec<MainIntent>> {
+        let opponent = if actor == Viewer::P1 {
+            Viewer::P2
+        } else {
+            Viewer::P1
+        };
+        let leader = format!("{}.leader", other(seat(actor)));
+        let mut intents = Vec::new();
+        let mut target_handles = BTreeMap::new();
+        for id in self.zone_ids(seat(actor), "field") {
+            if !self.object_type(id)?.contains("フォロワー") {
+                continue;
+            }
+            let Some(mut attack) = self.attack_check(id)? else {
+                continue;
+            };
+            let mut targets = Vec::new();
+            if attack.allows(&leader, None)? {
+                targets.push(AttackTarget::Leader(opponent));
+            }
+            for target in self.zone_ids(seat(opponent), "field") {
+                if attack.allows(target, None)? {
+                    let handle = match target_handles.entry(target) {
+                        Entry::Occupied(entry) => entry.into_mut(),
+                        Entry::Vacant(entry) => {
+                            entry.insert(self.main_object(actor, target)?.handle)
+                        }
+                    };
+                    targets.push(AttackTarget::Card(handle.clone()));
+                }
+            }
+            if !targets.is_empty() {
+                let attacker = self.main_object(actor, id)?;
+                intents.push(MainIntent {
+                    id: MainIntentId {
+                        token,
+                        source: Some(attacker.handle.clone()),
+                        generation: Some(self.intent_generation(id)?),
+                        kind: IntentKind::Attack,
+                    },
+                    kind: MainIntentKind::Attack {
+                        attacker: Box::new(attacker),
+                        targets,
+                    },
+                });
+            }
+        }
+        Ok(intents)
     }
 
     fn main_evolution_intents(
@@ -335,9 +352,9 @@ impl Game {
         if self.player_fault.is_some() {
             return SubmissionKind::EngineFault;
         }
-        let input = inputs.read(self, actor);
-        let Input::Question(question) = input else {
-            return if matches!(input, Input::EngineFault) {
+        let input = inputs.inspect(self, actor);
+        let Input::Question(question) = input.as_ref() else {
+            return if matches!(input.as_ref(), Input::EngineFault) {
                 SubmissionKind::EngineFault
             } else {
                 SubmissionKind::Rejected
@@ -346,7 +363,7 @@ impl Game {
         if question.actor != actor || question.token != token {
             return SubmissionKind::Rejected;
         }
-        let QuestionShape::ActionWindow(actions) = question.shape else {
+        let QuestionShape::ActionWindow(actions) = &question.shape else {
             return SubmissionKind::Rejected;
         };
         let Some(selected) = actions
