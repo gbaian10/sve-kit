@@ -84,9 +84,10 @@ describe("printing frame check", () => {
   })
 
   it.each([false, true])("recovers a shifted and smaller card (upside down = %s)", (upsideDown) => {
+    // Off centre, so the upside-down search must normalise by the mirrored window.
     const x = 9
-    const y = 8
-    const scale = 0.88
+    const y = 6
+    const scale = 0.91
     const left = -x / scale
     const top = -y / scale
     const right = (W - x) / scale
