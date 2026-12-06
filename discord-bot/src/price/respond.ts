@@ -87,15 +87,22 @@ export async function replyToPriceQuery(
   })
 }
 
+/** The preview of one printing, as `/sve-price` draws a suggestion picked for it. */
+export async function replyToPriceState(
+  data: CardData,
+  state: CardState,
+  options: PriceRespondOptions = {},
+): Promise<PriceReply> {
+  return drawPrice(data, { intId: state.intId, lang: state.lang, face: state.face }, options)
+}
+
 export async function replyToPriceCommand(
   data: CardData,
   value: string,
   options: PriceRespondOptions = {},
 ): Promise<PriceReply> {
   const picked = decodeCustomId(value)
-  return picked
-    ? drawPrice(data, { intId: picked.intId, lang: picked.lang, face: picked.face }, options)
-    : replyToPriceQuery(data, value, options)
+  return picked ? replyToPriceState(data, picked, options) : replyToPriceQuery(data, value, options)
 }
 
 export async function replyToPriceControl(
@@ -105,7 +112,8 @@ export async function replyToPriceControl(
   options: PriceRespondOptions = {},
 ): Promise<PriceReply | null> {
   const control = readPriceControl(customId, selection)
-  if (!control || control.state.userId !== options.userId) return null
+  if (!control || control.state.action === "card" || control.state.userId !== options.userId)
+    return null
   const { state, sort } = control
   const selected = data.printingByIntId.get(state.intId)
   const current = data.printingByIntId.get(state.origin.intId)

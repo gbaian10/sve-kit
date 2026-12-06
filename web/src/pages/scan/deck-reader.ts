@@ -98,28 +98,53 @@ async function findCards(
   tileCanvas.height = size
   const ctx = context(tileCanvas)
   ctx.imageSmoothingQuality = "high"
-  const tiles = deckTiles(photo.width, photo.height)
+  const { width, height } = photo
+  const batchSize = engine.detBatchSize
+  const batchCanvas = document.createElement("canvas")
+  batchCanvas.width = size
+  batchCanvas.height = size * batchSize
+  const batchCtx = batchSize > 1 ? context(batchCanvas) : ctx
+  const bytesPerTile = size * size * 4
+  const tiles = [...deckTiles(width, height), null]
   const boxes: Box[] = []
-  for (const [n, tile] of tiles.entries()) {
-    ctx.drawImage(photo, tile.x, tile.y, tile.side, tile.side, 0, 0, size, size)
-    const finds = await engine.detect(ctx.getImageData(0, 0, size, size).data, FIND_THRESHOLD)
-    boxes.push(...placeTileFinds(finds, tile, size))
-    if (n % 8 === 0) {
-      onProgress({ phase: "finding", pct: Math.round((n / tiles.length) * 100) })
-      // Let the page paint the progress between tiles.
+  for (let start = 0; start < tiles.length; start += batchSize) {
+    const batch = tiles.slice(start, start + batchSize)
+    for (const [slot, tile] of batch.entries()) {
+      if (tile) {
+        ctx.drawImage(photo, tile.x, tile.y, tile.side, tile.side, 0, 0, size, size)
+      } else {
+        // The whole photo on its average colour catches cards too big for the tiles.
+        const whole = wholeTile(width, height)
+        ctx.drawImage(photo, 0, 0, width, height, 0, 0, 1, 1)
+        const [r = 0, g = 0, b = 0] = ctx.getImageData(0, 0, 1, 1).data
+        ctx.fillStyle = `rgb(${String(r)} ${String(g)} ${String(b)})`
+        ctx.fillRect(0, 0, size, size)
+        const k = size / whole.side
+        ctx.drawImage(photo, -whole.x * k, -whole.y * k, width * k, height * k)
+      }
+      if (batchCtx !== ctx) {
+        // Copy at 1:1 so a strip uses the same resampling and alpha compositing as a single tile.
+        batchCtx.clearRect(0, slot * size, size, size)
+        batchCtx.drawImage(tileCanvas, 0, slot * size)
+      }
+    }
+    const strip = batchCtx.getImageData(0, 0, size, batch.length * size).data
+    const finds = await engine.detectBatch(
+      batch.map((_, slot) => strip.subarray(slot * bytesPerTile, (slot + 1) * bytesPerTile)),
+      FIND_THRESHOLD,
+    )
+    batch.forEach((tile, slot) => {
+      const found = finds[slot] ?? []
+      boxes.push(
+        ...(tile ? placeTileFinds(found, tile, size) : placeWholeFinds(found, width, height, size)),
+      )
+    })
+    const done = start + batch.length
+    if (start % 8 === 0 && done < tiles.length) {
+      onProgress({ phase: "finding", pct: Math.round((done / tiles.length) * 100) })
       await new Promise((resolve) => setTimeout(resolve, 0))
     }
   }
-  // The whole photo once more, on its average colour, for cards too big for the tiles.
-  const whole = wholeTile(photo.width, photo.height)
-  ctx.drawImage(photo, 0, 0, photo.width, photo.height, 0, 0, 1, 1)
-  const [r = 0, g = 0, b = 0] = ctx.getImageData(0, 0, 1, 1).data
-  ctx.fillStyle = `rgb(${String(r)} ${String(g)} ${String(b)})`
-  ctx.fillRect(0, 0, size, size)
-  const k = size / whole.side
-  ctx.drawImage(photo, -whole.x * k, -whole.y * k, photo.width * k, photo.height * k)
-  const finds = await engine.detect(ctx.getImageData(0, 0, size, size).data, FIND_THRESHOLD)
-  boxes.push(...placeWholeFinds(finds, photo.width, photo.height, size))
   return mergeDeckBoxes(boxes)
 }
 

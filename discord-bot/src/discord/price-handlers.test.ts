@@ -2,10 +2,14 @@ import { DiscordAPIError } from "discord.js"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 
 import type { CardData } from "../data/load"
-import { priceControlId } from "../price/preview"
+import { priceControlId, readPriceControl } from "../price/preview"
+import { decodeCustomId, encodeCustomId } from "../reply/custom-id"
 import { samplePrices } from "../price/sample"
+import { buttonsOf, footerOf, outsideOf, selectsOf, shapeOf } from "../test-utils/layout"
 import {
   ASKER,
+  controls,
+  drawn,
   GUILD,
   HIDDEN,
   interaction,
@@ -64,6 +68,17 @@ describe("/sve-price", () => {
     )?.[0]
     if (intId === undefined) throw new Error("BP01-030 is not in the fixture")
     return { intId, lang: "zh-Hant", face: 0 } as const
+  }
+  const cardPriceId = (asker = ASKER) =>
+    encodeCustomId({ action: "price", ...state(), origin: state(), userId: asker })
+  /** A card reply everyone sees. */
+  const onPublic = {
+    message: {
+      id: "9",
+      flags: { has: (flag: number) => flag === V2 },
+      components: [],
+      attachments: [],
+    },
   }
 
   it("answers with one private Components V2 message, whatever else is typed", async () => {
@@ -146,6 +161,286 @@ describe("/sve-price", () => {
     expect(stranger.reply.mock.calls).toEqual([
       [{ content: "這個機器人目前不開放使用", flags: HIDDEN }],
     ])
+    // A card's price button says the same.
+    const pressed = interaction("button", { ...onPublic, customId: cardPriceId() })
+    await off.onInteraction(pressed.fake)
+    expect(pressed.reply.mock.calls).toEqual([[{ content: "查價功能尚未設定。", flags: HIDDEN }]])
+  })
+
+  describe("the price button under a card", () => {
+    it("opens the selected printing privately and lets the presser use the preview", async () => {
+      const quotes = samplePrices(data)
+      const reads = vi.fn(() => Promise.resolve(quotes))
+      const handlers = createHandlers(settings(), data, undefined, reads)
+      const card = interaction("command", { options: { getString: () => "BP01-002" } })
+      await handlers.onInteraction(card.fake)
+      const chinese = controls(sent(card.reply)).find(
+        (control) => control.type === 2 && control.label === "繁中",
+      )
+      const translated = interaction("button", { customId: chinese?.custom_id })
+      await handlers.onInteraction(translated.fake)
+      const printings = controls(sent(translated.update)).find((control) => control.type === 3)
+      const alternate = printings?.options.find(({ label }) => label.startsWith("BP01-002a"))
+      const selected = interaction("select", {
+        customId: printings?.custom_id,
+        values: [alternate?.value],
+      })
+      await handlers.onInteraction(selected.fake)
+      const price = controls(sent(selected.update)).find(
+        (control) => control.type === 2 && control.label === "查看價格",
+      )
+      const opened = async (
+        kind: "command" | "button",
+        id: string,
+        over: Record<string, unknown>,
+      ) => {
+        const editReply = vi.fn((_: Sent) => Promise.resolve({ id }))
+        const deferReply = vi.fn((_: { flags: number }) => Promise.resolve())
+        const request = interaction(kind, { deferReply, editReply, user: { id: OTHER }, ...over })
+        await handlers.onInteraction(request.fake)
+        expect(deferReply.mock.calls).toEqual([[{ flags: HIDDEN }]])
+        return { ...request, body: sent(editReply) }
+      }
+      quiet.mockClear()
+      const pressed = await opened("button", "10", { ...onPublic, customId: price?.custom_id })
+      const command = await opened("command", "11", {
+        commandName: PRICE_COMMAND_NAME,
+        options: { getString: () => "BP01-002a" },
+      })
+      expect(pressed.body).toEqual(command.body)
+      expect(pressed.body.flags).toBe(V2)
+      expect(inside(pressed.body).some((part) => part.content?.includes("BP01-002a ·"))).toBe(true)
+      expect(pressed.update).not.toHaveBeenCalled()
+      expect(pressed.reply).not.toHaveBeenCalled()
+      expect(reads).toHaveBeenCalledTimes(2)
+      const deferUpdate = vi.fn(() => Promise.resolve())
+      const editReply = vi.fn((_: Sent) => Promise.resolve({ id: "10" }))
+      const sort = interaction("button", {
+        message: { ...onPrivate.message, id: "10" },
+        customId: sortOf(pressed.body)?.custom_id,
+        user: { id: OTHER },
+        deferUpdate,
+        editReply,
+      })
+      await handlers.onInteraction(sort.fake)
+      expect(deferUpdate).toHaveBeenCalledTimes(1)
+      expect(sortOf(sent(editReply))?.label).toBe("改依價格排列")
+      expect(reads).toHaveBeenCalledTimes(2)
+      expect(logged("price-card")[0]).toMatchObject({ user_install: 0 })
+      numbersOnly(logged("price-card")[0] ?? {}, ["time", "event"])
+    })
+  })
+
+  describe("the card button under a preview", () => {
+    const outside = (body: Sent) =>
+      outsideOf(drawn(body))?.components.flatMap((item) => (item.type === 2 ? [item.label] : []))
+    const button = (body: Sent, label: string) =>
+      buttonsOf(drawn(body)).find((item) => item.label === label)
+    const previewOfBack = async (handlers: ReturnType<typeof priced>) => {
+      const card = interaction("command", { options: { getString: () => "BP01-030" } })
+      await handlers.onInteraction(card.fake)
+      const flip = interaction("button", {
+        customId: button(sent(card.reply), "もう一方の面")?.custom_id,
+      })
+      await handlers.onInteraction(flip.fake)
+      const editReply = vi.fn((_: Sent) => Promise.resolve({ id: "20" }))
+      await handlers.onInteraction(
+        interaction("button", {
+          ...onPublic,
+          customId: button(sent(flip.update), "価格を見る")?.custom_id,
+          deferReply: vi.fn(() => Promise.resolve()),
+          editReply,
+        }).fake,
+      )
+      return sent(editReply)
+    }
+    const viewCard = (preview: Sent) => under(preview).find((item) => item.label === "查看卡片")
+    const pressCard = async (
+      handlers: ReturnType<typeof priced>,
+      customId: string | undefined,
+      over: Record<string, unknown> = {},
+    ) => {
+      const deferReply = vi.fn(() => Promise.resolve())
+      const deferUpdate = vi.fn(() => Promise.resolve())
+      const editReply = vi.fn((_: Sent) => Promise.resolve({ id: "20" }))
+      const pressed = interaction("button", {
+        message: { ...onPrivate.message, id: "20" },
+        customId,
+        deferReply,
+        deferUpdate,
+        editReply,
+        ...over,
+      })
+      quiet.mockClear()
+      await handlers.onInteraction(pressed.fake)
+      return pressed
+    }
+
+    it("opens privately the printing and face the preview shows, as /sve-card draws them", async () => {
+      const reads = vi.fn(() => Promise.resolve(samplePrices(data)))
+      const handlers = createHandlers(settings(), data, undefined, reads)
+      const preview = await previewOfBack(handlers)
+      expect(under(preview).map((item) => item.label)).toEqual([
+        "在 svekit 看走勢",
+        "查看卡片",
+        "小圖",
+        "隱藏操作列",
+      ])
+      expect(reads).toHaveBeenCalledTimes(1)
+      const pressed = await pressCard(handlers, viewCard(preview)?.custom_id)
+      const opened = sent(pressed.reply)
+      expect(opened.flags).toBe(V2 | HIDDEN)
+      expect(pressed.update).not.toHaveBeenCalled()
+      expect(reads).toHaveBeenCalledTimes(1)
+      // What /sve-card shows for that face of that printing, without the button that hides
+      // the controls: a private reply has Discord's own dismiss.
+      const back = { intId: state().intId, lang: "ja", face: 1 } as const
+      const command = interaction("command", {
+        options: { getString: () => encodeCustomId({ action: "show", ...back, origin: back }) },
+      })
+      await handlers.onInteraction(command.fake)
+      const asked = sent(command.reply)
+      expect(footerOf(drawn(opened))).toContain("BP01-030")
+      expect(opened.components[0]).toEqual(asked.components[0])
+      expect(opened.files).toEqual(asked.files)
+      expect(outside(asked)).toEqual([
+        "svekit で開く",
+        "価格を見る",
+        "画像を小さく",
+        "操作バーを隠す",
+      ])
+      expect(outside(opened)).toEqual(["svekit で開く", "価格を見る", "画像を小さく"])
+      expect(logged("price-view-card")[0]).toMatchObject({ user_install: 0 })
+      numbersOnly(logged("price-view-card")[0] ?? {}, ["time", "event"])
+    })
+
+    it("opens another printing chosen in the preview and lets its private card switch back", async () => {
+      const handlers = priced()
+      const editReply = vi.fn((_: Sent) => Promise.resolve({ id: "20" }))
+      await handlers.onInteraction(
+        interaction("command", {
+          commandName: PRICE_COMMAND_NAME,
+          options: { getString: () => "BP01-002" },
+          deferReply: vi.fn(() => Promise.resolve()),
+          editReply,
+        }).fake,
+      )
+      const [menu] = selectsOf(drawn(sent(editReply)))
+      const alternate = menu?.options.find(({ label }) => label.startsWith("BP01-002a"))
+      const chosen = interaction("select", {
+        message: { ...onPrivate.message, id: "20" },
+        customId: menu?.custom_id,
+        values: [alternate?.value],
+        deferUpdate: vi.fn(() => Promise.resolve()),
+        editReply,
+      })
+      await handlers.onInteraction(chosen.fake)
+      const pressed = await pressCard(handlers, viewCard(sent(editReply, 1))?.custom_id)
+      const opened = drawn(sent(pressed.reply))
+      expect(footerOf(opened)).toContain("BP01-002a")
+      const [printings] = selectsOf(opened)
+      const original = printings?.options.find(({ label }) => label.startsWith("BP01-002 "))
+      const switchBack = interaction("select", {
+        ...onPrivate,
+        customId: printings?.custom_id,
+        values: [original?.value],
+      })
+      await handlers.onInteraction(switchBack.fake)
+      expect(switchBack.reply).not.toHaveBeenCalled()
+      expect(footerOf(drawn(sent(switchBack.update)))).toContain("BP01-002 ·")
+      expect(outside(sent(switchBack.update))).toEqual(["在 svekit 開啟", "查看價格", "小圖"])
+    })
+
+    it("follows the card reply's rules for the site link and the price button", async () => {
+      const handlers = priced()
+      const preview = await previewOfBack(handlers)
+      const id = viewCard(preview)?.custom_id
+      // A listed user's own install: another server, a DM, a listed guild the bot is not in.
+      for (const guildId of [STRANGER, null, GUILD]) {
+        const pressed = await pressCard(handlers, id, {
+          guildId,
+          authorizingIntegrationOwners: { 1: ASKER },
+        })
+        expect(sent(pressed.reply).flags).toBe(V2 | HIDDEN)
+        expect(outside(sent(pressed.reply))).toEqual(["画像を小さく"])
+        expect(logged("price-view-card")[0]).toMatchObject({ user_install: 1 })
+      }
+      // Without a source of quotes the price button would only say prices are off.
+      const unpriced = createHandlers(settings(), data, undefined, null)
+      const pressed = await pressCard(unpriced, id)
+      expect(sent(pressed.reply)).toEqual({ content: "查價功能尚未設定。", flags: HIDDEN })
+      const other = await pressCard(unpriced, id, { user: { id: OTHER } })
+      expect(sent(other.reply)).toEqual({ content: "這個機器人目前不開放使用", flags: HIDDEN })
+    })
+
+    it("refuses anyone the preview is not for, or who may not see prices", async () => {
+      const handlers = priced()
+      const id = viewCard(await previewOfBack(handlers))?.custom_id ?? ""
+      const theirs = { authorizingIntegrationOwners: { 1: OTHER }, user: { id: OTHER } }
+      for (const [customId, over] of [
+        // Someone else's preview: its controls carry who it is for.
+        [id, { user: { id: OTHER } }],
+        [priceControlId("card", state()), {}],
+        // A user install not listed, anywhere.
+        [id.replace(ASKER, OTHER), { ...theirs, guildId: STRANGER }],
+        [id.replace(ASKER, OTHER), { ...theirs, guildId: null }],
+        // A copy of the id on a message everyone sees.
+        [id, onPublic],
+      ] as const) {
+        const pressed = await pressCard(handlers, customId, over)
+        expect(pressed.reply.mock.calls).toEqual([
+          [{ content: "這個機器人目前不開放使用", flags: HIDDEN }],
+        ])
+        expect(logged("price-view-card")).toEqual([])
+      }
+    })
+
+    it("keeps the card's own controls private, and its price button leads back to prices", async () => {
+      const handlers = priced()
+      const pressed = await pressCard(handlers, viewCard(await previewOfBack(handlers))?.custom_id)
+      const opened = sent(pressed.reply)
+      const english = interaction("button", {
+        ...onPrivate,
+        customId: button(opened, "English")?.custom_id,
+      })
+      await handlers.onInteraction(english.fake)
+      expect(english.reply).not.toHaveBeenCalled()
+      expect(outside(sent(english.update))).toEqual([
+        "Open in svekit",
+        "View prices",
+        "Small image",
+      ])
+      const small = interaction("button", {
+        ...onPrivate,
+        customId: button(sent(english.update), "Small image")?.custom_id,
+      })
+      await handlers.onInteraction(small.fake)
+      expect(small.reply).not.toHaveBeenCalled()
+      expect(shapeOf(drawn(sent(small.update)))[0]).toBe(9)
+      expect(outside(sent(small.update))).toEqual(["Open in svekit", "View prices", "Large image"])
+
+      const priceId = button(sent(small.update), "View prices")?.custom_id ?? ""
+      const editReply = vi.fn((_: Sent) => Promise.resolve({ id: "21" }))
+      const deferReply = vi.fn((_: { flags: number }) => Promise.resolve())
+      const prices = interaction("button", {
+        ...onPrivate,
+        locale: "en-US",
+        customId: priceId,
+        deferReply,
+        editReply,
+      })
+      await handlers.onInteraction(prices.fake)
+      expect(deferReply.mock.calls).toEqual([[{ flags: HIDDEN }]])
+      expect(prices.update).not.toHaveBeenCalled()
+      const returnId = button(sent(editReply), "View card")?.custom_id ?? ""
+      const active = decodeCustomId(priceId)
+      expect(active).toMatchObject({ lang: "en", face: 1 })
+      expect(readPriceControl(returnId)?.state).toMatchObject({
+        intId: active?.intId,
+        lang: "en",
+        face: 1,
+      })
+    })
   })
 
   describe("who is answered", () => {
@@ -304,6 +599,43 @@ describe("/sve-price", () => {
       }
     })
 
+    it("asks the same of a card's price button, on whichever reply it sits", async () => {
+      const button = { customId: cardPriceId(), ...onPublic }
+      // Every member of a listed guild, and a listed user through their own install.
+      for (const over of [
+        { user: { id: OTHER } },
+        button,
+        { ...ownInstall, guildId: STRANGER },
+        { ...ownInstall, guildId: null, ...onPrivate },
+      ]) {
+        const tried = await attempt("button", { ...button, ...over })
+        expect(tried.deferReply.mock.calls[0]?.[0].flags).toBe(HIDDEN)
+        expect(tried.deferUpdate).not.toHaveBeenCalled()
+        expect(sent(tried.editReply).flags).toBe(V2)
+        expect(tried.reads).toHaveBeenCalledTimes(1)
+      }
+      const theirs = { authorizingIntegrationOwners: { 1: OTHER }, user: { id: OTHER } }
+      // Someone pressing it on a listed user's reply in another server or a DM.
+      refused(
+        await attempt("button", {
+          ...button,
+          ...ownInstall,
+          user: { id: OTHER },
+          guildId: STRANGER,
+        }),
+      )
+      refused(await attempt("button", { ...button, ...theirs, guildId: null }))
+      refused(
+        await attempt("button", {
+          ...button,
+          guildId: STRANGER,
+          authorizingIntegrationOwners: { 0: STRANGER },
+        }),
+      )
+      // A listed guild the bot is not installed in, through someone else's install.
+      refused(await attempt("button", { ...button, ...theirs }))
+    })
+
     it("asks the same of every control, whatever id it carries", async () => {
       const pressed = await attempt("button", { ...ownInstall, guildId: STRANGER })
       expect(pressed.deferUpdate).toHaveBeenCalledTimes(1)
@@ -454,6 +786,7 @@ describe("/sve-price", () => {
       expect(body.files).toHaveLength(1)
       expect(under(body).map((item) => item.label)).toEqual([
         "在 svekit 看走勢",
+        "查看卡片",
         "小圖",
         "隱藏操作列",
       ])
@@ -506,6 +839,7 @@ describe("/sve-price", () => {
     await showing.onInteraction(command.fake)
     expect(under(sent(editReply)).map((item) => item.label)).toEqual([
       "在 svekit 看走勢",
+      "查看卡片",
       "小圖",
       "隱藏操作列",
     ])
@@ -538,11 +872,14 @@ describe("/sve-price", () => {
 
   it("asks to search again for a control this version did not write", async () => {
     const current = priceControlId("show", state(), ASKER).slice("price:p:".length)
+    const card = priceControlId("card", state(), ASKER)
     for (const customId of [
       `price:live:l:${current}`,
       `price:i:${current}`,
       `price:${current}`,
       "price:live:a:v2:x",
+      card.replace(":v3:", ":v2:"),
+      card.slice("price:p:".length),
     ]) {
       const editReply = vi.fn((_: Sent) => Promise.resolve({ id: "1" }))
       const button = interaction("button", { ...onPrivate, customId, editReply })
@@ -550,6 +887,16 @@ describe("/sve-price", () => {
       expect(sent(button.reply)).toEqual({ content: "機器人已更新，請重新查詢", flags: HIDDEN })
       expect(editReply).not.toHaveBeenCalled()
     }
+  })
+
+  it("rejects a select interaction carrying the card button's ID", async () => {
+    const selection = interaction("select", {
+      ...onPrivate,
+      customId: priceControlId("card", state(), ASKER),
+      values: [],
+    })
+    await priced().onInteraction(selection.fake)
+    expect(sent(selection.reply)).toEqual({ content: "機器人已更新，請重新查詢", flags: HIDDEN })
   })
 })
 

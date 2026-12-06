@@ -42,6 +42,7 @@ export interface RespondOptions extends ReplyContext {
   readonly imageSize?: ImageSize
   /** The language a list of candidates names its cards in, when a language button chose it. */
   readonly listLang?: TextLang
+  readonly offersPrices?: boolean
 }
 
 export const DEFAULT_LANG: TextLang = "zh-Hant"
@@ -173,6 +174,7 @@ export async function cardOfState(
     ...(options.closable === true ? { closable: true } : {}),
     ...(options.controls === false ? { controls: false } : {}),
     ...(options.imageSize !== undefined ? { imageSize: options.imageSize } : {}),
+    ...(options.offersPrices === true ? { offersPrices: true } : {}),
     image,
   })
 }

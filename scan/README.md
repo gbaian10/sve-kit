@@ -291,6 +291,18 @@ python -m sve_scan det export det-e det_det-e.w8.onnx
   one NaN batch through the forward pass leaves NaN in the BatchNorm statistics
 - The model's four corners are clockwise from an arbitrary start; every client orders them (artifact format)
 
+To export an existing checkpoint for batched deck detection, use a fresh `SVE_SCAN_WORK` containing the
+checkpoint as `det_${DET_TAG}.pt`, with `DET_TAG` set to its tag. The export writes `det_${DET_TAG}.fp32.onnx`
+and `det_${DET_TAG}.w8.onnx` in the work folder, so a fresh folder keeps the published export untouched:
+
+```bash
+python -m sve_scan det export "$DET_TAG" "$SVE_SCAN_WORK/det_${DET_TAG}.w8.onnx" --dynamic-batch
+```
+
+The flag makes the first axis of the input and both outputs dynamic. It uses the same per-channel weights-only
+int8 quantisation and still accepts a single image from the live camera. Use a new detector version in
+`release` for the re-export. The web reader determines batch support from the model's input shape.
+
 ### 5. Evaluation
 
 ```bash

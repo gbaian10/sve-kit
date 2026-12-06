@@ -599,10 +599,16 @@ describe("a price preview", () => {
       return select?.type === 3 ? select.custom_id : ""
     }
 
-    it("offers both under the container after the link, in a card reply's order and words", async () => {
+    it("offers both under the container after the link and the card, in a card reply's order and words", async () => {
       const reply = await first()
       expect(under(reply)).toEqual([
         trend,
+        {
+          type: 2,
+          style: 2,
+          label: "查看卡片",
+          custom_id: expect.stringMatching(/^price:p:v3:card:l:/u),
+        },
         {
           type: 2,
           style: 2,
@@ -619,7 +625,7 @@ describe("a price preview", () => {
       // Large to begin with: the image across the box, between the name and the overview.
       expect(reply.container.components.slice(0, 3).map((part) => part.type)).toEqual([10, 12, 10])
       // A card without an image has no size to change.
-      expect(labels(await draw())).toEqual(["在 svekit 看走勢", "隱藏操作列"])
+      expect(labels(await draw())).toEqual(["在 svekit 看走勢", "查看卡片", "隱藏操作列"])
     })
 
     it("draws the image small beside the name, and changes nothing else", async () => {
@@ -647,9 +653,10 @@ describe("a price preview", () => {
         custom_id: expect.stringMatching(/^price:p:v3:show:s:/u),
       })
       expect(selectId(small)).toMatch(/^price:s:v3:print:s:/u)
-      expect(labels(small)).toEqual(["在 svekit 看走勢", "大圖", "隱藏操作列"])
+      expect(labels(small)).toEqual(["在 svekit 看走勢", "查看卡片", "大圖", "隱藏操作列"])
       expect(under(small).map((item) => item.custom_id)).toEqual([
         undefined,
+        expect.stringMatching(/^price:s:v3:card:s:/u),
         expect.stringMatching(/^price:s:v3:image:l:/u),
         expect.stringMatching(/^price:s:v3:close:s:/u),
       ])
@@ -658,6 +665,15 @@ describe("a price preview", () => {
       expect(again).toEqual(large)
       // Another order keeps the small image.
       expect((await press(small, "改依價格排列")).container.components[0]?.type).toBe(9)
+    })
+
+    it("does not redraw the preview when the card button is used", async () => {
+      const preview = await first()
+      const cardId =
+        under(preview).find((item) => item.type === 2 && item.label === "查看卡片")?.custom_id ?? ""
+      const loadPrices = vi.fn(shown().loadPrices)
+      await expect(replyToPriceControl(data, cardId, undefined, { loadPrices })).resolves.toBeNull()
+      expect(loadPrices).not.toHaveBeenCalled()
     })
 
     it("takes the controls away for good, leaving what is shown", async () => {
@@ -682,7 +698,7 @@ describe("a price preview", () => {
           "小圖",
           offers,
         )
-        expect(labels(reply)).toHaveLength(3)
+        expect(labels(reply)).toHaveLength(4)
         expect(count(replyLayout(reply))).toBeLessThanOrEqual(40)
         expect(quotes(reply)).toBe(shops)
       }
@@ -726,6 +742,27 @@ describe("a price preview", () => {
         sort: "price",
         state: { action: "close", imageSize: "large" },
       })
+      // The card button carries the printing and face shown, which is what it opens.
+      const card = priceControlId("card", { ...state, face: 1 }, "123456789012345678", "shop")
+      expect(card).toBe("price:s:v3:card:l:1002:zh:1:1002:zh:1:123456789012345678")
+      expect(readPriceControl(card)).toMatchObject({
+        sort: "shop",
+        state: {
+          action: "card",
+          intId: 1002,
+          lang: "zh-Hant",
+          face: 1,
+          userId: "123456789012345678",
+        },
+      })
+      expect(readPriceControl(card, "1002")).toBeNull()
+      const longestCard = priceControlId(
+        "card",
+        { intId: Number.MAX_SAFE_INTEGER, lang: "zh-Hant", face: 9 },
+        "12345678901234567890",
+        "shop",
+      )
+      expect(longestCard.length).toBeLessThanOrEqual(100)
       expect(readPriceControl(image, "1002")).toBeNull()
       expect(readPriceControl(priceControlId("print", state))).toBeNull()
       // A card reply's control is not a preview's.

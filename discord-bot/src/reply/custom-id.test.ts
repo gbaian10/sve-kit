@@ -61,10 +61,32 @@ describe("custom_id", () => {
       },
       { action: "image", ...ORIGIN, imageSize: "small", origin: ORIGIN },
       { action: "close", ...ORIGIN, imageSize: "large", origin: ORIGIN },
+      {
+        action: "price",
+        intId: 1030,
+        lang: "ja",
+        face: 0,
+        imageSize: "small",
+        origin: ORIGIN,
+        userId: "123456789012345678",
+      },
+      { action: "card", ...ORIGIN, imageSize: "large", origin: ORIGIN },
+      {
+        action: "price",
+        intId: 1030,
+        lang: "ja",
+        face: 0,
+        imageSize: "small",
+        origin: ORIGIN,
+        userId: "123456789012345678",
+      },
     ]
     for (const state of states) expect(decodeCustomId(encodeCustomId(state))).toEqual(state)
     expect(encodeCustomId(states[0]!)).toBe("v3:show:l:60593:zh:0:60593:zh:0")
     expect(encodeCustomId(states[1]!)).toBe("v3:lang:s:20803:ja:0:60593:zh:0:123456789012345678")
+    expect(encodeCustomId(states.at(-1)!)).toBe(
+      "v3:price:s:1030:ja:0:60593:zh:0:123456789012345678",
+    )
     // A control that does not say draws the image large.
     expect(encodeCustomId({ action: "show", ...ORIGIN, origin: ORIGIN })).toBe(
       "v3:show:l:60593:zh:0:60593:zh:0",
@@ -101,7 +123,7 @@ describe("custom_id", () => {
       "v2:show:1:ja:0:1:ja:0",
       "v3:show:1:ja:0:1:ja:0",
       "v3:show:l:1:ja:0",
-      "v3:price:l:1:ja:0:1:ja:0",
+      "v3:open:l:1:ja:0:1:ja:0",
       "v3:show:x:1:ja:0:1:ja:0",
       "v3:show:l:0:ja:0:1:ja:0",
       "v3:show:l:01:ja:0:1:ja:0",
