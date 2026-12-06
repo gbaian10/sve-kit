@@ -3,7 +3,6 @@ import { usePriceCopy } from "../copy"
 import type { PrintingPreset, Quote } from "./calc"
 import { fill, useDeckPriceCopy } from "./copy"
 
-/** The total, what it leaves out or replaced, and each shop's share with its shipping. */
 export function QuoteSummary({
   quote,
   shopName,
@@ -127,6 +126,9 @@ export function PresetCompare({
                 {[row.limited, row.unlimited, row.chosen].map((value, i) => (
                   <td key={i} className="px-3 py-2 text-right tabular-nums">
                     {yen(value.total)}
+                    {!value.exact && (
+                      <span className="block text-12 text-text-3">{copy.approximate}</span>
+                    )}
                     {value.missingCopies > 0 && (
                       <span className="block text-12 text-danger">
                         {fill(copy.shortBy, { copies: value.missingCopies })}
@@ -154,7 +156,7 @@ export function MissingList({ quote }: { readonly quote: Quote }) {
       </h2>
       <ul className="flex flex-col gap-1 rounded-card border-2 border-danger bg-surface-1 p-3 text-13">
         {missing.map((card) => {
-          const blocked = [...card.card.codeCopies.keys()]
+          const blocked = card.blockedFrom
             .map((id) => card.card.printings.find((p) => p.intId === id)?.cardNo ?? "")
             .join(", ")
           return (

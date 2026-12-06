@@ -153,11 +153,7 @@ export function AcceptFilters({
               onToggle={() => {
                 setConditions(toggle(acceptedConditions, option.id))
               }}
-              className={
-                pressed
-                  ? cn("border-transparent text-condition-ink", conditionClass(option.id))
-                  : muted
-              }
+              className={pressed ? cn("border-transparent", conditionClass(option.id)) : muted}
             >
               {option.label}
             </ToggleChip>
@@ -291,7 +287,8 @@ function ShippingInputs({
                 const value = Math.round(Number(event.target.value))
                 const { [id]: _old, ...rest } = prefs.shipping
                 setDeckPricePrefs({
-                  shipping: Number.isFinite(value) && value > 0 ? { ...rest, [id]: value } : rest,
+                  shipping:
+                    Number.isSafeInteger(value) && value > 0 ? { ...rest, [id]: value } : rest,
                 })
               }}
               className="h-8 w-20 rounded-control border border-border bg-surface-1 px-2 text-right text-13 tabular-nums"

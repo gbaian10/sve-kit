@@ -1,6 +1,3 @@
-// Whole-deck price quotes. Pure data in, pure data out: no React, no catalog, no fetching, so the
-// Discord bot can run the same calculation on offers it reads elsewhere.
-
 import type { Offer } from "../data"
 
 export type DeckPriceSection = "leader" | "main" | "evolve" | "side"
@@ -42,14 +39,11 @@ export interface Lot {
   readonly itemId: string | null
 }
 
-export interface OfferFilter {
+interface OfferFilter {
   readonly conditions: ReadonlySet<string>
   readonly isStale: (offer: Offer) => boolean
-  /** Copies assumed when a listing is in stock but states no count. */
-  readonly unknownStock: number
 }
 
-/** Offers that can be bought now: ordinary product, chosen condition, priced, in stock, fresh. */
 export function lotsOf(intId: number, offers: readonly Offer[], filter: OfferFilter): Lot[] {
   const lots: Lot[] = []
   for (const offer of offers) {
@@ -62,7 +56,7 @@ export function lotsOf(intId: number, offers: readonly Offer[], filter: OfferFil
     )
       continue
     const unknown = offer.stock === null || offer.stock_precision === "none"
-    const stock = unknown ? filter.unknownStock : offer.stock
+    const stock = unknown ? 1 : offer.stock
     if (stock <= 0) continue
     lots.push({
       intId,
@@ -79,14 +73,10 @@ export function lotsOf(intId: number, offers: readonly Offer[], filter: OfferFil
   return lots
 }
 
-/**
- * Per card: the code's printings, any printing (cheapest first), one printing for every copy, or
- * set copies of named printings (the high-end preset, which may mix printings to make up the count).
- */
+export type PrintingSelection = "code" | "any" | number | "premium"
+
 export type PrintingChoice =
-  | "code"
-  | "any"
-  | number
+  | Exclude<PrintingSelection, "premium">
   | { readonly quotas: readonly (readonly [intId: number, copies: number])[] }
 
 export type PrintingPreset = "code" | "budget" | "premium"
@@ -125,6 +115,7 @@ export interface CardQuote {
   readonly missing: number
   /** Copies whose code printing is outside the accepted rarities and left out. */
   readonly blocked: number
+  readonly blockedFrom: readonly number[]
   /** Code printings outside the accepted rarities that other printings stand in for. */
   readonly replacedFrom: readonly number[]
   readonly replaced: number
@@ -155,13 +146,12 @@ export interface Quote {
   readonly exact: boolean
 }
 
-/** Up to this many shop sets are tried one by one; beyond it a local search picks the set. */
 const EXACT_SET_LIMIT = 20_000
 
 interface Group {
   readonly copies: number
   readonly lots: readonly Lot[]
-  readonly blocked?: true
+  readonly blockedFrom?: number
   readonly replacedFrom?: number
 }
 
@@ -170,7 +160,6 @@ interface Demand {
   readonly groups: readonly Group[]
 }
 
-/** The card's printings inside the accepted rarities. */
 function acceptedPrintings(
   card: DeckPriceCard,
   rarities: ReadonlySet<string>,
@@ -192,16 +181,25 @@ function demandOf(
 ): Demand {
   const copies = copiesOf(card)
   const accepted = acceptedPrintings(card, input.rarities).map((printing) => printing.intId)
-  const lotsOf = (id: number) => (input.lots.get(id) ?? []).filter((lot) => allowed.has(lot.shop))
-  const sorted = (ids: readonly number[]) => ids.flatMap(lotsOf).toSorted(byPrice)
+  const allowedLots = (id: number) =>
+    (input.lots.get(id) ?? []).filter((lot) => allowed.has(lot.shop))
+  const sorted = (ids: readonly number[]) => ids.flatMap(allowedLots).toSorted(byPrice)
   if (choice === "code") {
     const groups = [...card.codeCopies].map(([intId, count]): Group => {
       if (accepted.includes(intId)) return { copies: count, lots: sorted([intId]) }
+      if (!card.printings.some((printing) => printing.intId === intId))
+        return { copies: count, lots: [] }
       return input.outsideRarity === "replace"
         ? { copies: count, lots: sorted(accepted), replacedFrom: intId }
-        : { copies: count, lots: [], blocked: true }
+        : { copies: count, lots: [], blockedFrom: intId }
     })
-    return { card, groups }
+    // Flexible replacements can only spend stock left after filling the coded printings.
+    return {
+      card,
+      groups: groups.toSorted(
+        (a, b) => Number(a.replacedFrom !== undefined) - Number(b.replacedFrom !== undefined),
+      ),
+    }
   }
   if (typeof choice === "object") {
     // Each printing buys its own share; a share the chosen shops cannot fill shows as missing
@@ -215,7 +213,7 @@ function demandOf(
       })),
     }
   }
-  const ids = choice === "any" ? accepted : accepted.includes(choice) ? [choice] : accepted
+  const ids = choice === "any" ? accepted : accepted.includes(choice) ? [choice] : []
   return { card, groups: [{ copies, lots: sorted(ids) }] }
 }
 
@@ -225,32 +223,46 @@ interface Fill {
   readonly cost: number
 }
 
-/** Buys each group's copies from its first lots inside `mask`; cards never share a lot. */
+function fillDemand(
+  demand: Demand,
+  includes: (shop: string) => boolean,
+  buy: (lot: Lot, copies: number, group: Group) => void,
+): number {
+  const remaining = demand.groups.length > 1 ? new Map<Lot, number>() : undefined
+  let missing = 0
+  for (const group of demand.groups) {
+    let left = group.copies
+    for (const lot of group.lots) {
+      if (left === 0) break
+      if (!includes(lot.shop)) continue
+      const stock = remaining?.get(lot) ?? lot.stock
+      if (stock === 0) continue
+      const take = Math.min(left, stock)
+      left -= take
+      remaining?.set(lot, stock - take)
+      buy(lot, take, group)
+    }
+    missing += left
+  }
+  return missing
+}
+
 function fill(
   demands: readonly Demand[],
-  index: ReadonlyMap<string, number>,
+  index: ReadonlyMap<string, bigint>,
   shipping: readonly number[],
-  mask: number,
+  mask: bigint,
 ): Fill {
   let cost = 0
   let missing = 0
-  let used = 0
-  for (const demand of demands) {
-    for (const group of demand.groups) {
-      let left = group.copies
-      for (const lot of group.lots) {
-        if (left === 0) break
-        const bit = 1 << (index.get(lot.shop) ?? 31)
-        if ((mask & bit) === 0) continue
-        const take = Math.min(left, lot.stock)
-        cost += take * lot.price
-        left -= take
-        used |= bit
-      }
-      missing += left
-    }
+  let used = 0n
+  const includes = (shop: string) => Boolean(mask & (index.get(shop) ?? 0n))
+  const buy = (lot: Lot, copies: number) => {
+    cost += copies * lot.price
+    used |= index.get(lot.shop) ?? 0n
   }
-  for (const [i, fee] of shipping.entries()) if (used & (1 << i)) cost += fee
+  for (const demand of demands) missing += fillDemand(demand, includes, buy)
+  for (const [i, fee] of shipping.entries()) if (fee && used & (1n << BigInt(i))) cost += fee
   return { missing, cost }
 }
 
@@ -264,33 +276,32 @@ function combinationCount(n: number, k: number): number {
   return Math.round(count)
 }
 
-function* combinations(n: number, k: number): Generator<number> {
+function* combinations(bits: readonly bigint[], k: number): Generator<bigint> {
   const pick = Array.from({ length: k }, (_, i) => i)
   for (;;) {
-    yield pick.reduce((mask, i) => mask | (1 << i), 0)
+    yield pick.reduce((mask, i) => mask | (bits[i] ?? 0n), 0n)
     let i = k - 1
-    while (i >= 0 && pick[i] === n - k + i) i -= 1
+    while (i >= 0 && pick[i] === bits.length - k + i) i -= 1
     if (i < 0) return
     pick[i] = (pick[i] ?? 0) + 1
     for (let j = i + 1; j < k; j += 1) pick[j] = (pick[j - 1] ?? 0) + 1
   }
 }
 
-function popcount(mask: number): number {
+function popcount(mask: bigint): number {
   let count = 0
-  for (let rest = mask; rest !== 0; rest &= rest - 1) count += 1
+  for (let rest = mask; rest !== 0n; rest &= rest - 1n) count += 1
   return count
 }
 
-/** Greedy growth up to `k` shops, then single drops, adds and swaps while any lowers the cost. */
-function localSearch(evaluate: (mask: number) => Fill, n: number, k: number): number {
-  let mask = 0
+function localSearch(evaluate: (mask: bigint) => Fill, bits: readonly bigint[], k: number): bigint {
+  let mask = 0n
   let current = evaluate(mask)
   for (let size = 0; size < k; size += 1) {
-    let best: { mask: number; fill: Fill } | undefined
-    for (let shop = 0; shop < n; shop += 1) {
-      if (mask & (1 << shop)) continue
-      const next = mask | (1 << shop)
+    let best: { mask: bigint; fill: Fill } | undefined
+    for (const bit of bits) {
+      if (mask & bit) continue
+      const next = mask | bit
       const result = evaluate(next)
       if (best === undefined || better(result, best.fill)) best = { mask: next, fill: result }
     }
@@ -300,11 +311,10 @@ function localSearch(evaluate: (mask: number) => Fill, n: number, k: number): nu
   }
   for (let improved = true; improved;) {
     improved = false
-    const moves: number[] = []
-    for (let a = 0; a < n; a += 1) {
-      moves.push(mask ^ (1 << a))
-      for (let b = 0; b < n; b += 1)
-        if (mask & (1 << a) && !(mask & (1 << b))) moves.push((mask & ~(1 << a)) | (1 << b))
+    const moves: bigint[] = []
+    for (const a of bits) {
+      moves.push(mask ^ a)
+      if (mask & a) for (const b of bits) if (!(mask & b)) moves.push((mask ^ a) | b)
     }
     for (const next of moves) {
       if (popcount(next) > k) continue
@@ -322,90 +332,87 @@ function localSearch(evaluate: (mask: number) => Fill, n: number, k: number): nu
 
 function chooseShops(
   demands: readonly Demand[],
-  index: ReadonlyMap<string, number>,
+  index: ReadonlyMap<string, bigint>,
   shipping: readonly number[],
   mode: ShopMode,
-): { mask: number; exact: boolean } {
+): { mask: bigint; exact: boolean } {
   const n = index.size
   if (mode.kind === "chosen") {
-    const mask = mode.shops.reduce(
-      (bits, shop) => (index.has(shop) ? bits | (1 << (index.get(shop) ?? 0)) : bits),
-      0,
-    )
+    const mask = mode.shops.reduce((bits, shop) => bits | (index.get(shop) ?? 0n), 0n)
     return { mask, exact: true }
   }
-  const evaluate = (mask: number) => fill(demands, index, shipping, mask)
+  const bits = [...index.values()]
+  const evaluate = (mask: bigint) => fill(demands, index, shipping, mask)
   const k = mode.maxShops === null ? n : Math.min(mode.maxShops, n)
   const free = shipping.every((fee) => fee === 0)
   // Without shipping another shop never costs more, so sets of exactly k shops are enough; with
   // shipping a smaller set can win, so every size up to k is tried.
   const sizes = free ? [k] : Array.from({ length: k }, (_, i) => i + 1)
   const count = sizes.reduce((sum, size) => sum + combinationCount(n, size), 0)
-  if (count > EXACT_SET_LIMIT) return { mask: localSearch(evaluate, n, k), exact: false }
-  let best: { mask: number; fill: Fill } | undefined
+  if (count > EXACT_SET_LIMIT) return { mask: localSearch(evaluate, bits, k), exact: false }
+  let best: { mask: bigint; fill: Fill } | undefined
   for (const size of sizes) {
-    for (const mask of combinations(n, size)) {
+    for (const mask of combinations(bits, size)) {
       const result = evaluate(mask)
       if (best === undefined || better(result, best.fill)) best = { mask, fill: result }
     }
   }
-  return { mask: best?.mask ?? 0, exact: true }
+  return { mask: best?.mask ?? 0n, exact: true }
 }
 
 export function quoteDeck(input: QuoteInput): Quote {
-  const shops = [...new Set(input.shops)].slice(0, 30)
+  const shops = [...new Set(input.shops)]
   const allowed = new Set(shops)
-  const index = new Map(shops.map((shop, i) => [shop, i]))
-  const fees = shops.map((shop) => Math.max(0, input.shipping.get(shop) ?? 0))
+  const index = new Map(shops.map((shop, i) => [shop, 1n << BigInt(i)]))
+  const fees = new Map(shops.map((shop) => [shop, Math.max(0, input.shipping.get(shop) ?? 0)]))
   const demands = input.cards.map((card) =>
     demandOf(card, input.choices.get(card.key) ?? "code", input, allowed),
   )
-  const { mask, exact } = chooseShops(demands, index, fees, input.mode)
+  const { mask, exact } = chooseShops(demands, index, [...fees.values()], input.mode)
+  const includes = (shop: string) => Boolean(mask & (index.get(shop) ?? 0n))
   const perShop = new Map<string, { total: number; copies: number }>()
   const cards = demands.map((demand): CardQuote => {
-    const lines: QuoteLine[] = []
-    let missing = 0
+    const purchases = new Map<Lot, number>()
+    const blockedFrom: number[] = []
     let blocked = 0
     let replaced = 0
     let subtotal = 0
     let copies = 0
     const replacedFrom: number[] = []
     for (const group of demand.groups) {
-      let left = group.copies
       copies += group.copies
-      if (group.blocked) blocked += group.copies
-      if (group.replacedFrom !== undefined) {
-        replacedFrom.push(group.replacedFrom)
-        replaced += group.copies
+      if (group.blockedFrom !== undefined) {
+        blocked += group.copies
+        blockedFrom.push(group.blockedFrom)
       }
-      for (const lot of group.lots) {
-        if (left === 0) break
-        if ((mask & (1 << (index.get(lot.shop) ?? 31))) === 0) continue
-        const take = Math.min(left, lot.stock)
-        lines.push({ lot, copies: take })
-        subtotal += take * lot.price
-        left -= take
-        const shop = perShop.get(lot.shop) ?? { total: 0, copies: 0 }
-        shop.total += take * lot.price
-        shop.copies += take
-        perShop.set(lot.shop, shop)
-      }
-      missing += left
     }
+    const missing = fillDemand(demand, includes, (lot, take, group) => {
+      if (group.replacedFrom !== undefined) {
+        if (!replacedFrom.includes(group.replacedFrom)) replacedFrom.push(group.replacedFrom)
+        replaced += take
+      }
+      purchases.set(lot, (purchases.get(lot) ?? 0) + take)
+      subtotal += take * lot.price
+      const shop = perShop.get(lot.shop) ?? { total: 0, copies: 0 }
+      shop.total += take * lot.price
+      shop.copies += take
+      perShop.set(lot.shop, shop)
+    })
     return {
       card: demand.card,
-      lines,
+      lines: [...purchases].map(([lot, copies]) => ({ lot, copies })),
       copies,
       missing,
       blocked,
+      blockedFrom,
       replaced,
       replacedFrom,
-      noPrice: demand.groups.every((group) => group.blocked || group.lots.length === 0),
+      noPrice: demand.groups.every((group) => group.lots.length === 0),
       subtotal,
     }
   })
   const used = [...perShop]
-    .map(([shop, value]) => ({ shop, ...value, shipping: fees[index.get(shop) ?? 0] ?? 0 }))
+    .map(([shop, value]) => ({ shop, ...value, shipping: fees.get(shop) ?? 0 }))
     .toSorted((a, b) => b.total - a.total)
   const cardsTotal = cards.reduce((sum, card) => sum + card.subtotal, 0)
   const shippingTotal = used.reduce((sum, shop) => sum + shop.shipping, 0)
@@ -434,10 +441,6 @@ export function lowestPrice(
   return best
 }
 
-/**
- * The collector's choice for one card, decided on every allowed shop: the dearest printing they
- * can supply in full; when none can, the dearest printings first, each up to the copies on offer.
- */
 function premiumQuotas(
   card: DeckPriceCard,
   lots: ReadonlyMap<number, readonly Lot[]>,
@@ -478,7 +481,6 @@ function premiumQuotas(
   return quotas
 }
 
-/** The printing choice every card gets under a preset. */
 export function presetChoices(
   preset: PrintingPreset,
   cards: readonly DeckPriceCard[],
@@ -496,20 +498,22 @@ export function presetChoices(
   )
 }
 
-export function choiceKey(choice: PrintingChoice | undefined): string {
+function choiceKey(choice: PrintingChoice | undefined): string {
   return typeof choice === "object"
     ? "quotas:" + choice.quotas.map(([id, count]) => String(id) + "x" + String(count)).join(",")
     : String(choice)
 }
 
-/** The preset whose choices the current ones equal, or "custom". */
 export function presetOf(
   choices: ReadonlyMap<string, PrintingChoice>,
   presets: Readonly<Record<PrintingPreset, ReadonlyMap<string, PrintingChoice>>>,
 ): PrintingPreset | "custom" {
   for (const preset of ["code", "budget", "premium"] as const) {
     const expected = presets[preset]
-    if ([...expected].every(([key, choice]) => choiceKey(choices.get(key)) === choiceKey(choice)))
+    if (
+      choices.size === expected.size &&
+      [...expected].every(([key, choice]) => choiceKey(choices.get(key)) === choiceKey(choice))
+    )
       return preset
   }
   return "custom"

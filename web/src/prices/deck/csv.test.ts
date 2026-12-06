@@ -33,8 +33,9 @@ const quote: Quote = {
       copies: 3,
       missing: 2,
       blocked: 0,
+      blockedFrom: [],
       replacedFrom: [1],
-      replaced: 3,
+      replaced: 1,
       noPrice: false,
       subtotal: 100,
     },
@@ -44,7 +45,7 @@ const quote: Quote = {
   shippingTotal: 50,
   missingCopies: 2,
   blockedCopies: 0,
-  replacedCopies: 3,
+  replacedCopies: 1,
   shops: [{ shop: "shop-a", total: 100, copies: 1, shipping: 50 }],
   exact: true,
 }
@@ -52,7 +53,19 @@ const quote: Quote = {
 describe("quoteCsv", () => {
   it("writes lines, shortages, shipping and the total, safe for spreadsheets", () => {
     const csv = quoteCsv(quote, {
-      header: ["h"],
+      header: [
+        "Section",
+        "Card",
+        "Card no.",
+        "Rarity",
+        "Shop",
+        "Condition",
+        "Price",
+        "Qty",
+        "Subtotal",
+        "Note",
+        "Link",
+      ],
       section: () => "main",
       shopName: (id) => id.toUpperCase(),
       link: (item, cardNo) => "https://shop-a.example/" + String(item.itemId) + "?n=" + cardNo,
@@ -67,7 +80,7 @@ describe("quoteCsv", () => {
       incomplete: "incomplete",
     })
     expect(csv.split("\r\n")).toEqual([
-      "h",
+      "Section,Card,Card no.,Rarity,Shop,Condition,Price,Qty,Subtotal,Note,Link",
       `main,"'=SUM(A1), x",X-2,SR,SHOP-A,a,100,1,100,was X-1 / lower bound,https://shop-a.example/9?n=X-2`,
       `main,"'=SUM(A1), x",,,,,,2,,short,`,
       "shipping,,,,SHOP-A,,,,50,,",

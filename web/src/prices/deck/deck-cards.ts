@@ -1,6 +1,3 @@
-// A deck code as the cards and printings a quote prices. Pure: the catalog and the deck facts come
-// in as plain lookups, so the Discord bot can build the same input from its own snapshot.
-
 import type { CardSummary, Row } from "../../data"
 import type { DeckCodePayload } from "../../domain/deck/code"
 import { filterRarity, PREMIUM_RARITY } from "../../domain/rarityFilter"
@@ -33,13 +30,10 @@ export interface DeckPriceInput {
   readonly cards: readonly DeckPriceCard[]
   /** Family codes of the price files the cards are in. */
   readonly families: readonly string[]
-  /** Copies whose printing the snapshot does not know. */
-  readonly unresolved: number
 }
 
 const text = (value: unknown): string => (typeof value === "string" ? value : "")
 
-/** Rarity filter token of a printing: the ladder code, `premium`, `pr` or `unrated`. */
 function rarityTokenOf(
   printing: { readonly rarityCode: string | null; readonly premium?: boolean | null | undefined },
   owner: string | undefined,
@@ -55,23 +49,19 @@ export function deckPriceCards(
     readonly includeSide: boolean
     readonly nameOf: (summary: CardSummary | undefined, fallback: string) => string
     readonly rarityOf: (summary: CardSummary | undefined, code: string | null) => string
+    readonly unknownName: (intId: number) => string
   },
 ): DeckPriceInput {
   const byCard = new Map<string, { sections: Set<DeckPriceSection>; copies: Map<number, number> }>()
-  let unresolved = 0
   const add = (section: DeckPriceSection, intId: number, count: number) => {
-    const printing = lookup.printingByIntId(intId)
-    if (printing === undefined) {
-      unresolved += count
-      return
-    }
-    const entry = byCard.get(printing.cardId) ?? {
+    const cardId = lookup.printingByIntId(intId)?.cardId ?? `unresolved:${String(intId)}`
+    const entry = byCard.get(cardId) ?? {
       sections: new Set<DeckPriceSection>(),
       copies: new Map<number, number>(),
     }
     entry.sections.add(section)
     entry.copies.set(intId, (entry.copies.get(intId) ?? 0) + count)
-    byCard.set(printing.cardId, entry)
+    byCard.set(cardId, entry)
   }
   if (payload.leader !== null) add("leader", payload.leader, 1)
   for (const card of payload.main) add("main", card.intId, card.count)
@@ -79,11 +69,16 @@ export function deckPriceCards(
   if (options.includeSide) for (const card of payload.side) add("side", card.intId, card.count)
 
   const families = new Set<string>()
-  const cards = [...byCard].flatMap(([cardId, entry]): DeckPriceCard[] => {
+  const cards = [...byCard].map(([cardId, entry]): DeckPriceCard => {
     const facts = lookup.factsOf(cardId)
     if (facts === undefined) {
-      for (const count of entry.copies.values()) unresolved += count
-      return []
+      return {
+        key: cardId,
+        name: [...entry.copies.keys()].map(options.unknownName).join(", "),
+        sections: [...entry.sections],
+        codeCopies: entry.copies,
+        printings: [],
+      }
     }
     // Prices are filed under the card's home family, reprints included.
     const family = text(lookup.family(text(lookup.card(cardId)?.["home_set_id"]))?.["code"])
@@ -106,15 +101,13 @@ export function deckPriceCards(
         },
       ]
     })
-    return [
-      {
-        key: cardId,
-        name: options.nameOf(facts.summary, facts.name),
-        sections: [...entry.sections],
-        codeCopies: entry.copies,
-        printings,
-      },
-    ]
+    return {
+      key: cardId,
+      name: options.nameOf(facts.summary, facts.name),
+      sections: [...entry.sections],
+      codeCopies: entry.copies,
+      printings,
+    }
   })
-  return { cards, families: [...families].sort(), unresolved }
+  return { cards, families: [...families].sort() }
 }

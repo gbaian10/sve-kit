@@ -5,11 +5,12 @@ import userEvent from "@testing-library/user-event"
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { routes } from "../../app/routes"
-import { encodeDeckCode } from "../../domain/deck/code"
+import { type DeckCodePayload, encodeDeckCode } from "../../domain/deck/code"
 import { DEFAULT_PREFS, prefsStore } from "../../settings"
 import { renderRoutes } from "../../test-utils"
 import { TestAppWorker } from "../../test-utils/app-workers"
 import { routeFixtureFetch, stubFixtureFetch } from "../../test-utils/fixture-fetch"
+import { setPricePrefs } from "../prefs"
 
 const SHOPS = "v1/shops." + "b".repeat(64) + ".json"
 const LATEST = {
@@ -91,7 +92,7 @@ const files: Record<string, unknown> = {
   },
 }
 
-const deck = (edition: "jp" | "en") =>
+const deck = (edition: "jp" | "en", patch: Partial<DeckCodePayload> = {}) =>
   encodeDeckCode({
     edition,
     format: "standard",
@@ -104,6 +105,7 @@ const deck = (edition: "jp" | "en") =>
     evolve: [],
     side: [],
     name: "Priced deck",
+    ...patch,
   })
 
 const requests: string[] = []
@@ -133,7 +135,7 @@ afterAll(() => {
 })
 
 async function open(code: string) {
-  await renderRoutes(routes, { initialEntries: ["/decks/prices?d=" + code], language: "en" })
+  return renderRoutes(routes, { initialEntries: ["/decks/prices?d=" + code], language: "en" })
 }
 
 const total = () => screen.getByRole("region", { name: "Total" })
@@ -179,26 +181,83 @@ describe("deck prices", () => {
 
   it("keeps the filters on this device, marks rarities left out, and resets", async () => {
     const user = userEvent.setup()
-    await open(deck("jp"))
+    const view = await open(deck("jp"))
     const rarities = await screen.findByRole("group", { name: "Rarity" }, { timeout: 25_000 })
     await user.click(within(rarities).getByRole("button", { name: "Clear" }))
     expect(total()).toHaveTextContent("￥0")
     expect(total()).toHaveTextContent("6 cards missing or short")
-    const stored = prefsStore.get().extensions["deckPrices"] as { excludedRarities: string[] }
-    expect(stored.excludedRarities.length).toBeGreaterThan(0)
 
     await user.click(screen.getByRole("radio", { name: "Replace automatically" }))
     // Nothing is accepted, so there is nothing to replace with either.
     expect(total()).toHaveTextContent("6 cards missing or short")
+    expect(total()).not.toHaveTextContent("cards replaced")
+
+    view.unmount()
+    await open(deck("jp"))
+    expect(await screen.findByRole("region", { name: "Total" })).toHaveTextContent("￥0")
+    expect(screen.getByRole("radio", { name: "Replace automatically" })).toBeChecked()
 
     await user.click(screen.getByRole("button", { name: "Reset filters" }))
     expect(total()).toHaveTextContent("￥1,550")
-    expect(prefsStore.get().extensions["deckPrices"]).toMatchObject({
-      conditions: ["a", "a-"],
-      excludedRarities: [],
-      outsideRarity: "missing",
-    })
+    expect(screen.getByRole("radio", { name: "Mark as missing" })).toBeChecked()
   }, 60_000)
+
+  it("keeps chosen shops and reprices per-card high-end choices after adding the maybeboard", async () => {
+    const user = userEvent.setup()
+    await open(
+      deck("jp", {
+        leader: null,
+        side: [
+          { intId: 1001, count: 1 },
+          { intId: 2001, count: 1 },
+        ],
+      }),
+    )
+    const detail = await screen.findByRole("region", { name: "Details" })
+    const [printing] = within(detail).getAllByRole<HTMLSelectElement>("combobox", {
+      name: /^Printing/,
+    })
+    if (printing === undefined) throw new Error("Expected a printing selector")
+    const printingLabel = printing.getAttribute("aria-label") ?? ""
+    await user.selectOptions(printing, "High-end (automatic)")
+    await user.click(screen.getByRole("radio", { name: "Chosen shops" }))
+    const pricing = screen.getByRole("region", { name: "Pricing" })
+    await user.click(within(pricing).getByRole("button", { name: "Shop B" }))
+    expect(total()).toHaveTextContent("￥1,100")
+
+    await user.click(screen.getByRole("switch", { name: "Also price the maybeboard" }))
+    const after = await screen.findByRole("region", { name: "Total" })
+    expect(after).toHaveTextContent("￥1,200")
+    expect(after).toHaveTextContent("1 cards missing or short")
+    expect(screen.getByRole("combobox", { name: printingLabel })).toHaveDisplayValue(
+      "High-end (automatic)",
+    )
+    expect(
+      within(screen.getByRole("region", { name: "Pricing" })).getByRole("button", {
+        name: "Shop B",
+      }),
+    ).toHaveAttribute("aria-pressed", "false")
+  }, 30_000)
+
+  it("counts printings absent from the snapshot as missing", async () => {
+    await open(deck("jp", { leader: null, main: [{ intId: 999_999, count: 2 }] }))
+    expect(await screen.findByRole("region", { name: "Total" })).toHaveTextContent(
+      "2 cards missing or short",
+    )
+    expect(
+      within(screen.getByRole("region", { name: "Cards left out of the total" })).getByText(
+        "Unknown printing (ID 999999)",
+      ),
+    ).toBeVisible()
+  })
+
+  it("offers no pricing controls and requests no prices when card prices are disabled", async () => {
+    setPricePrefs({ enabled: false })
+    await open(deck("jp"))
+    expect(await screen.findByText("Card prices are turned off in the settings.")).toBeVisible()
+    expect(screen.queryByRole("button", { name: "Read" })).toBeNull()
+    expect(requests).toEqual([])
+  })
 
   it("exports the shown quote as CSV with product links", async () => {
     const user = userEvent.setup()

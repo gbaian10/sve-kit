@@ -4,18 +4,21 @@
  * a per-theme default when no accent is chosen. tests/tokens.test.ts checks all of that.
  */
 
-:root {
-  /* Shop price condition grades (A green to D red), the same in both themes so a grade keeps its
-     colour everywhere it appears, Discord badges included. */
-  --condition-a: #2f9e4f;
-  --condition-a-minus: #7fb02a;
-  --condition-b: #d39a00;
-  --condition-c: #e2761b;
-  --condition-d: #d63d3d;
-  --condition-graded: #7a5bd6;
-  --condition-unknown: #767c85;
-  --condition-ink: #fff;
+/* Drop the default palette. Inlining keeps the grade colours out of builds without price chips. */
+@theme inline {
+  --color-*: initial;
+  --color-condition-a: #2f9e4f;
+  --color-condition-a-minus: #7fb02a;
+  --color-condition-b: #d39a00;
+  --color-condition-c: #e2761b;
+  --color-condition-d: #d63d3d;
+  --color-condition-graded: #7a5bd6;
+  --color-condition-unknown: #666d77;
+  --color-condition-ink: #fff;
+  --color-condition-ink-dark: #15181c;
+}
 
+:root {
   color-scheme: light;
 
   --bg: #e3e6ea;

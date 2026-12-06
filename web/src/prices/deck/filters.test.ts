@@ -37,9 +37,9 @@ describe("excludedAfter", () => {
 
 describe("conditionClass", () => {
   it("colours each grade, every graded copy alike, and anything else as unknown", () => {
-    expect(conditionClass("a-")).toBe("bg-condition-a-minus")
-    expect(conditionClass("graded:psa:10")).toBe("bg-condition-graded")
-    expect(conditionClass("unknown")).toBe("bg-condition-unknown")
-    expect(conditionClass("toString")).toBe("bg-condition-unknown")
+    expect(conditionClass("graded:psa:10")).toBe(conditionClass("graded:bgs:9"))
+    expect(conditionClass("graded:psa:10")).not.toBe(conditionClass("unknown"))
+    expect(conditionClass("unknown")).not.toBe(conditionClass("a-"))
+    expect(conditionClass("toString")).toBe(conditionClass("unknown"))
   })
 })

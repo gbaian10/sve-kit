@@ -3,7 +3,6 @@ import { Link } from "react-router"
 
 import { useDeckPriceCopy } from "./copy"
 
-/** The deck builder's way into the price page, carrying the deck's share code. */
 export function DeckPriceLink({ code }: { readonly code: string }): React.ReactNode {
   const copy = useDeckPriceCopy()
   return (

@@ -1,3 +1,5 @@
+import { useMemo } from "react"
+
 import { prefsStore, usePrefs } from "../../settings"
 
 export type MaxShops = "1" | "2" | "3" | "4"
@@ -69,7 +71,8 @@ function readPrefs(value: unknown): DeckPricePrefs {
 }
 
 export function useDeckPricePrefs(): DeckPricePrefs {
-  return readPrefs(usePrefs().extensions[KEY])
+  const saved = usePrefs().extensions[KEY]
+  return useMemo(() => readPrefs(saved), [saved])
 }
 
 export function setDeckPricePrefs(patch: Partial<DeckPricePrefs>) {

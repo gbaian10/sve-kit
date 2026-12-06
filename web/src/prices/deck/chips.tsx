@@ -3,7 +3,6 @@ import type { ReactNode } from "react"
 
 import { cn } from "../../components/ui/cn"
 
-/** A chip that shows at a glance whether it is chosen; the caller gives each state its look. */
 export function ToggleChip({
   pressed,
   label,
@@ -35,7 +34,6 @@ export function ToggleChip({
   )
 }
 
-/** A shop chip: chosen ones are filled and ticked, the others dashed and struck through. */
 export function ShopChip({
   pressed,
   label,

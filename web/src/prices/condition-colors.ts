@@ -1,17 +1,15 @@
-// Condition grades as colour classes; the colours are tokens (src/styles), the same palette the
-// Discord bot's condition badges use.
 const CONDITION_CLASSES: Readonly<Record<string, string>> = {
-  a: "bg-condition-a",
-  "a-": "bg-condition-a-minus",
-  b: "bg-condition-b",
-  c: "bg-condition-c",
-  d: "bg-condition-d",
+  a: "bg-condition-a text-condition-ink-dark",
+  "a-": "bg-condition-a-minus text-condition-ink-dark",
+  b: "bg-condition-b text-condition-ink-dark",
+  c: "bg-condition-c text-condition-ink-dark",
+  d: "bg-condition-d text-condition-ink",
 }
 
-/** The background class of a grade; graded copies share one, anything else is "unknown". */
 export function conditionClass(condition: string): string {
-  if (condition.startsWith("graded:")) return "bg-condition-graded"
+  if (condition.startsWith("graded:")) return "bg-condition-graded text-condition-ink"
+  const unknown = "bg-condition-unknown text-condition-ink"
   return Object.hasOwn(CONDITION_CLASSES, condition)
-    ? (CONDITION_CLASSES[condition] ?? "bg-condition-unknown")
-    : "bg-condition-unknown"
+    ? (CONDITION_CLASSES[condition] ?? unknown)
+    : unknown
 }

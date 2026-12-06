@@ -20,6 +20,7 @@ import {
   presetOf,
   type PrintingChoice,
   type PrintingPreset,
+  type PrintingSelection,
   quoteDeck,
   type ShopMode,
 } from "./calc"
@@ -60,7 +61,8 @@ export function DeckPricesPage() {
   const prefs = usePricePrefs()
   const [params, setParams] = useSearchParams()
   const param = params.get(CODE_PARAM) ?? ""
-  const [text, setText] = useState(param)
+  const [draft, setDraft] = useState({ param, text: param })
+  const text = draft.param === param ? draft.text : param
   const payload = useMemo(() => readCode(param), [param])
   const inputId = useId()
 
@@ -77,50 +79,61 @@ export function DeckPricesPage() {
         <PageTitle>{copy.title}</PageTitle>
         <Badge tone="warning">{copy.devOnly}</Badge>
       </div>
-      <p className="text-14 text-pretty text-text-2 print:hidden">{copy.intro}</p>
-      {!prefs.enabled && <Notice tone="info">{copy.notEnabled}</Notice>}
-      <form onSubmit={submit} className="flex flex-wrap items-end gap-2 print:hidden">
-        <label htmlFor={inputId} className="sr-only">
-          {copy.codeLabel}
-        </label>
-        <textarea
-          id={inputId}
-          rows={1}
-          value={text}
-          onChange={(event) => {
-            setText(event.target.value)
-          }}
-          onKeyDown={(event) => {
-            // A code is one line; Enter reads it like the button.
-            if (event.key === "Enter" && !event.nativeEvent.isComposing) {
-              event.preventDefault()
-              event.currentTarget.form?.requestSubmit()
-            }
-          }}
-          placeholder={copy.codeLabel}
-          autoComplete="off"
-          spellCheck={false}
-          className="field-sizing-content min-h-10 min-w-0 flex-1 basis-64 resize-none rounded-control border border-border bg-surface-1 px-3 py-2 font-mono text-13 break-all"
-        />
-        <Button type="submit" variant="primary">
-          {copy.read}
-        </Button>
-      </form>
-      {payload === "bad" && (
-        <Notice tone="danger" role="alert">
-          {copy.badCode}
-        </Notice>
-      )}
-      {payload !== null && payload !== "bad" && payload.edition === "en" && (
-        <Notice tone="warning" role="alert">
-          {copy.enDeck}
-        </Notice>
-      )}
-      {payload !== null && payload !== "bad" && payload.edition === "jp" && prefs.enabled && (
-        <DeckQuote key={param} payload={payload} />
+      {!prefs.enabled ? (
+        <Notice tone="info">{copy.notEnabled}</Notice>
+      ) : (
+        <>
+          <p className="text-14 text-pretty text-text-2 print:hidden">{copy.intro}</p>
+          <form onSubmit={submit} className="flex flex-wrap items-end gap-2 print:hidden">
+            <label htmlFor={inputId} className="sr-only">
+              {copy.codeLabel}
+            </label>
+            <textarea
+              id={inputId}
+              rows={1}
+              value={text}
+              onChange={(event) => {
+                setDraft({ param, text: event.target.value })
+              }}
+              onKeyDown={(event) => {
+                // A code is one line; Enter reads it like the button.
+                if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+                  event.preventDefault()
+                  event.currentTarget.form?.requestSubmit()
+                }
+              }}
+              placeholder={copy.codeLabel}
+              autoComplete="off"
+              spellCheck={false}
+              className="field-sizing-content min-h-10 min-w-0 flex-1 basis-64 resize-none rounded-control border border-border bg-surface-1 px-3 py-2 font-mono text-13 break-all"
+            />
+            <Button type="submit" variant="primary">
+              {copy.read}
+            </Button>
+          </form>
+          {payload === "bad" && (
+            <Notice tone="danger" role="alert">
+              {copy.badCode}
+            </Notice>
+          )}
+          {payload !== null && payload !== "bad" && payload.edition === "en" && (
+            <Notice tone="warning" role="alert">
+              {copy.enDeck}
+            </Notice>
+          )}
+          {payload !== null && payload !== "bad" && payload.edition === "jp" && (
+            <DeckQuote key={param} payload={payload} />
+          )}
+        </>
       )}
     </div>
   )
+}
+
+interface QuoteSelection {
+  readonly base: PrintingPreset
+  readonly overrides: ReadonlyMap<string, PrintingSelection>
+  readonly chosen: readonly string[] | null
 }
 
 function DeckQuote({ payload }: { readonly payload: DeckCodePayload }) {
@@ -129,6 +142,11 @@ function DeckQuote({ payload }: { readonly payload: DeckCodePayload }) {
   const { t: priceText } = usePriceCopy()
   const prefs = useDeckPricePrefs()
   const [includeSide, setIncludeSide] = useState(false)
+  const [selection, setSelection] = useState<QuoteSelection>({
+    base: "code",
+    overrides: new Map(),
+    chosen: null,
+  })
   const accepted = useMemo(() => new Set(prefs.conditions), [prefs.conditions])
   const data = useDeckPriceData(payload, includeSide, accepted)
 
@@ -150,6 +168,8 @@ function DeckQuote({ payload }: { readonly payload: DeckCodePayload }) {
       data={data}
       includeSide={includeSide}
       onIncludeSide={setIncludeSide}
+      selection={selection}
+      onSelection={setSelection}
       sectionLabel={(section) =>
         section === "leader" ? t("decks.leader") : t(`decks.section.${section}`)
       }
@@ -163,6 +183,8 @@ function ReadyQuote({
   data,
   includeSide,
   onIncludeSide,
+  selection,
+  onSelection,
   sectionLabel,
   editionLabel,
 }: {
@@ -170,6 +192,8 @@ function ReadyQuote({
   readonly data: Extract<DeckPriceData, { state: "ready" }>
   readonly includeSide: boolean
   readonly onIncludeSide: (include: boolean) => void
+  readonly selection: QuoteSelection
+  readonly onSelection: (selection: QuoteSelection) => void
   readonly sectionLabel: (section: DeckPriceSection) => string
   readonly editionLabel: string
 }) {
@@ -192,9 +216,7 @@ function ReadyQuote({
   const conditions = useMemo(() => new Set(prefs.conditions), [prefs.conditions])
   const shipping = useMemo(() => new Map(Object.entries(prefs.shipping)), [prefs.shipping])
 
-  const [base, setBase] = useState<PrintingPreset>("code")
-  const [overrides, setOverrides] = useState<ReadonlyMap<string, PrintingChoice>>(new Map())
-  const [chosen, setChosen] = useState<readonly string[] | null>(null)
+  const { base, overrides, chosen } = selection
 
   const presets = useMemo(
     () => ({
@@ -206,7 +228,10 @@ function ReadyQuote({
   )
   const choices = useMemo(() => {
     const next = new Map(presets[base])
-    for (const [key, choice] of overrides) next.set(key, choice)
+    for (const [key, override] of overrides) {
+      const choice = override === "premium" ? presets.premium.get(key) : override
+      if (next.has(key) && choice !== undefined) next.set(key, choice)
+    }
     return next
   }, [presets, base, overrides])
   const preset = presetOf(choices, presets)
@@ -230,7 +255,6 @@ function ReadyQuote({
     () => quoteWith(choices, { kind: "cheapest", maxShops }),
     [quoteWith, choices, maxShops],
   )
-  // Chosen shops start as the ones the cheapest combination buys from.
   const chosenShops = useMemo(
     () => chosen ?? cheapest.shops.map((shop) => shop.shop),
     [chosen, cheapest],
@@ -248,12 +272,15 @@ function ReadyQuote({
           const set = name === "custom" ? choices : presets[name]
           return {
             name,
-            limited: quoteWith(set, { kind: "cheapest", maxShops }),
+            limited: name === preset ? cheapest : quoteWith(set, { kind: "cheapest", maxShops }),
             unlimited: quoteWith(set, { kind: "cheapest", maxShops: null }),
-            chosen: quoteWith(set, { kind: "chosen", shops: chosenShops }),
+            chosen:
+              name === preset
+                ? chosenQuote
+                : quoteWith(set, { kind: "chosen", shops: chosenShops }),
           }
         }),
-    [quoteWith, presets, choices, preset, maxShops, chosenShops],
+    [quoteWith, presets, choices, preset, cheapest, chosenQuote, maxShops, chosenShops],
   )
 
   const exportCsv = () => {
@@ -301,12 +328,13 @@ function ReadyQuote({
         prefs={prefs}
         preset={preset}
         onPreset={(value) => {
-          setBase(value)
-          setOverrides(new Map())
+          onSelection({ ...selection, base: value, overrides: new Map() })
         }}
         shops={allowed}
         chosen={chosenShops}
-        onChosen={setChosen}
+        onChosen={(value) => {
+          onSelection({ ...selection, chosen: value })
+        }}
         shopName={shopName}
         includeSide={includeSide}
         onIncludeSide={onIncludeSide}
@@ -316,6 +344,7 @@ function ReadyQuote({
       <QuoteDetails
         quote={shown}
         imageSize={prefs.images}
+        edition={payload.edition}
         context={{
           shops: data.shops,
           shopName,
@@ -327,9 +356,8 @@ function ReadyQuote({
           allowed: allowedSet,
           rarities,
           choices,
-          premiumChoice: (key) => presets.premium.get(key),
           onChoice: (key, choice) => {
-            setOverrides(new Map(overrides).set(key, choice))
+            onSelection({ ...selection, overrides: new Map(overrides).set(key, choice) })
           },
         }}
         actions={

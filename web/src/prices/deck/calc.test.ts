@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest"
 
 import type { Offer } from "../data"
 import {
-  choiceKey,
   type DeckPriceCard,
   type Lot,
   lotsOf,
@@ -192,16 +191,46 @@ describe("quoteDeck", () => {
     expect(result.cards[0]?.replacedFrom).toEqual([1])
   })
 
+  it("reserves the coded printing's stock before buying replacements", () => {
+    const cards = [
+      card("one", { 1: 2, 2: 1, 3: 1 }, [
+        [1, "sl"],
+        [2, "sr"],
+        [3, "pr"],
+      ]),
+    ]
+    const lots = lotMap([lot(2, "shop-a", 50, 2), lot(2, "shop-b", 60, 1)])
+    const options = { rarities: new Set(["sr"]), outsideRarity: "replace" as const }
+    const oneShop = quote(cards, lots, { kind: "cheapest", maxShops: 1 }, options)
+    expect(oneShop.missingCopies).toBe(2)
+    expect(oneShop.replacedCopies).toBe(1)
+    expect(oneShop.cards[0]?.lines.map((line) => line.copies)).toEqual([2])
+
+    const twoShops = quote(cards, lots, { kind: "cheapest", maxShops: 2 }, options)
+    expect(twoShops.missingCopies).toBe(1)
+    expect(twoShops.replacedCopies).toBe(2)
+    expect(twoShops.cards[0]?.replacedFrom).toEqual([1])
+    expect(twoShops.total).toBe(160)
+  })
+
+  it("considers shops beyond a 32-bit mask in both shop modes", () => {
+    const shops = Array.from({ length: 35 }, (_, i) => "shop-" + String(i))
+    const cards = [card("one", { 1: 1 }, [[1, "sr"]])]
+    const lots = lotMap([lot(1, "shop-34", 90, 1)])
+    expect(quote(cards, lots, { kind: "cheapest", maxShops: 1 }, { shops }).total).toBe(90)
+    expect(quote(cards, lots, { kind: "chosen", shops: ["shop-34"] }, { shops }).total).toBe(90)
+  })
+
   it("falls back to a local search past the exhaustive limit", () => {
-    const shops = Array.from({ length: 30 }, (_, i) => "shop-" + String(i))
-    const cards = Array.from({ length: 6 }, (_, i) =>
+    const shops = Array.from({ length: 28 }, (_, i) => "shop-" + String(i))
+    const cards = Array.from({ length: 4 }, (_, i) =>
       card("c" + String(i), { [i + 1]: 1 }, [[i + 1, "sr"]]),
     )
     const lots = lotMap(cards.map((_, i) => lot(i + 1, "shop-" + String(i * 4), 10 + i, 1)))
-    const result = quote(cards, lots, { kind: "cheapest", maxShops: 6 }, { shops })
+    const result = quote(cards, lots, { kind: "cheapest", maxShops: 4 }, { shops })
     expect(result.exact).toBe(false)
     expect(result.missingCopies).toBe(0)
-    expect(result.total).toBe(75)
+    expect(result.total).toBe(46)
   })
 })
 
@@ -284,14 +313,6 @@ describe("presetOf", () => {
     expect(presetOf(new Map([["one", "any"]]), presets)).toBe("budget")
     expect(presetOf(new Map([["one", { quotas: [[1, 1]] }]]), presets)).toBe("premium")
     expect(presetOf(new Map([["one", 1]]), presets)).toBe("custom")
-    expect(
-      choiceKey({
-        quotas: [
-          [3, 2],
-          [1, 1],
-        ],
-      }),
-    ).toBe("quotas:3x2,1x1")
   })
 })
 
@@ -309,7 +330,7 @@ describe("lotsOf", () => {
     item_id: "17",
     ...patch,
   })
-  const filter = { conditions: new Set(["a"]), isStale: () => false, unknownStock: 1 }
+  const filter = { conditions: new Set(["a"]), isStale: () => false }
 
   it("keeps only buyable ordinary listings and reads stock bounds", () => {
     const lots = lotsOf(

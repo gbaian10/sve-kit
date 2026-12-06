@@ -8,7 +8,6 @@ export interface FilterOption {
   readonly label: string
 }
 
-/** The grades the deck's own ordinary listings use, in the price data's order. */
 export function conditionIds(offers: readonly Offer[]): string[] {
   return conditionGroups(
     offers.filter((offer) => offer.variant === "" && offer.available),
@@ -16,7 +15,6 @@ export function conditionIds(offers: readonly Offer[]): string[] {
   )
 }
 
-/** The rarity tokens the deck's printings carry, in the search filter's order. */
 export function rarityIds(cards: readonly DeckPriceCard[]): string[] {
   const tokens = new Set(cards.flatMap((card) => card.printings.map((p) => p.rarityToken)))
   return orderRarities([...tokens].map((code) => ({ code }))).map(({ code }) => code)
@@ -44,7 +42,6 @@ export function filterSummary(
   return { kind: "list", labels: chosen.map((option) => option.label) }
 }
 
-/** An exclusion list after the reader's choice among `ids`, keeping exclusions of other ids. */
 export function excludedAfter(
   excluded: readonly string[],
   ids: readonly string[],

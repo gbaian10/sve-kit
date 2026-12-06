@@ -13,7 +13,7 @@ const absent = [
   /(?:index|src)[/\\](?:data[/\\])?prices[/\\]/,
   /\b(?:CardPrices|PriceSettings|PriceChart|priceSlot|usePriceIndex|SVE_PRICES_ENABLED)\b/,
   /PRICE_PRIVATE_BUCKET|cardPrices|Prices are temporarily unavailable|sve-prices-test-only/,
-  /\b(?:DeckPricesPage|DeckPriceLink|deckPrices|bg-condition-)\b|Price this deck/,
+  /\b(?:DeckPricesPage|DeckPriceLink|deckPrices)\b|Price this deck|(?:--(?:color-)?|bg-|text-)condition-/,
 ]
 
 for (const entry of files) {
@@ -24,8 +24,7 @@ for (const entry of files) {
   )
   if (!entry.isFile()) continue
   const content = await readFile(path.join(dist, relative), "utf8")
-  for (const pattern of absent)
-    assert.doesNotMatch(content, pattern, "Price content in " + relative)
+  for (const pattern of absent) assert.ok(!pattern.test(content), "Price content in " + relative)
 }
 
 const server = await preview({ preview: { host: "127.0.0.1", port: 0 } })
@@ -46,7 +45,7 @@ try {
     )
     await page.goto(origin + "/cards/BP01-001")
     await page.locator("article h1").getByText("BP01-001", { exact: true }).waitFor()
-    await page.locator("article section h2").first().waitFor()
+    await page.locator("article").getByRole("heading", { level: 2 }).first().waitFor()
     await page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
     await page.waitForLoadState("networkidle")
     assert.equal(await page.getByText("Card prices", { exact: true }).count(), 0)
@@ -59,7 +58,6 @@ try {
     await page.waitForLoadState("networkidle")
     assert.equal(await page.getByText("Card prices", { exact: true }).count(), 0)
 
-    // The deck price page is not routed in production.
     await page.goto(origin + "/decks/prices?d=SVEK-AgAAAAA")
     await page.waitForLoadState("networkidle")
     assert.equal(await page.getByText("Deck prices", { exact: true }).count(), 0)
