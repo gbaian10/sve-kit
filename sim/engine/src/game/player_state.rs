@@ -30,6 +30,7 @@ impl Seat {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(super) struct Players {
     #[serde(rename = "P1")]
     p1: Player,

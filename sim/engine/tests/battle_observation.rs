@@ -217,9 +217,9 @@ fn legacy_object_state_preserves_fixture_patches_and_saved_field_presence() {
 fn legacy_save_keeps_anonymous_order_and_resource_fields() {
     let mut initial = position("secret-a");
     initial["players"]["P2"]["zones"]["hand"] = json!([
-        {"filler":2},
+        {"filler":2_u64},
         {"id":"opponent-secret","card":"secret-a"},
-        {"filler":1}
+        {"filler":1_u64}
     ]);
     initial["players"]["P2"]["pp"]["annotation"] = Value::Null;
     let original = game(&initial);
@@ -228,9 +228,16 @@ fn legacy_save_keeps_anonymous_order_and_resource_fields() {
     let stored = &saved["state"]["players"]["P2"];
     assert_eq!(
         stored["zones"]["hand"],
-        json!([{"filler":2}, "opponent-secret", {"filler":1}])
+        json!([{"filler":2_u64}, "opponent-secret", {"filler":1_u64}])
     );
     assert_eq!(stored["pp"], initial["players"]["P2"]["pp"]);
+    // Unknown seats and zones are rejected instead of being dropped from the save.
+    let mut extra_seat = saved.clone();
+    extra_seat["state"]["players"]["P3"] = stored.clone();
+    serde_json::from_value::<Game>(extra_seat).unwrap_err();
+    let mut unknown_zone = saved.clone();
+    unknown_zone["state"]["players"]["P2"]["zones"]["graveyard"] = json!([]);
+    serde_json::from_value::<Game>(unknown_zone).unwrap_err();
 
     let restored: Game = serde_json::from_value(saved.clone()).unwrap();
     assert_eq!(restored.digest().unwrap(), digest);
@@ -243,11 +250,11 @@ fn legacy_save_keeps_anonymous_order_and_resource_fields() {
             .find(|zone| zone.kind == ObservedZone::Hand)
             .unwrap();
         assert_eq!(hand.count, 4);
+        let positions = hand.cards.iter().map(|card| card.position);
         if viewer == Viewer::P2 {
-            assert_eq!(hand.cards.len(), 1);
-            assert_eq!(hand.cards[0].position, Some(2));
+            assert!(positions.eq([Some(2_u64)]));
         } else {
-            assert!(hand.cards.is_empty());
+            assert_eq!(positions.count(), 0);
         }
     }
 }
