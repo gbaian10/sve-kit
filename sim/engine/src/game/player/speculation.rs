@@ -144,14 +144,14 @@ impl Game {
         hypothesis: &Hypothesis,
         seed: u64,
     ) -> result::Result<Self, SpeculationError> {
-        if !same_sources(&self.catalog, &hypothesis.catalogue) {
-            return Err(SpeculationError::Foreign);
-        }
         if self.player_fault.is_some() {
             return Err(SpeculationError::Position);
         }
         if !self.chooses_main_action(viewer) {
             return Err(SpeculationError::Unsettled);
+        }
+        if !same_sources(&self.catalog, &hypothesis.catalogue) {
+            return Err(SpeculationError::Foreign);
         }
         let mut copy = self.clone();
         copy.replay = Coordinates::for_deal(self);

@@ -93,18 +93,22 @@ struct Idle {
     unsettled: usize,
 }
 
+fn assert_unsettled(stop: &Stop<'_>, hypothesis: &Hypothesis, seed: u64) {
+    let mut meter = Meter::new(0);
+    let refused = stop.speculate(hypothesis, seed, &mut meter).err();
+    assert_eq!(
+        refused,
+        Some(SpeculationError::Unsettled),
+        "only a main action can consult the hypothesis"
+    );
+    assert_eq!(meter, Meter::new(0), "a refusal made a copy");
+}
+
 impl Idle {
     fn survey(&mut self, stop: &Stop<'_>) {
         let seed = u64::try_from(self.surveyed.len()).unwrap();
         if !chooses_main_action(stop) {
-            let mut meter = Meter::new(0);
-            let refused = stop.speculate(&self.hypothesis, seed, &mut meter).err();
-            assert_eq!(
-                refused,
-                Some(SpeculationError::Unsettled),
-                "a stop part-way through a procedure was supposed"
-            );
-            assert_eq!(meter, Meter::new(0), "a refusal made a copy");
+            assert_unsettled(stop, &self.hypothesis, seed);
             self.unsettled = self.unsettled.saturating_add(1);
             return;
         }
@@ -247,6 +251,7 @@ impl Strategy for Supposing {
             self.refused.extend(made.err());
             return Err(PolicyFailure::NoSolution);
         }
+        assert_unsettled(stop, &self.hypothesis, 0);
         self.basic.answer(stop)
     }
 
