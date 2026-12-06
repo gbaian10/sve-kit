@@ -95,9 +95,8 @@ missing_docs_in_private_items = "allow"
 lto = "fat"
 codegen-units = 1
 
-# Browser engine for the local Worker: the AI thinks here, so speed comes before download size.
-# opt-level 3 cut submit and Lookahead latency by about 28% over z for about 1 MB more Brotli;
-# fat LTO added no speed over this.
+# Browser engine for the local Worker: the AI thinks here, so execution speed comes before
+# download size (opt-level 3 over z: median submit and Lookahead latency about 28% lower).
 [profile.wasm]
 inherits = "release"
 opt-level = 3
