@@ -27,7 +27,7 @@ use crate::ir::{
 };
 use crate::ir::{
     AbilityKind, AbilityQualification, Action, Binding, Bool, Cardinality, LimitSpec, ModeUse,
-    ObjectId, ObjectOperand, ObjectRef, PaymentTime, PlaySpec, PlayerRef, ReceiptId, RecipientSet,
+    ObjectOperand, ObjectRef, PaymentTime, PlaySpec, PlayerRef, ReceiptId, RecipientSet,
     SelectionSnapshot, Selector, TargetRoleAnswer, TurnId,
 };
 use crate::ir::{
@@ -1403,7 +1403,7 @@ impl Game {
     pub(in crate::game::internal) fn card_execution(
         &self,
         context: Context,
-        ids: BTreeMap<ObjectId, String>,
+        ids: super::super::ObjectIdentities,
     ) -> Result<Execution> {
         let mut execution = self.provider_card_execution(context, ids);
         execution.play_counts = self.internal_play_counts()?;
@@ -1413,7 +1413,7 @@ impl Game {
     pub(in crate::game::internal) fn provider_card_execution(
         &self,
         context: Context,
-        ids: BTreeMap<ObjectId, String>,
+        ids: super::super::ObjectIdentities,
     ) -> Execution {
         let play_origin =
             self.state

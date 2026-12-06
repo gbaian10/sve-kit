@@ -221,8 +221,8 @@ impl Game {
                 }
                 let id = self
                     .internal_identities()?
-                    .get(&event.object.id)
-                    .cloned()
+                    .get(event.object.id)
+                    .map(str::to_owned)
                     .ok_or_else(|| invalid("unknown change subject"))?;
                 let information = self.event_subject_information(&id)?;
                 let controller = player_id(&self.object(&id)?.controller)?;

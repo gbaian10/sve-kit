@@ -256,9 +256,9 @@ impl Game {
         };
         let holder = execution
             .ids
-            .get(&card.id)
+            .get(card.id)
             .ok_or_else(|| invalid("missing selected card identity"))?
-            .clone();
+            .to_owned();
         let origin_allowed = if let Some(pick) = advance.filter(|_| normal_advance) {
             self.named_advance_candidate(&holder, seat_name(execution.context.controller)?, &pick)?
         } else {

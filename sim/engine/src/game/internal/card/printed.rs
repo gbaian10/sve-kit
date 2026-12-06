@@ -297,9 +297,7 @@ impl Game {
     ) -> Result<ObjectRef> {
         let id = self
             .internal_identities()?
-            .into_iter()
-            .find(|(_, physical)| physical == holder)
-            .map(|(id, _)| id)
+            .number(holder)
             .ok_or_else(|| invalid("missing current object identity"))?;
         Ok(ObjectRef {
             id,

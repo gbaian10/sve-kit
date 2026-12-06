@@ -11,14 +11,14 @@ use crate::ir::{
 };
 use serde::{Deserialize, Serialize};
 
-use super::super::{Context, admission, invalid, player_id};
+use super::super::{Context, ObjectIdentities, admission, invalid, player_id};
 use super::{Ability, Game, Located, Result, unsupported};
 use crate::ir::attack_restrictions::{self, AttackPermission, projection, ward_projection};
 use crate::ir::{
     AbilityQualification, Action, BatchPolicy, Control, DamageAmount, DamageFlags, DamageRecipient,
     Effect, EffectDefinitionId, Expr, Generation, Instruction, InstructionContext, InstructionId,
-    Int, Node, ObjectId, ObjectOperand, ObjectRef, ObjectView, PlayerRef, Program, ReceiptId,
-    RecipientSet, RuntimeDamageRecipient, ZoneKind,
+    Int, Node, ObjectOperand, ObjectRef, ObjectView, PlayerRef, Program, ReceiptId, RecipientSet,
+    RuntimeDamageRecipient, ZoneKind,
 };
 
 pub(super) fn is_static(ability: &Ability) -> bool {
@@ -177,14 +177,7 @@ impl Game {
                 continue;
             }
             let object = self.object(&provider)?;
-            let ids = self
-                .state
-                .objects
-                .keys()
-                .cloned()
-                .zip(1_u64..)
-                .map(|(id, number)| (ObjectId(number), id))
-                .collect();
+            let ids = ObjectIdentities::Ordered(self.state.objects.order());
             let execution = self.card_execution(
                 Context {
                     source: provider,
@@ -258,14 +251,7 @@ impl Game {
                 continue;
             }
             let object = self.object(&provider)?;
-            let ids = self
-                .state
-                .objects
-                .keys()
-                .cloned()
-                .zip(1_u64..)
-                .map(|(id, number)| (ObjectId(number), id))
-                .collect();
+            let ids = ObjectIdentities::Ordered(self.state.objects.order());
             let execution = self.card_execution(
                 Context {
                     source: provider,

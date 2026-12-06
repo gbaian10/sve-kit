@@ -74,27 +74,23 @@ impl Game {
     ) -> Result<String> {
         let printed = self.catalog.face(card, face)?;
         let state = ObjectState::new(face, scalar(&printed["power"]), scalar(&printed["hp"]))?;
-        let id = loop {
-            let next = format!("new-{}", self.state.next_object);
-            self.state.next_object = self.state.next_object.saturating_add(1);
-            if !self.state.objects.contains_key(&next) {
-                break next;
-            }
-        };
-        self.state.objects.insert(
-            id.clone(),
-            Object {
-                id: id.clone(),
-                card: card.into(),
-                printing_slot: self.catalog.printing_slot(card),
-                owner: controller.into(),
-                controller: controller.into(),
-                zone: "void".into(),
-                generation: 0,
-                copied_characteristics: None,
-                state,
-            },
-        );
+        let id = self
+            .state
+            .objects
+            .allocate_id(&mut self.state.next_object)?;
+        if !self.state.objects.insert(Object {
+            id: id.clone(),
+            card: card.into(),
+            printing_slot: self.catalog.printing_slot(card),
+            owner: controller.into(),
+            controller: controller.into(),
+            zone: "void".into(),
+            generation: 0,
+            copied_characteristics: None,
+            state,
+        }) {
+            return Err(invalid("physical object identity was reused"));
+        }
         Ok(id)
     }
 

@@ -20,6 +20,7 @@ mod legal;
 mod limit_break;
 mod movement;
 mod object_state;
+mod object_table;
 mod opening;
 mod placement;
 pub mod player;
@@ -52,6 +53,7 @@ use alloc::sync::Arc;
 use core::fmt;
 use knowledge::Knowledge;
 use object_state::ObjectState;
+use object_table::{ObjectNumbers, ObjectTable};
 use player_state::{Leader, Member, Players, Pp, Seat, Zone, Zones};
 
 use serde::{Deserialize, Serialize};
@@ -183,7 +185,7 @@ struct EventOccurrence {
 #[serde(deny_unknown_fields)]
 struct State {
     players: Players,
-    objects: BTreeMap<String, Object>,
+    objects: ObjectTable,
     turn: Value,
     room: Value,
     flow: Value,
@@ -225,7 +227,7 @@ struct State {
     ir_epoch: u64,
     /// Typed physical identities; numbers are never reassigned within one game.
     #[serde(default)]
-    ir_objects: BTreeMap<String, u64>,
+    ir_objects: ObjectNumbers,
     #[serde(default)]
     next_ir_object: u64,
     #[serde(default)]
@@ -411,7 +413,7 @@ impl Game {
                 "legacy extra-turn state does not record the suspended normal turn".into(),
             ));
         }
-        let mut objects = BTreeMap::new();
+        let mut objects = ObjectTable::default();
         let mut read_player = |seat: Seat| {
             let seat = seat.name();
             let entry = &position["players"][seat];
@@ -472,23 +474,17 @@ impl Game {
                     if let Some(face_up) = item.get("face_up") {
                         attrs["face_up"] = face_up.clone();
                     }
-                    if objects
-                        .insert(
-                            id.clone(),
-                            Object {
-                                id: id.clone(),
-                                printing_slot: catalog.printing_slot(&card),
-                                card,
-                                owner: owner.into(),
-                                controller: seat.into(),
-                                zone: zone.into(),
-                                generation: 0,
-                                state: ObjectState::from_legacy(attrs),
-                                copied_characteristics: None,
-                            },
-                        )
-                        .is_some()
-                    {
+                    if !objects.insert(Object {
+                        id: id.clone(),
+                        printing_slot: catalog.printing_slot(&card),
+                        card,
+                        owner: owner.into(),
+                        controller: seat.into(),
+                        zone: zone.into(),
+                        generation: 0,
+                        state: ObjectState::from_legacy(attrs),
+                        copied_characteristics: None,
+                    }) {
                         return Err(invalid(format!("duplicate physical id: {id}")));
                     }
                     ids.push(Member::Object(id));
@@ -566,7 +562,7 @@ impl Game {
             next_decision: 1,
             draws_failed: BTreeSet::new(),
             ir_epoch: 0,
-            ir_objects: BTreeMap::new(),
+            ir_objects: ObjectNumbers::default(),
             next_ir_object: 0,
             ir_numeric: BTreeMap::new(),
             ir_keywords: BTreeMap::new(),
@@ -656,7 +652,7 @@ impl Game {
     }
 
     fn initialize_evolved(&mut self, setup: &Value) -> Result<()> {
-        let ids: Vec<_> = self.state.objects.keys().cloned().collect();
+        let ids: Vec<_> = self.state.objects.keys().map(str::to_owned).collect();
         for id in ids {
             let object = self.object(&id)?.clone();
             let evolved = object.state.evolved_with().unwrap_or_default();
@@ -695,7 +691,7 @@ impl Game {
     }
 
     fn initialize_history(&mut self, setup: &Value) -> Result<()> {
-        for object in self.state.objects.values_mut() {
+        self.state.objects.for_each_mut(|object| {
             if !object.state.has_number(ObjectNumber::AttacksThisTurn)
                 && let Some(count) = self.state.counters.get(&format!("{}.attacks", object.id))
             {
@@ -703,7 +699,7 @@ impl Game {
                     .state
                     .set_number(ObjectNumber::AttacksThisTurn, *count);
             }
-        }
+        });
         let semantic = &setup["semantic_state"];
         for key in [
             "continuous_effects",
