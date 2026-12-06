@@ -1,24 +1,33 @@
-//! The tool's commands: compose inputs, run seeds, replay records, play a baseline.
+//! The tool's commands: compose inputs, run seeds, replay records, play a baseline or a
+//! schedule.
 
-use crate::arena::sha256;
+use crate::arena::{sha256, sha256_of};
 use crate::baseline::{Baseline, peak_kib, restart_peak};
+use crate::deck_pool::DeckPool;
 use crate::lineup::Lineup;
 use crate::play::{End, Limits, Record, StepCost, replay};
 use crate::published::{Published, compose};
 use crate::report::{Report, run_seeds_with_validation};
+use crate::schedule::{Schedule, Standing};
 use alloc::collections::BTreeMap;
 use core::fmt::Display;
+use core::num::NonZero;
 use serde_json::{Value, json};
-use std::fs::{File, create_dir_all, read_to_string, write};
+use std::fs::{File, create_dir_all, read, read_to_string, write};
 use std::io::{BufWriter, Write};
 use std::path::Path;
+use std::thread::available_parallelism;
 use std::time::Instant;
 
 const USAGE: &str = "usage:
   sve-selfplay prepare <reader-dir> <export-root> <out-dir>
   sve-selfplay run [--decks <decks.json>] [--verify-games <count>] <inputs.json> <programs.json> <out-dir> <first-seed> <games> [jobs] [records]
   sve-selfplay replay <inputs.json> <programs.json> <records.jsonl> <timings.jsonl>
-  sve-selfplay baseline <inputs.json> <programs.json> <baseline.json> <out-dir>";
+  sve-selfplay baseline <inputs.json> <programs.json> <baseline.json> <out-dir>
+  sve-selfplay schedule [--replay] <inputs.json> <programs.json> <export-root> <pool.jsonl> <schedule.json> <out-dir> [jobs]";
+
+/// The most threads a schedule plays on unless the command line names a number.
+const JOBS_CEILING: usize = 20;
 
 fn failed<E>(error: E) -> String
 where
@@ -167,7 +176,11 @@ fn replay_records(arguments: &[String], log: &mut dyn Write) -> Result<(), Strin
         let mut entry: Value = serde_json::from_str(text).map_err(failed)?;
         let wrapped = entry.get_mut("record").map(Value::take);
         let record: Record = serde_json::from_value(wrapped.unwrap_or(entry)).map_err(failed)?;
-        let played = replay(published.arena(), &record, Limits::default());
+        let played = replay(
+            published.arena(),
+            &record,
+            record.limits.unwrap_or_default(),
+        );
         let (kind, end) = match &played.end {
             End::Finished { .. } => ("finished", "finished".to_owned()),
             End::Failed(failure) => (
@@ -305,6 +318,162 @@ fn baseline(arguments: &[String], log: &mut dyn Write) -> Result<(), String> {
     }
 }
 
+/// Play a schedule on the installed pool and write its reports; `header` opens the summary.
+fn play_schedule(
+    published: &Published,
+    schedule: &Schedule,
+    (jobs, replays): (usize, bool),
+    header: Value,
+    out: &Path,
+    log: &mut dyn Write,
+) -> Result<(), String> {
+    let arena = published.arena();
+    let lineup = arena.lineup.as_ref().ok_or("schedule: no deck pool")?;
+    create_dir_all(out).map_err(failed)?;
+    let create = |name: &str| {
+        File::create(out.join(name))
+            .map(BufWriter::new)
+            .map_err(failed)
+    };
+    let mut pairs = create("pairs.jsonl")?;
+    let mut records = create("records.jsonl")?;
+    let mut failures = create("failures.jsonl")?;
+    // Loading the inputs and admitting the pool has its own peak; the matches' is counted apart.
+    let prepared = peak_kib();
+    let restarted = restart_peak();
+    let mut report = Report::default();
+    let mut standing = Standing::default();
+    let start = Instant::now();
+    schedule.run(arena, jobs, replays, |paired| {
+        let line = paired.line(lineup);
+        standing.add(&paired, &line);
+        write_line(&mut pairs, &json!(line))?;
+        for (index, (game, stated)) in paired.games.iter().zip(&line.games).enumerate() {
+            let record = &game.played.record;
+            write_line(&mut records, &json!(record))?;
+            if let Some(mut entry) =
+                report.add_checked(arena, &game.played, game.diverged.as_deref())
+            {
+                if let Some(fields) = entry.as_object_mut() {
+                    fields.insert("pair".into(), json!(line.pair));
+                    fields.insert("game".into(), json!(index));
+                    fields.insert("responsible".into(), json!(stated.responsible));
+                }
+                write_line(&mut failures, &entry)?;
+            }
+        }
+        // A long run can be interrupted; the pairing units played so far must be on disk.
+        for written in [&mut pairs, &mut records, &mut failures] {
+            written.flush().map_err(failed)?;
+        }
+        let done = line.pair.saturating_add(1);
+        if done.is_multiple_of(100) || done == schedule.pairs {
+            writeln!(
+                log,
+                "{done}/{} pairs, {}s",
+                schedule.pairs,
+                start.elapsed().as_secs()
+            )
+            .map_err(failed)?;
+        }
+        Ok(())
+    })?;
+    let wall = start.elapsed();
+    let games = schedule.pairs.saturating_mul(2);
+    let mut summary = report.summary(arena);
+    if let Some(fields) = summary.as_object_mut() {
+        for part in [header, standing.summary()] {
+            if let Value::Object(entries) = part {
+                fields.extend(entries);
+            }
+        }
+        let millis = u64::try_from(wall.as_millis()).unwrap_or(u64::MAX);
+        fields.insert(
+            "games_per_hour".into(),
+            json!(games.saturating_mul(3_600_000).checked_div(millis)),
+        );
+        fields.insert(
+            "peak_rss_kib".into(),
+            json!({"prepare": prepared, "matches": peak_kib(), "restarted": restarted}),
+        );
+        fields.insert("wall_seconds".into(), json!(wall.as_secs()));
+    }
+    write(
+        out.join("summary.json"),
+        serde_json::to_string_pretty(&summary).map_err(failed)?,
+    )
+    .map_err(failed)?;
+    writeln!(
+        log,
+        "{} of {games} matches finished",
+        summary.get("finished").and_then(Value::as_u64).unwrap_or(0)
+    )
+    .map_err(failed)?;
+    // The reports are written either way; a match that does not replay fails the command.
+    match standing.diverged() {
+        0 => Ok(()),
+        diverged => Err(format!("schedule: {diverged} matches did not replay")),
+    }
+}
+
+fn schedule(arguments: &[String], log: &mut dyn Write) -> Result<(), String> {
+    let (replays, arguments) = match arguments {
+        [flag, rest @ ..] if flag == "--replay" => (true, rest),
+        _ => (false, arguments),
+    };
+    let [inputs, programs, export, pool, file, out, rest @ ..] = arguments else {
+        return Err(USAGE.into());
+    };
+    let jobs = match rest {
+        [text] => text.parse::<NonZero<usize>>().map_err(failed)?.get(),
+        [] => available_parallelism()
+            .map_or(1, NonZero::get)
+            .min(JOBS_CEILING),
+        _ => return Err(USAGE.into()),
+    };
+    let (mut published, document) = load(inputs, programs, log)?;
+    let inputs_sha256 = sha256(&document);
+    drop(document);
+    let schedule: Schedule = serde_json::from_str(&read_to_string(file).map_err(failed)?)
+        .map_err(|error| format!("schedule: {error}"))?;
+    let pool_text = read_to_string(pool).map_err(failed)?;
+    let decks = DeckPool::parse(&pool_text)?;
+    let admitted = decks.admit(Path::new(export), &mut published)?;
+    writeln!(
+        log,
+        "pool {}: {} decks{}",
+        decks.date,
+        decks.decks.len(),
+        if admitted.restrictions_covered {
+            ""
+        } else {
+            "; the export does not state its restrictions complete on that date"
+        }
+    )
+    .map_err(failed)?;
+    // The installed path can be replaced while these engine and strategy builds are running.
+    let executable =
+        sha256_of(&read("/proc/self/exe").map_err(|error| format!("running executable: {error}"))?);
+    let header = json!({
+        "schedule": schedule,
+        "pool": {"date": decks.date, "decks": decks.decks.len(), "sha256": sha256(&pool_text),
+            "restrictions_covered": admitted.restrictions_covered},
+        "identity": published.identity(),
+        "inputs_sha256": inputs_sha256,
+        "executable_sha256": executable,
+        "jobs": jobs,
+        "replays": replays,
+    });
+    play_schedule(
+        &published,
+        &schedule,
+        (jobs, replays),
+        header,
+        Path::new(out),
+        log,
+    )
+}
+
 fn prepare(arguments: &[String]) -> Result<(), String> {
     let [reader, export, out] = arguments else {
         return Err(USAGE.into());
@@ -326,6 +495,7 @@ pub fn command(arguments: &[String], log: &mut dyn Write) -> Result<(), String> 
         Some((name, rest)) if name == "run" => run(rest, log),
         Some((name, rest)) if name == "replay" => replay_records(rest, log),
         Some((name, rest)) if name == "baseline" => baseline(rest, log),
+        Some((name, rest)) if name == "schedule" => schedule(rest, log),
         Some(_) | None => Err(USAGE.into()),
     }
 }

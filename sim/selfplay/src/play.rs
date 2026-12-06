@@ -1,12 +1,13 @@
 //! One match on two player channels, with its record, costs and failure.
 //!
 //! The seats answer from one of three sources: one random stream both draw from, a record's
-//! commands, or a strategy per seat that the host consults in the seat's place.
+//! commands, or a strategy per seat that the host consults in the seat's place. A schedule
+//! can fix who plays first: a referee then answers that question of the opening.
 
 use crate::arena::{Arena, Control, Setup, sha256};
 use crate::check::{Checker, printings};
 use crate::pool::{Basis, Deck};
-use crate::strategy::Kind;
+use crate::strategy::{Kind, refereed};
 use crate::usage::{Tally, Uses};
 use alloc::collections::{BTreeMap, BTreeSet, VecDeque};
 use core::any::Any;
@@ -22,7 +23,7 @@ use std::panic::catch_unwind;
 use std::time::Instant;
 use sve_battle_contract::event::EventDelivery;
 use sve_battle_contract::observation::{BattleObservation, Knowledge};
-use sve_battle_contract::question::{MainIntent, Question, QuestionShape};
+use sve_battle_contract::question::{MainIntent, Question, QuestionShape, QuestionUse};
 use sve_battle_contract::{
     Answer, BattleInput, BattleUpdate, Command, HostMessage, ReceiptResult, RequestId, Seat, Submit,
 };
@@ -85,6 +86,13 @@ pub struct Record {
     /// there is to submit again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub strategies: Option<[Kind; 2]>,
+    /// The seat a schedule has play first: the referee, not the strategy of the seat asked,
+    /// answered the opening's first-player question with it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_player: Option<Seat>,
+    /// A schedule's non-default stops, for standalone replay with the same budget.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limits: Option<Limits>,
     /// Every submission, rejected ones included.
     pub steps: Vec<Step>,
 }
@@ -130,10 +138,16 @@ pub struct StepContext {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Failure {
     /// Stable class: `engine_fault`, `host_error`, `invariant`, `no_answer`, `rejected`,
-    /// `decision_limit`, `event_limit`, `load`, `panic`, `replay` or `record_end`.
+    /// `decision_limit`, `event_limit`, `load`, `panic`, `first_player`, `replay` or `record_end`.
     pub kind: &'static str,
     /// Authority diagnostic or the broken invariant.
     pub detail: String,
+    /// The seat whose answer was missing or refused, for `no_answer` and `rejected`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub seat: Option<Seat>,
+    /// The use of the question that seat was asked.
+    #[serde(rename = "use", skip_serializing_if = "Option::is_none")]
+    pub usage: Option<QuestionUse>,
     /// Card numbers of the last question and submission.
     pub cards: Vec<String>,
     /// The last submissions before the failure, oldest first.
@@ -177,6 +191,8 @@ pub struct Match {
     pub listed: Option<[usize; 2]>,
     /// Turns begun by both seats.
     pub turns: u64,
+    /// The seat that played first, once the opening established it.
+    pub first_player: Option<Seat>,
     /// SHA-256 of both seats' last updates, the board the match stopped on as each seat saw
     /// it; empty when the match never opened.
     pub board_sha256: String,
@@ -195,6 +211,7 @@ enum Source<'record> {
     Seats {
         kinds: [Kind; 2],
         seats: [Box<dyn Strategy>; 2],
+        first_player: Option<Seat>,
         /// The steps the strategies have to give again when a record is replayed.
         record: Option<Iter<'record, Step>>,
     },
@@ -238,6 +255,8 @@ impl Progress {
         Box::new(Failure {
             kind,
             detail,
+            seat: None,
+            usage: None,
             cards: self.cards.clone(),
             context: self.context.iter().cloned().collect(),
             board: Value::Null,
@@ -317,7 +336,7 @@ const fn command_kind(command: &Command) -> &'static str {
     }
 }
 
-fn label<T>(value: &T) -> String
+pub(crate) fn label<T>(value: &T) -> String
 where
     T: Serialize,
 {
@@ -674,10 +693,16 @@ impl Table<'_> {
                     ));
                 }
                 if rejections > REJECTIONS_ALLOWED {
-                    return Err(progress.fail(
+                    let mut failure = progress.fail(
                         "rejected",
                         "the host refused answers inside the question's stated domain".into(),
-                    ));
+                    );
+                    failure.seat = progress.steps.last().map(|step| step.seat);
+                    // A refused answer leaves its question open.
+                    failure.usage = open_question(&self.latest)
+                        .filter(|(seat, ..)| failure.seat == Some(*seat))
+                        .map(|(.., question)| question.usage);
+                    return Err(failure);
                 }
             }
             if let Some(failure) = absorbed.failure {
@@ -719,13 +744,16 @@ impl Table<'_> {
             let request_id = RequestId::new(format!("r{number}"));
             let unanswered = |so_far: &mut Progress, reason: &str| {
                 so_far.cards = focus(self.arena, &update.observation, question, None);
-                so_far.fail(
+                let mut failure = so_far.fail(
                     "no_answer",
                     format!(
                         "{} has no answer in its stated domain ({reason})",
                         label(&question.usage)
                     ),
-                )
+                );
+                failure.seat = Some(seat);
+                failure.usage = Some(question.usage);
+                failure
             };
             // Where the recorded match stopped without submitting: not a divergence.
             let record_end = |so_far: &Progress| {
@@ -870,6 +898,8 @@ fn finish(
             seed,
             setup,
             strategies,
+            first_player: None,
+            limits: None,
             steps: progress.steps,
         },
         end,
@@ -879,6 +909,7 @@ fn finish(
         uses,
         listed: None,
         turns: progress.turns,
+        first_player: None,
         board_sha256: String::new(),
     }
 }
@@ -945,12 +976,26 @@ fn drive(
         }
         End::Failed(*failure)
     };
+    let first_player = table
+        .latest
+        .iter()
+        .flatten()
+        .find_map(|update| update.observation.turn.first_player);
+    let wrong_first = matches!(
+        source,
+        Source::Seats { first_player: Some(scheduled), .. } if Some(scheduled) != first_player
+    );
     let end = match result {
+        Ok(Ok(_)) if wrong_first => failed(progress.fail(
+            "first_player",
+            "the opening did not seat the scheduled first player".into(),
+        )),
         Ok(Ok(winner)) => End::Finished { winner },
         Ok(Err(failure)) => failed(failure),
         Err(payload) => failed(progress.fail("panic", panic_message(payload.as_ref()))),
     };
     let mut played = finish(arena, seed, setup, strategies, progress, end);
+    played.first_player = first_player;
     played.board_sha256 = serde_json::to_string(&table.latest)
         .map(|board| sha256(&board))
         .unwrap_or_default();
@@ -1095,6 +1140,14 @@ fn seated_strategies(kinds: [Kind; 2], seed: u64) -> [Box<dyn Strategy>; 2] {
     [first.seat(Seat::P1, seed), second.seat(Seat::P2, seed)]
 }
 
+/// The seats behind a referee when a schedule fixed who plays first.
+fn ruled(seats: [Box<dyn Strategy>; 2], first: Option<Seat>) -> [Box<dyn Strategy>; 2] {
+    match first {
+        Some(first) => seats.map(|seat| refereed(seat, first)),
+        None => seats,
+    }
+}
+
 /// Play a stated setup with a strategy at each seat, in seat order.
 ///
 /// The host consults a seat's strategy in that seat's place, so it is shown that seat's stops
@@ -1111,35 +1164,67 @@ pub fn play_seats(
     let source = Source::Seats {
         kinds,
         seats: seated_strategies(kinds, seed),
+        first_player: None,
         record: None,
     };
     drive(arena, seed, setup, source, limits, Validation::Full)
 }
 
+/// Play a stated setup with a strategy at each seat and the first player a schedule fixed.
+///
+/// As [`play_seats`], except that a referee answers the opening's first-player question with
+/// `first`; the strategy of the seat asked never sees that question. The record names
+/// `first`, and the match states who did play first.
+#[must_use]
+pub fn play_refereed(
+    arena: &Arena,
+    seed: u64,
+    setup: Setup,
+    kinds: [Kind; 2],
+    first: Seat,
+    limits: Limits,
+) -> Match {
+    let source = Source::Seats {
+        kinds,
+        seats: ruled(seated_strategies(kinds, seed), Some(first)),
+        first_player: Some(first),
+        record: None,
+    };
+    let mut played = drive(arena, seed, setup, source, limits, Validation::Full);
+    played.record.first_player = Some(first);
+    played.record.limits = (limits != Limits::default()).then_some(limits);
+    played
+}
+
 /// Play a record again; any receipt that differs is a `replay` failure.
 ///
 /// Recorded commands are submitted again. A record that names its strategies has fresh ones
-/// answer instead: a different seat or command, or no answer to a recorded step, is a
-/// `replay` failure.
+/// answer instead, with the referee when it names a first player: a different seat or
+/// command, or no answer to a recorded step, is a `replay` failure.
 #[must_use]
 pub fn replay(arena: &Arena, record: &Record, limits: Limits) -> Match {
     let steps = record.steps.iter();
     let source = match record.strategies {
         Some(kinds) => Source::Seats {
             kinds,
-            seats: seated_strategies(kinds, record.seed),
+            seats: ruled(seated_strategies(kinds, record.seed), record.first_player),
+            first_player: record.first_player,
             record: Some(steps),
         },
         None => Source::Recorded(steps),
     };
-    drive(
+    let mut played = drive(
         arena,
         record.seed,
         record.setup.clone(),
         source,
         limits,
         Validation::Full,
-    )
+    );
+    // Only seated strategies have a referee to seat again.
+    played.record.first_player = record.strategies.and(record.first_player);
+    played.record.limits = record.limits;
+    played
 }
 
 /// Replay a match and report a difference in submissions, receipts, outcome or final board.

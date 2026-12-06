@@ -2,9 +2,11 @@
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
-use sve_battle_contract::Seat;
+use sve_battle_contract::question::{ChoiceValue, QuestionShape, QuestionUse};
+use sve_battle_contract::{Answer, Command, Seat};
 use sve_battle_host::wire::viewer_of;
-use sve_engine::policy::{BasicPolicy, RandomPolicy, Strategy};
+use sve_engine::game::player::{SubmissionKind, Viewer};
+use sve_engine::policy::{BasicPolicy, PolicyFailure, RandomPolicy, Stop, Strategy};
 
 /// A strategy as a baseline and a record name it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -41,6 +43,60 @@ impl Kind {
             Self::Basic => Box::new(BasicPolicy::new(viewer)),
         }
     }
+}
+
+/// A seat's strategy with the opening's first-player question taken off it.
+struct Refereed {
+    seat: Box<dyn Strategy>,
+    first: Seat,
+    /// Whether the command last given was the referee's.
+    ruled: bool,
+}
+
+impl Strategy for Refereed {
+    fn viewer(&self) -> Viewer {
+        self.seat.viewer()
+    }
+
+    fn answer(&mut self, stop: &Stop<'_>) -> Result<Command, PolicyFailure> {
+        let question = stop.wire();
+        self.ruled = question.usage == QuestionUse::FirstPlayer;
+        if !self.ruled {
+            return self.seat.answer(stop);
+        }
+        let QuestionShape::Choose { options, .. } = &question.shape else {
+            return Err(PolicyFailure::InvalidQuestion);
+        };
+        let ruling = ChoiceValue::Seat { player: self.first };
+        let option = options
+            .iter()
+            .find(|option| option.value == ruling)
+            .ok_or(PolicyFailure::InvalidQuestion)?;
+        Ok(Command::Answer {
+            question_id: question.id.clone(),
+            answer: Answer::Choose {
+                chosen: vec![option.id.clone()],
+            },
+        })
+    }
+
+    fn submitted(&mut self, command: &Command, result: SubmissionKind) {
+        // The strategy is told only of commands it gave.
+        if !self.ruled {
+            self.seat.submitted(command, result);
+        }
+    }
+}
+
+/// `seat` in a match whose schedule fixes who plays first: a referee answers the opening's
+/// first-player question with `first`, and the strategy is neither asked nor told of it.
+#[must_use]
+pub(crate) fn refereed(seat: Box<dyn Strategy>, first: Seat) -> Box<dyn Strategy> {
+    Box::new(Refereed {
+        seat,
+        first,
+        ruled: false,
+    })
 }
 
 #[cfg(test)]

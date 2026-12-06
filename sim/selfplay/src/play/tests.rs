@@ -7,6 +7,7 @@ use crate::published::Published;
 use crate::strategy::Kind;
 use play_copy::PlayCopy;
 use serde_json::Value;
+use sve_battle_contract::question::QuestionUse;
 use sve_battle_contract::{Command, ReceiptResult, Seat};
 use sve_engine::game::player::{SubmissionKind, Viewer};
 use sve_engine::policy::{PolicyFailure, Stop, Strategy};
@@ -56,6 +57,7 @@ fn a_missing_answer_diverges_only_when_the_record_has_a_submission() {
         let source = Source::Seats {
             kinds: [Kind::Basic; 2],
             seats: [Box::new(Exhausted), Kind::Basic.seat(Seat::P2, 0)],
+            first_player: None,
             record,
         };
         let played = drive(
@@ -71,6 +73,9 @@ fn a_missing_answer_diverges_only_when_the_record_has_a_submission() {
             panic!("the next question has no answer")
         };
         assert_eq!(failure.kind, expected, "{}", failure.detail);
+        // Only the missing answer names the seat that was asked and what it was asked.
+        let asked = (expected == "no_answer").then_some((Seat::P1, QuestionUse::FirstPlayer));
+        assert_eq!(failure.seat.zip(failure.usage), asked);
     }
 }
 
@@ -96,6 +101,7 @@ fn another_copy_played_is_a_match_by_its_commands_but_not_what_the_strategies_se
                 Box::new(PlayCopy::new(Viewer::P1, 1)),
                 Kind::Basic.seat(Seat::P2, 0),
             ],
+            first_player: None,
             record: None,
         },
         limits,

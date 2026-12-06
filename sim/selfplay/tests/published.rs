@@ -1,5 +1,5 @@
 //! The whole tool on a synthetic public export: compose the inputs, run seeds, replay records,
-//! play a baseline.
+//! play a baseline or a schedule.
 
 #![expect(
     clippy::unwrap_used,
@@ -13,9 +13,12 @@
 #[path = "../../battle-host/tests/support/fixture.rs"]
 mod fixture;
 
+use base64::Engine as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use core::slice::from_ref;
 use serde_json::{Value, json};
 use std::env::temp_dir;
-use std::fs::{create_dir_all, read_to_string, remove_dir_all, write};
+use std::fs::{create_dir_all, read_dir, read_to_string, remove_dir_all, write};
 use std::path::{Path, PathBuf};
 use std::process::id;
 use sve_battle_contract::Seat;
@@ -38,19 +41,28 @@ fn identifier(prefix: &str, index: usize) -> String {
 /// Sixty vanilla neutral followers, each with an empty program: enough names for any deck.
 /// One attack on a leader ends the match, which keeps these debug-build matches short.
 fn export() -> (Value, String) {
-    export_with(CARDS, &[])
+    export_with(CARDS, &[], None)
 }
 
-fn export_with(size: usize, abilities: &[Value]) -> (Value, String) {
+fn export_with(
+    size: usize,
+    abilities: &[Value],
+    reprint: Option<(usize, &str)>,
+) -> (Value, String) {
     let text = (!abilities.is_empty()).then_some("Synthetic fanfare.");
     let fields = if abilities.is_empty() {
         json!([])
     } else {
         json!([{"kind": "effect"}])
     };
-    let snapshot = (0..size)
-        .map(|index| {
-            json!({"number":number(index),"faces":[{"name":number(index),
+    let printings: Vec<_> = (0..size)
+        .map(|index| (index, number(index)))
+        .chain(reprint.map(|(card, printed)| (card, printed.to_owned())))
+        .collect();
+    let snapshot = printings
+        .iter()
+        .map(|(card, printed)| {
+            json!({"number":printed,"faces":[{"name":number(*card),
                 "card_class":"ニュートラル","card_type":"フォロワー","cost":"1","power":"20",
                 "hp":"1","traits":[],"text":text,"sections":[],"title":"synthetic"}]})
             .to_string()
@@ -65,9 +77,9 @@ fn export_with(size: usize, abilities: &[Value]) -> (Value, String) {
     references.wording = Some(
         serde_json::from_value(json!({
             "manifest_sha256": format!("sha256:{}", fixture::MANIFEST),
-            "faces": (0..size).map(|index| json!({"card_no":number(index),"native_face":0_u8,
-                "face_id":identifier("f", index),
-                "revisions":[{"revision_id":format!("revision-{index}"),"fields":fields}]}))
+            "faces": printings.iter().map(|(card, printed)| json!({"card_no":printed,"native_face":0_u8,
+                "face_id":identifier("f", *card),
+                "revisions":[{"revision_id":format!("revision-{card}"),"fields":fields}]}))
                 .collect::<Vec<_>>(),
         }))
         .unwrap(),
@@ -89,10 +101,10 @@ fn export_with(size: usize, abilities: &[Value]) -> (Value, String) {
         "engine_identity":{"Resolved":{"region":"jp","snapshot_sha256":references.snapshot_sha256,
             "faces":[{"card_no":number(0),"face_ordinal":0_u8,"face_id":identifier("f", 0),
                 "rules_name_id":"synthetic-name","title_code":"synthetic_empty"}]}},
-        "printings": (0..size).map(|index| json!({"printing_id":format!("test-{}", number(index)),
-            "card_no":number(index),"card_id":identifier("c", index),
-            "faces":[{"face_id":identifier("f", index),"revision_id":format!("revision-{index}"),
-                "cost":1_u8,"rules_name":number(index)}]})).collect::<Vec<_>>(),
+        "printings": printings.iter().map(|(card, printed)| json!({"printing_id":format!("test-{printed}"),
+            "card_no":printed,"card_id":identifier("c", *card),
+            "faces":[{"face_id":identifier("f", *card),"revision_id":format!("revision-{card}"),
+                "cost":1_u8,"rules_name":number(*card)}]})).collect::<Vec<_>>(),
     });
     let reader = json!({"snapshot":snapshot,"rules":rules.to_string(),
         "references":references,"projection":projection});
@@ -412,6 +424,7 @@ fn a_legal_listed_deck_can_play_and_count_fanfares_without_a_random_pool() {
             "line": 1,
             "ports": {"exports": {}, "imports": {}}
         })],
+        None,
     );
     write_export(&folder, &reader, &programs);
     run(&[
@@ -981,9 +994,437 @@ fn a_baseline_match_that_does_not_finish_fails_the_command_after_the_report() {
     );
 }
 
+/// Putting the reprint just before the first 39 cards lets two 40-card codes differ by it alone.
+const PRINTINGS: usize = 1000;
+
+/// A composed export whose root also holds what a deck pool is read against: the manifest
+/// the inputs name, its card-number locator, the file with the printing rows that locator
+/// names, and a construction index that bans the last card.
+fn pooled(name: &str) -> Folder {
+    pooled_with_reprint(name, &[false])
+}
+
+fn printing_row(card: usize, printed: &str, int: usize, available: bool) -> Value {
+    json!([
+        format!("test-{printed}"),
+        identifier("c", card),
+        "jp",
+        printed,
+        "official",
+        "official",
+        null,
+        "confirmed",
+        [],
+        "",
+        null,
+        null,
+        "",
+        null,
+        null,
+        int,
+        available,
+        "verified",
+        "https://example.invalid/verification",
+        "2026-12-06",
+        [[
+            identifier("f", card),
+            null,
+            null,
+            null,
+            "confirmed",
+            [],
+            null,
+            []
+        ]],
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+    ])
+}
+
+fn pooled_with_reprint(name: &str, available: &[bool]) -> Folder {
+    let folder = Folder::new(name);
+    let reprinted_card = 39;
+    let reprint_number = "t-039P";
+    let reprint_int = PRINTINGS.saturating_sub(1);
+    let (mut reader, programs) = export_with(CARDS, &[], Some((reprinted_card, reprint_number)));
+    let mut rows: Vec<_> = (0..CARDS)
+        .map(|index| printing_row(index, &number(index), PRINTINGS.saturating_add(index), true))
+        .collect();
+    rows.extend(
+        available
+            .iter()
+            .map(|&legal| printing_row(reprinted_card, reprint_number, reprint_int, legal)),
+    );
+    let catalog = json!({"format_version": "4.1.0", "types": {}, "tables": {"printing": [
+        [["home_set", "T"], "bootstrap", "family-T", null, rows]]}})
+    .to_string();
+    let cards: Vec<Value> = (0..CARDS)
+        .map(|index| {
+            let mut printings = vec![json!([
+                number(index),
+                PRINTINGS.saturating_add(index),
+                0,
+                0
+            ])];
+            if index == reprinted_card {
+                printings.insert(0, json!([reprint_number, reprint_int, 0, 0]));
+            }
+            json!([identifier("c", index), 0, printings])
+        })
+        .collect();
+    let locator = json!({"format_version": "4.1.0", "region": "jp", "file_keys": ["catalog"],
+        "cards": cards})
+    .to_string();
+    let version = "20261206T000000Z-0001";
+    let described = |key: &str, path: &str, text: &str| {
+        json!({"key": key, "path": path, "purpose": key.split('/').next(), "region": "jp",
+            "sha256": format!("sha256:{}", fixture::hex(text.as_bytes()))})
+    };
+    let manifest = json!({"format_version": "4.2.0", "data_version": version, "files": [
+        described("card-location/jp", "blobs/locator.json", &locator),
+        described("catalog", "blobs/catalog.json", &catalog)]})
+    .to_string();
+    let snapshot = fixture::hex(manifest.as_bytes());
+    // The references name the manifest they were read from, once per part.
+    for part in ["wording", "rules"] {
+        let pointer = format!("/references/{part}/manifest_sha256");
+        *reader.pointer_mut(&pointer).unwrap() = json!(format!("sha256:{snapshot}"));
+    }
+    write_export(&folder, &reader, &programs);
+    let index = json!({"construction_index_format": 1, "region": "jp",
+        "snapshot": {"data_version": version, "manifest_sha256": format!("sha256:{snapshot}")},
+        "classes": ["neutral"],
+        "cards": {"id": (0..CARDS).map(|index| identifier("c", index)).collect::<Vec<_>>(),
+            "name": (0..CARDS).collect::<Vec<_>>(), "class": vec![0; CARDS]},
+        "formats": {"standard": {"coverage": [["2026-01-01", null]], "restrictions": [
+            {"id": "ban", "kind": "copy_limit", "from": "2026-06-01", "until": null, "max": 0,
+                "max_groups": null, "members": [[CARDS.saturating_sub(1), "main", 0]]}]}}});
+    let export = folder.0.join("export");
+    write(export.join("blobs/locator.json"), locator).unwrap();
+    write(export.join("blobs/catalog.json"), catalog).unwrap();
+    for (directory, file, text) in [
+        (
+            "snapshots/manifests".to_owned(),
+            format!("{snapshot}.json"),
+            manifest,
+        ),
+        (
+            format!("construction/{snapshot}"),
+            "jp.json".to_owned(),
+            index.to_string(),
+        ),
+    ] {
+        create_dir_all(export.join(&directory)).unwrap();
+        write(export.join(directory).join(file), text).unwrap();
+    }
+    run(&[
+        "prepare",
+        &folder.text("reader"),
+        &folder.text("export"),
+        &folder.text("inputs"),
+    ])
+    .unwrap();
+    folder
+}
+
+/// A deck code as the web client writes it: a title deck of one copy of each of `size`
+/// printings from card `first` on.
+fn deck_code(edition: u8, format: u8, first: isize, size: u8) -> String {
+    let title = "synthetic_empty";
+    let mut bytes = vec![2, edition, format, 1, u8::try_from(title.len()).unwrap()];
+    bytes.extend(title.bytes());
+    // No leader; then the main deck, whose first printing takes two bytes.
+    let printing = PRINTINGS.saturating_add_signed(first);
+    let (low, high) = (printing & 127, printing >> 7_u8);
+    bytes.extend([
+        0,
+        size,
+        u8::try_from(low).unwrap() | 0x80,
+        u8::try_from(high).unwrap(),
+        1,
+    ]);
+    for _ in 1..size {
+        bytes.extend([1, 1]);
+    }
+    // No evolve deck and nothing under consideration.
+    bytes.extend([0, 0]);
+    format!("SVEK-{}", URL_SAFE_NO_PAD.encode(bytes))
+}
+
+/// Write a pool of these decks and a schedule, then run it into `out`.
+fn run_schedule(
+    folder: &Folder,
+    decks: &[(&str, String)],
+    schedule: &Value,
+    (flags, out, jobs): (&[&str], &str, &str),
+) -> Result<String, String> {
+    let mut pool = json!({"date": "2026-12-06"}).to_string();
+    for (label, code) in decks {
+        pool = format!(
+            "{pool}\n{}",
+            json!({"label": label, "weight": 1, "code": code})
+        );
+    }
+    for (name, text) in [
+        ("pool.jsonl", pool),
+        ("schedule.json", schedule.to_string()),
+    ] {
+        write(folder.0.join(name), text).map_err(|error| error.to_string())?;
+    }
+    let paths = [
+        "inputs/inputs.json",
+        "inputs/programs.json",
+        "export",
+        "pool.jsonl",
+        "schedule.json",
+        out,
+    ]
+    .map(|name| folder.text(name));
+    let mut arguments = vec!["schedule"];
+    arguments.extend(flags);
+    arguments.extend(paths.iter().map(String::as_str));
+    arguments.push(jobs);
+    run(&arguments)
+}
+
+fn schedule(pairs: u64, decisions: u64) -> Value {
+    json!({"seed": 7, "pairs": pairs, "strategies": ["basic", "random"],
+        "limits": {"decisions": decisions, "events": 2000}})
+}
+
+/// A pool of two decks that share half their cards.
+fn two_decks() -> [(&'static str, String); 2] {
+    [
+        ("low", deck_code(0, 0, 0, 40)),
+        ("high", deck_code(0, 0, 10, 40)),
+    ]
+}
+
+#[test]
+fn a_schedule_plays_exchanged_pairs_the_same_on_any_number_of_threads() {
+    let folder = pooled("schedule");
+    let file = schedule(6, 3000);
+    run_schedule(&folder, &two_decks(), &file, (&[], "one", "1")).unwrap();
+    run_schedule(&folder, &two_decks(), &file, (&["--replay"], "three", "3")).unwrap();
+    for name in ["pairs.jsonl", "records.jsonl", "failures.jsonl"] {
+        let report = |out: &str| read_to_string(folder.0.join(out).join(name)).unwrap();
+        assert_eq!(report("one"), report("three"), "{name}");
+    }
+
+    let pairs = json_lines(&folder.0.join("one/pairs.jsonl"));
+    let records = json_lines(&folder.0.join("one/records.jsonl"));
+    assert_eq!((pairs.len(), records.len()), (6, 12));
+    for (pair, [first, second]) in pairs.iter().zip(records.as_chunks::<2>().0) {
+        // One setup for both matches; only the strategies change seats.
+        assert_eq!(first["setup"], second["setup"]);
+        assert_eq!(first["setup"]["seed"], pair["engine_seed"]);
+        assert_eq!(first["strategies"], json!(["basic", "random"]));
+        assert_eq!(second["strategies"], json!(["random", "basic"]));
+        assert_eq!(pair["games"][0]["seats"], json!(["a", "b"]));
+        assert_eq!(pair["games"][1]["seats"], json!(["b", "a"]));
+        let games = pair["games"].as_array().unwrap();
+        for (game, record) in games.iter().zip([first, second]) {
+            assert_eq!(game["end"], "finished", "{game}");
+            assert_eq!(game["seed"], record["seed"]);
+            // The referee's ruling is on record and the opening seated that player first.
+            assert_eq!(record["first_player"], pair["first_player"]);
+            assert_eq!(game["first_player"], pair["first_player"]);
+            assert_eq!(
+                game["decisions"],
+                json!(record["steps"].as_array().unwrap().len())
+            );
+        }
+    }
+    let drawn = |field: &str| pairs.iter().any(|pair| pair[field] != pairs[0][field]);
+    assert!(drawn("decks") && drawn("engine_seed"), "{pairs:?}");
+}
+
+#[test]
+fn a_schedule_reports_what_it_played_and_its_records_replay() {
+    let folder = pooled("schedule-report");
+    let file = schedule(6, 3000);
+    let log = run_schedule(&folder, &two_decks(), &file, (&["--replay"], "out", "2")).unwrap();
+    assert!(log.contains("pool 2026-12-06: 2 decks\n"), "{log}");
+    assert!(log.contains("12 of 12 matches finished"), "{log}");
+
+    let report = summary(&folder, "out");
+    let counts = ["games", "finished", "pairs_finished", "diverged"].map(|field| &report[field]);
+    assert_eq!(
+        counts,
+        [&json!(12), &json!(12), &json!(6), &json!(0)],
+        "{report}"
+    );
+    assert_eq!(report["schedule"], file);
+    assert_eq!(report["jobs"], 2);
+    assert_eq!(report["replays"], true);
+    let pool = read_to_string(folder.0.join("pool.jsonl")).unwrap();
+    assert_eq!(
+        report["pool"],
+        json!({"date": "2026-12-06", "decks": 2, "sha256": fixture::hex(pool.as_bytes()),
+            "restrictions_covered": true})
+    );
+    // Each strategy plays first once in every pair.
+    for turn in ["a_first", "a_second"] {
+        let played: u64 = ["wins", "losses", "draws"]
+            .iter()
+            .map(|result| report["results"][turn][result].as_u64().unwrap())
+            .sum();
+        assert_eq!(played, 6, "{report}");
+    }
+
+    // The records are records like any other: the replay command plays them again.
+    let replayed = run(&[
+        "replay",
+        &folder.text("inputs/inputs.json"),
+        &folder.text("inputs/programs.json"),
+        &folder.text("out/records.jsonl"),
+        &folder.text("out/timings.jsonl"),
+    ])
+    .unwrap();
+    assert!(
+        replayed.contains(r#"replayed: {"finished":12}"#),
+        "{replayed}"
+    );
+}
+
+#[test]
+fn a_match_the_limits_stop_is_a_failure_attributed_to_nobody() {
+    let folder = pooled("schedule-limit");
+    let decks = [("only", deck_code(0, 0, 0, 40))];
+    let log = run_schedule(&folder, &decks, &schedule(1, 5), (&[], "out", "2")).unwrap();
+    assert!(log.contains("0 of 2 matches finished"), "{log}");
+    let pairs = json_lines(&folder.0.join("out/pairs.jsonl"));
+    let failures = json_lines(&folder.0.join("out/failures.jsonl"));
+    let records = json_lines(&folder.0.join("out/records.jsonl"));
+    assert_eq!((failures.len(), records.len()), (2, 2));
+    for (game, failure) in failures.iter().enumerate() {
+        let stated = &pairs[0]["games"][game];
+        assert_eq!(stated["end"], "decision_limit");
+        assert_eq!(stated["detail"], "no result after 5 submissions");
+        assert!(stated.get("responsible").is_none(), "{stated}");
+        assert_eq!(failure["pair"], 0);
+        assert_eq!(failure["game"], json!(game));
+        assert_eq!(failure["failure"]["kind"], "decision_limit");
+        assert_eq!(failure["responsible"], Value::Null);
+        assert_eq!(failure["record"], records[game]);
+    }
+    let report = summary(&folder, "out");
+    assert_eq!(report["finished"], 0);
+    assert_eq!(report["pairs_finished"], 0);
+    assert_eq!(
+        report["failed"],
+        json!([{"end": "decision_limit", "responsible": null, "count": 2}])
+    );
+    let replayed = run(&[
+        "replay",
+        &folder.text("inputs/inputs.json"),
+        &folder.text("inputs/programs.json"),
+        &folder.text("out/records.jsonl"),
+        &folder.text("timings.jsonl"),
+    ])
+    .unwrap();
+    assert!(
+        replayed.contains(r#"replayed: {"decision_limit":2}"#),
+        "{replayed}"
+    );
+}
+
+#[test]
+fn a_pool_with_a_deck_that_is_not_admitted_is_refused_whole() {
+    let folder = pooled("pool-refused");
+    let attempt = |decks: &[(&str, String)]| {
+        run_schedule(&folder, decks, &schedule(1, 3000), (&[], "out", "1")).unwrap_err()
+    };
+    let fine = ("fine", deck_code(0, 0, 0, 40));
+    assert_eq!(
+        attempt(&[
+            fine.clone(),
+            ("banned", deck_code(0, 0, 20, 40)),
+            ("reprint", deck_code(0, 0, -1, 40)),
+            ("unknown", deck_code(0, 0, 61, 40)),
+            ("english", deck_code(1, 0, 0, 40)),
+            ("crossover", deck_code(0, 1, 0, 40)),
+            ("short", deck_code(0, 0, 0, 39)),
+        ]),
+        "deck pool: refused decks: \
+         banned (banned t-059: 1 where 0 allowed since 2026-06-01); \
+         reprint (printing 999 may not be used in a deck); \
+         unknown (1061 is not a jp printing of the export); \
+         english (edition en on a jp export); \
+         crossover (not a standard deck); \
+         short (main deck has 39 cards)"
+    );
+    assert!(!folder.0.join("out").exists(), "nothing is played");
+
+    // A file the locator names must be the content the manifest states.
+    let catalog = folder.0.join("export/blobs/catalog.json");
+    let catalog_text = read_to_string(&catalog).unwrap();
+    write(&catalog, format!("{catalog_text} ")).unwrap();
+    let changed = attempt(from_ref(&fine));
+    assert!(
+        changed.ends_with("not the file the manifest names"),
+        "{changed}"
+    );
+    write(&catalog, catalog_text).unwrap();
+
+    let manifests = folder.0.join("export/snapshots/manifests");
+    let manifest = read_dir(manifests).unwrap().next().unwrap().unwrap().path();
+    let index = folder
+        .0
+        .join("export/construction")
+        .join(manifest.file_stem().unwrap())
+        .join("jp.json");
+    let index_text = read_to_string(&index).unwrap();
+    let mut wrong: Value = serde_json::from_str(&index_text).unwrap();
+    wrong["snapshot"]["data_version"] = json!("20261205T000000Z-0001");
+    write(&index, wrong.to_string()).unwrap();
+    assert!(attempt(from_ref(&fine)).contains("not of the inputs' snapshot and region"));
+    write(&index, index_text).unwrap();
+
+    // The manifest itself must still be the one the inputs name.
+    write(
+        &manifest,
+        format!("{} ", read_to_string(&manifest).unwrap()),
+    )
+    .unwrap();
+    let other = attempt(&[fine]);
+    assert!(other.ends_with("not the snapshot of the inputs"), "{other}");
+}
+
+#[test]
+fn a_playable_reprint_needs_one_bootstrap_row() {
+    let decks = [("reprint", deck_code(0, 0, -1, 40))];
+    let play =
+        |folder: &Folder| run_schedule(folder, &decks, &schedule(1, 3000), (&[], "out", "1"));
+    let allowed = pooled_with_reprint("reprint-allowed", &[true]);
+    play(&allowed).unwrap();
+    assert_eq!(summary(&allowed, "out")["finished"], 2);
+
+    let conflicting = pooled_with_reprint("reprint-conflict", &[false, true]);
+    let error = play(&conflicting).unwrap_err();
+    assert!(
+        error.contains("printing 999 has a duplicate or unlisted bootstrap row"),
+        "{error}"
+    );
+    assert!(!conflicting.0.join("out").exists());
+}
+
 #[test]
 fn wrong_usage_and_missing_inputs_are_reported() {
     assert!(run(&[]).unwrap_err().starts_with("usage:"));
+    assert!(
+        run(&["schedule", "--replay"])
+            .unwrap_err()
+            .starts_with("usage:")
+    );
     assert!(run(&["run", "only-one"]).unwrap_err().starts_with("usage:"));
     assert!(run(&["replay"]).unwrap_err().starts_with("usage:"));
     assert!(run(&["baseline"]).unwrap_err().starts_with("usage:"));
