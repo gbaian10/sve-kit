@@ -114,8 +114,8 @@ impl DeckPool {
     /// Admit every deck and install the pool as the arena's lineup.
     ///
     /// A deck must decode as a Standard deck of the export's region, name printings of that
-    /// region with a card number, keep the restrictions in force on the pool's date, and
-    /// pass the admission of a listed deck, startup included.
+    /// region that decks may use and that have a card number, keep the restrictions in force
+    /// on the pool's date, and pass the admission of a listed deck, startup included.
     ///
     /// # Errors
     /// The export at `root` does not match the battle inputs, lacks the format's restrictions,
@@ -199,6 +199,14 @@ impl DeckPool {
                         entry.printing
                     )
                 })?;
+                // The construction index holds a card when decks may use any of its printings;
+                // the code names this one.
+                if !printing.available {
+                    return Err(format!(
+                        "printing {} may not be used in a deck",
+                        entry.printing
+                    ));
+                }
                 let number = printing
                     .number
                     .as_deref()

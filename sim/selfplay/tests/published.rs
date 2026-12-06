@@ -15,6 +15,7 @@ mod fixture;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use core::iter::repeat_n;
 use core::slice::from_ref;
 use serde_json::{Value, json};
 use std::env::temp_dir;
@@ -984,32 +985,65 @@ fn a_baseline_match_that_does_not_finish_fails_the_command_after_the_report() {
     );
 }
 
-/// Printing integers of the synthetic export: card `t-NNN` is `PRINTINGS + NNN`.
+/// Printing integers of the synthetic export: card `t-NNN` is `PRINTINGS + NNN`. The first
+/// card has a second printing, `PRINTINGS + CARDS`, that decks may not use.
 const PRINTINGS: usize = 1000;
 
 /// A composed export whose root also holds what a deck pool is read against: the manifest
-/// the inputs name, its card-number locator and a construction index that bans the last card.
+/// the inputs name, its card-number locator, the file with the printing rows that locator
+/// names, and a construction index that bans the last card.
 fn pooled(name: &str) -> Folder {
     let folder = Folder::new(name);
     let (mut reader, programs) = export();
+    let reprint = (PRINTINGS.saturating_add(CARDS), "t-000P");
+    // Of the 31 columns of a printing's row a pool reads the card, region and card number
+    // (1 to 3), then the integer and whether decks may use the printing (15 and 16).
+    let row = |card: usize, number: &str, printing: usize, available: bool| -> Vec<Value> {
+        let identity = [
+            Value::Null,
+            json!(identifier("c", card)),
+            json!("jp"),
+            json!(number),
+        ];
+        identity
+            .into_iter()
+            .chain(repeat_n(Value::Null, 11))
+            .chain([json!(printing), json!(available)])
+            .chain(repeat_n(Value::Null, 14))
+            .collect()
+    };
+    let mut rows: Vec<_> = (0..CARDS)
+        .map(|index| row(index, &number(index), PRINTINGS.saturating_add(index), true))
+        .collect();
+    rows.push(row(0, reprint.1, reprint.0, false));
+    let catalog = json!({"format_version": "4.1.0", "types": {}, "tables": {"printing": [
+        [["home_set", "T"], "bootstrap", "family-T", null, rows]]}})
+    .to_string();
     let cards: Vec<Value> = (0..CARDS)
         .map(|index| {
-            let printing = [json!([
+            let mut printings = vec![json!([
                 number(index),
                 PRINTINGS.saturating_add(index),
                 0,
                 0
             ])];
-            json!([identifier("c", index), 0, printing])
+            if index == 0 {
+                printings.push(json!([reprint.1, reprint.0, 0, 0]));
+            }
+            json!([identifier("c", index), 0, printings])
         })
         .collect();
     let locator = json!({"format_version": "4.1.0", "region": "jp", "file_keys": ["catalog"],
         "cards": cards})
     .to_string();
     let version = "20261206T000000Z-0001";
-    let manifest = json!({"format_version": "4.2.0", "data_version": version, "files": [{"key": "card-location/jp",
-        "path": "blobs/locator.json", "purpose": "card-location", "region": "jp",
-        "sha256": format!("sha256:{}", fixture::hex(locator.as_bytes()))}]})
+    let described = |key: &str, path: &str, text: &str| {
+        json!({"key": key, "path": path, "purpose": key.split('/').next(), "region": "jp",
+            "sha256": format!("sha256:{}", fixture::hex(text.as_bytes()))})
+    };
+    let manifest = json!({"format_version": "4.2.0", "data_version": version, "files": [
+        described("card-location/jp", "blobs/locator.json", &locator),
+        described("catalog", "blobs/catalog.json", &catalog)]})
     .to_string();
     let snapshot = fixture::hex(manifest.as_bytes());
     // The references name the manifest they were read from, once per part.
@@ -1028,6 +1062,7 @@ fn pooled(name: &str) -> Folder {
                 "max_groups": null, "members": [[CARDS.saturating_sub(1), "main", 0]]}]}}});
     let export = folder.0.join("export");
     write(export.join("blobs/locator.json"), locator).unwrap();
+    write(export.join("blobs/catalog.json"), catalog).unwrap();
     for (directory, file, text) in [
         (
             "snapshots/manifests".to_owned(),
@@ -1266,19 +1301,30 @@ fn a_pool_with_a_deck_that_is_not_admitted_is_refused_whole() {
         attempt(&[
             fine.clone(),
             ("banned", deck_code(0, 0, 20, 40)),
-            ("unknown", deck_code(0, 0, 30, 40)),
+            ("reprint", deck_code(0, 0, 21, 40)),
+            ("unknown", deck_code(0, 0, 61, 40)),
             ("english", deck_code(1, 0, 0, 40)),
             ("crossover", deck_code(0, 1, 0, 40)),
             ("short", deck_code(0, 0, 0, 39)),
         ]),
         "deck pool: refused decks: \
          banned (banned t-059: 1 where 0 allowed since 2026-06-01); \
-         unknown (1060 is not a jp printing of the export); \
+         reprint (printing 1060 may not be used in a deck); \
+         unknown (1061 is not a jp printing of the export); \
          english (edition en on a jp export); \
          crossover (not a standard deck); \
          short (main deck has 39 cards)"
     );
     assert!(!folder.0.join("out").exists(), "nothing is played");
+
+    // A file the locator names must be the content the manifest states.
+    let catalog = folder.0.join("export/blobs/catalog.json");
+    write(&catalog, format!("{} ", read_to_string(&catalog).unwrap())).unwrap();
+    let changed = attempt(from_ref(&fine));
+    assert!(
+        changed.ends_with("not the file the manifest names"),
+        "{changed}"
+    );
 
     let manifests = folder.0.join("export/snapshots/manifests");
     let manifest = read_dir(manifests).unwrap().next().unwrap().unwrap().path();

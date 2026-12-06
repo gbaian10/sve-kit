@@ -1,7 +1,8 @@
 //! What a public export states beyond the battle inputs: the permanent printing numbers deck
-//! codes are written in, and the construction restrictions of its region.
+//! codes are written in, whether decks may use each printing, and the construction
+//! restrictions of its region.
 //!
-//! Both are read from the export root the inputs were composed from and bound to the same
+//! All are read from the export root the inputs were composed from and bound to the same
 //! snapshot manifest. Of the deck construction check (`docs/sim/deck-construction.md`) only
 //! the restrictions of §5 are applied here; a deck's base construction is checked when it is
 //! admitted to an arena.
@@ -9,6 +10,8 @@
 use crate::arena::sha256;
 use alloc::collections::{BTreeMap, BTreeSet};
 use serde::Deserialize;
+use serde::de::IgnoredAny;
+use serde_json::Value;
 use std::fs::read_to_string;
 use std::path::Path;
 use sve_battle_contract::{Identity, Region};
@@ -166,6 +169,8 @@ pub struct Printing {
     pub card: String,
     /// Card number; absent for a printing without one.
     pub number: Option<String>,
+    /// Whether decks of the region may use this printing, whatever the card's others allow.
+    pub available: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -210,8 +215,33 @@ type Located = (String, u64, Vec<Listed>);
 struct Locator {
     format_version: String,
     region: String,
+    file_keys: Vec<String>,
     cards: Vec<Located>,
 }
+
+/// A fragment of a text container: owner, partition, segment, base and rows.
+type Fragment = (IgnoredAny, String, IgnoredAny, IgnoredAny, Vec<Vec<Value>>);
+
+#[derive(Deserialize)]
+struct Tables {
+    #[serde(default)]
+    printing: Vec<Fragment>,
+}
+
+/// A text container of the transport contract, §4, of which only the printings are read.
+#[derive(Deserialize)]
+struct Container {
+    format_version: String,
+    tables: Tables,
+}
+
+/// Where a printing's bootstrap row keeps its card, region, card number, `int_id` and
+/// `decklog_available` in the format read, and how many columns that row has.
+const COLUMNS: ([usize; 5], usize) = ([1, 2, 3, 15, 16], 31);
+
+/// What a printing's bootstrap row states of it: card, region, card number and whether decks
+/// may use it.
+type Stated = (String, String, String, bool);
 
 #[derive(Deserialize)]
 struct Bound {
@@ -238,7 +268,7 @@ struct Index {
 }
 
 /// The snapshot format read, registered exactly as the transport contract requires: the
-/// version of the manifest and the version its card-number locator carries.
+/// version of the manifest and the version its card-number locator and text containers carry.
 const FORMAT: (&str, &str) = ("4.2.0", "4.1.0");
 
 /// A region as the export's paths and files spell it.
@@ -258,6 +288,104 @@ where
     T: Deserialize<'text>,
 {
     serde_json::from_str(text).map_err(|error| format!("{name}: {error}"))
+}
+
+/// The text of a file of the manifest, which must be the content the manifest states.
+fn named(root: &Path, file: &Descriptor) -> Result<String, String> {
+    let text = read(&root.join(&file.path))?;
+    if format!("sha256:{}", sha256(&text)) != file.sha256 {
+        return Err(format!("{}: not the file the manifest names", file.path));
+    }
+    Ok(text)
+}
+
+/// The printings whose bootstrap rows a file of the manifest carries, by `int_id`.
+fn carried(root: &Path, file: &Descriptor) -> Result<Vec<(u64, Stated)>, String> {
+    let container: Container = parse(&named(root, file)?, &file.key)?;
+    if container.format_version != FORMAT.1 {
+        return Err(format!("{}: unknown snapshot format", file.key));
+    }
+    let mut found = Vec::new();
+    for (_, partition, _, _, rows) in container.tables.printing {
+        if partition != "bootstrap" {
+            continue;
+        }
+        for row in rows {
+            let stated = || {
+                let [
+                    Some(Value::String(card)),
+                    Some(Value::String(region)),
+                    Some(Value::String(number)),
+                    Some(int),
+                    Some(&Value::Bool(available)),
+                ] = COLUMNS.0.map(|position| row.get(position))
+                else {
+                    return None;
+                };
+                let int = int.as_u64().filter(|_| row.len() == COLUMNS.1)?;
+                Some((
+                    int,
+                    (card.clone(), region.clone(), number.clone(), available),
+                ))
+            };
+            found.push(stated().ok_or_else(|| {
+                format!("{}: a printing row is not of the format read", file.key)
+            })?);
+        }
+    }
+    Ok(found)
+}
+
+/// The printings the locator lists. A locator is a lookup, not a statement: each printing is
+/// what the bootstrap row in the file the locator names for it states.
+fn printings(
+    root: &Path,
+    manifest: &Manifest,
+    locator: Locator,
+    key: &str,
+) -> Result<BTreeMap<u64, Printing>, String> {
+    let files: BTreeSet<u64> = locator
+        .cards
+        .iter()
+        .flat_map(|(_, _, listed)| listed.iter().map(|listed| listed.3))
+        .collect();
+    let mut stated = BTreeMap::new();
+    for position in files {
+        let file = usize::try_from(position)
+            .ok()
+            .and_then(|position| locator.file_keys.get(position))
+            .and_then(|name| manifest.files.iter().find(|file| file.key == *name))
+            .ok_or_else(|| format!("{key}: file {position} is not in the manifest"))?;
+        for (int, row) in carried(root, file)? {
+            stated.insert((position, int), row);
+        }
+    }
+    let mut printings = BTreeMap::new();
+    for (card, _, listed) in locator.cards {
+        for (number, int, state, position) in listed {
+            let available = match stated.get(&(position, int)) {
+                Some((of, region, numbered, available))
+                    if *of == card && *region == locator.region && *numbered == number =>
+                {
+                    *available
+                }
+                _ => return Err(format!("{key}: printing {int} is not what its file states")),
+            };
+            let printing = Printing {
+                card: card.clone(),
+                number: match state {
+                    0 | 1 => Some(number),
+                    2 => None,
+                    _ => return Err(format!("{key}: unknown card number state {state}")),
+                },
+                available,
+            };
+            if printings.insert(int, printing).is_some() {
+                return Err(format!("{key}: printing {int} is listed twice"));
+            }
+        }
+    }
+    Ok(printings)
 }
 
 impl Export {
@@ -288,11 +416,7 @@ impl Export {
                 "{key}: the manifest descriptor names another purpose or region"
             ));
         }
-        let locator_text = read(&root.join(&located.path))?;
-        if format!("sha256:{}", sha256(&locator_text)) != located.sha256 {
-            return Err(format!("{}: not the file the manifest names", located.path));
-        }
-        let locator: Locator = parse(&locator_text, &key)?;
+        let locator: Locator = parse(&named(root, located)?, &key)?;
         if locator.format_version != FORMAT.1 {
             return Err(format!("{key}: unknown snapshot format"));
         }
@@ -323,25 +447,9 @@ impl Export {
                 (card, Card { name, class })
             })
             .collect();
-        let mut printings = BTreeMap::new();
-        for (card, _, listed) in locator.cards {
-            for (number, int, state, _) in listed {
-                let printing = Printing {
-                    card: card.clone(),
-                    number: match state {
-                        0 | 1 => Some(number),
-                        2 => None,
-                        _ => return Err(format!("{key}: unknown card number state {state}")),
-                    },
-                };
-                if printings.insert(int, printing).is_some() {
-                    return Err(format!("{key}: printing {int} is listed twice"));
-                }
-            }
-        }
         Ok(Self {
             region: identity.region,
-            printings,
+            printings: printings(root, &manifest, locator, &key)?,
             cards,
             formats: index.formats,
         })

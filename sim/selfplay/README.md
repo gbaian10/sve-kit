@@ -203,11 +203,13 @@ deck as a deck code of the web client (`SVEK-…`, written by
 The pools kept in this repository are in [`tests/ai-pools`](../../tests/ai-pools), each
 named by its date. A deck code names printings by the snapshot's permanent printing integers,
 so a pool is read against the public export root the inputs were composed from: the manifest
-that the inputs' identity names, its card-number locator for the region and that snapshot's
-construction index. A deck is admitted when all of these hold:
+that the inputs' identity names, its card-number locator for the region, the files that
+locator names for the printings' rows and that snapshot's construction index. A deck is
+admitted when all of these hold:
 
 - its code is a Standard deck of the export's edition
-- every printing is one of that region and has a card number
+- every printing is one of that region that decks may use (`decklog_available` of the
+  printing itself, not of another printing of its card) and has a card number
 - it breaks none of the restrictions in force on the pool's date: the bans, copy limits and
   choice groups of the construction index
 - it passes the admission of a [listed deck](#deck-lists), startup included
@@ -268,10 +270,10 @@ replay differs. A match that stopped short is not replayed: its record is in
 A match in `pairs.jsonl` states its `seed`, the strategies in seat order as `seats`, its `end`
 and `winner` (`a`, `b`, or `null` for a draw or a failure), the `first_player` the opening
 seated, its `turns`, its submissions as `decisions` and by receipt as `receipts`, and
-`board_sha256`. `end` is `finished`, a [failure kind](#what-counts-as-a-failure), or
-`first_player` when the opening seated another player first than the schedule states. A
-failure adds its `detail` and whom the rule below holds `responsible`; a replay that differs
-adds `diverged`.
+`board_sha256`. `end` is `finished` or a [failure kind](#what-counts-as-a-failure). A failure
+adds its `detail` and whom the rule below holds `responsible`. A finished match whose replay
+differs keeps its result, adds `diverged` and is held against the `engine`; its line in
+`failures.jsonl` is of kind `replay`.
 
 | Responsible | Ends                                                                       | Meaning                                                      |
 | ----------- | -------------------------------------------------------------------------- | ------------------------------------------------------------ |

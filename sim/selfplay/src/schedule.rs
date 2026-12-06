@@ -107,12 +107,12 @@ pub struct GameLine {
     pub seed: u64,
     /// The strategies in seat order.
     pub seats: [Side; 2],
-    /// `finished`, the failure kind, or `first_player` when the opening did not seat the
-    /// scheduled first player.
+    /// `finished` or the failure kind.
     pub end: &'static str,
     /// Winner of a finished match; absent for a draw and for a failure.
     pub winner: Option<Side>,
-    /// Who a failure is attributed to; absent when a count limit stopped the match.
+    /// Who a failure or a replay that differed is attributed to; absent when a count limit
+    /// stopped the match.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub responsible: Option<Responsible>,
     /// The failure's diagnostic.
