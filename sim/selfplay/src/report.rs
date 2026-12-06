@@ -150,7 +150,7 @@ fn percentile(sorted: &[u64], percent: usize) -> u64 {
         .unwrap_or(0)
 }
 
-fn spread(values: &[u64]) -> Value {
+pub(crate) fn spread(values: &[u64]) -> Value {
     let mut sorted = values.to_vec();
     sorted.sort_unstable();
     json!({

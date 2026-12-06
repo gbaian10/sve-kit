@@ -2,13 +2,16 @@
 
 Self-play over the local battle host. Both seats submit battle-contract commands through the
 same projection, decoding and rules path as the browser Worker. By default they draw their
-answers from one random stream. A [baseline](#baseline) can name a strategy for each seat.
+answers from one random stream. A [baseline](#baseline) can name a strategy for each seat,
+and a [schedule](#schedule) compares two strategies over paired matches on a
+[deck pool](#deck-pools).
 The run reports matches that stop without a rules result, broken invariants and slow submissions.
 
 A seed names the two decks, the first chooser and every answer. Decks follow base
 construction only (40 to 50 main cards and up to 10 evolve cards of one class plus neutral,
 or of one title; at most three cards per rules name); formats and ban lists are ignored so
-restricted cards stay exercised. Tokens enter through the cards that create them.
+restricted cards stay exercised. Only the decks of a deck pool are also held to the
+restrictions of the pool's date. Tokens enter through the cards that create them.
 
 ## Running
 
@@ -34,7 +37,7 @@ check the board and event invariants for the first `count` scheduled matches, up
 number of matches. This sample is independent of the number of workers and which matches keep
 their records. `summary.json` records the sample size as `verify_games`. Serialization timing
 is zero for matches outside the sample. Both modes enforce the submission and event limits.
-`baseline` and `replay` always use full validation.
+`baseline`, `schedule` and `replay` always use full validation.
 
 `run` writes these files.
 
@@ -97,7 +100,8 @@ the answering seat, every command and every receipt: a strategy that sends anoth
 than the record states fails at that step, even where the receipt would be the same.
 Without its `strategies` the same record replays as its commands alone.
 
-The standalone `replay` command uses the default submission and event limits. To repeat
+The standalone `replay` command uses the submission and event limits in a schedule record,
+or the defaults when the record omits them. To repeat
 the verification of a baseline with custom limits, run `baseline` with the same definition.
 
 ### Baseline
@@ -184,6 +188,122 @@ restart the count after preparation (`restarted` is `false`), both readings use 
 high-water mark. Timings, the slowest submissions selected by timing, and memory peaks may
 vary between runs.
 
+### Deck pools
+
+A deck pool is a dated set of decks for schedules. Its file is JSON Lines: the pool's date,
+then one line per deck with a label unique in the pool, a positive integer weight and the
+deck as a deck code of the web client (`SVEK-…`, written by
+`web/src/domain/deck/code.ts`):
+
+```text
+{"date":"2026-12-06"}
+{"label":"a","weight":3,"code":"SVEK-…"}
+```
+
+The pools kept in this repository are in [`tests/ai-pools`](../../tests/ai-pools), each
+named by its date. A deck code names printings by the snapshot's permanent printing integers,
+so a pool is read against the public export root the inputs were composed from. The inputs'
+identity names the manifest. The region's card-number locator must match the printing rows
+in that region's catalog and print files, including each printing's file, card number and
+number state. The construction index must belong to the same snapshot. A deck is admitted
+when all of these hold:
+
+- its code is a Standard deck of the export's edition
+- every printing is one of that region that decks may use (`decklog_available` of the
+  printing itself, not of another printing of its card) and has a card number
+- it breaks none of the restrictions in force on the pool's date: the bans, copy limits and
+  choice groups of the construction index
+- it passes the admission of a [listed deck](#deck-lists), startup included
+
+A deck's leader and the cards under consideration that a code may carry are not read. One
+refused deck refuses the pool: the command names every refused deck with its reason and plays
+nothing. The summary's `restrictions_covered` is `false` when the pool's date is outside the
+dates on which the export states its restriction list complete; the restrictions it knows
+are applied either way.
+
+### Schedule
+
+`schedule [--replay] <inputs.json> <programs.json> <export-root> <pool.jsonl> <schedule.json>
+<out-dir> [jobs]` compares two strategies over paired matches. `<export-root>` is the one
+`prepare` read. The schedule file states the rest:
+
+```json
+{
+  "seed": 1,
+  "pairs": 100,
+  "strategies": ["basic", "random"],
+  "limits": { "decisions": 3000, "events": 2000 }
+}
+```
+
+`strategies` names the two [strategies](#baseline) compared, `a` then `b`. A pairing unit
+draws the deck of each seat by weight, independently, then the seat that plays first and an
+engine seed. It is played twice on that one setup: with `a` at the first seat, then with `b`
+there. Each strategy so plays each deck and each turn order once.
+
+A referee answers the opening's first-player question with the scheduled seat. The answer is
+a step of the record like any other, but the strategy of the seat asked is neither asked nor
+told of it, so no strategy chooses the turn order. A record keeps the scheduled seat as
+`first_player`, plus `limits` when the schedule changes the default stops. Replay seats the
+referee again.
+
+Everything a pairing unit plays is drawn from the schedule's seed and the unit's number
+through separate digests: one for the decks and the first player, one for the engine seed and
+one for each match's seed, which seeds a strategy that draws. `jobs` caps the threads
+playing and writing reports together. It defaults to the number of available cores, up to 20.
+The reports list the units in the
+schedule's order, and `pairs.jsonl`, `records.jsonl` and `failures.jsonl` hold no time: the
+same inputs, pool, schedule and executable write the same three files on any number of
+threads.
+
+`--replay` replays every match that finished and compares the submissions, the receipts,
+the result and both seats' last updates. The command fails after writing its reports when a
+replay differs. A match that stopped short is not replayed: its record is in
+`failures.jsonl`, and `replay` shows where it stops.
+
+| File             | Content                                                                                                                          |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `pairs.jsonl`    | One line per pairing unit: the deck labels in seat order, the scheduled first player, the engine seed and both matches           |
+| `records.jsonl`  | The record of every match, two per pairing unit in the same order; `replay` plays them again                                     |
+| `failures.jsonl` | One line per match that did not finish or did not replay: its pair and game, the failure, who it is attributed to and the record |
+| `summary.json`   | The fields below and the shared match statistics from `run`; its `lineup` counts each deck's seats and results                   |
+
+A match in `pairs.jsonl` states its `seed`, the strategies in seat order as `seats`, its `end`
+and `winner` (`a`, `b`, or `null` for a draw or a failure), the `first_player` the opening
+seated, its `turns`, its submissions as `decisions` and by receipt as `receipts`, and
+`board_sha256`. `end` is `finished` or a [failure kind](#what-counts-as-a-failure). A failure
+adds its `detail` and whom the rule below holds `responsible`. A finished match whose replay
+differs keeps its result, adds `diverged` and is held against the `engine`; its line in
+`failures.jsonl` is of kind `replay`.
+
+| Responsible | Ends                                                                       | Meaning                                                      |
+| ----------- | -------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `engine`    | `engine_fault`, `host_error`, `invariant`, `load`, `panic`, `first_player` | The authority, the host or this tool                         |
+| `engine`    | `no_answer`, `rejected` at the first-player question                       | The referee answers that question, not a strategy            |
+| `engine`    | `replay`                                                                   | The replay differed from the recorded match                  |
+| `a` or `b`  | Any other `no_answer`, `rejected`                                          | The strategy of the seat whose answer was missing or refused |
+| absent      | `decision_limit`, `event_limit`                                            | Nobody: a count limit stopped the match                      |
+
+The rule is mechanical. A strategy that answered inside the stated domain and was still
+refused points at the authority; only reading the failure tells.
+
+| Field                          | Content                                                                                                                              |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `schedule`                     | As the file states it                                                                                                                |
+| `pool`                         | The pool's date, its number of decks, the SHA-256 of its file and `restrictions_covered`                                             |
+| `identity`                     | The content identity `inputs.json` states: snapshot manifest, program package, engine, bound rules, region                           |
+| `inputs_sha256`                | As in a baseline's summary                                                                                                           |
+| `executable_sha256`            | SHA-256 of the running executable: the build of the engine, the strategies and this tool                                             |
+| `jobs`, `replays`              | The threads used and whether matches were replayed                                                                                   |
+| `finished`, `pairs_finished`   | Matches that ended `finished`, and pairing units whose two matches both did                                                          |
+| `results`                      | Wins, losses and draws of `a` over finished matches: all of them, and those where `a` played first or second                         |
+| `failed`                       | Unfinished matches counted by `end` and `responsible`                                                                                |
+| `diverged`                     | Matches whose replay differed                                                                                                        |
+| `think_micros`                 | Per strategy, the time to answer each submission of its seat, the referee's ruling included: count, total, p50, p95, p99 and maximum |
+| `play_micros`                  | The same figures for the wall time of each match, its replay excluded                                                                |
+| `games_per_hour`               | Matches per hour of elapsed time, replays and writing included                                                                       |
+| `peak_rss_kib`, `wall_seconds` | As in a baseline's summary                                                                                                           |
+
 ## What counts as a failure
 
 | Kind             | Meaning                                                                                                                    |
@@ -193,6 +313,7 @@ vary between runs.
 | `invariant`      | A check below failed                                                                                                       |
 | `no_answer`      | No answer satisfies the question's stated domain (`proven` when the whole domain was tried), or a seated strategy has none |
 | `rejected`       | The host refused four answers in a row that the stated domain allows                                                       |
+| `first_player`   | A match reached a rules result with a different first player than its schedule specified                                   |
 | `decision_limit` | The match reached the submission limit before a rules result (default 3,000)                                               |
 | `event_limit`    | One submission exceeded the event limit for a seat (default 2,000)                                                         |
 | `load`           | The decks did not open                                                                                                     |
@@ -201,7 +322,9 @@ vary between runs.
 | `record_end`     | Only in a replay: the record has no command for the open question                                                          |
 
 Both limits count; neither is a wall-clock limit. A submission that never returns cannot be
-counted from outside the engine and shows as a run that stops making progress.
+counted from outside the engine and shows as a run that stops making progress. A `no_answer`
+or `rejected` failure names the `seat` whose answer was missing or refused and the `use` of
+its question.
 
 Invariants, read from the two seats' updates alone:
 
@@ -246,7 +369,9 @@ build and consults them, so a call also includes their thinking. Compare it with
 `think_micros + engine_micros + encode_micros`. A different answering seat or command ends
 the replay with `replay`, as does a missing answer to a recorded step. A named strategy
 must be known and its match seed must be an integer from 0 through 2^53 − 1 for the
-script to read it exactly. A record outside those limits ends with `replay`.
+script to read it exactly. A record outside those limits ends with `replay`. For a record
+of a [schedule](#schedule) the script checks the referee's command against the open
+question and the scheduled seat before submitting it.
 
 ## Benchmarks
 
@@ -304,6 +429,6 @@ python3 .github/ci/rust_tests.py bench --locked -p sve-selfplay --bench engine -
 ## Tests
 
 `python3 .github/ci/rust_tests.py test --locked -p sve-selfplay` plays a synthetic export end
-to end, baselines with and without seated strategies included, and, on the public card inputs
-the wrapper generates, two fixed seeds for 30 submissions each. Large runs and baselines on
-real cards are a local job.
+to end, baselines with and without seated strategies and a schedule on a pool of deck codes
+included, and, on the public card inputs the wrapper generates, two fixed seeds for 30
+submissions each. Large runs, baselines and schedules on real cards are a local job.

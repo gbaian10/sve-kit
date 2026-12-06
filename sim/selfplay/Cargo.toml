@@ -10,11 +10,8 @@ publish.workspace = true
 [lints]
 workspace = true
 
-[package.metadata.cargo-machete]
-# The deck code decoder that uses it follows in its own change; this goes with its first use.
-ignored = ["base64"]
-
 [dependencies]
+# Deck codes are base64url.
 base64 = "0.23"
 # Same pinned generators as the engine: a seed must keep naming the same match.
 rand = { version = "=0.10.4", default-features = false }
