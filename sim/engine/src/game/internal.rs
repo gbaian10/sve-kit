@@ -1386,9 +1386,7 @@ impl Game {
         concealed: Option<PlayerId>,
     ) -> Result<()> {
         let published = match concealed {
-            Some(controller) => {
-                published.concealing(seat_name(controller)?, &origin.published_knowledge())
-            }
+            Some(controller) => published.concealing(seat_name(controller)?, &origin),
             None => published,
         };
         let epoch = self.state.ir_epoch;
@@ -1475,8 +1473,8 @@ impl Game {
             || self.card_runtime.checkpoint.is_some()
             || self.card_runtime.has_pending()
             || self.card_runtime.quick.is_some()
-            || self.state.game["ended"] == true
-            || self.state.flow["kind"] == "pregame"
+            || self.state.game.is_some()
+            || self.state.flow.opening().is_some()
         {
             return Err(unsupported("busy or unsupported execution context"));
         }
@@ -1536,7 +1534,7 @@ impl Game {
     )]
     fn internal_run_current(&mut self, execution: &mut Execution) -> Result<()> {
         while execution.waiting.is_none() {
-            if self.state.game["ended"] == true {
+            if self.state.game.is_some() {
                 execution.terminated = true;
                 execution.todo.clear();
                 execution.procedures.clear();
@@ -2119,8 +2117,8 @@ impl Game {
             return Ok(None);
         };
         // Historical identity may remain known; it must not locate the new private slot.
-        for (viewer, knowledge) in &mut self.state.knowledge {
-            if viewer != seat {
+        for (viewer, knowledge) in self.state.knowledge.iter_mut() {
+            if viewer.name() != seat {
                 knowledge.forget_location(&id);
             }
         }

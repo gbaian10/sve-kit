@@ -258,7 +258,7 @@ fn play(
     let mut input = game.input(Viewer::P1);
     for step in 0..=STEP_LIMIT {
         trace.step = step;
-        trace.turn = game.state.turn.clone();
+        trace.turn = json!(game.state.turn);
         let question = match active_input(&game, input) {
             Input::Finished { .. } => return Ok(MatchEnd::Completed),
             Input::EngineFault => {

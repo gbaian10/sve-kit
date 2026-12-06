@@ -15,6 +15,8 @@ use core::result;
 #[cfg(feature = "runner")]
 pub mod adapter;
 pub mod battle;
+#[cfg(feature = "bench-probes")]
+pub mod bench_probes;
 pub mod catalog;
 pub mod game;
 pub mod host;

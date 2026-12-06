@@ -1,19 +1,24 @@
 //! Player submissions reuse authority validation and its original rollback boundaries.
 
+use crate::game::turn_state::{Flow, TurnPhase};
+
 use super::{
     Command, DecisionShape, Input, Question, QuestionPurpose, QuestionShape, QuestionToken,
     Submission, SubmissionKind, Viewer, Waiting,
 };
-use crate::game::{Game, internal};
+use crate::game::{Game, Seat, internal};
 use crate::ir::PlayerId;
 use crate::{EngineFailure, Result, invalid};
 use core::mem;
 
 pub(super) fn viewer(seat: &str) -> Option<Viewer> {
+    Seat::parse(seat).map(viewer_for_seat)
+}
+
+pub(super) const fn viewer_for_seat(seat: Seat) -> Viewer {
     match seat {
-        "P1" => Some(Viewer::P1),
-        "P2" => Some(Viewer::P2),
-        _ => None,
+        Seat::P1 => Viewer::P1,
+        Seat::P2 => Viewer::P2,
     }
 }
 
@@ -67,15 +72,9 @@ impl Game {
         if self.player_fault.is_some() {
             return Input::EngineFault;
         }
-        if self.state.game["ended"] == true {
-            return match self.state.game["winner"].as_str() {
-                Some(seat) => {
-                    self::viewer(seat).map_or(Input::EngineFault, |winner| Input::Finished {
-                        winner: Some(winner),
-                    })
-                }
-                None if self.state.game["winner"].is_null() => Input::Finished { winner: None },
-                None => Input::EngineFault,
+        if let Some(outcome) = self.state.game {
+            return Input::Finished {
+                winner: outcome.winner.map(viewer_for_seat),
             };
         }
         match self.player_evolution_question(viewer) {
@@ -83,7 +82,7 @@ impl Game {
             Err(_) => return Input::EngineFault,
             Ok(None) => {}
         }
-        let question = if self.state.flow["kind"] == "pregame" {
+        let question = if self.state.flow.opening().is_some() {
             let Ok(question) = self.player_opening_question() else {
                 return Input::EngineFault;
             };
@@ -159,7 +158,7 @@ impl Game {
                 self.submit_player_closing(viewer, token, answer, &inputs)
             }
             Command::Concede => {
-                if self.state.game["ended"] == true {
+                if self.state.game.is_some() {
                     SubmissionKind::Rejected
                 } else {
                     match self.concede_internal(viewer.player()) {
@@ -282,7 +281,7 @@ impl Game {
     }
 
     fn advance_player_rules(&mut self) -> Result<Option<Question>> {
-        if self.state.game["ended"] == true || self.player_decision().is_some() {
+        if self.state.game.is_some() || self.player_decision().is_some() {
             return Ok(None);
         }
         if let Some(actor) = self.evolution_actor() {
@@ -292,7 +291,7 @@ impl Game {
             };
             return Ok(Some(*question));
         }
-        if self.state.flow["kind"] == "pregame" {
+        if self.state.flow.opening().is_some() {
             return self.player_opening_question().map(Some);
         }
         if self.typed.is_some() || !self.prepared.is_empty() {
@@ -303,10 +302,10 @@ impl Game {
         } else {
             self.checks()?;
         }
-        if self.state.game["ended"] != true && self.internal_pending_choice()?.is_none() {
+        if self.state.game.is_none() && self.internal_pending_choice()?.is_none() {
             self.internal_quick_choice()?;
         }
-        if self.state.game["ended"] == true || self.player_decision().is_some() {
+        if self.state.game.is_some() || self.player_decision().is_some() {
             return Ok(None);
         }
         let question = if let Some(purpose) = self.player_action_purpose() {
@@ -325,12 +324,12 @@ impl Game {
     }
 
     fn validate_player_question(&self, question: Option<Question>) -> Result<Option<Question>> {
-        if self.state.game["ended"] != true
+        if self.state.game.is_none()
             && let Some((decision, purpose)) = self.player_decision()
         {
             let shape = self.player_decision_shape()?;
             // The native input still gives evolution and opening priority over a decision.
-            if self.evolution_actor().is_none() && self.state.flow["kind"] != "pregame" {
+            if self.evolution_actor().is_none() && self.state.flow.opening().is_none() {
                 return Ok(actor(decision.actor)
                     .map(|actor| self.decision_question(actor, purpose, shape)));
             }
@@ -373,14 +372,8 @@ impl Game {
     }
 
     fn player_action_purpose(&self) -> Option<QuestionPurpose> {
-        match (
-            self.state.flow["kind"].as_str(),
-            self.state.flow["stage"].as_str(),
-        ) {
-            (Some("main"), _) if self.state.turn["phase"] == "main" => {
-                Some(QuestionPurpose::MainAction)
-            }
-            _ => None,
-        }
+        (matches!(self.state.flow, Flow::Main { .. })
+            && self.state.turn.phase() == Some(TurnPhase::Main))
+        .then_some(QuestionPurpose::MainAction)
     }
 }

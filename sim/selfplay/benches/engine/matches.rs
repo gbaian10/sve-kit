@@ -1,11 +1,16 @@
 //! Fixed whole matches between synthetic decks, over the wire path a self-play run uses.
 
-use crate::{INPUTS, note, public_cards};
+use crate::measure::Samples;
+use crate::{INPUTS, fixture::hex, note, public_cards};
 use alloc::collections::BTreeMap;
 use core::iter::repeat_n;
 use divan::Bencher;
 use serde::Deserialize;
 use std::sync::LazyLock;
+use std::{fs, path::Path};
+use sve_battle_contract::{RequestId, Submit};
+use sve_battle_host::Delivery;
+use sve_engine::game::View;
 use sve_selfplay::arena::{Arena, Control, Setup};
 use sve_selfplay::baseline::{Fixture, Pairing};
 use sve_selfplay::lineup::{ListedDeck, shape};
@@ -19,9 +24,9 @@ struct Fixed {
     matches: BTreeMap<String, Pairing>,
 }
 
-static ARENA: LazyLock<Arena> = LazyLock::new(|| public_cards::arena(INPUTS.clone()));
+pub(super) static ARENA: LazyLock<Arena> = LazyLock::new(|| public_cards::arena(INPUTS.clone()));
 
-static FIXTURES: LazyLock<BTreeMap<String, Fixture>> = LazyLock::new(|| {
+pub(super) static FIXTURES: LazyLock<BTreeMap<String, Fixture>> = LazyLock::new(|| {
     let fixed: Fixed = serde_json::from_str(include_str!("matches.json")).unwrap();
     assert!(!fixed.matches.is_empty(), "matches.json names no matches");
     // The seed must see the same deck order as Published::admit.
@@ -87,6 +92,10 @@ fn sizes(fixture: &Fixture) -> String {
 
 #[divan::bench(args = names(), sample_count = 10, sample_size = 1)]
 fn full_match(bencher: Bencher<'_, '_>, name: &str) {
+    measure(name, Samples::Divan(bencher));
+}
+
+pub(super) fn measure(name: &str, samples: Samples<'_, '_>) {
     let fixture = &FIXTURES[name];
     let limits = Limits::default();
     let (played, checked) = fixture.play(&ARENA, limits);
@@ -123,9 +132,7 @@ fn full_match(bencher: Bencher<'_, '_>, name: &str) {
         checked.decisions,
         sizes(fixture)
     ));
-    bencher
-        .with_inputs(|| fixture.setup.clone())
-        .bench_values(play_typed);
+    samples.run(|| fixture.setup.clone(), play_typed);
 }
 
 #[divan::bench(args = names(), sample_count = 10, sample_size = 1)]
@@ -134,4 +141,49 @@ fn open_match(bencher: Bencher<'_, '_>, name: &str) {
     drop((ARENA.open)(&fixture.setup).unwrap());
     note(format!("open_match {name}: {}", sizes(fixture)));
     bencher.bench(|| (ARENA.open)(&fixture.setup));
+}
+
+pub(super) fn verify(folder: &Path) {
+    for (name, fixture) in FIXTURES.iter() {
+        let (played, checked) = fixture.play(&ARENA, Limits::default());
+        assert_eq!(checked.end, "finished", "{name} did not finish");
+        assert_eq!(checked.diverged, None, "{name} replay diverged");
+        let record = &played.record;
+        let mut session = (ARENA.open)(&record.setup).unwrap();
+        let mut wire = Vec::new();
+        let mut frame = |deliveries: Vec<Delivery>| {
+            for delivery in deliveries {
+                let bytes = serde_json::to_vec(&delivery).unwrap();
+                wire.extend(u64::try_from(bytes.len()).unwrap().to_le_bytes());
+                wire.extend(bytes);
+            }
+        };
+        frame(session.start());
+        for (index, step) in record.steps.iter().enumerate() {
+            frame(session.submit(
+                step.seat,
+                &Submit {
+                    request_id: RequestId::new(format!("r{index}")),
+                    command: step.command.clone(),
+                },
+            ));
+        }
+        let bytes = serde_json::to_vec(record).unwrap();
+        // Game::digest refuses games with loaded cards; the referee projection is the full board.
+        let terminal =
+            hex(&serde_json::to_vec(&session.game().projection(View::Referee).unwrap()).unwrap());
+        fs::write(folder.join(format!("{name}.record.json")), &bytes).unwrap();
+        fs::write(folder.join(format!("{name}.wire.bin")), &wire).unwrap();
+        fs::write(
+            folder.join(format!("{name}.board.sha256")),
+            terminal.as_bytes(),
+        )
+        .unwrap();
+        note(format!(
+            "{name} record={} wire={} board={terminal} viewed_board={}",
+            hex(&bytes),
+            hex(&wire),
+            played.board_sha256
+        ));
+    }
 }

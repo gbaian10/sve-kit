@@ -1,7 +1,8 @@
 //! Termination commits the executed prefix and releases every continuation without rollback.
 
 use super::{ExecutionId, Game, PlayerId, Progress, Result, invalid, seat_name};
-use crate::game::{Step, other};
+use crate::game::turn_state::{EndingRule, GameOutcome};
+use crate::game::{Seat, Step};
 use core::mem::take;
 use serde_json::json;
 
@@ -45,7 +46,7 @@ impl Game {
     /// Rejects an invalid player or an already ended game without changing authority.
     pub fn concede_internal(&mut self, actor: PlayerId) -> Result<Terminal> {
         let seat = seat_name(actor)?;
-        if self.state.game["ended"] == true {
+        if self.state.game.is_some() {
             return Err(invalid("game already ended"));
         }
         let epoch = self
@@ -62,7 +63,10 @@ impl Game {
         });
         self.internal_terminal_cleanup();
         self.state.ir_epoch = epoch;
-        self.state.game = json!({"ended":true,"winner":other(seat),"by":"1.2.3"});
+        self.state.game = Some(GameOutcome {
+            winner: Seat::parse(seat).map(Seat::opponent),
+            rule: EndingRule::Concession,
+        });
         let group = self.group();
         self.emit(
             json!({"kind":"敗北","player":seat,"by":"rule-1.2.3"}),

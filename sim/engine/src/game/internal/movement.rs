@@ -918,7 +918,7 @@ impl Game {
                 && ["P1", "P2"].iter().all(|viewer| {
                     self.state
                         .knowledge
-                        .get(*viewer)
+                        .get(viewer)
                         .is_some_and(|known| known.knows_location(&object.id))
                 });
             let advance = self.object_type(&object.id)? == "フォロワー・アドバンス"
@@ -1677,8 +1677,8 @@ impl Game {
             // As with draws, the public card stays known but its new hand slot is not located.
             for PlannedMove { id, previous, .. } in plans.iter().filter(|plan| !plan.stack_replaced)
             {
-                for (viewer, knowledge) in &mut self.state.knowledge {
-                    if *viewer != previous.owner {
+                for (viewer, knowledge) in self.state.knowledge.iter_mut() {
+                    if viewer.name() != previous.owner {
                         knowledge.forget_location(id);
                     }
                 }

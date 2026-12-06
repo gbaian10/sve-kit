@@ -184,7 +184,7 @@ pub(in crate::game) fn observed_processing(
     perspective: Viewer,
 ) -> super::super::Result<Vec<ProcessingContext>> {
     // A fault retains exactly the typed stop that the authority kept or restored.
-    if game.state.game["ended"] == true {
+    if game.state.game.is_some() {
         return Ok(vec![]);
     }
     let mut contexts = vec![];

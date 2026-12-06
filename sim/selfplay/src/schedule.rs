@@ -40,7 +40,7 @@ pub struct Schedule {
 }
 
 /// One of the two strategies a schedule compares.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Side {
     /// The first strategy the schedule names.
@@ -50,7 +50,7 @@ pub enum Side {
 }
 
 /// Who a match that did not reach a rules result is attributed to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Responsible {
     /// The authority, the host or this tool.
@@ -156,6 +156,11 @@ fn drawn(purpose: &str, seed: u64, pair: u64) -> u64 {
         .fold(0, |digest, byte| (digest << 8_u8) | u64::from(*byte))
 }
 
+/// The engine seed of a pairing unit, as its setup takes it and its pair report states it.
+pub(super) fn engine_seed(seed: u64, pair: u64) -> String {
+    drawn("engine", seed, pair).to_string()
+}
+
 /// The authority answers for what it did; a strategy for an answer it did not give or that
 /// was refused; nobody for a match the count limits stopped. The first-player question is
 /// the referee's to answer, so no strategy answers for it.
@@ -250,7 +255,7 @@ impl Schedule {
                 // The referee answers whoever is asked; asking the first player keeps the
                 // opening the one of a player who chose to go first.
                 first_chooser: first_player,
-                seed: drawn("engine", self.seed, pair).to_string(),
+                seed: engine_seed(self.seed, pair),
                 control: [Control::Player, Control::Player],
                 max_submissions: 0,
             },

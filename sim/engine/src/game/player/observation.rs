@@ -1,5 +1,8 @@
 //! Closed, read-only player observations without authority identities.
 
+use super::pipeline::viewer_for_seat;
+use crate::game::turn_state::TurnPhase;
+
 mod context;
 mod input;
 mod processing;
@@ -35,6 +38,7 @@ use crate::battle::{
     build_objects, build_observation, project_turn,
 };
 use crate::game::internal::{observed_processing, public_number_declaration, zone_capacity};
+use crate::game::knowledge::Knowledge;
 use crate::game::object_state::Flag;
 use crate::game::{Game, Object};
 use crate::ir::{EvolutionState, Phase, Posture, Stat};
@@ -621,54 +625,28 @@ impl Game {
 
     fn player_turn(&self) -> Result<TurnObservation> {
         let turn = &self.state.turn;
-        if !turn.is_object() {
+        if turn.is_null() {
             return Err(invalid("invalid turn state"));
         }
-        let phase = match turn["phase"].as_str() {
-            Some("start") => Some(Phase::Start),
-            Some("main") => Some(Phase::Main),
-            Some("end") => Some(Phase::End),
-            Some("pregame") => None,
-            None if turn["phase"].is_null() => None,
-            Some(_) | None => return Err(invalid("unknown turn phase")),
+        let phase = match turn.phase() {
+            Some(TurnPhase::Start) => Some(Phase::Start),
+            Some(TurnPhase::Main) => Some(Phase::Main),
+            Some(TurnPhase::End) => Some(Phase::End),
+            Some(TurnPhase::Pregame) | None => None,
         };
-        let optional_seat = |key: &str| {
-            turn.get(key)
-                .filter(|value| !value.is_null())
-                .map(|value| {
-                    value
-                        .as_str()
-                        .ok_or_else(|| invalid("invalid turn seat"))
-                        .and_then(viewer)
-                })
-                .transpose()
-        };
-        let elapsed_turns = |player: &str| {
-            let Some(counts) = turn.get("elapsed_turns") else {
-                return Ok(0);
-            };
-            let counts = counts
-                .as_object()
-                .ok_or_else(|| invalid("invalid elapsed turn counts"))?;
-            counts.get(player).map_or(Ok(0), |count| {
-                count
-                    .as_u64()
-                    .ok_or_else(|| invalid("invalid elapsed turn count"))
-            })
-        };
-        let first_player = optional_seat("first_player")?;
-        let active = optional_seat("active")?;
+        let first_player = turn.first_player().map(viewer_for_seat);
         // Opening keeps an authority-only placeholder before the first-player choice.
-        let active = if turn["phase"] == "pregame" && first_player.is_none() {
+        let active = if turn.phase() == Some(TurnPhase::Pregame) && first_player.is_none() {
             None
         } else {
-            active
+            turn.active().map(viewer_for_seat)
         };
         Ok(TurnObservation {
             active,
             first_player,
             phase,
-            elapsed_turns: [elapsed_turns("P1")?, elapsed_turns("P2")?],
+            elapsed_turns: super::super::Seat::ALL
+                .map(|seat| turn.elapsed(seat).unwrap_or_default()),
         })
     }
 
@@ -754,10 +732,10 @@ impl Game {
             .knowledge
             .get(seat(perspective))
             .into_iter()
-            .flat_map(|knowledge| &knowledge.faces)
+            .flat_map(Knowledge::faces)
             .map(|face| {
                 Ok(CardMemory {
-                    card: face.card.clone(),
+                    card: face.card.to_string(),
                     face: face.face,
                     owner: viewer(&face.owner)?,
                 })
@@ -805,12 +783,21 @@ impl Game {
             .get(seat(perspective))
             .and_then(|knowledge| knowledge.handle(id))
             .ok_or_else(|| invalid("card is not identifiable"))?;
-        self.resolve_player_object(perspective, &handle)?;
+        if !self.player_knows_object(perspective, id) {
+            self.resolve_player_object(perspective, &handle)?;
+        }
         Ok(handle)
     }
 
     pub(in crate::game) fn physical_card_face(&self, id: &str) -> Result<CardFace> {
         let object = self.object(id)?;
+        Ok(CardFace {
+            card: object.card.clone(),
+            face: self.physical_face_ordinal(object)?,
+        })
+    }
+
+    pub(in crate::game) fn physical_face_ordinal(&self, object: &Object) -> Result<u64> {
         let face = if let Some(evolved) = object.state.evolved_with() {
             self.object(evolved)?;
             // The base stores its evolve card's effective face; its physical front stays zero.
@@ -823,10 +810,7 @@ impl Game {
         };
         self.catalog
             .face(&object.card, usize::try_from(face).map_err(invalid)?)?;
-        Ok(CardFace {
-            card: object.card.clone(),
-            face,
-        })
+        Ok(face)
     }
 
     pub(in crate::game) fn observed_card_properties(

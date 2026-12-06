@@ -22,7 +22,7 @@ impl EffectEnd {
             | DurationEnd::NextTurnEnd { .. }
             | DurationEnd::NextTurnEdge {
                 edge: Edge::Begin, ..
-            } if game.state.flow["kind"] == "pregame" || game.state.game["ended"] == true => {
+            } if game.state.flow.opening().is_some() || game.state.game.is_some() => {
                 Err(unsupported("turn duration requires an actual running turn"))
             }
             DurationEnd::CurrentTurnEnd {} => Ok(Self::Turn(game.state.schedule.current()?)),

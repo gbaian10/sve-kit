@@ -740,7 +740,7 @@ impl Game {
         }
         result?;
         self.card_runtime.checkpoint = None;
-        if self.state.game["ended"] == true {
+        if self.state.game.is_some() {
             self.card_runtime.pending.clear();
             self.card_runtime.question = None;
         }

@@ -45,16 +45,19 @@ mod state_rules;
 mod statistics;
 mod temporal;
 mod tokens;
+mod turn_state;
 mod turns;
 mod view;
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
 use core::fmt;
-use knowledge::Knowledge;
+use knowledge::ViewerKnowledge;
 use object_state::ObjectState;
 use object_table::{ObjectNumbers, ObjectTable};
 use player_state::{Leader, Member, Players, Pp, Seat, Zone, Zones};
+use randomness::{RandomCursors, RandomScripts};
+use turn_state::{Flow, GameOutcome, Room, Turn};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -186,9 +189,12 @@ struct EventOccurrence {
 struct State {
     players: Players,
     objects: ObjectTable,
-    turn: Value,
-    room: Value,
-    flow: Value,
+    #[serde(serialize_with = "turn_state::serialize_sorted")]
+    turn: Turn,
+    #[serde(serialize_with = "turn_state::serialize_sorted")]
+    room: Option<Arc<Room>>,
+    #[serde(serialize_with = "turn_state::serialize_sorted")]
+    flow: Flow,
     counters: BTreeMap<String, i64>,
     #[serde(default)]
     event_occurrences: BTreeMap<String, EventOccurrence>,
@@ -208,14 +214,19 @@ struct State {
     ir_quick_activation_history: Vec<internal::AbilityPlayHistoryFact>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     ir_dice_history: Vec<internal::DiceHistoryFact>,
-    knowledge: BTreeMap<String, Knowledge>,
+    knowledge: ViewerKnowledge,
     #[serde(rename = "facts")]
     fixture_facts: Value,
-    game: Value,
-    random: Value,
+    #[serde(
+        serialize_with = "turn_state::serialize_outcome",
+        deserialize_with = "turn_state::deserialize_outcome"
+    )]
+    game: Option<GameOutcome>,
+    #[serde(serialize_with = "turn_state::serialize_sorted")]
+    random: Option<Arc<RandomScripts>>,
     random_index: usize,
     #[serde(default)]
-    random_cursors: BTreeMap<String, usize>,
+    random_cursors: RandomCursors,
     schedule: turns::TurnSchedule,
     rng: Random,
     next_object: u64,
@@ -264,7 +275,7 @@ pub struct Game {
     #[serde(skip)]
     emitted: Vec<Value>,
     #[serde(skip)]
-    node: String,
+    node: Arc<str>,
     #[serde(
         default,
         skip_deserializing,
@@ -413,6 +424,9 @@ impl Game {
                 "legacy extra-turn state does not record the suspended normal turn".into(),
             ));
         }
+        let turn: Turn = serde_json::from_value(position["turn"].clone()).map_err(invalid)?;
+        let room = serde_json::from_value(position["room"].clone()).map_err(invalid)?;
+        let random = serde_json::from_value(random.clone()).map_err(invalid)?;
         let mut objects = ObjectTable::default();
         let mut read_player = |seat: Seat| {
             let seat = seat.name();
@@ -509,7 +523,7 @@ impl Game {
                 Some(Value::Null) => None,
                 Some(value) => Some(value.as_u64().ok_or_else(|| invalid("invalid SEP turn"))?),
                 None => (sep > 0)
-                    .then(|| sep_unlock_turn(string(&position["turn"]["first_player"]), seat)),
+                    .then(|| sep_unlock_turn(turn.first_player().map_or("", Seat::name), seat)),
             };
             if sep > 0 && sep_available_from.is_none() {
                 return Err(invalid("allocated SEP requires an unlock turn"));
@@ -535,9 +549,9 @@ impl Game {
         let mut state = State {
             players,
             objects,
-            turn: position["turn"].clone(),
-            room: position["room"].clone(),
-            flow: json!({"kind":"main"}),
+            turn,
+            room,
+            flow: Flow::MAIN,
             counters: BTreeMap::new(),
             event_occurrences: BTreeMap::new(),
             ir_subject_history: Vec::new(),
@@ -548,12 +562,12 @@ impl Game {
             ir_ub_history: Vec::new(),
             ir_quick_activation_history: Vec::new(),
             ir_dice_history: Vec::new(),
-            knowledge: BTreeMap::new(),
+            knowledge: ViewerKnowledge::default(),
             fixture_facts: Value::Null,
-            game: json!({"ended":false}),
-            random: random.clone(),
+            game: None,
+            random,
             random_index: 0,
-            random_cursors: BTreeMap::new(),
+            random_cursors: RandomCursors::default(),
             schedule: turns::TurnSchedule::load(&position["semantic_state"]["turn_schedule"])?,
             rng: Random::new(seed),
             next_object: 1,
@@ -577,8 +591,9 @@ impl Game {
             next_ir_effect: 0,
             ir_play_clock: 0,
         };
-        for seat in ["P1", "P2"] {
-            state.knowledge.insert(seat.into(), Knowledge::default());
+        for seat in Seat::ALL {
+            state.knowledge.ensure(seat);
+            let seat = seat.name();
             for counter in [
                 "cards_played",
                 "evolve_played",
@@ -894,8 +909,8 @@ impl Game {
         }
         value
     }
-    fn active(&self) -> &str {
-        string(&self.state.turn["active"])
+    fn active(&self) -> &'static str {
+        self.state.turn.active().map_or("", Seat::name)
     }
     fn frame_for(&self, id: &str) -> Result<Frame> {
         Ok(Frame {
@@ -909,11 +924,11 @@ impl Game {
         let value = self.state.counters.entry(key.into()).or_default();
         *value = value.saturating_add(amount);
     }
-    fn rule_node(&self, prefix: &str) -> String {
+    fn rule_node(&self, prefix: &str) -> Arc<str> {
         self.replay
             .node
             .clone()
-            .unwrap_or_else(|| format!("{prefix}{}", self.state.next_decision))
+            .unwrap_or_else(|| Arc::from(format!("{prefix}{}", self.state.next_decision)))
     }
 
     fn emit(&mut self, mut event: Value, cause: &Value, group: u64) -> String {
