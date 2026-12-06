@@ -74,18 +74,19 @@ The models run in `web` (`src/domain/scan/`, `src/pages/scan/`); the Python code
 ## Evaluation
 
 The real photos in this section are held out (never used in training). Card level: different printings of the
-same card count as the same answer.
+same card count as the same answer. A store buylist photo with price labels covering the name bars was
+excluded from the new-card and printing evaluations.
 
-| Set                                                                                                                                       | Metric                                                                                   | Result                |
-| ----------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | --------------------- |
-| Marketplace listing photos, three sets (206, 44, 40)                                                                                      | Recogniser top-1 (centre crop)                                                           | .951, 1.0, .875       |
-| Foil cards (100)                                                                                                                          | Recogniser top-1 (centre crop)                                                           | .920                  |
-| Video frames (39)                                                                                                                         | Recogniser top-1 (centre crop)                                                           | .821                  |
-| Maintainer's photos of new Japanese cards (22 photos; 165 cards with an estimated 40% or more visible, cut at their SIFT-located corners) | Recogniser top-1: exact corners; each corner moved up to 4% of the card width and height | .964; .958            |
-| Deck photos of 6 held-out events (35 photos, 894 SIFT-confirmed cards)                                                                    | Named right; accepted (of those, wrong)                                                  | 861 (.963); 825 (2)   |
-| Synthetic deck photo, 12 large cards in 2 rows                                                                                            | Cards found                                                                              | 12/12, no false boxes |
-| Maintainer's single-card phone saves (63), before the last recogniser stage                                                               | Card named right                                                                         | .857                  |
-| Side-seat bursts, cards in view (86 frames, 146 cards)                                                                                    | Cards found at threshold 0.35                                                            | .918                  |
+| Set                                                                                                                                       | Metric                                                                                   | Result                         |
+| ----------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------ |
+| Marketplace listing photos, three sets (206, 44, 40)                                                                                      | Recogniser top-1 (centre crop)                                                           | .951, 1.0, .875                |
+| Foil cards (100)                                                                                                                          | Recogniser top-1 (centre crop)                                                           | .920                           |
+| Video frames (39)                                                                                                                         | Recogniser top-1 (centre crop)                                                           | .821                           |
+| Maintainer's photos of new Japanese cards (21 photos; 136 cards with an estimated 40% or more visible, cut at their SIFT-located corners) | Recogniser top-1: exact corners; each corner moved up to 4% of the card width and height | 130/136 (.956); 129/136 (.949) |
+| Deck photos of 6 held-out events (35 photos, 894 SIFT-confirmed cards)                                                                    | Named right; accepted (of those, wrong)                                                  | 861 (.963); 825 (2)            |
+| Synthetic deck photo, 12 large cards in 2 rows                                                                                            | Cards found                                                                              | 12/12, no false boxes          |
+| Maintainer's single-card phone saves (63), before the last recogniser stage                                                               | Card named right                                                                         | .857                           |
+| Side-seat bursts, cards in view (86 frames, 146 cards)                                                                                    | Cards found at threshold 0.35                                                            | .918                           |
 
 Two trainings with the same recipe got 392 and 399 of the 429 single-card photos, 7 apart; the published
 `rec-1` is the 399 run. The new-card photos
@@ -125,8 +126,8 @@ reads 862 there against 861 from the `deck-label` flow in the table above.
 The maintainer took the 21 first-wave CP05 deck photos (318 labelled card instances) and the separate
 second-wave photo (20 labelled card instances). For both sets, SIFT matches to official Japanese card images
 provide the reference card IDs and corners. Both sets were used only for evaluation and never entered training.
-The 165-card evaluation above uses reference-corner crops of the 136 first-wave cards estimated to be at least
-40% visible and 29 cards from an additional image of a printed store buylist.
+The new-card evaluation above uses reference-corner crops of the 136 first-wave cards estimated to be at least
+40% visible.
 
 | Held-out set or measurement                                        | `rec-1` | `rec-s1` |
 | ------------------------------------------------------------------ | ------- | -------- |
@@ -145,10 +146,10 @@ for these cases.
 
 ### Printing check
 
-The offline comparison used 505 crops from the maintainer's photos and public unboxing photos, labelled
+The offline comparison used 476 crops from the maintainer's photos and public unboxing photos, labelled
 by reading each card's name bar. The photos were used for evaluation only. Correct printing counts went
-from 367/505 with fixed frame regions to 421/505 with illustration alignment. Plain improved from
-224/258 to 235/258, GBF from 98/173 to 125/173, and SL from 45/74 to 61/74.
+from 355/476 with fixed frame regions to 417/476 with illustration alignment. Plain improved from
+224/258 to 233/258, GBF from 86/144 to 123/144, and SL from 45/74 to 61/74.
 
 The official-image regression used each printing's large image as the crop for 2,448 printings in
 same-art groups with distinct reference frames. The degraded crops had colour casts, blur and JPEG
@@ -183,7 +184,7 @@ and premium (P) interchangeably and reports the counts by the labelled printing.
   the scanner then shows candidates instead of an answer
 - **New cards**: cards added to the card data after the index was built are not recognised until the index is
   rebuilt (usually without retraining; see README, "Common tasks"). Of the cards added in the last training stage
-  (see README, "Recogniser"), the new Japanese cards were checked on synthetic queries and the maintainer's 22
+  (see README, "Recogniser"), the new Japanese cards were checked on synthetic queries and the maintainer's 21
   photos, and the new English cards on synthetic queries only. The Leader card CP05-LD09 (sparkle finish)
   appears twice in those photos: the correct card ranked first in one crop but failed the offline acceptance
   check, and another Leader ranked first in the other (about 31% visible)
