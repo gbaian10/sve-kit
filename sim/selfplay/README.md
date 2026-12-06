@@ -456,7 +456,7 @@ of reaching the cap without a decision depends on the pair distribution.
 
 #### Baseline test
 
-A `baseline` comparison uses all `n` scheduled pairs. For each pair count the games awarded
+A `baseline` comparison uses all `n ≥ 2` scheduled pairs. For each pair count the games awarded
 to `a` under the sealed policy and divide by two. These win shares have mean `w`, the win
 rate. The pair scores give half credit for a draw and have mean `s`. Every baseline in the
 same `family` uses one shared `alpha`. The family size `k` includes unplayed comparisons.
@@ -471,19 +471,26 @@ c           = ln(k / alpha) for the win rate, ln(2 / alpha) for each end of the 
 λ_i         = sqrt(2c / (n · v_(i−1)))
 K+(m)       = ∏ (1 + min(λ_i, 1 / (2m))       · (y_i − m))
 K-(m)       = ∏ (1 − min(λ_i, 1 / (2(1 − m))) · (y_i − m))
-lower_bound = the least m with ln K+(m) < c, over the win shares
-interval    = [least m with ln K+(m) < c, greatest m with ln K-(m) < c], over the scores
+lower_bound = inf {m in [0, 1] : ln K+(m) < c}, over the win shares
+L, U        = inf {m in [0, 1] : ln K+(m) < c}, sup {m in [0, 1] : ln K-(m) < c}, over the scores
+interval    = [L, U] if L ≤ U, otherwise [0, 1]
 ```
 
-`λ_i` minimises the bound's width to first order at the variance of the earlier values.
-The ends are bisected as for the sequential interval. When the expected value is at most
-`m`, the expected capital `K+(m)` is at most 1, so it reaches `e^c` with probability at most
-`e^(−c)` (Markov's inequality); likewise `K-(m)`. Bonferroni allocates `alpha / k` to each
-one-sided win-rate bound, so all bounds in a family hold together with probability at
-least `1 − alpha`, and each score interval holds with probability at least `1 − alpha`, for
-any distribution of independent pairs on [0, 1] and any `n`. Unlike Hoeffding's bound it
-narrows with the variance of the pairs, and unlike a normal approximation it keeps its
-level when most pairs are sweeps or when `n` is small.
+Lower predicted variance permits larger stakes and can narrow the interval for consistent
+scores. Earlier pairs set each stake, so changing the pair order can change the bounds for
+the same observed win rate. The win-rate lower bound can exceed the observed rate. Bisect
+each end as for the sequential interval. If the two score tails have no overlap, report
+the full feasible range [0, 1]. This conservative interval preserves coverage.
+
+The schedule draws from the same pool and weights on every pair, giving each value a
+common conditional mean given the past. If each conditional mean is at most `m`, the
+expected terminal capital `K+(m)` is at most 1. By Markov's inequality the probability
+that it meets or exceeds `e^c` at the scheduled `n` is at most `e^(−c)`. The downward
+capital has the same guarantee when each conditional mean is at least `m`. Bonferroni
+allocates `alpha / k` to each one-sided win-rate bound, so all bounds in a family hold
+together with probability at least `1 − alpha`. Allocating `alpha / 2` per tail gives each
+score interval coverage of at least `1 − alpha`. Both guarantees include small samples
+and pairs in which one player wins both games.
 
 The comparison is `pass` when `lower_bound > 1/2` and `fail` otherwise. A halting match
 in any scheduled pair yields `halted` and the report omits the fixed-sample bounds.

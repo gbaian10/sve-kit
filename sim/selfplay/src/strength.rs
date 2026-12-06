@@ -232,7 +232,7 @@ fn interval_end(
     inside
 }
 
-/// Fixed-sample betting bounds for independent pairs with outcomes in [0, 1].
+/// Fixed-sample betting bounds for pair outcomes in [0, 1] with a common conditional mean.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub(super) struct Fixed {
     /// `a`'s win rate: the mean over pairs of the share of the two matches it won.
@@ -260,29 +260,33 @@ fn fixed_bets(values: impl Iterator<Item = f64>, count: f64, log_level: f64) -> 
         .collect()
 }
 
-/// Fixed-sample bounds on pair means, valid for any distribution of pairs on [0, 1], also
-/// when every observed pair has the same score.
+/// Fixed-sample bounds for the scheduled pairs, including samples with identical scores.
 #[must_use]
-pub(super) fn fixed(pairs: &[Pair], alpha: f64, family: u32) -> Option<Fixed> {
-    let count = f64::from(u32::try_from(pairs.len()).ok()?);
-    if count < 2.0_f64 {
+#[expect(
+    clippy::as_conversions,
+    clippy::cast_precision_loss,
+    reason = "the stakes use floating-point lengths while the report keeps the integer counts"
+)]
+pub(super) fn fixed(pairs: &[Pair], alpha: f64, family: usize) -> Option<Fixed> {
+    if pairs.len() < 2 {
         return None;
     }
-    let family = f64::from(family.max(1));
+    let count = pairs.len() as f64;
+    let family = family.max(1) as f64;
     let one_sided = family.ln() - alpha.ln();
     let two_sided = LN_2 - alpha.ln();
     let wins = fixed_bets(pairs.iter().map(|pair| pair.win_share()), count, one_sided);
     let scores = fixed_bets(pairs.iter().map(|pair| pair.score()), count, two_sided);
     let mean = |bets: &[(f64, f64)]| bets.iter().map(|&(value, _)| value).sum::<f64>() / count;
+    let low = interval_end(&scores, two_sided, up, 0.0, 1.0);
+    let high = interval_end(&scores, two_sided, down, 1.0, 0.0);
     Some(Fixed {
         win_rate: mean(&wins),
         lower_bound: interval_end(&wins, one_sided, up, 0.0, 1.0),
         level: 1.0 - alpha / family,
         score: mean(&scores),
-        interval: [
-            interval_end(&scores, two_sided, up, 0.0, 1.0),
-            interval_end(&scores, two_sided, down, 1.0, 0.0),
-        ],
+        // If the tails reject every mean, the full score range preserves coverage.
+        interval: if low <= high { [low, high] } else { [0.0, 1.0] },
     })
 }
 
@@ -425,8 +429,7 @@ mod tests {
         assert!(rates[0] <= 0.083 && rates[1] <= 0.083, "{rates:?}");
     }
 
-    /// A fair opponent whose pairs are all sweeps is where a normal approximation passes too
-    /// often; the betting bound keeps a family of two within its level there.
+    /// These fixed seeds expose the excess rejections of the former normal approximation.
     #[test]
     fn a_baseline_bound_keeps_its_level_when_every_pair_is_a_sweep() {
         let runs = 1000_u32;
@@ -437,6 +440,17 @@ mod tests {
             })
             .count();
         assert!(passed <= 25, "{passed} of {runs}");
+    }
+
+    #[test]
+    fn incompatible_baseline_tails_report_the_full_score_range() {
+        // At a mean of 0.8 both terminal capitals exceed 40 for this ordered sample.
+        let mut pairs = vec![SCORED[2]; 125];
+        pairs.extend([SCORED[4]; 375]);
+        let compared = fixed(&pairs, 0.05, 2).unwrap();
+        assert_eq!(compared.interval, [0.0, 1.0]);
+        assert_eq!(compared.score, 0.875);
+        assert!(compared.lower_bound > 0.5);
     }
 
     #[test]
@@ -455,6 +469,7 @@ mod tests {
         ] {
             assert!((value - expected).abs() < 1e-12, "{compared:?}");
         }
+        assert!(fixed(&[], 0.05, 2).is_none());
         assert!(fixed(&[SCORED[4]], 0.05, 2).is_none());
     }
 }

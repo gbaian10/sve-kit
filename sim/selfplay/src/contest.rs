@@ -104,8 +104,7 @@ pub(super) struct Comparison {
 enum Test {
     /// Pairs are entered in order until the paired sequential test decides.
     Sequential(Sequential),
-    /// Strategy `a` must win more than half of its matches against a baseline, shown by a
-    /// lower bound over all the pairs.
+    /// Tests whether `a`'s expected win rate exceeds one half using all scheduled pairs.
     Baseline(Baseline),
 }
 
@@ -426,7 +425,7 @@ impl Contest {
                 ));
             }
         }
-        let mut families = BTreeMap::<&str, u32>::new();
+        let mut families = BTreeMap::<&str, usize>::new();
         for comparison in &self.comparisons {
             if let Test::Baseline(test) = &comparison.test {
                 let size = families.entry(test.family.as_str()).or_default();
@@ -587,7 +586,7 @@ impl Comparison {
         (line, format!("{}: not run", self.name))
     }
 
-    fn judge(&self, report: &ScheduleReport, policy: Unfinished, family: u32) -> (Value, String) {
+    fn judge(&self, report: &ScheduleReport, policy: Unfinished, family: usize) -> (Value, String) {
         let Scoring {
             entered,
             raw_games,
@@ -620,25 +619,26 @@ impl Comparison {
                 let used = entered.get(..tested.pairs).unwrap_or(&entered);
                 (decision, used, summary)
             }
-            Test::Baseline(test) => match (halt, fixed(&entered, test.alpha, family)) {
-                (None, Some(compared)) => {
-                    let [low, high] = compared.interval;
-                    let summary = format!(
-                        "; win rate {:.3}, lower bound {:.3} at {:.4}; score {:.3}, interval \
-                         {low:.3}-{high:.3}",
-                        compared.win_rate, compared.lower_bound, compared.level, compared.score
-                    );
-                    put(json!(compared));
-                    put(json!({"family_size": family}));
-                    let decision = if compared.lower_bound > 0.5_f64 {
-                        "pass"
-                    } else {
-                        "fail"
-                    };
-                    (decision, entered.as_slice(), summary)
-                }
-                _ => ("halted", entered.as_slice(), String::new()),
-            },
+            Test::Baseline(test)
+                if halt.is_none()
+                    && let Some(compared) = fixed(&entered, test.alpha, family) =>
+            {
+                let [low, high] = compared.interval;
+                let summary = format!(
+                    "; win rate {:.3}, lower bound {:.3} at {:.4}; score {:.3}, interval \
+                     {low:.3}-{high:.3}",
+                    compared.win_rate, compared.lower_bound, compared.level, compared.score
+                );
+                put(json!(compared));
+                put(json!({"family_size": family}));
+                let decision = if compared.lower_bound > 0.5_f64 {
+                    "pass"
+                } else {
+                    "fail"
+                };
+                (decision, entered.as_slice(), summary)
+            }
+            Test::Baseline(_) => ("halted", entered.as_slice(), String::new()),
         };
         let (games, scores) = tally(used);
         let played = report.pairs.len();
@@ -861,6 +861,8 @@ mod tests {
         assert_eq!(strict[1]["decision"], "halted");
         assert_eq!(strict[1]["entered"], 2);
         assert_eq!(strict[1]["halt"], json!({"pair": 2, "game": 0}));
+        assert!(strict[1].get("lower_bound").is_none());
+        assert!(strict[1].get("interval").is_none());
     }
 
     #[test]
