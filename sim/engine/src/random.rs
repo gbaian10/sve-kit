@@ -1,6 +1,6 @@
 //! Named seeded streams with complete serializable positions.
 
-use alloc::boxed::Box;
+use alloc::sync::Arc;
 
 use rand::seq::SliceRandom as _;
 use rand::{Rng as _, RngExt as _, SeedableRng as _};
@@ -14,7 +14,7 @@ pub(crate) const ALGORITHM: &str = "chacha12-sha256-rand09-v1";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(try_from = "RandomWire", into = "RandomWire")]
-pub(crate) struct Random(Box<ChaCha12Rng>);
+pub(crate) struct Random(Arc<ChaCha12Rng>);
 
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "algorithm", content = "state", deny_unknown_fields)]
@@ -63,7 +63,7 @@ impl TryFrom<RandomWire> for Random {
         let mut rng = ChaCha12Rng::from_seed(state.seed);
         rng.set_stream(state.stream);
         rng.set_word_pos(u128::from(low) | (u128::from(high) << 64));
-        Ok(Self(Box::new(rng)))
+        Ok(Self(Arc::new(rng)))
     }
 }
 
@@ -74,7 +74,7 @@ impl Random {
         hash.update(ALGORITHM.as_bytes());
         hash.update([0]);
         hash.update(seed.as_bytes());
-        Self(Box::new(ChaCha12Rng::from_seed(hash.finalize().into())))
+        Self(Arc::new(ChaCha12Rng::from_seed(hash.finalize().into())))
     }
 
     /// The stream of one hypothetical copy of a game. Its domain is apart from [`Self::new`]
@@ -83,7 +83,7 @@ impl Random {
         let mut hash = Sha256::new();
         hash.update(b"sve-engine/speculation/v0\0");
         hash.update(seed.to_le_bytes());
-        Self(Box::new(ChaCha12Rng::from_seed(hash.finalize().into())))
+        Self(Arc::new(ChaCha12Rng::from_seed(hash.finalize().into())))
     }
 
     pub(crate) fn fork(&self, label: &str) -> Self {
@@ -91,11 +91,11 @@ impl Random {
         hash.update(b"sve-engine/private-fork/v0\0");
         hash.update(self.0.get_seed());
         hash.update(label.as_bytes());
-        Self(Box::new(ChaCha12Rng::from_seed(hash.finalize().into())))
+        Self(Arc::new(ChaCha12Rng::from_seed(hash.finalize().into())))
     }
 
     pub(crate) fn opaque_at(&self, index: u64) -> [u8; 32] {
-        let mut rng = self.0.clone();
+        let mut rng = self.0.as_ref().clone();
         rng.set_word_pos(u128::from(index) * 8);
         let mut bytes = [0_u8; 32];
         rng.fill_bytes(&mut bytes);
@@ -106,11 +106,11 @@ impl Random {
         if bound == 0 {
             return Err(invalid("random range must be nonempty"));
         }
-        Ok(self.0.random_range(0..bound))
+        Ok(Arc::make_mut(&mut self.0).random_range(0..bound))
     }
 
     pub(crate) fn shuffle<T>(&mut self, items: &mut [T]) {
-        items.shuffle(self.0.as_mut());
+        items.shuffle(Arc::make_mut(&mut self.0));
     }
 }
 

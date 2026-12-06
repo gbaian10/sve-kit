@@ -139,7 +139,7 @@ impl Game {
     fn semantic_projection(&self, view: View) -> Value {
         let mut semantic = json!({"pending_triggers":[],"counters_this_turn":self.state.counters});
         semantic["turn_schedule"] = json!(self.state.schedule);
-        for (key, count) in &self.state.counters {
+        for (key, count) in self.state.counters.as_ref() {
             if let Some((controller, name)) = key.split_once('.')
                 && matches!(controller, "P1" | "P2")
             {

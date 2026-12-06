@@ -593,7 +593,7 @@ pub(super) fn subject_count_at(
     }
     let mut facts = 0_u64;
     let mut identities = BTreeSet::new();
-    for fact in &game.state.ir_subject_history {
+    for fact in game.state.ir_subject_history.as_ref() {
         let eligible = match event {
             SubjectHistoryKind::Attack => fact.event == SubjectHistoryEvent::Attack,
             SubjectHistoryKind::Evolve => fact.event == SubjectHistoryEvent::Evolve,

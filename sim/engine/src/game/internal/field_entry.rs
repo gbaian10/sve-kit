@@ -3,6 +3,7 @@
 use super::{Game, Result, invalid};
 use crate::game::{Frame, Object};
 use crate::ir::{EntryMethod, RuntimeAbilitySource, TraitId};
+use alloc::sync::Arc;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -84,16 +85,19 @@ impl Game {
         };
         for old in previous {
             let generation = self.object(&old.id)?.generation;
-            self.state.ir_field_entries.remove(&old.id);
-            if let Some(method) = method {
-                self.state.ir_field_entries.insert(
-                    old.id.clone(),
-                    FieldEntry {
-                        generation,
-                        method: method.into(),
-                    },
-                );
-            }
+            let Some(method) = method else {
+                if self.state.ir_field_entries.contains_key(&old.id) {
+                    Arc::make_mut(&mut self.state.ir_field_entries).remove(&old.id);
+                }
+                continue;
+            };
+            Arc::make_mut(&mut self.state.ir_field_entries).insert(
+                old.id.clone(),
+                FieldEntry {
+                    generation,
+                    method: method.into(),
+                },
+            );
         }
         Ok(())
     }

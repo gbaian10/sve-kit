@@ -13,6 +13,7 @@ use crate::ir::{
     RuntimeHolder, Stat,
 };
 use alloc::collections::BTreeSet;
+use alloc::sync::Arc;
 use core::iter::once;
 use serde_json::Value;
 
@@ -85,7 +86,7 @@ impl Game {
         };
         self.bump(&format!("{controller}.cards_played"), 1);
         if let Some(fact) = fact {
-            self.state.ir_subject_history.push(fact);
+            Arc::make_mut(&mut self.state.ir_subject_history).push(fact);
         }
         Ok(())
     }
@@ -133,7 +134,7 @@ impl Game {
     ) {
         for (event, traits) in events {
             if let RuntimeDamageRecipient::Object { object } = event.recipient {
-                self.state.ir_damage_history.push(DamageHistoryFact {
+                let fact = DamageHistoryFact {
                     recipient_link: ObjectLink::reference(self, object.id.0, object.generation.0),
                     source_link: ObjectLink::reference(
                         self,
@@ -144,7 +145,8 @@ impl Game {
                     source: (event.source.object.id.0, event.source.object.generation.0),
                     controller: event.controller.seat,
                     traits,
-                });
+                };
+                Arc::make_mut(&mut self.state.ir_damage_history).push(fact);
             }
         }
     }
@@ -160,7 +162,7 @@ impl Game {
                 .object(&self.state.objects, fact.object)
                 .ok_or_else(|| invalid("missing committed history subject"))?;
             if current.generation != fact.generation {
-                self.state.ir_subject_history.push(fact);
+                Arc::make_mut(&mut self.state.ir_subject_history).push(fact);
             }
         }
         Ok(())
@@ -173,7 +175,7 @@ impl Game {
     ) -> Result<()> {
         if !self.card_runtime.is_empty() {
             let observation = self.internal_subject_history(source, event, None, false)?;
-            self.state.ir_subject_history.push(observation);
+            Arc::make_mut(&mut self.state.ir_subject_history).push(observation);
         }
         Ok(())
     }
@@ -249,8 +251,7 @@ impl Game {
         if traits.is_empty() {
             return;
         }
-        self.state
-            .ir_discard_traits
+        Arc::make_mut(&mut self.state.ir_discard_traits)
             .entry(controller.into())
             .or_default()
             .push(traits);
@@ -273,12 +274,18 @@ impl Game {
     }
 
     pub(in crate::game) fn internal_reset_turn_counters_and_facts(&mut self) {
-        for value in self.state.counters.values_mut() {
+        for value in Arc::make_mut(&mut self.state.counters).values_mut() {
             *value = 0;
         }
-        self.state.ir_subject_history.clear();
-        self.state.ir_discard_traits.clear();
-        self.state.ir_damage_history.clear();
+        if !self.state.ir_subject_history.is_empty() {
+            self.state.ir_subject_history = Arc::default();
+        }
+        if !self.state.ir_discard_traits.is_empty() {
+            self.state.ir_discard_traits = Arc::default();
+        }
+        if !self.state.ir_damage_history.is_empty() {
+            self.state.ir_damage_history = Arc::default();
+        }
         self.state.ir_stat_gain_history.clear();
         self.state.ir_ub_history.clear();
         self.state.ir_quick_activation_history.clear();
