@@ -21,7 +21,6 @@ use crate::ir::events::fusion;
 use crate::ir::events::subscriptions;
 use crate::ir::history_turn::source_link::SourceLink;
 use crate::ir::optional_payment;
-use crate::ir::printed_keywords;
 use crate::ir::{
     AttackEvent, Edge, EventPayload as Event, Generation, Nat, ObjectRef, PhaseEvent, PlayerId,
     PlayerRef, RuntimeDamageRecipient,
@@ -597,9 +596,11 @@ impl Game {
             };
             let header = self.pending_header(actor, cause, source, before)?;
             for (holder, ability) in observers {
-                let occurrence = if let Some(origin) = ability.grant.as_ref().filter(|_| {
-                    printed_keywords::card_declaration(&ability.node) == Some(KeywordId::Drain)
-                }) {
+                let occurrence = if let Some(origin) = ability
+                    .grant
+                    .as_ref()
+                    .filter(|_| ability.definition.printed_keyword() == Some(KeywordId::Drain))
+                {
                     let granted_source = self.internal_granted_drain_source(&holder, origin)?;
                     let information = SourceInformation::current(self, granted_source)?;
                     let mut occurrence = self.new_pending(
@@ -624,9 +625,9 @@ impl Game {
 
     fn damage_abilities(&self, holder: &str) -> Result<Vec<EffectiveAbility>> {
         let printed = self.timing_abilities(holder)?;
-        let printed_drain = printed.iter().any(|ability| {
-            printed_keywords::card_declaration(&ability.node) == Some(KeywordId::Drain)
-        });
+        let printed_drain = printed
+            .iter()
+            .any(|ability| ability.definition.printed_keyword() == Some(KeywordId::Drain));
         let mut abilities = printed;
         // CR 12.13.3 treats printed and granted copies as a single Drain.
         if !printed_drain && let Some(origin) = self.internal_drain_grant(holder)? {

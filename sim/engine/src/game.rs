@@ -281,13 +281,14 @@ pub struct Game {
     skip_step_events: bool,
     #[serde(skip)]
     node: Arc<str>,
+    // Checkpoints and forks can retain the same suspended execution until an answer resumes it.
     #[serde(
         default,
         skip_deserializing,
         skip_serializing_if = "Option::is_none",
         serialize_with = "internal::serialize_idle"
     )]
-    typed: Option<internal::Execution>,
+    typed: Option<Arc<internal::Execution>>,
     #[serde(
         default,
         skip_deserializing,

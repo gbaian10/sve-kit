@@ -19,7 +19,6 @@ use super::{
     invalid, seat_name, unsupported,
 };
 use crate::ir::observation_selection::{CardTotals, card_totals};
-use crate::ir::printed_keywords;
 use crate::ir::public_numbers;
 use crate::ir::trigger_restrictions::suppresses_fanfare;
 use crate::ir::{
@@ -451,7 +450,7 @@ pub(super) fn matches_keyword(game: &Game, id: &str, keyword: KeywordId) -> Resu
         .internal_characteristic_abilities(id)?
         .iter()
         .any(|ability| {
-            printed_keywords::card_declaration(&ability.node) == Some(keyword)
+            ability.printed_keyword() == Some(keyword)
                 || (keyword == KeywordId::Evolution
                     && matches!(
                         ability.node.source.origin,

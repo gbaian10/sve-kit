@@ -22,10 +22,7 @@ impl Game {
         Ok(Some(
             self.internal_characteristic_abilities(holder)?
                 .iter()
-                .any(|ability| {
-                    printed_keywords::card_declaration(&ability.node)
-                        == Some(KeywordId::StartAmulet)
-                }),
+                .any(|ability| ability.printed_keyword() == Some(KeywordId::StartAmulet)),
         ))
     }
 
@@ -51,17 +48,15 @@ impl Game {
             keywords.insert("rush".into());
         }
         for ability in self.internal_printed_abilities(holder)? {
-            if let Some(keyword) = printed_keywords::card_declaration(&ability.node).and_then(
-                |keyword| match keyword {
-                    KeywordId::SingleDrive => Some("single_drive"),
-                    KeywordId::TwinDrive => Some("twin_drive"),
-                    KeywordId::Drain => Some("drain"),
-                    KeywordId::Stack => Some("stack"),
-                    KeywordId::StartAmulet => Some("start_amulet"),
-                    KeywordId::FinalLimitBreakPossible => Some(FINAL_LIMIT_BREAK_POSSIBLE),
-                    _ => grant::keyword(keyword),
-                },
-            ) {
+            if let Some(keyword) = ability.printed_keyword().and_then(|keyword| match keyword {
+                KeywordId::SingleDrive => Some("single_drive"),
+                KeywordId::TwinDrive => Some("twin_drive"),
+                KeywordId::Drain => Some("drain"),
+                KeywordId::Stack => Some("stack"),
+                KeywordId::StartAmulet => Some("start_amulet"),
+                KeywordId::FinalLimitBreakPossible => Some(FINAL_LIMIT_BREAK_POSSIBLE),
+                _ => grant::keyword(keyword),
+            }) {
                 keywords.insert(keyword.into());
             }
         }

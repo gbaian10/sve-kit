@@ -172,7 +172,7 @@ impl Game {
         Ok(abilities
             .iter()
             .filter(move |ability| {
-                (super::printed_keywords::card_declaration(&ability.node).is_none() || field)
+                (ability.printed_keyword().is_none() || field)
                     && (ability.node.qualification != AbilityQualification::UnionBurst
                         || ub_enabled)
             })
@@ -227,7 +227,7 @@ impl Game {
             .admitted_card_for(&self.catalog, card)
             .is_some_and(|program| {
                 program.face_abilities(face).iter().any(|ability| {
-                    super::printed_keywords::card_declaration(&ability.node) == Some(keyword)
+                    ability.printed_keyword() == Some(keyword)
                         || super::super::search::has_keyword(&ability.node, keyword)
                 })
             })
