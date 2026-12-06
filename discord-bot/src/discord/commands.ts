@@ -38,11 +38,7 @@ export const CARD_COMMAND = {
 
 export const PRICE_COMMAND_NAME = "sve-price"
 
-/**
- * `/sve-price query:<text>` with the card command's autocomplete: offered wherever the card
- * command is, so that an allowed user's own install has it in any server. Who is answered,
- * suggestions included, is decided per interaction, not here.
- */
+// Matching the card command's install contexts lets allowed users look up prices in any server.
 const PRICE_COMMAND = {
   name: PRICE_COMMAND_NAME,
   type: 1,

@@ -50,7 +50,6 @@ function authorizesPrice(config: BotConfig, source: PriceSource): "guild" | "use
   return config.userIds.has(source.userId) && source.installerId === source.userId ? "user" : null
 }
 
-/** Where an interaction about prices comes from, as the allow lists read it. */
 function sourceOf(interaction: PriceInteraction): PriceSource {
   return {
     guildId: interaction.guildId,
@@ -79,10 +78,6 @@ type PriceInteraction =
   | ButtonInteraction
   | StringSelectMenuInteraction
 
-/**
- * The interaction as one about prices, the command, its autocomplete or a control of a
- * preview; else null.
- */
 function priceInteraction(interaction: Interaction): PriceInteraction | null {
   if (interaction.isChatInputCommand() || interaction.isAutocomplete())
     return interaction.commandName === PRICE_COMMAND_NAME ? interaction : null
@@ -171,13 +166,9 @@ export function createPriceHandler({ config, data, base, upload, readPrices }: P
     return true
   }
 
-  /**
-   * The card command's suggestions, to those a preview would answer. They are public card
-   * names alone, yet anyone else gets none: the command offers nothing to those it refuses.
-   */
   async function suggest(interaction: AutocompleteInteraction, lang: TextLang): Promise<void> {
-    const install = authorizesPrice(config, sourceOf(interaction))
-    if (install === null) {
+    // Keep the price command's access policy even when only public card names would be shown.
+    if (authorizesPrice(config, sourceOf(interaction)) === null) {
       log("price-denied")
       await interaction.respond([])
       return

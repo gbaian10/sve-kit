@@ -87,10 +87,6 @@ export async function replyToPriceQuery(
   })
 }
 
-/**
- * `/sve-price query:<value>`: a picked suggestion, the same as `/sve-card` offers, prices that
- * printing; typed text is a look-up.
- */
 export async function replyToPriceCommand(
   data: CardData,
   value: string,

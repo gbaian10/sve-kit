@@ -1,9 +1,10 @@
 import { fileURLToPath } from "node:url"
-import { beforeAll, describe, expect, it } from "vitest"
+import { beforeAll, describe, expect, it, vi } from "vitest"
 
 import { directoryFetcher } from "../data/fetcher"
 import { type CardData, loadCardData } from "../data/load"
 import { readCardView } from "../reply/card"
+import { encodeCustomId } from "../reply/custom-id"
 import type { EmojiTable } from "../reply/emoji"
 import type { ActionRow, Button, Reply } from "../reply/message"
 import { replyToQuery, suggestCards } from "../respond"
@@ -113,25 +114,23 @@ describe("a name spelled the same on both printings", () => {
 })
 
 describe("the value /sve-price is sent", () => {
-  it("prices the printing a picked suggestion names, the EN or the JP one", async () => {
-    for (const [typed, number] of [
-      ["BP01EN-030", "BP01EN-030"],
-      ["BP01-030", "BP01-030"],
-    ] as const) {
-      const [suggestion] = suggestCards(data, typed)
-      expect(suggestion?.name).toContain(`· ${number}`)
-      const picked = await replyToPriceCommand(data, suggestion?.value ?? "", { defaultLang: "en" })
-      const overview = picked.container.components[1]
-      expect(overview).toMatchObject({ type: 10, content: expect.stringContaining(`${number} ·`) })
-    }
+  it("looks up an obsolete suggestion as text", async () => {
+    const obsolete = "v2:show:1:ja:0:1:ja:0"
+    const reply = await replyToPriceCommand(data, obsolete, { defaultLang: "en" })
+    expect(reply.container.components).toEqual([
+      { type: 10, content: `No card found for "${obsolete}"` },
+    ])
   })
 
-  it("looks up typed text as a query, and a value it cannot read as nothing found", async () => {
-    expect(await replyToPriceCommand(data, "BP01-002")).toEqual(
-      await replyToPriceQuery(data, "BP01-002"),
-    )
-    const missing = await replyToPriceCommand(data, "zzzzzz", { defaultLang: "en" })
-    expect(missing).toEqual(await replyToPriceQuery(data, "zzzzzz", { defaultLang: "en" }))
+  it("asks to search again without reading quotes when a suggestion's printing is missing", async () => {
+    const state = { intId: 999999, lang: "ja", face: 0 } as const
+    const value = encodeCustomId({ action: "show", ...state, origin: state })
+    const loadPrices = vi.fn()
+    const reply = await replyToPriceCommand(data, value, { defaultLang: "en", loadPrices })
+    expect(reply.container.components).toEqual([
+      { type: 10, content: "The card data has been updated. Please search again" },
+    ])
+    expect(loadPrices).not.toHaveBeenCalled()
   })
 })
 

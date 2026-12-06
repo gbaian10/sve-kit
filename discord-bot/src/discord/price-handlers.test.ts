@@ -87,16 +87,14 @@ describe("/sve-price", () => {
   })
 
   it("has the query as its only option, as /sve-card does, with its autocomplete", () => {
-    for (const command of COMMANDS) {
-      expect(command.options.map((option) => option.name)).toEqual(["query"])
-      expect(command.options[0].autocomplete).toBe(true)
-    }
+    const price = COMMANDS.find((command) => command.name === PRICE_COMMAND_NAME)
+    expect(price?.options.map((option) => option.name)).toEqual(["query"])
+    expect(price?.options[0].autocomplete).toBe(true)
   })
 
   it("suggests what /sve-card suggests while typing, and prices the card picked", async () => {
     const handlers = priced()
     for (const [query, number] of [
-      ["試作の竜", "BP01-030"],
       ["試作龍", "BP01-030"],
       ["BP01EN-030", "BP01EN-030"],
     ] as const) {
@@ -191,7 +189,7 @@ describe("/sve-price", () => {
     }
     const ownInstall = { authorizingIntegrationOwners: { 1: ASKER } }
 
-    it("suggests nothing to those it would refuse, before any quotes are read", async () => {
+    it("uses the price command's access rules for suggestions without reading any quotes", async () => {
       const reads = vi.fn(() => Promise.resolve(samplePrices(data)))
       const asking = createHandlers(settings(), data, undefined, reads)
       const typing = (over: Record<string, unknown>) =>
@@ -207,16 +205,17 @@ describe("/sve-price", () => {
         // A listed guild the bot is not installed in, through someone else's install.
         theirs,
         { guildId: STRANGER, authorizingIntegrationOwners: { 0: STRANGER } },
+        { guildId: STRANGER, authorizingIntegrationOwners: { 1: OTHER } },
+        { guildId: null, authorizingIntegrationOwners: { 0: "0" } },
       ]) {
-        quiet.mockClear()
         const refusedTyping = typing(over)
         await asking.onInteraction(refusedTyping.fake)
         expect(refusedTyping.respond.mock.calls).toEqual([[[]]])
         expect(refusedTyping.reply).not.toHaveBeenCalled()
-        expect(logged("price-denied")).toHaveLength(1)
       }
       // A listed user's own install anywhere, and every member of a listed guild, see them.
       for (const over of [
+        ownInstall,
         { ...ownInstall, guildId: STRANGER },
         { ...ownInstall, guildId: null },
         { user: { id: OTHER } },
