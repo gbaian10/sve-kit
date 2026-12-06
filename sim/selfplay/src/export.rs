@@ -214,7 +214,7 @@ type Located = (String, u64, Vec<Listed>);
 #[derive(Deserialize)]
 struct Locator {
     format_version: String,
-    region: String,
+    region: Region,
     file_keys: Vec<String>,
     cards: Vec<Located>,
 }
@@ -235,13 +235,50 @@ struct Container {
     tables: Tables,
 }
 
-/// Where a printing's bootstrap row keeps its card, region, card number, `int_id` and
-/// `decklog_available` in the format read, and how many columns that row has.
-const COLUMNS: ([usize; 5], usize) = ([1, 2, 3, 15, 16], 31);
+struct PrintingLocation<'text> {
+    file: &'text str,
+    card: &'text str,
+    number: &'text str,
+    state: &'static str,
+}
 
-/// What a printing's bootstrap row states of it: card, region, card number and whether decks
-/// may use it.
-type Stated = (String, String, String, bool);
+impl Locator {
+    fn by_printing(&self, key: &str) -> Result<BTreeMap<u64, PrintingLocation<'_>>, String> {
+        if !self.file_keys.is_sorted_by(|left, right| left < right)
+            || !self.cards.is_sorted_by(|left, right| left.0 < right.0)
+        {
+            return Err(format!("{key}: file keys or cards are not in unique order"));
+        }
+        let mut found = BTreeMap::new();
+        for (card, _, listed) in &self.cards {
+            if !listed.is_sorted_by(|left, right| left.1 <= right.1) {
+                return Err(format!("{key}: printings of {card} are out of order"));
+            }
+            for (number, int, state, position) in listed {
+                let file = usize::try_from(*position)
+                    .ok()
+                    .and_then(|index| self.file_keys.get(index))
+                    .ok_or_else(|| format!("{key}: no file key at {position}"))?;
+                let state = match state {
+                    0 => "official",
+                    1 => "provisional",
+                    2 => "none",
+                    _ => return Err(format!("{key}: unknown card number state {state}")),
+                };
+                let location = PrintingLocation {
+                    file,
+                    card,
+                    number,
+                    state,
+                };
+                if found.insert(*int, location).is_some() {
+                    return Err(format!("{key}: printing {int} is listed twice"));
+                }
+            }
+        }
+        Ok(found)
+    }
+}
 
 #[derive(Deserialize)]
 struct Bound {
@@ -299,91 +336,77 @@ fn named(root: &Path, file: &Descriptor) -> Result<String, String> {
     Ok(text)
 }
 
-/// The printings whose bootstrap rows a file of the manifest carries, by `int_id`.
-fn carried(root: &Path, file: &Descriptor) -> Result<Vec<(u64, Stated)>, String> {
+fn printing_rows(
+    root: &Path,
+    file: &Descriptor,
+) -> Result<impl Iterator<Item = Vec<Value>>, String> {
     let container: Container = parse(&named(root, file)?, &file.key)?;
     if container.format_version != FORMAT.1 {
         return Err(format!("{}: unknown snapshot format", file.key));
     }
-    let mut found = Vec::new();
-    for (_, partition, _, _, rows) in container.tables.printing {
-        if partition != "bootstrap" {
-            continue;
-        }
-        for row in rows {
-            let stated = || {
-                let [
-                    Some(Value::String(card)),
-                    Some(Value::String(region)),
-                    Some(Value::String(number)),
-                    Some(int),
-                    Some(&Value::Bool(available)),
-                ] = COLUMNS.0.map(|position| row.get(position))
-                else {
-                    return None;
-                };
-                let int = int.as_u64().filter(|_| row.len() == COLUMNS.1)?;
-                Some((
-                    int,
-                    (card.clone(), region.clone(), number.clone(), available),
-                ))
-            };
-            found.push(stated().ok_or_else(|| {
-                format!("{}: a printing row is not of the format read", file.key)
-            })?);
-        }
-    }
-    Ok(found)
+    Ok(container
+        .tables
+        .printing
+        .into_iter()
+        .filter(|(_, partition, _, _, _)| partition == "bootstrap")
+        .flat_map(|(_, _, _, _, rows)| rows))
 }
 
-/// The printings the locator lists. A locator is a lookup, not a statement: each printing is
-/// what the bootstrap row in the file the locator names for it states.
 fn printings(
     root: &Path,
     manifest: &Manifest,
-    locator: Locator,
+    locator: &Locator,
     key: &str,
 ) -> Result<BTreeMap<u64, Printing>, String> {
-    let files: BTreeSet<u64> = locator
-        .cards
-        .iter()
-        .flat_map(|(_, _, listed)| listed.iter().map(|listed| listed.3))
-        .collect();
-    let mut stated = BTreeMap::new();
-    for position in files {
-        let file = usize::try_from(position)
-            .ok()
-            .and_then(|position| locator.file_keys.get(position))
-            .and_then(|name| manifest.files.iter().find(|file| file.key == *name))
-            .ok_or_else(|| format!("{key}: file {position} is not in the manifest"))?;
-        for (int, row) in carried(root, file)? {
-            stated.insert((position, int), row);
+    let mut locations = locator.by_printing(key)?;
+    let mut printings = BTreeMap::new();
+    // Start from the manifest so a locator that omits a whole printing file is detected too.
+    for file in manifest.files.iter().filter(|file| {
+        file.region == Some(locator.region) && matches!(file.purpose.as_str(), "catalog" | "print")
+    }) {
+        for row in printing_rows(root, file)? {
+            // Column positions are fixed by printing_bootstrap in the 4.1.0 payload schema.
+            let (Some(int), Some(available), 31) = (
+                row.get(15).and_then(Value::as_u64),
+                row.get(16).and_then(Value::as_bool),
+                row.len(),
+            ) else {
+                return Err(format!(
+                    "{}: a printing row is not of the format read",
+                    file.key
+                ));
+            };
+            let Some(location) = locations.remove(&int) else {
+                return Err(format!(
+                    "{key}: printing {int} has a duplicate or unlisted bootstrap row"
+                ));
+            };
+            if location.file != file.key
+                || [1, 2, 3, 4].map(|i| row.get(i).and_then(Value::as_str))
+                    != [
+                        location.card,
+                        spelled(locator.region),
+                        location.number,
+                        location.state,
+                    ]
+                    .map(Some)
+            {
+                return Err(format!("{key}: printing {int} is not what its file states"));
+            }
+            printings.insert(
+                int,
+                Printing {
+                    card: location.card.to_owned(),
+                    number: (location.state != "none").then(|| location.number.to_owned()),
+                    available,
+                },
+            );
         }
     }
-    let mut printings = BTreeMap::new();
-    for (card, _, listed) in locator.cards {
-        for (number, int, state, position) in listed {
-            let available = match stated.get(&(position, int)) {
-                Some((of, region, numbered, available))
-                    if *of == card && *region == locator.region && *numbered == number =>
-                {
-                    *available
-                }
-                _ => return Err(format!("{key}: printing {int} is not what its file states")),
-            };
-            let printing = Printing {
-                card: card.clone(),
-                number: match state {
-                    0 | 1 => Some(number),
-                    2 => None,
-                    _ => return Err(format!("{key}: unknown card number state {state}")),
-                },
-                available,
-            };
-            if printings.insert(int, printing).is_some() {
-                return Err(format!("{key}: printing {int} is listed twice"));
-            }
-        }
+    if let Some(int) = locations.keys().next() {
+        return Err(format!(
+            "{key}: printing {int} has no regional bootstrap row"
+        ));
     }
     Ok(printings)
 }
@@ -427,7 +450,7 @@ impl Export {
         }
         let bound = index.snapshot.manifest_sha256 == format!("sha256:{snapshot}")
             && index.snapshot.data_version == manifest.data_version;
-        if !bound || index.region != region || locator.region != region {
+        if !bound || index.region != region || locator.region != identity.region {
             return Err(format!(
                 "{index_path}: not of the inputs' snapshot and region"
             ));
@@ -449,7 +472,7 @@ impl Export {
             .collect();
         Ok(Self {
             region: identity.region,
-            printings: printings(root, &manifest, locator, &key)?,
+            printings: printings(root, &manifest, &locator, &key)?,
             cards,
             formats: index.formats,
         })

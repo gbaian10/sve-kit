@@ -202,10 +202,11 @@ deck as a deck code of the web client (`SVEK-…`, written by
 
 The pools kept in this repository are in [`tests/ai-pools`](../../tests/ai-pools), each
 named by its date. A deck code names printings by the snapshot's permanent printing integers,
-so a pool is read against the public export root the inputs were composed from: the manifest
-that the inputs' identity names, its card-number locator for the region, the files that
-locator names for the printings' rows and that snapshot's construction index. A deck is
-admitted when all of these hold:
+so a pool is read against the public export root the inputs were composed from. The inputs'
+identity names the manifest. The region's card-number locator must match the printing rows
+in that region's catalog and print files, including each printing's file, card number and
+number state. The construction index must belong to the same snapshot. A deck is admitted
+when all of these hold:
 
 - its code is a Standard deck of the export's edition
 - every printing is one of that region that decks may use (`decklog_available` of the
