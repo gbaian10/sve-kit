@@ -115,11 +115,8 @@ describe("printing frame check", () => {
         vi.resetModules()
         const js = (await import("./finish")).finishScores(references, pixels)
         if (!simd || !js) throw new Error("expected distinct printing frames")
-        expect(simd.alignments).toEqual(js.alignments)
-        expect(simd.scores).toHaveLength(js.scores.length)
-        js.scores.forEach((score, i) => {
-          expect(simd.scores[i]).toBeCloseTo(score, 6)
-        })
+        // The kernel keeps JavaScript's operation order and rounding, so results are identical.
+        expect(simd).toEqual(js)
 
         expect(pickFinish(group, simd.scores, plain)).toBe(sl)
         expect(simd.alignments).toHaveLength(2)
