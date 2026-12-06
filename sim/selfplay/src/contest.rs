@@ -864,15 +864,17 @@ mod tests {
 
     #[test]
     fn a_baseline_fails_at_half_wins_even_when_the_lower_bound_exceeds_half() {
-        // The opening sweeps give later wins larger bets than the closing losses.
+        // Opening sweeps shrink the variance estimate, so they carry larger bets than the
+        // closing pairs; those draws lift the score above half but not the win rate.
         let mut games = vec![[won(Some("a")), won(Some("a"))]; 100];
-        games.resize(200, [won(Some("b")), won(Some("b"))]);
+        games.resize(200, [won(None), won(Some("b"))]);
         let mut rules = contest(&forfeits());
         rules["comparisons"][1]["pairs"] = json!(games.len());
         let results = judged(&rules, &[report(2, ["x", "random"], &games)]);
         let baseline = &results[1];
 
         assert_eq!(baseline["win_rate"], 0.5);
+        assert_eq!(baseline["score"], 0.625);
         assert!(baseline["lower_bound"].as_f64().unwrap() > 0.5);
         assert_eq!(baseline["decision"], "fail");
     }

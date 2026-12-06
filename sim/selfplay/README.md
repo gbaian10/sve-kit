@@ -400,8 +400,7 @@ comparison, on the held-out pool and under the budget, and all of them must come
 executable and one set of inputs. The pair file must contain the scheduled number of rows,
 numbered from zero, with the corresponding engine seed and both seat assignments in order.
 A truncated pair or an absent `winner` field is an error. A rules draw has an explicit
-`"winner": null`. A comparison no report answers is `not_run`. The digest seals the contest
-file's bytes. Changes to how `stats` decides a verdict belong to the tool version.
+`"winner": null`. A comparison no report answers is `not_run`.
 
 #### Scoring
 
@@ -503,8 +502,9 @@ and pairs in which one player wins both games.
 The comparison is `pass` when both `lower_bound > 1/2` and `w > 1/2`, and `fail`
 otherwise. Requiring an observed majority prevents a pass when a nonstationary pair
 sequence pushes the lower bound above half while the observed win rate is at most half.
-A halting match in any scheduled pair yields `halted` and the report omits the fixed-sample
-bounds.
+The contest digest seals only the file's bytes, so this rule belongs to the version of
+`stats` that reads them. A halting match in any scheduled pair yields `halted` and the
+report omits the fixed-sample bounds.
 
 #### Judgement
 
