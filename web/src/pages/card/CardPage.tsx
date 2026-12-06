@@ -307,7 +307,7 @@ export function CardView({
     client.snapshot()?.manifestHash,
     cardId,
   )
-  useFrameScroll({
+  const realignFrameScroll = useFrameScroll({
     article: articleRef,
     active: frame !== undefined,
     pending,
@@ -315,15 +315,16 @@ export function CardView({
     entryKey: location.key,
     faceHash: location.hash,
   })
-  const [printingCatalog, setPrintingCatalog] = useState<{
-    source: Catalog
-    cardId: string
-    value: Catalog
-  }>()
+  // The displayed catalog can be partial, which would reshuffle the chips and thumbnails.
+  const printingsKey = JSON.stringify([
+    client.base,
+    client.snapshot()?.manifestHash,
+    cardId,
+    region,
+  ])
+  const [printingCatalog, setPrintingCatalog] = useState<{ key: string; value: Catalog }>()
   const completePrintings =
-    printingCatalog?.source === catalog && printingCatalog.cardId === cardId
-      ? printingCatalog.value
-      : undefined
+    printingCatalog?.key === printingsKey ? printingCatalog.value : undefined
   useEffect(() => {
     const activeSnapshot = client.snapshot()
     if (generation !== undefined || !activeSnapshot || !catalog || !cardId) return
@@ -332,13 +333,13 @@ export function CardView({
       .then((value) => {
         // The print overlay checks its rows on first access. Keep failure inside this task.
         value.index.printingsOf(cardId)
-        if (active) setPrintingCatalog({ source: catalog, cardId, value })
+        if (active) setPrintingCatalog({ key: printingsKey, value })
       })
       .catch(() => undefined)
     return () => {
       active = false
     }
-  }, [client, catalog, cardId, region, generation])
+  }, [client, catalog, cardId, region, generation, printingsKey])
   // Artists come from the art rows of the card's home set; they appear once those files are in.
   const owner = card?.["home_set_id"]
   const faceArts = arrayValue(printing?.["faces"] ?? []).map((raw) => {
@@ -403,11 +404,18 @@ export function CardView({
         supplemental &&
         searchReadiness.manifestHash === client.snapshot()?.manifestHash),
   )
-  const previous = sequence.phase === "found" ? sequence.previous : undefined
-  const next = sequence.phase === "found" ? sequence.next : undefined
+  const sequenceShown = sequence.phase === "pending" || sequence.phase === "found"
+  // While another printing loads its place in the list is unknown; the bar stays as it was so the
+  // card does not shrink under the reader before the new one is shown.
+  const [settledNavigation, setSettledNavigation] = useState(sequenceShown)
+  if (!pending && settledNavigation !== sequenceShown) setSettledNavigation(sequenceShown)
+  const navigationShown = pending ? settledNavigation : sequenceShown
+  const hasSequence = !pending && sequence.phase === "found"
+  const previous = hasSequence ? sequence.previous : undefined
+  const next = hasSequence ? sequence.next : undefined
   // A card placed through its card or art cell tells the list which cell to mark. Only the list's
   // own state changes: writing history here could land on an entry the user already left.
-  const placedKey = sequence.phase === "found" ? sequence.key : undefined
+  const placedKey = hasSequence ? sequence.key : undefined
   const storedKey = typeof entry?.["resultKey"] === "string" ? entry["resultKey"] : undefined
   const place = useEffectEvent((key: string) => {
     frame?.onPlaced(key)
@@ -665,8 +673,8 @@ export function CardView({
     sameCard: boolean,
   ): CardLink => {
     const { cardNo, cardNoState, intId, route } = target
-    if (frame)
-      return frame.link(
+    if (frame) {
+      const link = frame.link(
         {
           cardNo,
           ...(cardNoState === undefined ? {} : { cardNoState }),
@@ -676,6 +684,9 @@ export function CardView({
         },
         printingId ?? undefined,
       )
+      // A related card opens at its top even if its printing was visited just before this one.
+      return !sameCard && link.back ? { ...link, back: false } : link
+    }
     // A link pushes an entry that remembers the printing it left; the one it left from decides
     // whether this link goes back instead.
     const { resultKey: _resultKey, previous: _previous, ...listEntry } = entry ?? {}
@@ -699,7 +710,7 @@ export function CardView({
         ...routeState(target),
         printingId: target.printingId,
       },
-      false,
+      frame !== undefined && target.cardId === cardId,
     )
   const printingEntries = printingGroups(printings).map(
     ({ region: printingRegion, printings: regionalPrintings }) => ({
@@ -824,18 +835,23 @@ export function CardView({
   })
   const zoomedView = views.find((view) => view.faceId === zoomed)
   const dataVersion = client.snapshot()?.dataVersion
+  // While another printing loads, the shown one keeps its prices: dropping the block would shrink
+  // the card and pull the reader's view up just before the new one fills it again.
   const priceSlot = (position: PricePosition) =>
     supplemental &&
-    !pending &&
     CardPrices &&
+    cardId !== undefined &&
     typeof family?.["code"] === "string" &&
     typeof printing?.["int_id"] === "number" ? (
       <Suspense fallback={null}>
         <CardPrices
+          cardId={cardId}
           family={family["code"]}
           intId={printing["int_id"]}
           catalogVersion={dataVersion}
           position={position}
+          pending={pending}
+          onHeightReleased={realignFrameScroll}
         />
       </Suspense>
     ) : null
@@ -843,7 +859,8 @@ export function CardView({
   const reportCardNo =
     resolved && !unlisted && !usesIntRoute(resolved.cardNoState) ? resolved.cardNo : null
   const reportPrintingId = reportCardNo === null ? (resolved?.intId ?? null) : null
-  const canReport = !pending && (reportCardNo || reportPrintingId) && dataVersion
+  const reportable = (reportCardNo || reportPrintingId) && dataVersion
+  const canReport = reportable && !pending
   const openReport = (initialType: ReportType) => {
     if (!canReport) return
     const draft: CardReportDraft = {
@@ -860,7 +877,7 @@ export function CardView({
     else setReport(draft)
   }
   const Heading = frame ? "h2" : "h1"
-  const navigation = (sequence.phase === "pending" || sequence.phase === "found") && (
+  const navigation = navigationShown && (
     <>
       <Button
         data-card-navigation
@@ -876,7 +893,11 @@ export function CardView({
       {/* The deck builder fills the deck slot; elsewhere it only keeps the bar balanced. */}
       {frame &&
         (frame.deckAction ? (
-          <span data-deck-slot="" className="flex shrink-0 items-center justify-center">
+          <span
+            data-deck-slot=""
+            inert={pending}
+            className="flex shrink-0 items-center justify-center"
+          >
             {frame.deckAction(summary)}
           </span>
         ) : (
@@ -1275,6 +1296,7 @@ export function CardView({
                             state={link.state}
                             onClick={linkClick(link)}
                             preventScrollReset
+                            data-card-printing=""
                             aria-current={id === printingId ? "page" : undefined}
                             className="inline-flex h-8 items-center rounded-pill border border-border px-2.5 font-mono text-13 hover:bg-surface-2 aria-[current=page]:border-accent aria-[current=page]:bg-accent-soft aria-[current=page]:font-semibold"
                           >
@@ -1328,10 +1350,12 @@ export function CardView({
               />
             )}
             {SVE_PRICES_ENABLED && priceSlot("afterLinks")}
-            {canReport && (
+            {/* Kept, disabled, while another printing loads so the card does not shrink meanwhile. */}
+            {reportable && (
               <div className="mt-6 border-t border-border pt-2">
                 <button
                   type="button"
+                  disabled={!canReport}
                   className="inline-flex min-h-11 items-center gap-2 text-14 font-medium text-accent-text underline underline-offset-4"
                   onClick={() => {
                     openReport("data")

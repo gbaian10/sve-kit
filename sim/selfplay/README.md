@@ -697,7 +697,8 @@ mutable object accesses and insertions, distinct slot indices and logical pages 
 `writes`, `slots` and `pages` include temporary probes, rollback targets and hypothetical
 deals, and deduplicate by slot number across tables. The `live_` counts keep only the table
 of the game a hosted submission is applied to, during that submission, in the host and in
-every hypothetical branch. These are logical pages over the flat table. `game_clones` counts
+every hypothetical branch. The 16-slot pages are fixed logical cells that keep A/B runs
+comparable, independent of the object table's storage page size. `game_clones` counts
 copies of the whole game, not the separate state copy each rule decision makes. Sibling
 preparations stay outside the sample.
 

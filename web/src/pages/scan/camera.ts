@@ -1,14 +1,15 @@
 import { lyingSideways, turnedQuarter } from "../../domain/scan/deck-detect"
 import { chooseReading } from "../../domain/scan/deck-read"
 import {
+  type FinishAlignment,
   finishKey,
-  finishOf,
   finishScores,
   FinishSmoother,
   pickFinish,
 } from "../../domain/scan/finish"
 import { type Followed, type QuadCandidate, QuadFollower } from "../../domain/scan/follow"
 import { orderQuad, warpQuad } from "../../domain/scan/geometry"
+import type { ScanCard } from "../../domain/scan/search"
 import type { Point, Quad } from "../../domain/scan/tensor"
 import { ScanTracker, type TrackFrame } from "../../domain/scan/tracker"
 import type { ScanEngine } from "./engine"
@@ -26,6 +27,8 @@ const CENTRE_PULL = 0.6
 const FRAME_GAP_MS = 30
 const IDLE_MS = 200
 const CANDIDATES = 10
+/** Full alignment takes longer than one frame's budget. */
+const FINISH_ALIGN_INTERVAL = 4
 /** Zoom offered without an optical one: the picture is scaled up. */
 const DIGITAL_ZOOM = 8
 
@@ -74,6 +77,11 @@ export class CameraScanner {
   private engine: ScanEngine | null
   private tracker: ScanTracker
   private readonly finish = new FinishSmoother()
+  private finishAlignment: {
+    group: readonly ScanCard[]
+    transforms: readonly FinishAlignment[]
+    remaining: number
+  } | null = null
   private readonly follower = new QuadFollower()
   /** Which reading of a card lying across won last frame: the other one must lead to take over. */
   private across = false
@@ -113,6 +121,7 @@ export class CameraScanner {
     this.engine = engine
     this.tracker = new ScanTracker(engine.index.dim)
     this.finish.reset()
+    this.finishAlignment = null
     this.follower.reset()
     this.canvases = null
   }
@@ -121,12 +130,14 @@ export class CameraScanner {
     this.classes = classes
     this.tracker.reset()
     this.finish.reset()
+    this.finishAlignment = null
   }
 
   setSideways(sideways: boolean): void {
     this.sideways = sideways
     this.tracker.reset()
     this.finish.reset()
+    this.finishAlignment = null
     this.follower.reset()
   }
 
@@ -201,6 +212,7 @@ export class CameraScanner {
     if (!video) return
     // The picture moves under the box: start following afresh.
     this.follower.reset()
+    this.finishAlignment = null
     const hardware = this.hardwareZoom
     if (hardware && this.track) {
       const optical = Math.max(hardware.min, Math.min(zoom, hardware.max))
@@ -223,6 +235,7 @@ export class CameraScanner {
     this.stream = null
     this.track = null
     this.follower.reset()
+    this.finishAlignment = null
   }
 
   async run(onFrame: (frame: CameraFrame) => void): Promise<void> {
@@ -262,6 +275,7 @@ export class CameraScanner {
           const switches = chooseReading(kept, other) === "sideways"
           pick = this.across !== switches ? 1 : 0
         }
+        if (this.across !== (pick === 1)) this.finishAlignment = null
         this.across = pick === 1
         const [upright, turned] = views.slice(2 * pick, 2 * pick + 2)
         const pixels = readings[pick]
@@ -285,24 +299,33 @@ export class CameraScanner {
   /** Without a straightened card the frame regions mean nothing: keep the plain printing. */
   private withoutFinish(frame: TrackFrame): TrackFrame {
     this.finish.follow("")
+    this.finishAlignment = null
     return frame
   }
 
-  /** Shows the leader as the printing whose frame colours match this card (SL against plain). */
+  /** Shows the leader as the printing whose frame colours match this card. */
   private withFinish(engine: ScanEngine, frame: TrackFrame, pixels: Uint8ClampedArray): TrackFrame {
     const [leader, ...rest] = frame.picks
-    this.finish.follow(leader ? finishKey(leader.card) : "")
+    const key = leader ? finishKey(leader.card) : ""
+    this.finish.follow(key)
     const reader = finishReaderFor(engine)
     const group = leader && reader.group(leader.card)
     const references = group && reader.ready(group)
-    if (!leader || !group || !references) return frame
+    if (!leader || !group || !references) {
+      this.finishAlignment = null
+      return frame
+    }
+    const cached = this.finishAlignment
+    const reuse = cached?.group === group && cached.remaining > 0 ? cached : null
     const { width, height } = engine.cardSize
-    const scores = finishScores(references, [
-      finishOf(pixels, width, height),
-      finishOf(pixels, width, height, true),
-    ])
-    if (!scores) return frame
-    const card = pickFinish(group, this.finish.update(finishKey(leader.card), scores), leader.card)
+    const result = finishScores(references, { data: pixels, width, height }, reuse?.transforms)
+    this.finishAlignment = result && {
+      group,
+      transforms: result.alignments,
+      remaining: reuse ? reuse.remaining - 1 : FINISH_ALIGN_INTERVAL - 1,
+    }
+    if (!result) return frame
+    const card = pickFinish(group, this.finish.update(key, result.scores), leader.card)
     return card === leader.card ? frame : { ...frame, picks: [{ ...leader, card }, ...rest] }
   }
 

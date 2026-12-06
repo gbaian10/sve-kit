@@ -6,6 +6,7 @@ use super::{
 };
 use crate::game::player::{QuestionPurpose, SubmissionKind};
 use crate::ir::DecisionKind;
+use alloc::sync::Arc;
 
 mod candidates;
 pub(super) use candidates::CandidateLinks;
@@ -62,7 +63,7 @@ impl Wait {
 }
 
 impl Execution {
-    pub(super) const fn answer_origin(&mut self, validated: &mut bool) -> Option<Box<Game>> {
+    pub(super) const fn answer_origin(&mut self, validated: &mut bool) -> Option<Arc<Game>> {
         *validated = true;
         self.origin.take()
     }
@@ -157,7 +158,7 @@ impl Game {
             .as_mut()
             .and_then(|execution| execution.origin.take())
             .ok_or_else(|| invalid("withdrawn play lost its origin"))?;
-        self.restore_play_origin(*origin, published, concealed)
+        self.restore_play_origin(Arc::unwrap_or_clone(origin), published, concealed)
     }
 
     pub(in crate::game) fn player_decision(&self) -> Option<(DecisionView, QuestionPurpose)> {

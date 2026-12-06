@@ -3,11 +3,12 @@ import { describe, expect, it } from "vitest"
 import {
   finishGroups,
   finishKey,
-  finishOf,
+  finishReference,
   finishScores,
   FinishSmoother,
   pickFinish,
 } from "./finish"
+import { warpQuad } from "./geometry"
 import { parseScanCards } from "./search"
 
 const W = 120
@@ -21,7 +22,7 @@ const GEMS: readonly Rgb[] = [
   [240, 200, 40],
 ]
 
-/** A card: grey art, a name bar along the bottom fifth, and two corner gems. */
+/** A card with asymmetric art, a name bar and two corner gems. */
 function card(
   bar: Rgb,
   gems: readonly Rgb[] = [GREEN, GREEN],
@@ -33,6 +34,11 @@ function card(
       const fx = x / W
       const fy = y / H
       let rgb: Rgb = [120, 120, 120]
+      if (fy < 0.67) {
+        if ((x - 35) ** 2 + (y - 48) ** 2 < 22 ** 2) rgb = [220, 220, 220]
+        if (x > 56 && x < 90 && y > 23 && y < 45) rgb = [35, 35, 35]
+        if (y > 0.7 * x + 18 && y < 0.7 * x + 26) rgb = [175, 175, 175]
+      }
       if (fy >= 0.82 && fy < 0.93) {
         if (fx < 0.16) rgb = gems[0] ?? GREEN
         else if (fx >= 0.84) rgb = gems[1] ?? GREEN
@@ -56,9 +62,8 @@ function turned(pixels: Uint8ClampedArray): Uint8ClampedArray {
 
 const plainImage = card(GREEN)
 const slImage = card(PINK, GEMS)
-const references = [finishOf(plainImage, W, H), finishOf(slImage, W, H)]
-const photo = (pixels: Uint8ClampedArray) =>
-  [finishOf(pixels, W, H), finishOf(pixels, W, H, true)] as const
+const references = [finishReference(plainImage), finishReference(slImage)]
+const photo = (data: Uint8ClampedArray) => ({ data, width: W, height: H })
 
 const [plain, sl, other] = parseScanCards(
   [
@@ -75,21 +80,55 @@ describe("printing frame check", () => {
   it("picks the SL printing for an SL card, even under a warm light", () => {
     const scores = finishScores(references, photo(card(PINK, GEMS, [1.2, 1, 0.8])))
     expect(scores).not.toBeNull()
-    expect(pickFinish(group, scores ?? [], plain)).toBe(sl)
+    expect(pickFinish(group, scores?.scores ?? [], plain)).toBe(sl)
   })
 
-  it("reads a card lying upside down", () => {
-    const scores = finishScores(references, photo(turned(slImage)))
-    expect(pickFinish(group, scores ?? [], plain)).toBe(sl)
+  it.each([false, true])("recovers a shifted and smaller card (upside down = %s)", (upsideDown) => {
+    // Off centre, so the upside-down search must normalise by the mirrored window.
+    const x = 9
+    const y = 6
+    const scale = 0.91
+    const left = -x / scale
+    const top = -y / scale
+    const right = (W - x) / scale
+    const bottom = (H - y) / scale
+    const crop = warpQuad(
+      photo(slImage),
+      [
+        [left, top],
+        [right, top],
+        [right, bottom],
+        [left, bottom],
+      ],
+      W,
+      H,
+    )
+    const result = finishScores(references, photo(upsideDown ? turned(crop) : crop))
+    expect(pickFinish(group, result?.scores ?? [], plain)).toBe(sl)
+    expect(result?.alignments).toHaveLength(2)
+    for (const alignment of result?.alignments ?? []) {
+      expect(alignment.turned).toBe(upsideDown)
+      expect(Math.abs(alignment.x - x)).toBeLessThan(3)
+      expect(Math.abs(alignment.y - y)).toBeLessThan(3)
+      expect(Math.abs(alignment.scale - scale)).toBeLessThan(0.04)
+    }
   })
 
   it("keeps the plain printing for a plain card", () => {
-    const scores = finishScores(references, photo(card(GREEN, [GREEN, GREEN], [0.9, 1, 1.1])))
-    expect(pickFinish(group, scores ?? [], plain)).toBe(plain)
+    const result = finishScores(references, photo(card(GREEN, [GREEN, GREEN], [0.9, 1, 1.1])))
+    expect(pickFinish(group, result?.scores ?? [], plain)).toBe(plain)
+  })
+
+  it("scores the current frame with the previous alignment", () => {
+    const previous = finishScores(references, photo(plainImage))
+    const current = finishScores(references, photo(slImage), previous?.alignments)
+    expect(previous).not.toBeNull()
+    expect(current?.alignments).toBe(previous?.alignments)
+    expect(pickFinish(group, current?.scores ?? [], plain)).toBe(sl)
   })
 
   it("has nothing to compare when the printings share one frame (premium printings)", () => {
-    const same = [finishOf(plainImage, W, H), finishOf(plainImage, W, H)]
+    const same = [finishReference(plainImage), finishReference(plainImage)]
     expect(finishScores(same, photo(slImage))).toBeNull()
   })
 

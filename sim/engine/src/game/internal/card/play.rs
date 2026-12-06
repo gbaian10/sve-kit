@@ -1610,7 +1610,7 @@ impl Game {
             return result;
         }
         if let Some(execution) = self.typed.as_mut() {
-            execution.origin = Some(Box::new(before));
+            execution.origin = Some(Arc::new(before));
         }
         result
     }

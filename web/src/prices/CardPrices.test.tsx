@@ -182,11 +182,22 @@ async function intersect() {
 }
 
 const props = {
+  cardId: "c:demo",
   family: "demo",
   intId: 21,
   catalogVersion: "fixture",
   position: "afterLinks",
 } as const
+
+function priceSectionHeight(section: HTMLElement, initialHeight: number) {
+  let naturalHeight = initialHeight
+  vi.spyOn(section, "getBoundingClientRect").mockImplementation(() =>
+    DOMRect.fromRect({ height: Math.max(naturalHeight, parseFloat(section.style.minHeight) || 0) }),
+  )
+  return (height: number) => {
+    naturalHeight = height
+  }
+}
 
 beforeAll(async () => {
   await createI18n("en")
@@ -466,6 +477,121 @@ describe("card prices", () => {
       "aria-pressed",
       "false",
     )
+  })
+
+  it("keeps the section open on a printing switch instead of folding it back to its heading", async () => {
+    api()
+    const view = render(<CardPrices {...props} />)
+    await intersect()
+    await update(() => undefined)
+    expect(screen.getByRole("button", { name: "Show details" })).toHaveTextContent("1,200")
+    // Without another intersection the next printing's panel takes the place of the old one.
+    observe = undefined
+    view.rerender(<CardPrices {...props} intId={22} />)
+    await update(() => undefined)
+    expect(screen.getByRole("button", { name: "Show details" })).not.toHaveTextContent("1,200")
+  })
+
+  it("opens the next printing's panel the way the reader left it", async () => {
+    api()
+    const view = render(<CardPrices {...props} />)
+    await intersect()
+    await update(() => undefined)
+    await update(() => {
+      fireEvent.click(screen.getByRole("button", { name: "Show details" }))
+    })
+    view.rerender(<CardPrices {...props} intId={22} />)
+    await update(() => undefined)
+    expect(screen.getByRole("button", { name: "Hide details" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    )
+  })
+
+  it("keeps the block's height while the next printing's prices load", async () => {
+    const { overrides } = api()
+    const view = render(<CardPrices {...props} />)
+    const section = screen.getByRole("region", { name: "Card prices" })
+    const resizeContent = priceSectionHeight(section, 114)
+    await intersect()
+    await update(() => undefined)
+    const waiting = pending()
+    overrides.set(LATEST, () => waiting.response)
+    resizeContent(63)
+    view.rerender(<CardPrices {...props} intId={22} />)
+    await update(() => undefined)
+    expect(screen.getByRole("status")).toHaveTextContent("Loading")
+    expect(section.getBoundingClientRect().height).toBe(114)
+    resizeContent(94)
+    await update(() => {
+      waiting.finish(latest)
+    })
+    expect(screen.getByRole("button", { name: "Show details" })).toBeVisible()
+    expect(section.getBoundingClientRect().height).toBe(94)
+  })
+
+  it("keeps the expanded block's height while the next printing's history arrives", async () => {
+    const { overrides } = api()
+    const view = render(<CardPrices {...props} />)
+    const section = screen.getByRole("region", { name: "Card prices" })
+    const resizeContent = priceSectionHeight(section, 576)
+    await intersect()
+    await update(() => {
+      fireEvent.click(screen.getByRole("button", { name: "Show details" }))
+    })
+    const waiting = pending()
+    const month = "2026-02"
+    overrides.set(MONTH_KEYS[month] ?? "", () => waiting.response)
+    resizeContent(294)
+    view.rerender(<CardPrices {...props} intId={22} />)
+    await update(() => undefined)
+    expect(screen.getByRole("button", { name: "Hide details" })).toBeVisible()
+    expect(screen.getByRole("status")).toHaveTextContent("Loading")
+    expect(section.getBoundingClientRect().height).toBe(576)
+    resizeContent(416)
+    await update(() => {
+      const result = history(month)
+      waiting.finish({ ...result, printings: { "22": result.printings["21"] } })
+    })
+    expect(section.getBoundingClientRect().height).toBe(416)
+  })
+
+  it("waits for the price section to come into view again after opening a different card", async () => {
+    const { read } = api()
+    const view = render(<CardPrices {...props} />)
+    await intersect()
+    await update(() => {
+      fireEvent.click(screen.getByRole("button", { name: "Show details" }))
+    })
+    expect(screen.getByRole("button", { name: "Hide details" })).toBeVisible()
+    read.mockClear()
+
+    view.rerender(<CardPrices {...props} cardId="c:other" intId={22} />)
+    await update(() => undefined)
+    expect(screen.getByRole("region", { name: "Card prices" })).toBeVisible()
+    expect(screen.queryByRole("button", { name: "Show details" })).toBeNull()
+    expect(read).not.toHaveBeenCalled()
+
+    await intersect()
+    expect(screen.getByRole("button", { name: "Show details" })).toBeVisible()
+  })
+
+  it("cancels the displayed printing's pending prices as soon as a switch starts", async () => {
+    const { overrides, read } = api()
+    const oldPrices = pending()
+    overrides.set(LATEST, () => oldPrices.response)
+    const view = render(<CardPrices {...props} />)
+    await intersect()
+    const request = read.mock.calls.find(([url]) => url.endsWith(LATEST))?.[1].signal
+    expect(request?.aborted).toBe(false)
+
+    view.rerender(<CardPrices {...props} pending />)
+    expect(request?.aborted).toBe(true)
+    expect(screen.getByRole("region", { name: "Card prices" })).toBeVisible()
+    await update(() => {
+      oldPrices.finish(latest)
+    })
+    expect(screen.queryByRole("button", { name: "Show details" })).toBeNull()
   })
 
   it("cancels the request on a printing switch or a total switch-off and ignores late replies", async () => {

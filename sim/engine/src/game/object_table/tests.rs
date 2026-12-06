@@ -37,7 +37,7 @@ fn providers_keep_their_original_order_while_new_objects_receive_later_numbers()
     assert_eq!(table.keys().collect::<Vec<_>>(), ["a", "m", "z"]);
 
     let mut visited = Vec::new();
-    table.for_each_mut(|object| visited.push(object.id.clone()));
+    table.update_where(|_| true, |object| visited.push(object.id.clone()));
     assert_eq!(visited, ["a", "m", "z"]);
     let encoded = serde_json::to_string(&table).unwrap();
     let restored: ObjectTable = serde_json::from_str(&encoded).unwrap();
@@ -74,6 +74,32 @@ fn old_scopes_cannot_resolve_another_object_in_a_rolled_back_slot() {
     object.generation = 1;
     assert_eq!(old_scope.object(&table, transient).unwrap().zone, "void");
     assert_eq!(old_scope.object(&table, transient).unwrap().generation, 1);
+}
+
+#[test]
+fn sibling_writes_and_appends_leave_the_parent_and_each_other_intact() {
+    let mut parent = ObjectTable::default();
+    for index in 0_u8..18 {
+        assert!(parent.insert(card(&format!("card-{index}"))));
+    }
+    let mut first = parent.clone();
+    let mut second = parent.clone();
+
+    first.get_mut("card-17").unwrap().generation = 3;
+    assert!(first.insert(card("first")));
+    second.get_mut("card-17").unwrap().generation = 5;
+    second.get_mut("card-0").unwrap().generation = 2;
+    assert!(second.insert(card("second")));
+
+    assert_eq!(parent.get("card-17").unwrap().generation, 0);
+    assert_eq!(first.get("card-17").unwrap().generation, 3);
+    assert_eq!(second.get("card-17").unwrap().generation, 5);
+    assert_eq!(first.get("card-0").unwrap().generation, 0);
+    assert_eq!(second.get("card-0").unwrap().generation, 2);
+    assert!(first.get("second").is_none());
+    assert!(second.get("first").is_none());
+    assert!(parent.get("first").is_none());
+    assert!(parent.get("second").is_none());
 }
 
 #[test]

@@ -712,15 +712,16 @@ impl Game {
     }
 
     fn initialize_history(&mut self, setup: &Value) -> Result<()> {
-        self.state.objects.for_each_mut(|object| {
-            if !object.state.has_number(ObjectNumber::AttacksThisTurn)
-                && let Some(count) = self.state.counters.get(&format!("{}.attacks", object.id))
-            {
-                object
-                    .state
-                    .set_number(ObjectNumber::AttacksThisTurn, *count);
-            }
-        });
+        self.state.objects.update_where(
+            |object| !object.state.has_number(ObjectNumber::AttacksThisTurn),
+            |object| {
+                if let Some(count) = self.state.counters.get(&format!("{}.attacks", object.id)) {
+                    object
+                        .state
+                        .set_number(ObjectNumber::AttacksThisTurn, *count);
+                }
+            },
+        );
         let semantic = &setup["semantic_state"];
         for key in [
             "continuous_effects",
