@@ -1,15 +1,23 @@
 import { fileURLToPath } from "node:url"
-import { beforeAll, describe, expect, it } from "vitest"
+import { beforeAll, describe, expect, it, vi } from "vitest"
 
 import { directoryFetcher } from "../data/fetcher"
 import { type CardData, loadCardData } from "../data/load"
+import { readCardView } from "../reply/card"
+import { encodeCustomId } from "../reply/custom-id"
 import type { EmojiTable } from "../reply/emoji"
 import type { ActionRow, Button, Reply } from "../reply/message"
-import { replyToQuery } from "../respond"
+import { replyToQuery, suggestCards } from "../respond"
 import { spelledAlike, withoutNumber } from "../test-utils/cards"
 import { boxOf, buttonsOf, refusalsOf } from "../test-utils/layout"
-import { priceControlId, type PriceReply, readPriceControl, replyLayout } from "./preview"
-import { replyToPriceControl, replyToPriceQuery } from "./respond"
+import {
+  priceControlId,
+  type PriceReply,
+  priceReply,
+  readPriceControl,
+  replyLayout,
+} from "./preview"
+import { replyToPriceCommand, replyToPriceControl, replyToPriceQuery } from "./respond"
 
 // web's committed synthetic snapshot, read the way the bot reads a local export root. Every
 // quote, shop and price here is made up: the real ones are private and never reach a test.
@@ -19,7 +27,10 @@ const SITE = "https://site.invalid"
 
 let data: CardData
 beforeAll(async () => {
-  data = await loadCardData(BASE, { fetch: directoryFetcher(BASE, ROOT), entry: "index" })
+  data = await loadCardData(BASE, {
+    fetch: directoryFetcher(BASE, ROOT),
+    entry: "index",
+  })
 })
 
 /** Every row of a preview: those among the quotes, then those that go last in its container. */
@@ -67,28 +78,59 @@ describe("several cards matching a price look-up", () => {
 
   it("are the first row of ten or more, with the link to all of them", async () => {
     const cards = await replyToQuery(data, "Prototype", { siteUrl: SITE })
-    const prices = await replyToPriceQuery(data, "Prototype", { siteUrl: SITE })
+    const prices = await replyToPriceQuery(data, "Prototype", {
+      siteUrl: SITE,
+    })
     expect(prices.container.components[0]).toEqual(boxOf(cards)?.components[0])
     expect(rows(prices).map((row) => row.components.length)).toEqual([2, 1])
-    expect(buttons(prices)[2]).toMatchObject({ style: 5, url: `${SITE}/cards?q=Prototype&ed=en` })
+    expect(buttons(prices)[2]).toMatchObject({
+      style: 5,
+      url: `${SITE}/cards?q=Prototype&ed=en`,
+    })
   })
 })
 
 describe("a name spelled the same on both printings", () => {
   it("is priced as the printing a card look-up opens for that reader", async () => {
     const alike = spelledAlike(data, "c:bp01-030", "zh-Hant")
-    for (const [defaultLang, name, number] of [
-      ["en", "Prototype Dragoon", "BP01EN-030"],
-      ["ja", "試作の竜騎士", "BP01-030"],
-      ["zh-Hant", "試作龍騎士", "BP01-030"],
+    for (const [defaultLang, heading, number] of [
+      ["en", "## Prototype Dragoon", "BP01EN-030"],
+      ["ja", "## 試作の竜騎士", "BP01-030"],
+      ["zh-Hant", "## 試作龍騎士\n-# 試作の竜騎士", "BP01-030"],
     ] as const) {
-      const priced = await replyToPriceQuery(alike, "Prototype Dragoon", { defaultLang })
-      const texts = priced.container.components.flatMap((item) =>
-        item.type === 10 ? [item.content] : [],
-      )
-      expect(texts[0]).toBe(`## ${name}`)
-      expect(texts.some((text) => text.includes(`${number} ·`))).toBe(true)
+      const priced = await replyToPriceQuery(alike, "Prototype Dragoon", {
+        defaultLang,
+      })
+      const [title, overview] = priced.container.components
+      expect(title).toEqual({ type: 10, content: heading })
+      expect(overview).toMatchObject({ type: 10, content: expect.stringContaining(`${number} ·`) })
+      // The suggestion /sve-card offers for the name prices that same printing once picked.
+      const [suggestion] = suggestCards(alike, "Prototype Dragoon", { defaultLang })
+      expect(suggestion?.name).toBe(`${heading.slice(3).split("\n")[0] ?? ""} · ${number}`)
+      const picked = await replyToPriceCommand(alike, suggestion?.value ?? "", { defaultLang })
+      expect(picked).toEqual(priced)
     }
+  })
+})
+
+describe("the value /sve-price is sent", () => {
+  it("looks up an obsolete suggestion as text", async () => {
+    const obsolete = "v2:show:1:ja:0:1:ja:0"
+    const reply = await replyToPriceCommand(data, obsolete, { defaultLang: "en" })
+    expect(reply.container.components).toEqual([
+      { type: 10, content: `No card found for "${obsolete}"` },
+    ])
+  })
+
+  it("asks to search again without reading quotes when a suggestion's printing is missing", async () => {
+    const state = { intId: 999999, lang: "ja", face: 0 } as const
+    const value = encodeCustomId({ action: "show", ...state, origin: state })
+    const loadPrices = vi.fn()
+    const reply = await replyToPriceCommand(data, value, { defaultLang: "en", loadPrices })
+    expect(reply.container.components).toEqual([
+      { type: 10, content: "The card data has been updated. Please search again" },
+    ])
+    expect(loadPrices).not.toHaveBeenCalled()
   })
 })
 
@@ -148,7 +190,9 @@ describe("a price preview", () => {
       shops: Object.fromEntries(
         SHOPS.map((id) => [id, { ...shop, name: `卡店 ${id.toUpperCase()}` }]),
       ),
-      printings: { "1002": { card_no: "BP01-002", variant_key: "", offers: [...offers] } },
+      printings: {
+        "1002": { card_no: "BP01-002", variant_key: "", offers: [...offers] },
+      },
     },
   })
   /** The rows among the quotes: the button for the other order, when there is one. */
@@ -209,7 +253,12 @@ describe("a price preview", () => {
   const GAP_LINE = `-# ${String.fromCodePoint(0x200b)}`
   const gapsOf = (reply: PriceReply) =>
     reply.container.components.filter((part) => part.type === 14 && part.divider === false)
-  const trend = { type: 2, style: 5, label: "在 svekit 看走勢", url: `${SITE}/cards/BP01-002` }
+  const trend = {
+    type: 2,
+    style: 5,
+    label: "在 svekit 看走勢",
+    url: `${SITE}/cards/BP01-002`,
+  }
   const MORE = "-# 更多報價請到 svekit 卡片頁查看。"
   // One shop with every kind of quote and another with one, the two taking turns.
   const mixed = [
@@ -253,7 +302,9 @@ describe("a price preview", () => {
   })
 
   it("offers the other order right after the last quote, inside the container", async () => {
-    const reply = await draw({ offers: [offer(1, "a", 1980), sealed(2, "b"), sealed(3, "c")] })
+    const reply = await draw({
+      offers: [offer(1, "a", 1980), sealed(2, "b"), sealed(3, "c")],
+    })
     expect(rowsInside(reply)).toEqual([
       {
         type: 1,
@@ -271,7 +322,10 @@ describe("a price preview", () => {
     const at = parts.findIndex((part) => part.type === 1)
     // After the other kinds of item, the last of the quotes; before the line and the
     // lowest prices of the other printings.
-    expect(parts[at - 1]).toMatchObject({ type: 10, content: expect.stringContaining("/3)") })
+    expect(parts[at - 1]).toMatchObject({
+      type: 10,
+      content: expect.stringContaining("/3)"),
+    })
     expect(parts[at + 1]).toEqual({ type: 14 })
     expect(parts[at + 2]).toMatchObject({
       type: 10,
@@ -283,7 +337,10 @@ describe("a price preview", () => {
       offers: Array.from({ length: 150 }, (_, index) => offer(index + 1, "a", 1000 + index)),
     })
     const row = many.container.components.findIndex((part) => part.type === 1)
-    expect(many.container.components[row - 1]).toEqual({ type: 10, content: MORE })
+    expect(many.container.components[row - 1]).toEqual({
+      type: 10,
+      content: MORE,
+    })
     // One quote, or none, has no other order.
     expect(rowsInside(await draw({ offers: [offer(1, "a", 1980)] }))).toEqual([])
     expect(rowsInside(await draw({ offers: [] }))).toEqual([])
@@ -320,7 +377,9 @@ describe("a price preview", () => {
 
   it("keeps the price column for a quote without a price, sold out or yet to be priced", async () => {
     const text = texts(
-      await draw({ offers: [offer(1, "a", 1980), offer(2, "b", null, "a", false)] }),
+      await draw({
+        offers: [offer(1, "a", 1980), offer(2, "b", null, "a", false)],
+      }),
     ).join("\n")
     expect(text).toContain("[卡店 B](https://example.invalid/2) · A · ￥— · 🔴 售完")
     expect(texts(await draw()).join("\n")).toContain(
@@ -480,12 +539,18 @@ describe("a price preview", () => {
   })
 
   it("lists every quote while the text limit allows", async () => {
-    const uploaded: EmojiTable = { get: (base) => `<:sve_${base}_1a2b3c4d:1234567890123456789>` }
+    const uploaded: EmojiTable = {
+      get: (base) => `<:sve_${base}_1a2b3c4d:1234567890123456789>`,
+    }
     const offers = Array.from({ length: 24 }, (_, index) =>
       offer(index + 1, SHOPS[index % 5] ?? "a", 1000 + index),
     )
     for (const sort of [undefined, "shop"] as const) {
-      const reply = await draw({ emoji: uploaded, offers, ...(sort ? { sort } : {}) })
+      const reply = await draw({
+        emoji: uploaded,
+        offers,
+        ...(sort ? { sort } : {}),
+      })
       expect(quotes(reply)).toBe(24)
       expect(texts(reply)).not.toContain(MORE)
     }
@@ -506,7 +571,6 @@ describe("a price preview", () => {
   })
 
   describe("the image size and hiding the controls", () => {
-    const TITLE = { type: 10, content: expect.stringMatching(/^## /u) }
     const shown = (offers: readonly Quote[] = few) => ({
       siteUrl: SITE,
       hasImage: () => true,
@@ -562,11 +626,14 @@ describe("a price preview", () => {
       const large = await press(await first(), "改依店家排列")
       const small = await press(large, "小圖")
       const [heading, gallery, overview] = large.container.components
-      expect(heading).toEqual(TITLE)
+      expect(heading).toEqual({ type: 10, content: "## 試作隊長\n-# 試作の隊長" })
       expect(small.container.components[0]).toEqual({
         type: 9,
         components: [heading, overview],
-        accessory: { type: 11, ...(gallery?.type === 12 ? gallery.items[0] : {}) },
+        accessory: {
+          type: 11,
+          ...(gallery?.type === 12 ? gallery.items[0] : {}),
+        },
       })
       expect(small.container.components.some((part) => part.type === 12)).toBe(false)
       expect(small.container.components.slice(1).map((part) => part.type)).toEqual(
@@ -630,6 +697,24 @@ describe("a price preview", () => {
       expect(texts(full)).toContain(MORE)
     })
 
+    it("counts the escaped printed name when the quotes fill the message", async () => {
+      const view = await readCardView(data, { intId: 1002, lang: "zh-Hant", face: 0 })
+      if (!view) throw new Error("the synthetic printing has no card view")
+      const decoration = "*".repeat(100)
+      const escaped = "\\*".repeat(100)
+      const offers = Array.from({ length: 80 }, (_, index) => offer(index + 1, "a", 1000 + index))
+      const reply = priceReply(
+        { ...view, originalName: `${decoration}試作の隊長${decoration}` },
+        { lang: "zh-Hant", image: true, imageSize: "small", prices: loaded(offers) },
+      )
+      const [section] = reply.container.components
+      if (section?.type !== 9) throw new Error("the preview has no thumbnail section")
+      expect(section.components[0]?.content).toBe(`## 試作隊長\n-# ${escaped}試作の隊長${escaped}`)
+      const written = [...section.components.map((part) => part.content), ...texts(reply)]
+      expect(written).toContain(MORE)
+      expect(written.reduce((sum, text) => sum + text.length, 0)).toBeLessThanOrEqual(4000)
+    })
+
     it("reads its own controls: the menu alone takes a choice", () => {
       const state = { intId: 1002, lang: "zh-Hant", face: 0 } as const
       const image = priceControlId("image", state, undefined, "shop", "small")
@@ -649,9 +734,15 @@ describe("a price preview", () => {
   })
 
   it("says a printing has no quotes, when the prices list none for it or nothing of its set", async () => {
-    const none = { ...loaded(few), book: { ...loaded(few).book, printings: {} } }
+    const none = {
+      ...loaded(few),
+      book: { ...loaded(few).book, printings: {} },
+    }
     for (const prices of [loaded(few), none]) {
-      const options = { siteUrl: SITE, loadPrices: () => Promise.resolve(prices) }
+      const options = {
+        siteUrl: SITE,
+        loadPrices: () => Promise.resolve(prices),
+      }
       const reply = await replyToPriceQuery(data, "BP01-002", options)
       const select = reply.components[0]?.components[0]
       if (select?.type !== 3) throw new Error("the preview has no menu of printings")
@@ -669,7 +760,10 @@ describe("a price preview", () => {
 
   it("names a printing without a card number in the site's words in its menu and heading", async () => {
     const bare = withoutNumber(data, 1102)
-    const options = { siteUrl: SITE, loadPrices: () => Promise.resolve(loaded(few)) }
+    const options = {
+      siteUrl: SITE,
+      loadPrices: () => Promise.resolve(loaded(few)),
+    }
     const reply = await replyToPriceQuery(bare, "BP01-002", options)
     const select = reply.components[0]?.components[0]
     if (select?.type !== 3) throw new Error("the preview has no menu of printings")

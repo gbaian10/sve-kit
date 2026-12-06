@@ -38,10 +38,7 @@ export const CARD_COMMAND = {
 
 export const PRICE_COMMAND_NAME = "sve-price"
 
-/**
- * `/sve-price query:<text>`: offered wherever the card command is, so that an allowed user's
- * own install has it in any server. Who is answered is decided per interaction, not here.
- */
+// Matching the card command's install contexts lets allowed users look up prices in any server.
 const PRICE_COMMAND = {
   name: PRICE_COMMAND_NAME,
   type: 1,
@@ -50,7 +47,7 @@ const PRICE_COMMAND = {
     "zh-TW": "私下查詢卡片價格",
     ja: "カード価格を非公開で検索",
   },
-  options: [{ ...CARD_COMMAND.options[0], autocomplete: false, max_length: 256 }],
+  options: [{ ...CARD_COMMAND.options[0], max_length: 256 }],
   integration_types: CARD_COMMAND.integration_types,
   contexts: CARD_COMMAND.contexts,
 } as const
