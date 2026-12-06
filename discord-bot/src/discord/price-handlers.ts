@@ -100,10 +100,7 @@ export interface PriceContext {
   readonly upload: (reply: Pick<Reply, "image">, watch: Stopwatch) => Promise<Upload[]>
   /** Null answers that prices are switched off. */
   readonly readPrices: PriceReader | null
-  /**
-   * Answers a press with the card a preview prices, privately, as `/sve-card` draws it where
-   * it was pressed: the card handler owns what a card reply offers.
-   */
+  /** The card handler applies the installation rules for card replies. */
   readonly openCard: (
     interaction: ButtonInteraction,
     state: CardState,
@@ -217,6 +214,22 @@ export function createPriceHandler({
         await whisper(stringsOf(lang).notOpen)
         return
       }
+      const selection = interaction.isStringSelectMenu() ? (interaction.values[0] ?? "") : undefined
+      let control: ReturnType<typeof readPriceControl> = null
+      if (!interaction.isChatInputCommand() && opened === null) {
+        control = readPriceControl(interaction.customId, selection)
+        if (
+          !interaction.message.flags.has(MessageFlags.Ephemeral) ||
+          (control && control.state.userId !== userId)
+        ) {
+          await whisper(stringsOf(lang).notOpen)
+          return
+        }
+        if (!control) {
+          await whisper(stringsOf(lang).botUpdated)
+          return
+        }
+      }
       if (readPrices === null) {
         log("price-off")
         await whisper(pricesOff(lang))
@@ -276,22 +289,7 @@ export function createPriceHandler({
         await preview("price-card", () => replyToPriceState(data, opened, options))
         return
       }
-      const selection = interaction.isStringSelectMenu() ? interaction.values[0] : undefined
-      const control = readPriceControl(interaction.customId, selection)
-      if (
-        !interaction.message.flags.has(MessageFlags.Ephemeral) ||
-        (control && control.state.userId !== userId)
-      ) {
-        await whisper(stringsOf(lang).notOpen)
-        return
-      }
-      // An id this version cannot read: the message is from an older one.
-      if (!control) {
-        await whisper(stringsOf(lang).botUpdated)
-        return
-      }
-      // The card is a reply of its own, so the preview stays as it is under it.
-      if (control.state.action === "card" && interaction.isButton()) {
+      if (control?.state.action === "card" && interaction.isButton()) {
         const { intId, lang: cardLang, face } = control.state
         await openCard(interaction, { intId, lang: cardLang, face }, watch)
         done("price-view-card")

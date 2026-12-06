@@ -27,7 +27,6 @@ interface Strings {
   readonly otherFace: string
   readonly openSite: string
   readonly viewPrices: string
-  /** The button of a price preview that opens the card it prices. */
   readonly viewCard: string
   readonly seeAll: string
   readonly printings: string

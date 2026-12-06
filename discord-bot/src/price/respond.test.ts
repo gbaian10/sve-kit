@@ -667,6 +667,15 @@ describe("a price preview", () => {
       expect((await press(small, "改依價格排列")).container.components[0]?.type).toBe(9)
     })
 
+    it("does not redraw the preview when the card button is used", async () => {
+      const preview = await first()
+      const cardId =
+        under(preview).find((item) => item.type === 2 && item.label === "查看卡片")?.custom_id ?? ""
+      const loadPrices = vi.fn(shown().loadPrices)
+      await expect(replyToPriceControl(data, cardId, undefined, { loadPrices })).resolves.toBeNull()
+      expect(loadPrices).not.toHaveBeenCalled()
+    })
+
     it("takes the controls away for good, leaving what is shown", async () => {
       const small = await press(await press(await first(), "改依店家排列"), "小圖")
       const bare = await press(small, "隱藏操作列")
@@ -747,6 +756,13 @@ describe("a price preview", () => {
         },
       })
       expect(readPriceControl(card, "1002")).toBeNull()
+      const longestCard = priceControlId(
+        "card",
+        { intId: Number.MAX_SAFE_INTEGER, lang: "zh-Hant", face: 9 },
+        "12345678901234567890",
+        "shop",
+      )
+      expect(longestCard.length).toBeLessThanOrEqual(100)
       expect(readPriceControl(image, "1002")).toBeNull()
       expect(readPriceControl(priceControlId("print", state))).toBeNull()
       // A card reply's control is not a preview's.

@@ -126,8 +126,7 @@ export function createHandlers(
       interaction.guildId
       ? inGuild
       : plain
-  // The card of a price preview: what `/sve-card` shows there, to the presser alone, so its
-  // controls redraw that private copy.
+  // Reset returns to the printing and face the preview showed.
   async function openCard(
     interaction: ButtonInteraction,
     state: CardState,
@@ -262,7 +261,7 @@ export function createHandlers(
     const state = interaction.isButton()
       ? decodeCustomId(interaction.customId)
       : selectedState(interaction.customId, interaction.values[0])
-    if (!state) {
+    if (!state || state.action === "card") {
       await interaction.reply({
         content: stringsOf(lang).botUpdated,
         flags: MessageFlags.Ephemeral,
