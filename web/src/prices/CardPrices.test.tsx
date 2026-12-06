@@ -182,6 +182,7 @@ async function intersect() {
 }
 
 const props = {
+  cardId: "c:demo",
   family: "demo",
   intId: 21,
   catalogVersion: "fixture",
@@ -479,6 +480,41 @@ describe("card prices", () => {
     view.rerender(<CardPrices {...props} intId={22} />)
     await update(() => undefined)
     expect(screen.getByRole("button", { name: "Show details" })).not.toHaveTextContent("1,200")
+  })
+
+  it("waits for the price section to come into view again after opening a different card", async () => {
+    const { read } = api()
+    const view = render(<CardPrices {...props} />)
+    await intersect()
+    expect(screen.getByRole("button", { name: "Show details" })).toBeVisible()
+    read.mockClear()
+
+    view.rerender(<CardPrices {...props} cardId="c:other" intId={22} />)
+    await update(() => undefined)
+    expect(screen.getByRole("region", { name: "Card prices" })).toBeVisible()
+    expect(screen.queryByRole("button", { name: "Show details" })).toBeNull()
+    expect(read).not.toHaveBeenCalled()
+
+    await intersect()
+    expect(screen.getByRole("button", { name: "Show details" })).toBeVisible()
+  })
+
+  it("cancels the displayed printing's pending prices as soon as a switch starts", async () => {
+    const { overrides, read } = api()
+    const oldPrices = pending()
+    overrides.set(LATEST, () => oldPrices.response)
+    const view = render(<CardPrices {...props} />)
+    await intersect()
+    const request = read.mock.calls.find(([url]) => url.endsWith(LATEST))?.[1].signal
+    expect(request?.aborted).toBe(false)
+
+    view.rerender(<CardPrices {...props} pending />)
+    expect(request?.aborted).toBe(true)
+    expect(screen.getByRole("region", { name: "Card prices" })).toBeVisible()
+    await update(() => {
+      oldPrices.finish(latest)
+    })
+    expect(screen.queryByRole("button", { name: "Show details" })).toBeNull()
   })
 
   it("cancels the request on a printing switch or a total switch-off and ignores late replies", async () => {

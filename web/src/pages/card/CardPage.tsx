@@ -840,14 +840,17 @@ export function CardView({
   const priceSlot = (position: PricePosition) =>
     supplemental &&
     CardPrices &&
+    cardId !== undefined &&
     typeof family?.["code"] === "string" &&
     typeof printing?.["int_id"] === "number" ? (
       <Suspense fallback={null}>
         <CardPrices
+          cardId={cardId}
           family={family["code"]}
           intId={printing["int_id"]}
           catalogVersion={dataVersion}
           position={position}
+          pending={pending}
         />
       </Suspense>
     ) : null

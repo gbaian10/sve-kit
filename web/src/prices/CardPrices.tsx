@@ -1,5 +1,5 @@
 import { ArrowDownToLine, ArrowUpToLine, ChevronDown } from "lucide-react"
-import { useEffect, useId, useMemo, useRef, useState } from "react"
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react"
 
 import { Button } from "../components/ui/Button"
 import { Chip } from "../components/ui/Chip"
@@ -22,21 +22,25 @@ import { resultOf, usePriceFiles } from "./usePriceFiles"
 import { usePriceIndex } from "./usePriceIndex"
 
 interface CardPricesProps {
+  readonly cardId: string
   readonly family: string
   readonly intId: number
   readonly catalogVersion: string | undefined
   readonly position: PricePosition
+  readonly pending?: boolean
 }
 
 export function CardPrices(props: CardPricesProps) {
   const prefs = usePricePrefs()
   if (!prefs.enabled || prefs.position !== props.position) return null
-  return <VisiblePrices {...props} />
+  return <VisiblePrices key={props.cardId} {...props} />
 }
 
 function VisiblePrices(props: CardPricesProps) {
+  const { pending = false } = props
   const [seen, setSeen] = useState(false)
   const anchor = useRef<HTMLElement>(null)
+  const height = useRef(0)
   const id = useId()
   const { t } = usePriceCopy()
   useEffect(() => {
@@ -49,6 +53,26 @@ function VisiblePrices(props: CardPricesProps) {
       observer.disconnect()
     }
   }, [seen])
+  useLayoutEffect(() => {
+    const section = anchor.current
+    if (!section || !seen) return
+    if (pending) {
+      // Cancelling the old panel's requests must not shrink the card under the reader.
+      section.style.minHeight = `${String(height.current)}px`
+      return () => {
+        section.style.removeProperty("min-height")
+      }
+    }
+    const measure = () => {
+      height.current = section.getBoundingClientRect().height
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(section)
+    return () => {
+      observer.disconnect()
+    }
+  }, [seen, pending])
   return (
     <section
       ref={anchor}
@@ -60,7 +84,7 @@ function VisiblePrices(props: CardPricesProps) {
       </h3>
       {/* Another printing gets a fresh panel, but the block stays open: shrinking it back to
           its heading would move the card while the next printing's prices load. */}
-      {seen && <PricePanel key={props.family + "/" + String(props.intId)} {...props} />}
+      {seen && !pending && <PricePanel key={props.family + "/" + String(props.intId)} {...props} />}
     </section>
   )
 }
