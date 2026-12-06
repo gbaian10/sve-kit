@@ -119,15 +119,9 @@ struct Selecting {
 impl Selecting {
     fn select(&self, decks: &[PlayerDeck; 2]) -> Result<SelectedEffects, String> {
         let poisoned = |_poisoned| "a selection failed while another was kept".to_owned();
-        let made = self
-            .made
-            .lock()
-            .map_err(poisoned)?
-            .iter()
-            .find(|(selected, _)| selected == decks)
-            .map(|(_, selection)| selection.clone());
-        if let Some(selection) = made {
-            return Ok(selection);
+        let mut made = self.made.lock().map_err(poisoned)?;
+        if let Some((_, selection)) = made.iter().find(|(selected, _)| selected == decks) {
+            return Ok(selection.clone());
         }
         let Inputs {
             snapshot,
@@ -140,10 +134,8 @@ impl Selecting {
         let selection =
             Game::select_player_decks(&self.loader, snapshot, keywords, selection, rules, decks)
                 .map_err(|error| error.to_string())?;
-        self.made
-            .lock()
-            .map_err(poisoned)?
-            .push((decks.clone(), selection.clone()));
+        made.push((decks.clone(), selection.clone()));
+        drop(made);
         Ok(selection)
     }
 }

@@ -21,7 +21,7 @@ pub(super) struct Knowledge {
     public_locations: BTreeMap<String, u64>,
     pub(super) carried: Vec<Value>,
     handles: BTreeMap<String, HandleEntry>,
-    issued: u64,
+    pub(super) issued: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -96,14 +96,18 @@ impl Knowledge {
             .map(|entry| ObjectHandle(entry.value.clone()))
     }
 
-    pub(super) fn locate(&mut self, id: &str, key: &Random) -> Result<()> {
+    fn locate(&mut self, id: &str, key: &Random, stream_start: u64) -> Result<()> {
         if !self.located.contains(id) {
             let next = self
                 .issued
                 .checked_add(1)
                 .ok_or_else(|| invalid("player object handles exhausted"))?;
             let mut text = String::from("vobj:");
-            for byte in key.opaque_at(self.issued) {
+            let index = self
+                .issued
+                .checked_sub(stream_start)
+                .ok_or_else(|| invalid("handle precedes its stream"))?;
+            for byte in key.opaque_at(index) {
                 write!(text, "{byte:02x}").map_err(invalid)?;
             }
             self.handles.insert(
@@ -128,19 +132,37 @@ impl Knowledge {
         self.located.remove(id);
         self.handles.remove(id);
     }
-
-    /// Forget every card and identity, keeping only how many identities were issued so none
-    /// is issued twice. Returns what was located, for the seat to learn again.
-    pub(super) fn forget_cards(&mut self) -> Vec<String> {
-        self.seen.clear();
-        self.faces.clear();
-        self.carried.clear();
-        self.handles.clear();
-        take(&mut self.located).into_iter().collect()
-    }
 }
 
 impl Game {
+    /// A speculative opponent learns its own hand, evolution deck and public cards on a new
+    /// stream. An older link must still expire even if its private card is dealt again.
+    pub(super) fn rebuild_speculative_knowledge(&mut self, viewer: Viewer) -> Result<()> {
+        let opponent = super::other(seat(viewer));
+        let mut located = Vec::new();
+        let mut public_locations = BTreeMap::new();
+        for object in self.state.objects.values() {
+            let privately_visible = object.controller == opponent
+                && matches!(object.zone.as_str(), "hand" | "evolve_deck");
+            if privately_visible
+                || (self.player_knows_object(viewer, &object.id)
+                    && self.public_card_disclosure(&object.id)?)
+            {
+                located.push(object.id.clone());
+                if object.zone == "deck" {
+                    public_locations.insert(object.id.clone(), object.generation);
+                }
+            }
+        }
+        let old = self.state.knowledge.entry(opponent.into()).or_default();
+        *old = Knowledge {
+            issued: old.issued,
+            public_locations,
+            ..Knowledge::default()
+        };
+        self.learn_members(opponent, &located, true)
+    }
+
     /// Handles of the objects on this viewer's board right now. An erased object keeps its
     /// authority handle until its knowledge is cleared, but it is on no board.
     pub(in crate::game) fn observable_handles(
@@ -172,6 +194,15 @@ impl Game {
         located: bool,
     ) -> Result<()> {
         let perspective = viewer(seat)?;
+        let [first, second] = self
+            .replay
+            .deal
+            .as_ref()
+            .map_or([0; 2], |deal| deal.handles);
+        let stream_start = match perspective {
+            Viewer::P1 => first,
+            Viewer::P2 => second,
+        };
         let mut members = ids
             .iter()
             .filter(|id| self.state.objects.contains_key(id.as_str()))
@@ -202,7 +233,7 @@ impl Game {
             knowledge.seen.entry(id.clone()).or_insert(record);
             knowledge.faces.insert(face);
             if located {
-                knowledge.locate(&id, &key)?;
+                knowledge.locate(&id, &key, stream_start)?;
             }
         }
         Ok(())

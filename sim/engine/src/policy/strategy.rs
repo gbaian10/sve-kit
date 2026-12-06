@@ -85,7 +85,6 @@ impl<'stop> Stop<'stop> {
         let viewer = self.observation.viewer;
         let authority = self.authority.ok_or(SpeculationError::Unavailable)?;
         let supposed = Speculation::new(authority.hypothetical(viewer, hypothesis, seed)?, viewer);
-        meter.copies = meter.copies.saturating_add(1);
         // A choice names its option by position, so it means the same only in the same
         // question. The copy asks it, unless the stop was not taken from `authority` or an
         // action's legality reads a place the seat cannot see.
@@ -93,6 +92,7 @@ impl<'stop> Stop<'stop> {
             Standing::Asked { actor, question }
                 if actor == viewer && question == *self.question =>
             {
+                meter.copies = meter.copies.saturating_add(1);
                 Ok(supposed)
             }
             Standing::Asked { .. } | Standing::Finished { .. } | Standing::Fault => {

@@ -20,7 +20,8 @@ mod rule_fixtures;
 mod table;
 
 use public_cards::{arena, inputs};
-use std::sync::LazyLock;
+use std::sync::{Barrier, LazyLock};
+use std::thread;
 use sve_battle_contract::{RequestId, Seat};
 use sve_engine::game::player::Viewer;
 use sve_engine::policy::{Strategy, Thought};
@@ -86,6 +87,33 @@ fn same_findings(left: &[Seen], right: &[Seen]) {
         assert!(same_think, "the think at stop {index} differs");
         assert!(same_game, "the supposed game at stop {index} differs");
     }
+}
+
+#[test]
+fn simultaneous_matches_can_speculate_on_the_same_new_decks() {
+    let opening = Limits {
+        decisions: 1,
+        ..Limits::default()
+    };
+    let mut setup = play(&ARENA, 71, opening).record.setup;
+    // The setup above already selected its decks. A new order is a fresh selection key.
+    setup.decks[0].main.rotate_left(1);
+    let start = Barrier::new(2);
+    thread::scope(|threads| {
+        let inspect = || {
+            start.wait();
+            first_stops(&ARENA, &setup, 8)
+        };
+        let second = threads.spawn(inspect);
+        let first = inspect();
+        let second = second.join().unwrap();
+        assert!(
+            first.iter().any(|(_, think, _)| think.is_some()),
+            "a main window must be sampled"
+        );
+        assert_eq!(first.len(), second.len());
+        same_findings(&first, &second);
+    });
 }
 
 /// Real decks hold many different cards, so what a seat cannot see really differs between

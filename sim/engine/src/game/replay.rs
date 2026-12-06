@@ -10,6 +10,7 @@ use super::player::{
 use crate::catalog::SelectedEffects;
 use crate::{EngineFailure, Result, invalid};
 use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::sync::Arc;
 use core::{convert::identity, fmt, result};
 #[cfg(feature = "runner")]
 use serde_json::Value;
@@ -18,8 +19,42 @@ use serde_json::Value;
 pub(super) struct Coordinates {
     pub(super) node: Option<String>,
     pub(super) handle_line: Option<usize>,
+    pub(super) deal: Option<Arc<DealCoordinates>>,
     #[cfg(feature = "runner")]
     pub(super) executions: BTreeMap<u64, (String, Option<Value>)>,
+}
+
+/// Player-facing coordinates of a new deal. The rules keep their own generations and
+/// identity periods for effects, transfers and rollback.
+pub(super) struct DealCoordinates {
+    pub(super) epoch: u64,
+    pub(super) handles: [u64; 2],
+    pub(super) generations: BTreeMap<String, u64>,
+}
+
+impl Coordinates {
+    pub(super) fn for_deal(game: &Game) -> Self {
+        let deal = DealCoordinates {
+            epoch: game.player_epoch,
+            handles: ["P1", "P2"].map(|name| {
+                game.state
+                    .knowledge
+                    .get(name)
+                    .map_or(0, |known| known.issued)
+            }),
+            generations: game
+                .state
+                .objects
+                .values()
+                .filter(|object| object.generation != 0)
+                .map(|object| (object.id.clone(), object.generation))
+                .collect(),
+        };
+        Self {
+            deal: Some(Arc::new(deal)),
+            ..Self::default()
+        }
+    }
 }
 
 /// One immutable position in a match's record. Use only with the issuing record.

@@ -153,7 +153,7 @@ impl Game {
                     id: MainIntentId {
                         token,
                         source: Some(attacker.handle.clone()),
-                        generation: Some(self.object(id)?.generation),
+                        generation: Some(self.intent_generation(id)?),
                         kind: IntentKind::Attack,
                     },
                     kind: MainIntentKind::Attack {
@@ -175,7 +175,7 @@ impl Game {
                     id: MainIntentId {
                         token,
                         source: Some(card.handle.clone()),
-                        generation: Some(self.object(id)?.generation),
+                        generation: Some(self.intent_generation(id)?),
                         kind: IntentKind::Play,
                     },
                     kind: MainIntentKind::Play {
@@ -195,7 +195,7 @@ impl Game {
                         id: MainIntentId {
                             token,
                             source: Some(holder.handle.clone()),
-                            generation: Some(self.object(id)?.generation),
+                            generation: Some(self.intent_generation(id)?),
                             kind: IntentKind::Activate(option.ordinal),
                         },
                         kind: MainIntentKind::Activate {
@@ -235,7 +235,7 @@ impl Game {
                     id: MainIntentId {
                         token,
                         source: Some(holder.handle.clone()),
-                        generation: Some(self.object(id)?.generation),
+                        generation: Some(self.intent_generation(id)?),
                         kind: IntentKind::Evolve(option.ordinal),
                     },
                     kind: MainIntentKind::Evolve {
@@ -247,6 +247,23 @@ impl Game {
             }
         }
         Ok(intents)
+    }
+
+    // The root choices must still bind to the real stop. Later choices only identify
+    // movements within this deal, including when a known handle survives a zone change.
+    fn intent_generation(&self, holder: &str) -> Result<u64> {
+        let generation = self.object(holder)?.generation;
+        let Some(deal) = self
+            .replay
+            .deal
+            .as_ref()
+            .filter(|deal| deal.epoch != self.player_epoch)
+        else {
+            return Ok(generation);
+        };
+        generation
+            .checked_sub(deal.generations.get(holder).copied().unwrap_or_default())
+            .ok_or_else(|| invalid("object generation precedes its deal"))
     }
 
     pub(in crate::game) fn main_object(&self, actor: Viewer, id: &str) -> Result<CardObservation> {

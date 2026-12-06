@@ -18,8 +18,6 @@ use sve_battle_contract::QuestionId;
 
 /// Main action windows whose actions are stepped.
 const WINDOWS: u32 = 6;
-/// Actions stepped at each window besides ending the turn.
-const ANSWERS: usize = 3;
 /// Submissions after which a match has shown enough stops.
 const STEPS: usize = 200;
 
@@ -93,13 +91,9 @@ fn step_window(root: &Speculation, viewer: Viewer) -> Result<(bool, u32), String
     let listed = root
         .candidates(64)
         .map_err(|failure| format!("{failure:?}"))?;
+    let turn = root.observation().ok_or("the root shows no board")?.turn;
     let mut within = false;
-    for choice in listed
-        .choices
-        .iter()
-        .filter(|choice| !ends_turn(choice))
-        .take(ANSWERS)
-    {
+    for choice in listed.choices.iter().filter(|choice| !ends_turn(choice)) {
         let taken = root
             .step(choice, &mut meter)
             .ok_or("an action was not taken")?;
@@ -114,7 +108,16 @@ fn step_window(root: &Speculation, viewer: Viewer) -> Result<(bool, u32), String
             Standing::Asked {
                 actor,
                 question: QuestionShape::ActionWindow(_),
-            } if actor == viewer => within = true,
+            } if actor == viewer => {
+                if taken
+                    .after
+                    .observation()
+                    .is_none_or(|board| board.turn != turn)
+                {
+                    return Err("an action skipped its seat's same-turn window".into());
+                }
+                within = true;
+            }
             Standing::Finished { .. } => {}
             Standing::Asked { .. } | Standing::Fault => {
                 return Err("an action stopped elsewhere".into());
@@ -216,5 +219,94 @@ fn a_real_match_steps_main_actions_to_the_seats_next_main_action() {
     assert!(
         refused.len() >= 3,
         "too few kinds of stop were refused: {refused:?}"
+    );
+}
+
+#[test]
+fn a_card_tracked_in_the_other_hand_has_no_private_slot_in_a_deal() {
+    use crate::game::player::{DeckConstruction, Input, PlayerDeck};
+    use crate::game::{Frame, Game};
+    use serde_json::{Value, json};
+    let selected = repository::selection();
+    let own = Viewer::P1;
+    let position = json!({
+        "history":"explicit", "turn":{"active":"P1","first_player":"P1","phase":"main","elapsed_turns":{"P1":4_u8,"P2":4_u8}},
+        "players":{
+            "P1":{"leader":{"life":20_u8},"pp":{"current":5_u8,"max":5_u8},"zones":{"deck":[{"id":"own-next","card":"BP01-171"}]}},
+            "P2":{"leader":{"life":20_u8},"pp":{"current":5_u8,"max":5_u8},"zones":{
+                "hand":[{"id":"early","card":"BP01-171"}],"field":[{"id":"known","card":"BP01-037"}],
+                "deck":[{"id":"late","card":"BP01-171"},{"id":"next","card":"BP01-171"}]}}
+        }
+    });
+    let mut game = Game::from_selected_effects(
+        selected.clone(),
+        &position,
+        &Value::Null,
+        &Value::Null,
+        "public-hand-member",
+    )
+    .unwrap();
+    let frame = Frame {
+        controller: "P2".into(),
+        ..Frame::default()
+    };
+    game.move_objects(&["known".into()], "hand", None, None, &frame)
+        .unwrap();
+    game.move_objects(&["late".into()], "hand", None, None, &frame)
+        .unwrap();
+    let decks = [
+        vec!["BP01-171"],
+        vec!["BP01-037", "BP01-171", "BP01-171", "BP01-171"],
+    ]
+    .map(|list| PlayerDeck {
+        construction: DeckConstruction::Class("ニュートラル".into()),
+        main: list.into_iter().map(str::to_owned).collect(),
+        evolve: Vec::new(),
+    });
+    let hypothesis = Hypothesis::new(selected, &decks).unwrap();
+    let inspect = |duplicate: &str| {
+        let mut game = game.clone();
+        game.discard(&[duplicate.into()], &frame).unwrap();
+        let Input::Question(question) = game.input(own) else {
+            panic!("expected a main action");
+        };
+        let observation = game.observe(own).unwrap();
+        let wire = game
+            .battle_input(
+                own,
+                &QuestionId::new("hand".into()),
+                repository::battle_references(),
+            )
+            .unwrap();
+        let stop = Stop::new(&observation, &question.shape, &wire)
+            .unwrap()
+            .over(&game);
+        let mut meter = Meter::new(100);
+        let root = stop.speculate(&hypothesis, 37, &mut meter).unwrap();
+        let end = root
+            .candidates(64)
+            .unwrap()
+            .choices
+            .into_iter()
+            .find(ends_turn)
+            .unwrap();
+        let taken = root.step(&end, &mut meter).unwrap();
+        assert!(taken.settled);
+        (
+            observation,
+            question.shape,
+            taken.after.observation().unwrap(),
+            meter,
+        )
+    };
+    let early = inspect("early");
+    let late = inspect("late");
+    assert!(
+        early.0 == late.0 && early.1 == late.1,
+        "the seat sees the same hand and stop"
+    );
+    assert!(
+        early.2 == late.2 && early.3 == late.3,
+        "the other seat played from its real private hand order"
     );
 }

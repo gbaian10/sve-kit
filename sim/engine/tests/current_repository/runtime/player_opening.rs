@@ -12,14 +12,14 @@ use sve_engine::game::player::{
     OpeningQuestion, PlayerDeck, Question, QuestionShape, StrictStartError, SubmissionKind, Viewer,
 };
 
-fn question(game: &Game, viewer: Viewer) -> Question {
+pub(super) fn question(game: &Game, viewer: Viewer) -> Question {
     let Input::Question(question) = game.input(viewer) else {
         panic!("opening question");
     };
     *question
 }
 
-fn submit(game: &mut Game, actor: Viewer, answer: OpeningAnswer) -> SubmissionKind {
+pub(super) fn submit(game: &mut Game, actor: Viewer, answer: OpeningAnswer) -> SubmissionKind {
     let question = question(game, actor);
     game.submit_player(
         actor,
@@ -31,7 +31,7 @@ fn submit(game: &mut Game, actor: Viewer, answer: OpeningAnswer) -> SubmissionKi
     .kind
 }
 
-fn decks() -> [PlayerDeck; 2] {
+pub(super) fn decks() -> [PlayerDeck; 2] {
     // Small runtime fixtures exercise the trusted host boundary, not tournament construction.
     from_fn(|_| PlayerDeck {
         construction: DeckConstruction::Class("ニュートラル".into()),

@@ -15,9 +15,7 @@ use sve_battle_contract::{Command, RequestId, Seat};
 use sve_battle_host::LocalSession;
 use sve_battle_host::load::{LoadError, PreparedBattle};
 use sve_engine::game::player::{Hypothesis, SpeculationError, SubmissionKind, Viewer};
-use sve_engine::policy::{
-    BasicPolicy, Choice, Lookahead, Meter, PolicyFailure, Stop, Strategy, Thought,
-};
+use sve_engine::policy::{BasicPolicy, Lookahead, Meter, PolicyFailure, Stop, Strategy, Thought};
 use table::{
     Passive, Survey, Thinking, chooses_main_action, everything_shown, open, play, prepared,
     published, survey,
@@ -93,7 +91,6 @@ struct Idle {
     surveyed: Vec<[Survey; 2]>,
     /// Stops part-way through a procedure, which no seat speculates on.
     unsettled: usize,
-    stated: Option<Choice>,
 }
 
 impl Idle {
@@ -127,17 +124,11 @@ impl Strategy for Idle {
 
     fn answer(&mut self, stop: &Stop<'_>) -> Result<Command, PolicyFailure> {
         self.survey(stop);
-        let choice = self.basic.choose(stop.observation(), stop.question())?;
-        let command = stop
-            .command(&choice)
-            .map_err(|_unstated| PolicyFailure::InvalidQuestion)?;
-        self.stated = Some(choice);
-        Ok(command)
+        self.basic.answer(stop)
     }
 
-    fn submitted(&mut self, _command: &Command, result: SubmissionKind) {
-        let choice = self.stated.take().unwrap();
-        self.basic.record_submission(&choice, result);
+    fn submitted(&mut self, command: &Command, result: SubmissionKind) {
+        self.basic.submitted(command, result);
     }
 }
 
@@ -158,7 +149,6 @@ fn speculation_leaves_the_match_as_it_would_have_been_played() {
         hypothesis: assumed(decks),
         surveyed: Vec::new(),
         unsettled: 0,
-        stated: None,
     };
     let surveyed = basic_match(&mut open(decks, "unmoved"), &mut idle);
 
@@ -244,7 +234,6 @@ struct Supposing {
     basic: BasicPolicy,
     hypothesis: Hypothesis,
     refused: Vec<SpeculationError>,
-    stated: Option<Choice>,
 }
 
 impl Strategy for Supposing {
@@ -258,18 +247,11 @@ impl Strategy for Supposing {
             self.refused.extend(made.err());
             return Err(PolicyFailure::NoSolution);
         }
-        let choice = self.basic.choose(stop.observation(), stop.question())?;
-        let command = stop
-            .command(&choice)
-            .map_err(|_unstated| PolicyFailure::InvalidQuestion)?;
-        self.stated = Some(choice);
-        Ok(command)
+        self.basic.answer(stop)
     }
 
-    fn submitted(&mut self, _command: &Command, result: SubmissionKind) {
-        if let Some(choice) = self.stated.take() {
-            self.basic.record_submission(&choice, result);
-        }
+    fn submitted(&mut self, command: &Command, result: SubmissionKind) {
+        self.basic.submitted(command, result);
     }
 }
 
@@ -281,7 +263,6 @@ fn refusals_in(mut session: LocalSession, hypothesis: Hypothesis) -> Option<Vec<
         basic: BasicPolicy::new(Viewer::P1),
         hypothesis,
         refused: Vec::new(),
-        stated: None,
     };
     let mut other = BasicPolicy::new(Viewer::P2);
     let mut latest = [None, None];

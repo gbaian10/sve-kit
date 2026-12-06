@@ -99,7 +99,7 @@ fn speculation_of_a_secret_joint_choice_depends_only_on_the_answering_seats_info
         (stop.speculate(&hypothesis, 11, &mut meter).err(), meter)
     };
     let refused = outcome(&declined);
-    assert_eq!(refused.0, Some(SpeculationError::Unsettled));
+    assert_eq!(refused, (Some(SpeculationError::Unsettled), Meter::new(1)));
     assert!(
         refused == outcome(&chose),
         "identical visible inputs were refused differently"

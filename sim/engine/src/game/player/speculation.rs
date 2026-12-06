@@ -2,7 +2,7 @@
 //!
 //! A position has one only where its seat chooses a main action. The rules then hold no
 //! procedure, so what the seat cannot know is which card is where and what chance will bring.
-//! Every card the seat can locate stays where it is. A card it cannot locate is dealt again: the
+//! Every card the seat can locate stays in its known zone. A card it cannot locate is dealt again: the
 //! seat's own among the places they occupy, the other seat's from a deck the seat assumes. The
 //! copy draws from its own random stream and installs the effects admitted for the assumed decks.
 
@@ -154,7 +154,7 @@ impl Game {
             return Err(SpeculationError::Unsettled);
         }
         let mut copy = self.clone();
-        copy.replay = Coordinates::default();
+        copy.replay = Coordinates::for_deal(self);
         copy.emitted.clear();
         copy.player_events = super::events::Journal::silent();
         copy.player_notices = super::notices::Notices::default();
@@ -169,6 +169,7 @@ impl Game {
         if !copy.release_cost_origins() {
             return Err(SpeculationError::Position);
         }
+        copy.deal_opposing_hand_order(viewer);
         let dealt =
             copy.deal_hidden_cards(viewer, hypothesis)
                 .map_err(|failure| match failure {
@@ -189,7 +190,7 @@ impl Game {
         }
         copy.forget_modifiers(&dealt);
         copy.adopt_assumed_cards(&hypothesis.runtime, &dealt)
-            .and_then(|()| copy.relearn_dealt_cards(viewer))
+            .and_then(|()| copy.rebuild_speculative_knowledge(viewer))
             .map_err(|_private| SpeculationError::Position)?;
         if let Some(player) = copy.state.players.get_mut(other(seat(viewer))) {
             // The list the other seat really plays, kept for the referee's view alone.
@@ -210,6 +211,32 @@ impl Game {
             && self.prepared.is_empty()
             && self.player_evolution.is_none()
             && self.internal_card_stage().is_none()
+    }
+
+    /// A seat can track a card in the other hand without knowing its slot. Assign those
+    /// slots on the deal's stream before other hidden places receive their cards.
+    fn deal_opposing_hand_order(&mut self, viewer: Viewer) {
+        let own = seat(viewer);
+        let Some(known) = self.state.knowledge.get(own) else {
+            return;
+        };
+        let Some(hand) = self
+            .state
+            .players
+            .get_mut(other(own))
+            .and_then(|player| player.zones.get_mut("hand"))
+        else {
+            return;
+        };
+        if hand.len() > 1
+            && hand
+                .iter()
+                .filter_map(|card| card.as_str())
+                .any(|id| known.knows_location(id))
+        {
+            hand.sort_by_cached_key(|card| known.handle(card.as_str()?));
+            self.state.rng.fork("opposing-hand-slots").shuffle(hand);
+        }
     }
 
     /// Deal again every card `viewer` cannot locate, by zone position so that the result does
@@ -338,17 +365,6 @@ impl Game {
             state.ir_drive_gained.remove(id);
             state.ir_no_leader_attack.remove(id);
         }
-    }
-
-    /// The other seat knows the cards it can locate; in the copy those are the dealt ones, so
-    /// it learns them again under identities from the copy's own stream.
-    fn relearn_dealt_cards(&mut self, viewer: Viewer) -> Result<()> {
-        let opponent = other(seat(viewer));
-        let Some(known) = self.state.knowledge.get_mut(opponent) else {
-            return Ok(());
-        };
-        let located = known.forget_cards();
-        self.learn_members(opponent, &located, true)
     }
 }
 
