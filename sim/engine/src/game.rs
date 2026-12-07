@@ -65,6 +65,7 @@ use rule_event::EventCause;
 use tracked::{Numbering, Tracked};
 use turn_state::{Flow, GameOutcome, Room, Turn};
 
+use serde::ser::Error as _;
 use serde::{Deserialize, Serialize, Serializer};
 use serde_json::{Value, json};
 
@@ -384,22 +385,6 @@ impl fmt::Debug for Game {
     }
 }
 
-const CARD_TYPES: [&str; 13] = [
-    "フォロワー",
-    "フォロワー・トークン",
-    "フォロワー・エボルヴ",
-    "フォロワー・アドバンス",
-    "スペル",
-    "スペル・トークン",
-    "スペル・アドバンス",
-    "アミュレット",
-    "アミュレット・トークン",
-    "アミュレット・エボルヴ",
-    "クレスト",
-    "クレスト・トークン",
-    limit_break::TREASURE,
-];
-
 const POSITION_ZONES: [Zone; 15] = [
     Zone::Deck,
     Zone::EvolveDeck,
@@ -422,14 +407,13 @@ fn runtime_is_empty(runtime: &Tracked<internal::CardRuntime>) -> bool {
     runtime.is_empty()
 }
 
-fn serialize_runtime<S>(
-    runtime: &Tracked<internal::CardRuntime>,
-    serializer: S,
-) -> result::Result<S::Ok, S::Error>
+fn serialize_runtime<S>(_: &Tracked<internal::CardRuntime>, _: S) -> result::Result<S::Ok, S::Error>
 where
     S: Serializer,
 {
-    internal::serialize_cards(runtime, serializer)
+    Err(S::Error::custom(
+        "loaded internal cards have no save format",
+    ))
 }
 
 pub(crate) fn string(value: &Value) -> &str {
@@ -928,14 +912,37 @@ impl Game {
         self.catalog.printed_face(slot, card, face)
     }
     fn object_type(&self, id: &str) -> Result<&str> {
-        // Only the catalogue's own card types are kept; any other text is read again each time.
+        // Intern these spellings to reuse results without allocating owned type strings.
+        const CACHEABLE_CARD_TYPES: [&str; 18] = [
+            "フォロワー",
+            "フォロワー・トークン",
+            "フォロワー・エボルヴ",
+            "フォロワー・アドバンス",
+            "スペル",
+            "スペル・トークン",
+            "スペル・エボルヴ",
+            "スペル・アドバンス",
+            "アミュレット",
+            "アミュレット・トークン",
+            "アミュレット・エボルヴ",
+            "クレスト",
+            "クレスト・トークン",
+            "イクイップメント・トークン",
+            limit_break::TREASURE,
+            "リーダー",
+            "EP",
+            "SEP",
+        ];
         let known = memoized(
             self.content(),
             id,
             |facts| &mut facts.object_type,
             || {
-                self.current_object_type(id)
-                    .map(|kind| CARD_TYPES.into_iter().find(|known| *known == kind))
+                self.current_object_type(id).map(|kind| {
+                    CACHEABLE_CARD_TYPES
+                        .into_iter()
+                        .find(|known| *known == kind)
+                })
             },
         )?;
         known.map_or_else(|| self.current_object_type(id), Ok)

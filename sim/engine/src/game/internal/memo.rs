@@ -45,13 +45,14 @@ impl Facts {
 
 type Objects = HashMap<Box<str>, Facts>;
 
+const MAX_CACHED_OBJECTS: usize = 1024;
+
 std::thread_local! {
     // Keyed by object identifier; an entry is reset when its object is queried in another content.
     static OBJECTS: RefCell<Objects> = RefCell::new(Objects::default());
 }
 
-/// The fact `slot` of `key` in `content`, computed once per content on this thread. Nothing is
-/// borrowed while computing, so a fact may query other facts.
+// Release the borrow before computing so one fact can query another.
 pub(in crate::game) fn memoized<V>(
     content: Content,
     key: &str,
@@ -78,6 +79,10 @@ where
             }
             *slot(facts) = Some(value.clone());
             return;
+        }
+        // Setup IDs can differ across games, so a long-lived thread must evict old entries.
+        if objects.len() >= MAX_CACHED_OBJECTS {
+            objects.clear();
         }
         let mut facts = Facts::new(content);
         *slot(&mut facts) = Some(value.clone());

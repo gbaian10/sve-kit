@@ -1,9 +1,4 @@
-//! Derived facts kept per tracked content on the querying thread.
-//!
-//! A fact is a pure function of the authoritative state, the installed card runtime, the shared
-//! catalogue and whether the game is a hypothetical deal. Tracked fields name each content once,
-//! so a fact found for one name holds for every game showing that name: a fork before it writes,
-//! a rollback target, a restored copy. Any mutable borrow of those fields renames the content.
+//! Tracked content lets read-only forks and rollbacks reuse facts on the querying thread.
 
 use super::Game;
 use super::tracked::Version;

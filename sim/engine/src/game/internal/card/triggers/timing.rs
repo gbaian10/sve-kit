@@ -6,9 +6,6 @@ use super::{
 };
 use crate::game::EventCause;
 use crate::game::Frame;
-use crate::game::Numbering;
-#[cfg(feature = "runner")]
-use crate::game::Step;
 use crate::game::damage::damage_flags;
 use crate::game::internal::admission::AdmittedCard;
 use crate::game::internal::conditions::subject as subject_condition;
@@ -16,6 +13,8 @@ use crate::game::internal::grant;
 use crate::game::internal::source::SourceSnapshot;
 use crate::game::internal::{DamageOccurrence, SubjectHistoryEvent};
 use crate::game::object_state::ObjectNumber;
+#[cfg(feature = "runner")]
+use crate::game::{Numbering, Step};
 use crate::game::{int, string};
 use crate::ir::dice as ir_dice;
 use crate::ir::events::damage::DamageFilter;

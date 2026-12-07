@@ -56,9 +56,7 @@ use crate::{Result, invalid};
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
 use core::slice::from_ref;
-use core::{mem::take, ptr, result};
-use serde::Serializer;
-use serde::ser::Error as _;
+use core::{mem::take, ptr};
 use serde_json::json;
 
 pub(in crate::game) mod ability_restrictions;
@@ -163,9 +161,7 @@ pub(in crate::game) struct CardRuntime {
     pub(in crate::game::internal) live_costs: BTreeMap<u64, super::cost::LiveCost>,
 }
 
-/// Where card execution stands: the running ability, the resolution checkpoint, triggers waiting
-/// to be admitted or ordered, and the Quick window. No derived fact reads it, so the runtime keeps
-/// its version when it changes through `control_mut`.
+/// Execution progress stays outside runtime versioning because derived facts never read it.
 #[derive(Clone, Debug, Default)]
 pub(in crate::game) struct ExecutionControl {
     admission: Option<triggers::Admission>,
@@ -284,15 +280,6 @@ impl Game {
         let revision = self.card_runtime.definitions.revision();
         self.state.objects.forget_proofs_except(revision);
     }
-}
-
-pub(in crate::game) fn serialize_cards<S>(_: &CardRuntime, _: S) -> result::Result<S::Ok, S::Error>
-where
-    S: Serializer,
-{
-    Err(S::Error::custom(
-        "loaded internal cards have no save format",
-    ))
 }
 
 impl Game {

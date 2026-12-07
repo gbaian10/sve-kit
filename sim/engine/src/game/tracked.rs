@@ -1,12 +1,11 @@
 //! Authoritative fields whose mutable borrows retire the derived facts computed from them.
 
-use core::fmt;
 use core::ops::{Deref, DerefMut};
 use core::sync::atomic::{AtomicU64, Ordering};
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use core::{convert::identity, fmt};
+use serde::{Deserialize, Serialize};
 
-/// Names one unchanged content of a tracked field. Every number is issued once per process, so
-/// equal versions mean equal content even across clones, rollbacks and replaced fields.
+/// Equal versions identify equal fact inputs across clones, rollbacks and replaced fields.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Version(u64);
 
@@ -18,8 +17,11 @@ fn issue() -> u64 {
 }
 
 /// Shared reads leave the version alone; any mutable borrow renames the content lazily.
+#[derive(Serialize, Deserialize)]
+#[serde(transparent)]
 pub(super) struct Tracked<T> {
     value: T,
+    #[serde(skip)]
     version: AtomicU64,
 }
 
@@ -35,15 +37,18 @@ impl<T> Tracked<T> {
         self.value
     }
 
-    /// The current content's name, issued on the first read after a write.
     pub(super) fn version(&self) -> Version {
         let current = self.version.load(Ordering::Relaxed);
         if current != UNNAMED {
             return Version(current);
         }
         let issued = issue();
-        self.version.store(issued, Ordering::Relaxed);
-        Version(issued)
+        // Keep the first published version so a concurrent reader cannot retire valid facts.
+        let version = self
+            .version
+            .compare_exchange(UNNAMED, issued, Ordering::Relaxed, Ordering::Relaxed)
+            .map_or_else(identity, |_| issued);
+        Version(version)
     }
 }
 
@@ -112,23 +117,5 @@ impl<T: fmt::Debug> fmt::Debug for Tracked<T> {
 impl<T: Default> Default for Tracked<T> {
     fn default() -> Self {
         Self::new(T::default())
-    }
-}
-
-impl<T: Serialize> Serialize for Tracked<T> {
-    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
-    where
-        S: Serializer,
-    {
-        self.value.serialize(serializer)
-    }
-}
-
-impl<'de, T: Deserialize<'de>> Deserialize<'de> for Tracked<T> {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        T::deserialize(deserializer).map(Self::new)
     }
 }
