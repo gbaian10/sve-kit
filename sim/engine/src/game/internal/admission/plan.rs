@@ -43,6 +43,24 @@ fn contains_event(pattern: &EventPattern, matches: impl Fn(&EventPattern) -> boo
     }
 }
 
+fn needs_damage_occurrence(ability: &Ability) -> bool {
+    let event = ability.trigger.as_ref().map(|trigger| &trigger.on);
+    // Source-linked departures also read the damage occurrence.
+    subscriptions::compound(ability)
+        || matches!(
+            event,
+            Some(TriggerCondition::Event {
+                pattern: EventPattern::Damage { .. }
+            })
+        )
+        || matches!(
+            event,
+            Some(TriggerCondition::Event {
+                pattern: EventPattern::LeaveField { binding, predicate }
+            }) if SourceLink::parse(*binding, predicate).is_some()
+        )
+}
+
 impl AdmittedCard {
     pub(super) fn compile(
         checked: &WellFormedCardProgram,
@@ -96,22 +114,11 @@ impl AdmittedCard {
                 }
             }
         }
-        // Source-linked departures also read the damage occurrence, across all admitted faces.
-        let needs_damage_context = checked.card().abilities.iter().any(|ability| {
-            subscriptions::compound(&ability.node)
-                || matches!(
-                    ability.node.trigger.as_ref().map(|trigger| &trigger.on),
-                    Some(TriggerCondition::Event {
-                        pattern: EventPattern::Damage { .. }
-                    })
-                )
-                || matches!(
-                    ability.node.trigger.as_ref().map(|trigger| &trigger.on),
-                    Some(TriggerCondition::Event {
-                        pattern: EventPattern::LeaveField { binding, predicate }
-                    }) if SourceLink::parse(*binding, predicate).is_some()
-                )
-        });
+        let needs_damage_context = checked
+            .card()
+            .abilities
+            .iter()
+            .any(|ability| needs_damage_occurrence(&ability.node));
         let mut grants_drain = false;
         let mut grants_definition = false;
         for effect in checked
@@ -129,13 +136,12 @@ impl AdmittedCard {
             } = effect
             {
                 for granted in granted_abilities {
-                    grants_drain |= matches!(
-                        granted,
-                        GrantedAbility::Keyword {
-                            keyword: KeywordId::Drain
+                    match granted {
+                        GrantedAbility::Keyword { keyword } => {
+                            grants_drain |= *keyword == KeywordId::Drain
                         }
-                    );
-                    grants_definition |= matches!(granted, GrantedAbility::Definition { .. });
+                        GrantedAbility::Definition { .. } => grants_definition = true,
+                    }
                 }
             }
         }
