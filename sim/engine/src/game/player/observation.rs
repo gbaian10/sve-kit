@@ -681,12 +681,12 @@ impl Game {
             let mut cards = Vec::new();
             let mut offset = 0_u64;
             for item in items {
-                if let Some(id) = item.id()
-                    && self.player_knows_object(perspective, id)
+                if let Some(Ok(slot)) = item.slot(&self.state.objects)
+                    && self.player_knows_slot(perspective, slot)
                 {
                     cards.push(ZoneCard {
                         position: ordered.then_some(offset),
-                        card: self.observed_card(perspective, id)?,
+                        card: self.observed_known_card(perspective, slot)?,
                     });
                 }
                 let width = item
@@ -756,6 +756,20 @@ impl Game {
                 .is_some_and(|object| object.zone != "void")
     }
 
+    /// [`Self::player_knows_object`] for an object already found in the table.
+    pub(in crate::game) fn player_knows_slot(&self, perspective: Viewer, slot: ObjectSlot) -> bool {
+        self.state
+            .objects
+            .at(slot)
+            .is_some_and(|object| object.zone != "void")
+            && self.state.objects.id_at(slot).is_some_and(|id| {
+                self.state
+                    .knowledge
+                    .get(seat(perspective))
+                    .is_some_and(|known| known.knows_location(id))
+            })
+    }
+
     pub(in crate::game) fn observed_card(
         &self,
         perspective: Viewer,
@@ -763,6 +777,32 @@ impl Game {
     ) -> Result<CardObservation> {
         let handle = self.observed_object_handle(perspective, id)?;
         let slot = self.locate(id)?;
+        self.card_observation(perspective, slot, handle)
+    }
+
+    /// [`Self::observed_card`] for a card [`Self::player_knows_slot`] accepted, which therefore
+    /// needs no capability check.
+    fn observed_known_card(
+        &self,
+        perspective: Viewer,
+        slot: ObjectSlot,
+    ) -> Result<CardObservation> {
+        let handle = self
+            .state
+            .knowledge
+            .get(seat(perspective))
+            .zip(self.state.objects.id_at(slot))
+            .and_then(|(knowledge, id)| knowledge.handle(id))
+            .ok_or_else(|| invalid("card is not identifiable"))?;
+        self.card_observation(perspective, slot, handle)
+    }
+
+    fn card_observation(
+        &self,
+        perspective: Viewer,
+        slot: ObjectSlot,
+        handle: ObjectHandle,
+    ) -> Result<CardObservation> {
         let object = self.object(slot)?;
         let face_up = face_up(object)?;
         Ok(CardObservation {

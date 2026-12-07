@@ -43,7 +43,7 @@ impl EventObjects for Board {
 
 fn card(number: &str, handle: Option<&str>) -> EventCard {
     EventCard {
-        handle: handle.map(|text| ObjectHandle(text.to_owned())),
+        handle: handle.map(|text| ObjectHandle(text.into())),
         properties: CardProperties {
             card: number.to_owned(),
             face: 0,
