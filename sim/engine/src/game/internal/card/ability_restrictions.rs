@@ -120,8 +120,9 @@ impl Game {
         let mut installed = vec![];
         if object.zone == "field" && object.generation == member.generation.0 {
             let end = EffectEnd::at(self, execution, &duration.end)?;
+            let origin = EffectOrigin::capture(self, execution, &instruction.source)?;
             self.state.ir_ability_restrictions.push(AbilityLock {
-                origin: EffectOrigin::capture(self, execution, &instruction.source)?,
+                origin,
                 holder,
                 generation: member.generation.0,
                 end,

@@ -52,8 +52,9 @@ impl Game {
     ) -> Result<()> {
         let abilities = self
             .internal_printed_abilities(holder)?
-            .into_iter()
+            .iter()
             .filter(|ability| observes(&ability.node) == Some(event.final_break))
+            .cloned()
             .collect::<Vec<_>>();
         if abilities.is_empty() {
             return Ok(());

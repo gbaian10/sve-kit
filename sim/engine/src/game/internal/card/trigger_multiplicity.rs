@@ -39,7 +39,7 @@ impl Game {
     ) -> Result<u64> {
         let mut count = 0_u64;
         for provider in self.field_ids() {
-            for located in self.internal_effective_abilities(&provider)? {
+            for located in &self.internal_effective_abilities(&provider)? {
                 if located.node.active_zones != [ZoneKind::Field]
                     || !static_declarations::contains(&located.node, Family::TriggerMultiplicity)
                 {

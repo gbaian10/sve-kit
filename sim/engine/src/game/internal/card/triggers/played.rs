@@ -180,7 +180,7 @@ impl Game {
                 continue;
             }
             let controller = player_id(&self.object(&holder)?.controller)?;
-            for ability in self.internal_effective_abilities(&holder)? {
+            for ability in &self.internal_effective_abilities(&holder)? {
                 if ability.node.active_zones == [zone]
                     && let Some(plan) = filter(&ability.node)
                 {
@@ -209,7 +209,7 @@ impl Game {
                         {
                             continue;
                         }
-                        matched.push((holder.clone(), ability));
+                        matched.push((holder.clone(), ability.clone()));
                     }
                 }
             }

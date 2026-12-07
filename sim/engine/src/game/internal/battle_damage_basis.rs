@@ -23,7 +23,7 @@ impl Game {
             {
                 continue;
             }
-            for located in self.internal_effective_abilities(&provider)? {
+            for located in &self.internal_effective_abilities(&provider)? {
                 let Some((objects, condition)) = battle_damage_basis::projection(&located.node)
                 else {
                     continue;

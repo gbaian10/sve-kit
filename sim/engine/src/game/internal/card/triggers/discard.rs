@@ -204,7 +204,7 @@ impl Game {
                 "cemetery" => ZoneKind::Cemetery,
                 _ => ZoneKind::Field,
             };
-            for ability in self.internal_printed_abilities(&holder)? {
+            for ability in &self.internal_printed_abilities(&holder)? {
                 let Some(plan) = filter(&ability.node) else {
                     continue;
                 };
@@ -231,7 +231,7 @@ impl Game {
                         continue;
                     }
                 }
-                observers.push((holder.clone(), ability));
+                observers.push((holder.clone(), ability.clone()));
             }
         }
         Ok(observers)

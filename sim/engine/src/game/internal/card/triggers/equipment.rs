@@ -51,10 +51,11 @@ impl Game {
         let holder = execution.object_id(event.equipment)?.to_owned();
         let abilities = self
             .internal_printed_abilities(&holder)?
-            .into_iter()
+            .iter()
             .filter(|ability| {
                 ability.node.active_zones == [ZoneKind::Equipment] && observes(&ability.node)
             })
+            .cloned()
             .collect::<Vec<_>>();
         if abilities.is_empty() {
             return Ok(());

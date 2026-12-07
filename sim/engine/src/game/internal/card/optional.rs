@@ -759,8 +759,8 @@ impl Game {
         if accepted {
             let mut probe = self.clone();
             let mut candidate = execution.clone();
-            let previous = probe.card_runtime.active_source;
-            probe.card_runtime.active_source = execution.ability;
+            let previous = probe.card_runtime.control.active_source;
+            probe.card_runtime.control_mut().active_source = execution.ability;
             match probe.internal_card_payment(
                 &mut candidate,
                 costs,
@@ -768,7 +768,7 @@ impl Game {
                 Some(CostPaymentPurpose::Resolution { receipt }),
             ) {
                 Ok(()) => {
-                    probe.card_runtime.active_source = previous;
+                    probe.card_runtime.control_mut().active_source = previous;
                     *self = probe;
                     *execution = candidate;
                     complete = true;

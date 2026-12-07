@@ -331,7 +331,7 @@ fn player_projection_pending_and_quota_caches_are_checked_at_handoff() {
         if quota {
             question.actor = PlayerId { seat: 3 };
         }
-        game.card_runtime.question = Some((question, vec![]));
+        game.card_runtime.control_mut().question = Some((question, vec![]));
         assert_persistent_fault(game);
     }
 }
@@ -343,7 +343,13 @@ fn player_projection_quick_cache_is_checked_at_handoff() {
         stage: EndStage::Quick,
     };
     game.internal_quick_choice().unwrap().unwrap();
-    game.card_runtime.quick.as_mut().unwrap().view.domain = InputDomain::Integer(bounds());
+    game.card_runtime
+        .control
+        .quick
+        .as_mut()
+        .unwrap()
+        .view
+        .domain = InputDomain::Integer(bounds());
     assert_persistent_fault(game);
 }
 

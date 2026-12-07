@@ -37,7 +37,7 @@ impl Game {
             {
                 continue;
             }
-            for located in self.internal_printed_abilities(&provider)? {
+            for located in &self.internal_printed_abilities(&provider)? {
                 if trigger_restrictions::is_static(&located.node)
                     && located
                         .node

@@ -169,10 +169,11 @@ impl Game {
         {
             return Some((question.clone(), wait.purpose()));
         }
-        if let Some((question, _)) = &self.card_runtime.question {
+        if let Some((question, _)) = &self.card_runtime.control.question {
             return Some((question.clone(), QuestionPurpose::RuleChoice));
         }
         self.card_runtime
+            .control
             .quick
             .as_ref()
             .map(|question| (question.view.clone(), QuestionPurpose::QuickWindow))
@@ -185,8 +186,8 @@ impl Game {
         answer: Answer,
         validated: &mut bool,
     ) -> Result<SubmissionKind> {
-        if self.card_runtime.quick.is_some()
-            || self.card_runtime.question.is_some()
+        if self.card_runtime.control.quick.is_some()
+            || self.card_runtime.control.question.is_some()
             || self
                 .typed
                 .as_ref()

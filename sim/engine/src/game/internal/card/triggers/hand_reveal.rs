@@ -70,13 +70,13 @@ impl Game {
                 execution.ability,
                 before,
             )?;
-            for ability in self.internal_printed_abilities(holder)? {
+            for ability in &self.internal_printed_abilities(holder)? {
                 if !observes(&ability.node) || ability.node.active_zones != [ZoneKind::Hand] {
                     continue;
                 }
                 let occurrence = self.timing_occurrence(
                     holder,
-                    ability,
+                    ability.clone(),
                     &header,
                     EventPayload::HandReveal {
                         card: *card,

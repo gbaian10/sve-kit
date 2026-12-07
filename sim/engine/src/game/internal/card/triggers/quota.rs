@@ -53,6 +53,7 @@ impl Game {
     pub(in crate::game) fn observed_admission_group(&self, perspective: Viewer) -> Result<bool> {
         let Some(group) = self
             .card_runtime
+            .control
             .admission
             .as_ref()
             .and_then(|plan| plan.groups.front())
@@ -76,6 +77,7 @@ impl Game {
     ) -> Result<QuotaQuestion> {
         let plan = self
             .card_runtime
+            .control
             .admission
             .as_ref()
             .ok_or_else(|| invalid("missing frozen quota admission"))?;
@@ -123,7 +125,7 @@ impl Game {
         &mut self,
         candidates: Vec<PendingOccurrence>,
     ) -> Result<()> {
-        if self.card_runtime.admission.is_some() {
+        if self.card_runtime.control.admission.is_some() {
             return Err(invalid("another trigger admission is still pending"));
         }
         let mut plan = Admission::default();
@@ -216,7 +218,7 @@ impl Game {
 
     fn internal_commit_admission(&mut self, plan: Admission) -> Result<()> {
         if !plan.groups.is_empty() {
-            self.card_runtime.admission = Some(plan);
+            self.card_runtime.control_mut().admission = Some(plan);
             return Ok(());
         }
         for pending in plan.ready {
@@ -245,13 +247,13 @@ impl Game {
                     [Viewer::P1, Viewer::P2].map(|viewer| Ok(pending.event(self, viewer, None)));
                 self.record_player_pending_views(views);
             }
-            self.card_runtime.pending.push(pending);
+            self.card_runtime.control_mut().pending.push(pending);
         }
         Ok(())
     }
 
     pub(super) fn internal_quota_domain(&self) -> Result<Option<(PlayerId, QuotaDomain)>> {
-        let Some(plan) = &self.card_runtime.admission else {
+        let Some(plan) = &self.card_runtime.control.admission else {
             return Ok(None);
         };
         let group = plan
@@ -311,6 +313,7 @@ impl Game {
     pub(in crate::game::internal) fn internal_quota_answer(&mut self, handle: u64) -> Result<()> {
         let mut plan = self
             .card_runtime
+            .control_mut()
             .admission
             .take()
             .ok_or_else(|| invalid("missing quota admission"))?;

@@ -8,6 +8,7 @@ use super::{
     Viewer,
 };
 use crate::game::Game;
+use crate::game::Numbering;
 use crate::game::object_state::Flag;
 use crate::{EngineFailure, Result, invalid};
 use alloc::collections::BTreeSet;
@@ -189,7 +190,7 @@ impl Game {
         let before = self.clone();
         let published = self.published_knowledge();
         self.node = self.rule_node("player-rule-");
-        self.state.next_decision = self.state.next_decision.saturating_add(1);
+        self.state.advance(Numbering::Decision);
         let result = match action {
             Action::GuardAct(ids) => self.apply_end_guard(&ids),
             Action::Discard(ids) => self.apply_end_discard(&ids),

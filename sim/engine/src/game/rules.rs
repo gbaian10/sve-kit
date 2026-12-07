@@ -653,7 +653,9 @@ impl Game {
                 losers.push((seat, EndingRule::DrawFailure));
             }
         }
-        self.state.draws_failed.clear();
+        if !self.state.draws_failed.is_empty() {
+            self.state.draws_failed.clear();
+        }
         if !losers.is_empty() {
             self.state.game = Some(match losers.as_slice() {
                 [(seat, rule)] => GameOutcome {

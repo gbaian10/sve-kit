@@ -86,7 +86,7 @@ pub(super) mod other_costs;
 pub(in crate::game::internal) mod play_restrictions;
 mod preflight;
 pub(super) mod prevention;
-mod printed;
+pub(in crate::game::internal) mod printed;
 mod provider;
 pub(super) mod quick;
 mod removal_restrictions;
@@ -154,21 +154,29 @@ pub(in crate::game) struct CardRuntime {
     quotas: BTreeMap<(AbilityInstanceId, ConsumptionPoint), (TurnId, u64)>,
     mode_uses: Vec<ModeUse>,
     delayed: Vec<triggers::delayed::Installed>,
-    admission: Option<triggers::Admission>,
     pub(in crate::game::internal) next_instance: u64,
+    rule_ids: BTreeMap<String, RuleId>,
+    pub(in crate::game) control: ExecutionControl,
+    pub(in crate::game::internal) banish_play: BTreeMap<u32, play_restrictions::BanishPermission>,
+    pub(in crate::game::internal) phase_restrictions: Vec<super::phase_restrictions::Installed>,
+    pub(in crate::game::internal) other_costs: Vec<other_costs::InstalledCost>,
+    pub(in crate::game::internal) live_costs: BTreeMap<u64, super::cost::LiveCost>,
+}
+
+/// Where card execution stands: the running ability, the resolution checkpoint, triggers waiting
+/// to be admitted or ordered, and the Quick window. No derived fact reads it, so the runtime keeps
+/// its version when it changes through `control_mut`.
+#[derive(Clone, Debug, Default)]
+pub(in crate::game) struct ExecutionControl {
+    admission: Option<triggers::Admission>,
     entry_result: Option<CardEntry>,
     pub(in crate::game) checkpoint: Option<ExecutionId>,
     pending: Vec<triggers::PendingOccurrence>,
     pub(in crate::game::internal) question: Option<(super::DecisionView, Vec<u64>)>,
     next_pending: u64,
-    rule_ids: BTreeMap<String, RuleId>,
     pub(in crate::game::internal) active_source: Option<RuntimeAbilitySource>,
     pub(in crate::game::internal) quick: Option<quick::Question>,
     pub(in crate::game) quick_start: bool,
-    pub(in crate::game::internal) banish_play: BTreeMap<u32, play_restrictions::BanishPermission>,
-    pub(in crate::game::internal) phase_restrictions: Vec<super::phase_restrictions::Installed>,
-    pub(in crate::game::internal) other_costs: Vec<other_costs::InstalledCost>,
-    pub(in crate::game::internal) live_costs: BTreeMap<u64, super::cost::LiveCost>,
 }
 
 impl CardRuntime {
@@ -211,18 +219,20 @@ impl CardRuntime {
     pub(in crate::game::internal) fn terminate(&mut self) {
         self.banish_play.clear();
         self.phase_restrictions.clear();
-        self.pending.clear();
+        self.control.pending.clear();
         self.unadmitted.clear();
-        self.admission = None;
-        self.question = None;
-        self.checkpoint = None;
-        self.active_source = None;
-        self.quick = None;
-        self.quick_start = false;
+        self.control.admission = None;
+        self.control.question = None;
+        self.control.checkpoint = None;
+        self.control.active_source = None;
+        self.control.quick = None;
+        self.control.quick_start = false;
     }
 
     pub(in crate::game) fn has_pending(&self) -> bool {
-        !self.pending.is_empty() || !self.unadmitted.is_empty() || self.admission.is_some()
+        !self.control.pending.is_empty()
+            || !self.unadmitted.is_empty()
+            || self.control.admission.is_some()
     }
 
     pub(in crate::game) fn requires_typed_play(&self) -> bool {
@@ -322,7 +332,8 @@ impl Game {
         }
         let abilities = self
             .internal_effective_abilities(holder)?
-            .into_iter()
+            .iter()
+            .cloned()
             .filter_map(|ability| {
                 let limit = ability
                     .node
@@ -573,9 +584,9 @@ impl Game {
         if self.card_runtime.definitions.cards.contains_key(card_no)
             || self.typed.is_some()
             || !self.prepared.is_empty()
-            || self.card_runtime.checkpoint.is_some()
+            || self.card_runtime.control.checkpoint.is_some()
             || self.card_runtime.has_pending()
-            || self.card_runtime.quick.is_some()
+            || self.card_runtime.control.quick.is_some()
         {
             return Err(invalid("duplicate card or busy internal card loader"));
         }
@@ -688,9 +699,9 @@ impl Game {
         holder: &str,
     ) -> Result<Vec<RuntimeAbilitySource>> {
         self.internal_effective_abilities(holder)?
-            .into_iter()
+            .iter()
             .filter(|ability| ability.node.kind == AbilityKind::Activated)
-            .map(|ability| self.internal_effective_source(holder, &ability))
+            .map(|ability| self.internal_effective_source(holder, ability))
             .collect()
     }
 
@@ -719,7 +730,7 @@ impl Game {
         actor: PlayerId,
         declared: &mut bool,
     ) -> Result<CardPlay> {
-        if self.card_runtime.quick.is_some() {
+        if self.card_runtime.control.quick.is_some() {
             return Err(invalid("Quick requires its authority question"));
         }
         let before = self.clone();
@@ -731,7 +742,7 @@ impl Game {
     /// Inspect the authority's explicit next stage without advancing the turn.
     #[must_use]
     pub fn internal_card_stage(&self) -> Option<ResumeStage> {
-        if self.card_runtime.checkpoint.is_some() {
+        if self.card_runtime.control.checkpoint.is_some() {
             Some(ResumeStage::CheckTiming)
         } else if self.card_runtime.has_pending() {
             Some(ResumeStage::Pending)
@@ -745,7 +756,7 @@ impl Game {
     /// # Errors
     /// Rejects missing stages and restores the complete authority on a failed check.
     pub fn resume_internal_card(&mut self) -> Result<Step> {
-        if self.card_runtime.checkpoint.is_none() || self.typed.is_some() {
+        if self.card_runtime.control.checkpoint.is_none() || self.typed.is_some() {
             return Err(invalid("no internal card check timing"));
         }
         let before = self.clone();
@@ -755,10 +766,10 @@ impl Game {
             *self = before;
         }
         result?;
-        self.card_runtime.checkpoint = None;
+        self.card_runtime.control_mut().checkpoint = None;
         if self.state.game.is_some() {
-            self.card_runtime.pending.clear();
-            self.card_runtime.question = None;
+            self.card_runtime.control_mut().pending.clear();
+            self.card_runtime.control_mut().question = None;
         }
         Ok(Step {
             outcome: "resolved".into(),
@@ -787,8 +798,9 @@ impl Game {
         let mut selected = None;
         for candidate in self
             .internal_effective_abilities(holder)?
-            .into_iter()
+            .iter()
             .filter(|candidate| candidate.node.kind == AbilityKind::Activated)
+            .cloned()
         {
             if matches!(key, ActivationKey::Definition(definition) if candidate.node.id != *definition)
             {

@@ -204,8 +204,9 @@ impl Game {
             if object.generation != member.generation.0 || object.zone != "field" {
                 continue;
             }
+            let origin = EffectOrigin::capture(self, execution, &instruction.source)?;
             self.state.ir_no_stand.push(StandLock {
-                origin: EffectOrigin::capture(self, execution, &instruction.source)?,
+                origin,
                 object: member.id.0,
                 generation: member.generation.0,
                 player,

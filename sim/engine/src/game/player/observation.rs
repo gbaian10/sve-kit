@@ -907,10 +907,14 @@ impl Game {
             stats,
             keywords: self
                 .keywords(id)?
-                .into_iter()
+                .iter()
                 .map(|key| {
-                    let name = self.catalog.keyword_name(&key);
-                    if name.is_empty() { key } else { name.into() }
+                    let name = self.catalog.keyword_name(key);
+                    if name.is_empty() {
+                        key.clone()
+                    } else {
+                        name.into()
+                    }
                 })
                 .collect(),
             counters,

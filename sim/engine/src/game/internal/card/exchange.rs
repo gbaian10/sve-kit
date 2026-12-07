@@ -382,7 +382,7 @@ impl Game {
                 self.require_internal_abilities(holder, "exchange payment subscriptions")?;
             }
         }
-        if self.card_runtime.quick_start {
+        if self.card_runtime.control.quick_start {
             return Err(unsupported("exchange Quick payment"));
         }
         self.check_exchange_observers()?;

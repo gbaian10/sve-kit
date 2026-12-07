@@ -2,6 +2,7 @@ use crate::game::object_state::Flag;
 use crate::game::rules::RuleStop;
 use crate::game::turn_state::{EndStage, Flow};
 use alloc::collections::BTreeSet;
+use alloc::sync::Arc;
 use serde_json::{Value, json};
 
 use super::{Game, list, other};
@@ -12,7 +13,7 @@ pub(super) struct AttackCheck<'game> {
     game: &'game Game,
     attacker: &'game str,
     controller: &'game str,
-    keywords: BTreeSet<String>,
+    keywords: Arc<BTreeSet<String>>,
     restricted: Option<bool>,
     can_attack_when_new: bool,
     can_attack_leader_when_new: bool,
@@ -179,7 +180,7 @@ impl Game {
             self.check_internal_resources()?;
         }
         if self.typed.is_some()
-            || self.card_runtime.checkpoint.is_some()
+            || self.card_runtime.control.checkpoint.is_some()
             || self.card_runtime.requires_typed_play()
             || self.card_runtime.has_pending()
             || self.state.game.is_some()

@@ -171,8 +171,9 @@ impl Game {
             }
             let abilities = self
                 .internal_effective_abilities(provider)?
-                .into_iter()
+                .iter()
                 .filter(|ability| attack_restrictions::is_required_static(&ability.node))
+                .cloned()
                 .collect::<Vec<_>>();
             if abilities.is_empty() {
                 continue;
@@ -251,8 +252,9 @@ impl Game {
             }
             let abilities = self
                 .internal_printed_abilities(provider)?
-                .into_iter()
+                .iter()
                 .filter(|ability| is_static(&ability.node))
+                .cloned()
                 .collect::<Vec<_>>();
             if abilities.is_empty() {
                 continue;
@@ -451,8 +453,9 @@ impl Game {
             if object.zone != "field" || object.generation != member.generation.0 {
                 continue;
             }
+            let origin = EffectOrigin::capture(self, execution, &instruction.source)?;
             self.state.ir_attack_restrictions.push(AttackLock {
-                origin: EffectOrigin::capture(self, execution, &instruction.source)?,
+                origin,
                 id,
                 generation: member.generation.0,
                 leaders: leaders.clone(),

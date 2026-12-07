@@ -152,7 +152,7 @@ impl Game {
             if !self.effective_printing_loaded(holder)? {
                 continue;
             }
-            for ability in self.internal_printed_abilities(holder)? {
+            for ability in &self.internal_printed_abilities(holder)? {
                 if let Some(times) = ir_dice::rerolls(&ability.node) {
                     remaining = remaining
                         .checked_add(times.0)

@@ -217,11 +217,12 @@ impl Game {
     ) -> Result<Vec<PendingTrigger>> {
         let mut result = self
             .card_runtime
+            .control
             .pending
             .iter()
             .filter_map(|pending| pending.observed(self, perspective, None))
             .collect::<Result<Vec<_>>>()?;
-        if let Some(admission) = &self.card_runtime.admission {
+        if let Some(admission) = &self.card_runtime.control.admission {
             result.extend(admission.observed(self, perspective)?);
         }
         Ok(result)
@@ -277,8 +278,9 @@ impl Game {
         header: EventHeader,
         leave: Option<LeaveFieldEvent>,
     ) -> Result<PendingOccurrence> {
-        self.card_runtime.next_pending = self
+        self.card_runtime.control_mut().next_pending = self
             .card_runtime
+            .control
             .next_pending
             .checked_add(1)
             .ok_or_else(|| invalid("pending identities exhausted"))?;
@@ -286,7 +288,7 @@ impl Game {
         let origin = information.origin().clone();
         let mut pending = PendingOccurrence {
             origin,
-            id: self.card_runtime.next_pending,
+            id: self.card_runtime.control.next_pending,
             holder: holder.into(),
             source,
             ability,
@@ -373,7 +375,7 @@ impl Game {
         let abilities = self.internal_effective_abilities(&object.id)?;
         let own_turn = object.controller == self.active();
         Ok(abilities
-            .into_iter()
+            .iter()
             .filter(|a| {
                 if is_lastword(&a.node) {
                     return to == "cemetery";
@@ -393,6 +395,7 @@ impl Game {
                 };
                 leave_filter(*binding, predicate).is_some_and(|own| !own || own_turn)
             })
+            .cloned()
             .collect())
     }
 
@@ -402,7 +405,7 @@ impl Game {
         destinations: &BTreeMap<String, Zone>,
     ) -> Result<Vec<PendingSourceDeparture>> {
         let mut updates = Vec::new();
-        for pending in &self.card_runtime.pending {
+        for pending in &self.card_runtime.control.pending {
             if let Some(EventPayload::EnterField { event }) = &pending.timing
                 && pending.subject_information.is_some()
             {
@@ -509,7 +512,7 @@ impl Game {
             // Only a subscribed departure needs a typed destination; other moves stay as before.
             let to = departure_destination(destination)?;
             let actor = player_id(&object.controller)?;
-            let effect_source = self.card_runtime.active_source;
+            let effect_source = self.card_runtime.control.active_source;
             let cause = self.departure_cause(id, frame)?;
             let holder = self.internal_effective_source(id, first)?;
             let snapshot = self.information_snapshot(holder.holder)?.at(before);
@@ -584,6 +587,7 @@ impl Game {
                     .is_some_and(|current| current.generation != update.generation))
                 && let Some(pending) = self
                     .card_runtime
+                    .control_mut()
                     .pending
                     .iter_mut()
                     .find(|pending| pending.id == update.pending)
@@ -620,12 +624,12 @@ impl Game {
             ));
         }
         if self.typed.is_some()
-            || self.card_runtime.checkpoint.is_some()
+            || self.card_runtime.control.checkpoint.is_some()
             || !self.prepared.is_empty()
         {
             return Err(invalid("pending choice is not at a stable check timing"));
         }
-        if let Some((question, _)) = &self.card_runtime.question {
+        if let Some((question, _)) = &self.card_runtime.control.question {
             return Ok(Some(question.clone()));
         }
         if !self.card_runtime.has_pending() {
@@ -643,7 +647,7 @@ impl Game {
 
     fn prepare_pending_order(&mut self) -> Result<Option<DecisionView>> {
         if self.state.game.is_some() {
-            self.card_runtime.pending.clear();
+            self.card_runtime.control_mut().pending.clear();
             return Ok(None);
         }
         if let Some((actor, domain)) = self.internal_quota_domain()? {
@@ -654,18 +658,20 @@ impl Game {
         let active = player_id(self.active())?;
         let actor = if self
             .card_runtime
+            .control
             .pending
             .iter()
             .any(|pending| pending.source.controller == active)
         {
             active
-        } else if let Some(pending) = self.card_runtime.pending.first() {
+        } else if let Some(pending) = self.card_runtime.control.pending.first() {
             pending.source.controller
         } else {
             return Ok(None);
         };
         let members = self
             .card_runtime
+            .control
             .pending
             .iter()
             .filter(|pending| pending.source.controller == actor)
@@ -673,6 +679,7 @@ impl Game {
             .collect::<Vec<_>>();
         let options = self
             .card_runtime
+            .control
             .pending
             .iter()
             .filter(|pending| pending.source.controller == actor)
@@ -710,7 +717,7 @@ impl Game {
             },
             domain,
         };
-        self.card_runtime.question = Some((question.clone(), members));
+        self.card_runtime.control_mut().question = Some((question.clone(), members));
         Ok(question)
     }
 
@@ -730,7 +737,7 @@ impl Game {
         let before = self.clone();
         let result = (|| {
             self.internal_quota_answer(*handle)?;
-            self.card_runtime.question = None;
+            self.card_runtime.control_mut().question = None;
             self.internal_pending_choice()?
                 .map(CardPlay::Awaiting)
                 .ok_or_else(|| invalid("quota admission produced no pending occurrence"))
@@ -752,6 +759,7 @@ impl Game {
     ) -> Result<CardPlay> {
         let (question, members) = self
             .card_runtime
+            .control
             .question
             .as_ref()
             .ok_or_else(|| invalid("no pending-order question"))?;
@@ -776,6 +784,7 @@ impl Game {
             .ok_or_else(|| invalid("unknown pending handle"))?;
         let position = self
             .card_runtime
+            .control
             .pending
             .iter()
             .position(|pending| pending.id == id && pending.source.controller == actor)
@@ -783,8 +792,8 @@ impl Game {
         *validated = true;
         let before = self.clone();
         let published = before.published_knowledge();
-        let pending = self.card_runtime.pending.remove(position);
-        self.card_runtime.question = None;
+        let pending = self.card_runtime.control_mut().pending.remove(position);
+        self.card_runtime.control_mut().question = None;
         let result = (|| {
             self.check_internal_fixture()?;
             self.check_internal_resources()?;
@@ -845,9 +854,10 @@ impl Game {
                 .unwrap_or(self);
             let occurrence = self
                 .card_runtime
+                .control
                 .pending
                 .iter()
-                .chain(&restored.card_runtime.pending)
+                .chain(&restored.card_runtime.control.pending)
                 .find(|candidate| candidate.id == id);
             if let Some(occurrence) = occurrence {
                 let views = [Viewer::P1, Viewer::P2]
@@ -857,10 +867,11 @@ impl Game {
         }
         self.typed = None;
         self.card_runtime
+            .control_mut()
             .pending
             .retain(|candidate| candidate.id != id);
-        self.card_runtime.question = None;
-        self.card_runtime.checkpoint = Some(checkpoint);
+        self.card_runtime.control_mut().question = None;
+        self.card_runtime.control_mut().checkpoint = Some(checkpoint);
     }
 }
 
@@ -1098,7 +1109,7 @@ impl Game {
     /// resolves fixture labels with it after the holder stops being identifiable.
     #[cfg(feature = "runner")]
     pub(crate) fn referee_pending_holder(&self, handle: u64) -> Option<&str> {
-        let (view, ids) = self.card_runtime.question.as_ref()?;
+        let (view, ids) = self.card_runtime.control.question.as_ref()?;
         let InputDomain::Pending(options) = &view.domain else {
             return None;
         };
@@ -1107,6 +1118,7 @@ impl Game {
             .zip(ids)
             .find(|(option, _)| option.handle == handle)?;
         self.card_runtime
+            .control
             .pending
             .iter()
             .find(|pending| pending.id == *id)
@@ -1128,6 +1140,7 @@ impl Game {
             .map(|(option, id)| {
                 let occurrence = self
                     .card_runtime
+                    .control
                     .pending
                     .iter()
                     .find(|pending| pending.id == *id)

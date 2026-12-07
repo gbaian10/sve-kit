@@ -47,7 +47,9 @@ impl Game {
                 })
             })
             .collect::<Vec<_>>();
-        self.state.ir_stat_gain_history.extend(recorded);
+        if !recorded.is_empty() {
+            self.state.ir_stat_gain_history.extend(recorded);
+        }
     }
 
     pub(in crate::game) fn internal_commit_card_play(

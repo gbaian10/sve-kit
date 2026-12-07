@@ -1,5 +1,7 @@
 use super::super::{admission, grant};
 use super::{Ability, Game, Located, Result, unsupported};
+use crate::game::internal::memo::{StaticGrants, memoized};
+use crate::game::memo::Shared;
 use crate::game::{Object, Seat, object_state::Flag};
 use crate::ir::static_declarations::{self, Family};
 use crate::ir::{
@@ -271,26 +273,44 @@ impl Game {
     ) -> Result<Vec<(KeywordId, grant::GrantOrigin)>> {
         Ok(self
             .internal_static_grants(holder)?
-            .into_iter()
+            .iter()
             .filter_map(|(ability, origin)| match ability {
-                GrantedAbility::Keyword { keyword } => Some((keyword, origin)),
+                GrantedAbility::Keyword { keyword } => Some((*keyword, origin.clone())),
                 GrantedAbility::Definition { .. } => None,
             })
             .collect())
     }
 
-    pub(in crate::game::internal) fn internal_static_grants(
-        &self,
-        holder: &str,
-    ) -> Result<Vec<(GrantedAbility, grant::GrantOrigin)>> {
-        Ok(self
-            .internal_unfiltered_static_grants(holder)?
-            .into_iter()
-            .filter(|(_, origin)| !self.internal_suppresses_grant(holder, origin))
-            .collect())
+    pub(in crate::game::internal) fn internal_static_grants(&self, holder: &str) -> StaticGrants {
+        memoized(
+            self.content(),
+            holder,
+            |facts| &mut facts.grants,
+            || {
+                Ok(Shared::new(
+                    self.internal_unfiltered_static_grants(holder)?
+                        .iter()
+                        .filter(|(_, origin)| !self.internal_suppresses_grant(holder, origin))
+                        .cloned()
+                        .collect(),
+                ))
+            },
+        )
     }
 
     pub(in crate::game::internal) fn internal_unfiltered_static_grants(
+        &self,
+        holder: &str,
+    ) -> StaticGrants {
+        memoized(
+            self.content(),
+            holder,
+            |facts| &mut facts.unfiltered_grants,
+            || self.unfiltered_static_grants(holder).map(Shared::new),
+        )
+    }
+
+    fn unfiltered_static_grants(
         &self,
         holder: &str,
     ) -> Result<Vec<(GrantedAbility, grant::GrantOrigin)>> {
@@ -324,9 +344,9 @@ impl Game {
             {
                 continue;
             }
-            let mut static_abilities = self
-                .internal_local_abilities(source)?
-                .into_iter()
+            let local = self.internal_local_abilities(source)?;
+            let mut static_abilities = local
+                .iter()
                 .filter(|located| {
                     static_declarations::contains(&located.node, Family::Grant)
                         && located.node.active_zones.contains(&zone)
@@ -366,7 +386,7 @@ impl Game {
                     for ability in abilities {
                         keywords.push((
                             ability.clone(),
-                            self.internal_static_origin(source, &located, id.0)?,
+                            self.internal_static_origin(source, located, id.0)?,
                         ));
                     }
                 }

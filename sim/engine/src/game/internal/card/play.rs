@@ -989,7 +989,7 @@ impl Game {
         {
             let source = probe.internal_card_source(holder, ability.node.id, actor)?;
             execution.bind_source(&probe, source)?;
-            probe.card_runtime.active_source = Some(source);
+            probe.card_runtime.control_mut().active_source = Some(source);
             if !spell
                 && let Some(limit) = play.limit
                 && !probe.card_runtime.quota_available(
@@ -1018,7 +1018,7 @@ impl Game {
                 })?
             {
                 let mut game = payment_game.clone();
-                game.card_runtime.active_source = trial.ability;
+                game.card_runtime.control_mut().active_source = trial.ability;
                 if game.internal_payment_probe(&mut trial, &play.costs, true)? {
                     affordable = true;
                     break;
@@ -1094,7 +1094,7 @@ impl Game {
             payment.bind_source(&probe, source)?;
             payment
         };
-        probe.card_runtime.active_source = payment.ability;
+        probe.card_runtime.control_mut().active_source = payment.ability;
         let quoted = if spell {
             Cow::Borrowed(costs)
         } else {
@@ -1122,7 +1122,7 @@ impl Game {
         {
             let mut probe = self.clone();
             let mut selection = probe.spell_execution(holder, actor, ability)?;
-            probe.card_runtime.active_source = selection.ability;
+            probe.card_runtime.control_mut().active_source = selection.ability;
             let play = ability
                 .node
                 .play
@@ -1143,7 +1143,7 @@ impl Game {
         let mut probe = self.clone();
         // Enter Resolution through the formal play boundary before looking for hand costs.
         let mut selection = probe.spell_execution(holder, actor, ability)?;
-        probe.card_runtime.active_source = selection.ability;
+        probe.card_runtime.control_mut().active_source = selection.ability;
         let play = ability
             .node
             .play
@@ -1269,7 +1269,7 @@ impl Game {
         declared: &mut bool,
     ) -> Result<CardPlay> {
         self.require_internal_abilities(holder, "card play")?;
-        if self.card_runtime.quick.is_some() {
+        if self.card_runtime.control.quick.is_some() {
             return Err(invalid("Quick requires its authority question"));
         }
         let before = self.clone();
@@ -1620,7 +1620,7 @@ impl Game {
         if result.is_err() {
             let high = self.state.ir_epoch;
             *self = before;
-            if self.card_runtime.quick.is_some() {
+            if self.card_runtime.control.quick.is_some() {
                 self.state.ir_epoch = self.state.ir_epoch.max(high);
                 self.refresh_internal_quick()?;
             }
@@ -1643,7 +1643,7 @@ impl Game {
             let view = view.clone();
             self.typed = Some(Arc::new(execution));
             Ok(CardPlay::Awaiting(view))
-        } else if let Some(entry) = self.card_runtime.entry_result.take() {
+        } else if let Some(entry) = self.card_runtime.control_mut().entry_result.take() {
             Ok(CardPlay::Entered(entry))
         } else {
             resolved_play(execution.progress(), execution.ability, execution.spell)
@@ -1670,10 +1670,10 @@ impl Game {
         answer: Answer,
         validated: &mut bool,
     ) -> Result<CardPlay> {
-        if self.card_runtime.quick.is_some() {
+        if self.card_runtime.control.quick.is_some() {
             return self.answer_internal_quick(actor, token, &answer, validated);
         }
-        if self.typed.is_none() && self.card_runtime.question.is_some() {
+        if self.typed.is_none() && self.card_runtime.control.question.is_some() {
             return self.answer_internal_pending(actor, token, &answer, validated);
         }
         if self.typed.as_ref().is_none_or(|execution| {
@@ -1717,7 +1717,7 @@ impl Game {
             .and_then(|execution| execution.waiting.as_ref())
         {
             Ok(CardPlay::Awaiting(view.clone()))
-        } else if let Some(entry) = self.card_runtime.entry_result.take() {
+        } else if let Some(entry) = self.card_runtime.control_mut().entry_result.take() {
             Ok(CardPlay::Entered(entry))
         } else {
             resolved_play(progress, source, spell)
@@ -1948,8 +1948,8 @@ impl Game {
                     })
                     .map(|_| information.event_holder())
             });
-        let previous = self.card_runtime.active_source;
-        self.card_runtime.active_source = execution.ability;
+        let previous = self.card_runtime.control.active_source;
+        self.card_runtime.control_mut().active_source = execution.ability;
         let payment = if play.resource_entry.is_some() {
             self.internal_resource_entry_payment(execution, &play)
         } else if play.exchange.is_some() || execution.ability.is_none() {
@@ -1972,7 +1972,7 @@ impl Game {
         });
         let payment = payment.and_then(|()| self.internal_additional_payment(execution, &play));
         let payment = payment.and_then(|()| self.internal_optional_payment(execution, &play));
-        self.card_runtime.active_source = previous;
+        self.card_runtime.control_mut().active_source = previous;
         payment?;
         if execution.probing_declaration() {
             return if execution.field_entry {
@@ -2282,7 +2282,7 @@ impl Game {
                 trial.slots.insert(binding.key(), Slot::Natural(Nat(0)));
             }
             let mut probe = self.clone();
-            probe.card_runtime.active_source = trial.ability;
+            probe.card_runtime.control_mut().active_source = trial.ability;
             let paid = probe
                 .internal_probe_hand_costs(&mut trial, &play.costs)
                 .and_then(|()| probe.internal_card_payment(&mut trial, &play.costs, spell, None));
@@ -2343,7 +2343,7 @@ impl Game {
         }
         for mut probe in self.internal_public_material_probes(execution, play)? {
             let mut payment_game = self.clone();
-            payment_game.card_runtime.active_source = execution.ability;
+            payment_game.card_runtime.control_mut().active_source = execution.ability;
             let quoted = if play.quick_activation {
                 self.internal_quick_activation_payment(&probe, &play.costs)?
                     .0

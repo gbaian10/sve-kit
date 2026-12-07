@@ -364,8 +364,16 @@ impl PlannedAbility {
         })
     }
     pub(in crate::game::internal) fn event_alternatives(self) -> impl Iterator<Item = Self> {
-        let (single, expanded) = if subscriptions::compound(&self.node) {
-            let expanded = subscriptions::alternatives(&self.node)
+        let (single, expanded) = self
+            .compound_alternatives()
+            .map_or_else(|| (Some(self), Vec::new()), |expanded| (None, expanded));
+        single.into_iter().chain(expanded)
+    }
+
+    /// The single-event abilities a compound trigger is planned as; `None` for any other ability.
+    pub(in crate::game::internal) fn compound_alternatives(&self) -> Option<Vec<Self>> {
+        subscriptions::compound(&self.node).then(|| {
+            subscriptions::alternatives(&self.node)
                 .into_iter()
                 .map(|node| {
                     let mut definition = self.located().clone();
@@ -376,12 +384,8 @@ impl PlannedAbility {
                         plan: Arc::clone(&self.plan),
                     }
                 })
-                .collect::<Vec<_>>();
-            (None, expanded)
-        } else {
-            (Some(self), Vec::new())
-        };
-        single.into_iter().chain(expanded)
+                .collect()
+        })
     }
 
     pub(in crate::game::internal) fn into_parts(self) -> (Ability, Arc<BodyPlan>) {
