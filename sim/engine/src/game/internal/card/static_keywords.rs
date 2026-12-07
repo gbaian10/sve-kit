@@ -227,9 +227,7 @@ impl Game {
         holder: &str,
         object: &Object,
     ) -> Option<&admission::AdmittedCard> {
-        if object.copied_characteristics.is_some()
-            || object.state.evolved_with().is_some()
-            || !object.state.is_front()
+        if !object.uses_unmodified_front_face()
             || Seat::parse(&object.controller).is_none()
             || self.internal_has_local_definitions(holder)
         {
