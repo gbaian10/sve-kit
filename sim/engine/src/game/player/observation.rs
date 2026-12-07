@@ -671,6 +671,7 @@ impl Game {
 
     fn observed_player(&self, perspective: Viewer, player: Viewer) -> Result<PlayerObservation> {
         let data = self.player(seat(player))?;
+        let knowledge = self.state.knowledge.get(seat(perspective));
         let mut zones = Vec::new();
         for (kind, items) in data.zones.iter() {
             let name = kind.name();
@@ -682,11 +683,20 @@ impl Game {
             let mut offset = 0_u64;
             for item in items {
                 if let Some(id) = item.id()
-                    && self.player_knows_object(perspective, id)
+                    && let Some(known) = knowledge.filter(|known| known.knows_location(id))
+                    && let Some(Ok(slot)) = item.slot(&self.state.objects)
+                    && self
+                        .state
+                        .objects
+                        .at(slot)
+                        .is_some_and(|object| object.zone != "void")
                 {
+                    let handle = known
+                        .handle(id)
+                        .ok_or_else(|| invalid("card is not identifiable"))?;
                     cards.push(ZoneCard {
                         position: ordered.then_some(offset),
-                        card: self.observed_card(perspective, id)?,
+                        card: self.card_observation(perspective, slot, handle)?,
                     });
                 }
                 let width = item
@@ -763,6 +773,15 @@ impl Game {
     ) -> Result<CardObservation> {
         let handle = self.observed_object_handle(perspective, id)?;
         let slot = self.locate(id)?;
+        self.card_observation(perspective, slot, handle)
+    }
+
+    fn card_observation(
+        &self,
+        perspective: Viewer,
+        slot: ObjectSlot,
+        handle: ObjectHandle,
+    ) -> Result<CardObservation> {
         let object = self.object(slot)?;
         let face_up = face_up(object)?;
         Ok(CardObservation {

@@ -344,7 +344,7 @@ fn reveal(handle: &str) -> EventKind {
 fn handles(names: &[&str]) -> BTreeSet<ObjectHandle> {
     names
         .iter()
-        .map(|name| ObjectHandle((*name).to_owned()))
+        .map(|name| ObjectHandle((*name).into()))
         .collect()
 }
 

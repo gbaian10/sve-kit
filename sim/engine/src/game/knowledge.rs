@@ -300,7 +300,7 @@ impl Knowledge {
     pub(super) fn handle(&self, id: &str) -> Option<ObjectHandle> {
         self.handles
             .get(id)
-            .map(|entry| ObjectHandle(entry.value.to_string()))
+            .map(|entry| ObjectHandle(Arc::clone(&entry.value)))
     }
 
     fn remember(&mut self, id: &str, card: &str, face: u64, owner: &str, origin: &Arc<str>) {
@@ -308,20 +308,22 @@ impl Knowledge {
             Some(SeenCard::Card(memory)) if *memory.card == *card && *memory.owner == *owner => {
                 (Arc::clone(&memory.card), Arc::clone(&memory.owner))
             }
-            _ => (Arc::from(card), Arc::from(owner)),
+            Some(_) => (Arc::from(card), Arc::from(owner)),
+            None => {
+                let (card, owner) = (Arc::<str>::from(card), Arc::<str>::from(owner));
+                let id = Arc::<str>::from(id);
+                Arc::make_mut(&mut self.seen).insert(
+                    Arc::clone(&id),
+                    SeenCard::Card(CardMemory {
+                        card: Arc::clone(&card),
+                        from: Arc::clone(origin),
+                        id,
+                        owner: Arc::clone(&owner),
+                    }),
+                );
+                (card, owner)
+            }
         };
-        if !self.seen.contains_key(id) {
-            let id = Arc::<str>::from(id);
-            Arc::make_mut(&mut self.seen).insert(
-                Arc::clone(&id),
-                SeenCard::Card(CardMemory {
-                    card: Arc::clone(&card),
-                    from: Arc::clone(origin),
-                    id,
-                    owner: Arc::clone(&owner),
-                }),
-            );
-        }
         let face = KnownFace { card, face, owner };
         if !self.faces.contains(&face) {
             Arc::make_mut(&mut self.faces).insert(face);
@@ -359,9 +361,15 @@ impl Knowledge {
             .0
             .checked_sub(stream_start.0)
             .ok_or_else(|| invalid("handle precedes its stream"))?;
-        for byte in key.opaque_at(index) {
-            write!(text, "{byte:02x}").map_err(invalid)?;
-        }
+        // Two zero-padded halves spell the same 64 digits as one `{:02x}` per byte, in one call.
+        let bytes = key.opaque_at(index);
+        let (high, low) = bytes.split_at(16);
+        let half = |digits: &[u8]| {
+            <[u8; 16]>::try_from(digits)
+                .map(u128::from_be_bytes)
+                .map_err(invalid)
+        };
+        write!(text, "{:032x}{:032x}", half(high)?, half(low)?).map_err(invalid)?;
         let id = self
             .seen
             .get_key_value(id)
@@ -441,7 +449,7 @@ impl Game {
                     .handles
                     .iter()
                     .filter(|(id, _)| self.player_knows_object(perspective, id))
-                    .map(|(_, entry)| ObjectHandle(entry.value.to_string()))
+                    .map(|(_, entry)| ObjectHandle(Arc::clone(&entry.value)))
                     .collect()
             })
             .unwrap_or_default()
@@ -506,10 +514,11 @@ impl Game {
         let origin = self.replay.node.as_ref().unwrap_or(&self.node);
         for id in ids {
             let unknown = || invalid(format!("unknown object: {id}"));
+            let slot = self.state.objects.slot(id).ok_or_else(unknown)?;
             let face =
-                self.physical_face_ordinal(self.state.objects.get(id).ok_or_else(unknown)?)?;
+                self.physical_face_ordinal(self.state.objects.at(slot).ok_or_else(unknown)?)?;
             let state = &mut *self.state;
-            let object = state.objects.get(id).ok_or_else(unknown)?;
+            let object = state.objects.at(slot).ok_or_else(unknown)?;
             let knowledge = state.knowledge.ensure(seat);
             knowledge.remember(id, &object.card, face, &object.owner, origin);
             if located && !knowledge.knows_location(id) {

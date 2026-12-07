@@ -53,6 +53,7 @@ pub use strict::{AdmissionGap, AdmissionGapReason, StrictAdmission, StrictStartE
 pub use super::internal::{Answer, DamageShare, SearchAnswer, TargetRoleAssignment};
 
 use crate::ir::{Nat, PlayerId};
+use alloc::sync::Arc;
 use core::fmt;
 
 /// An authenticated player perspective supplied by the host.
@@ -91,14 +92,15 @@ impl Viewer {
 ///
 /// let forged = ObjectHandle("physical-object-id".into());
 /// ```
+// Shares the text the seat's knowledge issued, so observing a card does not copy its handle.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct ObjectHandle(pub(crate) String);
+pub struct ObjectHandle(pub(crate) Arc<str>);
 
 impl ObjectHandle {
     /// Opaque text for display or comparison, independent of authority identities.
     #[must_use]
-    pub const fn as_str(&self) -> &str {
-        self.0.as_str()
+    pub fn as_str(&self) -> &str {
+        &self.0
     }
 }
 

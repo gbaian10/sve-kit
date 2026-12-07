@@ -219,8 +219,11 @@ impl fmt::Debug for Resolved {
     }
 }
 
+type FaceNames = Box<[Option<String>]>;
+
 struct ResolvedIndex {
-    names: Vec<Box<[Option<String>]>>,
+    // A game reads the names of a few hundred printings; each is worked out on its first read.
+    names: Box<[OnceLock<FaceNames>]>,
     tokens: TokenIndex,
 }
 
@@ -489,11 +492,39 @@ impl Catalog {
         card: &str,
         ordinal: usize,
     ) -> Result<&str> {
-        slot.and_then(|slot| self.resolved().names.get(slot.index()))
-            .and_then(|faces| faces.get(ordinal))
-            .ok_or_else(|| invalid(format!("unknown card face: {card}/{ordinal}")))?
-            .as_deref()
-            .ok_or_else(|| invalid("referenced face has no rules name"))
+        slot.and_then(|slot| {
+            let names = self.resolved().names.get(slot.index())?;
+            let faces = if let Some(faces) = names.get() {
+                faces
+            } else {
+                let printing = self.printing_slots().printings.get(slot.index())?;
+                names.get_or_init(|| self.printing_names(printing))
+            };
+            faces.get(ordinal)
+        })
+        .ok_or_else(|| invalid(format!("unknown card face: {card}/{ordinal}")))?
+        .as_deref()
+        .ok_or_else(|| invalid("referenced face has no rules name"))
+    }
+
+    fn printing_names(&self, printing: &IndexedPrinting) -> FaceNames {
+        let number = printing.number.as_ref();
+        printing
+            .card
+            .faces
+            .iter()
+            .enumerate()
+            .map(|(ordinal, face)| {
+                self.token_definitions
+                    .get(number)
+                    .filter(|definition| definition.name_override)
+                    .map(|definition| definition.name.as_str())
+                    .or_else(|| self.fixtures.get(number)?.rules_name.as_deref())
+                    .or_else(|| self.rules_names.get(number)?.get(ordinal)?.as_deref())
+                    .or_else(|| face.get("name").and_then(Value::as_str))
+                    .map(str::to_owned)
+            })
+            .collect()
     }
 
     fn resolved(&self) -> &ResolvedIndex {
@@ -502,25 +533,7 @@ impl Catalog {
                 .printing_slots()
                 .printings
                 .iter()
-                .map(|printing| {
-                    let number = printing.number.as_ref();
-                    printing
-                        .card
-                        .faces
-                        .iter()
-                        .enumerate()
-                        .map(|(ordinal, face)| {
-                            self.token_definitions
-                                .get(number)
-                                .filter(|definition| definition.name_override)
-                                .map(|definition| definition.name.as_str())
-                                .or_else(|| self.fixtures.get(number)?.rules_name.as_deref())
-                                .or_else(|| self.rules_names.get(number)?.get(ordinal)?.as_deref())
-                                .or_else(|| face.get("name").and_then(Value::as_str))
-                                .map(str::to_owned)
-                        })
-                        .collect()
-                })
+                .map(|_| OnceLock::new())
                 .collect();
             Arc::new(ResolvedIndex {
                 names,
