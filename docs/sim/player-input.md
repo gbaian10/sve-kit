@@ -223,7 +223,7 @@ Reverted、Cancelled 分開記錄並可繼續，不是正常終局。
 WASM 的 `Session.consult` 與 `SeatStrategy` 是同一個入口。
 
 `policy::Roster` 以名稱建立策略（`basic`、`random`、`lookahead`）。呼叫端傳入已衍生、只屬於該席的
-策略 seed 與預算（`Budget`）；預算只能調低該種策略本身的上限：`lookahead` 可調 `edges`（1–5,000）與
+策略 seed 與上限設定（`Budget`）；設定只能調低該種策略本身的上限：`lookahead` 可調 `edges`（1–5,000）與
 `candidates`（1–64），其他種類不接受任何欄位，為零、超出上限或未知欄位一律拒絕。selfplay 的策略種類
 也由它建立，seed 的衍生仍由 selfplay 負責。WASM 以 `SeatStrategy.create(seat, kind, hypothesis, seed, budget)`
 建立策略，錯誤只回 `format`；需要假想牌組的種類以 `PreparedMatch.assume` 取得，輸入就是開局的 `decks`，
@@ -233,7 +233,7 @@ WASM 的 `Session.consult` 與 `SeatStrategy` 是同一個入口。
 呼叫 `consult`，它的訊息與策略送出的指令都不轉出 Worker。策略沒有答案或答案被拒、而同一題仍待答時，
 以 `BasicPolicy` 重試一次，再失敗就以 `budget` 停止；`reverted`、`cancelled` 不重試，依新題重新排程。
 每局另有不與玩家共用、不重置的詢問額度。Worker 以帶編號的本機訊息 `opponent`（`thinking`、`idle`）
-告知玩家對手是否正在思考，不帶思考內容或經過時間；`idle` 只結束同一編號的思考。
+告知玩家電腦對手是否正在作答，不帶作答內容或經過時間；`idle` 只結束同一編號的提示。
 
 ## 假想局面與一步推測
 
@@ -308,14 +308,16 @@ WASM 的 `Session.consult` 與 `SeatStrategy` 是同一個入口。
   每次與決策邊同樣扣預算。
 - `copies`：每個成功取得的假想局面與每個分支。建立失敗時保留原計數。
 
-預算（`budget`）扣完決策邊與故障後就不再套用答案。計量不含寫入物件數；評估寫時複製所需的
+[預算](../../GLOSSARY.md)（`budget`）扣完決策邊與故障後就不再套用答案。計量不含寫入物件數；評估寫時複製所需的
 實際寫入量另以量測取得。
 
-`Lookahead` 是最小的示範策略，採[一步推演](../../GLOSSARY.md)：在本席的決策點設想一次暗牌，
-以[一步推測](../../GLOSSARY.md)把每個候選各走到本席下一個決策點，以本席投影評分（預設 `material`：生命、場上的牌與手牌數的差），取最高分、同分取最前。
-一次[思考](../../GLOSSARY.md)最多 5,000 個[決策邊](../../GLOSSARY.md)、64 個候選。其他停點、無法推測、沒有可評分的候選、同回合已有
-答案未被接受，或同回合已作出 40 個主要行動時，改用 `BasicPolicy` 的答案。它從自己的亂數流
-命名每次設想，不讀權威的 seed。
+`Lookahead` 是最小的示範策略，採[一步推演](../../GLOSSARY.md)。它在本席的決策點設想一次暗牌，
+對列出的候選做[一步推測](../../GLOSSARY.md)。分支到達本席下一個決策點時，以本席投影評分
+（預設 `material` 依雙方生命、場上的牌與手牌數的差評分）。到達終局時依勝負或平手計分。
+它取最高分，同分取最前。
+一次[思考](../../GLOSSARY.md)最多 5,000 個[決策邊](../../GLOSSARY.md)、64 個候選。
+其他停點、無法推測、沒有可評分的候選、同回合已有答案未被接受，或同回合已作出 40 個主要行動時，
+改用 `BasicPolicy` 的答案。它從自己的亂數流命名每次設想，不讀權威的 seed。
 
 已知限制：
 
