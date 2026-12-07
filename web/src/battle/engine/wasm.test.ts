@@ -22,7 +22,10 @@ function hostFixture(name: string): unknown {
   return JSON.parse(readFileSync(path.join(fixtures, name), "utf8"))
 }
 
-type NamedStrategy = { strategy: "random"; seed: number } | { strategy: "basic" }
+type NamedStrategy =
+  | { strategy: "random"; seed: number }
+  | { strategy: "basic" }
+  | { strategy: "lookahead"; seed: number }
 
 /** One consulted answer as the native test states it from the host's messages. */
 interface StrategyStep {
@@ -163,7 +166,7 @@ describe("engine WebAssembly", () => {
         const p2 = new MessageChannel()
         try {
           const received = Promise.all([receive(p1), receive(p2)])
-          const host = new BattleHost((setup) => Promise.resolve(prepared.open(setup)))
+          const host = new BattleHost((setup) => Promise.resolve({ session: prepared.open(setup) }))
           host.init({
             kind: "init",
             options: {
@@ -191,8 +194,48 @@ describe("engine WebAssembly", () => {
     }
   })
 
+  it("seats roster strategies only within their own limits, refusing by code only", () => {
+    const [document, attachment] = hostFixture("published-battle.json") as [unknown, string]
+    const prepared = new PreparedMatch(JSON.stringify(document), attachment)
+    const deck = (main: string[]) => ({
+      construction: { kind: "class", value: "ニュートラル" },
+      main,
+      evolve: [],
+    })
+    try {
+      const lists = JSON.stringify([deck(["test-t-anchor"]), deck(["test-t-anchor"])])
+      expect(SeatStrategy.supposes("lookahead")).toBe(true)
+      expect(SeatStrategy.supposes("basic")).toBe(false)
+      expect(SeatStrategy.supposes("opus")).toBe(false)
+      const seated = [
+        SeatStrategy.create("p1", "basic", undefined, 0n, "{}"),
+        SeatStrategy.create("p2", "random", undefined, 2n ** 64n - 1n, "{}"),
+        SeatStrategy.create("p2", "lookahead", prepared.assume(lists), 1n, '{"edges":1000}'),
+        SeatStrategy.create("p1", "lookahead", undefined, 1n, '{"edges":5000,"candidates":64}'),
+      ]
+      for (const strategy of seated) strategy.free()
+      const refused: [string, string, string][] = [
+        ["p3", "basic", "{}"],
+        ["p1", "opus", "{}"],
+        ["p1", "basic", '{"edges":1}'],
+        ["p1", "lookahead", '{"edges":5001}'],
+        ["p1", "lookahead", '{"candidates":0}'],
+        ["p1", "lookahead", '{"style":"secret-77"}'],
+        ["p1", "lookahead", "not json"],
+      ]
+      for (const [seat, kind, budget] of refused) {
+        expect(() => SeatStrategy.create(seat, kind, undefined, 1n, budget)).toThrow(/^format$/)
+      }
+      expect(() => prepared.assume("{}")).toThrow(/^format$/)
+      expect(() => prepared.assume(JSON.stringify([deck(["test-t-absent"]), deck([])]))).toThrow(
+        /^deck_printing$/,
+      )
+    } finally {
+      prepared.free()
+    }
+  })
+
   it("has the Worker strategies give the native host's answers to the same questions", async () => {
-    expect(() => SeatStrategy.basic("p3")).toThrow(/^format$/)
     const [document, attachment] = hostFixture("published-battle.json") as [unknown, string]
     for (const recorded of hostFixture("strategy-matches.json") as StrategyMatch[]) {
       const match = await playInWorker(recorded, JSON.stringify(document), attachment)

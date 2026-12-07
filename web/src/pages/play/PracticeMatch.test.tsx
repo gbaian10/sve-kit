@@ -33,8 +33,9 @@ async function practice(failure?: "manifest" | "printings" | "unsupported") {
         { construction: { kind: "class", value: "synthetic" }, main: ["p:test"], evolve: [] },
         { construction: { kind: "class", value: "synthetic" }, main: [], evolve: [] },
       ],
-      control: ["player", "policy"],
+      control: ["player", "player"],
       max_submissions: 1,
+      opponent: { seat: "p2", strategy: { kind: "basic" } },
     },
   }
   const printings = [build.leaders.p1.printing_id, build.leaders.p2.printing_id, "p:test"]

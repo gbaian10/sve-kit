@@ -183,7 +183,8 @@ export function startLocalBattle(
   const channels: Partial<Record<Seat, SeatChannel>> = {}
   const ports: Partial<Record<Seat, MessagePort>> = {}
   SEATS.forEach((seat, index) => {
-    if (options.control[index] !== "player") return
+    // The Worker answers its opponent's seat; the main thread holds no channel for it.
+    if (options.control[index] !== "player" || seat === options.opponent?.seat) return
     const { port1, port2 } = new MessageChannel()
     channels[seat] = new SeatChannel(seat, port1)
     ports[seat] = port2
@@ -195,6 +196,80 @@ export function startLocalBattle(
       for (const channel of Object.values(channels)) channel.close()
       worker.terminate()
     },
+  }
+}
+
+/** How long a think runs before the screen says the opponent is thinking. */
+export const OPPONENT_HINT_MS = 300
+/** How long a think runs before the screen offers to end a match that no longer answers. */
+export const OPPONENT_STALL_MS = 10_000
+
+/** What the screen shows of the opponent: nothing, a thinking hint, or a stalled think. */
+export type OpponentShown = "none" | "thinking" | "stalled"
+
+/**
+ * The opponent's think as one seat's channel hears of it. A hint appears only after
+ * `OPPONENT_HINT_MS`, never with a duration. Only the `idle` of the current think ends it; so do
+ * the end of the match, a stop, and `close`, which a screen calls when it terminates the battle.
+ */
+export class OpponentWatch {
+  readonly #onChange: (shown: OpponentShown) => void
+  readonly #unsubscribe: () => void
+  #think: number | undefined
+  #timers: ReturnType<typeof setTimeout>[] = []
+  #shown: OpponentShown = "none"
+
+  constructor(channel: SeatChannel, onChange: (shown: OpponentShown) => void) {
+    this.#onChange = onChange
+    this.#unsubscribe = channel.listen((message) => {
+      this.#receive(message)
+    })
+  }
+
+  get shown(): OpponentShown {
+    return this.#shown
+  }
+
+  close(): void {
+    this.#unsubscribe()
+    this.#clear()
+  }
+
+  #receive(message: SeatMessage): void {
+    if (message.kind === "opponent") {
+      if (message.state === "thinking") {
+        this.#clear()
+        this.#think = message.think
+        this.#timers = [
+          setTimeout(() => {
+            this.#show("thinking")
+          }, OPPONENT_HINT_MS),
+          setTimeout(() => {
+            this.#show("stalled")
+          }, OPPONENT_STALL_MS),
+        ]
+      } else if (message.think === this.#think) {
+        this.#clear()
+      }
+      return
+    }
+    const over =
+      message.kind === "update" &&
+      (message.input.kind === "finished" || message.input.kind === "engine_fault")
+    if (over || message.kind === "host_error" || message.kind === "load_error") this.#clear()
+  }
+
+  #clear(): void {
+    for (const timer of this.#timers) clearTimeout(timer)
+    this.#timers = []
+    this.#think = undefined
+    this.#show("none")
+  }
+
+  #show(shown: OpponentShown): void {
+    if (this.#shown === shown) return
+    this.#shown = shown
+    this.#onChange(shown)
   }
 }
 

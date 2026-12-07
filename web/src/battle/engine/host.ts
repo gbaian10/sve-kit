@@ -7,18 +7,50 @@ import type {
   Seat,
   SeatMessage,
   SeatRequest,
+  StrategyKind,
 } from "./protocol"
 import { LOAD_ERROR_CODES, SEATS, SHARED_LOAD_ERROR_CODES } from "./protocol"
+
+/** A wasm-bindgen `SeatStrategy`: opaque to the host, which only hands it back to the session. */
+export interface EngineStrategy {
+  free(): void
+}
 
 /** The wasm-bindgen `Session`; every call is synchronous. */
 export interface EngineSession {
   start(): string
   submit(seat: string, message: string): string
   baseline(seat: string): string
+  /** `{sent, deliveries}` as JSON, or `null` when the strategy had no answer and nothing was sent. */
+  consult(seat: string, request_id: string, strategy: EngineStrategy): string
+}
+
+/** What the Worker seats its opponent with; every field is already in the engine's terms. */
+interface SeatedOpponent {
+  seat: Seat
+  kind: StrategyKind
+  /** The budget as a JSON object. */
+  budget: string
+  /** The strategy's own seed, never the match seed. */
+  seed: bigint
+  /** The setup's decks in seat order, `[P1, P2]`: the public lists a supposing kind assumes. */
+  decks: string
+}
+
+/** A started match and, with an opponent, its strategy and the basic policy it falls back on. */
+interface EngineMatch {
+  session: EngineSession
+  opponent?: { chosen: EngineStrategy; basic: EngineStrategy }
 }
 
 /** Loads the engine and the match inputs it was built with, then starts from the setup. */
-export type CreateSession = (setup: string) => Promise<EngineSession>
+export type CreateSession = (
+  setup: string,
+  opponent: SeatedOpponent | undefined,
+) => Promise<EngineMatch>
+
+/** Consults one match may make for its opponent, retries included; never reset. */
+const OPPONENT_CONSULTS = 100_000
 
 type Random = (bytes: Uint8Array<ArrayBuffer>) => Uint8Array<ArrayBuffer>
 type ProvenAnswer = { id: string; answer: Answer }
@@ -58,6 +90,19 @@ function randomSeed(random: Random): string {
   )
 }
 
+function strategySeed(random: Random): bigint {
+  return random(new Uint8Array(8)).reduce((seed, byte) => (seed << 8n) | BigInt(byte), 0n)
+}
+
+/** One scheduled think for the opponent's question `question`. */
+interface Think {
+  readonly think: number
+  readonly question: string
+  done: boolean
+}
+
+type Consulted = { sent: unknown; deliveries: Delivery[] } | null
+
 export class BattleHost {
   readonly #create: CreateSession
   readonly #random: Random
@@ -73,23 +118,36 @@ export class BattleHost {
   #scheduled = false
   #limit = 0
   #remaining = 0
+  /** The opponent seat and its strategies, once the match has started. */
+  #opponent: { seat: Seat; chosen: EngineStrategy; basic: EngineStrategy } | undefined
+  /** The opponent's open question as its own deliveries last stated it. */
+  #opponentAsked: string | undefined
+  /** The last question a think was scheduled for; a question is thought about once. */
+  #planned: string | undefined
+  #thinks = 0
+  #active: Think | undefined
+  #consults: number
 
   constructor(
     create: CreateSession,
     random: Random = (bytes) => crypto.getRandomValues(bytes),
     validate?: ValidateContract | Promise<ValidateContract | undefined>,
+    consults = OPPONENT_CONSULTS,
   ) {
     this.#create = create
     this.#random = random
     this.#validator = validate
+    this.#consults = consults
   }
 
   init({ options, ports }: InitMessage): void {
     this.#limit = options.max_submissions
     this.#remaining = this.#limit
+    const opponent = options.opponent
     for (const seat of SEATS) {
       const port: SeatPort | undefined = ports[seat]
-      if (port === undefined) continue
+      // The opponent seat is answered here; nothing from the main thread speaks for it.
+      if (port === undefined || seat === opponent?.seat) continue
       this.#ports.set(seat, port)
       // Requests that arrive while the engine loads wait in the same queue.
       port.onmessage = (event) => {
@@ -106,11 +164,28 @@ export class BattleHost {
       control: options.control,
       max_submissions: options.max_submissions,
     })
+    // Drawn apart from the match seed, which never reaches a strategy.
+    const drawn = opponent && (opponent.seed ?? strategySeed(this.#random).toString())
     this.#enqueue(async () => {
       try {
         // A validator still loading delays the engine like any other load step; commands keep queueing.
         this.#validate = await this.#validator
-        this.#session = await this.#create(setup)
+        const seated: SeatedOpponent | undefined = opponent && {
+          seat: opponent.seat,
+          kind: opponent.strategy.kind,
+          budget: JSON.stringify(opponent.strategy.budget ?? {}),
+          seed: BigInt(drawn ?? 0),
+          decks: JSON.stringify(options.decks),
+        }
+        if (seated !== undefined && options.control[SEATS.indexOf(seated.seat)] !== "player") {
+          throw new Error("format")
+        }
+        const started = await this.#create(setup, seated)
+        if (seated !== undefined) {
+          if (started.opponent === undefined) throw new Error("engine")
+          this.#opponent = { seat: seated.seat, ...started.opponent }
+        }
+        this.#session = started.session
       } catch (error) {
         this.#stopped = true
         const codes = loadCodes(error)
@@ -162,14 +237,28 @@ export class BattleHost {
       this.#fail()
       return []
     }
+    return this.#deliver(deliveries) ? deliveries : []
+  }
+
+  /** Route one batch of deliveries; false when the batch stopped the host as invalid. */
+  #deliver(deliveries: Delivery[]): boolean {
     // Every delivery is a contract message, updates included.
     const invalid = deliveries.some(({ message }) => this.#validate?.(message) === false)
     if (invalid) {
       this.#fail()
-      return []
+      return false
     }
+    const opponent = this.#opponent?.seat
+    // The opponent's own state first, from its own deliveries, which never leave the Worker.
     for (const { seat, message } of deliveries) {
       if (message.kind === "host_error") this.#stopped = true
+      if (seat === opponent && message.kind === "update") {
+        this.#opponentAsked =
+          message.input.kind === "question" ? message.input.question.id : undefined
+      }
+    }
+    for (const { seat, message } of deliveries) {
+      if (seat === opponent) continue
       if (message.kind === "update") {
         this.#answers.delete(seat)
         if (message.input.kind === "question") {
@@ -181,8 +270,88 @@ export class BattleHost {
       }
       this.#ports.get(seat)?.postMessage(message)
     }
+    this.#settleOpponent()
     this.#scheduleAutomatic()
-    return deliveries
+    return true
+  }
+
+  /**
+   * The one place a think's state changes: end the finished think, then schedule one for a new
+   * opponent question. A think still scheduled or running settles itself when it ends.
+   */
+  #settleOpponent(): void {
+    if (this.#opponent === undefined) return
+    const active = this.#active
+    if (active !== undefined) {
+      if (!active.done) return
+      this.#active = undefined
+      if (!this.#stopped) this.#broadcast({ kind: "opponent", state: "idle", think: active.think })
+    }
+    const question = this.#opponentAsked
+    if (this.#stopped || question === undefined || question === this.#planned) return
+    this.#planned = question
+    this.#thinks += 1
+    const think: Think = { think: this.#thinks, question, done: false }
+    this.#active = think
+    this.#broadcast({ kind: "opponent", state: "thinking", think: think.think })
+    // A Worker task boundary first, so a command already posted (a concession) runs before it.
+    setTimeout(() => {
+      this.#enqueue(() => {
+        this.#think(think)
+      })
+    }, 0)
+  }
+
+  #think(think: Think): void {
+    try {
+      const opponent = this.#opponent
+      // A concession, the end or another question since it was scheduled: nothing to answer.
+      if (opponent === undefined || !this.#asked(think.question)) return
+      if (this.#consult(opponent.chosen, `local-ai-${String(think.think)}`)) return
+      // No answer, or one refused, for a question still open: the basic policy answers once.
+      if (!this.#asked(think.question)) return
+      if (!this.#consult(opponent.basic, `local-ai-${String(think.think)}-basic`)) {
+        this.#fail("budget")
+      }
+    } finally {
+      think.done = true
+      this.#settleOpponent()
+    }
+  }
+
+  #asked(question: string): boolean {
+    return !this.#stopped && this.#session !== undefined && this.#opponentAsked === question
+  }
+
+  /**
+   * Consult `strategy` for the opponent's question. False only when it had no answer or its
+   * answer was refused; any other outcome, the host's errors included, needs no retry.
+   */
+  #consult(strategy: EngineStrategy, requestId: string): boolean {
+    const session = this.#session
+    const seat = this.#opponent?.seat
+    if (session === undefined || seat === undefined) return true
+    if (this.#consults <= 0) {
+      this.#fail("budget")
+      return true
+    }
+    this.#consults -= 1
+    let consulted: Consulted
+    try {
+      consulted = JSON.parse(session.consult(seat, requestId, strategy)) as Consulted
+    } catch {
+      this.#fail()
+      return true
+    }
+    if (consulted === null) return false
+    // What the strategy sent stays here; only the deliveries are routed.
+    const { deliveries } = consulted
+    if (!this.#deliver(deliveries)) return true
+    const receipt = deliveries.find(
+      ({ seat: to, message }) =>
+        to === seat && message.kind === "receipt" && message.request_id === requestId,
+    )?.message
+    return !(receipt?.kind === "receipt" && receipt.result === "rejected")
   }
 
   #automatic(): [Seat, ProvenAnswer] | undefined {

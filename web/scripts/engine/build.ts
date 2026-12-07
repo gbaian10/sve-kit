@@ -160,7 +160,13 @@ function writeBattleInputs(exportRoot: string, engine: Uint8Array): void {
       region: references.region,
       programs: { key, path: programPath, sha256: programHash, bytes },
       leaders: { p1: printing("BP01-LD03"), p2: printing("BP05-LD02") },
-      options: { decks: [deck, deck], control: ["player", "policy"], max_submissions: 300 },
+      // The Worker answers P2 by consulting the basic policy, so P1 never waits on its thinking.
+      options: {
+        decks: [deck, deck],
+        control: ["player", "player"],
+        max_submissions: 300,
+        opponent: { seat: "p2", strategy: { kind: "basic" } },
+      },
     }
     writeBuild(build)
     writeFileSync(path.join(GENERATED, "battle-inputs.json"), JSON.stringify(input))
