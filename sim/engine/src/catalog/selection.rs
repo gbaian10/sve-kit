@@ -45,6 +45,9 @@ enum PrintingAdmission {
 pub(crate) struct RuntimeCards {
     pub(crate) cards: BTreeMap<String, Arc<AdmittedCard>>,
     pub(crate) current: BTreeMap<String, Arc<CurrentCard>>,
+    pub(crate) needs_damage_context: bool,
+    pub(crate) grants_drain: bool,
+    pub(crate) grants_definition: bool,
     // Update the ordered maps and the slot table together through registration.
     admissions: Vec<PrintingAdmission>,
     revision: AdmissionRevision,
@@ -122,6 +125,9 @@ impl RuntimeCards {
         number: &str,
         card: Arc<AdmittedCard>,
     ) {
+        self.needs_damage_context |= card.needs_damage_context;
+        self.grants_drain |= card.grants_drain;
+        self.grants_definition |= card.grants_definition;
         self.cards.insert(number.into(), Arc::clone(&card));
         self.set_admission(slot, PrintingAdmission::Admitted(card));
     }

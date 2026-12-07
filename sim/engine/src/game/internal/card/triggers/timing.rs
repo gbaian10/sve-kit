@@ -9,6 +9,7 @@ use crate::game::Frame;
 #[cfg(feature = "runner")]
 use crate::game::Step;
 use crate::game::damage::damage_flags;
+use crate::game::internal::admission::AdmittedCard;
 use crate::game::internal::conditions::subject as subject_condition;
 use crate::game::internal::grant;
 use crate::game::internal::source::SourceSnapshot;
@@ -19,7 +20,6 @@ use crate::ir::dice as ir_dice;
 use crate::ir::events::damage::DamageFilter;
 use crate::ir::events::fusion;
 use crate::ir::events::subscriptions;
-use crate::ir::history_turn::source_link::SourceLink;
 use crate::ir::optional_payment;
 use crate::ir::{
     AttackEvent, Edge, EventPayload as Event, Generation, Nat, ObjectRef, PhaseEvent, PlayerId,
@@ -484,23 +484,9 @@ impl Game {
     }
 
     fn no_damage_observers(&self) -> bool {
-        !self.internal_has_drain_grants()
+        !self.card_runtime.definitions.needs_damage_context
+            && !self.internal_has_drain_grants()
             && !self.internal_has_granted_definitions()
-            && !self.card_runtime.definitions.cards.values().any(|program| {
-            if program.card().abilities.iter().any(|ability| subscriptions::compound(&ability.node)) {
-                return true;
-            }
-                program.card().abilities.iter().any(|ability| {
-                    matches!(
-                        ability.node.trigger.as_ref().map(|trigger| &trigger.on),
-                        Some(TriggerCondition::Event {
-                            pattern: EventPattern::Damage { .. }
-                        })
-                    ) || matches!(ability.node.trigger.as_ref().map(|trigger| &trigger.on),
-                        Some(TriggerCondition::Event { pattern: EventPattern::LeaveField { binding, predicate } })
-                        if SourceLink::parse(*binding, predicate).is_some())
-                })
-            })
     }
 
     pub(in crate::game) fn internal_battle_damage_events(
@@ -551,6 +537,7 @@ impl Game {
             return Err(invalid("damage occurrence count mismatch"));
         }
         let active = player_id(self.active())?;
+        let static_grants_possible = !hits.is_empty() && self.may_have_static_grant_providers();
         let mut pending = Vec::new();
         for (hit, damage) in hits.iter().zip(facts) {
             let recipient_id = string(&hit["target"]);
@@ -570,7 +557,8 @@ impl Game {
             if event.recipient != committed_recipient {
                 return Err(invalid("damage recipient proof mismatch"));
             }
-            let observers = self.damage_observers(hit, event, &damage.source, active)?;
+            let observers =
+                self.damage_observers(hit, event, &damage.source, active, static_grants_possible)?;
             if observers.is_empty() {
                 continue;
             }
@@ -645,10 +633,23 @@ impl Game {
         event: DamageEvent,
         information: &SourceSnapshot,
         active: PlayerId,
+        static_grants_possible: bool,
     ) -> Result<Vec<(String, EffectiveAbility)>> {
         use crate::ir::events::damage::RecipientFilter;
+        let holders = self
+            .field_members()
+            .filter(|holder| {
+                static_grants_possible
+                    || self.state.objects.get(holder).is_none_or(|object| {
+                        self.admitted_front_without_local_definitions(holder, object)
+                            .is_none_or(AdmittedCard::front_observes_damage)
+                            || self.installed_drain_grant(holder, object).is_some()
+                    })
+            })
+            .map(str::to_owned)
+            .collect::<Vec<_>>();
         let mut observers = Vec::new();
-        for holder in self.field_ids() {
+        for holder in holders {
             self.require_internal_abilities(&holder, "field damage observer")?;
             let controller = player_id(&self.object(&holder)?.controller)?;
             for ability in self.damage_abilities(&holder)? {
@@ -859,6 +860,7 @@ impl Game {
         before: SnapshotId,
     ) -> Result<()> {
         let actor = player_id(self.active())?;
+        let static_grants_possible = self.may_have_static_grant_providers();
         let mut candidates = Vec::new();
         for seat in ["P1", "P2"] {
             for holder in self
@@ -866,11 +868,19 @@ impl Game {
                 .chain(self.zone_ids(seat, "ex"))
                 .chain(self.zone_ids(seat, "cemetery"))
             {
-                let zone = match self.object(holder)?.zone.as_str() {
+                let object = self.object(holder)?;
+                let zone = match object.zone.as_str() {
                     "ex" => ZoneKind::Ex,
                     "cemetery" => ZoneKind::Cemetery,
                     _ => ZoneKind::Field,
                 };
+                if !static_grants_possible
+                    && self
+                        .admitted_front_without_local_definitions(holder, object)
+                        .is_some_and(|card| !card.front_observes_phase(zone))
+                {
+                    continue;
+                }
                 if zone == ZoneKind::Cemetery && !self.effective_printing_loaded(holder)? {
                     continue;
                 }
