@@ -138,7 +138,7 @@ impl AdmittedCard {
                 for granted in granted_abilities {
                     match granted {
                         GrantedAbility::Keyword { keyword } => {
-                            grants_drain |= *keyword == KeywordId::Drain
+                            grants_drain |= *keyword == KeywordId::Drain;
                         }
                         GrantedAbility::Definition { .. } => grants_definition = true,
                     }
