@@ -208,6 +208,17 @@ fn quote(game: &Game, number: &str) -> i64 {
         .unwrap()
 }
 
+fn play_is_offered(game: &Game, number: &str) -> bool {
+    let q = question(game, Viewer::P1);
+    let QuestionShape::ActionWindow(actions) = &q.shape else {
+        panic!("main actions")
+    };
+    actions
+        .intents
+        .iter()
+        .any(|intent| matches!(&intent.kind, MainIntentKind::Play { card } if card.properties.card == number))
+}
+
 fn discount_present(game: &Game) -> bool {
     game.observe(Viewer::P1)
         .unwrap()
@@ -269,8 +280,17 @@ fn full_look_then_next_discount_survives_source_departure_and_only_one_matching_
 
 #[test]
 fn discounted_candidate_is_affordable_and_a_rejected_stale_command_does_not_consume_it() {
+    let without_discount = board(1);
+    assert!(
+        !play_is_offered(&without_discount, "literal"),
+        "without the discount the printed cost 3 is above the 1 PP left"
+    );
     let mut game = board(4);
     let stale = grant(&mut game);
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
+        1
+    );
     assert_eq!(quote(&game, "literal"), 1);
     let command = main_command(&game, "literal", false);
     let before = exact_authority(&game);
