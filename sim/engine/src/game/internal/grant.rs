@@ -2,6 +2,7 @@
 
 use super::duration::{EffectEnd, TurnInterval};
 use super::{Execution, Game, InstructionOutcome, Result, invalid, unsupported};
+use crate::game::Object;
 use crate::game::player::Viewer;
 use crate::game::player::observation::{EffectSource, InstalledChange, InstalledEffect};
 use crate::ir::events::subject::{SubjectFields, SubjectFilter};
@@ -430,10 +431,12 @@ impl Game {
     }
 
     pub(in crate::game::internal) fn internal_has_granted_definitions(&self) -> bool {
-        self.state.ir_keywords.values().any(|state| state.grants.iter().any(|grant| !grant.definitions.is_empty() || grant.keywords.contains("single_drive")))
-            || self.card_runtime.definitions.cards.values().any(|program| program.card().abilities.iter().any(|ability| ability.node.declarations.iter().any(|effect| {
-                matches!(effect, Effect::Continuous { patch: CharacteristicPatch::GrantAbility { abilities }, .. } if abilities.iter().any(|granted| matches!(granted, GrantedAbility::Definition { .. })))
-            })))
+        self.card_runtime.definitions.grants_definition
+            || self.state.ir_keywords.values().any(|state| {
+                state.grants.iter().any(|grant| {
+                    !grant.definitions.is_empty() || grant.keywords.contains("single_drive")
+                })
+            })
     }
 
     pub(in crate::game::internal) fn internal_has_local_definitions(&self, holder: &str) -> bool {
@@ -709,22 +712,18 @@ impl Game {
     }
 
     pub(super) fn internal_has_drain_grants(&self) -> bool {
-        self.state.ir_keywords.values().any(|state| {
-            state
-                .grants
-                .iter()
-                .any(|grant| grant.keywords.contains("drain"))
-        }) || self.card_runtime.definitions.cards.values().any(|program| {
-            program
-                .card()
-                .abilities
-                .iter()
+        self.card_runtime.definitions.grants_drain
+            || self.state.ir_keywords.values().any(|state| {
+                state
+                    .grants
+                    .iter()
+                    .any(|grant| grant.keywords.contains("drain"))
+            })
+            || self
+                .card_runtime
+                .granted_definitions
+                .values()
                 .any(|ability| ability.node.declarations.iter().any(grants_drain))
-        }) || self
-            .card_runtime
-            .granted_definitions
-            .values()
-            .any(|ability| ability.node.declarations.iter().any(grants_drain))
     }
 
     pub(super) fn internal_drain_grant(&self, holder: &str) -> Result<Option<GrantOrigin>> {
@@ -732,25 +731,30 @@ impl Game {
         if object.zone != "field" {
             return Ok(None);
         }
-        if let Some(grant) = self
-            .state
-            .ir_keywords
-            .get(holder)
-            .filter(|state| state.generation == object.generation)
-            .and_then(|state| {
-                state.grants.iter().find(|grant| {
-                    grant.active()
-                        && grant.keywords.contains("drain")
-                        && !self.internal_suppresses_grant(holder, &grant.origin)
-                })
-            })
-        {
-            return Ok(Some(grant.origin.clone()));
+        if let Some(origin) = self.installed_drain_grant(holder, object) {
+            return Ok(Some(origin.clone()));
         }
         Ok(self
             .internal_static_keyword_grants(holder)?
             .into_iter()
             .find_map(|(keyword, origin)| (keyword == KeywordId::Drain).then_some(origin)))
+    }
+
+    pub(in crate::game::internal) fn installed_drain_grant(
+        &self,
+        holder: &str,
+        object: &Object,
+    ) -> Option<&GrantOrigin> {
+        let state = self.state.ir_keywords.get(holder)?;
+        if state.generation != object.generation {
+            return None;
+        }
+        state.grants.iter().find_map(|grant| {
+            (grant.active()
+                && grant.keywords.contains("drain")
+                && !self.internal_suppresses_grant(holder, &grant.origin))
+            .then_some(&grant.origin)
+        })
     }
 
     pub(super) fn internal_granted_drain_source(

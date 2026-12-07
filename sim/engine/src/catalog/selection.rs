@@ -8,6 +8,7 @@ use crate::game::internal::{AdmittedCard, CandidateAdmission};
 use crate::ir::lowering::{CurrentCardProgram, ExpandedLowerer};
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
+use core::sync::atomic::{AtomicU64, Ordering};
 use core::{fmt, ptr::from_ref};
 use serde::Deserialize as _;
 use serde_json::Value;
@@ -44,13 +45,33 @@ enum PrintingAdmission {
 pub(crate) struct RuntimeCards {
     pub(crate) cards: BTreeMap<String, Arc<AdmittedCard>>,
     pub(crate) current: BTreeMap<String, Arc<CurrentCard>>,
+    pub(crate) needs_damage_context: bool,
+    pub(crate) grants_drain: bool,
+    pub(crate) grants_definition: bool,
     // Update the ordered maps and the slot table together through registration.
     admissions: Vec<PrintingAdmission>,
+    revision: AdmissionRevision,
     /// Source proofs are keyed by permanent card ID even when only an alternate printing is admitted.
     pub(crate) representatives: BTreeMap<String, Arc<CurrentCard>>,
 }
 
+/// One state of the slot table: copies keep it, and every registration replaces it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct AdmissionRevision(u64);
+
+impl AdmissionRevision {
+    fn next() -> Self {
+        // Drawn process-wide, so two tables share a revision only when one copied the other.
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        Self(NEXT.fetch_add(1, Ordering::Relaxed))
+    }
+}
+
 impl RuntimeCards {
+    pub(crate) const fn revision(&self) -> AdmissionRevision {
+        self.revision
+    }
+
     pub(crate) fn admitted_card(&self, slot: PrintingSlot) -> Option<&AdmittedCard> {
         match self.admissions.get(slot.index()) {
             Some(PrintingAdmission::Admitted(card)) => Some(card),
@@ -85,6 +106,7 @@ impl RuntimeCards {
             self.admissions.resize(index, PrintingAdmission::Absent);
             self.admissions.push(admission);
         }
+        self.revision = AdmissionRevision::next();
     }
 
     pub(crate) fn register_current(
@@ -103,6 +125,9 @@ impl RuntimeCards {
         number: &str,
         card: Arc<AdmittedCard>,
     ) {
+        self.needs_damage_context |= card.needs_damage_context;
+        self.grants_drain |= card.grants_drain;
+        self.grants_definition |= card.grants_definition;
         self.cards.insert(number.into(), Arc::clone(&card));
         self.set_admission(slot, PrintingAdmission::Admitted(card));
     }

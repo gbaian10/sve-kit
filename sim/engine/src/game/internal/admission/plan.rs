@@ -1,13 +1,15 @@
 use super::super::{Result, invalid, tokens};
 use crate::ir::events::subscriptions;
+use crate::ir::history_turn::source_link::SourceLink;
 use crate::ir::lowering::CurrentCardProgram;
 use crate::ir::printed_keywords;
 use crate::ir::static_declarations::{self, Family};
 use crate::ir::walk::{self, NodeRef, Traversal, Visitor};
 use crate::ir::{
-    Ability, AbilityId, Action, CardProgram, FaceId, Instruction, InstructionId, KeywordId,
-    Located, NatFrozen, Node, Program, ReceiptId, SourceSpan, SpellCountTime,
-    WellFormedCardProgram, WellFormedProgram,
+    Ability, AbilityId, Action, CardProgram, CharacteristicPatch, Effect, EventPattern, FaceId,
+    GrantedAbility, Instruction, InstructionId, KeywordId, Located, NatFrozen, Node, Program,
+    ReceiptId, SourceSpan, SpellCountTime, TriggerCondition, WellFormedCardProgram,
+    WellFormedProgram, ZoneKind,
 };
 use alloc::collections::BTreeMap;
 use alloc::sync::Arc;
@@ -16,11 +18,47 @@ use core::ops::Deref;
 use std::sync::OnceLock;
 
 #[derive(Clone, Debug)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "The flags describe independent properties of a card's admitted definitions."
+)]
 pub(crate) struct AdmittedCard {
     checked: Arc<WellFormedCardProgram>,
     abilities: BTreeMap<usize, Vec<PlannedAbility>>,
     observes_payment_pp: bool,
     front_has_static_grant: bool,
+    front_observes_damage: bool,
+    front_phase_zones: Vec<ZoneKind>,
+    pub(crate) needs_damage_context: bool,
+    pub(crate) grants_drain: bool,
+    pub(crate) grants_definition: bool,
+}
+
+fn contains_event(pattern: &EventPattern, matches: impl Fn(&EventPattern) -> bool + Copy) -> bool {
+    match pattern {
+        EventPattern::AnyOf { patterns } => patterns
+            .iter()
+            .any(|branch| contains_event(branch, matches)),
+        pattern => matches(pattern),
+    }
+}
+
+fn needs_damage_occurrence(ability: &Ability) -> bool {
+    let event = ability.trigger.as_ref().map(|trigger| &trigger.on);
+    // Source-linked departures also read the damage occurrence.
+    subscriptions::compound(ability)
+        || matches!(
+            event,
+            Some(TriggerCondition::Event {
+                pattern: EventPattern::Damage { .. }
+            })
+        )
+        || matches!(
+            event,
+            Some(TriggerCondition::Event {
+                pattern: EventPattern::LeaveField { binding, predicate }
+            }) if SourceLink::parse(*binding, predicate).is_some()
+        )
 }
 
 impl AdmittedCard {
@@ -48,16 +86,75 @@ impl AdmittedCard {
             .abilities
             .iter()
             .any(super::super::card::payment_dependent);
-        let front_has_static_grant = abilities.get(&0).is_some_and(|front| {
-            front
-                .iter()
-                .any(|ability| static_declarations::contains(&ability.node, Family::Grant))
-        });
+        let front = abilities.get(&0).map_or(&[][..], Vec::as_slice);
+        let front_has_static_grant = front
+            .iter()
+            .any(|ability| static_declarations::contains(&ability.node, Family::Grant));
+        let mut front_observes_damage = false;
+        let mut front_phase_zones = Vec::new();
+        for ability in front {
+            front_observes_damage |= ability.printed_keyword() == Some(KeywordId::Drain);
+            let Some(trigger) = &ability.node.trigger else {
+                continue;
+            };
+            let TriggerCondition::Event { pattern } = &trigger.on else {
+                continue;
+            };
+            front_observes_damage |= trigger.active_zones == [ZoneKind::Field]
+                && contains_event(pattern, |branch| {
+                    matches!(branch, EventPattern::Damage { .. })
+                });
+            if contains_event(pattern, |branch| {
+                matches!(branch, EventPattern::Phase { .. })
+            }) {
+                for zone in &trigger.active_zones {
+                    if !front_phase_zones.contains(zone) {
+                        front_phase_zones.push(*zone);
+                    }
+                }
+            }
+        }
+        let needs_damage_context = checked
+            .card()
+            .abilities
+            .iter()
+            .any(|ability| needs_damage_occurrence(&ability.node));
+        let mut grants_drain = false;
+        let mut grants_definition = false;
+        for effect in checked
+            .card()
+            .abilities
+            .iter()
+            .flat_map(|ability| &ability.node.declarations)
+        {
+            if let Effect::Continuous {
+                patch:
+                    CharacteristicPatch::GrantAbility {
+                        abilities: granted_abilities,
+                    },
+                ..
+            } = effect
+            {
+                for granted in granted_abilities {
+                    match granted {
+                        GrantedAbility::Keyword { keyword } => {
+                            grants_drain |= *keyword == KeywordId::Drain;
+                        }
+                        GrantedAbility::Definition { .. } => grants_definition = true,
+                    }
+                }
+            }
+        }
         Ok(Self {
             checked,
             abilities,
             observes_payment_pp,
             front_has_static_grant,
+            front_observes_damage,
+            front_phase_zones,
+            needs_damage_context,
+            grants_drain,
+            grants_definition,
         })
     }
 
@@ -67,6 +164,14 @@ impl AdmittedCard {
 
     pub(in crate::game::internal) const fn front_has_static_grant(&self) -> bool {
         self.front_has_static_grant
+    }
+
+    pub(in crate::game::internal) const fn front_observes_damage(&self) -> bool {
+        self.front_observes_damage
+    }
+
+    pub(in crate::game::internal) fn front_observes_phase(&self, zone: ZoneKind) -> bool {
+        self.front_phase_zones.contains(&zone)
     }
 
     pub(crate) fn card(&self) -> &CardProgram {
@@ -290,19 +395,41 @@ impl PlannedAbility {
         self.plan.reads_play_counts
     }
 
+    pub(in crate::game::internal) fn reads_subject_snapshot(&self) -> bool {
+        self.plan.reads_subject_snapshot
+    }
+
     pub(in crate::game::internal) const fn printed_keyword(&self) -> Option<KeywordId> {
         self.printed_keyword
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub(in crate::game::internal) struct BodyPlan {
     tokens: BTreeMap<InstructionId, tokens::TokenPlan>,
     grants: Vec<(Option<Instruction>, PlannedAbility)>,
     delays: BTreeMap<InstructionId, (Instruction, Arc<Self>)>,
     unconditional_numbers: Vec<ReceiptId>,
     reads_play_counts: bool,
+    reads_subject_snapshot: bool,
 }
+
+#[expect(
+    clippy::missing_fields_in_debug,
+    reason = "The derived snapshot flag is omitted to preserve rollback dumps."
+)]
+impl fmt::Debug for BodyPlan {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("BodyPlan")
+            .field("tokens", &self.tokens)
+            .field("grants", &self.grants)
+            .field("delays", &self.delays)
+            .field("unconditional_numbers", &self.unconditional_numbers)
+            .field("reads_play_counts", &self.reads_play_counts)
+            .finish()
+    }
+}
+
 impl BodyPlan {
     fn compile(program: &Program, source: &SourceSpan) -> Result<Self> {
         let mut compiler = Compiler::new(source);
@@ -423,6 +550,7 @@ impl Compiler {
             delays: self.delays,
             unconditional_numbers: unconditional_numbers(body),
             reads_play_counts: self.reads_play_counts,
+            reads_subject_snapshot: body.is_some_and(reads_subject_snapshot),
         })
     }
     fn observe(&mut self, node: NodeRef<'_>) -> Result<Traversal> {
@@ -485,6 +613,22 @@ impl Compiler {
         }
         Ok(Traversal::Descend)
     }
+}
+
+/// Whether the body reads its event subject's unique name, event snapshot or LKI.
+fn reads_subject_snapshot(body: &Program) -> bool {
+    struct Reads(bool);
+    impl Visitor for Reads {
+        fn require(&mut self, code: &'static str, _path: &str) {
+            self.0 |= matches!(
+                code,
+                "value.unique-name" | "value.event-snapshot" | "reference.lki"
+            );
+        }
+    }
+    let mut reads = Reads(false);
+    walk::program(body, "", &mut reads);
+    reads.0
 }
 
 fn unconditional_numbers(body: Option<&Program>) -> Vec<ReceiptId> {

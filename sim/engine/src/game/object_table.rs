@@ -3,20 +3,82 @@
 use super::{Object, Result, invalid};
 #[cfg(feature = "bench-probes")]
 use crate::bench_probes::wrote_slot;
+use crate::catalog::{AdmissionRevision, RuntimeCards};
 use crate::ir::ObjectId;
 use alloc::collections::BTreeMap;
 use alloc::sync::Arc;
 #[cfg(feature = "bench-probes")]
 use core::ptr::from_ref;
-use core::{fmt, result};
+use core::{fmt, iter, result};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
-const PAGE_SIZE: usize = 8;
+// One bit per page entry.
+type Mask = u8;
+#[expect(
+    clippy::as_conversions,
+    reason = "A page holds as many entries as its masks have bits."
+)]
+const PAGE_SIZE: usize = Mask::BITS as usize;
 type Entry = (Arc<str>, Object);
+
 // Speculative writes usually touch a single object in each copied page.
-type Page = Arc<Vec<Arc<Entry>>>;
+#[derive(Clone)]
+struct Page {
+    entries: Vec<Arc<Entry>>,
+    proof: OnceLock<PageProof>,
+}
+
+/// The entries of one page that the admission scans still have to check.
+#[derive(Clone, Copy)]
+struct PageProof {
+    revision: AdmissionRevision,
+    sources: Mask,
+    fixtures: Mask,
+}
+
+impl Page {
+    fn proof(&self, definitions: &RuntimeCards) -> PageProof {
+        let proof = *self.proof.get_or_init(|| self.prove(definitions));
+        if proof.revision == definitions.revision() {
+            proof
+        } else {
+            self.prove(definitions)
+        }
+    }
+
+    fn prove(&self, definitions: &RuntimeCards) -> PageProof {
+        let mut proof = PageProof {
+            revision: definitions.revision(),
+            sources: 0,
+            fixtures: 0,
+        };
+        let mut bit: Mask = 1;
+        for (key, object) in self.entries.iter().map(AsRef::as_ref) {
+            if !object.has_admitted_front_face(definitions) {
+                proof.sources |= bit;
+            }
+            // A restored object's embedded ID can resolve to a different entry during validation.
+            if key.as_ref() != object.id || object.carries_fixture_state() {
+                proof.fixtures |= bit;
+            }
+            bit = bit.wrapping_shl(1);
+        }
+        proof
+    }
+
+    fn entries_in(&self, mut mask: Mask) -> impl Iterator<Item = &Object> {
+        iter::from_fn(move || {
+            if mask == 0 {
+                return None;
+            }
+            let index = usize::try_from(mask.trailing_zeros()).ok()?;
+            mask &= mask.wrapping_sub(1);
+            self.entries.get(index).map(|entry| &entry.1)
+        })
+    }
+}
 
 #[derive(Clone, Copy, Debug)]
 struct Slot(usize);
@@ -54,7 +116,7 @@ pub(super) struct ObjectTable {
         clippy::rc_buffer,
         reason = "The page directory grows when slots are appended."
     )]
-    pages: Arc<Vec<Page>>,
+    pages: Arc<Vec<Arc<Page>>>,
     order: Arc<ObjectOrder>,
     slots_by_id: Arc<HashMap<Arc<str>, Slot>>,
     ex_and_equipment: OnceLock<Option<Arc<[Slot]>>>,
@@ -89,12 +151,20 @@ impl ObjectTable {
         wrote_slot(from_ref(&*self).addr(), slot.0);
         let entry = Arc::new((id, object));
         let pages = Arc::make_mut(&mut self.pages);
-        if let Some(page) = pages.last_mut().filter(|page| page.len() < PAGE_SIZE) {
-            Arc::make_mut(page).push(entry);
+        if let Some(page) = pages
+            .last_mut()
+            .filter(|page| page.entries.len() < PAGE_SIZE)
+        {
+            let page = Arc::make_mut(page);
+            page.proof = OnceLock::new();
+            page.entries.push(entry);
         } else {
-            let mut page = Vec::with_capacity(PAGE_SIZE);
-            page.push(entry);
-            pages.push(Arc::new(page));
+            let mut entries = Vec::with_capacity(PAGE_SIZE);
+            entries.push(entry);
+            pages.push(Arc::new(Page {
+                entries,
+                proof: OnceLock::new(),
+            }));
         }
         true
     }
@@ -131,6 +201,7 @@ impl ObjectTable {
     fn entry(&self, slot: Slot) -> Option<&Entry> {
         self.pages
             .get(slot.0 / PAGE_SIZE)?
+            .entries
             .get(slot.0 % PAGE_SIZE)
             .map(Arc::as_ref)
     }
@@ -139,8 +210,9 @@ impl ObjectTable {
         drop(self.ex_and_equipment.take());
         #[cfg(feature = "bench-probes")]
         let table = from_ref(&*self).addr();
-        let page = Arc::make_mut(&mut self.pages).get_mut(slot.0 / PAGE_SIZE)?;
-        let entry = Arc::make_mut(page).get_mut(slot.0 % PAGE_SIZE)?;
+        let page = Arc::make_mut(Arc::make_mut(&mut self.pages).get_mut(slot.0 / PAGE_SIZE)?);
+        page.proof = OnceLock::new();
+        let entry = page.entries.get_mut(slot.0 % PAGE_SIZE)?;
         let (_, object) = Arc::make_mut(entry);
         #[cfg(feature = "bench-probes")]
         wrote_slot(table, slot.0);
@@ -161,6 +233,44 @@ impl ObjectTable {
 
     pub(super) fn values(&self) -> impl Iterator<Item = &Object> {
         self.iter().map(|(_, object)| object)
+    }
+
+    /// Objects whose printed abilities need more than their admitted front face, in slot order.
+    pub(super) fn unproven_sources<'table>(
+        &'table self,
+        definitions: &'table RuntimeCards,
+    ) -> impl Iterator<Item = &'table Object> {
+        self.pages
+            .iter()
+            .flat_map(|page| page.entries_in(page.proof(definitions).sources))
+    }
+
+    /// Objects whose links or fixture keywords still need validation, in slot order.
+    pub(super) fn unproven_fixtures<'table>(
+        &'table self,
+        definitions: &'table RuntimeCards,
+    ) -> impl Iterator<Item = &'table Object> {
+        self.pages
+            .iter()
+            .flat_map(|page| page.entries_in(page.proof(definitions).fixtures))
+    }
+
+    /// Drops page proofs made for other admitted printings. Scans stay correct with them, but
+    /// would prove such a page again on every call instead of keeping the new proof.
+    pub(super) fn forget_proofs_except(&mut self, revision: AdmissionRevision) {
+        let stale = |page: &Page| {
+            page.proof
+                .get()
+                .is_some_and(|proof| proof.revision != revision)
+        };
+        if !self.pages.iter().any(|page| stale(page)) {
+            return;
+        }
+        for page in Arc::make_mut(&mut self.pages) {
+            if stale(page) {
+                Arc::make_mut(page).proof = OnceLock::new();
+            }
+        }
     }
 
     pub(super) fn ex_and_equipment(&self) -> impl Iterator<Item = &str> {
@@ -270,7 +380,7 @@ impl ObjectNumbers {
         let mut pending = objects
             .pages
             .iter()
-            .flat_map(|page| page.iter().map(Arc::as_ref))
+            .flat_map(|page| page.entries.iter().map(Arc::as_ref))
             .enumerate()
             .skip(index.numbered_slots)
             .filter(|(_, (id, _))| !index.by_id.contains_key(id))

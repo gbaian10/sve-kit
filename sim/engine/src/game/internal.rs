@@ -1473,28 +1473,45 @@ impl Game {
     }
 
     pub(in crate::game) fn check_internal_fixture(&self) -> Result<()> {
+        // With a loaded runtime, page proofs vouch for objects without fixture state.
+        if !self.card_runtime.is_empty()
+            && self
+                .state
+                .objects
+                .unproven_fixtures(self.card_runtime.definitions())
+                .filter(|object| self.needs_validation(object))
+                .all(|object| self.check_fixture_object(object).is_ok())
+        {
+            return Ok(());
+        }
+        // Rescan in key order, so a failure is reported for the same object.
         for object in self.objects_to_validate() {
-            if self.card_runtime.is_empty() && !object.state.is(Flag::Silenced) {
-                let source = self.information_source(&object.id)?;
-                if !self.treasure_abilities_inactive(&object.id)?
-                    && !self.internal_evolution_resource(&source.id)?
-                {
-                    self.catalog.require_fixture_card(&source.card)?;
-                }
-            }
-            if self.is_object_printing_loaded(object)
-                && !self.internal_resource_links_valid(&object.id)?
+            self.check_fixture_object(object)?;
+        }
+        Ok(())
+    }
+
+    fn check_fixture_object(&self, object: &Object) -> Result<()> {
+        if self.card_runtime.is_empty() && !object.state.is(Flag::Silenced) {
+            let source = self.information_source(&object.id)?;
+            if !self.treasure_abilities_inactive(&object.id)?
+                && !self.internal_evolution_resource(&source.id)?
             {
-                return Err(unsupported(
-                    "current holder carries unadmitted resource links",
-                ));
+                self.catalog.require_fixture_card(&source.card)?;
             }
-            if (self.card_runtime.is_empty() && !self.setup_keywords(&object.id)?.is_empty())
-                || (self.is_object_printing_loaded(object)
-                    && !object.state.fixture_keywords().is_empty())
-            {
-                return Err(unsupported("fixture carries unadmitted keywords"));
-            }
+        }
+        if self.is_object_printing_loaded(object)
+            && !self.internal_resource_links_valid(&object.id)?
+        {
+            return Err(unsupported(
+                "current holder carries unadmitted resource links",
+            ));
+        }
+        if (self.card_runtime.is_empty() && !self.setup_keywords(&object.id)?.is_empty())
+            || (self.is_object_printing_loaded(object)
+                && !object.state.fixture_keywords().is_empty())
+        {
+            return Err(unsupported("fixture carries unadmitted keywords"));
         }
         Ok(())
     }

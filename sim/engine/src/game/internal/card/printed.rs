@@ -55,11 +55,7 @@ impl Game {
         query: &str,
     ) -> Result<()> {
         // Every admitted print has a validated base face.
-        if object.copied_characteristics.is_none()
-            && object.state.evolved_with().is_none()
-            && object.state.is_front()
-            && self.is_object_printing_loaded(object)
-        {
+        if object.uses_unmodified_front_face() && self.is_object_printing_loaded(object) {
             return Ok(());
         }
         let (card, face, slot) = self.effective_print(object)?;

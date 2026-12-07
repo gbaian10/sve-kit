@@ -16,7 +16,7 @@ use crate::game::turn_state::TurnPhase;
 use crate::ir::events::fusion::material_filter;
 use crate::ir::events::timing::leave_filter;
 use crate::ir::optional_payment;
-use crate::ir::{HistoryCount, LimitSpec, Requirements, ScopeId};
+use crate::ir::{HistoryCount, LimitSpec, ScopeId};
 
 use super::super::source::{SourceInformation, SourceSnapshot};
 use super::super::{Answer, DecisionToken, DecisionView, InputDomain, player_id};
@@ -988,26 +988,11 @@ impl PendingOccurrence {
     }
 
     pub(super) fn capture_subject_information(&mut self, game: &Game) -> Result<()> {
-        let Some(body) = &self.ability.node.body else {
-            return Ok(());
-        };
-        let requirements = Requirements::derive_program(&Located {
-            node: body.clone(),
-            source: self.ability.source.clone(),
-        });
         let object_event = matches!(
             self.timing,
             Some(EventPayload::EnterField { .. } | EventPayload::LeaveField { .. })
         ) || self.leave.is_some();
-        if !object_event {
-            return Ok(());
-        }
-        if !requirements.required.iter().any(|required| {
-            matches!(
-                required.capability.code,
-                "value.unique-name" | "value.event-snapshot" | "reference.lki"
-            )
-        }) {
+        if !object_event || !self.ability.reads_subject_snapshot() {
             return Ok(());
         }
         self.subject_information = Some(match (&self.timing, self.leave.as_ref()) {

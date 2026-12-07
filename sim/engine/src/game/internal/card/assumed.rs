@@ -23,6 +23,7 @@ impl Game {
         dealt: &BTreeSet<String>,
     ) -> Result<()> {
         self.card_runtime.definitions = Arc::clone(&assumed.definitions);
+        self.forget_stale_page_proofs();
         for holder in dealt {
             self.card_runtime.resources.remove(holder);
             self.card_runtime.unadmitted.remove(holder);
