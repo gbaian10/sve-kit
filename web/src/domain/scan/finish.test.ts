@@ -10,6 +10,7 @@ import {
 } from "./finish"
 import { warpQuad } from "./geometry"
 import { parseScanCards } from "./search"
+import type { Quad } from "./tensor"
 
 const W = 120
 const H = 168
@@ -64,6 +65,18 @@ const plainImage = card(GREEN)
 const slImage = card(PINK, GEMS)
 const references = [finishReference(plainImage), finishReference(slImage)]
 const photo = (data: Uint8ClampedArray) => ({ data, width: W, height: H })
+const fullQuad: Quad = [
+  [0, 0],
+  [W, 0],
+  [W, H],
+  [0, H],
+]
+const beforeName: Quad = [
+  [0, -35],
+  [W, -35],
+  [W, H - 35],
+  [0, H - 35],
+]
 
 const [plain, sl, other] = parseScanCards(
   [
@@ -135,6 +148,51 @@ describe("printing frame check", () => {
   it("keeps the plain printing for a plain card", () => {
     const result = finishScores(references, photo(card(GREEN, [GREEN, GREEN], [0.9, 1, 1.1])))
     expect(pickFinish(group, result?.scores ?? [], plain)).toBe(plain)
+  })
+
+  it.each([false, true])(
+    "reads a missing name bar from the original photo (upside down = %s)",
+    (upsideDown) => {
+      const pixels = photo(slImage)
+      const quad: Quad = upsideDown
+        ? [beforeName[2], beforeName[3], beforeName[0], beforeName[1]]
+        : beforeName
+      const crop = photo(warpQuad(pixels, quad, W, H))
+      const previous = finishScores(references, crop)
+      if (!previous) throw new Error("expected distinct printing frames")
+      expect(pickFinish(group, previous.scores, plain)).toBe(plain)
+
+      const result = finishScores(references, crop, previous.alignments, { pixels, quad })
+      expect(result?.alignments).toBe(previous.alignments)
+      expect(pickFinish(group, result?.scores ?? [], plain)).toBe(sl)
+    },
+  )
+
+  it("keeps the same scores when the compared regions are inside the crop", () => {
+    const crop = photo(slImage)
+    const previous = finishScores(references, crop)
+    if (!previous) throw new Error("expected distinct printing frames")
+    expect(
+      finishScores(references, crop, previous.alignments, { pixels: crop, quad: fullQuad }),
+    ).toEqual(previous)
+  })
+
+  it("compares the name bar when most corner pixels are also outside the photo", () => {
+    const height = 144
+    const pixels = { data: slImage.slice(0, W * height * 4), width: W, height }
+    const crop = photo(warpQuad(pixels, beforeName, W, H))
+    const result = finishScores(references, crop, undefined, { pixels, quad: beforeName })
+
+    const nameReferences = [finishReference(plainImage), finishReference(card(PINK))]
+    const nameOnly = finishScores(nameReferences, crop, result?.alignments, {
+      pixels,
+      quad: beforeName,
+    })
+    expect(pickFinish(group, result?.scores ?? [], plain)).toBe(sl)
+    expect(result).not.toBeNull()
+    expect(nameOnly).not.toBeNull()
+    const plainScore = result?.scores[0]
+    expect(plainScore).toEqual(nameOnly?.scores[0])
   })
 
   it("scores the current frame with the previous alignment", () => {

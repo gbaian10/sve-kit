@@ -44,13 +44,7 @@ export function orderQuad(quad: readonly Point[], sideways = false): Quad {
   return sideways ? [o[3], o[0], o[1], o[2]] : o
 }
 
-/** Straightens the card at `quad` in `src` into a `width` × `height` image (bilinear). */
-export function warpQuad(
-  src: Pixels,
-  quad: Quad,
-  width: number,
-  height: number,
-): Uint8ClampedArray {
+function quadMatrix(quad: Quad, width: number, height: number) {
   const m = homography(
     [
       [0, 0],
@@ -60,16 +54,17 @@ export function warpQuad(
     ],
     quad,
   )
-  const [m0, m1, m2, m3, m4, m5, m6, m7] = m as [
-    number,
-    number,
-    number,
-    number,
-    number,
-    number,
-    number,
-    number,
-  ]
+  return m as [number, number, number, number, number, number, number, number]
+}
+
+/** Straightens the card at `quad` in `src` into a `width` × `height` image (bilinear). */
+export function warpQuad(
+  src: Pixels,
+  quad: Quad,
+  width: number,
+  height: number,
+): Uint8ClampedArray {
+  const [m0, m1, m2, m3, m4, m5, m6, m7] = quadMatrix(quad, width, height)
   const out = new Uint8ClampedArray(width * height * 4)
   const sw = src.width
   const sd = src.data
@@ -101,4 +96,35 @@ export function warpQuad(
       out[o + 3] = 255
     }
   return out
+}
+
+/** Samples the source outside a straightened crop, where the photo still has pixels. */
+export function quadPixelReader(src: Pixels, quad: Quad, width: number, height: number) {
+  const [m0, m1, m2, m3, m4, m5, m6, m7] = quadMatrix(quad, width, height)
+  return (x: number, y: number, out: Uint8ClampedArray, offset: number): void => {
+    const w = m6 * x + m7 * y + 1
+    const px = (m0 * x + m1 * y + m2) / w
+    const py = (m3 * x + m4 * y + m5) / w
+    if (!(px >= 0 && px < src.width && py >= 0 && py < src.height)) {
+      out[offset + 3] = 0
+      return
+    }
+    const u = Math.max(0, px - 0.5)
+    const v = Math.max(0, py - 0.5)
+    const x0 = Math.floor(u)
+    const y0 = Math.floor(v)
+    const x1 = Math.min(x0 + 1, src.width - 1)
+    const y1 = Math.min(y0 + 1, src.height - 1)
+    const top = 4 * (y0 * src.width)
+    const bottom = 4 * (y1 * src.width)
+    for (let ch = 0; ch < 3; ch += 1) {
+      const a = src.data[top + 4 * x0 + ch] ?? 0
+      const b = src.data[top + 4 * x1 + ch] ?? 0
+      const c = src.data[bottom + 4 * x0 + ch] ?? 0
+      const d = src.data[bottom + 4 * x1 + ch] ?? 0
+      const row = a + (b - a) * (u - x0)
+      const next = c + (d - c) * (u - x0)
+      out[offset + ch] = row + (next - row) * (v - y0)
+    }
+  }
 }
