@@ -1,6 +1,6 @@
 use super::super::{admission, grant};
 use super::{Ability, Game, Located, Result, unsupported};
-use crate::game::{Seat, object_state::Flag};
+use crate::game::{Object, Seat, object_state::Flag};
 use crate::ir::static_declarations::{self, Family};
 use crate::ir::{
     AbilityKind, AbilityOrigin, AbilityQualification, Action, Bool, CharacteristicPatch,
@@ -222,6 +222,40 @@ pub(in crate::game::internal) fn payment_dependent(located: &Located<Ability>) -
 }
 
 impl Game {
+    pub(in crate::game::internal) fn admitted_front_without_local_definitions(
+        &self,
+        holder: &str,
+        object: &Object,
+    ) -> Option<&admission::AdmittedCard> {
+        if object.copied_characteristics.is_some()
+            || object.state.evolved_with().is_some()
+            || !object.state.is_front()
+            || Seat::parse(&object.controller).is_none()
+            || self.internal_has_local_definitions(holder)
+        {
+            return None;
+        }
+        self.card_runtime
+            .definitions
+            .admitted_card(self.object_printing_slot(object)?)
+    }
+
+    fn static_grant_providers(&self) -> impl Iterator<Item = &str> {
+        self.field_members()
+            .chain(self.state.objects.ex_and_equipment())
+    }
+
+    pub(super) fn may_have_static_grant_providers(&self) -> bool {
+        // Use the same proof as the live provider scan, including sources that need validation.
+        self.static_grant_providers().any(|source| {
+            self.state
+                .objects
+                .get(source)
+                .and_then(|object| self.admitted_front_without_local_definitions(source, object))
+                .is_none_or(admission::AdmittedCard::front_has_static_grant)
+        })
+    }
+
     pub(super) fn internal_static_keywords(&self, holder: &str) -> Result<BTreeSet<String>> {
         self.internal_static_keyword_grants(holder)?
             .into_iter()
@@ -267,10 +301,7 @@ impl Game {
         if recipient.zone != "field" {
             return Ok(keywords);
         }
-        let providers = self
-            .field_members()
-            .chain(self.state.objects.ex_and_equipment());
-        for source in providers {
+        for source in self.static_grant_providers() {
             let object = self.object(source)?;
             let zone = if object.zone == "equipment" {
                 if recipient.state.is(Flag::Silenced) {
@@ -284,15 +315,9 @@ impl Game {
             };
             // An admitted front face cannot acquire a printed grant during play.
             // Copied faces, evolution and installed definitions need the live checks below.
-            if object.copied_characteristics.is_none()
-                && object.state.evolved_with().is_none()
-                && object.state.is_front()
-                && Seat::parse(&object.controller).is_some()
-                && self
-                    .object_printing_slot(object)
-                    .and_then(|slot| self.card_runtime.definitions.admitted_card(slot))
-                    .is_some_and(|program| !program.front_has_static_grant())
-                && !self.internal_has_local_definitions(source)
+            if self
+                .admitted_front_without_local_definitions(source, object)
+                .is_some_and(|program| !program.front_has_static_grant())
             {
                 continue;
             }
