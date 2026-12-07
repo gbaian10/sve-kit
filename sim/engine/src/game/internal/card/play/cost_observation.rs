@@ -463,19 +463,7 @@ impl Game {
         })
     }
 
-    /// Whether `controller` certainly cannot pay to play `holder` now, so that listing the card's
-    /// play may skip the declaration probe. Only a proof of a shortfall rules a play out: the menu
-    /// offered to a player depends on it.
-    ///
-    /// The proof is the quote the player sees for a card in hand or EX ([`Self::card_cost_preview`]),
-    /// the official play-cost calculation with the reductions it applies (cost changes on the card,
-    /// player cost changes, static costs on the field). It must be complete: one known PP line,
-    /// nothing pending (modes, exchange, X, optional payment), no additional payment. It must also be
-    /// the amount payment reprices after the card moves to resolution, so a card with printed
-    /// play-cost rules (their conditions read the card where it is), a granted cost (it applies only
-    /// from resolution) or copied characteristics is not judged. Any error or other case leaves the
-    /// play to the probe, and debug builds probe every play ruled out here: a way of paying that the
-    /// quote does not show fails tests instead of hiding a card.
+    // A quote can justify pruning only if moving the card to resolution cannot lower its price.
     pub(in crate::game::internal) fn play_certainly_unaffordable(
         &self,
         holder: &str,
@@ -491,8 +479,7 @@ impl Game {
             return false;
         }
         let pp = player.pp.current().unwrap_or_default();
-        // Quoting is not free: only a card whose own cost is already above the PP left is worth a
-        // proof. This gate never rules a play out by itself.
+        // Save the quote calculation for cards whose own cost already exceeds the PP left.
         if !self
             .internal_effective_cost(holder)
             .is_ok_and(|cost| cost > pp)
@@ -518,12 +505,17 @@ impl Game {
         else {
             return false;
         };
+        let [
+            CostGroup {
+                kind: CostGroupKind::Original,
+                lines,
+            },
+        ] = quote.groups.as_slice()
+        else {
+            return false;
+        };
         quote.pending.is_empty()
-            && matches!(
-                quote.groups.as_slice(),
-                [CostGroup { kind: CostGroupKind::Original, lines }] if lines.len() == 1
-            )
-            && quote.total_pp.is_some_and(|total| total > pp)
+            && matches!(lines.as_slice(), [CostLine::Pp(PpQuote::Known(amount))] if *amount > pp)
     }
 
     // Admission changes must keep these components aligned with prepare_ability_play.

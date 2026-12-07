@@ -57,18 +57,19 @@ impl Game {
             self.check_unaffordable(holder, actor);
             return Ok(false);
         }
+        self.probe_main_card_declaration(holder, actor)
+    }
+
+    fn probe_main_card_declaration(&self, holder: &str, actor: PlayerId) -> Result<bool> {
         let mut probe = self.declaration_probe();
         let execution = probe.prepare_permitted_card_execution(holder, actor, None);
         probe.declaration_payable(execution)
     }
 
-    // The quote only rules out what the declaration probe would reject; a disagreement means a way
-    // of paying for a card that the quote does not show.
+    // A mismatch can hide a legal play or a declaration error from the menu.
     #[cfg(debug_assertions)]
     fn check_unaffordable(&self, holder: &str, actor: PlayerId) {
-        let mut probe = self.declaration_probe();
-        let execution = probe.prepare_permitted_card_execution(holder, actor, None);
-        let payable = probe.declaration_payable(execution);
+        let payable = self.probe_main_card_declaration(holder, actor);
         assert!(
             matches!(payable, Ok(false)),
             "the cost quote ruled out playing {holder}, but the declaration probe found {payable:?}"

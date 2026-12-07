@@ -89,8 +89,7 @@ impl Game {
                 .cards
                 .get(&object.card)
                 .map_or(0, |definition| definition.faces.len());
-            // Most known evolve-deck cards pair with no face of the source; observing a card costs far
-            // more than checking it, so only a card that pairs is observed.
+            // Observation is more expensive than pairing, and most cards have no matching face.
             let mut card = None;
             for face in 0..count {
                 if self.evolution_pair(source, holder, face, destination)? {
@@ -231,8 +230,6 @@ impl Game {
         Ok(true)
     }
 
-    /// The declaration of `entry` for `holder`, or `None` when no known evolve-deck card pairs with it:
-    /// such an entry can never be declared, so neither the game nor the evolution is copied for it.
     fn prepare_main_evolution(
         &self,
         holder: &str,
@@ -242,6 +239,7 @@ impl Game {
         let destination = destination(entry)?;
         let base_pp = cost(entry)?;
         let forms = self.evolution_forms(holder, actor, &destination)?;
+        // An empty form list cannot pass payment.
         if forms.is_empty() {
             return Ok(None);
         }
