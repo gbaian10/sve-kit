@@ -222,6 +222,19 @@ Reverted、Cancelled 分開記錄並可繼續，不是正常終局。
 基礎 policy 控制或宿主已停止時，不詢問策略；策略無解時回傳 `PolicyFailure`，不提交任何東西。
 WASM 的 `Session.consult` 與 `SeatStrategy` 是同一個入口。
 
+`policy::Roster` 以名稱建立策略（`basic`、`random`、`lookahead`）。呼叫端傳入已衍生、只屬於該席的
+策略 seed 與預算（`Budget`）；預算只能調低該種策略本身的上限：`lookahead` 可調 `edges`（1–5,000）與
+`candidates`（1–64），其他種類不接受任何欄位，為零、超出上限或未知欄位一律拒絕。selfplay 的策略種類
+也由它建立，seed 的衍生仍由 selfplay 負責。WASM 以 `SeatStrategy.create(seat, kind, hypothesis, seed, budget)`
+建立策略，錯誤只回 `format`；需要假想牌組的種類以 `PreparedMatch.assume` 取得，輸入就是開局的 `decks`，
+依 `[P1, P2]` 席序，不論策略坐哪一席。
+
+網頁本機對局的對手席由 Worker 代答：該席仍是玩家席，但主執行緒不開它的通道，Worker 在它有新題時
+呼叫 `consult`，它的訊息與策略送出的指令都不轉出 Worker。策略沒有答案或答案被拒、而同一題仍待答時，
+以 `BasicPolicy` 重試一次，再失敗就以 `budget` 停止；`reverted`、`cancelled` 不重試，依新題重新排程。
+每局另有不與玩家共用、不重置的詢問額度。Worker 以帶編號的本機訊息 `opponent`（`thinking`、`idle`）
+告知玩家席對手是否正在思考，不帶思考內容或經過時間；`idle` 只結束同一編號的思考。
+
 ## 假想局面與一步推測
 
 策略想比較答案時，不讀權威局面，而是在停點上取得一個[假想局面](../../GLOSSARY.md)：

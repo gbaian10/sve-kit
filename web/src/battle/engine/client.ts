@@ -52,7 +52,7 @@ function stopBeforeOwnDelivery(message: StopMessage): StopMessage {
 export class SeatChannel {
   readonly seat: Seat
   readonly #port: ChannelPort
-  readonly #listeners = new Set<(message: SeatMessage) => void>()
+  readonly #listeners = new Map<(message: SeatMessage) => void, (() => void) | undefined>()
   readonly #inbox = new NoticeInbox()
   #pending:
     { id: string; resolve: (receipt: Receipt) => void; reject: (error: Error) => void } | undefined
@@ -91,10 +91,10 @@ export class SeatChannel {
       this.#port.postMessage({ kind: "auto_answer", enabled })
   }
 
-  /** Every non-receipt message, in delivery order. */
-  listen(listener: (message: SeatMessage) => void): () => void {
-    this.#listeners.add(listener)
-    return () => this.#listeners.delete(listener)
+  /** Every non-receipt message, in delivery order, with optional cleanup when the port closes. */
+  listen(receive: (message: SeatMessage) => void, onClose?: () => void): () => void {
+    this.#listeners.set(receive, onClose)
+    return () => this.#listeners.delete(receive)
   }
 
   submit(command: Command): Promise<Receipt> {
@@ -130,10 +130,11 @@ export class SeatChannel {
     this.#closed = true
     this.#port.onmessage = null
     this.#port.close()
-    this.#listeners.clear()
     this.#inbox.clear()
     this.#pending?.reject(new ChannelClosedError())
     this.#pending = undefined
+    for (const onClose of this.#listeners.values()) onClose?.()
+    this.#listeners.clear()
   }
 
   #receive(message: SeatMessage): void {
@@ -156,7 +157,7 @@ export class SeatChannel {
       this.#pending?.reject(new ChannelStoppedError(message))
       this.#pending = undefined
     }
-    for (const listener of this.#listeners) listener(message)
+    for (const receive of this.#listeners.keys()) receive(message)
   }
 }
 
@@ -183,7 +184,8 @@ export function startLocalBattle(
   const channels: Partial<Record<Seat, SeatChannel>> = {}
   const ports: Partial<Record<Seat, MessagePort>> = {}
   SEATS.forEach((seat, index) => {
-    if (options.control[index] !== "player") return
+    // The Worker answers its opponent's seat; the main thread holds no channel for it.
+    if (options.control[index] !== "player" || seat === options.opponent?.seat) return
     const { port1, port2 } = new MessageChannel()
     channels[seat] = new SeatChannel(seat, port1)
     ports[seat] = port2
@@ -192,9 +194,78 @@ export function startLocalBattle(
   return {
     channels,
     terminate() {
-      for (const channel of Object.values(channels)) channel.close()
       worker.terminate()
+      for (const channel of Object.values(channels)) channel.close()
     },
+  }
+}
+
+const OPPONENT_HINT_MS = 300
+const OPPONENT_STALL_MS = 10_000
+
+/** What the screen shows of the opponent: nothing, a thinking hint, or a stalled think. */
+export type OpponentShown = "none" | "thinking" | "stalled"
+
+/** Derives the coarse opponent status from one seat's messages for presentation. */
+export class OpponentWatch {
+  readonly #onChange: (shown: OpponentShown) => void
+  readonly #unsubscribe: () => void
+  #think: number | undefined
+  #timers: ReturnType<typeof setTimeout>[] = []
+  #shown: OpponentShown = "none"
+
+  constructor(channel: SeatChannel, onChange: (shown: OpponentShown) => void) {
+    this.#onChange = onChange
+    this.#unsubscribe = channel.listen(
+      (message) => {
+        this.#receive(message)
+      },
+      () => {
+        this.#clear()
+      },
+    )
+  }
+
+  close(): void {
+    this.#unsubscribe()
+    this.#clear()
+  }
+
+  #receive(message: SeatMessage): void {
+    if (message.kind === "opponent") {
+      if (message.state === "thinking") {
+        this.#clear()
+        this.#think = message.think
+        this.#timers = [
+          setTimeout(() => {
+            this.#show("thinking")
+          }, OPPONENT_HINT_MS),
+          setTimeout(() => {
+            this.#show("stalled")
+          }, OPPONENT_STALL_MS),
+        ]
+      } else if (message.think === this.#think) {
+        this.#clear()
+      }
+      return
+    }
+    const over =
+      message.kind === "update" &&
+      (message.input.kind === "finished" || message.input.kind === "engine_fault")
+    if (over || message.kind === "host_error" || message.kind === "load_error") this.#clear()
+  }
+
+  #clear(): void {
+    for (const timer of this.#timers) clearTimeout(timer)
+    this.#timers = []
+    this.#think = undefined
+    this.#show("none")
+  }
+
+  #show(shown: OpponentShown): void {
+    if (this.#shown === shown) return
+    this.#shown = shown
+    this.#onChange(shown)
   }
 }
 

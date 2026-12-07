@@ -5,7 +5,7 @@ import path from "node:path"
 import { describe, expect, it } from "vitest"
 
 import { type Notice, type Submit, validateHostMessage } from "../contract"
-import { BattleHost, type EngineSession, type SeatPort } from "./host"
+import { BattleHost, type EngineSession, type EngineStrategy, type SeatPort } from "./host"
 import type {
   BattleUpdate,
   Delivery,
@@ -66,6 +66,9 @@ class FakeSession implements EngineSession {
   baseline(seat: string): string {
     return this.#run(`baseline ${seat}`)
   }
+  consult(): string {
+    throw new Error("this match seats no opponent")
+  }
 }
 
 const options: MatchOptions = {
@@ -84,7 +87,7 @@ function setUp(
   validate?: ((message: unknown) => boolean) | Promise<(message: unknown) => boolean>,
 ) {
   const host = new BattleHost(
-    (setup) => create(setup),
+    (setup) => create(setup).then((session) => ({ session })),
     (bytes) => bytes.fill(7),
     validate,
   )
@@ -166,6 +169,7 @@ describe("BattleHost", () => {
         ])
       },
       baseline: () => JSON.stringify([]),
+      consult: () => "null",
     }
     setUp(() => Promise.resolve(session), { p1, p2 }, options, validateHostMessage)
     p2.send({ kind: "auto_answer", enabled: true })
@@ -322,6 +326,7 @@ describe("BattleHost", () => {
         throw new Error("unreachable")
       },
       baseline: () => "[]",
+      consult: () => "null",
     }
     setUp(() => Promise.resolve(trapping), { p1, p2 })
     p1.send({
@@ -349,6 +354,7 @@ describe("BattleHost", () => {
         start: () => "[]",
         submit: () => submitted,
         baseline: () => "[]",
+        consult: () => "null",
       }
       setUp(() => Promise.resolve(session), { p1 }, options, validateHostMessage)
       p1.send({
@@ -389,6 +395,7 @@ describe("BattleHost", () => {
           { seat: "p1", message: { kind: "receipt", request_id: "r", result: "maybe" } },
         ]),
       baseline: () => "[]",
+      consult: () => "null",
     }
     setUp(() => Promise.resolve(session), { p1 }, options, validator)
     p1.send({
@@ -400,5 +407,446 @@ describe("BattleHost", () => {
     provide(validateHostMessage)
     await settle()
     expect(p1.received).toEqual([{ kind: "host_error", format: 1, reason: "projection" }])
+  })
+})
+
+/** The contract's example of a seat with a question. */
+const baseline = JSON.parse(
+  readFileSync(
+    path.resolve(
+      import.meta.dirname,
+      "../../../../sim/battle-contract/fixtures/host/update-baseline.json",
+    ),
+    "utf8",
+  ),
+) as BattleUpdate
+
+/** `seat` is asked the question `id`, with no proven answer. */
+function asked(seat: Seat, id: string, seq: number): Delivery {
+  if (baseline.input.kind !== "question") throw new Error("the baseline example asks nothing")
+  const question = { ...baseline.input.question, id, actor: seat }
+  return {
+    seat,
+    message: {
+      ...baseline,
+      viewer: seat,
+      observation: { ...baseline.observation, viewer: seat },
+      update_seq: seq,
+      input: { kind: "question", question: { ...question, auto_answer: { kind: "not_unique" } } },
+    },
+  }
+}
+
+const ended = (seat: Seat, seq: number): Delivery => ({
+  seat,
+  message: {
+    ...waiting,
+    viewer: seat,
+    update_seq: seq,
+    input: { kind: "finished", winner: "p2", reason: "concession" },
+  },
+})
+
+const receiptOf = (seat: Seat, requestId: string, result: string): Delivery =>
+  ({
+    seat,
+    message: {
+      kind: "receipt",
+      request_id: requestId,
+      result,
+      rejection: result === "rejected" ? "invalid_submission" : null,
+    },
+  }) as Delivery
+
+type Consult = { sent: unknown; deliveries: Delivery[] } | null
+
+interface NamedStrategy extends EngineStrategy {
+  readonly name: string
+}
+
+const named = (name: string): NamedStrategy => ({ name, free: () => undefined })
+
+/** A session whose opponent answers are scripted per consult, in order. */
+interface Script {
+  start: Delivery[]
+  submit?: (submit: Submit) => Delivery[]
+  /** A string is sent as it stands, as a trapped or corrupted engine might return it. */
+  consults: ((requestId: string) => Consult | string)[]
+}
+
+class Scripted implements EngineSession {
+  readonly calls: string[] = []
+  readonly script: Script
+  constructor(script: Script) {
+    this.script = script
+  }
+  start(): string {
+    this.calls.push("start")
+    return JSON.stringify(this.script.start)
+  }
+  submit(seat: string, message: string): string {
+    const submit = JSON.parse(message) as Submit
+    this.calls.push(`submit ${seat} ${submit.command.kind}`)
+    return JSON.stringify(this.script.submit?.(submit) ?? [])
+  }
+  baseline(): string {
+    return "[]"
+  }
+  consult(seat: string, requestId: string, strategy: EngineStrategy): string {
+    this.calls.push(`consult ${seat} ${(strategy as NamedStrategy).name}`)
+    const next = this.script.consults.shift()
+    if (next === undefined) throw new Error("an unscripted consult")
+    const told = next(requestId)
+    return typeof told === "string" ? told : JSON.stringify(told)
+  }
+}
+
+const opponentOptions: MatchOptions = {
+  ...options,
+  opponent: { seat: "p2", strategy: { kind: "lookahead", budget: { edges: 1_000 } }, seed: "42" },
+}
+
+function seatOpponent(
+  session: EngineSession,
+  ports: Partial<Record<Seat, FakePort>>,
+  consults?: number,
+  matchOptions: MatchOptions = opponentOptions,
+) {
+  const seated: unknown[] = []
+  const host = new BattleHost(
+    (setup, opponent) => {
+      seated.push({ setup, opponent })
+      return Promise.resolve({
+        session,
+        opponent: { chosen: named("chosen"), basic: named("basic") },
+      })
+    },
+    (bytes) => bytes.fill(7),
+    undefined,
+    consults,
+  )
+  host.init({
+    kind: "init",
+    options: matchOptions,
+    ports: ports as unknown as InitMessage["ports"],
+  })
+  return seated
+}
+
+/** Settle Worker tasks until the queue and its timers go quiet. */
+async function drain() {
+  for (let round = 0; round < 8; round += 1) await settle()
+}
+
+const thinking = (think: number) => ({ kind: "opponent", state: "thinking", think })
+const idle = (think: number) => ({ kind: "opponent", state: "idle", think })
+const applied = (requestId: string, ...after: Delivery[]): Consult => ({
+  sent: { kind: "answer", question_id: "p2-q1", answer: { kind: "end_main_phase" } },
+  deliveries: [receiptOf("p2", requestId, "applied"), ...after],
+})
+
+describe("BattleHost opponent seat", () => {
+  it("thinks only after the player's update is out, when the opponent is asked first", async () => {
+    const p1 = new FakePort()
+    const session = new Scripted({
+      start: [update("p1", 1), asked("p2", "p2-q1", 1)],
+      consults: [(id) => applied(id, asked("p1", "p1-q1", 2), update("p2", 2))],
+    })
+    seatOpponent(session, { p1 })
+    await drain()
+    expect(session.calls).toEqual(["start", "consult p2 chosen"])
+    expect(p1.received).toEqual([
+      update("p1", 1).message,
+      thinking(1),
+      asked("p1", "p1-q1", 2).message,
+      idle(1),
+    ])
+  })
+
+  it("thinks after the player's answer is delivered, when the player is asked first", async () => {
+    const p1 = new FakePort()
+    const session = new Scripted({
+      start: [asked("p1", "p1-q1", 1), update("p2", 1)],
+      submit: (submit) => [
+        receiptOf("p1", submit.request_id, "applied"),
+        update("p1", 2),
+        asked("p2", "p2-q1", 2),
+      ],
+      consults: [(id) => applied(id, asked("p1", "p1-q2", 3), update("p2", 3))],
+    })
+    seatOpponent(session, { p1 })
+    await drain()
+    expect(session.calls).toEqual(["start"])
+    p1.send({
+      kind: "submit",
+      submit: { kind: "submit", request_id: "p1-c1", command: { kind: "concede" } },
+    })
+    await drain()
+    expect(session.calls).toEqual(["start", "submit p1 concede", "consult p2 chosen"])
+    expect(p1.received).toEqual([
+      asked("p1", "p1-q1", 1).message,
+      receiptOf("p1", "p1-c1", "applied").message,
+      update("p1", 2).message,
+      thinking(1),
+      asked("p1", "p1-q2", 3).message,
+      idle(1),
+    ])
+  })
+
+  it("never consults for a concession queued before the think", async () => {
+    const p1 = new FakePort()
+    const session = new Scripted({
+      start: [update("p1", 1), asked("p2", "p2-q1", 1)],
+      submit: (submit) => [
+        receiptOf("p1", submit.request_id, "applied"),
+        ended("p1", 2),
+        ended("p2", 2),
+      ],
+      consults: [],
+    })
+    seatOpponent(session, { p1 })
+    p1.send({
+      kind: "submit",
+      submit: { kind: "submit", request_id: "p1-c1", command: { kind: "concede" } },
+    })
+    await drain()
+    expect(session.calls).toEqual(["start", "submit p1 concede"])
+    expect(p1.received).toEqual([
+      update("p1", 1).message,
+      thinking(1),
+      receiptOf("p1", "p1-c1", "applied").message,
+      ended("p1", 2).message,
+      idle(1),
+    ])
+  })
+
+  it("runs a concession sent during a think after it, and the official result stands", async () => {
+    const p1 = new FakePort()
+    const session = new Scripted({
+      start: [update("p1", 1), asked("p2", "p2-q1", 1)],
+      submit: (submit) => [receiptOf("p1", submit.request_id, "rejected")],
+      consults: [
+        (id) => {
+          // The player concedes while the opponent thinks; the Worker is busy until it returns.
+          p1.send({
+            kind: "submit",
+            submit: { kind: "submit", request_id: "p1-c1", command: { kind: "concede" } },
+          })
+          return applied(id, ended("p1", 2), ended("p2", 2))
+        },
+      ],
+    })
+    seatOpponent(session, { p1 })
+    await drain()
+    expect(session.calls).toEqual(["start", "consult p2 chosen", "submit p1 concede"])
+    expect(p1.received).toEqual([
+      update("p1", 1).message,
+      thinking(1),
+      ended("p1", 2).message,
+      idle(1),
+      receiptOf("p1", "p1-c1", "rejected").message,
+    ])
+  })
+
+  it("does not retry a reverted or cancelled answer, and thinks again on the new question", async () => {
+    for (const result of ["reverted", "cancelled"]) {
+      const p1 = new FakePort()
+      const session = new Scripted({
+        start: [update("p1", 1), asked("p2", "p2-q1", 1)],
+        consults: [
+          (id) => ({
+            sent: null,
+            deliveries: [receiptOf("p2", id, result), update("p1", 2), asked("p2", "p2-q2", 2)],
+          }),
+          (id) => applied(id, asked("p1", "p1-q1", 3), update("p2", 3)),
+        ],
+      })
+      seatOpponent(session, { p1 })
+      await drain()
+      expect(session.calls).toEqual(["start", "consult p2 chosen", "consult p2 chosen"])
+      // The earlier think ends before the next begins, whatever arrives in between.
+      expect(p1.received).toEqual([
+        update("p1", 1).message,
+        thinking(1),
+        update("p1", 2).message,
+        idle(1),
+        thinking(2),
+        asked("p1", "p1-q1", 3).message,
+        idle(2),
+      ])
+    }
+  })
+
+  it("falls back on the basic policy once for a question still open, then stops", async () => {
+    const rejected = (id: string): Consult => ({
+      sent: { kind: "answer" },
+      deliveries: [receiptOf("p2", id, "rejected")],
+    })
+    for (const [first, second, stopped] of [
+      [() => null, (id: string) => applied(id, update("p2", 2)), false],
+      [rejected, (id: string) => applied(id, update("p2", 2)), false],
+      [() => null, () => null, true],
+      [rejected, rejected, true],
+    ] as const) {
+      const p1 = new FakePort()
+      const session = new Scripted({
+        start: [update("p1", 1), asked("p2", "p2-q1", 1)],
+        consults: [first, second],
+      })
+      seatOpponent(session, { p1 })
+      await drain()
+      expect(session.calls).toEqual(["start", "consult p2 chosen", "consult p2 basic"])
+      expect(p1.received).toEqual([
+        update("p1", 1).message,
+        thinking(1),
+        stopped ? { kind: "host_error", format: 1, reason: "budget" } : idle(1),
+      ])
+    }
+  })
+
+  it("keeps its own consult budget, retries included, and ends normally on the last consult", async () => {
+    const budget = { kind: "host_error", format: 1, reason: "budget" }
+    const run = async (consults: number, script: ((requestId: string) => Consult)[]) => {
+      const p1 = new FakePort()
+      const session = new Scripted({
+        start: [update("p1", 1), asked("p2", "p2-q1", 1)],
+        // Player commands never refill the opponent's budget.
+        submit: (submit) => [receiptOf("p1", submit.request_id, "rejected")],
+        consults: script,
+      })
+      seatOpponent(session, { p1 }, consults)
+      p1.send({
+        kind: "submit",
+        submit: { kind: "submit", request_id: "p1-c1", command: { kind: "concede" } },
+      })
+      await drain()
+      return [session.calls.filter((call) => call.startsWith("consult")).length, p1.received]
+    }
+    expect(await run(1, [(id) => applied(id, ended("p1", 2), ended("p2", 2))])).toEqual([
+      1,
+      [
+        update("p1", 1).message,
+        thinking(1),
+        receiptOf("p1", "p1-c1", "rejected").message,
+        ended("p1", 2).message,
+        idle(1),
+      ],
+    ])
+    expect(await run(1, [(id) => applied(id, update("p1", 2), asked("p2", "p2-q2", 2))])).toEqual([
+      1,
+      [
+        update("p1", 1).message,
+        thinking(1),
+        receiptOf("p1", "p1-c1", "rejected").message,
+        update("p1", 2).message,
+        idle(1),
+        thinking(2),
+        budget,
+      ],
+    ])
+    expect(await run(1, [() => null])).toEqual([
+      1,
+      [update("p1", 1).message, thinking(1), receiptOf("p1", "p1-c1", "rejected").message, budget],
+    ])
+  })
+
+  it("forwards none of the opponent's own deliveries, what it sent or why it failed", async () => {
+    const secret = "secret-hand-card-77"
+    const leaks = (received: SeatMessage[]) => JSON.stringify(received).includes(secret)
+    const p1 = new FakePort()
+    const p2 = new FakePort()
+    const private2 = asked("p2", `p2-q1-${secret}`, 1)
+    const session = new Scripted({
+      start: [update("p1", 1), private2],
+      consults: [
+        (id) => ({
+          sent: { kind: "answer", question_id: secret },
+          deliveries: [receiptOf("p2", id, "applied"), update("p1", 2), asked("p2", secret, 2)],
+        }),
+        () => {
+          throw new Error(`unreachable: ${secret}`)
+        },
+      ],
+    })
+    // A port offered for the opponent seat is never used.
+    seatOpponent(session, { p1, p2 })
+    await drain()
+    expect(session.calls).toHaveLength(3)
+    expect(p1.received).toEqual([
+      update("p1", 1).message,
+      thinking(1),
+      update("p1", 2).message,
+      idle(1),
+      thinking(2),
+      { kind: "host_error", format: 1, reason: "projection" },
+    ])
+    expect(p2.received).toEqual([])
+    expect(leaks(p1.received)).toBe(false)
+
+    for (const output of [
+      `{"sent": "${secret}"`,
+      JSON.stringify({ sent: secret, deliveries: [receiptOf("p2", secret, "rejected")] }),
+    ]) {
+      const garbled = new FakePort()
+      seatOpponent(
+        new Scripted({
+          start: [update("p1", 1), asked("p2", "p2-q1", 1)],
+          consults: [() => output],
+        }),
+        { p1: garbled },
+      )
+      await drain()
+      expect(garbled.received).toEqual([
+        update("p1", 1).message,
+        thinking(1),
+        { kind: "host_error", format: 1, reason: "projection" },
+      ])
+      expect(leaks(garbled.received)).toBe(false)
+    }
+  })
+
+  it("seats the opponent with its own seed, budget and the public lists in seat order", async () => {
+    const start = { start: [update("p1", 1)], consults: [] }
+    const fixed = seatOpponent(new Scripted(start), { p1: new FakePort() })
+    const drawn = seatOpponent(new Scripted(start), { p1: new FakePort() }, undefined, {
+      ...opponentOptions,
+      opponent: { seat: "p1", strategy: { kind: "random" } },
+    })
+    await drain()
+    const decks = JSON.stringify(options.decks)
+    expect(fixed).toEqual([
+      {
+        setup: expect.not.stringContaining("42") as unknown,
+        opponent: { seat: "p2", kind: "lookahead", budget: '{"edges":1000}', seed: 42n, decks },
+      },
+    ])
+    expect(drawn).toEqual([
+      {
+        setup: expect.stringContaining(`"seed":"${"07".repeat(16)}"`) as unknown,
+        opponent: { seat: "p1", kind: "random", budget: "{}", seed: 0x0707070707070707n, decks },
+      },
+    ])
+  })
+
+  it("refuses a policy seat or an invalid fixed strategy seed before loading", async () => {
+    const badSeeds = ["0x7", "-1", "18446744073709551616"]
+    for (const matchOptions of [
+      { ...opponentOptions, control: ["player", "policy"] } satisfies MatchOptions,
+      ...badSeeds.map((seed): MatchOptions => ({
+        ...opponentOptions,
+        opponent: { seat: "p2", strategy: { kind: "random" }, seed },
+      })),
+    ]) {
+      const p1 = new FakePort()
+      const seated = seatOpponent(
+        new Scripted({ start: [], consults: [] }),
+        { p1 },
+        undefined,
+        matchOptions,
+      )
+      await drain()
+      expect(seated).toEqual([])
+      expect(p1.received).toEqual([{ kind: "load_error", code: "format" }])
+    }
   })
 })

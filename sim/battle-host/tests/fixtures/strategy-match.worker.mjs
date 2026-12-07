@@ -11,12 +11,18 @@ port.onmessage = ({ data }) => {
   const prepared = new PreparedMatch(data.inputs, data.programs)
   try {
     const session = prepared.open(JSON.stringify(data.setup))
-    const strategies = data.seats.map((named, index) => {
-      const seat = index === 0 ? "p1" : "p2"
-      return named.strategy === "random"
-        ? SeatStrategy.random(seat, BigInt(named.seed))
-        : SeatStrategy.basic(seat)
-    })
+    // A kind that supposes assumes the setup's decks, in seat order, as the Worker does.
+    const strategies = data.seats.map((named, index) =>
+      SeatStrategy.create(
+        index === 0 ? "p1" : "p2",
+        named.strategy,
+        SeatStrategy.supposes(named.strategy)
+          ? prepared.assume(JSON.stringify(data.setup.decks))
+          : undefined,
+        BigInt(named.seed ?? 0),
+        "{}",
+      ),
+    )
     try {
       const start = session.start()
       const answers = data.actors.map((seat, index) =>

@@ -61,8 +61,7 @@ export function PracticeMatch({ build }: { readonly build: BattleBuild }) {
 
   useEffect(() => {
     if (catalogue !== "ready") return
-    // The first question is prepared while the match is in the lobby. Nothing answers it
-    // until the player enters. The policy seat never has a main-thread port.
+    // Open in the lobby so the player's first question is ready when they enter.
     const battle = startLocalBattle(build.options)
     const channel = battle.channels.p1
     if (!channel) {
@@ -84,7 +83,8 @@ export function PracticeMatch({ build }: { readonly build: BattleBuild }) {
       },
     }
     const unsubscribe = channel.listen((incoming) => {
-      if (incoming.kind === "baseline_start") return
+      // The opponent's thinking hint is not part of the battle contract's messages.
+      if (incoming.kind === "baseline_start" || incoming.kind === "opponent") return
       const message: HostMessage =
         incoming.kind === "load_error"
           ? { kind: "host_error", format: 1, reason: "projection" }

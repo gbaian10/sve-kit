@@ -2,15 +2,18 @@
 import { readFileSync } from "node:fs"
 import path from "node:path"
 
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import type { Notice } from "../contract"
 import {
   type BattleWorker,
   ChannelClosedError,
+  type ChannelPort,
   ChannelStoppedError,
   CommandOutstandingError,
   HotSeat,
+  type OpponentShown,
+  OpponentWatch,
   SeatChannel,
   startLocalBattle,
 } from "./client"
@@ -364,5 +367,129 @@ describe("startLocalBattle", () => {
     port.postMessage(update("p2", 1))
     await tick()
     expect(seen).toEqual([])
+  })
+
+  it("holds no channel for the opponent and clears the player's watch on terminate", async () => {
+    let init: InitMessage | undefined
+    const worker: BattleWorker = {
+      postMessage(message) {
+        init = message
+      },
+      terminate: () => undefined,
+    }
+    const deck = { construction: { kind: "class" as const, value: "c" }, main: [], evolve: [] }
+    const battle = startLocalBattle(
+      {
+        decks: [deck, deck],
+        control: ["player", "player"],
+        max_submissions: 1,
+        opponent: { seat: "p1", strategy: { kind: "basic" } },
+      },
+      () => worker,
+    )
+    expect(Object.keys(battle.channels)).toEqual(["p2"])
+    expect(Object.keys(init?.ports ?? {})).toEqual(["p2"])
+    const port = init?.ports.p2
+    const channel = battle.channels.p2
+    if (port === undefined || channel === undefined) throw new Error("p2 channel missing")
+    opened.push(port)
+    const shown: OpponentShown[] = []
+    vi.useFakeTimers()
+    try {
+      const watch = new OpponentWatch(channel, (now) => shown.push(now))
+      await new Promise<void>((resolve) => {
+        const unsubscribe = channel.listen(() => {
+          unsubscribe()
+          resolve()
+        })
+        port.postMessage({ kind: "opponent", state: "thinking", think: 1 })
+      })
+      vi.advanceTimersByTime(300)
+      expect(shown).toEqual(["thinking"])
+      battle.terminate()
+      vi.advanceTimersByTime(10_000)
+      expect(shown).toEqual(["thinking", "none"])
+      watch.close()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
+describe("OpponentWatch", () => {
+  /** A watch on a channel whose Worker end the test speaks for, synchronously. */
+  function watched() {
+    const port: ChannelPort = {
+      onmessage: null,
+      postMessage: () => undefined,
+      close: () => undefined,
+    }
+    const channel = new SeatChannel("p1", port)
+    const shown: OpponentShown[] = []
+    const watch = new OpponentWatch(channel, (now) => shown.push(now))
+    const say = (message: SeatMessage) => {
+      port.onmessage?.({ data: message } as MessageEvent<SeatMessage>)
+    }
+    return { watch, shown, say }
+  }
+  const thinking = (think: number) => ({ kind: "opponent", state: "thinking", think }) as const
+  const idle = (think: number) => ({ kind: "opponent", state: "idle", think }) as const
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it("hints after a delay, offers to end a stalled think, and lets only its own idle end it", () => {
+    vi.useFakeTimers()
+    const { watch, shown, say } = watched()
+    say(thinking(1))
+    vi.advanceTimersByTime(299)
+    expect(shown).toEqual([])
+    // The next think replaces the first before the hint is due; the first one's idle comes later.
+    say(thinking(2))
+    say(idle(1))
+    vi.advanceTimersByTime(300)
+    expect(shown).toEqual(["thinking"])
+    vi.advanceTimersByTime(9_699)
+    expect(shown).toEqual(["thinking"])
+    vi.advanceTimersByTime(1)
+    expect(shown).toEqual(["thinking", "stalled"])
+    say(idle(1))
+    expect(shown).toEqual(["thinking", "stalled"])
+    say(idle(2))
+    expect(shown).toEqual(["thinking", "stalled", "none"])
+    // A quick think shows nothing at all.
+    say(thinking(3))
+    say(idle(3))
+    vi.advanceTimersByTime(10_000)
+    expect(shown).toEqual(["thinking", "stalled", "none"])
+    watch.close()
+  })
+
+  it("clears on the end of the match, on a stop and on close", () => {
+    vi.useFakeTimers()
+    const finished = {
+      ...update("p1", 2),
+      input: { kind: "finished", winner: "p2", reason: "concession" },
+    }
+    for (const end of [
+      finished as BattleUpdate,
+      { ...update("p1", 2), input: { kind: "engine_fault", can_concede: false } } as BattleUpdate,
+      { kind: "host_error", format: 1, reason: "budget" } as const,
+      { kind: "load_error", code: "engine" } as const,
+      undefined,
+    ]) {
+      const { watch, shown, say } = watched()
+      say(thinking(1))
+      vi.advanceTimersByTime(300)
+      expect(shown).toEqual(["thinking"])
+      if (end === undefined) watch.close()
+      else say(end)
+      expect(shown).toEqual(["thinking", "none"])
+      // No timer of the ended think fires later.
+      vi.advanceTimersByTime(10_000)
+      expect(shown).toEqual(["thinking", "none"])
+      watch.close()
+    }
   })
 })
