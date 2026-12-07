@@ -340,6 +340,12 @@ pub(in crate::game::internal) struct PlannedAbility {
     // The structural keyword check rebuilds its IR, and the checked definition is immutable.
     printed_keyword: Option<KeywordId>,
 }
+// The plan is compiled from the definition, so equal definitions plan alike.
+impl PartialEq for PlannedAbility {
+    fn eq(&self, other: &Self) -> bool {
+        self.located() == other.located() && self.printed_keyword == other.printed_keyword
+    }
+}
 impl Deref for PlannedAbility {
     type Target = Located<Ability>;
     fn deref(&self) -> &Self::Target {
