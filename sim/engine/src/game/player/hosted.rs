@@ -128,6 +128,7 @@ impl HostedGame {
     }
 
     pub(crate) fn deferred_question(&self) -> Option<(Viewer, QuestionToken, QuestionPurpose)> {
+        // Once a reader has built this stop, answers go through that question.
         if self.0.player_inputs.0.as_ref()?.get().is_some() {
             return None;
         }

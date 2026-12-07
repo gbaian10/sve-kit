@@ -138,6 +138,8 @@ impl Game {
         })
     }
 
+    // Only a hypothetical copy (it has a deal) leaves these stops unbuilt.
+    // Errors in deferred options surface when a caller requests those options.
     pub(super) fn deferred_question(&self) -> Option<(Viewer, QuestionToken, QuestionPurpose)> {
         if self.replay.deal.is_none()
             || self.player_fault.is_some()

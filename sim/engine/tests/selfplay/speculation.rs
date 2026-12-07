@@ -486,13 +486,13 @@ fn a_deferred_quick_window_projects_and_accepts_the_eager_option() {
     eager.advance_player_input();
     deferred.advance_player_input();
     assert_eq!(deferred.input(Viewer::P2), eager.input(Viewer::P2));
-    let input = eager.input(Viewer::P1);
-    assert_eq!(deferred.input(Viewer::P1), input);
-    let Input::Question(question) = input else {
-        unreachable!("the other seat gets the Quick question");
+    let eager_input = eager.input(Viewer::P1);
+    assert_eq!(deferred.input(Viewer::P1), eager_input);
+    let Input::Question(question) = eager_input else {
+        panic!("the other seat gets the Quick question");
     };
     let QuestionShape::Decision(DecisionShape::Quick { options, .. }) = question.shape else {
-        unreachable!("expected a Quick window");
+        panic!("expected a Quick window");
     };
     assert_eq!(options.len(), 1);
     let answer = Command::Answer {

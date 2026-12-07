@@ -427,6 +427,10 @@ impl Game {
         }
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "One submission owns intent validation, execution and rollback."
+    )]
     pub(super) fn submit_player_main_action(
         &mut self,
         actor: Viewer,
