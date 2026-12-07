@@ -147,8 +147,8 @@ pub(super) struct ObjectTable {
     )]
     pages: Arc<Vec<Arc<Page>>>,
     order: Arc<ObjectOrder>,
-    // Every object read looks its ID up here, and SipHash dominated the lookup on these short keys.
-    // The map is only probed, never iterated, so its random seed cannot reach a result.
+    // Profiling showed that hashing these short IDs was a significant lookup cost.
+    // The sorted object order keeps iteration and output independent of the hash seed.
     slots_by_id: Arc<HashMap<Arc<str>, ObjectSlot, RandomState>>,
     ex_and_equipment: OnceLock<Option<Arc<[ObjectSlot]>>>,
 }
