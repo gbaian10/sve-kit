@@ -21,7 +21,7 @@ mod selection;
 
 pub(crate) use facts::{PrintedCost, PrintedFaceFacts};
 pub use rule_bindings::{EngineIdentityInput, FaceIdentity};
-pub(crate) use selection::RuntimeCards;
+pub(crate) use selection::{AdmissionRevision, RuntimeCards};
 pub use selection::{CurrentSelectionLoader, ProgramPrinting, SelectedEffects, SnapshotPrograms};
 
 /// Card facts from the sole versioned card database snapshot.

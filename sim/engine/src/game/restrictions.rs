@@ -26,7 +26,7 @@ impl Game {
         {
             return Ok(true);
         }
-        self.require_ability_sources(&format!("restriction {action}"))?;
+        self.require_ability_sources(format_args!("restriction {action}"))?;
         Ok(false)
     }
 }

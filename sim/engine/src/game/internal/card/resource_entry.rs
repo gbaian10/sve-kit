@@ -6,6 +6,7 @@ use super::{
     Ability, AbilityOrigin, Action, CostSpec, Expr, Game, Int, KeywordId, Located, Nat, Node,
     Result, invalid, seat_name, unsupported,
 };
+use crate::game::RESOURCE_LINKS;
 use crate::game::internal::player::CandidateLinks;
 use crate::game::object_state::Flag;
 use crate::game::player::SelectionQuestion;
@@ -294,7 +295,7 @@ pub(super) fn check(located: &Located<Ability>) -> Result<()> {
 impl Game {
     pub(in crate::game) fn internal_resource_links_valid(&self, holder: &str) -> Result<bool> {
         let source = self.object(holder)?;
-        for (kind, zone) in [("出走", "race"), ("憑依", "drive")] {
+        for (kind, zone) in RESOURCE_LINKS {
             for linked in source.state.resource_members(kind) {
                 let resource = linked.ok_or_else(|| invalid("invalid resource entry link"))?;
                 if !self.internal_resource_link_current(holder, resource, zone)? {

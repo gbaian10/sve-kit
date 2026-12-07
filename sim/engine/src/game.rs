@@ -64,7 +64,7 @@ use turn_state::{Flow, GameOutcome, Room, Turn};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::catalog::{Catalog, PrintedFaceFacts, PrintingSlot};
+use crate::catalog::{Catalog, PrintedFaceFacts, PrintingSlot, RuntimeCards};
 use crate::random::Random;
 use crate::{EngineFailure, Result, invalid};
 
@@ -128,6 +128,32 @@ struct Object {
     state: ObjectState,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     copied_characteristics: Option<CopiedCharacteristics>,
+}
+
+pub(in crate::game) const RESOURCE_LINKS: [(&str, &str); 2] = [("出走", "race"), ("憑依", "drive")];
+
+impl Object {
+    fn uses_unmodified_front_face(&self) -> bool {
+        self.copied_characteristics.is_none()
+            && self.state.evolved_with().is_none()
+            && self.state.is_front()
+    }
+
+    /// `require_object_abilities` accepts such an object without reading anything else.
+    fn has_admitted_front_face(&self, definitions: &RuntimeCards) -> bool {
+        self.uses_unmodified_front_face()
+            && self
+                .printing_slot
+                .is_some_and(|slot| definitions.is_loaded(slot))
+    }
+
+    /// When the table key matches, loaded fixture validation only needs these state fields.
+    fn carries_fixture_state(&self) -> bool {
+        !self.state.fixture_keywords().is_empty()
+            || RESOURCE_LINKS
+                .iter()
+                .any(|(kind, _)| self.state.resource_members(kind).next().is_some())
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -876,22 +902,38 @@ impl Game {
             .text(ObjectText::CardType)
             .unwrap_or(&self.printed_face(object)?.kind))
     }
-    fn objects_to_validate(&self) -> impl Iterator<Item = &Object> {
+    fn needs_validation(&self, object: &Object) -> bool {
         // Erased objects retain their identities for earlier effects, but cannot supply a rule
         // or require a printing to have been admitted by a hypothetical deck.
+        self.replay.deal.is_none() || object.zone != "void"
+    }
+
+    fn objects_to_validate(&self) -> impl Iterator<Item = &Object> {
         self.state
             .objects
             .values()
-            .filter(|object| self.replay.deal.is_none() || object.zone != "void")
+            .filter(|object| self.needs_validation(object))
     }
 
-    fn require_ability_sources(&self, query: &str) -> Result<()> {
-        if !self.card_runtime.is_empty() {
-            // A subscription can originate outside the field.
-            let query = format!("{query} active zones");
-            for object in self.objects_to_validate() {
-                self.require_object_abilities(object, &query)?;
-            }
+    fn require_ability_sources(&self, query: impl fmt::Display) -> Result<()> {
+        if self.card_runtime.is_empty() {
+            return Ok(());
+        }
+        // Page proofs vouch for objects with an admitted front face; check only the rest.
+        if self
+            .state
+            .objects
+            .unproven_sources(self.card_runtime.definitions())
+            .filter(|object| self.needs_validation(object))
+            .all(|object| self.require_object_abilities(object, "").is_ok())
+        {
+            return Ok(());
+        }
+        // Rescan in key order, so a failure names the same object and query as a full scan.
+        // A subscription can originate outside the field.
+        let query = format!("{query} active zones");
+        for object in self.objects_to_validate() {
+            self.require_object_abilities(object, &query)?;
         }
         Ok(())
     }

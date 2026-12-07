@@ -290,19 +290,41 @@ impl PlannedAbility {
         self.plan.reads_play_counts
     }
 
+    pub(in crate::game::internal) fn reads_subject_snapshot(&self) -> bool {
+        self.plan.reads_subject_snapshot
+    }
+
     pub(in crate::game::internal) const fn printed_keyword(&self) -> Option<KeywordId> {
         self.printed_keyword
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub(in crate::game::internal) struct BodyPlan {
     tokens: BTreeMap<InstructionId, tokens::TokenPlan>,
     grants: Vec<(Option<Instruction>, PlannedAbility)>,
     delays: BTreeMap<InstructionId, (Instruction, Arc<Self>)>,
     unconditional_numbers: Vec<ReceiptId>,
     reads_play_counts: bool,
+    reads_subject_snapshot: bool,
 }
+
+#[expect(
+    clippy::missing_fields_in_debug,
+    reason = "The derived snapshot flag is omitted to preserve rollback dumps."
+)]
+impl fmt::Debug for BodyPlan {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("BodyPlan")
+            .field("tokens", &self.tokens)
+            .field("grants", &self.grants)
+            .field("delays", &self.delays)
+            .field("unconditional_numbers", &self.unconditional_numbers)
+            .field("reads_play_counts", &self.reads_play_counts)
+            .finish()
+    }
+}
+
 impl BodyPlan {
     fn compile(program: &Program, source: &SourceSpan) -> Result<Self> {
         let mut compiler = Compiler::new(source);
@@ -423,6 +445,7 @@ impl Compiler {
             delays: self.delays,
             unconditional_numbers: unconditional_numbers(body),
             reads_play_counts: self.reads_play_counts,
+            reads_subject_snapshot: body.is_some_and(reads_subject_snapshot),
         })
     }
     fn observe(&mut self, node: NodeRef<'_>) -> Result<Traversal> {
@@ -485,6 +508,22 @@ impl Compiler {
         }
         Ok(Traversal::Descend)
     }
+}
+
+/// Whether the body reads its event subject's unique name, event snapshot or LKI.
+fn reads_subject_snapshot(body: &Program) -> bool {
+    struct Reads(bool);
+    impl Visitor for Reads {
+        fn require(&mut self, code: &'static str, _path: &str) {
+            self.0 |= matches!(
+                code,
+                "value.unique-name" | "value.event-snapshot" | "reference.lki"
+            );
+        }
+    }
+    let mut reads = Reads(false);
+    walk::program(body, "", &mut reads);
+    reads.0
 }
 
 fn unconditional_numbers(body: Option<&Program>) -> Vec<ReceiptId> {
