@@ -10,6 +10,7 @@ use alloc::sync::Arc;
 #[cfg(feature = "bench-probes")]
 use core::ptr::from_ref;
 use core::{fmt, iter, result};
+use foldhash::fast::RandomState;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -146,7 +147,9 @@ pub(super) struct ObjectTable {
     )]
     pages: Arc<Vec<Arc<Page>>>,
     order: Arc<ObjectOrder>,
-    slots_by_id: Arc<HashMap<Arc<str>, ObjectSlot>>,
+    // Profiling showed that hashing these short IDs was a significant lookup cost.
+    // The sorted object order keeps iteration and output independent of the hash seed.
+    slots_by_id: Arc<HashMap<Arc<str>, ObjectSlot, RandomState>>,
     ex_and_equipment: OnceLock<Option<Arc<[ObjectSlot]>>>,
 }
 
