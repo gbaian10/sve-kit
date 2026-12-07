@@ -170,7 +170,6 @@ impl Serialize for ZoneObject {
 }
 
 impl Member {
-    /// The zone entry for an object of `objects`, sharing that table's identifier.
     pub(super) fn placed(objects: &ObjectTable, id: &str) -> Self {
         let slot = objects.slot(id);
         let id = slot

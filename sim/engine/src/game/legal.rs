@@ -26,13 +26,14 @@ impl<'game> AttackCheck<'game> {
             return Ok(vec![]);
         }
         let mut guards = Vec::new();
-        for guard in self.game.zone_ids(other(self.controller), "field") {
-            if self.game.object(guard)?.state.is(Flag::Acted)
-                && self.game.object_type(guard)?.contains("フォロワー")
+        for slot in self.game.zone_slots(other(self.controller), "field") {
+            let slot = slot?;
+            if self.game.object(slot)?.state.is(Flag::Acted)
+                && self.game.object_type(slot)?.contains("フォロワー")
             {
-                let keywords = self.game.keywords(guard)?;
+                let keywords = self.game.keywords(slot)?;
                 if keywords.contains("guard") && !keywords.contains("intimidate") {
-                    guards.push(guard);
+                    guards.push(self.game.slot_id(slot)?);
                 }
             }
         }

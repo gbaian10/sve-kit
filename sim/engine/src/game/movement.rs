@@ -310,7 +310,7 @@ impl Game {
             .flat_map(|seat| self.zone_ids(seat.name(), "field"))
     }
 
-    /// Field members in `field_members` order, as slots for the queries that follow.
+    /// Provider resolution and its first error depend on field member order.
     pub(super) fn field_slots(&self) -> impl Iterator<Item = Result<ObjectSlot>> {
         Seat::ALL
             .into_iter()

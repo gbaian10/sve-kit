@@ -13,7 +13,7 @@ use crate::game::internal::grant;
 use crate::game::internal::source::SourceSnapshot;
 use crate::game::internal::{DamageOccurrence, SubjectHistoryEvent};
 use crate::game::object_state::ObjectNumber;
-use crate::game::object_table::Locate;
+use crate::game::object_table::{Locate, ObjectSlot};
 #[cfg(feature = "runner")]
 use crate::game::{Numbering, Step};
 use crate::game::{int, string};
@@ -614,7 +614,7 @@ impl Game {
         self.internal_admit_pending(pending)
     }
 
-    fn damage_abilities(&self, holder: &str) -> Result<Vec<EffectiveAbility>> {
+    fn damage_abilities(&self, holder: ObjectSlot) -> Result<Vec<EffectiveAbility>> {
         let printed = self.timing_abilities(holder)?;
         let printed_drain = printed
             .iter()
@@ -643,10 +643,12 @@ impl Game {
             .field_members()
             .filter(|holder| {
                 static_grants_possible
-                    || self.state.objects.get(holder).is_none_or(|object| {
-                        self.admitted_front_without_local_definitions(holder, object)
-                            .is_none_or(AdmittedCard::front_observes_damage)
-                            || self.installed_drain_grant(holder, object).is_some()
+                    || self.state.objects.slot(holder).is_none_or(|slot| {
+                        self.state.objects.at(slot).is_none_or(|object| {
+                            self.admitted_front_without_local_definitions(slot, object)
+                                .is_none_or(AdmittedCard::front_observes_damage)
+                                || self.installed_drain_grant(slot, object).is_some()
+                        })
                     })
             })
             .map(str::to_owned)
@@ -656,7 +658,7 @@ impl Game {
             let slot = self.locate(&holder)?;
             self.require_internal_abilities(slot, "field damage observer")?;
             let controller = player_id(&self.object(slot)?.controller)?;
-            for ability in self.damage_abilities(&holder)? {
+            for ability in self.damage_abilities(slot)? {
                 let Some(trigger) = &ability.definition.node.trigger else {
                     continue;
                 };

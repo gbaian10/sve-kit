@@ -852,7 +852,6 @@ impl Game {
         self.zone(seat, zone).iter().filter_map(Member::id)
     }
 
-    /// The zone's objects in order, without looking their identifiers up again.
     fn zone_slots(&self, seat: &str, zone: &str) -> impl Iterator<Item = Result<ObjectSlot>> {
         self.zone(seat, zone)
             .iter()

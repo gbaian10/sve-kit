@@ -770,7 +770,7 @@ impl Game {
             physical: self.physical_card_face(slot)?,
             public: self.public_card_disclosure(slot)?,
             face_up,
-            properties: self.observed_card_properties(perspective, id)?,
+            properties: self.observed_card_properties(perspective, slot)?,
         })
     }
 
@@ -818,9 +818,9 @@ impl Game {
     pub(in crate::game) fn observed_card_properties(
         &self,
         perspective: Viewer,
-        id: &str,
+        holder: impl Locate,
     ) -> Result<CardProperties> {
-        let slot = self.locate(id)?;
+        let slot = self.locate(holder)?;
         let object = self.object(slot)?;
         let (card, face) = if let Some(copied) = &object.copied_characteristics {
             (
@@ -836,7 +836,7 @@ impl Game {
             (&source.card, face)
         };
         let state = card_state_visible(perspective, object)
-            .then(|| self.observed_card_state(perspective, id, slot, object))
+            .then(|| self.observed_card_state(perspective, slot, object))
             .transpose()?;
         Ok(CardProperties {
             card: card.clone(),
@@ -853,10 +853,10 @@ impl Game {
     fn observed_card_state(
         &self,
         perspective: Viewer,
-        id: &str,
         slot: ObjectSlot,
         object: &Object,
     ) -> Result<CardState> {
+        let id = self.slot_id(slot)?;
         let mut counters = Vec::new();
         if let Some(values) = object.state.counters() {
             for (key, amount) in values {

@@ -771,7 +771,7 @@ impl Game {
                 .any(|ability| ability.node.declarations.iter().any(grants_drain))
     }
 
-    pub(super) fn internal_drain_grant(&self, holder: &str) -> Result<Option<GrantOrigin>> {
+    pub(super) fn internal_drain_grant(&self, holder: ObjectSlot) -> Result<Option<GrantOrigin>> {
         let object = self.object(holder)?;
         if object.zone != "field" {
             return Ok(None);
@@ -787,10 +787,13 @@ impl Game {
 
     pub(in crate::game::internal) fn installed_drain_grant(
         &self,
-        holder: &str,
+        holder: ObjectSlot,
         object: &Object,
     ) -> Option<&GrantOrigin> {
-        let state = self.state.ir_keywords.get(holder)?;
+        if self.state.ir_keywords.is_empty() {
+            return None;
+        }
+        let state = self.state.ir_keywords.get(self.slot_id(holder).ok()?)?;
         if state.generation != object.generation {
             return None;
         }

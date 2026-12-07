@@ -23,7 +23,7 @@ impl Game {
     ) -> Result<bool> {
         let slot = self.locate(holder)?;
         let object = self.object(slot)?;
-        if !self.is_object_printing_loaded(object) || !self.card_play_permission(holder, actor)? {
+        if !self.is_object_printing_loaded(object) || !self.card_play_permission(slot, actor)? {
             return Ok(false);
         }
         let kind = self.object_type(slot)?;

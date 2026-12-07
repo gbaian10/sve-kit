@@ -226,7 +226,7 @@ impl ObjectTable {
         self.entry(slot).map(|(_, object)| object)
     }
 
-    /// The identifier the table files this slot under.
+    /// Saved fixtures can carry an embedded object ID different from the table key.
     pub(super) fn id_at(&self, slot: ObjectSlot) -> Option<&str> {
         self.key_at(slot).map(AsRef::as_ref)
     }
