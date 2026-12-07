@@ -40,6 +40,12 @@ impl<T> Clone for Shared<T> {
     }
 }
 
+impl<T: PartialEq> PartialEq for Shared<T> {
+    fn eq(&self, other: &Self) -> bool {
+        **self == **other
+    }
+}
+
 impl<T> Shared<T> {
     pub(in crate::game) fn new(items: Vec<T>) -> Self {
         Self((!items.is_empty()).then(|| Arc::new(items)))

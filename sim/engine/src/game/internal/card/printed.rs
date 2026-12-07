@@ -18,7 +18,7 @@ use crate::ir::{
 use serde_json::Value;
 
 /// A current printed ability, and the single-event abilities a compound trigger is planned as.
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub(in crate::game::internal) struct PrintedPlan {
     ability: PlannedAbility,
     alternatives: Option<Vec<PlannedAbility>>,

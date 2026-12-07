@@ -121,14 +121,14 @@ fn specification_with_x(action: &Action, x: Option<PaidX>) -> Option<(&[TokenSpe
         .then_some((tokens, zone))
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::game::internal) struct TokenPlan {
     instruction: Instruction,
     destination: DestinationPlan,
     counts: Vec<CountPlan>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 enum DestinationPlan {
     Single(ZoneRef),
     Split,

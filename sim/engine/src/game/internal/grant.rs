@@ -39,7 +39,7 @@ struct KeywordGrant {
     definitions: Vec<u64>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub(in crate::game::internal) struct EffectiveAbility {
     pub definition: super::admission::PlannedAbility,
     pub grant: Option<GrantOrigin>,

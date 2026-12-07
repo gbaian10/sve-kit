@@ -54,7 +54,7 @@ impl CostConditionPlan {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct CountPlan(Natural);
 
 #[derive(Clone, Debug)]
@@ -97,7 +97,7 @@ impl AmountPlan {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 enum Natural {
     Literal(u64),
     PaidX(Binding<Nat>),
@@ -108,7 +108,7 @@ enum Natural {
     Conditional(Box<Boolean>, Box<Self>, Box<Self>),
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 enum Integer {
     Literal(i64),
     Effect(Box<Expr<Int>>),
@@ -117,7 +117,7 @@ enum Integer {
     Conditional(Box<Boolean>, Box<Self>, Box<Self>),
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 enum Boolean {
     Literal(bool),
     Effect(Box<Expr<Bool>>),
