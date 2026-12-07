@@ -34,6 +34,7 @@ pub use evolution::{
 pub use hosted::HostedGame;
 pub(super) use hosted::InputCache;
 pub(in crate::game) use main_actions::ActivationOption;
+pub(crate) use main_actions::MainKind;
 pub use main_actions::{
     AttackTarget, MainActionAnswer, MainActions, MainIntent, MainIntentId, MainIntentKind,
 };

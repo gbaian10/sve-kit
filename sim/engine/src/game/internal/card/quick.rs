@@ -17,7 +17,9 @@ use crate::ir::{
     PlayerRelation, PlayerSet, Procedure, QuickWindow, Visibility, WellFormedProcedure,
 };
 use crate::ir::{Cardinality, Nat, TextQuantifier, ZoneKind};
+use alloc::sync::Arc;
 use serde_json::{Value, json};
+use std::sync::OnceLock;
 
 const QUICK_ZONES: [&str; 5] = ["field", "hand", "ex", "cemetery", "banish"];
 
@@ -44,12 +46,26 @@ struct Candidate {
     ability: Option<super::super::admission::PlannedAbility>,
 }
 
+#[derive(Debug, Default)]
+struct QuickOptions {
+    visible: Vec<QuickOption>,
+    actions: Vec<Candidate>,
+}
+
+#[derive(Debug)]
+struct DeferredOptions {
+    // Preflight reads the state before the question claims its epoch.
+    before: Game,
+    options: OnceLock<Result<QuickOptions>>,
+}
+
 #[derive(Clone, Debug)]
 pub(in crate::game::internal) struct Question {
     pub(in crate::game::internal) view: DecisionView,
     procedure: WellFormedProcedure,
     continuation: Flow,
     actions: Vec<Candidate>,
+    deferred: Option<Arc<DeferredOptions>>,
 }
 
 pub(super) fn check_spell_face(
@@ -189,7 +205,7 @@ impl Game {
 
     pub(in crate::game::internal) fn internal_quick_spell(&self, holder: &str) -> Result<bool> {
         self.require_internal_abilities(holder, "Quick permission")?;
-        for ability in self.internal_printed_abilities(holder)? {
+        for ability in self.printed_ability_plans_matching(holder, card_permission)? {
             if let Some(condition) = card_condition(&ability.node) {
                 let execution = self.provider_execution(holder, None)?;
                 if execution.boolean(self, condition)?.0 {
@@ -206,6 +222,15 @@ impl Game {
     /// # Errors
     /// Rejects an unfinished play/check or an unsupported whole-card intervention atomically.
     pub fn internal_quick_choice(&mut self) -> Result<Option<DecisionView>> {
+        self.prepare_quick_choice(false)?;
+        self.card_runtime
+            .quick
+            .as_ref()
+            .map(Question::full_view)
+            .transpose()
+    }
+
+    pub(in crate::game) fn prepare_quick_choice(&mut self, defer: bool) -> Result<()> {
         if self.typed.is_some()
             || self.card_runtime.checkpoint.is_some()
             || self.card_runtime.has_pending()
@@ -214,24 +239,60 @@ impl Game {
         {
             return Err(invalid("Quick waits for the complete check timing"));
         }
-        if let Some(question) = &self.card_runtime.quick {
-            return Ok(Some(question.view.clone()));
+        if self.card_runtime.quick.is_some() {
+            return Ok(());
         }
         let Some(window) = self.quick_window() else {
-            return Ok(None);
+            return Ok(());
         };
-        let before = self.clone();
-        let result = self.prepare_quick(window);
-        if result.is_err() {
-            *self = before;
-        }
-        result.map(Some)
+        let question = self.prepare_quick(window, defer)?;
+        self.state.ir_epoch = question.view.token.epoch;
+        self.card_runtime.quick = Some(question);
+        Ok(())
     }
 
-    fn prepare_quick(&mut self, window: QuickWindow) -> Result<DecisionView> {
+    fn prepare_quick(&self, window: QuickWindow, defer: bool) -> Result<Question> {
         self.check_internal_resources()?;
         self.check_internal_fixture()?;
         let actor = super::player_id(super::super::super::other(self.active()))?;
+        let QuickOptions {
+            visible: options,
+            actions,
+        } = if defer {
+            QuickOptions::default()
+        } else {
+            self.quick_options(actor)?
+        };
+        let procedure = procedure(window)?;
+        let epoch = self
+            .state
+            .ir_epoch
+            .checked_add(1)
+            .ok_or_else(|| invalid("IR epoch exhausted"))?;
+        let view = DecisionView {
+            token: DecisionToken {
+                execution: ExecutionId(epoch),
+                decision: DecisionId(0),
+                epoch,
+            },
+            actor,
+            domain: InputDomain::Quick { window, options },
+        };
+        Ok(Question {
+            view,
+            procedure,
+            continuation: self.state.flow.clone(),
+            actions,
+            deferred: defer.then(|| {
+                Arc::new(DeferredOptions {
+                    before: self.clone(),
+                    options: OnceLock::new(),
+                })
+            }),
+        })
+    }
+
+    fn quick_options(&self, actor: PlayerId) -> Result<QuickOptions> {
         let seat = seat_name(actor)?;
         let mut actions = Vec::new();
         let mut options = Vec::new();
@@ -247,7 +308,9 @@ impl Game {
             {
                 continue;
             }
-            let abilities = self.internal_printed_abilities(holder)?;
+            let abilities = self.printed_ability_plans_matching(holder, |ability| {
+                ability.kind == AbilityKind::Spell || printed_activation(ability)
+            })?;
             for located in abilities {
                 let ability = &located.node;
                 let spell = ability.kind == AbilityKind::Spell;
@@ -263,17 +326,15 @@ impl Game {
                         && !self.restricted(holder, "play")?
                         && !self.internal_card_play_forbidden(holder, actor)?
                 } else {
-                    printed_activation(ability)
-                        && matches!(
-                            (object.zone.as_str(), ability.active_zones.as_slice()),
-                            ("field", [ZoneKind::Field])
-                                | ("hand", [ZoneKind::Hand])
-                                | ("cemetery", [ZoneKind::Cemetery])
-                        )
-                        && super::quick_activation_type(
-                            self.object_type(holder)?,
-                            &ability.active_zones,
-                        )
+                    matches!(
+                        (object.zone.as_str(), ability.active_zones.as_slice()),
+                        ("field", [ZoneKind::Field])
+                            | ("hand", [ZoneKind::Hand])
+                            | ("cemetery", [ZoneKind::Cemetery])
+                    ) && super::quick_activation_type(
+                        self.object_type(holder)?,
+                        &ability.active_zones,
+                    )
                 };
                 if !eligible || !self.internal_quick_preflight(holder, &located, actor, spell)? {
                     continue;
@@ -301,28 +362,10 @@ impl Game {
                 });
             }
         }
-        let procedure = procedure(window)?;
-        self.state.ir_epoch = self
-            .state
-            .ir_epoch
-            .checked_add(1)
-            .ok_or_else(|| invalid("IR epoch exhausted"))?;
-        let view = DecisionView {
-            token: DecisionToken {
-                execution: ExecutionId(self.state.ir_epoch),
-                decision: DecisionId(0),
-                epoch: self.state.ir_epoch,
-            },
-            actor,
-            domain: InputDomain::Quick { window, options },
-        };
-        self.card_runtime.quick = Some(Question {
-            view: view.clone(),
-            procedure,
-            continuation: self.state.flow.clone(),
+        Ok(QuickOptions {
+            visible: options,
             actions,
-        });
-        Ok(view)
+        })
     }
 
     pub(in crate::game::internal) fn refresh_internal_quick(&mut self) -> Result<()> {
@@ -365,7 +408,8 @@ impl Game {
         let action = handle
             .map(|handle| {
                 question
-                    .actions
+                    .choices()?
+                    .1
                     .get(usize::try_from(handle).map_err(invalid)?)
                     .cloned()
                     .ok_or_else(|| invalid("foreign Quick handle"))
@@ -415,18 +459,43 @@ pub(in crate::game::internal) fn packet(window: QuickWindow, options: &[QuickOpt
 }
 
 impl Question {
+    fn choices(&self) -> Result<(&[QuickOption], &[Candidate])> {
+        if let Some(deferred) = &self.deferred {
+            let options = deferred
+                .options
+                .get_or_init(|| deferred.before.quick_options(self.view.actor))
+                .as_ref()
+                .map_err(Clone::clone)?;
+            return Ok((&options.visible, &options.actions));
+        }
+        let InputDomain::Quick { options, .. } = &self.view.domain else {
+            return Err(invalid("missing Quick options"));
+        };
+        Ok((options, &self.actions))
+    }
+
+    pub(in crate::game::internal) fn full_view(&self) -> Result<DecisionView> {
+        let mut view = self.view.clone();
+        if let InputDomain::Quick { options, .. } = &mut view.domain
+            && self.deferred.is_some()
+        {
+            *options = self.choices()?.0.to_vec();
+        }
+        Ok(view)
+    }
+
     pub(in crate::game::internal) fn player_options(
         &self,
         game: &Game,
         actor: Viewer,
-        options: &[QuickOption],
     ) -> Result<Vec<QuickChoice>> {
-        if options.len() != self.actions.len() {
+        let (options, actions) = self.choices()?;
+        if options.len() != actions.len() {
             return Err(invalid("inconsistent Quick coordinates"));
         }
         options
             .iter()
-            .zip(&self.actions)
+            .zip(actions)
             .map(|(option, candidate)| {
                 Ok(QuickChoice {
                     handle: option.handle,

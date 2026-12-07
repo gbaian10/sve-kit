@@ -40,10 +40,12 @@ impl Game {
                 return Ok(false);
             }
             if kind != "スペル・トークン"
-                && !self
-                    .internal_printed_abilities(holder)?
-                    .iter()
-                    .any(|entry| entry.node.kind == AbilityKind::Spell)
+                && self
+                    .printed_ability_plans_matching(holder, |ability| {
+                        ability.kind == AbilityKind::Spell
+                    })?
+                    .next()
+                    .is_none()
             {
                 return Ok(false);
             }
@@ -64,11 +66,10 @@ impl Game {
             return Ok(vec![]);
         }
         let mut candidates = Vec::new();
-        for ability in self.internal_effective_abilities(holder)? {
-            if ability.node.kind != AbilityKind::Activated
-                || super::evolution::intrinsic(&ability.node)
-                || !self.activation_holder_available(holder, &ability, actor.player())?
-            {
+        for ability in self.effective_abilities_matching(holder, |ability| {
+            ability.kind == AbilityKind::Activated && !super::evolution::intrinsic(ability)
+        })? {
+            if !self.activation_holder_available(holder, &ability, actor.player())? {
                 continue;
             }
             let line = if let Some(origin) = &ability.grant {
@@ -106,6 +107,7 @@ impl Game {
         &self,
         holder: &str,
         actor: Viewer,
+        first: bool,
     ) -> Result<Vec<ActivationOption>> {
         let mut options = Vec::new();
         for (ordinal, candidate) in self
@@ -127,6 +129,9 @@ impl Game {
                     source: candidate.source,
                     line: candidate.line,
                 });
+                if first {
+                    break;
+                }
             }
         }
         Ok(options)

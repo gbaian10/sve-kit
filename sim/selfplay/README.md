@@ -667,7 +667,7 @@ rollback cases reuse the opening and payment stops to measure other native edges
 
 | Benchmark                                                   | Measured operation                                                                                                                                  |
 | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `speculation::advance_native`                               | Apply the last fixed answer on a prepared fork, through to the next native stop. Includes the rules' own copies and question building.              |
+| `speculation::advance_native`                               | Apply the last fixed answer on a prepared fork, through to the next native stop. Includes the rules' own copies and eager question building.        |
 | `speculation::fork_drop`, `speculation::fork_drop_siblings` | Fork and drop one branch while holding the parent, with zero or three other live siblings.                                                          |
 | `speculation::root`                                         | Construct a new hypothetical game from the authorized stop and a prepared hypothesis.                                                               |
 | `speculation::score`                                        | Build the branch's authorized observation and evaluate it with the material scorer.                                                                 |
@@ -758,8 +758,12 @@ covers that answer, question, both observations around the edge and its outcome.
 
 Time mode checks the proof first and fails on a mismatch. It then samples each edge on the branch the AI
 actually advances. The timer includes the native question read and submission
-through the next stop. Branch construction, candidate listing, scoring and proof
-collection are outside it. Each edge contributes the median of its CPU samples.
+through the next stop. Hypothetical main-action and Quick stops can defer their options.
+Later reads of those options and the default policy's choice before submission are
+outside the timed advance, along with branch construction, scoring and proof collection.
+When comparing eager and deferred stops, use the complete `speculation::decision`
+benchmark to measure the time the policy spends on both choosing and advancing.
+Each edge contributes the median of its CPU samples.
 The set and each question purpose report nearest-rank P50 and P95 with 95% percentile
 bootstrap intervals from 2,000 resamples of the per-edge medians. The detailed output
 includes P90, P99 and the breakdown by concrete question shape. The eight `speculation::` fixtures above remain available for diagnosis.

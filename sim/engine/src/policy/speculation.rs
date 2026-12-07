@@ -4,11 +4,14 @@
 //! real game on a copy made of what its seat may know, and it shows that seat's projection of
 //! the copy, never the copy itself.
 
-use super::basic::reply;
+use super::basic::{main_choice, reply};
 use super::{BasicPolicy, Candidates, Choice, PolicyFailure, candidates};
 use crate::game::Game;
 use crate::game::player::observation::Observation;
-use crate::game::player::{HostedGame, Input, Question, QuestionShape, SubmissionKind, Viewer};
+use crate::game::player::{
+    Answer, HostedGame, Input, Question, QuestionPurpose, QuestionShape, QuestionToken,
+    SubmissionKind, Viewer,
+};
 use core::fmt;
 
 #[cfg(test)]
@@ -119,7 +122,7 @@ pub struct Speculation {
 }
 
 /// Why a hypothetical game asks no seat.
-enum Closed {
+pub(super) enum Closed {
     Finished(Option<Viewer>),
     Fault,
 }
@@ -152,6 +155,18 @@ impl Speculation {
         }
     }
 
+    pub(super) fn position(&self) -> Result<(Viewer, bool), Closed> {
+        if let Some((actor, _, purpose)) = self.game.deferred_question() {
+            return Ok((actor, purpose == QuestionPurpose::MainAction));
+        }
+        self.open().map(|question| {
+            (
+                question.actor,
+                matches!(question.shape, QuestionShape::ActionWindow(_)),
+            )
+        })
+    }
+
     pub(super) fn asks(&self, actor: Viewer, shape: &QuestionShape) -> bool {
         self.open()
             .is_ok_and(|question| question.actor == actor && &question.shape == shape)
@@ -177,6 +192,10 @@ impl Speculation {
         if matches!(self.open(), Err(Closed::Fault)) {
             return None;
         }
+        self.observe_position()
+    }
+
+    pub(super) fn observe_position(&self) -> Option<Observation> {
         self.game.game().observe(self.viewer).ok()
     }
 
@@ -208,23 +227,49 @@ impl Speculation {
     /// Give `choice` for the seat that is asked. `None`, with nothing submitted, when no seat
     /// is asked or the budget is spent.
     pub fn advance(&mut self, choice: &Choice, meter: &mut Meter) -> Option<SubmissionKind> {
+        self.advance_with(choice, meter, None)
+    }
+
+    fn advance_with(
+        &mut self,
+        choice: &Choice,
+        meter: &mut Meter,
+        preferred: Option<(Viewer, QuestionToken)>,
+    ) -> Option<SubmissionKind> {
         #[cfg(feature = "bench-steps")]
         if let Some(result) = super::bench_steps::intercept(self, choice, |branch| {
-            branch.advance_inner(choice, meter)
+            branch.advance_inner(choice, meter, preferred)
         }) {
             return result;
         }
-        self.advance_inner(choice, meter)
+        self.advance_inner(choice, meter, preferred)
     }
 
-    fn advance_inner(&mut self, choice: &Choice, meter: &mut Meter) -> Option<SubmissionKind> {
+    fn advance_inner(
+        &mut self,
+        choice: &Choice,
+        meter: &mut Meter,
+        preferred: Option<(Viewer, QuestionToken)>,
+    ) -> Option<SubmissionKind> {
         if meter.left() == 0 {
             return None;
         }
-        let question = self.open().ok()?;
-        let (kind, _) = self
+        let (actor, token, selected) = if let Some((actor, token)) = preferred
+            && let Choice::MainAction { intent, .. } = choice
+        {
+            (actor, token, Some(intent))
+        } else if matches!(choice, Choice::Decision(Answer::Quick(None)))
+            && let Some((actor, token, QuestionPurpose::QuickWindow)) =
+                self.game.deferred_question()
+        {
+            (actor, token, None)
+        } else {
+            let question = self.open().ok()?;
+            (question.actor, question.token, None)
+        };
+        let kind = self
             .game
-            .apply(question.actor, choice.command(question.token));
+            .apply_command(actor, choice.command(token), selected);
         meter.charge(kind);
         Some(kind)
     }
@@ -243,16 +288,23 @@ impl Speculation {
     pub fn settle(&mut self, meter: &mut Meter) -> (bool, bool) {
         let mut returned = false;
         loop {
-            let question = match self.open() {
-                Ok(question) => question,
-                Err(Closed::Finished(_)) => return (true, returned),
-                Err(Closed::Fault) => return (false, returned),
-            };
-            let Ok(Some(choice)) = reply(question.actor, &question.shape) else {
-                // No default answer is an action window, which ends the step, or a question
-                // the default policy cannot complete, which leaves it open.
-                let window = matches!(question.shape, QuestionShape::ActionWindow(_));
-                return (window, returned);
+            let choice = match self.game.deferred_question() {
+                Some((_, _, QuestionPurpose::MainAction)) => return (true, returned),
+                Some((_, _, QuestionPurpose::QuickWindow)) => Choice::Decision(Answer::Quick(None)),
+                _ => {
+                    let question = match self.open() {
+                        Ok(question) => question,
+                        Err(Closed::Finished(_)) => return (true, returned),
+                        Err(Closed::Fault) => return (false, returned),
+                    };
+                    let Ok(Some(choice)) = reply(question.actor, &question.shape) else {
+                        return (
+                            matches!(question.shape, QuestionShape::ActionWindow(_)),
+                            returned,
+                        );
+                    };
+                    choice
+                }
             };
             match self.advance(&choice, meter) {
                 Some(SubmissionKind::Applied | SubmissionKind::Cancelled) => {}
@@ -266,11 +318,8 @@ impl Speculation {
 
     /// Whether this game's seat is to choose a main action, or the game has ended.
     fn decides(&self) -> bool {
-        match self.open() {
-            Ok(question) => {
-                question.actor == self.viewer
-                    && matches!(question.shape, QuestionShape::ActionWindow(_))
-            }
+        match self.position() {
+            Ok((actor, main)) => actor == self.viewer && main,
             Err(Closed::Finished(_)) => true,
             Err(Closed::Fault) => false,
         }
@@ -286,18 +335,37 @@ impl Speculation {
         };
         let mut policy = BasicPolicy::new(other);
         loop {
-            let question = match self.open() {
-                Ok(question) if question.actor == other => question,
+            match self.position() {
+                Ok((actor, _)) if actor == other => {}
                 Ok(_) | Err(Closed::Finished(_)) => return self.decides(),
                 Err(Closed::Fault) => return false,
-            };
+            }
             let Ok(turn) = self.game.game().observed_turn(other) else {
                 return false;
             };
-            let Ok(choice) = policy.decide(turn, &question.shape) else {
-                return false;
+            let (choice, preferred) = if let Some((actor, token, QuestionPurpose::MainAction)) =
+                self.game.deferred_question()
+            {
+                let Ok(kinds) = policy.main_priority(turn) else {
+                    return false;
+                };
+                let Ok(Some(intent)) = self.game.first_main_intent(actor, kinds) else {
+                    return false;
+                };
+                let Some(choice) = main_choice(&intent) else {
+                    return false;
+                };
+                (choice, Some((actor, token)))
+            } else {
+                let Ok(question) = self.open() else {
+                    return false;
+                };
+                let Ok(choice) = policy.decide(turn, &question.shape) else {
+                    return false;
+                };
+                (choice, None)
             };
-            let kind = self.advance(&choice, meter);
+            let kind = self.advance_with(&choice, meter, preferred);
             let Some(
                 kind @ (SubmissionKind::Applied
                 | SubmissionKind::Cancelled
@@ -320,7 +388,7 @@ impl Speculation {
     /// is charged to `meter`. `None` when no seat is asked or the budget is already spent;
     /// this game itself is not changed.
     pub fn step(&self, choice: &Choice, meter: &mut Meter) -> Option<Step> {
-        if meter.left() == 0 || self.open().is_err() {
+        if meter.left() == 0 || self.position().is_err() {
             return None;
         }
         let mut after = self.branch(meter);

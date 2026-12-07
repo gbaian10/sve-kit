@@ -1397,13 +1397,15 @@ impl Game {
                     .question
                     .as_ref()
                     .map(|(question, _)| question)
-            })
-            .or_else(|| {
-                self.card_runtime
-                    .quick
-                    .as_ref()
-                    .map(|question| &question.view)
-            })?;
+            });
+        let Some(question) = question else {
+            let quick = self.card_runtime.quick.as_ref()?;
+            return view
+                .player()
+                .is_none_or(|seat| seat == seat_name(quick.view.actor).unwrap_or_default())
+                .then(|| quick.full_view().ok())
+                .flatten();
+        };
         (matches!(question.domain, InputDomain::DiceReroll { .. })
             || view
                 .player()

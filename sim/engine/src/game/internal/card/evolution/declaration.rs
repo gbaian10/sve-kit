@@ -172,6 +172,7 @@ impl Game {
         &self,
         holder: &str,
         actor: Viewer,
+        first: bool,
     ) -> Result<Vec<EvolutionOption>> {
         let mut options = Vec::new();
         for (ordinal, entry) in self
@@ -194,6 +195,9 @@ impl Game {
                     ordinal: u64::try_from(ordinal).map_err(invalid)?,
                     line: super::super::printed_origin(&entry.source.origin)?.1.0,
                 });
+                if first {
+                    break;
+                }
             }
         }
         Ok(options)
