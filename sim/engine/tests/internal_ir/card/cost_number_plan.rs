@@ -1,7 +1,7 @@
+use super::player_declarations::play_command;
 use super::*;
-use crate::player_pipeline::question;
 use sve_engine::EngineFailure;
-use sve_engine::game::player::{MainIntentKind, QuestionShape, Viewer};
+use sve_engine::game::player::{SubmissionKind, Viewer};
 use sve_engine::ir::lowering::LoweringError;
 
 fn raw(amount: Expr<Int>, condition: Option<Expr<Bool>>) -> CardProgram {
@@ -218,7 +218,7 @@ fn lower_head(head: &str, body: Value) -> Result<WellFormedCardProgram, Lowering
 
 #[test]
 fn an_ex_play_is_offered_when_its_departure_enables_a_field_discount() {
-    // Payment prices the card after it leaves EX, so a quote taken before the move proves nothing.
+    // Only the move to resolution empties EX and enables the discount.
     let program = lower_head(
         "static",
         json!({
@@ -239,23 +239,16 @@ fn an_ex_play_is_offered_when_its_departure_enables_a_field_discount() {
         cost_observation::preview(&game, Viewer::P1).cost.total_pp,
         Some(3)
     );
-    let mut payment = game.clone();
-    payment
-        .play_internal_card("s", PlayerId { seat: 1 })
-        .unwrap();
+    game.advance_player_input();
+    let command = play_command(&game, "unit-follower");
     assert_eq!(
-        payment.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
+        game.submit_player(Viewer::P1, command).kind,
+        SubmissionKind::Applied
+    );
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
         0
     );
-    game.advance_player_input();
-    let main = question(&game, Viewer::P1);
-    let QuestionShape::ActionWindow(actions) = &main.shape else {
-        panic!("main actions");
-    };
-    assert!(actions.intents.iter().any(|intent| {
-        matches!(&intent.kind, MainIntentKind::Play { card }
-            if card.properties.card == "unit-follower")
-    }));
 }
 
 #[test]

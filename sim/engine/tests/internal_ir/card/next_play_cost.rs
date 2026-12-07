@@ -280,8 +280,17 @@ fn full_look_then_next_discount_survives_source_departure_and_only_one_matching_
 
 #[test]
 fn discounted_candidate_is_affordable_and_a_rejected_stale_command_does_not_consume_it() {
+    let without_discount = board(1);
+    assert!(
+        !play_is_offered(&without_discount, "literal"),
+        "without the discount the printed cost 3 is above the 1 PP left"
+    );
     let mut game = board(4);
     let stale = grant(&mut game);
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
+        1
+    );
     assert_eq!(quote(&game, "literal"), 1);
     let command = main_command(&game, "literal", false);
     let before = exact_authority(&game);
@@ -328,25 +337,4 @@ fn an_unused_next_discount_expires_when_the_granting_turn_ends() {
     );
     assert!(!discount_present(&game));
     assert_eq!(quote(&game, "literal"), 3);
-}
-
-#[test]
-fn a_card_priced_above_the_pp_left_is_offered_while_a_discount_covers_it() {
-    // The menu decides what a player may play, so a discount that covers the PP left keeps the card.
-    let without = board(2);
-    assert!(
-        !play_is_offered(&without, "literal"),
-        "without the discount the printed cost 3 is above the 2 PP left"
-    );
-    let mut with = board(4);
-    grant(&mut with);
-    assert_eq!(
-        with.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
-        1
-    );
-    assert_eq!(quote(&with, "literal"), 1);
-    assert!(
-        play_is_offered(&with, "literal"),
-        "the next-play discount brings the printed cost 3 down to the 1 PP left"
-    );
 }
