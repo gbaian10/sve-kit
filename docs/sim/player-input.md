@@ -173,7 +173,7 @@ Quick 在 pending 與規則檢查完成後出題，即使沒有合法行動也�
 棄手牌及付款題；宿主以 `Command::Evolution` 回當題能力代號或顯示域內的答案。
 用途為 `PlayParameter`；非應答者只看等待摘要，完整規則見[主要意圖契約](main-actions.md#正常進化宣告)。
 
-## 基礎策略 host
+## 基本策略 host
 
 `host::PolicyHost` 保存兩席各自的 `BasicPolicy`，`run(&mut Game)` 只透過
 `input`、`observe`、`submit_player` 推進已初始化的 typed 對局。
@@ -199,41 +199,42 @@ Reverted、Cancelled 分開記錄並可繼續，不是正常終局。
 
 ## 策略介面
 
-`policy::Strategy` 是所有策略共用的作答介面，每席每局一個實例。
-`answer(&Stop)` 以[對戰契約](battle-contract.md)的 `Command` 回答該席當前的題目；
-`submitted(&Command, SubmissionKind)` 在下一次詢問前告知剛才那筆指令的提交結果。
-`Stop` 只有本席的 `Observation`（含本席已知與記得的卡面）、題目的 `QuestionShape` 與
+`policy::Strategy` 是所有策略共用的作答介面。策略實例各自綁定一局的一席。
+宿主以 `answer(&Stop)` 詢問該席當前的題目，策略以[對戰契約](battle-contract.md)的 `Command` 作答。
+詢問時，`Stop` 只提供本席的 `Observation`（含本席已知與記得的卡面）、題目的 `QuestionShape` 與
 同一題在契約上的 `Question`，沒有 Game、另一席的私有資料、seed 或題目 token。
+宿主在再次詢問前透過 `submitted(&Command, SubmissionKind)` 將該筆指令及其提交結果交回作答的實例。
 
 策略的指令與玩家的指令走同一條路：以契約的題目代號指名題目，由宿主用該席收到的投影解碼，
 只能答到策略被詢問的那一題，並照常由權威重驗。從 `QuestionShape` 選答案的策略以
 `Stop::command(&Choice)` 取得同一題的契約指令；它是解碼的反向，只回傳解碼後正是該選擇的
 指令，契約沒有列給該席的選擇沒有指令。每筆答案因此都有完整的契約形式，原生與 WASM 可以
-逐步比對，對局紀錄也記得下來。投降是玩家席的獨立命令，宿主會拒絕把它當作策略答案。
+逐步比對，對局紀錄也記得下來。投降是席的獨立命令，宿主會拒絕把它當作策略答案。
 
 `BasicPolicy` 從 `QuestionShape` 選答案，再以 `Stop::command` 送出。
 `RandomPolicy::new(seed, viewer)` 只讀契約題目，在題目宣告的答案域內隨機作答，
 可撤回的宣告有二十分之一的機率撤回；兩席即使使用同一個 seed，也各自從獨立的亂數流抽樣。
 這個 seed 屬於策略，宿主不得把權威使用的 seed 交給策略。
 
-本機宿主以 `LocalSession::consult(seat, request_id, &mut strategy)` 代一個玩家席詢問策略，
+本機宿主以 `LocalSession::consult(seat, request_id, &mut strategy)` 代一個席詢問策略，
 詢問前先核對策略的 `viewer()`，席位不符即回覆拒絕，策略不會收到觀察、題目或提交結果。
 提交指令後照 `submit` 的順序交付回條與更新。該席的通道沒有待答題、該席由宿主內的
-基礎 policy 控制或宿主已停止時，不詢問策略；策略無解時回傳 `PolicyFailure`，不提交任何東西。
+基本策略控制或宿主已停止時，不詢問策略；策略無解時回傳 `PolicyFailure`，不提交任何東西。
 WASM 的 `Session.consult` 與 `SeatStrategy` 是同一個入口。
 
 `policy::Roster` 以名稱建立策略（`basic`、`random`、`lookahead`）。呼叫端傳入已衍生、只屬於該席的
-策略 seed 與預算（`Budget`）；預算只能調低該種策略本身的上限：`lookahead` 可調 `edges`（1–5,000）與
+策略 seed 與上限設定（`Budget`）；設定只能調低該種策略本身的上限：`lookahead` 可調 `edges`（1–5,000）與
 `candidates`（1–64），其他種類不接受任何欄位，為零、超出上限或未知欄位一律拒絕。selfplay 的策略種類
 也由它建立，seed 的衍生仍由 selfplay 負責。WASM 以 `SeatStrategy.create(seat, kind, hypothesis, seed, budget)`
 建立策略，錯誤只回 `format`；需要假想牌組的種類以 `PreparedMatch.assume` 取得，輸入就是開局的 `decks`，
 依 `[P1, P2]` 席序，不論策略坐哪一席。
 
-網頁本機對局的對手席由 Worker 代答：該席仍是玩家席，但主執行緒不開它的通道，Worker 在它有新題時
-呼叫 `consult`，它的訊息與策略送出的指令都不轉出 Worker。策略沒有答案或答案被拒、而同一題仍待答時，
-以 `BasicPolicy` 重試一次，再失敗就以 `budget` 停止；`reverted`、`cancelled` 不重試，依新題重新排程。
+網頁本機對局的對手席由 Worker 代答。該席的控制方設為 `player`，主執行緒不開它的通道。
+Worker 為該席建立選定的策略與備援 `BasicPolicy`，在該席有新題時以 `consult` 詢問選定的策略。
+該席的訊息與策略送出的指令都不轉出 Worker。選定的策略沒有答案或答案被拒，且同一題仍待答時，
+以備援策略重試一次，再失敗就以 `budget` 停止。遇到 `reverted` 或 `cancelled` 時只依新題重新排程。
 每局另有不與玩家共用、不重置的詢問額度。Worker 以帶編號的本機訊息 `opponent`（`thinking`、`idle`）
-告知玩家席對手是否正在思考，不帶思考內容或經過時間；`idle` 只結束同一編號的思考。
+告知玩家電腦對手是否正在作答，不帶作答內容或經過時間；`idle` 只結束同一編號的提示。
 
 ## 假想局面與一步推測
 
@@ -308,14 +309,16 @@ WASM 的 `Session.consult` 與 `SeatStrategy` 是同一個入口。
   每次與決策邊同樣扣預算。
 - `copies`：每個成功取得的假想局面與每個分支。建立失敗時保留原計數。
 
-預算（`budget`）扣完決策邊與故障後就不再套用答案。計量不含寫入物件數；評估寫時複製所需的
+[預算](../../GLOSSARY.md)（`budget`）扣完決策邊與故障後就不再套用答案。計量不含寫入物件數；評估寫時複製所需的
 實際寫入量另以量測取得。
 
-`Lookahead` 是最小的示範策略：在本席的決策點設想一次暗牌，把每個候選各走一步到本席下一個
-決策點，以本席投影評分（預設 `material`：生命、場上的牌與手牌數的差），取最高分、同分取最前。
-一次思考最多 5,000 個決策邊、64 個候選。其他停點、無法推測、沒有可評分的候選、同回合已有
-答案未被接受，或同回合已作出 40 個主要行動時，改用 `BasicPolicy` 的答案。它從自己的亂數流
-命名每次設想，不讀權威的 seed。
+`Lookahead` 是最小的示範策略，採[一步推演](../../GLOSSARY.md)。它在本席的決策點設想一次暗牌，
+對列出的候選做[一步推測](../../GLOSSARY.md)。只為完成推測且未退回起點的候選評分。
+到達本席下一個決策點時，以本席投影評分（預設 `material` 依雙方生命、場上的牌與手牌數的差評分）。
+到達終局時依勝負或平手計分。它取最高分，同分取最前。
+一次[思考](../../GLOSSARY.md)最多 5,000 個[決策邊](../../GLOSSARY.md)、64 個候選。
+其他停點、無法推測、沒有可評分的候選、同回合已有答案未被接受，或同回合已作出 40 個主要行動時，
+改用 `BasicPolicy` 的答案。它從自己的亂數流命名每次設想，不讀權威的 seed。
 
 已知限制：
 

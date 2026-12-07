@@ -88,7 +88,7 @@ IfNonempty、Remainder 大小規則；有角色時整個選取與完整不重疊
 權威在提交後交出下一題前驗證投影，包含 typed Wait、pending／quota 與 Quick 快取。
 投影不一致沿原回滾路徑成為持續 EngineFault，雙方一致；投降仍可執行。
 
-## 基礎 policy 的選取答案
+## 基本策略的選取答案
 
 `policy::select`、`search`、`distribute` 只接收玩家題目的凍結資料，不讀取對局、
 物件實體身分或題目 token。選取會同時滿足整體上下限、完整規則名稱互異、
@@ -102,7 +102,7 @@ IfNonempty、Remainder 大小規則；有角色時整個選取與完整不重疊
 `SearchExhausted` 表示共用的 100,000 次選取／群組回溯步數已耗盡、可行性仍未知。
 上限不截斷候選，也不能將策略失敗當作正常終局或引擎錯誤。
 
-## 基礎 policy 的程序與主要行動
+## 基本策略的程序與主要行動
 
 每席各持有一個 `BasicPolicy::new(viewer)`，呼叫
 `choose(&Observation, &QuestionShape)` 取得 `Choice`。
