@@ -370,18 +370,28 @@ impl Game {
                 .map(|origin| origin.with_emitter(snapshot.identity().cloned())));
         }
         // Only the registered printed instance can prove Printed; missing grants cannot.
-        let Some(((holder, generation, card, face, definition), _)) =
+        let Some(((slot, generation, printing, face, definition), _)) =
             self.card_runtime.instances.iter().find(
-                |((holder, generation, _, _, definition), instance)| {
+                |((slot, generation, _, _, definition), instance)| {
                     **instance == source.instance
                         && *generation == source.holder.generation.0
                         && *definition == source.definition
-                        && self.state.ir_objects.get(holder) == Some(&source.holder.id.0)
+                        && self
+                            .state
+                            .objects
+                            .id_at(*slot)
+                            .and_then(|holder| self.state.ir_objects.get(holder))
+                            == Some(&source.holder.id.0)
                 },
             )
         else {
             return Ok(None);
         };
+        let holder = self.slot_id(*slot)?;
+        let card = self
+            .catalog
+            .printing_number(*printing)
+            .ok_or_else(|| invalid("unknown printing"))?;
         let Some(identity) = snapshot
             .identity()
             .filter(|identity| u64::try_from(*face).is_ok_and(|face| identity.matches(card, face)))
@@ -889,9 +899,11 @@ impl Game {
         self.card_runtime
             .instances
             .iter()
-            .find_map(|((_, _, card, _, _), instance)| {
-                (*instance == authority.instance).then_some(card.clone())
+            .find_map(|((_, _, printing, _, _), instance)| {
+                (*instance == authority.instance).then_some(*printing)
             })
+            .and_then(|printing| self.catalog.printing_number(printing))
+            .map(str::to_owned)
             .ok_or_else(|| invalid("ability source printing unavailable"))
     }
 

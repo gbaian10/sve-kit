@@ -190,12 +190,10 @@ impl Game {
         let slot = self.object_printing_slot(effective);
         self.catalog.face_at(slot, &effective.card, face)?;
         if let Some(copied) = &object.copied_characteristics {
-            self.catalog.face(&copied.print.card, copied.print.face)?;
-            return Ok((
-                &copied.print.card,
-                copied.print.face,
-                self.catalog.printing_slot(&copied.print.card),
-            ));
+            let copied_slot = self.catalog.printing_slot(&copied.print.card);
+            self.catalog
+                .face_at(copied_slot, &copied.print.card, copied.print.face)?;
+            return Ok((&copied.print.card, copied.print.face, copied_slot));
         }
         Ok((&effective.card, face, slot))
     }
@@ -349,12 +347,10 @@ impl Game {
         &self,
         card: &str,
         face: usize,
+        printing: Option<PrintingSlot>,
         field: bool,
     ) -> Result<impl Iterator<Item = &str>> {
-        let program = self
-            .card_runtime
-            .definitions
-            .admitted_card_for(&self.catalog, card);
+        let program = printing.and_then(|slot| self.card_runtime.definitions.admitted_card(slot));
         if program.is_none() {
             let printed = self.catalog.face(card, face)?;
             if printed["text"].as_str() != Some("")
@@ -491,13 +487,17 @@ impl Game {
             .map(TitleId);
         let controller = player_id(&object.controller)?;
         let mut abilities = Vec::new();
-        for ability in &self.internal_printed_abilities(holder)? {
-            let source = self.internal_card_source(holder, ability.node.id, controller)?;
-            abilities.push(RuntimeAbilityReference {
-                holder: source.holder,
-                instance: source.instance,
-                definition: source.definition,
-            });
+        let printed_abilities = self.internal_printed_abilities(holder)?;
+        if !printed_abilities.is_empty() {
+            let at = self.printed_holder(holder)?;
+            for ability in &printed_abilities {
+                let source = self.printed_source(&at, ability.node.id, controller)?;
+                abilities.push(RuntimeAbilityReference {
+                    holder: source.holder,
+                    instance: source.instance,
+                    definition: source.definition,
+                });
+            }
         }
         let (attack, life) = if kind == CardKind::Follower && printed_only {
             // Non-field stat patches are not admitted; payment snapshots retain printed values.

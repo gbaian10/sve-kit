@@ -87,14 +87,21 @@ impl Game {
         } else {
             vec![]
         };
-        self.card_name_matches_print(evolve, &next.card, face, |name| match destination {
-            Destination::SameName => source_names
-                .iter()
-                .any(|source_name| destination.matches(source_name, name, is_evolve_follower)),
-            Destination::Names(_) | Destination::Contains(_) => {
-                destination.matches("", name, is_evolve_follower)
-            }
-        })
+        let printing = self.object_printing_slot(next);
+        self.card_name_matches_print(
+            evolve,
+            &next.card,
+            face,
+            printing,
+            |name| match destination {
+                Destination::SameName => source_names
+                    .iter()
+                    .any(|source_name| destination.matches(source_name, name, is_evolve_follower)),
+                Destination::Names(_) | Destination::Contains(_) => {
+                    destination.matches("", name, is_evolve_follower)
+                }
+            },
+        )
     }
 
     pub(in crate::game) fn evolution_pp(&self, source: &str, base_pp: i64) -> Result<i64> {
