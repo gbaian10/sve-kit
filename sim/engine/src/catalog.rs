@@ -219,7 +219,6 @@ impl fmt::Debug for Resolved {
     }
 }
 
-/// One printing's rules names by face, when the face has one.
 type FaceNames = Box<[Option<String>]>;
 
 struct ResolvedIndex {
@@ -494,11 +493,14 @@ impl Catalog {
         ordinal: usize,
     ) -> Result<&str> {
         slot.and_then(|slot| {
-            let printing = self.printing_slots().printings.get(slot.index())?;
             let names = self.resolved().names.get(slot.index())?;
-            names
-                .get_or_init(|| self.printing_names(printing))
-                .get(ordinal)
+            let faces = if let Some(faces) = names.get() {
+                faces
+            } else {
+                let printing = self.printing_slots().printings.get(slot.index())?;
+                names.get_or_init(|| self.printing_names(printing))
+            };
+            faces.get(ordinal)
         })
         .ok_or_else(|| invalid(format!("unknown card face: {card}/{ordinal}")))?
         .as_deref()

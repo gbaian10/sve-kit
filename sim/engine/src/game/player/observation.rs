@@ -671,6 +671,7 @@ impl Game {
 
     fn observed_player(&self, perspective: Viewer, player: Viewer) -> Result<PlayerObservation> {
         let data = self.player(seat(player))?;
+        let knowledge = self.state.knowledge.get(seat(perspective));
         let mut zones = Vec::new();
         for (kind, items) in data.zones.iter() {
             let name = kind.name();
@@ -681,12 +682,21 @@ impl Game {
             let mut cards = Vec::new();
             let mut offset = 0_u64;
             for item in items {
-                if let Some(Ok(slot)) = item.slot(&self.state.objects)
-                    && self.player_knows_slot(perspective, slot)
+                if let Some(id) = item.id()
+                    && let Some(known) = knowledge.filter(|known| known.knows_location(id))
+                    && let Some(Ok(slot)) = item.slot(&self.state.objects)
+                    && self
+                        .state
+                        .objects
+                        .at(slot)
+                        .is_some_and(|object| object.zone != "void")
                 {
+                    let handle = known
+                        .handle(id)
+                        .ok_or_else(|| invalid("card is not identifiable"))?;
                     cards.push(ZoneCard {
                         position: ordered.then_some(offset),
-                        card: self.observed_known_card(perspective, slot)?,
+                        card: self.card_observation(perspective, slot, handle)?,
                     });
                 }
                 let width = item
@@ -756,20 +766,6 @@ impl Game {
                 .is_some_and(|object| object.zone != "void")
     }
 
-    /// [`Self::player_knows_object`] for an object already found in the table.
-    pub(in crate::game) fn player_knows_slot(&self, perspective: Viewer, slot: ObjectSlot) -> bool {
-        self.state
-            .objects
-            .at(slot)
-            .is_some_and(|object| object.zone != "void")
-            && self.state.objects.id_at(slot).is_some_and(|id| {
-                self.state
-                    .knowledge
-                    .get(seat(perspective))
-                    .is_some_and(|known| known.knows_location(id))
-            })
-    }
-
     pub(in crate::game) fn observed_card(
         &self,
         perspective: Viewer,
@@ -777,23 +773,6 @@ impl Game {
     ) -> Result<CardObservation> {
         let handle = self.observed_object_handle(perspective, id)?;
         let slot = self.locate(id)?;
-        self.card_observation(perspective, slot, handle)
-    }
-
-    /// [`Self::observed_card`] for a card [`Self::player_knows_slot`] accepted, which therefore
-    /// needs no capability check.
-    fn observed_known_card(
-        &self,
-        perspective: Viewer,
-        slot: ObjectSlot,
-    ) -> Result<CardObservation> {
-        let handle = self
-            .state
-            .knowledge
-            .get(seat(perspective))
-            .zip(self.state.objects.id_at(slot))
-            .and_then(|(knowledge, id)| knowledge.handle(id))
-            .ok_or_else(|| invalid("card is not identifiable"))?;
         self.card_observation(perspective, slot, handle)
     }
 
