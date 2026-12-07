@@ -208,6 +208,24 @@ fn quote(game: &Game, number: &str) -> i64 {
         .unwrap()
 }
 
+fn offered_plays(game: &Game) -> Vec<String> {
+    let q = question(game, Viewer::P1);
+    let QuestionShape::ActionWindow(actions) = &q.shape else {
+        panic!("main actions")
+    };
+    actions
+        .intents
+        .iter()
+        .filter_map(|intent| match &intent.kind {
+            MainIntentKind::Play { card } => Some(card.properties.card.clone()),
+            MainIntentKind::Activate { .. }
+            | MainIntentKind::Evolve { .. }
+            | MainIntentKind::Attack { .. }
+            | MainIntentKind::EndPhase => None,
+        })
+        .collect()
+}
+
 fn discount_present(game: &Game) -> bool {
     game.observe(Viewer::P1)
         .unwrap()
@@ -317,4 +335,26 @@ fn an_unused_next_discount_expires_when_the_granting_turn_ends() {
     );
     assert!(!discount_present(&game));
     assert_eq!(quote(&game, "literal"), 3);
+}
+
+#[test]
+fn a_card_priced_above_the_pp_left_is_offered_while_a_discount_covers_it() {
+    // Listing plays leaves out a card only when its cost quote certainly exceeds the PP left;
+    // the quote must count the discount, or the card would vanish from the menu.
+    let without = board(2);
+    assert!(
+        !offered_plays(&without).iter().any(|card| card == "literal"),
+        "without the discount the printed cost 3 is above the 2 PP left"
+    );
+    let mut with = board(4);
+    grant(&mut with);
+    assert_eq!(
+        with.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
+        1
+    );
+    assert_eq!(quote(&with, "literal"), 1);
+    assert!(
+        offered_plays(&with).iter().any(|card| card == "literal"),
+        "the next-play discount brings the printed cost 3 down to the 1 PP left"
+    );
 }

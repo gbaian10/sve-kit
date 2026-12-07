@@ -52,9 +52,27 @@ impl Game {
             }
         }
         self.check_card_play_context(holder, actor)?;
+        if self.play_certainly_unaffordable(holder, actor) {
+            #[cfg(debug_assertions)]
+            self.check_unaffordable(holder, actor);
+            return Ok(false);
+        }
         let mut probe = self.declaration_probe();
         let execution = probe.prepare_permitted_card_execution(holder, actor, None);
         probe.declaration_payable(execution)
+    }
+
+    // The quote only rules out what the declaration probe would reject; a disagreement means a way
+    // of paying for a card that the quote does not show.
+    #[cfg(debug_assertions)]
+    fn check_unaffordable(&self, holder: &str, actor: PlayerId) {
+        let mut probe = self.declaration_probe();
+        let execution = probe.prepare_permitted_card_execution(holder, actor, None);
+        let payable = probe.declaration_payable(execution);
+        assert!(
+            matches!(payable, Ok(false)),
+            "the cost quote ruled out playing {holder}, but the declaration probe found {payable:?}"
+        );
     }
 
     fn main_activation_candidates(
