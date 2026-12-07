@@ -7,7 +7,8 @@ const CONDITION_CLASSES: Readonly<Record<string, string>> = {
 }
 
 export function conditionClass(condition: string): string {
-  if (condition.startsWith("graded:")) return "bg-condition-graded text-condition-ink"
+  if (condition === "graded" || condition.startsWith("graded:"))
+    return "bg-condition-graded text-condition-ink"
   const unknown = "bg-condition-unknown text-condition-ink"
   return Object.hasOwn(CONDITION_CLASSES, condition)
     ? (CONDITION_CLASSES[condition] ?? unknown)

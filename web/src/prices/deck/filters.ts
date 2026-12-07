@@ -1,18 +1,9 @@
 import { orderRarities } from "../../domain/rarityFilter"
-import { conditionGroups } from "../compare"
-import type { Offer } from "../data"
 import type { DeckPriceCard } from "./calc"
 
 export interface FilterOption {
   readonly id: string
   readonly label: string
-}
-
-export function conditionIds(offers: readonly Offer[]): string[] {
-  return conditionGroups(
-    offers.filter((offer) => offer.variant === "" && offer.available),
-    [],
-  )
 }
 
 export function rarityIds(cards: readonly DeckPriceCard[]): string[] {

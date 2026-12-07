@@ -91,3 +91,49 @@ export function resetDeckPriceFilters() {
     images: current.images,
   })
 }
+
+/** Cards the reader set aside for one deck code: excluded ones stay listed, removed ones do not. */
+export interface DeckEdits {
+  readonly excluded: readonly string[]
+  readonly removed: readonly string[]
+}
+
+const EDITS_KEY = "deckPriceEdits"
+const NO_EDITS: DeckEdits = { excluded: [], removed: [] }
+// Edits follow the deck code; only the most recent decks are kept.
+const KEPT_DECKS = 30
+
+function readEdits(value: unknown): Record<string, DeckEdits> {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return {}
+  const result: Record<string, DeckEdits> = {}
+  for (const [code, entry] of Object.entries(value)) {
+    if (entry === null || typeof entry !== "object" || Array.isArray(entry)) continue
+    const raw = entry as Record<string, unknown>
+    result[code] = {
+      excluded: strings(raw["excluded"]) ?? [],
+      removed: strings(raw["removed"]) ?? [],
+    }
+  }
+  return result
+}
+
+export function useDeckEdits(code: string): DeckEdits {
+  const saved = usePrefs().extensions[EDITS_KEY]
+  return useMemo(() => {
+    const all = readEdits(saved)
+    return Object.hasOwn(all, code) ? (all[code] ?? NO_EDITS) : NO_EDITS
+  }, [saved, code])
+}
+
+export function setDeckEdits(code: string, edits: DeckEdits) {
+  const { extensions } = prefsStore.get()
+  const { [code]: _old, ...others } = readEdits(extensions[EDITS_KEY])
+  const kept = Object.entries(others).slice(-(KEPT_DECKS - 1))
+  const empty = edits.excluded.length === 0 && edits.removed.length === 0
+  prefsStore.set({
+    extensions: {
+      ...extensions,
+      [EDITS_KEY]: Object.fromEntries(empty ? kept : [...kept, [code, edits]]),
+    },
+  })
+}

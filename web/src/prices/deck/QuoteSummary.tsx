@@ -5,9 +5,12 @@ import { fill, useDeckPriceCopy } from "./copy"
 
 export function QuoteSummary({
   quote,
+  lowerCopies,
   shopName,
 }: {
   readonly quote: Quote
+  /** Copies bought in a grade the filters do not accept, allowed card by card. */
+  readonly lowerCopies: number
   readonly shopName: (id: string) => string
 }) {
   const copy = useDeckPriceCopy()
@@ -35,11 +38,16 @@ export function QuoteSummary({
             </span>
           )}
           {quote.replacedCopies > 0 && (
-            <span className="rounded-button border-2 border-info px-2 py-0.5 text-13 font-semibold text-info">
+            <span className="rounded-button border-2 border-warning px-2 py-0.5 text-13 font-semibold text-warning">
               {fill(copy.replacedFlag, { copies: quote.replacedCopies })}
             </span>
           )}
-          {quote.missingCopies === 0 && quote.replacedCopies === 0 && (
+          {lowerCopies > 0 && (
+            <span className="rounded-button border-2 border-info px-2 py-0.5 text-13 font-semibold text-info">
+              {fill(copy.lowerFlag, { copies: lowerCopies })}
+            </span>
+          )}
+          {quote.missingCopies === 0 && quote.replacedCopies === 0 && lowerCopies === 0 && (
             <span className="text-13 text-text-2">{copy.complete}</span>
           )}
         </div>

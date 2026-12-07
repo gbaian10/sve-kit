@@ -15,7 +15,6 @@ import { usePriceIndex } from "../usePriceIndex"
 import { type Lot, lotsOf } from "./calc"
 import { fill, useDeckPriceCopy } from "./copy"
 import { deckPriceCards, type DeckPriceInput } from "./deck-cards"
-import { conditionIds } from "./filters"
 
 export type DeckPriceData =
   | { readonly state: "cards" }
@@ -24,8 +23,8 @@ export type DeckPriceData =
   | {
       readonly state: "ready"
       readonly input: DeckPriceInput
+      /** Buyable lots of every printing in every grade; the page applies the accepted grades. */
       readonly lots: ReadonlyMap<number, readonly Lot[]>
-      readonly conditions: readonly string[]
       readonly shops: Shops
       /** Shops the price data lists and the settings do not hide, in the data's order. */
       readonly listed: readonly string[]
@@ -34,11 +33,7 @@ export type DeckPriceData =
       readonly images: ImageIndex | undefined
     }
 
-export function useDeckPriceData(
-  payload: DeckCodePayload,
-  includeSide: boolean,
-  accepted: ReadonlySet<string>,
-): DeckPriceData {
+export function useDeckPriceData(payload: DeckCodePayload, includeSide: boolean): DeckPriceData {
   const data = useDeckData(payload.edition)
   const { catalog } = useCardSnapshot()
   const appPrefs = usePrefs()
@@ -48,43 +43,38 @@ export function useDeckPriceData(
   const textLang = UI_TEXT_LANG[uiLanguage]
   const facts = data.printingsReady ? data.facts : null
 
-  const input = useMemo(() => {
+  // Both readings come from the same files, so turning the maybeboard on or off never reloads.
+  const inputs = useMemo(() => {
     if (facts === null || catalog === null) return null
     const index = catalog.index
-    return deckPriceCards(
-      payload,
-      {
-        printingByIntId: facts.printingByIntId,
-        factsOf: facts.factsOf,
-        card: index.card,
-        printing: index.printing,
-        family: index.family,
-      },
-      {
-        includeSide,
-        nameOf: (summary, fallback) =>
-          summary
-            ? displayName(summary.name, uiLanguage, appPrefs.nameDisplay).primary.text
-            : fallback,
-        rarityOf: (summary, code) =>
-          summary?.rarity?.translations[textLang] ?? summary?.rarity?.original.text ?? code ?? "",
-        unknownName: (id) => fill(unknownPrinting, { id }),
-      },
-    )
-  }, [
-    facts,
-    catalog,
-    payload,
-    includeSide,
-    uiLanguage,
-    textLang,
-    appPrefs.nameDisplay,
-    unknownPrinting,
-  ])
+    const read = (includeSide: boolean) =>
+      deckPriceCards(
+        payload,
+        {
+          printingByIntId: facts.printingByIntId,
+          factsOf: facts.factsOf,
+          card: index.card,
+          printing: index.printing,
+          family: index.family,
+        },
+        {
+          includeSide,
+          nameOf: (summary, fallback) =>
+            summary
+              ? displayName(summary.name, uiLanguage, appPrefs.nameDisplay).primary.text
+              : fallback,
+          rarityOf: (summary, code) =>
+            summary?.rarity?.translations[textLang] ?? summary?.rarity?.original.text ?? code ?? "",
+          unknownName: (id) => fill(unknownPrinting, { id }),
+        },
+      )
+    return { main: read(false), all: read(true) }
+  }, [facts, catalog, payload, uiLanguage, textLang, appPrefs.nameDisplay, unknownPrinting])
 
   const status = usePriceIndex()
   const { index, now, refreshClock } = status
-  const latestKeys = (input?.families ?? []).flatMap((family) => {
+  const input = inputs === null ? null : includeSide ? inputs.all : inputs.main
+  const latestKeys = (inputs?.all.families ?? []).flatMap((family) => {
     const files =
       index && Object.hasOwn(index.families, family) ? index.families[family] : undefined
     return files?.latest ? [files.latest] : []
@@ -99,7 +89,7 @@ export function useDeckPriceData(
     for (const [id, printing] of Object.entries(latest?.printings ?? {}))
       offers.set(Number(id), printing.offers)
   }
-  const deckOffers = (input?.cards ?? []).flatMap((card) =>
+  const deckOffers = (inputs?.all.cards ?? []).flatMap((card) =>
     card.printings.flatMap((printing) => offers.get(printing.intId) ?? []),
   )
   const nextStaleAt = nextOfferStaleAt(deckOffers, now, index)
@@ -119,13 +109,9 @@ export function useDeckPriceData(
 
   const lots = new Map<number, Lot[]>()
   if (index !== undefined) {
-    const filter = {
-      conditions: accepted,
-      isStale: (offer: Offer) => offerStale(offer, now, index),
-    }
-    for (const [id, list] of offers) lots.set(id, lotsOf(id, list, filter))
+    const isStale = (offer: Offer) => offerStale(offer, now, index)
+    for (const [id, list] of offers) lots.set(id, lotsOf(id, list, isStale))
   }
-  const conditions = conditionIds(deckOffers)
   const listed =
     index !== undefined && shops.value !== undefined
       ? shownShops(index, shops.value).filter((id) => !pricePrefs.hiddenShops.includes(id))
@@ -143,7 +129,6 @@ export function useDeckPriceData(
     state: "ready",
     input,
     lots,
-    conditions,
     shops: shops.value,
     listed,
     images: data.images,

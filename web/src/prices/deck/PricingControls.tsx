@@ -45,71 +45,79 @@ export function PricingControls({
       aria-label={copy.mode}
       className="grid gap-4 rounded-card border border-border bg-surface-1 p-3 md:grid-cols-2 print:hidden"
     >
-      <Field label={copy.printings}>
-        <Segmented
-          size="sm"
-          label={copy.printings}
-          value={preset === "custom" ? null : preset}
-          options={[
-            { value: "code", label: copy.presetCode },
-            { value: "budget", label: copy.presetBudget },
-            { value: "premium", label: copy.presetPremium },
-          ]}
-          onChange={onPreset}
-        />
-        {preset === "custom" && <span className="text-12 text-text-3">{copy.custom}</span>}
-      </Field>
-      <Field label={copy.mode}>
-        <Segmented
-          size="sm"
-          label={copy.mode}
-          value={prefs.mode}
-          options={[
-            { value: "cheapest", label: copy.modeCheapest },
-            { value: "chosen", label: copy.modeChosen },
-          ]}
-          onChange={(mode) => {
-            setDeckPricePrefs({ mode })
-          }}
-        />
-      </Field>
-      {prefs.mode === "cheapest" ? (
-        <Field label={copy.maxShops}>
+      <div className="flex flex-col gap-4">
+        <Field label={copy.printings}>
           <Segmented
             size="sm"
-            label={copy.maxShops}
-            value={prefs.maxShops}
-            options={MAX_SHOPS.map((value) => ({
-              value,
-              label: fill(copy.shopCount, { n: value }),
-            }))}
-            onChange={(maxShops) => {
-              setDeckPricePrefs({ maxShops })
+            label={copy.printings}
+            value={preset === "custom" ? null : preset}
+            options={[
+              { value: "code", label: copy.presetCode },
+              { value: "budget", label: copy.presetBudget },
+              { value: "premium", label: copy.presetPremium },
+            ]}
+            onChange={onPreset}
+          />
+          {preset === "custom" && <span className="text-12 text-text-3">{copy.custom}</span>}
+        </Field>
+        <div className="flex items-start gap-3 text-13">
+          <Switch checked={includeSide} onChange={onIncludeSide} label={copy.includeSide} />
+          <span className="flex flex-col">
+            <span>{copy.includeSide}</span>
+            <span className="text-12 text-text-3">{copy.includeSideHint}</span>
+          </span>
+        </div>
+      </div>
+      {/* The shop limit or the shops to buy from sit right under the pricing they belong to. */}
+      <div className="flex flex-col gap-4">
+        <Field label={copy.mode}>
+          <Segmented
+            size="sm"
+            label={copy.mode}
+            value={prefs.mode}
+            options={[
+              { value: "cheapest", label: copy.modeCheapest },
+              { value: "chosen", label: copy.modeChosen },
+            ]}
+            onChange={(mode) => {
+              setDeckPricePrefs({ mode })
             }}
           />
         </Field>
-      ) : (
-        <Field label={copy.chosenShops}>
-          {shops.map((id) => (
-            <ShopChip
-              key={id}
-              pressed={chosen.includes(id)}
-              label={shopName(id)}
-              onToggle={() => {
-                onChosen(
-                  chosen.includes(id) ? chosen.filter((shop) => shop !== id) : [...chosen, id],
-                )
+        {prefs.mode === "cheapest" ? (
+          <Field label={copy.maxShops}>
+            <Segmented
+              size="sm"
+              label={copy.maxShops}
+              value={prefs.maxShops}
+              options={MAX_SHOPS.map((value) => ({
+                value,
+                label: fill(copy.shopCount, { n: value }),
+              }))}
+              onChange={(maxShops) => {
+                setDeckPricePrefs({ maxShops })
               }}
             />
-          ))}
-        </Field>
-      )}
-      <div className="flex items-start gap-3 text-13">
-        <Switch checked={includeSide} onChange={onIncludeSide} label={copy.includeSide} />
-        <span className="flex flex-col">
-          <span>{copy.includeSide}</span>
-          <span className="text-12 text-text-3">{copy.includeSideHint}</span>
-        </span>
+          </Field>
+        ) : (
+          <div role="group" aria-label={copy.chosenShops} className="flex flex-col gap-2">
+            <span className="text-13 font-semibold">{copy.chosenShops}</span>
+            <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+              {shops.map((id) => (
+                <ShopChip
+                  key={id}
+                  pressed={chosen.includes(id)}
+                  label={shopName(id)}
+                  onToggle={() => {
+                    onChosen(
+                      chosen.includes(id) ? chosen.filter((shop) => shop !== id) : [...chosen, id],
+                    )
+                  }}
+                />
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </section>
   )

@@ -37,12 +37,14 @@ function Group({
   summary,
   onAll,
   onNone,
+  grid = false,
   children,
 }: {
   readonly title: string
   readonly summary: string
   readonly onAll: () => void
   readonly onNone: () => void
+  readonly grid?: boolean
   readonly children: ReactNode
 }) {
   const copy = useDeckPriceCopy()
@@ -64,7 +66,15 @@ function Group({
           </Button>
         </span>
       </div>
-      <div className="flex flex-wrap gap-x-2 gap-y-3">{children}</div>
+      <div
+        className={
+          grid
+            ? "grid grid-cols-2 gap-x-2 gap-y-3 md:grid-cols-4"
+            : "flex flex-wrap gap-x-2 gap-y-3"
+        }
+      >
+        {children}
+      </div>
     </div>
   )
 }
@@ -97,7 +107,10 @@ export function AcceptFilters({
 }) {
   const copy = useDeckPriceCopy()
   const { t: priceText } = usePriceCopy()
-  const conditionOptions = conditions.map((id) => ({ id, label: conditionLabel(id, priceText) }))
+  const conditionOptions = conditions.map((id) => ({
+    id,
+    label: id === "graded" ? copy.graded : conditionLabel(id, priceText),
+  }))
   const rarityLabel = (id: string) =>
     id === PREMIUM_RARITY ? copy.premium : id === UNRATED_RARITY ? copy.unrated : id.toUpperCase()
   const rarityOptions = rarities.map((id) => ({ id, label: rarityLabel(id) }))
@@ -216,6 +229,7 @@ export function AcceptFilters({
         onNone={() => {
           setShops(new Set())
         }}
+        grid
       >
         {shopOptions.map((option) => (
           <ShopChip
@@ -271,7 +285,7 @@ function ShippingInputs({
         <span className="text-13 font-semibold">{copy.shipping}</span>
         <span className="text-12 text-text-3">{copy.shippingHint}</span>
       </div>
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-2">
+      <div className="grid grid-cols-2 gap-x-4 gap-y-2 md:grid-cols-4">
         {shops.map((id) => (
           <label key={id} className="flex items-center gap-2 text-13">
             <span className="min-w-0 flex-1 truncate">{shopName(id)}</span>

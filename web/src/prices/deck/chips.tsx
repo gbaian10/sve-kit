@@ -1,4 +1,3 @@
-import { Check } from "lucide-react"
 import type { ReactNode } from "react"
 
 import { cn } from "../../components/ui/cn"
@@ -49,12 +48,15 @@ export function ShopChip({
       label={label}
       onToggle={onToggle}
       className={
-        pressed
-          ? "border-accent bg-accent-soft text-accent-text"
-          : "border-dashed border-border-strong bg-transparent text-text-3 line-through"
+        // Both states keep the same border and padding, so a chip never changes width.
+        cn(
+          "w-full justify-center",
+          pressed
+            ? "border-accent bg-accent-soft text-accent-text"
+            : "border-border bg-transparent text-text-3",
+        )
       }
     >
-      {pressed && <Check aria-hidden="true" className="size-3.5 shrink-0" />}
       <span className="truncate">{label}</span>
     </ToggleChip>
   )

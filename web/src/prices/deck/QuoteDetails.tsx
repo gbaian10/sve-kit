@@ -1,4 +1,4 @@
-import { ExternalLink } from "lucide-react"
+import { ExternalLink, RotateCcw, Sparkles, Trash2 } from "lucide-react"
 
 import { useRecentSummaries } from "../../app/snapshot"
 import { CardImage } from "../../components/card/CardImage"
@@ -6,6 +6,9 @@ import { CardTypeBadge } from "../../components/card/CardTypeBadge"
 import { RarityBadges } from "../../components/card/RarityBadges"
 import { ArtThumb } from "../../components/results/ArtThumb"
 import { useResultLabels } from "../../components/results/labels"
+import { rarityBadgeVisual } from "../../components/search/rarityVisuals"
+import { Badge } from "../../components/ui/Badge"
+import { Button } from "../../components/ui/Button"
 import { cn } from "../../components/ui/cn"
 import { Segmented } from "../../components/ui/Segmented"
 import { type CardSummary, type ImageIndex, mergeImageIndexes } from "../../data"
@@ -19,6 +22,8 @@ import { shopEntry, type Shops } from "../data"
 import { itemLink } from "../links"
 import {
   type CardQuote,
+  conditionAccepted,
+  type DeckPriceCard,
   type DeckPriceSection,
   type Lot,
   lowestPrice,
@@ -35,7 +40,7 @@ const IMAGE_BATCH_SIZE = 20
 /** One line's columns, shared by the header so the lines of every card line up. */
 const LINE_GRID =
   "@4xl:grid @4xl:grid-cols-[minmax(9rem,1fr)_8.5rem_4.5rem_7rem_6rem] @4xl:items-center @4xl:gap-x-3"
-const CARD_GRID = "@4xl:grid @4xl:grid-cols-[19rem_1fr] @4xl:gap-x-4"
+const CARD_GRID = "@4xl:grid @4xl:grid-cols-[22rem_1fr] @4xl:gap-x-4"
 
 interface DetailContext {
   readonly shops: Shops
@@ -49,7 +54,26 @@ interface DetailContext {
   readonly rarities: ReadonlySet<string>
   readonly choices: ReadonlyMap<string, PrintingChoice>
   readonly onChoice: (key: string, choice: PrintingSelection) => void
+  /** The grades the filters accept; a line outside them was allowed for its card alone. */
+  readonly accepted: ReadonlySet<string>
+  /** For short cards, the cheapest copy in a grade the filters leave out. */
+  readonly lowerGrades: ReadonlyMap<string, Lot>
+  readonly onUseGrade: (key: string, grade: string) => void
+  readonly onUndoGrade: (key: string) => void
+  /** Card keys in the deck code's order, so a set-aside card keeps its place. */
+  readonly cardOrder: readonly string[]
+  /** Cards set aside: listed greyed, out of the total. */
+  readonly excluded: readonly DeckPriceCard[]
+  readonly onExclude: (key: string) => void
+  readonly onRestore: (key: string) => void
+  readonly onDelete: (key: string) => void
 }
+
+type Item =
+  | { readonly kind: "quoted"; readonly row: CardQuote }
+  | { readonly kind: "excluded"; readonly card: DeckPriceCard }
+
+const itemCard = (item: Item) => (item.kind === "quoted" ? item.row.card : item.card)
 
 function shownPrinting(row: CardQuote, choice: PrintingChoice | undefined) {
   const selected =
@@ -76,9 +100,16 @@ export function QuoteDetails({
   readonly actions: React.ReactNode
 }) {
   const copy = useDeckPriceCopy()
-  const order = (card: CardQuote) =>
-    Math.min(...card.card.sections.map((section) => SECTION_ORDER.indexOf(section)))
-  const rows = quote.cards.toSorted((a, b) => order(a) - order(b))
+  const order = (item: Item) =>
+    Math.min(...itemCard(item).sections.map((section) => SECTION_ORDER.indexOf(section)))
+  const rows = [
+    ...quote.cards.map((row): Item => ({ kind: "quoted", row })),
+    ...context.excluded.map((card): Item => ({ kind: "excluded", card })),
+  ].toSorted(
+    (a, b) =>
+      order(a) - order(b) ||
+      context.cardOrder.indexOf(itemCard(a).key) - context.cardOrder.indexOf(itemCard(b).key),
+  )
   // The search worker caps each summary request at 20 printings.
   const batches = Array.from({ length: Math.ceil(rows.length / IMAGE_BATCH_SIZE) }, (_, batch) =>
     rows.slice(batch * IMAGE_BATCH_SIZE, (batch + 1) * IMAGE_BATCH_SIZE),
@@ -109,7 +140,7 @@ export function QuoteDetails({
       <div className="@container flex flex-col gap-2">
         <div
           aria-hidden="true"
-          className="hidden px-3 text-12 text-text-3 @4xl:grid @4xl:grid-cols-[19rem_1fr] @4xl:gap-x-4"
+          className="hidden px-3 text-12 text-text-3 @4xl:grid @4xl:grid-cols-[22rem_1fr] @4xl:gap-x-4"
         >
           <span>{copy.card}</span>
           <span className={LINE_GRID}>
@@ -125,7 +156,7 @@ export function QuoteDetails({
         <ul className="flex flex-col gap-2">
           {batches.map((rows) => (
             <CardBatch
-              key={rows[0]?.card.key}
+              key={rows[0] && itemCard(rows[0]).key}
               rows={rows}
               imageSize={imageSize}
               edition={edition}
@@ -144,7 +175,7 @@ function CardBatch({
   edition,
   context,
 }: {
-  readonly rows: readonly CardQuote[]
+  readonly rows: readonly Item[]
   readonly imageSize: DetailImages
   readonly edition: Region
   readonly context: DetailContext
@@ -152,16 +183,16 @@ function CardBatch({
   const ids =
     imageSize === "none"
       ? []
-      : rows.flatMap((row) => {
-          const id = shownPrinting(row, context.choices.get(row.card.key))?.printingId
+      : rows.flatMap((item) => {
+          const id = itemPrinting(item, context)?.printingId
           return id === undefined ? [] : [id]
         })
   const recent = useRecentSummaries(ids, edition)
   const images = mergeImageIndexes([recent.images, context.images])
-  return rows.map((row) => (
+  return rows.map((item) => (
     <CardBlock
-      key={row.card.key}
-      row={row}
+      key={itemCard(item).key}
+      item={item}
       imageSize={imageSize}
       context={context}
       images={images}
@@ -169,13 +200,70 @@ function CardBatch({
   ))
 }
 
+function itemPrinting(item: Item, context: DetailContext) {
+  if (item.kind === "quoted") return shownPrinting(item.row, context.choices.get(item.row.card.key))
+  const intId = item.card.codeCopies.keys().next().value
+  return item.card.printings.find((p) => p.intId === intId) ?? item.card.printings[0]
+}
+
+/** The rarity badge at the size the search filter draws it, else the rarity in words. */
+function RarityMark({
+  summary,
+  fallback,
+}: {
+  readonly summary: CardSummary | undefined
+  readonly fallback: string
+}) {
+  const copy = useDeckPriceCopy()
+  if (summary === undefined) return fallback ? <span className="text-12">{fallback}</span> : null
+  const label = summary.rarity?.original.text ?? summary.rarityCode ?? fallback
+  const badge = rarityBadgeVisual(
+    {
+      rarityCode: summary.rarityCode ?? null,
+      region: summary.region,
+      rarityBadge: summary.rarityBadge ?? null,
+    },
+    label,
+  )
+  return (
+    <span className="inline-flex items-center gap-1">
+      {badge ?? <RarityBadges {...summary} />}
+      {summary.premium === true && (
+        <Sparkles role="img" aria-label={copy.premium} className="size-3.5 text-text-2" />
+      )}
+    </span>
+  )
+}
+
+function TypeMark({
+  summary,
+  typeLabel,
+}: {
+  readonly summary: CardSummary | undefined
+  readonly typeLabel: (code: string) => string
+}) {
+  const copy = useDeckPriceCopy()
+  const code = summary?.typeCode
+  if (!code) return null
+  if (code === "leader")
+    return (
+      <span
+        title={typeLabel(code)}
+        className="inline-flex h-4 items-center rounded-badge border border-border-strong bg-surface-3 px-1.5 text-11 font-bold text-text-1"
+      >
+        {copy.leaderTag}
+      </span>
+    )
+  return <CardTypeBadge code={code} label={typeLabel(code)} fallback />
+}
+
 function CardBlock({
-  row,
+  item,
   imageSize,
   context,
   images,
 }: {
-  readonly row: CardQuote
+  readonly item: Item
   readonly imageSize: DetailImages
   readonly context: DetailContext
   readonly images: ImageIndex | undefined
@@ -185,25 +273,40 @@ function CardBlock({
   const prefs = usePrefs()
   const labels = useResultLabels()
   const uiLanguage = currentUiLanguage(prefs.uiLanguage)
-  const card = row.card
+  const card = itemCard(item)
+  const row = item.kind === "quoted" ? item.row : undefined
   const printingOf = (intId: number) => card.printings.find((p) => p.intId === intId)
   const codeIds = [...card.codeCopies.keys()]
   const choice = context.choices.get(card.key) ?? "code"
-  const shown = shownPrinting(row, choice)
+  const shown = itemPrinting(item, context)
   const summary = context.summaryOf(shown?.printingId)
   const name = summary
     ? displayName(summary.name, uiLanguage, prefs.nameDisplay).primary
     : { text: card.name, lang: "ja" as const }
   const selectValue = typeof choice === "object" ? "premium" : String(choice)
   const codeNos = codeIds.map((id) => printingOf(id)?.cardNo ?? "").join(", ")
-  const blockedNos = row.blockedFrom.map((id) => printingOf(id)?.cardNo ?? "").join(", ")
-  const replacedNos = row.replacedFrom.map((id) => printingOf(id)?.cardNo ?? "").join(", ")
+  const blockedNos = (row?.blockedFrom ?? []).map((id) => printingOf(id)?.cardNo ?? "").join(", ")
+  const replacedNos = (row?.replacedFrom ?? []).map((id) => printingOf(id)?.cardNo ?? "").join(", ")
+  const lower = context.lowerGrades.get(card.key)
+  const lowerLines = (row?.lines ?? []).filter(
+    (line) => !conditionAccepted(context.accepted, line.lot.condition),
+  )
+  const missing = row?.missing ?? 0
+  const replaced = row?.replaced ?? 0
+  // Red: nothing to buy within the filters; blue: only a lower grade has it (or is in use);
+  // amber: another printing stands in for the coded one.
   const frame =
-    row.missing > 0
-      ? cn("border-2 border-danger", row.replaced > 0 && "ring-2 ring-info")
-      : row.replaced > 0
-        ? "border-2 border-info"
-        : "border border-border"
+    row === undefined
+      ? "border border-dashed border-border opacity-60"
+      : missing > 0 && lower === undefined
+        ? "border-2 border-danger"
+        : missing > 0 || lowerLines.length > 0
+          ? "border-2 border-info"
+          : replaced > 0
+            ? "border-2 border-warning"
+            : "border border-border"
+  const copies = row?.copies ?? [...card.codeCopies.values()].reduce((sum, n) => sum + n, 0)
+  const gradeOf = (condition: string) => (condition.startsWith("graded:") ? "graded" : condition)
 
   return (
     <li className={cn("break-inside-avoid rounded-card bg-surface-1 p-3", frame, CARD_GRID)}>
@@ -228,62 +331,102 @@ function CardBlock({
           />
         )}
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          {/* Name on the first line, number, rarity and type always on the second. */}
+          <span className="flex min-w-0 flex-col gap-1">
             <span lang={summary && name.lang} className="font-semibold">
               {name.text}
             </span>
-            <span className="text-12 text-text-3 tabular-nums">{shown?.cardNo}</span>
-            {summary && <RarityBadges {...summary} />}
-            {summary?.typeCode && (
-              <CardTypeBadge
-                code={summary.typeCode}
-                label={context.typeLabel(summary.typeCode)}
-                fallback={summary.typeCode !== "leader"}
-              />
-            )}
+            <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-12 text-text-3 tabular-nums">
+              {shown?.cardNo}
+              <RarityMark summary={summary} fallback={shown?.rarity ?? ""} />
+              <TypeMark summary={summary} typeLabel={context.typeLabel} />
+              {replaced > 0 && <Badge tone="warning">{copy.replacedTag}</Badge>}
+            </span>
           </span>
           <span className="text-12 text-text-3">
             {fill(copy.cardMeta, {
               section: card.sections.map(context.sectionLabel).join(" / "),
-              copies: row.copies,
+              copies,
             })}
           </span>
-          {card.printings.length > 0 && (
-            <select
-              aria-label={copy.printing + " · " + card.name}
-              value={selectValue}
-              onChange={(event) => {
-                const value = event.target.value
-                const next =
-                  value === "code" || value === "any" || value === "premium" ? value : Number(value)
-                context.onChoice(card.key, next)
-              }}
-              className="h-9 w-full max-w-80 rounded-control border border-border bg-surface-1 px-2 text-13 print:hidden"
-            >
-              <option value="code">{fill(copy.choiceCode, { cardNo: codeNos })}</option>
-              <option value="any">{copy.choiceAny}</option>
-              <option value="premium">{copy.choicePremium}</option>
-              {card.printings.map((p) => {
-                const outside = !context.rarities.has(p.rarityToken)
-                const price = lowestPrice(context.lots.get(p.intId), context.allowed)
-                return (
-                  <option key={p.intId} value={String(p.intId)} disabled={outside}>
-                    {fill(copy.choicePrinting, {
-                      cardNo: p.cardNo,
-                      rarity: p.rarity,
-                      price: outside
-                        ? copy.outsideOption
-                        : price === undefined
-                          ? copy.noOffer
-                          : fill(copy.fromPrice, { price: yen(price) }),
-                    })}
-                  </option>
-                )
-              })}
-            </select>
-          )}
-          {row.replaced > 0 && (
-            <span className="text-12 font-semibold text-info">
+          <div className="flex items-center gap-2">
+            {row !== undefined && card.printings.length > 0 && (
+              <select
+                aria-label={copy.printing + " · " + card.name}
+                value={selectValue}
+                onChange={(event) => {
+                  const value = event.target.value
+                  const next =
+                    value === "code" || value === "any" || value === "premium"
+                      ? value
+                      : Number(value)
+                  context.onChoice(card.key, next)
+                }}
+                className="h-9 min-w-0 flex-1 rounded-control border border-border bg-surface-1 px-2 text-13 print:hidden"
+              >
+                <option value="code">{fill(copy.choiceCode, { cardNo: codeNos })}</option>
+                <option value="any">{copy.choiceAny}</option>
+                <option value="premium">{copy.choicePremium}</option>
+                {card.printings.map((p) => {
+                  const outside = !context.rarities.has(p.rarityToken)
+                  const price = lowestPrice(context.lots.get(p.intId), context.allowed)
+                  return (
+                    <option key={p.intId} value={String(p.intId)} disabled={outside}>
+                      {fill(copy.choicePrinting, {
+                        cardNo: p.cardNo,
+                        rarity: p.rarity,
+                        price: outside
+                          ? copy.outsideOption
+                          : price === undefined
+                            ? copy.noOffer
+                            : fill(copy.fromPrice, { price: yen(price) }),
+                      })}
+                    </option>
+                  )
+                })}
+              </select>
+            )}
+            <span className="ml-auto flex shrink-0 gap-1 print:hidden">
+              {row === undefined ? (
+                <>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => {
+                      context.onRestore(card.key)
+                    }}
+                  >
+                    <RotateCcw aria-hidden="true" className="size-4" />
+                    {copy.restore}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    onClick={() => {
+                      context.onDelete(card.key)
+                    }}
+                  >
+                    <Trash2 aria-hidden="true" className="size-4" />
+                    {copy.delete}
+                  </Button>
+                </>
+              ) : (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-label={copy.exclude + " · " + card.name}
+                  onClick={() => {
+                    context.onExclude(card.key)
+                  }}
+                >
+                  <Trash2 aria-hidden="true" className="size-4" />
+                  {copy.exclude}
+                </Button>
+              )}
+            </span>
+          </div>
+          {replaced > 0 && (
+            <span className="text-12 font-semibold text-warning">
               {fill(copy.replacedNote, { cardNo: replacedNos })}
             </span>
           )}
@@ -291,7 +434,8 @@ function CardBlock({
       </div>
 
       <div className="mt-2 flex flex-col divide-y divide-border @4xl:mt-0">
-        {row.lines.map(({ lot, copies }) => {
+        {row === undefined && <p className="py-1.5 text-13 text-text-3">{copy.excludedNote}</p>}
+        {(row?.lines ?? []).map(({ lot, copies }) => {
           const printing = printingOf(lot.intId)
           const lineSummary = context.summaryOf(printing?.printingId)
           const shop = shopEntry(context.shops, lot.shop)
@@ -327,7 +471,7 @@ function CardBlock({
                 </span>
               </span>
               <span className="flex items-center">
-                {lineSummary ? <RarityBadges {...lineSummary} /> : printing?.rarity}
+                <RarityMark summary={lineSummary} fallback={printing?.rarity ?? ""} />
               </span>
               <span>
                 <span
@@ -348,14 +492,55 @@ function CardBlock({
             </div>
           )
         })}
-        {row.missing > 0 && (
-          <p className="py-1.5 text-13 font-semibold text-danger">
-            {row.blocked > 0
-              ? fill(copy.blockedNote, { cardNo: blockedNos })
-              : row.noPrice
-                ? copy.noPrice
-                : fill(copy.short, { copies: row.missing })}
-          </p>
+        {lowerLines.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 py-1.5 text-13 font-semibold text-info">
+            {fill(copy.lowerGradeUsed, {
+              grade: [
+                ...new Set(lowerLines.map((line) => conditionLabel(line.lot.condition, priceText))),
+              ].join(copy.listSeparator),
+            })}
+            <Button
+              size="sm"
+              variant="ghost"
+              className="print:hidden"
+              onClick={() => {
+                context.onUndoGrade(card.key)
+              }}
+            >
+              {copy.undoLowerGrade}
+            </Button>
+          </div>
+        )}
+        {missing > 0 && (
+          <div className="flex flex-col gap-1.5 py-1.5 text-13">
+            <p className={cn("font-semibold", lower ? "text-info" : "text-danger")}>
+              {(row?.blocked ?? 0) > 0
+                ? fill(copy.blockedNote, { cardNo: blockedNos })
+                : row?.noPrice
+                  ? copy.noPrice
+                  : fill(copy.short, { copies: missing })}
+            </p>
+            {lower !== undefined && (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-text-2">
+                  {fill(copy.lowerGrade, {
+                    shop: context.shopName(lower.shop),
+                    grade: conditionLabel(lower.condition, priceText),
+                    price: yen(lower.price),
+                  })}
+                </span>
+                <Button
+                  size="sm"
+                  className="print:hidden"
+                  onClick={() => {
+                    context.onUseGrade(card.key, gradeOf(lower.condition))
+                  }}
+                >
+                  {copy.useLowerGrade}
+                </Button>
+              </div>
+            )}
+          </div>
         )}
       </div>
     </li>

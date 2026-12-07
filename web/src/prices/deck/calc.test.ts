@@ -2,9 +2,12 @@ import { describe, expect, it } from "vitest"
 
 import type { Offer } from "../data"
 import {
+  acceptedLots,
+  conditionAccepted,
   type DeckPriceCard,
   type Lot,
   lotsOf,
+  lowerGradeLot,
   presetChoices,
   presetOf,
   type PrintingChoice,
@@ -330,7 +333,6 @@ describe("lotsOf", () => {
     item_id: "17",
     ...patch,
   })
-  const filter = { conditions: new Set(["a"]), isStale: () => false }
 
   it("keeps only buyable ordinary listings and reads stock bounds", () => {
     const lots = lotsOf(
@@ -345,7 +347,7 @@ describe("lotsOf", () => {
         offer({ listing_id: 7, price: null }),
         offer({ listing_id: 8, stock: 0 }),
       ],
-      filter,
+      () => false,
     )
     expect(
       lots.map((item) => [
@@ -357,12 +359,51 @@ describe("lotsOf", () => {
       ]),
     ).toEqual([
       [1, 4, false, false, "17"],
+      [3, 4, false, false, "17"],
       [5, 11, true, false, "17"],
       [6, 1, false, true, null],
     ])
   })
 
   it("drops stale listings", () => {
-    expect(lotsOf(7, [offer({})], { ...filter, isStale: () => true })).toEqual([])
+    expect(lotsOf(7, [offer({})], () => true)).toEqual([])
+  })
+})
+
+describe("accepted grades", () => {
+  const graded = (intId: number, condition: string, price: number): Lot => ({
+    ...lot(intId, "shop-a", price, 1),
+    condition,
+  })
+
+  it("keeps the accepted grades, every graded copy under one grade, plus a card's own extras", () => {
+    const one = card("one", { 1: 1 }, [[1, "sr"]])
+    const two = card("two", { 2: 1 }, [[2, "sr"]])
+    const lots = lotMap([
+      graded(1, "a", 100),
+      graded(1, "b", 50),
+      graded(1, "graded:psa:10", 900),
+      graded(2, "b", 40),
+    ])
+    const accepted = new Set(["a", "graded"])
+    const kept = acceptedLots([one, two], lots, accepted, new Map([["two", new Set(["b"])]]))
+    expect(kept.get(1)?.map((item) => item.condition)).toEqual(["a", "graded:psa:10"])
+    expect(kept.get(2)?.map((item) => item.condition)).toEqual(["b"])
+    expect(conditionAccepted(accepted, "graded:bgs:9.5")).toBe(true)
+  })
+
+  it("offers the cheapest copy of a wanted printing in a grade left out", () => {
+    const one = card("one", { 1: 1 }, [
+      [1, "sr"],
+      [2, "sl"],
+    ])
+    const lots = lotMap([graded(1, "c", 30), graded(1, "b", 60), graded(2, "b", 10)])
+    const accepted = new Set(["a"])
+    // As coded, only printing 1 counts; any printing lets the cheaper one in.
+    expect(lowerGradeLot(one, "code", lots, accepted, new Set(SHOPS), ALL_RARITIES)?.price).toBe(30)
+    expect(lowerGradeLot(one, "any", lots, accepted, new Set(SHOPS), ALL_RARITIES)?.price).toBe(10)
+    expect(lowerGradeLot(one, "code", lots, accepted, new Set(["shop-b"]), ALL_RARITIES)).toBe(
+      undefined,
+    )
   })
 })

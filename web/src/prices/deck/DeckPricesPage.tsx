@@ -14,8 +14,13 @@ import { itemLink } from "../links"
 import { usePricePrefs } from "../prefs"
 import { AcceptFilters } from "./AcceptFilters"
 import {
+  acceptedLots,
+  CONDITION_GRADES,
+  conditionAccepted,
   copiesOf,
   type DeckPriceSection,
+  type Lot,
+  lowerGradeLot,
   presetChoices,
   presetOf,
   type PrintingChoice,
@@ -27,7 +32,7 @@ import {
 import { fill, useDeckPriceCopy } from "./copy"
 import { quoteCsv } from "./csv"
 import { rarityIds } from "./filters"
-import { useDeckPricePrefs } from "./prefs"
+import { setDeckEdits, useDeckEdits, useDeckPricePrefs } from "./prefs"
 import { PricingControls } from "./PricingControls"
 import { QuoteDetails } from "./QuoteDetails"
 import { MissingList, PresetCompare, QuoteSummary } from "./QuoteSummary"
@@ -122,7 +127,7 @@ export function DeckPricesPage() {
             </Notice>
           )}
           {payload !== null && payload !== "bad" && payload.edition === "jp" && (
-            <DeckQuote key={param} payload={payload} />
+            <DeckQuote key={param} code={param} payload={payload} />
           )}
         </>
       )}
@@ -134,21 +139,28 @@ interface QuoteSelection {
   readonly base: PrintingPreset
   readonly overrides: ReadonlyMap<string, PrintingSelection>
   readonly chosen: readonly string[] | null
+  /** Lower grades the reader allowed for single cards. */
+  readonly grades: ReadonlyMap<string, ReadonlySet<string>>
 }
 
-function DeckQuote({ payload }: { readonly payload: DeckCodePayload }) {
+function DeckQuote({
+  code,
+  payload,
+}: {
+  readonly code: string
+  readonly payload: DeckCodePayload
+}) {
   const copy = useDeckPriceCopy()
   const { t } = useTranslation()
   const { t: priceText } = usePriceCopy()
-  const prefs = useDeckPricePrefs()
   const [includeSide, setIncludeSide] = useState(false)
   const [selection, setSelection] = useState<QuoteSelection>({
     base: "code",
     overrides: new Map(),
     chosen: null,
+    grades: new Map(),
   })
-  const accepted = useMemo(() => new Set(prefs.conditions), [prefs.conditions])
-  const data = useDeckPriceData(payload, includeSide, accepted)
+  const data = useDeckPriceData(payload, includeSide)
 
   if (data.state === "failed")
     return (
@@ -164,6 +176,7 @@ function DeckQuote({ payload }: { readonly payload: DeckCodePayload }) {
   if (data.state === "prices") return <p role="status">{priceText.loading}</p>
   return (
     <ReadyQuote
+      code={code}
       payload={payload}
       data={data}
       includeSide={includeSide}
@@ -179,6 +192,7 @@ function DeckQuote({ payload }: { readonly payload: DeckCodePayload }) {
 }
 
 function ReadyQuote({
+  code,
   payload,
   data,
   includeSide,
@@ -188,6 +202,7 @@ function ReadyQuote({
   sectionLabel,
   editionLabel,
 }: {
+  readonly code: string
   readonly payload: DeckCodePayload
   readonly data: Extract<DeckPriceData, { state: "ready" }>
   readonly includeSide: boolean
@@ -199,8 +214,22 @@ function ReadyQuote({
 }) {
   const copy = useDeckPriceCopy()
   const prefs = useDeckPricePrefs()
-  const { cards } = data.input
-  const { lots, listed } = data
+  const edits = useDeckEdits(code)
+  const { listed } = data
+  // Removed cards leave the list; excluded ones stay on it, greyed and out of the total.
+  const listedCards = useMemo(
+    () => data.input.cards.filter((card) => !edits.removed.includes(card.key)),
+    [data.input.cards, edits.removed],
+  )
+  const cards = useMemo(
+    () => listedCards.filter((card) => !edits.excluded.includes(card.key)),
+    [listedCards, edits.excluded],
+  )
+  const excludedCards = listedCards.filter((card) => edits.excluded.includes(card.key))
+  const editedCopies = (keys: readonly string[]) =>
+    data.input.cards
+      .filter((card) => keys.includes(card.key))
+      .reduce((sum, card) => sum + copiesOf(card), 0)
   const shopName = (id: string) => shopEntry(data.shops, id)?.name ?? id
 
   const allowed = useMemo(
@@ -216,7 +245,11 @@ function ReadyQuote({
   const conditions = useMemo(() => new Set(prefs.conditions), [prefs.conditions])
   const shipping = useMemo(() => new Map(Object.entries(prefs.shipping)), [prefs.shipping])
 
-  const { base, overrides, chosen } = selection
+  const { base, overrides, chosen, grades } = selection
+  const lots = useMemo(
+    () => acceptedLots(cards, data.lots, conditions, grades),
+    [cards, data.lots, conditions, grades],
+  )
 
   const presets = useMemo(
     () => ({
@@ -282,6 +315,40 @@ function ReadyQuote({
     [quoteWith, presets, choices, preset, cheapest, chosenQuote, maxShops, chosenShops],
   )
 
+  const lowerGrades = useMemo(() => {
+    const found = new Map<string, Lot>()
+    for (const row of shown.cards) {
+      if (row.missing === 0 || row.blocked === row.missing) continue
+      const own = new Set([...conditions, ...(grades.get(row.card.key) ?? [])])
+      const lot = lowerGradeLot(
+        row.card,
+        choices.get(row.card.key) ?? "code",
+        data.lots,
+        own,
+        allowedSet,
+        rarities,
+      )
+      if (lot !== undefined) found.set(row.card.key, lot)
+    }
+    return found
+  }, [shown, conditions, grades, choices, data.lots, allowedSet, rarities])
+  const lowerCopies = shown.cards.reduce(
+    (sum, row) =>
+      sum +
+      row.lines.reduce(
+        (lines, line) =>
+          lines + (conditionAccepted(conditions, line.lot.condition) ? 0 : line.copies),
+        0,
+      ),
+    0,
+  )
+  const setGrades = (key: string, extra: ReadonlySet<string> | undefined) => {
+    const next = new Map(grades)
+    if (extra === undefined) next.delete(key)
+    else next.set(key, extra)
+    onSelection({ ...selection, grades: next })
+  }
+
   const exportCsv = () => {
     const csv = quoteCsv(shown, {
       header: copy.csvHeader.split(","),
@@ -304,18 +371,38 @@ function ReadyQuote({
     download(fill(copy.csvFile, { name: payload.name.trim() || copy.unnamed }), csv)
   }
 
+  const excludedCount = editedCopies(edits.excluded)
+  const removedCount = editedCopies(edits.removed)
+
   return (
     <>
+      {(excludedCount > 0 || removedCount > 0) && (
+        <Notice
+          tone="warning"
+          role="status"
+          actions={
+            <Button
+              onClick={() => {
+                setDeckEdits(code, { excluded: [], removed: [] })
+              }}
+            >
+              {copy.restoreAll}
+            </Button>
+          }
+        >
+          {fill(copy.editsNotice, { excluded: excludedCount, removed: removedCount })}
+        </Notice>
+      )}
       <p className="text-14 font-semibold">
         {fill(copy.deckLine, {
           name: payload.name.trim() || copy.unnamed,
           edition: editionLabel,
-          copies: cards.reduce((sum, card) => sum + copiesOf(card), 0),
+          copies: data.input.cards.reduce((sum, card) => sum + copiesOf(card), 0),
         })}
       </p>
       <AcceptFilters
         prefs={prefs}
-        conditions={data.conditions}
+        conditions={CONDITION_GRADES}
         rarities={rarityList}
         shops={listed}
         acceptedConditions={conditions}
@@ -338,7 +425,7 @@ function ReadyQuote({
         includeSide={includeSide}
         onIncludeSide={onIncludeSide}
       />
-      <QuoteSummary quote={shown} shopName={shopName} />
+      <QuoteSummary quote={shown} lowerCopies={lowerCopies} shopName={shopName} />
       <PresetCompare rows={compare} current={preset} maxShops={prefs.maxShops} />
       <QuoteDetails
         quote={shown}
@@ -357,6 +444,28 @@ function ReadyQuote({
           choices,
           onChoice: (key, choice) => {
             onSelection({ ...selection, overrides: new Map(overrides).set(key, choice) })
+          },
+          accepted: conditions,
+          lowerGrades,
+          onUseGrade: (key, grade) => {
+            setGrades(key, new Set([...(grades.get(key) ?? []), grade]))
+          },
+          onUndoGrade: (key) => {
+            setGrades(key, undefined)
+          },
+          cardOrder: data.input.cards.map((card) => card.key),
+          excluded: excludedCards,
+          onExclude: (key) => {
+            setDeckEdits(code, { ...edits, excluded: [...edits.excluded, key] })
+          },
+          onRestore: (key) => {
+            setDeckEdits(code, { ...edits, excluded: edits.excluded.filter((id) => id !== key) })
+          },
+          onDelete: (key) => {
+            setDeckEdits(code, {
+              excluded: edits.excluded.filter((id) => id !== key),
+              removed: [...edits.removed, key],
+            })
           },
         }}
         actions={

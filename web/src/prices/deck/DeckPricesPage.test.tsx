@@ -81,6 +81,11 @@ const files: Record<string, unknown> = {
         offers: [offer("shop-a", 300, 3, { item_id: "12" }), offer("shop-b", 250, 1)],
       },
       "1102": { card_no: "BP01-002a", variant_key: "", offers: [offer("shop-b", 900, 3)] },
+      "1003": {
+        card_no: "BP01-003",
+        variant_key: "",
+        offers: [offer("shop-a", 40, 5, { condition_group: "b" })],
+      },
     },
   },
   [LATEST.sd01]: {
@@ -292,4 +297,61 @@ describe("deck prices", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Prices cover Japanese decks only.")
     expect(requests).toEqual([])
   })
+
+  it("offers a lower condition for a card the accepted ones lack, and counts it once chosen", async () => {
+    const user = userEvent.setup()
+    await open(
+      deck("jp", {
+        main: [
+          { intId: 1001, count: 2 },
+          { intId: 1003, count: 2 },
+        ],
+      }),
+    )
+    await waitFor(
+      () => {
+        expect(total()).toHaveTextContent("2 cards missing or short")
+      },
+      { timeout: 25_000 },
+    )
+    const details = screen.getByRole("region", { name: "Details" })
+    expect(within(details).getByText(/Shop A has B at ￥40/)).toBeVisible()
+    await user.click(within(details).getByRole("button", { name: "Use this condition" }))
+    expect(total()).toHaveTextContent("￥780")
+    expect(total()).toHaveTextContent("2 cards in a lower condition")
+    expect(within(details).getByText("Using B for this card")).toBeVisible()
+    await user.click(within(details).getByRole("button", { name: "Undo" }))
+    expect(total()).toHaveTextContent("2 cards missing or short")
+  }, 60_000)
+
+  it("excludes, deletes and restores cards, kept per deck code", async () => {
+    const user = userEvent.setup()
+    const code = deck("jp")
+    const view = await open(code)
+    await waitFor(
+      () => {
+        expect(total()).toHaveTextContent("￥1,550")
+      },
+      { timeout: 25_000 },
+    )
+    const details = screen.getByRole("region", { name: "Details" })
+    const leaderRow = within(details).getByText("Leader").closest("li") as HTMLElement
+    await user.click(within(leaderRow).getByRole("button", { name: /^Remove/ }))
+    expect(total()).toHaveTextContent("￥1,050")
+    expect(within(leaderRow).getByText("Removed from the total")).toBeVisible()
+    expect(screen.getByText(/1 cards excluded, 0 cards deleted/)).toBeVisible()
+    await user.click(within(leaderRow).getByRole("button", { name: "Delete" }))
+    expect(within(details).queryByText("Leader")).toBeNull()
+    expect(screen.getByText(/0 cards excluded, 1 cards deleted/)).toBeVisible()
+
+    // The edits come back with the same code.
+    view.unmount()
+    await open(code)
+    expect(
+      await screen.findByText(/0 cards excluded, 1 cards deleted/, {}, { timeout: 25_000 }),
+    ).toBeVisible()
+    await user.click(screen.getByRole("button", { name: "Restore all" }))
+    expect(total()).toHaveTextContent("￥1,550")
+    expect(screen.queryByText(/cards deleted/)).toBeNull()
+  }, 60_000)
 })

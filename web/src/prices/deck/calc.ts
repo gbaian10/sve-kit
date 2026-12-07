@@ -39,22 +39,23 @@ export interface Lot {
   readonly itemId: string | null
 }
 
-interface OfferFilter {
-  readonly conditions: ReadonlySet<string>
-  readonly isStale: (offer: Offer) => boolean
+/** Every condition grade in the card page's order; graded copies count as one grade here. */
+export const CONDITION_GRADES = ["a", "a-", "b", "c", "d", "graded", "unknown"] as const
+
+/** Whether a listing's condition is among the accepted grades. */
+export function conditionAccepted(accepted: ReadonlySet<string>, condition: string): boolean {
+  return accepted.has(condition.startsWith("graded:") ? "graded" : condition)
 }
 
-export function lotsOf(intId: number, offers: readonly Offer[], filter: OfferFilter): Lot[] {
+/** Every buyable lot of a printing, whatever its condition; the accepted grades are applied later. */
+export function lotsOf(
+  intId: number,
+  offers: readonly Offer[],
+  isStale: (offer: Offer) => boolean,
+): Lot[] {
   const lots: Lot[] = []
   for (const offer of offers) {
-    if (
-      offer.variant !== "" ||
-      !filter.conditions.has(offer.condition_group) ||
-      !offer.available ||
-      offer.price === null ||
-      filter.isStale(offer)
-    )
-      continue
+    if (offer.variant !== "" || !offer.available || offer.price === null || isStale(offer)) continue
     const unknown = offer.stock === null || offer.stock_precision === "none"
     const stock = unknown ? 1 : offer.stock
     if (stock <= 0) continue
@@ -517,4 +518,59 @@ export function presetOf(
       return preset
   }
   return "custom"
+}
+
+/**
+ * The lots each card may buy: the accepted grades, plus the lower grades the reader allowed for
+ * that one card.
+ */
+export function acceptedLots(
+  cards: readonly DeckPriceCard[],
+  lots: ReadonlyMap<number, readonly Lot[]>,
+  accepted: ReadonlySet<string>,
+  extra: ReadonlyMap<string, ReadonlySet<string>>,
+): Map<number, Lot[]> {
+  const result = new Map<number, Lot[]>()
+  for (const card of cards) {
+    const grades = new Set([...accepted, ...(extra.get(card.key) ?? [])])
+    for (const printing of card.printings)
+      result.set(
+        printing.intId,
+        (lots.get(printing.intId) ?? []).filter((lot) => conditionAccepted(grades, lot.condition)),
+      )
+  }
+  return result
+}
+
+/**
+ * For a card short of copies, the cheapest lot of a printing it wants in a grade the reader has not
+ * accepted, offered as a fallback.
+ */
+export function lowerGradeLot(
+  card: DeckPriceCard,
+  choice: PrintingChoice,
+  lots: ReadonlyMap<number, readonly Lot[]>,
+  accepted: ReadonlySet<string>,
+  allowed: ReadonlySet<string>,
+  rarities: ReadonlySet<string>,
+): Lot | undefined {
+  const acceptedIds = acceptedPrintings(card, rarities).map((printing) => printing.intId)
+  const wanted =
+    choice === "code"
+      ? [...card.codeCopies.keys()].filter((id) => acceptedIds.includes(id))
+      : choice === "any"
+        ? acceptedIds
+        : typeof choice === "number"
+          ? [choice].filter((id) => acceptedIds.includes(id))
+          : choice.quotas.map(([id]) => id).filter((id) => acceptedIds.includes(id))
+  let best: Lot | undefined
+  for (const id of wanted)
+    for (const lot of lots.get(id) ?? [])
+      if (
+        allowed.has(lot.shop) &&
+        !conditionAccepted(accepted, lot.condition) &&
+        lot.price < (best?.price ?? Infinity)
+      )
+        best = lot
+  return best
 }
