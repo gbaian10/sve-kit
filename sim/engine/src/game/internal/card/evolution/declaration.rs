@@ -84,21 +84,27 @@ impl Game {
                 continue;
             }
             let object = self.object(holder)?;
-            let card = self.main_object(actor, holder)?;
             let count = self
                 .catalog
                 .cards
                 .get(&object.card)
                 .map_or(0, |definition| definition.faces.len());
+            // Observation is more expensive than pairing, and most cards have no matching face.
+            let mut card = None;
             for face in 0..count {
                 if self.evolution_pair(source, holder, face, destination)? {
+                    let observed = match card.take() {
+                        Some(observed) => observed,
+                        None => self.main_object(actor, holder)?,
+                    };
                     forms.push(Form {
                         holder: holder.to_owned(),
                         generation: object.generation,
-                        card: card.clone(),
+                        card: observed.clone(),
                         face,
                         name: self.catalog.rules_label(&object.card, face)?,
                     });
+                    card = Some(observed);
                 }
             }
         }
@@ -181,7 +187,9 @@ impl Game {
             .iter()
             .enumerate()
         {
-            let mut declaration = self.prepare_main_evolution(holder, actor, entry)?;
+            let Some(mut declaration) = self.prepare_main_evolution(holder, actor, entry)? else {
+                continue;
+            };
             declaration.selection.declaration_mode = DeclarationMode::Probe;
             let mut budget = MAX_ANSWERS;
             if declaration.has_payment(self, &mut budget)? {
@@ -215,10 +223,9 @@ impl Game {
             .into_iter()
             .nth(usize::try_from(ordinal).map_err(invalid)?)
             .ok_or_else(|| invalid("retired evolution option"))?;
-        let declaration = self.prepare_main_evolution(holder, actor, &entry)?;
-        if matches!(&declaration.stage, Stage::Form(forms) if forms.is_empty()) {
+        let Some(declaration) = self.prepare_main_evolution(holder, actor, &entry)? else {
             return Ok(false);
-        }
+        };
         self.player_evolution = Some(Box::new(declaration));
         Ok(true)
     }
@@ -228,15 +235,19 @@ impl Game {
         holder: &str,
         actor: Viewer,
         entry: &Ability,
-    ) -> Result<Declaration> {
+    ) -> Result<Option<Declaration>> {
         let destination = destination(entry)?;
         let base_pp = cost(entry)?;
         let forms = self.evolution_forms(holder, actor, &destination)?;
+        // An empty form list cannot pass payment.
+        if forms.is_empty() {
+            return Ok(None);
+        }
         let mut probe = self.clone();
         let selection = probe.evolution_selection(holder, entry.id, actor.player())?;
         let source = selection.context.clone();
         let play = non_pp_play(entry)?;
-        Ok(Declaration {
+        Ok(Some(Declaration {
             actor,
             source,
             definition: entry.id,
@@ -249,7 +260,7 @@ impl Game {
             discard: vec![],
             hand_done: false,
             stage: Stage::Form(forms),
-        })
+        }))
     }
 
     pub(in crate::game) fn evolution_actor(&self) -> Option<Viewer> {
