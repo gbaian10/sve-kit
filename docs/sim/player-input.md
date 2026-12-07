@@ -199,11 +199,11 @@ Reverted、Cancelled 分開記錄並可繼續，不是正常終局。
 
 ## 策略介面
 
-`policy::Strategy` 是所有策略共用的作答介面，每席每局一個實例。
-`answer(&Stop)` 以[對戰契約](battle-contract.md)的 `Command` 回答該席當前的題目；
-`submitted(&Command, SubmissionKind)` 在下一次詢問前告知剛才那筆指令的提交結果。
-`Stop` 只有本席的 `Observation`（含本席已知與記得的卡面）、題目的 `QuestionShape` 與
+`policy::Strategy` 是所有策略共用的作答介面。策略實例各自綁定一局的一席。
+宿主以 `answer(&Stop)` 詢問該席當前的題目，策略以[對戰契約](battle-contract.md)的 `Command` 作答。
+詢問時，`Stop` 只提供本席的 `Observation`（含本席已知與記得的卡面）、題目的 `QuestionShape` 與
 同一題在契約上的 `Question`，沒有 Game、另一席的私有資料、seed 或題目 token。
+宿主在再次詢問前透過 `submitted(&Command, SubmissionKind)` 將該筆指令及其提交結果交回作答的實例。
 
 策略的指令與玩家的指令走同一條路：以契約的題目代號指名題目，由宿主用該席收到的投影解碼，
 只能答到策略被詢問的那一題，並照常由權威重驗。從 `QuestionShape` 選答案的策略以
@@ -229,9 +229,10 @@ WASM 的 `Session.consult` 與 `SeatStrategy` 是同一個入口。
 建立策略，錯誤只回 `format`；需要假想牌組的種類以 `PreparedMatch.assume` 取得，輸入就是開局的 `decks`，
 依 `[P1, P2]` 席序，不論策略坐哪一席。
 
-網頁本機對局的對手席由 Worker 代答：該席的控制方仍設為 `player`，但主執行緒不開它的通道，Worker 在它有新題時
-呼叫 `consult`，它的訊息與策略送出的指令都不轉出 Worker。策略沒有答案或答案被拒、而同一題仍待答時，
-以 `BasicPolicy` 重試一次，再失敗就以 `budget` 停止；`reverted`、`cancelled` 不重試，依新題重新排程。
+網頁本機對局的對手席由 Worker 代答。該席的控制方設為 `player`，主執行緒不開它的通道。
+Worker 為該席建立選定的策略與備援 `BasicPolicy`，在該席有新題時以 `consult` 詢問選定的策略。
+該席的訊息與策略送出的指令都不轉出 Worker。選定的策略沒有答案或答案被拒，且同一題仍待答時，
+以備援策略重試一次，再失敗就以 `budget` 停止。遇到 `reverted` 或 `cancelled` 時只依新題重新排程。
 每局另有不與玩家共用、不重置的詢問額度。Worker 以帶編號的本機訊息 `opponent`（`thinking`、`idle`）
 告知玩家電腦對手是否正在作答，不帶作答內容或經過時間；`idle` 只結束同一編號的提示。
 
@@ -312,9 +313,9 @@ WASM 的 `Session.consult` 與 `SeatStrategy` 是同一個入口。
 實際寫入量另以量測取得。
 
 `Lookahead` 是最小的示範策略，採[一步推演](../../GLOSSARY.md)。它在本席的決策點設想一次暗牌，
-對列出的候選做[一步推測](../../GLOSSARY.md)。分支到達本席下一個決策點時，以本席投影評分
-（預設 `material` 依雙方生命、場上的牌與手牌數的差評分）。到達終局時依勝負或平手計分。
-它取最高分，同分取最前。
+對列出的候選做[一步推測](../../GLOSSARY.md)。只為完成推測且未退回起點的候選評分。
+到達本席下一個決策點時，以本席投影評分（預設 `material` 依雙方生命、場上的牌與手牌數的差評分）。
+到達終局時依勝負或平手計分。它取最高分，同分取最前。
 一次[思考](../../GLOSSARY.md)最多 5,000 個[決策邊](../../GLOSSARY.md)、64 個候選。
 其他停點、無法推測、沒有可評分的候選、同回合已有答案未被接受，或同回合已作出 40 個主要行動時，
 改用 `BasicPolicy` 的答案。它從自己的亂數流命名每次設想，不讀權威的 seed。
