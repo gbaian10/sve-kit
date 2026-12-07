@@ -3,17 +3,29 @@ use super::{
     PlayerId, Result, RuntimeAbilitySource, Step, ZoneKind, invalid, json, seat_name, take,
     unsupported,
 };
+use crate::catalog::PrintingSlot;
 use crate::game::internal::PlayPhase;
 use crate::game::internal::processing::enter_play_phase;
 use crate::game::internal::processing::entry_additional_payment;
+use crate::game::object_table::ObjectSlot;
 use crate::game::rule_event::{EventCause, RuleEvent};
 use crate::ir::LimitSpec;
+use crate::ir::ObjectId;
 use crate::ir::optional_payment;
 use crate::ir::{
     EventPattern, EventSnapshotPolicy, KeywordId, ObjectFrozen, Predicate, ReceiptId,
     TriggerAggregation, TriggerCondition,
 };
 use alloc::sync::Arc;
+
+#[derive(Clone, Copy)]
+pub(in crate::game::internal) struct PrintedHolder {
+    slot: ObjectSlot,
+    generation: u64,
+    printing: PrintingSlot,
+    face: usize,
+    id: ObjectId,
+}
 
 pub(super) fn check_header(ability: &Ability) -> Result<()> {
     let Some(trigger) = &ability.trigger else {
@@ -144,13 +156,47 @@ impl Game {
         definition: AbilityId,
         controller: PlayerId,
     ) -> Result<RuntimeAbilitySource> {
-        let generation = self.object(holder)?.generation;
+        let printed = self.printed_holder(holder)?;
+        self.printed_source(&printed, definition, controller)
+    }
+
+    // A characteristic snapshot can reuse the holder's identity for all its printed abilities.
+    pub(in crate::game::internal) fn printed_holder(
+        &mut self,
+        holder: &str,
+    ) -> Result<PrintedHolder> {
+        let slot = self.locate(holder)?;
+        let generation = self.object(slot)?.generation;
         let id = self
             .internal_identities()?
             .number(holder)
             .ok_or_else(|| invalid("missing holder identity"))?;
-        let (printed, face) = self.internal_effective_print(holder)?;
-        let key = (holder.into(), generation, printed, face, definition);
+        let (_, face, printing) = self.effective_print(self.object(slot)?)?;
+        // A print the catalogue resolved always has a slot there.
+        let printing = printing.ok_or_else(|| invalid("unknown printing"))?;
+        Ok(PrintedHolder {
+            slot,
+            generation,
+            printing,
+            face,
+            id,
+        })
+    }
+
+    pub(in crate::game::internal) fn printed_source(
+        &mut self,
+        holder: &PrintedHolder,
+        definition: AbilityId,
+        controller: PlayerId,
+    ) -> Result<RuntimeAbilitySource> {
+        let PrintedHolder {
+            slot,
+            generation,
+            printing,
+            face,
+            id,
+        } = *holder;
+        let key = (slot, generation, printing, face, definition);
         let instance = if let Some(&instance) = self.card_runtime.instances.get(&key) {
             instance
         } else {

@@ -395,8 +395,18 @@ pub(in crate::game::internal) fn resource_association(
         return Ok(true);
     }
     // The association survives ability loss after the evolution choice was made.
-    let base_names = game.printed_card_names(base_card, base_face, "field")?;
-    let form_names = game.printed_card_names(&form_object.card, face, "evolve_deck")?;
+    let base_names = game.printed_card_names(
+        base_card,
+        base_face,
+        game.catalog.printing_slot(base_card),
+        "field",
+    )?;
+    let form_names = game.printed_card_names(
+        &form_object.card,
+        face,
+        game.object_printing_slot(form_object),
+        "evolve_deck",
+    )?;
     Ok(form_names.iter().any(|candidate_form_name| {
         base_names.iter().any(|candidate_base_name| {
             candidate_base_name == candidate_form_name

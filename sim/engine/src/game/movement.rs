@@ -1,4 +1,5 @@
 use super::{Frame, Game, Object, ObjectState, Seat, Zone, scalar};
+use crate::catalog::PrintingSlot;
 use crate::game::object_state::{Flag, ObjectNumber, ObjectText};
 use crate::game::object_table::{Locate, ObjectSlot};
 use crate::game::rule_event::{EventCause, Location, RuleEvent};
@@ -238,8 +239,8 @@ impl Game {
 
     pub(super) fn card_names(&self, id: impl Locate) -> Result<Vec<String>> {
         let slot = self.locate(id)?;
-        let (card, face) = self.information_print(slot)?;
-        self.card_names_for_print(slot, card, face)
+        let (card, face, printing) = self.information_face(self.object(slot)?)?;
+        self.card_names_for_print(slot, card, face, printing)
     }
 
     pub(super) fn card_names_for_print(
@@ -247,9 +248,10 @@ impl Game {
         id: impl Locate,
         card: &str,
         face: usize,
+        printing: Option<PrintingSlot>,
     ) -> Result<Vec<String>> {
         let object = self.object(id)?;
-        let mut names = self.printed_card_names(card, face, &object.zone)?;
+        let mut names = self.printed_card_names(card, face, printing, &object.zone)?;
         if object.state.is(Flag::Silenced) || self.internal_suppresses_printed(id, card, face) {
             names.truncate(1);
         }
@@ -262,8 +264,8 @@ impl Game {
         predicate: impl Fn(&str) -> bool,
     ) -> Result<bool> {
         let slot = self.locate(id)?;
-        let (card, face) = self.information_print(slot)?;
-        self.card_name_matches_print(slot, card, face, predicate)
+        let (card, face, printing) = self.information_face(self.object(slot)?)?;
+        self.card_name_matches_print(slot, card, face, printing, predicate)
     }
 
     pub(super) fn card_name_matches_print(
@@ -271,14 +273,15 @@ impl Game {
         id: impl Locate,
         card: &str,
         face: usize,
+        printing: Option<PrintingSlot>,
         predicate: impl Fn(&str) -> bool,
     ) -> Result<bool> {
         // An additional name cannot invalidate a match already proven by the printed name.
-        if predicate(self.catalog.rules_name(card, face)?) {
+        if predicate(self.catalog.rules_name_at(printing, card, face)?) {
             return Ok(true);
         }
         Ok(self
-            .card_names_for_print(id, card, face)?
+            .card_names_for_print(id, card, face, printing)?
             .iter()
             .any(|name| predicate(name)))
     }
@@ -287,11 +290,14 @@ impl Game {
         &self,
         card: &str,
         face: usize,
+        printing: Option<PrintingSlot>,
         zone: &str,
     ) -> Result<Vec<String>> {
-        let mut names = vec![self.catalog.rules_label(card, face)?];
+        let mut names = vec![self.catalog.rules_name_at(printing, card, face)?.to_owned()];
         if !self.card_runtime.is_empty() {
-            for alias in self.internal_printed_name_aliases(card, face, zone == "field")? {
+            for alias in
+                self.internal_printed_name_aliases(card, face, printing, zone == "field")?
+            {
                 if !names.iter().any(|name| name == alias) {
                     names.push(alias.to_owned());
                 }
@@ -318,8 +324,10 @@ impl Game {
     }
 
     pub(super) fn card_name(&self, id: &str) -> Result<String> {
-        let (card, face) = self.information_print(id)?;
-        self.catalog.rules_label(card, face)
+        let (card, face, printing) = self.information_face(self.object(id)?)?;
+        self.catalog
+            .rules_name_at(printing, card, face)
+            .map(str::to_owned)
     }
 
     pub(super) fn movement_destinations(

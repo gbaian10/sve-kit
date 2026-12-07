@@ -9,6 +9,7 @@ use super::{CostPaymentPurpose, CostStepPayment};
 use crate::catalog::{PrintingSlot, RuntimeCards, SelectedEffects};
 use crate::game::knowledge::PublishedKnowledge;
 use crate::game::limit_break::TREASURE;
+use crate::game::object_table::ObjectSlot;
 use crate::game::player::observation::AbilityQuota;
 use crate::game::player::{AdmissionGapReason, Viewer};
 use crate::ir::TurnOperation;
@@ -134,7 +135,7 @@ pub struct Activation {
     pub resume: ResumeStage,
 }
 
-type PrintedInstanceKey = (String, u64, String, usize, AbilityId);
+type PrintedInstanceKey = (ObjectSlot, u64, PrintingSlot, usize, AbilityId);
 
 #[derive(Clone, Debug, Default)]
 pub(in crate::game) struct CardRuntime {

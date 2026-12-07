@@ -635,6 +635,7 @@ fn register_printing(
     if catalogue.fixtures.contains_key(number) || catalogue.rejected.contains_key(number) {
         return Err(invalid("current selection identity or fixture overlap"));
     }
+    catalogue.forget_resolved();
     if !rules_names.is_empty() {
         catalogue
             .rules_names

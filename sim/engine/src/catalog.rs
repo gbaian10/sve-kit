@@ -18,6 +18,8 @@ pub(crate) mod current;
 mod facts;
 mod rule_bindings;
 mod selection;
+#[cfg(test)]
+mod tests;
 
 pub(crate) use facts::{PrintedCost, PrintedFaceFacts};
 pub use rule_bindings::{EngineIdentityInput, FaceIdentity};
@@ -178,7 +180,7 @@ enum FixtureStatus {
 }
 
 /// Index into admission tables for this exact catalogue.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct PrintingSlot(NonZeroUsize);
 
 impl PrintingSlot {
@@ -188,8 +190,13 @@ impl PrintingSlot {
 }
 
 struct PrintingIndex {
-    numbers: BTreeMap<String, PrintingSlot>,
-    cards: Vec<Arc<SnapshotCard>>,
+    numbers: BTreeMap<Arc<str>, PrintingSlot>,
+    printings: Vec<IndexedPrinting>,
+}
+
+struct IndexedPrinting {
+    number: Arc<str>,
+    card: Arc<SnapshotCard>,
 }
 
 #[derive(Clone, Default)]
@@ -202,12 +209,40 @@ impl fmt::Debug for PrintingSlots {
     }
 }
 
+#[derive(Clone, Default)]
+struct Resolved(OnceLock<Arc<ResolvedIndex>>);
+
+// A lookup must leave the rollback comparison unchanged.
+impl fmt::Debug for Resolved {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Resolved")
+    }
+}
+
+struct ResolvedIndex {
+    names: Vec<Box<[Option<String>]>>,
+    tokens: TokenIndex,
+}
+
+struct TokenIndex {
+    // The old scan stopped at the first faceless definition that needed a printed name lookup.
+    faceless: Vec<(String, String)>,
+    by_name: BTreeMap<String, TokenChoice>,
+}
+
+enum TokenChoice {
+    Print(String),
+    Partial(String),
+}
+
 /// Shared immutable catalogue, serializable into a self-contained server save.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Catalog {
     pub(crate) cards: BTreeMap<String, Arc<SnapshotCard>>,
     #[serde(skip)]
     printing_slots: PrintingSlots,
+    #[serde(skip)]
+    resolved: Resolved,
     fixtures: BTreeMap<String, FixtureCard>,
     keywords: BTreeMap<String, RuleName>,
     pub(crate) token_definitions: BTreeMap<String, TokenDefinition>,
@@ -218,7 +253,7 @@ pub struct Catalog {
     /// Current construction names per printing number and face, from the selection.
     /// A collab printing's site name is display text, not the name rules compare.
     #[serde(default)]
-    pub(crate) rules_names: BTreeMap<String, Vec<Option<String>>>,
+    rules_names: BTreeMap<String, Vec<Option<String>>>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     trigger_icons: BTreeMap<String, BTreeMap<usize, PrintedTriggerIcon>>,
     /// Digest of every published input this catalogue and its programmes were built from;
@@ -407,6 +442,7 @@ impl Catalog {
     }
 
     fn add_fixture(&mut self, number: String, fixture: FixtureCard) -> Result<()> {
+        self.forget_resolved();
         let face = self.face(&number, 0)?;
         let token = face["card_type"]
             .as_str()
@@ -444,15 +480,57 @@ impl Catalog {
     }
 
     pub(super) fn rules_name(&self, card: &str, ordinal: usize) -> Result<&str> {
-        let face = self.printed_face(self.printing_slot(card), card, ordinal)?;
-        self.token_definitions
-            .get(card)
-            .filter(|definition| definition.name_override)
-            .map(|definition| definition.name.as_str())
-            .or_else(|| self.fixtures.get(card)?.rules_name.as_deref())
-            .or_else(|| self.rules_names.get(card)?.get(ordinal)?.as_deref())
-            .or(face.name.as_deref())
+        self.rules_name_at(self.printing_slot(card), card, ordinal)
+    }
+
+    pub(super) fn rules_name_at(
+        &self,
+        slot: Option<PrintingSlot>,
+        card: &str,
+        ordinal: usize,
+    ) -> Result<&str> {
+        slot.and_then(|slot| self.resolved().names.get(slot.index()))
+            .and_then(|faces| faces.get(ordinal))
+            .ok_or_else(|| invalid(format!("unknown card face: {card}/{ordinal}")))?
+            .as_deref()
             .ok_or_else(|| invalid("referenced face has no rules name"))
+    }
+
+    fn resolved(&self) -> &ResolvedIndex {
+        self.resolved.0.get_or_init(|| {
+            let names = self
+                .printing_slots()
+                .printings
+                .iter()
+                .map(|printing| {
+                    let number = printing.number.as_ref();
+                    printing
+                        .card
+                        .faces
+                        .iter()
+                        .enumerate()
+                        .map(|(ordinal, face)| {
+                            self.token_definitions
+                                .get(number)
+                                .filter(|definition| definition.name_override)
+                                .map(|definition| definition.name.as_str())
+                                .or_else(|| self.fixtures.get(number)?.rules_name.as_deref())
+                                .or_else(|| self.rules_names.get(number)?.get(ordinal)?.as_deref())
+                                .or_else(|| face.get("name").and_then(Value::as_str))
+                                .map(str::to_owned)
+                        })
+                        .collect()
+                })
+                .collect();
+            Arc::new(ResolvedIndex {
+                names,
+                tokens: self.token_index(),
+            })
+        })
+    }
+
+    fn forget_resolved(&mut self) {
+        self.resolved = Resolved::default();
     }
 
     pub(crate) fn declarable_names(&self) -> Result<Vec<String>> {
@@ -470,26 +548,38 @@ impl Catalog {
 
     fn printing_slots(&self) -> &PrintingIndex {
         self.printing_slots.0.get_or_init(|| {
-            let (numbers, cards) = self
+            let (numbers, printings) = self
                 .cards
                 .iter()
                 .enumerate()
                 .map(|(index, (number, card))| {
+                    // A restored card's embedded number can differ from its key.
+                    let number = Arc::<str>::from(number.as_str());
                     (
                         (
-                            number.clone(),
+                            Arc::clone(&number),
                             PrintingSlot(NonZeroUsize::MIN.saturating_add(index)),
                         ),
-                        Arc::clone(card),
+                        IndexedPrinting {
+                            number,
+                            card: Arc::clone(card),
+                        },
                     )
                 })
                 .unzip();
-            Arc::new(PrintingIndex { numbers, cards })
+            Arc::new(PrintingIndex { numbers, printings })
         })
     }
 
     pub(crate) fn printing_slot(&self, number: &str) -> Option<PrintingSlot> {
         self.printing_slots().numbers.get(number).copied()
+    }
+
+    pub(crate) fn printing_number(&self, slot: PrintingSlot) -> Option<&str> {
+        self.printing_slots()
+            .printings
+            .get(slot.index())
+            .map(|printing| printing.number.as_ref())
     }
 
     pub(crate) fn printed_face(
@@ -498,8 +588,8 @@ impl Catalog {
         number: &str,
         face: usize,
     ) -> Result<&PrintedFaceFacts> {
-        slot.and_then(|slot| self.printing_slots().cards.get(slot.index()))
-            .and_then(|card| card.printed_face(face))
+        slot.and_then(|slot| self.printing_slots().printings.get(slot.index()))
+            .and_then(|printing| printing.card.printed_face(face))
             .ok_or_else(|| invalid(format!("unknown card face: {number}/{face}")))
     }
 
@@ -513,9 +603,9 @@ impl Catalog {
             return self.face(number, face);
         };
         self.printing_slots()
-            .cards
+            .printings
             .get(slot.index())
-            .and_then(|card| card.faces.get(face))
+            .and_then(|printing| printing.card.faces.get(face))
             .ok_or_else(|| invalid(format!("unknown card face: {number}/{face}")))
     }
 
@@ -591,29 +681,62 @@ impl Catalog {
     }
 
     pub(crate) fn token_print(&self, name: &str) -> Result<String> {
-        let mut candidates = Vec::new();
+        let tokens = &self.resolved().tokens;
+        if let Some((number, _)) = tokens.faceless.iter().find(|(_, named)| named != name) {
+            return Err(invalid(format!("unknown card face: {number}/0")));
+        }
+        match tokens.by_name.get(name) {
+            Some(TokenChoice::Print(number)) => Ok(number.clone()),
+            Some(TokenChoice::Partial(number)) => Err(EngineFailure::Unsupported(format!(
+                "partial card program: {number}"
+            ))),
+            None => Err(EngineFailure::Unsupported(format!(
+                "no authored token template: {name}"
+            ))),
+        }
+    }
+
+    fn token_index(&self) -> TokenIndex {
+        let mut faceless = Vec::new();
+        let mut named = BTreeMap::<&str, Vec<(&String, &TokenDefinition)>>::new();
         for (number, definition) in &self.token_definitions {
-            if definition.alias_of.is_none()
-                && (definition.name == name || self.face(number, 0)?["name"] == name)
-            {
-                candidates.push((number, definition));
+            if definition.alias_of.is_some() {
+                continue;
+            }
+            named
+                .entry(&definition.name)
+                .or_default()
+                .push((number, definition));
+            match self.face(number, 0) {
+                Ok(face) => {
+                    if let Some(printed) = face["name"].as_str()
+                        && printed != definition.name
+                    {
+                        named.entry(printed).or_default().push((number, definition));
+                    }
+                }
+                Err(_) => faceless.push((number.clone(), definition.name.clone())),
             }
         }
-        let selected = if candidates.len() == 1 {
-            candidates.first()
-        } else {
-            candidates
-                .iter()
-                .find(|(_, definition)| definition.template)
-        }
-        .ok_or_else(|| EngineFailure::Unsupported(format!("no authored token template: {name}")))?;
-        if !selected.1.complete {
-            return Err(EngineFailure::Unsupported(format!(
-                "partial card program: {}",
-                selected.0
-            )));
-        }
-        Ok(selected.0.clone())
+        let by_name = named
+            .into_iter()
+            .filter_map(|(name, candidates)| {
+                let &(number, definition) = if candidates.len() == 1 {
+                    candidates.first()
+                } else {
+                    candidates
+                        .iter()
+                        .find(|(_, definition)| definition.template)
+                }?;
+                let choice = if definition.complete {
+                    TokenChoice::Print(number.clone())
+                } else {
+                    TokenChoice::Partial(number.clone())
+                };
+                Some((name.to_owned(), choice))
+            })
+            .collect();
+        TokenIndex { faceless, by_name }
     }
 
     fn validate_keyword_names(&self) -> Result<()> {

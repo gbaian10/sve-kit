@@ -82,7 +82,7 @@ impl Page {
 
 /// An object's place in its table, kept by later states and forks of that table. It is never
 /// saved, and a rollback can give a slot to a different new object.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) struct ObjectSlot(usize);
 
 impl ObjectSlot {

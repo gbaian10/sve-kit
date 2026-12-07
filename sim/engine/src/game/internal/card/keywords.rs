@@ -36,11 +36,11 @@ impl Game {
             self.require_ability_sources("keyword availability")?;
         }
         let object = self.object(holder)?;
-        let card = object.copied_characteristics.as_ref().map_or_else(
-            || &self.information_source_for(object).card,
-            |copied| &copied.print.card,
+        let loaded = object.copied_characteristics.as_ref().map_or_else(
+            || self.is_object_printing_loaded(self.information_source_for(object)),
+            |copied| self.is_printing_loaded(&copied.print.card),
         );
-        if !self.is_printing_loaded(card) {
+        if !loaded {
             return Ok(None);
         }
         let mut keywords = BTreeSet::new();

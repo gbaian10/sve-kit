@@ -883,15 +883,6 @@ impl Game {
             .and_then(|evolved_id| self.state.objects.get(evolved_id))
             .unwrap_or(object)
     }
-    fn information_print(&self, object: impl Locate) -> Result<(&str, usize)> {
-        let object = self.object(object)?;
-        if let Some(copied) = &object.copied_characteristics {
-            return Ok((&copied.print.card, copied.print.face));
-        }
-        let (source, face) = self.physical_information_face(object)?;
-        Ok((&source.card, face))
-    }
-
     fn physical_information_print(&self, id: &str) -> Result<(&str, usize)> {
         let (source, face) = self.physical_information_face(self.object(id)?)?;
         Ok((&source.card, face))
