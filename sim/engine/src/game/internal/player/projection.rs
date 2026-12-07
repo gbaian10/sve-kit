@@ -231,7 +231,7 @@ impl Game {
                 wait,
             );
         }
-        if let Some((view, ids)) = &self.card_runtime.question {
+        if let Some((view, ids)) = &self.card_runtime.control.question {
             let actor = viewer(view.actor)?;
             return match &view.domain {
                 InputDomain::Pending(options) => Ok(DecisionShape::Pending(
@@ -243,7 +243,7 @@ impl Game {
                 _ => Err(invalid("inconsistent pending decision shape")),
             };
         }
-        if let Some(question) = &self.card_runtime.quick {
+        if let Some(question) = &self.card_runtime.control.quick {
             let actor = viewer(question.view.actor)?;
             let InputDomain::Quick { window, .. } = question.view.domain else {
                 return Err(invalid("inconsistent Quick decision shape"));

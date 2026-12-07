@@ -162,7 +162,7 @@ impl Game {
         active: PlayerId,
     ) -> Result<EventHeader> {
         let cause = self.departure_cause(id, frame)?;
-        let source = self.card_runtime.active_source;
+        let source = self.card_runtime.control.active_source;
         self.pending_header(
             source.map_or(active, |source| source.controller),
             cause,
@@ -219,11 +219,12 @@ impl Game {
             .map(|id| {
                 let abilities = self
                     .internal_printed_abilities(&id)?
-                    .into_iter()
+                    .iter()
                     .filter(|ability| {
                         matches_kind(&ability.node, exit)
                             && ability.node.active_zones == [ZoneKind::Field]
                     })
+                    .cloned()
                     .collect();
                 Ok((id, abilities))
             })
@@ -245,12 +246,13 @@ impl Game {
             for holder in self.field_ids() {
                 let granted = self
                     .internal_effective_abilities(&holder)?
-                    .into_iter()
+                    .iter()
                     .filter(|ability| {
                         ability.grant.is_some()
                             && ability.node.active_zones == [ZoneKind::Field]
                             && matches_kind(&ability.node, false)
                     })
+                    .cloned()
                     .collect::<Vec<_>>();
                 if !granted.is_empty() {
                     observers.push((holder, granted));
@@ -449,8 +451,9 @@ impl Game {
         for old in previous {
             let own = self
                 .internal_printed_abilities(&old.id)?
-                .into_iter()
+                .iter()
                 .filter(|ability| ex_self_entry(&ability.node))
+                .cloned()
                 .map(EffectiveAbility::from)
                 .collect::<Vec<_>>();
             if !own.is_empty() {

@@ -84,7 +84,7 @@ impl Game {
             })
             .ok_or_else(|| invalid("missing proposed EX departure"))?;
         for holder in self.field_ids() {
-            for ability in self.internal_printed_abilities(&holder)? {
+            for ability in &self.internal_printed_abilities(&holder)? {
                 if filter(&ability.node).is_none() {
                     continue;
                 }
@@ -94,7 +94,7 @@ impl Game {
                 information.seal(Some(self.information_snapshot(source.holder)?.at(before)));
                 let header = self.movement_header(first, before, frame, active)?;
                 let pending =
-                    self.new_pending(&holder, source, ability, information, header, None)?;
+                    self.new_pending(&holder, source, ability.clone(), information, header, None)?;
                 observers.push(Observer { pending });
             }
         }
@@ -187,12 +187,13 @@ impl Game {
                 };
                 let header = self.movement_header(&old.id, before, frame, plan.active)?;
                 let mut occurrence = observer.pending.clone();
-                self.card_runtime.next_pending = self
+                self.card_runtime.control_mut().next_pending = self
                     .card_runtime
+                    .control
                     .next_pending
                     .checked_add(1)
                     .ok_or_else(|| invalid("EX occurrence identities exhausted"))?;
-                occurrence.id = self.card_runtime.next_pending;
+                occurrence.id = self.card_runtime.control.next_pending;
                 occurrence.header = header;
                 occurrence.timing = Some(EventPayload::Move { event });
                 pending.push(occurrence);

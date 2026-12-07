@@ -24,7 +24,7 @@ impl Game {
                     continue;
                 }
                 let controller = player_id(&current.controller)?;
-                for ability in self.internal_effective_abilities(holder)? {
+                for ability in &self.internal_effective_abilities(holder)? {
                     let Some(own_turn) = targeted_filter(&ability.node) else {
                         continue;
                     };
@@ -44,7 +44,12 @@ impl Game {
                             target_slot: Nat(u64::try_from(slot).map_err(invalid)?),
                         },
                     };
-                    pending.push(self.timing_occurrence(holder, ability, &header, event)?);
+                    pending.push(self.timing_occurrence(
+                        holder,
+                        ability.clone(),
+                        &header,
+                        event,
+                    )?);
                 }
             }
         }

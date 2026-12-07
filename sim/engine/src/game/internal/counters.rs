@@ -108,7 +108,7 @@ impl Game {
         }
         let key = self.catalog.keyword_id(&kind.0);
         let mut limit: Option<u64> = None;
-        for ability in self.internal_effective_abilities(id)? {
+        for ability in &self.internal_effective_abilities(id)? {
             if let Some((capped, cap)) = counter_caps::projection(&ability.node)
                 && self.catalog.keyword_id(&capped.0) == key
             {

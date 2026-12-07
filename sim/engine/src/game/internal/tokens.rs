@@ -405,10 +405,10 @@ impl Game {
             return self.internal_choice_procedure(execution, control);
         }
         if super::movement::player_banish(control).is_some() {
-            let previous = self.card_runtime.active_source;
-            self.card_runtime.active_source = execution.ability;
+            let previous = self.card_runtime.control.active_source;
+            self.card_runtime.control_mut().active_source = execution.ability;
             let result = self.internal_player_banish(execution, control);
-            self.card_runtime.active_source = previous;
+            self.card_runtime.control_mut().active_source = previous;
             return result;
         }
         let Control::EachPlayer {
@@ -434,8 +434,8 @@ impl Game {
         };
         let plan = execution.token_plan(instruction)?;
         let destination = plan.single()?;
-        let previous = self.card_runtime.active_source;
-        self.card_runtime.active_source = execution.ability;
+        let previous = self.card_runtime.control.active_source;
+        self.card_runtime.control_mut().active_source = execution.ability;
         let result = (|| {
             let batches =
                 if let Some(batches) = Self::saved_creation(execution, instruction.receipt)? {
@@ -462,7 +462,7 @@ impl Game {
                 },
             )
         })();
-        self.card_runtime.active_source = previous;
+        self.card_runtime.control_mut().active_source = previous;
         result
     }
 

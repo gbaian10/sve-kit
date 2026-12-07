@@ -2,6 +2,7 @@
 
 use super::super::declarations::probe::{MAX_ANSWERS, cost_selections};
 use super::{cost, destination, intrinsic, non_pp_play, usable};
+use crate::game::Numbering;
 use crate::game::internal::{Context, DeclarationMode, Execution, Game, InputDomain, Result, Wait};
 use crate::game::player::observation::{CardObservation, EffectSource, seat};
 use crate::game::player::{
@@ -128,7 +129,7 @@ impl Game {
             return Ok(vec![]);
         }
         let mut entries = Vec::new();
-        for entry in self.internal_printed_abilities(holder)? {
+        for entry in &self.internal_printed_abilities(holder)? {
             if !intrinsic(&entry.node) || !usable(self, holder, &entry.node)? {
                 continue;
             }
@@ -344,7 +345,7 @@ impl Game {
                 *validated = true;
                 let decision = declaration.payment_decision(self, pp, ep, super_evolution)?;
                 self.node = self.rule_node("player-evolution-");
-                self.state.next_decision = self.state.next_decision.saturating_add(1);
+                self.state.advance(Numbering::Decision);
                 self.emitted.clear();
                 return self.internal_evolve_action(&decision);
             }
@@ -536,7 +537,7 @@ impl Declaration {
         self.validate_source(game)?;
         self.validate_references(game)?;
         let mut probe = game.clone();
-        probe.card_runtime.active_source = self.selection.ability;
+        probe.card_runtime.control_mut().active_source = self.selection.ability;
         if let Some(parameter) = self.play.parameters.get(self.parameter) {
             probe.prepare_evolution_materials(&mut self.selection, &self.play.costs, parameter)?;
             self.stage = Stage::Materials;

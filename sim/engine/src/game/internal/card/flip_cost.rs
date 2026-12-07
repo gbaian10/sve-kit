@@ -14,7 +14,7 @@ impl Game {
         let Some((first, rest)) = parameters.split_first() else {
             let mut trial = self.clone();
             let mut paid = execution.clone();
-            trial.card_runtime.active_source = paid.ability;
+            trial.card_runtime.control_mut().active_source = paid.ability;
             return trial.internal_payment_probe(&mut paid, &payment.costs, false);
         };
         for (key, slot) in self.internal_public_material_choices(execution, first, false)? {

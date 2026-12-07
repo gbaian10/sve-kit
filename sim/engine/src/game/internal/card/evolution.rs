@@ -212,7 +212,7 @@ impl Game {
         let holder = string(&decision["source"]);
         let controller = super::player_id(&self.object(holder)?.controller)?;
         let mut execution = probe.evolution_selection(holder, ability.id, controller)?;
-        probe.card_runtime.active_source = execution.ability;
+        probe.card_runtime.control_mut().active_source = execution.ability;
         let attempt = (|| {
             for parameter in &play.parameters {
                 probe.internal_material_parameter(
@@ -246,7 +246,8 @@ impl Game {
         })();
         match attempt {
             Ok(()) => {
-                probe.card_runtime.active_source = self.card_runtime.active_source;
+                probe.card_runtime.control_mut().active_source =
+                    self.card_runtime.control.active_source;
                 *self = probe;
                 Ok(true)
             }
@@ -292,13 +293,14 @@ impl Game {
             .ok_or_else(|| invalid("evolution resource generation exhausted"))?;
         let entries = self
             .internal_printed_abilities(holder)?
-            .into_iter()
+            .iter()
             .filter(|a| intrinsic(&a.node))
             .filter(|a| {
                 decision
                     .get("definition")
                     .is_none_or(|id| id.as_u64() == Some(a.node.id.0))
             })
+            .cloned()
             .collect::<Vec<_>>();
         let [entry] = entries.as_slice() else {
             return Ok(false);
@@ -411,7 +413,7 @@ impl Game {
             if !self.effective_printing_loaded(provider)? {
                 continue;
             }
-            for ability in self.internal_printed_abilities(provider)? {
+            for ability in &self.internal_printed_abilities(provider)? {
                 if evolution_limits::is_static(&ability.node) {
                     return Ok(true);
                 }

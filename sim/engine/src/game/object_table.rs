@@ -362,20 +362,25 @@ struct NumberIndex {
 pub(super) struct ObjectNumbers(Arc<NumberIndex>);
 
 impl ObjectNumbers {
-    pub(super) fn assign(&mut self, objects: &ObjectTable, next: &mut u64) -> Result<()> {
+    /// Whether every slot already has its number, after the same checks `assign` makes.
+    pub(super) fn numbered(&self, objects: &ObjectTable, next: u64) -> Result<bool> {
         if self.0.by_id.len() != self.0.by_number.len()
             || self
                 .0
                 .by_number
                 .last_key_value()
-                .is_some_and(|(&number, _)| number >= *next)
+                .is_some_and(|(&number, _)| number >= next)
         {
             return Err(invalid("typed object identity was reused"));
         }
-        let slots = objects.order.keys.len();
-        if self.0.numbered_slots == slots {
+        Ok(self.0.numbered_slots == objects.order.keys.len())
+    }
+
+    pub(super) fn assign(&mut self, objects: &ObjectTable, next: &mut u64) -> Result<()> {
+        if self.numbered(objects, *next)? {
             return Ok(());
         }
+        let slots = objects.order.keys.len();
         let index = Arc::make_mut(&mut self.0);
         let mut pending = objects
             .pages

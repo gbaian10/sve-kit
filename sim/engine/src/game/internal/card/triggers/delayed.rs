@@ -146,7 +146,7 @@ impl Game {
             .as_ref()
             .ok_or_else(|| invalid("delayed execution has no admitted plan"))?
             .delayed(instruction, callback(instruction, source)?)?;
-        self.card_runtime.delayed.push(Installed {
+        let installed = Installed {
             origin: super::EffectOrigin::capture(self, execution, &instruction.source)?,
             turn: self.state.schedule.current()?,
             once: matches!(lifetime, DelayedLifetime::Once {}),
@@ -161,7 +161,8 @@ impl Game {
                 .checked_add(1)
                 .ok_or_else(|| invalid("delayed position overflow"))?,
             captures: copied,
-        });
+        };
+        self.card_runtime.delayed.push(installed);
         execution
             .receipts
             .insert(instruction.receipt, InstructionOutcome::Installed(vec![]));
@@ -175,14 +176,15 @@ impl Game {
         leave: Option<LeaveFieldEvent>,
         timing: Option<EventPayload>,
     ) -> Result<PendingOccurrence> {
-        self.card_runtime.next_pending = self
+        self.card_runtime.control_mut().next_pending = self
             .card_runtime
+            .control
             .next_pending
             .checked_add(1)
             .ok_or_else(|| invalid("pending identities exhausted"))?;
         let mut pending = PendingOccurrence {
             origin: record.origin.clone(),
-            id: self.card_runtime.next_pending,
+            id: self.card_runtime.control.next_pending,
             holder: record.holder.clone(),
             source: record.source,
             ability: record.ability.clone(),

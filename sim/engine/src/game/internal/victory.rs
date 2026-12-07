@@ -43,7 +43,7 @@ impl Game {
                 continue;
             }
             let own = self.object(&provider)?.controller == seat;
-            for located in self.internal_printed_abilities(&provider)? {
+            for located in &self.internal_printed_abilities(&provider)? {
                 if !victory::is_static(&located.node) {
                     continue;
                 }

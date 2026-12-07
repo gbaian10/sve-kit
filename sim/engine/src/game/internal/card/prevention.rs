@@ -648,8 +648,9 @@ impl Game {
             self.state.next_ir_effect = effect
                 .checked_add(1)
                 .ok_or_else(|| crate::invalid("prevention identities exhausted"))?;
+            let origin = EffectOrigin::capture(self, execution, &instruction.source)?;
             self.state.ir_preventions.push(PreventionState {
-                origin: EffectOrigin::capture(self, execution, &instruction.source)?,
+                origin,
                 effect,
                 execution: execution.id.0,
                 recipients,
@@ -913,11 +914,12 @@ impl Game {
             }
             let abilities = self
                 .internal_effective_abilities(&provider)?
-                .into_iter()
+                .iter()
                 .filter(|ability| {
                     ability.node.active_zones == [zone]
                         && static_declarations::contains(&ability.node, Family::Prevention)
                 })
+                .cloned()
                 .collect::<Vec<_>>();
             if abilities.is_empty() {
                 continue;
@@ -1012,9 +1014,12 @@ impl Game {
         &mut self,
         execution: ExecutionId,
     ) {
-        self.state.ir_preventions.retain(|effect| {
-            effect.end != EffectEnd::EndResolution || effect.execution != execution.0
-        });
+        let ends = |effect: &PreventionState| {
+            effect.end == EffectEnd::EndResolution && effect.execution == execution.0
+        };
+        if self.state.ir_preventions.iter().any(ends) {
+            self.state.ir_preventions.retain(|effect| !ends(effect));
+        }
     }
     pub(in crate::game) fn internal_preventions_begin_turn(&mut self) -> Result<()> {
         let turn = self.state.schedule.current()?;
@@ -1140,20 +1145,18 @@ impl Game {
         let definition = reference["definition"]
             .as_u64()
             .ok_or_else(|| crate::invalid("replacement definition"))?;
-        let mut matches = self
-            .internal_effective_abilities(holder)?
-            .into_iter()
-            .filter(|ability| {
-                ability
-                    .grant
-                    .as_ref()
-                    .map_or(Value::Null, GrantOrigin::public_stamp)
-                    == reference["grant"]
-                    && ability.node.declarations.iter().any(|effect| {
-                        matches!(effect,
+        let effective = self.internal_effective_abilities(holder)?;
+        let mut matches = effective.iter().filter(|ability| {
+            ability
+                .grant
+                .as_ref()
+                .map_or(Value::Null, GrantOrigin::public_stamp)
+                == reference["grant"]
+                && ability.node.declarations.iter().any(|effect| {
+                    matches!(effect,
                     Effect::Replacement {id,..} if id.0 == definition)
-                    })
-            });
+                })
+        });
         let ability = matches
             .next()
             .ok_or_else(|| crate::invalid("replacement text origin"))?;
@@ -1161,7 +1164,7 @@ impl Game {
         if matches.next().is_some() {
             return Err(crate::invalid("ambiguous replacement text origin"));
         }
-        self.activation_text_origin(holder, &ability).map(Some)
+        self.activation_text_origin(holder, ability).map(Some)
     }
 
     pub(in crate::game::internal) fn player_replacement_link(

@@ -280,8 +280,12 @@ impl Game {
                 destination,
                 carry_grants,
             )?;
-            if previous.zone != destination || previous.controller != owner {
+            if (previous.zone != destination || previous.controller != owner)
+                && self.state.ir_ability_suppression.contains_key(id)
+            {
                 self.state.ir_ability_suppression.remove(id);
+            }
+            if previous.zone != destination || previous.controller != owner {
                 let attacks = format!("{id}.attacks");
                 if self
                     .state

@@ -399,7 +399,7 @@ impl Game {
         })
     }
 
-    pub(super) const fn main_question_token(&self) -> QuestionToken {
+    pub(super) fn main_question_token(&self) -> QuestionToken {
         QuestionToken {
             epoch: self.state.ir_epoch,
             serial: self.player_epoch,
@@ -422,7 +422,7 @@ impl Game {
         }
     }
 
-    const fn player_decision_token(&self) -> QuestionToken {
+    fn player_decision_token(&self) -> QuestionToken {
         QuestionToken {
             epoch: self.state.ir_epoch,
             serial: self.player_epoch,

@@ -74,10 +74,8 @@ impl Game {
     ) -> Result<String> {
         let printed = self.catalog.face(card, face)?;
         let state = ObjectState::new(face, scalar(&printed["power"]), scalar(&printed["hp"]))?;
-        let id = self
-            .state
-            .objects
-            .allocate_id(&mut self.state.next_object)?;
+        let authority = &mut *self.state;
+        let id = authority.objects.allocate_id(&mut authority.next_object)?;
         if !self.state.objects.insert(Object {
             id: id.clone(),
             card: card.into(),

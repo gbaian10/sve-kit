@@ -23,7 +23,7 @@ impl Game {
             {
                 continue;
             }
-            for located in self.internal_effective_abilities(&provider)? {
+            for located in &self.internal_effective_abilities(&provider)? {
                 let Some((who, objects, condition)) = spell_chain::projection(&located.node) else {
                     continue;
                 };

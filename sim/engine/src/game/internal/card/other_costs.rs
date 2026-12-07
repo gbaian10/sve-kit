@@ -366,8 +366,9 @@ impl Game {
         } else {
             None
         };
+        let origin = EffectOrigin::capture(self, execution, &instruction.source)?;
         self.card_runtime.other_costs.push(InstalledCost {
-            origin: EffectOrigin::capture(self, execution, &instruction.source)?,
+            origin,
             id,
             controller: execution.context.controller,
             players,
@@ -529,9 +530,9 @@ impl Game {
             if !self.effective_printing_loaded(source)? {
                 continue;
             }
-            let mut abilities = self
-                .internal_local_abilities(source)?
-                .into_iter()
+            let local = self.internal_local_abilities(source)?;
+            let mut abilities = local
+                .iter()
                 .filter(|ability| static_declarations::contains(&ability.node, Family::Cost))
                 .peekable();
             if abilities.peek().is_none() {
@@ -588,7 +589,7 @@ impl Game {
         }
         let abilities = self
             .internal_printed_abilities(holder)?
-            .into_iter()
+            .iter()
             .filter(|ability| {
                 static_declarations::contains(&ability.node, Family::Cost)
                     && ability.node.declarations.iter().any(|effect| {
@@ -601,6 +602,7 @@ impl Game {
                         )
                     })
             })
+            .cloned()
             .collect::<Vec<_>>();
         if abilities.is_empty() {
             return Ok(0);

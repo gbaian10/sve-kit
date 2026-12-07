@@ -2,10 +2,10 @@ use super::duration::EffectEnd;
 use super::number_plan::CostAmountPlan;
 use super::{Execution, Game, InstructionOutcome, Result, invalid, unsupported};
 use crate::catalog::{PrintedCost, PrintingSlot};
-use crate::game::Frame;
 use crate::game::object_state::ObjectNumber;
 use crate::game::player::Viewer;
 use crate::game::player::observation::InstalledEffect;
+use crate::game::{Frame, ObjectTable};
 use crate::ir::number_bounds;
 use crate::ir::{
     Action, CostChange, CostKind, DurationEnd, Effect, EffectId, Expr, InstallationSubjects,
@@ -498,18 +498,35 @@ impl Game {
                 }
             })
             .collect::<BTreeSet<_>>();
-        self.card_runtime
+        if self
+            .card_runtime
             .live_costs
-            .retain(|id, _| retained.contains(id));
+            .keys()
+            .any(|id| !retained.contains(id))
+        {
+            self.card_runtime
+                .live_costs
+                .retain(|id, _| retained.contains(id));
+        }
     }
 
     pub(super) fn internal_cost_cleanup(&mut self) {
-        self.state.ir_cost.retain(|id, state| {
-            self.state
-                .objects
+        let current = |objects: &ObjectTable, id: &str, cost: &CostState| {
+            objects
                 .get(id)
-                .is_some_and(|object| object.generation == state.generation)
-        });
+                .is_some_and(|object| object.generation == cost.generation)
+        };
+        if self
+            .state
+            .ir_cost
+            .iter()
+            .any(|(id, cost)| !current(&self.state.objects, id, cost))
+        {
+            let state = &mut *self.state;
+            state
+                .ir_cost
+                .retain(|id, cost| current(&state.objects, id, cost));
+        }
         self.retain_live_costs();
     }
 

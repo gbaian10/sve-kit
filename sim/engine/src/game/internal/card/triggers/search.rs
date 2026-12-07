@@ -44,9 +44,9 @@ impl Game {
     ) -> Result<()> {
         let mut observers = Vec::new();
         for holder in self.field_ids() {
-            for ability in self.internal_printed_abilities(&holder)? {
+            for ability in &self.internal_printed_abilities(&holder)? {
                 if ability.node.active_zones == [ZoneKind::Field] && watches_search(&ability.node) {
-                    observers.push((holder.clone(), ability));
+                    observers.push((holder.clone(), ability.clone()));
                 }
             }
         }

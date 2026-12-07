@@ -186,11 +186,14 @@ impl Game {
 
     pub(super) fn internal_kind_cleanup(&mut self) {
         let objects = &self.state.objects;
-        self.card_runtime.kind_changes.retain(|effect| {
+        let current = |effect: &Installed| {
             objects.get(&effect.id).is_some_and(|object| {
                 object.zone == "field" && object.generation == effect.subject.generation.0
             })
-        });
+        };
+        if !self.card_runtime.kind_changes.iter().all(current) {
+            self.card_runtime.kind_changes.retain(current);
+        }
     }
 
     pub(super) fn internal_kind_end_turn(&mut self, turn: u64) {

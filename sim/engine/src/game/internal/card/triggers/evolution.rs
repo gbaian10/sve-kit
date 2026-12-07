@@ -55,7 +55,7 @@ impl Game {
                 };
                 let abilities = self
                     .internal_printed_abilities(id)?
-                    .into_iter()
+                    .iter()
                     .filter(|ability| {
                         ability.node.active_zones == [zone]
                             && matches!(
@@ -65,6 +65,7 @@ impl Game {
                                 })
                             )
                     })
+                    .cloned()
                     .collect();
                 Ok((id.to_owned(), abilities))
             })
@@ -174,7 +175,7 @@ impl Game {
             after: self.internal_characteristics(holder)?,
         };
         let source = if matches!(cause, Cause::Effect { .. }) {
-            self.card_runtime.active_source
+            self.card_runtime.control.active_source
         } else {
             None
         };

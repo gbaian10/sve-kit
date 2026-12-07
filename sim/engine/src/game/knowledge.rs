@@ -505,13 +505,12 @@ impl Game {
         let mut key = None;
         let origin = self.replay.node.as_ref().unwrap_or(&self.node);
         for id in ids {
-            let object = self
-                .state
-                .objects
-                .get(id)
-                .ok_or_else(|| invalid(format!("unknown object: {id}")))?;
-            let face = self.physical_face_ordinal(object)?;
-            let knowledge = self.state.knowledge.ensure(seat);
+            let unknown = || invalid(format!("unknown object: {id}"));
+            let face =
+                self.physical_face_ordinal(self.state.objects.get(id).ok_or_else(unknown)?)?;
+            let state = &mut *self.state;
+            let object = state.objects.get(id).ok_or_else(unknown)?;
+            let knowledge = state.knowledge.ensure(seat);
             knowledge.remember(id, &object.card, face, &object.owner, origin);
             if located && !knowledge.knows_location(id) {
                 let key = key.get_or_insert_with(|| {
@@ -520,7 +519,7 @@ impl Game {
                         || format!("player-object-handles/{seat}"),
                         |line| format!("player-object-handles/{seat}/branch/{line}"),
                     );
-                    self.state.rng.fork(&namespace)
+                    state.rng.fork(&namespace)
                 });
                 knowledge.issue_handle(id, key, stream_start)?;
             }
@@ -547,11 +546,12 @@ impl Game {
         if !carry {
             return;
         }
+        let state = &mut *self.state;
         for (seat, origin) in source.state.knowledge.iter() {
-            let target = self.state.knowledge.ensure(seat);
+            let target = state.knowledge.ensure(seat);
             target.merge_faces(&origin.faces);
             for (id, memory) in origin.seen.iter() {
-                if !self.state.objects.contains_key(id)
+                if !state.objects.contains_key(id)
                     || target
                         .carried
                         .iter()
@@ -666,14 +666,15 @@ impl Game {
         target.state.ir_epoch = self.state.ir_epoch.max(target.state.ir_epoch);
         target.replay.clone_from(&self.replay);
         if self.replay.handle_line.is_some() {
+            let target_state = &mut *target.state;
             for (seat, branch) in self.state.knowledge.iter() {
-                let knowledge = target.state.knowledge.ensure(seat);
+                let knowledge = target_state.knowledge.ensure(seat);
                 for entry in branch.carried.iter() {
                     let Some(id) = entry.object() else {
                         continue;
                     };
                     if let Some((id, memory)) = branch.seen.get_key_value(id)
-                        && target.state.objects.contains_key(id)
+                        && target_state.objects.contains_key(id)
                         && !knowledge
                             .carried
                             .iter()

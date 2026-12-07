@@ -4,6 +4,7 @@ use super::{
     AbilityKind, CardPlay, Game, Generation, PlayerId, Result, invalid, printed_origin, seat_name,
     unsupported,
 };
+use crate::game::Numbering;
 use crate::game::internal::observation::ObjectLink;
 use crate::game::object_state::Flag;
 use crate::game::player::QuickChoice;
@@ -172,7 +173,7 @@ impl Game {
             .all(|zone| self.zone_count(seat, zone) == 0)
     }
 
-    const fn quick_window(&self) -> Option<QuickWindow> {
+    fn quick_window(&self) -> Option<QuickWindow> {
         if self.state.game.is_some() {
             return None;
         }
@@ -193,11 +194,11 @@ impl Game {
         let Ok(seat) = seat_name(actor) else {
             return false;
         };
-        (self.card_runtime.quick_start
+        (self.card_runtime.control.quick_start
             && quick
             && self.quick_window().is_some()
             && self.active() != seat)
-            || (self.card_runtime.quick.is_none()
+            || (self.card_runtime.control.quick.is_none()
                 && matches!(self.state.flow, Flow::Main { .. })
                 && self.state.turn.phase() == Some(TurnPhase::Main)
                 && self.active() == seat)
@@ -224,6 +225,7 @@ impl Game {
     pub fn internal_quick_choice(&mut self) -> Result<Option<DecisionView>> {
         self.prepare_quick_choice(false)?;
         self.card_runtime
+            .control
             .quick
             .as_ref()
             .map(Question::full_view)
@@ -232,14 +234,14 @@ impl Game {
 
     pub(in crate::game) fn prepare_quick_choice(&mut self, defer: bool) -> Result<()> {
         if self.typed.is_some()
-            || self.card_runtime.checkpoint.is_some()
+            || self.card_runtime.control.checkpoint.is_some()
             || self.card_runtime.has_pending()
-            || self.card_runtime.question.is_some()
+            || self.card_runtime.control.question.is_some()
             || !self.prepared.is_empty()
         {
             return Err(invalid("Quick waits for the complete check timing"));
         }
-        if self.card_runtime.quick.is_some() {
+        if self.card_runtime.control.quick.is_some() {
             return Ok(());
         }
         let Some(window) = self.quick_window() else {
@@ -247,7 +249,7 @@ impl Game {
         };
         let question = self.prepare_quick(window, defer)?;
         self.state.ir_epoch = question.view.token.epoch;
-        self.card_runtime.quick = Some(question);
+        self.card_runtime.control_mut().quick = Some(question);
         Ok(())
     }
 
@@ -369,7 +371,7 @@ impl Game {
     }
 
     pub(in crate::game::internal) fn refresh_internal_quick(&mut self) -> Result<()> {
-        if let Some(question) = &mut self.card_runtime.quick {
+        if let Some(question) = &mut self.card_runtime.control_mut().quick {
             self.state.ir_epoch = self
                 .state
                 .ir_epoch
@@ -389,6 +391,7 @@ impl Game {
     ) -> Result<CardPlay> {
         let question = self
             .card_runtime
+            .control
             .quick
             .as_ref()
             .ok_or_else(|| invalid("no Quick question"))?;
@@ -423,8 +426,8 @@ impl Game {
         let seat = seat_name(actor)?;
         *validated = true;
         let before = self.clone();
-        self.card_runtime.quick = None;
-        self.card_runtime.quick_start = true;
+        self.card_runtime.control_mut().quick = None;
+        self.card_runtime.control_mut().quick_start = true;
         let result = if let Some(action) = action {
             if let Some(ability) = action.ability {
                 self.activate_loaded_card(
@@ -445,11 +448,13 @@ impl Game {
         } else {
             // Each Pass is a separate match input, so its events need their own causal node.
             let node = self.rule_node("internal-rule-");
-            self.state.next_decision = self.state.next_decision.saturating_add(1);
+            self.state.advance(Numbering::Decision);
             self.apply_rule_decision(&json!({"do":"pass","by":seat,"at":"quick"}), &node)
                 .map(CardPlay::Continued)
         };
-        self.card_runtime.quick_start = false;
+        if self.card_runtime.control.quick_start {
+            self.card_runtime.control_mut().quick_start = false;
+        }
         self.finish_card_attempt(before, result)
     }
 }

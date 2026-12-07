@@ -1,4 +1,5 @@
 use super::Game;
+use crate::game::Numbering;
 use crate::ir::{ExecutionId, Position};
 use alloc::borrow::Cow;
 use alloc::sync::Arc;
@@ -503,8 +504,7 @@ impl Game {
         group: u64,
     ) -> Arc<str> {
         let node = self.replay.node.as_deref().unwrap_or(&self.node);
-        let id = Arc::<str>::from(format!("{node}:e{}", self.state.next_event));
-        self.state.next_event = self.state.next_event.saturating_add(1);
+        let id = Arc::<str>::from(format!("{node}:e{}", self.state.advance(Numbering::Event)));
         if self.player_events.suppressed() {
             return id;
         }
