@@ -351,11 +351,11 @@ impl Game {
 
     /// The holder and zone belong to the place. The face and state belong to the card dealt there.
     fn place_card(&mut self, id: &str, card: &str, face: usize, face_up: bool) -> Result<()> {
-        let printed = self.catalog.face(card, face)?;
+        let slot = self.catalog.printing_slot(card);
+        let printed = self.catalog.face_at(slot, card, face)?;
         let mut card_state =
             ObjectState::new(face, scalar(&printed["power"]), scalar(&printed["hp"]))?;
         card_state.set_flag(Flag::FaceUp, face_up);
-        let slot = self.catalog.printing_slot(card);
         let object = self.object_mut(id)?;
         object.card = card.into();
         object.printing_slot = slot;

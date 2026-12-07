@@ -31,14 +31,13 @@ impl Game {
             .instances
             .iter()
             .find_map(|((_, _, printing, _, _), instance)| {
-                (*instance == authority.instance).then_some(printing)
+                (*instance == authority.instance).then_some(*printing)
             })
             .ok_or_else(|| invalid("missing reveal source instance"))?;
         let card = self
-            .card_runtime
-            .definitions
-            .cards
-            .get(printing)
+            .catalog
+            .printing_number(printing)
+            .and_then(|number| self.card_runtime.definitions.cards.get(number))
             .ok_or_else(|| invalid("missing reveal cost card"))?;
         let field = card.card().abilities.iter().any(|ability| {
             ability.node.id == authority.definition

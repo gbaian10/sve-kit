@@ -810,8 +810,11 @@ impl Game {
                 .face_ordinal()
                 .ok_or_else(|| invalid("unknown physical card face"))?
         };
-        self.catalog
-            .face(&object.card, usize::try_from(face).map_err(invalid)?)?;
+        self.catalog.face_at(
+            self.object_printing_slot(object),
+            &object.card,
+            usize::try_from(face).map_err(invalid)?,
+        )?;
         Ok(face)
     }
 
