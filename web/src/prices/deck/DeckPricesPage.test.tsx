@@ -114,6 +114,7 @@ const deck = (edition: "jp" | "en", patch: Partial<DeckCodePayload> = {}) =>
   })
 
 const requests: string[] = []
+let failedShard: string | undefined
 
 beforeAll(async () => {
   await stubFixtureFetch()
@@ -121,6 +122,10 @@ beforeAll(async () => {
     if (!url.startsWith("/prices-private/")) return undefined
     const key = url.slice("/prices-private/".length)
     requests.push(key)
+    if (key === failedShard) {
+      failedShard = undefined
+      return Promise.resolve(new Response(null, { status: 503 }))
+    }
     return Promise.resolve(
       Object.hasOwn(files, key) ? Response.json(files[key]) : new Response(null, { status: 404 }),
     )
@@ -129,6 +134,7 @@ beforeAll(async () => {
 beforeEach(() => {
   vi.stubGlobal("Worker", TestAppWorker)
   requests.length = 0
+  failedShard = undefined
   prefsStore.set({ uiLanguage: "en", extensions: {} })
 })
 afterEach(() => {
@@ -193,8 +199,17 @@ describe("deck prices", () => {
 
   it("keeps the filters on this device, marks rarities left out, and resets", async () => {
     const user = userEvent.setup()
+    prefsStore.set({ extensions: { deckPrices: { conditions: ["a", "a-", "graded:psa:10"] } } })
     const view = await open(deck("jp"))
     const rarities = await screen.findByRole("group", { name: "Rarity" }, { timeout: 25_000 })
+    const grades = within(screen.getByRole("group", { name: "Condition" }))
+    expect(
+      grades
+        .getAllByRole("button")
+        .slice(2)
+        .map((button) => button.textContent),
+    ).toEqual(["A", "A-", "B", "C", "D", "Graded", "Unclassified"])
+    expect(grades.getByRole("button", { name: "Graded" })).toHaveAttribute("aria-pressed", "true")
     await user.click(within(rarities).getByRole("button", { name: "Clear" }))
     expect(total()).toHaveTextContent("￥0")
     expect(total()).toHaveTextContent("6 cards missing or short")
@@ -238,9 +253,11 @@ describe("deck prices", () => {
     expect(total()).toHaveTextContent("￥1,100")
 
     await user.click(screen.getByRole("switch", { name: "Also price the maybeboard" }))
-    const after = await screen.findByRole("region", { name: "Total" })
-    expect(after).toHaveTextContent("￥1,200")
-    expect(after).toHaveTextContent("1 cards missing or short")
+    await waitFor(() => {
+      expect(total()).toHaveTextContent("￥1,200")
+    })
+    expect(total()).toHaveTextContent("1 cards missing or short")
+    expect(requests.filter((key) => key === LATEST.sd01)).toHaveLength(1)
     expect(screen.getByRole("combobox", { name: printingLabel })).toHaveDisplayValue(
       "High-end (automatic)",
     )
@@ -250,6 +267,22 @@ describe("deck prices", () => {
       }),
     ).toHaveAttribute("aria-pressed", "false")
   }, 30_000)
+
+  it("keeps the main quote in place when the prefetched maybeboard shard fails", async () => {
+    const user = userEvent.setup()
+    failedShard = LATEST.sd01
+    await open(deck("jp", { leader: null, side: [{ intId: 2001, count: 1 }] }))
+    const original = await screen.findByRole("region", { name: "Total" })
+    expect(original).toHaveTextContent("￥1,050")
+    await user.click(screen.getByRole("switch", { name: "Also price the maybeboard" }))
+    expect(await screen.findByText(/Maybeboard prices could not be loaded/)).toBeVisible()
+    expect(total()).toBe(original)
+    await user.click(screen.getByRole("button", { name: "Retry" }))
+    await waitFor(() => {
+      expect(total()).toHaveTextContent("￥1,550")
+    })
+    expect(total()).toBe(original)
+  })
 
   it("counts printings absent from the snapshot as missing", async () => {
     await open(deck("jp", { leader: null, main: [{ intId: 999_999, count: 2 }] }))
@@ -320,14 +353,22 @@ describe("deck prices", () => {
     expect(total()).toHaveTextContent("￥780")
     expect(total()).toHaveTextContent("2 cards in a lower condition")
     expect(within(details).getByText("Using B for this card")).toBeVisible()
+    await user.click(screen.getByRole("radio", { name: "Chosen shops" }))
+    const pricing = screen.getByRole("region", { name: "Pricing" })
+    await user.click(within(pricing).getByRole("button", { name: "Shop A" }))
+    expect(within(details).getByText("Also allowing B for this card")).toBeVisible()
     await user.click(within(details).getByRole("button", { name: "Undo" }))
+    expect(within(details).queryByRole("button", { name: "Use this condition" })).toBeNull()
+    await user.click(screen.getByRole("radio", { name: "Cheapest combination" }))
     expect(total()).toHaveTextContent("2 cards missing or short")
   }, 60_000)
 
   it("excludes, deletes and restores cards, kept per deck code", async () => {
     const user = userEvent.setup()
-    const code = deck("jp")
+    const code = deck("jp", { leader: null, side: [{ intId: 2001, count: 1 }] })
     const view = await open(code)
+    await screen.findByRole("region", { name: "Total" })
+    await user.click(screen.getByRole("switch", { name: "Also price the maybeboard" }))
     await waitFor(
       () => {
         expect(total()).toHaveTextContent("￥1,550")
@@ -335,23 +376,28 @@ describe("deck prices", () => {
       { timeout: 25_000 },
     )
     const details = screen.getByRole("region", { name: "Details" })
-    const leaderRow = within(details).getByText("Leader").closest("li") as HTMLElement
-    await user.click(within(leaderRow).getByRole("button", { name: /^Remove/ }))
+    const sideRow = within(details)
+      .getByText(/^Maybeboard ·/)
+      .closest("li") as HTMLElement
+    await user.click(within(sideRow).getByRole("button", { name: /^Remove/ }))
     expect(total()).toHaveTextContent("￥1,050")
-    expect(within(leaderRow).getByText("Removed from the total")).toBeVisible()
+    expect(within(sideRow).getByText("Removed from the total")).toBeVisible()
     expect(screen.getByText(/1 cards excluded, 0 cards deleted/)).toBeVisible()
-    await user.click(within(leaderRow).getByRole("button", { name: "Delete" }))
-    expect(within(details).queryByText("Leader")).toBeNull()
+    await user.click(within(sideRow).getByRole("button", { name: "Delete" }))
+    expect(within(details).queryByText(/^Maybeboard ·/)).toBeNull()
     expect(screen.getByText(/0 cards excluded, 1 cards deleted/)).toBeVisible()
 
-    // The edits come back with the same code.
+    // A different representation of the same code must see the same saved edits.
     view.unmount()
-    await open(code)
+    await open(encodeURIComponent("https://deck.example/decks/import?d=" + code))
     expect(
       await screen.findByText(/0 cards excluded, 1 cards deleted/, {}, { timeout: 25_000 }),
     ).toBeVisible()
     await user.click(screen.getByRole("button", { name: "Restore all" }))
-    expect(total()).toHaveTextContent("￥1,550")
     expect(screen.queryByText(/cards deleted/)).toBeNull()
+    await user.click(screen.getByRole("switch", { name: "Also price the maybeboard" }))
+    await waitFor(() => {
+      expect(total()).toHaveTextContent("￥1,550")
+    })
   }, 60_000)
 })

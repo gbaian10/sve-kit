@@ -1,4 +1,4 @@
-import type { DeckPriceCard, DeckPriceSection, Lot, Quote } from "./calc"
+import { copiesOf, type DeckPriceCard, type DeckPriceSection, type Lot, type Quote } from "./calc"
 
 const CSV_SPECIAL = /[",\r\n]/
 
@@ -54,13 +54,31 @@ const COLUMNS = [
   "link",
 ] as const
 
-/** The quote as CSV: one row per bought line, one per missing count, shipping, then the total. */
-export function quoteCsv(quote: Quote, labels: CsvLabels): string {
+export function quoteCsv(
+  quote: Quote,
+  labels: CsvLabels,
+  list?: { readonly cards: readonly DeckPriceCard[]; readonly excludedNote: string },
+): string {
   const printingOf = (card: DeckPriceCard, intId: number) =>
     card.printings.find((printing) => printing.intId === intId)
   const rows: Row[] = []
-  for (const { card, lines, missing, noPrice, blocked, replacedFrom } of quote.cards) {
+  const quoted = new Map(quote.cards.map((row) => [row.card.key, row]))
+  for (const card of list?.cards ?? quote.cards.map((row) => row.card)) {
     const section = card.sections.map(labels.section).join(" / ")
+    const quoteRow = quoted.get(card.key)
+    if (quoteRow === undefined) {
+      rows.push({
+        section,
+        card: card.name,
+        cardNo: [...card.codeCopies.keys()]
+          .map((id) => printingOf(card, id)?.cardNo ?? "")
+          .join(", "),
+        copies: copiesOf(card),
+        note: list?.excludedNote ?? "",
+      })
+      continue
+    }
+    const { lines, missing, noPrice, blocked, replacedFrom } = quoteRow
     const replaced = replacedFrom.length
       ? labels.replaced(replacedFrom.map((id) => printingOf(card, id)?.cardNo ?? "").join(", "))
       : ""

@@ -397,13 +397,57 @@ describe("accepted grades", () => {
       [1, "sr"],
       [2, "sl"],
     ])
-    const lots = lotMap([graded(1, "c", 30), graded(1, "b", 60), graded(2, "b", 10)])
+    const lots = lotMap([
+      graded(1, "a", 10),
+      graded(1, "d", 40),
+      graded(1, "c", 60),
+      graded(2, "c", 20),
+    ])
+    const accepted = new Set(["b"])
+    const kept = acceptedLots([one], lots, accepted, new Map())
+    const [asCoded] = quote([one], kept, UP_TO_FOUR_SHOPS).cards
+    const [any] = quote([one], kept, UP_TO_FOUR_SHOPS, { choices: new Map([["one", "any"]]) }).cards
+    if (asCoded === undefined || any === undefined) throw new Error("Expected a card quote")
+    expect(lowerGradeLot(asCoded, lots, accepted, new Set(SHOPS), undefined)?.price).toBe(40)
+    expect(lowerGradeLot(any, lots, accepted, new Set(SHOPS), undefined)?.price).toBe(20)
+    expect(lowerGradeLot(asCoded, lots, accepted, new Set(["shop-b"]), undefined)).toBeUndefined()
+  })
+
+  it("offers low grades only for unfilled printing groups, including automatic replacements", () => {
+    const one = card("one", { 1: 1, 2: 1, 3: 1 }, [
+      [1, "sr"],
+      [2, "sl"],
+      [3, "pr"],
+    ])
+    const lots = lotMap([graded(1, "a", 50), graded(1, "b", 5), graded(2, "b", 10)])
     const accepted = new Set(["a"])
-    // As coded, only printing 1 counts; any printing lets the cheaper one in.
-    expect(lowerGradeLot(one, "code", lots, accepted, new Set(SHOPS), ALL_RARITIES)?.price).toBe(30)
-    expect(lowerGradeLot(one, "any", lots, accepted, new Set(SHOPS), ALL_RARITIES)?.price).toBe(10)
-    expect(lowerGradeLot(one, "code", lots, accepted, new Set(["shop-b"]), ALL_RARITIES)).toBe(
-      undefined,
-    )
+    const kept = acceptedLots([one], lots, accepted, new Map())
+    const rarities = new Set(["sr", "sl"])
+    const [row] = quote([one], kept, UP_TO_FOUR_SHOPS, {
+      choices: new Map([
+        [
+          "one",
+          {
+            quotas: [
+              [1, 1],
+              [3, 2],
+            ],
+          },
+        ],
+      ]),
+    }).cards
+    if (row === undefined) throw new Error("Expected a card quote")
+    expect(lowerGradeLot(row, lots, accepted, new Set(SHOPS), undefined)).toBeUndefined()
+
+    const coded = card("coded", { 3: 1 }, [
+      [2, "sl"],
+      [3, "pr"],
+    ])
+    const [replacing] = quote([coded], new Map(), UP_TO_FOUR_SHOPS, {
+      rarities,
+      outsideRarity: "replace",
+    }).cards
+    if (replacing === undefined) throw new Error("Expected a card quote")
+    expect(lowerGradeLot(replacing, lots, accepted, new Set(SHOPS), undefined)?.intId).toBe(2)
   })
 })

@@ -68,7 +68,6 @@ export function PricingControls({
           </span>
         </div>
       </div>
-      {/* The shop limit or the shops to buy from sit right under the pricing they belong to. */}
       <div className="flex flex-col gap-4">
         <Field label={copy.mode}>
           <Segmented

@@ -23,6 +23,8 @@ export type DeckPriceData =
   | {
       readonly state: "ready"
       readonly input: DeckPriceInput
+      readonly codeCards: DeckPriceInput["cards"]
+      readonly side: { readonly state: "ready" | "loading" | "failed"; readonly retry: () => void }
       /** Buyable lots of every printing in every grade; the page applies the accepted grades. */
       readonly lots: ReadonlyMap<number, readonly Lot[]>
       readonly shops: Shops
@@ -73,12 +75,13 @@ export function useDeckPriceData(payload: DeckCodePayload, includeSide: boolean)
 
   const status = usePriceIndex()
   const { index, now, refreshClock } = status
-  const input = inputs === null ? null : includeSide ? inputs.all : inputs.main
-  const latestKeys = (inputs?.all.families ?? []).flatMap((family) => {
-    const files =
-      index && Object.hasOwn(index.families, family) ? index.families[family] : undefined
-    return files?.latest ? [files.latest] : []
-  })
+  const keysOf = (families: readonly string[]) =>
+    families.flatMap((family) => {
+      const files =
+        index && Object.hasOwn(index.families, family) ? index.families[family] : undefined
+      return files?.latest ? [files.latest] : []
+    })
+  const latestKeys = keysOf(inputs?.all.families ?? [])
   const keys = index === undefined ? [] : [index.shops, ...latestKeys]
   const resources = usePriceFiles(keys, keys, status)
   const shops = resultOf(resources.files, index?.shops, "shops")
@@ -118,16 +121,26 @@ export function useDeckPriceData(payload: DeckCodePayload, includeSide: boolean)
       : []
 
   if (data.failed) return { state: "failed", retry: data.retry }
-  if (input === null || catalog === null || facts === null) return { state: "cards" }
-  const latest = latestKeys.map((key) => resultOf(resources.files, key, "latest"))
-  if (status.unavailable || shops.failed || latest.some((file) => file.failed))
+  if (inputs === null || catalog === null || facts === null) return { state: "cards" }
+  const latest = (keys: readonly string[]) =>
+    keys.map((key) => resultOf(resources.files, key, "latest"))
+  const main = latest(keysOf(inputs.main.families))
+  if (status.unavailable || shops.failed || main.some((file) => file.failed))
     return { state: "failed", retry: resources.retry }
-  if (index === undefined || shops.value === undefined || latest.some((file) => file.loading))
+  if (index === undefined || shops.value === undefined || main.some((file) => file.loading))
     return { state: "prices" }
+  const all = latest(latestKeys)
+  const side = all.some((file) => file.failed)
+    ? "failed"
+    : all.some((file) => file.loading)
+      ? "loading"
+      : "ready"
   const catalogIndex = catalog.index
   return {
     state: "ready",
-    input,
+    input: includeSide && side === "ready" ? inputs.all : inputs.main,
+    codeCards: inputs.all.cards,
+    side: { state: side, retry: resources.retry },
     lots,
     shops: shops.value,
     listed,

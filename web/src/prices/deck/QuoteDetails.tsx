@@ -3,10 +3,9 @@ import { ExternalLink, RotateCcw, Sparkles, Trash2 } from "lucide-react"
 import { useRecentSummaries } from "../../app/snapshot"
 import { CardImage } from "../../components/card/CardImage"
 import { CardTypeBadge } from "../../components/card/CardTypeBadge"
-import { RarityBadges } from "../../components/card/RarityBadges"
 import { ArtThumb } from "../../components/results/ArtThumb"
 import { useResultLabels } from "../../components/results/labels"
-import { rarityBadgeVisual } from "../../components/search/rarityVisuals"
+import { prBadgeVisual, rarityBadgeVisual } from "../../components/search/rarityVisuals"
 import { Badge } from "../../components/ui/Badge"
 import { Button } from "../../components/ui/Button"
 import { cn } from "../../components/ui/cn"
@@ -23,6 +22,8 @@ import { itemLink } from "../links"
 import {
   type CardQuote,
   conditionAccepted,
+  conditionGrade,
+  copiesOf,
   type DeckPriceCard,
   type DeckPriceSection,
   type Lot,
@@ -37,10 +38,10 @@ import { type DetailImages, setDeckPricePrefs } from "./prefs"
 const SECTION_ORDER: readonly DeckPriceSection[] = ["leader", "main", "evolve", "side"]
 const IMAGE_BATCH_SIZE = 20
 
-/** One line's columns, shared by the header so the lines of every card line up. */
+// These tracks must fit inside the @4xl container after the card column, gap and padding.
 const LINE_GRID =
-  "@4xl:grid @4xl:grid-cols-[minmax(9rem,1fr)_8.5rem_4.5rem_7rem_6rem] @4xl:items-center @4xl:gap-x-3"
-const CARD_GRID = "@4xl:grid @4xl:grid-cols-[22rem_1fr] @4xl:gap-x-4"
+  "@4xl:grid @4xl:grid-cols-[minmax(7rem,1fr)_5.5rem_4.5rem_5.5rem_4.5rem] @4xl:items-center @4xl:gap-x-3"
+const CARD_GRID = "@4xl:grid @4xl:grid-cols-[22rem_minmax(0,1fr)] @4xl:gap-x-4"
 
 interface DetailContext {
   readonly shops: Shops
@@ -54,15 +55,13 @@ interface DetailContext {
   readonly rarities: ReadonlySet<string>
   readonly choices: ReadonlyMap<string, PrintingChoice>
   readonly onChoice: (key: string, choice: PrintingSelection) => void
-  /** The grades the filters accept; a line outside them was allowed for its card alone. */
   readonly accepted: ReadonlySet<string>
-  /** For short cards, the cheapest copy in a grade the filters leave out. */
+  readonly extraGrades: ReadonlyMap<string, ReadonlySet<string>>
   readonly lowerGrades: ReadonlyMap<string, Lot>
   readonly onUseGrade: (key: string, grade: string) => void
   readonly onUndoGrade: (key: string) => void
   /** Card keys in the deck code's order, so a set-aside card keeps its place. */
   readonly cardOrder: readonly string[]
-  /** Cards set aside: listed greyed, out of the total. */
   readonly excluded: readonly DeckPriceCard[]
   readonly onExclude: (key: string) => void
   readonly onRestore: (key: string) => void
@@ -138,10 +137,7 @@ export function QuoteDetails({
         </div>
       </div>
       <div className="@container flex flex-col gap-2">
-        <div
-          aria-hidden="true"
-          className="hidden px-3 text-12 text-text-3 @4xl:grid @4xl:grid-cols-[22rem_1fr] @4xl:gap-x-4"
-        >
+        <div aria-hidden="true" className={cn("hidden px-3 text-12 text-text-3", CARD_GRID)}>
           <span>{copy.card}</span>
           <span className={LINE_GRID}>
             <span>{copy.shop}</span>
@@ -206,7 +202,6 @@ function itemPrinting(item: Item, context: DetailContext) {
   return item.card.printings.find((p) => p.intId === intId) ?? item.card.printings[0]
 }
 
-/** The rarity badge at the size the search filter draws it, else the rarity in words. */
 function RarityMark({
   summary,
   fallback,
@@ -216,18 +211,19 @@ function RarityMark({
 }) {
   const copy = useDeckPriceCopy()
   if (summary === undefined) return fallback ? <span className="text-12">{fallback}</span> : null
-  const label = summary.rarity?.original.text ?? summary.rarityCode ?? fallback
-  const badge = rarityBadgeVisual(
-    {
-      rarityCode: summary.rarityCode ?? null,
-      region: summary.region,
-      rarityBadge: summary.rarityBadge ?? null,
-    },
-    label,
-  )
+  const label = fallback || summary.rarity?.original.text || summary.rarityCode || ""
+  const badge =
+    rarityBadgeVisual(
+      {
+        rarityCode: summary.rarityCode ?? null,
+        region: summary.region,
+        rarityBadge: summary.rarityBadge ?? null,
+      },
+      label,
+    ) ?? (summary.rarityCode === "pr" ? prBadgeVisual(label) : undefined)
   return (
     <span className="inline-flex items-center gap-1">
-      {badge ?? <RarityBadges {...summary} />}
+      {badge ?? (label && label !== "-" ? <span className="text-12">{label}</span> : null)}
       {summary.premium === true && (
         <Sparkles role="img" aria-label={copy.premium} className="size-3.5 text-text-2" />
       )}
@@ -293,20 +289,22 @@ function CardBlock({
   )
   const missing = row?.missing ?? 0
   const replaced = row?.replaced ?? 0
-  // Red: nothing to buy within the filters; blue: only a lower grade has it (or is in use);
-  // amber: another printing stands in for the coded one.
+  const extra = context.extraGrades.get(card.key)
+  const shortage = missing > 0 && (lower === undefined || (row?.lines.length ?? 0) > 0)
   const frame =
     row === undefined
       ? "border border-dashed border-border opacity-60"
-      : missing > 0 && lower === undefined
-        ? "border-2 border-danger"
-        : missing > 0 || lowerLines.length > 0
-          ? "border-2 border-info"
-          : replaced > 0
-            ? "border-2 border-warning"
+      : shortage
+        ? cn(
+            "border-2 border-danger",
+            replaced > 0 ? "ring-2 ring-warning" : lowerLines.length > 0 && "ring-2 ring-info",
+          )
+        : replaced > 0
+          ? "border-2 border-warning"
+          : lower !== undefined || lowerLines.length > 0
+            ? "border-2 border-info"
             : "border border-border"
-  const copies = row?.copies ?? [...card.codeCopies.values()].reduce((sum, n) => sum + n, 0)
-  const gradeOf = (condition: string) => (condition.startsWith("graded:") ? "graded" : condition)
+  const copies = row?.copies ?? copiesOf(card)
 
   return (
     <li className={cn("break-inside-avoid rounded-card bg-surface-1 p-3", frame, CARD_GRID)}>
@@ -331,7 +329,6 @@ function CardBlock({
           />
         )}
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-          {/* Name on the first line, number, rarity and type always on the second. */}
           <span className="flex min-w-0 flex-col gap-1">
             <span lang={summary && name.lang} className="font-semibold">
               {name.text}
@@ -456,7 +453,7 @@ function CardBlock({
                     target="_blank"
                     rel="noopener noreferrer"
                     aria-label={fill(copy.visit, { shop: shopLabel })}
-                    className="inline-flex items-center gap-1 font-medium text-accent-text hover:underline"
+                    className="inline-flex items-center gap-1 font-medium wrap-anywhere text-accent-text hover:underline"
                   >
                     {shopLabel}
                     <ExternalLink aria-hidden="true" className="size-3.5 shrink-0" />
@@ -492,12 +489,14 @@ function CardBlock({
             </div>
           )
         })}
-        {lowerLines.length > 0 && (
+        {row !== undefined && extra !== undefined && (
           <div className="flex flex-wrap items-center gap-2 py-1.5 text-13 font-semibold text-info">
-            {fill(copy.lowerGradeUsed, {
-              grade: [
-                ...new Set(lowerLines.map((line) => conditionLabel(line.lot.condition, priceText))),
-              ].join(copy.listSeparator),
+            {fill(lowerLines.length > 0 ? copy.lowerGradeUsed : copy.extraGradeAllowed, {
+              grade: [...extra]
+                .map((grade) =>
+                  grade === "graded" ? copy.graded : conditionLabel(grade, priceText),
+                )
+                .join(copy.listSeparator),
             })}
             <Button
               size="sm"
@@ -513,7 +512,7 @@ function CardBlock({
         )}
         {missing > 0 && (
           <div className="flex flex-col gap-1.5 py-1.5 text-13">
-            <p className={cn("font-semibold", lower ? "text-info" : "text-danger")}>
+            <p className={cn("font-semibold", shortage ? "text-danger" : "text-info")}>
               {(row?.blocked ?? 0) > 0
                 ? fill(copy.blockedNote, { cardNo: blockedNos })
                 : row?.noPrice
@@ -533,7 +532,7 @@ function CardBlock({
                   size="sm"
                   className="print:hidden"
                   onClick={() => {
-                    context.onUseGrade(card.key, gradeOf(lower.condition))
+                    context.onUseGrade(card.key, conditionGrade(lower.condition))
                   }}
                 >
                   {copy.useLowerGrade}

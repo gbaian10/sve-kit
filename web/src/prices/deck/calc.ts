@@ -39,15 +39,16 @@ export interface Lot {
   readonly itemId: string | null
 }
 
-/** Every condition grade in the card page's order; graded copies count as one grade here. */
 export const CONDITION_GRADES = ["a", "a-", "b", "c", "d", "graded", "unknown"] as const
 
-/** Whether a listing's condition is among the accepted grades. */
-export function conditionAccepted(accepted: ReadonlySet<string>, condition: string): boolean {
-  return accepted.has(condition.startsWith("graded:") ? "graded" : condition)
+export function conditionGrade(condition: string): string {
+  return condition.startsWith("graded:") ? "graded" : condition
 }
 
-/** Every buyable lot of a printing, whatever its condition; the accepted grades are applied later. */
+export function conditionAccepted(accepted: ReadonlySet<string>, condition: string): boolean {
+  return accepted.has(conditionGrade(condition))
+}
+
 export function lotsOf(
   intId: number,
   offers: readonly Offer[],
@@ -120,6 +121,7 @@ export interface CardQuote {
   /** Code printings outside the accepted rarities that other printings stand in for. */
   readonly replacedFrom: readonly number[]
   readonly replaced: number
+  readonly unstockedPrintings: readonly number[]
   /** No allowed shop lists any wanted printing at all, whatever the shop limit. */
   readonly noPrice: boolean
   readonly subtotal: number
@@ -151,6 +153,7 @@ const EXACT_SET_LIMIT = 20_000
 
 interface Group {
   readonly copies: number
+  readonly printings: readonly number[]
   readonly lots: readonly Lot[]
   readonly blockedFrom?: number
   readonly replacedFrom?: number
@@ -184,15 +187,18 @@ function demandOf(
   const accepted = acceptedPrintings(card, input.rarities).map((printing) => printing.intId)
   const allowedLots = (id: number) =>
     (input.lots.get(id) ?? []).filter((lot) => allowed.has(lot.shop))
-  const sorted = (ids: readonly number[]) => ids.flatMap(allowedLots).toSorted(byPrice)
+  const group = (copies: number, printings: readonly number[]): Group => ({
+    copies,
+    printings,
+    lots: printings.flatMap(allowedLots).toSorted(byPrice),
+  })
   if (choice === "code") {
     const groups = [...card.codeCopies].map(([intId, count]): Group => {
-      if (accepted.includes(intId)) return { copies: count, lots: sorted([intId]) }
-      if (!card.printings.some((printing) => printing.intId === intId))
-        return { copies: count, lots: [] }
+      if (accepted.includes(intId)) return group(count, [intId])
+      if (!card.printings.some((printing) => printing.intId === intId)) return group(count, [])
       return input.outsideRarity === "replace"
-        ? { copies: count, lots: sorted(accepted), replacedFrom: intId }
-        : { copies: count, lots: [], blockedFrom: intId }
+        ? { ...group(count, accepted), replacedFrom: intId }
+        : { ...group(count, []), blockedFrom: intId }
     })
     // Flexible replacements can only spend stock left after filling the coded printings.
     return {
@@ -205,17 +211,16 @@ function demandOf(
   if (typeof choice === "object") {
     // Each printing buys its own share; a share the chosen shops cannot fill shows as missing
     // instead of quietly becoming a cheaper printing.
-    if (choice.quotas.length === 0) return { card, groups: [{ copies, lots: [] }] }
+    if (choice.quotas.length === 0) return { card, groups: [group(copies, [])] }
     return {
       card,
-      groups: choice.quotas.map(([intId, count]) => ({
-        copies: count,
-        lots: accepted.includes(intId) ? sorted([intId]) : [],
-      })),
+      groups: choice.quotas.map(([intId, count]) =>
+        group(count, accepted.includes(intId) ? [intId] : []),
+      ),
     }
   }
   const ids = choice === "any" ? accepted : accepted.includes(choice) ? [choice] : []
-  return { card, groups: [{ copies, lots: sorted(ids) }] }
+  return { card, groups: [group(copies, ids)] }
 }
 
 interface Fill {
@@ -228,6 +233,7 @@ function fillDemand(
   demand: Demand,
   includes: (shop: string) => boolean,
   buy: (lot: Lot, copies: number, group: Group) => void,
+  unstocked?: Set<number>,
 ): number {
   const remaining = demand.groups.length > 1 ? new Map<Lot, number>() : undefined
   let missing = 0
@@ -243,6 +249,8 @@ function fillDemand(
       remaining?.set(lot, stock - take)
       buy(lot, take, group)
     }
+    if (unstocked !== undefined && left === group.copies)
+      for (const id of group.printings) unstocked.add(id)
     missing += left
   }
   return missing
@@ -375,6 +383,7 @@ export function quoteDeck(input: QuoteInput): Quote {
   const cards = demands.map((demand): CardQuote => {
     const purchases = new Map<Lot, number>()
     const blockedFrom: number[] = []
+    const unstockedPrintings = new Set<number>()
     let blocked = 0
     let replaced = 0
     let subtotal = 0
@@ -387,7 +396,7 @@ export function quoteDeck(input: QuoteInput): Quote {
         blockedFrom.push(group.blockedFrom)
       }
     }
-    const missing = fillDemand(demand, includes, (lot, take, group) => {
+    const buy = (lot: Lot, take: number, group: Group) => {
       if (group.replacedFrom !== undefined) {
         if (!replacedFrom.includes(group.replacedFrom)) replacedFrom.push(group.replacedFrom)
         replaced += take
@@ -398,7 +407,8 @@ export function quoteDeck(input: QuoteInput): Quote {
       shop.total += take * lot.price
       shop.copies += take
       perShop.set(lot.shop, shop)
-    })
+    }
+    const missing = fillDemand(demand, includes, buy, unstockedPrintings)
     return {
       card: demand.card,
       lines: [...purchases].map(([lot, copies]) => ({ lot, copies })),
@@ -408,6 +418,7 @@ export function quoteDeck(input: QuoteInput): Quote {
       blockedFrom,
       replaced,
       replacedFrom,
+      unstockedPrintings: [...unstockedPrintings],
       noPrice: demand.groups.every((group) => group.lots.length === 0),
       subtotal,
     }
@@ -520,10 +531,6 @@ export function presetOf(
   return "custom"
 }
 
-/**
- * The lots each card may buy: the accepted grades, plus the lower grades the reader allowed for
- * that one card.
- */
 export function acceptedLots(
   cards: readonly DeckPriceCard[],
   lots: ReadonlyMap<number, readonly Lot[]>,
@@ -542,33 +549,26 @@ export function acceptedLots(
   return result
 }
 
-/**
- * For a card short of copies, the cheapest lot of a printing it wants in a grade the reader has not
- * accepted, offered as a fallback.
- */
 export function lowerGradeLot(
-  card: DeckPriceCard,
-  choice: PrintingChoice,
+  row: CardQuote,
   lots: ReadonlyMap<number, readonly Lot[]>,
   accepted: ReadonlySet<string>,
   allowed: ReadonlySet<string>,
-  rarities: ReadonlySet<string>,
+  extra: ReadonlySet<string> | undefined,
 ): Lot | undefined {
-  const acceptedIds = acceptedPrintings(card, rarities).map((printing) => printing.intId)
-  const wanted =
-    choice === "code"
-      ? [...card.codeCopies.keys()].filter((id) => acceptedIds.includes(id))
-      : choice === "any"
-        ? acceptedIds
-        : typeof choice === "number"
-          ? [choice].filter((id) => acceptedIds.includes(id))
-          : choice.quotas.map(([id]) => id).filter((id) => acceptedIds.includes(id))
+  const bestAccepted = CONDITION_GRADES.findIndex((grade) => accepted.has(grade))
+  if (bestAccepted === -1) return undefined
+  const lower = new Set<string>(
+    CONDITION_GRADES.slice(bestAccepted + 1).filter(
+      (grade) => !accepted.has(grade) && !extra?.has(grade),
+    ),
+  )
   let best: Lot | undefined
-  for (const id of wanted)
+  for (const id of row.unstockedPrintings)
     for (const lot of lots.get(id) ?? [])
       if (
         allowed.has(lot.shop) &&
-        !conditionAccepted(accepted, lot.condition) &&
+        conditionAccepted(lower, lot.condition) &&
         lot.price < (best?.price ?? Infinity)
       )
         best = lot

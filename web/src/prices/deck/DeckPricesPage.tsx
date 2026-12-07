@@ -66,6 +66,7 @@ export function DeckPricesPage() {
   const prefs = usePricePrefs()
   const [params, setParams] = useSearchParams()
   const param = params.get(CODE_PARAM) ?? ""
+  const code = deckCodeOf(param) ?? param
   const [draft, setDraft] = useState({ param, text: param })
   const text = draft.param === param ? draft.text : param
   const payload = useMemo(() => readCode(param), [param])
@@ -127,7 +128,7 @@ export function DeckPricesPage() {
             </Notice>
           )}
           {payload !== null && payload !== "bad" && payload.edition === "jp" && (
-            <DeckQuote key={param} code={param} payload={payload} />
+            <DeckQuote key={code} code={code} payload={payload} />
           )}
         </>
       )}
@@ -214,9 +215,9 @@ function ReadyQuote({
 }) {
   const copy = useDeckPriceCopy()
   const prefs = useDeckPricePrefs()
+  const { t: priceText } = usePriceCopy()
   const edits = useDeckEdits(code)
   const { listed } = data
-  // Removed cards leave the list; excluded ones stay on it, greyed and out of the total.
   const listedCards = useMemo(
     () => data.input.cards.filter((card) => !edits.removed.includes(card.key)),
     [data.input.cards, edits.removed],
@@ -227,7 +228,7 @@ function ReadyQuote({
   )
   const excludedCards = listedCards.filter((card) => edits.excluded.includes(card.key))
   const editedCopies = (keys: readonly string[]) =>
-    data.input.cards
+    data.codeCards
       .filter((card) => keys.includes(card.key))
       .reduce((sum, card) => sum + copiesOf(card), 0)
   const shopName = (id: string) => shopEntry(data.shops, id)?.name ?? id
@@ -317,21 +318,17 @@ function ReadyQuote({
 
   const lowerGrades = useMemo(() => {
     const found = new Map<string, Lot>()
+    const offerShops =
+      prefs.mode === "chosen"
+        ? new Set(chosenShops.filter((shop) => allowedSet.has(shop)))
+        : allowedSet
     for (const row of shown.cards) {
       if (row.missing === 0 || row.blocked === row.missing) continue
-      const own = new Set([...conditions, ...(grades.get(row.card.key) ?? [])])
-      const lot = lowerGradeLot(
-        row.card,
-        choices.get(row.card.key) ?? "code",
-        data.lots,
-        own,
-        allowedSet,
-        rarities,
-      )
+      const lot = lowerGradeLot(row, data.lots, conditions, offerShops, grades.get(row.card.key))
       if (lot !== undefined) found.set(row.card.key, lot)
     }
     return found
-  }, [shown, conditions, grades, choices, data.lots, allowedSet, rarities])
+  }, [shown, conditions, grades, data.lots, allowedSet, prefs.mode, chosenShops])
   const lowerCopies = shown.cards.reduce(
     (sum, row) =>
       sum +
@@ -350,24 +347,28 @@ function ReadyQuote({
   }
 
   const exportCsv = () => {
-    const csv = quoteCsv(shown, {
-      header: copy.csvHeader.split(","),
-      section: sectionLabel,
-      shopName,
-      link: (lot, cardNo) => {
-        const shop = shopEntry(data.shops, lot.shop)
-        return (shop && itemLink(lot.itemId, shop, cardNo)) ?? ""
+    const csv = quoteCsv(
+      shown,
+      {
+        header: copy.csvHeader.split(","),
+        section: sectionLabel,
+        shopName,
+        link: (lot, cardNo) => {
+          const shop = shopEntry(data.shops, lot.shop)
+          return (shop && itemLink(lot.itemId, shop, cardNo)) ?? ""
+        },
+        missing: copy.csvMissing,
+        noPrice: copy.csvNoPrice,
+        blocked: copy.csvBlocked,
+        replaced: (cardNos) => fill(copy.replacedNote, { cardNo: cardNos }),
+        stockAtLeast: copy.stockAtLeast,
+        stockUnknown: copy.stockUnknown,
+        shipping: copy.shipping,
+        total: copy.total,
+        incomplete: copy.csvIncomplete,
       },
-      missing: copy.csvMissing,
-      noPrice: copy.csvNoPrice,
-      blocked: copy.csvBlocked,
-      replaced: (cardNos) => fill(copy.replacedNote, { cardNo: cardNos }),
-      stockAtLeast: copy.stockAtLeast,
-      stockUnknown: copy.stockUnknown,
-      shipping: copy.shipping,
-      total: copy.total,
-      incomplete: copy.csvIncomplete,
-    })
+      { cards: listedCards, excludedNote: copy.excludedNote },
+    )
     download(fill(copy.csvFile, { name: payload.name.trim() || copy.unnamed }), csv)
   }
 
@@ -376,6 +377,19 @@ function ReadyQuote({
 
   return (
     <>
+      {includeSide && data.side.state !== "ready" && (
+        <Notice
+          tone={data.side.state === "failed" ? "warning" : "info"}
+          role="status"
+          actions={
+            data.side.state === "failed" ? (
+              <Button onClick={data.side.retry}>{priceText.retry}</Button>
+            ) : undefined
+          }
+        >
+          {data.side.state === "failed" ? copy.sidePricesFailed : copy.sidePricesLoading}
+        </Notice>
+      )}
       {(excludedCount > 0 || removedCount > 0) && (
         <Notice
           tone="warning"
@@ -446,6 +460,7 @@ function ReadyQuote({
             onSelection({ ...selection, overrides: new Map(overrides).set(key, choice) })
           },
           accepted: conditions,
+          extraGrades: grades,
           lowerGrades,
           onUseGrade: (key, grade) => {
             setGrades(key, new Set([...(grades.get(key) ?? []), grade]))

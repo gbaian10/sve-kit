@@ -1,6 +1,7 @@
 import { useMemo } from "react"
 
 import { prefsStore, usePrefs } from "../../settings"
+import { CONDITION_GRADES, conditionGrade } from "./calc"
 
 export type MaxShops = "1" | "2" | "3" | "4"
 export type DetailImages = "none" | "small" | "large"
@@ -55,8 +56,11 @@ function readPrefs(value: unknown): DeckPricePrefs {
   const raw = value as Record<string, unknown>
   const maxShops = raw["maxShops"]
   const images = raw["images"]
+  const conditions = new Set(
+    (strings(raw["conditions"]) ?? DECK_PRICE_DEFAULTS.conditions).map(conditionGrade),
+  )
   return {
-    conditions: strings(raw["conditions"]) ?? DECK_PRICE_DEFAULTS.conditions,
+    conditions: CONDITION_GRADES.filter((grade) => conditions.has(grade)),
     excludedRarities: strings(raw["excludedRarities"]) ?? [],
     excludedShops: strings(raw["excludedShops"]) ?? [],
     outsideRarity: raw["outsideRarity"] === "replace" ? "replace" : "missing",
@@ -100,21 +104,20 @@ export interface DeckEdits {
 
 const EDITS_KEY = "deckPriceEdits"
 const NO_EDITS: DeckEdits = { excluded: [], removed: [] }
-// Edits follow the deck code; only the most recent decks are kept.
 const KEPT_DECKS = 30
 
 function readEdits(value: unknown): Record<string, DeckEdits> {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return {}
-  const result: Record<string, DeckEdits> = {}
+  const result = new Map<string, DeckEdits>()
   for (const [code, entry] of Object.entries(value)) {
     if (entry === null || typeof entry !== "object" || Array.isArray(entry)) continue
     const raw = entry as Record<string, unknown>
-    result[code] = {
+    result.set(code, {
       excluded: strings(raw["excluded"]) ?? [],
       removed: strings(raw["removed"]) ?? [],
-    }
+    })
   }
-  return result
+  return Object.fromEntries(result)
 }
 
 export function useDeckEdits(code: string): DeckEdits {
@@ -127,13 +130,13 @@ export function useDeckEdits(code: string): DeckEdits {
 
 export function setDeckEdits(code: string, edits: DeckEdits) {
   const { extensions } = prefsStore.get()
-  const { [code]: _old, ...others } = readEdits(extensions[EDITS_KEY])
-  const kept = Object.entries(others).slice(-(KEPT_DECKS - 1))
-  const empty = edits.excluded.length === 0 && edits.removed.length === 0
+  const next = new Map(Object.entries(readEdits(extensions[EDITS_KEY])))
+  next.delete(code)
+  if (edits.excluded.length > 0 || edits.removed.length > 0) next.set(code, edits)
   prefsStore.set({
     extensions: {
       ...extensions,
-      [EDITS_KEY]: Object.fromEntries(empty ? kept : [...kept, [code, edits]]),
+      [EDITS_KEY]: Object.fromEntries([...next].slice(-KEPT_DECKS)),
     },
   })
 }
