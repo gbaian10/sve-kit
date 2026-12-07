@@ -16,6 +16,10 @@ runner = ["dep:sve-scenario-runner"]
 bench-probes = []
 bench-steps = []
 
+[package.metadata.cargo-machete]
+# The object table that hashes with it follows in its own change; this goes with its first use.
+ignored = ["foldhash"]
+
 [dependencies]
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
@@ -27,5 +31,6 @@ rand = { version = "=0.10.4", default-features = false, features = [
     "unbiased",
 ] }
 rand_chacha = { version = "=0.10.0", default-features = false }
+foldhash = "0.2"
 sve-battle-contract = { path = "../battle-contract" }
 sve-scenario-runner = { path = "../scenario-runner", optional = true }

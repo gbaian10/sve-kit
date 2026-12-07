@@ -1094,6 +1094,7 @@ dependencies = [
 name = "sve-engine"
 version = "0.1.0"
 dependencies = [
+ "foldhash",
  "jsonschema",
  "rand",
  "rand_chacha",
