@@ -9,6 +9,7 @@ use crate::game::Frame;
 #[cfg(feature = "runner")]
 use crate::game::Step;
 use crate::game::damage::damage_flags;
+use crate::game::internal::admission::AdmittedCard;
 use crate::game::internal::conditions::subject as subject_condition;
 use crate::game::internal::grant;
 use crate::game::internal::source::SourceSnapshot;
@@ -641,7 +642,7 @@ impl Game {
                 static_grants_possible
                     || self.state.objects.get(holder).is_none_or(|object| {
                         self.admitted_front_without_local_definitions(holder, object)
-                            .is_none_or(|card| card.front_observes_damage())
+                            .is_none_or(AdmittedCard::front_observes_damage)
                             || self.installed_drain_grant(holder, object).is_some()
                     })
             })

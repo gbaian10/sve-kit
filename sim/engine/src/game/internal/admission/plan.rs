@@ -18,6 +18,10 @@ use core::ops::Deref;
 use std::sync::OnceLock;
 
 #[derive(Clone, Debug)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "The flags describe independent properties of a card's admitted definitions."
+)]
 pub(crate) struct AdmittedCard {
     checked: Arc<WellFormedCardProgram>,
     abilities: BTreeMap<usize, Vec<PlannedAbility>>,
@@ -117,11 +121,14 @@ impl AdmittedCard {
             .flat_map(|ability| &ability.node.declarations)
         {
             if let Effect::Continuous {
-                patch: CharacteristicPatch::GrantAbility { abilities },
+                patch:
+                    CharacteristicPatch::GrantAbility {
+                        abilities: granted_abilities,
+                    },
                 ..
             } = effect
             {
-                for granted in abilities {
+                for granted in granted_abilities {
                     grants_drain |= matches!(
                         granted,
                         GrantedAbility::Keyword {
