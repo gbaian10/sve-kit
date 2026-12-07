@@ -323,6 +323,12 @@ impl Definition {
         }
     }
 }
+impl PartialEq for Definition {
+    fn eq(&self, other: &Self) -> bool {
+        self.located() == other.located()
+    }
+}
+impl Eq for Definition {}
 impl fmt::Debug for Definition {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let definition = self.located();
@@ -333,18 +339,12 @@ impl fmt::Debug for Definition {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::game::internal) struct PlannedAbility {
     definition: Definition,
     plan: Arc<BodyPlan>,
     // The structural keyword check rebuilds its IR, and the checked definition is immutable.
     printed_keyword: Option<KeywordId>,
-}
-// The plan is compiled from the definition, so equal definitions plan alike.
-impl PartialEq for PlannedAbility {
-    fn eq(&self, other: &Self) -> bool {
-        self.located() == other.located() && self.printed_keyword == other.printed_keyword
-    }
 }
 impl Deref for PlannedAbility {
     type Target = Located<Ability>;
@@ -414,7 +414,7 @@ impl PlannedAbility {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 pub(in crate::game::internal) struct BodyPlan {
     tokens: BTreeMap<InstructionId, tokens::TokenPlan>,
     grants: Vec<(Option<Instruction>, PlannedAbility)>,

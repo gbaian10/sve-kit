@@ -64,7 +64,7 @@ pub(in crate::game) fn memoized<V>(
     content: Content,
     object: ObjectSlot,
     field: fn(&mut Facts) -> &mut Option<V>,
-    compute: impl Fn() -> V,
+    compute: impl FnOnce() -> V,
 ) -> V
 where
     V: Clone + PartialEq,
@@ -83,7 +83,7 @@ where
     });
     if let Some(value) = known {
         #[cfg(debug_assertions)]
-        check(object, &value, &compute);
+        check(object, &value, compute);
         return value;
     }
     let value = compute();
@@ -105,16 +105,25 @@ where
     value
 }
 
-// Debug builds and tests recompute every hit from scratch. A difference means a write changed the
-// fact's inputs without retiring the version: only `DerefMut` on `Tracked` may change them.
+// A mismatch points to a change to the fact's inputs that bypassed `Tracked`'s `DerefMut`.
 #[cfg(debug_assertions)]
-fn check<V>(object: ObjectSlot, cached: &V, compute: &impl Fn() -> V)
+fn check<V>(object: ObjectSlot, cached: &V, compute: impl FnOnce() -> V)
 where
     V: PartialEq,
 {
-    RECOMPUTING.set(true);
-    let fresh = compute();
-    RECOMPUTING.set(false);
+    struct RestoreMemoization<'flag>(&'flag Cell<bool>);
+
+    impl Drop for RestoreMemoization<'_> {
+        fn drop(&mut self) {
+            self.0.set(false);
+        }
+    }
+
+    let fresh = RECOMPUTING.with(|flag| {
+        flag.set(true);
+        let _restore = RestoreMemoization(flag);
+        compute()
+    });
     assert!(
         fresh == *cached,
         "stale derived fact {} of {object:?}: its inputs changed without a new version",
@@ -129,7 +138,9 @@ mod tests {
     use crate::game::Game;
     use alloc::sync::Arc;
     use core::cell::Cell;
+    use core::panic::AssertUnwindSafe;
     use serde_json::{Value, json};
+    use std::panic::{catch_unwind, resume_unwind};
 
     fn game() -> Game {
         let snapshot = json!({"number":"unit","faces":[{"name":"Unit","card_class":"ニュートラル","card_type":"フォロワー","cost":"1","power":"1","hp":"1","traits":[],"text":null,"sections":[]}]}).to_string();
@@ -159,21 +170,26 @@ mod tests {
         ignore = "the check runs only with debug assertions"
     )]
     #[should_panic(expected = "stale derived fact")]
-    fn inputs_changed_without_a_new_version_fail_the_check() {
+    fn detects_stale_facts_after_recomputation_unwinds() {
         let game = game();
         let (content, source) = (game.content(), game.locate("source").unwrap());
-        let kind = Cell::new("フォロワー");
+        let kind = Cell::new(Some("フォロワー"));
         let read = || {
             memoized(
                 content,
                 source,
                 |facts| &mut facts.object_type,
-                || Ok(Some(kind.get())),
+                || {
+                    kind.get()
+                        .map_or_else(|| resume_unwind(Box::new(())), |kind| Ok(Some(kind)))
+                },
             )
         };
         assert_eq!(read(), Ok(Some("フォロワー")));
-        // As a write that skipped `DerefMut`: the input changes, the version stays.
-        kind.set("アミュレット");
+        kind.set(None);
+        drop(catch_unwind(AssertUnwindSafe(&read)).unwrap_err());
+        // Simulate bypassing Tracked's version update.
+        kind.set(Some("アミュレット"));
         drop(read());
     }
 }
