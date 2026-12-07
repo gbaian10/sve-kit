@@ -5,9 +5,9 @@ export function deckPath(deck: { readonly id: string; readonly edition: Region }
   return `/decks/${encodeURIComponent(deck.id)}${deck.edition === "en" ? "?ed=en" : ""}`
 }
 
-/** `/decks/<id>` is the builder; the list (`/decks`) and the import page are not. */
+/** `/decks/<id>` is the builder; the list (`/decks`), the import and price pages are not. */
 export function isDeckBuilderPath(pathname: string): boolean {
-  return /^\/decks\/(?!import$)[^/]+$/u.test(pathname)
+  return /^\/decks\/(?!(?:import|prices)$)[^/]+$/u.test(pathname)
 }
 
 /** The import page opened on a share code or a deck list (`d`), as the share links use. */
