@@ -16,7 +16,6 @@ mod table;
 
 use alloc::collections::BTreeSet;
 use play_copy::PlayCopy;
-use serde::Deserialize;
 use serde_json::{Value, json};
 use sve_battle_contract::question::{ChoiceValue, QuestionShape};
 use sve_battle_contract::{
@@ -26,23 +25,27 @@ use sve_battle_host::load::PreparedBattle;
 use sve_battle_host::wire::viewer_of;
 use sve_battle_host::{Consulted, Delivery, LocalSession};
 use sve_engine::game::player::{OpeningAnswer, SubmissionKind, Viewer};
-use sve_engine::policy::{BasicPolicy, Choice, PolicyFailure, RandomPolicy, Stop, Strategy};
+use sve_engine::policy::{
+    BasicPolicy, Choice, PolicyFailure, RandomPolicy, Roster, Stop, Strategy,
+};
 use table::{Passive, Watched, absorb, asked, open, play, prepared, published, receipt, setup};
 
-/// A seat's strategy as the fixture names it.
-#[derive(Deserialize)]
-#[serde(tag = "strategy", rename_all = "snake_case", deny_unknown_fields)]
-enum Named {
-    Random { seed: u64 },
-    Basic,
-}
-
-fn named(seat: Seat, strategy: &Value) -> Box<dyn Strategy> {
-    let viewer = viewer_of(seat);
-    match Named::deserialize(strategy).unwrap() {
-        Named::Random { seed } => Box::new(RandomPolicy::new(seed, viewer)),
-        Named::Basic => Box::new(BasicPolicy::new(viewer)),
-    }
+/// A seat's strategy as the fixture names it: a roster kind, the seat's own strategy seed, and
+/// for a kind that supposes, the setup's decks as its hypothesis.
+fn named(
+    prepared: &PreparedBattle,
+    setup: &Value,
+    seat: Seat,
+    strategy: &Value,
+) -> Box<dyn Strategy> {
+    let kind = Roster::named(strategy["strategy"].as_str().unwrap()).unwrap();
+    let seed = strategy
+        .get("seed")
+        .map_or(0, |seed| seed.as_u64().unwrap());
+    let assumed = kind
+        .supposes()
+        .then(|| prepared.assume(&setup["decks"].to_string()).unwrap());
+    kind.seat(viewer_of(seat), assumed, seed)
 }
 
 /// The WebAssembly test plays `fixtures/strategy-matches.json` too: a strategy gives the same
@@ -56,8 +59,9 @@ fn both_baselines_finish_matches_with_the_recorded_answers() {
     let mut seated = Vec::new();
     for recorded in &matches {
         let mut session = prepared.open(&recorded["setup"].to_string()).unwrap();
-        let mut first = named(Seat::P1, &recorded["seats"][0]);
-        let mut second = named(Seat::P2, &recorded["seats"][1]);
+        let setup = &recorded["setup"];
+        let mut first = named(&prepared, setup, Seat::P1, &recorded["seats"][0]);
+        let mut second = named(&prepared, setup, Seat::P2, &recorded["seats"][1]);
         let (steps, winner) = play(&mut session, &mut [first.as_mut(), second.as_mut()]);
         let played = json!({"setup": recorded["setup"], "seats": recorded["seats"],
             "steps": steps, "winner": winner});
@@ -68,11 +72,48 @@ fn both_baselines_finish_matches_with_the_recorded_answers() {
         );
         seated.push(recorded["seats"].clone());
     }
-    let (random, basic) = (
+    let (random, basic, lookahead) = (
         json!({"strategy":"random","seed":7_u8}),
         json!({"strategy":"basic"}),
+        json!({"strategy":"lookahead","seed":3_u8}),
     );
-    assert_eq!(seated, [json!([random, basic]), json!([basic, random])]);
+    assert_eq!(
+        seated,
+        [
+            json!([random, basic]),
+            json!([basic, random]),
+            json!([lookahead, basic])
+        ]
+    );
+}
+
+/// The one-step match of `fixtures/strategy-matches.json` is not the basic policy's: at some
+/// question both seats were asked, the one-step seat gave another command. A Worker that plays
+/// the recorded match therefore consulted the one-step strategy.
+#[test]
+fn the_recorded_one_step_seat_answers_otherwise_than_the_basic_policy() {
+    let matches: Vec<Value> =
+        serde_json::from_str(include_str!("fixtures/strategy-matches.json")).unwrap();
+    let recorded = matches
+        .iter()
+        .find(|recorded| recorded["seats"][0]["strategy"] == "lookahead")
+        .unwrap();
+    let prepared = PreparedBattle::new(&published().0.to_string(), &published().1).unwrap();
+    let mut session = prepared.open(&recorded["setup"].to_string()).unwrap();
+    let mut first = BasicPolicy::new(Viewer::P1);
+    let mut second = BasicPolicy::new(Viewer::P2);
+    let (basic, _winner) = play(&mut session, &mut [&mut first, &mut second]);
+    let stated = recorded["steps"].as_array().unwrap();
+    let differs = stated.iter().zip(&basic).position(|(one_step, plain)| {
+        assert_eq!(
+            one_step["question"], plain["question"],
+            "the matches parted before"
+        );
+        one_step["sent"] != plain["sent"]
+    });
+    let at = differs.unwrap();
+    assert_eq!(stated[at]["seat"], "p1");
+    assert_eq!(stated[at]["use"], "main_action");
 }
 
 /// Each offered copy has a distinct command even when the receipts and winner are the same.
@@ -90,7 +131,12 @@ fn another_copy_of_the_same_card_differs_at_its_step_by_the_command_alone() {
 
     for copy in 1..4 {
         let mut session = prepared.open(&recorded["setup"].to_string()).unwrap();
-        let mut first = named(Seat::P1, &recorded["seats"][0]);
+        let mut first = named(
+            &prepared,
+            &recorded["setup"],
+            Seat::P1,
+            &recorded["seats"][0],
+        );
         let mut second = PlayCopy::new(Viewer::P2, copy);
         let (steps, winner) = play(&mut session, &mut [first.as_mut(), &mut second]);
         let question = json!(second.play_question.unwrap());

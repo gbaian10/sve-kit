@@ -604,5 +604,324 @@
       }
     ],
     "winner": "p2"
+  },
+  {
+    "seats": [
+      {
+        "seed": 3,
+        "strategy": "lookahead"
+      },
+      {
+        "strategy": "basic"
+      }
+    ],
+    "setup": {
+      "control": ["player", "player"],
+      "decks": [
+        {
+          "construction": {
+            "kind": "class",
+            "value": "ニュートラル"
+          },
+          "evolve": [],
+          "main": [
+            "test-t-anchor",
+            "test-t-anchor",
+            "test-t-anchor",
+            "test-t-anchor",
+            "test-t-anchor",
+            "test-t-anchor",
+            "test-t-anchor",
+            "test-t-anchor"
+          ]
+        },
+        {
+          "construction": {
+            "kind": "class",
+            "value": "ニュートラル"
+          },
+          "evolve": [],
+          "main": [
+            "test-t-anchor",
+            "test-t-anchor",
+            "test-t-anchor",
+            "test-t-anchor",
+            "test-t-anchor",
+            "test-t-anchor",
+            "test-t-anchor",
+            "test-t-anchor"
+          ]
+        }
+      ],
+      "first_chooser": "p1",
+      "max_submissions": 0,
+      "seed": "lookahead-basic"
+    },
+    "steps": [
+      {
+        "events": "game_started movement movement movement movement movement movement movement movement",
+        "question": "p1-q1",
+        "result": "applied",
+        "seat": "p1",
+        "sent": {
+          "answer": {
+            "chosen": ["p1-q1:c0"],
+            "kind": "choose"
+          },
+          "kind": "answer",
+          "question_id": "p1-q1"
+        },
+        "use": "first_player"
+      },
+      {
+        "events": "mulligan",
+        "question": "p1-q2",
+        "result": "applied",
+        "seat": "p1",
+        "sent": {
+          "answer": {
+            "bottom_order": [],
+            "kind": "mulligan",
+            "redraw": false
+          },
+          "kind": "answer",
+          "question_id": "p1-q2"
+        },
+        "use": "mulligan"
+      },
+      {
+        "events": "mulligan turn_started phase_started",
+        "question": "p2-q1",
+        "result": "applied",
+        "seat": "p2",
+        "sent": {
+          "answer": {
+            "bottom_order": [],
+            "kind": "mulligan",
+            "redraw": false
+          },
+          "kind": "answer",
+          "question_id": "p2-q1"
+        },
+        "use": "mulligan"
+      },
+      {
+        "events": "movement resource_changed card_played movement trigger_pending trigger_pending card_resolved",
+        "question": "p1-q3",
+        "result": "applied",
+        "seat": "p1",
+        "sent": {
+          "answer": {
+            "intent": "p1-q3:c0",
+            "kind": "action_window",
+            "target": null
+          },
+          "kind": "answer",
+          "question_id": "p1-q3"
+        },
+        "use": "main_action"
+      },
+      {
+        "events": "ability_played movement ability_resolved",
+        "question": "p1-q4",
+        "result": "applied",
+        "seat": "p1",
+        "sent": {
+          "answer": {
+            "chosen": ["p1-q4:c0"],
+            "kind": "choose"
+          },
+          "kind": "answer",
+          "question_id": "p1-q4"
+        },
+        "use": "pending_order"
+      },
+      {
+        "events": "ability_played movement ability_resolved",
+        "question": "p1-q5",
+        "result": "applied",
+        "seat": "p1",
+        "sent": {
+          "answer": {
+            "chosen": ["p1-q5:c0"],
+            "kind": "choose"
+          },
+          "kind": "answer",
+          "question_id": "p1-q5"
+        },
+        "use": "pending_order"
+      },
+      {
+        "events": "phase_started",
+        "question": "p1-q6",
+        "result": "applied",
+        "seat": "p1",
+        "sent": {
+          "answer": {
+            "intent": "p1-q6:c0",
+            "kind": "action_window",
+            "target": null
+          },
+          "kind": "answer",
+          "question_id": "p1-q6"
+        },
+        "use": "main_action"
+      },
+      {
+        "events": "turn_started phase_started resource_changed resource_changed movement phase_started",
+        "question": "p2-q2",
+        "result": "applied",
+        "seat": "p2",
+        "sent": {
+          "answer": {
+            "kind": "quick",
+            "option": null
+          },
+          "kind": "answer",
+          "question_id": "p2-q2"
+        },
+        "use": "quick"
+      },
+      {
+        "events": "movement resource_changed card_played movement trigger_pending trigger_pending card_resolved",
+        "question": "p2-q3",
+        "result": "applied",
+        "seat": "p2",
+        "sent": {
+          "answer": {
+            "intent": "p2-q3:c0",
+            "kind": "action_window",
+            "target": null
+          },
+          "kind": "answer",
+          "question_id": "p2-q3"
+        },
+        "use": "main_action"
+      },
+      {
+        "events": "ability_played movement ability_resolved",
+        "question": "p2-q4",
+        "result": "applied",
+        "seat": "p2",
+        "sent": {
+          "answer": {
+            "chosen": ["p2-q4:c0"],
+            "kind": "choose"
+          },
+          "kind": "answer",
+          "question_id": "p2-q4"
+        },
+        "use": "pending_order"
+      },
+      {
+        "events": "ability_played movement ability_resolved",
+        "question": "p2-q5",
+        "result": "applied",
+        "seat": "p2",
+        "sent": {
+          "answer": {
+            "chosen": ["p2-q5:c0"],
+            "kind": "choose"
+          },
+          "kind": "answer",
+          "question_id": "p2-q5"
+        },
+        "use": "pending_order"
+      },
+      {
+        "events": "phase_started",
+        "question": "p2-q6",
+        "result": "applied",
+        "seat": "p2",
+        "sent": {
+          "answer": {
+            "intent": "p2-q6:c0",
+            "kind": "action_window",
+            "target": null
+          },
+          "kind": "answer",
+          "question_id": "p2-q6"
+        },
+        "use": "main_action"
+      },
+      {
+        "events": "turn_started phase_started resource_changed resource_changed movement phase_started",
+        "question": "p1-q7",
+        "result": "applied",
+        "seat": "p1",
+        "sent": {
+          "answer": {
+            "kind": "quick",
+            "option": null
+          },
+          "kind": "answer",
+          "question_id": "p1-q7"
+        },
+        "use": "quick"
+      },
+      {
+        "events": "phase_started",
+        "question": "p1-q8",
+        "result": "applied",
+        "seat": "p1",
+        "sent": {
+          "answer": {
+            "intent": "p1-q8:c7",
+            "kind": "action_window",
+            "target": null
+          },
+          "kind": "answer",
+          "question_id": "p1-q8"
+        },
+        "use": "main_action"
+      },
+      {
+        "events": "turn_started phase_started resource_changed resource_changed movement phase_started",
+        "question": "p2-q7",
+        "result": "applied",
+        "seat": "p2",
+        "sent": {
+          "answer": {
+            "kind": "quick",
+            "option": null
+          },
+          "kind": "answer",
+          "question_id": "p2-q7"
+        },
+        "use": "quick"
+      },
+      {
+        "events": "movement resource_changed card_played movement trigger_pending trigger_pending card_resolved",
+        "question": "p2-q8",
+        "result": "applied",
+        "seat": "p2",
+        "sent": {
+          "answer": {
+            "intent": "p2-q8:c1",
+            "kind": "action_window",
+            "target": null
+          },
+          "kind": "answer",
+          "question_id": "p2-q8"
+        },
+        "use": "main_action"
+      },
+      {
+        "events": "ability_played ability_resolved result",
+        "question": "p2-q9",
+        "result": "applied",
+        "seat": "p2",
+        "sent": {
+          "answer": {
+            "chosen": ["p2-q9:c0"],
+            "kind": "choose"
+          },
+          "kind": "answer",
+          "question_id": "p2-q9"
+        },
+        "use": "pending_order"
+      }
+    ],
+    "winner": "p1"
   }
 ]

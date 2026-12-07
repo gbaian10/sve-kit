@@ -6,7 +6,7 @@ use sve_battle_contract::question::{ChoiceValue, QuestionShape, QuestionUse};
 use sve_battle_contract::{Answer, Command, Seat};
 use sve_battle_host::wire::viewer_of;
 use sve_engine::game::player::{Hypothesis, SubmissionKind, Viewer};
-use sve_engine::policy::{BasicPolicy, Lookahead, PolicyFailure, RandomPolicy, Stop, Strategy};
+use sve_engine::policy::{PolicyFailure, Roster, Stop, Strategy};
 
 /// A strategy as a baseline and a record name it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -42,11 +42,21 @@ impl Kind {
         self.seat_assuming(seat, seed, None)
     }
 
+    /// The engine roster's kind of the same name.
+    #[must_use]
+    pub const fn roster(self) -> Roster {
+        match self {
+            Self::Random => Roster::Random,
+            Self::Basic => Roster::Basic,
+            Self::Lookahead => Roster::Lookahead,
+        }
+    }
+
     /// Whether a seat of this kind supposes hidden cards, and so plays as it is named only
     /// when it is given a hypothesis.
     #[must_use]
     pub const fn supposes(self) -> bool {
-        matches!(self, Self::Lookahead)
+        self.roster().supposes()
     }
 
     /// [`Self::seat`] for a seat that may assume `assumed` of the cards it cannot see. A kind
@@ -58,19 +68,13 @@ impl Kind {
         seed: u64,
         assumed: Option<Hypothesis>,
     ) -> Box<dyn Strategy> {
-        let viewer = viewer_of(seat);
-        match self {
-            Self::Random => Box::new(RandomPolicy::new(drawn(seed), viewer)),
-            Self::Basic => Box::new(BasicPolicy::new(viewer)),
-            Self::Lookahead => {
-                // Each seat supposes on streams of its own.
-                let stream = match seat {
-                    Seat::P1 => drawn(seed),
-                    Seat::P2 => !drawn(seed),
-                };
-                Box::new(Lookahead::new(viewer, assumed, stream))
-            }
-        }
+        // Each supposing seat supposes on a stream of its own; a random seat's stream is
+        // already its seat's.
+        let stream = match (self, seat) {
+            (Self::Lookahead, Seat::P2) => !drawn(seed),
+            (Self::Random | Self::Basic | Self::Lookahead, _) => drawn(seed),
+        };
+        self.roster().seat(viewer_of(seat), assumed, stream)
     }
 }
 

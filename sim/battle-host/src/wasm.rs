@@ -6,7 +6,8 @@ use crate::load::PreparedBattle;
 use crate::session::{Delivery, LocalSession};
 use crate::wire::{RequestId, Seat, seat_named, viewer_of};
 use core::fmt;
-use sve_engine::policy::{BasicPolicy, RandomPolicy, Strategy};
+use sve_engine::game::player::Hypothesis as Assumed;
+use sve_engine::policy::{Budget, Roster, Strategy};
 use wasm_bindgen::prelude::{JsError, wasm_bindgen};
 
 /// One local match inside the Worker.
@@ -65,27 +66,46 @@ impl fmt::Debug for SeatStrategy {
 
 #[wasm_bindgen]
 impl SeatStrategy {
-    /// The basic policy for the seat named `seat`.
+    /// The roster strategy `kind` for the seat named `seat`, supposing hidden cards from
+    /// `hypothesis` when the kind supposes any, within `budget`, a JSON object of the limits
+    /// to lower. `seed` must be the seat's own strategy seed, never the match's private seed.
     ///
     /// # Errors
-    /// Throws `format` for an unknown seat name.
-    pub fn basic(seat: &str) -> Result<Self, JsError> {
+    /// Throws `format` for an unknown seat or kind, or a budget the kind does not allow.
+    pub fn create(
+        seat: &str,
+        kind: &str,
+        hypothesis: Option<Hypothesis>,
+        seed: u64,
+        budget: &str,
+    ) -> Result<Self, JsError> {
         let seat = seat_named(seat).ok_or_else(|| JsError::new("format"))?;
-        Ok(Self {
-            inner: Box::new(BasicPolicy::new(viewer_of(seat))),
-        })
+        let roster = Roster::named(kind).ok_or_else(|| JsError::new("format"))?;
+        let budget = Budget::parse(budget).map_err(|_error| JsError::new("format"))?;
+        let assumed = hypothesis.map(|hypothesis| hypothesis.inner);
+        let inner = roster
+            .seat_within(viewer_of(seat), assumed, seed, &budget)
+            .map_err(|_error| JsError::new("format"))?;
+        Ok(Self { inner })
     }
 
-    /// The random player drawing from the named seat's own stream of `seed`, which must not
-    /// be the match's private seed.
-    ///
-    /// # Errors
-    /// Throws `format` for an unknown seat name.
-    pub fn random(seat: &str, seed: u64) -> Result<Self, JsError> {
-        let seat = seat_named(seat).ok_or_else(|| JsError::new("format"))?;
-        Ok(Self {
-            inner: Box::new(RandomPolicy::new(seed, viewer_of(seat))),
-        })
+    /// Whether the roster strategy `kind` supposes hidden cards, and so needs a hypothesis
+    /// to play as it is named. False for an unknown kind.
+    pub fn supposes(kind: &str) -> bool {
+        Roster::named(kind).is_some_and(Roster::supposes)
+    }
+}
+
+/// What a seat's strategy may assume of the cards it cannot see.
+#[wasm_bindgen]
+pub struct Hypothesis {
+    inner: Assumed,
+}
+
+impl fmt::Debug for Hypothesis {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // The assumed lists are public, but nothing a strategy keeps is printed.
+        f.debug_struct("Hypothesis").finish_non_exhaustive()
     }
 }
 
@@ -127,5 +147,17 @@ impl PreparedMatch {
                 let message = serde_json::to_string(&codes).unwrap_or_else(|_| error.code().into());
                 JsError::new(&message)
             })
+    }
+
+    /// What a seat's strategy may assume: two deck lists in seat order, `[P1, P2]` as in the
+    /// setup's `decks`, admitted from these public assets alone.
+    ///
+    /// # Errors
+    /// Throws the host's stable code for a malformed or inadmissible list.
+    pub fn assume(&self, decks: &str) -> Result<Hypothesis, JsError> {
+        self.inner
+            .assume(decks)
+            .map(|inner| Hypothesis { inner })
+            .map_err(|error| JsError::new(error.code()))
     }
 }
