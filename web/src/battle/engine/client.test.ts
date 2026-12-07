@@ -12,8 +12,6 @@ import {
   ChannelStoppedError,
   CommandOutstandingError,
   HotSeat,
-  OPPONENT_HINT_MS,
-  OPPONENT_STALL_MS,
   type OpponentShown,
   OpponentWatch,
   SeatChannel,
@@ -371,7 +369,7 @@ describe("startLocalBattle", () => {
     expect(seen).toEqual([])
   })
 
-  it("holds no channel for the seat the Worker's opponent answers", () => {
+  it("holds no channel for the opponent and clears the player's watch on terminate", async () => {
     let init: InitMessage | undefined
     const worker: BattleWorker = {
       postMessage(message) {
@@ -392,8 +390,29 @@ describe("startLocalBattle", () => {
     expect(Object.keys(battle.channels)).toEqual(["p2"])
     expect(Object.keys(init?.ports ?? {})).toEqual(["p2"])
     const port = init?.ports.p2
-    if (port !== undefined) opened.push(port)
-    battle.terminate()
+    const channel = battle.channels.p2
+    if (port === undefined || channel === undefined) throw new Error("p2 channel missing")
+    opened.push(port)
+    const shown: OpponentShown[] = []
+    vi.useFakeTimers()
+    try {
+      const watch = new OpponentWatch(channel, (now) => shown.push(now))
+      await new Promise<void>((resolve) => {
+        const unsubscribe = channel.listen(() => {
+          unsubscribe()
+          resolve()
+        })
+        port.postMessage({ kind: "opponent", state: "thinking", think: 1 })
+      })
+      vi.advanceTimersByTime(300)
+      expect(shown).toEqual(["thinking"])
+      battle.terminate()
+      vi.advanceTimersByTime(10_000)
+      expect(shown).toEqual(["thinking", "none"])
+      watch.close()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 
@@ -424,23 +443,25 @@ describe("OpponentWatch", () => {
     vi.useFakeTimers()
     const { watch, shown, say } = watched()
     say(thinking(1))
-    vi.advanceTimersByTime(OPPONENT_HINT_MS - 1)
-    expect(watch.shown).toBe("none")
+    vi.advanceTimersByTime(299)
+    expect(shown).toEqual([])
     // The next think replaces the first before the hint is due; the first one's idle comes later.
     say(thinking(2))
     say(idle(1))
-    vi.advanceTimersByTime(OPPONENT_HINT_MS)
-    expect(watch.shown).toBe("thinking")
-    vi.advanceTimersByTime(OPPONENT_STALL_MS - OPPONENT_HINT_MS)
-    expect(watch.shown).toBe("stalled")
+    vi.advanceTimersByTime(300)
+    expect(shown).toEqual(["thinking"])
+    vi.advanceTimersByTime(9_699)
+    expect(shown).toEqual(["thinking"])
+    vi.advanceTimersByTime(1)
+    expect(shown).toEqual(["thinking", "stalled"])
     say(idle(1))
-    expect(watch.shown).toBe("stalled")
+    expect(shown).toEqual(["thinking", "stalled"])
     say(idle(2))
     expect(shown).toEqual(["thinking", "stalled", "none"])
     // A quick think shows nothing at all.
     say(thinking(3))
     say(idle(3))
-    vi.advanceTimersByTime(OPPONENT_STALL_MS)
+    vi.advanceTimersByTime(10_000)
     expect(shown).toEqual(["thinking", "stalled", "none"])
     watch.close()
   })
@@ -458,16 +479,16 @@ describe("OpponentWatch", () => {
       { kind: "load_error", code: "engine" } as const,
       undefined,
     ]) {
-      const { watch, say } = watched()
+      const { watch, shown, say } = watched()
       say(thinking(1))
-      vi.advanceTimersByTime(OPPONENT_HINT_MS)
-      expect(watch.shown).toBe("thinking")
+      vi.advanceTimersByTime(300)
+      expect(shown).toEqual(["thinking"])
       if (end === undefined) watch.close()
       else say(end)
-      expect(watch.shown).toBe("none")
+      expect(shown).toEqual(["thinking", "none"])
       // No timer of the ended think fires later.
-      vi.advanceTimersByTime(OPPONENT_STALL_MS)
-      expect(watch.shown).toBe("none")
+      vi.advanceTimersByTime(10_000)
+      expect(shown).toEqual(["thinking", "none"])
       watch.close()
     }
   })

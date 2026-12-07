@@ -5,7 +5,7 @@
 
 use super::{BasicPolicy, Lookahead, RandomPolicy, Strategy, THINK_CANDIDATES, THINK_EDGES};
 use crate::game::player::{Hypothesis, Viewer};
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 
 /// A strategy the roster can seat.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -23,9 +23,19 @@ pub enum Roster {
 #[serde(deny_unknown_fields)]
 pub struct Budget {
     /// Decisions one think may apply.
+    #[serde(default, deserialize_with = "present_limit")]
     pub edges: Option<u64>,
     /// Answers one think lists for a question.
+    #[serde(default, deserialize_with = "present_limit")]
     pub candidates: Option<usize>,
+}
+
+fn present_limit<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    T::deserialize(deserializer).map(Some)
 }
 
 /// Why the roster seated nothing.
@@ -43,6 +53,10 @@ impl Budget {
     /// # Errors
     /// The text is not such an object, or names a field no budget has.
     pub fn parse(text: &str) -> Result<Self, RosterError> {
+        // Serde also accepts positional arrays for JSON structs by default.
+        if !text.trim_ascii_start().starts_with('{') {
+            return Err(RosterError::Budget);
+        }
         serde_json::from_str(text).map_err(|_error| RosterError::Budget)
     }
 }
@@ -162,17 +176,21 @@ mod tests {
         }
         for (kind, budget) in [
             ("basic", r#"{"edges":10}"#),
+            ("basic", r#"{"edges":null}"#),
             ("random", r#"{"candidates":1}"#),
+            ("random", r#"{"candidates":null}"#),
             ("lookahead", r#"{"edges":5001}"#),
             ("lookahead", r#"{"candidates":65}"#),
             ("lookahead", r#"{"edges":0}"#),
             ("lookahead", r#"{"candidates":0}"#),
+            ("lookahead", r#"{"edges":null}"#),
             ("lookahead", r#"{"edges":-1}"#),
             ("lookahead", r#"{"edges":1e3}"#),
             ("lookahead", r#"{"style":"aggro"}"#),
             ("lookahead", r#"{"edges":18446744073709551616}"#),
             ("lookahead", "null"),
             ("lookahead", "[]"),
+            ("lookahead", "[1,1]"),
             ("lookahead", ""),
         ] {
             assert_eq!(

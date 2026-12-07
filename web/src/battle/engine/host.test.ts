@@ -493,7 +493,7 @@ class Scripted implements EngineSession {
     return "[]"
   }
   consult(seat: string, requestId: string, strategy: EngineStrategy): string {
-    this.calls.push(`consult ${seat} ${requestId} ${(strategy as NamedStrategy).name}`)
+    this.calls.push(`consult ${seat} ${(strategy as NamedStrategy).name}`)
     const next = this.script.consults.shift()
     if (next === undefined) throw new Error("an unscripted consult")
     const told = next(requestId)
@@ -554,7 +554,7 @@ describe("BattleHost opponent seat", () => {
     })
     seatOpponent(session, { p1 })
     await drain()
-    expect(session.calls).toEqual(["start", "consult p2 local-ai-1 chosen"])
+    expect(session.calls).toEqual(["start", "consult p2 chosen"])
     expect(p1.received).toEqual([
       update("p1", 1).message,
       thinking(1),
@@ -582,7 +582,7 @@ describe("BattleHost opponent seat", () => {
       submit: { kind: "submit", request_id: "p1-c1", command: { kind: "concede" } },
     })
     await drain()
-    expect(session.calls).toEqual(["start", "submit p1 concede", "consult p2 local-ai-1 chosen"])
+    expect(session.calls).toEqual(["start", "submit p1 concede", "consult p2 chosen"])
     expect(p1.received).toEqual([
       asked("p1", "p1-q1", 1).message,
       receiptOf("p1", "p1-c1", "applied").message,
@@ -638,7 +638,7 @@ describe("BattleHost opponent seat", () => {
     })
     seatOpponent(session, { p1 })
     await drain()
-    expect(session.calls).toEqual(["start", "consult p2 local-ai-1 chosen", "submit p1 concede"])
+    expect(session.calls).toEqual(["start", "consult p2 chosen", "submit p1 concede"])
     expect(p1.received).toEqual([
       update("p1", 1).message,
       thinking(1),
@@ -663,11 +663,7 @@ describe("BattleHost opponent seat", () => {
       })
       seatOpponent(session, { p1 })
       await drain()
-      expect(session.calls).toEqual([
-        "start",
-        "consult p2 local-ai-1 chosen",
-        "consult p2 local-ai-2 chosen",
-      ])
+      expect(session.calls).toEqual(["start", "consult p2 chosen", "consult p2 chosen"])
       // The earlier think ends before the next begins, whatever arrives in between.
       expect(p1.received).toEqual([
         update("p1", 1).message,
@@ -699,11 +695,7 @@ describe("BattleHost opponent seat", () => {
       })
       seatOpponent(session, { p1 })
       await drain()
-      expect(session.calls).toEqual([
-        "start",
-        "consult p2 local-ai-1 chosen",
-        "consult p2 local-ai-1-basic basic",
-      ])
+      expect(session.calls).toEqual(["start", "consult p2 chosen", "consult p2 basic"])
       expect(p1.received).toEqual([
         update("p1", 1).message,
         thinking(1),
@@ -791,17 +783,26 @@ describe("BattleHost opponent seat", () => {
     expect(p2.received).toEqual([])
     expect(leaks(p1.received)).toBe(false)
 
-    const garbled = new FakePort()
-    seatOpponent(
-      new Scripted({
-        start: [update("p1", 1), asked("p2", "p2-q1", 1)],
-        consults: [() => `{"sent": "${secret}"`],
-      }),
-      { p1: garbled },
-    )
-    await drain()
-    expect(garbled.received.at(-1)).toEqual({ kind: "host_error", format: 1, reason: "projection" })
-    expect(leaks(garbled.received)).toBe(false)
+    for (const output of [
+      `{"sent": "${secret}"`,
+      JSON.stringify({ sent: secret, deliveries: [receiptOf("p2", secret, "rejected")] }),
+    ]) {
+      const garbled = new FakePort()
+      seatOpponent(
+        new Scripted({
+          start: [update("p1", 1), asked("p2", "p2-q1", 1)],
+          consults: [() => output],
+        }),
+        { p1: garbled },
+      )
+      await drain()
+      expect(garbled.received).toEqual([
+        update("p1", 1).message,
+        thinking(1),
+        { kind: "host_error", format: 1, reason: "projection" },
+      ])
+      expect(leaks(garbled.received)).toBe(false)
+    }
   })
 
   it("seats the opponent with its own seed, budget and the public lists in seat order", async () => {
@@ -827,14 +828,25 @@ describe("BattleHost opponent seat", () => {
     ])
   })
 
-  it("refuses an opponent seat the engine itself would answer", async () => {
-    const p1 = new FakePort()
-    const seated = seatOpponent(new Scripted({ start: [], consults: [] }), { p1 }, undefined, {
-      ...opponentOptions,
-      control: ["player", "policy"],
-    })
-    await drain()
-    expect(seated).toEqual([])
-    expect(p1.received).toEqual([{ kind: "load_error", code: "format" }])
+  it("refuses a policy seat or an invalid fixed strategy seed before loading", async () => {
+    const badSeeds = ["0x7", "-1", "18446744073709551616"]
+    for (const matchOptions of [
+      { ...opponentOptions, control: ["player", "policy"] } satisfies MatchOptions,
+      ...badSeeds.map((seed): MatchOptions => ({
+        ...opponentOptions,
+        opponent: { seat: "p2", strategy: { kind: "random" }, seed },
+      })),
+    ]) {
+      const p1 = new FakePort()
+      const seated = seatOpponent(
+        new Scripted({ start: [], consults: [] }),
+        { p1 },
+        undefined,
+        matchOptions,
+      )
+      await drain()
+      expect(seated).toEqual([])
+      expect(p1.received).toEqual([{ kind: "load_error", code: "format" }])
+    }
   })
 })

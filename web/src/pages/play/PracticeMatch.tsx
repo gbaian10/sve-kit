@@ -61,8 +61,7 @@ export function PracticeMatch({ build }: { readonly build: BattleBuild }) {
 
   useEffect(() => {
     if (catalogue !== "ready") return
-    // The first question is prepared while the match is in the lobby. Nothing answers it
-    // until the player enters. The Worker answers the opponent seat, which has no main-thread port.
+    // Open in the lobby so the player's first question is ready when they enter.
     const battle = startLocalBattle(build.options)
     const channel = battle.channels.p1
     if (!channel) {

@@ -1,5 +1,5 @@
 // Worker-side host: one engine session, one ordered queue for every command from both seats.
-import type { Answer, Submit } from "../contract"
+import type { Answer, Receipt, Submit } from "../contract"
 import type {
   Delivery,
   InitMessage,
@@ -94,14 +94,26 @@ function strategySeed(random: Random): bigint {
   return random(new Uint8Array(8)).reduce((seed, byte) => (seed << 8n) | BigInt(byte), 0n)
 }
 
-/** One scheduled think for the opponent's question `question`. */
+function fixedSeed(text: unknown): bigint {
+  if (typeof text !== "string" || !/^\d{1,20}$/.test(text)) throw new Error("format")
+  const seed = BigInt(text)
+  // WebAssembly would wrap a larger BigInt to a different seed.
+  if (seed >= 2n ** 64n) throw new Error("format")
+  return seed
+}
+
 interface Think {
   readonly think: number
   readonly question: string
   done: boolean
 }
 
-type Consulted = { sent: unknown; deliveries: Delivery[] } | null
+function findReceipt(deliveries: Delivery[], seat: Seat, requestId: string): Receipt | undefined {
+  for (const { seat: to, message } of deliveries) {
+    if (to === seat && message.kind === "receipt" && message.request_id === requestId)
+      return message
+  }
+}
 
 export class BattleHost {
   readonly #create: CreateSession
@@ -164,8 +176,6 @@ export class BattleHost {
       control: options.control,
       max_submissions: options.max_submissions,
     })
-    // Drawn apart from the match seed, which never reaches a strategy.
-    const drawn = opponent && (opponent.seed ?? strategySeed(this.#random).toString())
     this.#enqueue(async () => {
       try {
         // A validator still loading delays the engine like any other load step; commands keep queueing.
@@ -174,7 +184,7 @@ export class BattleHost {
           seat: opponent.seat,
           kind: opponent.strategy.kind,
           budget: JSON.stringify(opponent.strategy.budget ?? {}),
-          seed: BigInt(drawn ?? 0),
+          seed: opponent.seed === undefined ? strategySeed(this.#random) : fixedSeed(opponent.seed),
           decks: JSON.stringify(options.decks),
         }
         if (seated !== undefined && options.control[SEATS.indexOf(seated.seat)] !== "player") {
@@ -275,10 +285,6 @@ export class BattleHost {
     return true
   }
 
-  /**
-   * The one place a think's state changes: end the finished think, then schedule one for a new
-   * opponent question. A think still scheduled or running settles itself when it ends.
-   */
   #settleOpponent(): void {
     if (this.#opponent === undefined) return
     const active = this.#active
@@ -323,10 +329,7 @@ export class BattleHost {
     return !this.#stopped && this.#session !== undefined && this.#opponentAsked === question
   }
 
-  /**
-   * Consult `strategy` for the opponent's question. False only when it had no answer or its
-   * answer was refused; any other outcome, the host's errors included, needs no retry.
-   */
+  /** False only for an absent or rejected answer, which may warrant a retry. */
   #consult(strategy: EngineStrategy, requestId: string): boolean {
     const session = this.#session
     const seat = this.#opponent?.seat
@@ -336,22 +339,21 @@ export class BattleHost {
       return true
     }
     this.#consults -= 1
-    let consulted: Consulted
     try {
-      consulted = JSON.parse(session.consult(seat, requestId, strategy)) as Consulted
+      const consulted = JSON.parse(session.consult(seat, requestId, strategy)) as {
+        deliveries: Delivery[]
+      } | null
+      if (consulted === null) return false
+      const { deliveries } = consulted
+      if (!this.#deliver(deliveries) || this.#stopped) return true
+      const receipt = findReceipt(deliveries, seat, requestId)
+      if (receipt !== undefined) return receipt.result !== "rejected"
+      if (this.#opponentAsked === undefined) return true
     } catch {
-      this.#fail()
-      return true
+      // A trap or malformed output may carry opponent data.
     }
-    if (consulted === null) return false
-    // What the strategy sent stays here; only the deliveries are routed.
-    const { deliveries } = consulted
-    if (!this.#deliver(deliveries)) return true
-    const receipt = deliveries.find(
-      ({ seat: to, message }) =>
-        to === seat && message.kind === "receipt" && message.request_id === requestId,
-    )?.message
-    return !(receipt?.kind === "receipt" && receipt.result === "rejected")
+    this.#fail()
+    return true
   }
 
   #automatic(): [Seat, ProvenAnswer] | undefined {
@@ -392,14 +394,9 @@ export class BattleHost {
     this.#attempted.set(seat, id)
     this.#remaining -= 1
     const deliveries = this.#call((session) => session.submit(seat, JSON.stringify(submit)))
-    const receipt = deliveries.find(
-      (delivery) =>
-        delivery.seat === seat &&
-        delivery.message.kind === "receipt" &&
-        delivery.message.request_id === submit.request_id,
-    )?.message
+    const receipt = findReceipt(deliveries, seat, submit.request_id)
     const current = this.#answers.get(seat)
-    if (receipt?.kind === "receipt" && receipt.result !== "applied" && current !== undefined) {
+    if (receipt !== undefined && receipt.result !== "applied" && current !== undefined) {
       this.#attempted.set(seat, current.id)
     }
   }

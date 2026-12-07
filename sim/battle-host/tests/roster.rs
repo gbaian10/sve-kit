@@ -181,18 +181,27 @@ fn a_lowered_one_step_seat_supposes_the_same_games_whatever_its_opponent_hides()
     let watch = |hidden: &str| {
         let mut session = open([hidden, "test-t-anchor"], "kept-by-the-authority");
         let mut thinking = Thinking::new(Viewer::P2, public.clone(), 23);
+        thinking.surveying = 4;
         thinking.inner = thinking.inner.limited(1_000, 64);
         let mut passive = PassiveAt(Viewer::P1);
         let (steps, winner) = play(&mut session, &mut [&mut passive, &mut thinking]);
         assert!(applied(&steps), "{steps:#?}");
         assert_eq!(thinking.refused, []);
-        (thinking.shown, thinking.thoughts, steps, winner)
+        (
+            thinking.shown,
+            thinking.thoughts,
+            thinking.surveyed,
+            steps,
+            winner,
+        )
     };
-    let (shown, thoughts, steps, winner) = watch("test-t-anchor");
+    let (shown, thoughts, surveyed, steps, winner) = watch("test-t-anchor");
     let other = watch("test-t-unused");
     assert_eq!(shown, other.0);
     assert_eq!(thoughts, other.1);
-    assert_eq!((steps, winner), (other.2, other.3));
+    assert!(surveyed.iter().any(Option::is_some));
+    assert_eq!(surveyed, other.2);
+    assert_eq!((steps, winner), (other.3, other.4));
     let thoughts: Vec<&Thought> = thoughts.iter().flatten().collect();
     assert!(thoughts.len() > 2, "{}", thoughts.len());
     assert!(thoughts.iter().all(|thought| thought.meter.budget == 1_000));

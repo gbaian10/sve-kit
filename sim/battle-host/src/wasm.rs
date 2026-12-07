@@ -66,6 +66,22 @@ impl fmt::Debug for SeatStrategy {
 
 #[wasm_bindgen]
 impl SeatStrategy {
+    /// The basic policy for the named seat, as used by the selfplay replay script.
+    ///
+    /// # Errors
+    /// Throws `format` for an unknown seat name.
+    pub fn basic(seat: &str) -> Result<Self, JsError> {
+        Self::create(seat, "basic", None, 0, "{}")
+    }
+
+    /// The random policy for the named seat, with its own strategy seed.
+    ///
+    /// # Errors
+    /// Throws `format` for an unknown seat name.
+    pub fn random(seat: &str, seed: u64) -> Result<Self, JsError> {
+        Self::create(seat, "random", None, seed, "{}")
+    }
+
     /// The roster strategy `kind` for the seat named `seat`, supposing hidden cards from
     /// `hypothesis` when the kind supposes any, within `budget`, a JSON object of the limits
     /// to lower. `seed` must be the seat's own strategy seed, never the match's private seed.
