@@ -17,7 +17,7 @@ impl Game {
                     .set_flag(Flag::StatsIncreasedThisTurn, true);
             }
             let direction = if new > old { "increase" } else { "decrease" };
-            self.require_ability_sources(&format!(
+            self.require_ability_sources(format_args!(
                 "event {}_{direction} subscriptions",
                 field.key()
             ))?;

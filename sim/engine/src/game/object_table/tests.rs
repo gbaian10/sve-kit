@@ -124,3 +124,47 @@ fn allocation_respects_saved_number_limits_and_existing_physical_ids() {
     assert_eq!(next_ir, u64::MAX);
     assert_eq!(serde_json::to_value(numbers).unwrap(), saved);
 }
+
+#[test]
+fn admission_proofs_follow_writes_appends_and_branches() {
+    let definitions = RuntimeCards::default();
+    let mut table = ObjectTable::default();
+    for index in 0_u8..10 {
+        assert!(table.insert(card(&format!("card-{index}"))));
+    }
+    let fixtures = |objects: &ObjectTable| -> Vec<String> {
+        objects
+            .unproven_fixtures(&definitions)
+            .map(|object| object.id.clone())
+            .collect()
+    };
+    assert_eq!(fixtures(&table), Vec::<String>::new());
+    // Nothing is loaded, so every object needs the full ability source check.
+    assert_eq!(table.unproven_sources(&definitions).count(), 10);
+
+    table
+        .get_mut("card-2")
+        .unwrap()
+        .state
+        .set_resource_links("出走", vec!["card-3".into()]);
+    assert_eq!(fixtures(&table), ["card-2"]);
+    let branch = table.clone();
+
+    table
+        .get_mut("card-9")
+        .unwrap()
+        .state
+        .set_resource_links("憑依", vec!["card-8".into()]);
+    let mut keyworded = card("card-10");
+    keyworded.state =
+        serde_json::from_value(serde_json::json!({"face": 0_u64, "keywords": ["rush"]})).unwrap();
+    assert!(table.insert(keyworded));
+    table
+        .get_mut("card-2")
+        .unwrap()
+        .state
+        .set_resource_links("出走", vec![]);
+    assert_eq!(fixtures(&table), ["card-9", "card-10"]);
+    assert_eq!(fixtures(&branch), ["card-2"]);
+    assert_eq!(table.unproven_sources(&definitions).count(), 11);
+}

@@ -262,6 +262,19 @@ impl CardRuntime {
     fn is_loaded(&self, slot: Option<PrintingSlot>) -> bool {
         slot.is_some_and(|slot| self.definitions.is_loaded(slot))
     }
+
+    pub(in crate::game) fn definitions(&self) -> &RuntimeCards {
+        &self.definitions
+    }
+}
+
+impl Game {
+    /// Call after replacing or extending the admitted printings: proofs made for the old ones
+    /// stay sound, but each scan would have to prove their pages again.
+    pub(in crate::game) fn forget_stale_page_proofs(&mut self) {
+        let revision = self.card_runtime.definitions.revision();
+        self.state.objects.forget_proofs_except(revision);
+    }
 }
 
 pub(in crate::game) fn serialize_cards<S>(_: &CardRuntime, _: S) -> result::Result<S::Ok, S::Error>
@@ -382,6 +395,7 @@ impl Game {
         // Admission depends on the accepted definitions, not the initial position.
         game.card_runtime.definitions =
             selected.runtime_cards(|| game.prepare_current_cards(&selected))?;
+        game.forget_stale_page_proofs();
         game.admit_evolution_resources()?;
         // Start Amulets are read from the admitted cards, so the opening waits for them.
         if setup["pregame"] == true {
@@ -400,6 +414,7 @@ impl Game {
         for (number, accepted) in selected.accepted() {
             self.load_accepted_card(number, accepted)?;
         }
+        self.forget_stale_page_proofs();
         Ok(Arc::clone(&self.card_runtime.definitions))
     }
 
@@ -450,6 +465,7 @@ impl Game {
                 }
             }
         }
+        self.forget_stale_page_proofs();
         Ok(failures)
     }
 
@@ -528,6 +544,7 @@ impl Game {
             card_no,
             Arc::new(admitted),
         );
+        self.forget_stale_page_proofs();
         Ok(())
     }
 

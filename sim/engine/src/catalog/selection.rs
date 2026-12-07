@@ -8,6 +8,7 @@ use crate::game::internal::{AdmittedCard, CandidateAdmission};
 use crate::ir::lowering::{CurrentCardProgram, ExpandedLowerer};
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
+use core::sync::atomic::{AtomicU64, Ordering};
 use core::{fmt, ptr::from_ref};
 use serde::Deserialize as _;
 use serde_json::Value;
@@ -46,11 +47,28 @@ pub(crate) struct RuntimeCards {
     pub(crate) current: BTreeMap<String, Arc<CurrentCard>>,
     // Update the ordered maps and the slot table together through registration.
     admissions: Vec<PrintingAdmission>,
+    revision: AdmissionRevision,
     /// Source proofs are keyed by permanent card ID even when only an alternate printing is admitted.
     pub(crate) representatives: BTreeMap<String, Arc<CurrentCard>>,
 }
 
+/// One state of the slot table: copies keep it, and every registration replaces it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct AdmissionRevision(u64);
+
+impl AdmissionRevision {
+    fn next() -> Self {
+        // Drawn process-wide, so two tables share a revision only when one copied the other.
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        Self(NEXT.fetch_add(1, Ordering::Relaxed))
+    }
+}
+
 impl RuntimeCards {
+    pub(crate) const fn revision(&self) -> AdmissionRevision {
+        self.revision
+    }
+
     pub(crate) fn admitted_card(&self, slot: PrintingSlot) -> Option<&AdmittedCard> {
         match self.admissions.get(slot.index()) {
             Some(PrintingAdmission::Admitted(card)) => Some(card),
@@ -85,6 +103,7 @@ impl RuntimeCards {
             self.admissions.resize(index, PrintingAdmission::Absent);
             self.admissions.push(admission);
         }
+        self.revision = AdmissionRevision::next();
     }
 
     pub(crate) fn register_current(
@@ -642,4 +661,25 @@ fn register_printing(
         );
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{PrintingAdmission, RuntimeCards};
+    use crate::catalog::PrintingSlot;
+    use core::num::NonZeroUsize;
+
+    #[test]
+    fn registrations_replace_the_revision_and_copies_keep_it() {
+        let slot = PrintingSlot(NonZeroUsize::MIN);
+        let mut cards = RuntimeCards::default();
+        let empty = cards.clone();
+        cards.set_admission(slot, PrintingAdmission::Current);
+        let registered = cards.revision();
+        assert_ne!(registered, empty.revision());
+        assert_eq!(cards.clone().revision(), registered);
+        cards.set_admission(slot, PrintingAdmission::Absent);
+        assert_ne!(cards.revision(), registered);
+        assert_ne!(cards.revision(), empty.revision());
+    }
 }
