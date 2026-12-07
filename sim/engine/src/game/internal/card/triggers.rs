@@ -992,7 +992,6 @@ impl PendingOccurrence {
             self.timing,
             Some(EventPayload::EnterField { .. } | EventPayload::LeaveField { .. })
         ) || self.leave.is_some();
-        // Admission recorded whether the body reads the subject's name, snapshot or LKI.
         if !object_event || !self.ability.reads_subject_snapshot() {
             return Ok(());
         }

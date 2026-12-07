@@ -1,5 +1,8 @@
 use super::*;
-use crate::game::ObjectState;
+use crate::catalog::Catalog;
+use crate::game::{Game, ObjectState};
+use crate::ir::{CardProgram, WellFormedCardProgram};
+use serde_json::{Value, json};
 
 fn card(id: &str) -> Object {
     Object {
@@ -155,6 +158,8 @@ fn admission_proofs_follow_writes_appends_and_branches() {
         .unwrap()
         .state
         .set_resource_links("憑依", vec!["card-8".into()]);
+    assert_eq!(fixtures(&table), ["card-2", "card-9"]);
+
     let mut keyworded = card("card-10");
     keyworded.state =
         serde_json::from_value(serde_json::json!({"face": 0_u64, "keywords": ["rush"]})).unwrap();
@@ -167,4 +172,61 @@ fn admission_proofs_follow_writes_appends_and_branches() {
     assert_eq!(fixtures(&table), ["card-9", "card-10"]);
     assert_eq!(fixtures(&branch), ["card-2"]);
     assert_eq!(table.unproven_sources(&definitions).count(), 11);
+}
+
+fn fixture_game() -> Game {
+    let snapshot = json!({"number":"unit","faces":[{"name":"Unit","card_class":"ニュートラル","card_type":"フォロワー","cost":"1","power":"1","hp":"1","traits":[],"text":null,"sections":[]}]}).to_string();
+    let registry = json!({"format":1_u8,"kind":"keyword_registry","rule_names":{}}).to_string();
+    let document =
+        json!({"format":1_u8,"kind":"fixture_cards","cards":{"unit":{"status":"complete"}}})
+            .to_string();
+    let catalog = Arc::new(
+        Catalog::from_fixture_documents(&snapshot, &registry, &[("unit.yaml".into(), document)])
+            .unwrap(),
+    );
+    let position = json!({
+        "history":"none",
+        "turn":{"active":"P1","first_player":"P1","phase":"main"},
+        "players":{"P1":{"zones":{"field":[{"id":"source","card":"unit"}]}}}
+    });
+    Game::new(catalog, &position, &Value::Null, &Value::Null, "page-proof").unwrap()
+}
+
+fn admit_fixture_card(game: &mut Game) {
+    let program = WellFormedCardProgram::check(CardProgram {
+        abilities: vec![],
+        card_play_costs: vec![],
+    })
+    .unwrap();
+    game.load_internal_card("unit", &program).unwrap();
+}
+
+#[test]
+fn a_shared_page_rechecks_sources_after_admission() {
+    let mut game = fixture_game();
+    let shared = game.state.objects.clone();
+    let unloaded = game.card_runtime.definitions().clone();
+    assert_eq!(shared.unproven_sources(&unloaded).count(), 1);
+
+    admit_fixture_card(&mut game);
+    assert_eq!(
+        shared
+            .unproven_sources(game.card_runtime.definitions())
+            .count(),
+        0
+    );
+    assert_eq!(shared.unproven_sources(&unloaded).count(), 1);
+}
+
+#[test]
+fn loaded_fixture_validation_reports_a_missing_embedded_object_id() {
+    let mut saved = serde_json::to_value(fixture_game()).unwrap();
+    saved["state"]["objects"]["source"]["id"] = json!("missing");
+    let mut game: Game = serde_json::from_value(saved).unwrap();
+    admit_fixture_card(&mut game);
+
+    assert_eq!(
+        game.check_internal_fixture().unwrap_err().to_string(),
+        invalid("unknown object: missing").to_string()
+    );
 }

@@ -130,8 +130,7 @@ struct Object {
     copied_characteristics: Option<CopiedCharacteristics>,
 }
 
-/// Resource link kinds, each with the zone its linked cards occupy.
-const RESOURCE_LINKS: [(&str, &str); 2] = [("出走", "race"), ("憑依", "drive")];
+pub(in crate::game) const RESOURCE_LINKS: [(&str, &str); 2] = [("出走", "race"), ("憑依", "drive")];
 
 impl Object {
     fn uses_unmodified_front_face(&self) -> bool {
@@ -148,7 +147,7 @@ impl Object {
                 .is_some_and(|slot| definitions.is_loaded(slot))
     }
 
-    /// With a loaded runtime, `check_fixture_object` rejects only links and fixture keywords.
+    /// When the table key matches, loaded fixture validation only needs these state fields.
     fn carries_fixture_state(&self) -> bool {
         !self.state.fixture_keywords().is_empty()
             || RESOURCE_LINKS

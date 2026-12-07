@@ -27,7 +27,6 @@ type Entry = (Arc<str>, Object);
 #[derive(Clone)]
 struct Page {
     entries: Vec<Arc<Entry>>,
-    // Built by the first admission scan after the page was written.
     proof: OnceLock<PageProof>,
 }
 
@@ -56,11 +55,12 @@ impl Page {
             fixtures: 0,
         };
         let mut bit: Mask = 1;
-        for (_, object) in self.entries.iter().map(AsRef::as_ref) {
+        for (key, object) in self.entries.iter().map(AsRef::as_ref) {
             if !object.has_admitted_front_face(definitions) {
                 proof.sources |= bit;
             }
-            if object.carries_fixture_state() {
+            // A restored object's embedded ID can resolve to a different entry during validation.
+            if key.as_ref() != object.id || object.carries_fixture_state() {
                 proof.fixtures |= bit;
             }
             bit = bit.wrapping_shl(1);
@@ -245,7 +245,7 @@ impl ObjectTable {
             .flat_map(|page| page.entries_in(page.proof(definitions).sources))
     }
 
-    /// Objects carrying resource links or fixture keywords, in slot order.
+    /// Objects whose links or fixture keywords still need validation, in slot order.
     pub(super) fn unproven_fixtures<'table>(
         &'table self,
         definitions: &'table RuntimeCards,

@@ -269,8 +269,7 @@ impl CardRuntime {
 }
 
 impl Game {
-    /// Call after replacing or extending the admitted printings: proofs made for the old ones
-    /// stay sound, but each scan would have to prove their pages again.
+    /// Free the cache slots for the new admission revision so later scans can reuse its proofs.
     pub(in crate::game) fn forget_stale_page_proofs(&mut self) {
         let revision = self.card_runtime.definitions.revision();
         self.state.objects.forget_proofs_except(revision);
@@ -414,7 +413,6 @@ impl Game {
         for (number, accepted) in selected.accepted() {
             self.load_accepted_card(number, accepted)?;
         }
-        self.forget_stale_page_proofs();
         Ok(Arc::clone(&self.card_runtime.definitions))
     }
 

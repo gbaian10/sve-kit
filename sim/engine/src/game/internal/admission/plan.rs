@@ -299,7 +299,7 @@ impl PlannedAbility {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub(in crate::game::internal) struct BodyPlan {
     tokens: BTreeMap<InstructionId, tokens::TokenPlan>,
     grants: Vec<(Option<Instruction>, PlannedAbility)>,
@@ -308,6 +308,23 @@ pub(in crate::game::internal) struct BodyPlan {
     reads_play_counts: bool,
     reads_subject_snapshot: bool,
 }
+
+#[expect(
+    clippy::missing_fields_in_debug,
+    reason = "The derived snapshot flag is omitted to preserve rollback dumps."
+)]
+impl fmt::Debug for BodyPlan {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("BodyPlan")
+            .field("tokens", &self.tokens)
+            .field("grants", &self.grants)
+            .field("delays", &self.delays)
+            .field("unconditional_numbers", &self.unconditional_numbers)
+            .field("reads_play_counts", &self.reads_play_counts)
+            .finish()
+    }
+}
+
 impl BodyPlan {
     fn compile(program: &Program, source: &SourceSpan) -> Result<Self> {
         let mut compiler = Compiler::new(source);

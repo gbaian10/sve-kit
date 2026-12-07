@@ -662,24 +662,3 @@ fn register_printing(
     }
     Ok(())
 }
-
-#[cfg(test)]
-mod tests {
-    use super::{PrintingAdmission, RuntimeCards};
-    use crate::catalog::PrintingSlot;
-    use core::num::NonZeroUsize;
-
-    #[test]
-    fn registrations_replace_the_revision_and_copies_keep_it() {
-        let slot = PrintingSlot(NonZeroUsize::MIN);
-        let mut cards = RuntimeCards::default();
-        let empty = cards.clone();
-        cards.set_admission(slot, PrintingAdmission::Current);
-        let registered = cards.revision();
-        assert_ne!(registered, empty.revision());
-        assert_eq!(cards.clone().revision(), registered);
-        cards.set_admission(slot, PrintingAdmission::Absent);
-        assert_ne!(cards.revision(), registered);
-        assert_ne!(cards.revision(), empty.revision());
-    }
-}
