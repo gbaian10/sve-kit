@@ -1,9 +1,8 @@
 //! The smallest strategy that speculates: it tries each answer for one step and keeps the one
 //! whose outcome it values most.
 
-use super::{
-    BasicPolicy, Candidates, Choice, Meter, PolicyFailure, Speculation, Standing, Stop, Strategy,
-};
+use super::speculation::Closed;
+use super::{BasicPolicy, Candidates, Choice, Meter, PolicyFailure, Speculation, Stop, Strategy};
 use crate::game::player::observation::{Observation, ObservedZone, PlayerObservation};
 use crate::game::player::{Hypothesis, SpeculationError, SubmissionKind, Viewer};
 use sve_battle_contract::Command as WireCommand;
@@ -168,13 +167,13 @@ impl Lookahead {
     }
 
     fn value(&self, after: &Speculation) -> Option<i64> {
-        match after.standing() {
-            Standing::Finished { winner: None } => Some(0),
-            Standing::Finished {
-                winner: Some(winner),
-            } => Some(if winner == self.viewer { WON } else { -WON }),
-            Standing::Asked { .. } => after.observation().map(|seen| (self.evaluate)(&seen)),
-            Standing::Fault => None,
+        match after.position() {
+            Err(Closed::Finished(None)) => Some(0),
+            Err(Closed::Finished(Some(winner))) => {
+                Some(if winner == self.viewer { WON } else { -WON })
+            }
+            Ok(_) => after.observe_position().map(|seen| (self.evaluate)(&seen)),
+            Err(Closed::Fault) => None,
         }
     }
 

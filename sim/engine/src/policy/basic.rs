@@ -2,8 +2,8 @@ use super::{PolicyFailure, Stop, Strategy, decision};
 use crate::game::player::observation::{Observation, TurnObservation};
 use crate::game::player::{
     Answer, ClosingAnswer, ClosingQuestion, Command, EvolutionAnswer, EvolutionPayment,
-    EvolutionQuestion, MainActionAnswer, MainActions, MainIntent, MainIntentKind, OpeningAnswer,
-    OpeningQuestion, QuestionShape, QuestionToken, SubmissionKind, Viewer,
+    EvolutionQuestion, MainActionAnswer, MainActions, MainIntent, MainIntentKind, MainKind,
+    OpeningAnswer, OpeningQuestion, QuestionShape, QuestionToken, SubmissionKind, Viewer,
 };
 use crate::ir::{Cardinality, Nat};
 use sve_battle_contract::Command as WireCommand;
@@ -59,28 +59,13 @@ impl Choice {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum MainKind {
-    Play,
-    Evolve,
-    Activate,
-    Attack,
-    End,
-}
-impl MainKind {
-    const fn of(kind: &MainIntentKind) -> Self {
-        match kind {
-            MainIntentKind::Play { .. } => Self::Play,
-            MainIntentKind::Evolve { .. } => Self::Evolve,
-            MainIntentKind::Activate { .. } => Self::Activate,
-            MainIntentKind::Attack { .. } => Self::Attack,
-            MainIntentKind::EndPhase => Self::End,
-        }
-    }
-    const fn limited(self) -> bool {
-        matches!(self, Self::Play | Self::Evolve | Self::Activate)
-    }
-}
+const MAIN_PRIORITY: [MainKind; 5] = [
+    MainKind::Play,
+    MainKind::Evolve,
+    MainKind::Activate,
+    MainKind::Attack,
+    MainKind::End,
+];
 
 /// One seat's conservative deterministic strategy, with a separate budget for each of
 /// Play, Evolve and Activate per public turn. Attack remains governed by native permissions.
@@ -127,12 +112,7 @@ impl BasicPolicy {
         turn: TurnObservation,
         question: &QuestionShape,
     ) -> Result<Choice, PolicyFailure> {
-        if self.turn.is_none_or(|previous| {
-            previous.active != turn.active || previous.elapsed_turns != turn.elapsed_turns
-        }) {
-            self.spent.clear();
-        }
-        self.turn = Some(turn);
+        self.remember_turn(turn);
         if let Some(choice) = reply(self.viewer, question)? {
             return Ok(choice);
         }
@@ -143,6 +123,32 @@ impl BasicPolicy {
             return Err(PolicyFailure::InvalidQuestion);
         }
         self.main(actions)
+    }
+
+    fn remember_turn(&mut self, turn: TurnObservation) {
+        if self.turn.is_none_or(|previous| {
+            previous.active != turn.active || previous.elapsed_turns != turn.elapsed_turns
+        }) {
+            self.spent.clear();
+        }
+        self.turn = Some(turn);
+    }
+
+    pub(super) fn main_priority(
+        &mut self,
+        turn: TurnObservation,
+    ) -> Result<impl Iterator<Item = MainKind> + '_, PolicyFailure> {
+        self.remember_turn(turn);
+        if turn.active != Some(self.viewer) {
+            return Err(PolicyFailure::InvalidQuestion);
+        }
+        Ok(self.unspent_main_kinds())
+    }
+
+    fn unspent_main_kinds(&self) -> impl Iterator<Item = MainKind> + '_ {
+        MAIN_PRIORITY
+            .into_iter()
+            .filter(|kind| !self.spent.contains(kind))
     }
 
     /// Immediately record the result for the exact Choice that was submitted.
@@ -157,43 +163,39 @@ impl BasicPolicy {
         }
         if let Choice::MainAction { intent, .. } = choice {
             let kind = MainKind::of(&intent.kind);
-            if kind.limited() && !self.spent.contains(&kind) {
+            if matches!(kind, MainKind::Play | MainKind::Evolve | MainKind::Activate)
+                && !self.spent.contains(&kind)
+            {
                 self.spent.push(kind);
             }
         }
     }
 
     fn main(&self, actions: &MainActions) -> Result<Choice, PolicyFailure> {
-        for kind in [
-            MainKind::Play,
-            MainKind::Evolve,
-            MainKind::Activate,
-            MainKind::Attack,
-            MainKind::End,
-        ] {
-            if self.spent.contains(&kind) {
-                continue;
-            }
-            for intent in &actions.intents {
-                if MainKind::of(&intent.kind) != kind {
-                    continue;
-                }
-                let answer = if let MainIntentKind::Attack { targets, .. } = &intent.kind {
-                    let Some(target) = targets.first() else {
-                        continue;
-                    };
-                    MainActionAnswer::Attack(target.clone())
-                } else {
-                    MainActionAnswer::None
-                };
-                return Ok(Choice::MainAction {
-                    intent: intent.clone(),
-                    answer,
-                });
+        for kind in self.unspent_main_kinds() {
+            if let Some(choice) = actions
+                .intents
+                .iter()
+                .filter(|intent| MainKind::of(&intent.kind) == kind)
+                .find_map(main_choice)
+            {
+                return Ok(choice);
             }
         }
         Err(PolicyFailure::NoSolution)
     }
+}
+
+pub(super) fn main_choice(intent: &MainIntent) -> Option<Choice> {
+    let answer = if let MainIntentKind::Attack { targets, .. } = &intent.kind {
+        MainActionAnswer::Attack(targets.first()?.clone())
+    } else {
+        MainActionAnswer::None
+    };
+    Some(Choice::MainAction {
+        intent: intent.clone(),
+        answer,
+    })
 }
 
 impl Strategy for BasicPolicy {

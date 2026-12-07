@@ -438,3 +438,76 @@ fn a_hypothetical_attack_keeps_live_rule_history_without_publishing_events() {
     assert!(live.events(Viewer::P1, None).unwrap().count() > 0);
     assert_eq!(branch.events(Viewer::P1, None).unwrap().count(), 0);
 }
+
+#[test]
+fn a_deferred_quick_window_projects_and_accepts_the_eager_option() {
+    use crate::game::Game;
+    use crate::game::player::{
+        Answer, Command, DecisionShape, DeckConstruction, Input, PlayerDeck,
+    };
+    use serde_json::{Value, json};
+
+    let selected = repository::selection();
+    let input = json!({
+        "history":"explicit",
+        "turn":{"active":"P2","first_player":"P2","phase":"main","elapsed_turns":{"P1":4_u8,"P2":4_u8}},
+        "players":{
+            "P1":{"leader":{"life":20_u8},"pp":{"current":5_u8,"max":5_u8},
+                "zones":{"hand":[{"id":"quick","card":"BP01-056"}],
+                         "deck":[{"id":"draw","card":"BP01-171"}]}},
+            "P2":{"leader":{"life":20_u8},"pp":{"current":1_u8,"max":1_u8},"zones":{}}
+        }
+    });
+    let mut live = Game::from_selected_effects(
+        selected.clone(),
+        &input,
+        &Value::Null,
+        &Value::Null,
+        "deferred-quick",
+    )
+    .unwrap();
+    let deck = |main: &[&str]| PlayerDeck {
+        construction: DeckConstruction::Class("ニュートラル".into()),
+        main: main.iter().map(|card| (*card).to_owned()).collect(),
+        evolve: vec![],
+    };
+    let hypothesis = Hypothesis::new(
+        selected,
+        &[deck(&["BP01-056", "BP01-056"]), deck(&["BP01-171"])],
+    )
+    .unwrap();
+    live.advance_player_input();
+    let mut deferred = live.hypothetical(Viewer::P2, &hypothesis, 37).unwrap();
+    deferred
+        .internal_rule_action(&json!({"do":"end-phase"}))
+        .unwrap();
+    let mut eager = deferred.clone();
+    eager.internal_quick_choice().unwrap().unwrap();
+    eager.advance_player_input();
+    deferred.advance_player_input();
+    assert_eq!(deferred.input(Viewer::P2), eager.input(Viewer::P2));
+    let input = eager.input(Viewer::P1);
+    assert_eq!(deferred.input(Viewer::P1), input);
+    let Input::Question(question) = input else {
+        unreachable!("the other seat gets the Quick question");
+    };
+    let QuestionShape::Decision(DecisionShape::Quick { options, .. }) = question.shape else {
+        unreachable!("expected a Quick window");
+    };
+    assert_eq!(options.len(), 1);
+    let answer = Command::Answer {
+        token: question.token,
+        answer: Answer::Quick(Some(options[0].handle)),
+    };
+    let expected = eager.submit_player(Viewer::P1, answer.clone());
+    let result = deferred.submit_player(Viewer::P1, answer);
+    assert_eq!(expected.kind, SubmissionKind::Applied);
+    assert_eq!(result.kind, expected.kind);
+    assert_eq!(result.input, expected.input);
+    for viewer in [Viewer::P1, Viewer::P2] {
+        assert_eq!(
+            deferred.observe(viewer).unwrap(),
+            eager.observe(viewer).unwrap()
+        );
+    }
+}

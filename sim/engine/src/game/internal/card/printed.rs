@@ -7,7 +7,7 @@ use crate::game::limit_break::TREASURE;
 use crate::game::object_state::Flag;
 use crate::ir::names;
 use crate::ir::{
-    AbilityQualification, AssociationId, CardKind, CardName, Characteristics, ClassId,
+    Ability, AbilityQualification, AssociationId, CardKind, CardName, Characteristics, ClassId,
     EvolutionState, Generation, Info, Int, KeywordId, ObjectRef, RuntimeAbilityReference, Stat,
     TitleId, TraitId,
 };
@@ -158,6 +158,17 @@ impl Game {
         &'game self,
         holder: &str,
     ) -> Result<impl Iterator<Item = super::super::admission::PlannedAbility> + use<'game>> {
+        self.printed_ability_plans_matching(holder, |_| true)
+    }
+
+    pub(in crate::game::internal) fn printed_ability_plans_matching<'game, F>(
+        &'game self,
+        holder: &str,
+        include: F,
+    ) -> Result<impl Iterator<Item = super::super::admission::PlannedAbility> + use<'game, F>>
+    where
+        F: Fn(&Ability) -> bool + 'game,
+    {
         let object = self.object(holder)?;
         let (abilities, field, ub_enabled) = if self.treasure_abilities_inactive(holder)? {
             (&[][..], false, false)
@@ -175,6 +186,7 @@ impl Game {
                 (ability.printed_keyword().is_none() || field)
                     && (ability.node.qualification != AbilityQualification::UnionBurst
                         || ub_enabled)
+                    && include(&ability.node)
             })
             .cloned()
             .flat_map(super::super::admission::PlannedAbility::event_alternatives))

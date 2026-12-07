@@ -452,8 +452,16 @@ impl Game {
         &self,
         holder: &str,
     ) -> Result<Vec<EffectiveAbility>> {
+        self.local_abilities_matching(holder, |_| true)
+    }
+
+    fn local_abilities_matching(
+        &self,
+        holder: &str,
+        include: impl Fn(&Ability) -> bool + Copy,
+    ) -> Result<Vec<EffectiveAbility>> {
         let mut result = self
-            .printed_ability_plans(holder)?
+            .printed_ability_plans_matching(holder, include)?
             .map(|definition| EffectiveAbility {
                 definition,
                 grant: None,
@@ -485,10 +493,12 @@ impl Game {
                         InstructionId(1),
                         &provider.span,
                     )?;
-                    result.push(EffectiveAbility {
-                        definition,
-                        grant: Some(grant.origin.clone()),
-                    });
+                    if include(&definition.node) {
+                        result.push(EffectiveAbility {
+                            definition,
+                            grant: Some(grant.origin.clone()),
+                        });
+                    }
                 }
                 for definition in &grant.definitions {
                     let ability = self
@@ -496,7 +506,7 @@ impl Game {
                         .granted_definitions
                         .get(&(grant.origin.provider().card.clone(), AbilityId(*definition)))
                         .ok_or_else(|| invalid("missing installed definition"))?;
-                    if !ability.node.active_zones.contains(&zone) {
+                    if !ability.node.active_zones.contains(&zone) || !include(&ability.node) {
                         continue;
                     }
                     result.push(EffectiveAbility {
@@ -513,12 +523,22 @@ impl Game {
         &self,
         holder: &str,
     ) -> Result<Vec<EffectiveAbility>> {
+        self.effective_abilities_matching(holder, |_| true)
+    }
+
+    pub(in crate::game::internal) fn effective_abilities_matching(
+        &self,
+        holder: &str,
+        include: impl Fn(&Ability) -> bool + Copy,
+    ) -> Result<Vec<EffectiveAbility>> {
         if self.treasure_abilities_inactive(holder)? {
             return Ok(Vec::new());
         }
-        let mut result = self.internal_local_abilities(holder)?;
+        let mut result = self.local_abilities_matching(holder, include)?;
         for (ability, origin) in self.internal_static_grants(holder)? {
-            if let GrantedAbility::Definition { ability } = ability {
+            if let GrantedAbility::Definition { ability } = ability
+                && include(&ability)
+            {
                 result.push(EffectiveAbility {
                     definition: self
                         .card_runtime

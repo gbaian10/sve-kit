@@ -3,8 +3,8 @@
 use crate::game::turn_state::{Flow, TurnPhase};
 
 use super::{
-    Command, DecisionShape, Input, Question, QuestionPurpose, QuestionShape, QuestionToken,
-    Submission, SubmissionKind, Viewer, Waiting,
+    Command, DecisionShape, Input, MainIntent, Question, QuestionPurpose, QuestionShape,
+    QuestionToken, Submission, SubmissionKind, Viewer, Waiting,
 };
 use crate::game::{Game, Seat, internal};
 use crate::ir::PlayerId;
@@ -138,10 +138,36 @@ impl Game {
         })
     }
 
+    pub(super) fn deferred_question(&self) -> Option<(Viewer, QuestionToken, QuestionPurpose)> {
+        if self.replay.deal.is_none()
+            || self.player_fault.is_some()
+            || self.state.game.is_some()
+            || self.evolution_actor().is_some()
+            || self.state.flow.opening().is_some()
+        {
+            return None;
+        }
+        if let Some((question, purpose)) = self.player_decision() {
+            return (purpose == QuestionPurpose::QuickWindow).then_some((
+                actor(question.actor)?,
+                self.player_decision_token(),
+                purpose,
+            ));
+        }
+        if self.typed.is_some() || self.internal_card_stage().is_some() {
+            return None;
+        }
+        Some((
+            viewer(self.active())?,
+            self.main_question_token(),
+            self.player_action_purpose()?,
+        ))
+    }
+
     /// Submit an authenticated answer or surrender, then prepare the next input point.
     #[must_use]
     pub fn submit_player(&mut self, viewer: Viewer, command: Command) -> Submission {
-        let kind = self.apply_player_command(viewer, command);
+        let kind = self.apply_player_command(viewer, command, None);
         Submission {
             kind,
             input: self.input(viewer),
@@ -152,6 +178,7 @@ impl Game {
         &mut self,
         viewer: Viewer,
         command: Command,
+        selected_main: Option<&MainIntent>,
     ) -> SubmissionKind {
         let inputs = mem::take(&mut self.player_inputs);
         let kind = match command {
@@ -165,7 +192,14 @@ impl Game {
                 token,
                 intent,
                 answer,
-            } => self.submit_player_main_action(viewer, token, &intent, answer, &inputs),
+            } => self.submit_player_main_action(
+                viewer,
+                token,
+                &intent,
+                answer,
+                &inputs,
+                selected_main,
+            ),
             Command::Closing { token, answer } => {
                 self.submit_player_closing(viewer, token, answer, &inputs)
             }
@@ -312,13 +346,16 @@ impl Game {
             self.checks()?;
         }
         if self.state.game.is_none() && self.internal_pending_choice()?.is_none() {
-            self.internal_quick_choice()?;
+            self.prepare_quick_choice(self.replay.deal.is_some())?;
         }
         if self.state.game.is_some() || self.player_decision().is_some() {
             return Ok(None);
         }
         let question = if let Some(purpose) = self.player_action_purpose() {
             let actor = viewer(self.active()).ok_or_else(|| invalid("invalid main actor"))?;
+            if self.replay.deal.is_some() {
+                return Ok(None);
+            }
             self.main_question(actor, purpose)?
         } else {
             self.player_closing_question()?.ok_or_else(|| {
@@ -336,6 +373,9 @@ impl Game {
         if self.state.game.is_none()
             && let Some((decision, purpose)) = self.player_decision()
         {
+            if purpose == QuestionPurpose::QuickWindow && self.replay.deal.is_some() {
+                return Ok(None);
+            }
             let shape = self.player_decision_shape()?;
             // The native input still gives evolution and opening priority over a decision.
             if self.evolution_actor().is_none() && self.state.flow.opening().is_none() {
@@ -347,11 +387,7 @@ impl Game {
     }
 
     fn main_question(&self, actor: Viewer, purpose: QuestionPurpose) -> Result<Question> {
-        let token = QuestionToken {
-            epoch: self.state.ir_epoch,
-            serial: self.player_epoch,
-            action: true,
-        };
+        let token = self.main_question_token();
         Ok(Question {
             token,
             actor,
@@ -361,6 +397,14 @@ impl Game {
         })
     }
 
+    pub(super) const fn main_question_token(&self) -> QuestionToken {
+        QuestionToken {
+            epoch: self.state.ir_epoch,
+            serial: self.player_epoch,
+            action: true,
+        }
+    }
+
     fn decision_question(
         &self,
         actor: Viewer,
@@ -368,15 +412,19 @@ impl Game {
         shape: DecisionShape,
     ) -> Question {
         Question {
-            token: QuestionToken {
-                epoch: self.state.ir_epoch,
-                serial: self.player_epoch,
-                action: false,
-            },
+            token: self.player_decision_token(),
             actor,
             purpose,
             shape: QuestionShape::Decision(shape),
             withdrawable: self.withdrawable_declaration(),
+        }
+    }
+
+    const fn player_decision_token(&self) -> QuestionToken {
+        QuestionToken {
+            epoch: self.state.ir_epoch,
+            serial: self.player_epoch,
+            action: false,
         }
     }
 

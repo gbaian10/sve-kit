@@ -245,7 +245,13 @@ impl Game {
         }
         if let Some(question) = &self.card_runtime.quick {
             let actor = viewer(question.view.actor)?;
-            return domain!(question.view.domain.clone(), InputDomain::Quick { window, options } => DecisionShape::Quick { window, options: question.player_options(self, actor, &options)? });
+            let InputDomain::Quick { window, .. } = question.view.domain else {
+                return Err(invalid("inconsistent Quick decision shape"));
+            };
+            return Ok(DecisionShape::Quick {
+                window,
+                options: question.player_options(self, actor)?,
+            });
         }
         Err(invalid("missing player decision"))
     }

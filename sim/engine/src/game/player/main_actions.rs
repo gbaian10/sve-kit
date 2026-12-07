@@ -109,6 +109,27 @@ pub struct MainActions {
     pub intents: Vec<MainIntent>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum MainKind {
+    Play,
+    Evolve,
+    Activate,
+    Attack,
+    End,
+}
+
+impl MainKind {
+    pub(crate) const fn of(kind: &MainIntentKind) -> Self {
+        match kind {
+            MainIntentKind::Play { .. } => Self::Play,
+            MainIntentKind::Evolve { .. } => Self::Evolve,
+            MainIntentKind::Activate { .. } => Self::Activate,
+            MainIntentKind::Attack { .. } => Self::Attack,
+            MainIntentKind::EndPhase => Self::End,
+        }
+    }
+}
+
 enum Action {
     Evolve { holder: String, ordinal: u64 },
     Attack { attacker: String, target: String },
@@ -130,7 +151,56 @@ impl Game {
         actor: Viewer,
         token: QuestionToken,
     ) -> Result<MainActions> {
-        let mut intents = self.main_attack_intents(actor, token)?;
+        let mut intents = Vec::new();
+        for kind in [
+            MainKind::Attack,
+            MainKind::Play,
+            MainKind::Activate,
+            MainKind::Evolve,
+            MainKind::End,
+        ] {
+            self.append_main_intents(actor, token, kind, false, &mut intents)?;
+        }
+        Ok(MainActions { intents })
+    }
+
+    pub(super) fn append_main_intents(
+        &self,
+        actor: Viewer,
+        token: QuestionToken,
+        kind: MainKind,
+        first: bool,
+        intents: &mut Vec<MainIntent>,
+    ) -> Result<()> {
+        match kind {
+            MainKind::Play => self.main_play_intents(actor, token, first, intents),
+            MainKind::Activate => self.main_activation_intents(actor, token, first, intents),
+            MainKind::Evolve => self.main_evolution_intents(actor, token, first, intents),
+            MainKind::Attack => self.main_attack_intents(actor, token, first, intents),
+            MainKind::End => {
+                if !self.attack_required()? {
+                    intents.push(MainIntent {
+                        id: MainIntentId {
+                            token,
+                            source: None,
+                            generation: None,
+                            kind: IntentKind::EndPhase,
+                        },
+                        kind: MainIntentKind::EndPhase,
+                    });
+                }
+                Ok(())
+            }
+        }
+    }
+
+    fn main_play_intents(
+        &self,
+        actor: Viewer,
+        token: QuestionToken,
+        first: bool,
+        intents: &mut Vec<MainIntent>,
+    ) -> Result<()> {
         for zone in ["hand", "ex", "cemetery", "banish"] {
             for id in self.zone_ids(seat(actor), zone) {
                 if !self.player_knows_object(actor, id)
@@ -150,14 +220,27 @@ impl Game {
                         card: Box::new(card),
                     },
                 });
+                if first {
+                    return Ok(());
+                }
             }
         }
+        Ok(())
+    }
+
+    fn main_activation_intents(
+        &self,
+        actor: Viewer,
+        token: QuestionToken,
+        first: bool,
+        intents: &mut Vec<MainIntent>,
+    ) -> Result<()> {
         for zone in ["field", "hand", "ex", "cemetery"] {
             for id in self.zone_ids(seat(actor), zone) {
                 if !self.player_knows_object(actor, id) {
                     continue;
                 }
-                for option in self.main_activation_options(id, actor)? {
+                for option in self.main_activation_options(id, actor, first)? {
                     let holder = self.main_object(actor, id)?;
                     intents.push(MainIntent {
                         id: MainIntentId {
@@ -172,32 +255,28 @@ impl Game {
                             line: option.line,
                         },
                     });
+                    if first {
+                        return Ok(());
+                    }
                 }
             }
         }
-        intents.extend(self.main_evolution_intents(actor, token)?);
-        if !self.attack_required()? {
-            intents.push(MainIntent {
-                id: MainIntentId {
-                    token,
-                    source: None,
-                    generation: None,
-                    kind: IntentKind::EndPhase,
-                },
-                kind: MainIntentKind::EndPhase,
-            });
-        }
-        Ok(MainActions { intents })
+        Ok(())
     }
 
-    fn main_attack_intents(&self, actor: Viewer, token: QuestionToken) -> Result<Vec<MainIntent>> {
+    fn main_attack_intents(
+        &self,
+        actor: Viewer,
+        token: QuestionToken,
+        first: bool,
+        intents: &mut Vec<MainIntent>,
+    ) -> Result<()> {
         let opponent = if actor == Viewer::P1 {
             Viewer::P2
         } else {
             Viewer::P1
         };
         let leader = format!("{}.leader", other(seat(actor)));
-        let mut intents = Vec::new();
         let mut target_handles = BTreeMap::new();
         for id in self.zone_ids(seat(actor), "field") {
             if !self.object_type(id)?.contains("フォロワー") {
@@ -235,19 +314,23 @@ impl Game {
                         targets,
                     },
                 });
+                if first {
+                    break;
+                }
             }
         }
-        Ok(intents)
+        Ok(())
     }
 
     fn main_evolution_intents(
         &self,
         actor: Viewer,
         token: QuestionToken,
-    ) -> Result<Vec<MainIntent>> {
-        let mut intents = Vec::new();
+        first: bool,
+        intents: &mut Vec<MainIntent>,
+    ) -> Result<()> {
         for id in self.zone_ids(seat(actor), "field") {
-            for option in self.main_evolution_options(id, actor)? {
+            for option in self.main_evolution_options(id, actor, first)? {
                 let holder = self.main_object(actor, id)?;
                 intents.push(MainIntent {
                     id: MainIntentId {
@@ -262,9 +345,12 @@ impl Game {
                         line: option.line,
                     },
                 });
+                if first {
+                    return Ok(());
+                }
             }
         }
-        Ok(intents)
+        Ok(())
     }
 
     // The root choices must still bind to the real stop. Later choices only identify
@@ -348,30 +434,45 @@ impl Game {
         intent: &MainIntentId,
         answer: MainActionAnswer,
         inputs: &super::InputCache,
+        selected_main: Option<&MainIntent>,
     ) -> SubmissionKind {
         if self.player_fault.is_some() {
             return SubmissionKind::EngineFault;
         }
-        let input = inputs.inspect(self, actor);
-        let Input::Question(question) = input.as_ref() else {
-            return if matches!(input.as_ref(), Input::EngineFault) {
-                SubmissionKind::EngineFault
-            } else {
-                SubmissionKind::Rejected
+        let input;
+        let selected = if let Some(selected) = selected_main {
+            if self.replay.deal.is_none()
+                || selected.id != *intent
+                || selected.id.token != token
+                || self.main_question_token() != token
+                || seat(actor) != self.active()
+            {
+                return SubmissionKind::Rejected;
+            }
+            selected
+        } else {
+            input = inputs.inspect(self, actor);
+            let Input::Question(question) = input.as_ref() else {
+                return if matches!(input.as_ref(), Input::EngineFault) {
+                    SubmissionKind::EngineFault
+                } else {
+                    SubmissionKind::Rejected
+                };
             };
-        };
-        if question.actor != actor || question.token != token {
-            return SubmissionKind::Rejected;
-        }
-        let QuestionShape::ActionWindow(actions) = &question.shape else {
-            return SubmissionKind::Rejected;
-        };
-        let Some(selected) = actions
-            .intents
-            .iter()
-            .find(|candidate| &candidate.id == intent)
-        else {
-            return SubmissionKind::Rejected;
+            if question.actor != actor || question.token != token {
+                return SubmissionKind::Rejected;
+            }
+            let QuestionShape::ActionWindow(actions) = &question.shape else {
+                return SubmissionKind::Rejected;
+            };
+            let Some(selected) = actions
+                .intents
+                .iter()
+                .find(|candidate| &candidate.id == intent)
+            else {
+                return SubmissionKind::Rejected;
+            };
+            selected
         };
         if !matches!(self.state.flow, Flow::Main { .. })
             || self.state.turn.phase() != Some(TurnPhase::Main)

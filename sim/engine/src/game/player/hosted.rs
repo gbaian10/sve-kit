@@ -1,6 +1,6 @@
 use super::{
-    Command, DecisionShape, Input, Question, QuestionShape, Submission, SubmissionKind, Viewer,
-    Waiting,
+    Command, DecisionShape, Input, MainIntent, MainKind, Question, QuestionPurpose, QuestionShape,
+    QuestionToken, Submission, SubmissionKind, Viewer, Waiting,
 };
 use crate::battle::{BattleReferences, EventFeed, FeedUpdate, ProjectionError};
 #[cfg(feature = "bench-probes")]
@@ -127,6 +127,35 @@ impl HostedGame {
             .unwrap_or(&Input::EngineFault)
     }
 
+    pub(crate) fn deferred_question(&self) -> Option<(Viewer, QuestionToken, QuestionPurpose)> {
+        if self.0.player_inputs.0.as_ref()?.get().is_some() {
+            return None;
+        }
+        self.0.deferred_question()
+    }
+
+    pub(crate) fn first_main_intent(
+        &self,
+        actor: Viewer,
+        kinds: impl Iterator<Item = MainKind>,
+    ) -> crate::Result<Option<MainIntent>> {
+        let Some((asked, token, QuestionPurpose::MainAction)) = self.deferred_question() else {
+            return Ok(None);
+        };
+        if asked != actor {
+            return Ok(None);
+        }
+        let mut intents = Vec::new();
+        for kind in kinds {
+            self.0
+                .append_main_intents(actor, token, kind, true, &mut intents)?;
+            if let Some(intent) = intents.pop() {
+                return Ok(Some(intent));
+            }
+        }
+        Ok(None)
+    }
+
     /// A separate game at the same stop. It keeps the input already prepared for this stop,
     /// which a plain copy of the game would have to work out again.
     pub(crate) fn fork(&self) -> Self {
@@ -154,10 +183,19 @@ impl HostedGame {
     }
 
     pub(crate) fn apply(&mut self, viewer: Viewer, command: Command) -> (SubmissionKind, &Input) {
+        let kind = self.apply_command(viewer, command, None);
+        (kind, self.input(viewer))
+    }
+
+    pub(crate) fn apply_command(
+        &mut self,
+        viewer: Viewer,
+        command: Command,
+        selected_main: Option<&MainIntent>,
+    ) -> SubmissionKind {
         #[cfg(feature = "bench-probes")]
         let _live = live_table(from_ref(&self.0.state.objects).addr());
-        let kind = self.0.apply_player_command(viewer, command);
-        (kind, self.input(viewer))
+        self.0.apply_player_command(viewer, command, selected_main)
     }
 
     /// Transfer short-lived disclosures to this seat's channel.
