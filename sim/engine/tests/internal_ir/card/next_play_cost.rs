@@ -332,8 +332,7 @@ fn an_unused_next_discount_expires_when_the_granting_turn_ends() {
 
 #[test]
 fn a_card_priced_above_the_pp_left_is_offered_while_a_discount_covers_it() {
-    // Listing plays leaves out a card only when its cost quote certainly exceeds the PP left;
-    // the quote must count the discount, or the card would vanish from the menu.
+    // The menu decides what a player may play, so a discount that covers the PP left keeps the card.
     let without = board(2);
     assert!(
         !play_is_offered(&without, "literal"),

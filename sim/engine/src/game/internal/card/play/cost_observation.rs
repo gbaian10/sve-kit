@@ -1,7 +1,7 @@
 //! Cost inspection reads the same amounts as payment, without running payment.
 
 use super::x_pp::Budget;
-use super::{Execution, Game, PlayState, Result, Slot, Wait, seat_name};
+use super::{Execution, Game, PlayState, Result, Slot, Wait};
 use crate::game::object_table::ObjectIdentities;
 use crate::game::player::Viewer;
 use crate::game::player::observation::{
@@ -10,7 +10,7 @@ use crate::game::player::observation::{
 };
 use crate::ir::{
     AbilityKind, Action, Binding, CostSpec, CostStep, DecisionKind, DiscardMode, Generation, Int,
-    Nat, NumericChange, PlaySlot, PlayerId, Resource, Selector, x_pp,
+    Nat, NumericChange, PlaySlot, Resource, Selector, x_pp,
 };
 use alloc::collections::BTreeSet;
 
@@ -427,10 +427,7 @@ impl Game {
                     .ok_or_else(|| crate::invalid("missing cost card handle"))?;
                 let cost = ids
                     .as_ref()
-                    .and_then(|ids| {
-                        self.card_cost_preview(id, perspective.player(), ids.clone())
-                            .ok()
-                    })
+                    .and_then(|ids| self.card_cost_preview(id, perspective, ids.clone()).ok())
                     .unwrap_or_else(|| {
                         summary(
                             QuoteBasis::CurrentContext,
@@ -463,66 +460,11 @@ impl Game {
         })
     }
 
-    // A quote can justify pruning only if moving the card to resolution cannot lower its price.
-    pub(in crate::game::internal) fn play_certainly_unaffordable(
-        &self,
-        holder: &str,
-        controller: PlayerId,
-    ) -> bool {
-        let (Ok(object), Ok(player)) = (
-            self.object(holder),
-            seat_name(controller).and_then(|seat| self.player(seat)),
-        ) else {
-            return false;
-        };
-        if !matches!(object.zone.as_str(), "hand" | "ex") {
-            return false;
-        }
-        let pp = player.pp.current().unwrap_or_default();
-        // Save the quote calculation for cards whose own cost already exceeds the PP left.
-        if !self
-            .internal_effective_cost(holder)
-            .is_ok_and(|cost| cost > pp)
-        {
-            return false;
-        }
-        let Some(card) = self.card_runtime.definitions.cards.get(&object.card) else {
-            return false;
-        };
-        if object.copied_characteristics.is_some()
-            || !card.card().card_play_costs.is_empty()
-            || self.internal_holds_granted_cost(holder)
-        {
-            return false;
-        }
-        let mut numbers = self.state.ir_objects.clone();
-        let mut next = self.state.next_ir_object;
-        if numbers.assign(&self.state.objects, &mut next).is_err() {
-            return false;
-        }
-        let Ok(quote) =
-            self.card_cost_preview(holder, controller, ObjectIdentities::Numbered(numbers))
-        else {
-            return false;
-        };
-        let [
-            CostGroup {
-                kind: CostGroupKind::Original,
-                lines,
-            },
-        ] = quote.groups.as_slice()
-        else {
-            return false;
-        };
-        quote.pending.is_empty()
-            && matches!(lines.as_slice(), [CostLine::Pp(PpQuote::Known(amount))] if *amount > pp)
-    }
-
     // Admission changes must keep these components aligned with prepare_ability_play.
     fn card_cost_preview(
         &self,
         holder: &str,
-        controller: PlayerId,
+        perspective: Viewer,
         ids: ObjectIdentities,
     ) -> Result<CostSummary> {
         let object = self.object(holder)?;
@@ -530,7 +472,7 @@ impl Game {
             super::Context {
                 source: holder.into(),
                 generation: Generation(object.generation),
-                controller,
+                controller: perspective.player(),
             },
             ids,
         );

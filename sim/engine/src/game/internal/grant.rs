@@ -1222,21 +1222,6 @@ impl Game {
         })
     }
 
-    /// Whether `holder` carries a granted cost change, in any zone: a grant that does not apply in
-    /// the hand can apply once the card is being played.
-    pub(in crate::game::internal) fn internal_holds_granted_cost(&self, holder: &str) -> bool {
-        self.state.ir_keywords.get(holder).is_some_and(|state| {
-            state.grants.iter().any(|grant| {
-                grant.definitions.iter().any(|definition| {
-                    self.card_runtime
-                        .granted_definitions
-                        .get(&(grant.origin.provider().card.clone(), AbilityId(*definition)))
-                        .is_none_or(|ability| static_cost(&ability.node))
-                })
-            })
-        })
-    }
-
     pub(in crate::game::internal) fn internal_granted_play_delta(
         &self,
         holder: &str,

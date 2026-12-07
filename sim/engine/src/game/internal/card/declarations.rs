@@ -52,28 +52,9 @@ impl Game {
             }
         }
         self.check_card_play_context(holder, actor)?;
-        if self.play_certainly_unaffordable(holder, actor) {
-            #[cfg(debug_assertions)]
-            self.check_unaffordable(holder, actor);
-            return Ok(false);
-        }
-        self.probe_main_card_declaration(holder, actor)
-    }
-
-    fn probe_main_card_declaration(&self, holder: &str, actor: PlayerId) -> Result<bool> {
         let mut probe = self.declaration_probe();
         let execution = probe.prepare_permitted_card_execution(holder, actor, None);
         probe.declaration_payable(execution)
-    }
-
-    // A mismatch can hide a legal play or a declaration error from the menu.
-    #[cfg(debug_assertions)]
-    fn check_unaffordable(&self, holder: &str, actor: PlayerId) {
-        let payable = self.probe_main_card_declaration(holder, actor);
-        assert!(
-            matches!(payable, Ok(false)),
-            "the cost quote ruled out playing {holder}, but the declaration probe found {payable:?}"
-        );
     }
 
     fn main_activation_candidates(
