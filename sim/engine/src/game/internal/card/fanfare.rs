@@ -121,7 +121,7 @@ impl Game {
             return Ok(());
         }
         self.checks()?;
-        self.card_runtime.entry_result = Some(super::CardEntry {
+        self.card_runtime.control_mut().entry_result = Some(super::CardEntry {
             execution: execution.id,
             progress: execution.progress(),
             step: Step {
@@ -131,7 +131,7 @@ impl Game {
             resume: if self.card_runtime.has_pending() {
                 super::ResumeStage::Pending
             } else {
-                self.card_runtime.checkpoint = Some(execution.id);
+                self.card_runtime.control_mut().checkpoint = Some(execution.id);
                 super::ResumeStage::CheckTiming
             },
         });

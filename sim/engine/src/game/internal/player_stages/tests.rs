@@ -110,7 +110,7 @@ fn player_instruction_boundary_sets_the_source_and_restores_it_on_success_and_er
     let original_epoch = game.state.ir_epoch;
     for fail in [false, true] {
         let result = game.internal_instruction_boundary(&mut execution, |board, state| {
-            assert_eq!(board.card_runtime.active_source, state.ability);
+            assert_eq!(board.card_runtime.control.active_source, state.ability);
             if fail {
                 Err(invalid("boundary test"))
             } else {
@@ -118,7 +118,7 @@ fn player_instruction_boundary_sets_the_source_and_restores_it_on_success_and_er
             }
         });
         assert_eq!(result.is_err(), fail);
-        assert_eq!(game.card_runtime.active_source, None);
+        assert_eq!(game.card_runtime.control.active_source, None);
     }
     assert_eq!(game.state.ir_epoch, original_epoch + 2);
 }
@@ -192,7 +192,7 @@ fn player_stages_advance_each_draw_instruction_snapshot() {
     game.internal_nonchoice_player_stages(&mut execution, &control)
         .unwrap();
     assert_eq!(game.state.ir_epoch, original_epoch + 2);
-    assert_eq!(game.card_runtime.active_source, None);
+    assert_eq!(game.card_runtime.control.active_source, None);
 }
 
 #[test]

@@ -75,7 +75,7 @@ impl Game {
             return Ok(false);
         }
         for provider in self.field_ids() {
-            for located in self.internal_effective_abilities(&provider)? {
+            for located in &self.internal_effective_abilities(&provider)? {
                 if located.node.active_zones != [ZoneKind::Field]
                     || !static_declarations::contains(&located.node, Family::MoveReplacement)
                 {

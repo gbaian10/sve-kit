@@ -52,9 +52,9 @@ impl Game {
             if !self.effective_printing_loaded(holder)? {
                 continue;
             }
-            for ability in self.internal_printed_abilities(holder)? {
+            for ability in &self.internal_printed_abilities(holder)? {
                 if let Some(filter) = material_filter(&ability.node) {
-                    candidates.push((holder.to_owned(), material, ability, filter));
+                    candidates.push((holder.to_owned(), material, ability.clone(), filter));
                 }
             }
         }
@@ -171,12 +171,12 @@ impl Game {
             )? {
                 continue;
             }
-            for ability in self.internal_effective_abilities(&holder)? {
+            for ability in &self.internal_effective_abilities(&holder)? {
                 if ability.node.active_zones == [zone]
                     && let Some(trait_id) = filter(&ability.node)
                     && subject_condition::traits(&event.material_traits, &trait_id)?
                 {
-                    matched.push((holder.clone(), ability));
+                    matched.push((holder.clone(), ability.clone()));
                 }
             }
         }

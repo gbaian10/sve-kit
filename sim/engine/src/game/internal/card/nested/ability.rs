@@ -149,14 +149,14 @@ impl Game {
         {
             return Ok(candidates);
         }
-        for ability in self.internal_effective_abilities(physical)? {
+        for ability in &self.internal_effective_abilities(physical)? {
             if !matches(&ability.node, filter)
                 || (filter == AbilityChoiceKind::CopiedEvolutionTime && ability.grant.is_some())
                 || self.internal_ability_forbidden(physical, &ability.node)?
             {
                 continue;
             }
-            let source = self.internal_effective_source(physical, &ability)?;
+            let source = self.internal_effective_source(physical, ability)?;
             if matches!(
                 filter,
                 AbilityChoiceKind::EvolutionTime | AbilityChoiceKind::CopiedEvolutionTime
@@ -169,7 +169,7 @@ impl Game {
             {
                 continue;
             }
-            candidates.push((source, ability));
+            candidates.push((source, ability.clone()));
         }
         Ok(candidates)
     }

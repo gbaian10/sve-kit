@@ -1,17 +1,26 @@
 use alloc::collections::BTreeSet;
+use alloc::sync::Arc;
 use serde_json::Value;
 
 use super::Game;
+use super::internal::memo::memoized;
 use crate::Result;
 
 impl Game {
-    pub(super) fn keywords(&self, id: &str) -> Result<BTreeSet<String>> {
-        let mut keywords = match self.internal_keywords(id)? {
-            Some(keywords) => keywords,
-            None => self.setup_keywords(id)?,
-        };
-        keywords.extend(self.internal_granted_keywords(id)?);
-        Ok(keywords)
+    pub(super) fn keywords(&self, id: &str) -> Result<Arc<BTreeSet<String>>> {
+        memoized(
+            self.content(),
+            id,
+            |facts| &mut facts.keywords,
+            || {
+                let mut keywords = match self.internal_keywords(id)? {
+                    Some(keywords) => keywords,
+                    None => self.setup_keywords(id)?,
+                };
+                keywords.extend(self.internal_granted_keywords(id)?);
+                Ok(Arc::new(keywords))
+            },
+        )
     }
 
     pub(super) fn setup_keywords(&self, id: &str) -> Result<BTreeSet<String>> {

@@ -75,7 +75,7 @@ impl Game {
         if count == 0 {
             return Ok(vec![]);
         }
-        if let Some(scripts) = &self.state.random
+        if let Some(scripts) = self.state.random.clone()
             && !scripts.random_selections.is_omitted()
         {
             let cursor = &mut self.state.random_cursors.random_selections;
@@ -129,7 +129,7 @@ impl Game {
     }
 
     pub(super) fn roll_die(&mut self) -> Result<i64> {
-        if let Some(scripts) = &self.state.random
+        if let Some(scripts) = self.state.random.clone()
             && !scripts.dice.is_omitted()
         {
             let cursor = &mut self.state.random_cursors.dice;

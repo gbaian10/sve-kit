@@ -1410,7 +1410,7 @@ impl Game {
             }
             let mut trial = self.clone();
             let mut paid = execution.clone();
-            trial.card_runtime.active_source = paid.ability;
+            trial.card_runtime.control_mut().active_source = paid.ability;
             wait.bind(&mut paid, wait.validate(&handles)?);
             let quoted = if paid.spell {
                 Cow::Borrowed(&play.costs)

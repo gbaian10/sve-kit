@@ -113,7 +113,7 @@ impl Hypothesis {
         }
         Ok(Self {
             catalogue: Arc::clone(&selected.catalogue),
-            runtime: probe.card_runtime,
+            runtime: probe.card_runtime.into_inner(),
             lists: decks.each_ref().map(|deck| {
                 // Sorted, so two lists of the same cards deal the same hypothetical copies.
                 let sorted = |cards: &[String]| {
@@ -208,19 +208,14 @@ impl Game {
     /// slots on the deal's stream before other hidden places receive their cards.
     fn deal_opposing_hand_order(&mut self, viewer: Viewer) {
         let own = seat(viewer);
-        let Some(known) = self.state.knowledge.get(own) else {
+        let state = &mut *self.state;
+        let Some(known) = state.knowledge.get(own) else {
             return;
         };
         let Some(opponent) = Seat::parse(other(own)) else {
             return;
         };
-        let Some(hand) = self
-            .state
-            .players
-            .get_mut(opponent)
-            .zones
-            .get_mut(Zone::Hand)
-        else {
+        let Some(hand) = state.players.get_mut(opponent).zones.get_mut(Zone::Hand) else {
             return;
         };
         if hand.len() > 1
@@ -230,7 +225,7 @@ impl Game {
                 .any(|id| known.knows_location(id))
         {
             hand.sort_by_cached_key(|card| known.handle(card.id()?));
-            self.state.rng.fork("opposing-hand-slots").shuffle(hand);
+            state.rng.fork("opposing-hand-slots").shuffle(hand);
         }
     }
 

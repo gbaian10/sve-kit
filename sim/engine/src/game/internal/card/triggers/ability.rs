@@ -65,7 +65,7 @@ impl Game {
         for holder in self.field_ids() {
             self.require_internal_abilities(&holder, "field UB observer")?;
             let controller = player_id(&self.object(&holder)?.controller)?;
-            for ability in self.internal_printed_abilities(&holder)? {
+            for ability in &self.internal_printed_abilities(&holder)? {
                 if ability.node.active_zones == [ZoneKind::Field]
                     && let Some(plan) = filter(&ability.node)
                     && subject_condition::matches(
@@ -78,7 +78,7 @@ impl Game {
                         info.token,
                     )?
                 {
-                    matched.push((holder.clone(), ability));
+                    matched.push((holder.clone(), ability.clone()));
                 }
             }
         }

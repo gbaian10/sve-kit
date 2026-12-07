@@ -335,10 +335,10 @@ impl Game {
             .ok_or_else(|| invalid("missing child play transaction"))?;
         let epoch = self.state.ir_epoch;
         // Dispatch owns the live source; its temporary binding is outside child rollback.
-        let active_source = self.card_runtime.active_source;
+        let active_source = self.card_runtime.control.active_source;
         self.restore_player_state(Arc::unwrap_or_clone(nested.before), published)?;
         self.state.ir_epoch = self.state.ir_epoch.max(epoch);
-        self.card_runtime.active_source = active_source;
+        self.card_runtime.control_mut().active_source = active_source;
         let mut parent = nested.parent;
         parent.restore_source_liveness(self);
         parent

@@ -117,8 +117,9 @@ impl Game {
             }
             let abilities = self
                 .internal_printed_abilities(id)?
-                .into_iter()
+                .iter()
                 .filter(|ability| hand_header(&ability.node))
+                .cloned()
                 .collect::<Vec<PlannedAbility>>();
             if abilities.is_empty() {
                 continue;
@@ -222,7 +223,8 @@ impl Game {
         for holder in self.field_ids() {
             let abilities = self
                 .internal_printed_abilities(&holder)?
-                .into_iter()
+                .iter()
+                .cloned()
                 .filter_map(|ability| zone_header(&ability.node).map(|plan| (plan, ability)))
                 .collect::<Vec<_>>();
             if !abilities.is_empty() {
@@ -236,6 +238,7 @@ impl Game {
         let active = player_id(self.active())?;
         let actor = self
             .card_runtime
+            .control
             .active_source
             .map_or(active, |source| source.controller);
         for id in arriving {

@@ -86,7 +86,7 @@ impl Game {
             "banish" => ZoneKind::Banish,
             _ => return Ok(false),
         };
-        for located in self.internal_printed_abilities(holder)? {
+        for located in &self.internal_printed_abilities(holder)? {
             let ability = &located.node;
             let Some(rule) = card_play_rule(ability)
                 .filter(|rule| rule.forbids == forbids && ability.active_zones.contains(&zone))
@@ -142,13 +142,13 @@ impl Game {
     ) -> Result<()> {
         check_install(&instruction.action)?;
         let turn = self.state.schedule.current()?;
-        self.card_runtime.banish_play.insert(
-            execution.context.controller.seat,
-            BanishPermission {
-                turn,
-                origin: EffectOrigin::capture(self, execution, &instruction.source)?,
-            },
-        );
+        let permission = BanishPermission {
+            turn,
+            origin: EffectOrigin::capture(self, execution, &instruction.source)?,
+        };
+        self.card_runtime
+            .banish_play
+            .insert(execution.context.controller.seat, permission);
         execution
             .receipts
             .insert(instruction.receipt, InstructionOutcome::Installed(vec![]));

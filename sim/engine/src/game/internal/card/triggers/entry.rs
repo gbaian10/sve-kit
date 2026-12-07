@@ -156,10 +156,11 @@ impl Game {
                 };
                 let abilities = if zone == ZoneKind::Field || self.effective_printing_loaded(&id)? {
                     self.internal_printed_abilities(&id)?
-                        .into_iter()
+                        .iter()
                         .filter(|ability| {
                             ability.node.active_zones == [zone] && filter(&ability.node).is_some()
                         })
+                        .cloned()
                         .collect::<Vec<_>>()
                 } else {
                     Vec::new()

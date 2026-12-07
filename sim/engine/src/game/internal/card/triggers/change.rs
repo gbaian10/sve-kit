@@ -122,7 +122,7 @@ impl Game {
             if observers.is_empty() {
                 continue;
             }
-            let source = self.card_runtime.active_source;
+            let source = self.card_runtime.control.active_source;
             let authority = if let Some(execution) = cause.execution() {
                 Cause::Effect { execution }
             } else if cause.is_decision() {
@@ -184,12 +184,12 @@ impl Game {
             }
             let actor = player_id(&self.object(&holder)?.controller)?;
             let source = self.internal_current_reference(&holder)?;
-            for ability in self.internal_printed_abilities(&holder)? {
+            for ability in &self.internal_printed_abilities(&holder)? {
                 if let Some(trigger) = &ability.node.trigger
                     && let TriggerCondition::Event { pattern } = &trigger.on
                     && self.change_matches(event, pattern, source, actor, active)?
                 {
-                    observers.push((holder.clone(), ability));
+                    observers.push((holder.clone(), ability.clone()));
                 }
             }
         }

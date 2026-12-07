@@ -1,9 +1,12 @@
 //! Effective printed definitions are resolved once at the catalogue boundary.
+use super::super::admission::PlannedAbility;
 use super::{Game, Result, invalid, player_id};
 use crate::EngineFailure;
 use crate::catalog::PrintingSlot;
 use crate::game::Object;
+use crate::game::internal::memo::memoized;
 use crate::game::limit_break::TREASURE;
+use crate::game::memo::Shared;
 use crate::game::object_state::Flag;
 use crate::ir::names;
 use crate::ir::{
@@ -12,6 +15,56 @@ use crate::ir::{
     TitleId, TraitId,
 };
 use serde_json::Value;
+
+/// A current printed ability, and the single-event abilities a compound trigger is planned as.
+#[derive(Clone)]
+pub(in crate::game::internal) struct PrintedPlan {
+    ability: PlannedAbility,
+    alternatives: Option<Vec<PlannedAbility>>,
+}
+
+impl PrintedPlan {
+    fn new(ability: PlannedAbility) -> Self {
+        let alternatives = ability.compound_alternatives();
+        Self {
+            ability,
+            alternatives,
+        }
+    }
+}
+
+/// The planned abilities of the printed abilities `include` accepts, compound triggers split.
+struct PlansMatching<F> {
+    plans: Shared<PrintedPlan>,
+    next: usize,
+    // The next alternative of an accepted compound trigger; zero before a plan is examined.
+    alternative: usize,
+    include: F,
+}
+
+impl<F: Fn(&Ability) -> bool> Iterator for PlansMatching<F> {
+    type Item = PlannedAbility;
+
+    fn next(&mut self) -> Option<PlannedAbility> {
+        loop {
+            let plan = self.plans.get(self.next)?;
+            if self.alternative == 0 && !(self.include)(&plan.ability.node) {
+                self.next = self.next.saturating_add(1);
+                continue;
+            }
+            let Some(alternatives) = &plan.alternatives else {
+                self.next = self.next.saturating_add(1);
+                return Some(plan.ability.clone());
+            };
+            if let Some(alternative) = alternatives.get(self.alternative) {
+                self.alternative = self.alternative.saturating_add(1);
+                return Some(alternative.clone());
+            }
+            self.next = self.next.saturating_add(1);
+            self.alternative = 0;
+        }
+    }
+}
 
 fn text(value: &Value) -> Result<&str> {
     value
@@ -146,14 +199,19 @@ impl Game {
     pub(in crate::game::internal) fn internal_printed_abilities(
         &self,
         holder: &str,
-    ) -> Result<Vec<super::super::admission::PlannedAbility>> {
-        Ok(self.printed_ability_plans(holder)?.collect())
+    ) -> Result<Shared<PlannedAbility>> {
+        memoized(
+            self.content(),
+            holder,
+            |facts| &mut facts.printed,
+            || Ok(Shared::new(self.printed_ability_plans(holder)?.collect())),
+        )
     }
 
     pub(in crate::game::internal) fn printed_ability_plans<'game>(
         &'game self,
         holder: &str,
-    ) -> Result<impl Iterator<Item = super::super::admission::PlannedAbility> + use<'game>> {
+    ) -> Result<impl Iterator<Item = PlannedAbility> + use<'game>> {
         self.printed_ability_plans_matching(holder, |_| true)
     }
 
@@ -161,38 +219,56 @@ impl Game {
         &'game self,
         holder: &str,
         include: F,
-    ) -> Result<impl Iterator<Item = super::super::admission::PlannedAbility> + use<'game, F>>
+    ) -> Result<impl Iterator<Item = PlannedAbility> + use<'game, F>>
     where
         F: Fn(&Ability) -> bool + 'game,
     {
-        let object = self.object(holder)?;
-        let (abilities, field, ub_enabled) = if self.treasure_abilities_inactive(holder)? {
-            (&[][..], false, false)
-        } else {
-            let ub_enabled = self.internal_ub_enabled(holder)?;
-            (
-                self.internal_characteristic_abilities(holder)?,
-                object.zone == "field",
-                ub_enabled,
-            )
-        };
-        Ok(abilities
-            .iter()
-            .filter(move |ability| {
-                (ability.printed_keyword().is_none() || field)
-                    && (ability.node.qualification != AbilityQualification::UnionBurst
-                        || ub_enabled)
-                    && include(&ability.node)
-            })
-            .cloned()
-            .flat_map(super::super::admission::PlannedAbility::event_alternatives))
+        // Callers filter the abilities a card prints, before compound triggers are split.
+        Ok(PlansMatching {
+            plans: self.printed_plans(holder)?,
+            next: 0,
+            alternative: 0,
+            include,
+        })
+    }
+
+    fn printed_plans(&self, holder: &str) -> Result<Shared<PrintedPlan>> {
+        memoized(
+            self.content(),
+            holder,
+            |facts| &mut facts.printed_plans,
+            || {
+                let object = self.object(holder)?;
+                let (abilities, field, ub_enabled) = if self.treasure_abilities_inactive(holder)? {
+                    (&[][..], false, false)
+                } else {
+                    let ub_enabled = self.internal_ub_enabled(holder)?;
+                    (
+                        self.internal_characteristic_abilities(holder)?,
+                        object.zone == "field",
+                        ub_enabled,
+                    )
+                };
+                Ok(Shared::new(
+                    abilities
+                        .iter()
+                        .filter(|ability| {
+                            (ability.printed_keyword().is_none() || field)
+                                && (ability.node.qualification != AbilityQualification::UnionBurst
+                                    || ub_enabled)
+                        })
+                        .map(|ability| PrintedPlan::new(ability.clone()))
+                        .collect(),
+                ))
+            },
+        )
     }
 
     // A card can have a printed keyword while its zone prevents that keyword from acting.
     pub(in crate::game::internal) fn internal_characteristic_abilities(
         &self,
         holder: &str,
-    ) -> Result<&[super::super::admission::PlannedAbility]> {
+    ) -> Result<&[PlannedAbility]> {
         let object = self.object(holder)?;
         if self.card_runtime.is_empty() {
             if !object.state.is(Flag::Silenced) {
@@ -409,7 +485,7 @@ impl Game {
             .map(TitleId);
         let controller = player_id(&object.controller)?;
         let mut abilities = Vec::new();
-        for ability in self.internal_printed_abilities(holder)? {
+        for ability in &self.internal_printed_abilities(holder)? {
             let source = self.internal_card_source(holder, ability.node.id, controller)?;
             abilities.push(RuntimeAbilityReference {
                 holder: source.holder,

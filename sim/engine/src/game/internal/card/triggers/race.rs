@@ -24,7 +24,7 @@ impl Game {
         let mut observers = Vec::new();
         for source in self.field_ids() {
             let actor = player_id(&self.object(&source)?.controller)?;
-            for ability in self.internal_effective_abilities(&source)? {
+            for ability in &self.internal_effective_abilities(&source)? {
                 let matches = if let Some(filter) = race::filter(&ability.node) {
                     subject_condition::matches(
                         &filter,
@@ -52,7 +52,7 @@ impl Game {
                         )
                 };
                 if matches {
-                    observers.push((source.clone(), ability));
+                    observers.push((source.clone(), ability.clone()));
                 }
             }
         }
@@ -89,7 +89,7 @@ impl Game {
     ) -> Result<()> {
         let abilities = self
             .internal_printed_abilities(holder)?
-            .into_iter()
+            .iter()
             .filter(|a| {
                 matches!(
                     a.node.trigger.as_ref().map(|t| &t.on),
@@ -98,6 +98,7 @@ impl Game {
                     })
                 )
             })
+            .cloned()
             .collect::<Vec<_>>();
         if abilities.is_empty() {
             return Ok(());

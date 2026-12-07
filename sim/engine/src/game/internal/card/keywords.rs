@@ -47,7 +47,7 @@ impl Game {
         if self.internal_racing_rush(holder)? && !self.internal_suppresses_racing(holder) {
             keywords.insert("rush".into());
         }
-        for ability in self.internal_printed_abilities(holder)? {
+        for ability in &self.internal_printed_abilities(holder)? {
             if let Some(keyword) = ability.printed_keyword().and_then(|keyword| match keyword {
                 KeywordId::SingleDrive => Some("single_drive"),
                 KeywordId::TwinDrive => Some("twin_drive"),

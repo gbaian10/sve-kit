@@ -55,6 +55,7 @@ use crate::ir::RevealUntilOutcome;
 
 mod ability_suppression;
 mod admission;
+pub(in crate::game) mod memo;
 pub(crate) use admission::{AdmittedCard, CandidateAdmission};
 mod aggregates;
 mod conditions;
@@ -144,7 +145,7 @@ pub use card::{
     Activation, CardEntry, CardPlay, PendingOption, QuotaDomain, QuotaSelection, ResumeStage,
     TargetDomain, TargetRoleAssignment, TargetRoleDomain,
 };
-pub(super) use card::{CardRuntime, EvolutionDeclaration, serialize_cards};
+pub(super) use card::{CardRuntime, EvolutionDeclaration, ExecutionControl};
 pub(super) use cost::CostState;
 pub(super) use grant::KeywordState;
 pub use movement::MovementFact;
@@ -1394,12 +1395,13 @@ impl Game {
             .and_then(|execution| execution.waiting.as_ref().map(|(question, _)| question))
             .or_else(|| {
                 self.card_runtime
+                    .control
                     .question
                     .as_ref()
                     .map(|(question, _)| question)
             });
         let Some(question) = question else {
-            let quick = self.card_runtime.quick.as_ref()?;
+            let quick = self.card_runtime.control.quick.as_ref()?;
             return view
                 .player()
                 .is_none_or(|seat| seat == seat_name(quick.view.actor).unwrap_or_default())
@@ -1444,9 +1446,16 @@ impl Game {
     }
 
     fn internal_identities(&mut self) -> Result<ObjectIdentities> {
-        self.state
+        if !self
+            .state
             .ir_objects
-            .assign(&self.state.objects, &mut self.state.next_ir_object)?;
+            .numbered(&self.state.objects, self.state.next_ir_object)?
+        {
+            let state = &mut *self.state;
+            state
+                .ir_objects
+                .assign(&state.objects, &mut state.next_ir_object)?;
+        }
         Ok(ObjectIdentities::Numbered(self.state.ir_objects.clone()))
     }
 
@@ -1461,9 +1470,9 @@ impl Game {
             ));
         }
         if self.typed.is_some()
-            || self.card_runtime.checkpoint.is_some()
+            || self.card_runtime.control.checkpoint.is_some()
             || self.card_runtime.has_pending()
-            || self.card_runtime.quick.is_some()
+            || self.card_runtime.control.quick.is_some()
             || self.state.game.is_some()
             || self.state.flow.opening().is_some()
         {
@@ -1588,10 +1597,10 @@ impl Game {
                 Node::Control {
                     control: control @ Control::Simultaneous { .. },
                 } => {
-                    let previous = self.card_runtime.active_source;
-                    self.card_runtime.active_source = execution.ability;
+                    let previous = self.card_runtime.control.active_source;
+                    self.card_runtime.control_mut().active_source = execution.ability;
                     let result = self.internal_mixed_ex(execution, &control);
-                    self.card_runtime.active_source = previous;
+                    self.card_runtime.control_mut().active_source = previous;
                     result?;
                 }
                 Node::Control {
@@ -1703,7 +1712,7 @@ impl Game {
         match resolved {
             Some(resolved) => {
                 if execution.nested.is_none() {
-                    self.card_runtime.checkpoint = Some(execution.id);
+                    self.card_runtime.control_mut().checkpoint = Some(execution.id);
                 }
                 execution.record_fact(self, resolved);
             }
@@ -1837,10 +1846,10 @@ impl Game {
             .ir_epoch
             .checked_add(1)
             .ok_or_else(|| invalid("IR epoch exhausted"))?;
-        let previous = self.card_runtime.active_source;
-        self.card_runtime.active_source = execution.ability;
+        let previous = self.card_runtime.control.active_source;
+        self.card_runtime.control_mut().active_source = execution.ability;
         let result = action(self, execution);
-        self.card_runtime.active_source = previous;
+        self.card_runtime.control_mut().active_source = previous;
         result
     }
 

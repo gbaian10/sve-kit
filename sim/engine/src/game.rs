@@ -18,6 +18,7 @@ mod keywords;
 mod knowledge;
 mod legal;
 mod limit_break;
+mod memo;
 mod movement;
 mod object_state;
 mod object_table;
@@ -46,22 +47,26 @@ mod state_rules;
 mod statistics;
 mod temporal;
 mod tokens;
+mod tracked;
 mod turn_state;
 mod turns;
 mod view;
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
-use core::fmt;
+use core::{fmt, result};
+use internal::memo::memoized;
 use knowledge::ViewerKnowledge;
 use object_state::ObjectState;
 use object_table::{ObjectNumbers, ObjectTable};
 use player_state::{Leader, Member, Players, Pp, Seat, Zone, Zones};
 use randomness::{RandomCursors, RandomScripts};
 use rule_event::EventCause;
+use tracked::{Numbering, Tracked};
 use turn_state::{Flow, GameOutcome, Room, Turn};
 
-use serde::{Deserialize, Serialize};
+use serde::ser::Error as _;
+use serde::{Deserialize, Serialize, Serializer};
 use serde_json::{Value, json};
 
 use crate::catalog::{Catalog, PrintedFaceFacts, PrintingSlot, RuntimeCards};
@@ -305,7 +310,7 @@ struct State {
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Game {
     catalog: Arc<Catalog>,
-    state: State,
+    state: Tracked<State>,
     #[serde(skip)]
     emitted: Vec<Value>,
     #[serde(skip)]
@@ -330,10 +335,10 @@ pub struct Game {
     #[serde(
         default,
         skip_deserializing,
-        skip_serializing_if = "internal::CardRuntime::is_empty",
-        serialize_with = "internal::serialize_cards"
+        skip_serializing_if = "runtime_is_empty",
+        serialize_with = "serialize_runtime"
     )]
-    card_runtime: internal::CardRuntime,
+    card_runtime: Tracked<internal::CardRuntime>,
     #[serde(skip)]
     player_fault: Option<EngineFailure>,
     #[serde(skip)]
@@ -397,6 +402,19 @@ const POSITION_ZONES: [Zone; 15] = [
     Zone::LimitBreak,
     Zone::Void,
 ];
+
+fn runtime_is_empty(runtime: &Tracked<internal::CardRuntime>) -> bool {
+    runtime.is_empty()
+}
+
+fn serialize_runtime<S>(_: &Tracked<internal::CardRuntime>, _: S) -> result::Result<S::Ok, S::Error>
+where
+    S: Serializer,
+{
+    Err(S::Error::custom(
+        "loaded internal cards have no save format",
+    ))
+}
 
 pub(crate) fn string(value: &Value) -> &str {
     value.as_str().unwrap_or_default()
@@ -665,13 +683,13 @@ impl Game {
         }
         let mut game = Self {
             catalog,
-            state,
+            state: Tracked::new(state),
             emitted: Vec::new(),
             skip_step_events: false,
             node: "opening".into(),
             typed: None,
             prepared: BTreeMap::new(),
-            card_runtime: internal::CardRuntime::default(),
+            card_runtime: Tracked::default(),
             player_fault: None,
             replay: replay::Coordinates::default(),
             player_epoch: 0,
@@ -745,10 +763,11 @@ impl Game {
     }
 
     fn initialize_history(&mut self, setup: &Value) -> Result<()> {
-        self.state.objects.update_where(
+        let state = &mut *self.state;
+        state.objects.update_where(
             |object| !object.state.has_number(ObjectNumber::AttacksThisTurn),
             |object| {
-                if let Some(count) = self.state.counters.get(&format!("{}.attacks", object.id)) {
+                if let Some(count) = state.counters.get(&format!("{}.attacks", object.id)) {
                     object
                         .state
                         .set_number(ObjectNumber::AttacksThisTurn, *count);
@@ -893,6 +912,43 @@ impl Game {
         self.catalog.printed_face(slot, card, face)
     }
     fn object_type(&self, id: &str) -> Result<&str> {
+        // Intern these spellings to reuse results without allocating owned type strings.
+        const CACHEABLE_CARD_TYPES: [&str; 18] = [
+            "フォロワー",
+            "フォロワー・トークン",
+            "フォロワー・エボルヴ",
+            "フォロワー・アドバンス",
+            "スペル",
+            "スペル・トークン",
+            "スペル・エボルヴ",
+            "スペル・アドバンス",
+            "アミュレット",
+            "アミュレット・トークン",
+            "アミュレット・エボルヴ",
+            "クレスト",
+            "クレスト・トークン",
+            "イクイップメント・トークン",
+            limit_break::TREASURE,
+            "リーダー",
+            "EP",
+            "SEP",
+        ];
+        let known = memoized(
+            self.content(),
+            id,
+            |facts| &mut facts.object_type,
+            || {
+                self.current_object_type(id).map(|kind| {
+                    CACHEABLE_CARD_TYPES
+                        .into_iter()
+                        .find(|known| *known == kind)
+                })
+            },
+        )?;
+        known.map_or_else(|| self.current_object_type(id), Ok)
+    }
+
+    fn current_object_type(&self, id: &str) -> Result<&str> {
         if let Some(kind) = self.internal_effective_kind(id)? {
             return Ok(kind);
         }
@@ -990,8 +1046,6 @@ impl Game {
     }
 
     const fn group(&mut self) -> u64 {
-        let group = self.state.next_group;
-        self.state.next_group = group.saturating_add(1);
-        group
+        self.state.advance(Numbering::Group)
     }
 }

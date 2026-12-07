@@ -2,10 +2,10 @@
 
 pub(super) mod pilot;
 
-use crate::game::ObjectState;
 use crate::game::object_state::{Flag, ObjectNumber};
 use crate::game::player::Viewer;
 use crate::game::player::observation::InstalledEffect;
+use crate::game::{ObjectState, ObjectTable};
 
 use super::duration::{EffectEnd, TurnInterval};
 use super::number_plan::AmountPlan;
@@ -879,12 +879,22 @@ impl Game {
     pub(in crate::game) fn internal_numeric_cleanup(&mut self) -> Result<()> {
         self.internal_cost_cleanup();
         self.internal_kind_cleanup();
-        let objects = &self.state.objects;
-        self.state.ir_numeric.retain(|id, state| {
+        let current = |objects: &ObjectTable, id: &str, numeric: &NumericState| {
             objects
                 .get(id)
-                .is_some_and(|object| object.generation == state.generation)
-        });
+                .is_some_and(|object| object.generation == numeric.generation)
+        };
+        if self
+            .state
+            .ir_numeric
+            .iter()
+            .any(|(id, numeric)| !current(&self.state.objects, id, numeric))
+        {
+            let state = &mut *self.state;
+            state
+                .ir_numeric
+                .retain(|id, numeric| current(&state.objects, id, numeric));
+        }
         let expired = self
             .state
             .ir_numeric

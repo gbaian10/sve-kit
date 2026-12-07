@@ -3,6 +3,8 @@
 use super::duration::{EffectEnd, TurnInterval};
 use super::{Execution, Game, InstructionOutcome, Result, invalid, unsupported};
 use crate::game::Object;
+use crate::game::internal::memo::memoized;
+use crate::game::memo::Shared;
 use crate::game::player::Viewer;
 use crate::game::player::observation::{EffectSource, InstalledChange, InstalledEffect};
 use crate::ir::events::subject::{SubjectFields, SubjectFilter};
@@ -454,8 +456,16 @@ impl Game {
     pub(in crate::game::internal) fn internal_local_abilities(
         &self,
         holder: &str,
-    ) -> Result<Vec<EffectiveAbility>> {
-        self.local_abilities_matching(holder, |_| true)
+    ) -> Result<Shared<EffectiveAbility>> {
+        memoized(
+            self.content(),
+            holder,
+            |facts| &mut facts.local,
+            || {
+                self.local_abilities_matching(holder, |_| true)
+                    .map(Shared::new)
+            },
+        )
     }
 
     fn local_abilities_matching(
@@ -525,8 +535,20 @@ impl Game {
     pub(in crate::game::internal) fn internal_effective_abilities(
         &self,
         holder: &str,
-    ) -> Result<Vec<EffectiveAbility>> {
-        self.effective_abilities_matching(holder, |_| true)
+    ) -> Result<Shared<EffectiveAbility>> {
+        memoized(
+            self.content(),
+            holder,
+            |facts| &mut facts.effective,
+            || {
+                if self.treasure_abilities_inactive(holder)? {
+                    return Ok(Shared::empty());
+                }
+                let local = self.internal_local_abilities(holder)?.to_vec();
+                self.effective_with_static_grants(holder, local, |_| true)
+                    .map(Shared::new)
+            },
+        )
     }
 
     pub(in crate::game::internal) fn effective_abilities_matching(
@@ -537,10 +559,19 @@ impl Game {
         if self.treasure_abilities_inactive(holder)? {
             return Ok(Vec::new());
         }
-        let mut result = self.local_abilities_matching(holder, include)?;
-        for (ability, origin) in self.internal_static_grants(holder)? {
+        let local = self.local_abilities_matching(holder, include)?;
+        self.effective_with_static_grants(holder, local, include)
+    }
+
+    fn effective_with_static_grants(
+        &self,
+        holder: &str,
+        mut result: Vec<EffectiveAbility>,
+        include: impl Fn(&Ability) -> bool + Copy,
+    ) -> Result<Vec<EffectiveAbility>> {
+        for (ability, origin) in &self.internal_static_grants(holder)? {
             if let GrantedAbility::Definition { ability } = ability
-                && include(&ability)
+                && include(ability)
             {
                 result.push(EffectiveAbility {
                     definition: self
@@ -552,11 +583,11 @@ impl Game {
                         .granted(
                             AbilityId(origin.provider().ability),
                             &Located {
-                                node: *ability,
+                                node: (**ability).clone(),
                                 source: origin.provider().span.clone(),
                             },
                         )?,
-                    grant: Some(origin),
+                    grant: Some(origin.clone()),
                 });
             }
         }
@@ -1251,8 +1282,8 @@ impl Game {
             .collect::<BTreeSet<_>>();
         origins.extend(
             self.internal_unfiltered_static_grants(holder)?
-                .into_iter()
-                .map(|(_, origin)| origin),
+                .iter()
+                .map(|(_, origin)| origin.clone()),
         );
         origins.extend(self.internal_prevention_grants(holder)?);
         Ok(origins)
@@ -1286,7 +1317,7 @@ impl Game {
             }) {
             self.internal_effective_abilities(holder)?
         } else {
-            vec![]
+            Shared::empty()
         };
         let mut result = vec![];
         for grant in self

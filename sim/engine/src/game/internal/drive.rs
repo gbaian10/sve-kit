@@ -323,14 +323,12 @@ impl Game {
                 execution.receipts.remove(&effect.receipt);
                 if let Some(selected) = selected {
                     let id = execution.object_id(selected)?.to_owned();
-                    self.state.ir_no_leader_attack.insert(
-                        id,
-                        LeaderAttackLock {
-                            origin: EffectOrigin::capture(self, execution, &effect.source)?,
-                            generation: selected.generation.0,
-                            turn: self.state.schedule.current()?,
-                        },
-                    );
+                    let lock = LeaderAttackLock {
+                        origin: EffectOrigin::capture(self, execution, &effect.source)?,
+                        generation: selected.generation.0,
+                        turn: self.state.schedule.current()?,
+                    };
+                    self.state.ir_no_leader_attack.insert(id, lock);
                 }
             }
             _ => return Err(invalid("missing executable Drive icon")),

@@ -2,6 +2,7 @@
 
 use super::observation::{CardObservation, EffectSource, seat};
 use super::{Input, ObjectHandle, QuestionShape, QuestionToken, SubmissionKind, Viewer};
+use crate::game::Numbering;
 use crate::game::turn_state::{Flow, TurnPhase};
 use crate::game::{Game, other};
 use crate::{EngineFailure, Result, invalid};
@@ -502,7 +503,7 @@ impl Game {
         let before = self.clone();
         let published = self.published_knowledge();
         self.node = self.rule_node("player-rule-");
-        self.state.next_decision = self.state.next_decision.saturating_add(1);
+        self.state.advance(Numbering::Decision);
         let mut declared = false;
         let result = match action {
             Action::Evolve { holder, ordinal } => self

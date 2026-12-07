@@ -69,8 +69,9 @@ impl Game {
             .map(|id| {
                 let abilities = self
                     .internal_printed_abilities(&id)?
-                    .into_iter()
+                    .iter()
                     .filter(|ability| filter(&ability.node).is_some())
+                    .cloned()
                     .collect();
                 Ok((id, abilities))
             })

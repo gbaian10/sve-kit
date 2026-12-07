@@ -12,7 +12,7 @@ impl Game {
                 continue;
             }
             let own = self.object(&provider)?.controller == seat;
-            for ability in self.internal_effective_abilities(&provider)? {
+            for ability in &self.internal_effective_abilities(&provider)? {
                 if let Some(relation) = draw_restrictions::projection(&ability.node)
                     && own == (*relation == PlayerRelation::SelfPlayer)
                 {

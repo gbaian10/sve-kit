@@ -85,10 +85,10 @@ impl Game {
                 {
                     continue;
                 }
-                for ability in self.internal_printed_abilities(holder)? {
+                for ability in &self.internal_printed_abilities(holder)? {
                     if ability.node.active_zones == [ZoneKind::Field] && matches_draw(&ability.node)
                     {
-                        observers.push((holder.to_owned(), ability));
+                        observers.push((holder.to_owned(), ability.clone()));
                     }
                 }
             }

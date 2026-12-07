@@ -39,7 +39,7 @@ impl Game {
             .entry_source
             .as_ref()
             .map(|source| source.source)
-            .or(self.card_runtime.active_source)
+            .or(self.card_runtime.control.active_source)
     }
 
     pub(in crate::game::internal) fn internal_entry_source_traits(

@@ -6,8 +6,6 @@ use super::{
 };
 use crate::game::EventCause;
 use crate::game::Frame;
-#[cfg(feature = "runner")]
-use crate::game::Step;
 use crate::game::damage::damage_flags;
 use crate::game::internal::admission::AdmittedCard;
 use crate::game::internal::conditions::subject as subject_condition;
@@ -15,6 +13,8 @@ use crate::game::internal::grant;
 use crate::game::internal::source::SourceSnapshot;
 use crate::game::internal::{DamageOccurrence, SubjectHistoryEvent};
 use crate::game::object_state::ObjectNumber;
+#[cfg(feature = "runner")]
+use crate::game::{Numbering, Step};
 use crate::game::{int, string};
 use crate::ir::dice as ir_dice;
 use crate::ir::events::damage::DamageFilter;
@@ -262,16 +262,16 @@ impl Game {
         self.check_internal_rule_input()?;
         let node = format!("internal-rule-{}", self.state.next_decision);
         let result = self.apply_rule_decision(decision, &node)?;
-        self.state.next_decision = self.state.next_decision.saturating_add(1);
+        self.state.advance(Numbering::Decision);
         Ok(result)
     }
 
     pub(in crate::game) fn check_internal_rule_input(&self) -> Result<()> {
         if self.typed.is_some()
-            || self.card_runtime.checkpoint.is_some()
+            || self.card_runtime.control.checkpoint.is_some()
             || self.card_runtime.has_pending()
-            || self.card_runtime.question.is_some()
-            || self.card_runtime.quick.is_some()
+            || self.card_runtime.control.question.is_some()
+            || self.card_runtime.control.quick.is_some()
             || !self.prepared.is_empty()
         {
             return Err(unsupported("internal rule action or timing"));
@@ -283,8 +283,9 @@ impl Game {
     fn timing_abilities(&self, holder: &str) -> Result<Vec<EffectiveAbility>> {
         Ok(self
             .internal_effective_abilities(holder)?
-            .into_iter()
+            .iter()
             .filter(|a| is_timing(&a.node))
+            .cloned()
             .collect())
     }
 
@@ -567,7 +568,7 @@ impl Game {
                     .cause
                     .execution()
                     .ok_or_else(|| invalid("missing damage execution cause"))?;
-                let source = self.card_runtime.active_source;
+                let source = self.card_runtime.control.active_source;
                 (
                     Cause::Effect { execution },
                     source.map_or(event.controller, |source| source.controller),
@@ -806,7 +807,7 @@ impl Game {
             let source = if battle {
                 None
             } else {
-                self.card_runtime.active_source
+                self.card_runtime.control.active_source
             };
             let (authority, actor) = if let Some(execution) = cause.execution() {
                 (
