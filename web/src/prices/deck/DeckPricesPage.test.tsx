@@ -400,4 +400,23 @@ describe("deck prices", () => {
       expect(total()).toHaveTextContent("￥1,550")
     })
   }, 60_000)
+
+  it("shows a chosen printing's price under its menu, not cut off inside it", async () => {
+    const user = userEvent.setup()
+    await open(deck("jp"))
+    await waitFor(
+      () => {
+        expect(total()).toHaveTextContent("￥1,550")
+      },
+      { timeout: 25_000 },
+    )
+    const details = screen.getByRole("region", { name: "Details" })
+    const printing = within(details)
+      .getAllByRole<HTMLSelectElement>("combobox", { name: /^Printing/ })
+      .find((select) => within(select).queryByRole("option", { name: /^BP01-002a .* · / }))
+    if (printing === undefined) throw new Error("Expected the alternate printing in a selector")
+    await user.selectOptions(printing, String(1102))
+    expect(printing).toHaveDisplayValue(/^BP01-002a [^·]*$/)
+    expect(within(details).getByText("This printing: ￥900~")).toBeVisible()
+  }, 60_000)
 })

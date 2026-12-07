@@ -40,7 +40,7 @@ const IMAGE_BATCH_SIZE = 20
 
 // These tracks must fit inside the @4xl container after the card column, gap and padding.
 const LINE_GRID =
-  "@4xl:grid @4xl:grid-cols-[minmax(7rem,1fr)_5.5rem_4.5rem_5.5rem_4.5rem] @4xl:items-center @4xl:gap-x-3"
+  "@4xl:grid @4xl:grid-cols-[minmax(6rem,1fr)_5rem_4rem_7rem_5.5rem] @4xl:items-center @4xl:gap-x-3"
 const CARD_GRID = "@4xl:grid @4xl:grid-cols-[22rem_minmax(0,1fr)] @4xl:gap-x-4"
 
 interface DetailContext {
@@ -293,7 +293,7 @@ function CardBlock({
   const shortage = missing > 0 && (lower === undefined || (row?.lines.length ?? 0) > 0)
   const frame =
     row === undefined
-      ? "border border-dashed border-border opacity-60"
+      ? "border border-dashed border-border-strong bg-surface-2"
       : shortage
         ? cn(
             "border-2 border-danger",
@@ -305,18 +305,29 @@ function CardBlock({
             ? "border-2 border-info"
             : "border border-border"
   const copies = row?.copies ?? copiesOf(card)
+  // An excluded card fades and loses its colours; its buttons and note stay at full strength.
+  const dim = row === undefined && "opacity-40 grayscale"
+  const printingPrice = (printing: (typeof card.printings)[number]) => {
+    if (!context.rarities.has(printing.rarityToken)) return copy.outsideOption
+    const price = lowestPrice(context.lots.get(printing.intId), context.allowed)
+    return price === undefined ? copy.noOffer : fill(copy.fromPrice, { price: yen(price) })
+  }
+  const chosenPrinting =
+    row !== undefined && typeof choice === "number" ? printingOf(choice) : undefined
 
   return (
     <li className={cn("break-inside-avoid rounded-card bg-surface-1 p-3", frame, CARD_GRID)}>
       <div className="flex min-w-0 gap-3">
         {summary && imageSize === "small" && (
-          <ArtThumb
-            summary={summary}
-            name={name}
-            images={images}
-            art={images?.artImage?.(summary.printingId, summary.faceId)}
-            labels={labels}
-          />
+          <div className={cn("shrink-0 self-start", dim)}>
+            <ArtThumb
+              summary={summary}
+              name={name}
+              images={images}
+              art={images?.artImage?.(summary.printingId, summary.faceId)}
+              labels={labels}
+            />
+          </div>
         )}
         {summary && imageSize === "large" && (
           <CardImage
@@ -325,12 +336,15 @@ function CardBlock({
             images={images}
             alt="redundant"
             size="large"
-            className="w-28 shrink-0 self-start"
+            className={cn("w-28 shrink-0 self-start", dim)}
           />
         )}
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-          <span className="flex min-w-0 flex-col gap-1">
-            <span lang={summary && name.lang} className="font-semibold">
+          <span className={cn("flex min-w-0 flex-col gap-1", dim)}>
+            <span
+              lang={summary && name.lang}
+              className={cn("font-semibold", row === undefined && "line-through")}
+            >
               {name.text}
             </span>
             <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-12 text-text-3 tabular-nums">
@@ -340,7 +354,7 @@ function CardBlock({
               {replaced > 0 && <Badge tone="warning">{copy.replacedTag}</Badge>}
             </span>
           </span>
-          <span className="text-12 text-text-3">
+          <span className={cn("text-12 text-text-3", dim)}>
             {fill(copy.cardMeta, {
               section: card.sections.map(context.sectionLabel).join(" / "),
               copies,
@@ -364,23 +378,22 @@ function CardBlock({
                 <option value="code">{fill(copy.choiceCode, { cardNo: codeNos })}</option>
                 <option value="any">{copy.choiceAny}</option>
                 <option value="premium">{copy.choicePremium}</option>
-                {card.printings.map((p) => {
-                  const outside = !context.rarities.has(p.rarityToken)
-                  const price = lowestPrice(context.lots.get(p.intId), context.allowed)
-                  return (
-                    <option key={p.intId} value={String(p.intId)} disabled={outside}>
-                      {fill(copy.choicePrinting, {
-                        cardNo: p.cardNo,
-                        rarity: p.rarity,
-                        price: outside
-                          ? copy.outsideOption
-                          : price === undefined
-                            ? copy.noOffer
-                            : fill(copy.fromPrice, { price: yen(price) }),
-                      })}
-                    </option>
-                  )
-                })}
+                {card.printings.map((p) => (
+                  <option
+                    key={p.intId}
+                    value={String(p.intId)}
+                    disabled={!context.rarities.has(p.rarityToken)}
+                  >
+                    {/* A closed select shows one line, so the chosen printing's price moves below it. */}
+                    {p.intId === choice
+                      ? fill(copy.choicePrintingShort, { cardNo: p.cardNo, rarity: p.rarity })
+                      : fill(copy.choicePrinting, {
+                          cardNo: p.cardNo,
+                          rarity: p.rarity,
+                          price: printingPrice(p),
+                        })}
+                  </option>
+                ))}
               </select>
             )}
             <span className="ml-auto flex shrink-0 gap-1 print:hidden">
@@ -422,6 +435,11 @@ function CardBlock({
               )}
             </span>
           </div>
+          {chosenPrinting !== undefined && (
+            <span className="text-13 text-text-2 tabular-nums">
+              {fill(copy.printingPrice, { price: printingPrice(chosenPrinting) })}
+            </span>
+          )}
           {replaced > 0 && (
             <span className="text-12 font-semibold text-warning">
               {fill(copy.replacedNote, { cardNo: replacedNos })}
@@ -431,7 +449,9 @@ function CardBlock({
       </div>
 
       <div className="mt-2 flex flex-col divide-y divide-border @4xl:mt-0">
-        {row === undefined && <p className="py-1.5 text-13 text-text-3">{copy.excludedNote}</p>}
+        {row === undefined && (
+          <p className="py-1.5 text-13 font-semibold text-text-2">{copy.excludedNote}</p>
+        )}
         {(row?.lines ?? []).map(({ lot, copies }) => {
           const printing = printingOf(lot.intId)
           const lineSummary = context.summaryOf(printing?.printingId)
@@ -446,7 +466,7 @@ function CardBlock({
                 LINE_GRID,
               )}
             >
-              <span className="min-w-0 flex-1 @4xl:flex-none">
+              <span className="min-w-0 basis-full @lg:flex-1 @lg:basis-auto @4xl:flex-none">
                 {href ? (
                   <a
                     href={href}
@@ -480,10 +500,10 @@ function CardBlock({
                   {conditionLabel(lot.condition, priceText)}
                 </span>
               </span>
-              <span className="ml-auto text-right text-12 text-text-2 tabular-nums @4xl:ml-0 @4xl:text-13">
+              <span className="ml-auto text-right text-14 whitespace-nowrap text-text-1 tabular-nums @4xl:ml-0">
                 {fill(copy.lineMeta, { price: yen(lot.price), copies })}
               </span>
-              <span className="w-20 text-right font-semibold tabular-nums @4xl:w-auto">
+              <span className="w-24 text-right text-16 font-bold whitespace-nowrap tabular-nums @4xl:w-auto">
                 {yen(lot.price * copies)}
               </span>
             </div>
