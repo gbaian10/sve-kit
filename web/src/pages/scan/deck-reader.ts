@@ -16,7 +16,8 @@ import {
   withPrinting,
 } from "../../domain/scan/deck-read"
 import { finishScores, pickFinish } from "../../domain/scan/finish"
-import { warpQuad } from "../../domain/scan/geometry"
+import { type Pixels, warpQuad } from "../../domain/scan/geometry"
+import type { Quad } from "../../domain/scan/tensor"
 import type { ScanEngine } from "./engine"
 import { finishReaderFor } from "./finish-reader"
 
@@ -160,6 +161,7 @@ export async function readDeckPhoto(
   const pixels = context(photo).getImageData(0, 0, photo.width, photo.height)
   const { width, height } = engine.cardSize
   const cards: DeckCard[] = []
+  const sidewaysCrops = new Set<Quad>()
   for (let start = 0; start < boxes.length; start += BATCH) {
     const part = boxes.slice(start, start + BATCH)
     const crops = part.map((box) => ({
@@ -180,6 +182,7 @@ export async function readDeckPhoto(
         : null
       const turned = chooseReading(upright, sideways) === "sideways"
       const alts = turned && sideways ? sideways : upright
+      if (turned) sidewaysCrops.add(box.quad)
       const crop = crops[k]
       cards.push({
         quad: box.quad,
@@ -197,14 +200,19 @@ export async function readDeckPhoto(
     })
     await new Promise((resolve) => setTimeout(resolve, 0))
   }
-  return withFinishes(engine, guessFromDeck(withoutMarks(cards)))
+  return withFinishes(engine, guessFromDeck(withoutMarks(cards)), pixels, sidewaysCrops)
 }
 
 /**
  * Each pick as the printing whose frame colours match its crop. The candidate of
  * that card shows the same printing, so confirming it in the picker keeps it.
  */
-async function withFinishes(engine: ScanEngine, cards: DeckCard[]): Promise<DeckCard[]> {
+async function withFinishes(
+  engine: ScanEngine,
+  cards: DeckCard[],
+  pixels: Pixels,
+  sidewaysCrops: ReadonlySet<Quad>,
+): Promise<DeckCard[]> {
   const reader = finishReaderFor(engine)
   const { width, height } = engine.cardSize
   return Promise.all(
@@ -215,7 +223,11 @@ async function withFinishes(engine: ScanEngine, cards: DeckCard[]): Promise<Deck
       if (!references) return card
       // Let the page paint between card checks when cached references resolve together.
       await new Promise((resolve) => setTimeout(resolve, 0))
-      const result = finishScores(references, { data: card.crop, width, height })
+      const quad = sidewaysCrops.has(card.quad) ? turnedQuarter(card.quad) : card.quad
+      const result = finishScores(references, { data: card.crop, width, height }, undefined, {
+        pixels,
+        quad,
+      })
       const pick = result ? pickFinish(group, result.scores, card.pick) : card.pick
       return pick === card.pick ? card : withPrinting(card, pick)
     }),

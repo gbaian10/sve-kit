@@ -6,8 +6,9 @@ import {
   locatePrintings,
   normalizedArt,
 } from "./finish-align"
-import type { Pixels } from "./geometry"
+import { type Pixels, quadPixelReader } from "./geometry"
 import type { ScanCard } from "./search"
+import type { Quad } from "./tensor"
 
 export { FINISH_HEIGHT, FINISH_WIDTH, type FinishAlignment } from "./finish-align"
 
@@ -20,6 +21,13 @@ const REGIONS: readonly (readonly [number, number, number, number])[] = [
   [0.5, 0.82, 0.65, 0.88],
   [0.65, 0.82, 0.8, 0.88],
 ]
+const FRAME_REGIONS = REGIONS.map(([x0, y0, x1, y1]) => ({
+  left: Math.floor(x0 * FINISH_WIDTH),
+  top: Math.floor(y0 * FINISH_HEIGHT),
+  right: Math.floor(x1 * FINISH_WIDTH),
+  bottom: Math.floor(y1 * FINISH_HEIGHT),
+}))
+const FIRST_NAME_REGION = 2
 /** Degrees: a region counts only where two printings' hues differ more than this. */
 const FINISH_SPLIT = 25
 /** Degrees: another printing replaces the plain one only when it matches this much better. */
@@ -39,10 +47,8 @@ function labF(t: number): number {
   return t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116
 }
 
-function finishOf(rgba: Uint8ClampedArray): Finish {
-  const width = FINISH_WIDTH
-  const height = FINISH_HEIGHT
-  const n = width * height
+function whiteBalance(rgba: Uint8ClampedArray) {
+  const n = FINISH_WIDTH * FINISH_HEIGHT
   let r = 0
   let g = 0
   let b = 0
@@ -53,26 +59,75 @@ function finishOf(rgba: Uint8ClampedArray): Finish {
   }
   // Gray world: scale each channel so the card's average is neutral.
   const all = (r + g + b) / 3
-  const gain = [all / (r + n), all / (g + n), all / (b + n)] as const
-  return REGIONS.map(([x0, y0, x1, y1]) => {
-    let a = 0
-    let bb = 0
-    let k = 0
-    for (let y = Math.floor(y0 * height); y < Math.floor(y1 * height); y += 1)
-      for (let x = Math.floor(x0 * width); x < Math.floor(x1 * width); x += 1) {
-        const i = 4 * (y * width + x)
-        const lr = linear((rgba[i] ?? 0) * gain[0])
-        const lg = linear((rgba[i + 1] ?? 0) * gain[1])
-        const lb = linear((rgba[i + 2] ?? 0) * gain[2])
-        const fx = labF((0.4124 * lr + 0.3576 * lg + 0.1805 * lb) / 0.9505)
-        const fy = labF(0.2126 * lr + 0.7152 * lg + 0.0722 * lb)
-        const fz = labF((0.0193 * lr + 0.1192 * lg + 0.9505 * lb) / 1.089)
-        a += 500 * (fx - fy)
-        bb += 200 * (fy - fz)
-        k += 1
+  return [all / (r + n), all / (g + n), all / (b + n)] as const
+}
+
+function regionChroma(
+  rgba: Uint8ClampedArray,
+  { left, top, right, bottom }: (typeof FRAME_REGIONS)[number],
+  gain: ReturnType<typeof whiteBalance>,
+  skipMissing: boolean,
+) {
+  let a = 0
+  let bb = 0
+  let k = 0
+  for (let y = top; y < bottom; y += 1)
+    for (let x = left; x < right; x += 1) {
+      const i = 4 * (y * FINISH_WIDTH + x)
+      if (skipMissing && rgba[i + 3] === 0) continue
+      const lr = linear((rgba[i] ?? 0) * gain[0])
+      const lg = linear((rgba[i + 1] ?? 0) * gain[1])
+      const lb = linear((rgba[i + 2] ?? 0) * gain[2])
+      const fx = labF((0.4124 * lr + 0.3576 * lg + 0.1805 * lb) / 0.9505)
+      const fy = labF(0.2126 * lr + 0.7152 * lg + 0.0722 * lb)
+      const fz = labF((0.0193 * lr + 0.1192 * lg + 0.9505 * lb) / 1.089)
+      a += 500 * (fx - fy)
+      bb += 200 * (fy - fz)
+      k += 1
+    }
+  return {
+    hue: [a / Math.max(k, 1), bb / Math.max(k, 1)] as const,
+    enoughPixels: k * 2 >= (right - left) * (bottom - top),
+  }
+}
+
+function outside(value: number, size: number): boolean {
+  return value < 0 || value > size - 1
+}
+
+function regionOutside(
+  { left, top, right, bottom }: (typeof FRAME_REGIONS)[number],
+  { scale, x, y }: FinishAlignment,
+): boolean {
+  return (
+    outside(x + left * scale, FINISH_WIDTH) ||
+    outside(x + (right - 1) * scale, FINISH_WIDTH) ||
+    outside(y + top * scale, FINISH_HEIGHT) ||
+    outside(y + (bottom - 1) * scale, FINISH_HEIGHT)
+  )
+}
+
+function fillOutside(
+  crop: Uint8ClampedArray,
+  { left, top, right, bottom }: (typeof FRAME_REGIONS)[number],
+  { scale, x, y, turned }: FinishAlignment,
+  read: ReturnType<typeof quadPixelReader>,
+): void {
+  for (let row = top; row < bottom; row += 1) {
+    const v = y + row * scale
+    for (let col = left; col < right; col += 1) {
+      const u = x + col * scale
+      if (outside(u, FINISH_WIDTH) || outside(v, FINISH_HEIGHT)) {
+        // The half-pixel offset converts pixel centres to the quadrilateral's edge coordinates.
+        read(
+          turned ? FINISH_WIDTH - u - 0.5 : u + 0.5,
+          turned ? FINISH_HEIGHT - v - 0.5 : v + 0.5,
+          crop,
+          4 * (row * FINISH_WIDTH + col),
+        )
       }
-    return [a / Math.max(k, 1), bb / Math.max(k, 1)] as const
-  })
+    }
+  }
 }
 
 /** Angle between two chroma vectors in degrees: the hue difference. */
@@ -106,8 +161,9 @@ export interface FinishReference {
 
 /** An official image at the finish check's resolution. */
 export function finishReference(data: Uint8ClampedArray): FinishReference {
+  const gain = whiteBalance(data)
   return {
-    finish: finishOf(data),
+    finish: FRAME_REGIONS.map((region) => regionChroma(data, region, gain, false).hue),
     art: normalizedArt({ data, width: FINISH_WIDTH, height: FINISH_HEIGHT }),
   }
 }
@@ -117,6 +173,7 @@ export function finishScores(
   references: readonly FinishReference[],
   photo: Pixels,
   previous?: readonly FinishAlignment[],
+  source?: { readonly pixels: Pixels; readonly quad: Quad },
 ): { scores: number[]; alignments: readonly FinishAlignment[] } | null {
   const first = references[0]
   if (!first) return null
@@ -133,15 +190,43 @@ export function finishScores(
       photo,
       references.map(({ art }) => art),
     )
-  const scores = alignedCrops(photo, alignments).map((crop, index) => {
-    const finish = finishOf(crop)
+  const nameOutside =
+    source &&
+    alignments.some((alignment) =>
+      FRAME_REGIONS.some(
+        (region, index) =>
+          index >= FIRST_NAME_REGION && used[index] && regionOutside(region, alignment),
+      ),
+    )
+  const read = nameOutside
+    ? quadPixelReader(source.pixels, source.quad, FINISH_WIDTH, FINISH_HEIGHT)
+    : undefined
+  const crops = alignedCrops(photo, alignments)
+  const measured = crops.map((crop, index) => {
+    // Keep the crop's white balance when sampling the frame from the photo.
+    const gain = whiteBalance(crop)
+    const alignment = alignments[index]
+    return FRAME_REGIONS.map((region, at) => {
+      if (!used[at]) return null
+      if (read && alignment && regionOutside(region, alignment))
+        fillOutside(crop, region, alignment, read)
+      const measured = regionChroma(crop, region, gain, read !== undefined)
+      return measured.enoughPixels ? measured.hue : null
+    })
+  })
+  // Each printing needs to be scored on the same regions.
+  const comparable = used.map(
+    (on, region) => on && measured.every((finish) => finish[region] !== null),
+  )
+  if (!comparable.some(Boolean)) return null
+  const scores = measured.map((finish, index) => {
     const ref = references[index]?.finish
     let sum = 0
     let count = 0
-    used.forEach((on, region) => {
+    comparable.forEach((on, region) => {
       const p = finish[region]
       const q = ref?.[region]
-      if (on && p !== undefined && q !== undefined) {
+      if (on && p && q) {
         sum += hueGap(p, q)
         count += 1
       }

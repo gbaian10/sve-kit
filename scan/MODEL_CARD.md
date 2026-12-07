@@ -71,9 +71,12 @@ The models run in `web` (`src/domain/scan/`, `src/pages/scan/`); the Python code
    (`finish-fft.wat`), with plain JavaScript as a fallback. The search tries both upright and upside-down
    views over a range of scales and offsets. After resampling the crop into the reference frame, the check
    measures hue after a gray-world white balance in the six frame regions, using regions where the reference
-   hues differ by more than 25°.
-   Another printing must lead the plain one by at least 10°. The live camera reuses the alignment for up to
-   three frames and smooths the scores over frames.
+   hues differ by more than 25°. For deck photos, when a compared name-bar segment extends past the crop in
+   any printing's alignment, the reader projects out-of-crop samples in the compared regions back into the
+   photo through the detected quadrilateral. It uses the crop's white balance and drops a region from the
+   comparison when less than half its pixels are available for any printing. Another printing must lead the
+   plain one by at least 10°. The live camera reuses the alignment for up to three frames and smooths the
+   scores over frames.
 
 ## Evaluation
 
@@ -154,6 +157,12 @@ The offline comparison used 476 crops from the maintainer's photos and public un
 by reading each card's name bar. The photos were used for evaluation only. Correct printing counts went
 from 355/476 with fixed frame regions to 417/476 with illustration alignment. Plain improved from
 224/258 to 233/258, GBF from 86/144 to 123/144, and SL from 45/74 to 61/74.
+
+In a Chrome replay of the web deck reader's captures from 93 photos, sampling the photo past the crop
+improved the printing count from 406/466 to 410/466 (5 corrected, 1 regressed). The maintainer's photos
+were used only for evaluation. A compared name bar extended past the crop on 193/888 cards with printing
+scores. Checking for any of the six compared regions instead triggered on 610/888 cards and produced the
+same labelled results.
 
 The official-image regression used each printing's large image as the crop for 2,448 printings in
 same-art groups with distinct reference frames. The aligned run uses the 60 × 84 search against each
