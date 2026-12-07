@@ -1,5 +1,6 @@
 use super::{Frame, Game, Object, ObjectState, Seat, Zone, scalar};
 use crate::game::object_state::{Flag, ObjectNumber, ObjectText};
+use crate::game::object_table::{Locate, ObjectSlot};
 use crate::game::rule_event::{EventCause, Location, RuleEvent};
 use crate::ir::{Position, SnapshotId};
 use crate::{Result, invalid};
@@ -235,14 +236,15 @@ impl Game {
                 .matches_resource(role, &self.card_names(id)?)?)
     }
 
-    pub(super) fn card_names(&self, id: &str) -> Result<Vec<String>> {
-        let (card, face) = self.information_print(id)?;
-        self.card_names_for_print(id, card, face)
+    pub(super) fn card_names(&self, id: impl Locate) -> Result<Vec<String>> {
+        let slot = self.locate(id)?;
+        let (card, face) = self.information_print(slot)?;
+        self.card_names_for_print(slot, card, face)
     }
 
     pub(super) fn card_names_for_print(
         &self,
-        id: &str,
+        id: impl Locate,
         card: &str,
         face: usize,
     ) -> Result<Vec<String>> {
@@ -256,16 +258,17 @@ impl Game {
 
     pub(super) fn card_name_matches(
         &self,
-        id: &str,
+        id: impl Locate,
         predicate: impl Fn(&str) -> bool,
     ) -> Result<bool> {
-        let (card, face) = self.information_print(id)?;
-        self.card_name_matches_print(id, card, face, predicate)
+        let slot = self.locate(id)?;
+        let (card, face) = self.information_print(slot)?;
+        self.card_name_matches_print(slot, card, face, predicate)
     }
 
     pub(super) fn card_name_matches_print(
         &self,
-        id: &str,
+        id: impl Locate,
         card: &str,
         face: usize,
         predicate: impl Fn(&str) -> bool,
@@ -305,6 +308,13 @@ impl Game {
         Seat::ALL
             .into_iter()
             .flat_map(|seat| self.zone_ids(seat.name(), "field"))
+    }
+
+    /// Field members in `field_members` order, as slots for the queries that follow.
+    pub(super) fn field_slots(&self) -> impl Iterator<Item = Result<ObjectSlot>> {
+        Seat::ALL
+            .into_iter()
+            .flat_map(|seat| self.zone_slots(seat.name(), "field"))
     }
 
     pub(super) fn card_name(&self, id: &str) -> Result<String> {

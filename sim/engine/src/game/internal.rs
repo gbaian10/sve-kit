@@ -7,7 +7,7 @@
 
 use self::card::play::PlayState;
 use super::knowledge::PublishedKnowledge;
-use super::object_table::ObjectIdentities;
+use super::object_table::{Locate, ObjectIdentities};
 use super::{Frame, Game, Object, View};
 use crate::game::object_state::{Flag, ObjectNumber};
 use crate::game::player::ExchangeRouteChoice;
@@ -2222,11 +2222,12 @@ impl Execution {
         )))
     }
 
-    fn reference(&self, game: &Game, id: &str) -> Result<ObjectRef> {
-        let object = game.object(id)?;
+    fn reference(&self, game: &Game, id: impl Locate) -> Result<ObjectRef> {
+        let slot = game.locate(id)?;
+        let object = game.object(slot)?;
         let number = self
             .ids
-            .number(id)
+            .number(game.slot_id(slot)?)
             .ok_or_else(|| invalid("unregistered internal object identity"))?;
         Ok(ObjectRef {
             id: number,

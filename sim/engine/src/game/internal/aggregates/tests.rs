@@ -484,13 +484,14 @@ fn public_selected_and_attack_sums_share_signed_stats_but_keep_stale_policies() 
 fn public_and_selected_sums_reject_signed_overflow_and_empty_sums_are_zero() {
     let mut board = paused_after_ex_entry();
     board.object_mut("opposer").unwrap().controller = "P1".into();
+    let opposer = Member::placed(&board.state.objects, "opposer");
     board
         .player_mut("P1")
         .unwrap()
         .zones
         .get_mut(Zone::Field)
         .unwrap()
-        .push(Member::Object("opposer".into()));
+        .push(opposer);
     let mut execution = board.typed.as_deref().unwrap().clone();
     let binding = Binding::new(84, ScopeId(1));
     let members = ["s", "opposer"]

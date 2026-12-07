@@ -166,21 +166,22 @@ impl Game {
         observers.extend(self.zone_ids("P2", "cemetery").map(str::to_owned));
         let mut matched = Vec::new();
         for holder in observers {
-            let zone = if self.object(&holder)?.zone == "field" {
+            let slot = self.locate(&holder)?;
+            let zone = if self.object(slot)?.zone == "field" {
                 ZoneKind::Field
-            } else if self.object(&holder)?.zone == "ex" {
+            } else if self.object(slot)?.zone == "ex" {
                 ZoneKind::Ex
             } else {
                 ZoneKind::Cemetery
             };
-            if !self.effective_printing_loaded(&holder)? {
+            if !self.effective_printing_loaded(slot)? {
                 if zone == ZoneKind::Field {
-                    self.require_internal_abilities(&holder, "field Play observer")?;
+                    self.require_internal_abilities(slot, "field Play observer")?;
                 }
                 continue;
             }
-            let controller = player_id(&self.object(&holder)?.controller)?;
-            for ability in &self.internal_effective_abilities(&holder)? {
+            let controller = player_id(&self.object(slot)?.controller)?;
+            for ability in &self.internal_effective_abilities(slot)? {
                 if ability.node.active_zones == [zone]
                     && let Some(plan) = filter(&ability.node)
                 {

@@ -80,13 +80,41 @@ impl Page {
     }
 }
 
+/// An object's place in its table, kept by later states and forks of that table. It is never
+/// saved, and a rollback can give a slot to a different new object.
 #[derive(Clone, Copy, Debug)]
-struct Slot(usize);
+pub(super) struct ObjectSlot(usize);
+
+impl ObjectSlot {
+    pub(super) const fn index(self) -> usize {
+        self.0
+    }
+}
+
+/// Names one object of a table: an identifier from outside the rules, or a slot found earlier.
+pub(super) trait Locate: Copy {
+    fn slot(self, objects: &ObjectTable) -> Result<ObjectSlot>;
+}
+
+impl<T: AsRef<str> + ?Sized> Locate for &T {
+    fn slot(self, objects: &ObjectTable) -> Result<ObjectSlot> {
+        let id = self.as_ref();
+        objects
+            .slot(id)
+            .ok_or_else(|| invalid(format!("unknown object: {id}")))
+    }
+}
+
+impl Locate for ObjectSlot {
+    fn slot(self, _: &ObjectTable) -> Result<ObjectSlot> {
+        Ok(self)
+    }
+}
 
 #[derive(Clone, Debug)]
 struct ObjectKey {
     id: Arc<str>,
-    slot: Slot,
+    slot: ObjectSlot,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -118,8 +146,8 @@ pub(super) struct ObjectTable {
     )]
     pages: Arc<Vec<Arc<Page>>>,
     order: Arc<ObjectOrder>,
-    slots_by_id: Arc<HashMap<Arc<str>, Slot>>,
-    ex_and_equipment: OnceLock<Option<Arc<[Slot]>>>,
+    slots_by_id: Arc<HashMap<Arc<str>, ObjectSlot>>,
+    ex_and_equipment: OnceLock<Option<Arc<[ObjectSlot]>>>,
 }
 
 #[expect(
@@ -137,7 +165,7 @@ impl ObjectTable {
         };
         drop(self.ex_and_equipment.take());
         let id: Arc<str> = Arc::from(id);
-        let slot = Slot(self.order.keys.len());
+        let slot = ObjectSlot(self.order.keys.len());
         Arc::make_mut(&mut self.slots_by_id).insert(Arc::clone(&id), slot);
         Arc::make_mut(&mut self.order).keys.insert(
             index,
@@ -182,7 +210,7 @@ impl ObjectTable {
         }
     }
 
-    fn slot(&self, id: &str) -> Option<Slot> {
+    pub(super) fn slot(&self, id: &str) -> Option<ObjectSlot> {
         self.slots_by_id.get(id).copied()
     }
 
@@ -191,14 +219,27 @@ impl ObjectTable {
     }
 
     pub(super) fn get(&self, id: &str) -> Option<&Object> {
-        self.entry(self.slot(id)?).map(|(_, object)| object)
+        self.at(self.slot(id)?)
+    }
+
+    pub(super) fn at(&self, slot: ObjectSlot) -> Option<&Object> {
+        self.entry(slot).map(|(_, object)| object)
+    }
+
+    /// The identifier the table files this slot under.
+    pub(super) fn id_at(&self, slot: ObjectSlot) -> Option<&str> {
+        self.key_at(slot).map(AsRef::as_ref)
+    }
+
+    pub(super) fn key_at(&self, slot: ObjectSlot) -> Option<&Arc<str>> {
+        self.entry(slot).map(|(id, _)| id)
     }
 
     pub(super) fn get_mut(&mut self, id: &str) -> Option<&mut Object> {
         self.object_at_mut(self.slot(id)?)
     }
 
-    fn entry(&self, slot: Slot) -> Option<&Entry> {
+    fn entry(&self, slot: ObjectSlot) -> Option<&Entry> {
         self.pages
             .get(slot.0 / PAGE_SIZE)?
             .entries
@@ -206,7 +247,7 @@ impl ObjectTable {
             .map(Arc::as_ref)
     }
 
-    fn object_at_mut(&mut self, slot: Slot) -> Option<&mut Object> {
+    fn object_at_mut(&mut self, slot: ObjectSlot) -> Option<&mut Object> {
         drop(self.ex_and_equipment.take());
         #[cfg(feature = "bench-probes")]
         let table = from_ref(&*self).addr();
@@ -219,7 +260,7 @@ impl ObjectTable {
         Some(object)
     }
 
-    fn resolve(&self, id: &Arc<str>, slot: Option<Slot>) -> Option<&Object> {
+    fn resolve(&self, id: &Arc<str>, slot: Option<ObjectSlot>) -> Option<&Object> {
         // Older scopes can outlive rollback, and restored saves can lay out the same IDs differently.
         slot.and_then(|slot| self.entry(slot))
             .filter(|(key, _)| Arc::ptr_eq(key, id) || key == id)
@@ -354,7 +395,7 @@ impl<'de> Deserialize<'de> for ObjectTable {
 #[derive(Clone, Debug, Default)]
 struct NumberIndex {
     by_id: BTreeMap<Arc<str>, u64>,
-    by_number: BTreeMap<u64, (Arc<str>, Option<Slot>)>,
+    by_number: BTreeMap<u64, (Arc<str>, Option<ObjectSlot>)>,
     numbered_slots: usize,
 }
 
@@ -399,7 +440,7 @@ impl ObjectNumbers {
             index.by_id.insert(Arc::clone(id), number);
             index
                 .by_number
-                .insert(number, (Arc::clone(id), Some(Slot(slot))));
+                .insert(number, (Arc::clone(id), Some(ObjectSlot(slot))));
         }
         *next = end;
         index.numbered_slots = slots;
@@ -467,7 +508,7 @@ pub(super) enum ObjectIdentities {
 }
 
 impl ObjectIdentities {
-    fn key(&self, number: ObjectId) -> Option<(&Arc<str>, Option<Slot>)> {
+    fn key(&self, number: ObjectId) -> Option<(&Arc<str>, Option<ObjectSlot>)> {
         match self {
             Self::Numbered(numbers) => numbers
                 .0

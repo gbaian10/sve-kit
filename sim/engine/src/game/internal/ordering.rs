@@ -1074,7 +1074,11 @@ impl Game {
             }
             Position::Index { .. } => return Err(unsupported("indexed order")),
         };
-        *self.zone_mut(seat, Zone::Deck)? = deck.into_iter().map(Member::Object).collect();
+        let deck = deck
+            .iter()
+            .map(|id| Member::placed(&self.state.objects, id))
+            .collect();
+        *self.zone_mut(seat, Zone::Deck)? = deck;
         // Neither an explicit order nor a random bottom segment leaves reusable position knowledge.
         if !reordered.is_empty() {
             for (viewer, knowledge) in self.state.knowledge.iter_mut() {

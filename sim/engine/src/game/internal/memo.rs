@@ -5,12 +5,12 @@ use super::card::printed::PrintedPlan;
 use super::grant::{EffectiveAbility, GrantOrigin};
 use crate::Result;
 use crate::game::memo::{Content, Shared};
+use crate::game::object_table::ObjectSlot;
 use crate::ir::GrantedAbility;
-use alloc::boxed::Box;
 use alloc::collections::BTreeSet;
 use alloc::sync::Arc;
+use alloc::vec::Vec;
 use core::cell::RefCell;
-use std::collections::HashMap;
 
 pub(in crate::game::internal) type StaticGrants = Result<Shared<(GrantedAbility, GrantOrigin)>>;
 
@@ -43,50 +43,51 @@ impl Facts {
     }
 }
 
-type Objects = HashMap<Box<str>, Facts>;
-
-const MAX_CACHED_OBJECTS: usize = 1024;
+// Objects past this slot are recomputed on each query, so one huge table cannot grow the thread.
+const MAX_CACHED_SLOTS: usize = 1024;
 
 std::thread_local! {
-    // Keyed by object identifier; an entry is reset when its object is queried in another content.
-    static OBJECTS: RefCell<Objects> = RefCell::new(Objects::default());
+    // Indexed by slot: equal content holds the same object in each slot. An entry is reset when
+    // its slot is queried in another content.
+    static OBJECTS: RefCell<Vec<Option<Facts>>> = const { RefCell::new(Vec::new()) };
 }
 
 // Release the borrow before computing so one fact can query another.
 pub(in crate::game) fn memoized<V>(
     content: Content,
-    key: &str,
-    slot: fn(&mut Facts) -> &mut Option<V>,
+    object: ObjectSlot,
+    field: fn(&mut Facts) -> &mut Option<V>,
     compute: impl FnOnce() -> V,
 ) -> V
 where
     V: Clone,
 {
+    let index = object.index();
     let known = OBJECTS.with_borrow_mut(|objects| {
         let facts = objects
-            .get_mut(key)
+            .get_mut(index)?
+            .as_mut()
             .filter(|facts| facts.content == content)?;
-        slot(facts).clone()
+        field(facts).clone()
     });
     if let Some(value) = known {
         return value;
     }
     let value = compute();
-    OBJECTS.with_borrow_mut(|objects| {
-        if let Some(facts) = objects.get_mut(key) {
-            if facts.content != content {
-                *facts = Facts::new(content);
+    if index < MAX_CACHED_SLOTS {
+        OBJECTS.with_borrow_mut(|objects| {
+            if objects.len() <= index {
+                objects.resize_with(index.saturating_add(1), || None);
             }
-            *slot(facts) = Some(value.clone());
-            return;
-        }
-        // Setup IDs can differ across games, so a long-lived thread must evict old entries.
-        if objects.len() >= MAX_CACHED_OBJECTS {
-            objects.clear();
-        }
-        let mut facts = Facts::new(content);
-        *slot(&mut facts) = Some(value.clone());
-        objects.insert(key.into(), facts);
-    });
+            if let Some(entry) = objects.get_mut(index) {
+                if entry.as_ref().is_none_or(|facts| facts.content != content) {
+                    *entry = Some(Facts::new(content));
+                }
+                if let Some(facts) = entry {
+                    *field(facts) = Some(value.clone());
+                }
+            }
+        });
+    }
     value
 }

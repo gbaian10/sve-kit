@@ -4,6 +4,7 @@ use super::{Execution, Game, InstructionOutcome, Result, invalid, seat_name, uns
 use crate::EngineFailure;
 use crate::game::effects::RevealAccess;
 use crate::game::object_state::Flag;
+use crate::game::object_table::Locate;
 use crate::game::player::Viewer;
 use crate::game::player::observation::face_up;
 use crate::ir::observation::{self, Consumer, LeafKind, Position, Shape};
@@ -112,8 +113,10 @@ pub(super) fn check_objects(objects: &Selector) -> Result<()> {
 }
 
 impl Game {
-    pub(in crate::game) fn public_card_disclosure(&self, id: &str) -> Result<bool> {
-        let object = self.object(id)?;
+    pub(in crate::game) fn public_card_disclosure(&self, holder: impl Locate) -> Result<bool> {
+        let slot = self.locate(holder)?;
+        let object = self.object(slot)?;
+        let id = self.slot_id(slot)?;
         if !object.state.is(Flag::PregameHidden)
             && face_up(object)?
             && matches!(

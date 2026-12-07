@@ -1,8 +1,10 @@
 use alloc::collections::BTreeMap;
 use alloc::sync::Arc;
+use core::fmt;
 use serde::{Deserialize, Deserializer, Serialize, Serializer, ser::SerializeMap as _};
 use serde_json::{Value, json};
 
+use super::object_table::{ObjectSlot, ObjectTable};
 use super::{Player, int};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -117,16 +119,72 @@ zones! {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(untagged)]
 pub(super) enum Member {
-    Object(String),
+    Object(ZoneObject),
     Filler { filler: u64 },
     // Retain old fixture/save values with missing, nonstandard or annotated counts.
     Legacy(Value),
 }
 
+/// A zone's physical object. It shares its identifier with the table entry it was placed
+/// from, so finding that entry again is a pointer comparison instead of a hash lookup.
+#[derive(Clone)]
+pub(super) struct ZoneObject {
+    id: Arc<str>,
+    slot: Option<ObjectSlot>,
+}
+
+impl ZoneObject {
+    fn slot_in(&self, objects: &ObjectTable) -> Option<ObjectSlot> {
+        self.slot
+            .filter(|&slot| {
+                objects
+                    .key_at(slot)
+                    .is_some_and(|key| Arc::ptr_eq(key, &self.id))
+            })
+            .or_else(|| objects.slot(&self.id))
+    }
+}
+
+impl PartialEq for ZoneObject {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+}
+
+impl Eq for ZoneObject {}
+
+// Zone dumps print the identifier alone, as they did before slots were kept.
+impl fmt::Debug for ZoneObject {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Debug::fmt(&*self.id, f)
+    }
+}
+
+impl Serialize for ZoneObject {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        serializer.serialize_str(&self.id)
+    }
+}
+
 impl Member {
+    /// The zone entry for an object of `objects`, sharing that table's identifier.
+    pub(super) fn placed(objects: &ObjectTable, id: &str) -> Self {
+        let slot = objects.slot(id);
+        let id = slot
+            .and_then(|slot| objects.key_at(slot))
+            .map_or_else(|| Arc::from(id), Arc::clone);
+        Self::Object(ZoneObject { id, slot })
+    }
+
     pub(super) fn from_legacy(value: Value) -> Self {
         if let Value::String(id) = value {
-            return Self::Object(id);
+            return Self::Object(ZoneObject {
+                id: Arc::from(id),
+                slot: None,
+            });
         }
         if let Some(fields) = value.as_object()
             && fields.len() == 1
@@ -139,9 +197,22 @@ impl Member {
 
     pub(super) fn id(&self) -> Option<&str> {
         match self {
-            Self::Object(id) => Some(id),
+            Self::Object(object) => Some(&object.id),
             Self::Filler { .. } | Self::Legacy(_) => None,
         }
+    }
+
+    /// The object's slot in `objects`: `None` for anonymous entries, an error for an
+    /// identifier the table does not hold.
+    pub(super) fn slot(&self, objects: &ObjectTable) -> Option<crate::Result<ObjectSlot>> {
+        let Self::Object(object) = self else {
+            return None;
+        };
+        Some(
+            object
+                .slot_in(objects)
+                .ok_or_else(|| crate::invalid(format!("unknown object: {}", object.id))),
+        )
     }
 
     pub(super) fn observed_width(&self) -> Option<u64> {

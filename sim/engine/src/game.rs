@@ -58,7 +58,7 @@ use core::{fmt, result};
 use internal::memo::memoized;
 use knowledge::ViewerKnowledge;
 use object_state::ObjectState;
-use object_table::{ObjectNumbers, ObjectTable};
+use object_table::{Locate, ObjectNumbers, ObjectSlot, ObjectTable};
 use player_state::{Leader, Member, Players, Pp, Seat, Zone, Zones};
 use randomness::{RandomCursors, RandomScripts};
 use rule_event::EventCause;
@@ -556,7 +556,7 @@ impl Game {
                     }) {
                         return Err(invalid(format!("duplicate physical id: {id}")));
                     }
-                    ids.push(Member::Object(id));
+                    ids.push(Member::placed(&objects, &id));
                 }
                 zones.insert(kind, ids);
             }
@@ -792,11 +792,24 @@ impl Game {
         self.import_event_occurrences(semantic)
     }
 
-    fn object(&self, id: &str) -> Result<&Object> {
+    fn object(&self, object: impl Locate) -> Result<&Object> {
+        let slot = object.slot(&self.state.objects)?;
         self.state
             .objects
-            .get(id)
-            .ok_or_else(|| invalid(format!("unknown object: {id}")))
+            .at(slot)
+            .ok_or_else(|| invalid("unknown object slot"))
+    }
+
+    /// Finds an object once, so the queries that follow skip the identifier lookup.
+    fn locate(&self, object: impl Locate) -> Result<ObjectSlot> {
+        object.slot(&self.state.objects)
+    }
+
+    fn slot_id(&self, slot: ObjectSlot) -> Result<&str> {
+        self.state
+            .objects
+            .id_at(slot)
+            .ok_or_else(|| invalid("unknown object slot"))
     }
     fn object_mut(&mut self, id: &str) -> Result<&mut Object> {
         self.state
@@ -839,6 +852,13 @@ impl Game {
         self.zone(seat, zone).iter().filter_map(Member::id)
     }
 
+    /// The zone's objects in order, without looking their identifiers up again.
+    fn zone_slots(&self, seat: &str, zone: &str) -> impl Iterator<Item = Result<ObjectSlot>> {
+        self.zone(seat, zone)
+            .iter()
+            .filter_map(|member| member.slot(&self.state.objects))
+    }
+
     fn zone_ids_owned(&self, seat: &str, zone: &str) -> Vec<String> {
         self.zone_ids(seat, zone).map(str::to_owned).collect()
     }
@@ -853,8 +873,8 @@ impl Game {
             .or_else(|| self.catalog.printing_slot(&object.card))
     }
 
-    fn information_source(&self, id: &str) -> Result<&Object> {
-        Ok(self.information_source_for(self.object(id)?))
+    fn information_source(&self, object: impl Locate) -> Result<&Object> {
+        Ok(self.information_source_for(self.object(object)?))
     }
 
     fn information_source_for<'game>(&'game self, object: &'game Object) -> &'game Object {
@@ -864,8 +884,8 @@ impl Game {
             .and_then(|evolved_id| self.state.objects.get(evolved_id))
             .unwrap_or(object)
     }
-    fn information_print(&self, id: &str) -> Result<(&str, usize)> {
-        let object = self.object(id)?;
+    fn information_print(&self, object: impl Locate) -> Result<(&str, usize)> {
+        let object = self.object(object)?;
         if let Some(copied) = &object.copied_characteristics {
             return Ok((&copied.print.card, copied.print.face));
         }
@@ -902,8 +922,8 @@ impl Game {
         Ok((&source.card, face, self.object_printing_slot(source)))
     }
 
-    fn face(&self, id: &str) -> Result<&Value> {
-        let (card, face, slot) = self.information_face(self.object(id)?)?;
+    fn face(&self, object: impl Locate) -> Result<&Value> {
+        let (card, face, slot) = self.information_face(self.object(object)?)?;
         self.catalog.face_at(slot, card, face)
     }
 
@@ -911,7 +931,7 @@ impl Game {
         let (card, face, slot) = self.information_face(object)?;
         self.catalog.printed_face(slot, card, face)
     }
-    fn object_type(&self, id: &str) -> Result<&str> {
+    fn object_type(&self, object: impl Locate) -> Result<&str> {
         // Intern these spellings to reuse results without allocating owned type strings.
         const CACHEABLE_CARD_TYPES: [&str; 18] = [
             "フォロワー",
@@ -933,26 +953,27 @@ impl Game {
             "EP",
             "SEP",
         ];
+        let slot = self.locate(object)?;
         let known = memoized(
             self.content(),
-            id,
+            slot,
             |facts| &mut facts.object_type,
             || {
-                self.current_object_type(id).map(|kind| {
+                self.current_object_type(slot).map(|kind| {
                     CACHEABLE_CARD_TYPES
                         .into_iter()
                         .find(|known| *known == kind)
                 })
             },
         )?;
-        known.map_or_else(|| self.current_object_type(id), Ok)
+        known.map_or_else(|| self.current_object_type(slot), Ok)
     }
 
-    fn current_object_type(&self, id: &str) -> Result<&str> {
-        if let Some(kind) = self.internal_effective_kind(id)? {
+    fn current_object_type(&self, slot: ObjectSlot) -> Result<&str> {
+        if let Some(kind) = self.internal_effective_kind(slot)? {
             return Ok(kind);
         }
-        let object = self.object(id)?;
+        let object = self.object(slot)?;
         Ok(object
             .state
             .text(ObjectText::CardType)

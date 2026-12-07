@@ -13,6 +13,7 @@ use crate::game::internal::grant;
 use crate::game::internal::source::SourceSnapshot;
 use crate::game::internal::{DamageOccurrence, SubjectHistoryEvent};
 use crate::game::object_state::ObjectNumber;
+use crate::game::object_table::Locate;
 #[cfg(feature = "runner")]
 use crate::game::{Numbering, Step};
 use crate::game::{int, string};
@@ -280,7 +281,7 @@ impl Game {
         self.check_internal_resources()
     }
 
-    fn timing_abilities(&self, holder: &str) -> Result<Vec<EffectiveAbility>> {
+    fn timing_abilities(&self, holder: impl Locate) -> Result<Vec<EffectiveAbility>> {
         Ok(self
             .internal_effective_abilities(holder)?
             .iter()
@@ -398,9 +399,10 @@ impl Game {
         let mut keywords = None;
         let mut power = None;
         for holder in self.field_ids() {
-            self.require_internal_abilities(&holder, "field attack observer")?;
-            let controller = player_id(&self.object(&holder)?.controller)?;
-            for ability in self.timing_abilities(&holder)? {
+            let slot = self.locate(&holder)?;
+            self.require_internal_abilities(slot, "field attack observer")?;
+            let controller = player_id(&self.object(slot)?.controller)?;
+            for ability in self.timing_abilities(slot)? {
                 let Some(plan) = filter(&ability.node) else {
                     continue;
                 };
@@ -651,8 +653,9 @@ impl Game {
             .collect::<Vec<_>>();
         let mut observers = Vec::new();
         for holder in holders {
-            self.require_internal_abilities(&holder, "field damage observer")?;
-            let controller = player_id(&self.object(&holder)?.controller)?;
+            let slot = self.locate(&holder)?;
+            self.require_internal_abilities(slot, "field damage observer")?;
+            let controller = player_id(&self.object(slot)?.controller)?;
             for ability in self.damage_abilities(&holder)? {
                 let Some(trigger) = &ability.definition.node.trigger else {
                     continue;
@@ -779,9 +782,10 @@ impl Game {
             };
             let mut observers = Vec::new();
             for holder in self.field_ids() {
-                self.require_internal_abilities(&holder, "field life observer")?;
-                let controller = player_id(&self.object(&holder)?.controller)?;
-                for ability in self.timing_abilities(&holder)? {
+                let slot = self.locate(&holder)?;
+                self.require_internal_abilities(slot, "field life observer")?;
+                let controller = player_id(&self.object(slot)?.controller)?;
+                for ability in self.timing_abilities(slot)? {
                     let Some(trigger) = &ability.node.trigger else {
                         continue;
                     };
@@ -864,12 +868,14 @@ impl Game {
         let static_grants_possible = self.may_have_static_grant_providers();
         let mut candidates = Vec::new();
         for seat in ["P1", "P2"] {
-            for holder in self
-                .zone_ids(seat, "field")
-                .chain(self.zone_ids(seat, "ex"))
-                .chain(self.zone_ids(seat, "cemetery"))
+            for slot in self
+                .zone_slots(seat, "field")
+                .chain(self.zone_slots(seat, "ex"))
+                .chain(self.zone_slots(seat, "cemetery"))
             {
-                let object = self.object(holder)?;
+                let slot = slot?;
+                let holder = self.slot_id(slot)?;
+                let object = self.object(slot)?;
                 let zone = match object.zone.as_str() {
                     "ex" => ZoneKind::Ex,
                     "cemetery" => ZoneKind::Cemetery,
@@ -877,15 +883,15 @@ impl Game {
                 };
                 if !static_grants_possible
                     && self
-                        .admitted_front_without_local_definitions(holder, object)
+                        .admitted_front_without_local_definitions(slot, object)
                         .is_some_and(|card| !card.front_observes_phase(zone))
                 {
                     continue;
                 }
-                if zone == ZoneKind::Cemetery && !self.effective_printing_loaded(holder)? {
+                if zone == ZoneKind::Cemetery && !self.effective_printing_loaded(slot)? {
                     continue;
                 }
-                for ability in self.timing_abilities(holder)? {
+                for ability in self.timing_abilities(slot)? {
                     let Some(trigger) = &ability.node.trigger else {
                         continue;
                     };
@@ -903,7 +909,7 @@ impl Game {
                         let Some((binding, predicate)) = phase_branch else {
                             continue;
                         };
-                        let controller = player_id(&self.object(holder)?.controller)?;
+                        let controller = player_id(&self.object(slot)?.controller)?;
                         let player = if controller == actor {
                             PlayerRef::Controller {}
                         } else {

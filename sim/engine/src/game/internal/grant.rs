@@ -5,6 +5,7 @@ use super::{Execution, Game, InstructionOutcome, Result, invalid, unsupported};
 use crate::game::Object;
 use crate::game::internal::memo::memoized;
 use crate::game::memo::Shared;
+use crate::game::object_table::{Locate, ObjectSlot};
 use crate::game::player::Viewer;
 use crate::game::player::observation::{EffectSource, InstalledChange, InstalledEffect};
 use crate::ir::events::subject::{SubjectFields, SubjectFilter};
@@ -412,13 +413,14 @@ impl Game {
         .printed(identity.clone()))
     }
 
-    pub(in crate::game) fn card_traits(&self, holder: &str) -> Result<BTreeSet<String>> {
+    pub(in crate::game) fn card_traits(&self, holder: impl Locate) -> Result<BTreeSet<String>> {
+        let holder = self.locate(holder)?;
         let object = self.object(holder)?;
         let mut traits = self.printed_face(object)?.traits.clone()?;
         if let Some(state) = self
             .state
             .ir_keywords
-            .get(holder)
+            .get(self.slot_id(holder)?)
             .filter(|state| object.zone == "field" && state.generation == object.generation)
         {
             traits.extend(
@@ -441,12 +443,21 @@ impl Game {
             })
     }
 
-    pub(in crate::game::internal) fn internal_has_local_definitions(&self, holder: &str) -> bool {
-        self.state.ir_keywords.get(holder).is_some_and(|state| {
-            self.state
-                .objects
-                .get(holder)
-                .is_some_and(|object| object.generation == state.generation)
+    pub(in crate::game::internal) fn internal_has_local_definitions(
+        &self,
+        holder: impl Locate,
+    ) -> bool {
+        if self.state.ir_keywords.is_empty() {
+            return false;
+        }
+        let Ok(holder) = self.locate(holder) else {
+            return false;
+        };
+        let (Ok(id), Ok(object)) = (self.slot_id(holder), self.object(holder)) else {
+            return false;
+        };
+        self.state.ir_keywords.get(id).is_some_and(|state| {
+            object.generation == state.generation
                 && state.grants.iter().any(|grant| {
                     !grant.definitions.is_empty() || grant.keywords.contains("single_drive")
                 })
@@ -455,8 +466,9 @@ impl Game {
 
     pub(in crate::game::internal) fn internal_local_abilities(
         &self,
-        holder: &str,
+        holder: impl Locate,
     ) -> Result<Shared<EffectiveAbility>> {
+        let holder = self.locate(holder)?;
         memoized(
             self.content(),
             holder,
@@ -470,7 +482,7 @@ impl Game {
 
     fn local_abilities_matching(
         &self,
-        holder: &str,
+        holder: ObjectSlot,
         include: impl Fn(&Ability) -> bool + Copy,
     ) -> Result<Vec<EffectiveAbility>> {
         let mut result = self
@@ -490,7 +502,7 @@ impl Game {
         if let Some(state) = self
             .state
             .ir_keywords
-            .get(holder)
+            .get(self.slot_id(holder)?)
             .filter(|state| state.generation == object.generation)
         {
             for grant in state.grants.iter().filter(|grant| grant.active()) {
@@ -534,8 +546,9 @@ impl Game {
 
     pub(in crate::game::internal) fn internal_effective_abilities(
         &self,
-        holder: &str,
+        holder: impl Locate,
     ) -> Result<Shared<EffectiveAbility>> {
+        let holder = self.locate(holder)?;
         memoized(
             self.content(),
             holder,
@@ -553,9 +566,10 @@ impl Game {
 
     pub(in crate::game::internal) fn effective_abilities_matching(
         &self,
-        holder: &str,
+        holder: impl Locate,
         include: impl Fn(&Ability) -> bool + Copy,
     ) -> Result<Vec<EffectiveAbility>> {
+        let holder = self.locate(holder)?;
         if self.treasure_abilities_inactive(holder)? {
             return Ok(Vec::new());
         }
@@ -565,7 +579,7 @@ impl Game {
 
     fn effective_with_static_grants(
         &self,
-        holder: &str,
+        holder: ObjectSlot,
         mut result: Vec<EffectiveAbility>,
         include: impl Fn(&Ability) -> bool + Copy,
     ) -> Result<Vec<EffectiveAbility>> {
@@ -666,13 +680,13 @@ impl Game {
 
     pub(in crate::game) fn internal_granted_keywords(
         &self,
-        holder: &str,
+        holder: ObjectSlot,
     ) -> Result<BTreeSet<String>> {
         let object = self.object(holder)?;
         Ok(self
             .state
             .ir_keywords
-            .get(holder)
+            .get(self.slot_id(holder)?)
             .filter(|state| object.zone == "field" && state.generation == object.generation)
             .into_iter()
             .flat_map(|state| &state.grants)

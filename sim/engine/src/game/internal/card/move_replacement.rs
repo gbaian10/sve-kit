@@ -74,14 +74,15 @@ impl Game {
         if to != "cemetery" || self.object(id)?.zone != "field" || self.restricted(id, "banish")? {
             return Ok(false);
         }
-        for provider in self.field_ids() {
-            for located in &self.internal_effective_abilities(&provider)? {
+        for provider in self.field_slots() {
+            let provider = provider?;
+            for located in &self.internal_effective_abilities(provider)? {
                 if located.node.active_zones != [ZoneKind::Field]
                     || !static_declarations::contains(&located.node, Family::MoveReplacement)
                 {
                     continue;
                 }
-                let execution = self.provider_execution(&provider, None)?;
+                let execution = self.provider_execution(self.slot_id(provider)?, None)?;
                 for effect in &located.node.declarations {
                     let Some(shape) = projection(effect) else {
                         continue;

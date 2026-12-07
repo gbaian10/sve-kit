@@ -903,17 +903,18 @@ impl Game {
             .as_str()
             .ok_or_else(|| crate::invalid("damage source"))?;
         for provider in self.prevention_providers() {
-            let zone = if self.object(&provider)?.zone == "equipment" {
+            let slot = self.locate(&provider)?;
+            let zone = if self.object(slot)?.zone == "equipment" {
                 ZoneKind::Equipment
             } else {
                 ZoneKind::Field
             };
-            let (card, _) = self.internal_effective_print(&provider)?;
-            if !self.is_printing_loaded(&card) && !self.internal_has_local_definitions(&provider) {
+            let (card, _) = self.internal_effective_print(slot)?;
+            if !self.is_printing_loaded(&card) && !self.internal_has_local_definitions(slot) {
                 continue;
             }
             let abilities = self
-                .internal_effective_abilities(&provider)?
+                .internal_effective_abilities(slot)?
                 .iter()
                 .filter(|ability| {
                     ability.node.active_zones == [zone]

@@ -4,6 +4,7 @@ use super::observation::{EffectOrigin, SourceIdentity};
 use super::{Execution, Game, Result, Slot, invalid, unsupported};
 use crate::game::limit_break::TREASURE;
 use crate::game::object_state::{ObjectNumber, ObjectText};
+use crate::game::object_table::Locate;
 use crate::game::player::Viewer;
 use crate::game::{Frame, Object};
 use crate::ir::events::numbers;
@@ -628,9 +629,14 @@ impl Game {
 
     // EX display and Current reads share the existing state semantics; EX stat modifiers
     // are not admitted, and SourceInformation keeps its printed snapshot policy.
-    pub(in crate::game) fn internal_ex_follower_stat(&self, id: &str, stat: Stat) -> Result<i64> {
-        let object = self.object(id)?;
-        if object.zone != "ex" || !self.object_type(id)?.contains("フォロワー") {
+    pub(in crate::game) fn internal_ex_follower_stat(
+        &self,
+        id: impl Locate,
+        stat: Stat,
+    ) -> Result<i64> {
+        let slot = self.locate(id)?;
+        let object = self.object(slot)?;
+        if object.zone != "ex" || !self.object_type(slot)?.contains("フォロワー") {
             return Err(unsupported("EX stats require EX followers"));
         }
         object

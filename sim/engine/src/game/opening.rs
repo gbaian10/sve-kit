@@ -223,8 +223,8 @@ impl Game {
     fn place_start_amulet(&mut self, seat: &str, id: &str) -> Result<()> {
         let player_before = self.player_movement_before(&[id.into()]);
         self.remove_zone_member(seat, "deck", id)?;
-        self.zone_mut(seat, Zone::Field)?
-            .push(Member::Object(id.into()));
+        let member = Member::placed(&self.state.objects, id);
+        self.zone_mut(seat, Zone::Field)?.push(member);
         let object = self.object_mut(id)?;
         object.zone = "field".into();
         object.generation = object.generation.saturating_add(1);
