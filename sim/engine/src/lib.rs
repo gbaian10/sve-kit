@@ -26,7 +26,7 @@ mod random;
 
 /// Authority-only diagnostics; player interfaces return reason-free submission results.
 /// Classify the failed contract, never words in the diagnostic message.
-#[derive(Debug, Clone, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum EngineFailure {
     /// A formal play cannot complete its mandatory targets or full payment.
     #[error("illegal play: {0}")]
