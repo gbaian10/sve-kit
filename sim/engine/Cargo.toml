@@ -31,6 +31,8 @@ rand = { version = "=0.10.4", default-features = false, features = [
     "unbiased",
 ] }
 rand_chacha = { version = "=0.10.0", default-features = false }
-foldhash = "0.2"
+# Without std: the object table needs none, and enabling it would also reseed the maps that
+# jsonschema already builds through hashbrown.
+foldhash = { version = "0.2", default-features = false }
 sve-battle-contract = { path = "../battle-contract" }
 sve-scenario-runner = { path = "../scenario-runner", optional = true }
