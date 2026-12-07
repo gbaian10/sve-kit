@@ -3,6 +3,7 @@
 use super::duration::{TurnInterval, TurnWindow};
 use super::grant::GrantOrigin;
 use super::{Execution, Game, InstructionOutcome, Result, Selector, unsupported};
+use crate::game::object_table::Locate;
 use crate::game::player::Viewer;
 use crate::game::player::observation::InstalledEffect;
 use crate::ir::ability_suppression::supported;
@@ -61,11 +62,15 @@ pub(super) fn check_loss(action: &Action) -> Result<()> {
 }
 
 impl Game {
-    fn suppression_state(&self, holder: &str) -> Option<&SuppressionState> {
-        let object = self.state.objects.get(holder)?;
+    fn suppression_state(&self, holder: impl Locate) -> Option<&SuppressionState> {
+        if self.state.ir_ability_suppression.is_empty() {
+            return None;
+        }
+        let slot = self.locate(holder).ok()?;
+        let object = self.object(slot).ok()?;
         self.state
             .ir_ability_suppression
-            .get(holder)
+            .get(self.slot_id(slot).ok()?)
             .filter(|state| object.zone == "field" && state.generation == object.generation)
     }
 
@@ -80,7 +85,7 @@ impl Game {
 
     pub(in crate::game) fn internal_suppresses_printed(
         &self,
-        holder: &str,
+        holder: impl Locate,
         card: &str,
         face: usize,
     ) -> bool {
@@ -93,7 +98,7 @@ impl Game {
 
     pub(in crate::game::internal) fn internal_suppresses_grant(
         &self,
-        holder: &str,
+        holder: impl Locate,
         origin: &GrantOrigin,
     ) -> bool {
         self.suppression_state(holder).is_some_and(|state| {
@@ -104,7 +109,10 @@ impl Game {
         })
     }
 
-    pub(in crate::game::internal) fn internal_suppresses_racing(&self, holder: &str) -> bool {
+    pub(in crate::game::internal) fn internal_suppresses_racing(
+        &self,
+        holder: impl Locate,
+    ) -> bool {
         self.suppression_state(holder).is_some_and(|state| {
             state
                 .effects

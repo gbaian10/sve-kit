@@ -28,12 +28,12 @@ fn position_of(items: &[Member], id: &str) -> Option<u64> {
     None
 }
 
-fn insert_at(items: &mut Vec<Member>, id: &str, offset: u64) {
+fn insert_at(items: &mut Vec<Member>, member: Member, offset: u64) {
     let mut skipped = 0_u64;
     for index in 0..items.len() {
         let count = items[index].placement_width();
         if offset == skipped {
-            items.insert(index, Member::Object(id.into()));
+            items.insert(index, member);
             return;
         }
         if offset < skipped.saturating_add(count) {
@@ -42,7 +42,7 @@ fn insert_at(items: &mut Vec<Member>, id: &str, offset: u64) {
                 index..=index,
                 [
                     Member::Filler { filler: before },
-                    Member::Object(id.into()),
+                    member,
                     Member::Filler {
                         filler: count.saturating_sub(before),
                     },
@@ -52,7 +52,7 @@ fn insert_at(items: &mut Vec<Member>, id: &str, offset: u64) {
         }
         skipped = skipped.saturating_add(count);
     }
-    items.push(Member::Object(id.into()));
+    items.push(member);
 }
 
 impl Game {
@@ -152,6 +152,7 @@ impl Game {
         }
         let mut offsets = BTreeMap::<(Seat, Zone), u64>::new();
         for plan in &plans {
+            let member = Member::placed(&self.state.objects, &plan.previous.id);
             let items = self.zone_mut(plan.controller.name(), plan.destination)?;
             let index = match position {
                 Some(Position::Top {}) => Some(0),
@@ -163,10 +164,10 @@ impl Game {
                     .entry((plan.controller, plan.destination))
                     .or_default();
                 let index = index.saturating_add(*added);
-                insert_at(items, &plan.previous.id, index);
+                insert_at(items, member, index);
                 *added = added.saturating_add(1);
             } else {
-                items.push(Member::Object(plan.previous.id.clone()));
+                items.push(member);
             }
         }
         for plan in &mut plans {

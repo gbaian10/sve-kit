@@ -7,6 +7,7 @@ use super::{
 use crate::game::Numbering;
 use crate::game::internal::observation::ObjectLink;
 use crate::game::object_state::Flag;
+use crate::game::object_table::Locate;
 use crate::game::player::QuickChoice;
 use crate::game::player::Viewer;
 use crate::game::player::observation::zone;
@@ -204,11 +205,15 @@ impl Game {
                 && self.active() == seat)
     }
 
-    pub(in crate::game::internal) fn internal_quick_spell(&self, holder: &str) -> Result<bool> {
-        self.require_internal_abilities(holder, "Quick permission")?;
-        for ability in self.printed_ability_plans_matching(holder, card_permission)? {
+    pub(in crate::game::internal) fn internal_quick_spell(
+        &self,
+        holder: impl Locate,
+    ) -> Result<bool> {
+        let slot = self.locate(holder)?;
+        self.require_internal_abilities(slot, "Quick permission")?;
+        for ability in self.printed_ability_plans_matching(slot, card_permission)? {
             if let Some(condition) = card_condition(&ability.node) {
-                let execution = self.provider_execution(holder, None)?;
+                let execution = self.provider_execution(self.slot_id(slot)?, None)?;
                 if execution.boolean(self, condition)?.0 {
                     return Ok(true);
                 }
@@ -303,14 +308,15 @@ impl Game {
             .into_iter()
             .flat_map(|zone| self.zone_ids(seat, zone).enumerate())
         {
-            let object = self.object(holder)?;
+            let slot = self.locate(holder)?;
+            let object = self.object(slot)?;
             if object.controller != seat
                 || object.state.signed_face_or_front() != 0
                 || object.state.is(Flag::Silenced)
             {
                 continue;
             }
-            let abilities = self.printed_ability_plans_matching(holder, |ability| {
+            let abilities = self.printed_ability_plans_matching(slot, |ability| {
                 ability.kind == AbilityKind::Spell || printed_activation(ability)
             })?;
             for located in abilities {

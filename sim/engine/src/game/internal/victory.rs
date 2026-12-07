@@ -38,12 +38,13 @@ pub(super) fn check_static(located: &Located<Ability>) -> Result<()> {
 
 impl Game {
     pub(in crate::game) fn internal_result_forbidden(&self, seat: &str, win: bool) -> Result<bool> {
-        for provider in self.field_ids() {
-            if !self.effective_printing_loaded(&provider)? {
+        for provider in self.field_slots() {
+            let provider = provider?;
+            if !self.effective_printing_loaded(provider)? {
                 continue;
             }
-            let own = self.object(&provider)?.controller == seat;
-            for located in &self.internal_printed_abilities(&provider)? {
+            let own = self.object(provider)?.controller == seat;
+            for located in &self.internal_printed_abilities(provider)? {
                 if !victory::is_static(&located.node) {
                     continue;
                 }

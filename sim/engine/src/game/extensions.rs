@@ -53,8 +53,8 @@ impl Game {
         let player_before = self.player_movement_before(&[id.into()]);
         let previous = self.object(id)?.clone();
         self.remove_zone_member(&previous.controller, "field", id)?;
-        self.zone_mut(controller, super::Zone::Field)?
-            .push(super::Member::Object(id.into()));
+        let member = super::Member::placed(&self.state.objects, id);
+        self.zone_mut(controller, super::Zone::Field)?.push(member);
         let object = self.object_mut(id)?;
         object.controller = controller.into();
         // A previous evolution does not grant attack permission after control changes (Q534).

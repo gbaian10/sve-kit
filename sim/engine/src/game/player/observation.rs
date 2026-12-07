@@ -40,6 +40,7 @@ use crate::battle::{
 use crate::game::internal::{observed_processing, public_number_declaration, zone_capacity};
 use crate::game::knowledge::Knowledge;
 use crate::game::object_state::Flag;
+use crate::game::object_table::{Locate, ObjectSlot};
 use crate::game::{Game, Object};
 use crate::ir::{EvolutionState, Phase, Posture, Stat};
 use crate::{Result, invalid};
@@ -761,14 +762,15 @@ impl Game {
         id: &str,
     ) -> Result<CardObservation> {
         let handle = self.observed_object_handle(perspective, id)?;
-        let object = self.object(id)?;
+        let slot = self.locate(id)?;
+        let object = self.object(slot)?;
         let face_up = face_up(object)?;
         Ok(CardObservation {
             handle,
-            physical: self.physical_card_face(id)?,
-            public: self.public_card_disclosure(id)?,
+            physical: self.physical_card_face(slot)?,
+            public: self.public_card_disclosure(slot)?,
             face_up,
-            properties: self.observed_card_properties(perspective, id)?,
+            properties: self.observed_card_properties(perspective, slot)?,
         })
     }
 
@@ -789,7 +791,7 @@ impl Game {
         Ok(handle)
     }
 
-    pub(in crate::game) fn physical_card_face(&self, id: &str) -> Result<CardFace> {
+    pub(in crate::game) fn physical_card_face(&self, id: impl Locate) -> Result<CardFace> {
         let object = self.object(id)?;
         Ok(CardFace {
             card: object.card.clone(),
@@ -816,16 +818,17 @@ impl Game {
     pub(in crate::game) fn observed_card_properties(
         &self,
         perspective: Viewer,
-        id: &str,
+        holder: impl Locate,
     ) -> Result<CardProperties> {
-        let object = self.object(id)?;
+        let slot = self.locate(holder)?;
+        let object = self.object(slot)?;
         let (card, face) = if let Some(copied) = &object.copied_characteristics {
             (
                 &copied.print.card,
                 u64::try_from(copied.print.face).map_err(invalid)?,
             )
         } else {
-            let source = self.information_source(id)?;
+            let source = self.information_source_for(object);
             let face = source
                 .state
                 .face_ordinal()
@@ -833,14 +836,14 @@ impl Game {
             (&source.card, face)
         };
         let state = card_state_visible(perspective, object)
-            .then(|| self.observed_card_state(perspective, id, object))
+            .then(|| self.observed_card_state(perspective, slot, object))
             .transpose()?;
         Ok(CardProperties {
             card: card.clone(),
             face,
-            names: self.card_names(id)?,
-            kind: self.object_type(id)?.into(),
-            traits: self.card_traits(id)?.into_iter().collect(),
+            names: self.card_names(slot)?,
+            kind: self.object_type(slot)?.into(),
+            traits: self.card_traits(slot)?.into_iter().collect(),
             owner: viewer(&object.owner)?,
             controller: viewer(&object.controller)?,
             state,
@@ -850,9 +853,10 @@ impl Game {
     fn observed_card_state(
         &self,
         perspective: Viewer,
-        id: &str,
+        slot: ObjectSlot,
         object: &Object,
     ) -> Result<CardState> {
+        let id = self.slot_id(slot)?;
         let mut counters = Vec::new();
         if let Some(values) = object.state.counters() {
             for (key, amount) in values {
@@ -870,13 +874,13 @@ impl Game {
             }
         }
         let follower_with_stats = matches!(object.zone.as_str(), "field" | "ex")
-            && self.object_type(id)?.contains("フォロワー");
+            && self.object_type(slot)?.contains("フォロワー");
         let stats = if follower_with_stats {
             let read = |stat| {
                 if object.zone == "ex" {
-                    self.internal_ex_follower_stat(id, stat)
+                    self.internal_ex_follower_stat(slot, stat)
                 } else {
-                    self.internal_numeric_stat(id, stat)
+                    self.internal_numeric_stat(slot, stat)
                 }
             };
             Some(Stats {
@@ -906,7 +910,7 @@ impl Game {
             },
             stats,
             keywords: self
-                .keywords(id)?
+                .keywords(slot)?
                 .iter()
                 .map(|key| {
                     let name = self.catalog.keyword_name(key);

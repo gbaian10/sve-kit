@@ -37,8 +37,8 @@ impl Game {
             };
             if controller != object.controller {
                 self.remove_zone_member(&object.controller, zone.name(), &object.id)?;
-                self.zone_mut(&controller, zone)?
-                    .push(super::Member::Object(object.id.clone()));
+                let member = super::Member::placed(&self.state.objects, &object.id);
+                self.zone_mut(&controller, zone)?.push(member);
                 self.object_mut(&object.id)?
                     .controller
                     .clone_from(&controller);
@@ -63,12 +63,13 @@ impl Game {
         let mut rules = BTreeMap::new();
         let mut destroyed = Vec::new();
         for id in self.field_ids() {
-            let object = self.object(&id)?.clone();
-            let empty_stack = self.keywords(&id)?.contains("stack")
+            let slot = self.locate(&id)?;
+            let object = self.object(slot)?.clone();
+            let empty_stack = self.keywords(slot)?.contains("stack")
                 && object.state.counter_or_zero("stack_counter") <= 0;
             let depleted = object.state.number_or_zero(ObjectNumber::Hp) <= 0;
             let bane = object.state.is(Flag::BaneDamaged);
-            let destroy = self.object_type(&id)?.contains("フォロワー")
+            let destroy = self.object_type(slot)?.contains("フォロワー")
                 && (depleted || (bane && !self.restricted(&id, "ability_destroy")?));
             if bane {
                 self.object_mut(&id)?

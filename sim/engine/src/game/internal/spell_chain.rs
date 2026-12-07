@@ -17,17 +17,18 @@ impl Game {
     pub(in crate::game::internal) fn internal_spell_chain(&self, player: PlayerId) -> Result<Nat> {
         let mut population = BTreeSet::new();
         let mut replaced = false;
-        for provider in self.field_ids() {
-            if !self.effective_printing_loaded(&provider)?
-                && !self.internal_has_local_definitions(&provider)
+        for provider in self.field_slots() {
+            let provider = provider?;
+            if !self.effective_printing_loaded(provider)?
+                && !self.internal_has_local_definitions(provider)
             {
                 continue;
             }
-            for located in &self.internal_effective_abilities(&provider)? {
+            for located in &self.internal_effective_abilities(provider)? {
                 let Some((who, objects, condition)) = spell_chain::projection(&located.node) else {
                     continue;
                 };
-                let execution = self.provider_execution(&provider, None)?;
+                let execution = self.provider_execution(self.slot_id(provider)?, None)?;
                 if execution.player(self, who)? == player && execution.boolean(self, condition)?.0 {
                     replaced = true;
                     population.extend(

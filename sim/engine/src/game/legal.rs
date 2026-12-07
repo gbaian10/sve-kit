@@ -26,13 +26,14 @@ impl<'game> AttackCheck<'game> {
             return Ok(vec![]);
         }
         let mut guards = Vec::new();
-        for guard in self.game.zone_ids(other(self.controller), "field") {
-            if self.game.object(guard)?.state.is(Flag::Acted)
-                && self.game.object_type(guard)?.contains("フォロワー")
+        for slot in self.game.zone_slots(other(self.controller), "field") {
+            let slot = slot?;
+            if self.game.object(slot)?.state.is(Flag::Acted)
+                && self.game.object_type(slot)?.contains("フォロワー")
             {
-                let keywords = self.game.keywords(guard)?;
+                let keywords = self.game.keywords(slot)?;
                 if keywords.contains("guard") && !keywords.contains("intimidate") {
-                    guards.push(guard);
+                    guards.push(self.game.slot_id(slot)?);
                 }
             }
         }
@@ -69,11 +70,12 @@ impl<'game> AttackCheck<'game> {
             if !self.can_attack_when_new {
                 return Ok(false);
             }
-            let object = game.object(target)?;
+            let slot = game.locate(target)?;
+            let object = game.object(slot)?;
             if object.controller == self.controller
                 || object.zone != "field"
-                || !game.object_type(target)?.contains("フォロワー")
-                || game.keywords(target)?.contains("intimidate")
+                || !game.object_type(slot)?.contains("フォロワー")
+                || game.keywords(slot)?.contains("intimidate")
                 || (!object.state.is(Flag::Acted) && !self.keywords.contains("assail"))
             {
                 return Ok(false);
@@ -236,19 +238,20 @@ impl Game {
         &'game self,
         id: &'game str,
     ) -> Result<Option<AttackCheck<'game>>> {
+        let slot = self.locate(id)?;
         if !self.card_runtime.is_empty() {
-            self.require_internal_abilities(id, "attack")?;
+            self.require_internal_abilities(slot, "attack")?;
         }
-        let object = self.object(id)?;
+        let object = self.object(slot)?;
         let seat = &object.controller;
         if object.zone != "field"
             || object.state.is(Flag::Acted)
             || seat != self.active()
-            || !self.object_type(id)?.contains("フォロワー")
+            || !self.object_type(slot)?.contains("フォロワー")
         {
             return Ok(None);
         }
-        let keywords = self.keywords(id)?;
+        let keywords = self.keywords(slot)?;
         let control_changed = object.state.is(Flag::ControlChangedThisTurn);
         let needs_entry_permission = object.state.is(Flag::EnteredThisTurn) || control_changed;
         let evolution_allows_attack = object.state.is(Flag::Evolved)
@@ -269,11 +272,14 @@ impl Game {
     }
 
     pub(super) fn targetable_by(&self, id: &str, controller: &str) -> Result<bool> {
-        if let Some(object) = self.state.objects.get(id)
+        if let Some(slot) = self.state.objects.slot(id)
+            && let Some(object) = self.state.objects.at(slot)
             && object.controller != controller
             && object.zone == "field"
         {
-            return self.keywords(id).map(|keywords| !keywords.contains("aura"));
+            return self
+                .keywords(slot)
+                .map(|keywords| !keywords.contains("aura"));
         }
         Ok(true)
     }

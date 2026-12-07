@@ -5,6 +5,7 @@ use super::{Ability, Game, KeywordId, Located, Result, invalid, unsupported};
 use crate::game::internal::player::CandidateLinks;
 use crate::game::limit_break::FINAL_LIMIT_BREAK_POSSIBLE;
 use crate::game::object_state::Flag;
+use crate::game::object_table::{Locate, ObjectSlot};
 use crate::game::{EventCause, Member, Seat, Zone};
 use crate::ir::events::{banish as banish_header, discard as discard_header};
 use crate::ir::lowering::PrintedKeyword;
@@ -28,18 +29,17 @@ impl Game {
 
     pub(in crate::game) fn internal_keywords(
         &self,
-        holder: &str,
+        holder: ObjectSlot,
     ) -> Result<Option<BTreeSet<String>>> {
         if !self.card_runtime.is_empty() {
             self.require_internal_abilities(holder, "keyword availability")?;
             self.require_ability_sources("keyword availability")?;
         }
         let object = self.object(holder)?;
-        let card = if let Some(copied) = &object.copied_characteristics {
-            &copied.print.card
-        } else {
-            &self.information_source(holder)?.card
-        };
+        let card = object.copied_characteristics.as_ref().map_or_else(
+            || &self.information_source_for(object).card,
+            |copied| &copied.print.card,
+        );
         if !self.is_printing_loaded(card) {
             return Ok(None);
         }
@@ -64,7 +64,10 @@ impl Game {
         Ok(Some(keywords))
     }
 
-    pub(in crate::game::internal) fn internal_racing_rush(&self, holder: &str) -> Result<bool> {
+    pub(in crate::game::internal) fn internal_racing_rush(
+        &self,
+        holder: impl Locate,
+    ) -> Result<bool> {
         let object = self.information_source(holder)?;
         Ok(object.zone == "field"
             && object.state.is(Flag::Racing)
@@ -104,9 +107,10 @@ impl Game {
                 zone.retain(|member| member.id() != Some(holder));
             }
         }
+        let member = Member::placed(&prospective.state.objects, holder);
         prospective
             .zone_mut(&previous.controller, Zone::Field)?
-            .push(Member::Object(holder.into()));
+            .push(member);
         if prospective.object(holder)?.state.is(Flag::Acted)
             || !prospective.keywords(holder)?.contains("guard")
         {

@@ -14,6 +14,7 @@ use crate::game::internal::{PlayPhase, TargetDeclaration};
 use crate::game::knowledge::PublishedKnowledge;
 use crate::game::legal::subsets;
 use crate::game::object_state::ObjectText;
+use crate::game::object_table::Locate;
 use crate::game::player::events::PendingCancelReason;
 use crate::game::rule_event::RuleEvent;
 use crate::ir::flip_cost as flip_payment;
@@ -1333,8 +1334,13 @@ impl Game {
         })
     }
 
-    pub(super) fn card_play_permission(&self, holder: &str, actor: PlayerId) -> Result<bool> {
-        let object = self.object(holder)?;
+    pub(super) fn card_play_permission(
+        &self,
+        holder: impl Locate,
+        actor: PlayerId,
+    ) -> Result<bool> {
+        let slot = self.locate(holder)?;
+        let object = self.object(slot)?;
         let seat = seat_name(actor)?;
         if (object.owner != seat && object.zone != "ex")
             || object.controller != seat
@@ -1345,13 +1351,14 @@ impl Game {
         {
             return Ok(false);
         }
+        let holder_id = self.slot_id(slot)?;
         if (object.zone == "cemetery"
-            && !self.internal_card_cemetery_play_allowed(holder, actor)?)
+            && !self.internal_card_cemetery_play_allowed(holder_id, actor)?)
             || (object.zone == "banish"
-                && !self.internal_card_banish_play_allowed(holder, actor)?)
-            || !self.internal_play_timing(actor, self.internal_quick_spell(holder)?)
-            || self.restricted(holder, "play")?
-            || self.internal_card_play_forbidden(holder, actor)?
+                && !self.internal_card_banish_play_allowed(holder_id, actor)?)
+            || !self.internal_play_timing(actor, self.internal_quick_spell(slot)?)
+            || self.restricted(holder_id, "play")?
+            || self.internal_card_play_forbidden(holder_id, actor)?
         {
             return Ok(false);
         }

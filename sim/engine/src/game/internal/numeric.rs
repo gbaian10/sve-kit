@@ -3,6 +3,7 @@
 pub(super) mod pilot;
 
 use crate::game::object_state::{Flag, ObjectNumber};
+use crate::game::object_table::Locate;
 use crate::game::player::Viewer;
 use crate::game::player::observation::InstalledEffect;
 use crate::game::{ObjectState, ObjectTable};
@@ -576,9 +577,14 @@ impl Game {
             })
     }
 
-    pub(in crate::game) fn internal_numeric_stat(&self, id: &str, stat: Stat) -> Result<i64> {
-        let object = self.object(id)?;
-        if object.zone != "field" || !self.object_type(id)?.contains("フォロワー") {
+    pub(in crate::game) fn internal_numeric_stat(
+        &self,
+        id: impl Locate,
+        stat: Stat,
+    ) -> Result<i64> {
+        let slot = self.locate(id)?;
+        let object = self.object(slot)?;
+        if object.zone != "field" || !self.object_type(slot)?.contains("フォロワー") {
             return Err(unsupported("numeric reads require field followers"));
         }
         let attack = number(&object.state, ObjectNumber::Power)?;
@@ -586,7 +592,7 @@ impl Game {
         let effective = if let Some(state) = self
             .state
             .ir_numeric
-            .get(id)
+            .get(self.slot_id(slot)?)
             .filter(|state| state.generation == object.generation)
         {
             let damage = number(&object.state, ObjectNumber::MaxHp)?

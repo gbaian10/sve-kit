@@ -38,14 +38,15 @@ impl Game {
         controller: PlayerId,
     ) -> Result<u64> {
         let mut count = 0_u64;
-        for provider in self.field_ids() {
-            for located in &self.internal_effective_abilities(&provider)? {
+        for provider in self.field_slots() {
+            let provider = provider?;
+            for located in &self.internal_effective_abilities(provider)? {
                 if located.node.active_zones != [ZoneKind::Field]
                     || !static_declarations::contains(&located.node, Family::TriggerMultiplicity)
                 {
                     continue;
                 }
-                let execution = self.provider_execution(&provider, None)?;
+                let execution = self.provider_execution(self.slot_id(provider)?, None)?;
                 for effect in &located.node.declarations {
                     let Some(shape) = projection(effect) else {
                         continue;

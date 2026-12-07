@@ -8,6 +8,7 @@ use crate::game::internal::memo::memoized;
 use crate::game::limit_break::TREASURE;
 use crate::game::memo::Shared;
 use crate::game::object_state::Flag;
+use crate::game::object_table::{Locate, ObjectSlot};
 use crate::ir::names;
 use crate::ir::{
     Ability, AbilityQualification, AssociationId, CardKind, CardName, Characteristics, ClassId,
@@ -86,7 +87,10 @@ fn unavailable(
 }
 
 impl Game {
-    pub(in crate::game::internal) fn internal_ub_enabled(&self, holder: &str) -> Result<bool> {
+    pub(in crate::game::internal) fn internal_ub_enabled(
+        &self,
+        holder: impl Locate,
+    ) -> Result<bool> {
         let player = self.player(&self.object(holder)?.controller)?;
         Ok(player.construction == "title"
             && self
@@ -96,7 +100,7 @@ impl Game {
     }
     pub(in crate::game) fn require_internal_abilities(
         &self,
-        holder: &str,
+        holder: impl Locate,
         query: &str,
     ) -> Result<()> {
         self.require_object_abilities(self.object(holder)?, query)
@@ -138,7 +142,7 @@ impl Game {
 
     pub(in crate::game::internal) fn effective_printing_loaded(
         &self,
-        holder: &str,
+        holder: impl Locate,
     ) -> Result<bool> {
         let (_, _, slot) = self.effective_print(self.object(holder)?)?;
         Ok(self.card_runtime.is_loaded(slot))
@@ -146,7 +150,7 @@ impl Game {
 
     pub(in crate::game::internal) fn internal_effective_print(
         &self,
-        holder: &str,
+        holder: impl Locate,
     ) -> Result<(String, usize)> {
         let (card, face, _) = self.effective_print(self.object(holder)?)?;
         Ok((card.into(), face))
@@ -198,8 +202,9 @@ impl Game {
 
     pub(in crate::game::internal) fn internal_printed_abilities(
         &self,
-        holder: &str,
+        holder: impl Locate,
     ) -> Result<Shared<PlannedAbility>> {
+        let holder = self.locate(holder)?;
         memoized(
             self.content(),
             holder,
@@ -208,16 +213,16 @@ impl Game {
         )
     }
 
-    pub(in crate::game::internal) fn printed_ability_plans<'game>(
-        &'game self,
-        holder: &str,
-    ) -> Result<impl Iterator<Item = PlannedAbility> + use<'game>> {
+    pub(in crate::game::internal) fn printed_ability_plans(
+        &self,
+        holder: ObjectSlot,
+    ) -> Result<impl Iterator<Item = PlannedAbility> + use<'_>> {
         self.printed_ability_plans_matching(holder, |_| true)
     }
 
     pub(in crate::game::internal) fn printed_ability_plans_matching<'game, F>(
         &'game self,
-        holder: &str,
+        holder: ObjectSlot,
         include: F,
     ) -> Result<impl Iterator<Item = PlannedAbility> + use<'game, F>>
     where
@@ -232,7 +237,7 @@ impl Game {
         })
     }
 
-    fn printed_plans(&self, holder: &str) -> Result<Shared<PrintedPlan>> {
+    fn printed_plans(&self, holder: ObjectSlot) -> Result<Shared<PrintedPlan>> {
         memoized(
             self.content(),
             holder,
@@ -267,8 +272,9 @@ impl Game {
     // A card can have a printed keyword while its zone prevents that keyword from acting.
     pub(in crate::game::internal) fn internal_characteristic_abilities(
         &self,
-        holder: &str,
+        holder: impl Locate,
     ) -> Result<&[PlannedAbility]> {
+        let holder = self.locate(holder)?;
         let object = self.object(holder)?;
         if self.card_runtime.is_empty() {
             if !object.state.is(Flag::Silenced) {
@@ -289,7 +295,7 @@ impl Game {
             return Err(unavailable(
                 card,
                 face,
-                holder,
+                self.slot_id(holder)?,
                 object.generation,
                 "printed ability set",
             ));

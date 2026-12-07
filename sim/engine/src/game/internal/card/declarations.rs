@@ -21,11 +21,12 @@ impl Game {
         holder: &str,
         actor: PlayerId,
     ) -> Result<bool> {
-        let object = self.object(holder)?;
-        if !self.is_object_printing_loaded(object) || !self.card_play_permission(holder, actor)? {
+        let slot = self.locate(holder)?;
+        let object = self.object(slot)?;
+        if !self.is_object_printing_loaded(object) || !self.card_play_permission(slot, actor)? {
             return Ok(false);
         }
-        let kind = self.object_type(holder)?;
+        let kind = self.object_type(slot)?;
         let field_card = matches!(
             kind,
             "フォロワー"
@@ -41,7 +42,7 @@ impl Game {
             }
             if kind != "スペル・トークン"
                 && self
-                    .printed_ability_plans_matching(holder, |ability| {
+                    .printed_ability_plans_matching(slot, |ability| {
                         ability.kind == AbilityKind::Spell
                     })?
                     .next()

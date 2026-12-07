@@ -31,13 +31,14 @@ impl Game {
         let AbilityOrigin::Keyword { keyword, .. } = &ability.source.origin else {
             return Ok(false);
         };
-        for provider in self.field_ids() {
-            if !self.effective_printing_loaded(&provider)?
-                || player_id(&self.object(&provider)?.controller)? == controller
+        for provider in self.field_slots() {
+            let provider = provider?;
+            if !self.effective_printing_loaded(provider)?
+                || player_id(&self.object(provider)?.controller)? == controller
             {
                 continue;
             }
-            for located in &self.internal_printed_abilities(&provider)? {
+            for located in &self.internal_printed_abilities(provider)? {
                 if trigger_restrictions::is_static(&located.node)
                     && located
                         .node

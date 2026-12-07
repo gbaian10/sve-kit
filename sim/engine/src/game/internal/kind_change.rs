@@ -1,6 +1,7 @@
 //! Kind changes leave numeric layers and all ability instances attached to the same generation.
 use super::duration::EffectEnd;
 use super::{Execution, Game, InstructionOutcome, Result, invalid, unsupported};
+use crate::game::object_table::Locate;
 use crate::ir::{
     Ability, AbilityKind, AbilityOrigin, AbilityQualification, Action, CardKind,
     CharacteristicPatch, DurationEnd, Effect, EffectId, EffectReference, Instruction, Located,
@@ -80,12 +81,14 @@ fn name(kind: CardKind, token: bool) -> Result<&'static str> {
 impl Game {
     pub(in crate::game) fn internal_effective_kind(
         &self,
-        id: &str,
+        holder: impl Locate,
     ) -> Result<Option<&'static str>> {
-        let object = self.object(id)?;
+        let slot = self.locate(holder)?;
+        let object = self.object(slot)?;
         if object.zone != "field" || self.card_runtime.is_empty() {
             return Ok(None);
         }
+        let id = self.slot_id(slot)?;
         let token = self.printed_face(object)?.kind.contains("トークン");
         for effect in self.card_runtime.kind_changes.iter().rev() {
             if effect.id == id
@@ -96,11 +99,11 @@ impl Game {
                 return name(effect.kind, token).map(Some);
             }
         }
-        if !self.effective_printing_loaded(id)? {
+        if !self.effective_printing_loaded(slot)? {
             return Ok(None);
         }
         let mut current = None;
-        let abilities = self.internal_characteristic_abilities(id)?;
+        let abilities = self.internal_characteristic_abilities(slot)?;
         let mut declarations = abilities
             .iter()
             .flat_map(|ability| &ability.node.declarations)

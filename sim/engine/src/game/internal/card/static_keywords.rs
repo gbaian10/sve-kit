@@ -2,6 +2,7 @@ use super::super::{admission, grant};
 use super::{Ability, Game, Located, Result, unsupported};
 use crate::game::internal::memo::{StaticGrants, memoized};
 use crate::game::memo::Shared;
+use crate::game::object_table::{Locate, ObjectSlot};
 use crate::game::{Object, Seat, object_state::Flag};
 use crate::ir::static_declarations::{self, Family};
 use crate::ir::{
@@ -226,7 +227,7 @@ pub(in crate::game::internal) fn payment_dependent(located: &Located<Ability>) -
 impl Game {
     pub(in crate::game::internal) fn admitted_front_without_local_definitions(
         &self,
-        holder: &str,
+        holder: impl Locate,
         object: &Object,
     ) -> Option<&admission::AdmittedCard> {
         if !object.uses_unmodified_front_face()
@@ -248,15 +249,17 @@ impl Game {
     pub(super) fn may_have_static_grant_providers(&self) -> bool {
         // Use the same proof as the live provider scan, including sources that need validation.
         self.static_grant_providers().any(|source| {
-            self.state
-                .objects
-                .get(source)
-                .and_then(|object| self.admitted_front_without_local_definitions(source, object))
+            self.locate(source)
+                .ok()
+                .and_then(|slot| {
+                    let object = self.object(slot).ok()?;
+                    self.admitted_front_without_local_definitions(slot, object)
+                })
                 .is_none_or(admission::AdmittedCard::front_has_static_grant)
         })
     }
 
-    pub(super) fn internal_static_keywords(&self, holder: &str) -> Result<BTreeSet<String>> {
+    pub(super) fn internal_static_keywords(&self, holder: impl Locate) -> Result<BTreeSet<String>> {
         self.internal_static_keyword_grants(holder)?
             .into_iter()
             .map(|(keyword, _)| {
@@ -269,7 +272,7 @@ impl Game {
 
     pub(in crate::game::internal) fn internal_static_keyword_grants(
         &self,
-        holder: &str,
+        holder: impl Locate,
     ) -> Result<Vec<(KeywordId, grant::GrantOrigin)>> {
         Ok(self
             .internal_static_grants(holder)?
@@ -281,7 +284,11 @@ impl Game {
             .collect())
     }
 
-    pub(in crate::game::internal) fn internal_static_grants(&self, holder: &str) -> StaticGrants {
+    pub(in crate::game::internal) fn internal_static_grants(
+        &self,
+        holder: impl Locate,
+    ) -> StaticGrants {
+        let holder = self.locate(holder)?;
         memoized(
             self.content(),
             holder,
@@ -300,8 +307,9 @@ impl Game {
 
     pub(in crate::game::internal) fn internal_unfiltered_static_grants(
         &self,
-        holder: &str,
+        holder: impl Locate,
     ) -> StaticGrants {
+        let holder = self.locate(holder)?;
         memoized(
             self.content(),
             holder,
@@ -312,7 +320,7 @@ impl Game {
 
     fn unfiltered_static_grants(
         &self,
-        holder: &str,
+        holder: ObjectSlot,
     ) -> Result<Vec<(GrantedAbility, grant::GrantOrigin)>> {
         let recipient = self.object(holder)?;
         let mut keywords = Vec::new();
@@ -320,7 +328,8 @@ impl Game {
             return Ok(keywords);
         }
         for source in self.static_grant_providers() {
-            let object = self.object(source)?;
+            let provider = self.locate(source)?;
+            let object = self.object(provider)?;
             let zone = if object.zone == "equipment" {
                 if recipient.state.is(Flag::Silenced) {
                     continue;
@@ -334,17 +343,17 @@ impl Game {
             // An admitted front face cannot acquire a printed grant during play.
             // Copied faces, evolution and installed definitions need the live checks below.
             if self
-                .admitted_front_without_local_definitions(source, object)
+                .admitted_front_without_local_definitions(provider, object)
                 .is_some_and(|program| !program.front_has_static_grant())
             {
                 continue;
             }
-            if !self.effective_printing_loaded(source)?
-                && !self.internal_has_local_definitions(source)
+            if !self.effective_printing_loaded(provider)?
+                && !self.internal_has_local_definitions(provider)
             {
                 continue;
             }
-            let local = self.internal_local_abilities(source)?;
+            let local = self.internal_local_abilities(provider)?;
             let mut static_abilities = local
                 .iter()
                 .filter(|located| {

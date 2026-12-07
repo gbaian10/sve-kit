@@ -230,3 +230,34 @@ fn loaded_fixture_validation_reports_a_missing_embedded_object_id() {
         invalid("unknown object: missing").to_string()
     );
 }
+
+#[test]
+fn a_token_created_again_after_rollback_reports_its_own_facts() {
+    let snapshot = [
+        json!({"number":"unit","faces":[{"name":"Unit","card_class":"ニュートラル","card_type":"フォロワー","cost":"1","power":"1","hp":"1","traits":[],"text":null,"sections":[]}]}),
+        json!({"number":"spell","faces":[{"name":"Spell","card_class":"ニュートラル","card_type":"スペル","cost":"1","power":"-","hp":"-","traits":[],"text":null,"sections":[]}]}),
+    ]
+    .map(|card| card.to_string())
+    .join("\n");
+    let registry = json!({"format":1_u8,"kind":"keyword_registry","rule_names":{}}).to_string();
+    let document = json!({"format":1_u8,"kind":"fixture_cards","cards":{"unit":{"status":"complete"},"spell":{"status":"complete"}}}).to_string();
+    let catalog = Arc::new(
+        Catalog::from_fixture_documents(&snapshot, &registry, &[("cards.yaml".into(), document)])
+            .unwrap(),
+    );
+    let position = json!({
+        "history":"none",
+        "turn":{"active":"P1","first_player":"P1","phase":"main"},
+        "players":{"P1":{"zones":{"field":[{"id":"source","card":"unit"}]}}}
+    });
+    let mut game = Game::new(catalog, &position, &Value::Null, &Value::Null, "rollback").unwrap();
+    let parent = game.clone();
+
+    // Search branches roll back and create their own tokens under the same identity.
+    let follower = game.new_token_object("unit", 0, "P1").unwrap();
+    assert_eq!(game.object_type(&follower).unwrap(), "フォロワー");
+    game = parent;
+    let spell = game.new_token_object("spell", 0, "P1").unwrap();
+    assert_eq!(spell, follower);
+    assert_eq!(game.object_type(&spell).unwrap(), "スペル");
+}

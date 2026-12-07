@@ -1,6 +1,7 @@
 use super::{Frame, Game, Object};
 use crate::Result;
 use crate::game::object_state::{Flag, ObjectText};
+use crate::game::object_table::Locate;
 use crate::game::rule_event::RuleEvent;
 use crate::ir::LimitBreakState;
 use sve_battle_contract::observation::LimitBreakStage;
@@ -18,8 +19,9 @@ const fn stage(final_break: bool) -> Flag {
 }
 
 impl Game {
-    pub(super) fn treasure_abilities_inactive(&self, id: &str) -> Result<bool> {
-        Ok(self.object(id)?.zone != "ex" && self.face(id)?["card_type"] == TREASURE)
+    pub(super) fn treasure_abilities_inactive(&self, object: impl Locate) -> Result<bool> {
+        let slot = self.locate(object)?;
+        Ok(self.object(slot)?.zone != "ex" && self.face(slot)?["card_type"] == TREASURE)
     }
 
     pub(super) fn is_limit_broken(&self, id: &str, final_break: bool) -> Result<bool> {
