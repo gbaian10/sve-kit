@@ -160,8 +160,7 @@ impl Game {
         self.printed_source(&printed, definition, controller)
     }
 
-    /// The holder's place, identity and effective print, which every printed ability instance of
-    /// that holder is registered under.
+    // A characteristic snapshot can reuse the holder's identity for all its printed abilities.
     pub(in crate::game::internal) fn printed_holder(
         &mut self,
         holder: &str,

@@ -4,7 +4,6 @@ use serde_json::Value;
 
 pub(crate) struct PrintedFaceFacts {
     pub(crate) kind: String,
-    pub(crate) name: Option<String>,
     pub(crate) traits: Result<BTreeSet<String>>,
     pub(crate) cost: PrintedCost,
 }
@@ -17,7 +16,6 @@ impl PrintedFaceFacts {
                 .and_then(Value::as_str)
                 .unwrap_or_default()
                 .into(),
-            name: face.get("name").and_then(Value::as_str).map(str::to_owned),
             traits: read_traits(face),
             cost: PrintedCost::read(face.get("cost").unwrap_or(&Value::Null)),
         }
