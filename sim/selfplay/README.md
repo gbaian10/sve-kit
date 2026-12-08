@@ -817,7 +817,7 @@ candidates and a think seed derived from the point. The time covers the whole th
 default answer, the hypothetical game, the candidates, each candidate's step and its value.
 Building the seat and checking the proof stay outside it.
 
-`thinking.jsonl` stores no position. Its header records each match's seeds and how it ended.
+The `thinking.jsonl` header records each match's decks, seed, first-player chooser and result.
 For each seat it records one character per decision point: the position of the submitted
 answer in the shared candidate order, or `.` for the default answer. Every other answer is the
 default policy's, and the default policy hears every result, as it did in the match. Generation
@@ -833,17 +833,18 @@ at random with seed 2861. The floors are pinned from the first census, and a gen
 cannot meet one fails. The floors change the mix, so read totals and percentiles as a fixed
 workload rather than natural frequencies.
 
-Time mode first checks the file's proof, the pinned inputs and the point count. It then replays
+Time mode first checks the file's proof, the pinned inputs, and the count and order of the points. It then replays
 each match to its last point without timing, keeps an owned copy of each point's stop and times
 one think per copy. `SVE_BENCH_RUNS` repeats the thinks of each match. It checks each point's
 proof after the match's thinks, then drops the match's copies. A point's proof hashes its
 coordinates, the authorized observation and question, the command or error the seat returned,
-the complete thought and any refusal. The run reports nothing unless every proof matches.
+the complete thought and any refusal. The run reports results after all proofs match.
 
-The first output line gives the set's proof, the mode and run count, `timed_cpu_ns` (every
-timed think) and `median_cpu_ns` (per-point medians). It also gives wall time, peak RSS, the
-most copies alive at once and the work totals. Distributions per tag and candidate count
-follow, then one `point` line per point. Points of one match are correlated, so the percentiles
+The time, trace and work reports identify the set's proof, the measurement, mode and run count.
+Time mode gives `timed_cpu_ns` (every timed think), `median_cpu_ns` (per-point medians), wall time
+from replay through proof checks, peak RSS, the most stops kept for one match, and work totals.
+Sums and percentiles by tag and candidate count follow, then one `point` line per point. Points
+of one match are correlated, so the percentiles
 describe this workload without intervals. Compare runs with the same proof, mode, run count
 and total field, using process totals paired in blocks.
 

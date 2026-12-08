@@ -5,10 +5,9 @@
 
 use super::super::INPUTS;
 use super::super::fixture::hex;
-use super::super::matches::ARENA;
 use super::super::measure::{Mode, cpu_ns, trace, work};
 use super::report::{counts, medians, summary};
-use super::{MATCH_SEED, MatchSpec, SUBMISSIONS, Set, advanced, decks, schedule};
+use super::{MATCH_SEED, MatchSpec, SUBMISSIONS, Set, advanced, decks, open_match, schedule};
 use alloc::collections::{BTreeMap, BTreeSet, VecDeque};
 use alloc::rc::Rc;
 use alloc::vec::IntoIter;
@@ -133,7 +132,6 @@ enum End {
     P1,
     P2,
     Draw,
-    Fault,
     /// The submission limit came first.
     Limit,
 }
@@ -253,7 +251,6 @@ fn think(stop: &Stop<'_>, hypothesis: &Hypothesis, seed: u64) -> Answered {
     answered(answer, &seat)
 }
 
-// As with the other sampled sets, the proof hashes typed views and answers.
 fn proof(
     inputs: &str,
     point: (usize, usize, Seat),
@@ -387,22 +384,12 @@ const fn seat_name(seat: Seat) -> &'static str {
     }
 }
 
-fn open(spec: MatchSpec, pool: &[decks::PooledDeck]) -> (LocalSession, Hypothesis) {
-    let lineup = spec.decks.map(|index| {
-        pool.iter()
-            .find(|entry| entry.index == index)
-            .unwrap()
-            .deck
-            .clone()
-    });
-    let setup = decks::setup(lineup, spec.seed, spec.chooser);
-    let hypothesis = (ARENA.assume.as_ref().unwrap())(&setup.decks).unwrap();
-    let mut session = (ARENA.open)(&setup).unwrap();
-    drop(session.start());
-    (session, hypothesis)
-}
-
 /// The seat asked next, or how the match ended.
+#[expect(
+    clippy::panic,
+    clippy::panic_in_result_fn,
+    reason = "An engine fault invalidates the fixture even when reproduced."
+)]
 fn next(session: &LocalSession) -> Result<Seat, End> {
     match session.game().input(Viewer::P1) {
         Input::Question(_) => Ok(Seat::P1),
@@ -414,7 +401,7 @@ fn next(session: &LocalSession) -> Result<Seat, End> {
             winner: Some(Viewer::P2),
         } => Err(End::P2),
         Input::Finished { winner: None } => Err(End::Draw),
-        Input::EngineFault => Err(End::Fault),
+        Input::EngineFault => panic!("thinking match reached an engine fault"),
     }
 }
 
@@ -495,7 +482,7 @@ fn drive(
     spec: MatchSpec,
     pool: &[decks::PooledDeck],
 ) -> (Played, Vec<Eligible>, Vec<[u8; 32]>) {
-    let (mut session, hypothesis) = open(spec, pool);
+    let (mut session, hypothesis) = open_match(spec, pool);
     // Each seat's stream, as `Kind::seat_assuming` gives a lookahead seat.
     let mut players = [
         (Viewer::P1, drawn(spec.seed)),
@@ -646,7 +633,7 @@ fn replay(
     limit: usize,
     trail: bool,
 ) -> (Replayed, Hypothesis) {
-    let (mut session, hypothesis) = open(played.spec(), pool);
+    let (mut session, hypothesis) = open_match(played.spec(), pool);
     let mut players = [Viewer::P1, Viewer::P2]
         .map(|viewer| Replaying::new(viewer, &played.answers[usize::from(viewer == Viewer::P2)]));
     let mut wanted = keep.iter().copied().peekable();
@@ -894,21 +881,23 @@ fn checked(pool: &[decks::PooledDeck]) -> Fixture {
         inputs(pool) == fixture.header.inputs,
         "the inputs changed since thinking.jsonl was pinned"
     );
-    let coordinates: BTreeSet<_> = fixture
-        .points
-        .iter()
-        .map(|point| (point.0, point.1))
-        .collect();
+    // Replay consumes submissions in order and timing pairs the stops with these same rows.
     assert!(
-        fixture.points.len() == POINTS && coordinates.len() == POINTS,
-        "thinking.jsonl does not hold {POINTS} distinct points"
+        fixture.points.len() == POINTS
+            && fixture
+                .points
+                .is_sorted_by(|one, next| (one.0, one.1) < (next.0, next.1)),
+        "thinking.jsonl does not hold {POINTS} distinct points in match and submission order"
     );
     fixture
 }
 
 /// What a timed run keeps of each point besides its times.
 struct Row {
+    root: bool,
+    refusal: &'static str,
     candidates: usize,
+    started: u64,
     valued: usize,
     edges: u64,
     rejected: u64,
@@ -920,7 +909,18 @@ impl Row {
     fn of(answered: &Answered) -> Self {
         answered.1.as_ref().map_or(
             Self {
+                root: false,
+                refusal: match answered.2.as_ref() {
+                    None => "none",
+                    Some(SpeculationError::Unavailable) => "unavailable",
+                    Some(SpeculationError::Foreign) => "foreign",
+                    Some(SpeculationError::Unsettled) => "unsettled",
+                    Some(SpeculationError::Unassumed(_)) => "unassumed",
+                    Some(SpeculationError::Empty) => "empty",
+                    Some(SpeculationError::Position) => "position",
+                },
                 candidates: 0,
+                started: 0,
                 valued: 0,
                 edges: 0,
                 rejected: 0,
@@ -928,7 +928,11 @@ impl Row {
                 copies: 0,
             },
             |thought| Self {
+                root: true,
+                refusal: "none",
                 candidates: thought.candidates.len(),
+                // Lookahead copies once for the root and once for each branch it starts.
+                started: thought.meter.copies.saturating_sub(1),
                 valued: thought.scores.iter().flatten().count(),
                 edges: thought.meter.edges,
                 rejected: thought.meter.rejected,
@@ -1045,6 +1049,13 @@ fn groups(fixture: &Fixture, rows: &[Row], values: &[u64]) -> BTreeMap<String, V
     groups
 }
 
+fn identity(fixture: &Fixture, mode: &str, runs: usize) -> String {
+    format!(
+        "thinking measure=lookahead mode={mode} runs={runs} proof={}",
+        fixture.header.proof
+    )
+}
+
 /// Prints the totals, every group's distribution and one line per point.
 fn report(fixture: &Fixture, timed: &Timed, runs: usize) {
     let medians = medians(&timed.runs, POINTS);
@@ -1052,15 +1063,18 @@ fn report(fixture: &Fixture, timed: &Timed, runs: usize) {
     let mut out = stdout().lock();
     writeln!(
         out,
-        "thinking measure=lookahead mode=time runs={runs} proof={} timed_cpu_ns={} median_cpu_ns={} wall_ns={} peak_kib={} peak_reset={} live_stops={} candidates={} valued={} edges={} rejected={} faults={} copies={}",
-        fixture.header.proof,
+        "{} timed_cpu_ns={} median_cpu_ns={} wall_ns={} peak_kib={} peak_reset={} live_stops={} points={} roots={} candidates={} started={} valued={} edges={} rejected={} faults={} copies={}",
+        identity(fixture, "time", runs),
         timed.runs.iter().flatten().sum::<u64>(),
         medians.iter().sum::<u64>(),
         timed.wall_ns,
         timed.peak_kib,
         timed.peak_reset,
         timed.live,
+        timed.rows.len(),
+        total(|row| u64::from(row.root)),
         total(|row| u64::try_from(row.candidates).unwrap()),
+        total(|row| row.started),
         total(|row| u64::try_from(row.valued).unwrap()),
         total(|row| row.edges),
         total(|row| row.rejected),
@@ -1069,29 +1083,35 @@ fn report(fixture: &Fixture, timed: &Timed, runs: usize) {
     )
     .unwrap();
     drop(out);
-    summary("all", "cpu_ns", medians.clone(), false);
+    summary("all", "cpu_ns", medians.clone(), false, None);
     for (tag, values) in groups(fixture, &timed.rows, &medians) {
-        summary(&tag, "cpu_ns", values, false);
+        let group_total = values.iter().sum();
+        summary(&tag, "cpu_ns", values, false, Some(group_total));
     }
     let mut lines = stdout().lock();
     for ((point, row), cpu) in fixture.points.iter().zip(&timed.rows).zip(&medians) {
         writeln!(
             lines,
-            "point {} {} {} cpu_ns={cpu} candidates={} valued={} edges={} copies={}",
+            "point {} {} {} cpu_ns={cpu} candidates={} valued={} edges={} copies={} root={} refusal={} started={} rejected={} faults={}",
             point.0,
             point.1,
             seat_name(point.2),
             row.candidates,
             row.valued,
             row.edges,
-            row.copies
+            row.copies,
+            row.root,
+            row.refusal,
+            row.started,
+            row.rejected,
+            row.faults,
         )
         .unwrap();
     }
 }
 
 /// Times the pinned set: one fresh lookahead think on every point, `SVE_BENCH_RUNS` times over.
-/// Nothing is reported unless every point still matches its proof.
+/// Results are valid only after every point matches its proof.
 pub(super) fn measure(pool: &[decks::PooledDeck]) {
     let fixture = checked(pool);
     let mode = Mode::from_env();
@@ -1113,16 +1133,24 @@ pub(super) fn measure(pool: &[decks::PooledDeck]) {
                 allocations.len(),
                 "allocation trace and point counts differ"
             );
+            writeln!(stdout().lock(), "{}", identity(&fixture, "trace", runs)).unwrap();
             // Each match was traced run after run before the next match.
-            let mut per_run = vec![Vec::with_capacity(POINTS); runs];
-            let mut traced = allocations.iter().map(|count| count.allocations);
+            let mut allocs = vec![Vec::with_capacity(POINTS); runs];
+            let mut reallocs = vec![Vec::with_capacity(POINTS); runs];
+            let mut traced = allocations.into_iter();
             for keep in fixture.by_game().values() {
-                for run in &mut per_run {
-                    run.extend(traced.by_ref().take(keep.len()));
+                for (run_allocs, run_reallocs) in allocs.iter_mut().zip(&mut reallocs) {
+                    for count in traced.by_ref().take(keep.len()) {
+                        run_allocs.push(count.allocations);
+                        run_reallocs.push(count.reallocations);
+                    }
                 }
             }
-            summary("all", "allocs", medians(&per_run, POINTS), false);
+            summary("all", "allocs", medians(&allocs, POINTS), false, None);
+            summary("all", "reallocs", medians(&reallocs, POINTS), false, None);
         }
-        Mode::Work => {}
+        Mode::Work => {
+            writeln!(stdout().lock(), "{}", identity(&fixture, "work", runs)).unwrap();
+        }
     }
 }

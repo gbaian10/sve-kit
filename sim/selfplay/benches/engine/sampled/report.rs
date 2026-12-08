@@ -41,7 +41,7 @@ fn intervals(values: &[u64]) -> [[u64; 2]; 2] {
 
 pub(super) struct Counts {
     pub(super) allocations: u64,
-    reallocations: u64,
+    pub(super) reallocations: u64,
 }
 
 pub(super) fn counts() -> Vec<Counts> {
@@ -66,7 +66,13 @@ pub(super) fn counts() -> Vec<Counts> {
         .collect()
 }
 
-pub(super) fn summary(tag: &str, metric: &str, mut values: Vec<u64>, bootstrap: bool) {
+pub(super) fn summary(
+    tag: &str,
+    metric: &str,
+    mut values: Vec<u64>,
+    bootstrap: bool,
+    total: Option<u64>,
+) {
     values.sort_unstable();
     let [p50, p90, p95, p99] = [500, 900, 950, 990].map(|p| quantile(&values, p));
     let mut out = stdout().lock();
@@ -76,6 +82,9 @@ pub(super) fn summary(tag: &str, metric: &str, mut values: Vec<u64>, bootstrap: 
         values.len()
     )
     .unwrap();
+    if let Some(total) = total {
+        write!(out, " sum={total}").unwrap();
+    }
     if bootstrap {
         let [[p50_low, p50_high], [p95_low, p95_high]] = intervals(&values);
         write!(
@@ -95,12 +104,12 @@ fn summarize(fixture: &Fixture, metric: &str, values: Vec<u64>, bootstrap: bool)
         by_kind.entry(kind.name()).or_default().push(value);
         by_shape.entry(shape.as_str()).or_default().push(value);
     }
-    summary("all", metric, values, bootstrap);
+    summary("all", metric, values, bootstrap, None);
     for (tag, group) in by_kind {
-        summary(tag, metric, group, bootstrap);
+        summary(tag, metric, group, bootstrap, None);
     }
     for (tag, group) in by_shape {
-        summary(tag, metric, group, false);
+        summary(tag, metric, group, false, None);
     }
 }
 

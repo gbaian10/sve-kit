@@ -20,6 +20,7 @@ use std::fs;
 use std::io::{Write as _, stderr};
 use std::path::Path;
 use sve_battle_contract::{Command, RequestId, Seat};
+use sve_battle_host::LocalSession;
 use sve_engine::game::player::observation::ObservedZone;
 use sve_engine::game::player::{
     Hypothesis, Input, QuestionPurpose, QuestionShape, SubmissionKind, Viewer,
@@ -209,14 +210,7 @@ impl Strategy for Explore {
     }
 }
 
-fn play(
-    workload: Set,
-    game: usize,
-    spec: MatchSpec,
-    pool: &[decks::PooledDeck],
-    site: &Cell<Site>,
-    limit: usize,
-) {
+fn open_match(spec: MatchSpec, pool: &[decks::PooledDeck]) -> (LocalSession, Hypothesis) {
     let lineup = spec.decks.map(|index| {
         pool.iter()
             .find(|entry| entry.index == index)
@@ -228,6 +222,18 @@ fn play(
     let hypothesis = (ARENA.assume.as_ref().unwrap())(&setup.decks).unwrap();
     let mut session = (ARENA.open)(&setup).unwrap();
     drop(session.start());
+    (session, hypothesis)
+}
+
+fn play(
+    workload: Set,
+    game: usize,
+    spec: MatchSpec,
+    pool: &[decks::PooledDeck],
+    site: &Cell<Site>,
+    limit: usize,
+) {
+    let (mut session, hypothesis) = open_match(spec, pool);
     let [first, second] = workload.strategies(game);
     let seated = |seat, kind: Kind| -> Box<dyn Strategy> {
         let driver = kind.seat_assuming(seat, spec.seed, Some(hypothesis.clone()));
