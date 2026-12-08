@@ -961,7 +961,7 @@ class ErrataHandler(BaseHTTPRequestHandler):
         self.wfile.write(BODY)
 
     @override
-    def log_message(self, _format: str, *_args: object) -> None:
+    def log_message(self, format: str, *args: object) -> None:
         pass
 
 

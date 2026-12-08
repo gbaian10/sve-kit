@@ -141,7 +141,7 @@ class _Files:
         if joined != projection.tables:
             raise ValueError("Export join differs from public logical projection")
         payloads = {key: future.result() for key, future in self.pending.items()}
-        complete = manifest | {
+        complete: Record = manifest | {
             "files": [
                 object_value(file)
                 | {

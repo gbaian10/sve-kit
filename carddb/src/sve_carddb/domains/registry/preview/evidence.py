@@ -33,6 +33,6 @@ class EvidenceProvider(Protocol):
         """Resolve exact identity within pinned inputs; never fall back to latest."""
         ...
 
-    def coverage(self, review: MappingReviewData) -> bool:
+    def coverage(self, review: MappingReviewData, /) -> bool:
         """Whether the full historical input matches the review region, scope, date and hash."""
         ...

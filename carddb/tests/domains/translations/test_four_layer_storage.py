@@ -1,7 +1,7 @@
 """Actual SQLite rows preserve source arrays and reject corrupt cross-row semantics."""
 
 from dataclasses import replace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import pytest
 from jsonschema import ValidationError
@@ -275,7 +275,7 @@ def test_frame_target_and_owner_binding_write_through_actual_sqlite(
 )
 def test_all_owner_kinds_round_trip_bindings(
     stored: tuple[Database, Frame, SourceBinding],
-    owner: dict[str, str],
+    owner: dict[str, JsonValue],
     field: str,
     columns: dict[str, str],
 ) -> None:
@@ -283,8 +283,11 @@ def test_all_owner_kinds_round_trip_bindings(
     raw = "仮"
     descriptor = SourceDescriptor.model_validate_json(
         canonical(
-            classified_source(raw).model_dump(mode="json")
-            | {"owner": owner, "field": field}
+            {
+                **classified_source(raw).model_dump(mode="json"),
+                "owner": owner,
+                "field": field,
+            }
         )
     )
     normalized = normalize_source(raw, descriptor)
@@ -576,7 +579,9 @@ def test_sqlite_v3_projection_admits_typed_choice_context_ports(
     stored: tuple[Database, Frame, SourceBinding],
 ) -> None:
     db, frame, _ = stored
-    projection = frame.projection.model_dump(mode="json") | {
+    projection: dict[str, JsonValue] = cast(
+        "dict[str, JsonValue]", frame.projection.model_dump(mode="json")
+    ) | {
         "scopes": [{"id": "ability", "parent": None, "kind": "ability"}],
         "exports": [
             {

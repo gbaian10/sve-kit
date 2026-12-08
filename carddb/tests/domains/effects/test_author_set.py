@@ -142,8 +142,9 @@ def test_disk_loader_rejects_legacy_storage(
 ) -> None:
     author(tmp_path, "FIX-001")
     index(tmp_path, selection())
+    document: JsonValue
     if path == AUTHOR:
-        document: JsonValue = {
+        document = {
             "format": 1,
             "kind": "author_effect_set",
             "scope": "shared",

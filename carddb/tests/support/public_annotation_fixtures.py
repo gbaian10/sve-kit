@@ -350,7 +350,7 @@ def component_input(value: dict[str, JsonValue]) -> dict[str, JsonValue]:
     if unit is None:
         unit = ["t:ja:559aead08264d579", "ja", "A"]
     sets = _component_sets(value, unit)
-    uses = array(value.get("uses", []))
+    uses: list[JsonValue] = array(value.get("uses", []))
     if "pointer" in value:
         pointer = array(value["pointer"])
         uses = [[*pointer, array(sets[0])[0]]]
@@ -395,7 +395,7 @@ def component_input(value: dict[str, JsonValue]) -> dict[str, JsonValue]:
 
 
 def _component_sets(value: dict[str, JsonValue], unit: JsonValue) -> list[JsonValue]:
-    sets = array(value.get("sets", []))
+    sets: list[JsonValue] = array(value.get("sets", []))
     if "annotation_set" in value and value["annotation_set"] is not None:
         sets = [value["annotation_set"]]
     references = array(value.get("references", []))

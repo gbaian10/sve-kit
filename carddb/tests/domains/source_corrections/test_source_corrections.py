@@ -31,7 +31,7 @@ if TYPE_CHECKING:
 
     from sve_carddb.core.provenance import Source
     from sve_carddb.core.regions import Region
-    from sve_carddb.domains.registry.records import CorrectionEvidence
+    from sve_carddb.domains.registry.records import CorrectionEvidence, CorrectionField
     from sve_carddb.domains.registry.review import Inputs
     from sve_carddb.domains.registry.storage import Entry
     from sve_carddb.domains.source_corrections.plan import Application
@@ -90,7 +90,7 @@ def test_conflict_is_the_only_pending_reason_and_prevents_mechanical_current(
     ],
 )
 def test_application_keeps_raw_revision_and_only_marks_affected_uses(  # ruff: ignore[too-many-statements] -- validates independent SQL, source, current and public reference boundaries in one transaction
-    tmp_path: Path, inputs: Inputs, region: Region, field: str
+    tmp_path: Path, inputs: Inputs, region: Region, field: CorrectionField
 ) -> None:
     fixture = make_correction_case(
         tmp_path,

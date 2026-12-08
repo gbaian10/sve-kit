@@ -3,7 +3,7 @@
 import sqlite3
 from contextlib import contextmanager
 from dataclasses import replace
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Literal, cast
 
 import pytest
 from pydantic import JsonValue, ValidationError
@@ -621,15 +621,16 @@ def test_changing_only_the_other_face_invalidates_the_card_bundle(
 def test_registry_rejects_duplicate_concepts_wrong_ids_and_unconfirmed_decisions() -> (
     None
 ):
-    raw = registry().model_dump(mode="json")
+    raw = cast("dict[str, JsonValue]", registry().model_dump(mode="json"))
     record = object_value(array(raw["records"])[0])
-    for changed in (
+    variants: tuple[dict[str, JsonValue], ...] = (
         raw | {"records": [record, record]},
         raw | {"records": [record | {"id": "kw:wrong"}]},
         raw | {"format": True},
         raw
         | {"decision": {"id": "pending", "state": "proposed", "note": "Synthetic."}},
-    ):
+    )
+    for changed in variants:
         with pytest.raises(ValidationError):
             mechanics.Registry.model_validate_json(canonical(changed))
 

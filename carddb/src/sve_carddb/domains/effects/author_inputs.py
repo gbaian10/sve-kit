@@ -542,7 +542,7 @@ def _head_shapes(registry: Registry[Schema]) -> tuple[_HeadShape, ...]:
         _HeadShape(
             ability,
             heads | generated_heads,
-            keys | object_value(generated["properties"]).keys(),
+            keys.union(object_value(generated["properties"])),
             {
                 **dict.fromkeys(heads, inline_index),
                 **dict.fromkeys(generated_heads, generated_index),

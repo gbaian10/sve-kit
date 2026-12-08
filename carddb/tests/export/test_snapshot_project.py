@@ -2076,7 +2076,7 @@ def test_native_missing_effect_without_database_observation_is_preserved(
             "printing_face_observation",
             {"printing_id": "printing", "face_id": "face", "source_id": "source"},
         )
-    wording = pending() | {
+    wording: Record = pending() | {
         "display": {"revision_id": None, "basis": "candidates"},
         "candidates": [{"printing_id": "printing", "revision_id": None}],
     }
@@ -2307,7 +2307,7 @@ def test_digital_assets_capability_rejects_non_boolean(db: Database) -> None:
     with pytest.raises(
         ValueError, match=r"^Digital asset projection flag must be boolean$"
     ):
-        projected(db, replace(decisions(), digital_assets=1))  # type: ignore[arg-type]  # Deliberately invalid runtime adapter input.
+        projected(db, replace(decisions(), digital_assets=1))
 
 
 def test_section_only_correction_does_not_mark_unchanged_effect(db: Database) -> None:

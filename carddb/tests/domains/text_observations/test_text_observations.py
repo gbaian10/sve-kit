@@ -1,7 +1,7 @@
 """Independent counterexamples for raw retention, initial selection and quarantine."""
 
 from dataclasses import replace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 import pytest
 
@@ -434,7 +434,7 @@ def test_reversed_source_indices_use_authored_faces_not_face_ordinals(
 
 @pytest.mark.parametrize("state", ["active", "needs_review"])
 def test_only_active_registered_correction_applies_without_image_reads(
-    tmp_path: Path, inputs: Inputs, state: str
+    tmp_path: Path, inputs: Inputs, state: Literal["active", "needs_review"]
 ) -> None:
     inputs.jp["PR-001"].faces[0].text = "Rule."
     inputs.decisions.corrections = [
