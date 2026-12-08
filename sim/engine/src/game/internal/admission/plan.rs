@@ -28,8 +28,8 @@ use std::sync::OnceLock;
 pub(crate) struct AdmittedCard {
     checked: Arc<WellFormedCardProgram>,
     abilities: BTreeMap<usize, Vec<PlannedAbility>>,
-    // Each face's current printed abilities, indexed by `printed_variant`; built once here
-    // instead of on every fact recomputation.
+    // Each face's current printed abilities, indexed by on the field and then by Union Burst
+    // enabled; built once here instead of on every fact recomputation.
     printed: BTreeMap<usize, [[Shared<PrintedPlan>; 2]; 2]>,
     observes_payment_pp: bool,
     front_has_static_grant: bool,
