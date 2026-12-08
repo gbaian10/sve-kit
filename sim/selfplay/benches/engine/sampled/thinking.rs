@@ -6,11 +6,10 @@
 //! built, before the replay answers it.
 
 mod expand;
-mod subset;
 
 use super::super::INPUTS;
 use super::super::fixture::hex;
-use super::super::measure::{Mode, cpu_ns, trace, work};
+use super::super::measure::{Mode, Samples, cpu_ns, trace, work};
 use super::report::{counts, medians, summary};
 use super::{MATCH_SEED, MatchSpec, SUBMISSIONS, Set, advanced, decks, open_match, schedule};
 use alloc::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -18,7 +17,7 @@ use alloc::rc::Rc;
 use alloc::vec::IntoIter;
 use core::cell::RefCell;
 use core::fmt::Write as _;
-use divan::black_box;
+use divan::{Bencher, black_box};
 use rand::SeedableRng as _;
 use rand::seq::SliceRandom as _;
 use rand_chacha::ChaCha8Rng;
@@ -170,7 +169,7 @@ impl Tag {
 /// How a scheduled match ended.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
-pub(super) enum End {
+enum End {
     P1,
     P2,
     Draw,
@@ -286,7 +285,7 @@ impl Fixture {
 }
 
 /// What a fresh one-step seat makes of a stop: its answer, its think and why it could not think.
-pub(super) type Answered = (
+type Answered = (
     Result<Command, PolicyFailure>,
     Option<Thought>,
     Option<SpeculationError>,
@@ -300,11 +299,11 @@ pub(super) fn think_seed(game: usize, submission: usize) -> u64 {
         .fold(0, |seed, byte| (seed << 8_u8) | u64::from(*byte))
 }
 
-pub(super) fn fresh(stop: &Stop<'_>, hypothesis: &Hypothesis, seed: u64) -> Lookahead {
+fn fresh(stop: &Stop<'_>, hypothesis: &Hypothesis, seed: u64) -> Lookahead {
     Lookahead::new(stop.observation().viewer, Some(hypothesis.clone()), seed)
 }
 
-pub(super) fn answered(answer: Result<Command, PolicyFailure>, seat: &Lookahead) -> Answered {
+fn answered(answer: Result<Command, PolicyFailure>, seat: &Lookahead) -> Answered {
     (answer, seat.thought().cloned(), seat.refused().cloned())
 }
 
@@ -314,7 +313,7 @@ fn think(stop: &Stop<'_>, hypothesis: &Hypothesis, seed: u64) -> Answered {
     answered(answer, &seat)
 }
 
-pub(super) fn proof(
+fn proof(
     inputs: &str,
     point: (usize, usize, Seat),
     stop: &Stop<'_>,
@@ -442,7 +441,7 @@ fn classify(stop: &Stop<'_>, hypothesis: &Hypothesis, seed: u64) -> BTreeSet<Tag
     tags
 }
 
-pub(super) const fn at(seat: Seat) -> usize {
+const fn at(seat: Seat) -> usize {
     match seat {
         Seat::P1 => 0,
         Seat::P2 => 1,
@@ -462,7 +461,7 @@ pub(super) const fn seat_name(seat: Seat) -> &'static str {
     clippy::panic_in_result_fn,
     reason = "An engine fault invalidates the fixture even when reproduced."
 )]
-pub(super) fn next(session: &LocalSession) -> Result<Seat, End> {
+fn next(session: &LocalSession) -> Result<Seat, End> {
     match session.game().input(Viewer::P1) {
         Input::Question(_) => Ok(Seat::P1),
         Input::Waiting(_) => Ok(Seat::P2),
@@ -482,7 +481,7 @@ fn ended(session: &LocalSession) -> End {
     next(session).err().unwrap_or(End::Limit)
 }
 
-pub(super) fn consult(
+fn consult(
     session: &mut LocalSession,
     submission: usize,
     seat: Seat,
@@ -661,7 +660,7 @@ impl Probe<'_> {
 /// Gives a seat's recorded answers again: the recorded candidate at each decision point, the
 /// default answer everywhere else, with the default policy told every result as the recording
 /// seat's fallback was. At a sampled point it first runs the probe on the stop.
-pub(super) struct Replaying<'run> {
+struct Replaying<'run> {
     fallback: BasicPolicy,
     answers: IntoIter<u8>,
     stated: Option<Choice>,
@@ -1037,7 +1036,7 @@ pub(super) fn pin_set(pool: &[decks::PooledDeck], verify: bool) {
 
 /// Checks the file before anything is timed: its own proof, the inputs it was pinned to, one
 /// point per coordinate and the number of expanded points.
-pub(super) fn checked(pool: &[decks::PooledDeck]) -> Fixture {
+fn checked(pool: &[decks::PooledDeck]) -> Fixture {
     let text = fs::read_to_string(Fixture::path()).unwrap();
     let fixture = Fixture::parse(&text);
     assert!(
@@ -1337,4 +1336,117 @@ pub(super) fn measure(pool: &[decks::PooledDeck], measure: Measure) {
             .unwrap();
         }
     }
+}
+
+// Whole thinks at a few points of the set as Divan benchmarks, for a simulated CPU that counts
+// each benchmark once and cannot replay the whole set in time.
+
+/// Each benchmark thinks at the first point that carries its tag: early, mid-game, late and on
+/// the second match.
+const TAGS: [&str; 4] = ["payment", "turns_3_4", "quick", "evolution"];
+
+/// Replays a seat's recorded answers, but first times a fresh seat's think on the point's stop.
+struct AtPoint<'run, 'bench, 'options> {
+    replaying: &'run mut dyn Strategy,
+    timed: Option<TimedThink<'run, 'bench, 'options>>,
+}
+
+struct TimedThink<'run, 'bench, 'options> {
+    bencher: Bencher<'bench, 'options>,
+    hypothesis: &'run Hypothesis,
+    point: (usize, usize, Seat),
+    inputs: &'run str,
+    proof: &'run str,
+}
+
+impl TimedThink<'_, '_, '_> {
+    fn run(self, stop: &Stop<'_>) {
+        let (game, submission, _) = self.point;
+        let seed = think_seed(game, submission);
+        // Timed before the proof, as in time mode: a think fills caches of the stop's game, and
+        // a simulated run times only its first think. That first think is the one proved.
+        let mut first = None;
+        Samples::Divan(self.bencher).run(
+            || fresh(stop, self.hypothesis, seed),
+            |mut seat| {
+                let answer = seat.answer(stop);
+                // The seat and its thought are released after timing, as in time mode.
+                if first.is_none() {
+                    first = Some((seat, answer));
+                    None
+                } else {
+                    Some((seat, answer))
+                }
+            },
+        );
+        let (seat, answer) = first.unwrap();
+        assert_eq!(
+            proof(self.inputs, self.point, stop, &answered(answer, &seat)),
+            self.proof,
+            "the think at {game}:{submission} no longer matches its proof"
+        );
+    }
+}
+
+impl Strategy for AtPoint<'_, '_, '_> {
+    fn viewer(&self) -> Viewer {
+        self.replaying.viewer()
+    }
+
+    fn answer(&mut self, stop: &Stop<'_>) -> Result<Command, PolicyFailure> {
+        if let Some(timed) = self.timed.take() {
+            timed.run(stop);
+        }
+        self.replaying.answer(stop)
+    }
+
+    fn submitted(&mut self, command: &Command, result: SubmissionKind) {
+        self.replaying.submitted(command, result);
+    }
+}
+
+fn tags() -> impl Iterator<Item = &'static str> {
+    TAGS.into_iter()
+}
+
+#[divan::bench(args = tags(), sample_count = 10, sample_size = 1)]
+fn lookahead_think(bencher: Bencher<'_, '_>, tag: &str) {
+    let pool = decks::load();
+    let fixture = checked(&pool);
+    let wanted = Tag::ALL
+        .into_iter()
+        .find(|known| known.name() == tag)
+        .unwrap();
+    let ((game, point, seat), pinned) = fixture
+        .points
+        .iter()
+        .filter(|point| point.3.contains(&wanted))
+        .map(|point| ((point.0, point.1, point.2), point.4.as_str()))
+        .next()
+        .unwrap();
+    let played = &fixture.header.games[game];
+    let (mut session, hypothesis) = open_match(played.spec(), &pool);
+    let mut players = [Viewer::P1, Viewer::P2]
+        .map(|viewer| Replaying::new(viewer, &played.answers[usize::from(viewer == Viewer::P2)]));
+    for submission in 0..point {
+        let asked = next(&session).ok().unwrap();
+        consult(&mut session, submission, asked, &mut players[at(asked)]);
+    }
+    assert_eq!(
+        next(&session).ok(),
+        Some(seat),
+        "the point is the other seat's"
+    );
+    let mut timing = AtPoint {
+        replaying: &mut players[at(seat)],
+        timed: Some(TimedThink {
+            bencher,
+            hypothesis: &hypothesis,
+            point: (game, point, seat),
+            inputs: fixture.inputs(Measure::Lookahead),
+            proof: pinned,
+        }),
+    };
+    consult(&mut session, point, seat, &mut timing);
+    assert!(timing.timed.is_none(), "the point's seat was not asked");
 }

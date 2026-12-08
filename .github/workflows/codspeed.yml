@@ -98,12 +98,14 @@ jobs:
           # benchmarks than listed (a filter that no longer matches) fails too. Only benchmark URIs
           # reach the log, as messages can quote cards.
           run: |
+            # An empty record means every group passed; the next step fails on a missing one.
+            : > "$FAILED"
             uri='^Measured: sim/selfplay/benches/engine/[A-Za-z0-9_./:-]+(\[[A-Za-z0-9_-]+\])?$'
             for group in \
               'loading-match=4=(loading\.rs::loading::(compile_schema|lower_authors|select_all)|matches\.rs::matches::full_match\[elf-royal\])$' \
               'speculation=2=speculation\.rs::speculation::root\[(opening|trigger)\]$' \
-              'representative=1=sampled/subset\.rs::' \
-              'thinking=4=sampled/thinking/subset\.rs::'; do
+              'representative=1=sampled\.rs::sampled::representative_steps$' \
+              'thinking=4=sampled/thinking\.rs::sampled::thinking::lookahead_think\['; do
               name=${group%%=*} rest=${group#*=}
               expected=${rest%%=*} filter=${rest#*=}
               if cargo codspeed run -p sve-selfplay --bench engine "^sim/selfplay/benches/engine/$filter" \
@@ -121,7 +123,11 @@ jobs:
           RUN_LOG: ${{ runner.temp }}/sve-engine-input/run.log
           FAILED: ${{ runner.temp }}/sve-engine-input/failed
         run: |
-          [ -e "$FAILED" ] || exit 0
+          if [ ! -f "$FAILED" ]; then
+            echo "::error::The benchmark run left no record of its groups"
+            exit 1
+          fi
+          [ -s "$FAILED" ] || exit 0
           sampled='uv run --project carddb --locked --no-default-groups --extra cli python sim/selfplay/benches/engine/run_sampled.py'
           while read -r group; do
             case "$group" in

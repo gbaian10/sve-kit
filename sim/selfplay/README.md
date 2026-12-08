@@ -929,10 +929,10 @@ The simulation runs about 50 times slower, so the workflow selects:
 | `loading::{compile_schema, lower_authors, select_all}` | Loading the authored effects                                                 |
 | `matches::full_match[elf-royal]`                       | One fixed whole match                                                        |
 | `speculation::root[opening, trigger]`                  | Building the hypothetical game at two fixed stops                            |
-| `sampled::subset::representative_steps`                | The first 64 edges of the representative set, advanced in one run            |
-| `sampled::thinking::subset::lookahead_think`           | A whole `lookahead` think at the first thinking point with each of four tags |
+| `sampled::representative_steps`                        | The first 64 edges of the representative set, advanced in one run            |
+| `sampled::thinking::lookahead_think`                   | A whole `lookahead` think at the first thinking point with each of four tags |
 
-The two `subset` benchmarks need `--features bench-steps` and the public printing projection, so
+The two sampled benchmarks need `--features bench-steps` and the public printing projection, so
 the workflow builds every benchmark with that feature: each native advance also checks for a
 benchmark observer. `representative_steps` replays the set's matches to each edge. It copies the
 branch just before the AI advances it and times the copies' advances together after the replay.
@@ -942,7 +942,7 @@ copy reads. Unlike the sampled set's time mode, this measures a warm edge. `look
 times a fresh think first and then checks the point's proof. Its tags are `payment`,
 `turns_3_4`, `quick` and `evolution`.
 
-The speculation and both subset benchmarks check pins taken from the public inputs or from the
+The speculation and both sampled benchmarks check pins taken from the public inputs or from the
 matches played on them. When `authored/` or `card-data/` changes those, the benchmarks fail
 until the pins are renewed: `generate:representative` or `generate:thinking` for the sets,
 and the input hashes in `speculation.rs` and the proofs in `speculation.json`. The
@@ -953,7 +953,8 @@ job with the failed groups and panic locations.
 uv run --project carddb --locked --no-default-groups --extra cli \
   python sim/selfplay/benches/engine/run_sampled.py --printings /tmp/sve-deck-printings.json
 SVE_BENCH_PRINTINGS=/tmp/sve-deck-printings.json \
-  python3 .github/ci/rust_tests.py bench --locked -p sve-selfplay --bench engine --features bench-steps -- '::subset::'
+  python3 .github/ci/rust_tests.py bench --locked -p sve-selfplay --bench engine --features bench-steps -- \
+  'sampled::(representative_steps|thinking::lookahead_think)'
 ```
 
 ## Tests
