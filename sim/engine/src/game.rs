@@ -281,9 +281,9 @@ struct State {
     #[serde(default)]
     next_ir_object: u64,
     #[serde(default)]
-    ir_numeric: BTreeMap<String, internal::NumericState>,
+    ir_numeric: Arc<BTreeMap<String, internal::NumericState>>,
     #[serde(default)]
-    ir_keywords: BTreeMap<String, internal::KeywordState>,
+    ir_keywords: Arc<BTreeMap<String, internal::KeywordState>>,
     #[serde(default)]
     ir_ability_suppression: BTreeMap<String, internal::SuppressionState>,
     #[serde(default)]
@@ -633,8 +633,8 @@ impl Game {
             ir_epoch: 0,
             ir_objects: ObjectNumbers::default(),
             next_ir_object: 0,
-            ir_numeric: BTreeMap::new(),
-            ir_keywords: BTreeMap::new(),
+            ir_numeric: Arc::default(),
+            ir_keywords: Arc::default(),
             ir_ability_suppression: BTreeMap::new(),
             ir_cost: BTreeMap::new(),
             ir_no_stand: Vec::new(),

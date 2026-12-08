@@ -5,6 +5,7 @@ use crate::game::object_state::{ObjectNumber, ObjectText};
 use crate::game::player::Viewer;
 use crate::game::player::observation::InstalledEffect;
 use crate::ir::{Action, BoxPilotMode, DurationEnd, Instruction, ObjectOperand, TimeAnchor};
+use alloc::sync::Arc;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -88,7 +89,7 @@ impl Game {
                     effects: vec![],
                     pilot: Some(prior),
                 };
-                self.state.ir_numeric.insert(id.clone(), state);
+                Arc::make_mut(&mut self.state.ir_numeric).insert(id.clone(), state);
                 let holder = self.object_mut(&id)?;
                 holder.state.set_text(
                     ObjectText::CardType,
@@ -141,7 +142,9 @@ impl Game {
                 }
             }
             // CR 5.32 / Q1583: the next pilot starts from printed values, including life.
-            self.state.ir_numeric.remove(&id);
+            if self.state.ir_numeric.contains_key(&id) {
+                Arc::make_mut(&mut self.state.ir_numeric).remove(&id);
+            }
         }
         Ok(())
     }
