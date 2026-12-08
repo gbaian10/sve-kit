@@ -50,3 +50,21 @@ fn restoring_a_read_origin_retires_its_old_question() {
     assert_eq!(restored.token.epoch, original.token.epoch + 1);
     assert_eq!(game.input(Viewer::P2), waiting);
 }
+
+#[test]
+fn an_origin_taken_at_its_stop_shares_the_input_worked_out_there() {
+    let game = position();
+    let stop = InputCache::lazy();
+    let asked = stop.read(&game, Viewer::P1);
+    let origin = game.into_origin(stop.stop());
+    let shared = |cache: &InputCache| Arc::clone(cache.0.as_ref().unwrap().get().unwrap());
+    assert!(
+        Arc::ptr_eq(&shared(&stop), &shared(&origin.player_inputs)),
+        "the origin keeps the stop's input instead of working it out again"
+    );
+    assert_eq!(origin.input(Viewer::P1), asked);
+    assert_eq!(
+        origin.input(Viewer::P2),
+        origin.compute_player_input(Some(Viewer::P2))
+    );
+}
