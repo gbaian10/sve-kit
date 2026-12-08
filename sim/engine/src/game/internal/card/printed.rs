@@ -4,6 +4,7 @@ use super::{Game, Result, invalid, player_id};
 use crate::EngineFailure;
 use crate::catalog::PrintingSlot;
 use crate::game::Object;
+use crate::game::internal::admission::AdmittedCard;
 use crate::game::internal::memo::memoized;
 use crate::game::limit_break::TREASURE;
 use crate::game::memo::Shared;
@@ -11,21 +12,20 @@ use crate::game::object_state::Flag;
 use crate::game::object_table::{Locate, ObjectIdentities, ObjectSlot};
 use crate::ir::names;
 use crate::ir::{
-    Ability, AbilityQualification, AssociationId, CardKind, CardName, Characteristics, ClassId,
-    EvolutionState, Generation, Info, Int, KeywordId, ObjectRef, RuntimeAbilityReference, Stat,
-    TitleId, TraitId,
+    Ability, AssociationId, CardKind, CardName, Characteristics, ClassId, EvolutionState,
+    Generation, Info, Int, KeywordId, ObjectRef, RuntimeAbilityReference, Stat, TitleId, TraitId,
 };
 use serde_json::Value;
 
 /// A current printed ability, and the single-event abilities a compound trigger is planned as.
-#[derive(Clone, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(in crate::game::internal) struct PrintedPlan {
     ability: PlannedAbility,
     alternatives: Option<Vec<PlannedAbility>>,
 }
 
 impl PrintedPlan {
-    fn new(ability: PlannedAbility) -> Self {
+    pub(in crate::game::internal) fn new(ability: PlannedAbility) -> Self {
         let alternatives = ability.compound_alternatives();
         Self {
             ability,
@@ -242,26 +242,15 @@ impl Game {
             |facts| &mut facts.printed_plans,
             || {
                 let object = self.object(holder)?;
-                let (abilities, field, ub_enabled) = if self.treasure_abilities_inactive(holder)? {
-                    (&[][..], false, false)
-                } else {
-                    let ub_enabled = self.internal_ub_enabled(holder)?;
-                    (
-                        self.internal_characteristic_abilities(holder)?,
-                        object.zone == "field",
-                        ub_enabled,
-                    )
-                };
-                Ok(Shared::new(
-                    abilities
-                        .iter()
-                        .filter(|ability| {
-                            (ability.printed_keyword().is_none() || field)
-                                && (ability.node.qualification != AbilityQualification::UnionBurst
-                                    || ub_enabled)
-                        })
-                        .map(|ability| PrintedPlan::new(ability.clone()))
-                        .collect(),
+                if self.treasure_abilities_inactive(holder)? {
+                    return Ok(Shared::empty());
+                }
+                let ub_enabled = self.internal_ub_enabled(holder)?;
+                Ok(self.characteristic_program(holder)?.map_or_else(
+                    Shared::empty,
+                    |(program, face)| {
+                        program.printed_plans(face, object.zone == "field", ub_enabled)
+                    },
                 ))
             },
         )
@@ -273,12 +262,20 @@ impl Game {
         holder: impl Locate,
     ) -> Result<&[PlannedAbility]> {
         let holder = self.locate(holder)?;
+        Ok(self
+            .characteristic_program(holder)?
+            .map_or(&[][..], |(program, face)| program.face_abilities(face)))
+    }
+
+    /// The admitted program and face whose printed abilities the holder has now; none when it
+    /// prints none or they are silenced or suppressed.
+    fn characteristic_program(&self, holder: ObjectSlot) -> Result<Option<(&AdmittedCard, usize)>> {
         let object = self.object(holder)?;
         if self.card_runtime.is_empty() {
             if !object.state.is(Flag::Silenced) {
                 self.internal_effective_print(holder)?;
             }
-            return Ok(&[]);
+            return Ok(None);
         }
         let (card, face, slot) = self.effective_print(object)?;
         let Some(program) = slot.and_then(|slot| self.card_runtime.definitions.admitted_card(slot))
@@ -288,7 +285,7 @@ impl Game {
             if printed["text"].as_str() == Some("")
                 && printed["sections"].as_array().is_some_and(Vec::is_empty)
             {
-                return Ok(&[]);
+                return Ok(None);
             }
             return Err(unavailable(
                 card,
@@ -299,9 +296,9 @@ impl Game {
             ));
         };
         if object.state.is(Flag::Silenced) || self.internal_suppresses_printed(holder, card, face) {
-            return Ok(&[]);
+            return Ok(None);
         }
-        Ok(program.face_abilities(face))
+        Ok(Some((program, face)))
     }
 
     pub(in crate::game::internal) fn internal_print_has_keyword(
