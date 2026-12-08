@@ -66,6 +66,9 @@ class FakeSession implements EngineSession {
   baseline(seat: string): string {
     return this.#run(`baseline ${seat}`)
   }
+  question(): undefined {
+    return undefined
+  }
   consult(): string {
     throw new Error("this match seats no opponent")
   }
@@ -169,6 +172,7 @@ describe("BattleHost", () => {
         ])
       },
       baseline: () => JSON.stringify([]),
+      question: () => undefined,
       consult: () => "null",
     }
     setUp(() => Promise.resolve(session), { p1, p2 }, options, validateHostMessage)
@@ -326,6 +330,7 @@ describe("BattleHost", () => {
         throw new Error("unreachable")
       },
       baseline: () => "[]",
+      question: () => undefined,
       consult: () => "null",
     }
     setUp(() => Promise.resolve(trapping), { p1, p2 })
@@ -354,6 +359,7 @@ describe("BattleHost", () => {
         start: () => "[]",
         submit: () => submitted,
         baseline: () => "[]",
+        question: () => undefined,
         consult: () => "null",
       }
       setUp(() => Promise.resolve(session), { p1 }, options, validateHostMessage)
@@ -395,6 +401,7 @@ describe("BattleHost", () => {
           { seat: "p1", message: { kind: "receipt", request_id: "r", result: "maybe" } },
         ]),
       baseline: () => "[]",
+      question: () => undefined,
       consult: () => "null",
     }
     setUp(() => Promise.resolve(session), { p1 }, options, validator)
@@ -477,17 +484,30 @@ interface Script {
 class Scripted implements EngineSession {
   readonly calls: string[] = []
   readonly script: Script
+  /** Each seat's open question as the scripted updates state it; a strategy seat is asked, not told. */
+  readonly #asked = new Map<string, string>()
   constructor(script: Script) {
     this.script = script
   }
+  #track(deliveries: Delivery[]): Delivery[] {
+    for (const { seat, message } of deliveries) {
+      if (message.kind !== "update") continue
+      if (message.input.kind === "question") this.#asked.set(seat, message.input.question.id)
+      else this.#asked.delete(seat)
+    }
+    return deliveries
+  }
   start(): string {
     this.calls.push("start")
-    return JSON.stringify(this.script.start)
+    return JSON.stringify(this.#track(this.script.start))
   }
   submit(seat: string, message: string): string {
     const submit = JSON.parse(message) as Submit
     this.calls.push(`submit ${seat} ${submit.command.kind}`)
-    return JSON.stringify(this.script.submit?.(submit) ?? [])
+    return JSON.stringify(this.#track(this.script.submit?.(submit) ?? []))
+  }
+  question(seat: string): string | undefined {
+    return this.#asked.get(seat)
   }
   baseline(): string {
     return "[]"
@@ -497,7 +517,9 @@ class Scripted implements EngineSession {
     const next = this.script.consults.shift()
     if (next === undefined) throw new Error("an unscripted consult")
     const told = next(requestId)
-    return typeof told === "string" ? told : JSON.stringify(told)
+    if (typeof told === "string") return told
+    if (told !== null) this.#track(told.deliveries)
+    return JSON.stringify(told)
   }
 }
 
@@ -814,16 +836,27 @@ describe("BattleHost opponent seat", () => {
     })
     await drain()
     const decks = JSON.stringify(options.decks)
-    expect(fixed).toEqual([
+    const seatedAs = (calls: unknown[]) =>
+      calls.map((call) => {
+        const { setup, opponent } = call as { setup: string; opponent: unknown }
+        return { setup: JSON.parse(setup) as unknown, opponent, text: setup }
+      })
+    const [fixedCall] = seatedAs(fixed)
+    expect(seatedAs(fixed)).toHaveLength(1)
+    // The strategy's own seed never reaches the engine's setup.
+    expect(fixedCall?.text).not.toContain("42")
+    expect(fixedCall).toMatchObject({
+      setup: { control: ["player", "strategy"] },
+      opponent: { seat: "p2", kind: "lookahead", budget: '{"edges":1000}', seed: 42n, decks },
+    })
+    expect(seatedAs(drawn)).toEqual([
       {
-        setup: expect.not.stringContaining("42") as unknown,
-        opponent: { seat: "p2", kind: "lookahead", budget: '{"edges":1000}', seed: 42n, decks },
-      },
-    ])
-    expect(drawn).toEqual([
-      {
-        setup: expect.stringContaining(`"seed":"${"07".repeat(16)}"`) as unknown,
+        setup: expect.objectContaining({
+          seed: "07".repeat(16),
+          control: ["strategy", "player"],
+        }) as unknown,
         opponent: { seat: "p1", kind: "random", budget: "{}", seed: 0x0707070707070707n, decks },
+        text: expect.any(String) as unknown,
       },
     ])
   })

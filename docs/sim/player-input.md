@@ -218,8 +218,10 @@ Reverted、Cancelled 分開記錄並可繼續，不是正常終局。
 
 本機宿主以 `LocalSession::consult(seat, request_id, &mut strategy)` 代一個席詢問策略，
 詢問前先核對策略的 `viewer()`，席位不符即回覆拒絕，策略不會收到觀察、題目或提交結果。
-提交指令後照 `submit` 的順序交付回條與更新。該席的通道沒有待答題、該席由宿主內的
-基本策略控制或宿主已停止時，不詢問策略；策略無解時回傳 `PolicyFailure`，不提交任何東西。
+提交指令後照 `submit` 的順序交付回條與更新。該席沒有待答題（有通道的席看通道上最後收到的題，
+`strategy` 席看宿主為它發放的題號）、該席由宿主內的基本策略控制或宿主已停止時，不詢問策略；
+策略無解時回傳 `PolicyFailure`，不提交任何東西。`LocalSession::question` 與 WASM 的 `Session.question`
+回傳該席目前可答的題號，宿主停止後為空。
 WASM 的 `Session.consult` 與 `SeatStrategy` 是同一個入口。
 
 `policy::Roster` 以名稱建立策略（`basic`、`random`、`lookahead`）。呼叫端傳入已衍生、只屬於該席的
@@ -229,8 +231,9 @@ WASM 的 `Session.consult` 與 `SeatStrategy` 是同一個入口。
 建立策略，錯誤只回 `format`；需要假想牌組的種類以 `PreparedMatch.assume` 取得，輸入就是開局的 `decks`，
 依 `[P1, P2]` 席序，不論策略坐哪一席。
 
-網頁本機對局的對手席由 Worker 代答。該席的控制方設為 `player`，主執行緒不開它的通道。
-Worker 為該席建立選定的策略與備援 `BasicPolicy`，在該席有新題時以 `consult` 詢問選定的策略。
+網頁本機對局的對手席由 Worker 代答。對局選項（`MatchOptions`）中該席的控制方仍寫 `player`，主執行緒不開它的通道；
+Worker 送給引擎的 setup 把該席改為 `strategy`，所以該席不接收盤面與事件：一般等待停點略過它的盤面投影，提交投降時才補投影，補投影失敗仍停止互動（見[對戰契約 §2](battle-contract.md#2-本機宿主與資料格式)）。
+Worker 為該席建立選定的策略與備援 `BasicPolicy`，每次呼叫引擎後以 `question` 查詢該席的題號，有新題時以 `consult` 詢問選定的策略。
 該席的訊息與策略送出的指令都不轉出 Worker。選定的策略沒有答案或答案被拒，且同一題仍待答時，
 以備援策略重試一次，再失敗就以 `budget` 停止。遇到 `reverted` 或 `cancelled` 時只依新題重新排程。
 每局另有不與玩家共用、不重置的詢問額度。Worker 以帶編號的本機訊息 `opponent`（`thinking`、`idle`）

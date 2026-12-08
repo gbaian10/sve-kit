@@ -36,9 +36,8 @@ interface StrategyBudget {
 }
 
 /**
- * A seat the Worker answers by consulting a strategy. The seat is a `player` seat without a port:
- * the main thread never hears from it. The strategy's seed is drawn inside the Worker, apart from
- * the match seed, unless a test fixes it (a decimal u64).
+ * A portless `player` seat the Worker seats as a `strategy` seat and answers with `strategy`.
+ * Its seed is drawn in the Worker apart from the match seed unless a test fixes it (a decimal u64).
  */
 interface OpponentOptions {
   seat: Seat

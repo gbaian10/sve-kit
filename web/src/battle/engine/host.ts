@@ -21,6 +21,8 @@ export interface EngineSession {
   start(): string
   submit(seat: string, message: string): string
   baseline(seat: string): string
+  /** The id of the question the named seat may answer now; a strategy seat is sent no updates. */
+  question(seat: string): string | undefined
   /** `{sent, deliveries}` as JSON, or `null` when the strategy had no answer and nothing was sent. */
   consult(seat: string, request_id: string, strategy: EngineStrategy): string
 }
@@ -132,7 +134,7 @@ export class BattleHost {
   #remaining = 0
   /** The opponent seat and its strategies, once the match has started. */
   #opponent: { seat: Seat; chosen: EngineStrategy; basic: EngineStrategy } | undefined
-  /** The opponent's open question as its own deliveries last stated it. */
+  /** The opponent's open question as the session last stated it. */
   #opponentAsked: string | undefined
   /** The last question a think was scheduled for; a question is thought about once. */
   #planned: string | undefined
@@ -169,13 +171,8 @@ export class BattleHost {
       }
     }
     const first = this.#random(new Uint8Array(1))[0] ?? 0
-    const setup = JSON.stringify({
-      decks: options.decks,
-      first_chooser: options.first_chooser ?? (first % 2 === 0 ? "p1" : "p2"),
-      seed: options.seed ?? randomSeed(this.#random),
-      control: options.control,
-      max_submissions: options.max_submissions,
-    })
+    const firstChooser = options.first_chooser ?? (first % 2 === 0 ? "p1" : "p2")
+    const seed = options.seed ?? randomSeed(this.#random)
     this.#enqueue(async () => {
       try {
         // A validator still loading delays the engine like any other load step; commands keep queueing.
@@ -190,6 +187,20 @@ export class BattleHost {
         if (seated !== undefined && options.control[SEATS.indexOf(seated.seat)] !== "player") {
           throw new Error("format")
         }
+        const setup = JSON.stringify({
+          decks: options.decks,
+          first_chooser: firstChooser,
+          seed,
+          // The opponent becomes a strategy seat, sent no board or events; any other control
+          // goes to the engine as given, which refuses a malformed one.
+          control:
+            seated === undefined
+              ? options.control
+              : options.control.map((control, index) =>
+                  SEATS[index] === seated.seat ? "strategy" : control,
+                ),
+          max_submissions: options.max_submissions,
+        })
         const started = await this.#create(setup, seated)
         if (seated !== undefined) {
           if (started.opponent === undefined) throw new Error("engine")
@@ -259,14 +270,11 @@ export class BattleHost {
       return false
     }
     const opponent = this.#opponent?.seat
-    // The opponent's own state first, from its own deliveries, which never leave the Worker.
-    for (const { seat, message } of deliveries) {
+    for (const { message } of deliveries) {
       if (message.kind === "host_error") this.#stopped = true
-      if (seat === opponent && message.kind === "update") {
-        this.#opponentAsked =
-          message.input.kind === "question" ? message.input.question.id : undefined
-      }
     }
+    // The opponent's strategy seat is sent no updates; its open question is asked for instead.
+    if (opponent !== undefined) this.#opponentAsked = this.#session?.question(opponent)
     for (const { seat, message } of deliveries) {
       if (seat === opponent) continue
       if (message.kind === "update") {
