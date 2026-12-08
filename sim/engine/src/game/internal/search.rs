@@ -1317,9 +1317,10 @@ impl Game {
         if kind == ZoneKind::Hand {
             for movement in &moved {
                 let id = execution.object_id(movement.before)?;
-                for (viewer, knowledge) in self.state.knowledge.iter_mut() {
+                let state = &mut *self.state;
+                for (viewer, knowledge) in state.knowledge.iter_mut() {
                     if viewer.name() != seat {
-                        knowledge.forget_location(id);
+                        knowledge.forget_location(&state.objects, id);
                     }
                 }
             }

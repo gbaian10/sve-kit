@@ -46,11 +46,12 @@ fn restoring_a_public_deck_location_preserves_disclosure_with_new_handles() {
     let viewers = [Viewer::P1, Viewer::P2];
     for seat in ["P1", "P2"] {
         game.learn(seat, id, true).unwrap();
-        game.state
+        let state = &mut *game.state;
+        state
             .knowledge
             .get_mut(seat)
             .unwrap()
-            .record_public_location(id, generation);
+            .record_public_location(&state.objects, id, generation);
     }
     let checkpoint = game.clone();
     let original = viewers.map(|viewer| game.observed_card(viewer, id).unwrap());
@@ -125,11 +126,17 @@ fn saved_knowledge_keeps_legacy_memories_and_rejects_malformed_seats() {
     let mut game = game_in("deck");
     game.learn("P1", "s", true).unwrap();
     let mut saved = serde_json::to_value(&game).unwrap();
-    let known = &mut saved["state"]["knowledge"]["P1"];
-    known["seen"]["old"] = json!({"id":"old","card":"unit","owner":"P1","from":7_u8,"note":1_u8});
+    let known = &mut saved["state"]["knowledge"]["P2"];
+    known["seen"]["s"] = json!({"id":"s","card":"unit","owner":"P1","from":7_u8,"note":1_u8});
     known["carried"] = json!([{"object":"s","from":"n0"},{"object":"old","from":null,"x":0_u8}]);
     let restored: Game = serde_json::from_value(saved.clone()).unwrap();
     assert_eq!(serde_json::to_value(&restored).unwrap(), saved);
+
+    // Knowledge is filed by the object table's slots, so it cannot name an object outside it.
+    let mut unknown = saved.clone();
+    unknown["state"]["knowledge"]["P1"]["seen"]["old"] =
+        json!({"id":"old","card":"unit","owner":"P1","from":"n0"});
+    drop(serde_json::from_value::<Game>(unknown).unwrap_err());
 
     let mut absent = saved.clone();
     absent["state"]["knowledge"]
@@ -259,7 +266,13 @@ fn player_projection_card_lists_have_no_authority_object_field() {
             &links,
         )
         .unwrap();
-    let expected = game.state.knowledge.get("P1").unwrap().handle("s").unwrap();
+    let expected = game
+        .state
+        .knowledge
+        .get("P1")
+        .unwrap()
+        .handle(&game.state.objects, "s")
+        .unwrap();
     assert_eq!(
         choices,
         vec![CardOption {
@@ -367,7 +380,13 @@ fn player_projection_candidate_links_do_not_rebind_after_shuffle_and_relearning(
         None
     );
     game.learn("P1", "s", true).unwrap();
-    let original = game.state.knowledge.get("P1").unwrap().handle("s").unwrap();
+    let original = game
+        .state
+        .knowledge
+        .get("P1")
+        .unwrap()
+        .handle(&game.state.objects, "s")
+        .unwrap();
     let links = CandidateLinks::capture(&game, &execution, [reference]).unwrap();
     assert_eq!(
         links.observed(&game, Viewer::P1, Some(reference)).unwrap(),
@@ -391,7 +410,13 @@ fn player_projection_candidate_links_do_not_rebind_after_shuffle_and_relearning(
         None
     );
     game.learn("P1", "s", true).unwrap();
-    let replacement = game.state.knowledge.get("P1").unwrap().handle("s").unwrap();
+    let replacement = game
+        .state
+        .knowledge
+        .get("P1")
+        .unwrap()
+        .handle(&game.state.objects, "s")
+        .unwrap();
     assert_ne!(replacement, original);
     let before = format!("{game:?}");
     for _ in 0..3_u8 {
@@ -435,7 +460,13 @@ fn player_projection_look_continuation_preserves_the_original_identification_per
         binding: Binding::new(2, ScopeId(0)),
         predicate: Box::new(Expr::Literal(Bool(true))),
     };
-    let original = game.state.knowledge.get("P1").unwrap().handle("s").unwrap();
+    let original = game
+        .state
+        .knowledge
+        .get("P1")
+        .unwrap()
+        .handle(&game.state.objects, "s")
+        .unwrap();
     let current =
         CandidateLinks::for_selectors(&game, &execution, [reference], [&selector]).unwrap();
     assert_eq!(
@@ -446,7 +477,13 @@ fn player_projection_look_continuation_preserves_the_original_identification_per
     );
     game.shuffle("P1", &["s".into()]).unwrap();
     game.learn("P1", "s", true).unwrap();
-    let replacement = game.state.knowledge.get("P1").unwrap().handle("s").unwrap();
+    let replacement = game
+        .state
+        .knowledge
+        .get("P1")
+        .unwrap()
+        .handle(&game.state.objects, "s")
+        .unwrap();
     assert_ne!(replacement, original);
     assert!(
         game.observe(Viewer::P1)

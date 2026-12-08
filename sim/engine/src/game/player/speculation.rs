@@ -227,9 +227,9 @@ impl Game {
             && hand
                 .iter()
                 .filter_map(Member::id)
-                .any(|id| known.knows_location(id))
+                .any(|id| known.knows_location(&state.objects, id))
         {
-            hand.sort_by_cached_key(|card| known.handle(card.id()?));
+            hand.sort_by_cached_key(|card| known.handle(&state.objects, card.id()?));
             state.rng.fork("opposing-hand-slots").shuffle(hand);
         }
     }

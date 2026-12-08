@@ -1392,7 +1392,7 @@ impl Game {
                 .state
                 .knowledge
                 .get(actor)
-                .is_some_and(|knowledge| knowledge.knows_location(id)))
+                .is_some_and(|knowledge| knowledge.knows_location(&self.state.objects, id)))
     }
 
     pub(in crate::game::internal) fn private_look_deck_member(

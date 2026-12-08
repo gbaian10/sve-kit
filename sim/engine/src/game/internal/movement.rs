@@ -694,17 +694,16 @@ impl Game {
                             && member.generation == execution.context.generation
                             && execution.ability.is_some()
                             && matches!(objects, Selector::Objects { objects } if objects.as_slice() == [ObjectOperand::SourceHolder {}])));
-                let private_observed_move =
-                    method == MoveMethod::Put
-                        && matches!(kind, ZoneKind::Hand | ZoneKind::Ex | ZoneKind::Cemetery)
-                        && (self.private_look_deck_member(execution, objects, member)?
-                            || (object.zone == "deck"
-                                && object.owner == actor
-                                && object.controller == actor
-                                && self.state.knowledge.get(actor).is_some_and(|knowledge| {
-                                    knowledge.knows_location(&object.id)
-                                })
-                                && execution.public_look_member(self, objects, member)?));
+                let private_observed_move = method == MoveMethod::Put
+                    && matches!(kind, ZoneKind::Hand | ZoneKind::Ex | ZoneKind::Cemetery)
+                    && (self.private_look_deck_member(execution, objects, member)?
+                        || (object.zone == "deck"
+                            && object.owner == actor
+                            && object.controller == actor
+                            && self.state.knowledge.get(actor).is_some_and(|knowledge| {
+                                knowledge.knows_location(&self.state.objects, &object.id)
+                            })
+                            && execution.public_look_member(self, objects, member)?));
                 let resolving_source = method == MoveMethod::Put
                     && matches!(kind, ZoneKind::Hand | ZoneKind::Ex)
                     && object.zone == "resolution"
@@ -906,11 +905,9 @@ impl Game {
                 || (object.zone == "deck"
                     && object.owner == seat
                     && object.controller == seat
-                    && self
-                        .state
-                        .knowledge
-                        .get(seat)
-                        .is_some_and(|knowledge| knowledge.knows_location(&object.id))
+                    && self.state.knowledge.get(seat).is_some_and(|knowledge| {
+                        knowledge.knows_location(&self.state.objects, &object.id)
+                    })
                     && execution.public_look_member(self, objects, member)?))
                 && matches!(self.object_type(&object.id)?, "フォロワー" | "アミュレット");
             let revealed_match = object.zone == "deck"
@@ -920,7 +917,7 @@ impl Game {
                     self.state
                         .knowledge
                         .get(viewer)
-                        .is_some_and(|known| known.knows_location(&object.id))
+                        .is_some_and(|known| known.knows_location(&self.state.objects, &object.id))
                 });
             let advance = self.object_type(&object.id)? == "フォロワー・アドバンス"
                 && (object.zone == "ex"
@@ -1284,7 +1281,7 @@ impl Game {
                     .state
                     .knowledge
                     .get(seat)
-                    .is_some_and(|knowledge| knowledge.knows_location(id))
+                    .is_some_and(|knowledge| knowledge.knows_location(&self.state.objects, id))
             {
                 return Err(unsupported(
                     "observed move requires current own-deck evidence",
@@ -1678,9 +1675,10 @@ impl Game {
             // As with draws, the public card stays known but its new hand slot is not located.
             for PlannedMove { id, previous, .. } in plans.iter().filter(|plan| !plan.stack_replaced)
             {
-                for (viewer, knowledge) in self.state.knowledge.iter_mut() {
+                let state = &mut *self.state;
+                for (viewer, knowledge) in state.knowledge.iter_mut() {
                     if viewer.name() != previous.owner {
-                        knowledge.forget_location(id);
+                        knowledge.forget_location(&state.objects, id);
                     }
                 }
             }
@@ -1889,10 +1887,11 @@ impl Game {
             .iter()
             .map(|player| super::seat_name(*player))
             .collect::<Result<Vec<_>>>()?;
-        for knowledge in self.state.knowledge.values_mut() {
+        let state = &mut *self.state;
+        for knowledge in state.knowledge.values_mut() {
             for (id, owner) in old_deck {
                 if changed_owners.contains(&owner.as_str()) {
-                    knowledge.forget_location(id);
+                    knowledge.forget_location(&state.objects, id);
                 }
             }
         }
