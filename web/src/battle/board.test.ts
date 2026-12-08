@@ -47,7 +47,9 @@ describe("applyChanges", () => {
   })
 
   it("refuses to remove a handle the board does not hold", () => {
-    expect(() => applyChanges(base, { ...none, remove: ["o-absent"] })).toThrow(BoardMismatch)
+    for (const absent of ["o-absent", "constructor"]) {
+      expect(() => applyChanges(base, { ...none, remove: [absent] })).toThrow(BoardMismatch)
+    }
   })
 })
 

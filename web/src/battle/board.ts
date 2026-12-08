@@ -20,7 +20,8 @@ export function boardOf(update: BattleUpdate): BattleObservation {
 export function applyChanges(board: BattleObservation, changes: BoardChanges): BattleObservation {
   const objects = { ...board.objects }
   for (const handle of changes.remove) {
-    if (!(handle in objects)) throw new BoardMismatch()
+    // Own keys only, as in Rust's map: an inherited name such as `constructor` is not on the board.
+    if (!Object.hasOwn(objects, handle)) throw new BoardMismatch()
     // The handle is a key of this fresh copy only.
     // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
     delete objects[handle]
