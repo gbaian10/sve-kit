@@ -170,7 +170,7 @@ impl Tag {
 /// How a scheduled match ended.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
-enum End {
+pub(super) enum End {
     P1,
     P2,
     Draw,
@@ -286,7 +286,7 @@ impl Fixture {
 }
 
 /// What a fresh one-step seat makes of a stop: its answer, its think and why it could not think.
-type Answered = (
+pub(super) type Answered = (
     Result<Command, PolicyFailure>,
     Option<Thought>,
     Option<SpeculationError>,
@@ -300,11 +300,11 @@ pub(super) fn think_seed(game: usize, submission: usize) -> u64 {
         .fold(0, |seed, byte| (seed << 8_u8) | u64::from(*byte))
 }
 
-fn fresh(stop: &Stop<'_>, hypothesis: &Hypothesis, seed: u64) -> Lookahead {
+pub(super) fn fresh(stop: &Stop<'_>, hypothesis: &Hypothesis, seed: u64) -> Lookahead {
     Lookahead::new(stop.observation().viewer, Some(hypothesis.clone()), seed)
 }
 
-fn answered(answer: Result<Command, PolicyFailure>, seat: &Lookahead) -> Answered {
+pub(super) fn answered(answer: Result<Command, PolicyFailure>, seat: &Lookahead) -> Answered {
     (answer, seat.thought().cloned(), seat.refused().cloned())
 }
 
@@ -314,7 +314,7 @@ fn think(stop: &Stop<'_>, hypothesis: &Hypothesis, seed: u64) -> Answered {
     answered(answer, &seat)
 }
 
-fn proof(
+pub(super) fn proof(
     inputs: &str,
     point: (usize, usize, Seat),
     stop: &Stop<'_>,
@@ -442,7 +442,7 @@ fn classify(stop: &Stop<'_>, hypothesis: &Hypothesis, seed: u64) -> BTreeSet<Tag
     tags
 }
 
-const fn at(seat: Seat) -> usize {
+pub(super) const fn at(seat: Seat) -> usize {
     match seat {
         Seat::P1 => 0,
         Seat::P2 => 1,
@@ -462,7 +462,7 @@ pub(super) const fn seat_name(seat: Seat) -> &'static str {
     clippy::panic_in_result_fn,
     reason = "An engine fault invalidates the fixture even when reproduced."
 )]
-fn next(session: &LocalSession) -> Result<Seat, End> {
+pub(super) fn next(session: &LocalSession) -> Result<Seat, End> {
     match session.game().input(Viewer::P1) {
         Input::Question(_) => Ok(Seat::P1),
         Input::Waiting(_) => Ok(Seat::P2),
@@ -482,7 +482,7 @@ fn ended(session: &LocalSession) -> End {
     next(session).err().unwrap_or(End::Limit)
 }
 
-fn consult(
+pub(super) fn consult(
     session: &mut LocalSession,
     submission: usize,
     seat: Seat,
@@ -661,7 +661,7 @@ impl Probe<'_> {
 /// Gives a seat's recorded answers again: the recorded candidate at each decision point, the
 /// default answer everywhere else, with the default policy told every result as the recording
 /// seat's fallback was. At a sampled point it first runs the probe on the stop.
-struct Replaying<'run> {
+pub(super) struct Replaying<'run> {
     fallback: BasicPolicy,
     answers: IntoIter<u8>,
     stated: Option<Choice>,
@@ -1037,7 +1037,7 @@ pub(super) fn pin_set(pool: &[decks::PooledDeck], verify: bool) {
 
 /// Checks the file before anything is timed: its own proof, the inputs it was pinned to, one
 /// point per coordinate and the number of expanded points.
-fn checked(pool: &[decks::PooledDeck]) -> Fixture {
+pub(super) fn checked(pool: &[decks::PooledDeck]) -> Fixture {
     let text = fs::read_to_string(Fixture::path()).unwrap();
     let fixture = Fixture::parse(&text);
     assert!(

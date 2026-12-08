@@ -98,6 +98,7 @@ jobs:
           # benchmarks than listed (a filter that no longer matches) fails too. Only benchmark URIs
           # reach the log, as messages can quote cards.
           run: |
+            uri='^Measured: sim/selfplay/benches/engine/[A-Za-z0-9_./:-]+(\[[A-Za-z0-9_-]+\])?$'
             for group in \
               'loading-match=4=(loading\.rs::loading::(compile_schema|lower_authors|select_all)|matches\.rs::matches::full_match\[elf-royal\])$' \
               'speculation=2=speculation\.rs::speculation::root\[(opening|trigger)\]$' \
@@ -107,13 +108,13 @@ jobs:
               expected=${rest%%=*} filter=${rest#*=}
               if cargo codspeed run -p sve-selfplay --bench engine "^sim/selfplay/benches/engine/$filter" \
                 > "$RUN_LOG.$name" 2>&1; then
-                measured=$(grep -c '^Measured: ' "$RUN_LOG.$name" || true)
+                measured=$(grep -cE "$uri" "$RUN_LOG.$name" || true)
                 [ "$measured" = "$expected" ] || echo "$name measured $measured of $expected" >> "$FAILED"
               else
                 echo "$name" >> "$FAILED"
               fi
             done
-            cat "$RUN_LOG".* | grep -E '^Measured: sim/selfplay/benches/engine/[A-Za-z0-9_./:-]+(\[[A-Za-z0-9_-]+\])?$' || true
+            cat "$RUN_LOG".* | grep -E "$uri" || true
       - name: Fail for benchmark groups that did not finish
         if: ${{ !cancelled() }}
         env:
@@ -134,7 +135,9 @@ jobs:
           done < "$FAILED"
           echo "A pinned group can also fail for a real fault; the panic locations below tell them apart."
           # Panic messages can quote cards; their locations cannot.
-          cat "$RUN_LOG".* | grep -E "^thread '[A-Za-z0-9_-]+' panicked at [A-Za-z0-9_./-]+:[0-9]+:[0-9]+:$" || true
+          # Rust prints the thread id in parentheses after the name; it is left out.
+          cat "$RUN_LOG".* |
+            sed -nE "s/^thread ('[A-Za-z0-9_-]+')( \([0-9]+\))? panicked at ([A-Za-z0-9_.\/-]+:[0-9]+:[0-9]+):$/thread \1 panicked at \3/p" || true
           exit 1
       - name: Remove the generated inputs
         if: always()
