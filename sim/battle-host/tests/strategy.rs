@@ -19,7 +19,7 @@ use play_copy::PlayCopy;
 use serde_json::{Value, json};
 use sve_battle_contract::question::{ChoiceValue, QuestionShape};
 use sve_battle_contract::{
-    Answer, Command, HostMessage, QuestionId, ReceiptResult, RequestId, Seat,
+    Answer, BattleInput, Command, HostMessage, QuestionId, ReceiptResult, RequestId, Seat,
 };
 use sve_battle_host::load::PreparedBattle;
 use sve_battle_host::wire::viewer_of;
@@ -503,8 +503,7 @@ fn a_strategy_seat_refuses_what_it_was_not_asked() {
     let started = session.start();
     assert!(started.iter().all(|delivery| delivery.seat == Seat::P2));
     assert_eq!(session.baseline(Seat::P1), Vec::<Delivery>::new());
-    let first_question = session.question(Seat::P1).cloned();
-    assert_eq!(first_question, Some(QuestionId::new("p1-q1".into())));
+    let first_question = session.question(Seat::P1).cloned().unwrap();
     let mut first = named(
         &prepared,
         &recorded["setup"],
@@ -514,6 +513,7 @@ fn a_strategy_seat_refuses_what_it_was_not_asked() {
     let mut latest = [None, None];
     absorb(&started, &mut latest);
     // Let the strategy seat answer until it waits while the player seat is asked.
+    let mut answered = None;
     for step in 0_u16.. {
         assert!(step < 1_000, "the player seat is never asked");
         if session.question(Seat::P1).is_none() {
@@ -523,6 +523,7 @@ fn a_strategy_seat_refuses_what_it_was_not_asked() {
         let consulted = session
             .consult(Seat::P1, RequestId::new(format!("r{step}")), first.as_mut())
             .unwrap();
+        answered = answered.or(consulted.sent);
         absorb(&consulted.deliveries, &mut latest);
     }
     assert_eq!(session.question(Seat::P1), None);
@@ -533,15 +534,35 @@ fn a_strategy_seat_refuses_what_it_was_not_asked() {
     assert_eq!(waiting.sent, None);
     assert_eq!(receipt(&waiting.deliveries), Some(ReceiptResult::Rejected));
     assert_eq!(watched.shown, Vec::<String>::new());
-    // The first question's answer, sent again after it was accepted.
+    // The first answer the strategy sent, sent again after it was accepted.
+    let command = answered.unwrap();
+    assert!(
+        matches!(&command, Command::Answer { question_id, .. } if *question_id == first_question)
+    );
     let stale = sve_battle_contract::Submit {
         request_id: RequestId::new("stale".into()),
-        command: serde_json::from_value(recorded["steps"][0]["sent"].clone()).unwrap(),
+        command,
     };
-    assert_eq!(recorded["steps"][0]["question"], "p1-q1");
     let refused = session.submit(Seat::P1, &stale);
     assert_eq!(receipt(&refused), Some(ReceiptResult::Rejected));
     assert_eq!(refused.len(), 1);
     assert_eq!(session.question(Seat::P1), None);
     assert!(asked(&latest).is_some_and(|(seat, _)| seat == Seat::P2));
+    // A waiting strategy seat may still concede, as a waiting player seat may.
+    let conceded = session.submit(
+        Seat::P1,
+        &sve_battle_contract::Submit {
+            request_id: RequestId::new("concede".into()),
+            command: Command::Concede,
+        },
+    );
+    assert_eq!(receipt(&conceded), Some(ReceiptResult::Applied));
+    absorb(&conceded, &mut latest);
+    assert!(latest.iter().flatten().all(|update| matches!(
+        update.input,
+        BattleInput::Finished {
+            winner: Some(Seat::P2),
+            ..
+        }
+    )));
 }

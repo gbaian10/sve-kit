@@ -194,6 +194,43 @@ describe("engine WebAssembly", () => {
     }
   })
 
+  it("refuses a malformed seat control as a format load error on every port", async () => {
+    const [document, attachment] = hostFixture("published-battle.json") as [unknown, string]
+    const prepared = new PreparedMatch(JSON.stringify(document), attachment)
+    const deck: MatchOptions["decks"][number] = {
+      construction: { kind: "class", value: "ニュートラル" },
+      main: Array.from({ length: 8 }, () => "test-t-anchor"),
+      evolve: [],
+    }
+    const p1 = new MessageChannel()
+    const p2 = new MessageChannel()
+    try {
+      const received = Promise.all([receive(p1), receive(p2)])
+      const host = new BattleHost((setup) => Promise.resolve({ session: prepared.open(setup) }))
+      host.init({
+        kind: "init",
+        options: {
+          decks: [deck, deck],
+          control: null as unknown as MatchOptions["control"],
+          first_chooser: "p1",
+          seed: "load",
+          max_submissions: 10,
+        },
+        ports: { p1: p1.port2, p2: p2.port2 },
+      })
+      await expect(received).resolves.toEqual([
+        [{ kind: "load_error", code: "format" }],
+        [{ kind: "load_error", code: "format" }],
+      ])
+    } finally {
+      for (const channel of [p1, p2]) {
+        channel.port1.close()
+        channel.port2.close()
+      }
+      prepared.free()
+    }
+  })
+
   it("seats roster strategies only within their own limits, refusing by code only", () => {
     const [document, attachment] = hostFixture("published-battle.json") as [unknown, string]
     const prepared = new PreparedMatch(JSON.stringify(document), attachment)

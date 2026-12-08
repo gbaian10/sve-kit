@@ -252,6 +252,27 @@ impl LocalSession {
             return vec![host_error(seat, reason)];
         }
         let viewer = viewer_of(seat);
+        // A waiting strategy seat holds no projection; its concession is checked against one
+        // taken now, as a player seat's would be against the one it was sent.
+        if self.channel(viewer).shown.is_none()
+            && self.control_of(viewer) == SeatControl::Strategy
+            && submit.command == Command::Concede
+        {
+            let projected = self.question_id(viewer).and_then(|id| {
+                self.game
+                    .game()
+                    .battle_input(viewer, &id, &self.references)
+                    .map_err(projection_reason)
+            });
+            match projected {
+                Ok(projection) => self.channel(viewer).shown = Some(projection),
+                Err(reason) => {
+                    let mut out = Vec::new();
+                    self.stop(reason, &mut out);
+                    return out;
+                }
+            }
+        }
         // Only what this seat was shown can decode its command; a policy seat was shown nothing.
         let decoded = self
             .channel(viewer)
@@ -500,11 +521,13 @@ impl LocalSession {
 
     /// A strategy seat's stop: the projection that decodes its open question, and nothing while
     /// it waits. It is sent no board, events or notices; notices are still taken so they do not
-    /// pile up. Its question ids advance exactly as a player seat's would.
+    /// pile up. Its question ids advance exactly as a player seat's would. An ended or faulted
+    /// game is projected as for a player seat, so a projection failure there still stops.
     fn prepare_question(&mut self, viewer: Viewer) -> Result<(), HostErrorReason> {
         let id = self.question_id(viewer)?;
         // `question_id` keeps an issued question exactly while the seat is asked.
-        let projection = if self.channel(viewer).current.is_some() {
+        let asked = self.channel(viewer).current.is_some();
+        let projection = if asked || !matches!(self.game().input(viewer), Input::Waiting(_)) {
             Some(
                 self.game
                     .game()

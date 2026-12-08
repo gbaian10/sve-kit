@@ -171,16 +171,8 @@ export class BattleHost {
       }
     }
     const first = this.#random(new Uint8Array(1))[0] ?? 0
-    const setup = JSON.stringify({
-      decks: options.decks,
-      first_chooser: options.first_chooser ?? (first % 2 === 0 ? "p1" : "p2"),
-      seed: options.seed ?? randomSeed(this.#random),
-      // The opponent's seat is a strategy seat: the engine never projects a board nobody reads.
-      control: options.control.map((control, index) =>
-        SEATS[index] === opponent?.seat ? "strategy" : control,
-      ),
-      max_submissions: options.max_submissions,
-    })
+    const firstChooser = options.first_chooser ?? (first % 2 === 0 ? "p1" : "p2")
+    const seed = options.seed ?? randomSeed(this.#random)
     this.#enqueue(async () => {
       try {
         // A validator still loading delays the engine like any other load step; commands keep queueing.
@@ -195,6 +187,20 @@ export class BattleHost {
         if (seated !== undefined && options.control[SEATS.indexOf(seated.seat)] !== "player") {
           throw new Error("format")
         }
+        const setup = JSON.stringify({
+          decks: options.decks,
+          first_chooser: firstChooser,
+          seed,
+          // The opponent's seat is a strategy seat: the engine never projects a board nobody
+          // reads. Any other control goes to the engine as given, which refuses a malformed one.
+          control:
+            seated === undefined
+              ? options.control
+              : options.control.map((control, index) =>
+                  SEATS[index] === seated.seat ? "strategy" : control,
+                ),
+          max_submissions: options.max_submissions,
+        })
         const started = await this.#create(setup, seated)
         if (seated !== undefined) {
           if (started.opponent === undefined) throw new Error("engine")

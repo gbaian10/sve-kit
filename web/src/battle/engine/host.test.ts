@@ -836,18 +836,27 @@ describe("BattleHost opponent seat", () => {
     })
     await drain()
     const decks = JSON.stringify(options.decks)
-    expect(fixed).toEqual([
+    const seatedAs = (calls: unknown[]) =>
+      calls.map((call) => {
+        const { setup, opponent } = call as { setup: string; opponent: unknown }
+        return { setup: JSON.parse(setup) as unknown, opponent, text: setup }
+      })
+    const [fixedCall] = seatedAs(fixed)
+    expect(seatedAs(fixed)).toHaveLength(1)
+    // The strategy's own seed never reaches the engine's setup.
+    expect(fixedCall?.text).not.toContain("42")
+    expect(fixedCall).toMatchObject({
+      setup: { control: ["player", "strategy"] },
+      opponent: { seat: "p2", kind: "lookahead", budget: '{"edges":1000}', seed: 42n, decks },
+    })
+    expect(seatedAs(drawn)).toEqual([
       {
-        setup: expect.stringMatching(/^(?!.*42).*"control":\["player","strategy"\]/) as unknown,
-        opponent: { seat: "p2", kind: "lookahead", budget: '{"edges":1000}', seed: 42n, decks },
-      },
-    ])
-    expect(drawn).toEqual([
-      {
-        setup: expect.stringMatching(
-          new RegExp(`"seed":"${"07".repeat(16)}","control":\\["strategy","player"\\]`),
-        ) as unknown,
+        setup: expect.objectContaining({
+          seed: "07".repeat(16),
+          control: ["strategy", "player"],
+        }) as unknown,
         opponent: { seat: "p1", kind: "random", budget: "{}", seed: 0x0707070707070707n, decks },
+        text: expect.any(String) as unknown,
       },
     ])
   })
