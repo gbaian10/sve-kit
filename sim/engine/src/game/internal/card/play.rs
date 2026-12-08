@@ -1634,9 +1634,8 @@ impl Game {
             }
             return result;
         }
-        let origin = before.into_origin(take(&mut self.stop_inputs));
         if let Some(execution) = self.typed.as_mut().map(Arc::make_mut) {
-            execution.origin = Some(origin);
+            execution.origin = Some(before.into_origin(take(&mut self.stop_inputs)));
         }
         result
     }

@@ -52,19 +52,20 @@ fn restoring_a_read_origin_retires_its_old_question() {
 }
 
 #[test]
-fn an_origin_taken_at_its_stop_shares_the_input_worked_out_there() {
-    let game = position();
+fn main_action_numbering_preserves_both_inputs_of_a_frozen_origin() {
+    use crate::game::Numbering;
+
+    let mut game = position();
     let stop = InputCache::lazy();
-    let asked = stop.read(&game, Viewer::P1);
+    let expected = [Viewer::P1, Viewer::P2].map(|viewer| stop.read(&game, viewer));
+    assert!(matches!(expected[0], Input::Question(_)));
+    assert!(matches!(expected[1], Input::Waiting(_)));
+
+    game.node = game.rule_node("player-rule-");
+    game.state.advance(Numbering::Decision);
     let origin = game.into_origin(stop.stop());
-    let shared = |cache: &InputCache| Arc::clone(cache.0.as_ref().unwrap().get().unwrap());
-    assert!(
-        Arc::ptr_eq(&shared(&stop), &shared(&origin.player_inputs)),
-        "the origin keeps the stop's input instead of working it out again"
-    );
-    assert_eq!(origin.input(Viewer::P1), asked);
-    assert_eq!(
-        origin.input(Viewer::P2),
-        origin.compute_player_input(Some(Viewer::P2))
-    );
+    for (viewer, input) in [Viewer::P1, Viewer::P2].into_iter().zip(expected) {
+        assert_eq!(origin.input(viewer), input);
+        assert_eq!(origin.compute_player_input(Some(viewer)), input);
+    }
 }

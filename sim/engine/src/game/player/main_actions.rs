@@ -502,7 +502,9 @@ impl Game {
         };
         let before = self.clone();
         let published = self.published_knowledge();
-        self.stop_inputs = inputs.stop();
+        if matches!(action, Action::Play(_) | Action::Activate { .. }) {
+            self.stop_inputs = inputs.stop();
+        }
         self.node = self.rule_node("player-rule-");
         self.state.advance(Numbering::Decision);
         let mut declared = false;

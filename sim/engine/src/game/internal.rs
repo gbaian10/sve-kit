@@ -44,7 +44,6 @@ use crate::ir::{phase_restrictions as phase_rules, shuffle as shuffle_shape};
 use crate::{EngineFailure, Result, invalid};
 use alloc::collections::{BTreeMap, VecDeque};
 use alloc::sync::Arc;
-use core::mem::take;
 use core::result;
 use core::slice::from_ref;
 use serde::ser::Error as _;
@@ -790,10 +789,9 @@ impl Game {
             *self = before;
             return result;
         }
-        let origin = before.into_origin(take(&mut self.stop_inputs));
         if let Some(execution) = self.typed.as_mut().map(Arc::make_mut) {
             // This entry owns preparation too, so deferred failures must undo both phases.
-            execution.origin = Some(origin);
+            execution.origin = Some(before.into_origin(StopInputs::default()));
         }
         result
     }
@@ -1369,9 +1367,7 @@ impl Game {
         result
     }
 
-    /// Other seats read the frozen origin of a concealed declaration until the play is played.
-    /// A main action's declaration starts from the stop it was submitted at, so the first origin
-    /// taken in that submission keeps the stop's input; any other works its input out once.
+    /// A concealed declaration's origin shares its stop's input across reads.
     pub(super) fn into_origin(mut self, stop: StopInputs) -> Arc<Self> {
         self.player_inputs = InputCache::origin(stop);
         Arc::new(self)
