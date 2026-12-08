@@ -19,6 +19,7 @@ use crate::ir::{
 };
 use crate::ir::{RideDriveOperation, TextProvider, UsageReference};
 use alloc::collections::BTreeSet;
+use alloc::sync::Arc;
 use core::ops::Deref;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -846,7 +847,7 @@ impl Game {
                 .ok_or_else(|| invalid("ability instances exhausted"))?;
             let instance = AbilityInstanceId(next);
             self.card_runtime.next_instance = next;
-            self.card_runtime.keyword_instances.insert(key, instance);
+            Arc::make_mut(&mut self.card_runtime.keyword_instances).insert(key, instance);
             instance
         };
         let source = RuntimeAbilitySource {
@@ -1133,9 +1134,7 @@ impl Game {
                 self.internal_printed_abilities(&id)?;
             }
             let generation = object.generation;
-            let state = self
-                .state
-                .ir_keywords
+            let state = Arc::make_mut(&mut self.state.ir_keywords)
                 .entry(id)
                 .or_insert_with(|| KeywordState {
                     generation,
@@ -1159,11 +1158,13 @@ impl Game {
         before: u64,
     ) -> Result<()> {
         let generation = self.object(holder)?.generation;
-        if let Some(state) = self
+        // Forks share the table: only a carried state unshares it.
+        if self
             .state
             .ir_keywords
-            .get_mut(holder)
-            .filter(|state| state.generation == before)
+            .get(holder)
+            .is_some_and(|state| state.generation == before)
+            && let Some(state) = Arc::make_mut(&mut self.state.ir_keywords).get_mut(holder)
         {
             state.generation = generation;
         }
@@ -1263,7 +1264,7 @@ impl Game {
     pub(in crate::game) fn internal_keywords_begin_turn(&mut self) -> Result<()> {
         let turn = self.state.schedule.current()?;
         let player = super::player_id(self.active())?.seat;
-        self.state.ir_keywords.retain(|_, state| {
+        Arc::make_mut(&mut self.state.ir_keywords).retain(|_, state| {
             state.grants.retain_mut(|grant| {
                 if grant.end.expires_at_start(turn, player) {
                     return false;
@@ -1280,7 +1281,7 @@ impl Game {
     }
 
     pub(in crate::game) fn internal_keywords_end_turn(&mut self, turn: u64) {
-        self.state.ir_keywords.retain(|_, state| {
+        Arc::make_mut(&mut self.state.ir_keywords).retain(|_, state| {
             state.grants.retain_mut(|grant| {
                 if let Some(interval) = grant.interval.as_mut() {
                     interval.finish(turn);

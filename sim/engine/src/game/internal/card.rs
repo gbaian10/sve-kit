@@ -146,7 +146,7 @@ pub(in crate::game) struct CardRuntime {
     unadmitted: BTreeSet<String>,
     pub(in crate::game::internal) instances: Arc<BTreeMap<PrintedInstanceKey, AbilityInstanceId>>,
     pub(in crate::game::internal) keyword_instances:
-        BTreeMap<(String, u64, super::grant::GrantOrigin, AbilityId), AbilityInstanceId>,
+        Arc<BTreeMap<(String, u64, super::grant::GrantOrigin, AbilityId), AbilityInstanceId>>,
     pub(in crate::game::internal) granted_definitions:
         BTreeMap<(String, AbilityId), admission::PlannedAbility>,
     links: BTreeMap<(u64, u64, u64, u64), AssociationId>,

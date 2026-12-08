@@ -1,6 +1,8 @@
 //! Frozen numeric layers ordered by authority proper-play facts.
 
 pub(super) mod pilot;
+#[cfg(test)]
+mod tests;
 
 use crate::game::object_state::{Flag, ObjectNumber};
 use crate::game::object_table::Locate;
@@ -470,9 +472,12 @@ impl Game {
             .ok_or_else(|| invalid("numeric damage overflow"))?;
         self.internal_numeric_cache(holder, state.effective(damage)?)?;
         if state.effects.is_empty() && state.pilot.is_none() {
-            self.state.ir_numeric.remove(holder);
+            // Forks share the table: only an actual removal unshares it.
+            if self.state.ir_numeric.contains_key(holder) {
+                Arc::make_mut(&mut self.state.ir_numeric).remove(holder);
+            }
         } else {
-            self.state.ir_numeric.insert(holder.into(), state);
+            Arc::make_mut(&mut self.state.ir_numeric).insert(holder.into(), state);
         }
         Ok(())
     }
@@ -691,11 +696,13 @@ impl Game {
         before: u64,
         generation: u64,
     ) {
-        if let Some(state) = self
+        // Forks share the table: only a carried state unshares it.
+        if self
             .state
             .ir_numeric
-            .get_mut(holder)
-            .filter(|state| state.generation == before)
+            .get(holder)
+            .is_some_and(|state| state.generation == before)
+            && let Some(state) = Arc::make_mut(&mut self.state.ir_numeric).get_mut(holder)
         {
             state.generation = generation;
         }
@@ -842,7 +849,7 @@ impl Game {
         let installed_subjects = plans.iter().map(|(_, subject, ..)| *subject).collect();
         let mut changes = Vec::new();
         for (id, subject, state, after, facets) in plans {
-            self.state.ir_numeric.insert(id.clone(), state);
+            Arc::make_mut(&mut self.state.ir_numeric).insert(id.clone(), state);
             self.internal_numeric_cache(&id, after)?;
             if emit && let Some(facets) = facets {
                 if once(&facets.first)
@@ -897,8 +904,7 @@ impl Game {
             .any(|(id, numeric)| !current(&self.state.objects, id, numeric))
         {
             let state = &mut *self.state;
-            state
-                .ir_numeric
+            Arc::make_mut(&mut state.ir_numeric)
                 .retain(|id, numeric| current(&state.objects, id, numeric));
         }
         let expired = self
@@ -930,7 +936,7 @@ impl Game {
     pub(in crate::game) fn internal_numeric_begin_turn(&mut self) -> Result<()> {
         let turn = self.state.schedule.current()?;
         let player = super::player_id(self.active())?.seat;
-        for state in self.state.ir_numeric.values_mut() {
+        for state in Arc::make_mut(&mut self.state.ir_numeric).values_mut() {
             for effect in &mut state.effects {
                 effect.end.begin(turn, player);
                 for interval in &mut effect.intervals {
@@ -939,7 +945,7 @@ impl Game {
             }
         }
         let mut plans = Vec::new();
-        for (id, state) in &self.state.ir_numeric {
+        for (id, state) in self.state.ir_numeric.iter() {
             let object = self.object(id)?;
             let damage = number(&object.state, ObjectNumber::MaxHp)?
                 .checked_sub(number(&object.state, ObjectNumber::Hp)?)
@@ -958,7 +964,7 @@ impl Game {
         turn: Option<u64>,
     ) -> Result<()> {
         let mut plans = Vec::new();
-        for (id, state) in &self.state.ir_numeric {
+        for (id, state) in self.state.ir_numeric.iter() {
             let mut remaining = state.clone();
             for effect in &mut remaining.effects {
                 if expired(effect) {
@@ -987,9 +993,9 @@ impl Game {
         for (id, remaining, after) in plans {
             self.internal_numeric_cache(&id, after)?;
             if remaining.effects.is_empty() && remaining.pilot.is_none() {
-                self.state.ir_numeric.remove(&id);
+                Arc::make_mut(&mut self.state.ir_numeric).remove(&id);
             } else {
-                self.state.ir_numeric.insert(id, remaining);
+                Arc::make_mut(&mut self.state.ir_numeric).insert(id, remaining);
             }
         }
         Ok(())

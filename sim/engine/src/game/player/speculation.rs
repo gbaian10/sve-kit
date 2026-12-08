@@ -363,8 +363,13 @@ impl Game {
         object.state = card_state;
         let state = &mut self.state;
         state.ir_cost.remove(id);
-        state.ir_numeric.remove(id);
-        state.ir_keywords.remove(id);
+        // Forks share these tables: only an actual removal unshares them.
+        if state.ir_numeric.contains_key(id) {
+            Arc::make_mut(&mut state.ir_numeric).remove(id);
+        }
+        if state.ir_keywords.contains_key(id) {
+            Arc::make_mut(&mut state.ir_keywords).remove(id);
+        }
         state.ir_ability_suppression.remove(id);
         state.ir_drive_gained.remove(id);
         state.ir_no_leader_attack.remove(id);
