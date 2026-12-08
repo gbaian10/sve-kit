@@ -875,8 +875,8 @@ public speculation API:
 The time covers the whole expansion, including freeing the branches it never took. The trace
 keeps, in order:
 
-- each taken node's list, or why it listed nothing: the game ended (with its winner) or faulted,
-  no answer to its question could be listed, or the list failed;
+- each taken node's list and whether it is partial, or why it listed nothing: the game ended
+  (with a winner or draw), it faulted, its open question yielded no listed answer, or listing failed;
 - each step's result, whether it settled or was returned, and the faults it was charged, since an
   applied answer can still fault while its play settles;
 - each added node's parent, answer, value and the observation it was valued on.
@@ -886,12 +886,12 @@ question into the point's expansion proof, and the observations it kept are free
 header pins the expansion separately: the thinking set's inputs, the budget, the candidate limit
 and the draw. So the lookahead proofs stay as they were.
 
-Time mode reports each expansion's end and work: nodes taken and listed, steps, valued nodes,
-leaves by reason, the deepest node, the nodes added in their parent's turn (`same_turn`) and the
-longest run of such steps down one path (`chain`), and the meter's totals. Sums and percentiles by
-tag and end follow, then the distributions of depth, `same_turn` and `chain`, then one `point`
-line per expanded point. A process runs one measurement, so pair `thinking:expand` results only
-with each other.
+Time mode reports each expansion's end and work: nodes taken and listed, candidate answers
+listed across those nodes, steps, valued nodes, leaves by reason, the deepest node, the nodes
+added in their parent's turn (`same_turn`), the longest run of such steps down one path
+(`chain`), and the meter's totals. CPU sums and percentiles are grouped by tag, end reason and
+root candidate count. The report also gives distributions for depth, `same_turn` and `chain`
+and a line per expanded point. Pair `thinking:expand` results with the same run settings.
 
 ```bash
 SVE_BENCH_SAMPLED=thinking:expand SVE_BENCH_MODE=time taskset -c 2 \

@@ -3,10 +3,12 @@
 //! earlier steps reached: further actions of the same turn, then later turns. So it also times
 //! branching and observing again from supposed positions, which a one-step think never does.
 
+use super::super::super::fixture::hex;
+use super::super::super::measure::{Mode, cpu_ns, trace, work};
+use super::super::report::{medians, summary};
 use super::{
-    Draw, Eligible, Fixture, Measure, Measured, Mode, Outcome, Point, Probe, Tag, Timed, census,
-    cpu_ns, hex, identity, medians, refusal_name, sample, seat_name, summary, think_seed, trace,
-    work,
+    Draw, Eligible, Fixture, Measure, Measured, Outcome, Point, Probe, Tag, Timed, candidate_band,
+    census, identity, refusal_name, sample, seat_name, think_seed,
 };
 use alloc::collections::{BTreeMap, BTreeSet, BinaryHeap};
 use core::cmp::Reverse;
@@ -102,11 +104,11 @@ impl Ended {
     reason = "The trace is read through `Debug`, for the proof."
 )]
 enum Listing {
-    /// The answers it stepped, in the shared candidate order.
+    /// The answers available to step, in the shared candidate order.
     Listed(Candidates),
     /// Its list could not be made.
     Failed(PolicyFailure),
-    /// Nothing was listed: why no answer is open, and whether answers were left out.
+    /// The list was empty even though the node might still be asking for an answer.
     Leaf {
         partial: bool,
         standing: Box<Standing>,
@@ -128,10 +130,6 @@ impl Listing {
 
 /// A node taken from the frontier. Node 0 is the root; added node `n` is node `n + 1`.
 #[derive(Debug)]
-#[expect(
-    dead_code,
-    reason = "The trace is read through `Debug`, for the proof."
-)]
 struct Taken {
     node: usize,
     listing: Listing,
@@ -231,12 +229,6 @@ impl Frontier {
     }
 }
 
-/// Expands from `stop` within [`BUDGET`]. One `speculate` on the think's stream makes the root.
-/// The frontier then gives its highest-valued node, the earliest added on a tie, and every
-/// answer that node lists is stepped in order. A step whose answer the rules took, and whose
-/// play settled without being returned, is observed, valued by `material` and added. The budget
-/// is read before a node is taken and before each answer, so a last step that spends it ends
-/// the expansion as spent.
 fn expand(stop: &Stop<'_>, hypothesis: &Hypothesis, seed: u64) -> Expansion {
     let mut meter = Meter::new(BUDGET);
     let root = match stop.speculate(hypothesis, seed, &mut meter) {
@@ -256,6 +248,7 @@ fn expand(stop: &Stop<'_>, hypothesis: &Hypothesis, seed: u64) -> Expansion {
     let mut taken = Vec::new();
     let mut steps = Vec::new();
     let ended = 'expanding: loop {
+        // The last step can exhaust the budget and the frontier at the same time.
         if meter.left() == 0 {
             break Ended::Budget;
         }
@@ -365,12 +358,14 @@ fn count(items: usize) -> u64 {
 
 /// What a report keeps of one expansion.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct Summary {
+pub(in crate::sampled) struct Summary {
     refusal: &'static str,
     ended: Ended,
     /// Nodes taken, and those of them that listed answers to step.
     taken: u64,
     listed: u64,
+    candidates: u64,
+    root_candidates: usize,
     /// Taken nodes that listed nothing because the game had ended or faulted, or because no
     /// answer to its open question could be listed; and lists that could not be made.
     finished: u64,
@@ -378,7 +373,7 @@ pub(super) struct Summary {
     unlisted: u64,
     failed: u64,
     steps: u64,
-    /// Steps valued and added; settled steps whose game had faulted and could not be observed;
+    /// Steps valued and added; settled steps for which no observation was returned;
     /// answers not submitted because the node asked no seat.
     valued: u64,
     unobserved: u64,
@@ -400,6 +395,8 @@ impl Summary {
             ended: expansion.ended,
             taken: count(expansion.taken.len()),
             listed: 0,
+            candidates: 0,
+            root_candidates: 0,
             finished: 0,
             faulted: 0,
             unlisted: 0,
@@ -415,7 +412,15 @@ impl Summary {
         };
         for taken in &expansion.taken {
             let tally = match &taken.listing {
-                Listing::Listed(_) => &mut summary.listed,
+                Listing::Listed(listed) => {
+                    if taken.node == 0 {
+                        summary.root_candidates = listed.choices.len();
+                    }
+                    summary.candidates = summary
+                        .candidates
+                        .saturating_add(count(listed.choices.len()));
+                    &mut summary.listed
+                }
                 Listing::Failed(_) => &mut summary.failed,
                 Listing::Leaf { standing, .. } => match **standing {
                     Standing::Finished { .. } => &mut summary.finished,
@@ -488,7 +493,7 @@ pub(super) fn run(probe: Probe<'_>, stop: &Stop<'_>) -> Measured {
     }
 }
 
-fn groups(points: &[&Point], found: &[&Summary], values: &[u64]) -> BTreeMap<String, Vec<u64>> {
+fn groups(points: &[&Point], found: &[Summary], values: &[u64]) -> BTreeMap<String, Vec<u64>> {
     let mut groups = BTreeMap::<String, Vec<u64>>::new();
     for ((point, expansion), &value) in points.iter().zip(found).zip(values) {
         for tag in &point.3 {
@@ -498,33 +503,18 @@ fn groups(points: &[&Point], found: &[&Summary], values: &[u64]) -> BTreeMap<Str
             .entry(format!("ended_{}", expansion.ended.name()))
             .or_default()
             .push(value);
+        groups
+            .entry(candidate_band(expansion.root_candidates).to_owned())
+            .or_default()
+            .push(value);
     }
     groups
 }
 
-/// Prints the totals, every group's distribution, the depth and turn figures, and one line per
-/// expanded point.
-pub(super) fn report(fixture: &Fixture, timed: &Timed, runs: usize) {
-    let found: Vec<_> = timed
-        .outcomes
-        .iter()
-        .filter_map(Outcome::expanded)
-        .collect();
-    let points: Vec<_> = fixture
-        .points
-        .iter()
-        .filter(|point| point.5.is_some())
-        .collect();
-    let medians = medians(&timed.runs, found.len());
-    let total =
-        |read: fn(&Summary) -> u64| found.iter().map(|expansion| read(expansion)).sum::<u64>();
-    let most = |read: fn(&Summary) -> u64| {
-        found
-            .iter()
-            .map(|expansion| read(expansion))
-            .max()
-            .unwrap_or(0)
-    };
+fn report_totals(fixture: &Fixture, timed: &Timed, runs: usize, medians: &[u64]) {
+    let found = &timed.expansions;
+    let total = |read: fn(&Summary) -> u64| found.iter().map(read).sum::<u64>();
+    let most = |read: fn(&Summary) -> u64| found.iter().map(read).max().unwrap_or(0);
     let ended = |reason| {
         found
             .iter()
@@ -534,7 +524,7 @@ pub(super) fn report(fixture: &Fixture, timed: &Timed, runs: usize) {
     let mut out = stdout().lock();
     writeln!(
         out,
-        "{} timed_cpu_ns={} median_cpu_ns={} wall_ns={} peak_kib={} peak_reset={} points={} ended_budget={} ended_frontier={} ended_refused={} taken={} listed={} steps={} valued={} unobserved={} unasked={} finished={} faulted={} unlisted={} failed={} same_turn={} depth_max={} chain_max={} edges={} rejected={} faults={} copies={}",
+        "{} timed_cpu_ns={} median_cpu_ns={} wall_ns={} peak_kib={} peak_reset={} points={} ended_budget={} ended_frontier={} ended_refused={} taken={} listed={} steps={} valued={} unobserved={} unasked={} finished={} faulted={} unlisted={} failed={} same_turn={} depth_max={} chain_max={} edges={} rejected={} faults={} copies={} candidates={}",
         identity(fixture, Measure::Expand, "time", runs),
         timed.runs.iter().flatten().sum::<u64>(),
         medians.iter().sum::<u64>(),
@@ -562,17 +552,26 @@ pub(super) fn report(fixture: &Fixture, timed: &Timed, runs: usize) {
         total(|expansion| expansion.meter.rejected),
         total(|expansion| expansion.meter.faults),
         total(|expansion| expansion.meter.copies),
+        total(|expansion| expansion.candidates),
     )
     .unwrap();
-    drop(out);
+}
+
+pub(super) fn report(fixture: &Fixture, timed: &Timed, runs: usize) {
+    let found = &timed.expansions;
+    let points: Vec<_> = fixture
+        .points
+        .iter()
+        .filter(|point| point.5.is_some())
+        .collect();
+    let medians = medians(&timed.runs, found.len());
+    report_totals(fixture, timed, runs, &medians);
     summary("all", "cpu_ns", medians.clone(), false, None);
-    for (group, values) in groups(&points, &found, &medians) {
+    for (group, values) in groups(&points, found, &medians) {
         let group_total = values.iter().sum();
         summary(&group, "cpu_ns", values, false, Some(group_total));
     }
-    let figures = |read: fn(&Summary) -> u64| -> Vec<u64> {
-        found.iter().map(|expansion| read(expansion)).collect()
-    };
+    let figures = |read: fn(&Summary) -> u64| -> Vec<u64> { found.iter().map(read).collect() };
     summary(
         "all",
         "depth",
@@ -595,10 +594,10 @@ pub(super) fn report(fixture: &Fixture, timed: &Timed, runs: usize) {
         None,
     );
     let mut lines = stdout().lock();
-    for ((point, expansion), cpu) in points.iter().zip(&found).zip(&medians) {
+    for ((point, expansion), cpu) in points.iter().zip(found).zip(&medians) {
         writeln!(
             lines,
-            "point {} {} {} cpu_ns={cpu} ended={} taken={} steps={} valued={} depth={} same_turn={} chain={} edges={} rejected={} faults={} copies={} refusal={}",
+            "point {} {} {} cpu_ns={cpu} ended={} taken={} steps={} valued={} depth={} same_turn={} chain={} edges={} rejected={} faults={} copies={} refusal={} candidates={} root_candidates={}",
             point.0,
             point.1,
             seat_name(point.2),
@@ -614,6 +613,8 @@ pub(super) fn report(fixture: &Fixture, timed: &Timed, runs: usize) {
             expansion.meter.faults,
             expansion.meter.copies,
             expansion.refusal,
+            expansion.candidates,
+            expansion.root_candidates,
         )
         .unwrap();
     }
