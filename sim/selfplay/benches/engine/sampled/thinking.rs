@@ -6,6 +6,7 @@
 //! built, before the replay answers it.
 
 mod expand;
+mod subset;
 
 use super::super::INPUTS;
 use super::super::fixture::hex;

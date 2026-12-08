@@ -905,6 +905,44 @@ SVE_BENCH_SAMPLED=thinking:expand SVE_BENCH_MODE=time taskset -c 2 \
   uv run --project carddb --locked --no-default-groups --extra cli python sim/selfplay/benches/engine/run_sampled.py
 ```
 
+### CodSpeed
+
+The `codspeed` workflow runs a subset of these benchmarks on every push to `main` and on pull
+requests that change `sim/`, the Cargo manifests or the toolchain. CodSpeed's simulation mode
+runs each benchmark once under Valgrind and estimates its time from instructions and cache
+behaviour, so results compare across runs without a quiet machine. CodSpeed reports the change
+against the base commit on the pull request. The result is informational: `ci-ok` does not wait
+for it.
+
+[`codspeed-divan-compat`](https://codspeed.io/docs/reference/codspeed-rust/divan) stands in for
+Divan. Without the `codspeed` cfg it is Divan itself, so local runs stay as above.
+`cargo codspeed build` uses the bench profile, which inherits fat LTO and one codegen unit from
+release; the workflow also sets both explicitly. Builds with more codegen units let instruction
+counts move about 1.6% when an unrelated function changes how the code is split and inlined.
+
+The simulation runs about 50 times slower, so the workflow selects:
+
+| Benchmark                                              | Work                                                                         |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| `loading::{compile_schema, lower_authors, select_all}` | Loading the authored effects                                                 |
+| `matches::full_match[elf-royal]`                       | One fixed whole match                                                        |
+| `speculation::root[opening, trigger]`                  | Building the hypothetical game at two fixed stops                            |
+| `sampled::subset::representative_steps`                | The first 64 edges of the representative set, advanced in one run            |
+| `sampled::thinking::subset::lookahead_think`           | A whole `lookahead` think at the first thinking point with each of four tags |
+
+The two `subset` benchmarks need `--features bench-steps` and the public printing projection.
+`representative_steps` replays the set's matches to each edge. It copies the branch just before
+the AI advances it and times the copies' advances together. A copy shares the branch's game,
+as the branch shares its parent's, so first writes still copy state. `lookahead_think` checks
+each point's proof before timing it. Its tags are `payment`, `turns_3_4`, `quick` and `evolution`.
+
+```bash
+uv run --project carddb --locked --no-default-groups --extra cli \
+  python sim/selfplay/benches/engine/run_sampled.py --printings /tmp/sve-deck-printings.json
+SVE_BENCH_PRINTINGS=/tmp/sve-deck-printings.json \
+  python3 .github/ci/rust_tests.py bench --locked -p sve-selfplay --bench engine --features bench-steps -- '::subset::'
+```
+
 ## Tests
 
 `python3 .github/ci/rust_tests.py test --locked -p sve-selfplay` plays a synthetic export end

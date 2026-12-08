@@ -1,5 +1,6 @@
 mod decks;
 mod report;
+mod subset;
 mod thinking;
 
 use super::fixture::hex;
