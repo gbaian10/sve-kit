@@ -253,8 +253,10 @@ impl LocalSession {
         }
         let viewer = viewer_of(seat);
         // A waiting strategy seat holds no projection; its concession is checked against one
-        // taken now, as a player seat's would be against the one it was sent.
-        if self.channel(viewer).shown.is_none()
+        // taken now, as a player seat's would be against the one it was sent. Before the start
+        // neither kind of seat was shown anything.
+        if self.ready
+            && self.channel(viewer).shown.is_none()
             && self.control_of(viewer) == SeatControl::Strategy
             && submit.command == Command::Concede
         {

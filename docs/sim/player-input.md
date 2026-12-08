@@ -219,7 +219,7 @@ Reverted、Cancelled 分開記錄並可繼續，不是正常終局。
 本機宿主以 `LocalSession::consult(seat, request_id, &mut strategy)` 代一個席詢問策略，
 詢問前先核對策略的 `viewer()`，席位不符即回覆拒絕，策略不會收到觀察、題目或提交結果。
 提交指令後照 `submit` 的順序交付回條與更新。該席沒有待答題（有通道的席看通道上最後收到的題，
-`strategy` 席看宿主發給它的題）、該席由宿主內的基本策略控制或宿主已停止時，不詢問策略；
+`strategy` 席看宿主為它發放的題號）、該席由宿主內的基本策略控制或宿主已停止時，不詢問策略；
 策略無解時回傳 `PolicyFailure`，不提交任何東西。`LocalSession::question` 與 WASM 的 `Session.question`
 回傳該席目前可答的題號，宿主停止後為空。
 WASM 的 `Session.consult` 與 `SeatStrategy` 是同一個入口。
