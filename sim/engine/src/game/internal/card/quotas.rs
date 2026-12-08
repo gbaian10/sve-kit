@@ -60,7 +60,6 @@ impl Game {
         let abilities = self
             .internal_effective_abilities(holder)?
             .iter()
-            .cloned()
             .filter_map(|ability| {
                 let limit = ability
                     .node
@@ -71,7 +70,7 @@ impl Game {
                         let trigger = ability.node.trigger.as_ref()?;
                         trigger.limit
                     })?;
-                Some((ability, limit))
+                Some((ability.clone(), limit))
             })
             .collect::<Vec<_>>();
         if abilities.is_empty() {
