@@ -169,17 +169,26 @@ fn check<V>(object: ObjectSlot, cached: &V, bound: bool, compute: impl FnOnce() 
 where
     V: PartialEq,
 {
-    struct RestoreMemoization<'flag>(&'flag Cell<bool>);
+    // The recomputation's reads stay out of the enclosing derivation: only the hit path's own
+    // report may bind it, or a missing report would pass here and fail in release builds.
+    struct RestoreMemoization<'flag> {
+        recomputing: &'flag Cell<bool>,
+        read: bool,
+    }
 
     impl Drop for RestoreMemoization<'_> {
         fn drop(&mut self) {
-            self.0.set(false);
+            self.recomputing.set(false);
+            READ_NUMBERING.set(self.read);
         }
     }
 
     let (fresh, read) = RECOMPUTING.with(|flag| {
         flag.set(true);
-        let _restore = RestoreMemoization(flag);
+        let _restore = RestoreMemoization {
+            recomputing: flag,
+            read: READ_NUMBERING.get(),
+        };
         derive(compute)
     });
     assert!(
@@ -196,10 +205,11 @@ where
 
 #[cfg(test)]
 mod tests {
-    use super::{Facts, memoized};
+    use super::memoized;
     use crate::Result;
     use crate::catalog::Catalog;
     use crate::game::Game;
+    use crate::game::tracked::Unfactored;
     use crate::ir::history_turn::HistoryPlan;
     use crate::ir::{ExecutionId, HistoryCount, Nat, PlayerId};
     use alloc::collections::BTreeSet;
@@ -282,15 +292,19 @@ mod tests {
         )
     }
 
-    fn held<V>(game: &Game, object: &str, field: fn(&mut Facts) -> &mut Option<V>) -> bool {
-        let (content, index) = (game.content(), game.locate(object).unwrap().index());
-        super::OBJECTS.with_borrow_mut(|objects| {
-            objects
-                .get_mut(index)
-                .and_then(Option::as_mut)
-                .filter(|facts| facts.holds_in(&content))
-                .is_some_and(|facts| field(facts).is_some())
-        })
+    // A reused list is the same allocation, so callers can tell reuse from recomputation.
+    fn words(
+        game: &Game,
+        object: &str,
+        compute: impl FnOnce() -> Result<String>,
+    ) -> Arc<BTreeSet<String>> {
+        memoized(
+            game.content(),
+            game.locate(object).unwrap(),
+            |facts| &mut facts.keywords,
+            || compute().map(|word| Arc::new(BTreeSet::from([word]))),
+        )
+        .unwrap()
     }
 
     fn take_numbers(game: &mut Game) {
@@ -303,46 +317,41 @@ mod tests {
     #[test]
     fn numbering_keeps_facts_that_never_read_it() {
         let mut game = game();
-        assert_eq!(game.object_type("source"), Ok("フォロワー"));
+        let face = |current: &Game| {
+            words(current, "source", || {
+                current.object_type("source").map(str::to_owned)
+            })
+        };
+        let first = face(&game);
         take_numbers(&mut game);
-        assert!(held(&game, "source", |facts| &mut facts.object_type));
+        assert!(Arc::ptr_eq(&face(&game), &first));
         let checkpoint = game.clone();
         game.object_mut("source")
             .unwrap()
             .state
             .set_face(1)
             .unwrap();
-        assert!(!held(&game, "source", |facts| &mut facts.object_type));
-        assert_eq!(game.object_type("source"), Ok("アミュレット"));
+        assert_eq!(*face(&game), BTreeSet::from(["アミュレット".to_owned()]));
         let published = game.published_knowledge();
         game.restore_play_origin(checkpoint, published, None)
             .unwrap();
-        assert_eq!(game.object_type("source"), Ok("フォロワー"));
+        assert_eq!(face(&game), first);
     }
 
     #[test]
     fn facts_that_read_numbering_hold_only_while_it_holds() {
         let mut game = game();
         let first = epoch_parity(&game).unwrap();
-        // Another object's fact that reads the bound one is bound through it.
+        // Another object's fact that hits the bound one is bound through it.
         let read = |current: &Game| {
-            memoized(
-                current.content(),
-                current.locate("other").unwrap(),
-                |facts| &mut facts.keywords,
-                || {
-                    epoch_parity(current)
-                        .map(|parity| Arc::new(parity.into_iter().map(str::to_owned).collect()))
-                },
-            )
+            words(current, "other", || {
+                Ok(epoch_parity(current)?.unwrap_or_default().to_owned())
+            })
         };
-        let initial = read(&game).unwrap();
-        assert!(held(&game, "source", |facts| &mut facts.object_type));
-        assert!(held(&game, "other", |facts| &mut facts.keywords));
+        let initial = read(&game);
+        assert!(Arc::ptr_eq(&read(&game), &initial));
         game.take_ir_epoch("epoch").unwrap();
-        assert!(!held(&game, "source", |facts| &mut facts.object_type));
-        assert!(!held(&game, "other", |facts| &mut facts.keywords));
-        assert_ne!(read(&game), Ok(initial));
+        assert_ne!(read(&game), initial);
         assert_ne!(epoch_parity(&game), Ok(first));
     }
 
@@ -380,22 +389,16 @@ mod tests {
 
     #[test]
     fn reads_through_comparison_formatting_or_saving_bind_the_fact() {
-        let readers: [fn(&Game) -> bool; 3] = [
-            |game| format!("{:?}", game.state.ir_epoch).len().is_multiple_of(2),
-            |game| game.state.ir_epoch == game.state.ir_epoch,
-            |game| serde_json::to_value(&game.state.ir_epoch).is_ok(),
+        let readers: [fn(&Game) -> String; 3] = [
+            |game| format!("{:?}", game.state.ir_epoch),
+            |game| (game.state.ir_epoch == Unfactored::new(0)).to_string(),
+            |game| serde_json::to_string(&game.state.ir_epoch).unwrap(),
         ];
         for reader in readers {
             let mut game = game();
-            drop(memoized(
-                game.content(),
-                game.locate("source").unwrap(),
-                |facts| &mut facts.object_type,
-                || Ok(reader(&game).then_some("read")),
-            ));
-            assert!(held(&game, "source", |facts| &mut facts.object_type));
+            let before = words(&game, "source", || Ok(reader(&game)));
             game.take_ir_epoch("epoch").unwrap();
-            assert!(!held(&game, "source", |facts| &mut facts.object_type));
+            assert_ne!(words(&game, "source", || Ok(reader(&game))), before);
         }
     }
 
@@ -453,15 +456,15 @@ mod tests {
         let controller = PlayerId { seat: 1 };
         game.internal_record_quick_activation(epoch, controller);
         game.internal_commit_union_burst(epoch, controller).unwrap();
-        drop(memoized(
-            game.content(),
-            game.locate("source").unwrap(),
-            |facts| &mut facts.object_type,
-            || {
-                game.provider_execution("source", None)
-                    .map(|_| Some("built"))
-            },
-        ));
+        // Building a provider reads no number, so its fact survives new epochs.
+        let source_fact = |current: &Game| {
+            words(current, "source", || {
+                current
+                    .provider_execution("source", None)
+                    .map(|_| "built".to_owned())
+            })
+        };
+        let built = source_fact(&game);
         let read = |current: &Game| {
             memoized(
                 current.content(),
@@ -496,8 +499,7 @@ mod tests {
         };
         assert_eq!(read(&game), Ok(Some("excluded")));
         game.take_ir_epoch("epoch").unwrap();
-        assert!(held(&game, "source", |facts| &mut facts.object_type));
-        assert!(!held(&game, "other", |facts| &mut facts.object_type));
+        assert!(Arc::ptr_eq(&source_fact(&game), &built));
         assert_eq!(read(&game), Ok(Some("included")));
     }
 }
