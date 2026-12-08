@@ -1,8 +1,11 @@
 //! The thinking set: decision points from the representative schedule's lookahead matches, where
-//! a fresh one-step seat thinks once each. No position is stored. The fixture keeps each seat's
-//! main-action answers as candidate positions; every other answer is the default policy's, as it
-//! was in the match. A replay reaches each point, where the think is timed on the stop the host
-//! has just built, before the replay answers it.
+//! a fresh one-step seat thinks once each, and part of which are also expanded deep (see
+//! [`expand`]). No position is stored. The fixture keeps each seat's main-action answers as
+//! candidate positions; every other answer is the default policy's, as it was in the match. A
+//! replay reaches each point, where the measurement is timed on the stop the host has just
+//! built, before the replay answers it.
+
+mod expand;
 
 use super::super::INPUTS;
 use super::super::fixture::hex;
@@ -64,10 +67,47 @@ const FLOORS: [(Tag, usize); 10] = [
     (Tag::Terminal, 30),
 ];
 
+/// How the thinking set's points are drawn from the decision points.
+const THINKING: Draw = Draw {
+    name: "thinking",
+    seed: SAMPLE_SEED,
+    floors: &FLOORS,
+    points: POINTS,
+};
+
 const _: () = assert!(
     CODES.len() >= THINK_CANDIDATES,
     "a candidate position has no code"
 );
+
+/// How points are drawn: each floor first, a tag's points taken a match at a time, then the
+/// rest at random.
+struct Draw {
+    /// Names the draw in census lines and errors.
+    name: &'static str,
+    seed: u64,
+    floors: &'static [(Tag, usize)],
+    points: usize,
+}
+
+/// What a timed process runs at each of its points. A process runs one: the two read the game
+/// in different orders and would warm each other's caches.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Measure {
+    /// A fresh one-step `lookahead` think, at every point.
+    Lookahead,
+    /// The deep-chain expansion, at the points drawn for it.
+    Expand,
+}
+
+impl Measure {
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Lookahead => "lookahead",
+            Self::Expand => "expand",
+        }
+    }
+}
 
 /// What a decision point's think goes through. A point is in exactly one turn band; the other
 /// tags come from the questions its seat answered in the think's branches.
@@ -167,11 +207,14 @@ struct Header {
     proof: String,
     /// Hash of the inputs, the schedule's seeds, the think's limits and the floors.
     inputs: String,
+    /// Hash of `inputs`, the expansion's budget and the draw of its points.
+    expand_inputs: String,
     games: Vec<Played>,
 }
 
-/// Match, submission, seat, tags and the lookahead proof of one decision point.
-type Point = (usize, usize, Seat, Vec<Tag>, String);
+/// Match, submission, seat, tags, the lookahead proof and, for a point that is also expanded,
+/// the expansion proof of one decision point.
+type Point = (usize, usize, Seat, Vec<Tag>, String, Option<String>);
 
 struct Fixture {
     header: Header,
@@ -213,12 +256,34 @@ impl Fixture {
         hex(unproved.jsonl().as_bytes())
     }
 
-    fn by_game(&self) -> BTreeMap<usize, Vec<(usize, Seat)>> {
+    /// The points `measure` runs at, in file order, with the proofs they are pinned to.
+    fn pinned(&self, measure: Measure) -> Vec<((usize, usize, Seat), &str)> {
+        self.points
+            .iter()
+            .filter_map(|point| {
+                let proof = match measure {
+                    Measure::Lookahead => Some(point.4.as_str()),
+                    Measure::Expand => point.5.as_deref(),
+                };
+                proof.map(|proof| ((point.0, point.1, point.2), proof))
+            })
+            .collect()
+    }
+
+    fn by_game(&self, measure: Measure) -> BTreeMap<usize, Vec<(usize, Seat)>> {
         let mut games = BTreeMap::<_, Vec<_>>::new();
-        for (game, submission, seat, _, _) in &self.points {
-            games.entry(*game).or_default().push((*submission, *seat));
+        for ((game, submission, seat), _) in self.pinned(measure) {
+            games.entry(game).or_default().push((submission, seat));
         }
         games
+    }
+
+    /// What `measure`'s proofs are pinned to.
+    fn inputs(&self, measure: Measure) -> &str {
+        match measure {
+            Measure::Lookahead => &self.header.inputs,
+            Measure::Expand => &self.header.expand_inputs,
+        }
     }
 }
 
@@ -535,23 +600,55 @@ fn drive(
     (played, eligible, trail)
 }
 
-/// What a think at a point gave: its CPU time in time mode, its answer and its proof.
+/// What a measurement found at a point, besides its time and proof.
+#[derive(PartialEq)]
+enum Outcome {
+    Thought(Answered),
+    Expanded(expand::Summary),
+}
+
+impl Outcome {
+    const fn thought(&self) -> Option<&Answered> {
+        match self {
+            Self::Thought(answered) => Some(answered),
+            Self::Expanded(_) => None,
+        }
+    }
+
+    const fn expanded(&self) -> Option<&expand::Summary> {
+        match self {
+            Self::Thought(_) => None,
+            Self::Expanded(summary) => Some(summary),
+        }
+    }
+}
+
+/// What a measurement at a point gave: its CPU time in time mode, what it found and its proof.
 struct Measured {
     cpu: Option<u64>,
-    answered: Answered,
+    outcome: Outcome,
     proof: String,
 }
 
-/// A think to run on the next stop, which must be the point's.
+/// A measurement to run on the next stop, which must be the point's.
 #[derive(Clone, Copy)]
 struct Probe<'run> {
     point: (usize, usize, Seat),
+    measure: Measure,
     mode: Mode,
     hypothesis: &'run Hypothesis,
+    /// What the measurement's proofs are pinned to.
     inputs: &'run str,
 }
 
 impl Probe<'_> {
+    fn run(self, stop: &Stop<'_>) -> Measured {
+        match self.measure {
+            Measure::Lookahead => self.think(stop),
+            Measure::Expand => expand::run(self, stop),
+        }
+    }
+
     /// Times a fresh seat's answer, then takes the proof while the stop is still the host's.
     fn think(self, stop: &Stop<'_>) -> Measured {
         let (game, submission, _) = self.point;
@@ -573,7 +670,7 @@ impl Probe<'_> {
         let proof = proof(self.inputs, self.point, stop, &answered);
         Measured {
             cpu,
-            answered,
+            outcome: Outcome::Thought(answered),
             proof,
         }
     }
@@ -646,7 +743,7 @@ impl Strategy for Replaying<'_> {
         let main = matches!(stop.question(), QuestionShape::ActionWindow(_));
         if let Some(probe) = self.probe.take() {
             assert!(main, "a sampled stop is not a decision point");
-            self.measured = Some(probe.think(stop));
+            self.measured = Some(probe.run(stop));
         }
         // As the recording seat did, the default policy hears every question.
         let mut choice = self.fallback.choose(stop.observation(), stop.question())?;
@@ -675,11 +772,12 @@ struct Replayed {
     measured: Vec<Measured>,
 }
 
-/// The points of one match to think on during its replay, in submission order, and how.
+/// The points of one match to measure during its replay, in submission order, and how.
 #[derive(Clone, Copy)]
 struct ReplayProbes<'run> {
     game: usize,
     points: &'run [(usize, Seat)],
+    measure: Measure,
     mode: Mode,
     inputs: &'run str,
 }
@@ -711,6 +809,7 @@ fn replay(
             );
             players[at(seat)].probe = Some(Probe {
                 point: (probes.game, submission, seat),
+                measure: probes.measure,
                 mode: probes.mode,
                 hypothesis: &hypothesis,
                 inputs: probes.inputs,
@@ -736,11 +835,12 @@ fn replay(
     }
 }
 
-/// Replays a match up to its last point, thinking at each.
+/// Replays a match up to its last point, measuring at each.
 fn probe_match(
     fixture: &Fixture,
     game: usize,
     points: &[(usize, Seat)],
+    measure: Measure,
     mode: Mode,
     pool: &[decks::PooledDeck],
 ) -> Vec<Measured> {
@@ -748,8 +848,9 @@ fn probe_match(
     let probes = ReplayProbes {
         game,
         points,
+        measure,
         mode,
-        inputs: &fixture.header.inputs,
+        inputs: fixture.inputs(measure),
     };
     let played = &fixture.header.games[game];
     replay(played, pool, last.saturating_add(1), false, Some(probes)).measured
@@ -775,19 +876,18 @@ fn check_replay(game: usize, played: &Played, pool: &[decks::PooledDeck], trail:
     );
 }
 
-/// Draws the set: each floor first, a tag's points taken a match at a time, then the rest at
-/// random.
+/// Draws points from `eligible` as `draw` says.
 #[expect(
     clippy::panic,
     reason = "A floor the population cannot meet must stop the generation."
 )]
-fn sample(eligible: &[Eligible]) -> BTreeSet<usize> {
-    let mut rng = ChaCha8Rng::seed_from_u64(SAMPLE_SEED);
+fn sample(eligible: &[Eligible], draw: &Draw) -> BTreeSet<usize> {
+    let mut rng = ChaCha8Rng::seed_from_u64(draw.seed);
     let mut order: Vec<usize> = (0..eligible.len()).collect();
     order.shuffle(&mut rng);
     let mut chosen = BTreeSet::new();
     let mut held = BTreeMap::<Tag, usize>::new();
-    for (tag, floor) in FLOORS {
+    for &(tag, floor) in draw.floors {
         let mut by_game = BTreeMap::<usize, VecDeque<usize>>::new();
         for &index in &order {
             if eligible[index].tags.contains(&tag) && !chosen.contains(&index) {
@@ -803,7 +903,8 @@ fn sample(eligible: &[Eligible]) -> BTreeSet<usize> {
         while held.get(&tag).copied().unwrap_or_default() < floor {
             let Some(mut group) = turns.pop_front() else {
                 panic!(
-                    "thinking: {} holds {} of its floor {floor}",
+                    "{}: {} holds {} of its floor {floor}",
+                    draw.name,
                     tag.name(),
                     held.get(&tag).copied().unwrap_or_default()
                 );
@@ -820,16 +921,16 @@ fn sample(eligible: &[Eligible]) -> BTreeSet<usize> {
         }
     }
     for index in order {
-        if chosen.len() >= POINTS {
+        if chosen.len() >= draw.points {
             break;
         }
         chosen.insert(index);
     }
-    assert_eq!(chosen.len(), POINTS, "too few decision points");
+    assert_eq!(chosen.len(), draw.points, "too few decision points");
     chosen
 }
 
-fn census(eligible: &[Eligible], chosen: &BTreeSet<usize>) {
+fn census(eligible: &[Eligible], chosen: &BTreeSet<usize>, draw: &Draw) {
     let mut out = stderr().lock();
     for tag in Tag::ALL {
         let with: Vec<_> = (0..eligible.len())
@@ -837,13 +938,15 @@ fn census(eligible: &[Eligible], chosen: &BTreeSet<usize>) {
             .collect();
         let games: BTreeSet<_> = with.iter().map(|index| eligible[*index].game).collect();
         let picked = with.iter().filter(|index| chosen.contains(index)).count();
-        let floor = FLOORS
+        let floor = draw
+            .floors
             .iter()
             .find(|(floored, _)| *floored == tag)
             .map_or(0, |(_, floor)| *floor);
         writeln!(
             out,
-            "thinking census {:>11}: {} points in {} matches, {picked} chosen, floor {floor}",
+            "{} census {:>11}: {} points in {} matches, {picked} chosen, floor {floor}",
+            draw.name,
             tag.name(),
             with.len(),
             games.len()
@@ -852,16 +955,25 @@ fn census(eligible: &[Eligible], chosen: &BTreeSet<usize>) {
     }
 }
 
-/// The lookahead proof of each point, from the same replay and think a timed run uses.
-fn pin(fixture: &mut Fixture, pool: &[decks::PooledDeck]) {
-    let mut proofs = Vec::with_capacity(POINTS);
-    for (game, points) in fixture.by_game() {
-        let measured = probe_match(fixture, game, &points, Mode::Time, pool);
-        proofs.extend(measured.into_iter().map(|think| think.proof));
+/// Each point's proof for `measure`, from the same replay and measurement a timed run uses.
+fn pin(fixture: &mut Fixture, pool: &[decks::PooledDeck], measure: Measure) {
+    let mut proofs = Vec::new();
+    for (game, points) in fixture.by_game(measure) {
+        let measured = probe_match(fixture, game, &points, measure, Mode::Time, pool);
+        proofs.extend(measured.into_iter().map(|run| run.proof));
     }
-    for (point, proof) in fixture.points.iter_mut().zip(proofs) {
-        point.4 = proof;
+    let mut proofs = proofs.into_iter();
+    for point in &mut fixture.points {
+        match measure {
+            Measure::Lookahead => point.4 = proofs.next().unwrap(),
+            Measure::Expand => {
+                if point.5.is_some() {
+                    point.5 = proofs.next();
+                }
+            }
+        }
     }
+    assert!(proofs.next().is_none(), "a proof was left unpinned");
 }
 
 fn generate(pool: &[decks::PooledDeck]) -> Fixture {
@@ -881,9 +993,9 @@ fn generate(pool: &[decks::PooledDeck]) -> Fixture {
         games.len()
     )
     .unwrap();
-    census(&eligible, &BTreeSet::new());
-    let chosen = sample(&eligible);
-    census(&eligible, &chosen);
+    census(&eligible, &BTreeSet::new(), &THINKING);
+    let chosen = sample(&eligible, &THINKING);
+    census(&eligible, &chosen, &THINKING);
     let mut points: Vec<Point> = chosen
         .into_iter()
         .map(|index| {
@@ -895,19 +1007,25 @@ fn generate(pool: &[decks::PooledDeck]) -> Fixture {
                 point.seat,
                 tags,
                 String::new(),
+                None,
             )
         })
         .collect();
     points.sort_unstable_by_key(|point| (point.0, point.1));
+    for index in expand::select(&points) {
+        points[index].5 = Some(String::new());
+    }
     let mut fixture = Fixture {
         header: Header {
             proof: String::new(),
+            expand_inputs: expand::inputs(&inputs),
             inputs,
             games,
         },
         points,
     };
-    pin(&mut fixture, pool);
+    pin(&mut fixture, pool, Measure::Lookahead);
+    pin(&mut fixture, pool, Measure::Expand);
     fixture.header.proof = fixture.proof();
     fixture
 }
@@ -935,8 +1053,8 @@ pub(super) fn pin_set(pool: &[decks::PooledDeck], verify: bool) {
     .unwrap();
 }
 
-/// Checks the file before anything is timed: its own proof, the inputs it was pinned to, and
-/// one point per coordinate.
+/// Checks the file before anything is timed: its own proof, the inputs it was pinned to, one
+/// point per coordinate and the number of expanded points.
 fn checked(pool: &[decks::PooledDeck]) -> Fixture {
     let text = fs::read_to_string(Fixture::path()).unwrap();
     let fixture = Fixture::parse(&text);
@@ -947,6 +1065,11 @@ fn checked(pool: &[decks::PooledDeck]) -> Fixture {
     assert!(
         inputs(pool) == fixture.header.inputs,
         "the inputs changed since thinking.jsonl was pinned"
+    );
+    assert!(
+        expand::inputs(&fixture.header.inputs) == fixture.header.expand_inputs
+            && fixture.pinned(Measure::Expand).len() == expand::DRAW.points,
+        "the expansion changed since thinking.jsonl was pinned"
     );
     // Replay consumes submissions in order and timing pairs the stops with these same rows.
     assert!(
@@ -972,20 +1095,24 @@ struct Row {
     copies: u64,
 }
 
+const fn refusal_name(refusal: Option<&SpeculationError>) -> &'static str {
+    match refusal {
+        None => "none",
+        Some(SpeculationError::Unavailable) => "unavailable",
+        Some(SpeculationError::Foreign) => "foreign",
+        Some(SpeculationError::Unsettled) => "unsettled",
+        Some(SpeculationError::Unassumed(_)) => "unassumed",
+        Some(SpeculationError::Empty) => "empty",
+        Some(SpeculationError::Position) => "position",
+    }
+}
+
 impl Row {
     fn of(answered: &Answered) -> Self {
-        answered.1.as_ref().map_or(
-            Self {
+        answered.1.as_ref().map_or_else(
+            || Self {
                 root: false,
-                refusal: match answered.2.as_ref() {
-                    None => "none",
-                    Some(SpeculationError::Unavailable) => "unavailable",
-                    Some(SpeculationError::Foreign) => "foreign",
-                    Some(SpeculationError::Unsettled) => "unsettled",
-                    Some(SpeculationError::Unassumed(_)) => "unassumed",
-                    Some(SpeculationError::Empty) => "empty",
-                    Some(SpeculationError::Position) => "position",
-                },
+                refusal: refusal_name(answered.2.as_ref()),
                 candidates: 0,
                 started: 0,
                 valued: 0,
@@ -1023,52 +1150,61 @@ impl Row {
 struct Timed {
     /// CPU time of each point, one list per run.
     runs: Vec<Vec<u64>>,
-    rows: Vec<Row>,
-    /// Points whose think no longer matches the pinned proof.
+    /// What the first run found at each point.
+    outcomes: Vec<Outcome>,
+    /// Points whose measurement no longer matches the pinned proof.
     departed: Vec<(usize, usize, Seat)>,
     wall_ns: u128,
     peak_kib: u64,
     peak_reset: bool,
 }
 
-/// Replays each match `runs` times before the next, timing one think at each of its points.
-fn time(fixture: &Fixture, pool: &[decks::PooledDeck], mode: Mode, runs: usize) -> Timed {
+/// Replays each match `runs` times before the next, timing `measure` once at each of its
+/// points.
+fn time(
+    fixture: &Fixture,
+    pool: &[decks::PooledDeck],
+    measure: Measure,
+    mode: Mode,
+    runs: usize,
+) -> Timed {
     let peak_reset = restart_peak();
     let start = Instant::now();
-    let mut timed_runs = vec![Vec::with_capacity(POINTS); runs];
-    let mut rows = Vec::with_capacity(POINTS);
+    let pinned = fixture.pinned(measure);
+    let mut timed_runs = vec![Vec::with_capacity(pinned.len()); runs];
+    let mut outcomes = Vec::with_capacity(pinned.len());
     let mut departed = Vec::new();
-    let mut pinned = fixture.points.iter();
-    for (game, points) in fixture.by_game() {
+    let mut pinned = pinned.into_iter();
+    for (game, points) in fixture.by_game(measure) {
         let mut first = Vec::new();
         for (run, times) in timed_runs.iter_mut().enumerate() {
-            let measured = probe_match(fixture, game, &points, mode, pool);
-            times.extend(measured.iter().filter_map(|think| think.cpu));
+            let measured = probe_match(fixture, game, &points, measure, mode, pool);
+            times.extend(measured.iter().filter_map(|found| found.cpu));
             if run == 0 {
                 first = measured;
             } else {
-                // Each replay rebuilds the stop, so an equal answer alone is insufficient.
+                // Each replay rebuilds the stop, so an equal outcome alone is insufficient.
                 for ((submission, seat), (again, then)) in
                     points.iter().zip(measured.iter().zip(&first))
                 {
                     assert!(
-                        again.answered == then.answered && again.proof == then.proof,
-                        "match {game}, submission {submission}, seat {seat:?}: think or stop changed on run {}",
+                        again.outcome == then.outcome && again.proof == then.proof,
+                        "match {game}, submission {submission}, seat {seat:?}: measurement or stop changed on run {}",
                         run.saturating_add(1)
                     );
                 }
             }
         }
-        for (point, think) in pinned.by_ref().take(points.len()).zip(&first) {
-            if think.proof != point.4 {
-                departed.push((point.0, point.1, point.2));
+        for ((point, proof), found) in pinned.by_ref().take(points.len()).zip(first) {
+            if found.proof != proof {
+                departed.push(point);
             }
-            rows.push(Row::of(&think.answered));
+            outcomes.push(found.outcome);
         }
     }
     Timed {
         runs: timed_runs,
-        rows,
+        outcomes,
         departed,
         wall_ns: start.elapsed().as_nanos(),
         peak_kib: peak_kib().unwrap_or_default(),
@@ -1087,28 +1223,35 @@ fn groups(fixture: &Fixture, rows: &[Row], values: &[u64]) -> BTreeMap<String, V
     groups
 }
 
-fn identity(fixture: &Fixture, mode: &str, runs: usize) -> String {
+fn identity(fixture: &Fixture, measure: Measure, mode: &str, runs: usize) -> String {
     format!(
-        "thinking measure=lookahead mode={mode} runs={runs} proof={}",
+        "thinking measure={} mode={mode} runs={runs} proof={}",
+        measure.name(),
         fixture.header.proof
     )
 }
 
 /// Prints the totals, every group's distribution and one line per point.
 fn report(fixture: &Fixture, timed: &Timed, runs: usize) {
+    let rows: Vec<_> = timed
+        .outcomes
+        .iter()
+        .filter_map(Outcome::thought)
+        .map(Row::of)
+        .collect();
     let medians = medians(&timed.runs, POINTS);
-    let total = |read: fn(&Row) -> u64| timed.rows.iter().map(read).sum::<u64>();
+    let total = |read: fn(&Row) -> u64| rows.iter().map(read).sum::<u64>();
     let mut out = stdout().lock();
     writeln!(
         out,
         "{} timed_cpu_ns={} median_cpu_ns={} wall_ns={} peak_kib={} peak_reset={} points={} roots={} candidates={} started={} valued={} edges={} rejected={} faults={} copies={}",
-        identity(fixture, "time", runs),
+        identity(fixture, Measure::Lookahead, "time", runs),
         timed.runs.iter().flatten().sum::<u64>(),
         medians.iter().sum::<u64>(),
         timed.wall_ns,
         timed.peak_kib,
         timed.peak_reset,
-        timed.rows.len(),
+        rows.len(),
         total(|row| u64::from(row.root)),
         total(|row| u64::try_from(row.candidates).unwrap()),
         total(|row| row.started),
@@ -1121,12 +1264,12 @@ fn report(fixture: &Fixture, timed: &Timed, runs: usize) {
     .unwrap();
     drop(out);
     summary("all", "cpu_ns", medians.clone(), false, None);
-    for (tag, values) in groups(fixture, &timed.rows, &medians) {
+    for (tag, values) in groups(fixture, &rows, &medians) {
         let group_total = values.iter().sum();
         summary(&tag, "cpu_ns", values, false, Some(group_total));
     }
     let mut lines = stdout().lock();
-    for ((point, row), cpu) in fixture.points.iter().zip(&timed.rows).zip(&medians) {
+    for ((point, row), cpu) in fixture.points.iter().zip(&rows).zip(&medians) {
         writeln!(
             lines,
             "point {} {} {} cpu_ns={cpu} candidates={} valued={} edges={} copies={} root={} refusal={} started={} rejected={} faults={}",
@@ -1147,47 +1290,59 @@ fn report(fixture: &Fixture, timed: &Timed, runs: usize) {
     }
 }
 
-/// Times the pinned set: one fresh lookahead think on every point, `SVE_BENCH_RUNS` times over.
+/// Times the pinned set: `measure` once on each of its points, `SVE_BENCH_RUNS` times over.
 /// Results are valid only after every point matches its proof.
-pub(super) fn measure(pool: &[decks::PooledDeck]) {
+pub(super) fn measure(pool: &[decks::PooledDeck], measure: Measure) {
     let fixture = checked(pool);
     let mode = Mode::from_env();
     let runs = var("SVE_BENCH_RUNS").map_or(1, |value| value.parse().unwrap());
     assert!(runs > 0, "sample runs must be positive");
-    let timed = time(&fixture, pool, mode, runs);
+    let timed = time(&fixture, pool, measure, mode, runs);
     assert!(
         timed.departed.is_empty(),
         "{} points no longer match their proofs, first {:?}",
         timed.departed.len(),
         timed.departed.iter().take(8).collect::<Vec<_>>()
     );
-    match mode {
-        Mode::Time => report(&fixture, &timed, runs),
-        Mode::Trace => {
+    let points = timed.outcomes.len();
+    match (mode, measure) {
+        (Mode::Time, Measure::Lookahead) => report(&fixture, &timed, runs),
+        (Mode::Time, Measure::Expand) => expand::report(&fixture, &timed, runs),
+        (Mode::Trace, _) => {
             let allocations = counts();
             assert_eq!(
-                POINTS.saturating_mul(runs),
+                points.saturating_mul(runs),
                 allocations.len(),
                 "allocation trace and point counts differ"
             );
-            writeln!(stdout().lock(), "{}", identity(&fixture, "trace", runs)).unwrap();
+            writeln!(
+                stdout().lock(),
+                "{}",
+                identity(&fixture, measure, "trace", runs)
+            )
+            .unwrap();
             // Each match was traced run after run before the next match.
-            let mut allocs = vec![Vec::with_capacity(POINTS); runs];
-            let mut reallocs = vec![Vec::with_capacity(POINTS); runs];
+            let mut allocs = vec![Vec::with_capacity(points); runs];
+            let mut reallocs = vec![Vec::with_capacity(points); runs];
             let mut traced = allocations.into_iter();
-            for points in fixture.by_game().values() {
+            for game_points in fixture.by_game(measure).values() {
                 for (run_allocs, run_reallocs) in allocs.iter_mut().zip(&mut reallocs) {
-                    for count in traced.by_ref().take(points.len()) {
+                    for count in traced.by_ref().take(game_points.len()) {
                         run_allocs.push(count.allocations);
                         run_reallocs.push(count.reallocations);
                     }
                 }
             }
-            summary("all", "allocs", medians(&allocs, POINTS), false, None);
-            summary("all", "reallocs", medians(&reallocs, POINTS), false, None);
+            summary("all", "allocs", medians(&allocs, points), false, None);
+            summary("all", "reallocs", medians(&reallocs, points), false, None);
         }
-        Mode::Work => {
-            writeln!(stdout().lock(), "{}", identity(&fixture, "work", runs)).unwrap();
+        (Mode::Work, _) => {
+            writeln!(
+                stdout().lock(),
+                "{}",
+                identity(&fixture, measure, "work", runs)
+            )
+            .unwrap();
         }
     }
 }

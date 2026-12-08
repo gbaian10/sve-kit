@@ -854,6 +854,50 @@ SVE_BENCH_SAMPLED=thinking SVE_BENCH_MODE=time taskset -c 2 \
   uv run --project carddb --locked --no-default-groups --extra cli python sim/selfplay/benches/engine/run_sampled.py
 ```
 
+#### Deep-chain expansion
+
+A one-step think steps each candidate once. Use the **deep-chain expansion** to time stepping
+again from what a step reached: further actions of the same turn, then later turns.
+`thinking:expand` times it on 300 of the 1,000 points. They are drawn from the set's points by
+the same tags, with floors of 20 per tag and 10 for the end of the game, and seed 2862. At each
+point it starts from the same stop and think seed as the `lookahead` think, and uses only the
+public speculation API:
+
+- One `Stop::speculate` makes the root. The frontier then gives its highest-valued node, the
+  earliest added on a tie.
+- Each answer a taken node lists, at most 64, is stepped in order. A step whose answer the rules
+  took, and whose play settled without being returned, is observed, valued by `material` and
+  added to the frontier.
+- One meter with 300 answers covers the whole expansion, counted as a think's meter counts them.
+  The budget is read before a node is taken and before each answer, so the expansion ends when
+  the budget is spent, when no node is left, or when the stop cannot be speculated on.
+
+The time covers the whole expansion, including freeing the branches it never took. The trace
+keeps, in order:
+
+- each taken node's list, or why it listed nothing: the game ended (with its winner) or faulted,
+  no answer to its question could be listed, or the list failed;
+- each step's result, whether it settled or was returned, and the faults it was charged, since an
+  applied answer can still fault while its play settles;
+- each added node's parent, answer, value and the observation it was valued on.
+
+After timing, the trace is hashed with the point's coordinates, authorized observation and
+question into the point's expansion proof, and the observations it kept are freed. The file's
+header pins the expansion separately: the thinking set's inputs, the budget, the candidate limit
+and the draw. So the lookahead proofs stay as they were.
+
+Time mode reports each expansion's end and work: nodes taken and listed, steps, valued nodes,
+leaves by reason, the deepest node, the nodes added in their parent's turn (`same_turn`) and the
+longest run of such steps down one path (`chain`), and the meter's totals. Sums and percentiles by
+tag and end follow, then the distributions of depth, `same_turn` and `chain`, then one `point`
+line per expanded point. A process runs one measurement, so pair `thinking:expand` results only
+with each other.
+
+```bash
+SVE_BENCH_SAMPLED=thinking:expand SVE_BENCH_MODE=time taskset -c 2 \
+  uv run --project carddb --locked --no-default-groups --extra cli python sim/selfplay/benches/engine/run_sampled.py
+```
+
 ## Tests
 
 `python3 .github/ci/rust_tests.py test --locked -p sve-selfplay` plays a synthetic export end
