@@ -624,7 +624,8 @@ pub(super) fn run(action: &str) {
     );
     match action {
         "generate:thinking" => thinking::pin_set(&pool, false),
-        "thinking" => thinking::measure(&pool),
+        "thinking" => thinking::measure(&pool, thinking::Measure::Lookahead),
+        "thinking:expand" => thinking::measure(&pool, thinking::Measure::Expand),
         "generate" | "generate:representative" | "generate:diverse" | "verify" => {
             let sets: &[_] = match action {
                 "generate:representative" => &[Set::Representative],
