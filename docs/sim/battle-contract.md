@@ -128,7 +128,7 @@ update_seq 只計本席可見變化；另一席的私有回答或略過分支不
 4. 整段替換 `replace` 列出的區段；`player` 依 `value.seat` 替換該席。陣列整段替換，順序一併保留。
 
 本機通道有序，`since` 對不上或差異無法套用只可能是錯誤：使用端停止互動，與 host_error 相同處理，不自動重抓基線，也不設 resync 協定。
-Rust 的 `SeatBoard` 與 Web 的 `web/src/battle/board.ts` 實作同一套規則；selfplay 與 Worker 還原後才交給檢查器或 UI，宿主的 debug 與測試建置另外核對每則差異套用後等於新盤面。
+Rust 的 `SeatBoard` 與 Web 的 `web/src/battle/board.ts` 實作同一套規則；selfplay 還原後才交給檢查器。瀏覽器的 Worker 原樣轉送差異，由 UI 執行緒的各席通道依序還原：不論該席是否正被觀看都套用，熱座切席不產生缺口，畫面與重播收到的都是完整盤面。宿主的 debug 與測試建置另外核對每則差異套用後等於新盤面。
 input、events、presentation 與 notices 照舊每則完整送出。
 
 question_id 綁席位、當次 native token 與題型；OptionId 綁該題候選，保留來源索引缺口與語義順序。
