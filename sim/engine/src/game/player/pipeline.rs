@@ -42,8 +42,12 @@ impl Game {
         if self.player_fault.is_some() {
             return;
         }
-        let before = self.clone();
-        let published = self.published_knowledge();
+        // A supposed deal never continues past a fault, so only an authority keeps a rollback.
+        let rollback = self
+            .replay
+            .deal
+            .is_none()
+            .then(|| (self.clone(), self.published_knowledge()));
         match self
             .advance_player_rules()
             .and_then(|question| self.validate_player_question(question))
@@ -53,9 +57,14 @@ impl Game {
             }
             Ok(_) => {}
             Err(error) => {
-                self.player_fault = Some(match self.restore_player_state(before, &published) {
-                    Ok(()) => error,
-                    Err(restore) => restore,
+                self.player_fault = Some(match rollback {
+                    Some((before, published)) => {
+                        match self.restore_player_state(before, &published) {
+                            Ok(()) => error,
+                            Err(restore) => restore,
+                        }
+                    }
+                    None => error,
                 });
             }
         }
