@@ -833,16 +833,18 @@ at random with seed 2861. The floors are pinned from the first census, and a gen
 cannot meet one fails. The floors change the mix, so read totals and percentiles as a fixed
 workload rather than natural frequencies.
 
-Time mode first checks the file's proof, the pinned inputs, and the count and order of the points. It then replays
-each match to its last point without timing, keeps an owned copy of each point's stop and times
-one think per copy. `SVE_BENCH_RUNS` repeats the thinks of each match. It checks each point's
-proof after the match's thinks, then drops the match's copies. A point's proof hashes its
-coordinates, the authorized observation and question, the command or error the seat returned,
-the complete thought and any refusal. The run reports results after all proofs match.
+Time mode first checks the file's proof, the pinned inputs, and the count and order of the points.
+It then replays each match up to its last point. At each point the think is timed on the stop
+the host has just built for the seat, before the replay gives the recorded answer. The same
+thinks on copies of the stops, kept until the match was replayed, took about 27% more CPU time.
+`SVE_BENCH_RUNS` replays each match that many times before the next one. A point's proof hashes
+its coordinates, the authorized observation and question, the command or error the seat
+returned, the complete thought and any refusal. It is taken while the stop is still the host's,
+and the run reports results after all proofs match.
 
 The time, trace and work reports identify the set's proof, the measurement, mode and run count.
 Time mode gives `timed_cpu_ns` (every timed think), `median_cpu_ns` (per-point medians), wall time
-from replay through proof checks, peak RSS, the most stops kept for one match, and work totals.
+from replay through proof checks, peak RSS and work totals.
 Sums and percentiles by tag and candidate count follow, then one `point` line per point. Points
 of one match are correlated, so the percentiles
 describe this workload without intervals. Compare runs with the same proof, mode, run count

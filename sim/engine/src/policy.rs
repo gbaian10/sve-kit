@@ -23,7 +23,7 @@ pub use random::RandomPolicy;
 pub use roster::{Budget, Roster, RosterError};
 pub use selection::{SelectionAnswer, distribute, search, select};
 pub use speculation::{Meter, Speculation, Standing, Step};
-pub use strategy::{OwnedStop, Stop, Strategy};
+pub use strategy::{Stop, Strategy};
 
 /// Failure to construct a complete answer, distinct from an engine fault or game result.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]

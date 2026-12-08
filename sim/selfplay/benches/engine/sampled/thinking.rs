@@ -1,7 +1,8 @@
 //! The thinking set: decision points from the representative schedule's lookahead matches, where
 //! a fresh one-step seat thinks once each. No position is stored. The fixture keeps each seat's
 //! main-action answers as candidate positions; every other answer is the default policy's, as it
-//! was in the match, and a replay rebuilds the stops before they are timed.
+//! was in the match. A replay reaches each point, where the think is timed on the stop the host
+//! has just built, before the replay answers it.
 
 use super::super::INPUTS;
 use super::super::fixture::hex;
@@ -32,7 +33,7 @@ use sve_engine::game::player::{
     SpeculationError, SubmissionKind, Viewer,
 };
 use sve_engine::policy::{
-    BasicPolicy, Choice, Lookahead, OwnedStop, PolicyFailure, Standing, Stop, Strategy,
+    BasicPolicy, Choice, Lookahead, Meter, PolicyFailure, Standing, Stop, Strategy,
     THINK_CANDIDATES, THINK_EDGES, Thought, bench_steps, candidates,
 };
 use sve_selfplay::baseline::{peak_kib, restart_peak};
@@ -346,16 +347,18 @@ fn classify(stop: &Stop<'_>, hypothesis: &Hypothesis, seed: u64) -> BTreeSet<Tag
     let viewer = stop.observation().viewer;
     let tags = Rc::new(RefCell::new(BTreeSet::from([band(stop.observation())])));
     let capture = Rc::clone(&tags);
-    let (_, thought, _) = bench_steps::observe(
+    let watched = bench_steps::observe(
         Box::new(move |branch, _, advance| {
-            let asked = branch.bench_question();
+            // Read on copies: building a branch's own question would change how it advances.
+            let asked = branch.branch(&mut Meter::new(0)).bench_question();
             let result = advance(branch);
             if advanced(result) {
                 let mut collected = capture.borrow_mut();
                 if let Some(question) = asked.filter(|question| question.actor == viewer) {
                     collected.extend(shape_tags(&question.shape));
                 }
-                if matches!(branch.standing(), Standing::Finished { .. }) {
+                let ended = branch.branch(&mut Meter::new(0)).standing();
+                if matches!(ended, Standing::Finished { .. }) {
                     collected.insert(Tag::Terminal);
                 }
             }
@@ -363,8 +366,15 @@ fn classify(stop: &Stop<'_>, hypothesis: &Hypothesis, seed: u64) -> BTreeSet<Tag
         }),
         || think(stop, hypothesis, seed),
     );
+    assert!(
+        watched == think(stop, hypothesis, seed),
+        "classifying a think changed what it found"
+    );
     let mut tags = Rc::into_inner(tags).unwrap().into_inner();
-    if !thought.is_some_and(|thought| thought.scores.iter().any(Option::is_some)) {
+    if !watched
+        .1
+        .is_some_and(|thought| thought.scores.iter().any(Option::is_some))
+    {
         tags.insert(Tag::Fallback);
     }
     tags
@@ -526,25 +536,69 @@ fn drive(
     (played, eligible, trail)
 }
 
+/// What a think at a point gave: its CPU time in time mode, its answer and its proof.
+struct Measured {
+    cpu: Option<u64>,
+    answered: Answered,
+    proof: String,
+}
+
+/// A think to run on the next stop, which must be the point's.
+#[derive(Clone, Copy)]
+struct Probe<'run> {
+    point: (usize, usize, Seat),
+    mode: Mode,
+    hypothesis: &'run Hypothesis,
+    inputs: &'run str,
+}
+
+impl Probe<'_> {
+    /// Times a fresh seat's answer, then takes the proof while the stop is still the host's.
+    fn think(self, stop: &Stop<'_>) -> Measured {
+        let (game, submission, _) = self.point;
+        let mut seat = fresh(stop, self.hypothesis, think_seed(game, submission));
+        let mut cpu = None;
+        let answer = match self.mode {
+            Mode::Time => {
+                let start = cpu_ns();
+                let answer = black_box(seat.answer(stop));
+                cpu = Some(cpu_ns().saturating_sub(start));
+                answer
+            }
+            Mode::Trace => trace(|| seat.answer(stop)),
+            Mode::Work => work(&format!("thinking:{game}:{submission}"), || {
+                seat.answer(stop)
+            }),
+        };
+        let answered = answered(answer, &seat);
+        let proof = proof(self.inputs, self.point, stop, &answered);
+        Measured {
+            cpu,
+            answered,
+            proof,
+        }
+    }
+}
+
 /// Gives a seat's recorded answers again: the recorded candidate at each decision point, the
 /// default answer everywhere else, with the default policy told every result as the recording
-/// seat's fallback was. Keeps a copy of the stop when told to.
-struct Replaying {
+/// seat's fallback was. At a sampled point it first runs the probe on the stop.
+struct Replaying<'run> {
     fallback: BasicPolicy,
     answers: IntoIter<u8>,
     stated: Option<Choice>,
-    keep: bool,
-    kept: Option<OwnedStop>,
+    probe: Option<Probe<'run>>,
+    measured: Option<Measured>,
 }
 
-impl Replaying {
+impl Replaying<'_> {
     fn new(viewer: Viewer, answers: &str) -> Self {
         Self {
             fallback: BasicPolicy::new(viewer),
             answers: answers.as_bytes().to_vec().into_iter(),
             stated: None,
-            keep: false,
-            kept: None,
+            probe: None,
+            measured: None,
         }
     }
 }
@@ -580,7 +634,7 @@ fn recorded(
     Ok(listed.choices.swap_remove(position))
 }
 
-impl Strategy for Replaying {
+impl Strategy for Replaying<'_> {
     fn viewer(&self) -> Viewer {
         self.fallback.viewer()
     }
@@ -590,16 +644,15 @@ impl Strategy for Replaying {
         reason = "A sampled point that is not a decision point invalidates the run."
     )]
     fn answer(&mut self, stop: &Stop<'_>) -> Result<Command, PolicyFailure> {
+        let main = matches!(stop.question(), QuestionShape::ActionWindow(_));
+        if let Some(probe) = self.probe.take() {
+            assert!(main, "a sampled stop is not a decision point");
+            self.measured = Some(probe.think(stop));
+        }
         // As the recording seat did, the default policy hears every question.
         let mut choice = self.fallback.choose(stop.observation(), stop.question())?;
-        let main = matches!(stop.question(), QuestionShape::ActionWindow(_));
         if main {
             choice = recorded(self.answers.next(), stop.question(), choice)?;
-        }
-        if self.keep {
-            assert!(main, "a sampled stop is not a decision point");
-            self.keep = false;
-            self.kept = Some(stop.to_owned_stop());
         }
         let command = stop
             .command(&choice)
@@ -620,72 +673,94 @@ struct Replayed {
     trail: Vec<[u8; 32]>,
     /// Recorded answers no decision point used.
     unused: usize,
-    kept: Vec<OwnedStop>,
+    measured: Vec<Measured>,
 }
 
-/// Replays `played` for at most `limit` submissions, keeping a copy of the stop at each of
-/// `keep`'s submissions, which must be its seat's decision points. With `trail`, each
-/// consultation is hashed.
+/// The points of one match to think on during its replay, in submission order, and how.
+#[derive(Clone, Copy)]
+struct Thinks<'run> {
+    game: usize,
+    points: &'run [(usize, Seat)],
+    mode: Mode,
+    inputs: &'run str,
+}
+
+/// Replays `played` for at most `limit` submissions. At each of `thinks`' points, which must be
+/// its seat's decision points, a probe thinks on the stop first. With `trail`, each consultation
+/// is hashed.
 fn replay(
     played: &Played,
     pool: &[decks::PooledDeck],
-    keep: &[(usize, Seat)],
     limit: usize,
     trail: bool,
-) -> (Replayed, Hypothesis) {
+    thinks: Option<Thinks<'_>>,
+) -> Replayed {
     let (mut session, hypothesis) = open_match(played.spec(), pool);
     let mut players = [Viewer::P1, Viewer::P2]
         .map(|viewer| Replaying::new(viewer, &played.answers[usize::from(viewer == Viewer::P2)]));
-    let mut wanted = keep.iter().copied().peekable();
-    let mut kept = Vec::with_capacity(keep.len());
+    let points = thinks.map_or(&[][..], |thinks| thinks.points);
+    let mut wanted = points.iter().copied().peekable();
+    let mut measured = Vec::with_capacity(points.len());
     let mut hashes = Vec::new();
     for submission in 0..limit {
         let Ok(seat) = next(&session) else {
             break;
         };
-        let keeping = wanted.next_if(|(point, _)| *point == submission);
-        if let Some((_, expected)) = keeping {
+        let sampled = wanted.next_if(|(point, _)| *point == submission);
+        if let (Some((_, expected)), Some(thinks)) = (sampled, thinks) {
             assert_eq!(
                 seat, expected,
                 "submission {submission} is the other seat's"
             );
-            players[at(seat)].keep = true;
+            players[at(seat)].probe = Some(Probe {
+                point: (thinks.game, submission, seat),
+                mode: thinks.mode,
+                hypothesis: &hypothesis,
+                inputs: thinks.inputs,
+            });
         }
         let consulted = consult(&mut session, submission, seat, &mut players[at(seat)]);
         if trail {
             hashes.push(hashed(&consulted));
         }
-        if keeping.is_some() {
-            kept.push(players[at(seat)].kept.take().unwrap());
+        if sampled.is_some() {
+            measured.push(players[at(seat)].measured.take().unwrap());
         }
     }
     assert!(
         wanted.next().is_none(),
         "the replay ended before a sampled point"
     );
-    let replayed = Replayed {
+    Replayed {
         end: ended(&session),
         trail: hashes,
         unused: players.iter().map(|player| player.answers.len()).sum(),
-        kept,
-    };
-    (replayed, hypothesis)
+        measured,
+    }
 }
 
-/// Replays a match to its last point and keeps a copy of each point's stop.
-fn prepare(
-    played: &Played,
-    keep: &[(usize, Seat)],
+/// Replays a match up to its last point, thinking at each.
+fn think_through(
+    fixture: &Fixture,
+    game: usize,
+    points: &[(usize, Seat)],
+    mode: Mode,
     pool: &[decks::PooledDeck],
-) -> (Vec<OwnedStop>, Hypothesis) {
-    let last = keep.last().unwrap().0;
-    let (replayed, hypothesis) = replay(played, pool, keep, last.saturating_add(1), false);
-    (replayed.kept, hypothesis)
+) -> Vec<Measured> {
+    let last = points.last().unwrap().0;
+    let thinks = Thinks {
+        game,
+        points,
+        mode,
+        inputs: &fixture.header.inputs,
+    };
+    let played = &fixture.header.games[game];
+    replay(played, pool, last.saturating_add(1), false, Some(thinks)).measured
 }
 
 /// Checks that the recorded answers replay `game` consultation for consultation.
 fn check_replay(game: usize, played: &Played, pool: &[decks::PooledDeck], trail: &[[u8; 32]]) {
-    let (replayed, _) = replay(played, pool, &[], SUBMISSIONS, true);
+    let replayed = replay(played, pool, SUBMISSIONS, true, None);
     let first = replayed
         .trail
         .iter()
@@ -780,17 +855,12 @@ fn census(eligible: &[Eligible], chosen: &BTreeSet<usize>) {
     }
 }
 
-/// The lookahead proof of each point, from the same preparation and think a timed run uses.
+/// The lookahead proof of each point, from the same replay and think a timed run uses.
 fn pin(fixture: &mut Fixture, pool: &[decks::PooledDeck]) {
     let mut proofs = Vec::with_capacity(POINTS);
-    for (game, keep) in fixture.by_game() {
-        let (kept, hypothesis) = prepare(&fixture.header.games[game], &keep, pool);
-        for ((submission, seat), copy) in keep.into_iter().zip(&kept) {
-            let stop = copy.stop();
-            let answer = think(&stop, &hypothesis, think_seed(game, submission));
-            let coordinates = (game, submission, seat);
-            proofs.push(proof(&fixture.header.inputs, coordinates, &stop, &answer));
-        }
+    for (game, points) in fixture.by_game() {
+        let measured = think_through(fixture, game, &points, Mode::Time, pool);
+        proofs.extend(measured.into_iter().map(|think| think.proof));
     }
     for (point, proof) in fixture.points.iter_mut().zip(proofs) {
         point.4 = proof;
@@ -953,31 +1023,6 @@ impl Row {
     }
 }
 
-/// One timed think on a prepared stop.
-fn timed(
-    mode: Mode,
-    point: &Point,
-    stop: &OwnedStop,
-    hypothesis: &Hypothesis,
-    times: &mut Vec<u64>,
-) -> Answered {
-    let stop = stop.stop();
-    let mut seat = fresh(&stop, hypothesis, think_seed(point.0, point.1));
-    let answer = match mode {
-        Mode::Time => {
-            let start = cpu_ns();
-            let answer = black_box(seat.answer(&stop));
-            times.push(cpu_ns().saturating_sub(start));
-            answer
-        }
-        Mode::Trace => trace(|| seat.answer(&stop)),
-        Mode::Work => work(&format!("thinking:{}:{}", point.0, point.1), || {
-            seat.answer(&stop)
-        }),
-    };
-    answered(answer, &seat)
-}
-
 struct Timed {
     /// CPU time of each point, one list per run.
     runs: Vec<Vec<u64>>,
@@ -987,44 +1032,39 @@ struct Timed {
     wall_ns: u128,
     peak_kib: u64,
     peak_reset: bool,
-    /// The most stops one match kept alive at once.
-    live: usize,
 }
 
-/// Replays each match to its last point, then thinks on its stops `runs` times over, timing each
-/// think; a match's proofs are checked after its thinks, and its stops dropped before the next.
+/// Replays each match `runs` times before the next, timing one think at each of its points; the
+/// proofs of the first replay are checked against the pinned ones.
 fn time(fixture: &Fixture, pool: &[decks::PooledDeck], mode: Mode, runs: usize) -> Timed {
     let peak_reset = restart_peak();
     let start = Instant::now();
     let mut timed_runs = vec![Vec::with_capacity(POINTS); runs];
     let mut rows = Vec::with_capacity(POINTS);
     let mut departed = Vec::new();
-    let mut live = 0;
-    let mut points = fixture.points.iter();
-    for (game, keep) in fixture.by_game() {
-        let (kept, hypothesis) = prepare(&fixture.header.games[game], &keep, pool);
-        live = live.max(kept.len());
-        let group: Vec<&Point> = points.by_ref().take(keep.len()).collect();
-        let mut first = Vec::with_capacity(group.len());
+    let mut pinned = fixture.points.iter();
+    for (game, points) in fixture.by_game() {
+        let mut first = Vec::new();
         for (run, times) in timed_runs.iter_mut().enumerate() {
-            for (slot, (point, stop)) in group.iter().zip(&kept).enumerate() {
-                let answer = timed(mode, point, stop, &hypothesis, times);
-                if run == 0 {
-                    first.push(answer);
-                } else {
-                    assert!(
-                        answer == first[slot],
-                        "a think answered otherwise on another run"
-                    );
-                }
+            let measured = think_through(fixture, game, &points, mode, pool);
+            times.extend(measured.iter().filter_map(|think| think.cpu));
+            if run == 0 {
+                first = measured;
+            } else {
+                assert!(
+                    measured
+                        .iter()
+                        .zip(&first)
+                        .all(|(again, then)| again.answered == then.answered),
+                    "a think answered otherwise on another run"
+                );
             }
         }
-        for ((point, stop), answer) in group.iter().zip(&kept).zip(&first) {
-            let coordinates = (point.0, point.1, point.2);
-            if proof(&fixture.header.inputs, coordinates, &stop.stop(), answer) != point.4 {
-                departed.push(coordinates);
+        for (point, think) in pinned.by_ref().take(points.len()).zip(&first) {
+            if think.proof != point.4 {
+                departed.push((point.0, point.1, point.2));
             }
-            rows.push(Row::of(answer));
+            rows.push(Row::of(&think.answered));
         }
     }
     Timed {
@@ -1034,7 +1074,6 @@ fn time(fixture: &Fixture, pool: &[decks::PooledDeck], mode: Mode, runs: usize) 
         wall_ns: start.elapsed().as_nanos(),
         peak_kib: peak_kib().unwrap_or_default(),
         peak_reset,
-        live,
     }
 }
 
@@ -1063,14 +1102,13 @@ fn report(fixture: &Fixture, timed: &Timed, runs: usize) {
     let mut out = stdout().lock();
     writeln!(
         out,
-        "{} timed_cpu_ns={} median_cpu_ns={} wall_ns={} peak_kib={} peak_reset={} live_stops={} points={} roots={} candidates={} started={} valued={} edges={} rejected={} faults={} copies={}",
+        "{} timed_cpu_ns={} median_cpu_ns={} wall_ns={} peak_kib={} peak_reset={} points={} roots={} candidates={} started={} valued={} edges={} rejected={} faults={} copies={}",
         identity(fixture, "time", runs),
         timed.runs.iter().flatten().sum::<u64>(),
         medians.iter().sum::<u64>(),
         timed.wall_ns,
         timed.peak_kib,
         timed.peak_reset,
-        timed.live,
         timed.rows.len(),
         total(|row| u64::from(row.root)),
         total(|row| u64::try_from(row.candidates).unwrap()),
