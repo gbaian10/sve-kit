@@ -100,6 +100,8 @@ codegen-units = 1
 [profile.wasm]
 inherits = "release"
 opt-level = 3
+# Fat LTO showed no speedup in Node or Chrome (#2902); explicit so a cdylib-only build
+# cannot inherit release's LTO.
 lto = false
 
 # Full debuginfo made the current_repository test binary 412 MB (74% debuginfo), and every

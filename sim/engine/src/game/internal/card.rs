@@ -10,8 +10,7 @@ use crate::catalog::{PrintingSlot, RuntimeCards, SelectedEffects};
 use crate::game::knowledge::PublishedKnowledge;
 use crate::game::limit_break::TREASURE;
 use crate::game::object_table::ObjectSlot;
-use crate::game::player::observation::AbilityQuota;
-use crate::game::player::{AdmissionGapReason, Viewer};
+use crate::game::player::AdmissionGapReason;
 use crate::ir::TurnOperation;
 use crate::ir::attack_restrictions::is_required_static;
 use crate::ir::dice as ir_dice;
@@ -88,6 +87,7 @@ pub(super) mod prevention;
 pub(in crate::game::internal) mod printed;
 mod provider;
 pub(super) mod quick;
+mod quotas;
 mod removal_restrictions;
 pub(in crate::game::internal) mod resource_entry;
 mod resources;
@@ -135,7 +135,10 @@ pub struct Activation {
     pub resume: ResumeStage,
 }
 
-type PrintedInstanceKey = (ObjectSlot, u64, PrintingSlot, usize, AbilityId);
+pub(in crate::game::internal) type PrintedInstanceKey =
+    (ObjectSlot, u64, PrintingSlot, usize, AbilityId);
+pub(in crate::game::internal) type GrantedInstanceKey =
+    (String, u64, super::grant::GrantOrigin, AbilityId);
 
 #[derive(Clone, Debug, Default)]
 pub(in crate::game) struct CardRuntime {
@@ -146,7 +149,7 @@ pub(in crate::game) struct CardRuntime {
     unadmitted: BTreeSet<String>,
     pub(in crate::game::internal) instances: Arc<BTreeMap<PrintedInstanceKey, AbilityInstanceId>>,
     pub(in crate::game::internal) keyword_instances:
-        Arc<BTreeMap<(String, u64, super::grant::GrantOrigin, AbilityId), AbilityInstanceId>>,
+        Arc<BTreeMap<GrantedInstanceKey, AbilityInstanceId>>,
     pub(in crate::game::internal) granted_definitions:
         BTreeMap<(String, AbilityId), admission::PlannedAbility>,
     links: BTreeMap<(u64, u64, u64, u64), AssociationId>,
@@ -304,58 +307,6 @@ impl Game {
         self.catalog
             .printing_slot(card)
             .ok_or_else(|| invalid("no slot for admitted printing"))
-    }
-
-    pub(in crate::game) fn observed_quotas(
-        &self,
-        perspective: Viewer,
-        holder: &str,
-    ) -> Result<Vec<AbilityQuota>> {
-        use crate::game::player::observation::AbilityQuota;
-        let object = self.object(holder)?;
-        let turn = self.state.schedule.current()?;
-        if !self.player_knows_object(perspective, holder) || !self.is_object_printing_loaded(object)
-        {
-            return Err(invalid("ability quota context unavailable"));
-        }
-        let abilities = self
-            .internal_effective_abilities(holder)?
-            .iter()
-            .cloned()
-            .filter_map(|ability| {
-                let limit = ability
-                    .node
-                    .play
-                    .as_ref()
-                    .and_then(|play| play.limit)
-                    .or_else(|| {
-                        let trigger = ability.node.trigger.as_ref()?;
-                        trigger.limit
-                    })?;
-                Some((ability, limit))
-            })
-            .collect::<Vec<_>>();
-        if abilities.is_empty() {
-            return Ok(vec![]);
-        }
-        let mut probe = self.clone();
-        let mut result = vec![];
-        for (ability, limit) in abilities {
-            let source = probe.internal_effective_source(holder, &ability)?;
-            let source_text = self
-                .activation_text_source(holder, &ability, perspective)?
-                .ok_or_else(|| invalid("unavailable quota provenance"))?;
-            result.push(AbilityQuota {
-                source: source_text,
-                kind: ability.node.kind,
-                maximum: limit.maximum.0,
-                remaining: self
-                    .card_runtime
-                    .quota_remaining(source.instance, TurnId(turn), limit),
-                consume_at: limit.consume_at,
-            });
-        }
-        Ok(result)
     }
 
     /// Construct a game from the complete accepted selection and admit every current card.

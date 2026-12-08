@@ -410,12 +410,7 @@ impl Game {
         }
         if !candidates.is_empty() {
             // Quote-local numbering can assign new IDs while the rest of the game is borrowed.
-            let mut numbers = self.state.ir_objects.clone();
-            let mut next = self.state.next_ir_object;
-            let ids = numbers
-                .assign(&self.state.objects, &mut next)
-                .ok()
-                .map(|()| ObjectIdentities::Numbered(numbers));
+            let ids = self.current_identities().ok();
             for id in candidates {
                 let knowledge = self
                     .state

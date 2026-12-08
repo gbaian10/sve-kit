@@ -8,7 +8,7 @@ use crate::game::internal::memo::memoized;
 use crate::game::limit_break::TREASURE;
 use crate::game::memo::Shared;
 use crate::game::object_state::Flag;
-use crate::game::object_table::{Locate, ObjectSlot};
+use crate::game::object_table::{Locate, ObjectIdentities, ObjectSlot};
 use crate::ir::names;
 use crate::ir::{
     Ability, AbilityQualification, AssociationId, CardKind, CardName, Characteristics, ClassId,
@@ -372,8 +372,16 @@ impl Game {
         &mut self,
         holder: &str,
     ) -> Result<ObjectRef> {
-        let id = self
-            .internal_identities()?
+        let identities = self.internal_identities()?;
+        self.current_reference_in(holder, &identities)
+    }
+
+    pub(in crate::game::internal) fn current_reference_in(
+        &self,
+        holder: &str,
+        identities: &ObjectIdentities,
+    ) -> Result<ObjectRef> {
+        let id = identities
             .number(holder)
             .ok_or_else(|| invalid("missing current object identity"))?;
         Ok(ObjectRef {
