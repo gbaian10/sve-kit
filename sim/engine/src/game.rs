@@ -348,6 +348,8 @@ pub struct Game {
     #[serde(skip)]
     player_inputs: player::InputCache,
     #[serde(skip)]
+    stop_inputs: player::StopInputs,
+    #[serde(skip)]
     player_evolution: Option<Box<internal::EvolutionDeclaration>>,
     #[serde(skip)]
     player_events: player::events::Journal,
@@ -694,6 +696,7 @@ impl Game {
             replay: replay::Coordinates::default(),
             player_epoch: 0,
             player_inputs: player::InputCache::default(),
+            stop_inputs: player::StopInputs::default(),
             player_evolution: None,
             player_events: player::events::Journal::default(),
             player_notices: player::notices::Notices::default(),
