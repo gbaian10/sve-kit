@@ -78,6 +78,7 @@ Worker 與 UI 使用同一 build，一個格式號即可；不一致回 host_err
 programs 引用公開整包內容，不能是可枚舉出私人牌組的程式子集合 hash。
 每席一條有序本機通道；UI 只接當前觀看席，policy 綁另一席。熱座切席須清掉舊席畫面、候選與動畫，再載入該席完整基線。
 宿主也可替一席詢問[策略](player-input.md#策略介面)。詢問只提供該席獲授權的觀察與題目，回覆綁回被詢問的那一題後照該席的提交處理。
+只由可信宿主詢問策略作答的席，setup 的 `control` 設為 `strategy`。這種席沒有通道，不收盤面、事件與通知，只收自己的回條與 host_error；可信宿主以 `question` 查詢它目前可答的題號，題號照有通道的席同樣發放。宿主只在它有題目時投影該題，等待時不投影它的盤面；出題的投影失敗仍停止互動。
 重建或本機 rewind 必須銷毀舊通道與 UI 狀態；不接受舊 Worker 延遲訊息，不復用舊題／物件代號，不設線上 reset／resync 協定。
 
 資料可用 UTF-8 JSON 或等價 structured clone；不得混入 BigInt、Map、undefined、函式或 class。

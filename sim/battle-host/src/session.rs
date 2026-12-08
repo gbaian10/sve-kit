@@ -6,13 +6,12 @@
 //! seat's stop only, and its command goes the same way.
 
 use crate::wire::{
-    BattleInput, BattleUpdate, ClientMessage, Command, HostError, HostErrorReason, HostMessage,
-    Identity, Nat, QuestionId, Ready, Receipt, ReceiptResult, RequestId, Seat, Submit, seat_named,
-    seat_of, viewer_of,
+    BattleUpdate, ClientMessage, Command, HostError, HostErrorReason, HostMessage, Identity, Nat,
+    QuestionId, Ready, Receipt, ReceiptResult, RequestId, Seat, Submit, seat_named, seat_of,
+    viewer_of,
 };
 use core::fmt;
 use serde::Serialize;
-use sve_battle_contract::observation::BattleObservation;
 use sve_battle_contract::{Format, NoAdvice};
 use sve_engine::battle::{BattleReferences, EventFeed, InputProjection, ProjectionError};
 use sve_engine::game::Game;
@@ -29,6 +28,10 @@ pub enum SeatControl {
     Player,
     /// The basic policy answers inside the host; the seat has no channel.
     Policy,
+    /// A strategy consulted by the trusted host answers; the seat has no channel. The host
+    /// keeps only what decodes the seat's open question and never projects its board while it
+    /// waits, since nothing would read it.
+    Strategy,
 }
 
 /// One outgoing message and the seat channel it belongs to.
@@ -55,19 +58,12 @@ struct Issued {
     token: QuestionToken,
 }
 
-/// The visible state a seat was last sent; events are compared separately.
-#[derive(Debug, PartialEq, Eq)]
-struct Seen {
-    observation: BattleObservation,
-    input: BattleInput,
-}
-
 struct Channel {
     update_seq: Nat,
     issued: Nat,
     current: Option<Issued>,
-    seen: Option<Seen>,
-    /// Decodes answers to exactly what the seat was last shown.
+    /// Decodes answers to exactly what the seat was last shown. A player seat's board and input
+    /// here are also the last ones it was sent: a refresh that sends nothing found them equal.
     shown: Option<InputProjection>,
     feed: EventFeed,
 }
@@ -78,7 +74,6 @@ impl Channel {
             update_seq: Nat::ZERO,
             issued: Nat::ZERO,
             current: None,
-            seen: None,
             shown: None,
             feed: EventFeed::new(viewer),
         }
@@ -391,7 +386,7 @@ impl LocalSession {
                 Input::Waiting(waiting) => waiting.actor,
                 Input::Finished { .. } | Input::EngineFault => return Ok(()),
             };
-            if self.control_of(viewer) == SeatControl::Player {
+            if self.control_of(viewer) != SeatControl::Policy {
                 return Ok(());
             }
             let Input::Question(question) = self.game().input(viewer) else {
@@ -418,6 +413,7 @@ impl LocalSession {
     }
 
     /// Updates for every player seat whose visible state changed, `first` seat first.
+    /// A strategy seat gets no update; only its open question is prepared for decoding.
     fn publish(&mut self, first: Viewer, force: bool, out: &mut Vec<Delivery>) {
         let order = if first == Viewer::P1 {
             SEATS
@@ -426,10 +422,12 @@ impl LocalSession {
         };
         let mut updates = Vec::new();
         for viewer in order {
-            if self.control_of(viewer) == SeatControl::Policy {
-                continue;
-            }
-            match self.refresh(viewer, force) {
+            let refreshed = match self.control_of(viewer) {
+                SeatControl::Policy => continue,
+                SeatControl::Strategy => self.prepare_question(viewer).map(|()| None),
+                SeatControl::Player => self.refresh(viewer, force),
+            };
+            match refreshed {
                 Ok(update) => updates.extend(update.map(|update| Delivery {
                     seat: seat_of(viewer),
                     message: HostMessage::Update(Box::new(update)),
@@ -467,12 +465,11 @@ impl LocalSession {
             .game()
             .battle_input(viewer, &id, &self.references)
             .map_err(projection_reason)?;
-        let seen = Seen {
-            observation: projection.observation().clone(),
-            input: projection.input().clone(),
-        };
+        // The previous projection holds the board and input this seat was last sent.
+        let changed = channel.shown.as_ref().is_none_or(|shown| {
+            shown.observation() != projection.observation() || shown.input() != projection.input()
+        });
         channel.shown = Some(projection);
-        let changed = channel.seen.as_ref() != Some(&seen);
         let notices = self
             .game
             .take_battle_notices(viewer, &self.references)
@@ -484,22 +481,65 @@ impl LocalSession {
         if changed || news {
             channel.update_seq = safe_increment(channel.update_seq)?;
         }
+        let (observation, input) = channel
+            .shown
+            .as_ref()
+            .map(|shown| (shown.observation().clone(), shown.input().clone()))
+            .ok_or(HostErrorReason::Projection)?;
         let feed = self
             .game
             .deliver_events(&mut channel.feed, &self.references, force);
-        let update = BattleUpdate {
+        Ok(Some(BattleUpdate {
             format: Format,
             viewer: seat_of(viewer),
             update_seq: channel.update_seq,
-            observation: seen.observation.clone(),
-            input: seen.input.clone(),
+            observation,
+            input,
             events: feed.events,
             presentation: feed.presentation,
             notices,
             advice: NoAdvice,
+        }))
+    }
+
+    /// A strategy seat's stop: the projection that decodes its open question, and nothing while
+    /// it waits. It is sent no board, events or notices; notices are still taken so they do not
+    /// pile up. Its question ids advance exactly as a player seat's would.
+    fn prepare_question(&mut self, viewer: Viewer) -> Result<(), HostErrorReason> {
+        let id = self.question_id(viewer)?;
+        let asked = matches!(self.game().input(viewer), Input::Question(_));
+        let projection = if asked {
+            Some(
+                self.game
+                    .game()
+                    .battle_input(viewer, &id, &self.references)
+                    .map_err(projection_reason)?,
+            )
+        } else {
+            None
         };
-        channel.seen = Some(seen);
-        Ok(Some(update))
+        self.channel(viewer).shown = projection;
+        drop(
+            self.game
+                .take_battle_notices(viewer, &self.references)
+                .map_err(projection_reason)?,
+        );
+        Ok(())
+    }
+
+    /// The id of the question this seat may answer now, if any. For the trusted host that
+    /// consults a strategy seat in its place; a stopped host asks nothing.
+    #[must_use]
+    pub fn question(&self, seat: Seat) -> Option<&QuestionId> {
+        let [first, second] = &self.channels;
+        let channel = match viewer_of(seat) {
+            Viewer::P1 => first,
+            Viewer::P2 => second,
+        };
+        if self.stopped.is_some() {
+            return None;
+        }
+        channel.current.as_ref().map(|issued| &issued.id)
     }
 
     /// The host-issued id of this seat's current question: kept while the native occurrence
@@ -530,7 +570,8 @@ impl LocalSession {
     fn stop(&mut self, reason: HostErrorReason, out: &mut Vec<Delivery>) {
         self.stopped = Some(reason);
         for viewer in SEATS {
-            if self.control_of(viewer) == SeatControl::Player {
+            // A strategy seat's trusted host must stop consulting too.
+            if self.control_of(viewer) != SeatControl::Policy {
                 out.push(host_error(seat_of(viewer), reason));
             }
         }

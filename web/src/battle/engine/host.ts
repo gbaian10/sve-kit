@@ -21,6 +21,8 @@ export interface EngineSession {
   start(): string
   submit(seat: string, message: string): string
   baseline(seat: string): string
+  /** The id of the question the named seat may answer now; a strategy seat is sent no updates. */
+  question(seat: string): string | undefined
   /** `{sent, deliveries}` as JSON, or `null` when the strategy had no answer and nothing was sent. */
   consult(seat: string, request_id: string, strategy: EngineStrategy): string
 }
@@ -132,7 +134,7 @@ export class BattleHost {
   #remaining = 0
   /** The opponent seat and its strategies, once the match has started. */
   #opponent: { seat: Seat; chosen: EngineStrategy; basic: EngineStrategy } | undefined
-  /** The opponent's open question as its own deliveries last stated it. */
+  /** The opponent's open question as the session last stated it. */
   #opponentAsked: string | undefined
   /** The last question a think was scheduled for; a question is thought about once. */
   #planned: string | undefined
@@ -173,7 +175,10 @@ export class BattleHost {
       decks: options.decks,
       first_chooser: options.first_chooser ?? (first % 2 === 0 ? "p1" : "p2"),
       seed: options.seed ?? randomSeed(this.#random),
-      control: options.control,
+      // The opponent's seat is a strategy seat: the engine never projects a board nobody reads.
+      control: options.control.map((control, index) =>
+        SEATS[index] === opponent?.seat ? "strategy" : control,
+      ),
       max_submissions: options.max_submissions,
     })
     this.#enqueue(async () => {
@@ -259,14 +264,11 @@ export class BattleHost {
       return false
     }
     const opponent = this.#opponent?.seat
-    // The opponent's own state first, from its own deliveries, which never leave the Worker.
-    for (const { seat, message } of deliveries) {
+    for (const { message } of deliveries) {
       if (message.kind === "host_error") this.#stopped = true
-      if (seat === opponent && message.kind === "update") {
-        this.#opponentAsked =
-          message.input.kind === "question" ? message.input.question.id : undefined
-      }
     }
+    // The opponent's strategy seat is sent no updates; its open question is asked for instead.
+    if (opponent !== undefined) this.#opponentAsked = this.#session?.question(opponent)
     for (const { seat, message } of deliveries) {
       if (seat === opponent) continue
       if (message.kind === "update") {

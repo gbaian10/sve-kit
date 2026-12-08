@@ -34,6 +34,13 @@ impl Session {
         deliveries(&self.inner.baseline_named(seat))
     }
 
+    /// The id of the question the named seat may answer now, if any. A strategy seat is sent
+    /// no updates, so the Worker learns from this when to consult its strategy.
+    pub fn question(&self, seat: &str) -> Option<String> {
+        let seat = seat_named(seat)?;
+        self.inner.question(seat).map(|id| id.as_str().to_owned())
+    }
+
     /// Let `strategy` answer the named seat's open question in that seat's place.
     ///
     /// Returns `{sent, deliveries}` as JSON: `sent` is the strategy's command, or `null` when

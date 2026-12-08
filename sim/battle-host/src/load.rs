@@ -59,6 +59,8 @@ pub enum Control {
     Player,
     /// The basic policy.
     Policy,
+    /// A strategy the trusted host consults; the seat has no channel.
+    Strategy,
 }
 
 /// Why a session could not be created; engine diagnostics stay out of the message.
@@ -215,6 +217,7 @@ impl PreparedBattle {
                 setup.control.map(|control| match control {
                     Control::Player => SeatControl::Player,
                     Control::Policy => SeatControl::Policy,
+                    Control::Strategy => SeatControl::Strategy,
                 }),
                 HostLimits {
                     max_submissions: setup.max_submissions,
