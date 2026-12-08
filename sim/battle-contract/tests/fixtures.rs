@@ -83,7 +83,7 @@ fn question_rules_preserve_unprovided_known_empty_and_complete_references() {
 
 #[test]
 fn another_wire_format_is_a_format_error() {
-    for format in ["0", "2", "\"1\"", "null"] {
+    for format in ["0", "1", "3", "\"2\"", "null"] {
         let text = format!(r#"{{"kind":"host_error","format":{format},"reason":"range"}}"#);
         assert_eq!(
             decode::<HostMessage>(&text),
@@ -96,9 +96,9 @@ fn another_wire_format_is_a_format_error() {
 #[test]
 fn unknown_tags_and_values_are_a_format_error() {
     for text in [
-        r#"{"kind":"resync","format":1}"#,
-        r#"{"kind":"host_error","format":1,"reason":"unknown"}"#,
-        r#"{"format":1,"reason":"range"}"#,
+        r#"{"kind":"resync","format":2}"#,
+        r#"{"kind":"host_error","format":2,"reason":"unknown"}"#,
+        r#"{"format":2,"reason":"range"}"#,
         "[]",
     ] {
         assert_eq!(
@@ -124,10 +124,10 @@ fn a_number_outside_the_safe_range_inside_a_message_is_a_range_error() {
 fn a_repeated_key_is_refused_wherever_it_hides_a_value() {
     // Each text would read as a valid message if only the last value of a key were kept.
     for text in [
-        r#"{"kind":"host_error","format":9007199254740991.4,"format":1,"reason":"range"}"#,
-        r#"{"kind":"host_error","format":1,"format":1,"reason":"range"}"#,
-        r#"{"kind":"resync","kind":"host_error","format":1,"reason":"range"}"#,
-        r#"{"kind":"host_error","format":1,"reason":"range","reason":"range"}"#,
+        r#"{"kind":"host_error","format":9007199254740991.4,"format":2,"reason":"range"}"#,
+        r#"{"kind":"host_error","format":2,"format":2,"reason":"range"}"#,
+        r#"{"kind":"resync","kind":"host_error","format":2,"reason":"range"}"#,
+        r#"{"kind":"host_error","format":2,"reason":"range","reason":"range"}"#,
     ] {
         assert_eq!(
             decode::<HostMessage>(text),
@@ -165,6 +165,6 @@ fn a_repeated_key_is_refused_wherever_it_hides_a_value() {
 
 #[test]
 fn text_after_the_message_is_a_format_error() {
-    let text = r#"{"kind":"host_error","format":1,"reason":"range"} []"#;
+    let text = r#"{"kind":"host_error","format":2,"reason":"range"} []"#;
     assert_eq!(decode::<HostMessage>(text), Err(HostError::FORMAT));
 }

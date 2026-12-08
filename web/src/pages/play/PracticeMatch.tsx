@@ -87,7 +87,7 @@ export function PracticeMatch({ build }: { readonly build: BattleBuild }) {
       if (incoming.kind === "baseline_start" || incoming.kind === "opponent") return
       const message: HostMessage =
         incoming.kind === "load_error"
-          ? { kind: "host_error", format: 1, reason: "projection" }
+          ? { kind: "host_error", format: 2, reason: "projection" }
           : incoming
       history.push(message)
       listeners.forEach((listener) => {

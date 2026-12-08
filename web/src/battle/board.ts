@@ -1,0 +1,92 @@
+// A seat's board as its ordered updates rebuild it: the contract's baseline-plus-changes rule,
+// applied mechanically. Mirrors `SeatBoard` in sim/battle-contract; it knows no game rule.
+import type { BattleObservation, BattleUpdate, BoardChanges, PlayerView, Section } from "./contract"
+
+/** Changes that do not follow the board held: a bug or a lost update, never repaired by guessing. */
+export class BoardMismatch extends Error {
+  constructor() {
+    super("board changes do not apply to the board held")
+    this.name = "BoardMismatch"
+  }
+}
+
+/** The complete board of an update that delivers it whole, as every update past the Worker does. */
+export function boardOf(update: BattleUpdate): BattleObservation {
+  if (update.board.kind !== "baseline") throw new BoardMismatch()
+  return update.board.observation
+}
+
+/** `board` with `changes` applied; unchanged parts are shared, never copied. */
+export function applyChanges(board: BattleObservation, changes: BoardChanges): BattleObservation {
+  const objects = { ...board.objects }
+  for (const handle of changes.remove) {
+    if (!(handle in objects)) throw new BoardMismatch()
+    // The handle is a key of this fresh copy only.
+    // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
+    delete objects[handle]
+  }
+  Object.assign(objects, changes.upsert)
+  const next: BattleObservation = { ...board, objects }
+  for (const section of changes.replace) replace(next, section)
+  return next
+}
+
+function replace(board: BattleObservation, section: Section): void {
+  switch (section.section) {
+    case "turn":
+      board.turn = section.value
+      break
+    case "attack":
+      board.attack = section.value
+      break
+    case "player": {
+      const seat = section.value.seat
+      const index = board.players.findIndex((player) => player.seat === seat)
+      if (index < 0) throw new BoardMismatch()
+      const players: [PlayerView, PlayerView] = [...board.players]
+      players[index] = section.value
+      board.players = players
+      break
+    }
+    case "relationships":
+      board.relationships = section.value
+      break
+    case "processing":
+      board.processing = section.value
+      break
+    case "costs":
+      board.costs = section.value
+      break
+    case "pending":
+      board.pending = section.value
+      break
+    case "history":
+      board.history = section.value
+      break
+    case "remembered":
+      board.remembered = section.value
+      break
+  }
+}
+
+/** One seat's board: take in its updates in order and get each back with its board whole. */
+export class SeatBoard {
+  #held: { seq: number; board: BattleObservation } | undefined
+
+  /** `update` with its board whole; a delta must follow the last update taken in. */
+  resolve(update: BattleUpdate): BattleUpdate {
+    const delivered = update.board
+    let board: BattleObservation
+    if (delivered.kind === "baseline") {
+      board = delivered.observation
+    } else {
+      const held = this.#held
+      this.#held = undefined
+      if (held === undefined || held.seq !== delivered.since || held.board.viewer !== update.viewer)
+        throw new BoardMismatch()
+      board = applyChanges(held.board, delivered.changes)
+    }
+    this.#held = { seq: update.update_seq, board }
+    return { ...update, board: { kind: "baseline", observation: board } }
+  }
+}

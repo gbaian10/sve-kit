@@ -4,6 +4,7 @@
 // playback settles, committed batches play before provisional ones, a scope plays at most once
 // whether or not it is promoted meanwhile, and a cancelled one is dropped. Animation, sound and
 // overlays read the beats; nothing here recomputes rules.
+import { boardOf } from "../board"
 import type {
   BattleObservation,
   BattleUpdate,
@@ -231,7 +232,7 @@ export function advance(state: PresentationState): {
       return { state: { ...state, board, question: null, pending }, beat }
     }
     pending.shift()
-    board = current.update.observation
+    board = boardOf(current.update)
     // Only the newest update's question is still valid: a later update settling in this same
     // pass replaces it, and a beat handed out before that hides it.
     question = current.update.input.kind === "question" ? current.update.input.question : null

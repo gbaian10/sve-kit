@@ -4,6 +4,7 @@ import path from "node:path"
 
 import { describe, expect, it } from "vitest"
 
+import { boardOf } from "../board"
 import { type Notice, type Submit, validateHostMessage } from "../contract"
 import { BattleHost, type EngineSession, type EngineStrategy, type SeatPort } from "./host"
 import type {
@@ -121,7 +122,7 @@ describe("BattleHost", () => {
       message: {
         ...waiting,
         viewer: "p1",
-        observation: { ...waiting.observation, viewer: "p1" },
+        board: { kind: "baseline", observation: { ...boardOf(waiting), viewer: "p1" } },
         update_seq: seq,
         notices,
         input: {
@@ -340,7 +341,7 @@ describe("BattleHost", () => {
     })
     p1.send({ kind: "baseline", request_id: "b1" })
     await settle()
-    const stopped = { kind: "host_error", format: 1, reason: "projection" }
+    const stopped = { kind: "host_error", format: 2, reason: "projection" }
     expect(p1.received).toEqual([stopped])
     expect(p2.received).toEqual([stopped])
   })
@@ -371,7 +372,7 @@ describe("BattleHost", () => {
       await settle()
       return p1.received
     }
-    const stopped = { kind: "host_error", format: 1, reason: "projection" }
+    const stopped = { kind: "host_error", format: 2, reason: "projection" }
     expect(validateHostMessage(stopped)).toBe(true)
     expect(await run(receipt("rejected"))).toEqual([
       { kind: "receipt", request_id: "r", result: "rejected", rejection: "invalid_submission" },
@@ -413,7 +414,7 @@ describe("BattleHost", () => {
     expect(p1.received).toEqual([])
     provide(validateHostMessage)
     await settle()
-    expect(p1.received).toEqual([{ kind: "host_error", format: 1, reason: "projection" }])
+    expect(p1.received).toEqual([{ kind: "host_error", format: 2, reason: "projection" }])
   })
 })
 
@@ -437,7 +438,7 @@ function asked(seat: Seat, id: string, seq: number): Delivery {
     message: {
       ...baseline,
       viewer: seat,
-      observation: { ...baseline.observation, viewer: seat },
+      board: { kind: "baseline", observation: { ...boardOf(baseline), viewer: seat } },
       update_seq: seq,
       input: { kind: "question", question: { ...question, auto_answer: { kind: "not_unique" } } },
     },
@@ -721,13 +722,13 @@ describe("BattleHost opponent seat", () => {
       expect(p1.received).toEqual([
         update("p1", 1).message,
         thinking(1),
-        stopped ? { kind: "host_error", format: 1, reason: "budget" } : idle(1),
+        stopped ? { kind: "host_error", format: 2, reason: "budget" } : idle(1),
       ])
     }
   })
 
   it("keeps its own consult budget, retries included, and ends normally on the last consult", async () => {
-    const budget = { kind: "host_error", format: 1, reason: "budget" }
+    const budget = { kind: "host_error", format: 2, reason: "budget" }
     const run = async (consults: number, script: ((requestId: string) => Consult)[]) => {
       const p1 = new FakePort()
       const session = new Scripted({
@@ -800,7 +801,7 @@ describe("BattleHost opponent seat", () => {
       update("p1", 2).message,
       idle(1),
       thinking(2),
-      { kind: "host_error", format: 1, reason: "projection" },
+      { kind: "host_error", format: 2, reason: "projection" },
     ])
     expect(p2.received).toEqual([])
     expect(leaks(p1.received)).toBe(false)
@@ -821,7 +822,7 @@ describe("BattleHost opponent seat", () => {
       expect(garbled.received).toEqual([
         update("p1", 1).message,
         thinking(1),
-        { kind: "host_error", format: 1, reason: "projection" },
+        { kind: "host_error", format: 2, reason: "projection" },
       ])
       expect(leaks(garbled.received)).toBe(false)
     }

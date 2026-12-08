@@ -99,7 +99,7 @@ describe("SeatChannel", () => {
     channel.listen((message) => seen.push(message))
     const pending = channel.submit(concede)
     worker.postMessage(update("p1", 1))
-    worker.postMessage({ kind: "host_error", format: 1, reason: "budget" })
+    worker.postMessage({ kind: "host_error", format: 2, reason: "budget" })
     await expect(pending).rejects.toBeInstanceOf(ChannelStoppedError)
     expect(seen.map((message) => message.kind)).toEqual(["update", "host_error"])
   })
@@ -231,7 +231,7 @@ describe("HotSeat", () => {
   })
 
   for (const stop of [
-    { kind: "host_error", format: 1, reason: "projection" },
+    { kind: "host_error", format: 2, reason: "projection" },
     { kind: "load_error", code: "engine" },
   ] as const) {
     for (const inFlight of [false, true]) {
@@ -322,7 +322,7 @@ describe("HotSeat", () => {
     const hot = new HotSeat({ p1: p1.channel, p2: p2.channel }, "p1", () => {
       shown.push(hot.stopped)
     })
-    const stopped = { kind: "host_error", format: 1, reason: "budget" } as const
+    const stopped = { kind: "host_error", format: 2, reason: "budget" } as const
     p2.worker.postMessage(stopped)
     await tick()
     expect(shown).toEqual([stopped])
@@ -475,7 +475,7 @@ describe("OpponentWatch", () => {
     for (const end of [
       finished as BattleUpdate,
       { ...update("p1", 2), input: { kind: "engine_fault", can_concede: false } } as BattleUpdate,
-      { kind: "host_error", format: 1, reason: "budget" } as const,
+      { kind: "host_error", format: 2, reason: "budget" } as const,
       { kind: "load_error", code: "engine" } as const,
       undefined,
     ]) {

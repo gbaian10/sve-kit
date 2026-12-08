@@ -330,7 +330,7 @@ const digest = (last: number): string => String(last).padStart(64, "0")
 export function ready(viewer: Seat): Ready {
   return {
     kind: "ready",
-    format: 1,
+    format: 2,
     viewer,
     identity: {
       snapshot: { id: "snapshot-fixture", sha256: digest(1) },
@@ -477,10 +477,10 @@ export function update(
           : next
   return {
     kind: "update",
-    format: 1,
+    format: 2,
     viewer,
     update_seq: seq,
-    observation,
+    board: { kind: "baseline", observation },
     input,
     events: { status: "available", batches: [], animate: [] },
     presentation: [],

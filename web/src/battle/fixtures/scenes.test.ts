@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest"
 
+import { boardOf } from "../board"
 import {
   type Answer,
   type BattleObservation,
@@ -18,7 +19,7 @@ const SEATS: readonly Seat[] = ["p1", "p2"]
 function baselineOf(messages: readonly HostMessage[]): BattleObservation {
   const update = messages.find((message): message is BattleUpdate => message.kind === "update")
   if (update === undefined) throw new Error("the script has no update")
-  return update.observation
+  return boardOf(update)
 }
 
 describe("fixture scenes", () => {
@@ -98,7 +99,7 @@ describe("fixture scenes", () => {
     for (const seat of SEATS) {
       const first = script[seat].find((message) => message.kind === "update")
       if (first === undefined) throw new Error("the script has no update")
-      const { turn } = first.observation
+      const { turn } = boardOf(first)
       if (first.input.kind === "question") {
         const { question } = first.input
         expect(question.actor).toBe(seat)

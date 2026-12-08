@@ -7,6 +7,7 @@
 extern crate alloc;
 
 mod answer;
+mod board;
 mod codec;
 mod common;
 pub mod event;
@@ -20,6 +21,7 @@ mod schema;
 pub use answer::{
     Answer, BucketChoice, ClientMessage, Command, GroupChoice, RoleChoice, Share, Submit,
 };
+pub use board::{BoardChanges, BoardDelivery, BoardMismatch, SeatBoard, Section};
 pub use codec::{decode, encode};
 pub use common::{
     BatchId, CardRef, CauseId, ContentRef, EventId, Format, NoticeId, ObjectHandle, OptionId,

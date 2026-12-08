@@ -225,8 +225,9 @@ fn reserving_a_start_amulet_leaves_the_submitting_deck_too_short() {
     }
 }
 
-fn update(deliveries: &[Delivery]) -> &BattleUpdate {
-    deliveries
+/// The last update in `deliveries` with its board whole; `kept` is the seat's latest one.
+fn update(kept: &mut Option<BattleUpdate>, deliveries: &[Delivery]) -> BattleUpdate {
+    let received = deliveries
         .iter()
         .rev()
         .find_map(|delivery| {
@@ -236,7 +237,16 @@ fn update(deliveries: &[Delivery]) -> &BattleUpdate {
                 None
             }
         })
-        .unwrap()
+        .unwrap();
+    // Reading the same deliveries again returns the update already resolved.
+    if let Some(previous) = kept.as_ref()
+        && previous.update_seq == received.update_seq
+    {
+        return previous.clone();
+    }
+    let whole = fixture::resolved(kept.as_ref(), received);
+    *kept = Some(whole.clone());
+    whole
 }
 
 fn submit(session: &mut LocalSession, update: &BattleUpdate, answer: Answer) -> Vec<Delivery> {
@@ -259,8 +269,9 @@ fn two_published_abilities_on_one_line_both_resolve() {
     let prepared = PreparedBattle::new(&document.to_string(), &programs).unwrap();
     let mut session = prepared.open(&setup("test-t-anchor")).unwrap();
     let mut output = session.start();
+    let mut kept = None;
     for _ in 0_u8..3 {
-        let current = update(&output);
+        let current = update(&mut kept, &output);
         let BattleInput::Question { question } = &current.input else {
             unreachable!("the synthetic match must be waiting for its player")
         };
@@ -275,16 +286,20 @@ fn two_published_abilities_on_one_line_both_resolve() {
                     }
                 })
                 .unwrap();
-            let hand = current.observation.players[0].zones.hand.count.get();
+            let hand = current.observation().unwrap().players[0]
+                .zones
+                .hand
+                .count
+                .get();
             let after_play = submit(
                 &mut session,
-                current,
+                &current,
                 Answer::ActionWindow {
                     intent: play,
                     target: None,
                 },
             );
-            let pending = update(&after_play);
+            let pending = update(&mut kept, &after_play);
             let BattleInput::Question {
                 question: trigger_order,
             } = &pending.input
@@ -295,10 +310,16 @@ fn two_published_abilities_on_one_line_both_resolve() {
                 matches!(&trigger_order.shape, QuestionShape::Choose { options, .. }
                 if options.len() == 2)
             );
-            let mut result = submit(&mut session, pending, fixture::passive(trigger_order));
+            let mut result = submit(&mut session, &pending, fixture::passive(trigger_order));
             for _ in 0_u8..3 {
-                let resolving = update(&result);
-                if resolving.observation.players[0].zones.hand.count.get() == hand + 1 {
+                let resolving = update(&mut kept, &result);
+                if resolving.observation().unwrap().players[0]
+                    .zones
+                    .hand
+                    .count
+                    .get()
+                    == hand + 1
+                {
                     break;
                 }
                 let BattleInput::Question {
@@ -307,14 +328,15 @@ fn two_published_abilities_on_one_line_both_resolve() {
                 else {
                     unreachable!("the second ability must be pending")
                 };
-                result = submit(&mut session, resolving, fixture::passive(next_trigger));
+                result = submit(&mut session, &resolving, fixture::passive(next_trigger));
             }
-            let visible = &update(&result).observation.players[0].zones;
+            let last = update(&mut kept, &result);
+            let visible = &last.observation().unwrap().players[0].zones;
             assert_eq!(visible.field.count.get(), 1);
             assert_eq!(visible.hand.count.get(), hand + 1, "one played, two drawn");
             return;
         }
-        output = submit(&mut session, current, fixture::passive(question));
+        output = submit(&mut session, &current, fixture::passive(question));
     }
     unreachable!("did not reach a playable main phase")
 }

@@ -167,11 +167,14 @@ impl Checker {
         }
     }
 
-    /// Record one delivered update: its sequence must grow and its own structure must hold.
+    /// Record one delivered update, its board resolved whole: its sequence must grow and its
+    /// own structure must hold.
     ///
     /// # Errors
-    /// The update repeats or precedes an earlier sequence number, or contradicts itself.
+    /// The update repeats or precedes an earlier sequence number, contradicts itself, or
+    /// does not carry a whole board.
     pub fn update(&mut self, update: &BattleUpdate, json: &Value) -> Result<(), Violation> {
+        let board = whole(update)?;
         let seat = index(update.viewer);
         let sequence = update.update_seq.get();
         if let Some(slot) = self.sequence.get_mut(seat) {
@@ -184,7 +187,7 @@ impl Checker {
             }
             *slot = Some(sequence);
         }
-        structure(&update.observation)?;
+        structure(board)?;
         if let BattleInput::Question { question } = &update.input
             && !question.is_coherent()
         {
@@ -200,26 +203,20 @@ impl Checker {
         }
         moved_in_public(json, &mut seen.moved_in_public);
         // A card put face down into a public zone is still the owner's alone.
-        for (name, zone) in update
-            .observation
-            .players
-            .iter()
-            .flat_map(|player| zones(&player.zones))
-        {
+        for (name, zone) in board.players.iter().flat_map(|player| zones(&player.zones)) {
             if !PUBLIC_ZONES.contains(&name) {
                 continue;
             }
             for object in zone
                 .cards
                 .iter()
-                .filter_map(|member| update.observation.objects.get(&member.object))
+                .filter_map(|member| board.objects.get(&member.object))
                 .filter(|object| object.knowledge == Knowledge::Private)
             {
                 seen.moved_in_public.remove(&object.card.printing_id);
             }
         }
-        seen.public = update
-            .observation
+        seen.public = board
             .objects
             .values()
             .filter(|object| object.knowledge == Knowledge::Public)
@@ -242,11 +239,12 @@ impl Checker {
             return Err(violation("routing", "a seat has no update".into()));
         };
         routing(first, second)?;
+        let (first_board, second_board) = (whole(first)?, whole(second)?);
         if settled(first, second) {
-            agreement(&first.observation, &second.observation)?;
+            agreement(first_board, second_board)?;
         }
-        self.conservation(&first.observation)?;
-        self.conservation(&second.observation)?;
+        self.conservation(first_board)?;
+        self.conservation(second_board)?;
         for viewer in [Seat::P1, Seat::P2] {
             let (mine, theirs) = (index(viewer), index(other(viewer)));
             let (Some(own), Some(opponent)) = (self.seen.get(mine), self.seen.get(theirs)) else {
@@ -332,12 +330,23 @@ impl Checker {
         if let Some(most) = latest
             .iter()
             .flatten()
-            .map(|update| self.deck_cards(&update.observation))
+            .filter_map(BattleUpdate::observation)
+            .map(|board| self.deck_cards(board))
             .max()
         {
             self.counted = Some(most);
         }
     }
+}
+
+/// The update's whole board; the table resolves every update before checking it.
+fn whole(update: &BattleUpdate) -> Result<&BattleObservation, Violation> {
+    update.observation().ok_or_else(|| {
+        violation(
+            "board",
+            "an update was checked before its board was resolved".into(),
+        )
+    })
 }
 
 /// Whether both seats must see the same public board. A seat declaring or paying for a play

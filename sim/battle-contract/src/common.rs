@@ -8,9 +8,9 @@ use serde::de::{self, Deserializer, Visitor};
 use serde::{Deserialize, Serialize, Serializer};
 
 /// Wire value of [`Format`].
-const FORMAT: u64 = 1;
+const FORMAT: u64 = 2;
 
-/// The single wire format of one build; it travels as the number `1`.
+/// The single wire format of one build; it travels as the number `2`.
 ///
 /// Worker and client come from the same build, so any other value means a reload.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -54,7 +54,7 @@ impl Visitor<'_> for FormatVisitor {
     type Value = Format;
 
     fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("the wire format number 1")
+        formatter.write_str("the wire format number 2")
     }
 
     fn visit_u64<E>(self, v: u64) -> Result<Format, E>
