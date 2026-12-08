@@ -25,11 +25,8 @@ impl Game {
             || ObjectIdentities::Ordered(self.state.objects.order()),
             |execution| execution.ids.clone(),
         );
-        // Provider reads cannot recursively capture play counts or inherit private caller slots.
-        // Well-formedness excludes AtPlay and AtResolution reads from provider conditions.
-        // The id and play time stay unread here: a provider installs nothing, so nothing stamps
-        // its play time, and history reads ask `current_execution`, which reads the epoch only
-        // when it is needed. A fact that never needs it stays valid across new numbers.
+        // A provider installs nothing. Read the epoch only when a history query needs it so
+        // declarations that do not depend on numbering can reuse cached facts.
         let mut execution = self.named_card_execution(
             Context {
                 source: source.into(),

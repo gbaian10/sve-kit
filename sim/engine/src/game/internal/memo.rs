@@ -200,7 +200,8 @@ mod tests {
     use crate::Result;
     use crate::catalog::Catalog;
     use crate::game::Game;
-    use crate::ir::ExecutionId;
+    use crate::ir::history_turn::HistoryPlan;
+    use crate::ir::{ExecutionId, HistoryCount, Nat, PlayerId};
     use alloc::sync::Arc;
     use core::cell::Cell;
     use core::panic::AssertUnwindSafe;
@@ -412,12 +413,35 @@ mod tests {
     }
 
     #[test]
-    fn a_provider_names_the_execution_the_epoch_holds_when_asked() {
+    fn borrowing_a_forks_number_for_writing_also_allows_a_read() {
         let mut game = game();
-        let provider = game.provider_execution("source", None).unwrap();
-        let first = game.state.ir_epoch.value();
-        assert_eq!(provider.current_execution(&game), ExecutionId(first));
-        // Building a provider reads no number, so a fact that only builds one keeps.
+        let read = |current: &Game| {
+            memoized(
+                current.content(),
+                current.locate("source").unwrap(),
+                |facts| &mut facts.object_type,
+                || {
+                    let mut fork = current.clone();
+                    Ok(Some(if *fork.state.ir_epoch_mut() == 0 {
+                        "zero"
+                    } else {
+                        "later"
+                    }))
+                },
+            )
+        };
+        assert_eq!(read(&game), Ok(Some("zero")));
+        game.take_ir_epoch("epoch").unwrap();
+        assert_eq!(read(&game), Ok(Some("later")));
+    }
+
+    #[test]
+    fn provider_history_excludes_only_the_execution_matching_the_epoch() {
+        let mut game = game();
+        let epoch = ExecutionId(game.take_ir_epoch("epoch").unwrap());
+        let controller = PlayerId { seat: 1 };
+        game.internal_record_quick_activation(epoch, controller);
+        game.internal_commit_union_burst(epoch, controller).unwrap();
         drop(memoized(
             game.content(),
             game.locate("source").unwrap(),
@@ -427,26 +451,42 @@ mod tests {
                     .map(|_| Some("built"))
             },
         ));
+        let read = |current: &Game| {
+            memoized(
+                current.content(),
+                current.locate("other").unwrap(),
+                |facts| &mut facts.object_type,
+                || {
+                    let provider = current.provider_execution("source", None)?;
+                    let quick = super::super::history_turn::count(
+                        &provider,
+                        current,
+                        &HistoryPlan::QuickActivation {
+                            exclude_current: true,
+                        },
+                        HistoryCount::Facts,
+                    )?;
+                    let ub = super::super::history_turn::count(
+                        &provider,
+                        current,
+                        &HistoryPlan::Ub {
+                            player: None,
+                            exclude_current: true,
+                        },
+                        HistoryCount::Facts,
+                    )?;
+                    Ok(match (quick, ub) {
+                        (Nat(0), Nat(0)) => Some("excluded"),
+                        (Nat(1), Nat(1)) => Some("included"),
+                        _ => None,
+                    })
+                },
+            )
+        };
+        assert_eq!(read(&game), Ok(Some("excluded")));
         game.take_ir_epoch("epoch").unwrap();
         assert!(held(&game, "source", |facts| &mut facts.object_type));
-        assert_eq!(
-            provider.current_execution(&game),
-            ExecutionId(first.saturating_add(1))
-        );
-        // Asking it which execution it stands for does read the epoch.
-        drop(memoized(
-            game.content(),
-            game.locate("other").unwrap(),
-            |facts| &mut facts.object_type,
-            || {
-                Ok(Some(if provider.current_execution(&game).0 == 0 {
-                    "zero"
-                } else {
-                    "later"
-                }))
-            },
-        ));
-        game.take_ir_epoch("epoch").unwrap();
         assert!(!held(&game, "other", |facts| &mut facts.object_type));
+        assert_eq!(read(&game), Ok(Some("included")));
     }
 }

@@ -66,6 +66,12 @@ impl<T> Tracked<T> {
     pub(super) fn numbering(&self) -> Version {
         named(&self.numbering)
     }
+
+    fn borrow_numbering_mut(&mut self) {
+        // A derivation can clone its inputs and read the old value through a mutable borrow.
+        super::internal::memo::note_numbering_read();
+        *self.numbering.get_mut() = UNNAMED;
+    }
 }
 
 /// Event, group and decision numbers name nodes and events; no derived fact reads them.
@@ -100,46 +106,40 @@ impl Tracked<super::internal::CardRuntime> {
 }
 
 impl Tracked<super::State> {
-    /// The IR epoch names snapshots, executions and question tokens.
     pub(super) fn ir_epoch_mut(&mut self) -> &mut u64 {
-        *self.numbering.get_mut() = UNNAMED;
+        self.borrow_numbering_mut();
         &mut self.value.ir_epoch.0
     }
 
-    /// The proper play clock orders plays.
     pub(super) fn play_clock_mut(&mut self) -> &mut u64 {
-        *self.numbering.get_mut() = UNNAMED;
+        self.borrow_numbering_mut();
         &mut self.value.ir_play_clock.0
     }
 }
 
 impl Tracked<super::internal::CardRuntime> {
-    /// The last ability instance number issued.
     pub(super) fn next_instance_mut(&mut self) -> &mut u64 {
-        *self.numbering.get_mut() = UNNAMED;
+        self.borrow_numbering_mut();
         &mut self.value.next_instance.0
     }
 
-    /// Printed ability instances, numbered on first use.
     pub(super) fn instances_mut(
         &mut self,
     ) -> &mut Arc<BTreeMap<super::internal::PrintedInstanceKey, AbilityInstanceId>> {
-        *self.numbering.get_mut() = UNNAMED;
+        self.borrow_numbering_mut();
         &mut self.value.instances.0
     }
 
-    /// Granted keyword instances, numbered on first use.
     pub(super) fn keyword_instances_mut(
         &mut self,
     ) -> &mut Arc<BTreeMap<super::internal::KeywordInstanceKey, AbilityInstanceId>> {
-        *self.numbering.get_mut() = UNNAMED;
+        self.borrow_numbering_mut();
         &mut self.value.keyword_instances.0
     }
 }
 
-/// A field whose writes keep its owner's version: only the entries above write it, and they rename
-/// only the numbering version. Every read reports itself, so a fact that reads it is kept only
-/// while the numbering holds.
+/// Numbering writes keep ordinary facts valid. Reads, including comparison, formatting and
+/// serialization, bind the fact to the numbering version until it changes.
 #[derive(Clone, Default)]
 pub(super) struct Unfactored<T>(T);
 

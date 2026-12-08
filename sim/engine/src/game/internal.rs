@@ -679,7 +679,7 @@ pub(super) enum DeclarationMode {
 
 /// Which id "this execution" names in history.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Naming {
+pub(in crate::game::internal) enum Naming {
     Own,
     // A provider reads a declaration without being an execution; it names whatever execution
     // the IR epoch holds when asked, as it always has.
