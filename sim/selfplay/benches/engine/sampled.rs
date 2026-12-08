@@ -1,5 +1,6 @@
 mod decks;
 mod report;
+mod thinking;
 
 use super::fixture::hex;
 use super::matches::ARENA;
@@ -616,6 +617,8 @@ pub(super) fn run(action: &str) {
         "the public pool admits fewer than two decks"
     );
     match action {
+        "generate:thinking" => thinking::pin_set(&pool, false),
+        "thinking" => thinking::measure(&pool),
         "generate" | "generate:representative" | "generate:diverse" | "verify" => {
             let sets: &[_] = match action {
                 "generate:representative" => &[Set::Representative],
@@ -658,6 +661,9 @@ pub(super) fn run(action: &str) {
                     fixture.header.proof
                 )
                 .unwrap();
+            }
+            if matches!(action, "generate" | "verify") {
+                thinking::pin_set(&pool, action == "verify");
             }
         }
         "representative" | "diverse" => {

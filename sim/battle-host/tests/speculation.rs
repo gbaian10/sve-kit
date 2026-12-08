@@ -15,7 +15,9 @@ use sve_battle_contract::{Command, RequestId, Seat};
 use sve_battle_host::LocalSession;
 use sve_battle_host::load::{LoadError, PreparedBattle};
 use sve_engine::game::player::{Hypothesis, SpeculationError, SubmissionKind, Viewer};
-use sve_engine::policy::{BasicPolicy, Lookahead, Meter, PolicyFailure, Stop, Strategy, Thought};
+use sve_engine::policy::{
+    BasicPolicy, Lookahead, Meter, OwnedStop, PolicyFailure, Stop, Strategy, Thought,
+};
 use table::{
     Passive, Survey, Thinking, chooses_main_action, everything_shown, open, play, prepared,
     published, survey,
@@ -230,6 +232,76 @@ fn a_think_keeps_to_its_budget_and_to_the_answers_it_may_list() {
             .all(|thought| thought.candidates.len() <= 1 && thought.meter.budget == 5_000)
     );
     assert!(narrow.iter().any(|thought| thought.partial));
+}
+
+/// What a fresh one-step seat makes of a stop: its answer, its think and why it could not.
+type Answered = (
+    Result<Command, PolicyFailure>,
+    Option<Thought>,
+    Option<SpeculationError>,
+);
+
+fn think_once(stop: &Stop<'_>, hypothesis: &Hypothesis, seed: u64) -> Answered {
+    let viewer = stop.observation().viewer;
+    let mut fresh = Lookahead::new(viewer, Some(hypothesis.clone()), seed);
+    let answer = fresh.answer(stop);
+    (answer, fresh.thought().cloned(), fresh.refused().cloned())
+}
+
+/// A one-step seat that also copies each main-action stop it is shown, with its record and a
+/// fresh seat's answer there, before the match moves on.
+struct Keeping {
+    driver: Lookahead,
+    hypothesis: Hypothesis,
+    kept: Vec<(OwnedStop, String, Answered)>,
+}
+
+impl Strategy for Keeping {
+    fn viewer(&self) -> Viewer {
+        self.driver.viewer()
+    }
+
+    fn answer(&mut self, stop: &Stop<'_>) -> Result<Command, PolicyFailure> {
+        if chooses_main_action(stop) {
+            let seed = u64::try_from(self.kept.len()).unwrap_or_default();
+            let answered = think_once(stop, &self.hypothesis, seed);
+            self.kept
+                .push((stop.to_owned_stop(), format!("{stop:#?}"), answered));
+        }
+        self.driver.answer(stop)
+    }
+
+    fn submitted(&mut self, command: &Command, result: SubmissionKind) {
+        self.driver.submitted(command, result);
+    }
+}
+
+/// A copy keeps the stop as it was: answered after the match has ended, it gives what the stop
+/// gave then, and its record is the stop's, with nothing the other seat holds privately.
+#[test]
+fn a_kept_stop_answers_as_its_stop_did_after_the_match_moves_on() {
+    let decks = ["test-t-anchor", "test-t-unused"];
+    let mut keeping = Keeping {
+        driver: Lookahead::new(Viewer::P1, Some(assumed(decks)), 3),
+        hypothesis: assumed(decks),
+        kept: Vec::new(),
+    };
+    let (steps, _winner) = play(&mut open(decks, "kept"), &mut [&mut keeping, &mut Passive]);
+
+    assert!(applied(&steps), "{steps:#?}");
+    assert!(keeping.kept.len() > 1, "{}", keeping.kept.len());
+    for (seed, (kept, shown, then)) in keeping.kept.iter().enumerate() {
+        let now = think_once(
+            &kept.stop(),
+            &keeping.hypothesis,
+            u64::try_from(seed).unwrap(),
+        );
+        assert!(now.1.is_some(), "no think at kept stop {seed}");
+        assert_eq!(now, *then);
+        let record = format!("{kept:#?}");
+        assert_eq!(record, *shown);
+        assert!(!record.contains("t-unused"), "{record}");
+    }
 }
 
 /// Answers as the basic policy does up to its seat's first main action. There it supposes one

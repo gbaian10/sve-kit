@@ -4,7 +4,6 @@ use crate::fixture::hex;
 use crate::matches::{ARENA, FIXTURES};
 use crate::measure::Samples;
 use crate::{INPUTS, note};
-use alloc::collections::BTreeSet;
 use core::fmt::Write as _;
 use core::iter::repeat_with;
 use divan::{Bencher, black_box};
@@ -171,14 +170,6 @@ static INPUT_PIN: LazyLock<()> = LazyLock::new(|| {
 
 fn names() -> impl Iterator<Item = &'static str> {
     CASES.iter().map(|case| case.name.as_str())
-}
-
-fn decision_names() -> impl Iterator<Item = &'static str> {
-    let mut seen = BTreeSet::new();
-    CASES
-        .iter()
-        .filter(move |case| seen.insert((case.pair.as_str(), case.at)))
-        .map(|case| case.name.as_str())
 }
 
 fn before_stop(setup: &Setup, prefix: &[Step]) -> LocalSession {
@@ -370,13 +361,6 @@ pub(super) fn measure(operation: &str, name: &str, samples: Samples<'_, '_>) {
                 branch.advance(&choice, &mut Meter::new(BUDGET)).unwrap();
                 samples.run(|| (), |()| branch.observation().as_ref().map(material));
             }
-            "decision" => samples.run(
-                || strategy(stop, &assumed),
-                |mut strategy| {
-                    let command = strategy.answer(stop);
-                    (strategy, command)
-                },
-            ),
             _ => panic!("unknown speculation operation {operation}"),
         }
     });
@@ -405,9 +389,4 @@ fn root(bencher: Bencher<'_, '_>, name: &str) {
 #[divan::bench(args = names(), sample_count = 10, sample_size = 1)]
 fn score(bencher: Bencher<'_, '_>, name: &str) {
     measure("score", name, Samples::Divan(bencher));
-}
-
-#[divan::bench(args = decision_names(), sample_count = 10, sample_size = 1)]
-fn decision(bencher: Bencher<'_, '_>, name: &str) {
-    measure("decision", name, Samples::Divan(bencher));
 }

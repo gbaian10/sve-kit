@@ -39,12 +39,12 @@ fn intervals(values: &[u64]) -> [[u64; 2]; 2] {
     })
 }
 
-struct Counts {
-    allocations: u64,
+pub(super) struct Counts {
+    pub(super) allocations: u64,
     reallocations: u64,
 }
 
-fn counts() -> Vec<Counts> {
+pub(super) fn counts() -> Vec<Counts> {
     let logfile = var_os("SVE_ALLOC_LOG").unwrap();
     read_to_string(logfile)
         .unwrap()
@@ -66,7 +66,7 @@ fn counts() -> Vec<Counts> {
         .collect()
 }
 
-fn summary(tag: &str, metric: &str, mut values: Vec<u64>, bootstrap: bool) {
+pub(super) fn summary(tag: &str, metric: &str, mut values: Vec<u64>, bootstrap: bool) {
     values.sort_unstable();
     let [p50, p90, p95, p99] = [500, 900, 950, 990].map(|p| quantile(&values, p));
     let mut out = stdout().lock();
@@ -104,7 +104,7 @@ fn summarize(fixture: &Fixture, metric: &str, values: Vec<u64>, bootstrap: bool)
     }
 }
 
-fn medians(runs: &[Vec<u64>], steps: usize) -> Vec<u64> {
+pub(super) fn medians(runs: &[Vec<u64>], steps: usize) -> Vec<u64> {
     let mut medians = Vec::with_capacity(steps);
     let mut column = Vec::with_capacity(runs.len());
     for index in 0..steps {

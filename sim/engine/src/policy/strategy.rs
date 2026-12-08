@@ -122,6 +122,51 @@ impl<'stop> Stop<'stop> {
         self.shown
             .bind_answer(self.observation.viewer, |token| choice.command(token))
     }
+
+    /// A copy of this stop that no longer borrows from the session, so that it can be answered
+    /// after the session has moved on.
+    #[must_use]
+    pub fn to_owned_stop(self) -> OwnedStop {
+        OwnedStop {
+            observation: self.observation.clone(),
+            question: self.question.clone(),
+            wire: self.wire.clone(),
+            shown: self.shown.clone(),
+            authority: self.authority.cloned(),
+        }
+    }
+}
+
+/// A stop that holds its own copy of everything it borrowed, the position behind its views
+/// included. It is read only as the stop it copies, through [`Self::stop`], and so allows
+/// nothing that stop did not.
+pub struct OwnedStop {
+    observation: Observation,
+    question: QuestionShape,
+    wire: Question,
+    shown: InputProjection,
+    authority: Option<Game>,
+}
+
+impl fmt::Debug for OwnedStop {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // The stop's own record, which leaves out the position behind the views.
+        self.stop().fmt(f)
+    }
+}
+
+impl OwnedStop {
+    /// The stop this copy was taken from.
+    #[must_use]
+    pub const fn stop(&self) -> Stop<'_> {
+        Stop {
+            observation: &self.observation,
+            question: &self.question,
+            wire: &self.wire,
+            shown: &self.shown,
+            authority: self.authority.as_ref(),
+        }
+    }
 }
 
 /// One seat's strategy. Keep one instance per seat for a whole match and never show it
