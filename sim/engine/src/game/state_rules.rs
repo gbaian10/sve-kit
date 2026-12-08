@@ -64,13 +64,19 @@ impl Game {
         let mut destroyed = Vec::new();
         for id in self.field_ids() {
             let slot = self.locate(&id)?;
-            let object = self.object(slot)?.clone();
-            let empty_stack = self.keywords(slot)?.contains("stack")
-                && object.state.counter_or_zero("stack_counter") <= 0;
-            let depleted = object.state.number_or_zero(ObjectNumber::Hp) <= 0;
-            let bane = object.state.is(Flag::BaneDamaged);
+            let state = &self.object(slot)?.state;
+            let (stack_counter, depleted, bane) = (
+                state.counter_or_zero("stack_counter"),
+                state.number_or_zero(ObjectNumber::Hp) <= 0,
+                state.is(Flag::BaneDamaged),
+            );
+            let empty_stack = self.keywords(slot)?.contains("stack") && stack_counter <= 0;
             let destroy = self.object_type(slot)?.contains("フォロワー")
                 && (depleted || (bane && !self.restricted(&id, "ability_destroy")?));
+            // Only a removed object is compared afterwards, so only it is copied.
+            if empty_stack || destroy {
+                previous.push(self.object(slot)?.clone());
+            }
             if bane {
                 self.object_mut(&id)?
                     .state
@@ -90,7 +96,6 @@ impl Game {
                         "11.3.2"
                     },
                 );
-                previous.push(object);
             }
         }
         if previous.is_empty() {

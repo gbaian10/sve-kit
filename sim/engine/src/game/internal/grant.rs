@@ -142,6 +142,21 @@ fn grants_drain(effect: &Effect) -> bool {
     })
 }
 
+/// The key a granted ability's instance is numbered under while its holder stays the same object.
+pub(in crate::game::internal) fn granted_instance_key(
+    holder: &str,
+    reference: ObjectRef,
+    origin: &GrantOrigin,
+    definition: AbilityId,
+) -> super::card::GrantedInstanceKey {
+    (
+        holder.into(),
+        reference.generation.0,
+        origin.clone(),
+        definition,
+    )
+}
+
 #[expect(
     clippy::wildcard_enum_match_arm,
     reason = "Only supported intrinsic keywords can be granted."
@@ -831,12 +846,7 @@ impl Game {
         definition: AbilityId,
     ) -> Result<RuntimeAbilitySource> {
         let reference = self.internal_current_reference(holder)?;
-        let key = (
-            holder.into(),
-            reference.generation.0,
-            origin.clone(),
-            definition,
-        );
+        let key = granted_instance_key(holder, reference, origin, definition);
         let instance = if let Some(instance) = self.card_runtime.keyword_instances.get(&key) {
             *instance
         } else {

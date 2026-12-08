@@ -1,3 +1,4 @@
+use super::PrintedInstanceKey;
 use super::{
     Ability, AbilityId, AbilityInstanceId, AbilityOrigin, Expr, Game, Generation, ObjectRef,
     PlayerId, Result, RuntimeAbilitySource, Step, ZoneKind, invalid, json, seat_name, take,
@@ -7,7 +8,7 @@ use crate::catalog::PrintingSlot;
 use crate::game::internal::PlayPhase;
 use crate::game::internal::processing::enter_play_phase;
 use crate::game::internal::processing::entry_additional_payment;
-use crate::game::object_table::ObjectSlot;
+use crate::game::object_table::{ObjectIdentities, ObjectSlot};
 use crate::game::rule_event::{EventCause, RuleEvent};
 use crate::ir::LimitSpec;
 use crate::ir::ObjectId;
@@ -25,6 +26,18 @@ pub(in crate::game::internal) struct PrintedHolder {
     printing: PrintingSlot,
     face: usize,
     id: ObjectId,
+}
+
+impl PrintedHolder {
+    pub(in crate::game::internal) const fn key(&self, definition: AbilityId) -> PrintedInstanceKey {
+        (
+            self.slot,
+            self.generation,
+            self.printing,
+            self.face,
+            definition,
+        )
+    }
 }
 
 pub(super) fn check_header(ability: &Ability) -> Result<()> {
@@ -166,9 +179,18 @@ impl Game {
         holder: &str,
     ) -> Result<PrintedHolder> {
         let slot = self.locate(holder)?;
+        let identities = self.internal_identities()?;
+        self.printed_holder_in(holder, slot, &identities)
+    }
+
+    pub(in crate::game::internal) fn printed_holder_in(
+        &self,
+        holder: &str,
+        slot: ObjectSlot,
+        identities: &ObjectIdentities,
+    ) -> Result<PrintedHolder> {
         let generation = self.object(slot)?.generation;
-        let id = self
-            .internal_identities()?
+        let id = identities
             .number(holder)
             .ok_or_else(|| invalid("missing holder identity"))?;
         let (_, face, printing) = self.effective_print(self.object(slot)?)?;
@@ -189,14 +211,7 @@ impl Game {
         definition: AbilityId,
         controller: PlayerId,
     ) -> Result<RuntimeAbilitySource> {
-        let PrintedHolder {
-            slot,
-            generation,
-            printing,
-            face,
-            id,
-        } = *holder;
-        let key = (slot, generation, printing, face, definition);
+        let key = holder.key(definition);
         let instance = if let Some(&instance) = self.card_runtime.instances.get(&key) {
             instance
         } else {
@@ -212,8 +227,8 @@ impl Game {
         };
         Ok(RuntimeAbilitySource {
             holder: ObjectRef {
-                id,
-                generation: Generation(generation),
+                id: holder.id,
+                generation: Generation(holder.generation),
             },
             instance,
             controller,
