@@ -185,11 +185,16 @@ impl Speculation {
         }
     }
 
-    /// The seat's own projection of this game. It costs about as much as a decision, so ask
-    /// for it only where a position is scored. `None` when the rules could not continue.
+    /// The seat's own projection of this game, if it can be built and no fault is known.
+    ///
+    /// Listing main or Quick answers is deferred. If listing later fails, [`Self::standing`]
+    /// reports [`Standing::Fault`] and [`Self::candidates`] returns an empty list. A step that
+    /// needs the failed question cannot submit an answer.
     #[must_use]
     pub fn observation(&self) -> Option<Observation> {
-        if matches!(self.open(), Err(Closed::Fault)) {
+        // Listing costs a declaration probe per candidate, and most scored positions are never
+        // expanded.
+        if self.game.deferred_question().is_none() && matches!(self.open(), Err(Closed::Fault)) {
             return None;
         }
         self.observe_position()
