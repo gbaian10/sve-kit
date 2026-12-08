@@ -6,13 +6,16 @@ use alloc::collections::VecDeque;
 use divan::Bencher;
 use sve_engine::policy::{Choice, Meter, Speculation, THINK_EDGES};
 
-/// Leading edges of `representative.jsonl`: every edge of match 0 and the first of match 1.
+/// Leading edges of `representative.jsonl`: the 32 of match 0 and the first 32 of match 1.
 const STEPS: usize = 64;
 
 type Captured = (Speculation, Choice, super::Outcome);
 
 /// Each edge advances a copy taken just before the AI advanced its own branch. The copy shares
-/// the branch's game, as the branch shared its parent's, so the first writes still copy state.
+/// the branch's game, so it copies each shared part it writes, even one the branch already
+/// owned after its earlier advances: later edges of a branch count more copying. The AI's own
+/// advance comes first and fills the caches the copy reads, and a copy takes the public
+/// `advance`, so a deferred main action reads the question the branch has already built.
 #[divan::bench(sample_count = 10, sample_size = 1)]
 fn representative_steps(bencher: Bencher<'_, '_>) {
     let pool = decks::load();
@@ -64,12 +67,6 @@ fn representative_steps(bencher: Bencher<'_, '_>) {
             })
             .collect::<Vec<_>>()
     };
-    for ((mut branch, choice, mut meter), (_, _, result)) in copies().into_iter().zip(&captured) {
-        assert!(
-            branch.advance(choice, &mut meter) == *result,
-            "a copied branch advanced otherwise"
-        );
-    }
     bencher.with_inputs(copies).bench_local_values(|edges| {
         edges
             .into_iter()
@@ -79,4 +76,11 @@ fn representative_steps(bencher: Bencher<'_, '_>) {
             })
             .collect::<Vec<_>>()
     });
+    // Checked after timing: a simulated run times only once, so a check first would warm it.
+    for ((mut branch, choice, mut meter), (_, _, result)) in copies().into_iter().zip(&captured) {
+        assert!(
+            branch.advance(choice, &mut meter) == *result,
+            "a copied branch advanced otherwise"
+        );
+    }
 }

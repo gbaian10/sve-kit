@@ -33,12 +33,8 @@ impl Timed<'_, '_, '_> {
     fn run(self, stop: &Stop<'_>) {
         let (game, submission, _) = self.point;
         let seed = think_seed(game, submission);
-        let answered = think(stop, self.hypothesis, seed);
-        assert_eq!(
-            proof(self.inputs, self.point, stop, &answered),
-            self.proof,
-            "the think at {game}:{submission} no longer matches its proof"
-        );
+        // Timed before the proof, as in time mode: a think fills caches of the stop's game, and
+        // a simulated run times only its first think.
         Samples::Divan(self.bencher).run(
             || fresh(stop, self.hypothesis, seed),
             |mut seat| {
@@ -46,6 +42,12 @@ impl Timed<'_, '_, '_> {
                 // The seat and its thought are released after timing, as in time mode.
                 (seat, answer)
             },
+        );
+        let answered = think(stop, self.hypothesis, seed);
+        assert_eq!(
+            proof(self.inputs, self.point, stop, &answered),
+            self.proof,
+            "the think at {game}:{submission} no longer matches its proof"
         );
     }
 }

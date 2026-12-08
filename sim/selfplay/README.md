@@ -915,7 +915,7 @@ against the base commit on the pull request. The result is informational: `ci-ok
 for it.
 
 [`codspeed-divan-compat`](https://codspeed.io/docs/reference/codspeed-rust/divan) stands in for
-Divan. Without the `codspeed` cfg it is Divan itself, so local runs stay as above.
+Divan. Without the `codspeed` cfg it runs CodSpeed's copy of Divan, so local runs stay as above.
 `cargo codspeed build` uses the bench profile, which inherits fat LTO and one codegen unit from
 release; the workflow also sets both explicitly. Builds with more codegen units let instruction
 counts move about 1.6% when an unrelated function changes how the code is split and inlined.
@@ -930,11 +930,22 @@ The simulation runs about 50 times slower, so the workflow selects:
 | `sampled::subset::representative_steps`                | The first 64 edges of the representative set, advanced in one run            |
 | `sampled::thinking::subset::lookahead_think`           | A whole `lookahead` think at the first thinking point with each of four tags |
 
-The two `subset` benchmarks need `--features bench-steps` and the public printing projection.
-`representative_steps` replays the set's matches to each edge. It copies the branch just before
-the AI advances it and times the copies' advances together. A copy shares the branch's game,
-as the branch shares its parent's, so first writes still copy state. `lookahead_think` checks
-each point's proof before timing it. Its tags are `payment`, `turns_3_4`, `quick` and `evolution`.
+The two `subset` benchmarks need `--features bench-steps` and the public printing projection, so
+the workflow builds every benchmark with that feature: each native advance also checks for a
+benchmark observer. `representative_steps` replays the set's matches to each edge. It copies the
+branch just before the AI advances it and times the copies' advances together after the replay.
+A copy shares the branch's game, so it copies each shared part it writes, even one the branch
+already owned after earlier advances. The AI's own advance has already filled the caches the
+copy reads. Unlike the sampled set's time mode, this measures a warm edge. `lookahead_think`
+times a fresh think first and then checks the point's proof. Its tags are `payment`,
+`turns_3_4`, `quick` and `evolution`.
+
+The speculation and both subset benchmarks check pins taken from the public inputs or from the
+matches played on them. When `authored/` or `card-data/` changes those, the benchmarks fail
+until the pins are renewed: `generate:representative` or `generate:thinking` for the sets,
+and the input hashes in `speculation.rs` and the proofs in `speculation.json`. The
+workflow runs them as separate groups, so the others still reach CodSpeed, and then fails the
+job with the failed groups and panic locations.
 
 ```bash
 uv run --project carddb --locked --no-default-groups --extra cli \
