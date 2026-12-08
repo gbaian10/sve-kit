@@ -98,8 +98,8 @@ jobs:
           # benchmarks than listed (a filter that no longer matches) fails too. Only benchmark URIs
           # reach the log, as messages can quote cards.
           run: |
-            # An empty record means every group passed; the next step fails on a missing one.
-            : > "$FAILED"
+            # An empty record means every group passed, so a record that cannot be written fails here.
+            : > "$FAILED" || exit 1
             uri='^Measured: sim/selfplay/benches/engine/[A-Za-z0-9_./:-]+(\[[A-Za-z0-9_-]+\])?$'
             for group in \
               'loading-match=4=(loading\.rs::loading::(compile_schema|lower_authors|select_all)|matches\.rs::matches::full_match\[elf-royal\])$' \
@@ -111,9 +111,9 @@ jobs:
               if cargo codspeed run -p sve-selfplay --bench engine "^sim/selfplay/benches/engine/$filter" \
                 > "$RUN_LOG.$name" 2>&1; then
                 measured=$(grep -cE "$uri" "$RUN_LOG.$name" || true)
-                [ "$measured" = "$expected" ] || echo "$name measured $measured of $expected" >> "$FAILED"
+                [ "$measured" = "$expected" ] || echo "$name measured $measured of $expected" >> "$FAILED" || exit 1
               else
-                echo "$name" >> "$FAILED"
+                echo "$name" >> "$FAILED" || exit 1
               fi
             done
             cat "$RUN_LOG".* | grep -E "$uri" || true
