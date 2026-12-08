@@ -310,6 +310,7 @@ struct State {
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Game {
     catalog: Arc<Catalog>,
+    #[serde(deserialize_with = "knowledge::deserialize_state")]
     state: Tracked<State>,
     #[serde(skip)]
     emitted: Vec<Value>,

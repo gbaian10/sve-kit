@@ -90,6 +90,10 @@ impl ObjectSlot {
     pub(super) const fn index(self) -> usize {
         self.0
     }
+
+    pub(super) const fn at(index: usize) -> Self {
+        Self(index)
+    }
 }
 
 /// Names one object of a table: an identifier from outside the rules, or a slot found earlier.

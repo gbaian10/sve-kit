@@ -348,9 +348,10 @@ impl Game {
                 *self.zone_mut(seat, Zone::Deck)? = result;
                 self.state.random_index = self.state.random_index.saturating_add(1);
                 let ids = self.zone_ids_owned(seat, "deck");
-                for knowledge in self.state.knowledge.values_mut() {
+                let state = &mut *self.state;
+                for knowledge in state.knowledge.values_mut() {
                     for id in &ids {
-                        knowledge.forget_location(id);
+                        knowledge.forget_location(&state.objects, id);
                     }
                 }
             } else {

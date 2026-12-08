@@ -138,7 +138,7 @@ impl ObjectLink {
             game.state
                 .knowledge
                 .get(seat(viewer))
-                .and_then(|knowledge| knowledge.identity_period(holder))
+                .and_then(|knowledge| knowledge.identity_period(&game.state.objects, holder))
         };
         Self {
             holder: holder.into(),
@@ -165,10 +165,10 @@ impl ObjectLink {
         let original = self.period(perspective)?;
         let knowledge = game.state.knowledge.get(seat(perspective))?;
         let object = game.state.objects.get(&self.holder)?;
-        (knowledge.identity_period(&self.holder) == Some(original)
+        (knowledge.identity_period(&game.state.objects, &self.holder) == Some(original)
             && object.generation == self.generation
             && game.player_knows_object(perspective, &self.holder))
-        .then(|| knowledge.handle(&self.holder))
+        .then(|| knowledge.handle(&game.state.objects, &self.holder))
         .flatten()
     }
 

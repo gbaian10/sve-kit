@@ -203,11 +203,9 @@ impl Game {
                         let id = execution.object_id(*reference)?;
                         let object = self.object(id)?;
                         if object.zone == "deck"
-                            && !self
-                                .state
-                                .knowledge
-                                .get(actor)
-                                .is_some_and(|knowledge| knowledge.knows_location(id))
+                            && !self.state.knowledge.get(actor).is_some_and(|knowledge| {
+                                knowledge.knows_location(&self.state.objects, id)
+                            })
                         {
                             return Err(unsupported("unobserved deck capacity selection"));
                         }

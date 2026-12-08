@@ -379,8 +379,9 @@ impl Game {
             },
         };
         if final_destination.kind == ZoneKind::Deck {
-            for known in self.state.knowledge.values_mut() {
-                known.record_public_location(&wait.physical, generation);
+            let state = &mut *self.state;
+            for known in state.knowledge.values_mut() {
+                known.record_public_location(&state.objects, &wait.physical, generation);
             }
         }
         let event = DriveCheckedEvent {

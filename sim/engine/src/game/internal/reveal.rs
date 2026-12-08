@@ -139,10 +139,9 @@ impl Game {
         }
         if object.zone == "deck"
             && ["P1", "P2"].into_iter().all(|seat| {
-                self.state
-                    .knowledge
-                    .get(seat)
-                    .is_some_and(|known| known.knows_public_location(id, object.generation))
+                self.state.knowledge.get(seat).is_some_and(|known| {
+                    known.knows_public_location(&self.state.objects, id, object.generation)
+                })
             })
         {
             return Ok(true);
@@ -352,7 +351,7 @@ impl Game {
             self.state
                 .knowledge
                 .get(viewer)
-                .is_some_and(|known| known.knows_location(id))
+                .is_some_and(|known| known.knows_location(&self.state.objects, id))
         })
     }
 
@@ -378,7 +377,7 @@ impl Game {
                         .state
                         .knowledge
                         .get(viewer)
-                        .is_none_or(|known| !known.knows_location(id))
+                        .is_none_or(|known| !known.knows_location(&self.state.objects, id))
             })
             .map(str::to_owned)
             .collect();
@@ -399,8 +398,9 @@ impl Game {
         for grant in take(&mut execution.reveals) {
             let Some(current) = self.state.objects.get(&grant.id) else {
                 for viewer in grant.newly_located {
-                    if let Some(known) = self.state.knowledge.get_mut(&viewer) {
-                        known.forget_location(&grant.id);
+                    let state = &mut *self.state;
+                    if let Some(known) = state.knowledge.get_mut(&viewer) {
+                        known.forget_location(&state.objects, &grant.id);
                     }
                 }
                 continue;
@@ -416,11 +416,13 @@ impl Game {
                 let owner = current.owner.clone();
                 let own_hand = current.zone == "hand";
                 for viewer in grant.newly_located {
-                    if !(own_hand && viewer == owner)
-                        && let Some(known) = self.state.knowledge.get_mut(&viewer)
-                    {
+                    if own_hand && viewer == owner {
+                        continue;
+                    }
+                    let state = &mut *self.state;
+                    if let Some(known) = state.knowledge.get_mut(&viewer) {
                         // Remember the printed card, but never locate its later private slot.
-                        known.forget_location(&grant.id);
+                        known.forget_location(&state.objects, &grant.id);
                     }
                 }
             }
@@ -551,7 +553,7 @@ impl Execution {
                 game.state
                     .knowledge
                     .get(seat)
-                    .is_some_and(|known| known.knows_location(id))
+                    .is_some_and(|known| known.knows_location(&game.state.objects, id))
             }))
     }
 }

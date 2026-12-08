@@ -1,10 +1,12 @@
 //! Location changes own handle issuance and revocation. Authority questions and events
 //! retain physical references; only their viewer projections contain handle strings.
 
+use super::object_table::{Locate, ObjectSlot, ObjectTable};
 use super::player::observation::{seat, viewer, zone_positions_visible};
 use super::player::{ObjectHandle, Viewer};
 use super::player_state::Seat;
-use super::{Game, Object};
+use super::tracked::Tracked;
+use super::{Game, Object, State};
 use crate::random::Random;
 use crate::{Result, invalid};
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -13,6 +15,7 @@ use core::fmt::{self, Write as _};
 use core::iter::once;
 use core::mem::take;
 use core::result;
+use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, json};
 
@@ -88,20 +91,223 @@ impl ViewerKnowledge {
     }
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+/// A seat's memories by slot, with the table key each was filed under. Positions share the
+/// whole list until one writes.
+type Memories = Vec<Option<(Arc<str>, SeenCard)>>;
+/// Where a seat can find each object, by slot.
+type Places = Vec<Option<Place>>;
+
+/// What one seat knows, indexed by the object's slot in the same state's object table: both are
+/// copied and rolled back together, so a slot names the same object in either.
+#[derive(Clone, Default)]
 pub(super) struct Knowledge {
-    seen: Arc<BTreeMap<Arc<str>, SeenCard>>,
+    seen: Arc<Memories>,
     faces: Arc<BTreeSet<KnownFace>>,
-    located: Arc<BTreeSet<Arc<str>>>,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    public_locations: Arc<BTreeMap<Arc<str>, u64>>,
+    places: Arc<Places>,
     #[expect(
         clippy::rc_buffer,
         reason = "Replay branches append to their own copy of the shared history."
     )]
     carried: Arc<Vec<CarriedCard>>,
-    handles: Arc<BTreeMap<Arc<str>, HandleEntry>>,
     issued: HandleHighWater,
+    // A save is read before its object table can name slots; `resolve` files it.
+    saved: Option<Box<SavedKnowledge>>,
+}
+
+/// Where a seat can find one object, and the handle it uses for it.
+#[derive(Clone, Debug)]
+struct Place {
+    id: Arc<str>,
+    located: bool,
+    handle: Option<HandleEntry>,
+    public_location: Option<u64>,
+}
+
+impl Place {
+    const fn is_empty(&self) -> bool {
+        !self.located && self.handle.is_none() && self.public_location.is_none()
+    }
+}
+
+/// The saved form, keyed and ordered by object identifier.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+struct SavedKnowledge {
+    seen: BTreeMap<Arc<str>, SeenCard>,
+    faces: Arc<BTreeSet<KnownFace>>,
+    located: BTreeSet<Arc<str>>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    public_locations: BTreeMap<Arc<str>, u64>,
+    #[expect(
+        clippy::rc_buffer,
+        reason = "Shared with the knowledge it was read into or from."
+    )]
+    carried: Arc<Vec<CarriedCard>>,
+    handles: BTreeMap<Arc<str>, HandleEntry>,
+    issued: HandleHighWater,
+}
+
+impl Knowledge {
+    fn saved_form(&self) -> SavedKnowledge {
+        if let Some(saved) = &self.saved {
+            return (**saved).clone();
+        }
+        let places = self.places.iter().flatten();
+        SavedKnowledge {
+            seen: self
+                .seen
+                .iter()
+                .flatten()
+                .map(|(id, memory)| (Arc::clone(id), memory.clone()))
+                .collect(),
+            faces: Arc::clone(&self.faces),
+            located: places
+                .clone()
+                .filter(|place| place.located)
+                .map(|place| Arc::clone(&place.id))
+                .collect(),
+            public_locations: places
+                .clone()
+                .filter_map(|place| Some((Arc::clone(&place.id), place.public_location?)))
+                .collect(),
+            carried: Arc::clone(&self.carried),
+            handles: places
+                .filter_map(|place| Some((Arc::clone(&place.id), place.handle.clone()?)))
+                .collect(),
+            issued: self.issued,
+        }
+    }
+
+    /// Files a knowledge read from a save at the slots of its state's object table.
+    fn resolve(&mut self, objects: &ObjectTable) -> Result<()> {
+        let Some(saved) = self.saved.take() else {
+            return Ok(());
+        };
+        let SavedKnowledge {
+            seen,
+            faces,
+            located,
+            public_locations,
+            carried,
+            handles,
+            issued,
+        } = *saved;
+        self.faces = faces;
+        self.carried = carried;
+        self.issued = issued;
+        let key = |id: &str| -> Result<(ObjectSlot, Arc<str>)> {
+            let slot = objects
+                .slot(id)
+                .ok_or_else(|| invalid(format!("knowledge of an unknown object: {id}")))?;
+            let key = objects
+                .key_at(slot)
+                .ok_or_else(|| invalid("unknown object slot"))?;
+            Ok((slot, Arc::clone(key)))
+        };
+        for (id, memory) in seen {
+            let (slot, key) = key(&id)?;
+            if let Some(entry) = seen_at(&mut self.seen, slot) {
+                *entry = Some((key, memory));
+            }
+        }
+        for id in located {
+            let (slot, key) = key(&id)?;
+            if let Some(place) = place_at(&mut self.places, slot, &key) {
+                place.located = true;
+            }
+        }
+        for (id, generation) in public_locations {
+            let (slot, key) = key(&id)?;
+            if let Some(place) = place_at(&mut self.places, slot, &key) {
+                place.public_location = Some(generation);
+            }
+        }
+        for (id, handle) in handles {
+            let (slot, key) = key(&id)?;
+            if let Some(place) = place_at(&mut self.places, slot, &key) {
+                place.handle = Some(handle);
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Reads a saved state, then files each seat's knowledge at the slots of its object table.
+pub(super) fn deserialize_state<'de, D>(deserializer: D) -> result::Result<Tracked<State>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let mut state = State::deserialize(deserializer)?;
+    for (_, known) in state.knowledge.iter_mut() {
+        known.resolve(&state.objects).map_err(D::Error::custom)?;
+    }
+    Ok(Tracked::new(state))
+}
+
+/// The memory at `slot`, the list grown to hold it.
+fn seen_at(
+    seen: &mut Arc<Memories>,
+    slot: ObjectSlot,
+) -> Option<&mut Option<(Arc<str>, SeenCard)>> {
+    let seen = Arc::make_mut(seen);
+    if seen.len() <= slot.index() {
+        seen.resize_with(slot.index().saturating_add(1), || None);
+    }
+    seen.get_mut(slot.index())
+}
+
+/// The place of `id` at `slot`, created empty and the list grown when needed.
+fn place_at<'place>(
+    places: &'place mut Arc<Places>,
+    slot: ObjectSlot,
+    id: &Arc<str>,
+) -> Option<&'place mut Place> {
+    let places = Arc::make_mut(places);
+    if places.len() <= slot.index() {
+        places.resize_with(slot.index().saturating_add(1), || None);
+    }
+    Some(places.get_mut(slot.index())?.get_or_insert_with(|| Place {
+        id: Arc::clone(id),
+        located: false,
+        handle: None,
+        public_location: None,
+    }))
+}
+
+impl fmt::Debug for Knowledge {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let saved = self.saved_form();
+        f.debug_struct("Knowledge")
+            .field("seen", &saved.seen)
+            .field("faces", &saved.faces)
+            .field("located", &saved.located)
+            .field("public_locations", &saved.public_locations)
+            .field("carried", &saved.carried)
+            .field("handles", &saved.handles)
+            .field("issued", &saved.issued)
+            .finish()
+    }
+}
+
+impl Serialize for Knowledge {
+    fn serialize<S>(&self, serializer: S) -> result::Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        self.saved_form().serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for Knowledge {
+    fn deserialize<D>(deserializer: D) -> result::Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        let saved = SavedKnowledge::deserialize(deserializer)?;
+        Ok(Self {
+            saved: Some(Box::new(saved)),
+            ..Self::default()
+        })
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -210,11 +416,42 @@ struct HandleEntry {
     index: HandlePeriod,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Clone, Default)]
 struct PublishedSeat {
     issued: HandleHighWater,
-    handles: Arc<BTreeMap<Arc<str>, HandleEntry>>,
+    places: Arc<Places>,
     faces: Arc<BTreeSet<KnownFace>>,
+}
+
+// Print handles by identifier, as the seat's knowledge does, not in slot order.
+impl fmt::Debug for PublishedSeat {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let handles = self
+            .places
+            .iter()
+            .flatten()
+            .filter_map(|place| Some((&*place.id, place.handle.as_ref()?)))
+            .collect::<BTreeMap<_, _>>();
+        f.debug_struct("PublishedSeat")
+            .field("issued", &self.issued)
+            .field("handles", &handles)
+            .field("faces", &self.faces)
+            .finish()
+    }
+}
+
+impl PublishedSeat {
+    /// The handle published for the object at `slot`, if that slot still names `id`.
+    fn handle(&self, slot: ObjectSlot, id: &str) -> Option<&HandleEntry> {
+        // Another state can lay out the same identifiers at other slots.
+        self.places
+            .get(slot.index())
+            .and_then(Option::as_ref)
+            .filter(|place| *place.id == *id)
+            .or_else(|| self.places.iter().flatten().find(|place| *place.id == *id))?
+            .handle
+            .as_ref()
+    }
 }
 
 /// Call-local knowledge boundary; never stored in an execution or event.
@@ -249,7 +486,7 @@ impl Knowledge {
     fn published(&self) -> PublishedSeat {
         PublishedSeat {
             issued: self.issued,
-            handles: Arc::clone(&self.handles),
+            places: Arc::clone(&self.places),
             faces: Arc::clone(&self.faces),
         }
     }
@@ -259,33 +496,62 @@ impl Knowledge {
     }
 
     pub(super) fn projection(&self) -> (Value, Value) {
+        let saved = self.saved_form();
         (
             json!({
-                "identifiable": self.seen.keys().collect::<Vec<_>>(),
-                "located": self.located,
-                "carried": self.carried,
+                "identifiable": saved.seen.keys().collect::<Vec<_>>(),
+                "located": saved.located,
+                "carried": saved.carried,
             }),
-            Value::Array(self.seen.values().map(SeenCard::projection).collect()),
+            Value::Array(saved.seen.values().map(SeenCard::projection).collect()),
         )
     }
 
-    pub(super) fn remembers(&self, id: &str) -> bool {
-        self.seen.contains_key(id)
+    fn place(&self, objects: &ObjectTable, object: impl Locate) -> Option<&Place> {
+        let slot = object.slot(objects).ok()?;
+        self.places.get(slot.index())?.as_ref()
     }
 
-    pub(super) fn knows_location(&self, id: &str) -> bool {
-        self.located.contains(id)
+    pub(super) fn remembers(&self, objects: &ObjectTable, object: impl Locate) -> bool {
+        object
+            .slot(objects)
+            .ok()
+            .and_then(|slot| self.seen.get(slot.index()))
+            .is_some_and(Option::is_some)
     }
 
-    pub(super) fn knows_public_location(&self, id: &str, generation: u64) -> bool {
-        self.public_locations.get(id) == Some(&generation)
+    pub(super) fn knows_location(&self, objects: &ObjectTable, object: impl Locate) -> bool {
+        self.place(objects, object)
+            .is_some_and(|place| place.located)
     }
 
-    pub(super) fn record_public_location(&mut self, id: &str, generation: u64) {
-        if let Some(id) = self.located.get(id)
-            && !self.knows_public_location(id, generation)
+    pub(super) fn knows_public_location(
+        &self,
+        objects: &ObjectTable,
+        object: impl Locate,
+        generation: u64,
+    ) -> bool {
+        self.place(objects, object)
+            .is_some_and(|place| place.public_location == Some(generation))
+    }
+
+    pub(super) fn record_public_location(
+        &mut self,
+        objects: &ObjectTable,
+        object: impl Locate,
+        generation: u64,
+    ) {
+        let Ok(slot) = object.slot(objects) else {
+            return;
+        };
+        if self
+            .places
+            .get(slot.index())
+            .and_then(Option::as_ref)
+            .is_some_and(|place| place.located && place.public_location != Some(generation))
+            && let Some(Some(place)) = Arc::make_mut(&mut self.places).get_mut(slot.index())
         {
-            Arc::make_mut(&mut self.public_locations).insert(Arc::clone(id), generation);
+            place.public_location = Some(generation);
         }
     }
 
@@ -293,34 +559,57 @@ impl Knowledge {
         self.issued
     }
 
-    pub(super) fn identity_period(&self, id: &str) -> Option<HandlePeriod> {
-        self.handles.get(id).map(|entry| entry.index)
+    pub(super) fn identity_period(
+        &self,
+        objects: &ObjectTable,
+        object: impl Locate,
+    ) -> Option<HandlePeriod> {
+        self.place(objects, object)?
+            .handle
+            .as_ref()
+            .map(|entry| entry.index)
     }
 
-    pub(super) fn handle(&self, id: &str) -> Option<ObjectHandle> {
-        self.handles
-            .get(id)
+    pub(super) fn handle(
+        &self,
+        objects: &ObjectTable,
+        object: impl Locate,
+    ) -> Option<ObjectHandle> {
+        self.place(objects, object)?
+            .handle
+            .as_ref()
             .map(|entry| ObjectHandle(Arc::clone(&entry.value)))
     }
 
-    fn remember(&mut self, id: &str, card: &str, face: u64, owner: &str, origin: &Arc<str>) {
-        let (card, owner) = match self.seen.get(id) {
-            Some(SeenCard::Card(memory)) if *memory.card == *card && *memory.owner == *owner => {
+    fn remember(
+        &mut self,
+        slot: ObjectSlot,
+        id: &Arc<str>,
+        card: &str,
+        face: u64,
+        owner: &str,
+        origin: &Arc<str>,
+    ) {
+        let (card, owner) = match self.seen.get(slot.index()).and_then(Option::as_ref) {
+            Some((_, SeenCard::Card(memory)))
+                if *memory.card == *card && *memory.owner == *owner =>
+            {
                 (Arc::clone(&memory.card), Arc::clone(&memory.owner))
             }
             Some(_) => (Arc::from(card), Arc::from(owner)),
             None => {
                 let (card, owner) = (Arc::<str>::from(card), Arc::<str>::from(owner));
-                let id = Arc::<str>::from(id);
-                Arc::make_mut(&mut self.seen).insert(
-                    Arc::clone(&id),
-                    SeenCard::Card(CardMemory {
-                        card: Arc::clone(&card),
-                        from: Arc::clone(origin),
-                        id,
-                        owner: Arc::clone(&owner),
-                    }),
-                );
+                if let Some(entry) = seen_at(&mut self.seen, slot) {
+                    *entry = Some((
+                        Arc::clone(id),
+                        SeenCard::Card(CardMemory {
+                            card: Arc::clone(&card),
+                            from: Arc::clone(origin),
+                            id: Arc::clone(id),
+                            owner: Arc::clone(&owner),
+                        }),
+                    ));
+                }
                 (card, owner)
             }
         };
@@ -343,7 +632,8 @@ impl Knowledge {
 
     fn issue_handle(
         &mut self,
-        id: &str,
+        slot: ObjectSlot,
+        id: &Arc<str>,
         key: &Random,
         stream_start: HandleHighWater,
     ) -> Result<()> {
@@ -370,35 +660,43 @@ impl Knowledge {
                 .map_err(invalid)
         };
         write!(text, "{:032x}{:032x}", half(high)?, half(low)?).map_err(invalid)?;
-        let id = self
-            .seen
-            .get_key_value(id)
-            .map_or_else(|| Arc::from(id), |(id, _)| Arc::clone(id));
-        Arc::make_mut(&mut self.handles).insert(
-            Arc::clone(&id),
-            HandleEntry {
-                value: Arc::from(text),
-                index: HandlePeriod(self.issued.0),
-            },
-        );
+        let place = place_at(&mut self.places, slot, id)
+            .ok_or_else(|| invalid("object slot out of range"))?;
+        place.handle = Some(HandleEntry {
+            value: Arc::from(text),
+            index: HandlePeriod(self.issued.0),
+        });
+        place.located = true;
         self.issued = HandleHighWater(next);
-        Arc::make_mut(&mut self.located).insert(id);
         Ok(())
     }
 
-    pub(super) fn forget_location(&mut self, id: &str) {
-        if self.public_locations.contains_key(id) {
-            Arc::make_mut(&mut self.public_locations).remove(id);
+    pub(super) fn forget_location(&mut self, objects: &ObjectTable, object: impl Locate) {
+        let Ok(slot) = object.slot(objects) else {
+            return;
+        };
+        if self.places.get(slot.index()).is_some_and(Option::is_some)
+            && let Some(place) = Arc::make_mut(&mut self.places).get_mut(slot.index())
+        {
+            *place = None;
         }
-        self.remove_located_handle(id);
     }
 
-    fn remove_located_handle(&mut self, id: &str) {
-        if self.located.contains(id) {
-            Arc::make_mut(&mut self.located).remove(id);
+    fn remove_located_handle(&mut self, slot: ObjectSlot) {
+        let Some(Some(place)) = self.places.get(slot.index()) else {
+            return;
+        };
+        if !place.located && place.handle.is_none() {
+            return;
         }
-        if self.handles.contains_key(id) {
-            Arc::make_mut(&mut self.handles).remove(id);
+        if let Some(entry) = Arc::make_mut(&mut self.places).get_mut(slot.index()) {
+            if let Some(cleared) = entry.as_mut() {
+                cleared.located = false;
+                cleared.handle = None;
+            }
+            if entry.as_ref().is_some_and(Place::is_empty) {
+                *entry = None;
+            }
         }
     }
 }
@@ -412,7 +710,7 @@ impl Game {
             Viewer::P2 => Seat::P1,
         };
         let mut located = Vec::new();
-        let mut public_locations = BTreeMap::new();
+        let mut public_locations = Vec::new();
         for object in self.state.objects.values() {
             let privately_visible = object.controller == opponent.name()
                 && matches!(object.zone.as_str(), "hand" | "evolve_deck");
@@ -422,16 +720,26 @@ impl Game {
             {
                 located.push(object.id.clone());
                 if object.zone == "deck" {
-                    public_locations.insert(Arc::from(object.id.as_str()), object.generation);
+                    public_locations.push((object.id.clone(), object.generation));
                 }
             }
         }
-        let old = self.state.knowledge.ensure(opponent);
-        *old = Knowledge {
+        let state = &mut *self.state;
+        let old = state.knowledge.ensure(opponent);
+        let mut fresh = Knowledge {
             issued: old.issued,
-            public_locations: Arc::new(public_locations),
             ..Knowledge::default()
         };
+        for (id, generation) in public_locations {
+            // A restored object's embedded ID can differ from its table key; no lookup finds it.
+            if let Some(slot) = state.objects.slot(&id)
+                && let Some(key) = state.objects.key_at(slot)
+                && let Some(place) = place_at(&mut fresh.places, slot, key)
+            {
+                place.public_location = Some(generation);
+            }
+        }
+        *old = fresh;
         self.learn_members(opponent.name(), &located, true)
     }
 
@@ -446,9 +754,13 @@ impl Game {
             .get(seat(perspective))
             .map(|known| {
                 known
-                    .handles
+                    .places
                     .iter()
-                    .filter(|(id, _)| self.player_knows_object(perspective, id))
+                    .enumerate()
+                    .filter_map(|(index, place)| Some((index, place.as_ref()?.handle.as_ref()?)))
+                    .filter(|&(index, _)| {
+                        self.player_knows_slot(perspective, ObjectSlot::at(index))
+                    })
                     .map(|(_, entry)| ObjectHandle(Arc::clone(&entry.value)))
                     .collect()
             })
@@ -519,9 +831,10 @@ impl Game {
                 self.physical_face_ordinal(self.state.objects.at(slot).ok_or_else(unknown)?)?;
             let state = &mut *self.state;
             let object = state.objects.at(slot).ok_or_else(unknown)?;
+            let object_key = state.objects.key_at(slot).ok_or_else(unknown)?;
             let knowledge = state.knowledge.ensure(seat);
-            knowledge.remember(id, &object.card, face, &object.owner, origin);
-            if located && !knowledge.knows_location(id) {
+            knowledge.remember(slot, object_key, &object.card, face, &object.owner, origin);
+            if located && !knowledge.knows_location(&state.objects, slot) {
                 let key = key.get_or_insert_with(|| {
                     let seat = seat.name();
                     let namespace = self.replay.handle_line.map_or_else(
@@ -530,7 +843,7 @@ impl Game {
                     );
                     state.rng.fork(&namespace)
                 });
-                knowledge.issue_handle(id, key, stream_start)?;
+                knowledge.issue_handle(slot, object_key, key, stream_start)?;
             }
         }
         Ok(())
@@ -540,7 +853,7 @@ impl Game {
         let label = Arc::<str>::from(format!("n{node}"));
         if self.replay.node.is_none() {
             for knowledge in self.state.knowledge.values_mut() {
-                for memory in Arc::make_mut(&mut knowledge.seen).values_mut() {
+                for (_, memory) in Arc::make_mut(&mut knowledge.seen).iter_mut().flatten() {
                     memory.set_origin(&label);
                 }
             }
@@ -559,19 +872,30 @@ impl Game {
         for (seat, origin) in source.state.knowledge.iter() {
             let target = state.knowledge.ensure(seat);
             target.merge_faces(&origin.faces);
-            for (id, memory) in origin.seen.iter() {
-                if !state.objects.contains_key(id)
-                    || target
-                        .carried
-                        .iter()
-                        .any(|entry| entry.object() == Some(id))
+            // Visit in identifier order, as the carried history records them.
+            let mut memories = origin.seen.iter().flatten().collect::<Vec<_>>();
+            memories.sort_unstable_by(|(left, _), (right, _)| left.cmp(right));
+            for (id, memory) in memories {
+                let Some(slot) = state.objects.slot(id) else {
+                    continue;
+                };
+                if target
+                    .carried
+                    .iter()
+                    .any(|entry| entry.object() == Some(id))
                 {
                     continue;
                 }
-                let from = if let Some(remembered) = target.seen.get(id) {
+                let from = if let Some(Some((_, remembered))) = target.seen.get(slot.index()) {
                     remembered.origin()
                 } else {
-                    Arc::make_mut(&mut target.seen).insert(Arc::clone(id), memory.clone());
+                    let key = state
+                        .objects
+                        .key_at(slot)
+                        .map_or_else(|| Arc::clone(id), Arc::clone);
+                    if let Some(entry) = seen_at(&mut target.seen, slot) {
+                        *entry = Some((key, memory.clone()));
+                    }
                     memory.origin()
                 };
                 Arc::make_mut(&mut target.carried).push(CarriedCard::Card(CarriedMemory {
@@ -646,14 +970,21 @@ impl Game {
             .knowledge
             .get(seat(perspective))
             .ok_or_else(|| invalid("invalid player object handle"))?;
+        // A restored save can repeat a handle. Slots follow creation order, so the least
+        // identifier wins and the answer does not depend on when each object was created.
         knowledge
-            .handles
+            .places
             .iter()
-            .find_map(|(id, value)| {
-                (value.value.as_ref() == handle.as_str()
-                    && self.player_knows_object(perspective, id))
-                .then_some(id.as_ref())
+            .enumerate()
+            .filter_map(|(index, place)| {
+                let place = place.as_ref()?;
+                let slot = ObjectSlot::at(index);
+                (place.handle.as_ref()?.value.as_ref() == handle.as_str()
+                    && self.player_knows_slot(perspective, slot))
+                .then(|| self.state.objects.id_at(slot))
+                .flatten()
             })
+            .min()
             .ok_or_else(|| invalid("invalid player object handle"))
     }
 
@@ -682,16 +1013,26 @@ impl Game {
                     let Some(id) = entry.object() else {
                         continue;
                     };
-                    if let Some((id, memory)) = branch.seen.get_key_value(id)
-                        && target_state.objects.contains_key(id)
+                    let memory = self
+                        .state
+                        .objects
+                        .slot(id)
+                        .and_then(|slot| branch.seen.get(slot.index())?.as_ref());
+                    if let Some((_, memory)) = memory
+                        && let Some(slot) = target_state.objects.slot(id)
                         && !knowledge
                             .carried
                             .iter()
                             .any(|saved| saved.object() == Some(id))
                     {
-                        if !knowledge.seen.contains_key(id) {
-                            Arc::make_mut(&mut knowledge.seen)
-                                .insert(Arc::clone(id), memory.clone());
+                        if knowledge.seen.get(slot.index()).is_none_or(Option::is_none) {
+                            let key = target_state
+                                .objects
+                                .key_at(slot)
+                                .ok_or_else(|| invalid("unknown object slot"))?;
+                            if let Some(filed) = seen_at(&mut knowledge.seen, slot) {
+                                *filed = Some((Arc::clone(key), memory.clone()));
+                            }
                         }
                         Arc::make_mut(&mut knowledge.carried).push(entry.clone());
                     }
@@ -702,24 +1043,37 @@ impl Game {
             let Some(previous) = previous else {
                 continue;
             };
-            let knowledge = target.state.knowledge.ensure(seat);
+            let target_state = &mut *target.state;
+            let knowledge = target_state.knowledge.ensure(seat);
             knowledge.issued = knowledge.issued.max(previous.issued);
             knowledge.merge_faces(&previous.faces);
-            let interrupted = knowledge
-                .located
+            let mut interrupted = knowledge
+                .places
                 .iter()
-                .filter(|id| {
-                    knowledge.handles.get(*id).is_none_or(|entry| {
-                        entry.index.0 < previous.issued.0
-                            && Some(entry) != previous.handles.get(*id)
-                    })
+                .enumerate()
+                .filter_map(|(index, place)| {
+                    let place = place.as_ref().filter(|place| place.located)?;
+                    let slot = ObjectSlot::at(index);
+                    place
+                        .handle
+                        .as_ref()
+                        .is_none_or(|entry| {
+                            entry.index.0 < previous.issued.0
+                                && Some(entry) != previous.handle(slot, &place.id)
+                        })
+                        .then(|| (Arc::clone(&place.id), slot))
                 })
-                .cloned()
                 .collect::<Vec<_>>();
-            for id in &interrupted {
+            // Issuance keeps input order among equal location keys, so relearn by identifier.
+            interrupted.sort_unstable_by(|(left, _), (right, _)| left.cmp(right));
+            for &(_, slot) in &interrupted {
                 // Reissuing a handle does not change what the restored position discloses.
-                knowledge.remove_located_handle(id);
+                knowledge.remove_located_handle(slot);
             }
+            let interrupted = interrupted
+                .into_iter()
+                .map(|(id, _)| id)
+                .collect::<Vec<_>>();
             target.learn_members(seat.name(), &interrupted, true)?;
         }
         target.player_events.restore(&published.events);

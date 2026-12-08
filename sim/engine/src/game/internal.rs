@@ -2152,9 +2152,10 @@ impl Game {
             return Ok(None);
         };
         // Historical identity may remain known; it must not locate the new private slot.
-        for (viewer, knowledge) in self.state.knowledge.iter_mut() {
+        let state = &mut *self.state;
+        for (viewer, knowledge) in state.knowledge.iter_mut() {
             if viewer.name() != seat {
-                knowledge.forget_location(&id);
+                knowledge.forget_location(&state.objects, &id);
             }
         }
         self.player_movement_private_hand(player_mark, from_ref(&id));
