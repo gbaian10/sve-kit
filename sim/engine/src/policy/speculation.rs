@@ -185,11 +185,11 @@ impl Speculation {
         }
     }
 
-    /// The seat's own projection of this game. It costs about as much as a decision, so ask
-    /// for it only where a position is scored. `None` when the rules are known not to continue.
-    /// The answers to a main action or Quick window are not listed for this: a failure that
-    /// only listing them finds surfaces where they are asked for, in [`Self::candidates`],
-    /// [`Self::standing`] or a step.
+    /// The seat's own projection of this game, if it can be built and no fault is known.
+    ///
+    /// Listing main or Quick answers is deferred. If listing later fails, [`Self::standing`]
+    /// reports [`Standing::Fault`] and [`Self::candidates`] returns an empty list. A step that
+    /// needs the failed question cannot submit an answer.
     #[must_use]
     pub fn observation(&self) -> Option<Observation> {
         // Listing costs a declaration probe per candidate, and most scored positions are never
