@@ -346,6 +346,47 @@ describe("BattleHost", () => {
     expect(p2.received).toEqual([stopped])
   })
 
+  it("stops both seats on changes that do not follow a board, delivering none of the batch", async () => {
+    const p1 = new FakePort()
+    const p2 = new FakePort()
+    const session = new FakeSession()
+    const gap: Delivery[] = [
+      {
+        seat: "p1",
+        message: { kind: "receipt", request_id: "r", result: "applied", rejection: null },
+      },
+      update("p2", 2),
+      {
+        seat: "p1",
+        message: {
+          ...waiting,
+          viewer: "p1",
+          update_seq: 3,
+          board: { kind: "delta", since: 2, changes: { upsert: {}, remove: [], replace: [] } },
+        },
+      },
+    ]
+    session.submit = (seat: string, message: string) => {
+      session.calls.push(`submit ${seat} ${message}`)
+      return JSON.stringify(gap)
+    }
+    setUp(() => Promise.resolve(session), { p1, p2 })
+    const concede = {
+      kind: "submit",
+      submit: { kind: "submit", request_id: "r", command: { kind: "concede" } },
+    } as const
+    p1.send(concede)
+    await settle()
+    p1.send(concede)
+    p2.send({ kind: "baseline", request_id: "b1" })
+    await settle()
+    const stopped = { kind: "host_error", format: 2, reason: "projection" }
+    // P1 last held the start's board (seq 1), so a delta since 2 has no base.
+    expect(p1.received).toEqual([update("p1", 1).message, stopped])
+    expect(p2.received).toEqual([update("p2", 1).message, stopped])
+    expect(session.calls).toHaveLength(2)
+  })
+
   it("checks every message, updates included, against the generated contract validator", async () => {
     const receipt = (result: string) =>
       JSON.stringify([

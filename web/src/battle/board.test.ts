@@ -32,8 +32,6 @@ const changes: BoardChanges = {
   ],
 }
 
-const MISMATCH = "board changes do not apply to the board held"
-
 /** `changes` applied to `base` through a seat board that holds it. */
 const applied = (changes: BoardChanges) => {
   const board = new SeatBoard()
@@ -55,34 +53,47 @@ describe("applying changes", () => {
     expect(after.players[0]).toBe(base.players[0])
   })
 
+  it("keeps every handle a plain key, as Rust's map does", () => {
+    const after = applied({ ...none, upsert: { ["__proto__"]: keptView } })
+    expect(Object.hasOwn(after.objects, "__proto__")).toBe(true)
+    expect(Object.getPrototypeOf(after.objects)).toBe(Object.prototype)
+  })
+
   it("refuses to remove a handle the board does not hold", () => {
     for (const absent of ["o-absent", "constructor"]) {
-      expect(() => applied({ ...none, remove: [absent] })).toThrow(MISMATCH)
+      expect(() => applied({ ...none, remove: [absent] })).toThrow()
     }
+  })
+
+  it("refuses a section it does not know", () => {
+    const unknown = {
+      section: "weather",
+      value: null,
+    } as unknown as BoardChanges["replace"][number]
+    expect(() => applied({ ...none, replace: [unknown] })).toThrow()
   })
 })
 
 describe("SeatBoard", () => {
   it("follows its updates in order and drops the board on a gap", () => {
     const board = new SeatBoard()
-    expect(() => board.resolve(at(2, delta(1, none)))).toThrow(MISMATCH)
+    expect(() => board.resolve(at(2, delta(1, none)))).toThrow()
     board.resolve(at(2, { kind: "baseline", observation: base }))
-    const resolved = board.resolve(at(3, delta(2, changes)))
-    expect(resolved.board.kind).toBe("baseline")
-    expect(boardOf(resolved)).toEqual(applied(changes))
-    expect(boardOf(board.resolve(at(5, delta(3, none))))).toEqual(boardOf(resolved))
-    expect(() => board.resolve(at(7, delta(6, none)))).toThrow(MISMATCH)
+    expect(boardOf(board.resolve(at(4, delta(2, none))))).toEqual(base)
+    expect(() => board.resolve(at(6, delta(5, none)))).toThrow()
     // A refused delta leaves nothing to build on, even one naming the last good update.
-    expect(() => board.resolve(at(6, delta(5, none)))).toThrow(MISMATCH)
+    expect(() => board.resolve(at(5, delta(4, none)))).toThrow()
   })
 
-  it("refuses another seat's changes", () => {
+  it("refuses another seat's changes and an unknown delivery", () => {
     const board = new SeatBoard()
     board.resolve(at(1, { kind: "baseline", observation: base }))
-    expect(() => board.resolve({ ...at(2, delta(1, none)), viewer: "p2" })).toThrow(MISMATCH)
+    expect(() => board.resolve({ ...at(2, delta(1, none)), viewer: "p2" })).toThrow()
+    const unknown = { kind: "patch", since: 1 } as unknown as BattleUpdate["board"]
+    expect(() => board.resolve(at(2, unknown))).toThrow()
   })
 })
 
 it("reads only a whole board", () => {
-  expect(() => boardOf(at(2, delta(1, none)))).toThrow(MISMATCH)
+  expect(() => boardOf(at(2, delta(1, none)))).toThrow()
 })

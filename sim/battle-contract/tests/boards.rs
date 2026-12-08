@@ -117,7 +117,6 @@ fn a_seat_board_follows_its_updates_in_order() {
     );
     let resolved = board.resolve(&update(5, delta(4, changes))).unwrap();
     assert_eq!(resolved.observation(), Some(&after));
-    assert_eq!(board.board(), Some(&after));
     assert_eq!(
         board.absorb(&update(7, delta(5, BoardChanges::default()))),
         Ok(&after)
@@ -127,7 +126,11 @@ fn a_seat_board_follows_its_updates_in_order() {
         Err(BoardMismatch),
         "a delta that skips an update"
     );
-    assert_eq!(board.board(), None, "a refused delta drops the board");
+    assert_eq!(
+        board.absorb(&update(8, delta(7, BoardChanges::default()))),
+        Err(BoardMismatch),
+        "a refused delta drops the board, so even the last good update is no base"
+    );
     board.absorb(&update(8, baseline(after.clone()))).unwrap();
     assert_eq!(
         board.absorb(&update(9, delta(8, BoardChanges::between(&before, &after)))),

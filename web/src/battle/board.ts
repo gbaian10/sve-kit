@@ -26,8 +26,8 @@ function applyChanges(board: BattleObservation, changes: BoardChanges): BattleOb
     // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
     delete objects[handle]
   }
-  Object.assign(objects, changes.upsert)
-  const next: BattleObservation = { ...board, objects }
+  // Spread defines every handle as an own key, `__proto__` included, as Rust's map stores it.
+  const next: BattleObservation = { ...board, objects: { ...objects, ...changes.upsert } }
   for (const section of changes.replace) replace(next, section)
   return next
 }
@@ -67,6 +67,9 @@ function replace(board: BattleObservation, section: Section): void {
     case "remembered":
       board.remembered = section.value
       break
+    default:
+      // The release Worker skips schema validation: an unknown section must still stop.
+      throw new BoardMismatch()
   }
 }
 
@@ -77,15 +80,20 @@ export class SeatBoard {
   /** `update` with its board whole; a delta must follow the last update taken in. */
   resolve(update: BattleUpdate): BattleUpdate {
     const delivered = update.board
+    const held = this.#held
+    this.#held = undefined
     let board: BattleObservation
-    if (delivered.kind === "baseline") {
-      board = delivered.observation
-    } else {
-      const held = this.#held
-      this.#held = undefined
-      if (held === undefined || held.seq !== delivered.since || held.board.viewer !== update.viewer)
+    switch (delivered.kind) {
+      case "baseline":
+        board = delivered.observation
+        break
+      case "delta":
+        if (held?.seq !== delivered.since || held.board.viewer !== update.viewer)
+          throw new BoardMismatch()
+        board = applyChanges(held.board, delivered.changes)
+        break
+      default:
         throw new BoardMismatch()
-      board = applyChanges(held.board, delivered.changes)
     }
     this.#held = { seq: update.update_seq, board }
     return { ...update, board: { kind: "baseline", observation: board } }

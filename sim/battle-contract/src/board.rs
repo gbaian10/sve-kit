@@ -254,12 +254,6 @@ impl SeatBoard {
         Self { held: None }
     }
 
-    /// The complete board after the last update taken in, if any.
-    #[must_use]
-    pub fn board(&self) -> Option<&BattleObservation> {
-        self.held.as_ref().map(|(_, board)| board)
-    }
-
     /// Take in this seat's next update and return the complete board after it.
     ///
     /// # Errors
