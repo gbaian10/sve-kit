@@ -63,7 +63,7 @@ impl Deref for EffectiveAbility {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-pub(in crate::game::internal) struct KeywordProvider {
+pub(in crate::game) struct KeywordProvider {
     pub holder: String,
     pub generation: u64,
     pub card: String,
@@ -72,7 +72,7 @@ pub(in crate::game::internal) struct KeywordProvider {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-pub(in crate::game::internal) enum GrantOrigin {
+pub(in crate::game) enum GrantOrigin {
     Installed {
         provider: KeywordProvider,
         execution: u64,
@@ -859,14 +859,8 @@ impl Game {
                 .checked_add(1)
                 .ok_or_else(|| invalid("ability instances exhausted"))?;
             let instance = AbilityInstanceId(next);
-            *self
-                .card_runtime
-                .unfactored_mut(|runtime| &mut runtime.next_instance) = next;
-            Arc::make_mut(
-                self.card_runtime
-                    .unfactored_mut(|runtime| &mut runtime.keyword_instances),
-            )
-            .insert(key, instance);
+            *self.card_runtime.next_instance_mut() = next;
+            Arc::make_mut(self.card_runtime.keyword_instances_mut()).insert(key, instance);
             instance
         };
         let source = RuntimeAbilitySource {

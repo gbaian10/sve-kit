@@ -222,14 +222,8 @@ impl Game {
                 .checked_add(1)
                 .ok_or_else(|| invalid("ability instances exhausted"))?;
             let instance = AbilityInstanceId(next);
-            *self
-                .card_runtime
-                .unfactored_mut(|runtime| &mut runtime.next_instance) = next;
-            Arc::make_mut(
-                self.card_runtime
-                    .unfactored_mut(|runtime| &mut runtime.instances),
-            )
-            .insert(key, instance);
+            *self.card_runtime.next_instance_mut() = next;
+            Arc::make_mut(self.card_runtime.instances_mut()).insert(key, instance);
             instance
         };
         Ok(RuntimeAbilitySource {

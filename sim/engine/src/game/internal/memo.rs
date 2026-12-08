@@ -200,6 +200,7 @@ mod tests {
     use crate::Result;
     use crate::catalog::Catalog;
     use crate::game::Game;
+    use crate::ir::ExecutionId;
     use alloc::sync::Arc;
     use core::cell::Cell;
     use core::panic::AssertUnwindSafe;
@@ -293,14 +294,8 @@ mod tests {
     fn take_numbers(game: &mut Game) {
         game.take_ir_epoch("epoch").unwrap();
         game.set_play_clock(7);
-        *game
-            .card_runtime
-            .unfactored_mut(|runtime| &mut runtime.next_instance) = 9;
-        Arc::make_mut(
-            game.card_runtime
-                .unfactored_mut(|runtime| &mut runtime.instances),
-        )
-        .clear();
+        *game.card_runtime.next_instance_mut() = 9;
+        Arc::make_mut(game.card_runtime.instances_mut()).clear();
     }
 
     #[test]
@@ -383,5 +378,75 @@ mod tests {
         assert_eq!(read(&game), Ok(Some("fallback")));
         game.take_ir_epoch("epoch").unwrap();
         assert_eq!(read(&game), Ok(Some("ready")));
+    }
+
+    #[test]
+    fn reads_through_comparison_formatting_or_saving_bind_the_fact() {
+        let readers: [fn(&Game) -> bool; 3] = [
+            |game| format!("{:?}", game.state.ir_epoch).len().is_multiple_of(2),
+            |game| game.state.ir_epoch == game.state.ir_epoch,
+            |game| serde_json::to_value(&game.state.ir_epoch).is_ok(),
+        ];
+        for reader in readers {
+            let mut game = game();
+            drop(memoized(
+                game.content(),
+                game.locate("source").unwrap(),
+                |facts| &mut facts.object_type,
+                || Ok(reader(&game).then_some("read")),
+            ));
+            assert!(held(&game, "source", |facts| &mut facts.object_type));
+            game.take_ir_epoch("epoch").unwrap();
+            assert!(!held(&game, "source", |facts| &mut facts.object_type));
+        }
+    }
+
+    #[test]
+    fn an_ordinary_write_renames_both_versions() {
+        let mut game = game();
+        let before = game.content();
+        game.state.next_ir_effect = game.state.next_ir_effect.saturating_add(1);
+        let after = game.content();
+        assert!(!after.same_inputs(&before));
+        assert_ne!(after.numbering, before.numbering);
+    }
+
+    #[test]
+    fn a_provider_names_the_execution_the_epoch_holds_when_asked() {
+        let mut game = game();
+        let provider = game.provider_execution("source", None).unwrap();
+        let first = game.state.ir_epoch.value();
+        assert_eq!(provider.current_execution(&game), ExecutionId(first));
+        // Building a provider reads no number, so a fact that only builds one keeps.
+        drop(memoized(
+            game.content(),
+            game.locate("source").unwrap(),
+            |facts| &mut facts.object_type,
+            || {
+                game.provider_execution("source", None)
+                    .map(|_| Some("built"))
+            },
+        ));
+        game.take_ir_epoch("epoch").unwrap();
+        assert!(held(&game, "source", |facts| &mut facts.object_type));
+        assert_eq!(
+            provider.current_execution(&game),
+            ExecutionId(first.saturating_add(1))
+        );
+        // Asking it which execution it stands for does read the epoch.
+        drop(memoized(
+            game.content(),
+            game.locate("other").unwrap(),
+            |facts| &mut facts.object_type,
+            || {
+                Ok(Some(if provider.current_execution(&game).0 == 0 {
+                    "zero"
+                } else {
+                    "later"
+                }))
+            },
+        ));
+        game.take_ir_epoch("epoch").unwrap();
+        assert!(!held(&game, "other", |facts| &mut facts.object_type));
     }
 }

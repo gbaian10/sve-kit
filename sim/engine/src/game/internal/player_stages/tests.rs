@@ -41,6 +41,7 @@ fn execution(game: &mut Game) -> Execution {
             controller: PlayerId { seat: 2 },
         },
         id: ExecutionId(1),
+        naming: super::super::Naming::Own,
         timestamp: 1,
         ids: game.internal_identities().unwrap(),
         todo: VecDeque::new(),

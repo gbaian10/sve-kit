@@ -1,9 +1,12 @@
 //! Authoritative fields whose mutable borrows retire the derived facts computed from them.
 
+use crate::ir::AbilityInstanceId;
+use alloc::collections::BTreeMap;
+use alloc::sync::Arc;
 use core::ops::{Deref, DerefMut};
 use core::sync::atomic::{AtomicU64, Ordering};
 use core::{convert::identity, fmt};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// Versions let facts survive cloning and rollback until one of their inputs changes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -96,21 +99,48 @@ impl Tracked<super::internal::CardRuntime> {
     }
 }
 
-impl<T> Tracked<T> {
-    /// Facts that read this field depend on the numbering version.
-    pub(super) fn unfactored_mut<F>(
-        &mut self,
-        field: impl FnOnce(&mut T) -> &mut Unfactored<F>,
-    ) -> &mut F {
+impl Tracked<super::State> {
+    /// The IR epoch names snapshots, executions and question tokens.
+    pub(super) fn ir_epoch_mut(&mut self) -> &mut u64 {
         *self.numbering.get_mut() = UNNAMED;
-        &mut field(&mut self.value).0
+        &mut self.value.ir_epoch.0
+    }
+
+    /// The proper play clock orders plays.
+    pub(super) fn play_clock_mut(&mut self) -> &mut u64 {
+        *self.numbering.get_mut() = UNNAMED;
+        &mut self.value.ir_play_clock.0
     }
 }
 
-/// A field that derived facts rarely read, so writing it through [`Tracked::unfactored_mut`] keeps
-/// its owner's version. A fact that reads it is kept only while the owner's numbering holds.
-#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(transparent)]
+impl Tracked<super::internal::CardRuntime> {
+    /// The last ability instance number issued.
+    pub(super) fn next_instance_mut(&mut self) -> &mut u64 {
+        *self.numbering.get_mut() = UNNAMED;
+        &mut self.value.next_instance.0
+    }
+
+    /// Printed ability instances, numbered on first use.
+    pub(super) fn instances_mut(
+        &mut self,
+    ) -> &mut Arc<BTreeMap<super::internal::PrintedInstanceKey, AbilityInstanceId>> {
+        *self.numbering.get_mut() = UNNAMED;
+        &mut self.value.instances.0
+    }
+
+    /// Granted keyword instances, numbered on first use.
+    pub(super) fn keyword_instances_mut(
+        &mut self,
+    ) -> &mut Arc<BTreeMap<super::internal::KeywordInstanceKey, AbilityInstanceId>> {
+        *self.numbering.get_mut() = UNNAMED;
+        &mut self.value.keyword_instances.0
+    }
+}
+
+/// A field whose writes keep its owner's version: only the entries above write it, and they rename
+/// only the numbering version. Every read reports itself, so a fact that reads it is kept only
+/// while the numbering holds.
+#[derive(Clone, Default)]
 pub(super) struct Unfactored<T>(T);
 
 impl<T> Unfactored<T> {
@@ -130,9 +160,35 @@ impl<T: Copy> Unfactored<T> {
     }
 }
 
+impl<T: PartialEq> PartialEq for Unfactored<T> {
+    fn eq(&self, other: &Self) -> bool {
+        self.get() == other.get()
+    }
+}
+
+impl<T: Eq> Eq for Unfactored<T> {}
+
 impl<T: fmt::Debug> fmt::Debug for Unfactored<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.0.fmt(f)
+        self.get().fmt(f)
+    }
+}
+
+impl<T: Serialize> Serialize for Unfactored<T> {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        self.get().serialize(serializer)
+    }
+}
+
+impl<'de, T: Deserialize<'de>> Deserialize<'de> for Unfactored<T> {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        T::deserialize(deserializer).map(Self)
     }
 }
 

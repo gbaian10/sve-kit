@@ -1468,6 +1468,7 @@ impl Game {
             terminated: false,
             context,
             id,
+            naming: super::super::Naming::Own,
             timestamp,
             ids,
             todo: VecDeque::new(),

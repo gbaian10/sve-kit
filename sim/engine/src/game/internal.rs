@@ -145,7 +145,9 @@ pub use card::{
     Activation, CardEntry, CardPlay, PendingOption, QuotaDomain, QuotaSelection, ResumeStage,
     TargetDomain, TargetRoleAssignment, TargetRoleDomain,
 };
-pub(super) use card::{CardRuntime, EvolutionDeclaration, ExecutionControl};
+pub(super) use card::{
+    CardRuntime, EvolutionDeclaration, ExecutionControl, KeywordInstanceKey, PrintedInstanceKey,
+};
 pub(super) use cost::CostState;
 pub(super) use grant::KeywordState;
 pub use movement::MovementFact;
@@ -675,12 +677,22 @@ pub(super) enum DeclarationMode {
     Probe,
 }
 
+/// Which id "this execution" names in history.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Naming {
+    Own,
+    // A provider reads a declaration without being an execution; it names whatever execution
+    // the IR epoch holds when asked, as it always has.
+    Epoch,
+}
+
 #[derive(Clone, Debug)]
 pub(super) struct Execution {
     plan: Option<Arc<admission::BodyPlan>>,
     terminated: bool,
     context: Context,
     id: ExecutionId,
+    naming: Naming,
     timestamp: u64,
     ids: ObjectIdentities,
     todo: VecDeque<Queued>,
@@ -874,6 +886,7 @@ impl Game {
                 terminated: false,
                 context: prepared.context,
                 id: ExecutionId(play.execution),
+                naming: Naming::Own,
                 timestamp: prepared.timestamp,
                 ids: self.internal_identities()?,
                 todo: prepared

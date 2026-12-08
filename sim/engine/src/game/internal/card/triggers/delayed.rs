@@ -137,9 +137,7 @@ impl Game {
             .value()
             .checked_add(1)
             .ok_or_else(|| invalid("delayed instance overflow"))?;
-        *self
-            .card_runtime
-            .unfactored_mut(|runtime| &mut runtime.next_instance) = next;
+        *self.card_runtime.next_instance_mut() = next;
         let source = RuntimeAbilitySource {
             instance: AbilityInstanceId(next),
             definition: AbilityId(instruction.id.0),

@@ -136,10 +136,8 @@ pub struct Activation {
     pub resume: ResumeStage,
 }
 
-pub(in crate::game::internal) type PrintedInstanceKey =
-    (ObjectSlot, u64, PrintingSlot, usize, AbilityId);
-pub(in crate::game::internal) type GrantedInstanceKey =
-    (String, u64, super::grant::GrantOrigin, AbilityId);
+pub(in crate::game) type PrintedInstanceKey = (ObjectSlot, u64, PrintingSlot, usize, AbilityId);
+pub(in crate::game) type GrantedInstanceKey = (String, u64, super::grant::GrantOrigin, AbilityId);
 
 #[derive(Clone, Debug, Default)]
 pub(in crate::game) struct CardRuntime {
@@ -149,9 +147,8 @@ pub(in crate::game) struct CardRuntime {
     resources: BTreeMap<String, String>,
     unadmitted: BTreeSet<String>,
     // Issuing an instance does not invalidate facts that only read the underlying definition.
-    pub(in crate::game::internal) instances:
-        Unfactored<Arc<BTreeMap<PrintedInstanceKey, AbilityInstanceId>>>,
-    pub(in crate::game::internal) keyword_instances:
+    pub(in crate::game) instances: Unfactored<Arc<BTreeMap<PrintedInstanceKey, AbilityInstanceId>>>,
+    pub(in crate::game) keyword_instances:
         Unfactored<Arc<BTreeMap<GrantedInstanceKey, AbilityInstanceId>>>,
     pub(in crate::game::internal) granted_definitions:
         BTreeMap<(String, AbilityId), admission::PlannedAbility>,
@@ -159,7 +156,7 @@ pub(in crate::game) struct CardRuntime {
     quotas: BTreeMap<(AbilityInstanceId, ConsumptionPoint), (TurnId, u64)>,
     mode_uses: Vec<ModeUse>,
     delayed: Vec<triggers::delayed::Installed>,
-    pub(in crate::game::internal) next_instance: Unfactored<u64>,
+    pub(in crate::game) next_instance: Unfactored<u64>,
     rule_ids: BTreeMap<String, RuleId>,
     pub(in crate::game) control: ExecutionControl,
     pub(in crate::game::internal) banish_play: BTreeMap<u32, play_restrictions::BanishPermission>,

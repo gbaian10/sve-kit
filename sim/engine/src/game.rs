@@ -1050,22 +1050,22 @@ impl Game {
         })
     }
     pub(in crate::game) fn take_ir_epoch(&mut self, exhausted: &'static str) -> Result<u64> {
-        let epoch = self.state.unfactored_mut(|state| &mut state.ir_epoch);
+        let epoch = self.state.ir_epoch_mut();
         *epoch = epoch.checked_add(1).ok_or_else(|| invalid(exhausted))?;
         Ok(*epoch)
     }
 
     pub(in crate::game) fn raise_ir_epoch(&mut self, floor: u64) {
-        let epoch = self.state.unfactored_mut(|state| &mut state.ir_epoch);
+        let epoch = self.state.ir_epoch_mut();
         *epoch = (*epoch).max(floor);
     }
 
     pub(in crate::game) fn set_ir_epoch(&mut self, epoch: u64) {
-        *self.state.unfactored_mut(|state| &mut state.ir_epoch) = epoch;
+        *self.state.ir_epoch_mut() = epoch;
     }
 
     pub(in crate::game) fn set_play_clock(&mut self, clock: u64) {
-        *self.state.unfactored_mut(|state| &mut state.ir_play_clock) = clock;
+        *self.state.play_clock_mut() = clock;
     }
 
     fn bump(&mut self, key: &str, amount: i64) {
