@@ -254,7 +254,7 @@ impl LocalSession {
         let viewer = viewer_of(seat);
         let strategy_concedes =
             self.control_of(viewer) == SeatControl::Strategy && submit.command == Command::Concede;
-        // Before the start a strategy seat may not concede, even if a baseline asked it already.
+        // Before the start a strategy seat may not concede, even once answers sent early ask it.
         if strategy_concedes && !self.ready {
             return self.apply(viewer, submit.request_id.clone(), None).1;
         }
