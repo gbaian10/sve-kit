@@ -3,7 +3,7 @@
 
 use super::super::super::measure::Samples;
 use super::{
-    Measure, Replaying, Tag, at, checked, consult, decks, fresh, next, open_match, proof, think,
+    Measure, Replaying, Tag, answered, at, checked, consult, decks, fresh, next, open_match, proof,
     think_seed,
 };
 use divan::Bencher;
@@ -34,18 +34,24 @@ impl Timed<'_, '_, '_> {
         let (game, submission, _) = self.point;
         let seed = think_seed(game, submission);
         // Timed before the proof, as in time mode: a think fills caches of the stop's game, and
-        // a simulated run times only its first think.
+        // a simulated run times only its first think. That first think is the one proved.
+        let mut first = None;
         Samples::Divan(self.bencher).run(
             || fresh(stop, self.hypothesis, seed),
             |mut seat| {
                 let answer = seat.answer(stop);
                 // The seat and its thought are released after timing, as in time mode.
-                (seat, answer)
+                if first.is_none() {
+                    first = Some((seat, answer));
+                    None
+                } else {
+                    Some((seat, answer))
+                }
             },
         );
-        let answered = think(stop, self.hypothesis, seed);
+        let (seat, answer) = first.unwrap();
         assert_eq!(
-            proof(self.inputs, self.point, stop, &answered),
+            proof(self.inputs, self.point, stop, &answered(answer, &seat)),
             self.proof,
             "the think at {game}:{submission} no longer matches its proof"
         );
