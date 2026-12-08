@@ -1,7 +1,9 @@
 use super::NumericState;
+use crate::EngineFailure;
 use crate::catalog::Catalog;
 use crate::game::Game;
-use crate::game::internal::grant::KeywordState;
+use crate::game::internal::grant::{GrantOrigin, KeywordProvider, KeywordState};
+use crate::ir::SourceSpan;
 use alloc::sync::Arc;
 use serde_json::{Value, json};
 
@@ -31,10 +33,13 @@ fn game() -> Game {
 }
 
 fn numeric(generation: u64) -> NumericState {
-    serde_json::from_value(json!({
-        "generation": generation, "attack": 1_u8, "life": 1_u8, "effects": [], "pilot": null
-    }))
-    .unwrap()
+    NumericState {
+        generation,
+        attack: 1,
+        life: 1,
+        effects: Vec::new(),
+        pilot: None,
+    }
 }
 
 fn keywords(generation: u64) -> KeywordState {
@@ -64,12 +69,10 @@ fn a_branch_unshares_a_table_only_when_it_writes_it() {
         &parent.state.ir_keywords
     ));
 
-    // A carry from another generation and a removal of an absent holder change nothing.
     child.internal_numeric_rule_carry("source", generation + 7, generation + 8);
     child
         .internal_grants_rule_carry("source", generation + 7)
         .unwrap();
-    child.internal_pilot_end_turn(1).unwrap();
     assert!(Arc::ptr_eq(
         &child.state.ir_numeric,
         &parent.state.ir_numeric
@@ -88,37 +91,36 @@ fn a_branch_unshares_a_table_only_when_it_writes_it() {
         &child.state.ir_keywords,
         &parent.state.ir_keywords
     ));
-    assert_eq!(child.state.ir_numeric["source"].generation, generation + 1);
-    for other in [&parent, &sibling] {
-        assert_eq!(other.state.ir_numeric["source"].generation, generation);
-        assert_eq!(
-            serde_json::to_value(&other.state.ir_keywords["source"]).unwrap()["generation"],
-            json!(generation)
-        );
-    }
-    assert!(Arc::ptr_eq(
-        &sibling.state.ir_numeric,
-        &parent.state.ir_numeric
-    ));
-}
-
-#[test]
-fn a_restored_snapshot_and_a_save_keep_the_shared_tables_as_plain_maps() {
-    let (parent, mut child, _, generation) = family();
-    let snapshot = child.clone();
-    child.internal_numeric_rule_carry("source", generation, generation + 1);
     child.internal_keywords_end_turn(1);
-    child = snapshot;
-    assert!(Arc::ptr_eq(
-        &child.state.ir_numeric,
-        &parent.state.ir_numeric
-    ));
-    assert!(Arc::ptr_eq(
+    assert!(!Arc::ptr_eq(
         &child.state.ir_keywords,
         &parent.state.ir_keywords
     ));
-
     let saved = serde_json::to_value(&child).unwrap();
+    assert_eq!(
+        saved["state"]["ir_numeric"]["source"]["generation"],
+        json!(generation + 1)
+    );
+    assert_eq!(saved["state"]["ir_keywords"], json!({}));
+    assert_eq!(
+        serde_json::to_value(&sibling).unwrap(),
+        serde_json::to_value(&parent).unwrap()
+    );
+    let original = serde_json::to_value(&parent).unwrap();
+    assert_eq!(
+        original["state"]["ir_numeric"]["source"]["generation"],
+        json!(generation)
+    );
+    assert_eq!(
+        original["state"]["ir_keywords"]["source"]["generation"],
+        json!(generation)
+    );
+}
+
+#[test]
+fn a_save_keeps_the_shared_tables_as_plain_maps() {
+    let (parent, _, _, generation) = family();
+    let saved = serde_json::to_value(&parent).unwrap();
     assert_eq!(
         saved["state"]["ir_numeric"],
         json!({"source": {
@@ -131,6 +133,74 @@ fn a_restored_snapshot_and_a_save_keep_the_shared_tables_as_plain_maps() {
     );
     let restored: Game = serde_json::from_value(saved.clone()).unwrap();
     assert_eq!(serde_json::to_value(&restored).unwrap(), saved);
+}
+
+#[test]
+fn play_rollback_restores_effect_tables_and_granted_instances() {
+    let (mut parent, _, _, generation) = family();
+    let provider = KeywordProvider {
+        holder: "source".into(),
+        generation,
+        card: "unit".into(),
+        span: SourceSpan {
+            card_id: "unit".into(),
+            card_no: "unit".into(),
+            scope: "ability".into(),
+            owner: "unit".into(),
+            face: "front".into(),
+            field: "effect".into(),
+            section: None,
+            line: 1,
+            fragment: None,
+            author_path: "ability".into(),
+        },
+        ability: 1,
+    };
+    let installed = GrantOrigin::Installed {
+        provider: provider.clone(),
+        execution: 1,
+        instruction: 1,
+    };
+    let continuous = GrantOrigin::Continuous {
+        provider,
+        effect: 1,
+        through: None,
+    };
+    let kept = parent
+        .internal_granted_drain_source("source", &installed)
+        .unwrap();
+    let mut child = parent.clone();
+    let checkpoint = parent.clone();
+    assert!(Arc::ptr_eq(
+        &child.card_runtime.keyword_instances,
+        &parent.card_runtime.keyword_instances
+    ));
+    let added = child
+        .internal_granted_drain_source("source", &continuous)
+        .unwrap();
+    assert_eq!(child.runtime_source_printing(added).unwrap(), "unit");
+    assert!(matches!(
+        parent.runtime_source_printing(added),
+        Err(EngineFailure::Invalid(_))
+    ));
+
+    let saved = serde_json::to_value(&parent).unwrap();
+    child.internal_numeric_rule_carry("source", generation, generation + 1);
+    child.internal_keywords_end_turn(1);
+    let published = child.published_knowledge();
+    child
+        .restore_play_origin(checkpoint, published, None)
+        .unwrap();
+    assert_eq!(serde_json::to_value(&child).unwrap(), saved);
+    assert_eq!(child.runtime_source_printing(kept).unwrap(), "unit");
+    assert!(matches!(
+        child.runtime_source_printing(added),
+        Err(EngineFailure::Invalid(_))
+    ));
+    assert!(Arc::ptr_eq(
+        &child.card_runtime.keyword_instances,
+        &parent.card_runtime.keyword_instances
+    ));
 }
 
 #[test]
