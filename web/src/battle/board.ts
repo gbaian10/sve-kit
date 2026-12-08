@@ -3,7 +3,7 @@
 import type { BattleObservation, BattleUpdate, BoardChanges, PlayerView, Section } from "./contract"
 
 /** Changes that do not follow the board held: a bug or a lost update, never repaired by guessing. */
-export class BoardMismatch extends Error {
+class BoardMismatch extends Error {
   constructor() {
     super("board changes do not apply to the board held")
     this.name = "BoardMismatch"
@@ -17,7 +17,7 @@ export function boardOf(update: BattleUpdate): BattleObservation {
 }
 
 /** `board` with `changes` applied; unchanged parts are shared, never copied. */
-export function applyChanges(board: BattleObservation, changes: BoardChanges): BattleObservation {
+function applyChanges(board: BattleObservation, changes: BoardChanges): BattleObservation {
   const objects = { ...board.objects }
   for (const handle of changes.remove) {
     // Own keys only, as in Rust's map: an inherited name such as `constructor` is not on the board.

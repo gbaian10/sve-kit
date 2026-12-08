@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { applyChanges, BoardMismatch, boardOf, SeatBoard } from "./board"
+import { boardOf, SeatBoard } from "./board"
 import type { BattleUpdate, BoardChanges } from "./contract"
 import { SCENES } from "./fixtures/scenes"
 
@@ -32,10 +32,19 @@ const changes: BoardChanges = {
   ],
 }
 
-describe("applyChanges", () => {
+const MISMATCH = "board changes do not apply to the board held"
+
+/** `changes` applied to `base` through a seat board that holds it. */
+const applied = (changes: BoardChanges) => {
+  const board = new SeatBoard()
+  board.resolve(at(1, { kind: "baseline", observation: base }))
+  return boardOf(board.resolve(at(2, delta(1, changes))))
+}
+
+describe("applying changes", () => {
   it("replaces only what changed and leaves the held board untouched", () => {
     const before = structuredClone(base)
-    const after = applyChanges(base, changes)
+    const after = applied(changes)
     expect(base).toEqual(before)
     expect(Object.keys(after.objects).sort()).toEqual(
       [...Object.keys(base.objects).filter((handle) => handle !== gone), "o-new"].sort(),
@@ -48,7 +57,7 @@ describe("applyChanges", () => {
 
   it("refuses to remove a handle the board does not hold", () => {
     for (const absent of ["o-absent", "constructor"]) {
-      expect(() => applyChanges(base, { ...none, remove: [absent] })).toThrow(BoardMismatch)
+      expect(() => applied({ ...none, remove: [absent] })).toThrow(MISMATCH)
     }
   })
 })
@@ -56,24 +65,24 @@ describe("applyChanges", () => {
 describe("SeatBoard", () => {
   it("follows its updates in order and drops the board on a gap", () => {
     const board = new SeatBoard()
-    expect(() => board.resolve(at(2, delta(1, none)))).toThrow(BoardMismatch)
+    expect(() => board.resolve(at(2, delta(1, none)))).toThrow(MISMATCH)
     board.resolve(at(2, { kind: "baseline", observation: base }))
     const resolved = board.resolve(at(3, delta(2, changes)))
     expect(resolved.board.kind).toBe("baseline")
-    expect(boardOf(resolved)).toEqual(applyChanges(base, changes))
+    expect(boardOf(resolved)).toEqual(applied(changes))
     expect(boardOf(board.resolve(at(5, delta(3, none))))).toEqual(boardOf(resolved))
-    expect(() => board.resolve(at(7, delta(6, none)))).toThrow(BoardMismatch)
+    expect(() => board.resolve(at(7, delta(6, none)))).toThrow(MISMATCH)
     // A refused delta leaves nothing to build on, even one naming the last good update.
-    expect(() => board.resolve(at(6, delta(5, none)))).toThrow(BoardMismatch)
+    expect(() => board.resolve(at(6, delta(5, none)))).toThrow(MISMATCH)
   })
 
   it("refuses another seat's changes", () => {
     const board = new SeatBoard()
     board.resolve(at(1, { kind: "baseline", observation: base }))
-    expect(() => board.resolve({ ...at(2, delta(1, none)), viewer: "p2" })).toThrow(BoardMismatch)
+    expect(() => board.resolve({ ...at(2, delta(1, none)), viewer: "p2" })).toThrow(MISMATCH)
   })
 })
 
 it("reads only a whole board", () => {
-  expect(() => boardOf(at(2, delta(1, none)))).toThrow(BoardMismatch)
+  expect(() => boardOf(at(2, delta(1, none)))).toThrow(MISMATCH)
 })
