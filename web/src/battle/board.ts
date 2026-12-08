@@ -10,7 +10,7 @@ class BoardMismatch extends Error {
   }
 }
 
-/** The complete board of an update that delivers it whole, as every update past the Worker does. */
+/** The board of an update that delivers it whole, as every update a seat channel hands on does. */
 export function boardOf(update: BattleUpdate): BattleObservation {
   if (update.board.kind !== "baseline") throw new BoardMismatch()
   return update.board.observation

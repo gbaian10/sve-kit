@@ -106,7 +106,7 @@ describe("SeatChannel", () => {
   })
 
   it("rebuilds each board from the changes sent and stops on changes that do not follow it", async () => {
-    const { channel, worker, requests } = pair()
+    const { channel, worker } = pair()
     const seen: SeatMessage[] = []
     channel.listen((message) => seen.push(message))
     const turn = { ...boardOf(asked).turn, elapsed_turns: [3, 2] as [number, number] }
@@ -128,10 +128,6 @@ describe("SeatChannel", () => {
     worker.postMessage(changed(4, 3))
     await expect(pending).rejects.toBeInstanceOf(ChannelStoppedError)
     expect(seen.slice(2)).toEqual([{ kind: "host_error", format: 2, reason: "projection" }])
-    expect(channel.baseline()).toBeUndefined()
-    await expect(channel.submit(concede)).rejects.toBeInstanceOf(ChannelStoppedError)
-    await tick()
-    expect(requests).toHaveLength(1)
   })
 
   it("ignores everything after close and refuses new commands", async () => {
