@@ -258,11 +258,14 @@ def failure_section(locations: list[str]) -> list[str]:
 def shard_report(path: Path) -> dict[str, int]:
     """Read one shard's index, shard count, collected and selected test counts."""
     report = json_object(path)
-    values = {key: report[key] for key in ("index", "total", "collected", "selected")}
-    if not all(type(value) is int and value >= 0 for value in values.values()):
-        msg = "Invalid shard report"
-        raise ValueError(msg)
-    return cast("dict[str, int]", values)
+    values: dict[str, int] = {}
+    for key in ("index", "total", "collected", "selected"):
+        value = report[key]
+        if type(value) is not int or value < 0:
+            msg = "Invalid shard report"
+            raise ValueError(msg)
+        values[key] = value
+    return values
 
 
 def shard_description(folder: Path, ran: int) -> tuple[str, bool]:
