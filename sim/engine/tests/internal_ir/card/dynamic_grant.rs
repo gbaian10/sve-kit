@@ -1050,6 +1050,20 @@ fn activated_definition_grant(end: DurationEnd) -> Located<Node> {
     node
 }
 
+/// The remaining budgets of the limited abilities on each of the two followers, ascending.
+fn follower_quotas(game: &Game) -> [Vec<u64>; 2] {
+    [1, 2].map(|position| {
+        let mut remaining = rule_observation::field(game, Viewer::P1, position)
+            .quotas
+            .unwrap()
+            .iter()
+            .map(|quota| quota.remaining)
+            .collect::<Vec<_>>();
+        remaining.sort_unstable();
+        remaining
+    })
+}
+
 #[test]
 #[expect(
     clippy::too_many_lines,
@@ -1110,13 +1124,40 @@ fn player_declarations_granted_instances_are_distinct_and_keep_separate_quotas_a
         before,
         "Listing allocates no real instance or quota"
     );
-    for _ in 0..2 {
-        let command = player_declarations::activation_command(&game, "unit-follower", 0);
-        assert_eq!(
-            game.submit_player(Viewer::P1, command).kind,
-            SubmissionKind::Applied
-        );
-    }
+    assert_eq!(
+        follower_quotas(&game),
+        [vec![1, 1], vec![1, 1]],
+        "Unnumbered granted instances show their full budget"
+    );
+    assert_eq!(
+        exact_authority(&game),
+        before,
+        "Observing quotas allocates no real instance"
+    );
+    let command = player_declarations::activation_command(&game, "unit-follower", 0);
+    assert_eq!(
+        game.submit_player(Viewer::P1, command).kind,
+        SubmissionKind::Applied
+    );
+    let mut partial = follower_quotas(&game);
+    partial.sort();
+    assert_eq!(
+        partial,
+        [vec![0, 1], vec![1, 1]],
+        "Only the used instance is spent; its sibling previews a fresh number"
+    );
+    let command = player_declarations::activation_command(&game, "unit-follower", 0);
+    assert_eq!(
+        game.submit_player(Viewer::P1, command).kind,
+        SubmissionKind::Applied
+    );
+    let mut spent = follower_quotas(&game);
+    spent.sort();
+    assert_eq!(
+        spent,
+        [vec![0, 0], vec![1, 1]],
+        "Both instances on the used holder are spent, the other holder keeps both"
+    );
     resolved(
         game.activate_internal_card("s", AbilityId(2), PlayerId { seat: 1 })
             .unwrap(),

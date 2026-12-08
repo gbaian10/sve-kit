@@ -16,17 +16,17 @@ enum InstanceKey {
 }
 
 /// The instance numbers activation would issue, kept beside the game instead of written into it.
-struct InstancePreview {
+struct InstancePreview<K> {
     next: u64,
-    issued: Vec<(InstanceKey, AbilityInstanceId)>,
+    issued: Vec<(K, AbilityInstanceId)>,
 }
 
-impl InstancePreview {
+impl<K: PartialEq> InstancePreview<K> {
     /// Mirrors the issuing paths: an existing number, else the next one, once per key.
     fn instance(
         &mut self,
         existing: Option<AbilityInstanceId>,
-        key: InstanceKey,
+        key: K,
     ) -> Result<AbilityInstanceId> {
         if let Some(instance) = existing {
             return Ok(instance);
@@ -108,7 +108,7 @@ impl Game {
         holder: &str,
         ability: &EffectiveAbility,
         identities: &ObjectIdentities,
-        preview: &mut InstancePreview,
+        preview: &mut InstancePreview<InstanceKey>,
     ) -> Result<AbilityInstanceId> {
         if let Some(origin) = &ability.grant {
             let reference = self.current_reference_in(holder, identities)?;
@@ -125,5 +125,95 @@ impl Game {
             let existing = self.card_runtime.instances.get(&key).copied();
             preview.instance(existing, InstanceKey::Printed(key))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::InstancePreview;
+    use crate::catalog::Catalog;
+    use crate::game::Game;
+    use crate::game::player::Viewer;
+    use crate::ir::{AbilityInstanceId, CardProgram, WellFormedCardProgram};
+    use alloc::sync::Arc;
+    use serde_json::{Value, json};
+
+    const fn preview(next: u64) -> InstancePreview<u8> {
+        InstancePreview {
+            next,
+            issued: vec![],
+        }
+    }
+
+    #[test]
+    fn an_existing_number_is_reused_without_advancing() {
+        let mut numbers = preview(7);
+        let existing = Some(AbilityInstanceId(3));
+        assert_eq!(numbers.instance(existing, 1).unwrap(), AbilityInstanceId(3));
+        assert_eq!(numbers.instance(None, 2).unwrap(), AbilityInstanceId(8));
+    }
+
+    #[test]
+    fn a_repeated_new_key_shares_its_number_even_at_the_last_one() {
+        let mut numbers = preview(u64::MAX - 1);
+        assert_eq!(
+            numbers.instance(None, 1).unwrap(),
+            AbilityInstanceId(u64::MAX)
+        );
+        assert_eq!(
+            numbers.instance(None, 1).unwrap(),
+            AbilityInstanceId(u64::MAX)
+        );
+    }
+
+    #[test]
+    fn distinct_new_keys_exhaust_the_shared_cursor() {
+        let mut numbers = preview(u64::MAX - 1);
+        assert_eq!(
+            numbers.instance(None, 1).unwrap(),
+            AbilityInstanceId(u64::MAX)
+        );
+        numbers.instance(None, 2).unwrap_err();
+    }
+
+    #[test]
+    fn a_holder_without_limited_abilities_never_numbers_objects() {
+        let snapshot = json!({"number":"plain","faces":[{"name":"plain","card_class":"ニュートラル","card_type":"フォロワー","cost":"1","power":"1","hp":"1","traits":[],"text":null,"sections":[]}]}).to_string();
+        let registry = json!({"format":1_u8,"kind":"keyword_registry","rule_names":{}}).to_string();
+        let document =
+            json!({"format":1_u8,"kind":"fixture_cards","cards":{"plain":{"status":"complete"}}})
+                .to_string();
+        let catalog = Arc::new(
+            Catalog::from_fixture_documents(
+                &snapshot,
+                &registry,
+                &[("plain.yaml".into(), document)],
+            )
+            .unwrap(),
+        );
+        let position = json!({
+            "history":"none",
+            "turn":{"active":"P1","first_player":"P1","phase":"main"},
+            "players":{"P1":{"zones":{"field":[{"id":"holder","card":"plain"}]}}}
+        });
+        let mut game = Game::new(
+            catalog,
+            &position,
+            &Value::Null,
+            &Value::Null,
+            "quota-empty",
+        )
+        .unwrap();
+        let program = WellFormedCardProgram::check(CardProgram {
+            card_play_costs: vec![],
+            abilities: vec![],
+        })
+        .unwrap();
+        game.load_internal_card("plain", &program).unwrap();
+        game.internal_identities().unwrap();
+        // A rewound cursor makes any further numbering fail, as an exhausted one would.
+        game.state.next_ir_object = 0;
+        game.current_identities().unwrap_err();
+        assert_eq!(game.observed_quotas(Viewer::P1, "holder").unwrap(), vec![]);
     }
 }
