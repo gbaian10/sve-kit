@@ -171,7 +171,6 @@ struct Added {
 /// Where a game the expansion left stood, read after timing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Stood {
-    /// A seat must answer.
     Asked,
     /// The rules ended the game; no winner is a draw.
     Finished(Option<Viewer>),
@@ -200,23 +199,24 @@ struct Expansion {
     /// Where each node never taken stood, by node number. An added node keeps only what its
     /// seat saw, which does not tell whether the game had ended.
     untaken: Vec<(usize, Stood)>,
-    /// Where each step that did not settle stopped, by step number: its charged faults miss a
-    /// game that could not go on without one.
+    /// The standing of each unsettled step's game, since a fault may be visible without a charge.
     unsettled: Vec<(usize, Stood)>,
 }
 
-/// The games an expansion leaves for after timing, by node or step number: the nodes it never
-/// took and the games of the steps that did not settle.
+/// Games kept alive to inspect their standing outside the expansion timer.
 #[derive(Default)]
-struct Left {
+struct RetainedGames {
     nodes: Vec<(usize, Speculation)>,
     steps: Vec<(usize, Speculation)>,
 }
 
-fn stood(games: &[(usize, Speculation)]) -> Vec<(usize, Stood)> {
+fn stood(
+    games: &[(usize, Speculation)],
+    read: impl Fn(&Speculation) -> Stood,
+) -> Vec<(usize, Stood)> {
     games
         .iter()
-        .map(|(number, game)| (*number, Stood::of(game)))
+        .map(|(number, game)| (*number, read(game)))
         .collect()
 }
 
@@ -270,7 +270,7 @@ impl Frontier {
     }
 }
 
-fn expand(stop: &Stop<'_>, hypothesis: &Hypothesis, seed: u64) -> (Expansion, Left) {
+fn expand(stop: &Stop<'_>, hypothesis: &Hypothesis, seed: u64) -> (Expansion, RetainedGames) {
     let mut meter = Meter::new(BUDGET);
     let mut expansion = Expansion {
         refusal: None,
@@ -287,11 +287,11 @@ fn expand(stop: &Stop<'_>, hypothesis: &Hypothesis, seed: u64) -> (Expansion, Le
         Err(refusal) => {
             expansion.refusal = Some(refusal);
             expansion.meter = meter;
-            return (expansion, Left::default());
+            return (expansion, RetainedGames::default());
         }
     };
     let mut frontier = Frontier::new(root);
-    let mut left = Left::default();
+    let mut retained = RetainedGames::default();
     let mut taken = Vec::new();
     let mut steps = Vec::new();
     let ended = 'expanding: loop {
@@ -343,7 +343,7 @@ fn expand(stop: &Stop<'_>, hypothesis: &Hypothesis, seed: u64) -> (Expansion, Le
                         stepped.added = Some(frontier.add(index, candidate, carried.after, seen));
                     }
                 } else {
-                    left.steps.push((steps.len(), carried.after));
+                    retained.steps.push((steps.len(), carried.after));
                 }
             }
             stepped.faults = meter.faults.saturating_sub(charged);
@@ -351,7 +351,7 @@ fn expand(stop: &Stop<'_>, hypothesis: &Hypothesis, seed: u64) -> (Expansion, Le
         }
     };
     let Frontier { nodes, added, .. } = frontier;
-    left.nodes = nodes
+    retained.nodes = nodes
         .into_iter()
         .enumerate()
         .filter_map(|(number, game)| game.map(|game| (number, game)))
@@ -361,7 +361,7 @@ fn expand(stop: &Stop<'_>, hypothesis: &Hypothesis, seed: u64) -> (Expansion, Le
     expansion.added = added;
     expansion.meter = meter;
     expansion.ended = ended;
-    (expansion, left)
+    (expansion, retained)
 }
 
 /// Feeds formatted text straight into a hash, so a trace is hashed without being held whole.
@@ -437,8 +437,6 @@ pub(in crate::sampled) struct Summary {
     depth: u64,
     same_turn: u64,
     chain: u64,
-    /// Nodes never taken, and of them the games that had ended; steps that did not settle, and
-    /// of them the games that had faulted.
     untaken: u64,
     untaken_finished: u64,
     unsettled: u64,
@@ -544,15 +542,12 @@ impl Summary {
     }
 }
 
-/// Times one expansion from the stop, then proves and counts it while the stop is the host's.
-/// Where the games it left stood is read between two timed spans, so the time still covers
-/// freeing every game it made. The trace, with every observation it keeps, is freed untimed.
 pub(super) fn run(probe: Probe<'_>, stop: &Stop<'_>) -> Measured {
     let (game, submission, _) = probe.point;
     let seed = think_seed(game, submission);
     let expanding = || expand(stop, probe.hypothesis, seed);
     let mut cpu = None;
-    let (mut expansion, left) = match probe.mode {
+    let (mut expansion, retained) = match probe.mode {
         Mode::Time => {
             let start = cpu_ns();
             let expanded = black_box(expanding());
@@ -562,14 +557,22 @@ pub(super) fn run(probe: Probe<'_>, stop: &Stop<'_>) -> Measured {
         Mode::Trace => trace(expanding),
         Mode::Work => work(&format!("thinking:expand:{game}:{submission}"), expanding),
     };
-    expansion.untaken = stood(&left.nodes);
-    expansion.unsettled = stood(&left.steps);
-    // Freeing the games is part of the expansion's cost; reading where they stood is not.
-    let start = cpu_ns();
-    drop(black_box(left));
-    let freed = cpu_ns().saturating_sub(start);
+    expansion.untaken = stood(&retained.nodes, Stood::of);
+    // A read on an unsettled game can fill its input cache and add to its timed drop.
+    expansion.unsettled = stood(&retained.steps, |position| {
+        Stood::of(&position.branch(&mut Meter::new(0)))
+    });
+    // Keep the drop cost in CPU time while excluding the standing reads and proof.
+    let cpu = if let Some(spent) = cpu {
+        let start = cpu_ns();
+        drop(black_box(retained));
+        Some(spent.saturating_add(cpu_ns().saturating_sub(start)))
+    } else {
+        drop(retained);
+        None
+    };
     Measured {
-        cpu: cpu.map(|spent| spent.saturating_add(freed)),
+        cpu,
         outcome: Outcome::Expanded(Summary::of(&expansion, stop.observation())),
         proof: proof(probe.inputs, probe.point, stop, &expansion),
     }
@@ -683,7 +686,7 @@ pub(super) fn report(fixture: &Fixture, timed: &Timed, runs: usize) {
     for ((point, expansion), cpu) in points.iter().zip(found).zip(&medians) {
         writeln!(
             lines,
-            "point {} {} {} cpu_ns={cpu} ended={} taken={} steps={} valued={} depth={} same_turn={} chain={} edges={} rejected={} faults={} copies={} refusal={} candidates={} root_candidates={}",
+            "point {} {} {} cpu_ns={cpu} ended={} taken={} steps={} valued={} depth={} same_turn={} chain={} edges={} rejected={} faults={} copies={} refusal={} candidates={} root_candidates={} untaken={} untaken_finished={} unsettled={} unsettled_faulted={}",
             point.0,
             point.1,
             seat_name(point.2),
@@ -701,6 +704,10 @@ pub(super) fn report(fixture: &Fixture, timed: &Timed, runs: usize) {
             expansion.refusal,
             expansion.candidates,
             expansion.root_candidates,
+            expansion.untaken,
+            expansion.untaken_finished,
+            expansion.unsettled,
+            expansion.unsettled_faulted,
         )
         .unwrap();
     }

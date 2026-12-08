@@ -872,18 +872,19 @@ public speculation API:
   The budget is read before a node is taken and before each answer, so the expansion ends when
   the budget is spent, when no node is left, or when the stop cannot be speculated on.
 
-The time covers the whole expansion and freeing every game it made. The nodes it never took
-and the games of steps that did not settle are freed in a second timed span, after where they
-stood has been read untimed. The trace keeps, in order:
+CPU time includes the expansion and the release of the games it created. It frees untaken nodes
+and unsettled steps' games in a second timed span, after reading their standing outside the timer.
+Unsettled games are inspected on temporary copies to keep question building and cleanup outside
+the timer. Allocation trace and work counters cover the expansion before those standing reads
+and the release of the remaining games. The proof records:
 
 - each taken node's list and whether it is partial, or why it listed nothing: the game ended
   (with a winner or draw), it faulted, its open question yielded no listed answer, or listing failed;
 - each step's result, whether it settled or was returned, and the faults it was charged, since an
   applied answer can still fault while its play settles;
 - each added node's parent, answer, value and the observation it was valued on;
-- where each node never taken stood, since an observation does not tell whether the game ended,
-  and where each step that did not settle stopped, since a game can fault there without a
-  charged fault.
+- the standing of each untaken node, including a winner or draw, and the standing read for each
+  unsettled step that returned a game.
 
 After timing, the trace is hashed with the point's coordinates, authorized observation and
 question into the point's expansion proof, and the observations it kept are freed. The file's
@@ -893,8 +894,9 @@ and the draw. So the lookahead proofs stay as they were.
 Time mode reports each expansion's end and work: nodes taken and listed, candidate answers
 listed across those nodes, steps, valued nodes, leaves by reason, the deepest node, the nodes
 added in their parent's turn (`same_turn`), the longest run of such steps down one path
-(`chain`), the nodes never taken and steps that did not settle with how they stood, and the
-meter's totals. CPU sums and percentiles are grouped by tag, end reason and
+(`chain`), and the meter's totals. The overall and per-point reports count untaken nodes,
+untaken nodes at a finished game, and unsettled steps with a game, including how many show a
+fault when inspected. CPU sums and percentiles are grouped by tag, end reason and
 root candidate count. The report also gives distributions for depth, `same_turn` and `chain`
 and a line per expanded point. Pair `thinking:expand` results with the same run settings.
 
