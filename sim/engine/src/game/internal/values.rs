@@ -11,6 +11,7 @@ use crate::game::object_state::{Flag, ObjectNumber, ObjectText};
 use crate::ir::AttackEvent;
 use crate::ir::LimitBreakState;
 use crate::ir::ObjectRelation;
+use crate::ir::ScopeId;
 use crate::ir::dice as ir_dice;
 use crate::ir::events::attack::target_plan;
 use crate::ir::history_turn::public::damaged_plan;
@@ -603,15 +604,41 @@ impl Execution {
         Ok(())
     }
 
+    /// Captures every value from the entry state, each blind to the others, then keeps the new
+    /// slots in order; the first failure still keeps the slots captured before it.
     pub(super) fn captures(&mut self, game: &Game, captures: &[Capture]) -> Result<()> {
+        // A player capture switches procedures, which can bring in more slots than its own.
+        if captures
+            .iter()
+            .any(|capture| matches!(capture, Capture::Player { .. }))
+        {
+            return self.isolated_captures(game, captures);
+        }
+        let mut new_slots = Vec::with_capacity(captures.len());
+        let mut new_keys = BTreeSet::new();
+        let result = captures.iter().try_for_each(|capture| {
+            let (key, value) = self.captured(game, capture)?;
+            if !self.slots.contains_key(&key) {
+                if !new_keys.insert(key) {
+                    return Err(invalid("duplicate capture slot"));
+                }
+                new_slots.push((key, value));
+            }
+            Ok(())
+        });
+        self.slots.extend(new_slots);
+        result
+    }
+
+    fn isolated_captures(&mut self, game: &Game, captures: &[Capture]) -> Result<()> {
         let entry = self.clone();
-        let mut values = BTreeSet::new();
+        let mut new_keys = BTreeSet::new();
         for capture in captures {
             let mut isolated = entry.clone();
             isolated.capture(game, capture)?;
             for (key, value) in isolated.slots {
                 if !entry.slots.contains_key(&key) {
-                    if !values.insert(key) {
+                    if !new_keys.insert(key) {
                         return Err(invalid("duplicate capture slot"));
                     }
                     self.slots.insert(key, value);
@@ -622,6 +649,16 @@ impl Execution {
     }
 
     pub(super) fn capture(&mut self, game: &Game, capture: &Capture) -> Result<()> {
+        let (key, value) = self.captured(game, capture)?;
+        if let Slot::Player(player) = value {
+            self.switch_procedure_player(key, player);
+        }
+        self.slots.insert(key, value);
+        Ok(())
+    }
+
+    /// The slot `capture` fills, read from this execution as it stands.
+    fn captured(&self, game: &Game, capture: &Capture) -> Result<((ScopeId, u64), Slot)> {
         let (key, value) = match capture {
             Capture::Integer { value, into, .. } => (
                 into.binding.key(),
@@ -676,11 +713,7 @@ impl Execution {
             }
             _ => return Err(unsupported("capture domain")),
         };
-        if let Slot::Player(player) = value {
-            self.switch_procedure_player(key, player);
-        }
-        self.slots.insert(key, value);
-        Ok(())
+        Ok((key, value))
     }
 
     fn frozen_integer(&self, frozen: &IntFrozen) -> Result<Int> {
