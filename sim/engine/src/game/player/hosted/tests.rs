@@ -31,7 +31,7 @@ fn position() -> Game {
 #[test]
 fn restoring_a_read_origin_retires_its_old_question() {
     let mut game = position();
-    let origin = game.clone().into_origin();
+    let origin = game.clone().into_origin(StopInputs::default());
     let waiting = origin.input(Viewer::P2);
     assert_eq!(waiting, game.input(Viewer::P2));
     let Input::Question(original) = origin.input(Viewer::P1) else {

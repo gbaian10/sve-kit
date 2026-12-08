@@ -32,7 +32,7 @@ pub use evolution::{
     EvolutionAnswer, EvolutionForm, EvolutionFormId, EvolutionPayment, EvolutionQuestion,
 };
 pub use hosted::HostedGame;
-pub(super) use hosted::InputCache;
+pub(super) use hosted::{InputCache, StopInputs};
 pub(in crate::game) use main_actions::ActivationOption;
 pub(crate) use main_actions::MainKind;
 pub use main_actions::{

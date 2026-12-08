@@ -11,7 +11,7 @@ use super::object_table::{Locate, ObjectIdentities};
 use super::{Frame, Game, Object, View};
 use crate::game::object_state::{Flag, ObjectNumber};
 use crate::game::player::observation::CardFace;
-use crate::game::player::{ExchangeRouteChoice, InputCache};
+use crate::game::player::{ExchangeRouteChoice, InputCache, StopInputs};
 use crate::game::player::{IntegerSource, Viewer};
 use crate::game::rule_event::{EventCause, RuleEvent};
 use crate::ir::BatchOutcome;
@@ -44,6 +44,7 @@ use crate::ir::{phase_restrictions as phase_rules, shuffle as shuffle_shape};
 use crate::{EngineFailure, Result, invalid};
 use alloc::collections::{BTreeMap, VecDeque};
 use alloc::sync::Arc;
+use core::mem::take;
 use core::result;
 use core::slice::from_ref;
 use serde::ser::Error as _;
@@ -789,9 +790,10 @@ impl Game {
             *self = before;
             return result;
         }
+        let origin = before.into_origin(take(&mut self.stop_inputs));
         if let Some(execution) = self.typed.as_mut().map(Arc::make_mut) {
             // This entry owns preparation too, so deferred failures must undo both phases.
-            execution.origin = Some(before.into_origin());
+            execution.origin = Some(origin);
         }
         result
     }
@@ -1367,10 +1369,11 @@ impl Game {
         result
     }
 
-    /// Other seats keep reading the frozen origin of a concealed declaration at every stop until
-    /// the play is played, so its input is shared instead of being worked out on each read.
-    pub(super) fn into_origin(mut self) -> Arc<Self> {
-        self.player_inputs = InputCache::lazy();
+    /// Other seats read the frozen origin of a concealed declaration until the play is played.
+    /// A main action's declaration starts from the stop it was submitted at, so the first origin
+    /// taken in that submission keeps the stop's input; any other works its input out once.
+    pub(super) fn into_origin(mut self, stop: StopInputs) -> Arc<Self> {
+        self.player_inputs = InputCache::origin(stop);
         Arc::new(self)
     }
 

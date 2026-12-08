@@ -45,6 +45,7 @@ mod x_pp;
 use alloc::borrow::Cow;
 use alloc::collections::{BTreeMap, BTreeSet, VecDeque};
 use alloc::sync::Arc;
+use core::mem::take;
 use core::slice::from_ref;
 use serde_json::Value;
 
@@ -1633,8 +1634,9 @@ impl Game {
             }
             return result;
         }
+        let origin = before.into_origin(take(&mut self.stop_inputs));
         if let Some(execution) = self.typed.as_mut().map(Arc::make_mut) {
-            execution.origin = Some(before.into_origin());
+            execution.origin = Some(origin);
         }
         result
     }
