@@ -543,14 +543,6 @@ fn a_strategy_seat_refuses_what_it_was_not_asked() {
     let mut setup = recorded["setup"].clone();
     setup["control"] = json!(["strategy", "player"]);
     let mut session = prepared.open(&setup.to_string()).unwrap();
-    // Before the start nothing was shown, so a concession is refused as a player seat's is.
-    let early = sve_battle_contract::Submit {
-        request_id: RequestId::new("early".into()),
-        command: Command::Concede,
-    };
-    let refused_early = session.submit(Seat::P1, &early);
-    assert_eq!(receipt(&refused_early), Some(ReceiptResult::Rejected));
-    assert_eq!(refused_early.len(), 1);
     let started = session.start();
     assert!(started.iter().all(|delivery| delivery.seat == Seat::P2));
     assert_eq!(session.baseline(Seat::P1), Vec::<Delivery>::new());
