@@ -4,21 +4,23 @@ use super::admission::PlannedAbility;
 use super::card::printed::PrintedPlan;
 use super::grant::{EffectiveAbility, GrantOrigin};
 use crate::Result;
-use crate::game::memo::{Content, Shared};
+use crate::game::memo::{Content, Numbering, Shared};
 use crate::game::object_table::ObjectSlot;
 use crate::ir::GrantedAbility;
 use alloc::collections::BTreeSet;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
-use core::cell::RefCell;
 #[cfg(debug_assertions)]
-use core::{any::type_name, cell::Cell};
+use core::any::type_name;
+use core::cell::{Cell, RefCell};
 
 pub(in crate::game::internal) type StaticGrants = Result<Shared<(GrantedAbility, GrantOrigin)>>;
 
 /// One object's facts, all found in `content`.
 pub(in crate::game) struct Facts {
     content: Content,
+    // Set once a fact here read an `Unfactored` field: the entry then holds in this numbering only.
+    numbering: Option<Numbering>,
     pub(in crate::game::internal) printed_plans: Option<Result<Shared<PrintedPlan>>>,
     pub(in crate::game::internal) printed: Option<Result<Shared<PlannedAbility>>>,
     pub(in crate::game::internal) local: Option<Result<Shared<EffectiveAbility>>>,
@@ -33,6 +35,7 @@ impl Facts {
     const fn new(content: Content) -> Self {
         Self {
             content,
+            numbering: None,
             printed_plans: None,
             printed: None,
             local: None,
@@ -42,6 +45,13 @@ impl Facts {
             keywords: None,
             object_type: None,
         }
+    }
+
+    fn holds_in(&self, content: &Content) -> bool {
+        self.content.same_inputs(content)
+            && self
+                .numbering
+                .is_none_or(|numbering| numbering == content.numbering)
     }
 }
 
@@ -54,9 +64,52 @@ std::thread_local! {
     static OBJECTS: RefCell<Vec<Option<Facts>>> = const { RefCell::new(Vec::new()) };
 }
 
+std::thread_local! {
+    // Facts being derived on this thread, and whether the innermost one read an `Unfactored` field.
+    static DERIVING: Cell<u32> = const { Cell::new(0) };
+    static READ_NUMBERING: Cell<bool> = const { Cell::new(false) };
+}
+
 #[cfg(debug_assertions)]
 std::thread_local! {
     static RECOMPUTING: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Called on every read of an `Unfactored` field: the fact being derived depends on it.
+pub(in crate::game) fn note_numbering_read() {
+    if DERIVING.get() != 0 {
+        READ_NUMBERING.set(true);
+    }
+}
+
+/// One derivation; on exit the enclosing derivation inherits its reads.
+struct Deriving {
+    outer: bool,
+}
+
+impl Deriving {
+    fn enter() -> Self {
+        DERIVING.set(DERIVING.get().saturating_add(1));
+        Self {
+            outer: READ_NUMBERING.replace(false),
+        }
+    }
+}
+
+impl Drop for Deriving {
+    fn drop(&mut self) {
+        DERIVING.set(DERIVING.get().saturating_sub(1));
+        READ_NUMBERING.set(READ_NUMBERING.get() || self.outer);
+    }
+}
+
+// Returns whether `compute` read an `Unfactored` field.
+fn derive<V>(compute: impl FnOnce() -> V) -> (V, bool) {
+    let deriving = Deriving::enter();
+    let value = compute();
+    let read = READ_NUMBERING.get();
+    drop(deriving);
+    (value, read)
 }
 
 // Release the borrow before computing so one fact can query another.
@@ -71,32 +124,38 @@ where
 {
     #[cfg(debug_assertions)]
     if RECOMPUTING.get() {
-        return compute();
+        return derive(compute).0;
     }
     let index = object.index();
     let known = OBJECTS.with_borrow_mut(|objects| {
         let facts = objects
             .get_mut(index)?
             .as_mut()
-            .filter(|facts| facts.content == content)?;
-        field(facts).clone()
+            .filter(|facts| facts.holds_in(&content))?;
+        Some((field(facts).clone()?, facts.numbering.is_some()))
     });
-    if let Some(value) = known {
+    if let Some((value, bound)) = known {
+        if bound {
+            note_numbering_read();
+        }
         #[cfg(debug_assertions)]
-        check(object, &value, compute);
+        check(object, &value, bound, compute);
         return value;
     }
-    let value = compute();
+    let (value, read) = derive(compute);
     if index < MAX_CACHED_SLOTS {
         OBJECTS.with_borrow_mut(|objects| {
             if objects.len() <= index {
                 objects.resize_with(index.saturating_add(1), || None);
             }
             if let Some(entry) = objects.get_mut(index) {
-                if entry.as_ref().is_none_or(|facts| facts.content != content) {
+                if entry.as_ref().is_none_or(|facts| !facts.holds_in(&content)) {
                     *entry = Some(Facts::new(content));
                 }
                 if let Some(facts) = entry {
+                    if read {
+                        facts.numbering = Some(content.numbering);
+                    }
                     *field(facts) = Some(value.clone());
                 }
             }
@@ -107,7 +166,7 @@ where
 
 // A mismatch points to a change to the fact's inputs that bypassed `Tracked`'s `DerefMut`.
 #[cfg(debug_assertions)]
-fn check<V>(object: ObjectSlot, cached: &V, compute: impl FnOnce() -> V)
+fn check<V>(object: ObjectSlot, cached: &V, bound: bool, compute: impl FnOnce() -> V)
 where
     V: PartialEq,
 {
@@ -119,11 +178,16 @@ where
         }
     }
 
-    let fresh = RECOMPUTING.with(|flag| {
+    let (fresh, read) = RECOMPUTING.with(|flag| {
         flag.set(true);
         let _restore = RestoreMemoization(flag);
-        compute()
+        derive(compute)
     });
+    assert!(
+        bound || !read,
+        "derived fact {} of {object:?} read a numbering field without being bound to it",
+        type_name::<V>()
+    );
     assert!(
         fresh == *cached,
         "stale derived fact {} of {object:?}: its inputs changed without a new version",
@@ -133,7 +197,8 @@ where
 
 #[cfg(test)]
 mod tests {
-    use super::memoized;
+    use super::{Facts, OBJECTS, memoized};
+    use crate::Result;
     use crate::catalog::Catalog;
     use crate::game::Game;
     use alloc::sync::Arc;
@@ -159,7 +224,7 @@ mod tests {
         let position = json!({
             "history":"none",
             "turn":{"active":"P1","first_player":"P1","phase":"main"},
-            "players":{"P1":{"zones":{"field":[{"id":"source","card":"unit"}]}}}
+            "players":{"P1":{"zones":{"field":[{"id":"source","card":"unit"},{"id":"other","card":"unit"}]}}}
         });
         Game::new(catalog, &position, &Value::Null, &Value::Null, "memo-check").unwrap()
     }
@@ -191,5 +256,97 @@ mod tests {
         // Simulate bypassing Tracked's version update.
         kind.set(Some("アミュレット"));
         drop(read());
+    }
+
+    fn zone_kind(game: &Game) -> Result<Option<&'static str>> {
+        memoized(
+            game.content(),
+            game.locate("source")?,
+            |facts| &mut facts.object_type,
+            || {
+                Ok(Some(if game.object("source")?.zone == "field" {
+                    "field"
+                } else {
+                    "elsewhere"
+                }))
+            },
+        )
+    }
+
+    fn epoch_parity(game: &Game) -> Result<Option<&'static str>> {
+        memoized(
+            game.content(),
+            game.locate("source")?,
+            |facts| &mut facts.object_type,
+            || {
+                Ok(Some(if game.state.ir_epoch.value().is_multiple_of(2) {
+                    "even"
+                } else {
+                    "odd"
+                }))
+            },
+        )
+    }
+
+    // Whether `field` of `object` is held for `game`, without computing it.
+    fn held<V>(game: &Game, object: &str, field: fn(&mut Facts) -> &mut Option<V>) -> bool {
+        let (content, index) = (game.content(), game.locate(object).unwrap().index());
+        OBJECTS.with_borrow_mut(|objects| {
+            objects
+                .get_mut(index)
+                .and_then(Option::as_mut)
+                .filter(|facts| facts.holds_in(&content))
+                .is_some_and(|facts| field(facts).is_some())
+        })
+    }
+
+    fn take_numbers(game: &mut Game) {
+        game.take_ir_epoch("epoch").unwrap();
+        game.set_play_clock(7);
+        *game
+            .card_runtime
+            .unfactored_mut(|runtime| &mut runtime.next_instance) = 9;
+        Arc::make_mut(
+            game.card_runtime
+                .unfactored_mut(|runtime| &mut runtime.instances),
+        )
+        .clear();
+    }
+
+    #[test]
+    fn numbering_keeps_facts_that_never_read_it() {
+        let mut game = game();
+        let before = game.content();
+        assert_eq!(zone_kind(&game), Ok(Some("field")));
+        take_numbers(&mut game);
+        assert!(game.content().same_inputs(&before));
+        assert_ne!(game.content().numbering, before.numbering);
+        assert!(held(&game, "source", |facts| &mut facts.object_type));
+        "hand".clone_into(&mut game.object_mut("source").unwrap().zone);
+        assert!(!game.content().same_inputs(&before));
+        assert!(!held(&game, "source", |facts| &mut facts.object_type));
+        assert_eq!(zone_kind(&game), Ok(Some("elsewhere")));
+    }
+
+    #[test]
+    fn facts_that_read_numbering_hold_only_while_it_holds() {
+        let mut game = game();
+        let first = epoch_parity(&game).unwrap();
+        // Another object's fact that reads the bound one is bound through it.
+        let read = |current: &Game| {
+            memoized(
+                current.content(),
+                current.locate("other").unwrap(),
+                |facts| &mut facts.keywords,
+                || epoch_parity(current).map(|_| Arc::default()),
+            )
+        };
+        drop(read(&game));
+        assert!(held(&game, "source", |facts| &mut facts.object_type));
+        assert!(held(&game, "other", |facts| &mut facts.keywords));
+        game.take_ir_epoch("epoch").unwrap();
+        assert!(!held(&game, "source", |facts| &mut facts.object_type));
+        assert!(!held(&game, "other", |facts| &mut facts.keywords));
+        assert_ne!(epoch_parity(&game), Ok(first));
     }
 }

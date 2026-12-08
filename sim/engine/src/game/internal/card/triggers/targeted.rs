@@ -15,7 +15,7 @@ impl Game {
         let cause = Cause::Effect {
             execution: execution.id,
         };
-        let before = SnapshotId(self.state.ir_epoch);
+        let before = SnapshotId(self.state.ir_epoch.value());
         for declaration in &execution.target_declarations {
             for (slot, object) in declaration.objects.iter().copied().enumerate() {
                 let holder = execution.object_id(object)?;

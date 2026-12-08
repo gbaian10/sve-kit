@@ -250,7 +250,7 @@ impl Game {
         }
         let mut candidates = Vec::new();
         let mut cause_traits = None;
-        let before = SnapshotId(self.state.ir_epoch);
+        let before = SnapshotId(self.state.ir_epoch.value());
         for id in members {
             let card_before = self.internal_current_reference(id)?;
             let player = player_id(&self.object(id)?.controller)?;
@@ -317,7 +317,7 @@ impl Game {
         for (card, mut occurrence) in plan.0 {
             if let Some((event, after)) = events.iter().find(|(event, _)| event.card_before == card)
             {
-                occurrence.header.after = SnapshotId(self.state.ir_epoch);
+                occurrence.header.after = SnapshotId(self.state.ir_epoch.value());
                 if occurrence
                     .ability
                     .node

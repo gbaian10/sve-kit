@@ -278,7 +278,7 @@ impl Game {
                 execution: execution.id,
             },
             execution.ability,
-            SnapshotId(self.state.ir_epoch),
+            SnapshotId(self.state.ir_epoch.value()),
         )?;
         let mut candidates = Vec::new();
         for (holder, ability) in matched {

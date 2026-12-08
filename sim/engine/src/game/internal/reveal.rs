@@ -324,7 +324,7 @@ impl Game {
         for (member, id) in current_members.iter().zip(&ids) {
             self.internal_record_reveal(execution, *member, id, located, top_placement)?;
         }
-        let before = SnapshotId(self.state.ir_epoch);
+        let before = SnapshotId(self.state.ir_epoch.value());
         let access = if located {
             RevealAccess::GrantLocation
         } else {

@@ -87,7 +87,7 @@ impl Game {
             return Err(unsupported("equipment instruction"));
         };
         check_catalog(self, &instruction.action)?;
-        let before = SnapshotId(self.state.ir_epoch);
+        let before = SnapshotId(self.state.ir_epoch.value());
         let source = execution
             .ability
             .ok_or_else(|| unsupported("equipment whole-card authority"))?;

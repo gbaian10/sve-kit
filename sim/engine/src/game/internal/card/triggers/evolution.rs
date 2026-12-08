@@ -137,7 +137,7 @@ impl Game {
         Ok(Some(EvolutionPlan {
             before: self.internal_characteristics(holder)?,
             original_cost,
-            at: SnapshotId(self.state.ir_epoch),
+            at: SnapshotId(self.state.ir_epoch.value()),
         }))
     }
 

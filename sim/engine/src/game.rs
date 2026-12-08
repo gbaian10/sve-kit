@@ -62,7 +62,7 @@ use object_table::{Locate, ObjectNumbers, ObjectSlot, ObjectTable};
 use player_state::{Leader, Member, Players, Pp, Seat, Zone, Zones};
 use randomness::{RandomCursors, RandomScripts};
 use rule_event::EventCause;
-use tracked::{Numbering, Tracked};
+use tracked::{Numbering, Tracked, Unfactored};
 use turn_state::{Flow, GameOutcome, Room, Turn};
 
 use serde::ser::Error as _;
@@ -273,8 +273,9 @@ struct State {
     next_group: u64,
     next_decision: u64,
     draws_failed: BTreeSet<String>,
+    /// Names snapshots, executions and question tokens; no derived fact reads it.
     #[serde(default)]
-    ir_epoch: u64,
+    ir_epoch: Unfactored<u64>,
     /// Typed physical identities; numbers are never reassigned within one game.
     #[serde(default)]
     ir_objects: ObjectNumbers,
@@ -302,8 +303,9 @@ struct State {
     ir_preventions: Vec<internal::PreventionState>,
     #[serde(default)]
     next_ir_effect: u64,
+    /// Orders proper plays; no derived fact reads it.
     #[serde(default)]
-    ir_play_clock: u64,
+    ir_play_clock: Unfactored<u64>,
 }
 
 /// A cloneable game. Only this type resolves effects, creates prompts and hides private state.
@@ -633,7 +635,7 @@ impl Game {
             next_group: 1,
             next_decision: 1,
             draws_failed: BTreeSet::new(),
-            ir_epoch: 0,
+            ir_epoch: Unfactored::new(0),
             ir_objects: ObjectNumbers::default(),
             next_ir_object: 0,
             ir_numeric: Arc::default(),
@@ -647,7 +649,7 @@ impl Game {
             ir_no_leader_attack: BTreeMap::new(),
             ir_preventions: Vec::new(),
             next_ir_effect: 0,
-            ir_play_clock: 0,
+            ir_play_clock: Unfactored::new(0),
         };
         for seat in Seat::ALL {
             state.knowledge.ensure(seat);
@@ -1047,6 +1049,29 @@ impl Game {
             ..Frame::default()
         })
     }
+    /// Takes the next IR epoch. The content keeps its version: no derived fact reads the epoch.
+    pub(in crate::game) fn take_ir_epoch(&mut self, exhausted: &'static str) -> Result<u64> {
+        let epoch = self.state.unfactored_mut(|state| &mut state.ir_epoch);
+        *epoch = epoch.checked_add(1).ok_or_else(|| invalid(exhausted))?;
+        Ok(*epoch)
+    }
+
+    /// Moves the IR epoch up to `floor` if it is behind, keeping the content's version.
+    pub(in crate::game) fn raise_ir_epoch(&mut self, floor: u64) {
+        let epoch = self.state.unfactored_mut(|state| &mut state.ir_epoch);
+        *epoch = (*epoch).max(floor);
+    }
+
+    /// Restores an IR epoch taken earlier, keeping the content's version.
+    pub(in crate::game) fn set_ir_epoch(&mut self, epoch: u64) {
+        *self.state.unfactored_mut(|state| &mut state.ir_epoch) = epoch;
+    }
+
+    /// Sets the proper play clock, keeping the content's version: no derived fact reads it.
+    pub(in crate::game) fn set_play_clock(&mut self, clock: u64) {
+        *self.state.unfactored_mut(|state| &mut state.ir_play_clock) = clock;
+    }
+
     fn bump(&mut self, key: &str, amount: i64) {
         let value = Arc::make_mut(&mut self.state.counters)
             .entry(key.into())

@@ -650,7 +650,7 @@ impl Game {
             group_members,
             domain: domain.clone(),
             facts,
-            snapshot: SnapshotId(self.state.ir_epoch),
+            snapshot: SnapshotId(self.state.ir_epoch.value()),
             conditional,
             distinct_names,
             names,
@@ -799,7 +799,7 @@ impl Game {
         }
         let seat = seat_name(wait.player)?;
         if self.internal_known_deck(seat)? != wait.deck
-            || self.state.ir_epoch
+            || self.state.ir_epoch.value()
                 != wait
                     .snapshot
                     .0
@@ -1106,7 +1106,7 @@ impl Game {
                 partition,
                 domain: domain.clone(),
                 deck: self.internal_known_deck(seat_name(player)?)?,
-                snapshot: SnapshotId(self.state.ir_epoch),
+                snapshot: SnapshotId(self.state.ir_epoch.value()),
                 facts,
             };
             return self.internal_wait(
@@ -1177,7 +1177,7 @@ impl Game {
         cards: Vec<ObjectRef>,
     ) -> Result<()> {
         if self.internal_known_deck(seat_name(wait.continuation.player)?)? != wait.deck
-            || self.state.ir_epoch
+            || self.state.ir_epoch.value()
                 != wait
                     .snapshot
                     .0

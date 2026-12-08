@@ -174,7 +174,7 @@ impl Game {
                 movable.push(id.clone());
             }
         }
-        let typed_entry_before = SnapshotId(self.state.ir_epoch);
+        let typed_entry_before = SnapshotId(self.state.ir_epoch.value());
         let destinations = self.movement_destinations(&movable, zone, frame)?;
         self.rule_carry_movement_ready(&movable, &destinations, carry_grants)?;
         self.emit_banish_instruction(&movable, &destinations, frame)?;

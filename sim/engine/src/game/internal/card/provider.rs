@@ -1,6 +1,10 @@
 use super::super::{Context, Execution, ObjectIdentities, player_id};
-use super::{Game, Result};
+use super::{ExecutionId, Game, Result};
 use crate::ir::Generation;
+
+// A provider only reads the board for a declaration and is no execution, so it must not borrow the
+// id of one: real executions are numbered from the IR epoch, far below this.
+const PROVIDER: ExecutionId = ExecutionId(u64::MAX);
 
 impl Game {
     pub(in crate::game::internal) fn provider_execution(
@@ -16,7 +20,8 @@ impl Game {
         );
         // Provider reads cannot recursively capture play counts or inherit private caller slots.
         // Well-formedness excludes AtPlay and AtResolution reads from provider conditions.
-        Ok(self.provider_card_execution(
+        // Providers never stamp what they read, so they need no play time either.
+        Ok(self.named_card_execution(
             Context {
                 source: source.into(),
                 generation: Generation(object.generation),
@@ -24,6 +29,8 @@ impl Game {
             },
             ids,
             Some(&object.zone),
+            PROVIDER,
+            0,
         ))
     }
 }

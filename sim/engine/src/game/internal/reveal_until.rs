@@ -56,7 +56,7 @@ impl Game {
             )?;
             let member = RuntimeObjectView {
                 object,
-                snapshot: SnapshotId(self.state.ir_epoch),
+                snapshot: SnapshotId(self.state.ir_epoch.value()),
             };
             revealed.push(member);
             if qualifies {

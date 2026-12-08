@@ -11,6 +11,7 @@ use crate::game::knowledge::PublishedKnowledge;
 use crate::game::limit_break::TREASURE;
 use crate::game::object_table::ObjectSlot;
 use crate::game::player::AdmissionGapReason;
+use crate::game::tracked::Unfactored;
 use crate::ir::TurnOperation;
 use crate::ir::attack_restrictions::is_required_static;
 use crate::ir::dice as ir_dice;
@@ -147,16 +148,18 @@ pub(in crate::game) struct CardRuntime {
     pub(in crate::game::internal) definitions: Arc<RuntimeCards>,
     resources: BTreeMap<String, String>,
     unadmitted: BTreeSet<String>,
-    pub(in crate::game::internal) instances: Arc<BTreeMap<PrintedInstanceKey, AbilityInstanceId>>,
+    // Ability instance numbers are issued on first use, never read by a derived fact.
+    pub(in crate::game::internal) instances:
+        Unfactored<Arc<BTreeMap<PrintedInstanceKey, AbilityInstanceId>>>,
     pub(in crate::game::internal) keyword_instances:
-        Arc<BTreeMap<GrantedInstanceKey, AbilityInstanceId>>,
+        Unfactored<Arc<BTreeMap<GrantedInstanceKey, AbilityInstanceId>>>,
     pub(in crate::game::internal) granted_definitions:
         BTreeMap<(String, AbilityId), admission::PlannedAbility>,
     links: BTreeMap<(u64, u64, u64, u64), AssociationId>,
     quotas: BTreeMap<(AbilityInstanceId, ConsumptionPoint), (TurnId, u64)>,
     mode_uses: Vec<ModeUse>,
     delayed: Vec<triggers::delayed::Installed>,
-    pub(in crate::game::internal) next_instance: u64,
+    pub(in crate::game::internal) next_instance: Unfactored<u64>,
     rule_ids: BTreeMap<String, RuleId>,
     pub(in crate::game) control: ExecutionControl,
     pub(in crate::game::internal) banish_play: BTreeMap<u32, play_restrictions::BanishPermission>,

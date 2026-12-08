@@ -91,7 +91,7 @@ impl Game {
                 execution: execution.id,
             },
             Some(source),
-            SnapshotId(self.state.ir_epoch),
+            SnapshotId(self.state.ir_epoch.value()),
         )?;
         let event = UbActivatedEvent {
             execution: execution.id,

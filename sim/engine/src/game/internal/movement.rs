@@ -1579,7 +1579,7 @@ impl Game {
         } else {
             Vec::new()
         };
-        let snapshot = SnapshotId(self.state.ir_epoch);
+        let snapshot = SnapshotId(self.state.ir_epoch.value());
         let MovementPlan {
             mut moves,
             mut plans,
@@ -1686,12 +1686,8 @@ impl Game {
         if kind == ZoneKind::Hand {
             self.player_movement_private_hand(player_mark, &ids);
         }
-        self.state.ir_epoch = self
-            .state
-            .ir_epoch
-            .checked_add(1)
-            .ok_or_else(|| invalid("IR epoch exhausted"))?;
-        let after_snapshot = SnapshotId(self.state.ir_epoch);
+        self.take_ir_epoch("IR epoch exhausted")?;
+        let after_snapshot = SnapshotId(self.state.ir_epoch.value());
         let group = self.group();
         for PlannedMove {
             result_index: index,

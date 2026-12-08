@@ -832,7 +832,7 @@ impl Game {
             });
             plans.push((id.to_owned(), subject, state, after, facets));
         }
-        let change_before = SnapshotId(self.state.ir_epoch);
+        let change_before = SnapshotId(self.state.ir_epoch.value());
         let installed = !plans.is_empty();
         if installed {
             self.state.next_ir_effect = self
@@ -840,11 +840,7 @@ impl Game {
                 .next_ir_effect
                 .checked_add(1)
                 .ok_or_else(|| invalid("numeric effect identities exhausted"))?;
-            self.state.ir_epoch = self
-                .state
-                .ir_epoch
-                .checked_add(1)
-                .ok_or_else(|| invalid("numeric commit identities exhausted"))?;
+            self.take_ir_epoch("numeric commit identities exhausted")?;
         }
         let installed_subjects = plans.iter().map(|(_, subject, ..)| *subject).collect();
         let mut changes = Vec::new();
@@ -867,7 +863,7 @@ impl Game {
                         subject: RuntimeHolder::Object { object: subject },
                         facets,
                         reason: StatChangeReason::Instruction,
-                        commit: CommitId(self.state.ir_epoch),
+                        commit: CommitId(self.state.ir_epoch.value()),
                         instruction: Some(instruction.id),
                     },
                 };

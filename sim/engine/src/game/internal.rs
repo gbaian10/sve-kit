@@ -823,15 +823,17 @@ impl Game {
         let execution = self
             .state
             .ir_epoch
+            .value()
             .checked_add(1)
             .ok_or_else(|| invalid("IR epoch exhausted"))?;
         let timestamp = self
             .state
             .ir_play_clock
+            .value()
             .checked_add(1)
             .ok_or_else(|| invalid("proper play time exhausted"))?;
-        self.state.ir_epoch = execution;
-        self.state.ir_play_clock = timestamp;
+        self.set_ir_epoch(execution);
+        self.set_play_clock(timestamp);
         let association = Arc::new(());
         self.prepared.insert(
             execution,
@@ -1358,7 +1360,7 @@ impl Game {
             && let Some(before) = before
         {
             if let Some(origin) = rollback {
-                self.state.ir_epoch = self.state.ir_epoch.max(before.state.ir_epoch);
+                self.raise_ir_epoch(before.state.ir_epoch.value());
                 self.restore_play_origin(Arc::unwrap_or_clone(origin), published, concealed)?;
             } else {
                 *self = before;
@@ -1387,10 +1389,10 @@ impl Game {
             Some(controller) => published.concealing(seat_name(controller)?, &origin),
             None => published,
         };
-        let epoch = self.state.ir_epoch;
+        let epoch = self.state.ir_epoch.value();
         self.restore_player_state(origin, &published)?;
         // An externally observed token must never become live again after rollback.
-        self.state.ir_epoch = self.state.ir_epoch.max(epoch);
+        self.raise_ir_epoch(epoch);
         self.refresh_internal_quick()
     }
 
@@ -1798,15 +1800,11 @@ impl Game {
         domain: InputDomain,
         wait: Wait,
     ) -> Result<()> {
-        self.state.ir_epoch = self
-            .state
-            .ir_epoch
-            .checked_add(1)
-            .ok_or_else(|| invalid("IR epoch exhausted"))?;
+        self.take_ir_epoch("IR epoch exhausted")?;
         let token = DecisionToken {
             execution: execution.id,
             decision,
-            epoch: self.state.ir_epoch,
+            epoch: self.state.ir_epoch.value(),
         };
         // Unrecorded producers must not inherit a preceding question's phase.
         execution.question_stage = None;
@@ -1857,11 +1855,7 @@ impl Game {
         execution: &mut Execution,
         action: impl FnOnce(&mut Self, &mut Execution) -> Result<()>,
     ) -> Result<()> {
-        self.state.ir_epoch = self
-            .state
-            .ir_epoch
-            .checked_add(1)
-            .ok_or_else(|| invalid("IR epoch exhausted"))?;
+        self.take_ir_epoch("IR epoch exhausted")?;
         let previous = self.card_runtime.control.active_source;
         self.card_runtime.control_mut().active_source = execution.ability;
         let result = action(self, execution);

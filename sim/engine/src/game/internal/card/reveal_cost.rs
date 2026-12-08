@@ -29,6 +29,7 @@ impl Game {
         let printing = self
             .card_runtime
             .instances
+            .get()
             .iter()
             .find_map(|((_, _, printing, _, _), instance)| {
                 (*instance == authority.instance).then_some(*printing)

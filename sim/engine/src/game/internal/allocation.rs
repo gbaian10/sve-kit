@@ -162,7 +162,7 @@ impl Game {
             execution,
             decision,
             &snapshot,
-            SnapshotId(self.state.ir_epoch),
+            SnapshotId(self.state.ir_epoch.value()),
             None,
         )
     }
