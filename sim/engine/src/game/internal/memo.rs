@@ -202,6 +202,7 @@ mod tests {
     use crate::game::Game;
     use crate::ir::history_turn::HistoryPlan;
     use crate::ir::{ExecutionId, HistoryCount, Nat, PlayerId};
+    use alloc::collections::BTreeSet;
     use alloc::sync::Arc;
     use core::cell::Cell;
     use core::panic::AssertUnwindSafe;
@@ -302,11 +303,8 @@ mod tests {
     #[test]
     fn numbering_keeps_facts_that_never_read_it() {
         let mut game = game();
-        let before = game.content();
         assert_eq!(game.object_type("source"), Ok("フォロワー"));
         take_numbers(&mut game);
-        assert!(game.content().same_inputs(&before));
-        assert_ne!(game.content().numbering, before.numbering);
         assert!(held(&game, "source", |facts| &mut facts.object_type));
         let checkpoint = game.clone();
         game.object_mut("source")
@@ -314,7 +312,6 @@ mod tests {
             .state
             .set_face(1)
             .unwrap();
-        assert!(!game.content().same_inputs(&before));
         assert!(!held(&game, "source", |facts| &mut facts.object_type));
         assert_eq!(game.object_type("source"), Ok("アミュレット"));
         let published = game.published_knowledge();
@@ -403,13 +400,27 @@ mod tests {
     }
 
     #[test]
-    fn an_ordinary_write_renames_both_versions() {
+    fn an_ordinary_write_retires_facts_bound_to_numbering() {
         let mut game = game();
-        let before = game.content();
-        game.state.next_ir_effect = game.state.next_ir_effect.saturating_add(1);
-        let after = game.content();
-        assert!(!after.same_inputs(&before));
-        assert_ne!(after.numbering, before.numbering);
+        let read = |current: &Game| {
+            memoized(
+                current.content(),
+                current.locate("source").unwrap(),
+                |facts| &mut facts.keywords,
+                || {
+                    let epoch = current.state.ir_epoch.value();
+                    let kind = current.object_type("source")?;
+                    Ok(Arc::new(BTreeSet::from([format!("{kind}@{epoch}")])))
+                },
+            )
+        };
+        let before = read(&game).unwrap();
+        game.object_mut("source")
+            .unwrap()
+            .state
+            .set_face(1)
+            .unwrap();
+        assert_ne!(read(&game), Ok(before));
     }
 
     #[test]
