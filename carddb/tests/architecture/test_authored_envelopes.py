@@ -2,7 +2,7 @@
 
 import json
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import pytest
 from pydantic import BaseModel, JsonValue, ValidationError
@@ -57,7 +57,7 @@ CASES = (
 def document(
     request: pytest.FixtureRequest,
 ) -> tuple[type[BaseModel], dict[str, JsonValue], str | None]:
-    model, path, former = request.param
+    model, path, former = cast("tuple[type[BaseModel], str, str | None]", request.param)
     raw = read_yaml(AUTHORED / path)
     assert isinstance(raw, dict)
     if model is Shard:

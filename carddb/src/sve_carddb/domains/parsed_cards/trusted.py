@@ -13,8 +13,10 @@ from pydantic import BaseModel
 @cache
 def _fields(model: type) -> dict[str, object]:
     if issubclass(model, BaseModel):
-        return {name: field.annotation for name, field in model.model_fields.items()}
-    return get_type_hints(model, include_extras=True)
+        return dict[str, object](
+            (name, field.annotation) for name, field in model.model_fields.items()
+        )
+    return dict[str, object](get_type_hints(model, include_extras=True))
 
 
 def _base(annotation: object) -> object:

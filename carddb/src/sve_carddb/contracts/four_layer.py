@@ -806,7 +806,7 @@ class Target(RecordData):
     ) -> set[str]:
         """Validate node arguments before source-bound expression dependencies are available."""
         slots = {slot.name: slot for slot in schema.slots}
-        used = set().union(
+        used = set[str]().union(
             *(_node_slots(node, slots, lang, forms) for node in self.nodes)
         )
         for node in self.nodes:
@@ -949,7 +949,7 @@ def _form_slots(
     if form is None:
         raise ValueError("Target requires a form in its own language")
     form.verify_arguments(node.args, slots)
-    return set.intersection(
+    return set[str].intersection(
         *(
             {
                 node.args[p.arg].slot
@@ -983,7 +983,7 @@ def _node_slots(
     if isinstance(node, CardNP):
         return _card_slots(node, slots)
     if isinstance(node, UnionNP):
-        used = set().union(
+        used = set[str]().union(
             *(_card_slots(branch, slots) for branch in node.args.branches)
         )
         if node.args.quantity is not None:

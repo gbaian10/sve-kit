@@ -219,13 +219,16 @@ def _domain(value: ClosedDomain, name: str) -> JsonValue:
         # Each source leaf carries its particular expression; unrelated additions do not change it.
         return {"type": value.type}
     if isinstance(value, QuantityDomain):
-        data = value.model_dump(
-            mode="json", exclude={"expressions", "context_expressions"}
-        )
-        data["modes"] = sorted(value.modes)
-        data["imports"] = sorted(value.imports)
-        return data
-    return value.model_dump(mode="json")
+        return {
+            **object_value(
+                value.model_dump(
+                    mode="json", exclude={"expressions", "context_expressions"}
+                )
+            ),
+            "modes": list[JsonValue](sorted(value.modes)),
+            "imports": list[JsonValue](sorted(value.imports)),
+        }
+    return object_value(value.model_dump(mode="json"))
 
 
 def _expressions(

@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass
 from functools import partial
 from math import isfinite
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from sve_carddb.export.read_api import (
     ExportError,
@@ -72,7 +72,7 @@ class Release:
 def _object(value: object, at: str) -> Json:
     if not isinstance(value, dict):
         raise ExportError(f"Scan manifest {at} must be an object")
-    return value
+    return cast("Json", value)
 
 
 def _positive(value: object, at: str) -> int:

@@ -2,6 +2,7 @@
 
 import re
 from dataclasses import dataclass
+from typing import cast
 from unicodedata import normalize
 
 # An unrestricted source NP includes both states; absence is not a non-token claim.
@@ -362,7 +363,7 @@ def compound_selection(after: str, before: str = "") -> tuple[str, bool] | None:
         second = _shared_set(first, match["next"])
     if second is None and match["next"] != "『X』":
         return None
-    return match["unit"], bool(match["limit"])
+    return cast("str", match["unit"]), bool(match["limit"])
 
 
 def compound_action(after: str, before: str) -> tuple[str, bool] | None:
@@ -382,7 +383,7 @@ def compound_action(after: str, before: str) -> tuple[str, bool] | None:
             return None
         tail = member["tail"]
         if _SERIES_ACTION.match(tail):
-            return start["unit"], bool(start["limit"])
+            return cast("str", start["unit"]), bool(start["limit"])
         if not tail.startswith(("か", "と")):
             return None
         first, tail = context, tail[1:]
@@ -404,14 +405,14 @@ def named_emission(before: str, after: str) -> str | None:
         if match.start("items") <= number < match.end("items") and prefix.count(
             "「"
         ) == prefix.count("」"):
-            return match["unit"]
+            return cast("str", match["unit"])
     return None
 
 
 def count_context(before: str) -> CountContext | None:
     """A complete counted NP supplies its zone; the later destination is never inspected."""
     if (quote := _QUOTED_SET.search(before)) and count_context(quote["np"]) is not None:
-        before = quote["np"]
+        before = cast("str", quote["np"])
     if before.endswith("それぞれ"):
         before = before.removesuffix("それぞれ").removesuffix("が")
     if constraint := _SET_CONSTRAINT.search(before):

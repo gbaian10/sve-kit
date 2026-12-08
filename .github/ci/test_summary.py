@@ -64,7 +64,9 @@ def safe_file(value: str) -> str:
     match = re.search(
         r"(?:^|/)((?:tests?/|src/|scripts/)[A-Za-z0-9_./-]+\.(?:py|tsx?|jsx?))$", value
     )
-    return match[1] if match and ".." not in match[1] else "unknown test file"
+    return (
+        cast("str", match[1]) if match and ".." not in match[1] else "unknown test file"
+    )
 
 
 def without_file_group(raw: str) -> str:
@@ -409,7 +411,7 @@ RUST_RESULT = re.compile(
 def rust_results(folder: Path) -> tuple[str, list[tuple[str, str, str, str]]]:
     """Return the raw log and its stable libtest result lines (passed, failed, ignored, seconds)."""
     source = (folder / "test.log").read_text(encoding="utf-8")
-    results = RUST_RESULT.findall(source)
+    results = cast("list[tuple[str, str, str, str]]", RUST_RESULT.findall(source))
     if not results:
         msg = "No Rust test result lines"
         raise ValueError(msg)

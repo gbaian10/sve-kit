@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, Literal
 
 from pydantic import JsonValue, model_validator
 
-from sve_carddb.core.json import canonical, digest
+from sve_carddb.core.json import canonical, digest, object_value
 from sve_carddb.core.models import Hash, RecordData, Text, UInt
 from sve_carddb.core.provenance import Version
 from sve_carddb.parse.html import Queryable, attribute, parse, select_all, select_one
@@ -70,7 +70,7 @@ class EffectPresence(RecordData):
 
     def value(self) -> dict[str, JsonValue]:
         """Expose the complete hashable evidence without card text."""
-        return self.model_dump(mode="json")
+        return object_value(self.model_dump(mode="json"))
 
 
 def _complete(face: LexborNode, region: Region, number: str) -> bool:

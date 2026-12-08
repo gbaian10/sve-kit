@@ -19,7 +19,7 @@ from sve_carddb.contracts.four_layer import (
     SlotRef,
     Target,
 )
-from sve_carddb.core.json import canonical
+from sve_carddb.core.json import canonical, object_value
 from sve_carddb.domains.translations.four_layer_derivation import derive_source
 from sve_carddb.domains.translations.four_layer_expressions import (
     definition,
@@ -39,8 +39,6 @@ from .test_four_layer_classification import source
 from .test_four_layer_n3 import n3_classifier
 
 if TYPE_CHECKING:
-    from pydantic import JsonValue
-
     from sve_carddb.contracts.four_layer import Node
 
 
@@ -301,7 +299,7 @@ def test_source_or_signature_layer_rejects_incompatible_pairs(
         )
     else:
         if mutation == "bound":
-            data: dict[str, JsonValue] = quantity.model_dump(mode="json")
+            data = object_value(quantity.model_dump(mode="json"))
             data["expr"] = {"kind": "bound", "import": "unknown"}
             values[name] = QuantitySpec.model_validate_json(canonical(data))
         elif mutation == "ordered_leaves":

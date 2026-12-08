@@ -187,7 +187,7 @@ def owner_row(owner: dict[str, JsonValue], fields: JsonValue) -> dict[str, JsonV
         "product_family": {"label": "name_unit_id"},
         "keyword": {"label": "name_unit_id", "effect": "definition_unit_id"},
     }
-    result: dict[str, JsonValue] = dict.fromkeys(columns[kind].values())
+    result: dict[str, JsonValue] = {column: None for column in columns[kind].values()}  # ruff: ignore[unnecessary-dict-comprehension-for-iterable] -- dict.fromkeys types the values as Any
     result |= {"translations": [], "sections": [], "actions": []}
     if kind in {"face_revision", "printing_face"}:
         result["name_concept_id"] = None

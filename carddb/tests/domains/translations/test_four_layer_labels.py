@@ -92,7 +92,9 @@ def test_vocabulary_label_requires_a_selection_or_the_requested_source_language(
                 "semantic_variant": "label-context",
             },
         )
-        use: dict[str, Value] = dict.fromkeys(db.columns("translation_use"))
+        use: dict[str, Value] = {  # ruff: ignore[unnecessary-dict-comprehension-for-iterable] -- dict.fromkeys types the values as Any
+            column: None for column in db.columns("translation_use")
+        }
         use.update(
             id="label-use",
             context_id="label-context",

@@ -179,7 +179,9 @@ def stored(compiled: CompiledSchema) -> Iterator[tuple[Database, Frame, SourceBi
                     "semantic_variant": "variant:synthetic",
                 },
             )
-            use: dict[str, Value] = dict.fromkeys(db.columns("translation_use"))
+            use: dict[str, Value] = {  # ruff: ignore[unnecessary-dict-comprehension-for-iterable] -- dict.fromkeys types the values as Any
+                column: None for column in db.columns("translation_use")
+            }
             use.update(
                 id="use:synthetic",
                 context_id="context:synthetic",
@@ -319,7 +321,9 @@ def test_all_owner_kinds_round_trip_bindings(
                 "semantic_variant": "variant:owner",
             },
         )
-        use: dict[str, Value] = dict.fromkeys(db.columns("translation_use"))
+        use: dict[str, Value] = {  # ruff: ignore[unnecessary-dict-comprehension-for-iterable] -- dict.fromkeys types the values as Any
+            column: None for column in db.columns("translation_use")
+        }
         use.update(id="use:owner", context_id="context:owner", field=field, **columns)
         db.insert("translation_use", use)
         write_binding(db, "use:owner", binding)

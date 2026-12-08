@@ -116,7 +116,7 @@ class _Files:
             for fragment in array(fragments)
             for f in (array(fragment),)
         ]
-        file = _description(raw) | {
+        file: Record = _description(raw) | {
             "key": key,
             "role": role,
             "purpose": purpose,
