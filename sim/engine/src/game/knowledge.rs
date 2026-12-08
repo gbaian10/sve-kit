@@ -970,8 +970,8 @@ impl Game {
             .knowledge
             .get(seat(perspective))
             .ok_or_else(|| invalid("invalid player object handle"))?;
-        // A restored save can repeat a handle; the first identifier in order wins, as it did
-        // when the table was keyed by identifier.
+        // A restored save can repeat a handle. Slots follow creation order, so the least
+        // identifier wins and the answer does not depend on when each object was created.
         knowledge
             .places
             .iter()

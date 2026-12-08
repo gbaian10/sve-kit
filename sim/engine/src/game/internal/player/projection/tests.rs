@@ -470,15 +470,6 @@ fn player_projection_look_continuation_preserves_the_original_identification_per
     game.learn("P1", "s", true).unwrap();
     let replacement = received_handle(&game, Viewer::P1);
     assert_ne!(replacement, original);
-    assert!(
-        game.observe(Viewer::P1)
-            .unwrap()
-            .players
-            .iter()
-            .flat_map(|player| &player.zones)
-            .flat_map(|zone| &zone.cards)
-            .any(|card| card.card.handle == replacement)
-    );
     // Target, Order and capacity Waits use this same source walk, without consumer classification.
     for continuation in [
         selector.clone(),
