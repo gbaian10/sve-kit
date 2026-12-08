@@ -19,7 +19,7 @@ use sha2::{Digest as _, Sha256};
 use std::io::{Write as _, stdout};
 use sve_battle_contract::Seat;
 use sve_engine::game::player::observation::Observation;
-use sve_engine::game::player::{Hypothesis, SpeculationError, SubmissionKind};
+use sve_engine::game::player::{Hypothesis, SpeculationError, SubmissionKind, Viewer};
 use sve_engine::policy::{
     Candidates, Meter, PolicyFailure, Speculation, Standing, Stop, THINK_CANDIDATES, material,
 };
@@ -168,6 +168,26 @@ struct Added {
     seen: Observation,
 }
 
+/// Where a game the expansion left stood, read after timing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Stood {
+    /// A seat must answer.
+    Asked,
+    /// The rules ended the game; no winner is a draw.
+    Finished(Option<Viewer>),
+    Fault,
+}
+
+impl Stood {
+    fn of(game: &Speculation) -> Self {
+        match game.standing() {
+            Standing::Asked { .. } => Self::Asked,
+            Standing::Finished { winner } => Self::Finished(winner),
+            Standing::Fault => Self::Fault,
+        }
+    }
+}
+
 /// Everything one expansion did, in order.
 #[derive(Debug)]
 struct Expansion {
@@ -177,6 +197,27 @@ struct Expansion {
     added: Vec<Added>,
     meter: Meter,
     ended: Ended,
+    /// Where each node never taken stood, by node number. An added node keeps only what its
+    /// seat saw, which does not tell whether the game had ended.
+    untaken: Vec<(usize, Stood)>,
+    /// Where each step that did not settle stopped, by step number: its charged faults miss a
+    /// game that could not go on without one.
+    unsettled: Vec<(usize, Stood)>,
+}
+
+/// The games an expansion leaves for after timing, by node or step number: the nodes it never
+/// took and the games of the steps that did not settle.
+#[derive(Default)]
+struct Left {
+    nodes: Vec<(usize, Speculation)>,
+    steps: Vec<(usize, Speculation)>,
+}
+
+fn stood(games: &[(usize, Speculation)]) -> Vec<(usize, Stood)> {
+    games
+        .iter()
+        .map(|(number, game)| (*number, Stood::of(game)))
+        .collect()
 }
 
 /// The nodes not yet taken, ordered by value, and the nodes added so far.
@@ -229,22 +270,28 @@ impl Frontier {
     }
 }
 
-fn expand(stop: &Stop<'_>, hypothesis: &Hypothesis, seed: u64) -> Expansion {
+fn expand(stop: &Stop<'_>, hypothesis: &Hypothesis, seed: u64) -> (Expansion, Left) {
     let mut meter = Meter::new(BUDGET);
+    let mut expansion = Expansion {
+        refusal: None,
+        taken: Vec::new(),
+        steps: Vec::new(),
+        added: Vec::new(),
+        meter,
+        ended: Ended::Refused,
+        untaken: Vec::new(),
+        unsettled: Vec::new(),
+    };
     let root = match stop.speculate(hypothesis, seed, &mut meter) {
         Ok(root) => root,
         Err(refusal) => {
-            return Expansion {
-                refusal: Some(refusal),
-                taken: Vec::new(),
-                steps: Vec::new(),
-                added: Vec::new(),
-                meter,
-                ended: Ended::Refused,
-            };
+            expansion.refusal = Some(refusal);
+            expansion.meter = meter;
+            return (expansion, Left::default());
         }
     };
     let mut frontier = Frontier::new(root);
+    let mut left = Left::default();
     let mut taken = Vec::new();
     let mut steps = Vec::new();
     let ended = 'expanding: loop {
@@ -288,26 +335,33 @@ fn expand(stop: &Stop<'_>, hypothesis: &Hypothesis, seed: u64) -> Expansion {
                     carried.kind,
                     SubmissionKind::Applied | SubmissionKind::Cancelled
                 );
-                if taken_up
-                    && carried.settled
-                    && !carried.returned
-                    && let Some(seen) = carried.after.observation()
-                {
-                    stepped.added = Some(frontier.add(index, candidate, carried.after, seen));
+                if carried.settled {
+                    if taken_up
+                        && !carried.returned
+                        && let Some(seen) = carried.after.observation()
+                    {
+                        stepped.added = Some(frontier.add(index, candidate, carried.after, seen));
+                    }
+                } else {
+                    left.steps.push((steps.len(), carried.after));
                 }
             }
             stepped.faults = meter.faults.saturating_sub(charged);
             steps.push(stepped);
         }
     };
-    Expansion {
-        refusal: None,
-        taken,
-        steps,
-        added: frontier.added,
-        meter,
-        ended,
-    }
+    let Frontier { nodes, added, .. } = frontier;
+    left.nodes = nodes
+        .into_iter()
+        .enumerate()
+        .filter_map(|(number, game)| game.map(|game| (number, game)))
+        .collect();
+    expansion.taken = taken;
+    expansion.steps = steps;
+    expansion.added = added;
+    expansion.meter = meter;
+    expansion.ended = ended;
+    (expansion, left)
 }
 
 /// Feeds formatted text straight into a hash, so a trace is hashed without being held whole.
@@ -383,6 +437,12 @@ pub(in crate::sampled) struct Summary {
     depth: u64,
     same_turn: u64,
     chain: u64,
+    /// Nodes never taken, and of them the games that had ended; steps that did not settle, and
+    /// of them the games that had faulted.
+    untaken: u64,
+    untaken_finished: u64,
+    unsettled: u64,
+    unsettled_faulted: u64,
     meter: Meter,
 }
 
@@ -408,6 +468,22 @@ impl Summary {
             depth: 0,
             same_turn: 0,
             chain: 0,
+            untaken: count(expansion.untaken.len()),
+            untaken_finished: count(
+                expansion
+                    .untaken
+                    .iter()
+                    .filter(|(_, stood)| matches!(stood, Stood::Finished(_)))
+                    .count(),
+            ),
+            unsettled: count(expansion.unsettled.len()),
+            unsettled_faulted: count(
+                expansion
+                    .unsettled
+                    .iter()
+                    .filter(|(_, stood)| *stood == Stood::Fault)
+                    .count(),
+            ),
             meter: expansion.meter,
         };
         for taken in &expansion.taken {
@@ -469,25 +545,31 @@ impl Summary {
 }
 
 /// Times one expansion from the stop, then proves and counts it while the stop is the host's.
-/// The trace, with every observation it keeps, is freed after the time is taken.
+/// Where the games it left stood is read between two timed spans, so the time still covers
+/// freeing every game it made. The trace, with every observation it keeps, is freed untimed.
 pub(super) fn run(probe: Probe<'_>, stop: &Stop<'_>) -> Measured {
     let (game, submission, _) = probe.point;
     let seed = think_seed(game, submission);
+    let expanding = || expand(stop, probe.hypothesis, seed);
     let mut cpu = None;
-    let expansion = match probe.mode {
+    let (mut expansion, left) = match probe.mode {
         Mode::Time => {
             let start = cpu_ns();
-            let expansion = black_box(expand(stop, probe.hypothesis, seed));
+            let expanded = black_box(expanding());
             cpu = Some(cpu_ns().saturating_sub(start));
-            expansion
+            expanded
         }
-        Mode::Trace => trace(|| expand(stop, probe.hypothesis, seed)),
-        Mode::Work => work(&format!("thinking:expand:{game}:{submission}"), || {
-            expand(stop, probe.hypothesis, seed)
-        }),
+        Mode::Trace => trace(expanding),
+        Mode::Work => work(&format!("thinking:expand:{game}:{submission}"), expanding),
     };
+    expansion.untaken = stood(&left.nodes);
+    expansion.unsettled = stood(&left.steps);
+    // Freeing the games is part of the expansion's cost; reading where they stood is not.
+    let start = cpu_ns();
+    drop(black_box(left));
+    let freed = cpu_ns().saturating_sub(start);
     Measured {
-        cpu,
+        cpu: cpu.map(|spent| spent.saturating_add(freed)),
         outcome: Outcome::Expanded(Summary::of(&expansion, stop.observation())),
         proof: proof(probe.inputs, probe.point, stop, &expansion),
     }
@@ -524,7 +606,7 @@ fn report_totals(fixture: &Fixture, timed: &Timed, runs: usize, medians: &[u64])
     let mut out = stdout().lock();
     writeln!(
         out,
-        "{} timed_cpu_ns={} median_cpu_ns={} wall_ns={} peak_kib={} peak_reset={} points={} ended_budget={} ended_frontier={} ended_refused={} taken={} listed={} steps={} valued={} unobserved={} unasked={} finished={} faulted={} unlisted={} failed={} same_turn={} depth_max={} chain_max={} edges={} rejected={} faults={} copies={} candidates={}",
+        "{} timed_cpu_ns={} median_cpu_ns={} wall_ns={} peak_kib={} peak_reset={} points={} ended_budget={} ended_frontier={} ended_refused={} taken={} listed={} steps={} valued={} unobserved={} unasked={} finished={} faulted={} unlisted={} failed={} same_turn={} depth_max={} chain_max={} edges={} rejected={} faults={} copies={} candidates={} untaken={} untaken_finished={} unsettled={} unsettled_faulted={}",
         identity(fixture, Measure::Expand, "time", runs),
         timed.runs.iter().flatten().sum::<u64>(),
         medians.iter().sum::<u64>(),
@@ -553,6 +635,10 @@ fn report_totals(fixture: &Fixture, timed: &Timed, runs: usize, medians: &[u64])
         total(|expansion| expansion.meter.faults),
         total(|expansion| expansion.meter.copies),
         total(|expansion| expansion.candidates),
+        total(|expansion| expansion.untaken),
+        total(|expansion| expansion.untaken_finished),
+        total(|expansion| expansion.unsettled),
+        total(|expansion| expansion.unsettled_faulted),
     )
     .unwrap();
 }
