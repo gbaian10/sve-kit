@@ -416,11 +416,28 @@ struct HandleEntry {
     index: HandlePeriod,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Clone, Default)]
 struct PublishedSeat {
     issued: HandleHighWater,
     places: Arc<Places>,
     faces: Arc<BTreeSet<KnownFace>>,
+}
+
+// Print handles by identifier, as the seat's knowledge does, not in slot order.
+impl fmt::Debug for PublishedSeat {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let handles = self
+            .places
+            .iter()
+            .flatten()
+            .filter_map(|place| Some((&*place.id, place.handle.as_ref()?)))
+            .collect::<BTreeMap<_, _>>();
+        f.debug_struct("PublishedSeat")
+            .field("issued", &self.issued)
+            .field("handles", &handles)
+            .field("faces", &self.faces)
+            .finish()
+    }
 }
 
 impl PublishedSeat {
@@ -953,11 +970,13 @@ impl Game {
             .knowledge
             .get(seat(perspective))
             .ok_or_else(|| invalid("invalid player object handle"))?;
+        // A restored save can repeat a handle; the first identifier in order wins, as it did
+        // when the table was keyed by identifier.
         knowledge
             .places
             .iter()
             .enumerate()
-            .find_map(|(index, place)| {
+            .filter_map(|(index, place)| {
                 let place = place.as_ref()?;
                 let slot = ObjectSlot::at(index);
                 (place.handle.as_ref()?.value.as_ref() == handle.as_str()
@@ -965,6 +984,7 @@ impl Game {
                 .then(|| self.state.objects.id_at(slot))
                 .flatten()
             })
+            .min()
             .ok_or_else(|| invalid("invalid player object handle"))
     }
 

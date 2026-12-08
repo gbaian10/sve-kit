@@ -2,7 +2,7 @@ use super::*;
 use crate::catalog::Catalog;
 use crate::game::internal::{Context, DecisionToken, DecisionView, OrderCard};
 use crate::game::player::observation as native_cost;
-use crate::game::player::{CardOption, Command, Input, SubmissionKind};
+use crate::game::player::{CardOption, Command, Input, ObjectHandle, SubmissionKind};
 use crate::game::turn_state::{EndStage, Flow};
 use crate::ir::{Binding, DecisionId, ExecutionId, Generation, Program, ReceiptId, ScopeId};
 use alloc::sync::Arc;
@@ -36,6 +36,21 @@ fn game_in(zone: &str) -> Game {
 
 fn game() -> Game {
     game_in("field")
+}
+
+/// The handle `viewer` receives for the game's only physical card.
+fn received_handle(game: &Game, viewer: Viewer) -> ObjectHandle {
+    let mut handles = game
+        .observe(viewer)
+        .unwrap()
+        .players
+        .into_iter()
+        .flat_map(|player| player.zones)
+        .flat_map(|zone| zone.cards)
+        .map(|card| card.card.handle);
+    let handle = handles.next().unwrap();
+    assert!(handles.next().is_none(), "the game holds one physical card");
+    handle
 }
 
 #[test]
@@ -266,13 +281,7 @@ fn player_projection_card_lists_have_no_authority_object_field() {
             &links,
         )
         .unwrap();
-    let expected = game
-        .state
-        .knowledge
-        .get("P1")
-        .unwrap()
-        .handle(&game.state.objects, "s")
-        .unwrap();
+    let expected = received_handle(&game, Viewer::P1);
     assert_eq!(
         choices,
         vec![CardOption {
@@ -380,13 +389,7 @@ fn player_projection_candidate_links_do_not_rebind_after_shuffle_and_relearning(
         None
     );
     game.learn("P1", "s", true).unwrap();
-    let original = game
-        .state
-        .knowledge
-        .get("P1")
-        .unwrap()
-        .handle(&game.state.objects, "s")
-        .unwrap();
+    let original = received_handle(&game, Viewer::P1);
     let links = CandidateLinks::capture(&game, &execution, [reference]).unwrap();
     assert_eq!(
         links.observed(&game, Viewer::P1, Some(reference)).unwrap(),
@@ -410,13 +413,7 @@ fn player_projection_candidate_links_do_not_rebind_after_shuffle_and_relearning(
         None
     );
     game.learn("P1", "s", true).unwrap();
-    let replacement = game
-        .state
-        .knowledge
-        .get("P1")
-        .unwrap()
-        .handle(&game.state.objects, "s")
-        .unwrap();
+    let replacement = received_handle(&game, Viewer::P1);
     assert_ne!(replacement, original);
     let before = format!("{game:?}");
     for _ in 0..3_u8 {
@@ -460,13 +457,7 @@ fn player_projection_look_continuation_preserves_the_original_identification_per
         binding: Binding::new(2, ScopeId(0)),
         predicate: Box::new(Expr::Literal(Bool(true))),
     };
-    let original = game
-        .state
-        .knowledge
-        .get("P1")
-        .unwrap()
-        .handle(&game.state.objects, "s")
-        .unwrap();
+    let original = received_handle(&game, Viewer::P1);
     let current =
         CandidateLinks::for_selectors(&game, &execution, [reference], [&selector]).unwrap();
     assert_eq!(
@@ -477,13 +468,7 @@ fn player_projection_look_continuation_preserves_the_original_identification_per
     );
     game.shuffle("P1", &["s".into()]).unwrap();
     game.learn("P1", "s", true).unwrap();
-    let replacement = game
-        .state
-        .knowledge
-        .get("P1")
-        .unwrap()
-        .handle(&game.state.objects, "s")
-        .unwrap();
+    let replacement = received_handle(&game, Viewer::P1);
     assert_ne!(replacement, original);
     assert!(
         game.observe(Viewer::P1)
