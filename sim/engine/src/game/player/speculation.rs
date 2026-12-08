@@ -22,6 +22,8 @@ use core::result;
 
 #[cfg(test)]
 mod deferred_answers;
+#[cfg(test)]
+mod fault_rollback;
 
 #[cfg(all(test, feature = "runner"))]
 #[path = "../../../tests/selfplay/speculation.rs"]
