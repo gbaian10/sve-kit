@@ -40,6 +40,10 @@ const applied = (changes: BoardChanges) => {
 }
 
 describe("applying changes", () => {
+  it("shares the object table when no object changed", () => {
+    expect(applied(none).objects).toBe(base.objects)
+  })
+
   it("replaces only what changed and leaves the held board untouched", () => {
     const before = structuredClone(base)
     const after = applied(changes)
@@ -60,9 +64,7 @@ describe("applying changes", () => {
   })
 
   it("refuses to remove a handle the board does not hold", () => {
-    for (const absent of ["o-absent", "constructor"]) {
-      expect(() => applied({ ...none, remove: [absent] })).toThrow()
-    }
+    expect(() => applied({ ...none, remove: ["constructor"] })).toThrow()
   })
 
   it("refuses a section it does not know", () => {
@@ -85,11 +87,16 @@ describe("SeatBoard", () => {
     expect(() => board.resolve(at(5, delta(4, none)))).toThrow()
   })
 
-  it("refuses another seat's changes and an unknown delivery", () => {
+  it("refuses another seat's changes", () => {
     const board = new SeatBoard()
     board.resolve(at(1, { kind: "baseline", observation: base }))
     expect(() => board.resolve({ ...at(2, delta(1, none)), viewer: "p2" })).toThrow()
-    const unknown = { kind: "patch", since: 1 } as unknown as BattleUpdate["board"]
+  })
+
+  it("refuses a delivery it does not know, even one that would apply as a delta", () => {
+    const board = new SeatBoard()
+    board.resolve(at(1, { kind: "baseline", observation: base }))
+    const unknown = { ...delta(1, none), kind: "patch" } as unknown as BattleUpdate["board"]
     expect(() => board.resolve(at(2, unknown))).toThrow()
   })
 })

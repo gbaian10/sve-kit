@@ -18,16 +18,27 @@ export function boardOf(update: BattleUpdate): BattleObservation {
 
 /** `board` with `changes` applied; unchanged parts are shared, never copied. */
 function applyChanges(board: BattleObservation, changes: BoardChanges): BattleObservation {
-  const objects = { ...board.objects }
-  for (const handle of changes.remove) {
-    // Own keys only, as in Rust's map: an inherited name such as `constructor` is not on the board.
-    if (!Object.hasOwn(objects, handle)) throw new BoardMismatch()
-    // The handle is a key of this fresh copy only.
-    // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
-    delete objects[handle]
+  const upserts = Object.entries(changes.upsert)
+  let objects = board.objects
+  if (changes.remove.length > 0 || upserts.length > 0) {
+    objects = { ...board.objects }
+    for (const handle of changes.remove) {
+      // Own keys only, as in Rust's map: an inherited name such as `constructor` is not on the board.
+      if (!Object.hasOwn(objects, handle)) throw new BoardMismatch()
+      // The handle is a key of this fresh copy only.
+      // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
+      delete objects[handle]
+    }
+    // Defined, not assigned: a handle such as `__proto__` stays a plain key, as in Rust's map.
+    for (const [handle, view] of upserts)
+      Object.defineProperty(objects, handle, {
+        value: view,
+        writable: true,
+        enumerable: true,
+        configurable: true,
+      })
   }
-  // Spread defines every handle as an own key, `__proto__` included, as Rust's map stores it.
-  const next: BattleObservation = { ...board, objects: { ...objects, ...changes.upsert } }
+  const next: BattleObservation = { ...board, objects }
   for (const section of changes.replace) replace(next, section)
   return next
 }
