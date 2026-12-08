@@ -30,6 +30,12 @@ impl InputCache {
         self.0.is_some()
     }
 
+    /// For a position frozen behind an `Arc` until it is restored, such as a declaration's
+    /// origin: the input is worked out once, on first read.
+    pub(in crate::game) const fn lazy() -> Self {
+        Self(Some(OnceLock::new()))
+    }
+
     pub(super) fn prepared(question: Question) -> Self {
         let input = Self::split(Box::new(question));
         Self(Some(OnceLock::from(Arc::new(input))))
@@ -224,3 +230,6 @@ impl HostedGame {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
