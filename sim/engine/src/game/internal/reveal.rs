@@ -415,11 +415,12 @@ impl Game {
             if matches!(current.zone.as_str(), "hand" | "deck" | "evolve_deck") {
                 let owner = current.owner.clone();
                 let own_hand = current.zone == "hand";
-                let state = &mut *self.state;
                 for viewer in grant.newly_located {
-                    if !(own_hand && viewer == owner)
-                        && let Some(known) = state.knowledge.get_mut(&viewer)
-                    {
+                    if own_hand && viewer == owner {
+                        continue;
+                    }
+                    let state = &mut *self.state;
+                    if let Some(known) = state.knowledge.get_mut(&viewer) {
                         // Remember the printed card, but never locate its later private slot.
                         known.forget_location(&state.objects, &grant.id);
                     }

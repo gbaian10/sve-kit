@@ -178,7 +178,7 @@ impl Knowledge {
     }
 
     /// Files a knowledge read from a save at the slots of its state's object table.
-    pub(super) fn resolve(&mut self, objects: &ObjectTable) -> Result<()> {
+    fn resolve(&mut self, objects: &ObjectTable) -> Result<()> {
         let Some(saved) = self.saved.take() else {
             return Ok(());
         };
@@ -419,11 +419,7 @@ struct HandleEntry {
 #[derive(Debug, Clone, Default)]
 struct PublishedSeat {
     issued: HandleHighWater,
-    #[expect(
-        clippy::rc_buffer,
-        reason = "Shared with the seat's knowledge as published."
-    )]
-    places: Arc<Vec<Option<Place>>>,
+    places: Arc<Places>,
     faces: Arc<BTreeSet<KnownFace>>,
 }
 
@@ -1001,15 +997,7 @@ impl Game {
                         .state
                         .objects
                         .slot(id)
-                        .and_then(|slot| branch.seen.get(slot.index())?.as_ref())
-                        .filter(|(remembered, _)| **remembered == *id)
-                        .or_else(|| {
-                            branch
-                                .seen
-                                .iter()
-                                .flatten()
-                                .find(|(remembered, _)| **remembered == *id)
-                        });
+                        .and_then(|slot| branch.seen.get(slot.index())?.as_ref());
                     if let Some((_, memory)) = memory
                         && let Some(slot) = target_state.objects.slot(id)
                         && !knowledge
@@ -1056,7 +1044,7 @@ impl Game {
                         .then(|| (Arc::clone(&place.id), slot))
                 })
                 .collect::<Vec<_>>();
-            // Learn again in identifier order, as before slots keyed the table.
+            // Issuance keeps input order among equal location keys, so relearn by identifier.
             interrupted.sort_unstable_by(|(left, _), (right, _)| left.cmp(right));
             for &(_, slot) in &interrupted {
                 // Reissuing a handle does not change what the restored position discloses.
