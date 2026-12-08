@@ -20,6 +20,9 @@ use alloc::sync::Arc;
 use core::fmt;
 use core::result;
 
+#[cfg(test)]
+mod deferred_answers;
+
 #[cfg(all(test, feature = "runner"))]
 #[path = "../../../tests/selfplay/speculation.rs"]
 mod tests;

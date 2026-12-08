@@ -186,10 +186,15 @@ impl Speculation {
     }
 
     /// The seat's own projection of this game. It costs about as much as a decision, so ask
-    /// for it only where a position is scored. `None` when the rules could not continue.
+    /// for it only where a position is scored. `None` when the rules are known not to continue.
+    /// The answers to a main action or Quick window are not listed for this: a failure that
+    /// only listing them finds surfaces where they are asked for, in [`Self::candidates`],
+    /// [`Self::standing`] or a step.
     #[must_use]
     pub fn observation(&self) -> Option<Observation> {
-        if matches!(self.open(), Err(Closed::Fault)) {
+        // Listing costs a declaration probe per candidate, and most scored positions are never
+        // expanded.
+        if self.game.deferred_question().is_none() && matches!(self.open(), Err(Closed::Fault)) {
             return None;
         }
         self.observe_position()
