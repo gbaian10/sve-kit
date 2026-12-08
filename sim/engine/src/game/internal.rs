@@ -1459,6 +1459,14 @@ impl Game {
         Ok(ObjectIdentities::Numbered(self.state.ir_objects.clone()))
     }
 
+    /// What `internal_identities` would return, numbering a private copy instead of this game.
+    fn current_identities(&self) -> Result<ObjectIdentities> {
+        let mut numbers = self.state.ir_objects.clone();
+        let mut next = self.state.next_ir_object;
+        numbers.assign(&self.state.objects, &mut next)?;
+        Ok(ObjectIdentities::Numbered(numbers))
+    }
+
     fn internal_context(&self, context: &Context) -> Result<()> {
         seat_name(context.controller)?;
         let source = self.object(&context.source)?;
