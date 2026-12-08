@@ -11,6 +11,7 @@ use crate::game::object_state::{Flag, ObjectNumber, ObjectText};
 use crate::ir::AttackEvent;
 use crate::ir::LimitBreakState;
 use crate::ir::ObjectRelation;
+use crate::ir::ScopeId;
 use crate::ir::dice as ir_dice;
 use crate::ir::events::attack::target_plan;
 use crate::ir::history_turn::public::damaged_plan;
@@ -27,7 +28,7 @@ use crate::ir::{
     ObjectReceipt, ObjectView, PlayerRead, ReceiptId, Role, SelectionView, SnapshotFields,
 };
 use crate::ir::{NumericProperty, Posture, PostureRead};
-use alloc::collections::BTreeSet;
+use alloc::collections::{BTreeSet, btree_map};
 use core::convert::identity;
 
 impl Execution {
@@ -603,7 +604,42 @@ impl Execution {
         Ok(())
     }
 
+    /// Captures every value from the entry state, each blind to the others, then keeps the new
+    /// slots in order; the first failure still keeps the slots captured before it.
     pub(super) fn captures(&mut self, game: &Game, captures: &[Capture]) -> Result<()> {
+        // A player capture switches procedures, which can bring in more slots than its own.
+        if captures
+            .iter()
+            .any(|capture| matches!(capture, Capture::Player { .. }))
+        {
+            return self.isolated_captures(game, captures);
+        }
+        let mut found = Vec::with_capacity(captures.len());
+        let mut failure = None;
+        for capture in captures {
+            match self.captured(game, capture) {
+                Ok(slot) => found.push(slot),
+                Err(error) => {
+                    failure = Some(error);
+                    break;
+                }
+            }
+        }
+        let mut values = BTreeSet::new();
+        for (key, value) in found {
+            // Only this loop adds slots, so an entry slot is one present before it.
+            if values.contains(&key) {
+                return Err(invalid("duplicate capture slot"));
+            }
+            if let btree_map::Entry::Vacant(slot) = self.slots.entry(key) {
+                values.insert(key);
+                slot.insert(value);
+            }
+        }
+        failure.map_or(Ok(()), Err)
+    }
+
+    fn isolated_captures(&mut self, game: &Game, captures: &[Capture]) -> Result<()> {
         let entry = self.clone();
         let mut values = BTreeSet::new();
         for capture in captures {
@@ -622,6 +658,16 @@ impl Execution {
     }
 
     pub(super) fn capture(&mut self, game: &Game, capture: &Capture) -> Result<()> {
+        let (key, value) = self.captured(game, capture)?;
+        if let Slot::Player(player) = value {
+            self.switch_procedure_player(key, player);
+        }
+        self.slots.insert(key, value);
+        Ok(())
+    }
+
+    /// The slot `capture` fills, read from this execution as it stands.
+    fn captured(&self, game: &Game, capture: &Capture) -> Result<((ScopeId, u64), Slot)> {
         let (key, value) = match capture {
             Capture::Integer { value, into, .. } => (
                 into.binding.key(),
@@ -676,11 +722,7 @@ impl Execution {
             }
             _ => return Err(unsupported("capture domain")),
         };
-        if let Slot::Player(player) = value {
-            self.switch_procedure_player(key, player);
-        }
-        self.slots.insert(key, value);
-        Ok(())
+        Ok((key, value))
     }
 
     fn frozen_integer(&self, frozen: &IntFrozen) -> Result<Int> {
