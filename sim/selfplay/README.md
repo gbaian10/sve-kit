@@ -835,20 +835,19 @@ workload rather than natural frequencies.
 
 Time mode first checks the file's proof, the pinned inputs, and the count and order of the points.
 It then replays each match up to its last point. At each point the think is timed on the stop
-the host has just built for the seat, before the replay gives the recorded answer. The same
-thinks on copies of the stops, kept until the match was replayed, took about 27% more CPU time.
-`SVE_BENCH_RUNS` replays each match that many times before the next one. A point's proof hashes
-its coordinates, the authorized observation and question, the command or error the seat
-returned, the complete thought and any refusal. It is taken while the stop is still the host's,
-and the run reports results after all proofs match.
+the host has just built for the seat, before the replay gives the recorded answer.
+`SVE_BENCH_RUNS` replays each match that many times before the next one. The benchmark hashes
+the point's coordinates, authorized observation and question, returned command or error,
+complete thought and any refusal after timing and before replay advances. It reports results
+after the proof matches on every repetition.
 
 The time, trace and work reports identify the set's proof, the measurement, mode and run count.
 Time mode gives `timed_cpu_ns` (every timed think), `median_cpu_ns` (per-point medians), wall time
 from replay through proof checks, peak RSS and work totals.
 Sums and percentiles by tag and candidate count follow, then one `point` line per point. Points
-of one match are correlated, so the percentiles
-describe this workload without intervals. Compare runs with the same proof, mode, run count
-and total field, using process totals paired in blocks.
+of one match are correlated, so the percentiles describe this workload without intervals.
+Compare runs with the same replay timing method, proof, mode, run count and total field, using
+process totals paired in blocks.
 
 ```bash
 SVE_BENCH_SAMPLED=thinking SVE_BENCH_MODE=time taskset -c 2 \

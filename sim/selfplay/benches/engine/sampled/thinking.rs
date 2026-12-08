@@ -213,7 +213,6 @@ impl Fixture {
         hex(unproved.jsonl().as_bytes())
     }
 
-    /// The points of each match, in match order, with what a replay keeps of each.
     fn by_game(&self) -> BTreeMap<usize, Vec<(usize, Seat)>> {
         let mut games = BTreeMap::<_, Vec<_>>::new();
         for (game, submission, seat, _, _) in &self.points {
@@ -678,27 +677,25 @@ struct Replayed {
 
 /// The points of one match to think on during its replay, in submission order, and how.
 #[derive(Clone, Copy)]
-struct Thinks<'run> {
+struct ReplayProbes<'run> {
     game: usize,
     points: &'run [(usize, Seat)],
     mode: Mode,
     inputs: &'run str,
 }
 
-/// Replays `played` for at most `limit` submissions. At each of `thinks`' points, which must be
-/// its seat's decision points, a probe thinks on the stop first. With `trail`, each consultation
-/// is hashed.
+/// Replay uses the recorded answers even when probes think on sampled stops.
 fn replay(
     played: &Played,
     pool: &[decks::PooledDeck],
     limit: usize,
     trail: bool,
-    thinks: Option<Thinks<'_>>,
+    probes: Option<ReplayProbes<'_>>,
 ) -> Replayed {
     let (mut session, hypothesis) = open_match(played.spec(), pool);
     let mut players = [Viewer::P1, Viewer::P2]
         .map(|viewer| Replaying::new(viewer, &played.answers[usize::from(viewer == Viewer::P2)]));
-    let points = thinks.map_or(&[][..], |thinks| thinks.points);
+    let points = probes.map_or(&[][..], |probes| probes.points);
     let mut wanted = points.iter().copied().peekable();
     let mut measured = Vec::with_capacity(points.len());
     let mut hashes = Vec::new();
@@ -707,16 +704,16 @@ fn replay(
             break;
         };
         let sampled = wanted.next_if(|(point, _)| *point == submission);
-        if let (Some((_, expected)), Some(thinks)) = (sampled, thinks) {
+        if let (Some((_, expected)), Some(probes)) = (sampled, probes) {
             assert_eq!(
                 seat, expected,
                 "submission {submission} is the other seat's"
             );
             players[at(seat)].probe = Some(Probe {
-                point: (thinks.game, submission, seat),
-                mode: thinks.mode,
+                point: (probes.game, submission, seat),
+                mode: probes.mode,
                 hypothesis: &hypothesis,
-                inputs: thinks.inputs,
+                inputs: probes.inputs,
             });
         }
         let consulted = consult(&mut session, submission, seat, &mut players[at(seat)]);
@@ -740,7 +737,7 @@ fn replay(
 }
 
 /// Replays a match up to its last point, thinking at each.
-fn think_through(
+fn probe_match(
     fixture: &Fixture,
     game: usize,
     points: &[(usize, Seat)],
@@ -748,14 +745,14 @@ fn think_through(
     pool: &[decks::PooledDeck],
 ) -> Vec<Measured> {
     let last = points.last().unwrap().0;
-    let thinks = Thinks {
+    let probes = ReplayProbes {
         game,
         points,
         mode,
         inputs: &fixture.header.inputs,
     };
     let played = &fixture.header.games[game];
-    replay(played, pool, last.saturating_add(1), false, Some(thinks)).measured
+    replay(played, pool, last.saturating_add(1), false, Some(probes)).measured
 }
 
 /// Checks that the recorded answers replay `game` consultation for consultation.
@@ -859,7 +856,7 @@ fn census(eligible: &[Eligible], chosen: &BTreeSet<usize>) {
 fn pin(fixture: &mut Fixture, pool: &[decks::PooledDeck]) {
     let mut proofs = Vec::with_capacity(POINTS);
     for (game, points) in fixture.by_game() {
-        let measured = think_through(fixture, game, &points, Mode::Time, pool);
+        let measured = probe_match(fixture, game, &points, Mode::Time, pool);
         proofs.extend(measured.into_iter().map(|think| think.proof));
     }
     for (point, proof) in fixture.points.iter_mut().zip(proofs) {
@@ -1034,8 +1031,7 @@ struct Timed {
     peak_reset: bool,
 }
 
-/// Replays each match `runs` times before the next, timing one think at each of its points; the
-/// proofs of the first replay are checked against the pinned ones.
+/// Replays each match `runs` times before the next, timing one think at each of its points.
 fn time(fixture: &Fixture, pool: &[decks::PooledDeck], mode: Mode, runs: usize) -> Timed {
     let peak_reset = restart_peak();
     let start = Instant::now();
@@ -1046,18 +1042,21 @@ fn time(fixture: &Fixture, pool: &[decks::PooledDeck], mode: Mode, runs: usize) 
     for (game, points) in fixture.by_game() {
         let mut first = Vec::new();
         for (run, times) in timed_runs.iter_mut().enumerate() {
-            let measured = think_through(fixture, game, &points, mode, pool);
+            let measured = probe_match(fixture, game, &points, mode, pool);
             times.extend(measured.iter().filter_map(|think| think.cpu));
             if run == 0 {
                 first = measured;
             } else {
-                assert!(
-                    measured
-                        .iter()
-                        .zip(&first)
-                        .all(|(again, then)| again.answered == then.answered),
-                    "a think answered otherwise on another run"
-                );
+                // Each replay rebuilds the stop, so an equal answer alone is insufficient.
+                for ((submission, seat), (again, then)) in
+                    points.iter().zip(measured.iter().zip(&first))
+                {
+                    assert!(
+                        again.answered == then.answered && again.proof == then.proof,
+                        "match {game}, submission {submission}, seat {seat:?}: think or stop changed on run {}",
+                        run.saturating_add(1)
+                    );
+                }
             }
         }
         for (point, think) in pinned.by_ref().take(points.len()).zip(&first) {
@@ -1176,9 +1175,9 @@ pub(super) fn measure(pool: &[decks::PooledDeck]) {
             let mut allocs = vec![Vec::with_capacity(POINTS); runs];
             let mut reallocs = vec![Vec::with_capacity(POINTS); runs];
             let mut traced = allocations.into_iter();
-            for keep in fixture.by_game().values() {
+            for points in fixture.by_game().values() {
                 for (run_allocs, run_reallocs) in allocs.iter_mut().zip(&mut reallocs) {
-                    for count in traced.by_ref().take(keep.len()) {
+                    for count in traced.by_ref().take(points.len()) {
                         run_allocs.push(count.allocations);
                         run_reallocs.push(count.reallocations);
                     }
