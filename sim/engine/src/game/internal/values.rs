@@ -28,7 +28,7 @@ use crate::ir::{
     ObjectReceipt, ObjectView, PlayerRead, ReceiptId, Role, SelectionView, SnapshotFields,
 };
 use crate::ir::{NumericProperty, Posture, PostureRead};
-use alloc::collections::{BTreeSet, btree_map};
+use alloc::collections::BTreeSet;
 use core::convert::identity;
 
 impl Execution {
@@ -614,40 +614,31 @@ impl Execution {
         {
             return self.isolated_captures(game, captures);
         }
-        let mut found = Vec::with_capacity(captures.len());
-        let mut failure = None;
-        for capture in captures {
-            match self.captured(game, capture) {
-                Ok(slot) => found.push(slot),
-                Err(error) => {
-                    failure = Some(error);
-                    break;
+        let mut new_slots = Vec::with_capacity(captures.len());
+        let mut new_keys = BTreeSet::new();
+        let result = captures.iter().try_for_each(|capture| {
+            let (key, value) = self.captured(game, capture)?;
+            if !self.slots.contains_key(&key) {
+                if !new_keys.insert(key) {
+                    return Err(invalid("duplicate capture slot"));
                 }
+                new_slots.push((key, value));
             }
-        }
-        let mut values = BTreeSet::new();
-        for (key, value) in found {
-            // Only this loop adds slots, so an entry slot is one present before it.
-            if values.contains(&key) {
-                return Err(invalid("duplicate capture slot"));
-            }
-            if let btree_map::Entry::Vacant(slot) = self.slots.entry(key) {
-                values.insert(key);
-                slot.insert(value);
-            }
-        }
-        failure.map_or(Ok(()), Err)
+            Ok(())
+        });
+        self.slots.extend(new_slots);
+        result
     }
 
     fn isolated_captures(&mut self, game: &Game, captures: &[Capture]) -> Result<()> {
         let entry = self.clone();
-        let mut values = BTreeSet::new();
+        let mut new_keys = BTreeSet::new();
         for capture in captures {
             let mut isolated = entry.clone();
             isolated.capture(game, capture)?;
             for (key, value) in isolated.slots {
                 if !entry.slots.contains_key(&key) {
-                    if !values.insert(key) {
+                    if !new_keys.insert(key) {
                         return Err(invalid("duplicate capture slot"));
                     }
                     self.slots.insert(key, value);

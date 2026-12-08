@@ -278,8 +278,10 @@ fn integer_capture(id: u64, value: Expr<Int>) -> Capture {
     }
 }
 
-fn integer_slot(execution: &Execution, id: u64) -> Option<&Slot> {
-    execution.slots.get(&(ScopeId(9), id))
+fn captured_integer(id: u64) -> Expr<Int> {
+    Expr::Captured(CaptureRef {
+        binding: Binding::new(id, ScopeId(9)),
+    })
 }
 
 #[test]
@@ -287,61 +289,67 @@ fn captures_read_only_the_entry_slots_and_keep_existing_ones() {
     let mut game = fixture();
     let mut execution = execution(&mut game);
     execution
-        .slots
-        .insert((ScopeId(9), 1), Slot::Integer(Int(7)));
+        .capture(&game, &integer_capture(1, Expr::Literal(Int(7))))
+        .unwrap();
     execution
         .captures(
             &game,
             &[
                 integer_capture(1, Expr::Literal(Int(1))),
-                integer_capture(
-                    2,
-                    Expr::Captured(CaptureRef {
-                        binding: Binding::new(1, ScopeId(9)),
-                    }),
-                ),
+                integer_capture(2, captured_integer(1)),
             ],
         )
         .unwrap();
-    assert_eq!(integer_slot(&execution, 1), Some(&Slot::Integer(Int(7))));
-    assert_eq!(integer_slot(&execution, 2), Some(&Slot::Integer(Int(7))));
+    assert_eq!(execution.integer(&game, &captured_integer(1)), Ok(Int(7)));
+    assert_eq!(execution.integer(&game, &captured_integer(2)), Ok(Int(7)));
     let mut fresh = self::execution(&mut game);
     let error = fresh
         .captures(
             &game,
             &[
                 integer_capture(3, Expr::Literal(Int(3))),
-                integer_capture(
-                    4,
-                    Expr::Captured(CaptureRef {
-                        binding: Binding::new(3, ScopeId(9)),
-                    }),
-                ),
+                integer_capture(4, captured_integer(3)),
             ],
         )
         .unwrap_err();
     assert_eq!(error, invalid("missing signed binding"));
     assert_eq!(
-        integer_slot(&fresh, 3),
-        Some(&Slot::Integer(Int(3))),
+        fresh.integer(&game, &captured_integer(3)),
+        Ok(Int(3)),
         "a slot captured before the failure is kept"
     );
-    assert_eq!(integer_slot(&fresh, 4), None);
+    assert_eq!(
+        fresh.integer(&game, &captured_integer(4)),
+        Err(invalid("missing signed binding"))
+    );
 }
 
 #[test]
 fn captures_into_one_new_slot_twice_fail_after_keeping_the_first() {
     let mut game = fixture();
     let mut execution = execution(&mut game);
-    let error = execution
+    let duplicate = execution
         .captures(
             &game,
             &[
                 integer_capture(5, Expr::Literal(Int(5))),
                 integer_capture(5, Expr::Literal(Int(6))),
+                integer_capture(6, captured_integer(99)),
             ],
         )
         .unwrap_err();
-    assert_eq!(error, invalid("duplicate capture slot"));
-    assert_eq!(integer_slot(&execution, 5), Some(&Slot::Integer(Int(5))));
+    assert_eq!(duplicate, invalid("duplicate capture slot"));
+    assert_eq!(execution.integer(&game, &captured_integer(5)), Ok(Int(5)));
+
+    let missing_binding = execution
+        .captures(
+            &game,
+            &[
+                integer_capture(7, Expr::Literal(Int(7))),
+                integer_capture(7, captured_integer(99)),
+            ],
+        )
+        .unwrap_err();
+    assert_eq!(missing_binding, invalid("missing signed binding"));
+    assert_eq!(execution.integer(&game, &captured_integer(7)), Ok(Int(7)));
 }
