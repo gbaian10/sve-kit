@@ -273,7 +273,7 @@ struct State {
     next_group: u64,
     next_decision: u64,
     draws_failed: BTreeSet<String>,
-    /// Names snapshots, executions and question tokens; no derived fact reads it.
+    /// Names snapshots, executions and question tokens.
     #[serde(default)]
     ir_epoch: Unfactored<u64>,
     /// Typed physical identities; numbers are never reassigned within one game.
@@ -303,7 +303,7 @@ struct State {
     ir_preventions: Vec<internal::PreventionState>,
     #[serde(default)]
     next_ir_effect: u64,
-    /// Orders proper plays; no derived fact reads it.
+    /// Orders proper plays.
     #[serde(default)]
     ir_play_clock: Unfactored<u64>,
 }
@@ -1049,25 +1049,21 @@ impl Game {
             ..Frame::default()
         })
     }
-    /// Takes the next IR epoch. The content keeps its version: no derived fact reads the epoch.
     pub(in crate::game) fn take_ir_epoch(&mut self, exhausted: &'static str) -> Result<u64> {
         let epoch = self.state.unfactored_mut(|state| &mut state.ir_epoch);
         *epoch = epoch.checked_add(1).ok_or_else(|| invalid(exhausted))?;
         Ok(*epoch)
     }
 
-    /// Moves the IR epoch up to `floor` if it is behind, keeping the content's version.
     pub(in crate::game) fn raise_ir_epoch(&mut self, floor: u64) {
         let epoch = self.state.unfactored_mut(|state| &mut state.ir_epoch);
         *epoch = (*epoch).max(floor);
     }
 
-    /// Restores an IR epoch taken earlier, keeping the content's version.
     pub(in crate::game) fn set_ir_epoch(&mut self, epoch: u64) {
         *self.state.unfactored_mut(|state| &mut state.ir_epoch) = epoch;
     }
 
-    /// Sets the proper play clock, keeping the content's version: no derived fact reads it.
     pub(in crate::game) fn set_play_clock(&mut self, clock: u64) {
         *self.state.unfactored_mut(|state| &mut state.ir_play_clock) = clock;
     }

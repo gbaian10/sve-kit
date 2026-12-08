@@ -4,7 +4,7 @@ use super::admission::PlannedAbility;
 use super::card::printed::PrintedPlan;
 use super::grant::{EffectiveAbility, GrantOrigin};
 use crate::Result;
-use crate::game::memo::{Content, Numbering, Shared};
+use crate::game::memo::{Content, NumberingVersion, Shared};
 use crate::game::object_table::ObjectSlot;
 use crate::ir::GrantedAbility;
 use alloc::collections::BTreeSet;
@@ -20,7 +20,7 @@ pub(in crate::game::internal) type StaticGrants = Result<Shared<(GrantedAbility,
 pub(in crate::game) struct Facts {
     content: Content,
     // Set once a fact here read an `Unfactored` field: the entry then holds in this numbering only.
-    numbering: Option<Numbering>,
+    numbering: Option<NumberingVersion>,
     pub(in crate::game::internal) printed_plans: Option<Result<Shared<PrintedPlan>>>,
     pub(in crate::game::internal) printed: Option<Result<Shared<PlannedAbility>>>,
     pub(in crate::game::internal) local: Option<Result<Shared<EffectiveAbility>>>,
@@ -103,7 +103,6 @@ impl Drop for Deriving {
     }
 }
 
-// Returns whether `compute` read an `Unfactored` field.
 fn derive<V>(compute: impl FnOnce() -> V) -> (V, bool) {
     let deriving = Deriving::enter();
     let value = compute();
@@ -197,7 +196,7 @@ where
 
 #[cfg(test)]
 mod tests {
-    use super::{Facts, OBJECTS, memoized};
+    use super::{Facts, memoized};
     use crate::Result;
     use crate::catalog::Catalog;
     use crate::game::Game;
@@ -208,7 +207,14 @@ mod tests {
     use std::panic::{catch_unwind, resume_unwind};
 
     fn game() -> Game {
-        let snapshot = json!({"number":"unit","faces":[{"name":"Unit","card_class":"ニュートラル","card_type":"フォロワー","cost":"1","power":"1","hp":"1","traits":[],"text":null,"sections":[]}]}).to_string();
+        let snapshot = json!({
+            "number": "unit",
+            "faces": [
+                {"name":"Unit","card_class":"ニュートラル","card_type":"フォロワー","cost":"1","power":"1","hp":"1","traits":[],"text":null,"sections":[]},
+                {"name":"Amulet","card_class":"ニュートラル","card_type":"アミュレット","cost":"1","power":"-","hp":"-","traits":[],"text":null,"sections":[]}
+            ]
+        })
+        .to_string();
         let registry = json!({"format":1_u8,"kind":"keyword_registry","rule_names":{}}).to_string();
         let document =
             json!({"format":1_u8,"kind":"fixture_cards","cards":{"unit":{"status":"complete"}}})
@@ -258,21 +264,6 @@ mod tests {
         drop(read());
     }
 
-    fn zone_kind(game: &Game) -> Result<Option<&'static str>> {
-        memoized(
-            game.content(),
-            game.locate("source")?,
-            |facts| &mut facts.object_type,
-            || {
-                Ok(Some(if game.object("source")?.zone == "field" {
-                    "field"
-                } else {
-                    "elsewhere"
-                }))
-            },
-        )
-    }
-
     fn epoch_parity(game: &Game) -> Result<Option<&'static str>> {
         memoized(
             game.content(),
@@ -288,10 +279,9 @@ mod tests {
         )
     }
 
-    // Whether `field` of `object` is held for `game`, without computing it.
     fn held<V>(game: &Game, object: &str, field: fn(&mut Facts) -> &mut Option<V>) -> bool {
         let (content, index) = (game.content(), game.locate(object).unwrap().index());
-        OBJECTS.with_borrow_mut(|objects| {
+        super::OBJECTS.with_borrow_mut(|objects| {
             objects
                 .get_mut(index)
                 .and_then(Option::as_mut)
@@ -317,15 +307,24 @@ mod tests {
     fn numbering_keeps_facts_that_never_read_it() {
         let mut game = game();
         let before = game.content();
-        assert_eq!(zone_kind(&game), Ok(Some("field")));
+        assert_eq!(game.object_type("source"), Ok("フォロワー"));
         take_numbers(&mut game);
         assert!(game.content().same_inputs(&before));
         assert_ne!(game.content().numbering, before.numbering);
         assert!(held(&game, "source", |facts| &mut facts.object_type));
-        "hand".clone_into(&mut game.object_mut("source").unwrap().zone);
+        let checkpoint = game.clone();
+        game.object_mut("source")
+            .unwrap()
+            .state
+            .set_face(1)
+            .unwrap();
         assert!(!game.content().same_inputs(&before));
         assert!(!held(&game, "source", |facts| &mut facts.object_type));
-        assert_eq!(zone_kind(&game), Ok(Some("elsewhere")));
+        assert_eq!(game.object_type("source"), Ok("アミュレット"));
+        let published = game.published_knowledge();
+        game.restore_play_origin(checkpoint, published, None)
+            .unwrap();
+        assert_eq!(game.object_type("source"), Ok("フォロワー"));
     }
 
     #[test]
@@ -338,15 +337,51 @@ mod tests {
                 current.content(),
                 current.locate("other").unwrap(),
                 |facts| &mut facts.keywords,
-                || epoch_parity(current).map(|_| Arc::default()),
+                || {
+                    epoch_parity(current)
+                        .map(|parity| Arc::new(parity.into_iter().map(str::to_owned).collect()))
+                },
             )
         };
-        drop(read(&game));
+        let initial = read(&game).unwrap();
         assert!(held(&game, "source", |facts| &mut facts.object_type));
         assert!(held(&game, "other", |facts| &mut facts.keywords));
         game.take_ir_epoch("epoch").unwrap();
         assert!(!held(&game, "source", |facts| &mut facts.object_type));
         assert!(!held(&game, "other", |facts| &mut facts.keywords));
+        assert_ne!(read(&game), Ok(initial));
         assert_ne!(epoch_parity(&game), Ok(first));
+    }
+
+    #[test]
+    fn a_caught_nested_panic_preserves_the_outer_dependency() {
+        let mut game = game();
+        let read = |current: &Game| {
+            memoized(
+                current.content(),
+                current.locate("source").unwrap(),
+                |facts| &mut facts.object_type,
+                || {
+                    catch_unwind(AssertUnwindSafe(|| {
+                        memoized(
+                            current.content(),
+                            current.locate("other").unwrap(),
+                            |facts| &mut facts.object_type,
+                            || {
+                                if current.state.ir_epoch.value() == 0 {
+                                    resume_unwind(Box::new(()));
+                                }
+                                Ok(Some("ready"))
+                            },
+                        )
+                    }))
+                    .unwrap_or(Ok(Some("fallback")))
+                },
+            )
+        };
+
+        assert_eq!(read(&game), Ok(Some("fallback")));
+        game.take_ir_epoch("epoch").unwrap();
+        assert_eq!(read(&game), Ok(Some("ready")));
     }
 }

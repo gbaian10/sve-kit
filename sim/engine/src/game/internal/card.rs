@@ -148,7 +148,7 @@ pub(in crate::game) struct CardRuntime {
     pub(in crate::game::internal) definitions: Arc<RuntimeCards>,
     resources: BTreeMap<String, String>,
     unadmitted: BTreeSet<String>,
-    // Ability instance numbers are issued on first use, never read by a derived fact.
+    // Issuing an instance does not invalidate facts that only read the underlying definition.
     pub(in crate::game::internal) instances:
         Unfactored<Arc<BTreeMap<PrintedInstanceKey, AbilityInstanceId>>>,
     pub(in crate::game::internal) keyword_instances:

@@ -5,7 +5,7 @@ use core::sync::atomic::{AtomicU64, Ordering};
 use core::{convert::identity, fmt};
 use serde::{Deserialize, Serialize};
 
-/// Equal versions identify equal fact inputs across clones, rollbacks and replaced fields.
+/// Versions let facts survive cloning and rollback until one of their inputs changes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Version(u64);
 
@@ -97,7 +97,7 @@ impl Tracked<super::internal::CardRuntime> {
 }
 
 impl<T> Tracked<T> {
-    /// Writes a field that no derived fact reads; the content keeps its version.
+    /// Facts that read this field depend on the numbering version.
     pub(super) fn unfactored_mut<F>(
         &mut self,
         field: impl FnOnce(&mut T) -> &mut Unfactored<F>,
