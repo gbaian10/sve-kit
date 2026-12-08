@@ -79,7 +79,7 @@ impl Game {
         // Numbering here would retire this game's derived facts, so the numbers are previewed.
         let identities = self.current_identities()?;
         let mut preview = InstancePreview {
-            next: self.card_runtime.next_instance,
+            next: self.card_runtime.next_instance.value(),
             issued: vec![],
         };
         let mut result = vec![];
@@ -112,7 +112,7 @@ impl Game {
         if let Some(origin) = &ability.grant {
             let reference = self.current_reference_in(holder, identities)?;
             let key = granted_instance_key(holder, reference, origin, ability.node.id);
-            let existing = self.card_runtime.keyword_instances.get(&key).copied();
+            let existing = self.card_runtime.keyword_instances.get().get(&key).copied();
             let instance = preview.instance(existing, || InstanceKey::Granted(Box::new(key)))?;
             player_id(&self.object(holder)?.controller)?;
             Ok(instance)
@@ -121,7 +121,7 @@ impl Game {
             let slot = self.locate(holder)?;
             let printed = self.printed_holder_in(holder, slot, identities)?;
             let key = printed.key(ability.node.id);
-            let existing = self.card_runtime.instances.get(&key).copied();
+            let existing = self.card_runtime.instances.get().get(&key).copied();
             preview.instance(existing, || InstanceKey::Printed(key))
         }
     }

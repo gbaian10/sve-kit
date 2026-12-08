@@ -146,7 +146,7 @@ pub use card::{
     TargetDomain, TargetRoleAssignment, TargetRoleDomain,
 };
 pub(super) use card::{
-    CardRuntime, EvolutionDeclaration, ExecutionControl, KeywordInstanceKey, PrintedInstanceKey,
+    CardRuntime, EvolutionDeclaration, ExecutionControl, GrantedInstanceKey, PrintedInstanceKey,
 };
 pub(super) use cost::CostState;
 pub(super) use grant::KeywordState;

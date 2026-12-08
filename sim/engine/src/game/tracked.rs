@@ -132,7 +132,7 @@ impl Tracked<super::internal::CardRuntime> {
 
     pub(super) fn keyword_instances_mut(
         &mut self,
-    ) -> &mut Arc<BTreeMap<super::internal::KeywordInstanceKey, AbilityInstanceId>> {
+    ) -> &mut Arc<BTreeMap<super::internal::GrantedInstanceKey, AbilityInstanceId>> {
         self.borrow_numbering_mut();
         &mut self.value.keyword_instances.0
     }
