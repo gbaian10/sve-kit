@@ -380,16 +380,16 @@ def write(  # ruff: ignore[complex-structure, too-many-branches, too-many-statem
     for path in sorted(changed):
         check_path(Path(output_root.anchor), output_root / path)
     written: list[str] = []
-    try:
-        for path in sorted(changed):
-            destination = output_root / path
+    for path in sorted(changed):
+        destination = output_root / path
+        try:
             if destination.exists() and destination.read_bytes() == outputs[path].raw:
                 continue
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_bytes(outputs[path].raw)
-            written.append(path)
-    except OSError:
-        raise WriteError(tuple(written), path) from None
+        except OSError:
+            raise WriteError(tuple(written), path) from None
+        written.append(path)
     return {
         "status": "ok",
         "cards": list[JsonValue](sorted(selected)),

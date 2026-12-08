@@ -565,7 +565,8 @@ class TestDefaultCorrectionInputs:
             applications = (
                 replace(application, observation=case.plan.observations[-1]),
             )
-        elif problem == "hash":
+        else:
+            assert problem == "hash"
             assert application.images is not None
             changed = application.images[0].model_copy(
                 update={"sha256": "sha256:" + "0" * 64}
