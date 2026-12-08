@@ -662,16 +662,15 @@ It reopens the stop before sampling. The opening case also changes the opponent'
 while keeping the same authorized stop and hypothesis. Treat fixture or weight changes as a
 new baseline.
 
-The decision suite samples each distinct authority stop once. The additional turn start and
-rollback cases reuse the opening and payment stops to measure other native edges from them.
+The additional turn start and rollback cases reuse the opening and payment stops to measure
+other native edges from them.
 
-| Benchmark                                                   | Measured operation                                                                                                                                  |
-| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `speculation::advance_native`                               | Apply the last fixed answer on a prepared fork, through to the next native stop. Includes the rules' own copies and eager question building.        |
-| `speculation::fork_drop`, `speculation::fork_drop_siblings` | Fork and drop one branch while holding the parent, with zero or three other live siblings.                                                          |
-| `speculation::root`                                         | Construct a new hypothetical game from the authorized stop and a prepared hypothesis.                                                               |
-| `speculation::score`                                        | Build the branch's authorized observation and evaluate it with the material scorer.                                                                 |
-| `speculation::decision`                                     | Ask a fresh one-step strategy for a command. Includes root creation, candidate enumeration, the rules' advances, scoring and dropping the branches. |
+| Benchmark                                                   | Measured operation                                                                                                                           |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `speculation::advance_native`                               | Apply the last fixed answer on a prepared fork, through to the next native stop. Includes the rules' own copies and eager question building. |
+| `speculation::fork_drop`, `speculation::fork_drop_siblings` | Fork and drop one branch while holding the parent, with zero or three other live siblings.                                                   |
+| `speculation::root`                                         | Construct a new hypothetical game from the authorized stop and a prepared hypothesis.                                                        |
+| `speculation::score`                                        | Build the branch's authorized observation and evaluate it with the material scorer.                                                          |
 
 ```bash
 python3 .github/ci/rust_tests.py bench --locked -p sve-selfplay --bench engine -- 'speculation::'
@@ -682,8 +681,7 @@ the same logical CPU. The serial entry point names one operation and fixture wit
 `SVE_BENCH_CASE=operation:case`. `SVE_BENCH_RUNS` controls the number of samples.
 Time mode emits wall and thread CPU (`CLOCK_THREAD_CPUTIME_ID`) nanoseconds plus process peak RSS in KiB.
 Compare medians and tails per edge
-for `advance_native` and per submission for `full_match`. For `decision`, retain the
-per-decision total and report candidate and successful edge counts alongside it.
+for `advance_native` and per submission for `full_match`. Time whole thinks with the thinking set below.
 
 ```bash
 SVE_BENCH_CASE=full_match:elf-royal SVE_BENCH_RUNS=10 \
@@ -761,8 +759,8 @@ actually advances. The timer includes the native question read and submission
 through the next stop. Hypothetical main-action and Quick stops can defer their options.
 Later reads of those options and the default policy's choice before submission are
 outside the timed advance, along with branch construction, scoring and proof collection.
-When comparing eager and deferred stops, use the complete `speculation::decision`
-benchmark to measure the time the policy spends on both choosing and advancing.
+When comparing eager and deferred stops, use the thinking set below to measure the time
+the policy spends on both choosing and advancing.
 Each edge contributes the median of its CPU samples.
 The set and each question purpose report nearest-rank P50 and P95 with 95% percentile
 bootstrap intervals from 2,000 resamples of the per-edge medians. The detailed output
@@ -797,15 +795,62 @@ SVE_BENCH_SAMPLED=representative SVE_BENCH_MODE=trace taskset -c 2 \
 ```
 
 Run the local `verify` command only when changing the sampled fixtures, the deck pool
-or the sampling code. It replays both sets and compares the complete JSONL bytes.
+or the sampling code. It replays the representative and diverse sets, generates the thinking
+set again, and compares the complete JSONL bytes of all three.
 To inspect a changed workload, create an output directory, then generate into it
 and compare its files with the fixtures before adopting a new baseline.
-Use `generate:representative` or `generate:diverse` to regenerate just one set.
+Use `generate:representative`, `generate:diverse` or `generate:thinking` to regenerate just one set.
 
 ```bash
 SVE_BENCH_SAMPLED=verify \
   uv run --project carddb --locked --no-default-groups --extra cli python sim/selfplay/benches/engine/run_sampled.py
 SVE_BENCH_SAMPLED=generate SVE_BENCH_SAMPLED_OUT=/tmp/sve-sampled \
+  uv run --project carddb --locked --no-default-groups --extra cli python sim/selfplay/benches/engine/run_sampled.py
+```
+
+### Thinking set
+
+Use the **thinking** set to time whole thinks. It is the main A/B measure for search work. Its
+1,000 points are decision points of the representative schedule's 48 `lookahead` matches. At
+each point a fresh `lookahead` seat answers once, with the default 5,000 decision edges and 64
+candidates and a think seed derived from the point. The time covers the whole think: the
+default answer, the hypothetical game, the candidates, each candidate's step and its value.
+Building the seat and checking the proof stay outside it.
+
+The `thinking.jsonl` header records each match's decks, seed, first-player chooser and result.
+For each seat it records one character per decision point: the position of the submitted
+answer in the shared candidate order, or `.` for the default answer. Every other answer is the
+default policy's, and the default policy hears every result, as it did in the match. Generation
+drives each match with `lookahead` seats, then replays the recorded answers. It fails unless
+every consultation sends and receives the same messages and both records are used exactly.
+
+Generation tags each decision point with its turn band and with what its seat answered in the
+think's branches: payments (costs, materials, routes and evolution payments), targets,
+triggers, Quick windows that offer a play besides Pass, and normal evolution. Further tags mark
+a branch that ends the game and a think that valued no answer (`fallback`). Only answers the
+rules took count. Each floored tag first gets its points, a match at a time. The rest are drawn
+at random with seed 2861. The floors are pinned from the first census, and a generation that
+cannot meet one fails. The floors change the mix, so read totals and percentiles as a fixed
+workload rather than natural frequencies.
+
+Time mode first checks the file's proof, the pinned inputs, and the count and order of the points.
+It then replays each match up to its last point. At each point the think is timed on the stop
+the host has just built for the seat, before the replay gives the recorded answer.
+`SVE_BENCH_RUNS` replays each match that many times before the next one. The benchmark hashes
+the point's coordinates, authorized observation and question, returned command or error,
+complete thought and any refusal after timing and before replay advances. It reports results
+after the proof matches on every repetition.
+
+The time, trace and work reports identify the set's proof, the measurement, mode and run count.
+Time mode gives `timed_cpu_ns` (every timed think), `median_cpu_ns` (per-point medians), wall time
+from replay through proof checks, peak RSS and work totals.
+Sums and percentiles by tag and candidate count follow, then one `point` line per point. Points
+of one match are correlated, so the percentiles describe this workload without intervals.
+Compare runs with the same replay timing method, proof, mode, run count and total field, using
+process totals paired in blocks.
+
+```bash
+SVE_BENCH_SAMPLED=thinking SVE_BENCH_MODE=time taskset -c 2 \
   uv run --project carddb --locked --no-default-groups --extra cli python sim/selfplay/benches/engine/run_sampled.py
 ```
 
