@@ -1064,6 +1064,29 @@ fn follower_quotas(game: &Game) -> [Vec<u64>; 2] {
     })
 }
 
+const fn once_each_turn() -> LimitSpec {
+    LimitSpec {
+        maximum: Nat(1),
+        window: LimitWindow::Turn,
+        scope: LimitScope::AbilityInstance,
+        consume_at: ConsumptionPoint::PlayCommitted,
+    }
+}
+
+#[test]
+fn a_fresh_board_shows_a_limited_ability_without_numbering_objects() {
+    let mut limited = ability(1, vec![draw(1, 0)]);
+    limited.node.play.as_mut().unwrap().limit = Some(once_each_turn());
+    let game = position(&grant_program(vec![limited]));
+    let before = exact_authority(&game);
+    let quotas = rule_observation::field(&game, Viewer::P1, 0)
+        .quotas
+        .unwrap();
+    assert_eq!(quotas.len(), 1);
+    assert_eq!((quotas[0].maximum, quotas[0].remaining), (1, 1));
+    assert_eq!(exact_authority(&game), before);
+}
+
 #[test]
 #[expect(
     clippy::too_many_lines,
@@ -1083,12 +1106,7 @@ fn player_declarations_granted_instances_are_distinct_and_keep_separate_quotas_a
     let GrantedAbility::Definition { ability: granted } = &mut abilities[0] else {
         panic!("granted activation");
     };
-    granted.play.as_mut().unwrap().limit = Some(LimitSpec {
-        maximum: Nat(1),
-        window: LimitWindow::Turn,
-        scope: LimitScope::AbilityInstance,
-        consume_at: ConsumptionPoint::PlayCommitted,
-    });
+    granted.play.as_mut().unwrap().limit = Some(once_each_turn());
     let program = grant_program(vec![
         ability(1, vec![granting]),
         ability(
@@ -1112,6 +1130,19 @@ fn player_declarations_granted_instances_are_distinct_and_keep_separate_quotas_a
     };
     let offers = actions.intents.iter().filter(|intent| matches!(&intent.kind, MainIntentKind::Activate { holder, .. } if holder.properties.card == "unit-follower")).collect::<Vec<_>>();
     assert_eq!(offers.len(), 4);
+    let MainIntentKind::Activate { holder, .. } = &offers[0].kind else {
+        panic!("activation");
+    };
+    let observation = game.observe(Viewer::P1).unwrap();
+    let field = observation.players[0]
+        .zones
+        .iter()
+        .find(|zone| zone.kind == ObservedZone::Field)
+        .unwrap();
+    let used = field.cards[1..]
+        .iter()
+        .position(|card| card.card.handle == holder.handle)
+        .unwrap();
     for (index, offer) in offers.iter().enumerate() {
         for other in offers.iter().skip(index + 1) {
             assert_ne!(offer.id, other.id);
@@ -1139,11 +1170,11 @@ fn player_declarations_granted_instances_are_distinct_and_keep_separate_quotas_a
         game.submit_player(Viewer::P1, command).kind,
         SubmissionKind::Applied
     );
-    let mut partial = follower_quotas(&game);
-    partial.sort();
+    let mut partial = [vec![1, 1], vec![1, 1]];
+    partial[used] = vec![0, 1];
     assert_eq!(
+        follower_quotas(&game),
         partial,
-        [vec![0, 1], vec![1, 1]],
         "Only the used instance is spent; its sibling previews a fresh number"
     );
     let command = player_declarations::activation_command(&game, "unit-follower", 0);
@@ -1151,11 +1182,11 @@ fn player_declarations_granted_instances_are_distinct_and_keep_separate_quotas_a
         game.submit_player(Viewer::P1, command).kind,
         SubmissionKind::Applied
     );
-    let mut spent = follower_quotas(&game);
-    spent.sort();
+    let mut spent = partial;
+    spent[used] = vec![0, 0];
     assert_eq!(
+        follower_quotas(&game),
         spent,
-        [vec![0, 0], vec![1, 1]],
         "Both instances on the used holder are spent, the other holder keeps both"
     );
     resolved(
