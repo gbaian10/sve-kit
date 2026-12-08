@@ -29,29 +29,24 @@ fn position() -> Game {
 }
 
 #[test]
-fn a_frozen_origin_works_out_its_input_once_and_a_restored_one_reads_live() {
+fn restoring_a_read_origin_retires_its_old_question() {
     let mut game = position();
     let origin = game.clone().into_origin();
-    for viewer in [Viewer::P1, Viewer::P2] {
-        assert_eq!(
-            origin.input(viewer),
-            origin.compute_player_input(Some(viewer)),
-            "the shared input is the one each read would work out"
-        );
-    }
-    assert!(
-        matches!(origin.input(Viewer::P1), Input::Question(_)),
-        "the fixture asks the active seat"
-    );
-    assert!(
-        origin.player_inputs.0.as_ref().unwrap().get().is_some(),
-        "the origin keeps what it worked out"
-    );
+    let waiting = origin.input(Viewer::P2);
+    assert_eq!(waiting, game.input(Viewer::P2));
+    let Input::Question(original) = origin.input(Viewer::P1) else {
+        panic!("the origin asks the active seat");
+    };
+    assert_eq!(Input::Question(original.clone()), game.input(Viewer::P1));
+
+    // The discarded declaration has already published a later input epoch.
+    game.state.ir_epoch = original.token.epoch + 1;
     let published = game.published_knowledge();
     game.restore_play_origin(Arc::unwrap_or_clone(origin), published, None)
         .unwrap();
-    assert!(
-        !game.player_inputs.enabled(),
-        "a restored position moves on, so it reads its input live again"
-    );
+    let Input::Question(restored) = game.input(Viewer::P1) else {
+        panic!("the restored position asks the active seat");
+    };
+    assert_eq!(restored.token.epoch, original.token.epoch + 1);
+    assert_eq!(game.input(Viewer::P2), waiting);
 }

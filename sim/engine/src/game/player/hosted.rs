@@ -113,7 +113,7 @@ impl HostedGame {
     /// Take ownership after authority setup. The host can advance rules only by submitting commands.
     #[must_use]
     pub fn new(mut game: Game) -> Self {
-        game.player_inputs = InputCache(Some(OnceLock::new()));
+        game.player_inputs = InputCache::lazy();
         // Hosts consume the player journal. Only the authority-facing APIs need Step JSON.
         game.skip_step_events = true;
         game.emitted.clear();

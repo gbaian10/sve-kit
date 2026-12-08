@@ -1378,11 +1378,10 @@ impl Game {
     /// seats than the controller of a `concealed` declaration keep only what they knew at origin.
     pub(super) fn restore_play_origin(
         &mut self,
-        origin: Self,
+        mut origin: Self,
         published: PublishedKnowledge,
         concealed: Option<PlayerId>,
     ) -> Result<()> {
-        let mut origin = origin;
         // The restored position moves on, so the input read at the origin no longer holds.
         origin.player_inputs = InputCache::default();
         let published = match concealed {
