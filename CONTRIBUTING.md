@@ -616,6 +616,7 @@ that identifies the caller.
 | Bun, Node and prek                                                  | `mise.toml`, by hand                                                                                |
 | Rust toolchain                                                      | `rust-toolchain.toml`, by hand, together with `rust-version` in `Cargo.toml`                        |
 | cargo tools in CI (`cargo-llvm-cov`, `cargo-deny`, `cargo-machete`) | The `tool:` versions in `.github/workflows/ci.yml`, by hand                                         |
+| `cargo-codspeed` in CI                                              | `.github/workflows/codspeed.yml`, by hand; equal to `codspeed-divan-compat` in `sim/selfplay`       |
 
 carddb and publish share the root `uv.lock` and `.venv` through a uv workspace.
 After changing either member's dependencies (including Dependabot updates), run

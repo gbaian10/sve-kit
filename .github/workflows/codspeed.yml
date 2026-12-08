@@ -1,0 +1,102 @@
+# Engine speed on CodSpeed's simulated CPU: instruction counts per benchmark, compared with main.
+# Informational only: ci-ok does not wait for it and a slower result never blocks a merge.
+name: codspeed
+
+on:
+  push:
+    branches: [main] # every main commit, so each PR compares with its own base
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - "sim/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".github/workflows/codspeed.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # A unique main group also prevents pending runs from replacing each other.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_BUILD_JOBS: "4"
+
+jobs:
+  engine:
+    if: github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write # CodSpeed authenticates the upload with OIDC; no token secret
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the public printing registry verifies its transition bases
+          persist-credentials: false
+          clean: true
+      - name: Install the pinned Rust toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: codspeed
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+          save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          cache-suffix: ${{ github.job }}
+          cache-dependency-glob: uv.lock
+      - name: Install cargo-codspeed
+        # rust-cache keeps ~/.cargo/bin, so a cached binary of this version makes this a no-op.
+        run: cargo install --locked cargo-codspeed --version 6.1.0
+      - name: Build the benchmarks while the public inputs are generated
+        id: build
+        env:
+          INPUT_DIR: ${{ runner.temp }}/sve-engine-input
+        run: |
+          umask 077
+          rm -rf "$INPUT_DIR"
+          mkdir -p "$INPUT_DIR"
+          # The card inputs come from the generator .github/ci/rust_tests.py runs; the sampled
+          # subsets also resolve deck codes through the public printing registry.
+          (
+            uv run --directory carddb --locked --no-default-groups --extra cli \
+              python -m tests.support.repository_current \
+              "$INPUT_DIR/cards.jsonl" "$INPUT_DIR/selection.json" "$INPUT_DIR/battle-projection.jsonl" &&
+              uv run --project carddb --locked --no-default-groups --extra cli \
+                python sim/selfplay/benches/engine/run_sampled.py --printings "$INPUT_DIR/deck-printings.json"
+          ) > "$INPUT_DIR/generate.log" 2>&1 &
+          generator=$!
+          # The bench profile inherits release: fat LTO and one codegen unit. Smaller units let
+          # instruction counts move about 1.6% when an unrelated function changes inlining.
+          export CARGO_PROFILE_BENCH_LTO=fat CARGO_PROFILE_BENCH_CODEGEN_UNITS=1
+          cargo codspeed build --locked -p sve-selfplay --bench engine --features bench-steps
+          status=0
+          wait "$generator" || status=$?
+          echo "input generation exit status: $status (its output may quote card text and stays private)"
+          exit "$status"
+      - uses: CodSpeedHQ/action@ca909ca8b60401c041f627a1d9117aa90dce9524 # v5.8.1
+        env:
+          SVE_TEST_SNAPSHOT: ${{ runner.temp }}/sve-engine-input/cards.jsonl
+          SVE_TEST_CURRENT_SELECTION: ${{ runner.temp }}/sve-engine-input/selection.json
+          SVE_BENCH_PRINTINGS: ${{ runner.temp }}/sve-engine-input/deck-printings.json
+          RUN_LOG: ${{ runner.temp }}/sve-engine-input/run.log
+        with:
+          mode: simulation
+          # Only the benchmark list and panic locations reach the log: messages can quote cards.
+          run: >-
+            cargo codspeed run -p sve-selfplay --bench engine
+            '^sim/selfplay/benches/engine/(main\.rs::(loading::(compile_schema|lower_authors|select_all)|matches::full_match\[elf-royal\]|speculation::(root|advance_native)\[(opening|trigger)\])|sampled/.*)'
+            > "$RUN_LOG" 2>&1 || { status=$?; grep -E '^(Measured|Checked|Skipped): |^thread .* panicked at ' "$RUN_LOG"; exit "$status"; };
+            grep -E '^(Measured|Checked|Skipped): ' "$RUN_LOG"
+      - name: Remove the generated inputs
+        if: always()
+        env:
+          INPUT_DIR: ${{ runner.temp }}/sve-engine-input
+        run: rm -rf "$INPUT_DIR"
