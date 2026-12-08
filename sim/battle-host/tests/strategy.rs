@@ -489,6 +489,49 @@ fn a_strategy_seat_plays_the_same_match_without_boards() {
     }
 }
 
+/// Answers given before the start can ask a strategy seat; it still may not concede.
+#[test]
+fn a_strategy_seat_cannot_concede_before_the_start() {
+    let matches: Vec<Value> =
+        serde_json::from_str(include_str!("fixtures/strategy-matches.json")).unwrap();
+    let recorded = &matches[0];
+    let prepared = PreparedBattle::new(&published().0.to_string(), &published().1).unwrap();
+    let mut setup = recorded["setup"].clone();
+    setup["control"] = json!(["player", "strategy"]);
+    let mut session = prepared.open(&setup.to_string()).unwrap();
+    drop(session.baseline(Seat::P1));
+    for (index, step) in recorded["steps"].as_array().unwrap().iter().enumerate() {
+        if session.question(Seat::P2).is_some() {
+            break;
+        }
+        assert_eq!(
+            step["seat"], "p1",
+            "the player seat answers until the strategy seat is asked"
+        );
+        let answer = sve_battle_contract::Submit {
+            request_id: RequestId::new(format!("r{index}")),
+            command: serde_json::from_value(step["sent"].clone()).unwrap(),
+        };
+        assert_eq!(
+            receipt(&session.submit(Seat::P1, &answer)),
+            Some(ReceiptResult::Applied)
+        );
+    }
+    let asked = session.question(Seat::P2).cloned();
+    assert!(
+        asked.is_some(),
+        "the strategy seat is asked before the start"
+    );
+    let concede = sve_battle_contract::Submit {
+        request_id: RequestId::new("early".into()),
+        command: Command::Concede,
+    };
+    let refused = session.submit(Seat::P2, &concede);
+    assert_eq!(receipt(&refused), Some(ReceiptResult::Rejected));
+    assert_eq!(refused.len(), 1);
+    assert_eq!(session.question(Seat::P2).cloned(), asked);
+}
+
 /// A strategy seat has no channel to rebuild, is not consulted while it waits, and refuses a
 /// stale answer before any native call.
 #[test]

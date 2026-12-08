@@ -252,14 +252,14 @@ impl LocalSession {
             return vec![host_error(seat, reason)];
         }
         let viewer = viewer_of(seat);
-        // A waiting strategy seat holds no projection; its concession is checked against one
-        // taken now, as a player seat's would be against the one it was sent. Before the start
-        // neither kind of seat was shown anything.
-        if self.ready
-            && self.channel(viewer).shown.is_none()
-            && self.control_of(viewer) == SeatControl::Strategy
-            && submit.command == Command::Concede
-        {
+        let strategy_concedes =
+            self.control_of(viewer) == SeatControl::Strategy && submit.command == Command::Concede;
+        // Before the start a strategy seat may not concede, even if a baseline asked it already.
+        if strategy_concedes && !self.ready {
+            return self.apply(viewer, submit.request_id.clone(), None).1;
+        }
+        // A waiting strategy seat concedes against a projection taken now.
+        if strategy_concedes && self.channel(viewer).shown.is_none() {
             let projected = self.question_id(viewer).and_then(|id| {
                 self.game
                     .game()
@@ -521,10 +521,8 @@ impl LocalSession {
         }))
     }
 
-    /// A strategy seat's stop: the projection that decodes its open question, and nothing while
-    /// it waits. It is sent no board, events or notices; notices are still taken so they do not
-    /// pile up. Its question ids advance exactly as a player seat's would. An ended or faulted
-    /// game is projected as for a player seat, so a projection failure there still stops.
+    /// A strategy seat gets no board, events or notices; only a waiting one skips the projection.
+    /// Its question ids advance as a player seat's would.
     fn prepare_question(&mut self, viewer: Viewer) -> Result<(), HostErrorReason> {
         let id = self.question_id(viewer)?;
         // `question_id` keeps an issued question exactly while the seat is asked.

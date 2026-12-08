@@ -232,7 +232,7 @@ WASM 的 `Session.consult` 與 `SeatStrategy` 是同一個入口。
 依 `[P1, P2]` 席序，不論策略坐哪一席。
 
 網頁本機對局的對手席由 Worker 代答。對局選項（`MatchOptions`）中該席的控制方仍寫 `player`，主執行緒不開它的通道；
-Worker 送給引擎的 setup 把該席改為 `strategy`，所以引擎不為它投影盤面或交付事件。
+Worker 送給引擎的 setup 把該席改為 `strategy`，所以該席不接收盤面與事件：一般等待停點略過它的盤面投影，提交投降時才補投影，補投影失敗仍停止互動（見[對戰契約 §2](battle-contract.md#2-本機宿主與資料格式)）。
 Worker 為該席建立選定的策略與備援 `BasicPolicy`，每次呼叫引擎後以 `question` 查詢該席的題號，有新題時以 `consult` 詢問選定的策略。
 該席的訊息與策略送出的指令都不轉出 Worker。選定的策略沒有答案或答案被拒，且同一題仍待答時，
 以備援策略重試一次，再失敗就以 `budget` 停止。遇到 `reverted` 或 `cancelled` 時只依新題重新排程。

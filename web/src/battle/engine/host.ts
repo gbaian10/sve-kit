@@ -191,8 +191,8 @@ export class BattleHost {
           decks: options.decks,
           first_chooser: firstChooser,
           seed,
-          // The opponent's seat is a strategy seat: the engine never projects a board nobody
-          // reads. Any other control goes to the engine as given, which refuses a malformed one.
+          // The opponent becomes a strategy seat, sent no board or events; any other control
+          // goes to the engine as given, which refuses a malformed one.
           control:
             seated === undefined
               ? options.control
