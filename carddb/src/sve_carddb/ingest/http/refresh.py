@@ -562,7 +562,7 @@ class RefreshWriter(Writer):
         if resource.path.suffix != ".zst":
             return None
         stored = path.read_bytes()
-        raw = decompress(stored) if resource.path.suffix == ".zst" else stored
+        raw = decompress(stored)
         if sha256(raw) != resource.sha256 or len(stored) != resource.stored_bytes:
             raise archive.ArchiveError(
                 "stored representation differs from committed resource"

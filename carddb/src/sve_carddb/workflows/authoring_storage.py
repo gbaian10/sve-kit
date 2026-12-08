@@ -230,9 +230,7 @@ def write(  # ruff: ignore[complex-structure, too-many-branches, too-many-statem
     affected_owners = {number.split("-", 1)[0] for number in selected}
     for number in sorted(selected):
         card_id = workspace.current.printing_card(number)
-        old = next(
-            (r for r in records if r.card_id == card_id and r.scope == "shared"), None
-        )
+        old = next((r for r in records if r.card_id == card_id), None)
         if old is not None and old.record_key != number:
             raise AuthorInputError(
                 Diagnostic(

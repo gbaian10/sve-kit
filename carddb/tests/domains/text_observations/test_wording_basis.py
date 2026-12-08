@@ -389,13 +389,9 @@ def test_shared_basis_uses_rules_text_instead_of_an_empty_printing(
                     comparison_hash=comparison_hash(
                         tuple(o.content for o in group.observations)
                     ),
-                    classification="same_effect"
-                    if mode == "manual_empty"
-                    else "pending_review",
-                    method="manual" if mode == "manual_empty" else "ai",
-                    basis_printing_id=empty.printing_id
-                    if mode == "manual_empty"
-                    else None,
+                    classification="same_effect",
+                    method="manual",
+                    basis_printing_id=empty.printing_id,
                     reason="Synthetic blank and full-text difference",
                 ),
             ),

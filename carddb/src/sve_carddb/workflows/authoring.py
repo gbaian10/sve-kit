@@ -448,7 +448,7 @@ def inspect(workspace: Workspace, card: str) -> dict[str, JsonValue]:
     existing: list[JsonValue] = []
     resolution_diagnostic: JsonValue = None
     for record in inputs.index.records:
-        if record.card_id != card_id or record.kind != "author_effect_set":
+        if record.card_id != card_id:
             continue
         number = record.record_key
         entry: dict[str, JsonValue] = {"file": record.file, "record_key": number}

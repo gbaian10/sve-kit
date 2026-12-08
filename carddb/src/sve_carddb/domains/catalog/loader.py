@@ -103,7 +103,7 @@ def prepare(
             language = validate.language(record, registered)
             if language is not None:
                 languages.append(language)
-        elif isinstance(record, VocabularyRecord):
+        else:
             term = validate.term(record, review, sources)
             if term is not None:
                 terms.append(term)

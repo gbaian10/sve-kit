@@ -205,8 +205,8 @@ class Writer:
             and previous.sha256 == digest
             and self.local_state(fetched.url) is LocalState.TRUSTED
         )
-        rewritten = not (unchanged and not rewrite and previous is not None)
-        if not rewritten and previous is not None:
+        rewritten = rewrite or not unchanged
+        if previous is not None and not rewritten:
             resource = replace(
                 previous,
                 last_checked_at=now,
@@ -313,7 +313,7 @@ class Writer:
                 raise DiskFullError(errno.ENOSPC, msg) from exc
             raise
         finally:
-            if created:
+            if created:  # ty: ignore[redundant-condition-strict] -- False when temp.open() raises
                 temp.unlink(missing_ok=True)
         return len(data)
 
