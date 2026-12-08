@@ -469,7 +469,7 @@ impl LocalSession {
         let changed = channel.shown.as_ref().is_none_or(|shown| {
             shown.observation() != projection.observation() || shown.input() != projection.input()
         });
-        channel.shown = Some(projection);
+        let shown = channel.shown.insert(projection);
         let notices = self
             .game
             .take_battle_notices(viewer, &self.references)
@@ -481,11 +481,7 @@ impl LocalSession {
         if changed || news {
             channel.update_seq = safe_increment(channel.update_seq)?;
         }
-        let (observation, input) = channel
-            .shown
-            .as_ref()
-            .map(|shown| (shown.observation().clone(), shown.input().clone()))
-            .ok_or(HostErrorReason::Projection)?;
+        let (observation, input) = (shown.observation().clone(), shown.input().clone());
         let feed = self
             .game
             .deliver_events(&mut channel.feed, &self.references, force);
@@ -507,8 +503,8 @@ impl LocalSession {
     /// pile up. Its question ids advance exactly as a player seat's would.
     fn prepare_question(&mut self, viewer: Viewer) -> Result<(), HostErrorReason> {
         let id = self.question_id(viewer)?;
-        let asked = matches!(self.game().input(viewer), Input::Question(_));
-        let projection = if asked {
+        // `question_id` keeps an issued question exactly while the seat is asked.
+        let projection = if self.channel(viewer).current.is_some() {
             Some(
                 self.game
                     .game()
