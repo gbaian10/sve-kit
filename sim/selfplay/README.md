@@ -917,8 +917,10 @@ for it.
 [`codspeed-divan-compat`](https://codspeed.io/docs/reference/codspeed-rust/divan) stands in for
 Divan. Without the `codspeed` cfg it runs CodSpeed's copy of Divan, so local runs stay as above.
 `cargo codspeed build` uses the bench profile, which inherits fat LTO and one codegen unit from
-release; the workflow also sets both explicitly. Builds with more codegen units let instruction
-counts move about 1.6% when an unrelated function changes how the code is split and inlined.
+release; the workflow also sets both explicitly. `cargo-codspeed` adds full debug info, which
+ran the fat LTO link out of memory on a hosted runner, so `.github/ci/codspeed_rustc.sh` lowers
+it to line tables. Builds with more codegen units let instruction counts move about 1.6% when
+an unrelated function changes how the code is split and inlined.
 
 The simulation runs about 50 times slower, so the workflow selects:
 

@@ -30,7 +30,7 @@ jobs:
   engine:
     if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       contents: read
       id-token: write # CodSpeed authenticates the upload with OIDC; no token secret
@@ -76,6 +76,7 @@ jobs:
           # The bench profile inherits release: fat LTO and one codegen unit. Smaller units let
           # instruction counts move about 1.6% when an unrelated function changes inlining.
           export CARGO_PROFILE_BENCH_LTO=fat CARGO_PROFILE_BENCH_CODEGEN_UNITS=1
+          export RUSTC_WRAPPER="$GITHUB_WORKSPACE/.github/ci/codspeed_rustc.sh"
           cargo codspeed build --locked -p sve-selfplay --bench engine --features bench-steps
           status=0
           wait "$generator" || status=$?
