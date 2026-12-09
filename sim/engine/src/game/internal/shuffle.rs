@@ -90,11 +90,9 @@ impl Game {
                     || current.owner != seat
                     || current.controller != seat
                     || (observed
-                        && !self
-                            .state
-                            .knowledge
-                            .get(seat)
-                            .is_some_and(|knowledge| knowledge.knows_location(id)))
+                        && !self.state.knowledge.get(seat).is_some_and(|knowledge| {
+                            knowledge.knows_location(&self.state.objects, id)
+                        }))
                 {
                     return Err(unsupported(
                         "shuffle placement requires current own-deck evidence",

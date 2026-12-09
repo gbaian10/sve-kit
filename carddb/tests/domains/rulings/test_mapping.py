@@ -1,7 +1,7 @@
 """Explicit frozen synthetic domains exercise the public many-to-many rebuild boundary."""
 
 from dataclasses import replace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
@@ -433,7 +433,9 @@ def test_stored_pending_candidates_retain_exact_source_and_never_become_active(
 def test_candidate_source_use_must_exist_in_the_same_build(
     request: pytest.FixtureRequest,
 ) -> None:
-    parent: tuple[Database, Frame, SourceBinding] = request.getfixturevalue("unbound")
+    parent = cast(
+        "tuple[Database, Frame, SourceBinding]", request.getfixturevalue("unbound")
+    )
     db, frame, binding = parent
     current = FrameUse(
         frame, binding, Scope(role=frame.role, domain="synthetic_effect")

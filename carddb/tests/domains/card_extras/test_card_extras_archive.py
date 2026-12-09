@@ -334,5 +334,8 @@ def test_archive_requires_an_explicit_supported_region(tmp_path: Path) -> None:
         ValueError, match=r"^Card extras require an explicit JP or EN region$"
     ):
         FrozenCardExtras(
-            tmp_path, "unused", "sha256:" + "a" * 64, region=cast("Region", "invented")
+            tmp_path,
+            "unused",
+            "sha256:" + "a" * 64,
+            region=cast("Region", "invented"),  # ty: ignore[disjoint-cast] -- deliberately invalid runtime input
         )

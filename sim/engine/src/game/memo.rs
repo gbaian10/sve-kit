@@ -14,6 +14,24 @@ pub(in crate::game) struct Content {
     runtime: Version,
     // A hypothetical deal does not validate erased objects.
     hypothetical: bool,
+    /// Also names the `Unfactored` fields, for the facts that read them.
+    pub(in crate::game) numbering: NumberingVersion,
+}
+
+/// The content together with its `Unfactored` fields.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(in crate::game) struct NumberingVersion {
+    state: Version,
+    runtime: Version,
+}
+
+impl Content {
+    /// Whether facts that read no `Unfactored` field still hold in `other`.
+    pub(in crate::game) fn same_inputs(&self, other: &Self) -> bool {
+        self.state == other.state
+            && self.runtime == other.runtime
+            && self.hypothetical == other.hypothetical
+    }
 }
 
 impl Game {
@@ -22,6 +40,10 @@ impl Game {
             state: self.state.version(),
             runtime: self.card_runtime.version(),
             hypothetical: self.replay.deal.is_some(),
+            numbering: NumberingVersion {
+                state: self.state.numbering(),
+                runtime: self.card_runtime.numbering(),
+            },
         }
     }
 }
@@ -53,6 +75,15 @@ impl<T> Shared<T> {
 
     pub(in crate::game) const fn empty() -> Self {
         Self(None)
+    }
+
+    /// Whether both are the same list, not merely equal ones.
+    pub(in crate::game) fn ptr_eq(&self, other: &Self) -> bool {
+        match (&self.0, &other.0) {
+            (Some(left), Some(right)) => Arc::ptr_eq(left, right),
+            (None, None) => true,
+            _ => false,
+        }
     }
 }
 

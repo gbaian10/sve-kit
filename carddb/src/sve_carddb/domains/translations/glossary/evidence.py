@@ -81,7 +81,7 @@ def validate_choice(  # ruff: ignore[complex-structure,too-many-branches,too-man
             _digital_evidence(evidence, ja, target, data.lang, db)
             for ref in (evidence.jp_ref, evidence.target_ref):
                 _digital_location(evidence, ref, sources, db)
-        elif isinstance(evidence, EffectTerm):
+        else:
             for ref in (evidence.jp_ref, evidence.target_ref):
                 _effect_location(ref)
         source_id = target_source.id

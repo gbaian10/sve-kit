@@ -117,7 +117,7 @@ impl Game {
             player,
             Cause::Rule { rule },
             None,
-            SnapshotId(self.state.ir_epoch),
+            SnapshotId(self.state.ir_epoch.value()),
         )?;
         self.admit_draw_observers(observers, &header, event)
     }
@@ -137,7 +137,7 @@ impl Game {
                 execution: execution.id,
             },
             execution.ability,
-            SnapshotId(self.state.ir_epoch),
+            SnapshotId(self.state.ir_epoch.value()),
         )?;
         self.admit_draw_observers(observers, &header, event)
     }

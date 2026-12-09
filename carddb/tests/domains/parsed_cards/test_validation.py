@@ -3,6 +3,7 @@
 import json
 from dataclasses import replace
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -27,6 +28,9 @@ from sve_carddb.parse.pages import extract_en
 
 from ...ingest.test_source_archive import _put, _resource, _store
 from .test_inputs import REVISION, _batch
+
+if TYPE_CHECKING:
+    from sve_carddb.core.models import RecordData
 
 
 def _catalog(tmp_path: Path) -> Catalog:
@@ -374,7 +378,7 @@ def test_oversized_card_file_requires_contract_review(tmp_path: Path) -> None:
         ("errata", Notices),
     ],
 )
-def test_committed_schema_has_no_drift(name: str, model: type) -> None:
+def test_committed_schema_has_no_drift(name: str, model: type[RecordData]) -> None:
     root = Path(__file__).parents[4]
     expected = schema(model)
     path = (

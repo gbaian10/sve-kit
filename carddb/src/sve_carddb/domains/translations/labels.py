@@ -58,7 +58,7 @@ class FamilyLabelRecord(Quality):
             raise ValueError("Unofficial family label cannot claim an official source")
         return self
 
-    @computed_field  # type: ignore[prop-decorator]  # Pydantic serializes the property; mypy cannot compose decorators.
+    @computed_field
     @property
     def record_key(self) -> str:
         """The public family code and language select one editable current label."""

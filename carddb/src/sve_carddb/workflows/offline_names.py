@@ -47,7 +47,9 @@ class Composer:
             else [pin.model_dump(mode="json") for pin in links.content.source_batches]
         )
         batches.extend({"batch_id": pin.card_batch} for pin in recipe.sources)
-        config = ({} if self.inputs is None else self.inputs.configuration()) | {
+        config: dict[str, JsonValue] = (
+            {} if self.inputs is None else self.inputs.configuration()
+        ) | {
             "catalog_registry": {
                 "authored_revision": recipe.revision,
                 "index_path": "authored/ids/index.yaml",

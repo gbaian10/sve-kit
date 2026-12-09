@@ -71,9 +71,9 @@ impl Game {
                 events: take(&mut self.emitted),
             }),
             Err(error) => {
-                let high = self.state.ir_epoch;
+                let high = self.state.ir_epoch.value();
                 *self = before;
-                self.state.ir_epoch = self.state.ir_epoch.max(high);
+                self.raise_ir_epoch(high);
                 Err(error)
             }
         }
@@ -211,7 +211,7 @@ impl Game {
         if !self.can_attack(id, target)? {
             return Ok(false);
         }
-        let before = SnapshotId(self.state.ir_epoch);
+        let before = SnapshotId(self.state.ir_epoch.value());
         let cause = EventCause::Decision(Arc::clone(&self.node));
         self.change_posture(&[id.into()], true, &cause)?;
         self.bump(&format!("{}.attacks", self.active()), 1);
@@ -384,14 +384,14 @@ impl Game {
         self.state.turn.set_phase(TurnPhase::Main);
         self.record_player_phase();
         self.state.flow = Flow::MAIN;
-        self.internal_phase_event(Phase::Main, SnapshotId(self.state.ir_epoch))?;
+        self.internal_phase_event(Phase::Main, SnapshotId(self.state.ir_epoch.value()))?;
         self.require_ability_sources("event main_start subscriptions")?;
         self.group();
         Ok(())
     }
 
     pub(in crate::game) fn start_end(&mut self) -> Result<()> {
-        let before = SnapshotId(self.state.ir_epoch);
+        let before = SnapshotId(self.state.ir_epoch.value());
         self.state.turn.set_phase(TurnPhase::End);
         self.record_player_phase();
         self.state.flow = Flow::End {

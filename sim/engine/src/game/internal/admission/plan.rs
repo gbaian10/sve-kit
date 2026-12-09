@@ -1,4 +1,7 @@
+use super::super::card::printed::{PrintedPlan, PrintedSet};
 use super::super::{Result, invalid, tokens};
+use crate::game::memo::Shared;
+use crate::ir::AbilityQualification;
 use crate::ir::events::subscriptions;
 use crate::ir::history_turn::source_link::SourceLink;
 use crate::ir::lowering::CurrentCardProgram;
@@ -25,6 +28,9 @@ use std::sync::OnceLock;
 pub(crate) struct AdmittedCard {
     checked: Arc<WellFormedCardProgram>,
     abilities: BTreeMap<usize, Vec<PlannedAbility>>,
+    // Each face's current printed abilities, indexed by on the field and then by Union Burst
+    // enabled; built once here instead of on every fact recomputation.
+    printed: BTreeMap<usize, [[Arc<PrintedSet>; 2]; 2]>,
     observes_payment_pp: bool,
     front_has_static_grant: bool,
     front_observes_damage: bool,
@@ -32,6 +38,40 @@ pub(crate) struct AdmittedCard {
     pub(crate) needs_damage_context: bool,
     pub(crate) grants_drain: bool,
     pub(crate) grants_definition: bool,
+}
+
+// Each face's current printed abilities for every combination of on the field and Union
+// Burst enabled, so recomputing a holder's facts only shares one of them.
+fn printed_variants(
+    abilities: &BTreeMap<usize, Vec<PlannedAbility>>,
+) -> BTreeMap<usize, [[Arc<PrintedSet>; 2]; 2]> {
+    abilities
+        .iter()
+        .map(|(face, planned)| {
+            let variant = |field: bool, ub_enabled: bool| {
+                Arc::new(PrintedSet::new(Shared::new(
+                    planned
+                        .iter()
+                        .filter(|ability| printed_now(ability, field, ub_enabled))
+                        .map(|ability| PrintedPlan::new(ability.clone()))
+                        .collect(),
+                )))
+            };
+            (
+                *face,
+                [
+                    [variant(false, false), variant(false, true)],
+                    [variant(true, false), variant(true, true)],
+                ],
+            )
+        })
+        .collect()
+}
+
+// A printed keyword acts only on the field, and a Union Burst only while it is enabled.
+fn printed_now(ability: &PlannedAbility, field: bool, ub_enabled: bool) -> bool {
+    (ability.printed_keyword().is_none() || field)
+        && (ability.node.qualification != AbilityQualification::UnionBurst || ub_enabled)
 }
 
 fn contains_event(pattern: &EventPattern, matches: impl Fn(&EventPattern) -> bool + Copy) -> bool {
@@ -145,9 +185,11 @@ impl AdmittedCard {
                 }
             }
         }
+        let printed = printed_variants(&abilities);
         Ok(Self {
             checked,
             abilities,
+            printed,
             observes_payment_pp,
             front_has_static_grant,
             front_observes_damage,
@@ -180,6 +222,20 @@ impl AdmittedCard {
 
     pub(in crate::game::internal) fn face_abilities(&self, face: usize) -> &[PlannedAbility] {
         self.abilities.get(&face).map_or(&[], Vec::as_slice)
+    }
+
+    /// The printed abilities of `face` that act now; `None` for a face without abilities.
+    pub(in crate::game::internal) fn printed_set(
+        &self,
+        face: usize,
+        field: bool,
+        ub_enabled: bool,
+    ) -> Option<Arc<PrintedSet>> {
+        self.printed
+            .get(&face)
+            .and_then(|variants| variants.get(usize::from(field)))
+            .and_then(|variants| variants.get(usize::from(ub_enabled)))
+            .cloned()
     }
 
     pub(in crate::game::internal) fn granted(
@@ -693,12 +749,12 @@ mod tests {
     use crate::ir::{
         AbilityKind, AbilityOrigin, AbilityQualification, AbilitySource, Binding, DelayedLifetime,
         Expr, FaceId, InstructionContext, Nat, Node, ObjectOperand, PlayerRef, Posture, ReceiptId,
-        ScopeId, Selector, TokenDestination, TokenSpec, TokenTemplate, TokenTemplateId,
+        ScopeId, Selector, SpanFields, TokenDestination, TokenSpec, TokenTemplate, TokenTemplateId,
         TriggerSpec, ZoneKind, ZoneRef,
     };
 
     fn token_request() -> (SourceSpan, Instruction) {
-        let source = SourceSpan {
+        let source = SourceSpan::from(SpanFields {
             card_id: "synthetic".into(),
             card_no: "synthetic".into(),
             scope: "fragment".into(),
@@ -709,7 +765,7 @@ mod tests {
             line: 1,
             fragment: Some("plan".into()),
             author_path: "/body".into(),
-        };
+        });
         let instruction = Instruction {
             id: InstructionId(1),
             actor: PlayerRef::Controller {},

@@ -160,7 +160,7 @@ impl Game {
         };
         Ok(Question {
             token: QuestionToken {
-                epoch: self.state.ir_epoch,
+                epoch: self.state.ir_epoch.value(),
                 serial: self.player_epoch,
                 action: true,
             },

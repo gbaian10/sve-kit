@@ -15,7 +15,6 @@ from sve_carddb.contracts.four_layer import (
     CardNP,
     Constant,
     ContextExpression,
-    CountExpr,
     Expression,
     FormDefinition,
     FormNode,
@@ -645,7 +644,7 @@ class _Output:
                 self.leaf(
                     item, node.args.quantity.slot, (*path, len(node.args.branches))
                 )
-        elif isinstance(node, CountExpr):
+        else:
             self.leaf(item, node.args.expr.slot, (*path, 0))
 
     def label(self, reference: Reference, lang: str | None = None) -> None:

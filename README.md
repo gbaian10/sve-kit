@@ -209,7 +209,7 @@ outside git, tests, reports and public snapshots.
 uv --directory carddb sync          # install dependencies
 uv --directory carddb run pytest    # test
 uv --directory carddb run ruff check
-uv --directory carddb run mypy
+uv run --locked ty check            # type check
 ```
 
 ## Contributing

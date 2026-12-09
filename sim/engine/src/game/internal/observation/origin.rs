@@ -1,6 +1,7 @@
 //! Frozen source identity uses the same knowledge periods as existing object links.
 
 use super::{Game, ObjectLink};
+use crate::game::object_table::Locate;
 use crate::game::player::Viewer;
 use crate::game::player::observation::{CardFace, TextProvenance};
 use crate::ir::ObjectRef;
@@ -17,10 +18,11 @@ pub(in crate::game::internal) struct SourceIdentity {
 impl SourceIdentity {
     pub(in crate::game::internal) fn holder(
         game: &Game,
-        holder: &str,
+        holder: impl Locate,
         generation: u64,
     ) -> Option<Self> {
         // Read-only previews run before IR object IDs have been allocated.
+        let holder = game.locate(holder).ok()?;
         let object = game.object(holder).ok()?;
         if object.generation != generation {
             return None;

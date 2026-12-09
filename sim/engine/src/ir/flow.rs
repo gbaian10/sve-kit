@@ -11,10 +11,21 @@ use super::{
     SelectionConstraint, SelectionSnapshot, Selector, TitleId, TokenOutcome, TraitId,
     TransformOutcome, TriggerSpec, TurnId, Visitor, Walk, ZoneKind, ZoneRef,
 };
+use alloc::sync::Arc;
+use core::fmt;
+use core::ops::{Deref, DerefMut};
 
 /// Publishable source coordinates only; never a filesystem path or card text.
+///
+/// Every planned or executing node carries one, so copies share a single allocation; a write
+/// through `DerefMut` copies it only while it is shared.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[serde(transparent)]
+pub struct SourceSpan(Arc<SpanFields>);
+
+/// The coordinates a [`SourceSpan`] shares.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
-pub struct SourceSpan {
+pub struct SpanFields {
     /// Snapshot card identifier.
     pub card_id: String,
     /// Original official number.
@@ -36,6 +47,56 @@ pub struct SourceSpan {
     pub fragment: Option<String>,
     /// Author node path.
     pub author_path: String,
+}
+
+impl From<SpanFields> for SourceSpan {
+    fn from(fields: SpanFields) -> Self {
+        Self(Arc::new(fields))
+    }
+}
+
+impl Deref for SourceSpan {
+    type Target = SpanFields;
+
+    fn deref(&self) -> &SpanFields {
+        &self.0
+    }
+}
+
+impl DerefMut for SourceSpan {
+    fn deref_mut(&mut self) -> &mut SpanFields {
+        Arc::make_mut(&mut self.0)
+    }
+}
+
+// Engine failures embed this text, so it shows the coordinates without the shared wrapper.
+impl fmt::Debug for SourceSpan {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let SpanFields {
+            card_id,
+            card_no,
+            scope,
+            owner,
+            face,
+            field,
+            section,
+            line,
+            fragment,
+            author_path,
+        } = &*self.0;
+        f.debug_struct("SourceSpan")
+            .field("card_id", card_id)
+            .field("card_no", card_no)
+            .field("scope", scope)
+            .field("owner", owner)
+            .field("face", face)
+            .field("field", field)
+            .field("section", section)
+            .field("line", line)
+            .field("fragment", fragment)
+            .field("author_path", author_path)
+            .finish()
+    }
 }
 /// A tree node retains its own author coordinates through expansion.
 #[derive(Clone, Debug, PartialEq, Eq)]

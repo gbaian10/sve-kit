@@ -62,8 +62,10 @@ impl Game {
         let mut previous = Vec::new();
         let mut rules = BTreeMap::new();
         let mut destroyed = Vec::new();
-        for id in self.field_ids() {
-            let slot = self.locate(&id)?;
+        // Collected first: the loop writes objects but never a zone list.
+        let slots: Vec<_> = self.field_slots().collect();
+        for slot in slots {
+            let slot = slot?;
             let state = &self.object(slot)?.state;
             let (stack_counter, depleted, bane) = (
                 state.counter_or_zero("stack_counter"),
@@ -72,31 +74,35 @@ impl Game {
             );
             let empty_stack = self.keywords(slot)?.contains("stack") && stack_counter <= 0;
             let destroy = self.object_type(slot)?.contains("フォロワー")
-                && (depleted || (bane && !self.restricted(&id, "ability_destroy")?));
+                && (depleted
+                    || (bane && !self.restricted(self.slot_id(slot)?, "ability_destroy")?));
             // Only a removed object is compared afterwards, so only it is copied.
             if empty_stack || destroy {
                 previous.push(self.object(slot)?.clone());
             }
             if bane {
+                let id = self.slot_id(slot)?.to_owned();
                 self.object_mut(&id)?
                     .state
                     .set_flag(Flag::BaneDamaged, false);
             }
+            if !(empty_stack || destroy) {
+                continue;
+            }
+            let id = self.slot_id(slot)?.to_owned();
             if destroy {
                 destroyed.push((id.clone(), if depleted { "11.3.1" } else { "11.3.2" }));
             }
-            if empty_stack || destroy {
-                rules.insert(
-                    id,
-                    if empty_stack {
-                        "11.7.1"
-                    } else if depleted {
-                        "11.3.1"
-                    } else {
-                        "11.3.2"
-                    },
-                );
-            }
+            rules.insert(
+                id,
+                if empty_stack {
+                    "11.7.1"
+                } else if depleted {
+                    "11.3.1"
+                } else {
+                    "11.3.2"
+                },
+            );
         }
         if previous.is_empty() {
             return Ok(false);

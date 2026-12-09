@@ -129,7 +129,7 @@ class Handler(BaseHTTPRequestHandler):
         return self.server.state
 
     @override
-    def log_message(self, fmt: str, *args: object) -> None:
+    def log_message(self, format: str, *args: object) -> None:
         pass
 
     def respond(

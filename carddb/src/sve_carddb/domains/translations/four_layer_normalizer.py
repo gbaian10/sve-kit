@@ -330,11 +330,12 @@ def _units(raw: str, span: SourceSpan) -> tuple[Unit, ...]:
         for m in names
         if m.start() + 1 < m.end() - 1
     )
-    replacements += tuple(
+    digits: tuple[tuple[int, int, Literal["quoted", "digits"]], ...] = tuple(
         (m.start(), m.end(), "digits")
         for m in _NUMBER.finditer(value)
         if not any(n.start() <= m.start() < n.end() for n in names)
     )
+    replacements += digits
     result: list[Unit] = []
     cursor = 0
     for first, last, transformation in sorted(replacements):

@@ -1,6 +1,7 @@
 //! Body posture changes share the ordinary mutation and emit facts only for changed members.
 use super::observation::EffectOrigin;
 use crate::game::object_state::Flag;
+use crate::game::object_table::ObjectSlot;
 use crate::game::player::Viewer;
 use crate::game::player::observation::InstalledEffect;
 use crate::ir::PlayerId;
@@ -77,12 +78,13 @@ impl Game {
     pub(super) fn observed_stand_locks(
         &self,
         perspective: Viewer,
-        holder: &str,
+        slot: ObjectSlot,
     ) -> Result<Vec<InstalledEffect>> {
         use crate::game::player::observation::{
             EffectExpiry, InstalledChange, InstalledEffect, viewer,
         };
-        let object = self.object(holder)?;
+        let holder = self.slot_id(slot)?;
+        let object = self.object(slot)?;
         let Some(number) = self.state.ir_objects.get(holder) else {
             return Ok(vec![]);
         };

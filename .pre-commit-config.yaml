@@ -287,15 +287,6 @@ repos:
         pass_filenames: false
         always_run: true
         stages: [manual]
-      # Optional strict check on all Python, run by hand; not in CI (mypy is the gate):
-      # `prek run --hook-stage manual pyright`.
-      - id: pyright
-        name: pyright (carddb, tools/schema-er)
-        language: system
-        entry: bash -c 'status=0; uv --directory carddb run --group pyright pyright || status=1; uv --directory carddb run --group pyright pyright -p ../tools/schema-er || status=1; exit $status'
-        pass_filenames: false
-        always_run: true
-        stages: [manual]
       - id: vulture
         name: vulture (carddb dev + prod)
         stages: [pre-push]
@@ -303,36 +294,14 @@ repos:
         entry: mise run vulture
         pass_filenames: false
         files: ^(carddb/|mise\.toml$|\.github/ci/vulture\.py$|\.pre-commit-config\.yaml$)
-      - id: mypy
-        name: mypy_check
-        stages: [pre-push]
+      # One run checks every Python file except scan, PEP 723 scripts in their own environments; a change
+      # in one file can break another, so it runs on every commit.
+      - id: ty
+        name: ty (all Python except scan)
         language: system
-        entry: uv run --directory carddb mypy
+        entry: uv run --locked ty check
         pass_filenames: false
-        types: [python]
-        files: ^carddb/
-        fail_fast: true
-      # The ER generator is a standalone uv script checked with the carddb toolchain and settings.
-      - id: mypy-schema-er
-        name: mypy (tools/schema-er)
-        stages: [pre-push]
-        language: system
-        entry: uv run --directory carddb mypy ../tools/schema-er
-        pass_filenames: false
-        files: ^(tools/schema-er/.*\.py|carddb/pyproject\.toml)$
-      - id: mypy-rules-pdf
-        name: mypy (comprehensive rules PDF parser)
-        language: system
-        entry: uv run --no-project --with-requirements web/scripts/rules/parse_pdf.py --with mypy==2.4.1 mypy --strict --python-version 3.12 web/scripts/rules/parse_pdf.py
-        pass_filenames: false
-        files: ^web/scripts/rules/parse_pdf\.py(\.lock)?$
-      - id: mypy-ci
-        name: mypy (CI helpers)
-        stages: [pre-push]
-        language: system
-        entry: uv --directory carddb run mypy ../.github/ci
-        pass_filenames: false
-        files: ^(\.github/ci/.*\.py|carddb/pyproject\.toml)$
+        always_run: true
       # Fails when the schema documents no longer parse into a complete diagram.
       - id: schema-er-build
         name: schema ER builds from docs/schema
@@ -342,13 +311,6 @@ repos:
         pass_filenames: false
         files: ^(docs/schema/|tools/schema-er/)
 
-      - id: mypy-publish
-        name: mypy (publish)
-        stages: [pre-push]
-        language: system
-        entry: uv --directory publish run mypy
-        pass_filenames: false
-        files: ^(publish/|carddb/)
       - id: pytest-publish
         name: pytest (publish, coverage >= 92%)
         language: system

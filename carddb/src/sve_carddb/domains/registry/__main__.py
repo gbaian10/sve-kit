@@ -111,7 +111,7 @@ def main() -> None:
         help="Verify existing review/art transitions with an explicit renewal recipe before appending",
     )
     args = parser.parse_args()
-    root: Path = args.authored
+    root = Path(args.authored)
     cache = root.parent / "carddb" / ".cache"
     cache.mkdir(parents=True, exist_ok=True)
     with (cache / "identity-registry.lock").open("w", encoding="utf-8") as lock:

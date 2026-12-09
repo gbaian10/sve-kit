@@ -89,7 +89,7 @@ impl Game {
         acted: bool,
         cause: &EventCause,
     ) -> Result<Vec<String>> {
-        let before = SnapshotId(self.state.ir_epoch);
+        let before = SnapshotId(self.state.ir_epoch.value());
         let player_batch = self.player_event_mark();
         let group = self.group();
         let mut changed = Vec::new();

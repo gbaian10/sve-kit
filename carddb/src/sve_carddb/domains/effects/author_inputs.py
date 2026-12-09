@@ -2,7 +2,7 @@
 
 import re
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, Literal, get_args
+from typing import TYPE_CHECKING, Literal, cast, get_args
 
 import jsonschema_rs
 import orjson
@@ -487,10 +487,12 @@ class _HeadShape:
         if len(present) != 1:
             return None
         branch = self.branches[next(iter(present))]
-        selected: SchemaError | None = best_match(
-            child for child in error.context if child.schema_path[0] == branch
+        return cast(
+            "SchemaError | None",
+            best_match(
+                child for child in error.context if child.schema_path[0] == branch
+            ),
         )
-        return selected
 
 
 def _head_shapes(registry: Registry[Schema]) -> tuple[_HeadShape, ...]:
@@ -542,7 +544,7 @@ def _head_shapes(registry: Registry[Schema]) -> tuple[_HeadShape, ...]:
         _HeadShape(
             ability,
             heads | generated_heads,
-            keys | object_value(generated["properties"]).keys(),
+            keys.union(object_value(generated["properties"])),
             {
                 **dict.fromkeys(heads, inline_index),
                 **dict.fromkeys(generated_heads, generated_index),

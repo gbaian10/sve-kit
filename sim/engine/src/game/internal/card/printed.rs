@@ -1,9 +1,11 @@
 //! Effective printed definitions are resolved once at the catalogue boundary.
 use super::super::admission::PlannedAbility;
+use super::super::grant::EffectiveAbility;
 use super::{Game, Result, invalid, player_id};
 use crate::EngineFailure;
 use crate::catalog::PrintingSlot;
 use crate::game::Object;
+use crate::game::internal::admission::AdmittedCard;
 use crate::game::internal::memo::memoized;
 use crate::game::limit_break::TREASURE;
 use crate::game::memo::Shared;
@@ -11,26 +13,80 @@ use crate::game::object_state::Flag;
 use crate::game::object_table::{Locate, ObjectIdentities, ObjectSlot};
 use crate::ir::names;
 use crate::ir::{
-    Ability, AbilityQualification, AssociationId, CardKind, CardName, Characteristics, ClassId,
-    EvolutionState, Generation, Info, Int, KeywordId, ObjectRef, RuntimeAbilityReference, Stat,
-    TitleId, TraitId,
+    Ability, AssociationId, CardKind, CardName, Characteristics, ClassId, EvolutionState,
+    Generation, Info, Int, KeywordId, ObjectRef, RuntimeAbilityReference, Stat, TitleId, TraitId,
 };
+use alloc::sync::Arc;
 use serde_json::Value;
 
 /// A current printed ability, and the single-event abilities a compound trigger is planned as.
-#[derive(Clone, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(in crate::game::internal) struct PrintedPlan {
     ability: PlannedAbility,
     alternatives: Option<Vec<PlannedAbility>>,
 }
 
 impl PrintedPlan {
-    fn new(ability: PlannedAbility) -> Self {
+    pub(in crate::game::internal) fn new(ability: PlannedAbility) -> Self {
         let alternatives = ability.compound_alternatives();
         Self {
             ability,
             alternatives,
         }
+    }
+}
+
+/// One face's current printed abilities in one admitted variant, with the facts that read
+/// nothing else: a holder's facts share these lists instead of rebuilding them on each change.
+#[derive(Debug, PartialEq)]
+pub(in crate::game::internal) struct PrintedSet {
+    plans: Shared<PrintedPlan>,
+    /// `plans` with compound triggers split: the holder's printed abilities.
+    abilities: Shared<PlannedAbility>,
+    /// The local abilities when nothing is granted.
+    local: Shared<EffectiveAbility>,
+    /// The effective abilities when `local` is all there is.
+    effective: Shared<EffectiveAbility>,
+}
+
+impl PrintedSet {
+    pub(in crate::game::internal) fn new(plans: Shared<PrintedPlan>) -> Self {
+        let abilities: Vec<PlannedAbility> = PlansMatching {
+            plans: plans.clone(),
+            next: 0,
+            alternative: 0,
+            include: |_: &Ability| true,
+        }
+        .collect();
+        let local: Vec<EffectiveAbility> = abilities
+            .iter()
+            .cloned()
+            .map(EffectiveAbility::from)
+            .collect();
+        let effective = local
+            .iter()
+            .flat_map(|ability| {
+                ability
+                    .definition
+                    .clone()
+                    .event_alternatives()
+                    .map(EffectiveAbility::from)
+            })
+            .collect();
+        Self {
+            plans,
+            abilities: Shared::new(abilities),
+            local: Shared::new(local),
+            effective: Shared::new(effective),
+        }
+    }
+
+    pub(in crate::game::internal) const fn local(&self) -> &Shared<EffectiveAbility> {
+        &self.local
+    }
+
+    pub(in crate::game::internal) const fn effective(&self) -> &Shared<EffectiveAbility> {
+        &self.effective
     }
 }
 
@@ -160,8 +216,9 @@ impl Game {
         &'game self,
         object: &'game Object,
     ) -> Result<(&'game str, usize, Option<PrintingSlot>)> {
-        let effective = if let Some(form) = object.state.evolved_with() {
-            let form = self.object(form)?;
+        let effective = if let Some(form_id) = object.state.evolved_with() {
+            let form_slot = self.locate(form_id)?;
+            let form = self.object(form_slot)?;
             if object.zone != "field"
                 || form.zone != "evolution"
                 || (form.owner != object.owner
@@ -174,7 +231,14 @@ impl Game {
                             .filter(|base| base.state.evolved_with() == Some(form.id.as_str()))
                             .count()
                             != 1))
-                || !self.object_type(&form.id)?.contains("エボルヴ")
+                // A restored form's embedded ID can name another entry; its type is read there.
+                || !self
+                    .object_type(if form.id == form_id {
+                        form_slot
+                    } else {
+                        self.locate(&form.id)?
+                    })?
+                    .contains("エボルヴ")
             {
                 return Err(invalid("invalid evolution information association"));
             }
@@ -207,15 +271,12 @@ impl Game {
             self.content(),
             holder,
             |facts| &mut facts.printed,
-            || Ok(Shared::new(self.printed_ability_plans(holder)?.collect())),
+            || {
+                Ok(self
+                    .printed_set(holder)?
+                    .map_or_else(Shared::empty, |set| set.abilities.clone()))
+            },
         )
-    }
-
-    pub(in crate::game::internal) fn printed_ability_plans(
-        &self,
-        holder: ObjectSlot,
-    ) -> Result<impl Iterator<Item = PlannedAbility> + use<'_>> {
-        self.printed_ability_plans_matching(holder, |_| true)
     }
 
     pub(in crate::game::internal) fn printed_ability_plans_matching<'game, F>(
@@ -228,41 +289,36 @@ impl Game {
     {
         // Callers filter the abilities a card prints, before compound triggers are split.
         Ok(PlansMatching {
-            plans: self.printed_plans(holder)?,
+            plans: self
+                .printed_set(holder)?
+                .map_or_else(Shared::empty, |set| set.plans.clone()),
             next: 0,
             alternative: 0,
             include,
         })
     }
 
-    fn printed_plans(&self, holder: ObjectSlot) -> Result<Shared<PrintedPlan>> {
+    /// The admitted variant of the holder's current printed abilities, empty when none acts now;
+    /// `None` when its face prints none or they are silenced, suppressed or inactive.
+    pub(in crate::game::internal) fn printed_set(
+        &self,
+        holder: ObjectSlot,
+    ) -> Result<Option<Arc<PrintedSet>>> {
         memoized(
             self.content(),
             holder,
-            |facts| &mut facts.printed_plans,
+            |facts| &mut facts.printed_set,
             || {
                 let object = self.object(holder)?;
-                let (abilities, field, ub_enabled) = if self.treasure_abilities_inactive(holder)? {
-                    (&[][..], false, false)
-                } else {
-                    let ub_enabled = self.internal_ub_enabled(holder)?;
-                    (
-                        self.internal_characteristic_abilities(holder)?,
-                        object.zone == "field",
-                        ub_enabled,
-                    )
-                };
-                Ok(Shared::new(
-                    abilities
-                        .iter()
-                        .filter(|ability| {
-                            (ability.printed_keyword().is_none() || field)
-                                && (ability.node.qualification != AbilityQualification::UnionBurst
-                                    || ub_enabled)
-                        })
-                        .map(|ability| PrintedPlan::new(ability.clone()))
-                        .collect(),
-                ))
+                if self.treasure_abilities_inactive(holder)? {
+                    return Ok(None);
+                }
+                let ub_enabled = self.internal_ub_enabled(holder)?;
+                Ok(self
+                    .characteristic_program(holder)?
+                    .and_then(|(program, face)| {
+                        program.printed_set(face, object.zone == "field", ub_enabled)
+                    }))
             },
         )
     }
@@ -273,12 +329,20 @@ impl Game {
         holder: impl Locate,
     ) -> Result<&[PlannedAbility]> {
         let holder = self.locate(holder)?;
+        Ok(self
+            .characteristic_program(holder)?
+            .map_or(&[][..], |(program, face)| program.face_abilities(face)))
+    }
+
+    /// The admitted program and face whose printed abilities the holder has now; none when it
+    /// prints none or they are silenced or suppressed.
+    fn characteristic_program(&self, holder: ObjectSlot) -> Result<Option<(&AdmittedCard, usize)>> {
         let object = self.object(holder)?;
         if self.card_runtime.is_empty() {
             if !object.state.is(Flag::Silenced) {
                 self.internal_effective_print(holder)?;
             }
-            return Ok(&[]);
+            return Ok(None);
         }
         let (card, face, slot) = self.effective_print(object)?;
         let Some(program) = slot.and_then(|slot| self.card_runtime.definitions.admitted_card(slot))
@@ -288,7 +352,7 @@ impl Game {
             if printed["text"].as_str() == Some("")
                 && printed["sections"].as_array().is_some_and(Vec::is_empty)
             {
-                return Ok(&[]);
+                return Ok(None);
             }
             return Err(unavailable(
                 card,
@@ -299,9 +363,9 @@ impl Game {
             ));
         };
         if object.state.is(Flag::Silenced) || self.internal_suppresses_printed(holder, card, face) {
-            return Ok(&[]);
+            return Ok(None);
         }
-        Ok(program.face_abilities(face))
+        Ok(Some((program, face)))
     }
 
     pub(in crate::game::internal) fn internal_print_has_keyword(

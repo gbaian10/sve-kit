@@ -7,7 +7,7 @@ lint:
 	@ruff check --select I --fix
 	@ruff format
 	@ruff check
-	@mypy
+	@uv run --locked --directory .. ty check
 	@echo "\n$(GREEN)$(BOLD)🎉 All checks passed! 🎉$(NC)"
 
 fix:
@@ -27,7 +27,6 @@ clear-pyc:
 
 clear-cache:
 	@rm -rf .ruff_cache
-	@rm -rf .mypy_cache
 	@rm -rf .pytest_cache
 	@echo "$(GREEN)$(BOLD)All cache removed!$(NC)"
 
@@ -46,13 +45,13 @@ install:
 
 
 help:
-	@echo "lint - run ruff check and ruff format and mypy"
+	@echo "lint - run ruff check and ruff format and ty"
 	@echo "fix - run ruff check with --fix and --unsafe-fix"
 	@echo "noqa - run ruff check with --ignore-noqa"
 	@echo "toml-fmt - format toml file"
 
 	@echo "clear-pyc - remove all __pycache__ directories"
-	@echo "clear-cache - remove .ruff_cache, .mypy_cache, .pytest_cache"
+	@echo "clear-cache - remove .ruff_cache, .pytest_cache"
 	@echo "clear-cov - remove coverage report"
 	@echo "clear-all - remove all __pycache__, linter and test cache, htmlcov"
 

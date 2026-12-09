@@ -691,7 +691,7 @@ impl Game {
             identity: SourceIdentity::capture(self, reference),
             view: RuntimeObjectView {
                 object: reference,
-                snapshot: SnapshotId(self.state.ir_epoch),
+                snapshot: SnapshotId(self.state.ir_epoch.value()),
             },
             original,
             effective,

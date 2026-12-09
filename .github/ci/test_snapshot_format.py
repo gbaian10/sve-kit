@@ -158,7 +158,9 @@ class FormatLockTests(unittest.TestCase):
                 self.assertRaisesRegex(ValueError, "cannot be changed"),
             ):
                 check_lock(edited, {"4.0.0": new}, locked)
-        bumped = locked | {"5.0.0": {"fingerprint": new, "frozen": False}}
+        bumped: dict[str, JsonValue] = locked | {
+            "5.0.0": {"fingerprint": new, "frozen": False}
+        }
         check_lock(bumped, {"5.0.0": new}, locked)
 
     def test_initial_lock_and_freeze(self) -> None:

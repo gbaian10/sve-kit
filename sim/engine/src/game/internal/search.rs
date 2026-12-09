@@ -650,7 +650,7 @@ impl Game {
             group_members,
             domain: domain.clone(),
             facts,
-            snapshot: SnapshotId(self.state.ir_epoch),
+            snapshot: SnapshotId(self.state.ir_epoch.value()),
             conditional,
             distinct_names,
             names,
@@ -799,7 +799,7 @@ impl Game {
         }
         let seat = seat_name(wait.player)?;
         if self.internal_known_deck(seat)? != wait.deck
-            || self.state.ir_epoch
+            || self.state.ir_epoch.value()
                 != wait
                     .snapshot
                     .0
@@ -1106,7 +1106,7 @@ impl Game {
                 partition,
                 domain: domain.clone(),
                 deck: self.internal_known_deck(seat_name(player)?)?,
-                snapshot: SnapshotId(self.state.ir_epoch),
+                snapshot: SnapshotId(self.state.ir_epoch.value()),
                 facts,
             };
             return self.internal_wait(
@@ -1177,7 +1177,7 @@ impl Game {
         cards: Vec<ObjectRef>,
     ) -> Result<()> {
         if self.internal_known_deck(seat_name(wait.continuation.player)?)? != wait.deck
-            || self.state.ir_epoch
+            || self.state.ir_epoch.value()
                 != wait
                     .snapshot
                     .0
@@ -1317,9 +1317,10 @@ impl Game {
         if kind == ZoneKind::Hand {
             for movement in &moved {
                 let id = execution.object_id(movement.before)?;
-                for (viewer, knowledge) in self.state.knowledge.iter_mut() {
+                let state = &mut *self.state;
+                for (viewer, knowledge) in state.knowledge.iter_mut() {
                     if viewer.name() != seat {
-                        knowledge.forget_location(id);
+                        knowledge.forget_location(&state.objects, id);
                     }
                 }
             }

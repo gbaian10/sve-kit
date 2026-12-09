@@ -137,7 +137,7 @@ impl Game {
             vec![]
         };
         execution.ids = self.internal_identities()?;
-        let before_snapshot = SnapshotId(self.state.ir_epoch);
+        let before_snapshot = SnapshotId(self.state.ir_epoch.value());
         let (moved, _) = self.commit_movement_plan(
             execution,
             MovementPlan { moves, plans },
@@ -163,7 +163,7 @@ impl Game {
             MoveOutcome { moved },
             TokenOutcome { created },
             before_snapshot,
-            SnapshotId(self.state.ir_epoch),
+            SnapshotId(self.state.ir_epoch.value()),
         )?;
         super::capacity::finish(execution, shape.movement);
         Ok(())

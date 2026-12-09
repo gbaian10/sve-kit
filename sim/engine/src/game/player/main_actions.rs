@@ -502,6 +502,9 @@ impl Game {
         };
         let before = self.clone();
         let published = self.published_knowledge();
+        if matches!(action, Action::Play(_) | Action::Activate { .. }) {
+            self.stop_inputs = inputs.stop();
+        }
         self.node = self.rule_node("player-rule-");
         self.state.advance(Numbering::Decision);
         let mut declared = false;
@@ -520,6 +523,7 @@ impl Game {
                 .activate_main_option(&holder, ordinal, actor, &mut declared)
                 .map(|_play| Some(SubmissionKind::Applied)),
         };
+        self.stop_inputs = super::StopInputs::default();
         let kind = match result {
             Ok(Some(applied)) => applied,
             Ok(None) => {

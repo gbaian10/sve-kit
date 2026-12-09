@@ -525,3 +525,51 @@ fn static_keyword_power_equality_rechecks_both_sides_of_the_boundary() {
     assert_eq!(state["objects"]["below"]["keywords"], json!(["オーラ"]));
     assert_eq!(state["objects"]["equal"]["keywords"], json!([]));
 }
+
+/// A restored save can embed an object ID that differs from its table key.
+fn restored_with_embedded_id(zone: &str, embedded: &str) -> Game {
+    let mut tree = cross_zone_tree(&json!(["ex", "field"]));
+    tree["cards"]["unit-amulet"]["abilities"][0]["static"]["effects"][0]["grant"]["on"]["other"] =
+        json!(true);
+    let provider = lowerer()
+        .lower_with_printed_costs(&tree, &BTreeMap::from([("unit-amulet".to_owned(), Nat(1))]))
+        .unwrap()
+        .remove("unit-amulet")
+        .unwrap();
+    let game = Game::new(
+        keyword_catalog(),
+        &cross_zone_position(zone),
+        &Value::Null,
+        &Value::Null,
+        "restored-embedded-id",
+    )
+    .unwrap();
+    let mut saved = serde_json::to_value(&game).unwrap();
+    saved["state"]["objects"]["provider"]["id"] = json!(embedded);
+    let mut game: Game = serde_json::from_value(saved).unwrap();
+    game.load_internal_card("unit-amulet", &provider).unwrap();
+    for name in ["unit-follower", "unit-spell"] {
+        game.load_internal_card(name, &card(vec![])).unwrap();
+    }
+    game
+}
+
+#[test]
+fn a_field_provider_with_another_embedded_id_still_grants_under_its_table_key() {
+    // Naming the recipient shows which ID "other" excludes as the provider's source.
+    let game = restored_with_embedded_id("field", "recipient");
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["objects"]["recipient"]["keywords"],
+        json!(["突進"])
+    );
+}
+
+#[test]
+fn an_ex_provider_is_found_through_its_embedded_id() {
+    // The embedded ID names the recipient, which provides nothing.
+    let game = restored_with_embedded_id("ex", "recipient");
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["objects"]["recipient"]["keywords"],
+        json!([])
+    );
+}

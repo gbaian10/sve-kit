@@ -53,7 +53,7 @@ fn board_with_source(source_filter: Option<SourcePredicate>) -> Game {
         "legacy-native-prevention",
     )
     .unwrap();
-    let span = SourceSpan {
+    let span = SourceSpan::from(SpanFields {
         card_id: "shield".into(),
         card_no: "shield".into(),
         scope: "synthetic".into(),
@@ -64,7 +64,7 @@ fn board_with_source(source_filter: Option<SourcePredicate>) -> Game {
         line: 1,
         fragment: None,
         author_path: "/".into(),
-    };
+    });
     let origin = AbilitySource {
         holder: ObjectOperand::SourceHolder {},
         origin: AbilityOrigin::Printed {

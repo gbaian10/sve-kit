@@ -11,7 +11,6 @@ from sve_carddb.contracts.four_layer import (
     CardNameReference,
     FaceRevisionOwner,
     GlossaryReference,
-    LeafRef,
     LiteralNode,
     Span,
     VocabularyReference,
@@ -123,7 +122,7 @@ def _render(
     for node in target.data.nodes:
         if isinstance(node, LiteralNode):
             text += node.text
-        elif isinstance(node, LeafRef):
+        else:
             reference = target.data.references[node.slot]
             label = selected.get(
                 (canonical(reference.model_dump(mode="json")), target.data.lang)

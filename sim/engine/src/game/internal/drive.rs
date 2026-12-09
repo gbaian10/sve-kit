@@ -179,11 +179,7 @@ impl Game {
                 None,
                 &execution.frame(),
             )?;
-            self.state.ir_epoch = self
-                .state
-                .ir_epoch
-                .checked_add(1)
-                .ok_or_else(|| invalid("Drive identities exhausted"))?;
+            self.take_ir_epoch("Drive identities exhausted")?;
             let checked = execution.reference(self, &id)?;
             run.remaining = run
                 .remaining
@@ -192,7 +188,7 @@ impl Game {
             let mut wait = DriveWait {
                 links: CandidateLinks::default(),
                 run,
-                check: CheckId(self.state.ir_epoch),
+                check: CheckId(self.state.ir_epoch.value()),
                 checked,
                 physical: id,
                 icon,
@@ -379,8 +375,9 @@ impl Game {
             },
         };
         if final_destination.kind == ZoneKind::Deck {
-            for known in self.state.knowledge.values_mut() {
-                known.record_public_location(&wait.physical, generation);
+            let state = &mut *self.state;
+            for known in state.knowledge.values_mut() {
+                known.record_public_location(&state.objects, &wait.physical, generation);
             }
         }
         let event = DriveCheckedEvent {

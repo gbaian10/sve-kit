@@ -160,11 +160,7 @@ impl Game {
                 }
             }
         }
-        self.state.ir_epoch = self
-            .state
-            .ir_epoch
-            .checked_add(1)
-            .ok_or_else(|| invalid("roll identities exhausted"))?;
+        self.take_ir_epoch("roll identities exhausted")?;
         let value = self.internal_die()?;
         self.internal_dice_continue(
             execution,
@@ -172,7 +168,7 @@ impl Game {
                 instruction: instruction.clone(),
                 event: DiceEvent {
                     roller,
-                    roll: RollId(self.state.ir_epoch),
+                    roll: RollId(self.state.ir_epoch.value()),
                     value,
                     attempts: vec![value],
                     accepted_attempt: Nat(0),

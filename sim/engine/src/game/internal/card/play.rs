@@ -45,6 +45,7 @@ mod x_pp;
 use alloc::borrow::Cow;
 use alloc::collections::{BTreeMap, BTreeSet, VecDeque};
 use alloc::sync::Arc;
+use core::mem::take;
 use core::slice::from_ref;
 use serde_json::Value;
 
@@ -272,7 +273,7 @@ impl PlayState {
         }
         if self.snapshot.is_none() && !self.parameters.is_empty() {
             // The first target fixes the game view; later answers only extend immutable slots.
-            self.snapshot_id = SnapshotId(game.state.ir_epoch);
+            self.snapshot_id = SnapshotId(game.state.ir_epoch.value());
             self.snapshot = Some(Arc::new(game.clone()));
             // Never ask a target question that no target and distribution plan can satisfy.
             if self
@@ -1413,16 +1414,14 @@ impl Game {
         context: Context,
         ability: Option<&admission::PlannedAbility>,
     ) -> Result<Execution> {
-        self.state.ir_epoch = self
-            .state
-            .ir_epoch
-            .checked_add(1)
-            .ok_or_else(|| invalid("IR epoch exhausted"))?;
-        self.state.ir_play_clock = self
+        self.take_ir_epoch("IR epoch exhausted")?;
+        let clock = self
             .state
             .ir_play_clock
+            .value()
             .checked_add(1)
             .ok_or_else(|| invalid("proper play time exhausted"))?;
+        self.set_play_clock(clock);
         let ids = self.internal_identities()?;
         let mut execution = self.card_execution(context, ids);
         if ability.is_some_and(admission::PlannedAbility::reads_play_counts) {
@@ -1442,14 +1441,22 @@ impl Game {
             .objects
             .get(&context.source)
             .map(|object| object.zone.as_str());
-        self.provider_card_execution(context, ids, zone)
+        self.named_card_execution(
+            context,
+            ids,
+            zone,
+            ExecutionId(self.state.ir_epoch.value()),
+            self.state.ir_play_clock.value(),
+        )
     }
 
-    pub(in crate::game::internal) fn provider_card_execution(
+    pub(in crate::game::internal) fn named_card_execution(
         &self,
         context: Context,
         ids: super::super::ObjectIdentities,
         zone: Option<&str>,
+        id: ExecutionId,
+        timestamp: u64,
     ) -> Execution {
         let play_origin = match zone {
             Some("hand") => Some(ZoneKind::Hand),
@@ -1460,8 +1467,9 @@ impl Game {
             plan: None,
             terminated: false,
             context,
-            id: ExecutionId(self.state.ir_epoch),
-            timestamp: self.state.ir_play_clock,
+            id,
+            naming: super::super::Naming::Own,
+            timestamp,
             ids,
             todo: VecDeque::new(),
             slots: BTreeMap::new(),
@@ -1595,7 +1603,7 @@ impl Game {
             additional,
             resource_entry,
             snapshot: None,
-            snapshot_id: SnapshotId(self.state.ir_epoch),
+            snapshot_id: SnapshotId(self.state.ir_epoch.value()),
             modes: groups.clone().into(),
             groups,
             modes_prepared: false,
@@ -1625,16 +1633,16 @@ impl Game {
         result: Result<CardPlay>,
     ) -> Result<CardPlay> {
         if result.is_err() {
-            let high = self.state.ir_epoch;
+            let high = self.state.ir_epoch.value();
             *self = before;
             if self.card_runtime.control.quick.is_some() {
-                self.state.ir_epoch = self.state.ir_epoch.max(high);
+                self.raise_ir_epoch(high);
                 self.refresh_internal_quick()?;
             }
             return result;
         }
         if let Some(execution) = self.typed.as_mut().map(Arc::make_mut) {
-            execution.origin = Some(Arc::new(before));
+            execution.origin = Some(before.into_origin(take(&mut self.stop_inputs)));
         }
         result
     }
@@ -1761,12 +1769,8 @@ impl Game {
 
     fn stamp_play_selection(&mut self, execution: &mut Execution) -> Result<()> {
         if let Some((view, _)) = execution.waiting.as_mut() {
-            self.state.ir_epoch = self
-                .state
-                .ir_epoch
-                .checked_add(1)
-                .ok_or_else(|| invalid("IR epoch exhausted"))?;
-            view.token.epoch = self.state.ir_epoch;
+            self.take_ir_epoch("IR epoch exhausted")?;
+            view.token.epoch = self.state.ir_epoch.value();
         }
         Ok(())
     }
@@ -1813,12 +1817,8 @@ impl Game {
                 ChoiceDomain::Recipients { .. } => {
                     snapshot.internal_recipient_target(execution, &decision)?;
                     if let Some((view, _)) = execution.waiting.as_mut() {
-                        self.state.ir_epoch = self
-                            .state
-                            .ir_epoch
-                            .checked_add(1)
-                            .ok_or_else(|| invalid("IR epoch exhausted"))?;
-                        view.token.epoch = self.state.ir_epoch;
+                        self.take_ir_epoch("IR epoch exhausted")?;
+                        view.token.epoch = self.state.ir_epoch.value();
                     }
                 }
                 ChoiceDomain::Objects { .. } => {
@@ -2604,7 +2604,7 @@ impl Game {
             additional,
             resource_entry: None,
             snapshot: None,
-            snapshot_id: SnapshotId(self.state.ir_epoch),
+            snapshot_id: SnapshotId(self.state.ir_epoch.value()),
             modes: VecDeque::new(),
             groups: vec![],
             modes_prepared: false,

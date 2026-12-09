@@ -54,7 +54,7 @@ impl Game {
         if !available {
             return Ok(None);
         }
-        let before = SnapshotId(self.state.ir_epoch);
+        let before = SnapshotId(self.state.ir_epoch.value());
         if !self.apply_limit_break(
             id,
             source,

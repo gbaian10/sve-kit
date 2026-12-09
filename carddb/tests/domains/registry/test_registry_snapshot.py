@@ -63,9 +63,9 @@ def test_snapshot_cannot_be_changed_through_legacy_copies(registry_root: Path) -
     assert snapshot.files.index().next_int_id
     assert snapshot.files.shards[0].envelope().records
     with pytest.raises(TypeError):
-        snapshot.records["changed"] = record  # type: ignore[index]  # exercise runtime immutability
+        snapshot.records["changed"] = record  # ty: ignore[invalid-assignment] -- exercise runtime immutability
     with pytest.raises(ValidationError, match="frozen"):
-        record.data.extra = "changed"  # type: ignore[attr-defined]  # exercise runtime immutability
+        record.data.extra = "changed"  # ty: ignore[invalid-assignment] -- exercise runtime immutability
 
 
 def test_invalid_en_member_is_not_hidden_by_jp_scope(registry_root: Path) -> None:

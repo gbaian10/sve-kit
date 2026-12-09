@@ -213,7 +213,7 @@ impl Game {
         self.require_internal_abilities(slot, "Quick permission")?;
         for ability in self.printed_ability_plans_matching(slot, card_permission)? {
             if let Some(condition) = card_condition(&ability.node) {
-                let execution = self.provider_execution(self.slot_id(slot)?, None)?;
+                let execution = self.provider_execution(slot, None)?;
                 if execution.boolean(self, condition)?.0 {
                     return Ok(true);
                 }
@@ -253,7 +253,7 @@ impl Game {
             return Ok(());
         };
         let question = self.prepare_quick(window, defer)?;
-        self.state.ir_epoch = question.view.token.epoch;
+        self.set_ir_epoch(question.view.token.epoch);
         self.card_runtime.control_mut().quick = Some(question);
         Ok(())
     }
@@ -274,6 +274,7 @@ impl Game {
         let epoch = self
             .state
             .ir_epoch
+            .value()
             .checked_add(1)
             .ok_or_else(|| invalid("IR epoch exhausted"))?;
         let view = DecisionView {
@@ -377,13 +378,11 @@ impl Game {
     }
 
     pub(in crate::game::internal) fn refresh_internal_quick(&mut self) -> Result<()> {
-        if let Some(question) = &mut self.card_runtime.control_mut().quick {
-            self.state.ir_epoch = self
-                .state
-                .ir_epoch
-                .checked_add(1)
-                .ok_or_else(|| invalid("IR epoch exhausted"))?;
-            question.view.token.epoch = self.state.ir_epoch;
+        if self.card_runtime.control.quick.is_some() {
+            let epoch = self.take_ir_epoch("IR epoch exhausted")?;
+            if let Some(question) = &mut self.card_runtime.control_mut().quick {
+                question.view.token.epoch = epoch;
+            }
         }
         Ok(())
     }

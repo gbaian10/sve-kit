@@ -67,7 +67,7 @@ impl Game {
                         self.state
                             .knowledge
                             .get(seat)
-                            .is_some_and(|k| k.knows_location(id))
+                            .is_some_and(|k| k.knows_location(&self.state.objects, id))
                     });
                     if can_see {
                         let object = self.object(id)?;
@@ -171,7 +171,7 @@ impl Game {
                     self.state
                         .knowledge
                         .get(seat)
-                        .is_some_and(|k| k.remembers(id))
+                        .is_some_and(|k| k.remembers(&self.state.objects, id))
                 })
             }
             Value::Array(items) => items.iter().all(|item| self.visible_references(item, view)),
