@@ -62,6 +62,7 @@ mod entry;
 pub(in crate::game::internal) mod event_operand;
 mod evolution;
 mod ex_departure;
+pub(in crate::game::internal::card) use ex_departure::observes_ex_departure;
 mod mill;
 mod movement;
 pub(in crate::game::internal) use evolution::ex_evolution;

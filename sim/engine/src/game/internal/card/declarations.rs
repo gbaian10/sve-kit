@@ -182,6 +182,7 @@ impl Game {
 #[cfg(all(test, feature = "runner"))]
 mod tests {
     use super::{Game, PlayerId, Result};
+    use crate::game::player::{Input, MainIntentKind, QuestionShape, Viewer};
     use crate::game::repository;
     use serde_json::{Value, json};
 
@@ -208,6 +209,21 @@ mod tests {
         )
     }
 
+    /// Whether the public main menu offers to play `number`; `None` without a main menu.
+    fn menu_offers(game: &mut Game, number: &str) -> Option<bool> {
+        game.advance_player_input();
+        let Input::Question(question) = game.input(Viewer::P1) else {
+            return None;
+        };
+        let QuestionShape::ActionWindow(actions) = question.shape else {
+            return None;
+        };
+        Some(actions.intents.iter().any(
+            |intent| matches!(&intent.kind, MainIntentKind::Play { card } if card.properties.card == number),
+        ))
+    }
+
+    // The public menu cannot show whether the probe ran, so the helper is asserted directly.
     #[test]
     fn unaffordable_intrinsic_play_skips_only_the_probes_it_proves() {
         let actor = PlayerId { seat: 1 };
@@ -224,7 +240,7 @@ mod tests {
             // A Spell is left to the probe.
             ("BP01-056", 0, &[][..], "hand", false, false),
         ] {
-            let game = position(hand, "BP01-T09", pp, field).unwrap();
+            let mut game = position(hand, "BP01-T09", pp, field).unwrap();
             let slot = game.locate(holder).unwrap();
             let kind = game.object_type(slot).unwrap();
             assert_eq!(
@@ -232,9 +248,10 @@ mod tests {
                 skipped,
                 "{hand} at {holder} with {pp} PP and {field:?}"
             );
+            let number = if holder == "ex" { "BP01-T09" } else { hand };
             assert_eq!(
-                game.main_card_declaration_available(holder, actor).unwrap(),
-                offered,
+                menu_offers(&mut game, number),
+                Some(offered),
                 "{hand} at {holder} with {pp} PP and {field:?}"
             );
         }

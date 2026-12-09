@@ -1,7 +1,7 @@
 use super::super::number_plan::CostConditionPlan;
 use super::super::observation::EffectOrigin;
 use super::super::{Execution, InstructionOutcome, player_id};
-use super::{Ability, Game, Located, Result, invalid, seat_name, unsupported};
+use super::{Ability, Game, Located, Result, invalid, seat_name, triggers, unsupported};
 use crate::game::internal::duration::{EffectEnd, TurnInterval};
 use crate::game::object_state::ObjectNumber;
 use crate::game::object_table::ObjectSlot;
@@ -587,17 +587,8 @@ impl Game {
 }
 
 impl Game {
-    /// Whether the main menu can leave out the card at `holder` without its declaration probe:
-    /// its intrinsic play pays its printed play cost in PP, and that cost is above the actor's
-    /// current PP. `false` when the probe must decide. The probe would quote the same cost
-    /// because every input of `quote_card_cost` is absent here:
-    /// - a saved cost number on the object;
-    /// - the card's own play costs: modifiers, exchange and additional costs;
-    /// - installed costs (`ir_cost`) and granted play deltas (`ir_keywords`) on the object;
-    /// - player play-cost effects (`other_costs` of kind `Play`);
-    /// - static cost declarations of any field object (`player_cost_parts`).
-    ///
-    /// Moving the card to Resolution can only carry the object's own entries, which are absent.
+    /// Whether the menu can skip the probe: the printed play cost exceeds PP and no input of
+    /// `quote_card_cost` can change it. `false` leaves the decision to the probe.
     pub(super) fn intrinsic_play_unaffordable(
         &self,
         holder: ObjectSlot,
@@ -614,9 +605,8 @@ impl Game {
             .current()
             .unwrap_or_default();
         let in_ex = object.zone == "ex";
-        // Only these faces and origins prepare an intrinsic play; the probe's rule movement
-        // accepts only these counters, and the generation, epoch and play clock it advances
-        // must not overflow.
+        // The probe's intrinsic play, rule movement and counters accept only these; the
+        // generation, epoch and play clock it advances must not overflow.
         if cost <= current
             || !(matches!(kind, "フォロワー" | "アミュレット")
                 || (in_ex
@@ -659,6 +649,15 @@ impl Game {
         }
         for source in self.field_slots() {
             let source = source?;
+            // Leaving EX snapshots every field observer, which can fail; the probe reports that.
+            if in_ex
+                && self
+                    .internal_printed_abilities(source)?
+                    .iter()
+                    .any(|ability| triggers::observes_ex_departure(&ability.node))
+            {
+                return Ok(false);
+            }
             if self.effective_printing_loaded(source)?
                 && self
                     .internal_local_abilities(source)?

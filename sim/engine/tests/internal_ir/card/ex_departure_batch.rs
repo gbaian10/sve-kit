@@ -1,5 +1,6 @@
 use super::*;
 use sve_engine::game::internal::{InputDomain, ResumeStage};
+use sve_engine::game::player::{Input, Viewer};
 fn finish(game: &mut Game) {
     while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
         game.resume_internal_card().unwrap();
@@ -158,4 +159,73 @@ fn ex_departure_batch_includes_a_formal_play_from_ex() {
         21_u8,
         "the frozen departure count is one"
     );
+}
+
+#[test]
+fn an_unaffordable_ex_play_still_reports_a_field_observer_failure() {
+    // Face 1 of a double-faced observer without `evolved_with` has no cost information.
+    let (snapshot, registry, document) = catalog_documents(&json!("1"));
+    let snapshot = snapshot
+        .lines()
+        .map(|line| {
+            let mut card: Value = serde_json::from_str(line).unwrap();
+            if card["number"] == "unit-amulet" {
+                let face = card["faces"][0].clone();
+                card["faces"].as_array_mut().unwrap().push(face);
+            }
+            card.to_string()
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let catalog = Arc::new(
+        Catalog::from_fixture_documents(&snapshot, &registry, &[("unit.yaml".into(), document)])
+            .unwrap(),
+    );
+    let mut program = observer().card().clone();
+    for ability in &mut program.abilities {
+        let AbilityOrigin::Printed { line, .. } = ability.node.source.origin else {
+            panic!("printed observer");
+        };
+        ability.source.face = "1".into();
+        ability.source.owner = "card".into();
+        ability.source.field = "text".into();
+        ability.source.fragment = None;
+        ability.node.source.origin = AbilityOrigin::Printed {
+            face: FaceId("1".into()),
+            line,
+        };
+        if let Some(body) = &mut ability.node.body {
+            locate_steps(&mut body.steps, &ability.source, &ability.node.source);
+        }
+    }
+    let observer = WellFormedCardProgram::check(program).unwrap();
+    for (ex, pp) in [(false, 0), (true, 0), (true, 1)] {
+        let mut initial = setup(1, json!([]));
+        initial["players"]["P1"]["zones"]["hand"] = json!([]);
+        if ex {
+            initial["players"]["P1"]["zones"]["ex"] =
+                json!([{"id":"played","card":"unit-follower"}]);
+        }
+        initial["players"]["P1"]["pp"] = json!({"current":pp,"max":1});
+        initial["players"]["P2"]["zones"]["field"] =
+            json!([{"id":"observer","card":"unit-amulet","state":{"face":1}}]);
+        let mut game = Game::new(
+            Arc::clone(&catalog),
+            &initial,
+            &Value::Null,
+            &Value::Null,
+            "ex-observer-menu",
+        )
+        .unwrap();
+        game.load_internal_card("unit-amulet", &observer).unwrap();
+        game.load_internal_card("unit-follower", &card(vec![]))
+            .unwrap();
+        game.advance_player_input();
+        // Without an EX card the menu is computed; with one, the play probe fails at any PP.
+        assert_eq!(
+            game.input(Viewer::P1) == Input::EngineFault,
+            ex,
+            "EX card {ex} with {pp} PP"
+        );
+    }
 }
