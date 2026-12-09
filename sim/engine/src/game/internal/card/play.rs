@@ -231,6 +231,18 @@ impl PlayState {
         })
     }
 
+    /// A pending ability with no cost, parameter, mode, or optional payment to declare.
+    fn declares_nothing(&self) -> bool {
+        matches!(&self.costs, CostSpec::Ordered { steps } if steps.is_empty())
+            && !self.quick_activation
+            && self.parameters.is_empty()
+            && self.groups.is_empty()
+            && self.optional.is_empty()
+            && self.additional.is_none()
+            && self.exchange.is_none()
+            && self.resource_entry.is_none()
+    }
+
     fn prepare_modes(&mut self) -> Result<()> {
         if !self.modes_prepared {
             for group in &self.groups {
@@ -1546,6 +1558,25 @@ impl Game {
         execution: &Execution,
         resolution_cost: Option<&CostSpec>,
     ) -> Result<bool> {
+        if resolution_cost.is_none()
+            && execution
+                .play
+                .as_deref()
+                .is_some_and(PlayState::declares_nothing)
+        {
+            // Nothing to pay or declare: the live run fails wherever the probe would, with the same cancellation.
+            #[cfg(debug_assertions)]
+            {
+                let probed = self
+                    .declaration_probe()
+                    .declaration_may_be_payable(Ok(execution.clone()));
+                debug_assert!(
+                    matches!(probed, Ok(true)),
+                    "declaration-free pending ability probed as {probed:?}"
+                );
+            }
+            return Ok(true);
+        }
         let probe = self.declaration_probe();
         // The discard ability's formal target is used only by its paid branch.
         if let Some(costs) = resolution_cost
