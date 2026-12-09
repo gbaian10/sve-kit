@@ -84,12 +84,7 @@ impl Game {
                 && super::printed_origin(&a.node.source.origin).is_ok_and(|(printed,_)| self.printed_face_ordinal(&form.card, printed).is_ok_and(|ordinal| ordinal==face))
         }));
         let external = self.card_runtime.definitions.cards.values().any(|program| {
-            if program
-                .card()
-                .abilities
-                .iter()
-                .any(|ability| subscriptions::compound(&ability.node))
-            {
+            if program.compound() {
                 return true;
             }
             program.card().abilities.iter().any(|ability| {

@@ -20,7 +20,6 @@ use crate::game::{int, string};
 use crate::ir::dice as ir_dice;
 use crate::ir::events::damage::DamageFilter;
 use crate::ir::events::fusion;
-use crate::ir::events::subscriptions;
 use crate::ir::optional_payment;
 use crate::ir::{
     AttackEvent, Edge, EventPayload as Event, Generation, Nat, ObjectRef, PhaseEvent, PlayerId,
@@ -331,12 +330,7 @@ impl Game {
         self.internal_record_subject_event(attacker, SubjectHistoryEvent::Attack)?;
         if !self.internal_has_granted_definitions()
             && !self.card_runtime.definitions.cards.values().any(|program| {
-                if program
-                    .card()
-                    .abilities
-                    .iter()
-                    .any(|ability| subscriptions::compound(&ability.node))
-                {
+                if program.compound() {
                     return true;
                 }
                 program
@@ -741,12 +735,7 @@ impl Game {
         use crate::ir::events::life::LifeFilter;
         use crate::ir::{Int, LifeChangeEvent};
         if !self.card_runtime.definitions.cards.values().any(|program| {
-            if program
-                .card()
-                .abilities
-                .iter()
-                .any(|ability| subscriptions::compound(&ability.node))
-            {
+            if program.compound() {
                 return true;
             }
             program.card().abilities.iter().any(|ability| {

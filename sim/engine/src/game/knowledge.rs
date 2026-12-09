@@ -92,10 +92,11 @@ impl ViewerKnowledge {
 }
 
 /// A seat's memories by slot, with the table key each was filed under. Positions share the
-/// whole list until one writes.
-type Memories = Vec<Option<(Arc<str>, SeenCard)>>;
-/// Where a seat can find each object, by slot.
-type Places = Vec<Option<Place>>;
+/// whole list until one writes, and copying it only counts one reference per entry.
+type Memories = Vec<Option<Arc<Memory>>>;
+type Memory = (Arc<str>, SeenCard);
+/// Where a seat can find each object, by slot; entries are shared like memories.
+type Places = Vec<Option<Arc<Place>>>;
 
 /// What one seat knows, indexed by the object's slot in the same state's object table: both are
 /// copied and rolled back together, so a slot names the same object in either.
@@ -157,7 +158,7 @@ impl Knowledge {
                 .seen
                 .iter()
                 .flatten()
-                .map(|(id, memory)| (Arc::clone(id), memory.clone()))
+                .map(|entry| (Arc::clone(&entry.0), entry.1.clone()))
                 .collect(),
             faces: Arc::clone(&self.faces),
             located: places
@@ -206,7 +207,7 @@ impl Knowledge {
         for (id, memory) in seen {
             let (slot, key) = key(&id)?;
             if let Some(entry) = seen_at(&mut self.seen, slot) {
-                *entry = Some((key, memory));
+                *entry = Some(Arc::new((key, memory)));
             }
         }
         for id in located {
@@ -244,10 +245,7 @@ where
 }
 
 /// The memory at `slot`, the list grown to hold it.
-fn seen_at(
-    seen: &mut Arc<Memories>,
-    slot: ObjectSlot,
-) -> Option<&mut Option<(Arc<str>, SeenCard)>> {
+fn seen_at(seen: &mut Arc<Memories>, slot: ObjectSlot) -> Option<&mut Option<Arc<Memory>>> {
     let seen = Arc::make_mut(seen);
     if seen.len() <= slot.index() {
         seen.resize_with(slot.index().saturating_add(1), || None);
@@ -265,12 +263,16 @@ fn place_at<'place>(
     if places.len() <= slot.index() {
         places.resize_with(slot.index().saturating_add(1), || None);
     }
-    Some(places.get_mut(slot.index())?.get_or_insert_with(|| Place {
-        id: Arc::clone(id),
-        located: false,
-        handle: None,
-        public_location: None,
-    }))
+    Some(Arc::make_mut(
+        places.get_mut(slot.index())?.get_or_insert_with(|| {
+            Arc::new(Place {
+                id: Arc::clone(id),
+                located: false,
+                handle: None,
+                public_location: None,
+            })
+        }),
+    ))
 }
 
 impl fmt::Debug for Knowledge {
@@ -509,7 +511,7 @@ impl Knowledge {
 
     fn place(&self, objects: &ObjectTable, object: impl Locate) -> Option<&Place> {
         let slot = object.slot(objects).ok()?;
-        self.places.get(slot.index())?.as_ref()
+        self.places.get(slot.index())?.as_deref()
     }
 
     pub(super) fn remembers(&self, objects: &ObjectTable, object: impl Locate) -> bool {
@@ -551,7 +553,7 @@ impl Knowledge {
             .is_some_and(|place| place.located && place.public_location != Some(generation))
             && let Some(Some(place)) = Arc::make_mut(&mut self.places).get_mut(slot.index())
         {
-            place.public_location = Some(generation);
+            Arc::make_mut(place).public_location = Some(generation);
         }
     }
 
@@ -590,7 +592,7 @@ impl Knowledge {
         owner: &str,
         origin: &Arc<str>,
     ) {
-        let (card, owner) = match self.seen.get(slot.index()).and_then(Option::as_ref) {
+        let (card, owner) = match self.seen.get(slot.index()).and_then(Option::as_deref) {
             Some((_, SeenCard::Card(memory)))
                 if *memory.card == *card && *memory.owner == *owner =>
             {
@@ -600,7 +602,7 @@ impl Knowledge {
             None => {
                 let (card, owner) = (Arc::<str>::from(card), Arc::<str>::from(owner));
                 if let Some(entry) = seen_at(&mut self.seen, slot) {
-                    *entry = Some((
+                    *entry = Some(Arc::new((
                         Arc::clone(id),
                         SeenCard::Card(CardMemory {
                             card: Arc::clone(&card),
@@ -608,7 +610,7 @@ impl Knowledge {
                             id: Arc::clone(id),
                             owner: Arc::clone(&owner),
                         }),
-                    ));
+                    )));
                 }
                 (card, owner)
             }
@@ -690,11 +692,11 @@ impl Knowledge {
             return;
         }
         if let Some(entry) = Arc::make_mut(&mut self.places).get_mut(slot.index()) {
-            if let Some(cleared) = entry.as_mut() {
+            if let Some(cleared) = entry.as_mut().map(Arc::make_mut) {
                 cleared.located = false;
                 cleared.handle = None;
             }
-            if entry.as_ref().is_some_and(Place::is_empty) {
+            if entry.as_deref().is_some_and(Place::is_empty) {
                 *entry = None;
             }
         }
@@ -853,8 +855,8 @@ impl Game {
         let label = Arc::<str>::from(format!("n{node}"));
         if self.replay.node.is_none() {
             for knowledge in self.state.knowledge.values_mut() {
-                for (_, memory) in Arc::make_mut(&mut knowledge.seen).iter_mut().flatten() {
-                    memory.set_origin(&label);
+                for entry in Arc::make_mut(&mut knowledge.seen).iter_mut().flatten() {
+                    Arc::make_mut(entry).1.set_origin(&label);
                 }
             }
         }
@@ -873,8 +875,13 @@ impl Game {
             let target = state.knowledge.ensure(seat);
             target.merge_faces(&origin.faces);
             // Visit in identifier order, as the carried history records them.
-            let mut memories = origin.seen.iter().flatten().collect::<Vec<_>>();
-            memories.sort_unstable_by(|(left, _), (right, _)| left.cmp(right));
+            let mut memories = origin
+                .seen
+                .iter()
+                .flatten()
+                .map(|entry| (&entry.0, &entry.1))
+                .collect::<Vec<_>>();
+            memories.sort_unstable_by_key(|(id, _)| *id);
             for (id, memory) in memories {
                 let Some(slot) = state.objects.slot(id) else {
                     continue;
@@ -886,7 +893,9 @@ impl Game {
                 {
                     continue;
                 }
-                let from = if let Some(Some((_, remembered))) = target.seen.get(slot.index()) {
+                let from = if let Some((_, remembered)) =
+                    target.seen.get(slot.index()).and_then(Option::as_deref)
+                {
                     remembered.origin()
                 } else {
                     let key = state
@@ -894,7 +903,7 @@ impl Game {
                         .key_at(slot)
                         .map_or_else(|| Arc::clone(id), Arc::clone);
                     if let Some(entry) = seen_at(&mut target.seen, slot) {
-                        *entry = Some((key, memory.clone()));
+                        *entry = Some(Arc::new((key, memory.clone())));
                     }
                     memory.origin()
                 };
@@ -1017,7 +1026,7 @@ impl Game {
                         .state
                         .objects
                         .slot(id)
-                        .and_then(|slot| branch.seen.get(slot.index())?.as_ref());
+                        .and_then(|slot| branch.seen.get(slot.index())?.as_deref());
                     if let Some((_, memory)) = memory
                         && let Some(slot) = target_state.objects.slot(id)
                         && !knowledge
@@ -1031,7 +1040,7 @@ impl Game {
                                 .key_at(slot)
                                 .ok_or_else(|| invalid("unknown object slot"))?;
                             if let Some(filed) = seen_at(&mut knowledge.seen, slot) {
-                                *filed = Some((Arc::clone(key), memory.clone()));
+                                *filed = Some(Arc::new((Arc::clone(key), memory.clone())));
                             }
                         }
                         Arc::make_mut(&mut knowledge.carried).push(entry.clone());

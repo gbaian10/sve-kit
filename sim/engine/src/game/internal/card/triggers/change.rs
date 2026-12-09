@@ -10,7 +10,6 @@ use crate::game::internal::admission::PlannedAbility;
 use crate::game::internal::conditions::subject as subject_condition;
 use crate::game::object_state::ObjectNumber;
 use crate::ir::events::change::{PostureFilter, StatFilter};
-use crate::ir::events::subscriptions;
 use crate::ir::{ObjectRef, PlayerId, RuntimeHolder};
 
 fn subscribes(ability: &Ability) -> bool {
@@ -98,12 +97,7 @@ impl Game {
         self.internal_record_stat_gains(events);
         if events.is_empty()
             || !self.card_runtime.definitions.cards.values().any(|program| {
-                if program
-                    .card()
-                    .abilities
-                    .iter()
-                    .any(|ability| subscriptions::compound(&ability.node))
-                {
+                if program.compound() {
                     return true;
                 }
                 program
