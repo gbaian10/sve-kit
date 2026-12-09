@@ -905,6 +905,58 @@ SVE_BENCH_SAMPLED=thinking:expand SVE_BENCH_MODE=time taskset -c 2 \
   uv run --project carddb --locked --no-default-groups --extra cli python sim/selfplay/benches/engine/run_sampled.py
 ```
 
+### CodSpeed
+
+The `codspeed` workflow runs a subset of these benchmarks on every push to `main` and on pull
+requests that change `sim/`, the Cargo manifests or the toolchain. CodSpeed's simulation mode
+runs each benchmark once under Valgrind and estimates its time from instructions and cache
+behaviour, so results compare across runs without a quiet machine. CodSpeed reports the change
+against the base commit on the pull request. The result is informational: `ci-ok` does not wait
+for it.
+
+[`codspeed-divan-compat`](https://codspeed.io/docs/reference/codspeed-rust/divan) stands in for
+Divan. Without the `codspeed` cfg it runs CodSpeed's copy of Divan, so local runs stay as above.
+`cargo codspeed build` uses the bench profile, which inherits fat LTO and one codegen unit from
+release; the workflow also sets both explicitly. `cargo-codspeed` adds full debug info, which
+ran the fat LTO link out of memory on a hosted runner, so `.github/ci/codspeed_rustc.sh` lowers
+it to line tables. Builds with more codegen units let instruction counts move about 1.6% when
+an unrelated function changes how the code is split and inlined.
+
+The simulation runs about 50 times slower, so the workflow selects:
+
+| Benchmark                                              | Work                                                                         |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| `loading::{compile_schema, lower_authors, select_all}` | Loading the authored effects                                                 |
+| `matches::full_match[elf-royal]`                       | One fixed whole match                                                        |
+| `speculation::root[opening, trigger]`                  | Building the hypothetical game at two fixed stops                            |
+| `sampled::representative_steps`                        | The first 64 edges of the representative set, advanced in one run            |
+| `sampled::thinking::lookahead_think`                   | A whole `lookahead` think at the first thinking point with each of four tags |
+
+The two sampled benchmarks need `--features bench-steps` and the public printing projection, so
+the workflow builds every benchmark with that feature: each native advance also checks for a
+benchmark observer. `representative_steps` replays the set's matches to each edge. It copies the
+branch just before the AI advances it and times the copies' advances together after the replay.
+A copy shares the branch's game, so it copies each shared part it writes, even one the branch
+already owned after earlier advances. The AI's own advance has already filled the caches the
+copy reads. Unlike the sampled set's time mode, this measures a warm edge. `lookahead_think`
+times a fresh think first and then checks the point's proof. Its tags are `payment`,
+`turns_3_4`, `quick` and `evolution`.
+
+The speculation and both sampled benchmarks check pins taken from the public inputs or from the
+matches played on them. When `authored/` or `card-data/` changes those, the benchmarks fail
+until the pins are renewed: `generate:representative` or `generate:thinking` for the sets,
+and the input hashes in `speculation.rs` and the proofs in `speculation.json`. The
+workflow runs them as separate groups, so the others still reach CodSpeed, and then fails the
+job with the failed groups and panic locations.
+
+```bash
+uv run --project carddb --locked --no-default-groups --extra cli \
+  python sim/selfplay/benches/engine/run_sampled.py --printings /tmp/sve-deck-printings.json
+SVE_BENCH_PRINTINGS=/tmp/sve-deck-printings.json \
+  python3 .github/ci/rust_tests.py bench --locked -p sve-selfplay --bench engine --features bench-steps -- \
+  'sampled::(representative_steps|thinking::lookahead_think)'
+```
+
 ## Tests
 
 `python3 .github/ci/rust_tests.py test --locked -p sve-selfplay` plays a synthetic export end

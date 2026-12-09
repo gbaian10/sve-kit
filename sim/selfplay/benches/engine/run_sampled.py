@@ -49,6 +49,13 @@ def project(output: Path) -> None:
 
 def main() -> int:
     """Keep the printing projection private and alive for the full benchmark."""
+    match sys.argv[1:]:
+        case ["--printings", output]:
+            # The Divan subsets of the sampled sets read the projection, e.g. on CodSpeed.
+            project(Path(output))
+            return 0
+        case ["--printings", *_]:
+            sys.exit("Usage: run_sampled.py --printings OUTPUT")
     if not os.environ.get("SVE_BENCH_SAMPLED"):
         sys.exit("Set SVE_BENCH_SAMPLED to a sampled set or action.")
     with TemporaryDirectory(prefix="sve-bench-printings-") as temporary:
