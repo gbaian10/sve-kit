@@ -529,7 +529,8 @@ impl Game {
         mut delta: i64,
     ) -> Result<(i64, i64)> {
         let holder = &execution.context.source;
-        for source in self.field_members() {
+        for source in self.field_slots() {
+            let source = source?;
             if !self.effective_printing_loaded(source)? {
                 continue;
             }

@@ -321,7 +321,7 @@ impl ObjectTable {
         }
     }
 
-    pub(super) fn ex_and_equipment(&self) -> impl Iterator<Item = &str> {
+    pub(super) fn ex_and_equipment(&self) -> impl Iterator<Item = Result<ObjectSlot>> {
         // Use the objects' zones in key order, even while seat zone lists are being updated.
         self.ex_and_equipment
             .get_or_init(|| {
@@ -338,7 +338,16 @@ impl ObjectTable {
             })
             .iter()
             .flat_map(|slots| slots.iter())
-            .filter_map(|&slot| self.entry(slot).map(|(_, object)| object.id.as_str()))
+            .filter_map(|&slot| {
+                let (key, object) = self.entry(slot)?;
+                // Providers are found by their embedded IDs, which a restored save can point at
+                // another entry or at none.
+                Some(if **key == *object.id {
+                    Ok(slot)
+                } else {
+                    object.id.slot(self)
+                })
+            })
     }
 
     pub(super) fn iter(&self) -> impl Iterator<Item = (&str, &Object)> {

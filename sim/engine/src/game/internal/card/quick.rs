@@ -213,7 +213,7 @@ impl Game {
         self.require_internal_abilities(slot, "Quick permission")?;
         for ability in self.printed_ability_plans_matching(slot, card_permission)? {
             if let Some(condition) = card_condition(&ability.node) {
-                let execution = self.provider_execution(self.slot_id(slot)?, None)?;
+                let execution = self.provider_execution(slot, None)?;
                 if execution.boolean(self, condition)?.0 {
                     return Ok(true);
                 }

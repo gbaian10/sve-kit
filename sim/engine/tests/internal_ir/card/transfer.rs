@@ -868,3 +868,42 @@ fn a_chosen_amulet_stays_with_its_existing_controller() {
         json!(["chosen"])
     );
 }
+
+#[test]
+fn a_restored_form_with_another_embedded_id_is_typed_through_that_id() {
+    let mut initial = initial(1, false);
+    initial["players"]["P2"]["zones"]["field"][0]["state"]["evolved"] = json!(true);
+    initial["players"]["P2"]["zones"]["field"][0]["state"]["evolved_with"] = json!("form");
+    initial["players"]["P2"]["zones"]["evolution"] = json!([{"id":"form","card":"unit-form"}]);
+    // A restored save can embed an object ID that differs from its table key.
+    let keywords = |embedded: &str| {
+        let game = Game::new(
+            model_catalog(),
+            &initial,
+            &Value::Null,
+            &Value::Null,
+            "restored-form",
+        )
+        .unwrap();
+        let mut saved = serde_json::to_value(&game).unwrap();
+        saved["state"]["objects"]["form"]["id"] = json!(embedded);
+        let mut game: Game = serde_json::from_value(saved).unwrap();
+        for number in [
+            "unit-spell",
+            "unit-follower",
+            "unit-amulet",
+            "unit-gear",
+            "unit-form",
+        ] {
+            game.load_internal_card(number, &card(vec![])).unwrap();
+        }
+        game.projection(View::Referee)
+            .map(|view| view["objects"]["victim"]["keywords"].clone())
+    };
+    assert_eq!(keywords("form").unwrap(), json!([]));
+    // The embedded ID names another follower, which is not an evolve card.
+    assert_eq!(
+        keywords("source").unwrap_err().to_string(),
+        "invalid: invalid evolution information association"
+    );
+}

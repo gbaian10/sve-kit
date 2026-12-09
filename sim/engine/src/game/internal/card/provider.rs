@@ -1,5 +1,6 @@
 use super::super::{Context, Execution, Naming, ObjectIdentities, player_id};
 use super::{ExecutionId, Game, Result};
+use crate::game::object_table::Locate;
 use crate::ir::Generation;
 
 impl Execution {
@@ -16,9 +17,10 @@ impl Execution {
 impl Game {
     pub(in crate::game::internal) fn provider_execution(
         &self,
-        source: &str,
+        source: impl Locate,
         caller: Option<&Execution>,
     ) -> Result<Execution> {
+        let source = self.locate(source)?;
         let object = self.object(source)?;
         // Payment selectors must use the caller's identities, without inheriting its private slots.
         let ids = caller.map_or_else(
@@ -29,7 +31,8 @@ impl Game {
         // declarations that do not depend on numbering can reuse cached facts.
         let mut execution = self.named_card_execution(
             Context {
-                source: source.into(),
+                // The table key, as callers named it; a restored object's embedded ID can differ.
+                source: self.slot_id(source)?.into(),
                 generation: Generation(object.generation),
                 controller: player_id(&object.controller)?,
             },
