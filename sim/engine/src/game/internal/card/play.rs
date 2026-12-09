@@ -144,6 +144,8 @@ impl PlayMode {
     }
 }
 
+// A new field that adds a declaration, payment, or question must also be ruled out by
+// `declares_nothing`, or pending abilities using it skip the declaration probe.
 #[derive(Clone, Debug)]
 pub(in crate::game::internal) struct PlayState {
     cost_policy: AbilityCostPolicy,
