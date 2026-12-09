@@ -321,7 +321,7 @@ impl ObjectTable {
         }
     }
 
-    pub(super) fn ex_and_equipment(&self) -> impl Iterator<Item = &str> {
+    pub(super) fn ex_and_equipment(&self) -> impl Iterator<Item = ObjectSlot> {
         // Use the objects' zones in key order, even while seat zone lists are being updated.
         self.ex_and_equipment
             .get_or_init(|| {
@@ -338,7 +338,8 @@ impl ObjectTable {
             })
             .iter()
             .flat_map(|slots| slots.iter())
-            .filter_map(|&slot| self.entry(slot).map(|(_, object)| object.id.as_str()))
+            .copied()
+            .filter(|&slot| self.entry(slot).is_some())
     }
 
     pub(super) fn iter(&self) -> impl Iterator<Item = (&str, &Object)> {

@@ -1,5 +1,6 @@
 use super::super::{Context, Execution, Naming, ObjectIdentities, player_id};
 use super::{ExecutionId, Game, Result};
+use crate::game::object_table::Locate;
 use crate::ir::Generation;
 
 impl Execution {
@@ -16,7 +17,7 @@ impl Execution {
 impl Game {
     pub(in crate::game::internal) fn provider_execution(
         &self,
-        source: &str,
+        source: impl Locate,
         caller: Option<&Execution>,
     ) -> Result<Execution> {
         let object = self.object(source)?;
@@ -29,7 +30,7 @@ impl Game {
         // declarations that do not depend on numbering can reuse cached facts.
         let mut execution = self.named_card_execution(
             Context {
-                source: source.into(),
+                source: object.id.as_str().into(),
                 generation: Generation(object.generation),
                 controller: player_id(&object.controller)?,
             },

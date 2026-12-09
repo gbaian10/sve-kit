@@ -241,15 +241,15 @@ impl Game {
             .admitted_card(self.object_printing_slot(object)?)
     }
 
-    fn static_grant_providers(&self) -> impl Iterator<Item = &str> {
-        self.field_members()
-            .chain(self.state.objects.ex_and_equipment())
+    fn static_grant_providers(&self) -> impl Iterator<Item = Result<ObjectSlot>> {
+        self.field_slots()
+            .chain(self.state.objects.ex_and_equipment().map(Ok))
     }
 
     pub(super) fn may_have_static_grant_providers(&self) -> bool {
         // Use the same proof as the live provider scan, including sources that need validation.
         self.static_grant_providers().any(|source| {
-            self.locate(source)
+            source
                 .ok()
                 .and_then(|slot| {
                     let object = self.object(slot).ok()?;
@@ -327,8 +327,8 @@ impl Game {
         if recipient.zone != "field" {
             return Ok(keywords);
         }
-        for source in self.static_grant_providers() {
-            let provider = self.locate(source)?;
+        for provider in self.static_grant_providers() {
+            let provider = provider?;
             let object = self.object(provider)?;
             let zone = if object.zone == "equipment" {
                 if recipient.state.is(Flag::Silenced) {
@@ -364,7 +364,7 @@ impl Game {
             if static_abilities.peek().is_none() {
                 continue;
             }
-            let execution = self.provider_execution(source, None)?;
+            let execution = self.provider_execution(provider, None)?;
             let member = execution.reference(self, holder)?;
             for located in static_abilities {
                 for effect in &located.node.declarations {
@@ -395,7 +395,7 @@ impl Game {
                     for ability in abilities {
                         keywords.push((
                             ability.clone(),
-                            self.internal_static_origin(source, located, id.0)?,
+                            self.internal_static_origin(&object.id, located, id.0)?,
                         ));
                     }
                 }

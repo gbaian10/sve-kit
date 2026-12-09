@@ -165,7 +165,8 @@ impl Game {
     pub(in crate::game) fn internal_attack_required(&self) -> Result<bool> {
         let opponent = other(self.active());
         let leader = format!("{opponent}.leader");
-        for provider in self.field_members() {
+        for provider in self.field_slots() {
+            let provider = provider?;
             if !self.effective_printing_loaded(provider)? {
                 continue;
             }
@@ -182,7 +183,7 @@ impl Game {
             let ids = ObjectIdentities::Ordered(self.state.objects.order());
             let execution = self.card_execution(
                 Context {
-                    source: provider.to_owned(),
+                    source: object.id.clone(),
                     generation: Generation(object.generation),
                     controller: player_id(&object.controller)?,
                 },
@@ -246,7 +247,8 @@ impl Game {
         project: fn(&Effect) -> Option<AttackPermission<'_>>,
         ignored: Option<(&str, EffectDefinitionId)>,
     ) -> Result<bool> {
-        for provider in self.field_members() {
+        for provider in self.field_slots() {
+            let provider = provider?;
             if !self.effective_printing_loaded(provider)? {
                 continue;
             }
@@ -263,7 +265,7 @@ impl Game {
             let ids = ObjectIdentities::Ordered(self.state.objects.order());
             let execution = self.card_execution(
                 Context {
-                    source: provider.to_owned(),
+                    source: object.id.clone(),
                     generation: Generation(object.generation),
                     controller: player_id(&object.controller)?,
                 },

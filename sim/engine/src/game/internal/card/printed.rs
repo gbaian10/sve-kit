@@ -160,8 +160,9 @@ impl Game {
         &'game self,
         object: &'game Object,
     ) -> Result<(&'game str, usize, Option<PrintingSlot>)> {
-        let effective = if let Some(form) = object.state.evolved_with() {
-            let form = self.object(form)?;
+        let effective = if let Some(form_id) = object.state.evolved_with() {
+            let form_slot = self.locate(form_id)?;
+            let form = self.object(form_slot)?;
             if object.zone != "field"
                 || form.zone != "evolution"
                 || (form.owner != object.owner
@@ -174,7 +175,7 @@ impl Game {
                             .filter(|base| base.state.evolved_with() == Some(form.id.as_str()))
                             .count()
                             != 1))
-                || !self.object_type(&form.id)?.contains("エボルヴ")
+                || !self.object_type(form_slot)?.contains("エボルヴ")
             {
                 return Err(invalid("invalid evolution information association"));
             }
