@@ -34,7 +34,7 @@ class EnglishTargetRecord(Quality):
     origin: Literal["project", "machine"] = "project"
     data: EnglishTarget
 
-    @computed_field  # type: ignore[prop-decorator]  # Pydantic serializes the property.
+    @computed_field
     @property
     def record_key(self) -> str:
         """Shared targets are independent of the printing that selects them."""
@@ -69,7 +69,7 @@ class EnglishUseRecord(Quality):
     origin: Literal["project", "machine"] = "project"
     data: EnglishUse
 
-    @computed_field  # type: ignore[prop-decorator]  # Pydantic serializes the property.
+    @computed_field
     @property
     def record_key(self) -> str:
         """An owner field has one explicit display selection."""

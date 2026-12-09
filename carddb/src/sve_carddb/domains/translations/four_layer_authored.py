@@ -65,7 +65,7 @@ class _Record[T: RecordData](Quality):
     def _selection_key(self) -> list[JsonValue]:
         raise NotImplementedError
 
-    @computed_field  # type: ignore[prop-decorator]  # Pydantic serializes the property; mypy cannot compose decorators.
+    @computed_field
     @property
     def record_key(self) -> str:
         """Selection keys exclude quality flags and editable display content."""

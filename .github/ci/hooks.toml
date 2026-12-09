@@ -86,20 +86,7 @@ job = "repo"
 job = "python"
 direct = true
 
-[hooks.pyright]
-job = "none"
-reason = "Optional local check run by hand; mypy strict is the CI gate and pyright needs a ~200 MB Node.js runtime."
-
-[hooks.mypy]
-job = "python"
-
-[hooks.mypy-ci]
-job = "python"
-
-[hooks.mypy-schema-er]
-job = "python"
-
-[hooks.mypy-rules-pdf]
+[hooks.ty]
 job = "python"
 
 [hooks.cargo-fmt]
@@ -159,9 +146,6 @@ reason = "Runs as a local commit-msg hook; CI checks the pull request title."
 [hooks.conventional-gitmoji]
 job = "none"
 reason = "Runs as a local commit-msg hook; CI checks the pull request title."
-
-[hooks.mypy-publish]
-job = "python"
 
 [hooks.pytest-publish]
 job = "python"

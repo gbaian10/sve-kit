@@ -91,7 +91,7 @@ class After(RecordData):
 
         return self
 
-    @computed_field  # type: ignore[prop-decorator]  # Pydantic serializes this property; mypy cannot compose property decorators.
+    @computed_field
     @property
     def record_key(self) -> str:
         """Derive identity independently of mutable values and authored metadata."""
@@ -313,7 +313,7 @@ class Transition(RecordData):
             raise ValueError("Transition evidence batch missing from review context")
         return self
 
-    @computed_field  # type: ignore[prop-decorator]  # Pydantic serializes this property; mypy cannot compose property decorators.
+    @computed_field
     @property
     def record_key(self) -> str:
         """Derive identity independently of mutable values and authored metadata."""

@@ -353,12 +353,11 @@ def _seal_attempt(  # ruff: ignore[complex-structure, too-many-branches, too-man
                 FileNotFoundError,
                 UnsafePathError,
             ) as exc:
-                # Mypy carries narrowing of the reused except binding across loops.
                 prepared_reason: Literal[
                     "missing_raw", "hash_mismatch", "unsafe_path"
                 ] = (
                     "unsafe_path"
-                    if isinstance(cast("object", exc), UnsafePathError)
+                    if isinstance(exc, UnsafePathError)
                     else "hash_mismatch"
                     if isinstance(cast("object", exc), CorruptDataError)
                     else "missing_raw"

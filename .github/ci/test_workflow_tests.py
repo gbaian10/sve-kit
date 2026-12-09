@@ -37,7 +37,7 @@ class DirectTestTests(unittest.TestCase):
             with contextlib.redirect_stdout(output):
                 assert main(["skip", job]) == 0
             assert hook_id in output.getvalue().strip().split(",")
-        assert not owned["mypy"].direct
+        assert not owned["ty"].direct
         assert main(["check"]) == 0
 
     def test_component_inputs_select_their_jobs(self) -> None:

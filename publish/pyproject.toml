@@ -22,7 +22,6 @@ sve-carddb = { workspace = true }
 [dependency-groups]
 dev = [
     "ruff>=0.17.6",
-    "mypy>=2.4.1",
     "types-boto3[s3]>=1.44.13",
     "types-jsonschema>=4.26.0.20261006",
     "brotli-stubs>=1.2.1",
@@ -98,23 +97,3 @@ fail_under = 92
 
 [tool.coverage.html]
 directory = "htmlcov"
-
-
-[tool.mypy]
-python_version = "3.14"
-plugins = ["pydantic.mypy"]
-files = ["."]
-strict = true
-pretty = true
-# <https://mypy.readthedocs.io/en/stable/error_code_list2.html>
-enable_error_code = [
-    "ignore-without-code",
-    "possibly-undefined",
-    "truthy-bool",
-    "truthy-iterable",
-    "redundant-expr",
-    "explicit-override",
-    "mutable-override",
-    "unused-awaitable",
-    "unimported-reveal",
-]
