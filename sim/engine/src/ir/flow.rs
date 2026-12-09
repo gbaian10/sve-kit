@@ -87,7 +87,7 @@ impl From<SpanFields> for SourceSpan {
 }
 
 impl SourceSpan {
-    /// The `revision_id` of a `face_revision` owner coordinate; `None` for any other owner.
+    /// The non-empty `revision_id` of a `face_revision` owner coordinate, otherwise `None`.
     pub(crate) fn face_revision(&self) -> Option<Cow<'_, str>> {
         match &self.0.face_revision {
             FaceRevision::Parsed(revision) => revision.as_deref().map(Cow::Borrowed),

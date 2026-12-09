@@ -665,12 +665,6 @@ impl Game {
                 if trigger.active_zones != [ZoneKind::Field] {
                     continue;
                 }
-                let TriggerCondition::Event {
-                    pattern: EventPattern::Damage { .. },
-                } = &trigger.on
-                else {
-                    continue;
-                };
                 let Some(plan) = ability.definition.damage_filter() else {
                     continue;
                 };
