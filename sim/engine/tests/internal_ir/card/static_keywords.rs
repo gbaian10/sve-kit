@@ -528,11 +528,11 @@ fn static_keyword_power_equality_rechecks_both_sides_of_the_boundary() {
 
 /// A restored save can embed an object ID that differs from its table key.
 fn restored_with_embedded_id(zone: &str, embedded: &str) -> Game {
+    let mut tree = cross_zone_tree(&json!(["ex", "field"]));
+    tree["cards"]["unit-amulet"]["abilities"][0]["static"]["effects"][0]["grant"]["on"]["other"] =
+        json!(true);
     let provider = lowerer()
-        .lower_with_printed_costs(
-            &cross_zone_tree(&json!(["ex", "field"])),
-            &BTreeMap::from([("unit-amulet".to_owned(), Nat(1))]),
-        )
+        .lower_with_printed_costs(&tree, &BTreeMap::from([("unit-amulet".to_owned(), Nat(1))]))
         .unwrap()
         .remove("unit-amulet")
         .unwrap();
@@ -556,7 +556,8 @@ fn restored_with_embedded_id(zone: &str, embedded: &str) -> Game {
 
 #[test]
 fn a_field_provider_with_another_embedded_id_still_grants_under_its_table_key() {
-    let game = restored_with_embedded_id("field", "renamed");
+    // Naming the recipient shows which ID "other" excludes as the provider's source.
+    let game = restored_with_embedded_id("field", "recipient");
     assert_eq!(
         game.projection(View::Referee).unwrap()["objects"]["recipient"]["keywords"],
         json!(["突進"])
