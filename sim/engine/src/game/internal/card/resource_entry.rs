@@ -352,7 +352,7 @@ impl Game {
             || self
                 .state
                 .counters
-                .get(&format!("{}.evolve_played", object.controller))
+                .get(format!("{}.evolve_played", object.controller).as_str())
                 .copied()
                 .unwrap_or_default()
                 > 0

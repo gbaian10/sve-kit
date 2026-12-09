@@ -234,7 +234,8 @@ struct State {
     #[serde(serialize_with = "turn_state::serialize_sorted")]
     flow: Flow,
     // Declaration and rollback branches share these facts until the branch changes them.
-    counters: Arc<BTreeMap<String, i64>>,
+    // Shared keys: a fork that writes one counter copies the map without copying its keys.
+    counters: Arc<BTreeMap<Arc<str>, i64>>,
     #[serde(default)]
     event_occurrences: BTreeMap<String, EventOccurrence>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -667,7 +668,7 @@ impl Game {
                 "attacks",
                 "earth_rite_stack_removed",
             ] {
-                Arc::make_mut(&mut state.counters).insert(format!("{seat}.{counter}"), 0);
+                Arc::make_mut(&mut state.counters).insert(format!("{seat}.{counter}").into(), 0);
             }
         }
         if let Some(counters) = position["semantic_state"]["counters_this_turn"].as_object() {
@@ -676,11 +677,11 @@ impl Game {
                     for (name, count) in entries {
                         if let Some(count) = count.as_i64() {
                             Arc::make_mut(&mut state.counters)
-                                .insert(format!("{key}.{name}"), count);
+                                .insert(format!("{key}.{name}").into(), count);
                         }
                     }
                 } else if let Some(count) = value.as_i64() {
-                    Arc::make_mut(&mut state.counters).insert(key.clone(), count);
+                    Arc::make_mut(&mut state.counters).insert(key.as_str().into(), count);
                 } else {
                     return Err(invalid("turn counter must be an integer or player map"));
                 }
@@ -773,7 +774,10 @@ impl Game {
         state.objects.update_where(
             |object| !object.state.has_number(ObjectNumber::AttacksThisTurn),
             |object| {
-                if let Some(count) = state.counters.get(&format!("{}.attacks", object.id)) {
+                if let Some(count) = state
+                    .counters
+                    .get(format!("{}.attacks", object.id).as_str())
+                {
                     object
                         .state
                         .set_number(ObjectNumber::AttacksThisTurn, *count);
@@ -1079,10 +1083,12 @@ impl Game {
     }
 
     fn bump(&mut self, key: &str, amount: i64) {
-        let value = Arc::make_mut(&mut self.state.counters)
-            .entry(key.into())
-            .or_default();
-        *value = value.saturating_add(amount);
+        let counters = Arc::make_mut(&mut self.state.counters);
+        if let Some(value) = counters.get_mut(key) {
+            *value = value.saturating_add(amount);
+        } else {
+            counters.insert(key.into(), 0_i64.saturating_add(amount));
+        }
     }
     fn rule_node(&self, prefix: &str) -> Arc<str> {
         self.replay
