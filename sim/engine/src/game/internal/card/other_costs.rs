@@ -548,7 +548,8 @@ impl Game {
         Ok((Cow::Owned(quote), matching))
     }
 
-    // `intrinsic_play_unaffordable` must rule out every play-cost input read here.
+    // `intrinsic_play_unaffordable` and `quick_activation_reductions_absent` must rule out
+    // every input read here.
     fn player_cost_parts(
         &self,
         execution: &Execution,
