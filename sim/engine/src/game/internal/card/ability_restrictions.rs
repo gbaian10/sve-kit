@@ -3,6 +3,7 @@ use super::super::observation::EffectOrigin;
 use super::super::{Execution, InstructionOutcome};
 use super::{Ability, Game, Result, unsupported};
 use crate::EngineFailure;
+use crate::game::object_table::ObjectSlot;
 use crate::game::player::Viewer;
 use crate::game::player::observation::InstalledEffect;
 use crate::ir::{
@@ -67,10 +68,11 @@ impl Game {
     pub(in crate::game::internal) fn observed_ability_locks(
         &self,
         perspective: Viewer,
-        holder: &str,
+        slot: ObjectSlot,
     ) -> Result<Vec<InstalledEffect>> {
         use crate::game::player::observation::{InstalledChange, InstalledEffect};
-        let object = self.object(holder)?;
+        let holder = self.slot_id(slot)?;
+        let object = self.object(slot)?;
         self.state
             .ir_ability_restrictions
             .iter()

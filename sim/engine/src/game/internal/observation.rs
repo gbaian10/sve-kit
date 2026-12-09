@@ -4,6 +4,7 @@ mod origin;
 pub(super) use origin::{SourceIdentity, TextOrigin};
 
 use crate::game::knowledge::HandlePeriod;
+use crate::game::object_table::ObjectSlot;
 use crate::game::player::ObjectHandle;
 use crate::game::player::Viewer;
 use crate::game::player::observation::InstalledEffect;
@@ -134,11 +135,13 @@ pub(super) struct ObjectLink {
 
 impl ObjectLink {
     pub(super) fn capture(game: &Game, holder: &str, generation: u64) -> Self {
+        let slot = game.state.objects.slot(holder);
         let period = |viewer| {
+            let slot = slot?;
             game.state
                 .knowledge
                 .get(seat(viewer))
-                .and_then(|knowledge| knowledge.identity_period(&game.state.objects, holder))
+                .and_then(|knowledge| knowledge.identity_period(&game.state.objects, slot))
         };
         Self {
             holder: holder.into(),
@@ -363,17 +366,18 @@ impl Game {
     pub(in crate::game) fn observed_installed_effects(
         &self,
         perspective: Viewer,
-        holder: &str,
+        slot: ObjectSlot,
     ) -> Result<Vec<InstalledEffect>> {
+        let holder = self.slot_id(slot)?;
         let mut result = self.observed_numeric_effects(perspective, holder)?;
-        result.extend(self.observed_cost_effects(perspective, holder)?);
-        result.extend(self.observed_grant_effects(perspective, holder)?);
+        result.extend(self.observed_cost_effects(perspective, slot)?);
+        result.extend(self.observed_grant_effects(perspective, slot)?);
         result.extend(self.observed_suppression_effects(perspective, holder)?);
-        result.extend(self.observed_stand_locks(perspective, holder)?);
+        result.extend(self.observed_stand_locks(perspective, slot)?);
         result.extend(self.observed_drive_locks(perspective, holder)?);
-        result.extend(self.observed_attack_locks(perspective, holder)?);
-        result.extend(self.observed_ability_locks(perspective, holder)?);
-        result.extend(self.observed_card_preventions(perspective, holder)?);
+        result.extend(self.observed_attack_locks(perspective, slot)?);
+        result.extend(self.observed_ability_locks(perspective, slot)?);
+        result.extend(self.observed_card_preventions(perspective, slot)?);
         Ok(result)
     }
 }

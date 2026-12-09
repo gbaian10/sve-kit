@@ -952,8 +952,8 @@ impl Game {
                 .collect(),
             counters,
             boxed: self.internal_boxed(id),
-            effects: self.observed_installed_effects(perspective, id)?,
-            quotas: self.observed_quotas(perspective, id).ok(),
+            effects: self.observed_installed_effects(perspective, slot)?,
+            quotas: self.observed_quotas(perspective, slot).ok(),
         })
     }
 }
