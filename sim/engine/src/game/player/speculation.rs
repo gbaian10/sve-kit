@@ -12,7 +12,7 @@ use crate::catalog::{Catalog, SelectedEffects, same_sources};
 use crate::game::object_state::{Flag, ObjectState, ObjectText};
 use crate::game::player_state::{Member, Seat, Zone};
 use crate::game::replay::Coordinates;
-use crate::game::{Game, internal, other, scalar};
+use crate::game::{Game, Object, internal, other, scalar};
 use crate::random::Random;
 use crate::{EngineFailure, Result, invalid};
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -357,15 +357,34 @@ impl Game {
     /// The holder and zone belong to the place. The face and state belong to the card dealt there.
     fn place_card(&mut self, id: &str, card: &str, face: usize, face_up: bool) -> Result<()> {
         let slot = self.catalog.printing_slot(card);
-        let printed = self.catalog.face_at(slot, card, face)?;
-        let mut card_state =
-            ObjectState::new(face, scalar(&printed["power"]), scalar(&printed["hp"]))?;
+        let (power, hp) = if let Ok(printed) = self.catalog.printed_face(slot, card, face) {
+            (printed.power, printed.hp)
+        } else {
+            let printed = self.catalog.face_at(slot, card, face)?;
+            (scalar(&printed["power"]), scalar(&printed["hp"]))
+        };
+        let mut card_state = ObjectState::new(face, power, hp)?;
         card_state.set_flag(Flag::FaceUp, face_up);
-        let object = self.object_mut(id)?;
-        object.card = card.into();
-        object.printing_slot = slot;
-        object.copied_characteristics = None;
-        object.state = card_state;
+        let place = self
+            .state
+            .objects
+            .slot(id)
+            .ok_or_else(|| invalid(format!("unknown object: {id}")))?;
+        // The dealt card replaces everything but the place, so the old card is never copied.
+        self.state
+            .objects
+            .replace_at(place, |old| Object {
+                id: old.id.clone(),
+                card: card.into(),
+                printing_slot: slot,
+                owner: old.owner.clone(),
+                controller: old.controller.clone(),
+                zone: old.zone.clone(),
+                generation: old.generation,
+                state: card_state,
+                copied_characteristics: None,
+            })
+            .ok_or_else(|| invalid(format!("unknown object: {id}")))?;
         let state = &mut self.state;
         state.ir_cost.remove(id);
         // Forks share these tables: only an actual removal unshares them.

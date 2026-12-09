@@ -103,13 +103,14 @@ fn damage_filter(ability: &Ability) -> Option<DamageFilter> {
 impl ObserverFilters {
     /// `None` when the definition has none of these filters.
     pub(in crate::game::internal) fn parse(ability: &Ability) -> Option<Self> {
+        let played = played_filter(ability);
         let filters = Self {
             damage: damage_filter(ability),
             entry: entry::filter(ability),
             movement: movement::filter(ability),
-            played: played_filter(ability),
+            observes_play: played.is_some() || played::grants_play_observer(ability),
+            played,
             discard: discard::filter(ability),
-            observes_play: played::observes_play(ability),
         };
         (filters.damage.is_some()
             || filters.entry.is_some()

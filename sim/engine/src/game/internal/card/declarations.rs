@@ -134,6 +134,13 @@ impl Game {
             .into_iter()
             .enumerate()
         {
+            if self.activation_cost_unpayable(holder, &candidate.ability, actor.player())? {
+                // Tests still run the probe: it must not find the activation payable, but may fail
+                // on an inconsistent position, which the shortcut reports as unpayable.
+                #[cfg(debug_assertions)]
+                self.check_unpayable_activation(holder, &candidate.ability, actor);
+                continue;
+            }
             let mut probe = self.declaration_probe();
             let source = probe.internal_effective_source(holder, &candidate.ability)?;
             let execution = probe.prepare_effective_activation(
@@ -154,6 +161,22 @@ impl Game {
             }
         }
         Ok(options)
+    }
+
+    #[cfg(debug_assertions)]
+    fn check_unpayable_activation(&self, holder: &str, ability: &EffectiveAbility, actor: Viewer) {
+        let mut probe = self.declaration_probe();
+        let probed = probe
+            .internal_effective_source(holder, ability)
+            .and_then(|source| {
+                let execution =
+                    probe.prepare_effective_activation(holder, ability, actor.player(), source);
+                probe.declaration_payable(execution)
+            });
+        debug_assert!(
+            !matches!(probed, Ok(true)),
+            "unpayable activation of {holder} probed as payable"
+        );
     }
 
     pub(in crate::game) fn activate_main_option(

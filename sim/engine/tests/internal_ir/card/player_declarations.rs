@@ -429,3 +429,131 @@ fn player_declarations_copied_cost_does_not_hide_a_payable_play() {
         );
     }
 }
+
+#[test]
+fn player_declarations_unpayable_activation_is_omitted_even_where_the_probe_would_fail() {
+    // A back face without `evolved_with` has no cost information for the source snapshot.
+    let (snapshot, registry, document) = catalog_documents(&json!("1"));
+    let snapshot = snapshot
+        .lines()
+        .map(|line| {
+            let mut card: Value = serde_json::from_str(line).unwrap();
+            if card["number"] == "unit-follower" {
+                let face = card["faces"][0].clone();
+                card["faces"].as_array_mut().unwrap().push(face);
+            }
+            card.to_string()
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let catalog = Arc::new(
+        Catalog::from_fixture_documents(&snapshot, &registry, &[("unit.yaml".into(), document)])
+            .unwrap(),
+    );
+    let mut ability = payment::paid_ability(vec![payment::pp(1)], vec![draw(1, 0)]);
+    ability.source.face = "1".into();
+    ability.node.source.origin = AbilityOrigin::Printed {
+        face: FaceId("1".into()),
+        line: Nat(1),
+    };
+    if let Some(body) = &mut ability.node.body {
+        locate_steps(&mut body.steps, &ability.source, &ability.node.source);
+    }
+    if let Some(CostSpec::Ordered { steps }) =
+        ability.node.play.as_mut().map(|play| &mut play.costs)
+    {
+        for step in steps {
+            step.instruction.source = ability.node.source.clone();
+        }
+    }
+    let program = card(vec![ability]);
+    for pp in [0, 1] {
+        let mut initial = setup(1, json!([]));
+        initial["players"]["P1"]["zones"]["field"] =
+            json!([{"id":"source","card":"unit-follower","state":{"face":1}}]);
+        initial["players"]["P1"]["pp"] = json!({"current":pp,"max":1});
+        let mut game = Game::new(
+            Arc::clone(&catalog),
+            &initial,
+            &Value::Null,
+            &Value::Null,
+            "back-face-activation",
+        )
+        .unwrap();
+        game.load_internal_card("unit-follower", &program).unwrap();
+        game.load_internal_card("unit-spell", &card(vec![]))
+            .unwrap();
+        game.advance_player_input();
+        // A payable back face reaches the probe, which fails; an unpayable one is just omitted.
+        let input = game.input(Viewer::P1);
+        if pp == 1 {
+            assert_eq!(input, Input::EngineFault);
+        } else {
+            let Input::Question(question) = input else {
+                panic!("{pp} PP: main actions");
+            };
+            let QuestionShape::ActionWindow(actions) = question.shape else {
+                panic!("main actions");
+            };
+            assert!(
+                !actions
+                    .intents
+                    .iter()
+                    .any(|intent| matches!(intent.kind, MainIntentKind::Activate { .. })),
+                "{pp} PP"
+            );
+        }
+    }
+}
+
+#[test]
+fn player_declarations_quick_activation_reduction_can_make_it_payable() {
+    let activated = card(vec![quick::quick_activated(payment::paid_ability(
+        vec![payment::pp(2)],
+        vec![draw(1, 0)],
+    ))]);
+    let reducer = lowerer()
+        .lower(&equipment_played::tree(
+            &json!({"static":{"effects":[{"cost_mod":{
+                "when_activating":{"who":"self","quick":true},"delta":-1
+            }}]}}),
+            "unit-amulet",
+        ))
+        .unwrap()
+        .remove("unit-amulet")
+        .unwrap();
+    for (pp, reduced, offered) in [(1, false, false), (1, true, true), (0, true, false)] {
+        let mut initial = setup(1, json!([]));
+        let mut field = vec![json!({"id":"source","card":"unit-follower"})];
+        if reduced {
+            field.push(json!({"id":"reducer","card":"unit-amulet"}));
+        }
+        initial["players"]["P1"]["zones"]["field"] = json!(field);
+        initial["players"]["P1"]["pp"] = json!({"current":pp,"max":1});
+        let mut game = Game::new(
+            catalog(),
+            &initial,
+            &Value::Null,
+            &Value::Null,
+            "quick-reduction",
+        )
+        .unwrap();
+        game.load_internal_card("unit-spell", &card(vec![]))
+            .unwrap();
+        game.load_internal_card("unit-follower", &activated)
+            .unwrap();
+        game.load_internal_card("unit-amulet", &reducer).unwrap();
+        game.advance_player_input();
+        let QuestionShape::ActionWindow(actions) = question(&game, Viewer::P1).shape else {
+            panic!("main actions");
+        };
+        assert_eq!(
+            actions
+                .intents
+                .iter()
+                .any(|intent| matches!(intent.kind, MainIntentKind::Activate { .. })),
+            offered,
+            "{pp} PP, reduced {reduced}"
+        );
+    }
+}

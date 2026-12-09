@@ -254,6 +254,30 @@ impl ObjectTable {
             .map(Arc::as_ref)
     }
 
+    /// Replaces the object at `slot` with what `replace` builds from it. Unlike `object_at_mut`, a
+    /// shared entry is not copied first, so a replacement that drops most fields skips the copy.
+    pub(super) fn replace_at(
+        &mut self,
+        slot: ObjectSlot,
+        replace: impl FnOnce(&Object) -> Object,
+    ) -> Option<()> {
+        drop(self.ex_and_equipment.take());
+        #[cfg(feature = "bench-probes")]
+        let table = from_ref(&*self).addr();
+        let page = Arc::make_mut(Arc::make_mut(&mut self.pages).get_mut(slot.0 / PAGE_SIZE)?);
+        page.proof = OnceLock::new();
+        let entry = page.entries.get_mut(slot.0 % PAGE_SIZE)?;
+        let object = replace(&entry.1);
+        if let Some((_, old)) = Arc::get_mut(entry) {
+            *old = object;
+        } else {
+            *entry = Arc::new((Arc::clone(&entry.0), object));
+        }
+        #[cfg(feature = "bench-probes")]
+        wrote_slot(table, slot.0);
+        Some(())
+    }
+
     fn object_at_mut(&mut self, slot: ObjectSlot) -> Option<&mut Object> {
         drop(self.ex_and_equipment.take());
         #[cfg(feature = "bench-probes")]

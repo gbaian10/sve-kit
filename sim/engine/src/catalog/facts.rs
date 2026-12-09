@@ -1,3 +1,4 @@
+use crate::game::scalar;
 use crate::{EngineFailure, Result, invalid};
 use alloc::collections::BTreeSet;
 use alloc::sync::Arc;
@@ -9,6 +10,9 @@ pub(crate) struct PrintedFaceFacts {
     /// `traits` in order, shared by observations of a card with no granted traits.
     pub(crate) trait_list: Arc<[String]>,
     pub(crate) cost: PrintedCost,
+    /// Printed power and HP as a placed card starts with them.
+    pub(crate) power: i64,
+    pub(crate) hp: i64,
 }
 
 impl PrintedFaceFacts {
@@ -25,6 +29,8 @@ impl PrintedFaceFacts {
                 .into(),
             traits,
             cost: PrintedCost::read(face.get("cost").unwrap_or(&Value::Null)),
+            power: scalar(&face["power"]),
+            hp: scalar(&face["hp"]),
         }
     }
 }

@@ -470,6 +470,32 @@ impl Game {
         self.player_cost_parts(execution, CostKind::Play, origin, &matching, base, delta)
     }
 
+    /// Whether no Quick activation reduction can apply: neither an installed one nor a static
+    /// cost declaration on the field. `internal_quick_activation_payment` then keeps the costs.
+    pub(super) fn quick_activation_reductions_absent(&self) -> Result<bool> {
+        if self
+            .card_runtime
+            .other_costs
+            .iter()
+            .any(|cost| cost.kind == CostKind::QuickActivation)
+        {
+            return Ok(false);
+        }
+        for source in self.field_slots() {
+            let source = source?;
+            if self.effective_printing_loaded(source)?
+                && self
+                    .internal_local_abilities(source)?
+                    .iter()
+                    .any(|ability| static_declarations::contains(&ability.node, Family::Cost))
+            {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    // `quick_activation_reductions_absent` must rule out every reduction read here.
     pub(super) fn internal_quick_activation_payment<'cost>(
         &self,
         execution: &Execution,
@@ -522,7 +548,8 @@ impl Game {
         Ok((Cow::Owned(quote), matching))
     }
 
-    // `intrinsic_play_unaffordable` must rule out every play-cost input read here.
+    // `intrinsic_play_unaffordable` and `quick_activation_reductions_absent` must rule out
+    // every input read here.
     fn player_cost_parts(
         &self,
         execution: &Execution,
