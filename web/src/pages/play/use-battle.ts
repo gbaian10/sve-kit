@@ -57,7 +57,7 @@ function step(progress: Progress, message: HostMessage, first: SlotArrangement):
   if (message.kind !== "update") return progress
   const accepted = accept(progress.queue, message)
   if ("kind" in accepted)
-    return { ...progress, stopped: { kind: "host_error", format: 1, reason: accepted.reason } }
+    return { ...progress, stopped: { kind: "host_error", format: 2, reason: accepted.reason } }
   // Nothing is animated yet: every update settles at once on its complete board.
   const queue = skip(accepted)
   return {

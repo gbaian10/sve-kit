@@ -17,7 +17,7 @@ fn host_errors_name_only_their_reason() {
     assert_eq!(HostError::new(HostErrorReason::Budget), HostError::BUDGET);
     assert_eq!(
         encode(&HostError::RANGE).as_deref(),
-        Ok(r#"{"format":1,"reason":"range"}"#)
+        Ok(r#"{"format":2,"reason":"range"}"#)
     );
 }
 

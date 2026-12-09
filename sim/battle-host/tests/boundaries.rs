@@ -655,7 +655,7 @@ fn the_worker_entry_points_send_contract_messages() {
         wire(&session.submit_named(name, "{")),
         [Seat::P1, Seat::P2].map(|stopped| (
             stopped,
-            json!({"kind":"host_error","format":1_u8,"reason":"format"})
+            json!({"kind":"host_error","format":2_u8,"reason":"format"})
         ))
     );
 }

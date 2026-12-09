@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest"
 
+import { boardOf } from "../board"
 import type { BattleObservation, Seat } from "../contract"
 import { type SeatSpec, type TableSpec, update } from "../fixtures/build"
 import { cardRef } from "../fixtures/cards"
@@ -37,7 +38,7 @@ const TABLE: TableSpec = {
   ],
 }
 
-const observe = (viewer: Seat): BattleObservation => update(TABLE, viewer, 0).observation
+const observe = (viewer: Seat): BattleObservation => boardOf(update(TABLE, viewer, 0))
 
 describe("inspect", () => {
   it("says whose zone a card lies in and its current state", () => {

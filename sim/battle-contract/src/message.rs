@@ -1,9 +1,9 @@
 //! Messages between the host and one seat's client.
 
+use crate::board::BoardDelivery;
 use crate::common::{ContentRef, Format, RequestId, Seat};
 use crate::event::{EventDelivery, ResultReason};
 use crate::number::Nat;
-use crate::observation::BattleObservation;
 use crate::presentation::{Notice, PresentationOp};
 use crate::question::{PublicWaiting, Question};
 use alloc::borrow::Cow;
@@ -276,7 +276,8 @@ impl JsonSchema for NoAdvice {
 
 /// One consistent update for one seat, taken at a single stable stop.
 ///
-/// The first update is the complete baseline and plays no earlier history.
+/// The first update is the complete baseline and plays no earlier history; later ones may
+/// carry only the changes to the board of the seat's previous update.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct BattleUpdate {
@@ -286,8 +287,8 @@ pub struct BattleUpdate {
     pub viewer: Seat,
     /// Counts only changes visible to this seat.
     pub update_seq: Nat,
-    /// Complete board for this seat.
-    pub observation: BattleObservation,
+    /// This seat's board, whole or as changes to the board of its previous update.
+    pub board: BoardDelivery,
     /// What this seat must do next.
     pub input: BattleInput,
     /// Committed events not delivered before.

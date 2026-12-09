@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest"
 
+import { boardOf } from "../board"
 import { type MainIntent, type Question, type SourceRef, validateClientMessage } from "../contract"
 import { update } from "../fixtures/build"
 import { SCENES } from "../fixtures/scenes"
@@ -121,7 +122,7 @@ describe("actions", () => {
   it("reads the fixtures' own question the same way", () => {
     const [first, second] = SCENES[0].script.p1
       .filter((message) => message.kind === "update")
-      .map((message) => message.observation.players)
+      .map((message) => boardOf(message).players)
       .flat()
     if (first === undefined || second === undefined) throw new Error("two seats expected")
     const { input } = update(

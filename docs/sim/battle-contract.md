@@ -29,7 +29,7 @@ type CardRef = { printing_id: string; face: Nat };
 type ContentRef = { id: string; sha256: string };
 interface Ready {
   kind: "ready";
-  format: 1;
+  format: 2;
   viewer: Seat;
   identity: {
     snapshot: ContentRef; programs: ContentRef;
@@ -38,16 +38,34 @@ interface Ready {
 }
 interface BattleUpdate {
   kind: "update";
-  format: 1;
+  format: 2;
   viewer: Seat;
   update_seq: Nat;
-  observation: BattleObservation;
+  board: BoardDelivery;
   input: BattleInput;
   events: EventDelivery;
   presentation: PresentationOp[];
   notices: Notice[];
   advice: [];
 }
+type BoardDelivery =
+  | { kind: "baseline"; observation: BattleObservation }
+  | { kind: "delta"; since: Nat; changes: BoardChanges };
+interface BoardChanges {
+  upsert: Record<ObjectHandle, ObjectView>;
+  remove: ObjectHandle[];
+  replace: Section[]; // 只列有變的區段，整段替換
+}
+type Section =
+  | { section: "turn"; value: TurnView }
+  | { section: "attack"; value: AttackView | null }
+  | { section: "player"; value: PlayerView } // 依 value.seat 定位
+  | { section: "relationships"; value: Relationship[] }
+  | { section: "processing"; value: ProcessingContext[] }
+  | { section: "costs"; value: CostObservation }
+  | { section: "pending"; value: PendingTrigger[] }
+  | { section: "history"; value: TurnHistory }
+  | { section: "remembered"; value: RememberedCard[] };
 type BattleInput =
   | { kind: "question"; question: Question }
   | { kind: "waiting"; actor: Seat; context: PublicWaiting }
@@ -62,7 +80,7 @@ interface Submit {
 }
 interface HostError {
   kind: "host_error";
-  format: 1;
+  format: 2;
   reason: "format" | "range" | "projection" | "budget";
 }
 interface Receipt {
@@ -99,6 +117,19 @@ Finished 的原因取自權威終局結果，停止作答與投降；EngineFault
 必要盤面無法投影仍回 `ProjectionError`，不製造空盤面或改判 EngineFault；完整程式閉包 preflight 仍須在互動前完成。
 update_seq 只計本席可見變化；另一席的私有回答或略過分支不製造空更新、全局計數或隱藏批次痕跡。
 第一次更新是完整基線，既存歷史不播放；其後只附尚未交付的完整事件批次。規則續行不等待動畫。
+
+盤面以 `board` 交付。開局與每次 `baseline` 請求（熱座切席、重建畫面）送 `baseline`，帶完整盤面；其餘更新送 `delta`，只帶自本席上一則更新以來的變化。
+`since` 是本席上一則送出更新的 `update_seq`。要求基線時盤面若沒變，`update_seq` 不增加，下一則差異的 `since` 仍是同一個號碼，所以缺口只看 `since`，不看 `update_seq` 是否連號。
+使用端依下列順序套用差異，結果必須在結構上等於宿主這一步的完整盤面：
+
+1. 以 `since` 那則更新的盤面為起點，觀看席也必須相同。
+2. 刪除 `remove` 列出的物件；列出的代號不在盤面上即為不符。
+3. 逐一寫入 `upsert` 的物件，已有的整份替換。
+4. 整段替換 `replace` 列出的區段；`player` 依 `value.seat` 替換該席。陣列整段替換，順序一併保留。
+
+本機通道有序，`since` 對不上或差異無法套用只可能是錯誤：使用端停止互動，與 host_error 相同處理，不自動重抓基線，也不設 resync 協定。
+Rust 的 `SeatBoard` 與 Web 的 `web/src/battle/board.ts` 實作同一套規則；selfplay 與 Worker 還原後才交給檢查器或 UI，宿主的 debug 與測試建置另外核對每則差異套用後等於新盤面。
+input、events、presentation 與 notices 照舊每則完整送出。
 
 question_id 綁席位、當次 native token 與題型；OptionId 綁該題候選，保留來源索引缺口與語義順序。
 原題不因無關通知而失效；受理、取消、回滾後舊題永久失效，即使畫面相同也不得復活。
@@ -433,7 +464,7 @@ cancel 只撤實際被內部故障回復丟棄的整 scope；native Cancelled �
 1. 驗證完整更新，先登記 promote／cancel 與播放去重；保留上一份已呈現盤面，暫停互動。舊動畫未完則依更新順序排隊，或整段略過，不混播。
 2. 先按原批次序播放本次 animate 的 committed，再按交付序播放首次 provisional；同時成員同拍，不同批次不併拍，晉升不再排一份。
 3. 動作後數值與歷史卡面只放呈現覆層，可顯示中間生命／PP；不改保存的 observation、不重扣資源、不復活失效 handle。
-4. 播完、停用、略過、未知事件或素材失敗後，無條件換成本更新完整盤面，未涵蓋差異直接對齊；只有仍有效的最新題可啟用。故障或結束可立即中斷並對齊安全畫面。
+4. 播完、停用、略過、未知事件或素材失敗後，無條件換成本更新完整盤面（差異已依 §2.1 還原），未涵蓋差異直接對齊；只有仍有效的最新題可啟用。故障或結束可立即中斷並對齊安全畫面。
 
 ## 7. 短暫通知、聲音與語言
 
@@ -480,6 +511,7 @@ Question.assistance 固定 null，BattleUpdate.advice 固定 []；手動、缺�
 
 由 Rust 型別產 JSON Schema，再由該 Schema 產 TypeScript 與 validator；TS 與驗證器不走兩份獨立推導。
 Rust 型別、產生指令及人寫 fixture 進 git，Schema／TS／validator 為乾淨 build 產物，不進 git；CI 驗可重現及 round trip。
+host fixture 含一則涵蓋每種區段、upsert 與 remove 的差異；Rust 與 Web 的套用另以實際對局的差異鏈，對照宿主之後重送的完整基線驗證。
 首次建置、web 型別檢查、CI 與相關 pre-commit 檢查須先執行生成步驟，環境需備妥 repo 指定的 Rust 工具鏈。
 Worker 路徑在測試與 dev build 跑產生的 validator；release 本機不要求每次 Ajv 全量驗證，但數值範圍、格式號與權威驗答不省略。
 必要未知 tag／限制停止互動，非必要呈現才可略過；不以取消執行期驗證為由直接使用不可信 native 回傳。

@@ -25,7 +25,8 @@ use sve_battle_contract::event::EventDelivery;
 use sve_battle_contract::observation::{BattleObservation, Knowledge};
 use sve_battle_contract::question::{MainIntent, Question, QuestionShape, QuestionUse};
 use sve_battle_contract::{
-    Answer, BattleInput, BattleUpdate, Command, HostMessage, ReceiptResult, RequestId, Seat, Submit,
+    Answer, BattleInput, BattleUpdate, Command, HostMessage, ReceiptResult, RequestId, Seat,
+    SeatBoard, Submit,
 };
 use sve_battle_host::{Delivery, LocalSession};
 use sve_engine::game::player::{Input, SubmissionKind, Viewer};
@@ -281,16 +282,20 @@ impl Progress {
         step: Step,
         answer: &'static str,
     ) -> StepContext {
-        let cards = focus(arena, &update.observation, question, Some(&step.command));
+        // Every kept update is resolved; an unresolved one only loses these diagnostics.
+        let board = update.observation();
+        let cards = board
+            .map(|board| focus(arena, board, question, Some(&step.command)))
+            .unwrap_or_default();
         let context = StepContext {
             step: self.steps.len(),
             seat: step.seat,
             usage: label(&question.usage),
             answer,
             cards: cards.clone(),
-            field: zone_total(&update.observation, true),
-            hand: zone_total(&update.observation, false),
-            pending: update.observation.pending.len(),
+            field: board.map_or(0, |board| zone_total(board, true)),
+            hand: board.map_or(0, |board| zone_total(board, false)),
+            pending: board.map_or(0, |board| board.pending.len()),
             cost: StepCost::default(),
         };
         if self.context.len() == CONTEXT_KEPT {
@@ -455,7 +460,9 @@ struct Table<'arena> {
     arena: &'arena Arena,
     session: LocalSession,
     checker: Option<Checker>,
+    /// Each seat's latest update, its board resolved whole.
     latest: [Option<BattleUpdate>; 2],
+    boards: [SeatBoard; 2],
     limits: Limits,
 }
 
@@ -555,7 +562,7 @@ impl Table<'_> {
         progress: &mut Progress,
         absorbed: &mut Absorbed,
     ) -> Result<(), Box<Failure>> {
-        if let Some(checker) = &mut self.checker {
+        if self.checker.is_some() {
             let start = Instant::now();
             let text = serde_json::to_string(&delivery.message)
                 .map_err(|error| progress.fail("invariant", format!("unserializable: {error}")))?;
@@ -570,16 +577,8 @@ impl Table<'_> {
                     "wire_round_trip: the contract does not decode what the host sent".into(),
                 ));
             }
-            if let HostMessage::Update(update) = &delivery.message {
-                let json: Value = serde_json::from_str(&text).map_err(|error| {
-                    progress.fail("invariant", format!("wire_round_trip: {error}"))
-                })?;
-                checker.update(update, &json).map_err(|broken| {
-                    progress.fail("invariant", format!("{}: {}", broken.name, broken.detail))
-                })?;
-            }
         }
-        let update = match &delivery.message {
+        let received = match &delivery.message {
             HostMessage::Ready(_) => return Ok(()),
             HostMessage::Receipt(receipt) => {
                 absorbed.receipt = Some(receipt.result());
@@ -593,6 +592,25 @@ impl Table<'_> {
             }
             HostMessage::Update(update) => update,
         };
+        // The table keeps every board whole, as the seat's client rebuilds it.
+        let board = match delivery.seat {
+            Seat::P1 => self.boards.first_mut(),
+            Seat::P2 => self.boards.last_mut(),
+        };
+        let update = board
+            .ok_or_else(|| progress.fail("invariant", "board: no seat".into()))?
+            .resolve(received)
+            .map_err(|mismatch| progress.fail("invariant", format!("board: {mismatch}")))?;
+        if let Some(checker) = &mut self.checker {
+            let json = serde_json::to_value(&update)
+                .map_err(|error| progress.fail("invariant", format!("unserializable: {error}")))?;
+            checker.update(&update, &json).map_err(|broken| {
+                progress.fail("invariant", format!("{}: {}", broken.name, broken.detail))
+            })?;
+        }
+        let Some(observation) = update.observation() else {
+            return Err(progress.fail("invariant", "board: not resolved".into()));
+        };
         let events = match &update.events {
             EventDelivery::Available { batches, .. } => {
                 batches.iter().map(|batch| batch.events.len()).sum()
@@ -602,15 +620,13 @@ impl Table<'_> {
         absorbed.events = absorbed.events.max(events);
         progress.tally.update(update.viewer, &update.events);
         progress.seen.extend(
-            update
-                .observation
+            observation
                 .objects
                 .values()
                 .filter(|object| object.knowledge == Knowledge::Public)
                 .map(|object| self.arena.number(&object.card.printing_id).to_owned()),
         );
-        progress.turns = update
-            .observation
+        progress.turns = observation
             .turn
             .elapsed_turns
             .iter()
@@ -621,7 +637,7 @@ impl Table<'_> {
             Seat::P2 => self.latest.last_mut(),
         };
         if let Some(slot) = slot {
-            *slot = Some((**update).clone());
+            *slot = Some(update);
         }
         Ok(())
     }
@@ -743,7 +759,10 @@ impl Table<'_> {
             }
             let request_id = RequestId::new(format!("r{number}"));
             let unanswered = |so_far: &mut Progress, reason: &str| {
-                so_far.cards = focus(self.arena, &update.observation, question, None);
+                so_far.cards = update
+                    .observation()
+                    .map(|board| focus(self.arena, board, question, None))
+                    .unwrap_or_default();
                 let mut failure = so_far.fail(
                     "no_answer",
                     format!(
@@ -965,6 +984,7 @@ fn drive(
         session,
         checker,
         latest: [None, None],
+        boards: [SeatBoard::new(), SeatBoard::new()],
         limits,
     };
     let result = catch_unwind(AssertUnwindSafe(|| table.run(&mut source, &mut progress)));
@@ -979,7 +999,7 @@ fn drive(
         .latest
         .iter()
         .flatten()
-        .find_map(|update| update.observation.turn.first_player);
+        .find_map(|update| update.observation()?.turn.first_player);
     let wrong_first = matches!(
         source,
         Source::Seats { first_player: Some(scheduled), .. } if Some(scheduled) != first_player

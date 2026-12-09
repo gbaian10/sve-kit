@@ -76,10 +76,10 @@ function update(parts: {
   sequence += 1
   return {
     kind: "update",
-    format: 1,
+    format: 2,
     viewer: "p1",
     update_seq: sequence,
-    observation: board(parts.board ?? `board-${String(sequence)}`),
+    board: { kind: "baseline", observation: board(parts.board ?? `board-${String(sequence)}`) },
     input: parts.input ?? waiting,
     events:
       parts.unavailable === true

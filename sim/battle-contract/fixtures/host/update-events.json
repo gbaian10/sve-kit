@@ -1,204 +1,207 @@
 {
   "kind": "update",
-  "format": 1,
+  "format": 2,
   "viewer": "p1",
   "update_seq": 7,
-  "observation": {
-    "viewer": "p1",
-    "objects": {},
-    "turn": {
-      "active": null,
-      "first_player": null,
-      "phase": null,
-      "elapsed_turns": [0, 0]
-    },
-    "attack": null,
-    "players": [
-      {
-        "seat": "p1",
-        "life": 20,
-        "pp": 0,
-        "max_pp": 0,
-        "ep": 0,
-        "ep_capacity": 0,
-        "ep_used": 0,
-        "sep": 0,
-        "sep_available_from": null,
-        "effects": [],
-        "zones": {
-          "deck": {
-            "count": 50,
-            "capacity": null,
-            "cards": []
-          },
-          "evolve_deck": {
-            "count": 10,
-            "capacity": null,
-            "cards": []
-          },
-          "hand": {
-            "count": 0,
-            "capacity": null,
-            "cards": []
-          },
-          "field": {
-            "count": 0,
-            "capacity": null,
-            "cards": []
-          },
-          "ex": {
-            "count": 0,
-            "capacity": null,
-            "cards": []
-          },
-          "cemetery": {
-            "count": 0,
-            "capacity": null,
-            "cards": []
-          },
-          "banish": {
-            "count": 0,
-            "capacity": null,
-            "cards": []
-          },
-          "resolution": {
-            "count": 0,
-            "capacity": null,
-            "cards": []
-          },
-          "evolution": {
-            "count": 0,
-            "capacity": null,
-            "cards": []
-          },
-          "race": {
-            "count": 0,
-            "capacity": null,
-            "cards": []
-          },
-          "drive": {
-            "count": 0,
-            "capacity": null,
-            "cards": []
-          },
-          "trigger": {
-            "count": 0,
-            "capacity": null,
-            "cards": []
-          },
-          "equipment": {
-            "count": 0,
-            "capacity": null,
-            "cards": []
-          },
-          "limit_break": {
-            "count": 0,
-            "capacity": null,
-            "cards": []
-          }
-        }
+  "board": {
+    "kind": "baseline",
+    "observation": {
+      "viewer": "p1",
+      "objects": {},
+      "turn": {
+        "active": null,
+        "first_player": null,
+        "phase": null,
+        "elapsed_turns": [0, 0]
       },
-      {
-        "seat": "p2",
-        "life": 20,
-        "pp": 0,
-        "max_pp": 0,
-        "ep": 0,
-        "ep_capacity": 0,
-        "ep_used": 0,
-        "sep": 0,
-        "sep_available_from": null,
-        "effects": [],
-        "zones": {
-          "deck": {
-            "count": 50,
-            "capacity": null,
-            "cards": []
-          },
-          "evolve_deck": {
-            "count": 10,
-            "capacity": null,
-            "cards": []
-          },
-          "hand": {
-            "count": 0,
-            "capacity": null,
-            "cards": []
-          },
-          "field": {
-            "count": 0,
-            "capacity": null,
-            "cards": []
-          },
-          "ex": {
-            "count": 0,
-            "capacity": null,
-            "cards": []
-          },
-          "cemetery": {
-            "count": 0,
-            "capacity": null,
-            "cards": []
-          },
-          "banish": {
-            "count": 0,
-            "capacity": null,
-            "cards": []
-          },
-          "resolution": {
-            "count": 0,
-            "capacity": null,
-            "cards": []
-          },
-          "evolution": {
-            "count": 0,
-            "capacity": null,
-            "cards": []
-          },
-          "race": {
-            "count": 0,
-            "capacity": null,
-            "cards": []
-          },
-          "drive": {
-            "count": 0,
-            "capacity": null,
-            "cards": []
-          },
-          "trigger": {
-            "count": 0,
-            "capacity": null,
-            "cards": []
-          },
-          "equipment": {
-            "count": 0,
-            "capacity": null,
-            "cards": []
-          },
-          "limit_break": {
-            "count": 0,
-            "capacity": null,
-            "cards": []
+      "attack": null,
+      "players": [
+        {
+          "seat": "p1",
+          "life": 20,
+          "pp": 0,
+          "max_pp": 0,
+          "ep": 0,
+          "ep_capacity": 0,
+          "ep_used": 0,
+          "sep": 0,
+          "sep_available_from": null,
+          "effects": [],
+          "zones": {
+            "deck": {
+              "count": 50,
+              "capacity": null,
+              "cards": []
+            },
+            "evolve_deck": {
+              "count": 10,
+              "capacity": null,
+              "cards": []
+            },
+            "hand": {
+              "count": 0,
+              "capacity": null,
+              "cards": []
+            },
+            "field": {
+              "count": 0,
+              "capacity": null,
+              "cards": []
+            },
+            "ex": {
+              "count": 0,
+              "capacity": null,
+              "cards": []
+            },
+            "cemetery": {
+              "count": 0,
+              "capacity": null,
+              "cards": []
+            },
+            "banish": {
+              "count": 0,
+              "capacity": null,
+              "cards": []
+            },
+            "resolution": {
+              "count": 0,
+              "capacity": null,
+              "cards": []
+            },
+            "evolution": {
+              "count": 0,
+              "capacity": null,
+              "cards": []
+            },
+            "race": {
+              "count": 0,
+              "capacity": null,
+              "cards": []
+            },
+            "drive": {
+              "count": 0,
+              "capacity": null,
+              "cards": []
+            },
+            "trigger": {
+              "count": 0,
+              "capacity": null,
+              "cards": []
+            },
+            "equipment": {
+              "count": 0,
+              "capacity": null,
+              "cards": []
+            },
+            "limit_break": {
+              "count": 0,
+              "capacity": null,
+              "cards": []
+            }
+          }
+        },
+        {
+          "seat": "p2",
+          "life": 20,
+          "pp": 0,
+          "max_pp": 0,
+          "ep": 0,
+          "ep_capacity": 0,
+          "ep_used": 0,
+          "sep": 0,
+          "sep_available_from": null,
+          "effects": [],
+          "zones": {
+            "deck": {
+              "count": 50,
+              "capacity": null,
+              "cards": []
+            },
+            "evolve_deck": {
+              "count": 10,
+              "capacity": null,
+              "cards": []
+            },
+            "hand": {
+              "count": 0,
+              "capacity": null,
+              "cards": []
+            },
+            "field": {
+              "count": 0,
+              "capacity": null,
+              "cards": []
+            },
+            "ex": {
+              "count": 0,
+              "capacity": null,
+              "cards": []
+            },
+            "cemetery": {
+              "count": 0,
+              "capacity": null,
+              "cards": []
+            },
+            "banish": {
+              "count": 0,
+              "capacity": null,
+              "cards": []
+            },
+            "resolution": {
+              "count": 0,
+              "capacity": null,
+              "cards": []
+            },
+            "evolution": {
+              "count": 0,
+              "capacity": null,
+              "cards": []
+            },
+            "race": {
+              "count": 0,
+              "capacity": null,
+              "cards": []
+            },
+            "drive": {
+              "count": 0,
+              "capacity": null,
+              "cards": []
+            },
+            "trigger": {
+              "count": 0,
+              "capacity": null,
+              "cards": []
+            },
+            "equipment": {
+              "count": 0,
+              "capacity": null,
+              "cards": []
+            },
+            "limit_break": {
+              "count": 0,
+              "capacity": null,
+              "cards": []
+            }
           }
         }
-      }
-    ],
-    "relationships": [],
-    "processing": [],
-    "costs": {
-      "cards": [],
-      "current_play": null
-    },
-    "pending": [],
-    "history": {
-      "subjects": [],
-      "damage": [],
-      "stat_gains": [],
-      "dice": [],
-      "played": [0, 0],
-      "union_bursts": [0, 0]
-    },
-    "remembered": []
+      ],
+      "relationships": [],
+      "processing": [],
+      "costs": {
+        "cards": [],
+        "current_play": null
+      },
+      "pending": [],
+      "history": {
+        "subjects": [],
+        "damage": [],
+        "stat_gains": [],
+        "dice": [],
+        "played": [0, 0],
+        "union_bursts": [0, 0]
+      },
+      "remembered": []
+    }
   },
   "input": {
     "kind": "question",

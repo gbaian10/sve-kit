@@ -38,6 +38,7 @@
 | [ADR-0024](0024-independent-release-tags.md) | 網站與套件以獨立 tag 發版 |
 | [ADR-0025](0025-third-party-prices.md) | 第三方價格維持私有，先在開發站顯示 |
 | [ADR-0026](0026-typed-engine-state.md) | 引擎以型別化結構保存權威狀態 |
+| [ADR-0027](0027-board-deltas.md) | 對戰更新以基線加逐席差異交付盤面 |
 
 現行公開 DSL 程式包依 [DSL 承載契約 §7](../dsl/author-contract-1.0.md#7-公開-dsl-程式包與引擎能力)。
 

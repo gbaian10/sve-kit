@@ -75,6 +75,14 @@ fn every_input_delivery_and_presentation_state_has_a_fixture() {
         tags("BattleInput", "kind")
     );
     assert_eq!(
+        found(&updates, &[], "/board/kind"),
+        tags("BoardDelivery", "kind")
+    );
+    assert_eq!(
+        found(&updates, &["/board/changes/replace"], "/section"),
+        tags("Section", "section")
+    );
+    assert_eq!(
         found(&updates, &[], "/events/status"),
         tags("EventDelivery", "status")
     );
