@@ -623,11 +623,9 @@ impl Game {
                         .is_some_and(|count| count >= 0 && (in_ex || count == 0))
                 })
             })
-            // Moving to Resolution clears copied characteristics and, outside EX, resets the face.
+            // Moving to Resolution drops the copy. Outside EX it also resets the face and
+            // evolution link, but `card_play_permission` has already rejected cards with them.
             || object.copied_characteristics.is_some()
-            || (!in_ex
-                && (object.state.evolved_with().is_some()
-                    || object.state.signed_face_or_front() != 0))
             || object.generation == u64::MAX
             || self.state.ir_epoch.value() == u64::MAX
             || self.state.ir_play_clock.value() == u64::MAX
