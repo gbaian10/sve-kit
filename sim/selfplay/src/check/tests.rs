@@ -12,10 +12,14 @@ use sve_battle_contract::BattleUpdate;
 /// The contract's own baseline for the first seat: untouched decks before the opening.
 const BASELINE: &str = include_str!("../../../battle-contract/fixtures/host/update-baseline.json");
 
-/// Both seats' views of that stop; the second seat waits.
+/// Both seats' views of that stop; the second seat waits. Each board is kept whole under
+/// `observation` so a test can edit it, and goes back into `board` by [`update`].
 fn pair() -> [Value; 2] {
     let mut first: Value = serde_json::from_str(BASELINE).unwrap();
-    first.as_object_mut().unwrap().remove("kind");
+    let fields = first.as_object_mut().unwrap();
+    fields.remove("kind");
+    let board = fields.remove("board").unwrap();
+    fields.insert("observation".into(), board["observation"].clone());
     // A Quick window is a settled stop: nothing is half declared, so the seats must agree.
     first["input"]["question"]["purpose"] = json!("quick_window");
     first["input"]["question"]["use"] = json!("quick");
@@ -34,18 +38,28 @@ fn decks() -> [Vec<String>; 2] {
     [deck("a"), deck("b")]
 }
 
+/// One edited view as the resolved update the table keeps, and its JSON.
+fn update(view: &Value) -> (BattleUpdate, Value) {
+    let mut json = view.clone();
+    let fields = json.as_object_mut().unwrap();
+    let observation = fields.remove("observation").unwrap();
+    fields.insert(
+        "board".into(),
+        json!({"kind": "baseline", "observation": observation}),
+    );
+    (serde_json::from_value(json.clone()).unwrap(), json)
+}
+
 /// The first broken invariant after both updates are taken in and compared.
 fn broken(pair: &[Value; 2]) -> Option<&'static str> {
     let mut checker = Checker::new(&decks());
-    let updates = pair
-        .each_ref()
-        .map(|json| serde_json::from_value::<BattleUpdate>(json.clone()).unwrap());
-    for (update, json) in updates.iter().zip(pair) {
+    let resolved = pair.each_ref().map(update);
+    for (update, json) in &resolved {
         if let Err(violation) = checker.update(update, json) {
             return Some(violation.name);
         }
     }
-    let latest = updates.map(Some);
+    let latest = resolved.map(|(update, _)| Some(update));
     let result = checker.stop(&latest).err().map(|violation| violation.name);
     checker.settle(&latest);
     result
@@ -249,10 +263,10 @@ fn an_update_must_be_well_formed_and_the_seats_must_agree_on_who_acts() {
         (&later, Some("update_sequence")),
         (&first, Some("update_sequence")),
     ] {
-        let update: BattleUpdate = serde_json::from_value(json.clone()).unwrap();
+        let (update, json) = update(json);
         assert_eq!(
             checker
-                .update(&update, json)
+                .update(&update, &json)
                 .err()
                 .map(|violation| violation.name),
             expected

@@ -115,7 +115,7 @@ fn absorb(deliveries: &[Delivery], latest: &mut [Option<BattleUpdate>; 2]) {
             if let Some(previous) = slot.as_ref() {
                 assert!(update.update_seq > previous.update_seq, "{update:?}");
             }
-            *slot = Some((**update).clone());
+            *slot = Some(fixture::resolved(slot.as_ref(), update));
         }
     }
 }
@@ -330,7 +330,8 @@ fn play_look(update: &BattleUpdate, intents: &[MainIntent]) -> Answer {
     let intent = intents.iter().find_map(|intent| match intent {
         MainIntent::Play { id, source, .. }
             if update
-                .observation
+                .observation()
+                .unwrap()
                 .objects
                 .get(source)
                 .is_some_and(|object| object.card.printing_id == "test-BP07-102") =>
@@ -364,7 +365,7 @@ fn look_and_decline(deck: &str) -> (Vec<String>, Vec<(ShapeKind, Option<usize>)>
                 continue;
             }
             if let HostMessage::Update(update) = delivery.message {
-                *slot = Some(*update);
+                *slot = Some(fixture::resolved(slot.as_ref(), &update));
             }
         }
     };

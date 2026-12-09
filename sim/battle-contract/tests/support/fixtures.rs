@@ -63,8 +63,9 @@ pub(crate) fn damaged(original: &Value) -> Vec<(String, Value)> {
         let keys: Vec<String> = fields.keys().cloned().collect();
         fields.insert("unknown".to_owned(), Value::Null);
         copies.push((format!("unknown field in {pointer}"), extended));
-        // The object table is keyed by handle: fewer entries are still a table.
-        if pointer.ends_with("/objects") {
+        // The object table and a delta's objects are keyed by handle: fewer entries are
+        // still a table.
+        if pointer.ends_with("/objects") || pointer.ends_with("/upsert") {
             continue;
         }
         for key in keys {

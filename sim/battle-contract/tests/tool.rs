@@ -61,7 +61,7 @@ fn a_changed_missing_or_extra_message_fails_verification() {
         rest.to_owned(),
         format!("{lines}{first}\n"),
         renamed,
-        lines.replacen("\"format\":1", "\"format\":2", 1),
+        lines.replacen("\"format\":2", "\"format\":3", 1),
         "not json\n".to_owned(),
     ] {
         let output = tool("verify", &damaged);

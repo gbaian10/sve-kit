@@ -78,7 +78,7 @@ pub(crate) fn absorb(deliveries: &[Delivery], latest: &mut Latest) {
             } else {
                 second
             };
-            *slot = Some((**update).clone());
+            *slot = Some(fixture::resolved(slot.as_ref(), update));
         }
     }
 }

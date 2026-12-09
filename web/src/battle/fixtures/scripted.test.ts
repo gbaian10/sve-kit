@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest"
 
+import { boardOf } from "../board"
 import {
   type BattleUpdate,
   type Command,
@@ -145,14 +146,14 @@ describe("scriptedTable", () => {
     const { seats, own, other } = await played([])
     const [card] = [...own.acts().play.keys()]
     await send(seats.p1, STEPS.play(own.acts()))
-    const self = () => own.last().observation.players[0]
-    const opposing = () => own.last().observation.players[1]
+    const self = () => boardOf(own.last()).players[0]
+    const opposing = () => boardOf(own.last()).players[1]
     // The card left the hand for the field under the same handle, at its quoted price.
     expect(self().zones.field.cards.at(-1)?.object).toBe(card)
     expect(self().zones.hand.count).toBe(2)
     expect(self().pp).toBe(1)
     expect(own.acts().play.size).toBe(0)
-    expect(other.last().observation.players[0].zones.field.count).toBe(3)
+    expect(boardOf(other.last()).players[0].zones.field.count).toBe(3)
 
     await send(seats.p1, STEPS.leader(own.acts()))
     expect(opposing().life).toBe(15)
@@ -171,7 +172,7 @@ describe("scriptedTable", () => {
     expect(own.last().update_seq).toBe(4)
     expect(own.last().input).toMatchObject({ kind: "waiting", actor: "p2" })
     expect(other.question()).toMatchObject({ actor: "p2" })
-    expect(other.last().observation.turn).toMatchObject({ active: "p2", elapsed_turns: [5, 6] })
+    expect(boardOf(other.last()).turn).toMatchObject({ active: "p2", elapsed_turns: [5, 6] })
     for (const message of [...own.messages, ...other.messages])
       expect(validateHostMessage(message)).toBe(true)
   })
@@ -180,10 +181,10 @@ describe("scriptedTable", () => {
     const one = await played(["play", "leader", "rush", "end"])
     const other = await played(["rush", "play", "end"])
     const third = await played(["rush", "leader", "play", "end"])
-    expect(third.own.last().observation).toEqual(one.own.last().observation)
-    expect(third.other.last().observation).toEqual(one.other.last().observation)
+    expect(boardOf(third.own.last())).toEqual(boardOf(one.own.last()))
+    expect(boardOf(third.other.last())).toEqual(boardOf(one.other.last()))
     // The turn may end with an attack still unmade.
-    expect(other.own.last().observation.players[1].life).toBe(18)
+    expect(boardOf(other.own.last()).players[1].life).toBe(18)
   })
 
   it("offers only what is left after an attack", async () => {
@@ -191,8 +192,8 @@ describe("scriptedTable", () => {
     // follower with rush has nothing left to attack.
     const traded = await played(["trade"])
     expect(traded.own.acts().attack.size).toBe(0)
-    const [attacker] = traded.own.last().observation.players[0].zones.field.cards
-    expect(traded.own.last().observation.objects[need(attacker).object]?.state).toMatchObject({
+    const [attacker] = boardOf(traded.own.last()).players[0].zones.field.cards
+    expect(boardOf(traded.own.last()).objects[need(attacker).object]?.state).toMatchObject({
       posture: "acted",
       stats: { attack: 3, life: 1 },
     })
@@ -265,7 +266,7 @@ describe("scriptedTable", () => {
   it("gives no receipt once the host has stopped", async () => {
     const seats = scriptedTable(scene("halted"))
     const own = follow(seats.p1)
-    expect(own.messages.at(-1)).toEqual({ kind: "host_error", format: 1, reason: "projection" })
+    expect(own.messages.at(-1)).toEqual({ kind: "host_error", format: 2, reason: "projection" })
     // The update before the error still carries a question. Answering it is not refused like a
     // wrong answer, which could be put right: the command fails, as it does on the Worker's channel.
     await expect(seats.p1.submit(STEPS.end(own.acts()))).rejects.toThrow("stopped")
@@ -324,7 +325,7 @@ describe("scriptedTable", () => {
     expect(await during).toMatch("still out")
     // Nothing was applied behind the other seat's back, and its updates came in order.
     expect(seqs(other.messages)).toEqual([0, 1])
-    expect(other.last().observation.turn.active).toBe("p1")
+    expect(boardOf(other.last()).turn.active).toBe("p1")
     // Both seats told, the same answer is taken, under the next request id.
     const ended = await send(seats.p1, STEPS.end(own.acts()))
     expect([played1.request_id, ended.request_id]).toEqual(["p1-c1", "p1-c2"])
@@ -368,16 +369,16 @@ describe("scriptedTable", () => {
       // The seat that is asked sees the question; the other only that it is waited for.
       const window = need(quick(own.question(), "p1"))
       expect(other.last().input).toMatchObject({ kind: "waiting", actor: "p1" })
-      expect(own.last().observation.attack).toMatchObject({
+      expect(boardOf(own.last()).attack).toMatchObject({
         target: { kind: "leader", player: "p1" },
       })
       expect(await send(seats.p1, actQuick(window, "quick:nothing"))).toMatchObject({
         result: "rejected",
       })
       expect(await send(seats.p1, actQuick(window, option))).toMatchObject({ result: "applied" })
-      const self = own.last().observation.players[0]
+      const self = boardOf(own.last()).players[0]
       expect({ life: self.life, pp: self.pp, hand: self.zones.hand.count }).toEqual(after)
-      expect(own.last().observation.attack).toBeNull()
+      expect(boardOf(own.last()).attack).toBeNull()
       // The turn goes on: the other seat is asked what to do in its main phase.
       expect(own.last().input).toMatchObject({ kind: "waiting", actor: "p2" })
       expect(other.question()).toMatchObject({ actor: "p2", shape: { kind: "action_window" } })
@@ -413,9 +414,9 @@ describe("scriptedTable", () => {
     expect(await send(seats.p1, picking("own:priest"))).toMatchObject(rejected)
     expect(await send(seats.p1, picking("own:priest", "own:unifier"))).toMatchObject(rejected)
     expect(await send(seats.p1, picking("foe:meimu", "own:priest"))).toMatchObject(applied)
-    const [self, opposing] = own.last().observation.players
+    const [self, opposing] = boardOf(own.last()).players
     // The seat's own follower took one damage; the other fell and lies on its owner's cemetery.
-    expect(own.last().observation.objects["a:priest"]?.state?.stats).toEqual({ attack: 2, life: 1 })
+    expect(boardOf(own.last()).objects["a:priest"]?.state?.stats).toEqual({ attack: 2, life: 1 })
     expect(opposing.zones.field.cards.map((member) => member.object)).not.toContain("a:meimu")
     expect(opposing.zones.cemetery.cards.at(-1)?.object).toBe("a:meimu")
     expect({ pp: self.pp, hand: self.zones.hand.count }).toEqual({ pp: 2, hand: 2 })
@@ -489,7 +490,7 @@ describe("scriptedTable", () => {
       await seats.p1.submit(picking(...found)).then((receipt) => order.push(receipt.result))
       await arrive()
       expect(order).toEqual(["applied", "p1 update 2", "p2 update 1"])
-      const [self] = own.last().observation.players
+      const [self] = boardOf(own.last()).players
       expect({
         pp: self.pp,
         field: self.zones.field.count,
@@ -497,7 +498,7 @@ describe("scriptedTable", () => {
         deck: self.zones.deck.count,
       }).toEqual(after)
       // Both seats see the same public table again.
-      const [theirs] = other.last().observation.players
+      const [theirs] = boardOf(other.last()).players
       expect({
         pp: theirs.pp,
         field: theirs.zones.field.count,
@@ -512,7 +513,7 @@ describe("scriptedTable", () => {
     const { seats, own, picking } = asking("sisters")
     await send(seats.p1, confirmAnswer(need(confirmation(own.question(), "p1")), true))
     expect(await send(seats.p1, picking())).toMatchObject(applied)
-    const [self] = own.last().observation.players
+    const [self] = boardOf(own.last()).players
     expect({ field: self.zones.field.count, deck: self.zones.deck.count }).toEqual({
       field: 2,
       deck: 24,
@@ -523,7 +524,7 @@ describe("scriptedTable", () => {
     const { seats, own, other, picking, valid } = asking("discard")
     expect(await send(seats.p1, picking("held-3"))).toMatchObject(rejected)
     expect(await send(seats.p1, picking("held-3", "held-0"))).toMatchObject(applied)
-    const [self] = own.last().observation.players
+    const [self] = boardOf(own.last()).players
     expect(self.zones.hand.count).toBe(7)
     expect(self.zones.cemetery.cards.slice(-2).map((member) => member.object)).toEqual([
       "a:held-3",
@@ -544,7 +545,7 @@ describe("scriptedTable", () => {
     expect(await send(seats.p1, chooseAnswer(asked, ["mode:1", "mode:2"]))).toMatchObject(rejected)
     expect(await send(seats.p1, chooseAnswer(asked, []))).toMatchObject(rejected)
     expect(await send(seats.p1, chooseAnswer(asked, [mode]))).toMatchObject(applied)
-    const [self] = own.last().observation.players
+    const [self] = boardOf(own.last()).players
     expect({
       maxPp: self.max_pp,
       hand: self.zones.hand.count,
@@ -559,21 +560,21 @@ describe("scriptedTable", () => {
     const seat = need(choice(first.own.question(), "p1"))
     // Nobody is the active seat before the first player is chosen.
     const undecided = { active: null, first_player: null, phase: null }
-    expect(first.own.last().observation.turn).toMatchObject(undecided)
-    expect(first.other.last().observation.turn).toMatchObject(undecided)
+    expect(boardOf(first.own.last()).turn).toMatchObject(undecided)
+    expect(boardOf(first.other.last()).turn).toMatchObject(undecided)
     expect(await send(first.seats.p1, chooseAnswer(seat, ["seat:p2"]))).toMatchObject(applied)
     // Chosen, that seat is the active one; the opening goes on, so there is no phase yet.
     const decided = { active: "p2", first_player: "p2", phase: null }
-    expect(first.own.last().observation.turn).toMatchObject(decided)
-    expect(first.other.last().observation.turn).toMatchObject(decided)
+    expect(boardOf(first.own.last()).turn).toMatchObject(decided)
+    expect(boardOf(first.other.last()).turn).toMatchObject(decided)
     expect(first.own.last().input).toMatchObject({ kind: "waiting", actor: "p2" })
     expect(first.valid()).toBe(true)
 
     const kept = asking("mulligan")
     const hand = need(mulligan(kept.own.question(), "p1"))
     const opening = { active: "p1", first_player: "p1", phase: null }
-    expect(kept.own.last().observation.turn).toMatchObject(opening)
-    const before = kept.own.last().observation.players[0].zones.hand.cards
+    expect(boardOf(kept.own.last()).turn).toMatchObject(opening)
+    const before = boardOf(kept.own.last()).players[0].zones.hand.cards
     // Part of the hand cannot be returned.
     expect(
       await send(
@@ -585,16 +586,16 @@ describe("scriptedTable", () => {
       ),
     ).toMatchObject(rejected)
     expect(await send(kept.seats.p1, mulliganAnswer(hand, null))).toMatchObject(applied)
-    expect(kept.own.last().observation.players[0].zones.hand.cards).toEqual(before)
-    expect(kept.own.last().observation.turn).toMatchObject(opening)
+    expect(boardOf(kept.own.last()).players[0].zones.hand.cards).toEqual(before)
+    expect(boardOf(kept.own.last()).turn).toMatchObject(opening)
 
     const redrawn = asking("mulligan")
     const order = need(mulligan(redrawn.own.question(), "p1")).hand.map((card) => card.id)
     expect(await send(redrawn.seats.p1, mulliganAnswer(hand, [...order].reverse()))).toMatchObject(
       applied,
     )
-    const after = redrawn.own.last().observation.players[0].zones.hand
-    expect(redrawn.own.last().observation.turn).toMatchObject(opening)
+    const after = boardOf(redrawn.own.last()).players[0].zones.hand
+    expect(boardOf(redrawn.own.last()).turn).toMatchObject(opening)
     expect(after.count).toBe(4)
     // Four other cards under handles of their own.
     expect(after.cards.some((member) => before.some((old) => old.object === member.object))).toBe(
@@ -693,7 +694,7 @@ describe("scriptedTable", () => {
     // The second seat is told of the change, under its own next number, and is still asked the
     // question it had: the first seat's answer ended nothing of the second's.
     expect(seqs(other.messages)).toEqual([0, 1])
-    expect(other.last().observation.players[0].life).toBe(16)
+    expect(boardOf(other.last()).players[0].life).toBe(16)
     expect(other.question()).toEqual(theirs)
     // The first seat is asked nothing now and waits for the second.
     expect(own.last().input).toMatchObject({ kind: "waiting", actor: "p2" })
@@ -732,7 +733,7 @@ describe("scriptedTable", () => {
 
   /** What the first seat's screen needs of its own side after an answer. */
   const side = (update: BattleUpdate) => {
-    const [self] = update.observation.players
+    const [self] = boardOf(update).players
     return {
       pp: self.pp,
       ep: self.ep,
@@ -741,7 +742,7 @@ describe("scriptedTable", () => {
     }
   }
   const stats = (update: BattleUpdate, handle: string) =>
-    update.observation.objects[handle]?.state?.stats ?? null
+    boardOf(update).objects[handle]?.state?.stats ?? null
 
   it("takes an order that names every item once", async () => {
     const { seats, own, other, valid } = asking("order")
@@ -800,7 +801,7 @@ describe("scriptedTable", () => {
     expect(await send(seats.p1, partitionAnswer(asked, piles))).toMatchObject(applied)
     // The one kept is in the hand; the deck is one card shorter, the other two back under it.
     expect(side(own.last())).toEqual({ ...before, hand: before.hand + 1, deck: before.deck - 1 })
-    expect(own.last().observation.players[0].zones.hand.cards.at(-1)?.object).toBe("a:looked-2")
+    expect(boardOf(own.last()).players[0].zones.hand.cards.at(-1)?.object).toBe("a:looked-2")
     expect(valid()).toBe(true)
   })
 
@@ -832,7 +833,7 @@ describe("scriptedTable", () => {
     ])
       expect(await send(seats.p1, answering(shares))).toMatchObject(rejected)
     expect(await send(seats.p1, dealing(["foe:maimu", 2], ["foe:meimu", 1]))).toMatchObject(applied)
-    const [, opposing] = own.last().observation.players
+    const [, opposing] = boardOf(own.last()).players
     // Two damage fells the first, one left the second with one life, the third was not touched.
     expect(opposing.zones.field.cards.map((member) => member.object)).toEqual([
       "a:meimu",
@@ -950,16 +951,16 @@ describe("scriptedTable", () => {
       expect(await send(seats.p1, evolutionPaymentAnswer(asked, payment))).toMatchObject(applied)
       // Paid for and evolved: both seats see the evolve card on its follower.
       expect(side(own.last())).toMatchObject(points)
-      expect(own.last().observation.objects["a:priest"]?.state).toMatchObject({
+      expect(boardOf(own.last()).objects["a:priest"]?.state).toMatchObject({
         evolution: "evolved",
         stats: { attack: 3, life: 3 },
       })
-      expect(other.last().observation.players[0].zones.evolve_deck.count).toBe(9)
+      expect(boardOf(other.last()).players[0].zones.evolve_deck.count).toBe(9)
       // Its evolved side deals two damage to one of the other seat's followers.
       expect(need(selection(own.question(), "p1")).selection.bounds).toEqual({ min: 1, max: 1 })
       expect(await send(seats.p1, picking("own:unifier"))).toMatchObject(rejected)
       expect(await send(seats.p1, picking("foe:archer"))).toMatchObject(applied)
-      const [, opposing] = own.last().observation.players
+      const [, opposing] = boardOf(own.last()).players
       expect(opposing.zones.field.cards.map((member) => member.object)).toEqual([
         "a:maimu",
         "a:meimu",
@@ -986,8 +987,8 @@ describe("scriptedTable", () => {
       await send(seats.p1, resourcePaymentAnswer(asked, picks("own:priest"), true)),
     ).toMatchObject(applied)
     expect(side(own.last())).toEqual({ ...before, ep: before.ep - 1 })
-    expect(own.last().observation.objects["a:priest"]?.state?.posture).toBe("acted")
-    expect(own.last().observation.objects["a:unifier"]?.state?.posture).toBe("standing")
+    expect(boardOf(own.last()).objects["a:priest"]?.state?.posture).toBe("acted")
+    expect(boardOf(own.last()).objects["a:unifier"]?.state?.posture).toBe("standing")
     expect(valid()).toBe(true)
   })
 

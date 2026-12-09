@@ -9,6 +9,7 @@ import path from "node:path"
 
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 
+import { boardOf, SeatBoard } from "../board"
 import { initSync, PreparedMatch, SeatStrategy } from "./generated/engine"
 import type { Command, Delivery, InitMessage, MatchOptions, Seat, SeatMessage } from "./protocol"
 
@@ -167,7 +168,29 @@ function reference({ setup, seats, steps }: RecordedMatch) {
         deliveries.push(...told.deliveries)
       }
     }
-    return { deliveries, sent, consults }
+    // Each seat's boards as the Worker passes them on: whole.
+    const boards = { p1: new SeatBoard(), p2: new SeatBoard() }
+    const whole = deliveries.map(({ seat, message }) => ({
+      seat,
+      message: message.kind === "update" ? boards[seat].resolve(message) : message,
+    }))
+    expect(
+      deliveries.some(({ message }) => message.kind === "update" && message.board.kind === "delta"),
+    ).toBe(true)
+    // The changes rebuilt exactly the board the engine sends whole when asked for it again.
+    for (const seat of ["p1", "p2"] as const) {
+      const rebuilt = whole.findLast(
+        (delivery) => delivery.seat === seat && delivery.message.kind === "update",
+      )
+      const fresh = (JSON.parse(session.baseline(seat)) as Delivery[]).find(
+        (delivery) => delivery.message.kind === "update",
+      )
+      if (rebuilt?.message.kind !== "update" || fresh?.message.kind !== "update")
+        throw new Error(`no board for ${seat}`)
+      expect(fresh.message.board.kind).toBe("baseline")
+      expect(boardOf(rebuilt.message)).toEqual(boardOf(fresh.message))
+    }
+    return { deliveries: whole, sent, consults }
   } finally {
     opponent.free()
     session.free()
@@ -242,12 +265,13 @@ describe("battle Worker entry", () => {
         message.input.question.use === "mulligan",
     )?.message
     if (firstHand?.kind !== "update") throw new Error("the opponent never saw its opening hand")
-    const privateHandles = firstHand.observation.players[0].zones.hand.cards.map(
+    const privateHandles = boardOf(firstHand).players[0].zones.hand.cards.map(
       ({ object }) => object,
     )
     expect(privateHandles.length).toBeGreaterThan(0)
-    const seenHand = updates.find((update) => update.observation.players[0].zones.hand.count > 0)
-    expect(seenHand?.observation.players[0].zones.hand.cards).toEqual([])
+    const seenHand = updates.find((update) => boardOf(update).players[0].zones.hand.count > 0)
+    if (seenHand === undefined) throw new Error("the player never saw the opponent's hand")
+    expect(boardOf(seenHand).players[0].zones.hand.cards).toEqual([])
 
     // What only the opponent was told or sent: identifiers such as its private objects, its
     // question and option ids and its request ids (the schema's own words are not private). None

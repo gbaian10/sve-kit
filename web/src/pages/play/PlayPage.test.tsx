@@ -422,7 +422,7 @@ describe("BattleScreen", () => {
   })
 
   it("stops for good when the host reports an error", async () => {
-    await renderRoutes(routes([{ kind: "host_error", format: 1, reason: "projection" }]))
+    await renderRoutes(routes([{ kind: "host_error", format: 2, reason: "projection" }]))
     expect(await screen.findByRole("alert")).toHaveTextContent("無法繼續")
     await waitFor(() => {
       expect(screen.queryByRole("region", { name: "對戰桌" })).toBeNull()

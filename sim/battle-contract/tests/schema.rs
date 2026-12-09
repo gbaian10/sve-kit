@@ -55,9 +55,9 @@ fn the_schema_refuses_numbers_outside_the_safe_range_and_another_format() {
     assert!(!signed.is_valid(&json!((-2_i64).pow(53))));
 
     let host = validator("HostMessage");
-    assert!(host.is_valid(&json!({"kind": "host_error", "format": 1_u8, "reason": "range"})));
-    assert!(!host.is_valid(&json!({"kind": "host_error", "format": 2_u8, "reason": "range"})));
-    assert!(!host.is_valid(&json!({"kind": "resync", "format": 1_u8, "reason": "range"})));
+    assert!(host.is_valid(&json!({"kind": "host_error", "format": 2_u8, "reason": "range"})));
+    assert!(!host.is_valid(&json!({"kind": "host_error", "format": 1_u8, "reason": "range"})));
+    assert!(!host.is_valid(&json!({"kind": "resync", "format": 2_u8, "reason": "range"})));
 }
 
 #[test]

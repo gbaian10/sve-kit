@@ -9,7 +9,9 @@
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
 use sve_battle_contract::question::{DiceChoice, MainIntent, Question, QuestionShape};
-use sve_battle_contract::{Answer, CardRef, ContentRef, Identity, Nat, OptionId, Region};
+use sve_battle_contract::{
+    Answer, BattleUpdate, CardRef, ContentRef, Identity, Nat, OptionId, Region, SeatBoard,
+};
 use sve_engine::battle::{PrintingFaceIdentity, ReferenceInput, RuleIdentity, RuleInput};
 
 pub(crate) fn hex(bytes: &[u8]) -> String {
@@ -227,4 +229,15 @@ pub(crate) fn passive(question: &Question) -> Answer {
             panic!("a passive player never meets {:?}", shape.kind())
         }
     }
+}
+
+/// `update` with its board whole, given the seat's previous update as kept here (whole too).
+pub(crate) fn resolved(previous: Option<&BattleUpdate>, update: &BattleUpdate) -> BattleUpdate {
+    let mut board = SeatBoard::new();
+    if let Some(previous) = previous {
+        assert!(board.absorb(previous).is_ok(), "the kept update is whole");
+    }
+    board
+        .resolve(update)
+        .unwrap_or_else(|mismatch| panic!("{mismatch}: {update:?}"))
 }

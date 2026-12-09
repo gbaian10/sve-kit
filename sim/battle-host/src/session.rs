@@ -12,7 +12,7 @@ use crate::wire::{
 };
 use core::fmt;
 use serde::Serialize;
-use sve_battle_contract::{Format, NoAdvice};
+use sve_battle_contract::{BoardChanges, BoardDelivery, Format, NoAdvice};
 use sve_engine::battle::{BattleReferences, EventFeed, InputProjection, ProjectionError};
 use sve_engine::game::Game;
 use sve_engine::game::player::{
@@ -60,6 +60,8 @@ struct Issued {
 
 struct Channel {
     update_seq: Nat,
+    /// `update_seq` of the last update sent; a later board is sent as changes to its board.
+    sent: Option<Nat>,
     issued: Nat,
     current: Option<Issued>,
     /// Decodes answers to exactly what the seat was last shown. A player seat's board and input
@@ -72,6 +74,7 @@ impl Channel {
     const fn new(viewer: Viewer) -> Self {
         Self {
             update_seq: Nat::ZERO,
+            sent: None,
             issued: Nat::ZERO,
             current: None,
             shown: None,
@@ -471,7 +474,8 @@ impl LocalSession {
     /// Events are taken only on this delivery path: taking them records that the seat was
     /// handed this stop, which must not happen at a stop the seat is never sent. New committed
     /// batches and a first event gap are themselves a reason to deliver.
-    /// A forced update is a baseline: it replays no earlier events.
+    /// A forced update is a baseline: it replays no earlier events and delivers the board whole.
+    /// Any other update delivers the board as changes to the one the seat was last sent.
     fn refresh(
         &mut self,
         viewer: Viewer,
@@ -489,22 +493,55 @@ impl LocalSession {
             .battle_input(viewer, &id, &self.references)
             .map_err(projection_reason)?;
         // The previous projection holds the board and input this seat was last sent.
-        let changed = channel.shown.as_ref().is_none_or(|shown| {
-            shown.observation() != projection.observation() || shown.input() != projection.input()
-        });
+        let since = channel.sent.filter(|_| !force);
+        let changes = channel
+            .shown
+            .as_ref()
+            .filter(|_| since.is_some())
+            .map(|shown| BoardChanges::between(shown.observation(), projection.observation()));
+        let differs = match (&changes, channel.shown.as_ref()) {
+            (Some(changes), Some(shown)) => {
+                !changes.is_empty() || shown.input() != projection.input()
+            }
+            (_, shown) => shown.is_none_or(|shown| {
+                shown.observation() != projection.observation()
+                    || shown.input() != projection.input()
+            }),
+        };
+        #[cfg(debug_assertions)]
+        let before = channel
+            .shown
+            .as_ref()
+            .map(|shown| shown.observation().clone());
         let shown = channel.shown.insert(projection);
         let notices = self
             .game
             .take_battle_notices(viewer, &self.references)
             .map_err(projection_reason)?;
         let news = !notices.is_empty() || (!force && channel.feed.has_news(self.game.game()));
-        if !(force || changed || news) {
+        if !(force || differs || news) {
             return Ok(None);
         }
-        if changed || news {
+        if differs || news {
             channel.update_seq = safe_increment(channel.update_seq)?;
         }
-        let (observation, input) = (shown.observation().clone(), shown.input().clone());
+        let board = match (since, changes) {
+            (Some(since), Some(changes)) => {
+                // Debug builds and tests stop on changes that would not rebuild this board.
+                #[cfg(debug_assertions)]
+                if !before.is_some_and(|mut rebuilt| {
+                    changes.clone().apply(&mut rebuilt).is_ok() && rebuilt == *shown.observation()
+                }) {
+                    return Err(HostErrorReason::Projection);
+                }
+                BoardDelivery::Delta { since, changes }
+            }
+            (_, _) => BoardDelivery::Baseline {
+                observation: Box::new(shown.observation().clone()),
+            },
+        };
+        let input = shown.input().clone();
+        channel.sent = Some(channel.update_seq);
         let feed = self
             .game
             .deliver_events(&mut channel.feed, &self.references, force);
@@ -512,7 +549,7 @@ impl LocalSession {
             format: Format,
             viewer: seat_of(viewer),
             update_seq: channel.update_seq,
-            observation,
+            board,
             input,
             events: feed.events,
             presentation: feed.presentation,

@@ -50,8 +50,8 @@ function* damaged(root: Json): Generator<[string, Json]> {
     if (typeof node !== "object" || node === null) return
     yield [`unknown field in ${where}`, rebuild({ ...node, unknown: null })]
     for (const [key, value] of Object.entries(node)) {
-      // The object table is keyed by handle: fewer entries are still a table.
-      if (!where.endsWith("/objects")) {
+      // The object table and a delta's objects are keyed by handle: fewer entries are still a table.
+      if (!where.endsWith("/objects") && !where.endsWith("/upsert")) {
         const rest = Object.fromEntries(Object.entries(node).filter(([other]) => other !== key))
         yield [`missing ${key} in ${where}`, rebuild(rest)]
       }
@@ -74,7 +74,7 @@ it.each(GROUPS)("accepts every %s fixture and refuses every damaged copy", (grou
 it("refuses numbers a JavaScript number cannot hold exactly and another wire format", () => {
   const ready = fixtures("host").find(([name]) => name === "host/host-error.json")?.[1]
   expect(validateHostMessage(ready)).toBe(true)
-  expect(validateHostMessage({ ...(ready as object), format: 2 })).toBe(false)
+  expect(validateHostMessage({ ...(ready as object), format: 1 })).toBe(false)
 
   const baseline = fixtures("observation").find(([name]) => name.endsWith("baseline.json"))?.[1]
   const counted = (count: number): unknown => {
@@ -97,9 +97,9 @@ it("narrows a validated message by its kind", () => {
   for (const message of valid) {
     // Each branch reads a field that only its own variant has.
     if (message.kind === "ready") expect(message.identity.region).toBe("jp")
-    else if (message.kind === "update") expect(message.observation.viewer).toBe(message.viewer)
+    else if (message.kind === "update") expect(message.board.kind).toMatch(/^(baseline|delta)$/)
     else if (message.kind === "receipt") expect(message.request_id).not.toBe("")
-    else expect(message.format).toBe(1)
+    else expect(message.format).toBe(2)
   }
 })
 

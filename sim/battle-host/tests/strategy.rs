@@ -378,19 +378,17 @@ fn random_seats_draw_reproducibly_from_separate_streams() {
         (0..12)
             .map(|seed| {
                 let mut session = prepared.open(&setup).unwrap();
-                let _opening = session.start();
+                let mut latest = [None, None];
+                absorb(&session.start(), &mut latest);
                 let mut strategy = RandomPolicy::new(seed, viewer_of(seat));
                 let turn = session
                     .consult(seat, RequestId::new("first".into()), &mut strategy)
                     .unwrap();
-                turn.deliveries
+                absorb(&turn.deliveries, &mut latest);
+                latest
                     .iter()
-                    .find_map(|delivery| match &delivery.message {
-                        HostMessage::Update(update) => update.observation.turn.first_player,
-                        HostMessage::Ready(_)
-                        | HostMessage::Receipt(_)
-                        | HostMessage::HostError(_) => None,
-                    })
+                    .flatten()
+                    .find_map(|update| update.observation().unwrap().turn.first_player)
                     .unwrap()
             })
             .collect::<Vec<_>>()

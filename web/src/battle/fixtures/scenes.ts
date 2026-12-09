@@ -630,7 +630,7 @@ export const SCENES = [
   ),
   // The host found its own messages inconsistent and stopped for good.
   scene("halted", turnTable(TURN_START), [DRAGON_LEADER, ROYAL_LEADER], {
-    stop: { kind: "host_error", format: 1, reason: "projection" },
+    stop: { kind: "host_error", format: 2, reason: "projection" },
   }),
   ...[...ASKED_SCENES, ...COMPOUND_SCENES].map(({ id, table, leaders, input, after }) =>
     scene(id, table, leaders, { ...(input === undefined ? {} : { input }), after }),

@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest"
 
+import { boardOf } from "../board"
 import type { BattleObservation, Seat } from "../contract"
 import { type SeatSpec, type TableSpec, update } from "../fixtures/build"
 import { cardRef } from "../fixtures/cards"
@@ -26,7 +27,7 @@ const seat = (spec: Partial<SeatSpec>): SeatSpec => ({
 })
 
 const observe = (table: TableSpec, viewer: Seat): BattleObservation =>
-  update(table, viewer, 0).observation
+  boardOf(update(table, viewer, 0))
 
 const TABLE: TableSpec = {
   turn: { active: "p2", first_player: "p1", phase: "main", elapsed_turns: [3, 2] },
@@ -115,7 +116,9 @@ describe("tableModel", () => {
         { ...second, field: [{ no: "BP13-030", slot: 2, attack: { leader: true } }] },
       ],
     }
-    const { observation, input } = update(table, "p1", 0, "q0")
+    const asked = update(table, "p1", 0, "q0")
+    const { input } = asked
+    const observation = boardOf(asked)
     if (input.kind !== "question") throw new Error("the active seat is asked")
     const own = model(observation, laid(observation), actions(input.question, "p1"))
     const target = own.opponent.field.find((card) => card !== null)?.handle
