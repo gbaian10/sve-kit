@@ -183,7 +183,7 @@ impl Game {
             let ids = ObjectIdentities::Ordered(self.state.objects.order());
             let execution = self.card_execution(
                 Context {
-                    source: object.id.clone(),
+                    source: self.slot_id(provider)?.to_owned(),
                     generation: Generation(object.generation),
                     controller: player_id(&object.controller)?,
                 },
@@ -265,7 +265,7 @@ impl Game {
             let ids = ObjectIdentities::Ordered(self.state.objects.order());
             let execution = self.card_execution(
                 Context {
-                    source: object.id.clone(),
+                    source: self.slot_id(provider)?.to_owned(),
                     generation: Generation(object.generation),
                     controller: player_id(&object.controller)?,
                 },

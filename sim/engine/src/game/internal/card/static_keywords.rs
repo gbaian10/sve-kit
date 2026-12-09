@@ -243,7 +243,7 @@ impl Game {
 
     fn static_grant_providers(&self) -> impl Iterator<Item = Result<ObjectSlot>> {
         self.field_slots()
-            .chain(self.state.objects.ex_and_equipment().map(Ok))
+            .chain(self.state.objects.ex_and_equipment())
     }
 
     pub(super) fn may_have_static_grant_providers(&self) -> bool {
@@ -395,7 +395,7 @@ impl Game {
                     for ability in abilities {
                         keywords.push((
                             ability.clone(),
-                            self.internal_static_origin(&object.id, located, id.0)?,
+                            self.internal_static_origin(self.slot_id(provider)?, located, id.0)?,
                         ));
                     }
                 }

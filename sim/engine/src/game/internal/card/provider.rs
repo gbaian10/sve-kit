@@ -20,6 +20,7 @@ impl Game {
         source: impl Locate,
         caller: Option<&Execution>,
     ) -> Result<Execution> {
+        let source = self.locate(source)?;
         let object = self.object(source)?;
         // Payment selectors must use the caller's identities, without inheriting its private slots.
         let ids = caller.map_or_else(
@@ -30,7 +31,8 @@ impl Game {
         // declarations that do not depend on numbering can reuse cached facts.
         let mut execution = self.named_card_execution(
             Context {
-                source: object.id.as_str().into(),
+                // The table key, as callers named it; a restored object's embedded ID can differ.
+                source: self.slot_id(source)?.into(),
                 generation: Generation(object.generation),
                 controller: player_id(&object.controller)?,
             },

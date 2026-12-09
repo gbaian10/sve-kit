@@ -175,7 +175,14 @@ impl Game {
                             .filter(|base| base.state.evolved_with() == Some(form.id.as_str()))
                             .count()
                             != 1))
-                || !self.object_type(form_slot)?.contains("エボルヴ")
+                // A restored form's embedded ID can name another entry; its type is read there.
+                || !self
+                    .object_type(if form.id == form_id {
+                        form_slot
+                    } else {
+                        self.locate(&form.id)?
+                    })?
+                    .contains("エボルヴ")
             {
                 return Err(invalid("invalid evolution information association"));
             }
