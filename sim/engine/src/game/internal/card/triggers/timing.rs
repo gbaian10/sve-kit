@@ -666,12 +666,12 @@ impl Game {
                     continue;
                 }
                 let TriggerCondition::Event {
-                    pattern: EventPattern::Damage { binding, predicate },
+                    pattern: EventPattern::Damage { .. },
                 } = &trigger.on
                 else {
                     continue;
                 };
-                let Some(plan) = DamageFilter::parse(*binding, predicate) else {
+                let Some(plan) = ability.definition.damage_filter() else {
                     continue;
                 };
                 if (plan.source_field && information.zone != "field")

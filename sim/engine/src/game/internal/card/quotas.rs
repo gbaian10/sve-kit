@@ -57,8 +57,8 @@ impl Game {
         if !self.player_knows_slot(perspective, slot) || !self.is_object_printing_loaded(object) {
             return Err(invalid("ability quota context unavailable"));
         }
-        let abilities = self
-            .internal_effective_abilities(slot)?
+        let effective = self.internal_effective_abilities(slot)?;
+        let abilities = effective
             .iter()
             .filter_map(|ability| {
                 let limit = ability
@@ -70,7 +70,7 @@ impl Game {
                         let trigger = ability.node.trigger.as_ref()?;
                         trigger.limit
                     })?;
-                Some((ability.clone(), limit))
+                Some((ability, limit))
             })
             .collect::<Vec<_>>();
         if abilities.is_empty() {
@@ -85,9 +85,9 @@ impl Game {
         let mut result = vec![];
         for (ability, limit) in abilities {
             let instance =
-                self.previewed_instance(holder, slot, &ability, &identities, &mut preview)?;
+                self.previewed_instance(holder, slot, ability, &identities, &mut preview)?;
             let source_text = self
-                .activation_text_source(holder, &ability, perspective)?
+                .activation_text_source(holder, ability, perspective)?
                 .ok_or_else(|| invalid("unavailable quota provenance"))?;
             result.push(AbilityQuota {
                 source: source_text,

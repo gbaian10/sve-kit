@@ -11,7 +11,9 @@ use super::{
     SelectionConstraint, SelectionSnapshot, Selector, TitleId, TokenOutcome, TraitId,
     TransformOutcome, TriggerSpec, TurnId, Visitor, Walk, ZoneKind, ZoneRef,
 };
+use alloc::borrow::Cow;
 use alloc::sync::Arc;
+use core::cmp::Ordering;
 use core::fmt;
 use core::ops::{Deref, DerefMut};
 
@@ -19,9 +21,35 @@ use core::ops::{Deref, DerefMut};
 ///
 /// Every planned or executing node carries one, so copies share a single allocation; a write
 /// through `DerefMut` copies it only while it is shared.
-#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
-#[serde(transparent)]
-pub struct SourceSpan(Arc<SpanFields>);
+#[derive(Clone)]
+pub struct SourceSpan(Arc<SpanCell>);
+
+#[derive(Clone)]
+struct SpanCell {
+    fields: SpanFields,
+    // Observation names a definition's printed wording on every read, and the owner coordinate
+    // is JSON; spans are built once and shared, so its revision is parsed when the span is built.
+    face_revision: FaceRevision,
+}
+
+#[derive(Clone)]
+enum FaceRevision {
+    Parsed(Option<String>),
+    /// The fields were written after the span was built.
+    Stale,
+}
+
+fn parse_face_revision(owner: &str) -> Option<String> {
+    let owner: serde_json::Value = serde_json::from_str(owner).ok()?;
+    if owner.get("kind").is_none_or(|kind| kind != "face_revision") {
+        return None;
+    }
+    owner
+        .get("revision_id")
+        .and_then(serde_json::Value::as_str)
+        .filter(|id| !id.is_empty())
+        .map(str::to_owned)
+}
 
 /// The coordinates a [`SourceSpan`] shares.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
@@ -51,7 +79,20 @@ pub struct SpanFields {
 
 impl From<SpanFields> for SourceSpan {
     fn from(fields: SpanFields) -> Self {
-        Self(Arc::new(fields))
+        Self(Arc::new(SpanCell {
+            face_revision: FaceRevision::Parsed(parse_face_revision(&fields.owner)),
+            fields,
+        }))
+    }
+}
+
+impl SourceSpan {
+    /// The `revision_id` of a `face_revision` owner coordinate; `None` for any other owner.
+    pub(crate) fn face_revision(&self) -> Option<Cow<'_, str>> {
+        match &self.0.face_revision {
+            FaceRevision::Parsed(revision) => revision.as_deref().map(Cow::Borrowed),
+            FaceRevision::Stale => parse_face_revision(&self.owner).map(Cow::Owned),
+        }
     }
 }
 
@@ -59,13 +100,53 @@ impl Deref for SourceSpan {
     type Target = SpanFields;
 
     fn deref(&self) -> &SpanFields {
-        &self.0
+        &self.0.fields
     }
 }
 
 impl DerefMut for SourceSpan {
     fn deref_mut(&mut self) -> &mut SpanFields {
-        Arc::make_mut(&mut self.0)
+        let cell = Arc::make_mut(&mut self.0);
+        cell.face_revision = FaceRevision::Stale;
+        &mut cell.fields
+    }
+}
+
+impl PartialEq for SourceSpan {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0) || self.0.fields == other.0.fields
+    }
+}
+
+impl Eq for SourceSpan {}
+
+impl PartialOrd for SourceSpan {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for SourceSpan {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.0.fields.cmp(&other.0.fields)
+    }
+}
+
+impl serde::Serialize for SourceSpan {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        self.0.fields.serialize(serializer)
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for SourceSpan {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        SpanFields::deserialize(deserializer).map(Self::from)
     }
 }
 
@@ -83,7 +164,7 @@ impl fmt::Debug for SourceSpan {
             line,
             fragment,
             author_path,
-        } = &*self.0;
+        } = &self.0.fields;
         f.debug_struct("SourceSpan")
             .field("card_id", card_id)
             .field("card_no", card_no)
