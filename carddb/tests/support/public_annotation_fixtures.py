@@ -187,7 +187,7 @@ def owner_row(owner: dict[str, JsonValue], fields: JsonValue) -> dict[str, JsonV
         "product_family": {"label": "name_unit_id"},
         "keyword": {"label": "name_unit_id", "effect": "definition_unit_id"},
     }
-    result: dict[str, JsonValue] = dict.fromkeys(columns[kind].values())
+    result: dict[str, JsonValue] = {column: None for column in columns[kind].values()}  # ruff: ignore[unnecessary-dict-comprehension-for-iterable] -- dict.fromkeys types the values as Any
     result |= {"translations": [], "sections": [], "actions": []}
     if kind in {"face_revision", "printing_face"}:
         result["name_concept_id"] = None
@@ -350,7 +350,7 @@ def component_input(value: dict[str, JsonValue]) -> dict[str, JsonValue]:
     if unit is None:
         unit = ["t:ja:559aead08264d579", "ja", "A"]
     sets = _component_sets(value, unit)
-    uses = array(value.get("uses", []))
+    uses: list[JsonValue] = array(value.get("uses", []))
     if "pointer" in value:
         pointer = array(value["pointer"])
         uses = [[*pointer, array(sets[0])[0]]]
@@ -395,7 +395,7 @@ def component_input(value: dict[str, JsonValue]) -> dict[str, JsonValue]:
 
 
 def _component_sets(value: dict[str, JsonValue], unit: JsonValue) -> list[JsonValue]:
-    sets = array(value.get("sets", []))
+    sets: list[JsonValue] = array(value.get("sets", []))
     if "annotation_set" in value and value["annotation_set"] is not None:
         sets = [value["annotation_set"]]
     references = array(value.get("references", []))

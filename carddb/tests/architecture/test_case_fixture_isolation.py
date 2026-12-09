@@ -43,14 +43,14 @@ def test_shared_text_values_reject_nested_mutation(
     case = default_text_case.copy(tmp_path)
     card = next(iter(case.provider.cards.values()))
     with pytest.raises(ValidationError, match="frozen"):
-        card.source.parser_version = "changed"  # type: ignore[misc]  # exercise immutable nested provenance
+        card.source.parser_version = "changed"  # ty: ignore[invalid-assignment] -- exercise immutable nested provenance
     with pytest.raises(FrozenInstanceError):
-        case.plan.groups = ()  # type: ignore[misc]  # exercise immutable shared plan
+        case.plan.groups = ()  # ty: ignore[invalid-assignment] -- exercise immutable shared plan
     record = next(iter(case.catalog.records.values()))
     with pytest.raises(TypeError):
-        case.catalog.records["changed"] = record  # type: ignore[index]  # exercise immutable shared catalog
+        case.catalog.records["changed"] = record  # ty: ignore[invalid-assignment] -- exercise immutable shared catalog
     with pytest.raises(FrozenInstanceError):
-        default_text_case.plan = replace(case.plan, groups=())  # type: ignore[misc]  # exercise immutable template holder
+        default_text_case.plan = replace(case.plan, groups=())  # ty: ignore[invalid-assignment] -- exercise immutable template holder
     assert case.plan.groups
     assert tuple(case.provider.cards.items()) == default_text_case.cards
 

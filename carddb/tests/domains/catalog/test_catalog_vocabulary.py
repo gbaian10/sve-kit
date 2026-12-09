@@ -228,7 +228,8 @@ def test_translation_enable_flag_is_a_boolean(case: VocabularyCase) -> None:
         ValueError, match=r"^Translation composition flag must be boolean$"
     ):
         replace(
-            case.case.inputs(), include_translations=cast("bool", "yes")
+            case.case.inputs(),
+            include_translations=cast("bool", "yes"),  # ty: ignore[disjoint-cast] -- deliberately invalid runtime input
         ).translation_inputs()
 
 

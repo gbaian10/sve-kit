@@ -18,6 +18,7 @@ from sve_carddb.contracts.four_layer import (
     Span,
 )
 from sve_carddb.contracts.source_binding import expression_node
+from sve_carddb.core.json import object_value
 from sve_carddb.domains.translations.four_layer_ability import (
     ABILITY_HEAD,
     OPTION_LABEL,
@@ -42,8 +43,10 @@ if TYPE_CHECKING:
 
 def source_identity(source: SourceDescriptor) -> dict[str, JsonValue]:
     """Archive membership is evidence bookkeeping, not a different source occurrence."""
-    return source.model_dump(
-        mode="json", include={"owner", "field", "ordinal", "source_hash"}
+    return object_value(
+        source.model_dump(
+            mode="json", include={"owner", "field", "ordinal", "source_hash"}
+        )
     )
 
 

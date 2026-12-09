@@ -142,7 +142,7 @@ def registry(face_card: str = CARD) -> RegistrySnapshot:
 def checked(item: NameRecord, face_card: str = CARD) -> NameAdoption | None:
     return check(
         item,
-        cast("ReviewContext", None),
+        cast("ReviewContext", None),  # ty: ignore[disjoint-cast] -- deliberately invalid runtime input
         cast("AdoptionSources", Sources()),
         registry(face_card),
     )

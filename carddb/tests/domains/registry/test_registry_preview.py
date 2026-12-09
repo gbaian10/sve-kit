@@ -277,7 +277,7 @@ def test_output_regions_are_explicit(
     registry_root: Path, inputs: Inputs, regions: tuple[str, ...]
 ) -> None:
     with pytest.raises(ValueError, match="Explicit unique"):
-        plan_preview(registry_root, evidence(inputs), regions=regions)  # type: ignore[arg-type]  # exercise invalid runtime input
+        plan_preview(registry_root, evidence(inputs), regions=regions)  # ty: ignore[invalid-argument-type] -- exercise invalid runtime input
 
 
 @pytest.mark.parametrize(

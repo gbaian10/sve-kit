@@ -82,7 +82,7 @@ class FakeTools:
                 self.returncode = tools.generation_status
                 return self.returncode
 
-        return Generation()  # type: ignore[return-value]
+        return Generation()  # ty: ignore[invalid-explicit-return] -- minimal stand-in for the generator Popen
 
     def run(
         self, argv: list[str], **kwargs: object
@@ -92,7 +92,7 @@ class FakeTools:
         arguments = argv[4:]
         self.cargo.append(arguments)
         environment = kwargs.get("env")
-        self.environments.append(environment)  # type: ignore[arg-type]
+        self.environments.append(environment)  # ty: ignore[invalid-argument-type] -- keyword arguments arrive untyped
         if "--list" in arguments:
             return subprocess.CompletedProcess(argv, 0, stdout=self.listing)
         if "report" in arguments:

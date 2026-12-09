@@ -74,7 +74,7 @@ def test_absent_printing_face_is_rejected(names: DatabaseTemplate) -> None:
 )
 def test_owner_shape_is_closed(kind: str, identifier: str, face: str | None) -> None:
     with pytest.raises(ValueError, match=_assert_error("Invalid name build owner")):
-        NameOwner(kind, identifier, face)  # type: ignore[arg-type]
+        NameOwner(kind, identifier, face)  # ty: ignore[invalid-argument-type] -- invalid kinds reach the runtime check
 
 
 @pytest.mark.parametrize(

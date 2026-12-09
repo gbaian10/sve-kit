@@ -77,7 +77,7 @@ def validate(snapshot: Snapshot) -> None:  # ruff: ignore[complex-structure,too-
                 term is None or term.data.category != "card_name"
             ):
                 raise ValueError("Name concept requires an existing card-name term")
-        elif isinstance(record, AssignmentRecord):
+        else:
             term = terms.get("term:" + (record.data.concept_key or ""))
             if record.data.concept_key is not None and (
                 term is None or term.data.category != "card_name"

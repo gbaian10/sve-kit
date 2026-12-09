@@ -222,7 +222,9 @@ def write_use(db: Database, descriptor: SourceDescriptor, context_id: str) -> st
             "context_id": context_id,
         }
     )
-    values: dict[str, Value] = dict.fromkeys(db.columns("translation_use"))
+    values: dict[str, Value] = {  # ruff: ignore[unnecessary-dict-comprehension-for-iterable] -- dict.fromkeys types the values as Any
+        column: None for column in db.columns("translation_use")
+    }
     values.update(
         id=identifier,
         context_id=context_id,

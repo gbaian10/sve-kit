@@ -84,10 +84,9 @@ def _records(  # ruff: ignore[complex-structure] -- validate the complete batch 
                     continue
                 if record.number in records:
                     raise ValueError("Ambiguous current engine printing")
+                faces: list[JsonValue]
                 if value.document.region == "jp":
-                    faces: list[JsonValue] = [
-                        asdict(f) for f in value.document.record.faces
-                    ]
+                    faces = [asdict(f) for f in value.document.record.faces]
                 else:
                     assert native is not None
                     faces = [native(f) for f in value.document.record.faces]

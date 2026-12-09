@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Literal, cast
+from typing import TYPE_CHECKING, Literal
 
 from sve_carddb.contracts.four_layer import (
     CapturedValueRef,
@@ -572,12 +572,7 @@ _HISTORY = tuple(
         "A2",
         ("V.history", "H.query", "H.window"),
         scalable=aggregate != "exists",
-        history=HistorySignature(
-            event,
-            cast(
-                "Literal['count_facts', 'count_subjects', 'sum', 'exists']", aggregate
-            ),
-        ),
+        history=HistorySignature(event, aggregate),
     )
     for event, aggregates in (
         ("attack", (("count_facts", "event_count"),)),

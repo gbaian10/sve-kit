@@ -194,7 +194,7 @@ class ManualEntry(RecordData):
     owner: Owner
     data: ManualPrintingData
 
-    @computed_field  # type: ignore[prop-decorator]  # Pydantic serializes this property; mypy cannot compose property decorators.
+    @computed_field
     @property
     def record_key(self) -> str:
         """Derive identity from the permanent printing ID, as the registry does."""

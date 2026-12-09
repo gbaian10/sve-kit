@@ -64,7 +64,9 @@ def safe_file(value: str) -> str:
     match = re.search(
         r"(?:^|/)((?:tests?/|src/|scripts/)[A-Za-z0-9_./-]+\.(?:py|tsx?|jsx?))$", value
     )
-    return match[1] if match and ".." not in match[1] else "unknown test file"
+    return (
+        cast("str", match[1]) if match and ".." not in match[1] else "unknown test file"
+    )
 
 
 def without_file_group(raw: str) -> str:
@@ -258,11 +260,14 @@ def failure_section(locations: list[str]) -> list[str]:
 def shard_report(path: Path) -> dict[str, int]:
     """Read one shard's index, shard count, collected and selected test counts."""
     report = json_object(path)
-    values = {key: report[key] for key in ("index", "total", "collected", "selected")}
-    if not all(type(value) is int and value >= 0 for value in values.values()):
-        msg = "Invalid shard report"
-        raise ValueError(msg)
-    return cast("dict[str, int]", values)
+    values: dict[str, int] = {}
+    for key in ("index", "total", "collected", "selected"):
+        value = report[key]
+        if type(value) is not int or value < 0:
+            msg = "Invalid shard report"
+            raise ValueError(msg)
+        values[key] = value
+    return values
 
 
 def shard_description(folder: Path, ran: int) -> tuple[str, bool]:
@@ -406,7 +411,7 @@ RUST_RESULT = re.compile(
 def rust_results(folder: Path) -> tuple[str, list[tuple[str, str, str, str]]]:
     """Return the raw log and its stable libtest result lines (passed, failed, ignored, seconds)."""
     source = (folder / "test.log").read_text(encoding="utf-8")
-    results = RUST_RESULT.findall(source)
+    results = cast("list[tuple[str, str, str, str]]", RUST_RESULT.findall(source))
     if not results:
         msg = "No Rust test result lines"
         raise ValueError(msg)

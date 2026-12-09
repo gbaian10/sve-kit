@@ -21,7 +21,7 @@ def evidence_url(evidence: CorrectionEvidence) -> str:
 
 
 class ImageProvider(Protocol):
-    def image(self, evidence: CorrectionEvidence) -> Source:
+    def image(self, evidence: CorrectionEvidence, /) -> Source:
         """Resolve exact regional evidence verified by the image producer or frozen reader."""
         ...
 

@@ -213,7 +213,7 @@ def report_lines(
 def main(argv: list[str] | None = None) -> int:
     """Generate the page; return a non-zero status when anything could not be parsed."""
     args = parse_args(argv)
-    out: Path = args.out.resolve()
+    out = Path(args.out).resolve()
     diag = Diagnostics()
     model = load_model(args.model, diag)
     config = load_config(CONFIG)

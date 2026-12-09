@@ -651,7 +651,7 @@ def build(  # ruff: ignore[too-many-locals, complex-structure, too-many-statemen
     )
     errata_translations = load_errata_translations(authored_root(inputs.repo))
     overrides = load_overrides(authored_root(inputs.repo))
-    configuration = adoptions.configuration() | {
+    configuration: dict[str, JsonValue] = adoptions.configuration() | {
         "reviewed_errata": dict(errata_configuration(inputs.repo / "card-data")),
         "errata_translations": errata_translations.configuration(),
         "product_identity": identities.configuration(),

@@ -58,9 +58,9 @@ def test_complete_immutable_snapshot_retains_state_and_bytes(
     assert record.state == "confirmed"
     assert not record.note
     with pytest.raises(ValidationError, match="frozen"):
-        record.data.id = "changed"  # type: ignore[misc]  # invalid runtime mutation
+        record.data.id = "changed"  # ty: ignore[invalid-assignment] -- invalid runtime mutation
     with pytest.raises(TypeError):
-        snapshot.records[record.record_key] = record  # type: ignore[index]  # read-only mapping
+        snapshot.records[record.record_key] = record  # ty: ignore[invalid-assignment] -- read-only mapping
     assert before == {p: p.read_bytes() for p in before}
     assert "Synthetic family" not in json.dumps(snapshot.report())
 
