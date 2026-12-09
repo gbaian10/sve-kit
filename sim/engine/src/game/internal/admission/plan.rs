@@ -396,7 +396,7 @@ impl fmt::Debug for Definition {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone)]
 pub(in crate::game::internal) struct PlannedAbility {
     definition: Definition,
     plan: Arc<BodyPlan>,
@@ -404,6 +404,28 @@ pub(in crate::game::internal) struct PlannedAbility {
     printed_keyword: Option<KeywordId>,
     /// The definition's body, shared with every play prepared from this plan.
     body: Option<CopyOnWrite<Program>>,
+}
+// The body copies the definition's, so comparing the definition already covers it.
+impl PartialEq for PlannedAbility {
+    fn eq(&self, other: &Self) -> bool {
+        self.definition == other.definition
+            && self.plan == other.plan
+            && self.printed_keyword == other.printed_keyword
+    }
+}
+impl Eq for PlannedAbility {}
+#[expect(
+    clippy::missing_fields_in_debug,
+    reason = "The body copies the definition's, whose tree dumps abbreviate."
+)]
+impl fmt::Debug for PlannedAbility {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("PlannedAbility")
+            .field("definition", &self.definition)
+            .field("plan", &self.plan)
+            .field("printed_keyword", &self.printed_keyword)
+            .finish()
+    }
 }
 impl Deref for PlannedAbility {
     type Target = Located<Ability>;

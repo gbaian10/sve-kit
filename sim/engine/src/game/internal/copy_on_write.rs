@@ -5,7 +5,8 @@ use core::fmt;
 use core::ops::{Deref, DerefMut};
 
 /// Answering keeps the previous execution for rollback, so every answer copies the execution;
-/// fields that the answer rarely writes are shared instead of deep-copied and later freed twice.
+/// fields that the answer rarely writes are shared instead of being deep-copied and dropped on
+/// every answer.
 #[derive(Default)]
 pub(in crate::game::internal) struct CopyOnWrite<T>(Arc<T>);
 
@@ -47,14 +48,6 @@ impl<T: Clone> DerefMut for CopyOnWrite<T> {
         Arc::make_mut(&mut self.0)
     }
 }
-
-impl<T: PartialEq> PartialEq for CopyOnWrite<T> {
-    fn eq(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.0, &other.0) || self.0 == other.0
-    }
-}
-
-impl<T: Eq> Eq for CopyOnWrite<T> {}
 
 impl<T: fmt::Debug> fmt::Debug for CopyOnWrite<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
