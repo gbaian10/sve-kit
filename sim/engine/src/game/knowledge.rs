@@ -792,19 +792,16 @@ impl Game {
             }
             return Ok(());
         }
-        let mut members = ids
+        let members = ids
             .iter()
             .map(AsRef::as_ref)
-            .filter_map(|id| Some((id, self.state.objects.get(id)?)))
-            .map(|(id, object)| {
-                located
-                    .then(|| self.location_key(perspective, id, object))
-                    .transpose()
-                    .map(|key| (key, id))
-            })
-            .collect::<Result<Vec<_>>>()?;
-        members.sort_by(|left, right| left.0.cmp(&right.0));
-        self.learn_ordered(seat, members.into_iter().map(|(_, id)| id), located)
+            .filter_map(|id| Some((id, self.state.objects.get(id)?)));
+        let order = if located {
+            self.location_order(perspective, members)?
+        } else {
+            members.map(|(id, _)| id).collect()
+        };
+        self.learn_ordered(seat, order.into_iter(), located)
     }
 
     fn learn_ordered<'object_id>(
@@ -938,12 +935,57 @@ impl Game {
         Ok(position)
     }
 
-    fn location_key(
-        &self,
+    /// Handle issuance order: by `controller/zone`, then visible position, then the encoded
+    /// visible fields. Only objects tied on the place pay for the encoding.
+    fn location_order<'game, 'id>(
+        &'game self,
         perspective: Viewer,
-        id: &str,
-        object: &Object,
-    ) -> Result<(String, Option<u64>, String)> {
+        members: impl Iterator<Item = (&'id str, &'game Object)>,
+    ) -> Result<Vec<&'id str>> {
+        struct Member<'id, 'game> {
+            id: &'id str,
+            object: &'game Object,
+            position: Option<u64>,
+            visible: Option<String>,
+        }
+        fn place(member: &Member<'_, '_>) -> impl Iterator<Item = u8> {
+            let object = member.object;
+            object
+                .controller
+                .bytes()
+                .chain(once(b'/'))
+                .chain(object.zone.bytes())
+        }
+        let same_place = |left: &Member<'_, '_>, right: &Member<'_, '_>| {
+            left.position == right.position && place(left).eq(place(right))
+        };
+        let mut members = members
+            .map(|(id, object)| {
+                Ok(Member {
+                    id,
+                    object,
+                    position: self.location_position(perspective, id, object)?,
+                    visible: None,
+                })
+            })
+            .collect::<Result<Vec<_>>>()?;
+        members.sort_by(|left, right| {
+            place(left)
+                .cmp(place(right))
+                .then(left.position.cmp(&right.position))
+        });
+        for tied in members.chunk_by_mut(same_place) {
+            if tied.len() > 1 {
+                for member in tied.iter_mut() {
+                    member.visible = Some(self.visible_card_key(member.object)?);
+                }
+                tied.sort_by(|left, right| left.visible.cmp(&right.visible));
+            }
+        }
+        Ok(members.into_iter().map(|member| member.id).collect())
+    }
+
+    fn visible_card_key(&self, object: &Object) -> Result<String> {
         // Handle issuance uses the established order of the encoded visible fields.
         #[derive(Serialize)]
         struct VisibleCard<'object> {
@@ -952,18 +994,13 @@ impl Game {
             face: Value,
             owner: &'object str,
         }
-        let position = self.location_position(perspective, id, object)?;
         let visible = VisibleCard {
             card: &object.card,
             controller: &object.controller,
             face: self.information_source_for(object).state.legacy_face(),
             owner: &object.owner,
         };
-        Ok((
-            format!("{}/{}", object.controller, object.zone),
-            position,
-            serde_json::to_string(&visible).map_err(invalid)?,
-        ))
+        serde_json::to_string(&visible).map_err(invalid)
     }
 
     /// Resolve only a current viewer capability; consumers still validate their frozen domain.
