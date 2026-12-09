@@ -136,7 +136,7 @@ impl Game {
             resolved,
         )?;
         budget.include_resolved(&play.mode_costs, Some(binding), Ok, resolved)?;
-        let mut costs = vec![&play.costs, &play.mode_costs];
+        let mut costs = vec![&*play.costs, &*play.mode_costs];
         if let Some((_, additional)) = play.additional.as_deref() {
             budget.include_resolved(&additional.play.costs, Some(binding), Ok, resolved)?;
             costs.push(&additional.play.costs);

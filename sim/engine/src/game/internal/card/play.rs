@@ -159,9 +159,9 @@ pub(in crate::game::internal) struct PlayState {
     parameters: VecDeque<Decision>,
     pub(super) exchange: Option<super::exchange::ExchangeState>,
     pub(super) optional: Vec<super::optional::OptionalState>,
-    pub(super) costs: CostSpec,
-    pub(super) additional: Option<Box<(FaceId, PlayCostPayment)>>,
-    mode_costs: CostSpec,
+    pub(super) costs: Arc<CostSpec>,
+    pub(super) additional: Option<Arc<(FaceId, PlayCostPayment)>>,
+    mode_costs: Arc<CostSpec>,
     limit: Option<LimitSpec>,
     body: CopyOnWrite<Program>,
     restart: Option<SelectionOrigin>,
@@ -184,7 +184,7 @@ impl PlayState {
         if execution.ability.is_none() {
             return Ok(ReceiptId(0));
         }
-        let CostSpec::Ordered { steps } = &self.costs else {
+        let CostSpec::Ordered { steps } = &*self.costs else {
             return Err(unsupported("intrinsic costs"));
         };
         steps
@@ -233,7 +233,7 @@ impl PlayState {
 
     /// A pending ability with no cost, parameter, mode, or optional payment to declare.
     fn declares_nothing(&self) -> bool {
-        matches!(&self.costs, CostSpec::Ordered { steps } if steps.is_empty())
+        matches!(&*self.costs, CostSpec::Ordered { steps } if steps.is_empty())
             && !self.quick_activation
             && self.parameters.is_empty()
             && self.groups.is_empty()
@@ -258,7 +258,9 @@ impl PlayState {
                         let CostSpec::Ordered { steps: mode_steps } = &mode.costs else {
                             return Err(unsupported("mode cost alternatives"));
                         };
-                        let CostSpec::Ordered { steps: selected } = &mut self.mode_costs else {
+                        let CostSpec::Ordered { steps: selected } =
+                            Arc::make_mut(&mut self.mode_costs)
+                        else {
                             return Err(unsupported("selected mode costs"));
                         };
                         selected.extend(mode_steps.clone());
@@ -1653,8 +1655,8 @@ impl Game {
                 None
             },
             optional: optional.into_iter().collect(),
-            costs: play.costs,
-            mode_costs: CostSpec::Ordered { steps: vec![] },
+            costs: Arc::new(play.costs),
+            mode_costs: Arc::new(CostSpec::Ordered { steps: vec![] }),
             limit: play.limit,
             body,
             restart: None,
@@ -1915,7 +1917,7 @@ impl Game {
     fn internal_additional(
         &self,
         execution: &Execution,
-    ) -> Result<Option<Box<(FaceId, PlayCostPayment)>>> {
+    ) -> Result<Option<Arc<(FaceId, PlayCostPayment)>>> {
         let object = self.object(&execution.context.source)?;
         let card = self
             .card_runtime
@@ -1927,7 +1929,7 @@ impl Game {
             face.node
                 .additional
                 .as_ref()
-                .map(|payment| Box::new((face.node.face.clone(), payment.node.clone())))
+                .map(|payment| Arc::new((face.node.face.clone(), payment.node.clone())))
         }))
     }
 
@@ -1975,11 +1977,11 @@ impl Game {
             self.internal_quick_activation_payment(execution, &play.costs)?
         } else if execution.spell || execution.field_entry {
             (
-                Cow::Borrowed(&play.costs),
+                Cow::Borrowed(&*play.costs),
                 self.internal_matching_player_costs(execution)?,
             )
         } else {
-            (Cow::Borrowed(&play.costs), vec![])
+            (Cow::Borrowed(&*play.costs), vec![])
         };
         let hand_source = execution
             .source_information
@@ -2393,7 +2395,7 @@ impl Game {
                 self.internal_quick_activation_payment(&probe, &play.costs)?
                     .0
             } else {
-                Cow::Borrowed(&play.costs)
+                Cow::Borrowed(&*play.costs)
             };
             match payment_game
                 .internal_probe_hand_costs(&mut probe, &quoted)
@@ -2651,8 +2653,8 @@ impl Game {
             parameters,
             exchange: self.internal_exchange(execution)?,
             optional: vec![],
-            costs: CostSpec::Ordered { steps: vec![] },
-            mode_costs: CostSpec::Ordered { steps: vec![] },
+            costs: Arc::new(CostSpec::Ordered { steps: vec![] }),
+            mode_costs: Arc::new(CostSpec::Ordered { steps: vec![] }),
             limit: None,
             body: Program {
                 scope: ScopeId(0),
