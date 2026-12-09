@@ -46,16 +46,13 @@ pub fn material(observation: &Observation) -> i64 {
 #[must_use]
 pub fn board_material(board: &BoardMaterial) -> i64 {
     let side = |side: &SideMaterial| {
-        let cards = i64::try_from(side.hand).unwrap_or(i64::MAX);
-        let mut value = side
-            .life
-            .saturating_mul(100)
-            .saturating_add(cards.saturating_mul(40));
+        let mut value = side.life.saturating_mul(100);
         for stats in &side.field {
             let body = stats.map_or(0, |stats| stats.attack.saturating_add(stats.life));
             value = value.saturating_add(body.saturating_mul(60).saturating_add(30));
         }
-        value
+        let cards = i64::try_from(side.hand).unwrap_or(i64::MAX);
+        value.saturating_add(cards.saturating_mul(40))
     };
     let [first, second] = &board.sides;
     match board.viewer {
@@ -169,14 +166,16 @@ impl Lookahead {
             }
             Ok(_) => match self.evaluate {
                 Valuation::Material => {
-                    let value = after.observe_material().map(|board| board_material(&board));
-                    // Tests still build the observation, which must value the board the same.
+                    let board = after.observe_material();
+                    // Tests still build the observation, which must read the same board.
                     debug_assert_eq!(
-                        value,
-                        after.observe_position().map(|seen| material(&seen)),
+                        board,
+                        after
+                            .observe_position()
+                            .map(|seen| BoardMaterial::of(&seen)),
                         "material read without an observation"
                     );
-                    value
+                    board.map(|board| board_material(&board))
                 }
                 Valuation::Observed(evaluate) => {
                     after.observe_position().map(|seen| evaluate(&seen))
