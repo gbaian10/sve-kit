@@ -1,7 +1,9 @@
 use super::*;
+use crate::player_pipeline::question;
 use sve_engine::game::internal::InputDomain;
+use sve_engine::game::player::Viewer;
 
-fn advance_board(zone: &str, kind: &str, cost: &str, active: &str) -> Game {
+fn advance_board(zone: &str, kind: &str, cost: &str, active: &str, pp: u8) -> Game {
     let (snapshot, keywords, document) = catalog_documents(&json!(cost));
     let snapshot = snapshot
         .lines()
@@ -22,7 +24,7 @@ fn advance_board(zone: &str, kind: &str, cost: &str, active: &str) -> Game {
     );
     let mut initial = setup(1, json!([{"id":"d","card":"unit-follower"}]));
     initial["turn"]["active"] = json!(active);
-    initial["players"]["P1"]["pp"] = json!({"current":4,"max":4});
+    initial["players"]["P1"]["pp"] = json!({"current":pp,"max":4});
     initial["players"]["P1"]["zones"]["hand"] = json!([]);
     initial["players"]["P1"]["zones"][zone] = json!([{"id":"s","card":"unit-spell"}]);
     Game::new(
@@ -44,7 +46,7 @@ fn load_advance(game: &mut Game, program: &WellFormedCardProgram) {
 #[test]
 fn spell_advance_pays_resolves_and_returns_face_up_to_its_owner() {
     let program = card(vec![play::spell(vec![draw(1, 1)])]);
-    let mut game = advance_board("ex", "スペル・アドバンス", "1", "P1");
+    let mut game = advance_board("ex", "スペル・アドバンス", "1", "P1", 4);
     load_advance(&mut game, &program);
     let result = resolved(game.play_internal_card("s", PlayerId { seat: 1 }).unwrap());
     let state = game.projection(View::Referee).unwrap();
@@ -69,16 +71,31 @@ fn spell_advance_pays_resolves_and_returns_face_up_to_its_owner() {
 }
 
 #[test]
+fn spell_advance_in_ex_is_offered_only_when_its_cost_is_affordable() {
+    let program = card(vec![play::spell(vec![draw(1, 1)])]);
+    for pp in [0, 1] {
+        let mut game = advance_board("ex", "スペル・アドバンス", "1", "P1", pp);
+        load_advance(&mut game, &program);
+        game.advance_player_input();
+        assert_eq!(
+            player_declarations::has_play(&question(&game, Viewer::P1)),
+            pp == 1,
+            "{pp} PP"
+        );
+    }
+}
+
+#[test]
 fn spell_advance_rejects_wrong_cost_kind_zone_and_controller_atomically() {
     let program = card(vec![play::spell(vec![draw(1, 1)])]);
     for (kind, cost) in [("スペル・アドバンス", "2"), ("スペル・エボルヴ", "1")] {
-        let mut game = advance_board("ex", kind, cost, "P1");
+        let mut game = advance_board("ex", kind, cost, "P1", 4);
         let before = exact_authority(&game);
         game.load_internal_card("unit-spell", &program).unwrap_err();
         assert_eq!(exact_authority(&game), before);
     }
     for (zone, seat) in [("evolve_deck", 1), ("cemetery", 1), ("ex", 2)] {
-        let mut game = advance_board(zone, "スペル・アドバンス", "1", "P1");
+        let mut game = advance_board(zone, "スペル・アドバンス", "1", "P1", 4);
         load_advance(&mut game, &program);
         let before = exact_authority(&game);
         game.play_internal_card("s", PlayerId { seat }).unwrap_err();
@@ -89,7 +106,7 @@ fn spell_advance_rejects_wrong_cost_kind_zone_and_controller_atomically() {
 #[test]
 fn spell_advance_declared_quick_uses_its_authority_window() {
     let program = card(vec![play::spell(vec![draw(1, 1)]), quick::permit()]);
-    let mut game = advance_board("ex", "スペル・アドバンス", "1", "P2");
+    let mut game = advance_board("ex", "スペル・アドバンス", "1", "P2", 4);
     load_advance(&mut game, &program);
     game.internal_rule_action(&json!({"do":"end-phase"}))
         .unwrap();
@@ -116,7 +133,7 @@ fn spell_advance_declared_quick_uses_its_authority_window() {
 #[test]
 fn spell_advance_return_generation_exhaustion_rolls_back_the_whole_play() {
     let program = card(vec![play::spell(vec![draw(1, 1)])]);
-    let original = advance_board("ex", "スペル・アドバンス", "1", "P1");
+    let original = advance_board("ex", "スペル・アドバンス", "1", "P1", 4);
     let mut saved = serde_json::to_value(&original).unwrap();
     saved["state"]["objects"]["s"]["generation"] = json!(u64::MAX - 2);
     let mut game: Game = serde_json::from_value(saved).unwrap();

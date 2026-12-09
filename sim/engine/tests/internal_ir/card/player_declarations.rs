@@ -47,7 +47,7 @@ fn board(
     game
 }
 
-fn has_play(question: &Question) -> bool {
+pub(super) fn has_play(question: &Question) -> bool {
     let QuestionShape::ActionWindow(actions) = &question.shape else {
         panic!("main actions");
     };
@@ -386,47 +386,84 @@ fn player_declarations_unaffordable_play_is_omitted_even_where_the_probe_would_f
 fn player_declarations_copied_cost_does_not_hide_a_payable_play() {
     // Moving to Resolution clears the copy, so the physical cost of 1 is paid.
     let (snapshot, registry, _) = catalog_documents(&json!("1"));
-    let large = json!({"number":"unit-large","faces":[{"name":"unit-large","card_class":"ニュートラル",
-        "card_type":"フォロワー","cost":"2","power":"2","hp":"3","traits":[],"text":null,"sections":[]}]});
-    let snapshot = format!("{snapshot}\n{large}");
+    let large = |number: &str, kind: &str| {
+        json!({"number":number,"faces":[{"name":number,
+        "card_class":"ニュートラル","card_type":kind,"cost":"2","power":"2","hp":"3","traits":[],
+        "text":null,"sections":[]}]})
+    };
+    let snapshot = format!(
+        "{snapshot}\n{}\n{}",
+        large("unit-large", "フォロワー"),
+        large("unit-large-spell", "スペル")
+    );
     let document = json!({"format":1_i32,"kind":"fixture_cards","cards":{
         "unit-spell":{"status":"complete"},"unit-follower":{"status":"complete"},
-        "unit-amulet":{"status":"complete"},"unit-large":{"status":"complete"}
+        "unit-amulet":{"status":"complete"},"unit-large":{"status":"complete"},
+        "unit-large-spell":{"status":"complete"}
     }})
     .to_string();
     let catalog = Arc::new(
         Catalog::from_fixture_documents(&snapshot, &registry, &[("unit.yaml".into(), document)])
             .unwrap(),
     );
-    for (copied, pp, offered) in [(false, 1, true), (true, 1, true), (true, 0, false)] {
-        let mut initial = setup(1, json!([]));
-        initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"f","card":"unit-follower"}]);
-        initial["players"]["P2"]["zones"]["field"] = json!([]);
-        initial["players"]["P1"]["pp"] = json!({"current":pp,"max":1});
-        let game = Game::new(
-            Arc::clone(&catalog),
-            &initial,
-            &Value::Null,
-            &Value::Null,
-            "copied-cost",
-        )
-        .unwrap();
-        let mut saved = serde_json::to_value(&game).unwrap();
-        if copied {
-            let face = json!({"card":"unit-large","face":0_u8});
-            saved["state"]["objects"]["f"]["copied_characteristics"] =
-                json!({"print":face,"cost":face,"replaced_form":null});
+    let mut large_spell = play::spell(vec![draw(1, 1)]);
+    large_spell.source.card_id = "unit-large-spell".into();
+    large_spell.source.card_no = "unit-large-spell".into();
+    let play = large_spell.node.play.as_mut().unwrap();
+    let CostSpec::Ordered { steps } = &mut play.costs else {
+        panic!("ordered Spell cost");
+    };
+    let Action::Resource { amount, .. } = &mut steps[0].instruction.action else {
+        panic!("Spell PP cost");
+    };
+    *amount = Expr::Literal(Int(2));
+    let body = large_spell.node.body.as_mut().unwrap();
+    locate_steps(
+        &mut body.steps,
+        &large_spell.source,
+        &large_spell.node.source,
+    );
+    let programs = [
+        ("unit-spell", card(vec![play::spell(vec![draw(1, 1)])])),
+        ("unit-follower", card(vec![])),
+        ("unit-amulet", card(vec![])),
+        ("unit-large", card(vec![])),
+        ("unit-large-spell", card(vec![large_spell])),
+    ];
+    for (physical, copy) in [
+        ("unit-follower", "unit-large"),
+        ("unit-spell", "unit-large-spell"),
+    ] {
+        for (copied, pp, offered) in [(false, 1, true), (true, 1, true), (true, 0, false)] {
+            let mut initial = setup(1, json!([]));
+            initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"f","card":physical}]);
+            initial["players"]["P2"]["zones"]["field"] = json!([]);
+            initial["players"]["P1"]["pp"] = json!({"current":pp,"max":1});
+            let game = Game::new(
+                Arc::clone(&catalog),
+                &initial,
+                &Value::Null,
+                &Value::Null,
+                "copied-cost",
+            )
+            .unwrap();
+            let mut saved = serde_json::to_value(&game).unwrap();
+            if copied {
+                let face = json!({"card":copy,"face":0_u8});
+                saved["state"]["objects"]["f"]["copied_characteristics"] =
+                    json!({"print":face,"cost":face,"replaced_form":null});
+            }
+            let mut game: Game = serde_json::from_value(saved).unwrap();
+            for (number, program) in &programs {
+                game.load_internal_card(number, program).unwrap();
+            }
+            game.advance_player_input();
+            assert_eq!(
+                has_play(&question(&game, Viewer::P1)),
+                offered,
+                "{physical} copied {copied} with {pp} PP"
+            );
         }
-        let mut game: Game = serde_json::from_value(saved).unwrap();
-        for number in ["unit-spell", "unit-follower", "unit-amulet", "unit-large"] {
-            game.load_internal_card(number, &card(vec![])).unwrap();
-        }
-        game.advance_player_input();
-        assert_eq!(
-            has_play(&question(&game, Viewer::P1)),
-            offered,
-            "copied {copied} with {pp} PP"
-        );
     }
 }
 

@@ -199,12 +199,17 @@ fn an_unaffordable_ex_play_still_reports_a_field_observer_failure() {
         }
     }
     let observer = WellFormedCardProgram::check(program).unwrap();
-    for (ex, pp) in [(false, 0), (true, 0), (true, 1)] {
+    for (ex, pp) in [
+        (None, 0),
+        (Some("unit-follower"), 0),
+        (Some("unit-follower"), 1),
+        (Some("unit-spell"), 0),
+        (Some("unit-spell"), 1),
+    ] {
         let mut initial = setup(1, json!([]));
         initial["players"]["P1"]["zones"]["hand"] = json!([]);
-        if ex {
-            initial["players"]["P1"]["zones"]["ex"] =
-                json!([{"id":"played","card":"unit-follower"}]);
+        if let Some(number) = ex {
+            initial["players"]["P1"]["zones"]["ex"] = json!([{"id":"played","card":number}]);
         }
         initial["players"]["P1"]["pp"] = json!({"current":pp,"max":1});
         initial["players"]["P2"]["zones"]["field"] =
@@ -220,12 +225,14 @@ fn an_unaffordable_ex_play_still_reports_a_field_observer_failure() {
         game.load_internal_card("unit-amulet", &observer).unwrap();
         game.load_internal_card("unit-follower", &card(vec![]))
             .unwrap();
+        game.load_internal_card("unit-spell", &card(vec![play::spell(vec![draw(1, 1)])]))
+            .unwrap();
         game.advance_player_input();
         // Without an EX card the menu is computed; with one, the play probe fails at any PP.
         assert_eq!(
             game.input(Viewer::P1) == Input::EngineFault,
-            ex,
-            "EX card {ex} with {pp} PP"
+            ex.is_some(),
+            "EX card {ex:?} with {pp} PP"
         );
     }
 }

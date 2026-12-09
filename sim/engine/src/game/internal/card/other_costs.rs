@@ -632,7 +632,7 @@ impl Game {
             .current()
             .unwrap_or_default();
         let in_ex = object.zone == "ex";
-        // The probe's intrinsic play, rule movement and counters accept only these; the
+        // The probe's card play, rule movement and counters accept only these; the
         // generation, epoch and play clock it advances must not overflow.
         let spell = matches!(kind, "スペル" | "スペル・アドバンス");
         if cost <= current
