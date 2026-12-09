@@ -470,6 +470,15 @@ impl Game {
         self.player_cost_parts(execution, CostKind::Play, origin, &matching, base, delta)
     }
 
+    /// Whether the field object at `source` has a cost declaration `player_cost_parts` reads.
+    fn declares_field_cost(&self, source: ObjectSlot) -> Result<bool> {
+        Ok(self.effective_printing_loaded(source)?
+            && self
+                .internal_local_abilities(source)?
+                .iter()
+                .any(|ability| cost_declaration(&ability.node)))
+    }
+
     /// Whether no Quick activation reduction can apply: neither an installed one nor a static
     /// cost declaration on the field. `internal_quick_activation_payment` then keeps the costs.
     pub(super) fn quick_activation_reductions_absent(&self) -> Result<bool> {
@@ -482,13 +491,7 @@ impl Game {
             return Ok(false);
         }
         for source in self.field_slots() {
-            let source = source?;
-            if self.effective_printing_loaded(source)?
-                && self
-                    .internal_local_abilities(source)?
-                    .iter()
-                    .any(|ability| static_declarations::contains(&ability.node, Family::Cost))
-            {
+            if self.declares_field_cost(source?)? {
                 return Ok(false);
             }
         }
@@ -568,7 +571,7 @@ impl Game {
             let local = self.internal_local_abilities(source)?;
             let mut abilities = local
                 .iter()
-                .filter(|ability| static_declarations::contains(&ability.node, Family::Cost))
+                .filter(|ability| cost_declaration(&ability.node))
                 .peekable();
             if abilities.peek().is_none() {
                 continue;
@@ -632,10 +635,12 @@ impl Game {
             .current()
             .unwrap_or_default();
         let in_ex = object.zone == "ex";
-        // The probe's intrinsic play, rule movement and counters accept only these; the
+        // The probe's card play, rule movement and counters accept only these; the
         // generation, epoch and play clock it advances must not overflow.
+        let spell = matches!(kind, "スペル" | "スペル・アドバンス");
         if cost <= current
             || !(matches!(kind, "フォロワー" | "アミュレット")
+                || spell
                 || (in_ex
                     && matches!(
                         kind,
@@ -673,7 +678,10 @@ impl Game {
                 .definitions
                 .cards
                 .get(&object.card)
-                .is_some_and(|card| card.card().card_play_costs.is_empty())
+                .is_some_and(|card| {
+                    card.card().card_play_costs.is_empty()
+                        && (!spell || spell_pays_printed_cost_first(&card.card().abilities))
+                })
         {
             return Ok(false);
         }
@@ -688,12 +696,7 @@ impl Game {
             {
                 return Ok(false);
             }
-            if self.effective_printing_loaded(source)?
-                && self
-                    .internal_local_abilities(source)?
-                    .iter()
-                    .any(|ability| static_declarations::contains(&ability.node, Family::Cost))
-            {
+            if self.declares_field_cost(source)? {
                 return Ok(false);
             }
         }
@@ -751,4 +754,29 @@ impl Game {
         }
         Ok(total)
     }
+}
+
+/// Whether the card's only Spell first pays a fixed PP step, which a card payment quotes.
+fn spell_pays_printed_cost_first(abilities: &[Located<Ability>]) -> bool {
+    let mut spells = abilities
+        .iter()
+        .filter(|ability| ability.node.kind == AbilityKind::Spell);
+    let (Some(spell), None) = (spells.next(), spells.next()) else {
+        return false;
+    };
+    !super::resource_entry::intrinsic(&spell.node)
+        && spell.node.play.as_ref().is_some_and(|play| {
+            matches!(&play.costs, CostSpec::Ordered { steps } if steps.first().is_some_and(|step| {
+                matches!(step.instruction.action, Action::Resource {
+                    player: PlayerRef::Controller {},
+                    resource: Resource::PpCurrent,
+                    operation: ResourceOperation::Pay,
+                    amount: Expr::Literal(_),
+                })
+            }))
+        })
+}
+
+fn cost_declaration(ability: &Ability) -> bool {
+    static_declarations::contains(ability, Family::Cost)
 }

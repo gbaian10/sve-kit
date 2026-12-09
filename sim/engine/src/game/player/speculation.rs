@@ -12,7 +12,7 @@ use crate::catalog::{Catalog, SelectedEffects, same_sources};
 use crate::game::object_state::{Flag, ObjectState, ObjectText};
 use crate::game::player_state::{Member, Seat, Zone};
 use crate::game::replay::Coordinates;
-use crate::game::{Game, Object, internal, other, scalar};
+use crate::game::{Game, Object, internal, other};
 use crate::random::Random;
 use crate::{EngineFailure, Result, invalid};
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -357,13 +357,8 @@ impl Game {
     /// The holder and zone belong to the place. The face and state belong to the card dealt there.
     fn place_card(&mut self, id: &str, card: &str, face: usize, face_up: bool) -> Result<()> {
         let slot = self.catalog.printing_slot(card);
-        let (power, hp) = if let Ok(printed) = self.catalog.printed_face(slot, card, face) {
-            (printed.power, printed.hp)
-        } else {
-            let printed = self.catalog.face_at(slot, card, face)?;
-            (scalar(&printed["power"]), scalar(&printed["hp"]))
-        };
-        let mut card_state = ObjectState::new(face, power, hp)?;
+        let printed = self.catalog.printed_face(slot, card, face)?;
+        let mut card_state = ObjectState::new(face, printed.power, printed.hp)?;
         card_state.set_flag(Flag::FaceUp, face_up);
         let place = self
             .state
