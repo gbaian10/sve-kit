@@ -123,7 +123,8 @@ impl Game {
                 // Freeze traits before damage can change the source's characteristics.
                 let traits = self
                     .card_traits(string(&hit["source"]))?
-                    .into_iter()
+                    .iter()
+                    .cloned()
                     .collect();
                 Ok((*event, traits))
             })

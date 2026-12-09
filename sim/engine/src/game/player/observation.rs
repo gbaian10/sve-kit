@@ -872,7 +872,7 @@ impl Game {
             face,
             names: self.card_names(slot)?,
             kind: self.object_type(slot)?.into(),
-            traits: self.card_traits(slot)?.into_iter().collect(),
+            traits: self.card_traits(slot)?.iter().cloned().collect(),
             owner: viewer(&object.owner)?,
             controller: viewer(&object.controller)?,
             state,

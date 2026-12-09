@@ -124,7 +124,7 @@ pub(in crate::game::internal) fn characteristics(
     id: &str,
 ) -> Result<TargetCharacteristics> {
     let slot = game.locate(id)?;
-    let traits = game.card_traits(slot)?.into_iter().collect();
+    let traits = game.card_traits(slot)?.iter().cloned().collect();
     let object = game.object(slot)?;
     Ok(TargetCharacteristics {
         names: game.card_names(slot)?,

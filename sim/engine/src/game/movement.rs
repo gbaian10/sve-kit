@@ -5,6 +5,7 @@ use crate::game::object_table::{Locate, ObjectSlot};
 use crate::game::rule_event::{EventCause, Location, RuleEvent};
 use crate::ir::{Position, SnapshotId};
 use crate::{Result, invalid};
+use alloc::borrow::Cow;
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::slice::from_ref;
 use serde_json::{Value, json};
@@ -150,7 +151,7 @@ impl Game {
             .collect::<Vec<_>>();
         let hand_traits = discarded
             .iter()
-            .map(|object| self.card_traits(&object.id))
+            .map(|object| self.card_traits(&object.id).map(Cow::into_owned))
             .collect::<Result<Vec<_>>>()?;
         let group = self.group();
         for object in &discarded {

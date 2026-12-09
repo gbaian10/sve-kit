@@ -540,7 +540,11 @@ impl Game {
                 .map(|value| text(value).map(|s| TraitId(s.into())))
                 .collect::<Result<Vec<_>>>()?
         } else {
-            self.card_traits(holder)?.into_iter().map(TraitId).collect()
+            self.card_traits(holder)?
+                .iter()
+                .cloned()
+                .map(TraitId)
+                .collect()
         };
         let class = Some(ClassId(text(&printed["card_class"])?.into()));
         let title_print = if object.copied_characteristics.is_some() {
