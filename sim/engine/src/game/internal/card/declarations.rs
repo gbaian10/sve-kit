@@ -120,7 +120,7 @@ impl Game {
             let source = probe.internal_effective_source(holder, &candidate.ability)?;
             let execution = probe.prepare_effective_activation(
                 holder,
-                candidate.ability,
+                &candidate.ability,
                 actor.player(),
                 source,
             );

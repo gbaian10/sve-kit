@@ -815,8 +815,8 @@ impl Game {
             execution.slots.extend(pending.captures.clone());
             execution.ability = Some(pending.source);
             execution.trigger_occurrence = Some(pending.id);
-            execution.source_information = Some(pending.information);
-            self.run_card_play(execution, pending.ability, &published)
+            execution.source_information = Some(pending.information.into());
+            self.run_card_play(execution, &pending.ability, &published)
         })();
         if matches!(result, Err(crate::EngineFailure::IllegalPlay(_))) {
             let high = self.state.ir_epoch.value();

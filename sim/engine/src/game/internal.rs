@@ -70,6 +70,8 @@ mod by_kind;
 mod card;
 pub(super) use card::prevention::Label;
 mod copied_print;
+pub(in crate::game::internal) mod copy_on_write;
+use copy_on_write::CopyOnWrite;
 mod cost;
 mod counters;
 mod declaration;
@@ -708,7 +710,7 @@ pub(super) struct Execution {
     waiting: Option<(DecisionView, Wait)>,
     question_stage: Option<QuestionStage>,
     play_phase: Option<PlayPhase>,
-    processing_disclosure: processing::ProcessingDisclosure,
+    processing_disclosure: CopyOnWrite<processing::ProcessingDisclosure>,
     number_declarations: Vec<NumberDeclaration>,
     play_declarations: Vec<PlayDeclaration>,
     pp_payments: Vec<PpPayment>,
@@ -722,13 +724,13 @@ pub(super) struct Execution {
     allocations: BTreeMap<(ScopeId, u64), allocation::Allocation>,
     origin: Option<Arc<Game>>,
     ability: Option<RuntimeAbilitySource>,
-    source_information: Option<source::SourceInformation>,
+    source_information: Option<CopyOnWrite<source::SourceInformation>>,
     trigger_occurrence: Option<u64>,
     event_reads: event_reads::EventReads,
     // Answers retain the same captured target facts across forks until a rule updates them.
     targets: BTreeMap<(ScopeId, u64), Arc<card::selection::TargetWait>>,
     selected_target_names: BTreeMap<(ScopeId, u64), play_target_cost::SelectedNames>,
-    play: Option<PlayState>,
+    play: Option<CopyOnWrite<PlayState>>,
     spell: bool,
     field_entry: bool,
     declaration_mode: DeclarationMode,
@@ -910,7 +912,7 @@ impl Game {
                 waiting: None,
                 question_stage: None,
                 play_phase: None,
-                processing_disclosure: processing::ProcessingDisclosure::default(),
+                processing_disclosure: CopyOnWrite::default(),
                 number_declarations: Vec::new(),
                 play_declarations: Vec::new(),
                 pp_payments: Vec::new(),
@@ -1096,7 +1098,7 @@ impl Game {
                         && execution.nested.is_some()
                         && execution
                             .play
-                            .as_ref()
+                            .as_deref()
                             .is_some_and(PlayState::required_head_pending);
                     if declined_child {
                         self.cancel_nested_card(execution, &published)?;

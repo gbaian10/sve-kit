@@ -221,7 +221,7 @@ impl EffectOrigin {
         let holder = execution.context.source.clone();
         if let Some(mut origin) = execution
             .source_information
-            .as_ref()
+            .as_deref()
             .map(super::source::SourceInformation::origin)
             .cloned()
         {

@@ -93,7 +93,7 @@ impl Game {
             && let Some(ability) = ability
         {
             let mut execution = self.spell_execution(holder, actor, &ability)?;
-            self.prepare_ability_play(&mut execution, ability, AbilityCostPolicy::Normal)?;
+            self.prepare_ability_play(&mut execution, &ability, AbilityCostPolicy::Normal)?;
             return Ok(execution);
         }
         let context = Context {
@@ -152,7 +152,7 @@ impl Game {
         if let Some(ability) = ability {
             let source = self.internal_card_source(holder, ability.node.id, actor)?;
             execution.bind_source(self, source)?;
-            self.prepare_ability_play(&mut execution, ability, AbilityCostPolicy::Normal)?;
+            self.prepare_ability_play(&mut execution, &ability, AbilityCostPolicy::Normal)?;
         } else {
             self.prepare_intrinsic_card_play(&mut execution)?;
         }

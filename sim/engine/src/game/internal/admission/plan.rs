@@ -1,4 +1,5 @@
 use super::super::card::printed::{PrintedPlan, PrintedSet};
+use super::super::copy_on_write::CopyOnWrite;
 use super::super::{Result, invalid, tokens};
 use crate::game::memo::Shared;
 use crate::ir::AbilityQualification;
@@ -401,6 +402,8 @@ pub(in crate::game::internal) struct PlannedAbility {
     plan: Arc<BodyPlan>,
     // The structural keyword check rebuilds its IR, and the checked definition is immutable.
     printed_keyword: Option<KeywordId>,
+    /// The definition's body, shared with every play prepared from this plan.
+    body: Option<CopyOnWrite<Program>>,
 }
 impl Deref for PlannedAbility {
     type Target = Located<Ability>;
@@ -423,6 +426,7 @@ impl PlannedAbility {
             definition: owner,
             plan: Arc::new(compiler.finish(definition.node.body.as_ref())?),
             printed_keyword: printed_keywords::card_declaration(&definition.node),
+            body: definition.node.body.clone().map(CopyOnWrite::new),
         })
     }
     pub(in crate::game::internal) fn event_alternatives(self) -> impl Iterator<Item = Self> {
@@ -442,6 +446,7 @@ impl PlannedAbility {
                     definition.node = node;
                     Self {
                         printed_keyword: printed_keywords::card_declaration(&definition.node),
+                        body: definition.node.body.clone().map(CopyOnWrite::new),
                         definition: Definition::Owned(Arc::new(definition)),
                         plan: Arc::clone(&self.plan),
                     }
@@ -450,8 +455,11 @@ impl PlannedAbility {
         })
     }
 
-    pub(in crate::game::internal) fn into_parts(self) -> (Ability, Arc<BodyPlan>) {
-        (self.located().node.clone(), self.plan)
+    pub(in crate::game::internal) fn body_plan(&self) -> Arc<BodyPlan> {
+        Arc::clone(&self.plan)
+    }
+    pub(in crate::game::internal) fn shared_body(&self) -> Option<CopyOnWrite<Program>> {
+        self.body.clone()
     }
     pub(in crate::game::internal) fn located(&self) -> &Located<Ability> {
         self.definition.located()
@@ -546,6 +554,7 @@ impl BodyPlan {
             definition: Definition::Owned(Arc::new(definition)),
             plan: Arc::clone(&ability.plan),
             printed_keyword: ability.printed_keyword,
+            body: ability.body.clone(),
         }
     }
     pub(in crate::game::internal) fn delayed(
@@ -575,6 +584,7 @@ impl BodyPlan {
         }
         Ok(PlannedAbility {
             printed_keyword: printed_keywords::card_declaration(&callback.node),
+            body: callback.node.body.clone().map(CopyOnWrite::new),
             definition: Definition::Owned(Arc::new(callback)),
             plan: Arc::clone(plan),
         })

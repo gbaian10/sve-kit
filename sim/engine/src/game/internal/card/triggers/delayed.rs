@@ -103,7 +103,8 @@ impl Game {
         let original = execution.ability.ok_or_else(|| invalid("delayed source"))?;
         let mut information = execution
             .source_information
-            .clone()
+            .as_deref()
+            .cloned()
             .ok_or_else(|| invalid("delayed information"))?;
         information.seal(Some(information.snapshot(self, original)?));
         let original = information.callback_source(original)?;

@@ -5,6 +5,7 @@ use super::{
     Located, Nat, Node, PlayerId, Result, ResumeStage, RuntimeAbilitySource, SourceSpan, Step,
     admission, invalid, seat_name, unsupported,
 };
+use crate::game::internal::copy_on_write::CopyOnWrite;
 use crate::game::internal::processing::{
     discard_selection_round, disclose_played_source, enter_play_phase, record_target_declaration,
 };
@@ -162,7 +163,7 @@ pub(in crate::game::internal) struct PlayState {
     pub(super) additional: Option<Box<(FaceId, PlayCostPayment)>>,
     mode_costs: CostSpec,
     limit: Option<LimitSpec>,
-    body: Program,
+    body: CopyOnWrite<Program>,
     restart: Option<SelectionOrigin>,
     distribution_captures: Option<Decision>,
 }
@@ -1368,12 +1369,12 @@ impl Game {
 
     pub(super) fn prepare_activated_execution(
         &mut self,
-        ability: admission::PlannedAbility,
+        ability: &admission::PlannedAbility,
         context: Context,
         source: RuntimeAbilitySource,
         spell: bool,
     ) -> Result<Execution> {
-        let mut execution = self.new_card_execution(context, Some(&ability))?;
+        let mut execution = self.new_card_execution(context, Some(ability))?;
         execution.bind_source(self, source)?;
         execution.spell = spell;
         if let Some(play) = &ability.node.play {
@@ -1486,7 +1487,7 @@ impl Game {
             waiting: None,
             question_stage: None,
             play_phase: None,
-            processing_disclosure: super::super::processing::ProcessingDisclosure::default(),
+            processing_disclosure: CopyOnWrite::default(),
             number_declarations: Vec::new(),
             play_declarations: Vec::new(),
             pp_payments: Vec::new(),
@@ -1526,7 +1527,7 @@ impl Game {
     pub(super) fn run_card_play(
         &mut self,
         mut execution: Execution,
-        ability: admission::PlannedAbility,
+        ability: &admission::PlannedAbility,
         published: &PublishedKnowledge,
     ) -> Result<CardPlay> {
         let resolution_cost = super::optional::targeted_discard_pp_cost(&ability.node).cloned();
@@ -1560,19 +1561,25 @@ impl Game {
     pub(super) fn prepare_ability_play(
         &self,
         execution: &mut Execution,
-        ability: admission::PlannedAbility,
+        ability: &admission::PlannedAbility,
         cost_policy: AbilityCostPolicy,
     ) -> Result<()> {
-        let (ability, body_plan) = ability.into_parts();
-        execution.plan = Some(body_plan);
-        self.internal_require_ability_permission(&execution.context.source, &ability)?;
-        let conditional = conditional_play_modes(&ability);
-        let resource_entry = super::resource_entry::payment(&ability)?;
-        let quick_activation = printed_activation(&ability);
-        let mut body = ability.body.ok_or_else(|| invalid("missing body"))?;
-        let optional = super::optional::take(&mut body);
+        execution.plan = Some(ability.body_plan());
+        let shared_body = ability.shared_body();
+        let ability = &ability.node;
+        self.internal_require_ability_permission(&execution.context.source, ability)?;
+        let conditional = conditional_play_modes(ability);
+        let resource_entry = super::resource_entry::payment(ability)?;
+        let quick_activation = printed_activation(ability);
+        let mut body = shared_body.ok_or_else(|| invalid("missing body"))?;
+        // Only an optional declaration edits the body; any other play keeps it shared.
+        let optional = if optional_payment::declaration(&body).is_some() {
+            super::optional::take(&mut body)
+        } else {
+            None
+        };
         let groups = collect_modes(&body, conditional)?;
-        let play = ability.play.unwrap_or(PlaySpec {
+        let play = ability.play.clone().unwrap_or(PlaySpec {
             limit: None,
             captures: Vec::new(),
             parameters: Vec::new(),
@@ -1596,7 +1603,7 @@ impl Game {
         let (mut parameters, following): (VecDeque<_>, VecDeque<_>) =
             declared_parameters.partition(|decision| x_payment::parameter(decision).is_some());
         parameters.extend(following);
-        execution.play = Some(PlayState {
+        execution.play = Some(CopyOnWrite::new(PlayState {
             cost_policy,
             qualification: ability.qualification,
             quick_activation,
@@ -1621,7 +1628,7 @@ impl Game {
             body,
             restart: None,
             distribution_captures: None,
-        });
+        }));
         enter_play_phase(execution, PlayPhase::Declare)?;
         super::super::processing::disclose_declared_source(self, execution);
         Ok(())
@@ -1871,7 +1878,7 @@ impl Game {
             execution.play = Some(play);
             return Ok(());
         }
-        self.finish_play_payment(execution, play)
+        self.finish_play_payment(execution, play.into_inner())
     }
 
     fn internal_additional(
@@ -2076,7 +2083,7 @@ impl Game {
                 .iter()
                 .any(|fact| matches!(fact, Fact::Fused(event) if event.materials.is_empty()));
         if !empty_fusion {
-            execution.prepend(selected_body(play.body, &play.chosen, &paid)?);
+            execution.prepend(selected_body(play.body.into_inner(), &play.chosen, &paid)?);
         }
         Ok(())
     }
@@ -2149,7 +2156,7 @@ impl Game {
         count: &Expr<Nat>,
     ) -> Result<Nat> {
         // The count may read this play's declaration, held by the detached play state.
-        let detached = execution.play.replace(play.clone());
+        let detached = execution.play.replace(play.clone().into());
         let value = public_numbers::material_count(count).map_or_else(
             || execution.natural(self, count),
             |binding| execution.declared_material_count(binding),
@@ -2597,7 +2604,7 @@ impl Game {
             .map_or_else(VecDeque::new, |(_, payment)| {
                 payment.play.parameters.clone().into()
             });
-        execution.play = Some(PlayState {
+        execution.play = Some(CopyOnWrite::new(PlayState {
             cost_policy: AbilityCostPolicy::Normal,
             qualification: AbilityQualification::Ordinary,
             quick_activation: false,
@@ -2618,10 +2625,11 @@ impl Game {
             body: Program {
                 scope: ScopeId(0),
                 steps: vec![],
-            },
+            }
+            .into(),
             restart: None,
             distribution_captures: None,
-        });
+        }));
         enter_play_phase(execution, PlayPhase::Declare)?;
         super::super::processing::disclose_declared_source(self, execution);
         Ok(())
