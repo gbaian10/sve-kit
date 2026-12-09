@@ -354,7 +354,6 @@ impl ObjectTable {
         self.iter_slots().map(|(_, id, object)| (id, object))
     }
 
-    /// Like `iter`, with each entry's slot.
     pub(super) fn iter_slots(&self) -> impl Iterator<Item = (ObjectSlot, &str, &Object)> {
         self.order.keys.iter().filter_map(|key| {
             let (id, object) = self.entry(key.slot)?;
