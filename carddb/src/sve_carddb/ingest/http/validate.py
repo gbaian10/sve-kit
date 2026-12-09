@@ -11,6 +11,7 @@ thumbnails are made.
 
 import struct
 import zlib
+from typing import cast
 
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 _PNG_CHUNK_HEADER = struct.Struct(">I4s")
@@ -89,7 +90,9 @@ def _png_chunks(body: bytes) -> tuple[list[tuple[bytes, int]], int]:
         if offset + _PNG_CHUNK_HEADER.size > len(body):
             msg = "PNG chunk header is truncated"
             raise ValidationError(msg)
-        length, chunk_type = _PNG_CHUNK_HEADER.unpack_from(body, offset)
+        length, chunk_type = cast(
+            "tuple[int, bytes]", _PNG_CHUNK_HEADER.unpack_from(body, offset)
+        )
         crc_start = offset + _PNG_CHUNK_HEADER.size + length
         if crc_start + 4 > len(body):
             msg = f"PNG {chunk_type!r} chunk is truncated"

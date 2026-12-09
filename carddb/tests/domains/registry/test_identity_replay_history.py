@@ -403,7 +403,7 @@ def test_pure_renewal_cannot_allocate_unrelated_entities(
     root, files, record = scenario
     record["repairs"] = []
     cid = allocated("c", "unrelated-card")
-    record["updates"] = [
+    updates: list[dict[str, Any]] = [
         {
             "target_key": "card:" + cid,
             "before": None,
@@ -420,8 +420,9 @@ def test_pure_renewal_cannot_allocate_unrelated_entities(
             "allocation_anchor": "unrelated-card",
         }
     ]
+    record["updates"] = updates
     fid = allocated("f", "unrelated-face")
-    record["updates"].append(
+    updates.append(
         {
             "target_key": "face:" + fid,
             "before": None,

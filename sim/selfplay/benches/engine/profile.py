@@ -18,9 +18,10 @@ def resolve(binary: Path, addresses: set[str]) -> dict[str, list[str]]:
     )
     symbols: dict[str, list[str]] = {}
     lines = iter(result.stdout.splitlines())
+    frames: list[str] = []
     for line in lines:
         if line.startswith("0x"):
-            frames: list[str] = []
+            frames = []
             symbols[f"{int(line, 16):x}"] = frames
         else:
             frames.extend((line, next(lines)))

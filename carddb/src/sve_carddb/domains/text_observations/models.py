@@ -4,7 +4,7 @@ from typing import Protocol
 
 from pydantic import Field, JsonValue, PrivateAttr
 
-from sve_carddb.core.json import canonical, digest
+from sve_carddb.core.json import canonical, digest, object_value
 from sve_carddb.core.models import RecordData
 from sve_carddb.core.provenance import Source
 from sve_carddb.core.regions import Region
@@ -27,7 +27,7 @@ class FaceContent(RecordData):
 
     def fields(self) -> dict[str, JsonValue]:
         """Keep current-bearing fields exact; flavor belongs to the physical printing."""
-        return self.model_dump(mode="json", exclude={"flavor"})
+        return object_value(self.model_dump(mode="json", exclude={"flavor"}))
 
     def fingerprint(self) -> str:
         """Hash complete current-bearing content without normalizing wording."""

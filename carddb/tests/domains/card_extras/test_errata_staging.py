@@ -215,4 +215,4 @@ def test_validates_source_pin_and_region() -> None:
     with pytest.raises(ValueError, match="URL/region/media mismatch"):
         parse_notice(raw, pin, region="jp")
     with pytest.raises(ValueError, match="requires an explicit JP or EN region"):
-        parse_notice(raw, pin, region=cast("Region", "invalid"))
+        parse_notice(raw, pin, region=cast("Region", "invalid"))  # ty: ignore[disjoint-cast] -- deliberately invalid runtime input

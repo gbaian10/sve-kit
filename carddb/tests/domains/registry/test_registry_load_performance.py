@@ -30,10 +30,10 @@ def test_shared_snapshot_rejects_nested_pollution(
     observation = printing.data.observation
     before = observation.card_no
     with pytest.raises(ValidationError, match="frozen"):
-        observation.card_no = "polluted"  # type: ignore[misc]  # exercise runtime frozen validation
+        observation.card_no = "polluted"  # ty: ignore[invalid-assignment] -- exercise runtime frozen validation
     assert printing.data.observation.card_no == before
     with pytest.raises(TypeError):
-        official_snapshot.records["polluted"] = printing  # type: ignore[index]  # exercise runtime mapping immutability
+        official_snapshot.records["polluted"] = printing  # ty: ignore[invalid-assignment] -- exercise runtime mapping immutability
     first = printing.entry()
     first.data.clear()
     assert printing.entry().data

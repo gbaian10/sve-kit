@@ -117,7 +117,7 @@ class FamilyRecord(_Record):
     kind: Literal["product_family"]
     data: FamilyData
 
-    @computed_field  # type: ignore[prop-decorator]  # Pydantic serializes this property; mypy cannot compose property decorators.
+    @computed_field
     @property
     def record_key(self) -> str:
         """Derive identity independently of mutable values and authored metadata."""
@@ -132,7 +132,7 @@ class ProductRecord(_Record):
     kind: Literal["product"]
     data: AuthoredProductData
 
-    @computed_field  # type: ignore[prop-decorator]  # Pydantic serializes this property; mypy cannot compose property decorators.
+    @computed_field
     @property
     def record_key(self) -> str:
         """Derive identity independently of mutable values and authored metadata."""
@@ -143,7 +143,7 @@ class InclusionRecord(_Record):
     kind: Literal["printing_product"]
     data: InclusionData
 
-    @computed_field  # type: ignore[prop-decorator]  # Pydantic serializes this property; mypy cannot compose property decorators.
+    @computed_field
     @property
     def record_key(self) -> str:
         """Derive identity independently of mutable values and authored metadata."""

@@ -94,7 +94,7 @@ def write(  # ruff: ignore[too-many-arguments] -- owner, field, source and quali
             )
         )[7:]
     )
-    values: dict[str, Value] = dict.fromkeys(_OWNER_COLUMNS)
+    values: dict[str, Value] = {column: None for column in _OWNER_COLUMNS}  # ruff: ignore[unnecessary-dict-comprehension-for-iterable] -- dict.fromkeys types the values as Any
     values.update(owner)
     values.update(id=use, context_id=context, field=field, ordinal=None)
     insert_exact(db, "translation_use", values, ("id",))

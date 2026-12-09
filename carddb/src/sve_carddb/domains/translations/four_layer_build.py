@@ -16,7 +16,7 @@ from sve_carddb.contracts.four_layer import (
     OwnerField,
     PrintingFaceOwner,
 )
-from sve_carddb.core.json import canonical, digest
+from sve_carddb.core.json import canonical, digest, object_value
 from sve_carddb.domains.translations import four_layer_definitions
 from sve_carddb.domains.translations.english_exceptions import apply as apply_english
 from sve_carddb.domains.translations.four_layer_authored import (
@@ -78,7 +78,7 @@ class FieldReport:
     def payload(self) -> dict[str, JsonValue]:
         """Missing sources and pending semantics remain visible even on untranslated fields."""
         return {
-            **self.field.model_dump(mode="json"),
+            **object_value(self.field.model_dump(mode="json")),
             "translated": self.translated,
             "low_confidence": self.low_confidence,
             "source_hash": self.source_hash,

@@ -12,7 +12,7 @@ if TYPE_CHECKING:
 
 
 class Evidence(Protocol):
-    def text(self, ref: SourceRef) -> tuple[str, str, Source]:
+    def text(self, ref: SourceRef, /) -> tuple[str, str, Source]:
         """Return a hash-verified complete field and its source language."""
         ...
 

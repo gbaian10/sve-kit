@@ -4,7 +4,7 @@ import hashlib
 import shutil
 from dataclasses import replace
 from itertools import count
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
@@ -121,7 +121,7 @@ def test_build_rechecks_blob_tampering_before_returning(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     output = roots(tmp_path)
-    original: Callable[..., VariantSet] = variants.build_variants
+    original = cast("Callable[..., VariantSet]", variants.build_variants)
     calls = 0
 
     def corrupt_after_encoding(*args: object, **kwargs: object) -> VariantSet:
@@ -274,7 +274,7 @@ def test_interrupted_conversion_resumes_complete_blobs(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     output = roots(tmp_path)
-    original: Callable[..., variants.VariantSet] = variants.build_variants
+    original = cast("Callable[..., variants.VariantSet]", variants.build_variants)
     calls = 0
 
     def interrupted(*args: object, **kwargs: object) -> variants.VariantSet:

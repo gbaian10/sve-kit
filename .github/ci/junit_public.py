@@ -5,6 +5,7 @@ import re
 import sys
 import xml.etree.ElementTree as ET  # ruff: ignore[suspicious-xml-etree-import] -- local reports; DTDs rejected before parsing
 from pathlib import Path
+from typing import cast
 
 from test_summary import number, without_file_group
 
@@ -34,7 +35,7 @@ def public_classname(raw: str) -> str:
     match = MODULE.match(raw)
     if match is None:
         return "unknown"
-    return f"{match[1]}.{match[2]}" if match[2] else match[1]
+    return cast("str", f"{match[1]}.{match[2]}" if match[2] else match[1])
 
 
 def public_junit(source: Path, destination: Path) -> int:

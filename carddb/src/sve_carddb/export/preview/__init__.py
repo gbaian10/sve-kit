@@ -89,7 +89,7 @@ def write_preview(
         "manifest_path": manifest_path,
         "manifest_sha256": hashed,
     }
-    report = provenance | {
+    report: dict[str, JsonValue] = provenance | {
         "pointer": pointer,
         "capacity": measure(snapshot, brotli=brotli),
         "compression_recipe": dict(snapshot.compression_recipe),

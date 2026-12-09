@@ -15,7 +15,7 @@ from datetime import date, datetime
 from itertools import pairwise
 from operator import itemgetter
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 from urllib.parse import urlsplit
 
 import pdfplumber
@@ -231,7 +231,7 @@ def _metadata(lines_on_cover: list[_Line], region: str) -> tuple[str, str]:
         last_updated = datetime.strptime(
             updated + " +0000", "Last Updated: %B %d, %Y %z"
         ).date()
-    return version[1], last_updated.isoformat()
+    return cast("str", version[1]), last_updated.isoformat()
 
 
 def _icon_marker(image: PdfObject, region: str) -> str:

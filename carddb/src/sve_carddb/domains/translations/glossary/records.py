@@ -126,7 +126,7 @@ class TermRecord(Quality):
     kind: Literal["glossary_term"]
     data: TermData
 
-    @computed_field  # type: ignore[prop-decorator]  # Pydantic serializes this property; mypy cannot compose property decorators.
+    @computed_field
     @property
     def record_key(self) -> str:
         """Derive identity independently of mutable values and authored metadata."""
@@ -137,7 +137,7 @@ class ChoiceRecord(Quality):
     kind: Literal["glossary_choice"]
     data: ChoiceData
 
-    @computed_field  # type: ignore[prop-decorator]  # Pydantic serializes this property; mypy cannot compose property decorators.
+    @computed_field
     @property
     def record_key(self) -> str:
         """Derive identity independently of mutable values and authored metadata."""
@@ -148,7 +148,7 @@ class EmphasisRecord(Quality):
     kind: Literal["glossary_emphasis_choice"]
     data: EmphasisData
 
-    @computed_field  # type: ignore[prop-decorator]  # Pydantic serializes this property; mypy cannot compose property decorators.
+    @computed_field
     @property
     def record_key(self) -> str:
         """Derive identity independently of mutable values and authored metadata."""
@@ -159,7 +159,7 @@ class AssignmentRecord(Quality):
     kind: Literal["context_assignment"]
     data: AssignmentData
 
-    @computed_field  # type: ignore[prop-decorator]  # Pydantic serializes this property; mypy cannot compose property decorators.
+    @computed_field
     @property
     def record_key(self) -> str:
         """Derive identity independently of mutable values and authored metadata."""
@@ -177,7 +177,7 @@ class ConceptRecord(Quality):
     kind: Literal["card_name_concept"]
     data: ConceptData
 
-    @computed_field  # type: ignore[prop-decorator]  # Pydantic serializes this property; mypy cannot compose property decorators.
+    @computed_field
     @property
     def record_key(self) -> str:
         """Derive identity independently of mutable values and authored metadata."""

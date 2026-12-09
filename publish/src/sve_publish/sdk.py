@@ -415,12 +415,12 @@ def put_parameters(
 def object_headers(response: GetObjectOutputTypeDef) -> dict[str, str]:
     """Export only the metadata accepted by the publication contract."""
     result = {}
-    if "ContentType" in response:
+    if "ContentType" in response:  # ty: ignore[redundant-condition-strict] -- S3 omits unset headers despite the stubs
         result["content-type"] = response["ContentType"]
-    if "CacheControl" in response:
+    if "CacheControl" in response:  # ty: ignore[redundant-condition-strict] -- S3 omits unset headers despite the stubs
         result["cache-control"] = response["CacheControl"]
-    if "ContentEncoding" in response:
+    if "ContentEncoding" in response:  # ty: ignore[redundant-condition-strict] -- S3 omits unset headers despite the stubs
         result["content-encoding"] = response["ContentEncoding"]
-    if "ETag" in response:
+    if "ETag" in response:  # ty: ignore[redundant-condition-strict] -- S3 omits unset headers despite the stubs
         result["etag"] = response["ETag"]
     return result

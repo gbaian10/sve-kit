@@ -104,14 +104,16 @@ def _owner(
             name_ref=None,
         )
 
+    card_id, face_id, text = source.card_id, source.face_id, source.text
+
     def proven(items: list[FaceObservation]) -> list[FaceObservation]:
         return [
             item
             for item in items
-            if item.card_id == source.card_id
-            and item.face_id == source.face_id
-            and item.content.name == source.text
-            and item.card.faces[item.source_index].name == source.text
+            if item.card_id == card_id
+            and item.face_id == face_id
+            and item.content.name == text
+            and item.card.faces[item.source_index].name == text
         ]
 
     matches = proven(possible)

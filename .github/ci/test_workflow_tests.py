@@ -37,7 +37,7 @@ class DirectTestTests(unittest.TestCase):
             with contextlib.redirect_stdout(output):
                 assert main(["skip", job]) == 0
             assert hook_id in output.getvalue().strip().split(",")
-        assert not owned["mypy"].direct
+        assert not owned["ty"].direct
         assert main(["check"]) == 0
 
     def test_component_inputs_select_their_jobs(self) -> None:
@@ -98,6 +98,10 @@ class DirectTestTests(unittest.TestCase):
             "carddb/tests/core/test_yaml_reader.py": python,
             "publish/pyproject.toml": python | {"card_data", "rust"},
             "publish/src/sve_publish/gc.py": python,
+            "web/scripts/rules/parse_pdf.py": {"python", "web"},
+            "web/scripts/rules/parse_pdf.py.lock": {"python", "web"},
+            "sim/selfplay/benches/engine/profile.py": {"python", "rust"},
+            "scan/src/sve_scan/det.py": {"scan"},
             "README.md": set(),
         }
         for path, expected in cases.items():

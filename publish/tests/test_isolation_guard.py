@@ -284,7 +284,7 @@ class LocalHandler(BaseHTTPRequestHandler):
         self.wfile.write(b"localhost synthetic server")
 
     @override
-    def log_message(self, _format: str, *_args: object) -> None:
+    def log_message(self, format: str, *args: object) -> None:
         pass
 
 

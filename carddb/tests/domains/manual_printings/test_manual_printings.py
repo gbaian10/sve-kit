@@ -557,9 +557,8 @@ def test_populate_requires_registered_family(
 def test_current_index_rejects_unlisted_cursors(registry_root: Path) -> None:
     path = registry_root / "ids" / "index.yaml"
     index = Index.model_validate(read_yaml(path))
-    raw = index.model_dump(mode="json") | {
-        "next_unlisted_int_id": {"en": 95000, "jp": 55000}
-    }
+    raw = index.model_dump(mode="json")
+    raw["next_unlisted_int_id"] = {"en": 95000, "jp": 55000}
     write_yaml(path, raw)
     with pytest.raises(ValueError, match="envelope"):
         load_registry(registry_root)

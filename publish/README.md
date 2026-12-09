@@ -285,7 +285,7 @@ Offline fake-SDK tests do not establish platform configuration or deployment suc
 uv sync --all-packages
 uv --directory publish run ruff check
 uv --directory publish run ruff format --check
-uv --directory publish run mypy
+uv run --locked ty check
 uv --directory publish run pytest -n 4 --cov
 ```
 
