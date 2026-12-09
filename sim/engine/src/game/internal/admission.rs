@@ -1,6 +1,7 @@
 use super::tokens::PaidX;
 use crate::ir::repeated_moves as ir_repeated_moves;
 use crate::ir::{AbilityId, InstructionId, ScopeId, WellFormedCardProgram};
+use core::cell::RefCell;
 mod plan;
 pub(crate) use plan::{AdmittedCard, CandidateAdmission};
 pub(super) use plan::{AdmittedProgram, BodyPlan, PlannedAbility};
@@ -1684,15 +1685,49 @@ pub(super) fn drive_ability(
         source: source.clone(),
     })
 }
+// A granted Drain is planned on every damage its holder deals; the plan depends only on these
+// coordinates, and a game has few Drain providers.
+const DRAIN_PLANS: usize = 32;
+
+type DrainPlan = (
+    AbilityId,
+    ScopeId,
+    InstructionId,
+    SourceSpan,
+    PlannedAbility,
+);
+
+std::thread_local! {
+    static DRAINS: RefCell<Vec<DrainPlan>> = const { RefCell::new(Vec::new()) };
+}
+
 pub(super) fn drain_ability(
     id: AbilityId,
     scope: ScopeId,
     instruction: InstructionId,
     source: &SourceSpan,
 ) -> Result<PlannedAbility> {
+    let cached = DRAINS.with_borrow(|plans| {
+        plans
+            .iter()
+            .find(|(i, s, n, span, _)| {
+                *i == id && *s == scope && *n == instruction && span == source
+            })
+            .map(|(.., plan)| plan.clone())
+    });
+    if let Some(plan) = cached {
+        return Ok(plan);
+    }
     let node = printed_keywords::drain_definition(id, scope, instruction, source);
-    PlannedAbility::compile(&Located {
+    let plan = PlannedAbility::compile(&Located {
         node,
         source: source.clone(),
-    })
+    })?;
+    DRAINS.with_borrow_mut(|plans| {
+        if plans.len() == DRAIN_PLANS {
+            plans.clear();
+        }
+        plans.push((id, scope, instruction, source.clone(), plan.clone()));
+    });
+    Ok(plan)
 }

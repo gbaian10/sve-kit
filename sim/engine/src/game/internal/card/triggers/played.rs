@@ -16,14 +16,15 @@ use crate::ir::{
 
 use alloc::collections::BTreeSet;
 
-pub(super) fn observes_play(ability: &Ability) -> bool {
-    filter(ability).is_some()
-        || ability.declarations.iter().any(|effect| {
+/// Whether the definition grants an ability that observes card plays; its own play filter is
+/// parsed by the caller.
+pub(super) fn grants_play_observer(ability: &Ability) -> bool {
+    ability.declarations.iter().any(|effect| {
             matches!(effect, Effect::Continuous {
                 patch: CharacteristicPatch::GrantAbility { abilities }, ..
             } if abilities.iter().any(|granted| matches!(granted,
                 GrantedAbility::Definition { ability: definition } if filter(definition).is_some())))
-        })
+    })
 }
 
 pub(super) fn check_header(ability: &Ability) -> Result<bool> {

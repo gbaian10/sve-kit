@@ -992,11 +992,28 @@ impl Game {
         answer: Answer,
         validated: &mut bool,
     ) -> Result<Progress> {
-        let before = (!self
+        let probing = self
             .typed
             .as_deref()
-            .is_some_and(Execution::probing_declaration))
-        .then(|| self.clone());
+            .is_some_and(Execution::probing_declaration);
+        // With a play origin, a failure after validation returns there and keeps only the epoch;
+        // before validation only `typed` has changed. Drive and nested ability answers change
+        // the game without taking the origin, so they keep a full snapshot.
+        let returns_to_origin = !probing
+            && self.typed.as_deref().is_some_and(|execution| {
+                execution.origin.is_some()
+                    && !matches!(
+                        execution.waiting,
+                        Some((_, Wait::Drive(_) | Wait::Ability(_)))
+                    )
+            });
+        let before = (!probing && !returns_to_origin).then(|| self.clone());
+        let epoch = self.state.ir_epoch.value();
+        let typed = if returns_to_origin {
+            self.typed.clone()
+        } else {
+            None
+        };
         let published = self.published_knowledge();
         let concealed = self
             .concealed_declaration()
@@ -1371,14 +1388,14 @@ impl Game {
             }
             Ok(progress)
         })();
-        if result.is_err()
-            && let Some(before) = before
-        {
-            if let Some(origin) = rollback {
-                self.raise_ir_epoch(before.state.ir_epoch.value());
-                self.restore_play_origin(Arc::unwrap_or_clone(origin), published, concealed)?;
-            } else {
-                *self = before;
+        if result.is_err() && !probing {
+            match (rollback, before) {
+                (Some(origin), _) => {
+                    self.raise_ir_epoch(epoch);
+                    self.restore_play_origin(Arc::unwrap_or_clone(origin), published, concealed)?;
+                }
+                (None, Some(before)) => *self = before,
+                (None, None) => self.typed = typed,
             }
         }
         result
