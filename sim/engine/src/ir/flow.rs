@@ -17,8 +17,8 @@ use core::ops::{Deref, DerefMut};
 
 /// Publishable source coordinates only; never a filesystem path or card text.
 ///
-/// Every planned or executing node carries one, so copies share a single allocation; writes
-/// through `DerefMut` copy it first.
+/// Every planned or executing node carries one, so copies share a single allocation; a write
+/// through `DerefMut` copies it only while it is shared.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 #[serde(transparent)]
 pub struct SourceSpan(Arc<SpanFields>);
@@ -69,7 +69,7 @@ impl DerefMut for SourceSpan {
     }
 }
 
-// Diagnostics print the coordinates as before the fields were shared.
+// Engine failures embed this text, so it shows the coordinates without the shared wrapper.
 impl fmt::Debug for SourceSpan {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let SpanFields {
