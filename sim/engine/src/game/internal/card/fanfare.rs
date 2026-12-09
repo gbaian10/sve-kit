@@ -74,6 +74,7 @@ impl Game {
         self.zone_count(seat, "field") >= 5
     }
 
+    // `intrinsic_play_affordable` must rule out every rejection of a field card's play here.
     pub(super) fn check_field_play_capacity(&self, actor: PlayerId) -> Result<()> {
         if self.field_full(seat_name(actor)?) {
             return Err(crate::EngineFailure::IllegalPlay(

@@ -1972,6 +1972,8 @@ impl Game {
         Ok(())
     }
 
+    // A new rejection of a plain field card's play here must also be ruled out by
+    // `intrinsic_play_affordable`.
     fn finish_play_payment(&mut self, execution: &mut Execution, play: PlayState) -> Result<()> {
         let targets = self.internal_targeted_occurrences(execution)?;
         execution.record_public_target_declarations(self);
