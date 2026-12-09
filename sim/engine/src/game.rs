@@ -919,8 +919,18 @@ impl Game {
     }
 
     fn face(&self, object: impl Locate) -> Result<&Value> {
+        self.face_in(&self.catalog, object)
+    }
+
+    /// Borrows the face from a catalogue handle the caller holds, so it outlives mutable engine
+    /// calls without copying the face's JSON.
+    fn face_in<'catalog>(
+        &self,
+        catalog: &'catalog Catalog,
+        object: impl Locate,
+    ) -> Result<&'catalog Value> {
         let (card, face, slot) = self.information_face(self.object(object)?)?;
-        self.catalog.face_at(slot, card, face)
+        catalog.face_at(slot, card, face)
     }
 
     fn printed_face(&self, object: &Object) -> Result<&PrintedFaceFacts> {

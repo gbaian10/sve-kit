@@ -6,6 +6,7 @@
 use crate::game::effects::RevealAccess;
 use crate::game::object_state::Flag;
 use crate::game::rule_event::{EventCause, RuleEvent};
+use alloc::sync::Arc;
 use core::slice;
 use serde_json::Value;
 
@@ -200,12 +201,13 @@ impl Game {
         self.numeric_evolution_allowed(source, true)?;
         let typed_evolution = self.internal_before_evolution(source, evolve, face)?;
         let evolution_cause = frame.cause.clone();
-        let old = self.face(source)?.clone();
+        let catalog = Arc::clone(&self.catalog);
+        let old = self.face_in(&catalog, source)?;
         let returned = self.copy_replaced_resource(source)?.map(str::to_owned);
         let new = if self.object(source)?.copied_characteristics.is_some() {
-            old.clone()
+            old
         } else {
-            self.catalog.face(&self.object(evolve)?.card, face)?.clone()
+            catalog.face(&self.object(evolve)?.card, face)?
         };
         let printed_delta = |field: &str| {
             scalar(&new[field])

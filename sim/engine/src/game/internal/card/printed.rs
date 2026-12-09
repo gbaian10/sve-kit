@@ -517,9 +517,20 @@ impl Game {
         printed_only: bool,
     ) -> Result<Characteristics> {
         self.require_internal_abilities(holder, "event characteristics and LKI abilities")?;
-        let object = self.object(holder)?.clone();
+        let object = self.object(holder)?;
+        let copied = object.copied_characteristics.is_some();
+        // Checked where the copy used to be read, so errors keep their order.
+        let controller = player_id(&object.controller);
+        let evolution = if object.state.is(Flag::SuperEvolved) {
+            EvolutionState::SuperEvolved
+        } else if object.state.evolved_with().is_some() {
+            EvolutionState::Evolved
+        } else {
+            EvolutionState::Base
+        };
         let (card, face) = self.internal_effective_print(holder)?;
-        let printed = self.face(holder)?.clone();
+        let catalog = Arc::clone(&self.catalog);
+        let printed = self.face_in(&catalog, holder)?;
         let kind = match self.object_type(holder)? {
             kind if kind.contains("フォロワー") => CardKind::Follower,
             "スペル" | "スペル・トークン" | "スペル・アドバンス" => {
@@ -547,21 +558,20 @@ impl Game {
                 .collect()
         };
         let class = Some(ClassId(text(&printed["card_class"])?.into()));
-        let title_print = if object.copied_characteristics.is_some() {
+        let title_print = if copied {
             let (physical_card, physical_face) = self.physical_information_print(holder)?;
-            self.catalog.face(physical_card, physical_face)?
+            catalog.face(physical_card, physical_face)?
         } else {
-            &printed
+            printed
         };
-        let title = self
-            .catalog
+        let title = catalog
             .rule_bindings
             .title_code(
                 title_print["title_code"].as_str().unwrap_or_default(),
                 title_print["title"].as_str().unwrap_or_default(),
             )?
             .map(TitleId);
-        let controller = player_id(&object.controller)?;
+        let controller = controller?;
         let mut abilities = Vec::new();
         let printed_abilities = self.internal_printed_abilities(holder)?;
         if !printed_abilities.is_empty() {
@@ -601,13 +611,7 @@ impl Game {
             life,
             abilities,
             face: self.printed_face_id(&card, face)?,
-            evolution: if object.state.is(Flag::SuperEvolved) {
-                EvolutionState::SuperEvolved
-            } else if object.state.evolved_with().is_some() {
-                EvolutionState::Evolved
-            } else {
-                EvolutionState::Base
-            },
+            evolution,
             links: self.internal_evolution_link(holder)?,
         })
     }
