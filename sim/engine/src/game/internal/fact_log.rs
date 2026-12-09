@@ -321,7 +321,7 @@ impl Execution {
                 action.subjects.push(self.event_member(
                     game,
                     perspective,
-                    self.source_information.as_ref().map_or(
+                    self.source_information.as_deref().map_or(
                         source.holder,
                         super::source::SourceInformation::event_holder,
                     ),
@@ -333,7 +333,7 @@ impl Execution {
                 action.subjects.push(self.event_member(
                     game,
                     perspective,
-                    self.source_information.as_ref().map_or(
+                    self.source_information.as_deref().map_or(
                         source.holder,
                         super::source::SourceInformation::event_holder,
                     ),

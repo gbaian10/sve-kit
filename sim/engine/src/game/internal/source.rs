@@ -146,7 +146,7 @@ impl Execution {
     pub(super) fn bind_source(&mut self, game: &Game, source: RuntimeAbilitySource) -> Result<()> {
         let information = SourceInformation::current(game, source)?;
         self.ability = Some(source);
-        self.source_information = Some(information);
+        self.source_information = Some(information.into());
         Ok(())
     }
 
@@ -279,14 +279,13 @@ impl Execution {
         snapshots: &[(ExecutionId, SourceSnapshot, ObjectRef)],
     ) {
         if let Some(information) = &mut self.source_information {
-            information.seal(
-                snapshots
-                    .iter()
-                    .find(|(id, snapshot, _)| {
-                        *id == self.id && snapshot.view.object == information.holder
-                    })
-                    .map(|(_, snapshot, _)| snapshot.clone()),
-            );
+            let snapshot = snapshots
+                .iter()
+                .find(|(id, snapshot, _)| {
+                    *id == self.id && snapshot.view.object == information.holder
+                })
+                .map(|(_, snapshot, _)| snapshot.clone());
+            information.seal(snapshot);
         }
         for (_, snapshot, _) in snapshots.iter().filter(|(id, _, _)| *id == self.id) {
             self.event_reads
