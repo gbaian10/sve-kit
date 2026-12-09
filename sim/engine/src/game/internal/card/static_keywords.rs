@@ -483,7 +483,8 @@ pub(in crate::game::internal) struct ProviderGrants {
 }
 
 impl PartialEq for ProviderGrants {
-    // The execution is rebuilt from the provider and the game, so it follows from the rest.
+    // `Execution` has no equality. Recipients read only its object numbering, which comes from
+    // the same object table that `local` and the members in `steps` were read from.
     fn eq(&self, other: &Self) -> bool {
         self.local == other.local && self.steps == other.steps
     }
