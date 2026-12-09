@@ -470,6 +470,15 @@ impl Game {
         self.player_cost_parts(execution, CostKind::Play, origin, &matching, base, delta)
     }
 
+    /// Whether the field object at `source` has a cost declaration `player_cost_parts` reads.
+    fn declares_field_cost(&self, source: ObjectSlot) -> Result<bool> {
+        Ok(self.effective_printing_loaded(source)?
+            && self
+                .internal_local_abilities(source)?
+                .iter()
+                .any(|ability| cost_declaration(&ability.node)))
+    }
+
     /// Whether no Quick activation reduction can apply: neither an installed one nor a static
     /// cost declaration on the field. `internal_quick_activation_payment` then keeps the costs.
     pub(super) fn quick_activation_reductions_absent(&self) -> Result<bool> {
@@ -482,13 +491,7 @@ impl Game {
             return Ok(false);
         }
         for source in self.field_slots() {
-            let source = source?;
-            if self.effective_printing_loaded(source)?
-                && self
-                    .internal_local_abilities(source)?
-                    .iter()
-                    .any(|ability| static_declarations::contains(&ability.node, Family::Cost))
-            {
+            if self.declares_field_cost(source?)? {
                 return Ok(false);
             }
         }
@@ -568,7 +571,7 @@ impl Game {
             let local = self.internal_local_abilities(source)?;
             let mut abilities = local
                 .iter()
-                .filter(|ability| static_declarations::contains(&ability.node, Family::Cost))
+                .filter(|ability| cost_declaration(&ability.node))
                 .peekable();
             if abilities.peek().is_none() {
                 continue;
@@ -693,12 +696,7 @@ impl Game {
             {
                 return Ok(false);
             }
-            if self.effective_printing_loaded(source)?
-                && self
-                    .internal_local_abilities(source)?
-                    .iter()
-                    .any(|ability| static_declarations::contains(&ability.node, Family::Cost))
-            {
+            if self.declares_field_cost(source)? {
                 return Ok(false);
             }
         }
@@ -777,4 +775,8 @@ fn spell_pays_printed_cost_first(abilities: &[Located<Ability>]) -> bool {
                 })
             }))
         })
+}
+
+fn cost_declaration(ability: &Ability) -> bool {
+    static_declarations::contains(ability, Family::Cost)
 }
