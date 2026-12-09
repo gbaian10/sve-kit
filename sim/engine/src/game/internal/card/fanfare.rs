@@ -70,8 +70,12 @@ pub(super) fn check_header(ability: &Ability) -> Result<()> {
 }
 
 impl Game {
+    pub(super) fn field_full(&self, seat: &str) -> bool {
+        self.zone_count(seat, "field") >= 5
+    }
+
     pub(super) fn check_field_play_capacity(&self, actor: PlayerId) -> Result<()> {
-        if self.zone_count(seat_name(actor)?, "field") >= 5 {
+        if self.field_full(seat_name(actor)?) {
             return Err(crate::EngineFailure::IllegalPlay(
                 "full field after payment".into(),
             ));

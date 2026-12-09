@@ -302,7 +302,7 @@ impl Game {
         self.quote_card_cost(execution, None)
     }
 
-    // `intrinsic_play_unaffordable` must rule out every play-cost input read here.
+    // `printed_cost_is_final` must rule out every play-cost input read here.
     fn quote_card_cost(
         &self,
         execution: &Execution,
