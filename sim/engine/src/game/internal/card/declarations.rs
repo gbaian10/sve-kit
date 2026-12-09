@@ -60,7 +60,7 @@ impl Game {
             return Ok(false);
         }
         if self.intrinsic_play_affordable(slot, kind, actor)? {
-            // Tests still run the probe, which must find the same payment.
+            // Tests still run the probe, which must find the play payable.
             #[cfg(debug_assertions)]
             self.check_affordable(holder, actor);
             return Ok(true);
@@ -287,6 +287,45 @@ mod tests {
             let kind = game.object_type(slot).unwrap();
             assert_eq!(
                 game.intrinsic_play_unaffordable(slot, kind, actor).unwrap(),
+                skipped,
+                "{hand} at {holder} with {pp} PP and {field:?}"
+            );
+            let number = if holder == "ex" { "BP01-T09" } else { hand };
+            assert_eq!(
+                menu_offers(&mut game, number),
+                Some(offered),
+                "{hand} at {holder} with {pp} PP and {field:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn affordable_intrinsic_play_skips_only_the_probes_it_proves() {
+        let actor = PlayerId { seat: 1 };
+        let four = ["BP01-171"; 4];
+        let five = ["BP01-171"; 5];
+        // The EX zone always holds a cost-2 Golem token.
+        // (hand card, PP, field, holder, skips the probe, menu offers it)
+        for (hand, pp, field, holder, skipped, offered) in [
+            ("BP01-171", 1, &[][..], "hand", true, true),
+            ("BP01-171", 3, &[][..], "hand", true, true),
+            ("BP01-171", 0, &[][..], "hand", false, false),
+            ("BP01-171", 1, &four[..], "hand", true, true),
+            ("BP01-171", 1, &five[..], "hand", false, false),
+            // Any input that can change the quote, here a field cost declaration, is left to
+            // the probe even where the printed cost is covered.
+            ("BP01-171", 1, &["BP01-055"][..], "hand", false, true),
+            // Spells, EX cards and tokens are left to the probe.
+            ("BP01-056", 4, &[][..], "hand", false, true),
+            ("BP01-171", 2, &[][..], "ex", false, true),
+            // An amulet in hand is covered like a follower.
+            ("BP01-016", 5, &[][..], "hand", true, true),
+        ] {
+            let mut game = position(hand, "BP01-T09", pp, field).unwrap();
+            let slot = game.locate(holder).unwrap();
+            let kind = game.object_type(slot).unwrap();
+            assert_eq!(
+                game.intrinsic_play_affordable(slot, kind, actor).unwrap(),
                 skipped,
                 "{hand} at {holder} with {pp} PP and {field:?}"
             );

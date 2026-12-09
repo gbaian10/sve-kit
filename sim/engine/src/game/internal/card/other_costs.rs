@@ -454,7 +454,7 @@ impl Game {
             self.card_runtime.other_costs.retain(|cost| !consumed(cost));
         }
     }
-    // `intrinsic_play_unaffordable` must rule out every play-cost input read here.
+    // `printed_cost_is_final` must rule out every play-cost input read here.
     pub(super) fn internal_other_play_cost_parts(
         &self,
         execution: &Execution,
@@ -551,7 +551,7 @@ impl Game {
         Ok((Cow::Owned(quote), matching))
     }
 
-    // `intrinsic_play_unaffordable` and `quick_activation_reductions_absent` must rule out
+    // `printed_cost_is_final` and `quick_activation_reductions_absent` must rule out
     // every input read here.
     fn player_cost_parts(
         &self,
@@ -687,7 +687,7 @@ impl Game {
         };
         let seat = seat_name(actor)?;
         let current = self.player(seat)?.pp.current().unwrap_or_default();
-        // The same limits as the unaffordable shortcut, for a card that moves from hand.
+        // The probe's rule movement from hand accepts only these, and entry needs a free slot.
         if cost > current
             || object.zone != "hand"
             || !matches!(kind, "フォロワー" | "アミュレット")
@@ -699,13 +699,14 @@ impl Game {
             || object.generation == u64::MAX
             || self.state.ir_epoch.value() == u64::MAX
             || self.state.ir_play_clock.value() == u64::MAX
-            || self.zone_count(seat, "field") >= 5
+            || self.field_full(seat)
         {
             return Ok(false);
         }
         if !self.printed_cost_is_final(holder, false, false)? {
             return Ok(false);
         }
+        // The probe checks these first and reports their failure, not the payment's.
         self.check_internal_resources()?;
         Ok(true)
     }

@@ -356,16 +356,24 @@ fn player_declarations_rng_does_not_choose_intents_or_run_the_spell_body() {
 #[test]
 fn player_declarations_unaffordable_play_is_omitted_even_where_the_probe_would_fail() {
     // An anonymous Resolution member makes the probe's move fail before payment.
-    // (anomaly, PP, whether the menu offers the play; `None` is an engine fault)
-    for (resolution, pp, offered) in [
-        (false, 0, Some(false)),
-        (false, 1, Some(true)),
-        (true, 0, Some(false)),
-        (true, 1, None),
+    // An affordable play skips the probe unless the field is full.
+    // (anomaly, PP, full field, whether the menu offers the play; `None` is an engine fault)
+    for (resolution, pp, full, offered) in [
+        (false, 0, false, Some(false)),
+        (false, 1, false, Some(true)),
+        (true, 0, false, Some(false)),
+        (true, 1, true, None),
     ] {
         let mut initial = setup(1, json!([]));
         initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"f","card":"unit-follower"}]);
         initial["players"]["P2"]["zones"]["field"] = json!([]);
+        if full {
+            initial["players"]["P1"]["zones"]["field"] = json!(
+                (0..5)
+                    .map(|index| json!({"id":format!("own-{index}"),"card":"unit-follower"}))
+                    .collect::<Vec<_>>()
+            );
+        }
         if resolution {
             initial["players"]["P1"]["zones"]["resolution"] = json!([{"filler":null}]);
         }
@@ -378,7 +386,10 @@ fn player_declarations_unaffordable_play_is_omitted_even_where_the_probe_would_f
         );
         let menu = (game.input(Viewer::P1) != Input::EngineFault)
             .then(|| has_play(&question(&game, Viewer::P1)));
-        assert_eq!(menu, offered, "resolution {resolution} with {pp} PP");
+        assert_eq!(
+            menu, offered,
+            "resolution {resolution} with {pp} PP, full field {full}"
+        );
     }
 }
 
