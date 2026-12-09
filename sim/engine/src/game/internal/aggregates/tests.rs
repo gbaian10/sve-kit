@@ -106,7 +106,7 @@ fn paused_actions() -> Vec<Action> {
 }
 
 fn paused_program() -> WellFormedCardProgram {
-    let source = SourceSpan {
+    let source = SourceSpan::from(SpanFields {
         card_id: "unit".into(),
         card_no: "unit".into(),
         scope: "synthetic".into(),
@@ -117,7 +117,7 @@ fn paused_program() -> WellFormedCardProgram {
         line: 1,
         fragment: None,
         author_path: "/".into(),
-    };
+    });
     let origin = AbilitySource {
         holder: ObjectOperand::SourceHolder {},
         origin: AbilityOrigin::Printed {

@@ -3,7 +3,7 @@ use crate::EngineFailure;
 use crate::catalog::Catalog;
 use crate::game::Game;
 use crate::game::internal::grant::{GrantOrigin, KeywordProvider, KeywordState};
-use crate::ir::SourceSpan;
+use crate::ir::{SourceSpan, SpanFields};
 use alloc::sync::Arc;
 use serde_json::{Value, json};
 
@@ -142,7 +142,7 @@ fn play_rollback_restores_effect_tables_and_granted_instances() {
         holder: "source".into(),
         generation,
         card: "unit".into(),
-        span: SourceSpan {
+        span: SourceSpan::from(SpanFields {
             card_id: "unit".into(),
             card_no: "unit".into(),
             scope: "ability".into(),
@@ -153,7 +153,7 @@ fn play_rollback_restores_effect_tables_and_granted_instances() {
             line: 1,
             fragment: None,
             author_path: "ability".into(),
-        },
+        }),
         ability: 1,
     };
     let installed = GrantOrigin::Installed {

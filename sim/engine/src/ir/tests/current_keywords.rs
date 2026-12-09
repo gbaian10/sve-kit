@@ -103,11 +103,12 @@ fn raw_keyword_coordinates(card: &CardProgram) -> CardProgram {
     // This synthetic coordinate probe reaches the raw loader, without granting current proof.
     let mut card = card.clone();
     for ability in &mut card.abilities {
-        ability.source.card_id.clone_from(&ability.source.card_no);
-        ability.source.face = "base".into();
-        ability.source.owner = "card".into();
-        ability.source.field = "text".into();
-        ability.source.fragment = None;
+        let source = &mut *ability.source;
+        source.card_id.clone_from(&source.card_no);
+        source.face = "base".into();
+        source.owner = "card".into();
+        source.field = "text".into();
+        source.fragment = None;
         if let AbilityOrigin::Keyword { origin, .. } = &mut ability.node.source.origin
             && let AbilityOrigin::Printed { face, .. } = origin.as_mut()
         {
