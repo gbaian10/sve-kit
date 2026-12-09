@@ -52,9 +52,26 @@ impl Game {
             }
         }
         self.check_card_play_context(holder, actor)?;
+        if self.intrinsic_play_unaffordable(slot, kind, actor)? {
+            // The probe still runs in tests: it must agree, including on its failures.
+            #[cfg(debug_assertions)]
+            self.check_unaffordable(holder, actor);
+            return Ok(false);
+        }
         let mut probe = self.declaration_probe();
         let execution = probe.prepare_permitted_card_execution(holder, actor, None);
         probe.declaration_payable(execution)
+    }
+
+    #[cfg(debug_assertions)]
+    fn check_unaffordable(&self, holder: &str, actor: PlayerId) {
+        let mut probe = self.declaration_probe();
+        let execution = probe.prepare_permitted_card_execution(holder, actor, None);
+        let probed = probe.declaration_payable(execution);
+        debug_assert!(
+            matches!(probed, Ok(false)),
+            "unaffordable {holder} probed as {probed:?}"
+        );
     }
 
     fn main_activation_candidates(
@@ -159,5 +176,70 @@ impl Game {
             actor.player(),
             declared,
         )
+    }
+}
+
+#[cfg(all(test, feature = "runner"))]
+mod tests {
+    use super::{Game, PlayerId};
+    use crate::game::repository;
+    use serde_json::{Value, json};
+
+    fn position(hand: &str, ex: &str, pp: u8, field: &[&str]) -> Game {
+        let field: Vec<_> = field
+            .iter()
+            .enumerate()
+            .map(|(slot, card)| json!({"id":format!("field-{slot}"),"card":card}))
+            .collect();
+        Game::from_selected_effects(
+            repository::selection().clone(),
+            &json!({
+                "history":"explicit",
+                "turn":{"active":"P1","first_player":"P1","phase":"main","elapsed_turns":{"P1":4_u8,"P2":3_u8}},
+                "players":{
+                    "P1":{"leader":{"life":20_u8},"pp":{"current":pp,"max":5_u8},
+                        "zones":{"hand":[{"id":"hand","card":hand}],"ex":[{"id":"ex","card":ex}],"field":field}},
+                    "P2":{"leader":{"life":20_u8},"pp":{"current":0_u8,"max":5_u8}}
+                }
+            }),
+            &Value::Null,
+            &Value::Null,
+            "unaffordable-play",
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn unaffordable_intrinsic_play_skips_only_the_probes_it_proves() {
+        let actor = PlayerId { seat: 1 };
+        // (hand, EX golem token, PP, field, holder, skips the probe, menu offers it)
+        for (pp, field, holder, skipped, offered) in [
+            (0, &[][..], "hand", true, false),
+            (1, &[][..], "hand", false, true),
+            (1, &[][..], "ex", true, false),
+            // The field's static cost reduction makes the Golem token affordable.
+            (1, &["BP01-055"][..], "ex", false, true),
+            // A Spell is left to the probe.
+            (0, &[][..], "hand-spell", false, false),
+        ] {
+            let (hand, holder) = if holder == "hand-spell" {
+                ("BP01-056", "hand")
+            } else {
+                ("BP01-171", holder)
+            };
+            let game = position(hand, "BP01-T09", pp, field);
+            let slot = game.locate(holder).unwrap();
+            let kind = game.object_type(slot).unwrap();
+            assert_eq!(
+                game.intrinsic_play_unaffordable(slot, kind, actor).unwrap(),
+                skipped,
+                "{holder} with {pp} PP and {field:?}"
+            );
+            assert_eq!(
+                game.main_card_declaration_available(holder, actor).unwrap(),
+                offered,
+                "{holder} with {pp} PP and {field:?}"
+            );
+        }
     }
 }

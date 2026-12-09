@@ -1,8 +1,10 @@
 use super::super::number_plan::CostConditionPlan;
 use super::super::observation::EffectOrigin;
 use super::super::{Execution, InstructionOutcome, player_id};
-use super::{Ability, Game, Located, Result, invalid, unsupported};
+use super::{Ability, Game, Located, Result, invalid, seat_name, unsupported};
 use crate::game::internal::duration::{EffectEnd, TurnInterval};
+use crate::game::object_state::ObjectNumber;
+use crate::game::object_table::ObjectSlot;
 use crate::game::player::Viewer;
 use crate::game::player::observation::InstalledEffect;
 use crate::ir::public_numbers;
@@ -452,6 +454,7 @@ impl Game {
             self.card_runtime.other_costs.retain(|cost| !consumed(cost));
         }
     }
+    // `intrinsic_play_unaffordable` must rule out every play-cost input read here.
     pub(super) fn internal_other_play_cost_parts(
         &self,
         execution: &Execution,
@@ -519,6 +522,7 @@ impl Game {
         Ok((Cow::Owned(quote), matching))
     }
 
+    // `intrinsic_play_unaffordable` must rule out every play-cost input read here.
     fn player_cost_parts(
         &self,
         execution: &Execution,
@@ -579,6 +583,93 @@ impl Game {
             }
         }
         Ok((base, delta))
+    }
+}
+
+impl Game {
+    /// Whether the main menu can leave out the card at `holder` without its declaration probe:
+    /// its intrinsic play pays its printed play cost in PP, and that cost is above the actor's
+    /// current PP. `false` when the probe must decide. The probe would quote the same cost
+    /// because every input of `quote_card_cost` is absent here:
+    /// - a saved cost number on the object;
+    /// - the card's own play costs: modifiers, exchange and additional costs;
+    /// - installed costs (`ir_cost`) and granted play deltas (`ir_keywords`) on the object;
+    /// - player play-cost effects (`other_costs` of kind `Play`);
+    /// - static cost declarations of any field object (`player_cost_parts`).
+    ///
+    /// Moving the card to Resolution can only carry the object's own entries, which are absent.
+    pub(super) fn intrinsic_play_unaffordable(
+        &self,
+        holder: ObjectSlot,
+        kind: &str,
+        actor: PlayerId,
+    ) -> Result<bool> {
+        let object = self.object(holder)?;
+        let Ok(cost) = self.printed_face(object)?.cost.play_amount() else {
+            return Ok(false);
+        };
+        let current = self
+            .player(seat_name(actor)?)?
+            .pp
+            .current()
+            .unwrap_or_default();
+        let in_ex = object.zone == "ex";
+        // Only these faces and origins prepare an intrinsic play; the probe's rule movement
+        // accepts only these counters, and the counters it takes stay below their limits.
+        if cost <= current
+            || !(matches!(kind, "フォロワー" | "アミュレット")
+                || (in_ex
+                    && matches!(
+                        kind,
+                        "フォロワー・トークン"
+                            | "アミュレット・トークン"
+                            | "フォロワー・アドバンス"
+                    )))
+            || object.state.counters().is_some_and(|counters| {
+                !counters.values().all(|count| {
+                    count
+                        .as_i64()
+                        .is_some_and(|count| count >= 0 && (in_ex || count == 0))
+                })
+            })
+            || object.generation == u64::MAX
+            || self.state.ir_epoch.value() == u64::MAX
+            || self.state.ir_play_clock.value() == u64::MAX
+        {
+            return Ok(false);
+        }
+        let id = self.slot_id(holder)?;
+        if object.state.has_number(ObjectNumber::Cost)
+            || self.state.ir_cost.contains_key(id)
+            || self.state.ir_keywords.contains_key(id)
+            || self
+                .card_runtime
+                .other_costs
+                .iter()
+                .any(|effect| effect.kind == CostKind::Play)
+            || !self
+                .card_runtime
+                .definitions
+                .cards
+                .get(&object.card)
+                .is_some_and(|card| card.card().card_play_costs.is_empty())
+        {
+            return Ok(false);
+        }
+        for source in self.field_slots() {
+            let source = source?;
+            if self.effective_printing_loaded(source)?
+                && self
+                    .internal_local_abilities(source)?
+                    .iter()
+                    .any(|ability| static_declarations::contains(&ability.node, Family::Cost))
+            {
+                return Ok(false);
+            }
+        }
+        // The probe checks these first and reports their failure, not the payment's.
+        self.check_internal_resources()?;
+        Ok(true)
     }
 }
 
