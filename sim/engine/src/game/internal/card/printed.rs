@@ -298,7 +298,8 @@ impl Game {
         })
     }
 
-    /// The admitted variant of the holder's current printed abilities; `None` when it has none.
+    /// The admitted variant of the holder's current printed abilities, empty when none acts now;
+    /// `None` when its face prints none or they are silenced, suppressed or inactive.
     pub(in crate::game::internal) fn printed_set(
         &self,
         holder: ObjectSlot,
