@@ -15,8 +15,8 @@ use sve_engine::catalog::Catalog;
 use sve_engine::game::Game;
 use sve_engine::game::player::Viewer;
 use sve_engine::game::player::observation::{
-    BoardMaterial, CardObservation, Observation, ObservedZone, Relationship, RelationshipKind,
-    SideMaterial, Stats,
+    BoardTotals, CardObservation, Observation, ObservedZone, Relationship, RelationshipKind,
+    SideTotals, Stats,
 };
 use sve_engine::policy::{board_material, material};
 
@@ -751,18 +751,18 @@ fn board_material_reads_only_what_the_seat_may_see() {
         Some("opponent-unseen"),
     );
     let stats = Some(Stats { attack: 2, life: 3 });
-    let seen = first.observe_material(Viewer::P1).unwrap();
+    let seen = first.observe_board_totals(Viewer::P1).unwrap();
     assert_eq!(
         seen,
-        BoardMaterial {
+        BoardTotals {
             viewer: Viewer::P1,
             sides: [
-                SideMaterial {
+                SideTotals {
                     life: 20,
                     hand: 1,
                     field: vec![stats, None],
                 },
-                SideMaterial {
+                SideTotals {
                     life: 20,
                     hand: 3,
                     field: vec![stats],
@@ -770,11 +770,11 @@ fn board_material_reads_only_what_the_seat_may_see() {
             ],
         }
     );
-    assert_eq!(second.observe_material(Viewer::P1).unwrap(), seen);
+    assert_eq!(second.observe_board_totals(Viewer::P1).unwrap(), seen);
     for game in [&first, &second] {
         for viewer in [Viewer::P1, Viewer::P2] {
             assert_eq!(
-                board_material(&game.observe_material(viewer).unwrap()),
+                board_material(&game.observe_board_totals(viewer).unwrap()),
                 material(&game.observe(viewer).unwrap())
             );
         }

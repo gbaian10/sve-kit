@@ -157,16 +157,16 @@ pub struct Stats {
 
 /// What a seat sees of both sides' life, hand size and field stats, in seat order.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct BoardMaterial {
+pub struct BoardTotals {
     /// The observing seat.
     pub viewer: Viewer,
     /// P1's side, then P2's.
-    pub sides: [SideMaterial; 2],
+    pub sides: [SideTotals; 2],
 }
 
-/// One side's part of a [`BoardMaterial`].
+/// One side's part of a [`BoardTotals`].
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct SideMaterial {
+pub struct SideTotals {
     /// Leader life.
     pub life: i64,
     /// Cards in hand, counted as the hand zone's observed count.
@@ -175,14 +175,14 @@ pub struct SideMaterial {
     pub field: Vec<Option<Stats>>,
 }
 
-impl BoardMaterial {
+impl BoardTotals {
     /// The same parts read from a full observation.
     #[must_use]
     pub fn of(observation: &Observation) -> Self {
         let side = |player: &PlayerObservation| {
-            let mut side = SideMaterial {
+            let mut side = SideTotals {
                 life: player.resources.life,
-                ..SideMaterial::default()
+                ..SideTotals::default()
             };
             for zone in &player.zones {
                 match zone.kind {
@@ -457,18 +457,18 @@ impl Game {
             .map_err(|_authority_error| invalid("player observation unavailable"))
     }
 
-    /// The [`BoardMaterial`] of [`Self::observe`], read without building the observation.
+    /// The [`BoardTotals`] of [`Self::observe`], read without building the observation.
     ///
     /// # Errors
     /// A side's life, hand or field stats cannot be read as the observation reads them.
-    pub fn observe_material(&self, perspective: Viewer) -> Result<BoardMaterial> {
+    pub fn observe_board_totals(&self, perspective: Viewer) -> Result<BoardTotals> {
         let game = self.observed_from(perspective);
         let knowledge = game.state.knowledge.get(seat(perspective));
-        let side = |player: Viewer| -> Result<SideMaterial> {
+        let side = |player: Viewer| -> Result<SideTotals> {
             let data = game.player(seat(player))?;
-            let mut side = SideMaterial {
+            let mut side = SideTotals {
                 life: public_resource(data.leader.life())?,
-                ..SideMaterial::default()
+                ..SideTotals::default()
             };
             for (kind, items) in data.zones.iter() {
                 match kind.name() {
@@ -504,7 +504,7 @@ impl Game {
             }
             Ok(side)
         };
-        Ok(BoardMaterial {
+        Ok(BoardTotals {
             viewer: perspective,
             sides: [side(Viewer::P1)?, side(Viewer::P2)?],
         })
