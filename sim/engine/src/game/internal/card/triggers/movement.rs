@@ -116,22 +116,15 @@ pub(super) fn check_header(ability: &Ability) -> Result<bool> {
     Ok(true)
 }
 
-pub(super) fn matches_kind(ability: &Ability, exit: bool) -> bool {
-    departure(ability) == exit && filter(ability).is_some()
-}
-
-/// `matches_kind` of a planned definition, read from its admitted filter.
+/// Whether a definition observes departures (`exit`) or EX arrivals.
 pub(in crate::game::internal) fn observer(ability: &PlannedAbility, exit: bool) -> bool {
-    departure(&ability.node) == exit && ability.movement_filter().is_some()
-}
-
-fn departure(ability: &Ability) -> bool {
     matches!(
-        ability.trigger.as_ref().map(|trigger| &trigger.on),
+        ability.node.trigger.as_ref().map(|trigger| &trigger.on),
         Some(TriggerCondition::Event {
             pattern: EventPattern::LeaveField { .. } | EventPattern::Destroy { .. }
         })
-    )
+    ) == exit
+        && ability.movement_filter().is_some()
 }
 
 fn origin(previous: &Object) -> Result<EntryOrigin> {

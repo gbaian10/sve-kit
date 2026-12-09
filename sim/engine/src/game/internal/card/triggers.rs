@@ -424,7 +424,7 @@ impl Game {
                 if is_lastword(&a.node) {
                     return to == "cemetery";
                 }
-                if movement::matches_kind(&a.node, true) {
+                if movement::observer(a, true) {
                     return false;
                 }
                 let Some(TriggerSpec {
