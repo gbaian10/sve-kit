@@ -10,6 +10,7 @@ use super::observation::{card_state_visible, seat};
 use super::{AdmissionGapReason, Input, PlayerDeck, QuestionShape, Viewer};
 use crate::catalog::{Catalog, SelectedEffects, same_sources};
 use crate::game::object_state::{Flag, ObjectState, ObjectText};
+use crate::game::object_table::ObjectSlot;
 use crate::game::player_state::{Member, Seat, Zone};
 use crate::game::replay::Coordinates;
 use crate::game::{Game, Object, internal, other};
@@ -241,9 +242,9 @@ impl Game {
         &mut self,
         viewer: Viewer,
         hypothesis: &Hypothesis,
-    ) -> result::Result<BTreeSet<String>, Dealing> {
+    ) -> result::Result<Vec<Arc<str>>, Dealing> {
         let own = seat(viewer);
-        let mut places = BTreeMap::<(&str, bool), Vec<String>>::new();
+        let mut places = BTreeMap::<(&str, bool), Vec<ObjectSlot>>::new();
         for player in Seat::ALL {
             for zone in Zone::ALL {
                 if zone == Zone::Void {
@@ -255,50 +256,49 @@ impl Game {
                         "anonymous cards have no hypothetical copy".into(),
                     )));
                 }
-                let ids: Vec<String> = members
+                // An unknown member fails here, as reading its object used to.
+                let slots = members
                     .iter()
                     .filter_map(Member::id)
-                    .map(str::to_owned)
-                    .collect();
-                for id in ids {
-                    if self.player_knows_object(viewer, &id) {
-                        if !card_state_visible(viewer, self.object(&id)?) {
+                    .map(|id| self.locate(id))
+                    .collect::<Result<Vec<_>>>()?;
+                for slot in slots {
+                    let object = self.object(slot)?;
+                    if self.player_knows_slot(viewer, slot) {
+                        if !card_state_visible(viewer, object) {
+                            let id = Arc::clone(self.object_key(slot)?);
                             self.restore_known_face(viewer, &id)?;
                         }
                         continue;
                     }
-                    let owner = if self.object(&id)?.owner == own {
-                        own
-                    } else {
-                        other(own)
-                    };
+                    let owner = if object.owner == own { own } else { other(own) };
                     places
                         .entry((owner, zone == Zone::EvolveDeck))
                         .or_default()
-                        .push(id);
+                        .push(slot);
                 }
             }
         }
         let mut deal = self.state.rng.fork("hidden-cards");
-        let mut dealt = BTreeSet::new();
-        for ((owner, evolve), ids) in places {
+        let mut dealt = Vec::new();
+        for ((owner, evolve), slots) in places {
             let cards = if owner == own {
                 // The seat knows which of its cards are out of sight, not where each one is.
-                let mut cards = ids
+                let mut cards = slots
                     .iter()
-                    .map(|id| self.object(id).map(|object| object.card.clone()))
+                    .map(|&slot| self.object(slot).map(|object| object.card.clone()))
                     .collect::<Result<Vec<_>>>()?;
                 cards.sort_unstable();
                 deal.shuffle(&mut cards);
                 cards
             } else {
                 let list = hypothesis.list(owner, evolve);
-                self.assumed_cards(viewer, owner, list, ids.len(), &mut deal)?
+                self.assumed_cards(viewer, owner, list, slots.len(), &mut deal)?
             };
-            for (id, card) in ids.iter().zip(cards) {
-                self.place_card(id, &card, 0, false)?;
+            for (&slot, card) in slots.iter().zip(cards) {
+                dealt.push(Arc::clone(self.object_key(slot)?));
+                self.place_card_at(slot, card, 0, false)?;
             }
-            dealt.extend(ids);
         }
         Ok(dealt)
     }
@@ -340,7 +340,8 @@ impl Game {
     fn restore_known_face(&mut self, viewer: Viewer, id: &str) -> Result<()> {
         let visible = self.observed_card(viewer, id)?;
         let face = usize::try_from(visible.physical.face).map_err(invalid)?;
-        self.place_card(id, &visible.physical.card, face, visible.face_up)?;
+        let place = self.locate(id)?;
+        self.place_card_at(place, visible.physical.card.clone(), face, visible.face_up)?;
         if self.object_type(id)? != visible.properties.kind {
             self.object_mut(id)?
                 .state
@@ -354,23 +355,33 @@ impl Game {
         Ok(())
     }
 
+    fn object_key(&self, slot: ObjectSlot) -> Result<&Arc<str>> {
+        self.state
+            .objects
+            .key_at(slot)
+            .ok_or_else(|| invalid("unknown object slot"))
+    }
+
     /// The holder and zone belong to the place. The face and state belong to the card dealt there.
-    fn place_card(&mut self, id: &str, card: &str, face: usize, face_up: bool) -> Result<()> {
-        let slot = self.catalog.printing_slot(card);
-        let printed = self.catalog.printed_face(slot, card, face)?;
+    fn place_card_at(
+        &mut self,
+        place: ObjectSlot,
+        card: String,
+        face: usize,
+        face_up: bool,
+    ) -> Result<()> {
+        let slot = self.catalog.printing_slot(&card);
+        let printed = self.catalog.printed_face(slot, &card, face)?;
         let mut card_state = ObjectState::new(face, printed.power, printed.hp)?;
         card_state.set_flag(Flag::FaceUp, face_up);
-        let place = self
-            .state
-            .objects
-            .slot(id)
-            .ok_or_else(|| invalid(format!("unknown object: {id}")))?;
+        let id = Arc::clone(self.object_key(place)?);
+        let id = id.as_ref();
         // The dealt card replaces everything but the place, so the old card is never copied.
         self.state
             .objects
             .replace_at(place, |old| Object {
                 id: old.id.clone(),
-                card: card.into(),
+                card,
                 printing_slot: slot,
                 owner: old.owner.clone(),
                 controller: old.controller.clone(),

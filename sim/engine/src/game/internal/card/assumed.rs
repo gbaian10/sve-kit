@@ -2,7 +2,6 @@
 
 use super::{CardRuntime, Game};
 use crate::Result;
-use alloc::collections::BTreeSet;
 use alloc::sync::Arc;
 
 impl Game {
@@ -20,13 +19,13 @@ impl Game {
     pub(in crate::game) fn adopt_assumed_cards(
         &mut self,
         assumed: &CardRuntime,
-        dealt: &BTreeSet<String>,
+        dealt: &[Arc<str>],
     ) -> Result<()> {
         self.card_runtime.definitions = Arc::clone(&assumed.definitions);
         self.forget_stale_page_proofs();
         for holder in dealt {
-            self.card_runtime.resources.remove(holder);
-            self.card_runtime.unadmitted.remove(holder);
+            self.card_runtime.resources.remove(holder.as_ref());
+            self.card_runtime.unadmitted.remove(holder.as_ref());
         }
         self.admit_evolution_resources()
     }
