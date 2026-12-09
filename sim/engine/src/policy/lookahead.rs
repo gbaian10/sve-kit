@@ -3,7 +3,7 @@
 
 use super::speculation::Closed;
 use super::{BasicPolicy, Candidates, Choice, Meter, PolicyFailure, Speculation, Stop, Strategy};
-use crate::game::player::observation::{Observation, ObservedZone, PlayerObservation};
+use crate::game::player::observation::{BoardTotals, Observation, SideTotals};
 use crate::game::player::{Hypothesis, SpeculationError, SubmissionKind, Viewer};
 use sve_battle_contract::Command as WireCommand;
 
@@ -39,43 +39,35 @@ pub struct Thought {
 /// the field with what they print, and the cards in hand.
 #[must_use]
 pub fn material(observation: &Observation) -> i64 {
-    let side = |player: &PlayerObservation| {
-        let mut value = player.resources.life.saturating_mul(100);
-        for zone in &player.zones {
-            match zone.kind {
-                ObservedZone::Hand => {
-                    let cards = i64::try_from(zone.count).unwrap_or(i64::MAX);
-                    value = value.saturating_add(cards.saturating_mul(40));
-                }
-                ObservedZone::Field => {
-                    for member in &zone.cards {
-                        let stats = member.card.properties.state.as_ref();
-                        let stats = stats.and_then(|state| state.stats);
-                        let body = stats.map_or(0, |stats| stats.attack.saturating_add(stats.life));
-                        value = value.saturating_add(body.saturating_mul(60).saturating_add(30));
-                    }
-                }
-                ObservedZone::Deck
-                | ObservedZone::EvolveDeck
-                | ObservedZone::Ex
-                | ObservedZone::Cemetery
-                | ObservedZone::Banish
-                | ObservedZone::Resolution
-                | ObservedZone::Evolution
-                | ObservedZone::Race
-                | ObservedZone::Drive
-                | ObservedZone::Trigger
-                | ObservedZone::Equipment
-                | ObservedZone::LimitBreak => {}
-            }
+    board_material(&BoardTotals::of(observation))
+}
+
+/// [`material`] of the parts it reads, which [`Speculation`] provides without an observation.
+#[must_use]
+pub fn board_material(board: &BoardTotals) -> i64 {
+    let side = |side: &SideTotals| {
+        let mut value = side.life.saturating_mul(100);
+        for stats in &side.field {
+            let body = stats.map_or(0, |stats| stats.attack.saturating_add(stats.life));
+            value = value.saturating_add(body.saturating_mul(60).saturating_add(30));
         }
-        value
+        let cards = i64::try_from(side.hand).unwrap_or(i64::MAX);
+        value.saturating_add(cards.saturating_mul(40))
     };
-    let [first, second] = &observation.players;
-    match observation.viewer {
+    let [first, second] = &board.sides;
+    match board.viewer {
         Viewer::P1 => side(first).saturating_sub(side(second)),
         Viewer::P2 => side(second).saturating_sub(side(first)),
     }
+}
+
+/// How a [`Lookahead`] values a board.
+#[derive(Clone, Copy, Debug)]
+enum Valuation {
+    /// [`material`], read without building the observation.
+    Material,
+    /// A given function of the seat's observation.
+    Observed(fn(&Observation) -> i64),
 }
 
 /// One seat's one-step strategy.
@@ -93,7 +85,7 @@ pub struct Lookahead {
     thinks: u64,
     edges: u64,
     limit: usize,
-    evaluate: fn(&Observation) -> i64,
+    valuation: Valuation,
     fallback: BasicPolicy,
     turn: (Option<Viewer>, [u64; 2]),
     /// Main actions this seat was told were applied this turn.
@@ -119,7 +111,7 @@ impl Lookahead {
             thinks: 0,
             edges: THINK_EDGES,
             limit: THINK_CANDIDATES,
-            evaluate: material,
+            valuation: Valuation::Material,
             fallback: BasicPolicy::new(viewer),
             turn: (None, [0; 2]),
             acted: 0,
@@ -150,7 +142,7 @@ impl Lookahead {
     /// observation of a supposed game.
     #[must_use]
     pub const fn valuing(mut self, evaluate: fn(&Observation) -> i64) -> Self {
-        self.evaluate = evaluate;
+        self.valuation = Valuation::Observed(evaluate);
         self
     }
 
@@ -172,7 +164,21 @@ impl Lookahead {
             Err(Closed::Finished(Some(winner))) => {
                 Some(if winner == self.viewer { WON } else { -WON })
             }
-            Ok(_) => after.observe_position().map(|seen| (self.evaluate)(&seen)),
+            Ok(_) => match self.valuation {
+                Valuation::Material => {
+                    let board = after.observe_board_totals();
+                    // Tests still build the observation, which must read the same board.
+                    debug_assert_eq!(
+                        board,
+                        after.observe_position().map(|seen| BoardTotals::of(&seen)),
+                        "material read without an observation"
+                    );
+                    board.map(|board| board_material(&board))
+                }
+                Valuation::Observed(evaluate) => {
+                    after.observe_position().map(|seen| evaluate(&seen))
+                }
+            },
             Err(Closed::Fault) => None,
         }
     }

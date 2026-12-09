@@ -155,6 +155,66 @@ pub struct Stats {
     pub life: i64,
 }
 
+/// What a seat sees of both sides' life, hand size and field stats, in seat order.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BoardTotals {
+    /// The observing seat.
+    pub viewer: Viewer,
+    /// P1's side, then P2's.
+    pub sides: [SideTotals; 2],
+}
+
+/// One side's part of a [`BoardTotals`].
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SideTotals {
+    /// Leader life.
+    pub life: i64,
+    /// Cards in hand, counted as the hand zone's observed count.
+    pub hand: u64,
+    /// Each field card the seat sees, with its stats if it has them.
+    pub field: Vec<Option<Stats>>,
+}
+
+impl BoardTotals {
+    /// The same parts read from a full observation.
+    #[must_use]
+    pub fn of(observation: &Observation) -> Self {
+        let side = |player: &PlayerObservation| {
+            let mut side = SideTotals {
+                life: player.resources.life,
+                ..SideTotals::default()
+            };
+            for zone in &player.zones {
+                match zone.kind {
+                    ObservedZone::Hand => side.hand = zone.count,
+                    ObservedZone::Field => side.field.extend(
+                        zone.cards
+                            .iter()
+                            .map(|member| member.card.properties.state.as_ref()?.stats),
+                    ),
+                    ObservedZone::Deck
+                    | ObservedZone::EvolveDeck
+                    | ObservedZone::Ex
+                    | ObservedZone::Cemetery
+                    | ObservedZone::Banish
+                    | ObservedZone::Resolution
+                    | ObservedZone::Evolution
+                    | ObservedZone::Race
+                    | ObservedZone::Drive
+                    | ObservedZone::Trigger
+                    | ObservedZone::Equipment
+                    | ObservedZone::LimitBreak => {}
+                }
+            }
+            side
+        };
+        Self {
+            viewer: observation.viewer,
+            sides: observation.players.each_ref().map(side),
+        }
+    }
+}
+
 /// A named, currently authorized counter.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Counter {
@@ -395,6 +455,59 @@ impl Game {
         self.observed_from(perspective)
             .player_observation(perspective)
             .map_err(|_authority_error| invalid("player observation unavailable"))
+    }
+
+    /// The [`BoardTotals`] of [`Self::observe`], read without building the observation.
+    ///
+    /// # Errors
+    /// A side's life, hand or field stats cannot be read as the observation reads them.
+    pub fn observe_board_totals(&self, perspective: Viewer) -> Result<BoardTotals> {
+        let game = self.observed_from(perspective);
+        let knowledge = game.state.knowledge.get(seat(perspective));
+        let side = |player: Viewer| -> Result<SideTotals> {
+            let data = game.player(seat(player))?;
+            let mut side = SideTotals {
+                life: public_resource(data.leader.life())?,
+                ..SideTotals::default()
+            };
+            for (kind, items) in data.zones.iter() {
+                match kind.name() {
+                    "hand" => {
+                        for item in items {
+                            let width = item
+                                .observed_width()
+                                .ok_or_else(|| invalid("invalid anonymous zone member"))?;
+                            side.hand = side
+                                .hand
+                                .checked_add(width)
+                                .ok_or_else(|| invalid("zone count overflow"))?;
+                        }
+                    }
+                    "field" => {
+                        for item in items {
+                            if let Some(Ok(slot)) = item.slot(&game.state.objects)
+                                && knowledge.is_some_and(|known| {
+                                    known.knows_location(&game.state.objects, slot)
+                                })
+                                && game
+                                    .state
+                                    .objects
+                                    .at(slot)
+                                    .is_some_and(|object| object.zone != "void")
+                            {
+                                side.field.push(game.observed_field_stats(slot)?);
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            Ok(side)
+        };
+        Ok(BoardTotals {
+            viewer: perspective,
+            sides: [side(Viewer::P1)?, side(Viewer::P2)?],
+        })
     }
 
     pub(crate) fn observed_turn(&self, perspective: Viewer) -> Result<TurnObservation> {
@@ -880,6 +993,17 @@ impl Game {
         })
     }
 
+    /// A field card's effective stats, if it is a follower.
+    fn observed_field_stats(&self, slot: ObjectSlot) -> Result<Option<Stats>> {
+        if !self.object_type(slot)?.contains("フォロワー") {
+            return Ok(None);
+        }
+        Ok(Some(Stats {
+            attack: self.internal_numeric_stat(slot, Stat::Attack)?,
+            life: self.internal_numeric_stat(slot, Stat::Life)?,
+        }))
+    }
+
     fn observed_card_state(
         &self,
         perspective: Viewer,
@@ -903,22 +1027,13 @@ impl Game {
                 });
             }
         }
-        let follower_with_stats = matches!(object.zone.as_str(), "field" | "ex")
-            && self.object_type(slot)?.contains("フォロワー");
-        let stats = if follower_with_stats {
-            let read = |stat| {
-                if object.zone == "ex" {
-                    self.internal_ex_follower_stat(slot, stat)
-                } else {
-                    self.internal_numeric_stat(slot, stat)
-                }
-            };
-            Some(Stats {
-                attack: read(Stat::Attack)?,
-                life: read(Stat::Life)?,
-            })
-        } else {
-            None
+        let stats = match object.zone.as_str() {
+            "field" => self.observed_field_stats(slot)?,
+            "ex" if self.object_type(slot)?.contains("フォロワー") => Some(Stats {
+                attack: self.internal_ex_follower_stat(slot, Stat::Attack)?,
+                life: self.internal_ex_follower_stat(slot, Stat::Life)?,
+            }),
+            _ => None,
         };
         Ok(CardState {
             posture: if object.state.is(Flag::Acted) {
@@ -933,7 +1048,7 @@ impl Game {
             } else {
                 EvolutionState::Base
             },
-            limit_break: if follower_with_stats && object.zone == "field" {
+            limit_break: if object.zone == "field" && stats.is_some() {
                 self.limit_break_stage(id)
             } else {
                 LimitBreakStage::None

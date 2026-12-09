@@ -7,7 +7,7 @@
 use super::basic::{main_choice, reply};
 use super::{BasicPolicy, Candidates, Choice, PolicyFailure, candidates};
 use crate::game::Game;
-use crate::game::player::observation::Observation;
+use crate::game::player::observation::{BoardTotals, Observation};
 use crate::game::player::{
     Answer, HostedGame, Input, Question, QuestionPurpose, QuestionShape, QuestionToken,
     SubmissionKind, Viewer,
@@ -198,6 +198,10 @@ impl Speculation {
             return None;
         }
         self.observe_position()
+    }
+
+    pub(super) fn observe_board_totals(&self) -> Option<BoardTotals> {
+        self.game.game().observe_board_totals(self.viewer).ok()
     }
 
     pub(super) fn observe_position(&self) -> Option<Observation> {
