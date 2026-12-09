@@ -4,6 +4,7 @@ import path from "node:path"
 
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { boardOf } from "../board"
 import type { Notice } from "../contract"
 import {
   type BattleWorker,
@@ -102,6 +103,31 @@ describe("SeatChannel", () => {
     worker.postMessage({ kind: "host_error", format: 2, reason: "budget" })
     await expect(pending).rejects.toBeInstanceOf(ChannelStoppedError)
     expect(seen.map((message) => message.kind)).toEqual(["update", "host_error"])
+  })
+
+  it("rebuilds each board from the changes sent and stops on changes that do not follow it", async () => {
+    const { channel, worker } = pair()
+    const seen: SeatMessage[] = []
+    channel.listen((message) => seen.push(message))
+    const turn = { ...boardOf(asked).turn, elapsed_turns: [3, 2] as [number, number] }
+    const changed = (seq: number, since: number): BattleUpdate => ({
+      ...update("p1", seq),
+      board: {
+        kind: "delta",
+        since,
+        changes: { upsert: {}, remove: [], replace: [{ section: "turn", value: turn }] },
+      },
+    })
+    worker.postMessage(update("p1", 1))
+    worker.postMessage(changed(2, 1))
+    await tick()
+    const [, rebuilt] = seen
+    if (rebuilt?.kind !== "update") throw new Error("the change was not delivered")
+    expect(boardOf(rebuilt)).toEqual({ ...boardOf(asked), turn })
+    const pending = channel.submit(concede)
+    worker.postMessage(changed(4, 3))
+    await expect(pending).rejects.toBeInstanceOf(ChannelStoppedError)
+    expect(seen.slice(2)).toEqual([{ kind: "host_error", format: 2, reason: "projection" }])
   })
 
   it("ignores everything after close and refuses new commands", async () => {

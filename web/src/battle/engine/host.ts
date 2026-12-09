@@ -1,5 +1,4 @@
 // Worker-side host: one engine session, one ordered queue for every command from both seats.
-import { SeatBoard } from "../board"
 import type { Answer, Receipt, Submit } from "../contract"
 import type {
   Delivery,
@@ -124,7 +123,6 @@ export class BattleHost {
   readonly #validator: ValidateContract | Promise<ValidateContract | undefined> | undefined
   #validate: ValidateContract | undefined
   readonly #ports = new Map<Seat, SeatPort>()
-  readonly #boards = new Map<Seat, SeatBoard>()
   #queue: Promise<void> = Promise.resolve()
   #session: EngineSession | undefined
   #stopped = false
@@ -272,25 +270,13 @@ export class BattleHost {
       return false
     }
     const opponent = this.#opponent?.seat
-    // Each port gets its seat's board whole: the Worker applies the changes the engine sent.
-    let outgoing: Delivery[]
-    try {
-      outgoing = deliveries.map((delivery) =>
-        delivery.seat !== opponent && delivery.message.kind === "update"
-          ? { seat: delivery.seat, message: this.#board(delivery.seat).resolve(delivery.message) }
-          : delivery,
-      )
-    } catch {
-      // Changes that do not follow the board a seat holds are a bug: interaction stops.
-      this.#fail()
-      return false
-    }
-    for (const { message } of outgoing) {
+    // Board changes go to the ports as sent; each seat's channel rebuilds its own board.
+    for (const { message } of deliveries) {
       if (message.kind === "host_error") this.#stopped = true
     }
     // The opponent's strategy seat is sent no updates; its open question is asked for instead.
     if (opponent !== undefined) this.#opponentAsked = this.#session?.question(opponent)
-    for (const { seat, message } of outgoing) {
+    for (const { seat, message } of deliveries) {
       if (seat === opponent) continue
       if (message.kind === "update") {
         this.#answers.delete(seat)
@@ -306,15 +292,6 @@ export class BattleHost {
     this.#settleOpponent()
     this.#scheduleAutomatic()
     return true
-  }
-
-  #board(seat: Seat): SeatBoard {
-    let board = this.#boards.get(seat)
-    if (board === undefined) {
-      board = new SeatBoard()
-      this.#boards.set(seat, board)
-    }
-    return board
   }
 
   #settleOpponent(): void {

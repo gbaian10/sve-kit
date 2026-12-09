@@ -1,4 +1,5 @@
 // Main-thread side of the local battle: one channel per player seat and the hot-seat view.
+import { SeatBoard } from "../board"
 import type { Notice } from "../contract"
 import { NoticeInbox } from "../presentation/notices"
 import type {
@@ -54,6 +55,8 @@ export class SeatChannel {
   readonly #port: ChannelPort
   readonly #listeners = new Map<(message: SeatMessage) => void, (() => void) | undefined>()
   readonly #inbox = new NoticeInbox()
+  // Every update is resolved here, watched or not, so a hot-seat switch never leaves a gap.
+  readonly #board = new SeatBoard()
   #pending:
     { id: string; resolve: (receipt: Receipt) => void; reject: (error: Error) => void } | undefined
   #sent = 0
@@ -149,8 +152,14 @@ export class SeatChannel {
     if (this.#stopped !== undefined) return
     if (message.kind === "update") {
       if (message.viewer !== this.seat) return
-      this.#inbox.receive(message.notices)
+      try {
+        message = this.#board.resolve(message)
+      } catch {
+        // Changes that do not follow the board held are a bug: interaction stops.
+        message = { kind: "host_error", format: 2, reason: "projection" }
+      }
     }
+    if (message.kind === "update") this.#inbox.receive(message.notices)
     if (message.kind === "host_error" || message.kind === "load_error") {
       // Interaction stops for good; an outstanding command will never get a receipt.
       this.#stopped = message

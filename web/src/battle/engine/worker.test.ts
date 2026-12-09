@@ -168,7 +168,7 @@ function reference({ setup, seats, steps }: RecordedMatch) {
         deliveries.push(...told.deliveries)
       }
     }
-    // Each seat's boards as the Worker passes them on: whole.
+    // Each seat's boards as its channel rebuilds them.
     const boards = { p1: new SeatBoard(), p2: new SeatBoard() }
     const whole = deliveries.map(({ seat, message }) => ({
       seat,
@@ -190,7 +190,7 @@ function reference({ setup, seats, steps }: RecordedMatch) {
       expect(fresh.message.board.kind).toBe("baseline")
       expect(boardOf(rebuilt.message)).toEqual(boardOf(fresh.message))
     }
-    return { deliveries: whole, sent, consults }
+    return { deliveries, whole, sent, consults }
   } finally {
     opponent.free()
     session.free()
@@ -240,11 +240,15 @@ describe("battle Worker entry", () => {
     const kinds = received.map((message) => message.kind)
     expect(kinds[0]).toBe("ready")
     expect(kinds).toContain("receipt")
-    const updates = received.filter((message) => message.kind === "update")
+    const board = new SeatBoard()
+    const updates = received
+      .filter((message) => message.kind === "update")
+      .map((update) => board.resolve(update))
     expect(updates.length).toBeGreaterThan(1)
     expect(updates.at(-1)?.input).toMatchObject({ kind: "finished", winner: recorded.winner })
 
-    // Exactly the player's own deliveries, in order, with the opponent's think around them.
+    // Exactly the player's own deliveries as the engine sent them, board changes included, in
+    // order, with the opponent's think around them.
     const own = expected.deliveries
       .filter(({ seat }) => seat === "p2")
       .map(({ message }) => message)
@@ -257,7 +261,7 @@ describe("battle Worker entry", () => {
       ]).flat(),
     )
 
-    const firstHand = expected.deliveries.find(
+    const firstHand = expected.whole.find(
       ({ seat, message }) =>
         seat === "p1" &&
         message.kind === "update" &&
@@ -278,7 +282,7 @@ describe("battle Worker entry", () => {
     // of it leaves through any outlet, whole or inside another string.
     const shown = strings(own)
     const opponentOnly = [
-      ...strings([expected.deliveries.filter(({ seat }) => seat === "p1"), expected.sent]),
+      ...strings([expected.whole.filter(({ seat }) => seat === "p1"), expected.sent]),
     ].filter((value) => /\d/.test(value) && !shown.has(value))
     expect(opponentOnly.some((value) => value.startsWith("vobj:"))).toBe(true)
     expect(opponentOnly.some((value) => value.startsWith("p1-q"))).toBe(true)
