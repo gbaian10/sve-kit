@@ -18,7 +18,7 @@ mod strategy;
 
 pub use basic::{BasicPolicy, Choice};
 pub use candidates::{Candidates, candidates};
-pub use lookahead::{Lookahead, THINK_CANDIDATES, THINK_EDGES, Thought, material};
+pub use lookahead::{Lookahead, THINK_CANDIDATES, THINK_EDGES, Thought, board_material, material};
 pub use random::RandomPolicy;
 pub use roster::{Budget, Roster, RosterError};
 pub use selection::{SelectionAnswer, distribute, search, select};
