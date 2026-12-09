@@ -1,5 +1,7 @@
-use super::super::{admission, grant};
-use super::{Ability, Game, Located, Result, unsupported};
+use super::super::grant::EffectiveAbility;
+use super::super::{Execution, admission, grant};
+use super::{Ability, Game, Located, Result, invalid, unsupported};
+use crate::EngineFailure;
 use crate::game::internal::memo::{StaticGrants, memoized};
 use crate::game::memo::Shared;
 use crate::game::object_table::{Locate, ObjectSlot};
@@ -9,10 +11,11 @@ use crate::ir::{
     AbilityKind, AbilityOrigin, AbilityQualification, Action, Bool, CharacteristicPatch,
     ContinuousLayer, Control, Duration, DurationEnd, Effect, EffectTarget, Expr, FaceId,
     GrantedAbility, Instruction, InstructionContext, InstructionId, KeywordId, Node, ObjectOperand,
-    ObjectRelation, ObjectView, PlayerRef, Program, ReceiptId, Requirements, Selector,
+    ObjectRef, ObjectRelation, ObjectView, PlayerRef, Program, ReceiptId, Requirements, Selector,
     TextProvider, TimeAnchor, TimestampBasis, ZoneKind,
 };
 use alloc::collections::BTreeSet;
+use alloc::sync::Arc;
 
 pub(super) fn is_static(ability: &Ability) -> bool {
     ability.kind == AbilityKind::Static
@@ -327,82 +330,176 @@ impl Game {
         if recipient.zone != "field" {
             return Ok(keywords);
         }
+        let mut member = None;
         for provider in self.static_grant_providers() {
             let provider = provider?;
-            let object = self.object(provider)?;
-            let zone = if object.zone == "equipment" {
-                if recipient.state.is(Flag::Silenced) {
+            if self.object(provider)?.zone == "equipment" && recipient.state.is(Flag::Silenced) {
+                continue;
+            }
+            let Some(grants) = self.provider_grants(provider)? else {
+                continue;
+            };
+            // Every provider's execution numbers objects in table order, so the recipient's
+            // reference is the same for all of them.
+            let member = match member {
+                Some(member) => member,
+                None => *member.insert(grants.execution.reference(self, holder)?),
+            };
+            for step in &grants.steps {
+                let (ability, effect, members) = match step {
+                    GrantStep::Failed(failure) => return Err(failure.clone()),
+                    GrantStep::Reach {
+                        ability,
+                        effect,
+                        members,
+                    } => (ability, effect, members),
+                };
+                if !members
+                    .as_ref()
+                    .is_some_and(|members| members.contains(&member))
+                {
                     continue;
                 }
-                ZoneKind::Equipment
-            } else if object.zone == "ex" {
-                ZoneKind::Ex
-            } else {
-                ZoneKind::Field
-            };
-            // An admitted front face cannot acquire a printed grant during play.
-            // Copied faces, evolution and installed definitions need the live checks below.
-            if self
-                .admitted_front_without_local_definitions(provider, object)
-                .is_some_and(|program| !program.front_has_static_grant())
-            {
-                continue;
-            }
-            if !self.effective_printing_loaded(provider)?
-                && !self.internal_has_local_definitions(provider)
-            {
-                continue;
-            }
-            let local = self.internal_local_abilities(provider)?;
-            let mut static_abilities = local
-                .iter()
-                .filter(|located| {
-                    static_declarations::contains(&located.node, Family::Grant)
-                        && located.node.active_zones.contains(&zone)
-                })
-                .peekable();
-            if static_abilities.peek().is_none() {
-                continue;
-            }
-            let execution = self.provider_execution(provider, None)?;
-            let member = execution.reference(self, holder)?;
-            for located in static_abilities {
-                for effect in &located.node.declarations {
-                    let Effect::Continuous {
-                        target: EffectTarget::Dynamic { selector },
-                        condition,
-                        patch: CharacteristicPatch::GrantAbility { abilities },
-                        id,
-                        ..
-                    } = effect
-                    else {
-                        if static_declarations::family(effect)
-                            .is_some_and(|family| family != Family::Grant)
-                        {
-                            continue;
-                        }
-                        return Err(unsupported("static keyword effect"));
-                    };
-                    if condition
-                        .as_ref()
-                        .map(|value| execution.boolean(self, value))
-                        .transpose()?
-                        .is_some_and(|value| !value.0)
-                        || !execution.objects(self, selector)?.contains(&member)
-                    {
-                        continue;
-                    }
-                    for ability in abilities {
-                        keywords.push((
-                            ability.clone(),
-                            self.internal_static_origin(self.slot_id(provider)?, located, id.0)?,
-                        ));
-                    }
+                let located = grants
+                    .local
+                    .get(*ability)
+                    .ok_or_else(|| invalid("missing static grant ability"))?;
+                let Some(Effect::Continuous {
+                    patch: CharacteristicPatch::GrantAbility { abilities },
+                    id,
+                    ..
+                }) = located.node.declarations.get(*effect)
+                else {
+                    return Err(invalid("missing static grant declaration"));
+                };
+                for granted in abilities {
+                    keywords.push((
+                        granted.clone(),
+                        self.internal_static_origin(self.slot_id(provider)?, located, id.0)?,
+                    ));
                 }
             }
         }
         Ok(keywords)
     }
+
+    /// A provider's static grant declarations and what each reaches now; `None` when it has
+    /// none. Only the provider and the game are read, so every recipient shares one evaluation
+    /// per content.
+    fn provider_grants(&self, provider: ObjectSlot) -> Result<Option<Arc<ProviderGrants>>> {
+        memoized(
+            self.content(),
+            provider,
+            |facts| &mut facts.provider_grants,
+            || {
+                let object = self.object(provider)?;
+                let zone = match object.zone.as_str() {
+                    "equipment" => ZoneKind::Equipment,
+                    "ex" => ZoneKind::Ex,
+                    _ => ZoneKind::Field,
+                };
+                // An admitted front face cannot acquire a printed grant during play.
+                // Copied faces, evolution and installed definitions need the live checks below.
+                if self
+                    .admitted_front_without_local_definitions(provider, object)
+                    .is_some_and(|program| !program.front_has_static_grant())
+                {
+                    return Ok(None);
+                }
+                if !self.effective_printing_loaded(provider)?
+                    && !self.internal_has_local_definitions(provider)
+                {
+                    return Ok(None);
+                }
+                let local = self.internal_local_abilities(provider)?;
+                let static_abilities = local
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, located)| {
+                        static_declarations::contains(&located.node, Family::Grant)
+                            && located.node.active_zones.contains(&zone)
+                    })
+                    .collect::<Vec<_>>();
+                if static_abilities.is_empty() {
+                    return Ok(None);
+                }
+                let execution = self.provider_execution(provider, None)?;
+                let mut steps = Vec::new();
+                'abilities: for (ability, located) in static_abilities {
+                    for (effect, declaration) in located.node.declarations.iter().enumerate() {
+                        let Effect::Continuous {
+                            target: EffectTarget::Dynamic { selector },
+                            condition,
+                            patch: CharacteristicPatch::GrantAbility { .. },
+                            ..
+                        } = declaration
+                        else {
+                            if static_declarations::family(declaration)
+                                .is_some_and(|family| family != Family::Grant)
+                            {
+                                continue;
+                            }
+                            steps.push(GrantStep::Failed(unsupported("static keyword effect")));
+                            break 'abilities;
+                        };
+                        let members = condition
+                            .as_ref()
+                            .map(|value| execution.boolean(self, value))
+                            .transpose()
+                            .and_then(|active| {
+                                if active.is_some_and(|value| !value.0) {
+                                    return Ok(None);
+                                }
+                                execution.objects(self, selector).map(Some)
+                            });
+                        match members {
+                            Ok(members) => steps.push(GrantStep::Reach {
+                                ability,
+                                effect,
+                                members,
+                            }),
+                            Err(failure) => {
+                                steps.push(GrantStep::Failed(failure));
+                                break 'abilities;
+                            }
+                        }
+                    }
+                }
+                Ok(Some(Arc::new(ProviderGrants {
+                    local,
+                    execution,
+                    steps,
+                })))
+            },
+        )
+    }
+}
+
+/// A provider's static grant declarations, in the order recipients read them.
+pub(in crate::game::internal) struct ProviderGrants {
+    local: Shared<EffectiveAbility>,
+    execution: Execution,
+    steps: Vec<GrantStep>,
+}
+
+impl PartialEq for ProviderGrants {
+    // The execution is rebuilt from the provider and the game, so it follows from the rest.
+    fn eq(&self, other: &Self) -> bool {
+        self.local == other.local && self.steps == other.steps
+    }
+}
+
+#[derive(PartialEq)]
+enum GrantStep {
+    /// Indices into the provider's local abilities and that ability's declarations; the objects
+    /// reached, `None` while the condition is false.
+    Reach {
+        ability: usize,
+        effect: usize,
+        members: Option<Vec<ObjectRef>>,
+    },
+    /// Evaluation stopped here; later declarations were never read.
+    Failed(EngineFailure),
 }
 
 fn scoped_condition(condition: Option<&Expr<Bool>>) -> Expr<Bool> {

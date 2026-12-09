@@ -2,6 +2,7 @@
 
 use super::admission::PlannedAbility;
 use super::card::printed::PrintedSet;
+use super::card::static_keywords::ProviderGrants;
 use super::grant::{EffectiveAbility, GrantOrigin};
 use crate::Result;
 use crate::game::memo::{Content, NumberingVersion, Shared};
@@ -29,6 +30,7 @@ pub(in crate::game) struct Facts {
     pub(in crate::game::internal) grants: Option<StaticGrants>,
     pub(in crate::game) keywords: Option<Result<Arc<BTreeSet<String>>>>,
     pub(in crate::game) object_type: Option<Result<Option<&'static str>>>,
+    pub(in crate::game::internal) provider_grants: Option<Result<Option<Arc<ProviderGrants>>>>,
 }
 
 impl Facts {
@@ -44,6 +46,7 @@ impl Facts {
             grants: None,
             keywords: None,
             object_type: None,
+            provider_grants: None,
         }
     }
 
