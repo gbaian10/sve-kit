@@ -21,11 +21,7 @@ const fn stage(final_break: bool) -> Flag {
 impl Game {
     pub(super) fn treasure_abilities_inactive(&self, object: impl Locate) -> Result<bool> {
         let object = self.object(object)?;
-        if object.zone == "ex" {
-            return Ok(false);
-        }
-        let (card, face, slot) = self.information_face(object)?;
-        Ok(self.catalog.face_kind(slot, card, face)? == TREASURE)
+        Ok(object.zone != "ex" && self.printed_face(object)?.kind == TREASURE)
     }
 
     pub(super) fn is_limit_broken(&self, id: &str, final_break: bool) -> Result<bool> {

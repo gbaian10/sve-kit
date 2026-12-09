@@ -606,21 +606,6 @@ impl Catalog {
             .ok_or_else(|| invalid(format!("unknown card face: {number}/{face}")))
     }
 
-    /// `face_at(..)["card_type"]` read as text; a missing or non-text type reads as "".
-    pub(crate) fn face_kind(
-        &self,
-        slot: Option<PrintingSlot>,
-        number: &str,
-        face: usize,
-    ) -> Result<&str> {
-        let Some(slot) = slot else {
-            return Ok(self.face(number, face)?["card_type"]
-                .as_str()
-                .unwrap_or_default());
-        };
-        Ok(&self.printed_face(Some(slot), number, face)?.kind)
-    }
-
     pub(crate) fn face_at(
         &self,
         slot: Option<PrintingSlot>,
