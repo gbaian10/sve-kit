@@ -664,6 +664,56 @@ impl Game {
         {
             return Ok(false);
         }
+        if !self.printed_cost_is_final(holder, spell, in_ex)? {
+            return Ok(false);
+        }
+        // The probe checks these first and reports their failure, not the payment's.
+        self.check_internal_resources()?;
+        Ok(true)
+    }
+
+    /// Whether the menu can skip the probe: a follower or amulet in hand whose printed play cost
+    /// PP covers, no input of `quote_card_cost` can change it, and the field has room after
+    /// payment. `false` leaves the decision to the probe.
+    pub(super) fn intrinsic_play_affordable(
+        &self,
+        holder: ObjectSlot,
+        kind: &str,
+        actor: PlayerId,
+    ) -> Result<bool> {
+        let object = self.object(holder)?;
+        let Ok(cost) = self.printed_face(object)?.cost.play_amount() else {
+            return Ok(false);
+        };
+        let seat = seat_name(actor)?;
+        let current = self.player(seat)?.pp.current().unwrap_or_default();
+        // The same limits as the unaffordable shortcut, for a card that moves from hand.
+        if cost > current
+            || object.zone != "hand"
+            || !matches!(kind, "フォロワー" | "アミュレット")
+            || object
+                .state
+                .counters()
+                .is_some_and(|counters| !counters.values().all(|count| count.as_i64() == Some(0)))
+            || object.copied_characteristics.is_some()
+            || object.generation == u64::MAX
+            || self.state.ir_epoch.value() == u64::MAX
+            || self.state.ir_play_clock.value() == u64::MAX
+            || self.zone_count(seat, "field") >= 5
+        {
+            return Ok(false);
+        }
+        if !self.printed_cost_is_final(holder, false, false)? {
+            return Ok(false);
+        }
+        self.check_internal_resources()?;
+        Ok(true)
+    }
+
+    /// No cost override, keyword, play cost effect, card play cost or field cost declaration can
+    /// make `quote_card_cost` differ from the printed cost.
+    fn printed_cost_is_final(&self, holder: ObjectSlot, spell: bool, in_ex: bool) -> Result<bool> {
+        let object = self.object(holder)?;
         let id = self.slot_id(holder)?;
         if object.state.has_number(ObjectNumber::Cost)
             || self.state.ir_cost.contains_key(id)
@@ -700,8 +750,6 @@ impl Game {
                 return Ok(false);
             }
         }
-        // The probe checks these first and reports their failure, not the payment's.
-        self.check_internal_resources()?;
         Ok(true)
     }
 }

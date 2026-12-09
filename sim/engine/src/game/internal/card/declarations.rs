@@ -59,6 +59,12 @@ impl Game {
             self.check_unaffordable(holder, actor);
             return Ok(false);
         }
+        if self.intrinsic_play_affordable(slot, kind, actor)? {
+            // Tests still run the probe, which must find the same payment.
+            #[cfg(debug_assertions)]
+            self.check_affordable(holder, actor);
+            return Ok(true);
+        }
         let mut probe = self.declaration_probe();
         let execution = probe.prepare_permitted_card_execution(holder, actor, None);
         probe.declaration_payable(execution)
@@ -72,6 +78,17 @@ impl Game {
         debug_assert!(
             !matches!(probed, Ok(true)),
             "unaffordable {holder} probed as payable"
+        );
+    }
+
+    #[cfg(debug_assertions)]
+    fn check_affordable(&self, holder: &str, actor: PlayerId) {
+        let mut probe = self.declaration_probe();
+        let execution = probe.prepare_permitted_card_execution(holder, actor, None);
+        let probed = probe.declaration_payable(execution);
+        debug_assert!(
+            matches!(probed, Ok(true)),
+            "affordable {holder} probed as {probed:?}"
         );
     }
 
