@@ -304,36 +304,37 @@ mod tests {
         let actor = PlayerId { seat: 1 };
         let four = ["BP01-171"; 4];
         let five = ["BP01-171"; 5];
-        // The EX zone always holds a cost-2 Golem token.
-        // (hand card, PP, field, holder, skips the probe, menu offers it)
-        for (hand, pp, field, holder, skipped, offered) in [
-            ("BP01-171", 1, &[][..], "hand", true, true),
-            ("BP01-171", 3, &[][..], "hand", true, true),
-            ("BP01-171", 0, &[][..], "hand", false, false),
-            ("BP01-171", 1, &four[..], "hand", true, true),
-            ("BP01-171", 1, &five[..], "hand", false, false),
+        let golem = "BP01-T09";
+        // (hand card, EX card, PP, field, holder, skips the probe, menu offers it)
+        for (hand, ex, pp, field, holder, skipped, offered) in [
+            ("BP01-171", golem, 1, &[][..], "hand", true, true),
+            ("BP01-171", golem, 3, &[][..], "hand", true, true),
+            ("BP01-171", golem, 0, &[][..], "hand", false, false),
+            ("BP01-171", golem, 1, &four[..], "hand", true, true),
+            ("BP01-171", golem, 1, &five[..], "hand", false, false),
             // Any input that can change the quote, here a field cost declaration, is left to
             // the probe even where the printed cost is covered.
-            ("BP01-171", 1, &["BP01-055"][..], "hand", false, true),
+            ("BP01-171", golem, 1, &["BP01-055"][..], "hand", false, true),
             // Spells, EX cards and tokens are left to the probe.
-            ("BP01-056", 4, &[][..], "hand", false, true),
-            ("BP01-171", 2, &[][..], "ex", false, true),
+            ("BP01-056", golem, 4, &[][..], "hand", false, true),
+            ("BP01-056", "BP01-171", 1, &[][..], "ex", false, true),
+            ("BP01-171", golem, 2, &[][..], "ex", false, true),
             // An amulet in hand is covered like a follower.
-            ("BP01-016", 5, &[][..], "hand", true, true),
+            ("BP01-016", golem, 5, &[][..], "hand", true, true),
         ] {
-            let mut game = position(hand, "BP01-T09", pp, field).unwrap();
+            let mut game = position(hand, ex, pp, field).unwrap();
             let slot = game.locate(holder).unwrap();
             let kind = game.object_type(slot).unwrap();
             assert_eq!(
                 game.intrinsic_play_affordable(slot, kind, actor).unwrap(),
                 skipped,
-                "{hand} at {holder} with {pp} PP and {field:?}"
+                "{hand} or {ex} at {holder} with {pp} PP and {field:?}"
             );
-            let number = if holder == "ex" { "BP01-T09" } else { hand };
+            let number = if holder == "ex" { ex } else { hand };
             assert_eq!(
                 menu_offers(&mut game, number),
                 Some(offered),
-                "{hand} at {holder} with {pp} PP and {field:?}"
+                "{hand} or {ex} at {holder} with {pp} PP and {field:?}"
             );
         }
     }
