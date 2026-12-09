@@ -56,7 +56,7 @@ class FrozenImages:
                     descriptor.provider, descriptor.url, descriptor.raw_sha256
                 ] = descriptor.id
 
-    def image(self, evidence: CorrectionEvidence, /) -> Source:
+    def image(self, evidence: CorrectionEvidence) -> Source:
         """Select by exact evidence hash, including historical images, never latest."""
         url = evidence_url(evidence)
         version = self.versions.get((evidence.region, url, evidence.sha256))
