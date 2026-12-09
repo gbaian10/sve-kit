@@ -18,16 +18,11 @@ use serde::{Deserialize, Serialize};
 /// Accepts only spans already verified by Current/direct admission.
 /// Shape checks cannot establish a revision's face or printing ownership.
 pub(super) fn wording_source(source: &SourceSpan) -> Option<Box<WordingSource>> {
-    let owner: serde_json::Value = serde_json::from_str(&source.owner).ok()?;
+    let revision = source.face_revision()?;
     let face = source.face.strip_prefix("f:")?;
-    if owner["kind"] != "face_revision"
-        || face.len() != 32
-        || !face.bytes().all(|byte| byte.is_ascii_hexdigit())
-        || source.line == 0
-    {
+    if face.len() != 32 || !face.bytes().all(|byte| byte.is_ascii_hexdigit()) || source.line == 0 {
         return None;
     }
-    let revision = owner["revision_id"].as_str().filter(|id| !id.is_empty())?;
     let field = match (source.field.as_str(), source.section.as_deref()) {
         ("effect", None) => WordingField::Effect,
         ("section", Some(section)) => {
@@ -41,7 +36,7 @@ pub(super) fn wording_source(source: &SourceSpan) -> Option<Box<WordingSource>> 
     };
     Some(Box::new(WordingSource {
         face_id: source.face.clone(),
-        revision_id: revision.into(),
+        revision_id: revision.into_owned(),
         field,
     }))
 }
