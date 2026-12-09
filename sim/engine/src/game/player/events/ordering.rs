@@ -7,7 +7,7 @@ use alloc::sync::Arc;
 pub(super) struct CardKey {
     card: String,
     face: u64,
-    // Slices order like the vectors they replaced, and the shared lists copy cheaply.
+    // Shares the observed lists, so building a key copies no strings.
     names: Arc<[String]>,
     kind: String,
     traits: Arc<[String]>,

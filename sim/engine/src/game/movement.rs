@@ -251,16 +251,17 @@ impl Game {
         let object = self.object(slot)?;
         let (card, face, printing) = self.information_face(object)?;
         let rules = self.catalog.rules_name_list_at(printing, card, face)?;
+        let [rules_name] = &**rules;
         if !self.card_runtime.is_empty()
             && self
                 .internal_printed_name_aliases(card, face, printing, object.zone == "field")?
-                .any(|alias| rules.first().is_none_or(|name| name != alias))
+                .any(|alias| rules_name != alias)
         {
             return self
                 .card_names_for_print(slot, card, face, printing)
                 .map(Arc::from);
         }
-        Ok(Arc::clone(rules))
+        Ok(Arc::<[String; 1]>::clone(rules))
     }
 
     pub(super) fn card_names_for_print(
