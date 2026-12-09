@@ -3,6 +3,7 @@ use crate::game::player::events::{
     ActionEvent, EventCard, EventSubject, PresentationOp, ProvisionalBatch,
 };
 use crate::game::player::observation::CardProperties;
+use alloc::sync::Arc;
 
 fn result(rule: &str) -> EventKind {
     EventKind::Result {
@@ -325,9 +326,9 @@ fn reveal(handle: &str) -> EventKind {
             properties: CardProperties {
                 card: "unit".into(),
                 face: 0,
-                names: vec!["unit".into()],
+                names: Arc::from(["unit".to_owned()]),
                 kind: "follower".into(),
-                traits: Vec::new(),
+                traits: Arc::from([]),
                 owner: Viewer::P1,
                 controller: Viewer::P1,
                 state: None,

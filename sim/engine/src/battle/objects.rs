@@ -64,9 +64,9 @@ pub(super) fn build_scoped(
                         wire::Facing::Down
                     },
                     characteristics: wire::Characteristics {
-                        rules_names: properties.names.clone(),
+                        rules_names: properties.names.to_vec(),
                         card_type: properties.kind.clone(),
-                        traits: properties.traits.clone(),
+                        traits: properties.traits.to_vec(),
                         // The native observation does not supply these current values.
                         classes: None,
                         cost: None,

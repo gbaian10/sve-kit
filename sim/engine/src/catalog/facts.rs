@@ -1,22 +1,29 @@
 use crate::{EngineFailure, Result, invalid};
 use alloc::collections::BTreeSet;
+use alloc::sync::Arc;
 use serde_json::Value;
 
 pub(crate) struct PrintedFaceFacts {
     pub(crate) kind: String,
     pub(crate) traits: Result<BTreeSet<String>>,
+    /// `traits` in order, shared by observations of a card with no granted traits.
+    pub(crate) trait_list: Arc<[String]>,
     pub(crate) cost: PrintedCost,
 }
 
 impl PrintedFaceFacts {
     pub(super) fn read(face: &Value) -> Self {
+        let traits = read_traits(face);
         Self {
+            trait_list: traits
+                .as_ref()
+                .map_or_else(|_| Arc::from([]), |traits| traits.iter().cloned().collect()),
             kind: face
                 .get("card_type")
                 .and_then(Value::as_str)
                 .unwrap_or_default()
                 .into(),
-            traits: read_traits(face),
+            traits,
             cost: PrintedCost::read(face.get("cost").unwrap_or(&Value::Null)),
         }
     }

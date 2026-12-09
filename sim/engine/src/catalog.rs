@@ -219,7 +219,8 @@ impl fmt::Debug for Resolved {
     }
 }
 
-type FaceNames = Box<[Option<String>]>;
+// Each name is a one-element list, so an observation can share it when nothing is added.
+type FaceNames = Box<[Option<Arc<[String]>>]>;
 
 struct ResolvedIndex {
     // A game reads the names of a few hundred printings; each is worked out on its first read.
@@ -492,6 +493,19 @@ impl Catalog {
         card: &str,
         ordinal: usize,
     ) -> Result<&str> {
+        self.rules_name_list_at(slot, card, ordinal)?
+            .first()
+            .map(String::as_str)
+            .ok_or_else(|| invalid("referenced face has no rules name"))
+    }
+
+    /// `rules_name_at` as a shared one-element list.
+    pub(crate) fn rules_name_list_at(
+        &self,
+        slot: Option<PrintingSlot>,
+        card: &str,
+        ordinal: usize,
+    ) -> Result<&Arc<[String]>> {
         slot.and_then(|slot| {
             let names = self.resolved().names.get(slot.index())?;
             let faces = if let Some(faces) = names.get() {
@@ -503,7 +517,7 @@ impl Catalog {
             faces.get(ordinal)
         })
         .ok_or_else(|| invalid(format!("unknown card face: {card}/{ordinal}")))?
-        .as_deref()
+        .as_ref()
         .ok_or_else(|| invalid("referenced face has no rules name"))
     }
 
@@ -522,7 +536,7 @@ impl Catalog {
                     .or_else(|| self.fixtures.get(number)?.rules_name.as_deref())
                     .or_else(|| self.rules_names.get(number)?.get(ordinal)?.as_deref())
                     .or_else(|| face.get("name").and_then(Value::as_str))
-                    .map(str::to_owned)
+                    .map(|name| Arc::from([name.to_owned()]))
             })
             .collect()
     }

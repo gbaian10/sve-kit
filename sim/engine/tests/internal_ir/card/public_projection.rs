@@ -65,9 +65,9 @@ fn public_producer_bytes_support_native_observation_and_characteristics() {
         .properties;
     assert_eq!(amulet.kind, "アミュレット");
     assert_eq!(amulet.state.as_ref().unwrap().stats, None);
-    assert_eq!(properties.names, ["Synthetic text"]);
+    assert_eq!(*properties.names, ["Synthetic text"]);
     assert!(properties.kind.starts_with("フォロワー"));
-    assert_eq!(properties.traits, ["Synthetic text"]);
+    assert_eq!(*properties.traits, ["Synthetic text"]);
     let stats = properties.state.as_ref().unwrap().stats.as_ref().unwrap();
     assert_eq!((stats.attack, stats.life), (2, 3));
     let destroy = checked(vec![instruction(

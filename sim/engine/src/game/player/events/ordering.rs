@@ -1,14 +1,16 @@
 use super::{EventCard, EventError, EventKind, EventLocation, EventSubject};
 use crate::game::player::observation::ObservedZone;
 use crate::game::player::{ObjectHandle, Viewer};
+use alloc::sync::Arc;
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) struct CardKey {
     card: String,
     face: u64,
-    names: Vec<String>,
+    // Slices order like the vectors they replaced, and the shared lists copy cheaply.
+    names: Arc<[String]>,
     kind: String,
-    traits: Vec<String>,
+    traits: Arc<[String]>,
     owner: Viewer,
     controller: Viewer,
     handle: Option<ObjectHandle>,
@@ -20,9 +22,9 @@ impl From<&EventCard> for CardKey {
         Self {
             card: properties.card.clone(),
             face: properties.face,
-            names: properties.names.clone(),
+            names: Arc::clone(&properties.names),
             kind: properties.kind.clone(),
-            traits: properties.traits.clone(),
+            traits: Arc::clone(&properties.traits),
             owner: properties.owner,
             controller: properties.controller,
             handle: card.handle.clone(),

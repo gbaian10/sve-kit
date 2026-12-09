@@ -2,6 +2,7 @@
 
 use super::pipeline::viewer_for_seat;
 use crate::game::turn_state::TurnPhase;
+use alloc::sync::Arc;
 
 mod context;
 mod input;
@@ -194,11 +195,11 @@ pub struct CardProperties {
     /// Visible printed face index.
     pub face: u64,
     /// Current rules names.
-    pub names: Vec<String>,
+    pub names: Arc<[String]>,
     /// Visible card kind.
     pub kind: String,
     /// Current rules traits.
-    pub traits: Vec<String>,
+    pub traits: Arc<[String]>,
     /// Owner seat.
     pub owner: Viewer,
     /// Current controller seat.
@@ -870,9 +871,9 @@ impl Game {
         Ok(CardProperties {
             card: card.clone(),
             face,
-            names: self.card_names(slot)?,
+            names: self.card_name_list(slot)?,
             kind: self.object_type(slot)?.into(),
-            traits: self.card_traits(slot)?.iter().cloned().collect(),
+            traits: self.card_trait_list(slot)?,
             owner: viewer(&object.owner)?,
             controller: viewer(&object.controller)?,
             state,
