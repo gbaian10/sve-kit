@@ -356,7 +356,13 @@ fn player_declarations_rng_does_not_choose_intents_or_run_the_spell_body() {
 #[test]
 fn player_declarations_unaffordable_play_is_omitted_even_where_the_probe_would_fail() {
     // An anonymous Resolution member makes the probe's move fail before payment.
-    for (resolution, pp, offered) in [(false, 0, false), (true, 0, false), (false, 1, true)] {
+    // (anomaly, PP, whether the menu offers the play; `None` is an engine fault)
+    for (resolution, pp, offered) in [
+        (false, 0, Some(false)),
+        (false, 1, Some(true)),
+        (true, 0, Some(false)),
+        (true, 1, None),
+    ] {
         let mut initial = setup(1, json!([]));
         initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"f","card":"unit-follower"}]);
         initial["players"]["P2"]["zones"]["field"] = json!([]);
@@ -370,10 +376,8 @@ fn player_declarations_unaffordable_play_is_omitted_even_where_the_probe_would_f
             &card(vec![]),
             "unaffordable-anomaly",
         );
-        assert_eq!(
-            has_play(&question(&game, Viewer::P1)),
-            offered,
-            "resolution {resolution} with {pp} PP"
-        );
+        let menu = (game.input(Viewer::P1) != Input::EngineFault)
+            .then(|| has_play(&question(&game, Viewer::P1)));
+        assert_eq!(menu, offered, "resolution {resolution} with {pp} PP");
     }
 }

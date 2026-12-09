@@ -53,7 +53,8 @@ impl Game {
         }
         self.check_card_play_context(holder, actor)?;
         if self.intrinsic_play_unaffordable(slot, kind, actor)? {
-            // Tests still run the probe; only an inconsistent position makes it fail instead.
+            // Tests still run the probe: it must not find the play payable, but may fail on an
+            // inconsistent position, which the shortcut reports as unplayable.
             #[cfg(debug_assertions)]
             self.check_unaffordable(holder, actor);
             return Ok(false);
