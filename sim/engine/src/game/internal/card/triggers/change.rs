@@ -277,11 +277,7 @@ impl Game {
         let Some(first) = facets.next() else {
             return Ok(());
         };
-        self.state.ir_epoch = self
-            .state
-            .ir_epoch
-            .checked_add(1)
-            .ok_or_else(|| invalid("super evolution commit overflow"))?;
+        self.take_ir_epoch("super evolution commit overflow")?;
         let event = StatChangeEvent {
             subject: RuntimeHolder::Object {
                 object: self.internal_current_reference(&previous.id)?,
@@ -291,7 +287,7 @@ impl Game {
                 rest: facets.collect(),
             },
             reason: StatChangeReason::SuperEvolutionRule,
-            commit: CommitId(self.state.ir_epoch),
+            commit: CommitId(self.state.ir_epoch.value()),
             instruction: None,
         };
         self.internal_change_events(&[EventPayload::StatChange { event }], cause, before)

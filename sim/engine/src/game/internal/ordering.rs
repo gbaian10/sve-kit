@@ -868,7 +868,7 @@ impl Game {
             let object = execution.reference(self, id)?;
             looked.push(RuntimeObjectView {
                 object,
-                snapshot: SnapshotId(self.state.ir_epoch),
+                snapshot: SnapshotId(self.state.ir_epoch.value()),
             });
         }
         execution.player_receipt_links.insert(
@@ -1021,7 +1021,7 @@ impl Game {
                 &ids,
             )?;
         }
-        let snapshot = SnapshotId(self.state.ir_epoch);
+        let snapshot = SnapshotId(self.state.ir_epoch.value());
         let successful = ordered
             .into_iter()
             .enumerate()

@@ -235,12 +235,8 @@ impl Game {
         source: Option<RuntimeAbilitySource>,
         before: SnapshotId,
     ) -> Result<EventHeader> {
-        self.state.ir_epoch = self
-            .state
-            .ir_epoch
-            .checked_add(1)
-            .ok_or_else(|| invalid("IR epoch exhausted"))?;
-        let id = self.state.ir_epoch;
+        self.take_ir_epoch("IR epoch exhausted")?;
+        let id = self.state.ir_epoch.value();
         Ok(EventHeader {
             id: EventId(id),
             origin: OriginFactId(id),
@@ -472,7 +468,7 @@ impl Game {
             updates: self.pending_source_departures(ids, destinations)?,
             departures: Vec::new(),
         };
-        let before = SnapshotId(self.state.ir_epoch);
+        let before = SnapshotId(self.state.ir_epoch.value());
         for id in ids {
             plan.history.extend(self.internal_departure_history(
                 id,
@@ -572,12 +568,8 @@ impl Game {
         if plan.updates.is_empty() && plan.departures.is_empty() {
             return Ok(());
         }
-        self.state.ir_epoch = self
-            .state
-            .ir_epoch
-            .checked_add(1)
-            .ok_or_else(|| invalid("IR epoch exhausted"))?;
-        let after = SnapshotId(self.state.ir_epoch);
+        self.take_ir_epoch("IR epoch exhausted")?;
+        let after = SnapshotId(self.state.ir_epoch.value());
         for update in plan.updates {
             if ((update.subject && !self.state.objects.contains_key(&update.departing))
                 || self
@@ -638,9 +630,9 @@ impl Game {
         let before = self.clone();
         let result = self.prepare_pending_order();
         if result.is_err() {
-            let high = self.state.ir_epoch;
+            let high = self.state.ir_epoch.value();
             *self = before;
-            self.state.ir_epoch = self.state.ir_epoch.max(high);
+            self.raise_ir_epoch(high);
         }
         result
     }
@@ -703,17 +695,13 @@ impl Game {
         domain: InputDomain,
         members: Vec<u64>,
     ) -> Result<DecisionView> {
-        self.state.ir_epoch = self
-            .state
-            .ir_epoch
-            .checked_add(1)
-            .ok_or_else(|| invalid("IR epoch exhausted"))?;
+        self.take_ir_epoch("IR epoch exhausted")?;
         let question = DecisionView {
             actor,
             token: DecisionToken {
-                execution: ExecutionId(self.state.ir_epoch),
+                execution: ExecutionId(self.state.ir_epoch.value()),
                 decision: DecisionId(0),
-                epoch: self.state.ir_epoch,
+                epoch: self.state.ir_epoch.value(),
             },
             domain,
         };
@@ -743,9 +731,9 @@ impl Game {
                 .ok_or_else(|| invalid("quota admission produced no pending occurrence"))
         })();
         if result.is_err() {
-            let high = self.state.ir_epoch;
+            let high = self.state.ir_epoch.value();
             *self = before;
-            self.state.ir_epoch = self.state.ir_epoch.max(high);
+            self.raise_ir_epoch(high);
         }
         result
     }
@@ -831,9 +819,9 @@ impl Game {
             self.run_card_play(execution, pending.ability, &published)
         })();
         if matches!(result, Err(crate::EngineFailure::IllegalPlay(_))) {
-            let high = self.state.ir_epoch;
+            let high = self.state.ir_epoch.value();
             *self = before;
-            self.state.ir_epoch = self.state.ir_epoch.max(high);
+            self.raise_ir_epoch(high);
             self.internal_cancel_occurrence(id, token.execution, PendingCancelReason::Rule);
             return Ok(CardPlay::Cancelled);
         }

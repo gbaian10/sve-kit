@@ -63,7 +63,7 @@ impl Deref for EffectiveAbility {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-pub(in crate::game::internal) struct KeywordProvider {
+pub(in crate::game) struct KeywordProvider {
     pub holder: String,
     pub generation: u64,
     pub card: String,
@@ -72,7 +72,7 @@ pub(in crate::game::internal) struct KeywordProvider {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-pub(in crate::game::internal) enum GrantOrigin {
+pub(in crate::game) enum GrantOrigin {
     Installed {
         provider: KeywordProvider,
         execution: u64,
@@ -373,21 +373,23 @@ impl Game {
         source: RuntimeAbilitySource,
         snapshot: &super::source::SourceSnapshot,
     ) -> Result<Option<super::observation::EffectOrigin>> {
-        if let Some(((holder, _, origin, _), _)) = self.card_runtime.keyword_instances.iter().find(
-            |((holder, generation, _, definition), instance)| {
-                **instance == source.instance
-                    && *generation == source.holder.generation.0
-                    && *definition == source.definition
-                    && self.state.ir_objects.get(holder) == Some(&source.holder.id.0)
-            },
-        ) {
+        if let Some(((holder, _, origin, _), _)) =
+            self.card_runtime.keyword_instances.get().iter().find(
+                |((holder, generation, _, definition), instance)| {
+                    **instance == source.instance
+                        && *generation == source.holder.generation.0
+                        && *definition == source.definition
+                        && self.state.ir_objects.get(holder) == Some(&source.holder.id.0)
+                },
+            )
+        {
             return Ok(self
                 .granted_text_origin(holder, origin)?
                 .map(|origin| origin.with_emitter(snapshot.identity().cloned())));
         }
         // Only the registered printed instance can prove Printed; missing grants cannot.
         let Some(((slot, generation, printing, face, definition), _)) =
-            self.card_runtime.instances.iter().find(
+            self.card_runtime.instances.get().iter().find(
                 |((slot, generation, _, _, definition), instance)| {
                     **instance == source.instance
                         && *generation == source.holder.generation.0
@@ -847,17 +849,18 @@ impl Game {
     ) -> Result<RuntimeAbilitySource> {
         let reference = self.internal_current_reference(holder)?;
         let key = granted_instance_key(holder, reference, origin, definition);
-        let instance = if let Some(instance) = self.card_runtime.keyword_instances.get(&key) {
+        let instance = if let Some(instance) = self.card_runtime.keyword_instances.get().get(&key) {
             *instance
         } else {
             let next = self
                 .card_runtime
                 .next_instance
+                .value()
                 .checked_add(1)
                 .ok_or_else(|| invalid("ability instances exhausted"))?;
             let instance = AbilityInstanceId(next);
-            self.card_runtime.next_instance = next;
-            Arc::make_mut(&mut self.card_runtime.keyword_instances).insert(key, instance);
+            *self.card_runtime.next_instance_mut() = next;
+            Arc::make_mut(self.card_runtime.keyword_instances_mut()).insert(key, instance);
             instance
         };
         let source = RuntimeAbilitySource {
@@ -886,6 +889,7 @@ impl Game {
         if let Some(((_, _, origin, _), _)) = self
             .card_runtime
             .keyword_instances
+            .get()
             .iter()
             .find(|(_, instance)| **instance == authority.instance)
         {
@@ -902,6 +906,7 @@ impl Game {
         if let Some(((_, _, origin, _), _)) = self
             .card_runtime
             .keyword_instances
+            .get()
             .iter()
             .find(|(_, instance)| **instance == authority.instance)
         {
@@ -909,6 +914,7 @@ impl Game {
         }
         self.card_runtime
             .instances
+            .get()
             .iter()
             .find_map(|((_, _, printing, _, _), instance)| {
                 (*instance == authority.instance).then_some(*printing)
@@ -1063,11 +1069,7 @@ impl Game {
                     .next_ir_effect
                     .checked_add(1)
                     .ok_or_else(|| invalid("trait effect identities exhausted"))?;
-                self.state.ir_epoch = self
-                    .state
-                    .ir_epoch
-                    .checked_add(1)
-                    .ok_or_else(|| invalid("trait commit identities exhausted"))?;
+                self.take_ir_epoch("trait commit identities exhausted")?;
                 Some(id)
             };
             InstructionOutcome::Modified {

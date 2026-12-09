@@ -1003,7 +1003,7 @@ impl Game {
         // The child snapshot can already contain disclosures from its parent.
         self.player_notices
             .truncate_pending_to(&target.player_notices);
-        target.state.ir_epoch = self.state.ir_epoch.max(target.state.ir_epoch);
+        target.raise_ir_epoch(self.state.ir_epoch.value());
         target.replay.clone_from(&self.replay);
         if self.replay.handle_line.is_some() {
             let target_state = &mut *target.state;

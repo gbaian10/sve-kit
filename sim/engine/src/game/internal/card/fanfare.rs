@@ -212,17 +212,18 @@ impl Game {
         controller: PlayerId,
     ) -> Result<RuntimeAbilitySource> {
         let key = holder.key(definition);
-        let instance = if let Some(&instance) = self.card_runtime.instances.get(&key) {
+        let instance = if let Some(&instance) = self.card_runtime.instances.get().get(&key) {
             instance
         } else {
             let next = self
                 .card_runtime
                 .next_instance
+                .value()
                 .checked_add(1)
                 .ok_or_else(|| invalid("ability instances exhausted"))?;
             let instance = AbilityInstanceId(next);
-            self.card_runtime.next_instance = next;
-            Arc::make_mut(&mut self.card_runtime.instances).insert(key, instance);
+            *self.card_runtime.next_instance_mut() = next;
+            Arc::make_mut(self.card_runtime.instances_mut()).insert(key, instance);
             instance
         };
         Ok(RuntimeAbilitySource {

@@ -1,6 +1,17 @@
-use super::super::{Context, Execution, ObjectIdentities, player_id};
-use super::{Game, Result};
+use super::super::{Context, Execution, Naming, ObjectIdentities, player_id};
+use super::{ExecutionId, Game, Result};
 use crate::ir::Generation;
+
+impl Execution {
+    /// The execution that "this execution" names. A provider has always borrowed the id the IR
+    /// epoch held when it read, so it still reads the epoch here.
+    pub(in crate::game::internal) fn current_execution(&self, game: &Game) -> ExecutionId {
+        match self.naming {
+            Naming::Own => self.id,
+            Naming::Epoch => ExecutionId(game.state.ir_epoch.value()),
+        }
+    }
+}
 
 impl Game {
     pub(in crate::game::internal) fn provider_execution(
@@ -14,9 +25,9 @@ impl Game {
             || ObjectIdentities::Ordered(self.state.objects.order()),
             |execution| execution.ids.clone(),
         );
-        // Provider reads cannot recursively capture play counts or inherit private caller slots.
-        // Well-formedness excludes AtPlay and AtResolution reads from provider conditions.
-        Ok(self.provider_card_execution(
+        // A provider installs nothing. Read the epoch only when a history query needs it so
+        // declarations that do not depend on numbering can reuse cached facts.
+        let mut execution = self.named_card_execution(
             Context {
                 source: source.into(),
                 generation: Generation(object.generation),
@@ -24,6 +35,10 @@ impl Game {
             },
             ids,
             Some(&object.zone),
-        ))
+            ExecutionId(0),
+            0,
+        );
+        execution.naming = Naming::Epoch;
+        Ok(execution)
     }
 }

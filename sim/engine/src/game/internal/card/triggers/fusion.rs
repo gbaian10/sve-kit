@@ -78,7 +78,7 @@ impl Game {
                 execution: execution.id,
             },
             execution.ability,
-            SnapshotId(self.state.ir_epoch),
+            SnapshotId(self.state.ir_epoch.value()),
         )?;
         for (holder, material, ability, _) in matched {
             let source = self.internal_card_source(&holder, ability.node.id, actor)?;
@@ -123,7 +123,7 @@ impl Game {
             {
                 return Err(invalid("Fusion material occurrence without a paid member"));
             }
-            occurrence.header.after = SnapshotId(self.state.ir_epoch);
+            occurrence.header.after = SnapshotId(self.state.ir_epoch.value());
             occurrence.timing = Some(EventPayload::Fused {
                 event: event.clone(),
             });
@@ -193,7 +193,7 @@ impl Game {
                 execution: execution.id,
             },
             execution.ability,
-            SnapshotId(self.state.ir_epoch),
+            SnapshotId(self.state.ir_epoch.value()),
         )?;
         for (holder, ability) in matched {
             candidates.push(self.timing_occurrence(

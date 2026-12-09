@@ -117,7 +117,7 @@ impl Game {
             return Ok(Some(Input::Waiting(super::Waiting { actor, dice: None })));
         }
         let token = QuestionToken {
-            epoch: self.state.ir_epoch,
+            epoch: self.state.ir_epoch.value(),
             serial: self.player_epoch,
             action: true,
         };

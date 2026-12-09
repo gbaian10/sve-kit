@@ -59,7 +59,7 @@ impl Game {
                 execution: execution.id,
             },
             execution.ability,
-            SnapshotId(self.state.ir_epoch),
+            SnapshotId(self.state.ir_epoch.value()),
         )?;
         let mut pending = Vec::new();
         for (holder, ability) in observers {

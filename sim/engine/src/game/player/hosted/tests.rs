@@ -40,7 +40,7 @@ fn restoring_a_read_origin_retires_its_old_question() {
     assert_eq!(Input::Question(original.clone()), game.input(Viewer::P1));
 
     // The discarded declaration has already published a later input epoch.
-    game.state.ir_epoch = original.token.epoch + 1;
+    game.set_ir_epoch(original.token.epoch + 1);
     let published = game.published_knowledge();
     game.restore_play_origin(Arc::unwrap_or_clone(origin), published, None)
         .unwrap();

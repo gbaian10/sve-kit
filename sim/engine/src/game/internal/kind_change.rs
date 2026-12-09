@@ -157,11 +157,7 @@ impl Game {
                 .next_ir_effect
                 .checked_add(1)
                 .ok_or_else(|| invalid("kind effect identities exhausted"))?;
-            self.state.ir_epoch = self
-                .state
-                .ir_epoch
-                .checked_add(1)
-                .ok_or_else(|| invalid("kind epoch exhausted"))?;
+            self.take_ir_epoch("kind epoch exhausted")?;
             Some(id)
         };
         for (id, subject) in &planned {

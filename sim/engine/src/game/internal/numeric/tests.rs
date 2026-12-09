@@ -172,8 +172,8 @@ fn play_rollback_restores_effect_tables_and_granted_instances() {
     let mut child = parent.clone();
     let checkpoint = parent.clone();
     assert!(Arc::ptr_eq(
-        &child.card_runtime.keyword_instances,
-        &parent.card_runtime.keyword_instances
+        child.card_runtime.keyword_instances.get(),
+        parent.card_runtime.keyword_instances.get()
     ));
     let added = child
         .internal_granted_drain_source("source", &continuous)
@@ -198,8 +198,8 @@ fn play_rollback_restores_effect_tables_and_granted_instances() {
         Err(EngineFailure::Invalid(_))
     ));
     assert!(Arc::ptr_eq(
-        &child.card_runtime.keyword_instances,
-        &parent.card_runtime.keyword_instances
+        child.card_runtime.keyword_instances.get(),
+        parent.card_runtime.keyword_instances.get()
     ));
 }
 

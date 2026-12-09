@@ -45,7 +45,7 @@ impl Game {
         }
         execution.receipts.insert(
             instruction.receipt,
-            InstructionOutcome::ScheduledTurn(ScheduleToken(self.state.ir_epoch)),
+            InstructionOutcome::ScheduledTurn(ScheduleToken(self.state.ir_epoch.value())),
         );
         Ok(())
     }

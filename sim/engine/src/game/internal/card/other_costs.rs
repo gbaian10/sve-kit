@@ -439,15 +439,18 @@ impl Game {
         }
         Ok(())
     }
+    // Borrowing the runtime mutably retires its derived facts, so look before removing.
     pub(in crate::game::internal) fn internal_player_cost_end_turn(&mut self, turn: u64) {
-        self.card_runtime
-            .other_costs
-            .retain(|cost| cost.end != EffectEnd::Turn(turn));
+        let ends = |cost: &InstalledCost| cost.end == EffectEnd::Turn(turn);
+        if self.card_runtime.other_costs.iter().any(ends) {
+            self.card_runtime.other_costs.retain(|cost| !ends(cost));
+        }
     }
     pub(in crate::game::internal) fn internal_consume_player_costs(&mut self, ids: &[u64]) {
-        self.card_runtime
-            .other_costs
-            .retain(|cost| !cost.limited || !ids.contains(&cost.id));
+        let consumed = |cost: &InstalledCost| cost.limited && ids.contains(&cost.id);
+        if self.card_runtime.other_costs.iter().any(consumed) {
+            self.card_runtime.other_costs.retain(|cost| !consumed(cost));
+        }
     }
     pub(super) fn internal_other_play_cost_parts(
         &self,
