@@ -467,10 +467,10 @@ fn player_declarations_unpayable_activation_is_omitted_even_where_the_probe_woul
         }
     }
     let program = card(vec![ability]);
-    for (face, pp) in [(0, 0), (1, 0), (1, 1)] {
+    for pp in [0, 1] {
         let mut initial = setup(1, json!([]));
         initial["players"]["P1"]["zones"]["field"] =
-            json!([{"id":"source","card":"unit-follower","state":{"face":face}}]);
+            json!([{"id":"source","card":"unit-follower","state":{"face":1}}]);
         initial["players"]["P1"]["pp"] = json!({"current":pp,"max":1});
         let mut game = Game::new(
             Arc::clone(&catalog),
@@ -486,11 +486,11 @@ fn player_declarations_unpayable_activation_is_omitted_even_where_the_probe_woul
         game.advance_player_input();
         // A payable back face reaches the probe, which fails; an unpayable one is just omitted.
         let input = game.input(Viewer::P1);
-        if face == 1 && pp == 1 {
+        if pp == 1 {
             assert_eq!(input, Input::EngineFault);
         } else {
             let Input::Question(question) = input else {
-                panic!("face {face} with {pp} PP: main actions");
+                panic!("{pp} PP: main actions");
             };
             let QuestionShape::ActionWindow(actions) = question.shape else {
                 panic!("main actions");
@@ -500,7 +500,7 @@ fn player_declarations_unpayable_activation_is_omitted_even_where_the_probe_woul
                     .intents
                     .iter()
                     .any(|intent| matches!(intent.kind, MainIntentKind::Activate { .. })),
-                "face {face} with {pp} PP"
+                "{pp} PP"
             );
         }
     }

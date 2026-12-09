@@ -996,9 +996,8 @@ impl Game {
             .typed
             .as_deref()
             .is_some_and(Execution::probing_declaration);
-        // With a play origin, a failure after validation returns there and keeps only the epoch;
-        // before validation only `typed` has changed. Drive and nested ability answers change
-        // the game without taking the origin, so they keep a full snapshot.
+        // With a play origin, a failed answer either returns there or has only changed `typed`;
+        // Drive and nested ability answers change the game first, so they keep a full snapshot.
         let returns_to_origin = !probing
             && self.typed.as_deref().is_some_and(|execution| {
                 execution.origin.is_some()

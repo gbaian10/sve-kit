@@ -20,10 +20,10 @@ use alloc::collections::BTreeSet;
 /// parsed by the caller.
 pub(super) fn grants_play_observer(ability: &Ability) -> bool {
     ability.declarations.iter().any(|effect| {
-            matches!(effect, Effect::Continuous {
-                patch: CharacteristicPatch::GrantAbility { abilities }, ..
-            } if abilities.iter().any(|granted| matches!(granted,
-                GrantedAbility::Definition { ability: definition } if filter(definition).is_some())))
+        matches!(effect, Effect::Continuous {
+            patch: CharacteristicPatch::GrantAbility { abilities }, ..
+        } if abilities.iter().any(|granted| matches!(granted,
+            GrantedAbility::Definition { ability: definition } if filter(definition).is_some())))
     })
 }
 

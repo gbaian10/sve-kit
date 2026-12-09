@@ -82,9 +82,7 @@ impl Game {
                 && !quick_activation_type(self.object_type(holder)?, &ability.node.active_zones))
             || !self.prepared.is_empty()))
     }
-}
 
-impl Game {
     /// Whether the menu can skip the probe: a leading fixed PP or self-act cost already fails,
     /// and nothing before the payment changes PP or posture. `false` leaves it to the probe.
     pub(super) fn activation_cost_unpayable(

@@ -135,7 +135,8 @@ impl Game {
             .enumerate()
         {
             if self.activation_cost_unpayable(holder, &candidate.ability, actor.player())? {
-                // Tests still run the probe; only an inconsistent position makes it fail instead.
+                // Tests still run the probe: it must not find the activation payable, but may fail
+                // on an inconsistent position, which the shortcut reports as unpayable.
                 #[cfg(debug_assertions)]
                 self.check_unpayable_activation(holder, &candidate.ability, actor);
                 continue;
