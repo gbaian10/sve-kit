@@ -171,7 +171,7 @@ pub(super) fn producer(action: Action) -> WellFormedCardProgram {
 
 // Instruction N of the producer owns receipt N, so later steps can follow earlier ones.
 pub(super) fn producer_steps(actions: Vec<Action>) -> WellFormedCardProgram {
-    let source = SourceSpan {
+    let source = SourceSpan::from(SpanFields {
         card_id: "producer".into(),
         card_no: "producer".into(),
         owner: "card".into(),
@@ -182,7 +182,7 @@ pub(super) fn producer_steps(actions: Vec<Action>) -> WellFormedCardProgram {
         line: 1,
         fragment: None,
         author_path: "/producer".into(),
-    };
+    });
     let origin = AbilitySource {
         holder: ObjectOperand::SourceHolder {},
         controller: PlayerRef::Controller {},

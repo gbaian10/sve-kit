@@ -70,7 +70,7 @@ fn entry(zone: ZoneKind) -> Action {
 }
 
 fn producer(actions: Vec<Action>, targets: Option<PlayerRelation>) -> WellFormedCardProgram {
-    let source = SourceSpan {
+    let source = SourceSpan::from(SpanFields {
         card_id: "producer".into(),
         card_no: "producer".into(),
         owner: "card".into(),
@@ -81,7 +81,7 @@ fn producer(actions: Vec<Action>, targets: Option<PlayerRelation>) -> WellFormed
         line: 1,
         fragment: None,
         author_path: "/producer".into(),
-    };
+    });
     let origin = AbilitySource {
         holder: ObjectOperand::SourceHolder {},
         controller: PlayerRef::Controller {},

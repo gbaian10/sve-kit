@@ -130,7 +130,7 @@ fn player_stages_advance_each_draw_instruction_snapshot() {
     let mut execution = execution(&mut game);
     let original_epoch = game.state.ir_epoch.value();
     let player = Binding::new(1, ScopeId(1));
-    let span = SourceSpan {
+    let span = SourceSpan::from(SpanFields {
         card_id: "unit".into(),
         card_no: "unit".into(),
         face: "0".into(),
@@ -141,7 +141,7 @@ fn player_stages_advance_each_draw_instruction_snapshot() {
         section: None,
         scope: "fragment".into(),
         author_path: "synthetic".into(),
-    };
+    });
     let source = AbilitySource {
         holder: ObjectOperand::SourceHolder {},
         origin: AbilityOrigin::Printed {
@@ -210,7 +210,7 @@ fn prohibited_empty_deck_does_not_fail_while_the_other_player_finishes_drawing()
     let card = WellFormedCardProgram::check(CardProgram {
         card_play_costs: vec![],
         abilities: vec![Located {
-            source: SourceSpan {
+            source: SourceSpan::from(SpanFields {
                 card_id: "unit".into(),
                 card_no: "unit".into(),
                 face: "0".into(),
@@ -221,7 +221,7 @@ fn prohibited_empty_deck_does_not_fail_while_the_other_player_finishes_drawing()
                 section: None,
                 scope: "fragment".into(),
                 author_path: "synthetic".into(),
-            },
+            }),
             node: draw_restrictions::ability(origin, ScopeId(1), PlayerRelation::Opponents),
         }],
     })

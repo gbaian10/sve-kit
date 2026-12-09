@@ -136,7 +136,9 @@ mod tests {
     use crate::game::internal::grant::{GrantOrigin, KeywordProvider};
     use crate::game::player::Viewer;
     use crate::game::player::observation::ObservedZone;
-    use crate::ir::{AbilityId, AbilityInstanceId, CardProgram, SourceSpan, WellFormedCardProgram};
+    use crate::ir::{
+        AbilityId, AbilityInstanceId, CardProgram, SourceSpan, SpanFields, WellFormedCardProgram,
+    };
     use alloc::sync::Arc;
     use serde_json::{Value, json};
 
@@ -171,7 +173,7 @@ mod tests {
                 holder: "holder".into(),
                 generation: 0,
                 card: "plain".into(),
-                span: SourceSpan {
+                span: SourceSpan::from(SpanFields {
                     card_id: "plain".into(),
                     card_no: "plain".into(),
                     scope: "1".into(),
@@ -182,7 +184,7 @@ mod tests {
                     line: 1,
                     fragment: None,
                     author_path: String::new(),
-                },
+                }),
                 ability: 1,
             },
             execution: 1,

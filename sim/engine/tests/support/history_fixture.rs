@@ -12,12 +12,12 @@ use sve_engine::ir::{
     DiceOperation, Duration, DurationEnd, Effect, Expr, FaceId, Generation, Instruction,
     InstructionContext, InstructionId, Int, IterationCheck, Located, Nat, Node, ObjectOperand,
     PermissionSubject, PlaySpec, PlayerId, PlayerRef, PlayerRelation, PlayerSet, Polarity, Program,
-    ReceiptId, RepeatBody, Resource, ResourceOperation, RuleId, ScopeId, SourceSpan, Termination,
-    TextQuantifier, TimeAnchor, WellFormedCardProgram, ZoneKind,
+    ReceiptId, RepeatBody, Resource, ResourceOperation, RuleId, ScopeId, SourceSpan, SpanFields,
+    Termination, TextQuantifier, TimeAnchor, WellFormedCardProgram, ZoneKind,
 };
 use sve_engine::{EngineFailure, Result};
 pub(crate) fn source(card: &str) -> SourceSpan {
-    SourceSpan {
+    SourceSpan::from(SpanFields {
         card_id: card.into(),
         card_no: card.into(),
         scope: "fragment".into(),
@@ -28,7 +28,7 @@ pub(crate) fn source(card: &str) -> SourceSpan {
         line: 1,
         fragment: Some("D1".into()),
         author_path: "/body".into(),
-    }
+    })
 }
 
 pub(crate) fn node(node: Node) -> Located<Node> {

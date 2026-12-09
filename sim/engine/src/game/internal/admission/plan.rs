@@ -749,12 +749,12 @@ mod tests {
     use crate::ir::{
         AbilityKind, AbilityOrigin, AbilityQualification, AbilitySource, Binding, DelayedLifetime,
         Expr, FaceId, InstructionContext, Nat, Node, ObjectOperand, PlayerRef, Posture, ReceiptId,
-        ScopeId, Selector, TokenDestination, TokenSpec, TokenTemplate, TokenTemplateId,
+        ScopeId, Selector, SpanFields, TokenDestination, TokenSpec, TokenTemplate, TokenTemplateId,
         TriggerSpec, ZoneKind, ZoneRef,
     };
 
     fn token_request() -> (SourceSpan, Instruction) {
-        let source = SourceSpan {
+        let source = SourceSpan::from(SpanFields {
             card_id: "synthetic".into(),
             card_no: "synthetic".into(),
             scope: "fragment".into(),
@@ -765,7 +765,7 @@ mod tests {
             line: 1,
             fragment: Some("plan".into()),
             author_path: "/body".into(),
-        };
+        });
         let instruction = Instruction {
             id: InstructionId(1),
             actor: PlayerRef::Controller {},

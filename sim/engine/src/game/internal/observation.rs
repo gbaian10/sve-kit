@@ -49,10 +49,11 @@ pub(super) fn wording_source(source: &SourceSpan) -> Option<Box<WordingSource>> 
 #[cfg(test)]
 mod wording_tests {
     use super::*;
+    use crate::ir::SpanFields;
     use serde_json::json;
 
     fn span() -> SourceSpan {
-        SourceSpan {
+        SourceSpan::from(SpanFields {
             card_id: "synthetic".into(),
             card_no: "synthetic-printing".into(),
             face: "f:0123456789abcdef0123456789abcdef".into(),
@@ -63,7 +64,7 @@ mod wording_tests {
             scope: "private-scope".into(),
             fragment: Some("private-fragment".into()),
             author_path: "/private-author-coordinate".into(),
-        }
+        })
     }
 
     #[test]
