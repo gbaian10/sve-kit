@@ -181,11 +181,11 @@ impl Game {
 
 #[cfg(all(test, feature = "runner"))]
 mod tests {
-    use super::{Game, PlayerId};
+    use super::{Game, PlayerId, Result};
     use crate::game::repository;
     use serde_json::{Value, json};
 
-    fn position(hand: &str, ex: &str, pp: u8, field: &[&str]) -> Game {
+    fn position(hand: &str, ex: &str, pp: u8, field: &[&str]) -> Result<Game> {
         let field: Vec<_> = field
             .iter()
             .enumerate()
@@ -206,39 +206,36 @@ mod tests {
             &Value::Null,
             "unaffordable-play",
         )
-        .unwrap()
     }
 
     #[test]
     fn unaffordable_intrinsic_play_skips_only_the_probes_it_proves() {
         let actor = PlayerId { seat: 1 };
-        // (hand, EX golem token, PP, field, holder, skips the probe, menu offers it)
-        for (pp, field, holder, skipped, offered) in [
-            (0, &[][..], "hand", true, false),
-            (1, &[][..], "hand", false, true),
-            (1, &[][..], "ex", true, false),
+        // The EX zone always holds a cost-2 Golem token.
+        // (hand card, PP, field, holder, skips the probe, menu offers it)
+        for (hand, pp, field, holder, skipped, offered) in [
+            ("BP01-171", 0, &[][..], "hand", true, false),
+            ("BP01-171", 1, &[][..], "hand", false, true),
+            ("BP01-171", 1, &[][..], "ex", true, false),
             // The field's static cost reduction makes the Golem token affordable.
-            (1, &["BP01-055"][..], "ex", false, true),
+            ("BP01-171", 1, &["BP01-055"][..], "ex", false, true),
+            // The card's own cost modifiers are left to the probe.
+            ("BP01-104", 0, &[][..], "hand", false, false),
             // A Spell is left to the probe.
-            (0, &[][..], "hand-spell", false, false),
+            ("BP01-056", 0, &[][..], "hand", false, false),
         ] {
-            let (hand, holder) = if holder == "hand-spell" {
-                ("BP01-056", "hand")
-            } else {
-                ("BP01-171", holder)
-            };
-            let game = position(hand, "BP01-T09", pp, field);
+            let game = position(hand, "BP01-T09", pp, field).unwrap();
             let slot = game.locate(holder).unwrap();
             let kind = game.object_type(slot).unwrap();
             assert_eq!(
                 game.intrinsic_play_unaffordable(slot, kind, actor).unwrap(),
                 skipped,
-                "{holder} with {pp} PP and {field:?}"
+                "{hand} at {holder} with {pp} PP and {field:?}"
             );
             assert_eq!(
                 game.main_card_declaration_available(holder, actor).unwrap(),
                 offered,
-                "{holder} with {pp} PP and {field:?}"
+                "{hand} at {holder} with {pp} PP and {field:?}"
             );
         }
     }

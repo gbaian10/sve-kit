@@ -615,7 +615,8 @@ impl Game {
             .unwrap_or_default();
         let in_ex = object.zone == "ex";
         // Only these faces and origins prepare an intrinsic play; the probe's rule movement
-        // accepts only these counters, and the counters it takes stay below their limits.
+        // accepts only these counters, and the generation, epoch and play clock it advances
+        // must not overflow.
         if cost <= current
             || !(matches!(kind, "フォロワー" | "アミュレット")
                 || (in_ex
