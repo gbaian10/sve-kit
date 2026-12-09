@@ -476,6 +476,15 @@ impl Game {
         Ok(Cow::Owned(traits))
     }
 
+    /// `card_traits` as a list, sharing the printed one when no active grant adds a trait.
+    pub(in crate::game) fn card_trait_list(&self, holder: impl Locate) -> Result<Arc<[String]>> {
+        let holder = self.locate(holder)?;
+        Ok(match self.card_traits(holder)? {
+            Cow::Borrowed(_) => Arc::clone(&self.printed_face(self.object(holder)?)?.trait_list),
+            Cow::Owned(traits) => traits.into_iter().collect(),
+        })
+    }
+
     pub(in crate::game::internal) fn internal_has_granted_definitions(&self) -> bool {
         self.card_runtime.definitions.grants_definition
             || self.state.ir_keywords.values().any(|state| {

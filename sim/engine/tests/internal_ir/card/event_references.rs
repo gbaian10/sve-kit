@@ -408,9 +408,9 @@ fn event_references_convert_only_what_the_event_froze() {
         properties: CardProperties {
             card: "unit-follower".into(),
             face: native_face,
-            names: Vec::new(),
+            names: Arc::from([]),
             kind: String::new(),
-            traits: Vec::new(),
+            traits: Arc::from([]),
             owner: Viewer::P1,
             controller: Viewer::P1,
             state: None,

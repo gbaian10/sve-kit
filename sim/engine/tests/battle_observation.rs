@@ -166,8 +166,8 @@ fn restored_reverse_face_uses_its_own_facts_only_for_the_authorized_viewer() {
     let restored: Game = serde_json::from_value(stored.clone()).unwrap();
     let owner = restored.observe(Viewer::P1).unwrap();
     let hand = card(&owner, Viewer::P1, ObservedZone::Hand);
-    assert_eq!(hand.properties.names, ["back"]);
-    assert_eq!(hand.properties.traits, ["reverse trait"]);
+    assert_eq!(*hand.properties.names, ["back"]);
+    assert_eq!(*hand.properties.traits, ["reverse trait"]);
     let opponent = restored.observe(Viewer::P2).unwrap();
     assert_eq!(opponent, original.observe(Viewer::P2).unwrap());
     assert_eq!(serde_json::to_value(restored).unwrap(), stored);

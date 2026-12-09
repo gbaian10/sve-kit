@@ -1,6 +1,7 @@
 use super::*;
 use crate::game::player::ObjectHandle;
 use crate::game::player::observation::{CardProperties, TextProvenance};
+use alloc::sync::Arc;
 use sve_battle_contract::CardRef;
 
 /// Stands in for the board projection: a native card number is its printing, and a native
@@ -47,9 +48,9 @@ fn card(number: &str, handle: Option<&str>) -> EventCard {
         properties: CardProperties {
             card: number.to_owned(),
             face: 0,
-            names: vec![number.to_owned()],
+            names: Arc::from([number.to_owned()]),
             kind: "follower".to_owned(),
-            traits: Vec::new(),
+            traits: Arc::from([]),
             owner: Viewer::P1,
             controller: Viewer::P1,
             state: None,

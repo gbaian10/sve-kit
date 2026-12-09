@@ -7,6 +7,7 @@ use crate::ir::{Position, SnapshotId};
 use crate::{Result, invalid};
 use alloc::borrow::Cow;
 use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::sync::Arc;
 use core::slice::from_ref;
 use serde_json::{Value, json};
 
@@ -242,6 +243,25 @@ impl Game {
         let slot = self.locate(id)?;
         let (card, face, printing) = self.information_face(self.object(slot)?)?;
         self.card_names_for_print(slot, card, face, printing)
+    }
+
+    /// `card_names`, sharing the printed rules name when no alias adds a name.
+    pub(super) fn card_name_list(&self, id: impl Locate) -> Result<Arc<[String]>> {
+        let slot = self.locate(id)?;
+        let object = self.object(slot)?;
+        let (card, face, printing) = self.information_face(object)?;
+        let rules = self.catalog.rules_name_list_at(printing, card, face)?;
+        let [rules_name] = &**rules;
+        if !self.card_runtime.is_empty()
+            && self
+                .internal_printed_name_aliases(card, face, printing, object.zone == "field")?
+                .any(|alias| rules_name != alias)
+        {
+            return self
+                .card_names_for_print(slot, card, face, printing)
+                .map(Arc::from);
+        }
+        Ok(Arc::<[String; 1]>::clone(rules))
     }
 
     pub(super) fn card_names_for_print(
