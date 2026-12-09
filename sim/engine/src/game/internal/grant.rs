@@ -1293,6 +1293,7 @@ impl Game {
         })
     }
 
+    // `intrinsic_play_unaffordable` must rule out every play-cost input read here.
     pub(in crate::game::internal) fn internal_granted_play_delta(
         &self,
         holder: &str,

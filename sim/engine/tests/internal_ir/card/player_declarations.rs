@@ -352,3 +352,80 @@ fn player_declarations_rng_does_not_choose_intents_or_run_the_spell_body() {
         "The body consumes genuinely different private RNG streams only after declaration"
     );
 }
+
+#[test]
+fn player_declarations_unaffordable_play_is_omitted_even_where_the_probe_would_fail() {
+    // An anonymous Resolution member makes the probe's move fail before payment.
+    // (anomaly, PP, whether the menu offers the play; `None` is an engine fault)
+    for (resolution, pp, offered) in [
+        (false, 0, Some(false)),
+        (false, 1, Some(true)),
+        (true, 0, Some(false)),
+        (true, 1, None),
+    ] {
+        let mut initial = setup(1, json!([]));
+        initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"f","card":"unit-follower"}]);
+        initial["players"]["P2"]["zones"]["field"] = json!([]);
+        if resolution {
+            initial["players"]["P1"]["zones"]["resolution"] = json!([{"filler":null}]);
+        }
+        initial["players"]["P1"]["pp"] = json!({"current":pp,"max":1});
+        let game = board(
+            &initial,
+            &card(vec![]),
+            &card(vec![]),
+            "unaffordable-anomaly",
+        );
+        let menu = (game.input(Viewer::P1) != Input::EngineFault)
+            .then(|| has_play(&question(&game, Viewer::P1)));
+        assert_eq!(menu, offered, "resolution {resolution} with {pp} PP");
+    }
+}
+
+#[test]
+fn player_declarations_copied_cost_does_not_hide_a_payable_play() {
+    // Moving to Resolution clears the copy, so the physical cost of 1 is paid.
+    let (snapshot, registry, _) = catalog_documents(&json!("1"));
+    let large = json!({"number":"unit-large","faces":[{"name":"unit-large","card_class":"ニュートラル",
+        "card_type":"フォロワー","cost":"2","power":"2","hp":"3","traits":[],"text":null,"sections":[]}]});
+    let snapshot = format!("{snapshot}\n{large}");
+    let document = json!({"format":1_i32,"kind":"fixture_cards","cards":{
+        "unit-spell":{"status":"complete"},"unit-follower":{"status":"complete"},
+        "unit-amulet":{"status":"complete"},"unit-large":{"status":"complete"}
+    }})
+    .to_string();
+    let catalog = Arc::new(
+        Catalog::from_fixture_documents(&snapshot, &registry, &[("unit.yaml".into(), document)])
+            .unwrap(),
+    );
+    for (copied, pp, offered) in [(false, 1, true), (true, 1, true), (true, 0, false)] {
+        let mut initial = setup(1, json!([]));
+        initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"f","card":"unit-follower"}]);
+        initial["players"]["P2"]["zones"]["field"] = json!([]);
+        initial["players"]["P1"]["pp"] = json!({"current":pp,"max":1});
+        let game = Game::new(
+            Arc::clone(&catalog),
+            &initial,
+            &Value::Null,
+            &Value::Null,
+            "copied-cost",
+        )
+        .unwrap();
+        let mut saved = serde_json::to_value(&game).unwrap();
+        if copied {
+            let face = json!({"card":"unit-large","face":0_u8});
+            saved["state"]["objects"]["f"]["copied_characteristics"] =
+                json!({"print":face,"cost":face,"replaced_form":null});
+        }
+        let mut game: Game = serde_json::from_value(saved).unwrap();
+        for number in ["unit-spell", "unit-follower", "unit-amulet", "unit-large"] {
+            game.load_internal_card(number, &card(vec![])).unwrap();
+        }
+        game.advance_player_input();
+        assert_eq!(
+            has_play(&question(&game, Viewer::P1)),
+            offered,
+            "copied {copied} with {pp} PP"
+        );
+    }
+}

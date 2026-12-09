@@ -1,8 +1,10 @@
 use super::super::number_plan::CostConditionPlan;
 use super::super::observation::EffectOrigin;
 use super::super::{Execution, InstructionOutcome, player_id};
-use super::{Ability, Game, Located, Result, invalid, unsupported};
+use super::{Ability, Game, Located, Result, invalid, seat_name, triggers, unsupported};
 use crate::game::internal::duration::{EffectEnd, TurnInterval};
+use crate::game::object_state::ObjectNumber;
+use crate::game::object_table::ObjectSlot;
 use crate::game::player::Viewer;
 use crate::game::player::observation::InstalledEffect;
 use crate::ir::public_numbers;
@@ -452,6 +454,7 @@ impl Game {
             self.card_runtime.other_costs.retain(|cost| !consumed(cost));
         }
     }
+    // `intrinsic_play_unaffordable` must rule out every play-cost input read here.
     pub(super) fn internal_other_play_cost_parts(
         &self,
         execution: &Execution,
@@ -519,6 +522,7 @@ impl Game {
         Ok((Cow::Owned(quote), matching))
     }
 
+    // `intrinsic_play_unaffordable` must rule out every play-cost input read here.
     fn player_cost_parts(
         &self,
         execution: &Execution,
@@ -579,6 +583,96 @@ impl Game {
             }
         }
         Ok((base, delta))
+    }
+}
+
+impl Game {
+    /// Whether the menu can skip the probe: the printed play cost exceeds PP and no input of
+    /// `quote_card_cost` can change it. `false` leaves the decision to the probe.
+    pub(super) fn intrinsic_play_unaffordable(
+        &self,
+        holder: ObjectSlot,
+        kind: &str,
+        actor: PlayerId,
+    ) -> Result<bool> {
+        let object = self.object(holder)?;
+        let Ok(cost) = self.printed_face(object)?.cost.play_amount() else {
+            return Ok(false);
+        };
+        let current = self
+            .player(seat_name(actor)?)?
+            .pp
+            .current()
+            .unwrap_or_default();
+        let in_ex = object.zone == "ex";
+        // The probe's intrinsic play, rule movement and counters accept only these; the
+        // generation, epoch and play clock it advances must not overflow.
+        if cost <= current
+            || !(matches!(kind, "フォロワー" | "アミュレット")
+                || (in_ex
+                    && matches!(
+                        kind,
+                        "フォロワー・トークン"
+                            | "アミュレット・トークン"
+                            | "フォロワー・アドバンス"
+                    )))
+            || object.state.counters().is_some_and(|counters| {
+                !counters.values().all(|count| {
+                    count
+                        .as_i64()
+                        .is_some_and(|count| count >= 0 && (in_ex || count == 0))
+                })
+            })
+            // Moving to Resolution drops the copy. Outside EX it also resets the face and
+            // evolution link, but `card_play_permission` has already rejected cards with them.
+            || object.copied_characteristics.is_some()
+            || object.generation == u64::MAX
+            || self.state.ir_epoch.value() == u64::MAX
+            || self.state.ir_play_clock.value() == u64::MAX
+        {
+            return Ok(false);
+        }
+        let id = self.slot_id(holder)?;
+        if object.state.has_number(ObjectNumber::Cost)
+            || self.state.ir_cost.contains_key(id)
+            || self.state.ir_keywords.contains_key(id)
+            || self
+                .card_runtime
+                .other_costs
+                .iter()
+                .any(|effect| effect.kind == CostKind::Play)
+            || !self
+                .card_runtime
+                .definitions
+                .cards
+                .get(&object.card)
+                .is_some_and(|card| card.card().card_play_costs.is_empty())
+        {
+            return Ok(false);
+        }
+        for source in self.field_slots() {
+            let source = source?;
+            // Leaving EX snapshots every field observer, which can fail; the probe reports that.
+            if in_ex
+                && self
+                    .internal_printed_abilities(source)?
+                    .iter()
+                    .any(|ability| triggers::observes_ex_departure(&ability.node))
+            {
+                return Ok(false);
+            }
+            if self.effective_printing_loaded(source)?
+                && self
+                    .internal_local_abilities(source)?
+                    .iter()
+                    .any(|ability| static_declarations::contains(&ability.node, Family::Cost))
+            {
+                return Ok(false);
+            }
+        }
+        // The probe checks these first and reports their failure, not the payment's.
+        self.check_internal_resources()?;
+        Ok(true)
     }
 }
 

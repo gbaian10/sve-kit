@@ -52,9 +52,27 @@ impl Game {
             }
         }
         self.check_card_play_context(holder, actor)?;
+        if self.intrinsic_play_unaffordable(slot, kind, actor)? {
+            // Tests still run the probe: it must not find the play payable, but may fail on an
+            // inconsistent position, which the shortcut reports as unplayable.
+            #[cfg(debug_assertions)]
+            self.check_unaffordable(holder, actor);
+            return Ok(false);
+        }
         let mut probe = self.declaration_probe();
         let execution = probe.prepare_permitted_card_execution(holder, actor, None);
         probe.declaration_payable(execution)
+    }
+
+    #[cfg(debug_assertions)]
+    fn check_unaffordable(&self, holder: &str, actor: PlayerId) {
+        let mut probe = self.declaration_probe();
+        let execution = probe.prepare_permitted_card_execution(holder, actor, None);
+        let probed = probe.declaration_payable(execution);
+        debug_assert!(
+            !matches!(probed, Ok(true)),
+            "unaffordable {holder} probed as payable"
+        );
     }
 
     fn main_activation_candidates(
@@ -159,5 +177,84 @@ impl Game {
             actor.player(),
             declared,
         )
+    }
+}
+
+#[cfg(all(test, feature = "runner"))]
+mod tests {
+    use super::{Game, PlayerId, Result};
+    use crate::game::player::{Input, MainIntentKind, QuestionShape, Viewer};
+    use crate::game::repository;
+    use serde_json::{Value, json};
+
+    fn position(hand: &str, ex: &str, pp: u8, field: &[&str]) -> Result<Game> {
+        let field: Vec<_> = field
+            .iter()
+            .enumerate()
+            .map(|(slot, card)| json!({"id":format!("field-{slot}"),"card":card}))
+            .collect();
+        Game::from_selected_effects(
+            repository::selection().clone(),
+            &json!({
+                "history":"explicit",
+                "turn":{"active":"P1","first_player":"P1","phase":"main","elapsed_turns":{"P1":4_u8,"P2":3_u8}},
+                "players":{
+                    "P1":{"leader":{"life":20_u8},"pp":{"current":pp,"max":5_u8},
+                        "zones":{"hand":[{"id":"hand","card":hand}],"ex":[{"id":"ex","card":ex}],"field":field}},
+                    "P2":{"leader":{"life":20_u8},"pp":{"current":0_u8,"max":5_u8}}
+                }
+            }),
+            &Value::Null,
+            &Value::Null,
+            "unaffordable-play",
+        )
+    }
+
+    /// Whether the public main menu offers to play `number`; `None` without a main menu.
+    fn menu_offers(game: &mut Game, number: &str) -> Option<bool> {
+        game.advance_player_input();
+        let Input::Question(question) = game.input(Viewer::P1) else {
+            return None;
+        };
+        let QuestionShape::ActionWindow(actions) = question.shape else {
+            return None;
+        };
+        Some(actions.intents.iter().any(
+            |intent| matches!(&intent.kind, MainIntentKind::Play { card } if card.properties.card == number),
+        ))
+    }
+
+    // The public menu cannot show whether the probe ran, so the helper is asserted directly.
+    #[test]
+    fn unaffordable_intrinsic_play_skips_only_the_probes_it_proves() {
+        let actor = PlayerId { seat: 1 };
+        // The EX zone always holds a cost-2 Golem token.
+        // (hand card, PP, field, holder, skips the probe, menu offers it)
+        for (hand, pp, field, holder, skipped, offered) in [
+            ("BP01-171", 0, &[][..], "hand", true, false),
+            ("BP01-171", 1, &[][..], "hand", false, true),
+            ("BP01-171", 1, &[][..], "ex", true, false),
+            // The field's static cost reduction makes the Golem token affordable.
+            ("BP01-171", 1, &["BP01-055"][..], "ex", false, true),
+            // The card's own cost modifiers are left to the probe.
+            ("BP01-104", 0, &[][..], "hand", false, false),
+            // A Spell is left to the probe.
+            ("BP01-056", 0, &[][..], "hand", false, false),
+        ] {
+            let mut game = position(hand, "BP01-T09", pp, field).unwrap();
+            let slot = game.locate(holder).unwrap();
+            let kind = game.object_type(slot).unwrap();
+            assert_eq!(
+                game.intrinsic_play_unaffordable(slot, kind, actor).unwrap(),
+                skipped,
+                "{hand} at {holder} with {pp} PP and {field:?}"
+            );
+            let number = if holder == "ex" { "BP01-T09" } else { hand };
+            assert_eq!(
+                menu_offers(&mut game, number),
+                Some(offered),
+                "{hand} at {holder} with {pp} PP and {field:?}"
+            );
+        }
     }
 }

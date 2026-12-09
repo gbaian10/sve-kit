@@ -2596,6 +2596,7 @@ fn independent_selector(selector: &Selector) -> bool {
 }
 
 impl Game {
+    // `intrinsic_play_unaffordable` must rule out every play-cost input read here.
     pub(super) fn prepare_intrinsic_card_play(&self, execution: &mut Execution) -> Result<()> {
         execution.field_entry = !execution.spell;
         let additional = self.internal_additional(execution)?;

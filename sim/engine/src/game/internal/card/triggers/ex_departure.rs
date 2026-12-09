@@ -22,6 +22,10 @@ fn filter(ability: &Ability) -> Option<ExDepartureFilter> {
     };
     ExDepartureFilter::parse(*binding, predicate)
 }
+pub(in crate::game::internal::card) fn observes_ex_departure(ability: &Ability) -> bool {
+    filter(ability).is_some()
+}
+
 pub(super) fn check_header(ability: &Ability) -> Result<bool> {
     if filter(ability).is_none() {
         return Ok(false);

@@ -221,6 +221,7 @@ impl Game {
         }
     }
 
+    // `intrinsic_play_unaffordable` must rule out every play-cost input read here.
     pub(in crate::game::internal) fn internal_installed_play_parts(
         &self,
         id: &str,
