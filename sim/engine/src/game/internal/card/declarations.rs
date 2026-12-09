@@ -261,8 +261,9 @@ mod tests {
             ("BP01-171", 1, &["BP01-055"][..], "ex", false, true),
             // The card's own cost modifiers are left to the probe.
             ("BP01-104", 0, &[][..], "hand", false, false),
-            // A Spell is left to the probe.
-            ("BP01-056", 0, &[][..], "hand", false, false),
+            // A Spell pays its printed cost first, quoted like a field card's.
+            ("BP01-056", 3, &[][..], "hand", true, false),
+            ("BP01-056", 4, &[][..], "hand", false, true),
         ] {
             let mut game = position(hand, "BP01-T09", pp, field).unwrap();
             let slot = game.locate(holder).unwrap();

@@ -634,8 +634,10 @@ impl Game {
         let in_ex = object.zone == "ex";
         // The probe's intrinsic play, rule movement and counters accept only these; the
         // generation, epoch and play clock it advances must not overflow.
+        let spell = matches!(kind, "スペル" | "スペル・アドバンス");
         if cost <= current
             || !(matches!(kind, "フォロワー" | "アミュレット")
+                || spell
                 || (in_ex
                     && matches!(
                         kind,
@@ -673,7 +675,10 @@ impl Game {
                 .definitions
                 .cards
                 .get(&object.card)
-                .is_some_and(|card| card.card().card_play_costs.is_empty())
+                .is_some_and(|card| {
+                    card.card().card_play_costs.is_empty()
+                        && (!spell || spell_pays_printed_cost_first(&card.card().abilities))
+                })
         {
             return Ok(false);
         }
@@ -751,4 +756,25 @@ impl Game {
         }
         Ok(total)
     }
+}
+
+/// Whether the card's only Spell first pays a fixed PP step, which a card payment quotes.
+fn spell_pays_printed_cost_first(abilities: &[Located<Ability>]) -> bool {
+    let mut spells = abilities
+        .iter()
+        .filter(|ability| ability.node.kind == AbilityKind::Spell);
+    let (Some(spell), None) = (spells.next(), spells.next()) else {
+        return false;
+    };
+    !super::resource_entry::intrinsic(&spell.node)
+        && spell.node.play.as_ref().is_some_and(|play| {
+            matches!(&play.costs, CostSpec::Ordered { steps } if steps.first().is_some_and(|step| {
+                matches!(step.instruction.action, Action::Resource {
+                    player: PlayerRef::Controller {},
+                    resource: Resource::PpCurrent,
+                    operation: ResourceOperation::Pay,
+                    amount: Expr::Literal(_),
+                })
+            }))
+        })
 }
