@@ -294,9 +294,8 @@ repos:
         entry: mise run vulture
         pass_filenames: false
         files: ^(carddb/|mise\.toml$|\.github/ci/vulture\.py$|\.pre-commit-config\.yaml$)
-      # One run covers every Python file except scan (the workspace, CI helpers, tools and PEP 723
-      # scripts in their own environments) with the settings in the root pyproject.toml. A change in one
-      # file can break another, so it checks everything on every commit.
+      # One run checks every Python file except scan, PEP 723 scripts in their own environments; a change
+      # in one file can break another, so it runs on every commit.
       - id: ty
         name: ty (all Python except scan)
         language: system

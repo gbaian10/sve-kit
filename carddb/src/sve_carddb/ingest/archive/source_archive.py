@@ -11,7 +11,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
-from typing import TYPE_CHECKING, Literal, cast
+from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
@@ -359,7 +359,7 @@ def _seal_attempt(  # ruff: ignore[complex-structure, too-many-branches, too-man
                     "unsafe_path"
                     if isinstance(exc, UnsafePathError)
                     else "hash_mismatch"
-                    if isinstance(cast("object", exc), CorruptDataError)
+                    if isinstance(exc, CorruptDataError)
                     else "missing_raw"
                 )
                 missing.append(

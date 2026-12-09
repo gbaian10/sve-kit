@@ -98,6 +98,10 @@ class DirectTestTests(unittest.TestCase):
             "carddb/tests/core/test_yaml_reader.py": python,
             "publish/pyproject.toml": python | {"card_data", "rust"},
             "publish/src/sve_publish/gc.py": python,
+            "web/scripts/rules/parse_pdf.py": {"python", "web"},
+            "web/scripts/rules/parse_pdf.py.lock": {"python", "web"},
+            "sim/selfplay/benches/engine/profile.py": {"python", "rust"},
+            "scan/src/sve_scan/det.py": {"scan"},
             "README.md": set(),
         }
         for path, expected in cases.items():
