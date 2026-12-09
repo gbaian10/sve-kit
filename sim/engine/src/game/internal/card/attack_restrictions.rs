@@ -2,6 +2,7 @@ use super::super::duration::{TurnInterval, TurnWindow};
 use super::super::observation::EffectOrigin;
 use super::super::{Execution, InstructionOutcome, Slot};
 use crate::game::object_state::ObjectNumber;
+use crate::game::object_table::ObjectSlot;
 use crate::game::other;
 use crate::game::player::Viewer;
 use crate::game::player::observation::InstalledEffect;
@@ -121,10 +122,11 @@ impl Game {
     pub(in crate::game::internal) fn observed_attack_locks(
         &self,
         perspective: Viewer,
-        holder: &str,
+        slot: ObjectSlot,
     ) -> Result<Vec<InstalledEffect>> {
         use crate::game::player::observation::{InstalledChange, InstalledEffect, viewer};
-        let object = self.object(holder)?;
+        let holder = self.slot_id(slot)?;
+        let object = self.object(slot)?;
         self.state
             .ir_attack_restrictions
             .iter()

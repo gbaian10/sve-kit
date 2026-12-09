@@ -687,8 +687,9 @@ impl Game {
         let origin = if let Some(origin) = &ability.grant {
             self.granted_text_origin(holder, origin)?
         } else {
-            let generation = self.object(holder)?.generation;
-            let (card, _) = self.internal_effective_print(holder)?;
+            let slot = self.locate(holder)?;
+            let generation = self.object(slot)?.generation;
+            let (card, _) = self.internal_effective_print(slot)?;
             let record = EffectOrigin::definition(
                 self,
                 holder,
@@ -696,7 +697,7 @@ impl Game {
                 &card,
                 &ability.definition.located().source,
             )?;
-            SourceIdentity::holder(self, holder, generation)
+            SourceIdentity::holder(self, slot, generation)
                 .and_then(|identity| record.printed(identity))
         };
         origin
@@ -1336,10 +1337,11 @@ impl Game {
     pub(super) fn observed_grant_effects(
         &self,
         perspective: Viewer,
-        holder: &str,
+        slot: ObjectSlot,
     ) -> Result<Vec<InstalledEffect>> {
         use crate::game::player::observation::GrantedDefinition;
-        let object = self.object(holder)?;
+        let holder = self.slot_id(slot)?;
+        let object = self.object(slot)?;
         let zone = match object.zone.as_str() {
             "field" => ZoneKind::Field,
             "ex" => ZoneKind::Ex,
@@ -1357,7 +1359,7 @@ impl Game {
                     .iter()
                     .any(|grant| !grant.definitions.is_empty())
             }) {
-            self.internal_effective_abilities(holder)?
+            self.internal_effective_abilities(slot)?
         } else {
             Shared::empty()
         };
@@ -1371,7 +1373,7 @@ impl Game {
             .flat_map(|state| &state.grants)
         {
             let provider = grant.origin.provider();
-            let unsuppressed = !self.internal_suppresses_grant(holder, &grant.origin);
+            let unsuppressed = !self.internal_suppresses_grant(slot, &grant.origin);
             if !grant.keywords.is_empty() {
                 let keywords = grant
                     .keywords

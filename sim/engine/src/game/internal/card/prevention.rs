@@ -5,6 +5,7 @@ use super::super::{Execution, InstructionOutcome, Slot, admission, player_id, se
 use super::{Ability, Game, Located, Result, unsupported};
 use crate::game::damage::{DamageReplacement, damage_flags};
 use crate::game::internal::duration::{EffectEnd, TurnInterval};
+use crate::game::object_table::ObjectSlot;
 use crate::game::player::ObjectHandle;
 use crate::game::player::Viewer;
 use crate::game::player::observation::InstalledEffect;
@@ -549,9 +550,10 @@ impl Game {
     pub(in crate::game::internal) fn observed_card_preventions(
         &self,
         perspective: Viewer,
-        holder: &str,
+        slot: ObjectSlot,
     ) -> Result<Vec<InstalledEffect>> {
-        let object = self.object(holder)?;
+        let holder = self.slot_id(slot)?;
+        let object = self.object(slot)?;
         self.state.ir_preventions.iter().filter(|effect| {
             let matches = |members: &[Member]| members.iter().any(|member| member.id == holder && member.generation == object.generation);
             object.zone == "field" && (matches!(&effect.recipients, Some(Targets::Objects(members)) if matches(members)) || effect.sources.as_ref().is_some_and(|members| matches(members)))

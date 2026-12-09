@@ -45,8 +45,14 @@ pub struct Relationship {
 impl Game {
     pub(super) fn observed_relationships(&self, perspective: Viewer) -> Result<Vec<Relationship>> {
         let mut relationships = BTreeSet::new();
-        for object in self.state.objects.values() {
-            if !self.player_knows_object(perspective, &object.id) {
+        for (slot, key, object) in self.state.objects.iter_slots() {
+            // A restored save's embedded ID can name another entry, or none.
+            let known = if key == object.id {
+                self.player_knows_slot(perspective, slot)
+            } else {
+                self.player_knows_object(perspective, &object.id)
+            };
+            if !known {
                 continue;
             }
             match object.zone.as_str() {

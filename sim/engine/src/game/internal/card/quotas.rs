@@ -3,7 +3,7 @@ use super::super::grant::{EffectiveAbility, granted_instance_key};
 use super::{GrantedInstanceKey, PrintedInstanceKey};
 use crate::game::Game;
 use crate::game::internal::player_id;
-use crate::game::object_table::ObjectIdentities;
+use crate::game::object_table::{ObjectIdentities, ObjectSlot};
 use crate::game::player::Viewer;
 use crate::game::player::observation::AbilityQuota;
 use crate::ir::{AbilityInstanceId, TurnId};
@@ -49,16 +49,16 @@ impl Game {
     pub(in crate::game) fn observed_quotas(
         &self,
         perspective: Viewer,
-        holder: &str,
+        slot: ObjectSlot,
     ) -> Result<Vec<AbilityQuota>> {
-        let object = self.object(holder)?;
+        let holder = self.slot_id(slot)?;
+        let object = self.object(slot)?;
         let turn = self.state.schedule.current()?;
-        if !self.player_knows_object(perspective, holder) || !self.is_object_printing_loaded(object)
-        {
+        if !self.player_knows_slot(perspective, slot) || !self.is_object_printing_loaded(object) {
             return Err(invalid("ability quota context unavailable"));
         }
         let abilities = self
-            .internal_effective_abilities(holder)?
+            .internal_effective_abilities(slot)?
             .iter()
             .filter_map(|ability| {
                 let limit = ability
@@ -84,7 +84,8 @@ impl Game {
         };
         let mut result = vec![];
         for (ability, limit) in abilities {
-            let instance = self.previewed_instance(holder, &ability, &identities, &mut preview)?;
+            let instance =
+                self.previewed_instance(holder, slot, &ability, &identities, &mut preview)?;
             let source_text = self
                 .activation_text_source(holder, &ability, perspective)?
                 .ok_or_else(|| invalid("unavailable quota provenance"))?;
@@ -105,6 +106,7 @@ impl Game {
     fn previewed_instance(
         &self,
         holder: &str,
+        slot: ObjectSlot,
         ability: &EffectiveAbility,
         identities: &ObjectIdentities,
         preview: &mut InstancePreview,
@@ -114,11 +116,10 @@ impl Game {
             let key = granted_instance_key(holder, reference, origin, ability.node.id);
             let existing = self.card_runtime.keyword_instances.get().get(&key).copied();
             let instance = preview.instance(existing, || InstanceKey::Granted(Box::new(key)))?;
-            player_id(&self.object(holder)?.controller)?;
+            player_id(&self.object(slot)?.controller)?;
             Ok(instance)
         } else {
-            player_id(&self.object(holder)?.controller)?;
-            let slot = self.locate(holder)?;
+            player_id(&self.object(slot)?.controller)?;
             let printed = self.printed_holder_in(holder, slot, identities)?;
             let key = printed.key(ability.node.id);
             let existing = self.card_runtime.instances.get().get(&key).copied();
