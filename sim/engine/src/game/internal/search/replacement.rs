@@ -168,7 +168,7 @@ impl Game {
             player,
             outcome,
             deck: self.internal_known_deck(seat_name(player)?)?,
-            snapshot: SnapshotId(self.state.ir_epoch),
+            snapshot: SnapshotId(self.state.ir_epoch.value()),
             destinations,
         };
         self.internal_wait(
@@ -216,7 +216,7 @@ impl Game {
         answer: SearchReplacementAnswer,
     ) -> Result<()> {
         if self.internal_known_deck(seat_name(wait.player)?)? != wait.deck
-            || self.state.ir_epoch
+            || self.state.ir_epoch.value()
                 != wait
                     .snapshot
                     .0

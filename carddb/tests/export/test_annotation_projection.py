@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -20,6 +21,9 @@ from sve_carddb.export.transport import Batch, Ownership, export_snapshot
 from ..support.snapshot_media_fixtures import media_rows
 from ..support.snapshot_project_fixtures import TEXT, decisions, populate, schema
 from .test_snapshot_project import projected
+
+if TYPE_CHECKING:
+    from pydantic import JsonValue
 
 
 def annotation(unit: str, *, empty: bool = False) -> AnnotationSet:
@@ -206,7 +210,10 @@ def test_reader_rejects_annotation_uses_outside_source_field_partition() -> None
             )
             for table in ("field_annotation", "annotation_set", "annotation_concept")
         ]
-        manifest = view.metadata | {"languages": ["ja", "zh-Hant"], "regions": ["jp"]}
+        manifest: dict[str, JsonValue] = view.metadata | {
+            "languages": ["ja", "zh-Hant"],
+            "regions": ["jp"],
+        }
         validate_view(view.tables, manifest, fragments)
         for fragment in fragments:
             fragment.value["partition"] = "detail"

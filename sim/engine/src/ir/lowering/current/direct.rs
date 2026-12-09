@@ -5,7 +5,7 @@ use crate::ir::lowering::{
     CardCoordinates, ExpandedLowerer, LoweringError, ability_entries, ast, decode, error,
     pointer_key,
 };
-use crate::ir::{Nat, SourceSpan};
+use crate::ir::{Nat, SourceSpan, SpanFields};
 use alloc::collections::{BTreeMap, BTreeSet};
 use serde::Deserialize;
 use serde_json::Value;
@@ -93,7 +93,7 @@ pub(in crate::ir::lowering) fn source_span(
     {
         return Err(invalid(path));
     }
-    Ok(SourceSpan {
+    Ok(SourceSpan::from(SpanFields {
         card_id: identity.card_id.clone(),
         card_no: key.key.to_owned(),
         face: face.clone(),
@@ -108,7 +108,7 @@ pub(in crate::ir::lowering) fn source_span(
         },
         fragment: None,
         author_path: path.to_owned(),
-    })
+    }))
 }
 
 type Line = (String, Option<u64>, u32);

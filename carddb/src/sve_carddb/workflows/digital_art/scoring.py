@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
+    from cv2.typing import MatLike
     from numpy.typing import NDArray
 
     from sve_carddb.workflows.digital_art.inputs import Bitmap, Gallery, Query, Run
@@ -73,7 +74,7 @@ def _read_scores(path: Path, size: int) -> list[int]:
     return [int(score) for score in np.frombuffer(raw, dtype="<u2")]
 
 
-def _panel(left: NDArray[np.generic], bitmap: Bitmap, score: int) -> bytes:
+def _panel(left: MatLike, bitmap: Bitmap, score: int) -> bytes:
     right = cv2.resize(
         _crop(bitmap, grey=False), (360, 270), interpolation=cv2.INTER_AREA
     )

@@ -259,7 +259,7 @@ impl Game {
             return SubmissionKind::Rejected;
         };
         if token.action
-            || token.epoch != self.state.ir_epoch
+            || token.epoch != self.state.ir_epoch.value()
             || token.serial != self.player_epoch
             || viewer.player() != question.actor
         {
@@ -410,7 +410,7 @@ impl Game {
 
     pub(super) fn main_question_token(&self) -> QuestionToken {
         QuestionToken {
-            epoch: self.state.ir_epoch,
+            epoch: self.state.ir_epoch.value(),
             serial: self.player_epoch,
             action: true,
         }
@@ -433,7 +433,7 @@ impl Game {
 
     fn player_decision_token(&self) -> QuestionToken {
         QuestionToken {
-            epoch: self.state.ir_epoch,
+            epoch: self.state.ir_epoch.value(),
             serial: self.player_epoch,
             action: false,
         }

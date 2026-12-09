@@ -620,7 +620,7 @@ class TestIdentityWireConstraints:
             first_record(obj(json.loads(identity_wire)))["kind"] == "product_identity"
         )
         with pytest.raises(ValidationError, match="frozen"):
-            loaded.envelope.records[0].data.product_id = "changed"  # type: ignore[misc]  # exercise the runtime frozen boundary
+            loaded.envelope.records[0].data.product_id = "changed"  # ty: ignore[invalid-assignment] -- exercise the runtime frozen boundary
 
 
 @pytest.mark.parametrize("area", ["shard", "record", "data", "match", "evidence"])

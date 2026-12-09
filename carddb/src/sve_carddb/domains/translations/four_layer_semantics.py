@@ -96,7 +96,7 @@ def classify_semantics(
         return _header(source, part, schema)
     if role == "reminder":
         return _reminder(source, part, terms, field)
-    if role != "body" or source.field not in {"effect", "section"}:
+    if source.field not in {"effect", "section"}:
         return None
     return _body(source, part, schema, terms, context)
 

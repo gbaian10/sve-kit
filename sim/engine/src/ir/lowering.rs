@@ -94,8 +94,8 @@ use super::{
     InstructionId, Int, IntOperation, KeywordId, Located, LookPurpose, Nat, NatRead, Node,
     ObjectFrozen, ObjectOperand, ObjectView, PaymentReference, PlayerRef, PlayerRelation,
     PlayerSet, Predicate, Program, ReceiptId, RecipientSet, ScopeId, SelectionView, Selector,
-    SourceSpan, StepwiseMode, TextQuantifier, TriggerCondition, TriggerSpec, WellFormedCardProgram,
-    ZoneKind,
+    SourceSpan, SpanFields, StepwiseMode, TextQuantifier, TriggerCondition, TriggerSpec,
+    WellFormedCardProgram, ZoneKind,
 };
 pub use current::published::ProgramFace;
 pub(crate) use current::published::lower_program;
@@ -2603,7 +2603,7 @@ fn source_span(
     if key.identity.is_some() {
         return Err(error("invalid_current_identity", path));
     }
-    Ok(SourceSpan {
+    Ok(SourceSpan::from(SpanFields {
         card_id: key.key.to_owned(),
         card_no: key.key.to_owned(),
         scope: match &entry.sources[0] {
@@ -2623,7 +2623,7 @@ fn source_span(
         line: entry.line,
         fragment: Some(text("/binding_id")?),
         author_path: path.to_owned(),
-    })
+    }))
 }
 
 fn effect_result(

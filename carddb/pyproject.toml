@@ -44,7 +44,6 @@ cli = ["sve-carddb[cli]"]
 
 dev = [
     "ruff>=0.17.6",
-    "mypy>=2.4.1",
     "commitizen>=4.20.1",
     "cz-conventional-gitmoji>=0.7.0",
     "taplo>=0.9.3",
@@ -53,11 +52,6 @@ dev = [
     "brotli-stubs>=1.2.1",
     "types-psutil>=7.2.2.20261122",
     "vulture>=2.16",
-]
-
-# Optional local check, run by hand (see CONTRIBUTING); kept out of the default groups because it bundles ~200 MB of Node.js.
-pyright = [
-    "pyright[nodejs]>=1.1.414",
 ]
 
 test = [
@@ -297,35 +291,6 @@ docstring-code-format = true
 skip-magic-trailing-comma = false # temporarily set true to collapse trailing commas
 
 
-## mypy
-# <https://mypy.readthedocs.io/en/stable/config_file.html>
-[tool.mypy]
-python_version = "3.14"
-plugins = ["pydantic.mypy"]
-files = ["."]
-exclude = ["playground"]
-strict = true
-pretty = true
-# <https://mypy.readthedocs.io/en/stable/error_code_list2.html>
-enable_error_code = [
-    "ignore-without-code",
-    "possibly-undefined",
-    "truthy-bool",
-    "truthy-iterable",
-    "redundant-expr",
-    "explicit-override",
-    "mutable-override",
-    "unused-awaitable",
-    "unimported-reveal",
-]
-
-[[tool.mypy.overrides]]
-module = [
-    "icecream",
-]
-ignore_missing_imports = true
-
-
 ## pyright
 # <https://microsoft.github.io/pyright/#/configuration>
 [tool.pyright]
@@ -345,8 +310,8 @@ enableExperimentalFeatures = true
 typeCheckingMode = "strict"
 
 # strict level
-reportUnnecessaryCast = "none"          # casts pyright deems unnecessary may be needed by mypy; mypy wins
-reportUntypedFunctionDecorator = "none" # disagrees with mypy; mypy wins
+reportUnnecessaryCast = "none"          # casts pyright deems unnecessary may be needed by ty; ty wins
+reportUntypedFunctionDecorator = "none" # disagrees with ty; ty wins
 reportUnknownLambdaType = "none"        # lambdas cannot be annotated
 reportMissingTypeStubs = "none"         # some packages ship no stubs
 

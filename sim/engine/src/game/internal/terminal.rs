@@ -52,6 +52,7 @@ impl Game {
         let epoch = self
             .state
             .ir_epoch
+            .value()
             .checked_add(1)
             .ok_or_else(|| invalid("IR epoch exhausted"))?;
         let interrupted = self.typed.take();
@@ -62,7 +63,7 @@ impl Game {
             progress
         });
         self.internal_terminal_cleanup();
-        self.state.ir_epoch = epoch;
+        self.set_ir_epoch(epoch);
         self.state.game = Some(GameOutcome {
             winner: Seat::parse(seat).map(Seat::opponent),
             rule: EndingRule::Concession,

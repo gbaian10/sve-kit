@@ -46,7 +46,7 @@ impl Game {
                 {
                     continue;
                 }
-                let execution = self.provider_execution(self.slot_id(provider)?, None)?;
+                let execution = self.provider_execution(provider, None)?;
                 for effect in &located.node.declarations {
                     let Some(shape) = projection(effect) else {
                         continue;

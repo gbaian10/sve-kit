@@ -28,7 +28,7 @@ impl Game {
                 let Some((who, objects, condition)) = spell_chain::projection(&located.node) else {
                     continue;
                 };
-                let execution = self.provider_execution(self.slot_id(provider)?, None)?;
+                let execution = self.provider_execution(provider, None)?;
                 if execution.player(self, who)? == player && execution.boolean(self, condition)?.0 {
                     replaced = true;
                     population.extend(

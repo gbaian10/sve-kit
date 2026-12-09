@@ -132,10 +132,11 @@ class Layout:
                     "printing", self.printings[string(owner["id"])], partition
                 )
         identifier = ""
+        key: list[JsonValue]
         if table in PRINT_TABLES:
             entity = string(row["id" if table == "printing" else "printing_id"])
             identifier = self.ownership.printing_home[entity]
-            key: list[JsonValue] = [entity]
+            key = [entity]
         elif table in ART_TABLES:
             entity = string(row["id" if table == "art" else "art_id"])
             identifier = string(

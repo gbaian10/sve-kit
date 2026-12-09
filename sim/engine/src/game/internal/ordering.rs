@@ -868,7 +868,7 @@ impl Game {
             let object = execution.reference(self, id)?;
             looked.push(RuntimeObjectView {
                 object,
-                snapshot: SnapshotId(self.state.ir_epoch),
+                snapshot: SnapshotId(self.state.ir_epoch.value()),
             });
         }
         execution.player_receipt_links.insert(
@@ -946,7 +946,7 @@ impl Game {
                 .state
                 .knowledge
                 .get(seat)
-                .is_some_and(|knowledge| knowledge.knows_location(id))
+                .is_some_and(|knowledge| knowledge.knows_location(&self.state.objects, id))
             {
                 return Err(unsupported(
                     "private order requires current observation evidence",
@@ -1021,7 +1021,7 @@ impl Game {
                 &ids,
             )?;
         }
-        let snapshot = SnapshotId(self.state.ir_epoch);
+        let snapshot = SnapshotId(self.state.ir_epoch.value());
         let successful = ordered
             .into_iter()
             .enumerate()
@@ -1081,14 +1081,15 @@ impl Game {
         *self.zone_mut(seat, Zone::Deck)? = deck;
         // Neither an explicit order nor a random bottom segment leaves reusable position knowledge.
         if !reordered.is_empty() {
-            for (viewer, knowledge) in self.state.knowledge.iter_mut() {
+            let state = &mut *self.state;
+            for (viewer, knowledge) in state.knowledge.iter_mut() {
                 let revoked = if viewer.name() == seat {
                     reordered
                 } else {
                     original
                 };
                 for id in revoked {
-                    knowledge.forget_location(id);
+                    knowledge.forget_location(&state.objects, id);
                 }
             }
         }

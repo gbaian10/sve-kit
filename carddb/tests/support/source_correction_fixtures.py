@@ -1,7 +1,7 @@
 """Independent synthetic image bytes, authored corrections and typed text parents."""
 
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from sve_carddb.core.json import digest
 from sve_carddb.core.regions import SourceRegion
@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from sve_carddb.core.regions import Region
+    from sve_carddb.domains.registry.records import CorrectionField
     from sve_carddb.domains.registry.review import Inputs
 
     from .text_observation_fixtures import Case
@@ -43,8 +44,8 @@ def make_correction_case(  # ruff: ignore[too-many-arguments] -- explicit before
     inputs: Inputs,
     *,
     region: Region = "jp",
-    field: str = "effect",
-    state: str = "active",
+    field: CorrectionField = "effect",
+    state: Literal["active", "needs_review"] = "active",
     corrected: str | None = None,
     raw_type: str = "Spell",
     reason: str = "Synthetic source transcription correction",

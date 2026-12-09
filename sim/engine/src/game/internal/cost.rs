@@ -3,6 +3,7 @@ use super::number_plan::CostAmountPlan;
 use super::{Execution, Game, InstructionOutcome, Result, invalid, unsupported};
 use crate::catalog::{PrintedCost, PrintingSlot};
 use crate::game::object_state::ObjectNumber;
+use crate::game::object_table::ObjectSlot;
 use crate::game::player::Viewer;
 use crate::game::player::observation::InstalledEffect;
 use crate::game::{Frame, ObjectTable};
@@ -220,6 +221,7 @@ impl Game {
         }
     }
 
+    // `intrinsic_play_unaffordable` must rule out every play-cost input read here.
     pub(in crate::game::internal) fn internal_installed_play_parts(
         &self,
         id: &str,
@@ -564,10 +566,11 @@ impl Game {
     pub(super) fn observed_cost_effects(
         &self,
         perspective: Viewer,
-        holder: &str,
+        slot: ObjectSlot,
     ) -> Result<Vec<InstalledEffect>> {
         use crate::game::player::observation::{InstalledChange, NumberChange};
-        let object = self.object(holder)?;
+        let holder = self.slot_id(slot)?;
+        let object = self.object(slot)?;
         self.state
             .ir_cost
             .get(holder)

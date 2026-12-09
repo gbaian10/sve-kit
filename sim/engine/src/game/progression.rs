@@ -237,7 +237,7 @@ impl Game {
         self.numeric_add_base(source, printed_delta("power")?, printed_delta("hp")?)?;
         // Base replacement is not a stat-change event; only super evolution's explicit +1/+1 counts.
         let previous = self.object(source)?.clone();
-        let stat_before = SnapshotId(self.state.ir_epoch);
+        let stat_before = SnapshotId(self.state.ir_epoch.value());
         if sep > 0 {
             self.numeric_add_base(source, sep, sep)?;
             self.internal_super_stat_event(&previous, &evolution_cause, stat_before)?;

@@ -418,7 +418,7 @@ impl Game {
                     .get(seat(perspective))
                     .ok_or_else(|| crate::invalid("missing viewer knowledge"))?;
                 let card = knowledge
-                    .handle(id)
+                    .handle(&self.state.objects, id)
                     .ok_or_else(|| crate::invalid("missing cost card handle"))?;
                 let cost = ids
                     .as_ref()

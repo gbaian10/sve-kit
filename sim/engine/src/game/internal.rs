@@ -10,8 +10,8 @@ use super::knowledge::PublishedKnowledge;
 use super::object_table::{Locate, ObjectIdentities};
 use super::{Frame, Game, Object, View};
 use crate::game::object_state::{Flag, ObjectNumber};
-use crate::game::player::ExchangeRouteChoice;
 use crate::game::player::observation::CardFace;
+use crate::game::player::{ExchangeRouteChoice, InputCache, StopInputs};
 use crate::game::player::{IntegerSource, Viewer};
 use crate::game::rule_event::{EventCause, RuleEvent};
 use crate::ir::BatchOutcome;
@@ -70,6 +70,8 @@ mod by_kind;
 mod card;
 pub(super) use card::prevention::Label;
 mod copied_print;
+pub(in crate::game::internal) mod copy_on_write;
+use copy_on_write::CopyOnWrite;
 mod cost;
 mod counters;
 mod declaration;
@@ -145,7 +147,9 @@ pub use card::{
     Activation, CardEntry, CardPlay, PendingOption, QuotaDomain, QuotaSelection, ResumeStage,
     TargetDomain, TargetRoleAssignment, TargetRoleDomain,
 };
-pub(super) use card::{CardRuntime, EvolutionDeclaration, ExecutionControl};
+pub(super) use card::{
+    CardRuntime, EvolutionDeclaration, ExecutionControl, GrantedInstanceKey, PrintedInstanceKey,
+};
 pub(super) use cost::CostState;
 pub(super) use grant::KeywordState;
 pub use movement::MovementFact;
@@ -675,12 +679,22 @@ pub(super) enum DeclarationMode {
     Probe,
 }
 
+/// Which id "this execution" names in history.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::game::internal) enum Naming {
+    Own,
+    // A provider reads a declaration without being an execution; it names whatever execution
+    // the IR epoch holds when asked, as it always has.
+    Epoch,
+}
+
 #[derive(Clone, Debug)]
 pub(super) struct Execution {
     plan: Option<Arc<admission::BodyPlan>>,
     terminated: bool,
     context: Context,
     id: ExecutionId,
+    naming: Naming,
     timestamp: u64,
     ids: ObjectIdentities,
     todo: VecDeque<Queued>,
@@ -696,7 +710,7 @@ pub(super) struct Execution {
     waiting: Option<(DecisionView, Wait)>,
     question_stage: Option<QuestionStage>,
     play_phase: Option<PlayPhase>,
-    processing_disclosure: processing::ProcessingDisclosure,
+    processing_disclosure: CopyOnWrite<processing::ProcessingDisclosure>,
     number_declarations: Vec<NumberDeclaration>,
     play_declarations: Vec<PlayDeclaration>,
     pp_payments: Vec<PpPayment>,
@@ -710,13 +724,13 @@ pub(super) struct Execution {
     allocations: BTreeMap<(ScopeId, u64), allocation::Allocation>,
     origin: Option<Arc<Game>>,
     ability: Option<RuntimeAbilitySource>,
-    source_information: Option<source::SourceInformation>,
+    source_information: Option<CopyOnWrite<source::SourceInformation>>,
     trigger_occurrence: Option<u64>,
     event_reads: event_reads::EventReads,
     // Answers retain the same captured target facts across forks until a rule updates them.
     targets: BTreeMap<(ScopeId, u64), Arc<card::selection::TargetWait>>,
     selected_target_names: BTreeMap<(ScopeId, u64), play_target_cost::SelectedNames>,
-    play: Option<PlayState>,
+    play: Option<CopyOnWrite<PlayState>>,
     spell: bool,
     field_entry: bool,
     declaration_mode: DeclarationMode,
@@ -791,7 +805,7 @@ impl Game {
         }
         if let Some(execution) = self.typed.as_mut().map(Arc::make_mut) {
             // This entry owns preparation too, so deferred failures must undo both phases.
-            execution.origin = Some(Arc::new(before));
+            execution.origin = Some(before.into_origin(StopInputs::default()));
         }
         result
     }
@@ -823,15 +837,17 @@ impl Game {
         let execution = self
             .state
             .ir_epoch
+            .value()
             .checked_add(1)
             .ok_or_else(|| invalid("IR epoch exhausted"))?;
         let timestamp = self
             .state
             .ir_play_clock
+            .value()
             .checked_add(1)
             .ok_or_else(|| invalid("proper play time exhausted"))?;
-        self.state.ir_epoch = execution;
-        self.state.ir_play_clock = timestamp;
+        self.set_ir_epoch(execution);
+        self.set_play_clock(timestamp);
         let association = Arc::new(());
         self.prepared.insert(
             execution,
@@ -872,6 +888,7 @@ impl Game {
                 terminated: false,
                 context: prepared.context,
                 id: ExecutionId(play.execution),
+                naming: Naming::Own,
                 timestamp: prepared.timestamp,
                 ids: self.internal_identities()?,
                 todo: prepared
@@ -895,7 +912,7 @@ impl Game {
                 waiting: None,
                 question_stage: None,
                 play_phase: None,
-                processing_disclosure: processing::ProcessingDisclosure::default(),
+                processing_disclosure: CopyOnWrite::default(),
                 number_declarations: Vec::new(),
                 play_declarations: Vec::new(),
                 pp_payments: Vec::new(),
@@ -1081,7 +1098,7 @@ impl Game {
                         && execution.nested.is_some()
                         && execution
                             .play
-                            .as_ref()
+                            .as_deref()
                             .is_some_and(PlayState::required_head_pending);
                     if declined_child {
                         self.cancel_nested_card(execution, &published)?;
@@ -1358,7 +1375,7 @@ impl Game {
             && let Some(before) = before
         {
             if let Some(origin) = rollback {
-                self.state.ir_epoch = self.state.ir_epoch.max(before.state.ir_epoch);
+                self.raise_ir_epoch(before.state.ir_epoch.value());
                 self.restore_play_origin(Arc::unwrap_or_clone(origin), published, concealed)?;
             } else {
                 *self = before;
@@ -1367,22 +1384,30 @@ impl Game {
         result
     }
 
+    /// A concealed declaration's origin shares its stop's input across reads.
+    pub(super) fn into_origin(mut self, stop: StopInputs) -> Arc<Self> {
+        self.player_inputs = InputCache::origin(stop);
+        Arc::new(self)
+    }
+
     /// Return a play to the state it started from, keeping what was already published. Other
     /// seats than the controller of a `concealed` declaration keep only what they knew at origin.
     pub(super) fn restore_play_origin(
         &mut self,
-        origin: Self,
+        mut origin: Self,
         published: PublishedKnowledge,
         concealed: Option<PlayerId>,
     ) -> Result<()> {
+        // The restored position moves on, so the input read at the origin no longer holds.
+        origin.player_inputs = InputCache::default();
         let published = match concealed {
             Some(controller) => published.concealing(seat_name(controller)?, &origin),
             None => published,
         };
-        let epoch = self.state.ir_epoch;
+        let epoch = self.state.ir_epoch.value();
         self.restore_player_state(origin, &published)?;
         // An externally observed token must never become live again after rollback.
-        self.state.ir_epoch = self.state.ir_epoch.max(epoch);
+        self.raise_ir_epoch(epoch);
         self.refresh_internal_quick()
     }
 
@@ -1790,15 +1815,11 @@ impl Game {
         domain: InputDomain,
         wait: Wait,
     ) -> Result<()> {
-        self.state.ir_epoch = self
-            .state
-            .ir_epoch
-            .checked_add(1)
-            .ok_or_else(|| invalid("IR epoch exhausted"))?;
+        self.take_ir_epoch("IR epoch exhausted")?;
         let token = DecisionToken {
             execution: execution.id,
             decision,
-            epoch: self.state.ir_epoch,
+            epoch: self.state.ir_epoch.value(),
         };
         // Unrecorded producers must not inherit a preceding question's phase.
         execution.question_stage = None;
@@ -1849,11 +1870,7 @@ impl Game {
         execution: &mut Execution,
         action: impl FnOnce(&mut Self, &mut Execution) -> Result<()>,
     ) -> Result<()> {
-        self.state.ir_epoch = self
-            .state
-            .ir_epoch
-            .checked_add(1)
-            .ok_or_else(|| invalid("IR epoch exhausted"))?;
+        self.take_ir_epoch("IR epoch exhausted")?;
         let previous = self.card_runtime.control.active_source;
         self.card_runtime.control_mut().active_source = execution.ability;
         let result = action(self, execution);
@@ -2144,9 +2161,10 @@ impl Game {
             return Ok(None);
         };
         // Historical identity may remain known; it must not locate the new private slot.
-        for (viewer, knowledge) in self.state.knowledge.iter_mut() {
+        let state = &mut *self.state;
+        for (viewer, knowledge) in state.knowledge.iter_mut() {
             if viewer.name() != seat {
-                knowledge.forget_location(&id);
+                knowledge.forget_location(&state.objects, &id);
             }
         }
         self.player_movement_private_hand(player_mark, from_ref(&id));

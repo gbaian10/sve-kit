@@ -8,7 +8,6 @@ use crate::game::internal::Execution;
 use crate::game::internal::admission::PlannedAbility;
 use crate::game::{Frame, Zone};
 use crate::ir::events::banish as header;
-use crate::ir::events::subscriptions;
 use crate::ir::{BanishEvent, MoveMethod, MoveResult, RuntimeZoneRef};
 use alloc::collections::BTreeMap;
 
@@ -94,12 +93,7 @@ impl Game {
         }
         let mut captured = Vec::new();
         if !self.card_runtime.definitions.cards.values().any(|program| {
-            if program
-                .card()
-                .abilities
-                .iter()
-                .any(|ability| subscriptions::compound(&ability.node))
-            {
+            if program.compound() {
                 return true;
             }
             program
@@ -110,7 +104,7 @@ impl Game {
         }) {
             return Ok(Some(BanishPlan(captured)));
         }
-        let before = SnapshotId(self.state.ir_epoch);
+        let before = SnapshotId(self.state.ir_epoch.value());
         for id in members {
             if self.object(id)?.zone != "hand" {
                 continue;
@@ -171,7 +165,7 @@ impl Game {
             else {
                 continue;
             };
-            occurrence.header.after = SnapshotId(self.state.ir_epoch);
+            occurrence.header.after = SnapshotId(self.state.ir_epoch.value());
             let current = self.object(&occurrence.holder)?;
             let owner = player_id(&current.owner)?;
             occurrence.movement_after = movement.after.filter(|after| {
@@ -234,7 +228,7 @@ impl Game {
         if observers.is_empty() {
             return Ok(BanishZonePlan(captured));
         }
-        let before = SnapshotId(self.state.ir_epoch);
+        let before = SnapshotId(self.state.ir_epoch.value());
         let active = player_id(self.active())?;
         let actor = self
             .card_runtime
@@ -302,7 +296,7 @@ impl Game {
         plan: BanishZonePlan,
         arrived: &[String],
     ) -> Result<()> {
-        let after = SnapshotId(self.state.ir_epoch);
+        let after = SnapshotId(self.state.ir_epoch.value());
         let pending = plan
             .0
             .into_iter()

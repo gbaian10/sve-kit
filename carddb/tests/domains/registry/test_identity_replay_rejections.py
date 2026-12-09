@@ -315,7 +315,8 @@ def test_route_fact_boundary_rejections(
     else:
         # RouteFact's annotations are not runtime checks at the adapter boundary.
         fact = replace(
-            fact, state=cast("Literal['official', 'provisional', 'unknown']", "invalid")
+            fact,
+            state=cast("Literal['official', 'provisional', 'unknown']", "invalid"),  # ty: ignore[disjoint-cast] -- deliberately invalid runtime input
         )
     facts[0] = fact
     with pytest.raises(ValueError, match=f"^{message}$"):

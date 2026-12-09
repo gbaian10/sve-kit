@@ -174,7 +174,7 @@ impl Game {
                 movable.push(id.clone());
             }
         }
-        let typed_entry_before = SnapshotId(self.state.ir_epoch);
+        let typed_entry_before = SnapshotId(self.state.ir_epoch.value());
         let destinations = self.movement_destinations(&movable, zone, frame)?;
         self.rule_carry_movement_ready(&movable, &destinations, carry_grants)?;
         self.emit_banish_instruction(&movable, &destinations, frame)?;
@@ -474,7 +474,7 @@ impl Game {
                 .state
                 .knowledge
                 .get(viewer)
-                .is_some_and(|known| known.knows_location(id));
+                .is_some_and(|known| known.knows_location(&self.state.objects, id));
             if !matches!(destination, "hand" | "deck" | "evolve_deck")
                 || (owner == viewer && destination == "hand")
                 || was_known
@@ -553,9 +553,10 @@ impl Game {
         for (index, value) in indexes.into_iter().zip(selected) {
             updated_deck[index] = value;
         }
-        for knowledge in self.state.knowledge.values_mut() {
+        let state = &mut *self.state;
+        for knowledge in state.knowledge.values_mut() {
             for id in ids {
-                knowledge.forget_location(id);
+                knowledge.forget_location(&state.objects, id);
             }
         }
         Ok(())

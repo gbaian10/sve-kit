@@ -3,7 +3,7 @@ use super::super::grant::{EffectiveAbility, granted_instance_key};
 use super::{GrantedInstanceKey, PrintedInstanceKey};
 use crate::game::Game;
 use crate::game::internal::player_id;
-use crate::game::object_table::ObjectIdentities;
+use crate::game::object_table::{ObjectIdentities, ObjectSlot};
 use crate::game::player::Viewer;
 use crate::game::player::observation::AbilityQuota;
 use crate::ir::{AbilityInstanceId, TurnId};
@@ -49,16 +49,16 @@ impl Game {
     pub(in crate::game) fn observed_quotas(
         &self,
         perspective: Viewer,
-        holder: &str,
+        slot: ObjectSlot,
     ) -> Result<Vec<AbilityQuota>> {
-        let object = self.object(holder)?;
+        let holder = self.slot_id(slot)?;
+        let object = self.object(slot)?;
         let turn = self.state.schedule.current()?;
-        if !self.player_knows_object(perspective, holder) || !self.is_object_printing_loaded(object)
-        {
+        if !self.player_knows_slot(perspective, slot) || !self.is_object_printing_loaded(object) {
             return Err(invalid("ability quota context unavailable"));
         }
-        let abilities = self
-            .internal_effective_abilities(holder)?
+        let effective = self.internal_effective_abilities(slot)?;
+        let abilities = effective
             .iter()
             .filter_map(|ability| {
                 let limit = ability
@@ -70,7 +70,7 @@ impl Game {
                         let trigger = ability.node.trigger.as_ref()?;
                         trigger.limit
                     })?;
-                Some((ability.clone(), limit))
+                Some((ability, limit))
             })
             .collect::<Vec<_>>();
         if abilities.is_empty() {
@@ -79,14 +79,15 @@ impl Game {
         // Numbering here would retire this game's derived facts, so the numbers are previewed.
         let identities = self.current_identities()?;
         let mut preview = InstancePreview {
-            next: self.card_runtime.next_instance,
+            next: self.card_runtime.next_instance.value(),
             issued: vec![],
         };
         let mut result = vec![];
         for (ability, limit) in abilities {
-            let instance = self.previewed_instance(holder, &ability, &identities, &mut preview)?;
+            let instance =
+                self.previewed_instance(holder, slot, ability, &identities, &mut preview)?;
             let source_text = self
-                .activation_text_source(holder, &ability, perspective)?
+                .activation_text_source(holder, ability, perspective)?
                 .ok_or_else(|| invalid("unavailable quota provenance"))?;
             result.push(AbilityQuota {
                 source: source_text,
@@ -105,6 +106,7 @@ impl Game {
     fn previewed_instance(
         &self,
         holder: &str,
+        slot: ObjectSlot,
         ability: &EffectiveAbility,
         identities: &ObjectIdentities,
         preview: &mut InstancePreview,
@@ -112,16 +114,15 @@ impl Game {
         if let Some(origin) = &ability.grant {
             let reference = self.current_reference_in(holder, identities)?;
             let key = granted_instance_key(holder, reference, origin, ability.node.id);
-            let existing = self.card_runtime.keyword_instances.get(&key).copied();
+            let existing = self.card_runtime.keyword_instances.get().get(&key).copied();
             let instance = preview.instance(existing, || InstanceKey::Granted(Box::new(key)))?;
-            player_id(&self.object(holder)?.controller)?;
+            player_id(&self.object(slot)?.controller)?;
             Ok(instance)
         } else {
-            player_id(&self.object(holder)?.controller)?;
-            let slot = self.locate(holder)?;
+            player_id(&self.object(slot)?.controller)?;
             let printed = self.printed_holder_in(holder, slot, identities)?;
             let key = printed.key(ability.node.id);
-            let existing = self.card_runtime.instances.get(&key).copied();
+            let existing = self.card_runtime.instances.get().get(&key).copied();
             preview.instance(existing, || InstanceKey::Printed(key))
         }
     }
@@ -135,7 +136,9 @@ mod tests {
     use crate::game::internal::grant::{GrantOrigin, KeywordProvider};
     use crate::game::player::Viewer;
     use crate::game::player::observation::ObservedZone;
-    use crate::ir::{AbilityId, AbilityInstanceId, CardProgram, SourceSpan, WellFormedCardProgram};
+    use crate::ir::{
+        AbilityId, AbilityInstanceId, CardProgram, SourceSpan, SpanFields, WellFormedCardProgram,
+    };
     use alloc::sync::Arc;
     use serde_json::{Value, json};
 
@@ -170,7 +173,7 @@ mod tests {
                 holder: "holder".into(),
                 generation: 0,
                 card: "plain".into(),
-                span: SourceSpan {
+                span: SourceSpan::from(SpanFields {
                     card_id: "plain".into(),
                     card_no: "plain".into(),
                     scope: "1".into(),
@@ -181,7 +184,7 @@ mod tests {
                     line: 1,
                     fragment: None,
                     author_path: String::new(),
-                },
+                }),
                 ability: 1,
             },
             execution: 1,

@@ -13,7 +13,7 @@ use crate::game::player::observation::{
     ProcessingContext, ProcessingDeclaration, ProcessingPayment, ProcessingStage, ProcessingSubject,
 };
 use crate::ir::{ObjectRef, RuntimeDamageRecipient};
-use alloc::collections::{BTreeMap, btree_map::Entry};
+use alloc::collections::BTreeMap;
 
 #[derive(Clone, Debug)]
 struct SubjectEvidence {
@@ -87,7 +87,7 @@ fn disclose_public(game: &Game, execution: &mut Execution, stage: ProcessingStag
     // Plays without an ability check the card's visibility while it is in Resolution.
     let public = execution
         .source_information
-        .as_ref()
+        .as_deref()
         .is_some_and(SourceInformation::publicly_identified)
         || (execution.ability.is_none()
             && [Viewer::P1, Viewer::P2].into_iter().all(|perspective| {
@@ -106,7 +106,7 @@ fn disclose_to(
 ) {
     let origin = execution
         .source_information
-        .as_ref()
+        .as_deref()
         .map(SourceInformation::origin);
     let subject = execution
         .ability
@@ -123,6 +123,20 @@ fn disclose_to(
             .as_ref()
             .filter(|subject| subject.identity.observed(perspective).is_some());
         if origin.is_none() && subject.is_none() {
+            continue;
+        }
+        // Most answers republish what is already disclosed; reading first keeps the record
+        // shared with the rollback copy.
+        let unchanged = execution
+            .processing_disclosure
+            .viewers
+            .get(&perspective)
+            .is_some_and(|disclosure| {
+                (disclosure.origin.is_some() || origin.is_none())
+                    && (disclosure.subject.is_some() || subject.is_none())
+                    && stage.is_none_or(|stage| disclosure.stage == Some(stage))
+            });
+        if unchanged {
             continue;
         }
         let disclosure = execution
@@ -168,13 +182,15 @@ pub(in crate::game::internal) fn capture_declarations(game: &Game, execution: &m
         }
     }
     for reference in references {
-        if let Entry::Vacant(entry) = execution
-            .processing_disclosure
-            .subjects
-            .entry((reference.id.0, reference.generation.0))
+        let key = (reference.id.0, reference.generation.0);
+        // Checked through a shared read so an answer that captures nothing keeps the record shared.
+        if !execution.processing_disclosure.subjects.contains_key(&key)
             && let Some(subject) = SubjectEvidence::capture(game, reference)
         {
-            entry.insert(subject);
+            execution
+                .processing_disclosure
+                .subjects
+                .insert(key, subject);
         }
     }
 }

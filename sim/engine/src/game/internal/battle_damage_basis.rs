@@ -29,7 +29,7 @@ impl Game {
                 else {
                     continue;
                 };
-                let execution = self.provider_execution(self.slot_id(provider)?, None)?;
+                let execution = self.provider_execution(provider, None)?;
                 if execution.boolean(self, condition)?.0
                     && execution
                         .objects(self, objects)?

@@ -1,11 +1,14 @@
 //! Authoritative fields whose mutable borrows retire the derived facts computed from them.
 
+use crate::ir::AbilityInstanceId;
+use alloc::collections::BTreeMap;
+use alloc::sync::Arc;
 use core::ops::{Deref, DerefMut};
 use core::sync::atomic::{AtomicU64, Ordering};
 use core::{convert::identity, fmt};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-/// Equal versions identify equal fact inputs across clones, rollbacks and replaced fields.
+/// Versions let facts survive cloning and rollback until one of their inputs changes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Version(u64);
 
@@ -16,6 +19,19 @@ fn issue() -> u64 {
     NEXT.fetch_add(1, Ordering::Relaxed)
 }
 
+// Keep the first published name so a concurrent reader cannot retire valid facts.
+fn named(slot: &AtomicU64) -> Version {
+    let current = slot.load(Ordering::Relaxed);
+    if current != UNNAMED {
+        return Version(current);
+    }
+    let issued = issue();
+    let version = slot
+        .compare_exchange(UNNAMED, issued, Ordering::Relaxed, Ordering::Relaxed)
+        .map_or_else(identity, |_| issued);
+    Version(version)
+}
+
 /// Shared reads leave the version alone; any mutable borrow renames the content lazily.
 #[derive(Serialize, Deserialize)]
 #[serde(transparent)]
@@ -23,6 +39,9 @@ pub(super) struct Tracked<T> {
     value: T,
     #[serde(skip)]
     version: AtomicU64,
+    // Renamed by every write, including those to `Unfactored` fields.
+    #[serde(skip)]
+    numbering: AtomicU64,
 }
 
 impl<T> Tracked<T> {
@@ -30,6 +49,7 @@ impl<T> Tracked<T> {
         Self {
             value,
             version: AtomicU64::new(UNNAMED),
+            numbering: AtomicU64::new(UNNAMED),
         }
     }
 
@@ -37,18 +57,20 @@ impl<T> Tracked<T> {
         self.value
     }
 
+    /// Names the content every derived fact reads.
     pub(super) fn version(&self) -> Version {
-        let current = self.version.load(Ordering::Relaxed);
-        if current != UNNAMED {
-            return Version(current);
-        }
-        let issued = issue();
-        // Keep the first published version so a concurrent reader cannot retire valid facts.
-        let version = self
-            .version
-            .compare_exchange(UNNAMED, issued, Ordering::Relaxed, Ordering::Relaxed)
-            .map_or_else(identity, |_| issued);
-        Version(version)
+        named(&self.version)
+    }
+
+    /// Names the content together with its `Unfactored` fields, for the facts that read them.
+    pub(super) fn numbering(&self) -> Version {
+        named(&self.numbering)
+    }
+
+    fn borrow_numbering_mut(&mut self) {
+        // A derivation can clone its inputs and read the old value through a mutable borrow.
+        super::internal::memo::note_numbering_read();
+        *self.numbering.get_mut() = UNNAMED;
     }
 }
 
@@ -83,6 +105,93 @@ impl Tracked<super::internal::CardRuntime> {
     }
 }
 
+impl Tracked<super::State> {
+    pub(super) fn ir_epoch_mut(&mut self) -> &mut u64 {
+        self.borrow_numbering_mut();
+        &mut self.value.ir_epoch.0
+    }
+
+    pub(super) fn play_clock_mut(&mut self) -> &mut u64 {
+        self.borrow_numbering_mut();
+        &mut self.value.ir_play_clock.0
+    }
+}
+
+impl Tracked<super::internal::CardRuntime> {
+    pub(super) fn next_instance_mut(&mut self) -> &mut u64 {
+        self.borrow_numbering_mut();
+        &mut self.value.next_instance.0
+    }
+
+    pub(super) fn instances_mut(
+        &mut self,
+    ) -> &mut Arc<BTreeMap<super::internal::PrintedInstanceKey, AbilityInstanceId>> {
+        self.borrow_numbering_mut();
+        &mut self.value.instances.0
+    }
+
+    pub(super) fn keyword_instances_mut(
+        &mut self,
+    ) -> &mut Arc<BTreeMap<super::internal::GrantedInstanceKey, AbilityInstanceId>> {
+        self.borrow_numbering_mut();
+        &mut self.value.keyword_instances.0
+    }
+}
+
+/// Numbering writes keep ordinary facts valid. Reads, including comparison, formatting and
+/// serialization, bind the fact to the numbering version until it changes.
+#[derive(Clone, Default)]
+pub(super) struct Unfactored<T>(T);
+
+impl<T> Unfactored<T> {
+    pub(super) const fn new(value: T) -> Self {
+        Self(value)
+    }
+
+    pub(super) fn get(&self) -> &T {
+        super::internal::memo::note_numbering_read();
+        &self.0
+    }
+}
+
+impl<T: Copy> Unfactored<T> {
+    pub(super) fn value(&self) -> T {
+        *self.get()
+    }
+}
+
+impl<T: PartialEq> PartialEq for Unfactored<T> {
+    fn eq(&self, other: &Self) -> bool {
+        self.get() == other.get()
+    }
+}
+
+impl<T: Eq> Eq for Unfactored<T> {}
+
+impl<T: fmt::Debug> fmt::Debug for Unfactored<T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.get().fmt(f)
+    }
+}
+
+impl<T: Serialize> Serialize for Unfactored<T> {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        self.get().serialize(serializer)
+    }
+}
+
+impl<'de, T: Deserialize<'de>> Deserialize<'de> for Unfactored<T> {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        T::deserialize(deserializer).map(Self)
+    }
+}
+
 impl<T> Deref for Tracked<T> {
     type Target = T;
 
@@ -94,6 +203,7 @@ impl<T> Deref for Tracked<T> {
 impl<T> DerefMut for Tracked<T> {
     fn deref_mut(&mut self) -> &mut T {
         *self.version.get_mut() = UNNAMED;
+        *self.numbering.get_mut() = UNNAMED;
         &mut self.value
     }
 }
@@ -104,6 +214,7 @@ impl<T: Clone> Clone for Tracked<T> {
         Self {
             value: self.value.clone(),
             version: AtomicU64::new(self.version.load(Ordering::Relaxed)),
+            numbering: AtomicU64::new(self.numbering.load(Ordering::Relaxed)),
         }
     }
 }

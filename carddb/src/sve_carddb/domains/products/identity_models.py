@@ -99,7 +99,7 @@ class IdentityRecord(RecordData):
     data: IdentityData
     evidence: Annotated[tuple[Evidence, ...], Field(min_length=1)]
 
-    @computed_field  # type: ignore[prop-decorator]  # Pydantic serializes this property; mypy cannot compose property decorators.
+    @computed_field
     @property
     def record_key(self) -> str:
         """Derive identity independently of mutable values and authored metadata."""

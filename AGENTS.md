@@ -125,7 +125,7 @@ SQLite 的原始 `Any` 不得離開邊界模組；其他層只使用已驗證的
 uv --directory carddb sync                 # 安裝依賴
 uv --directory carddb run pytest           # 測試
 uv --directory carddb run ruff check       # lint
-uv --directory carddb run mypy             # 型別檢查
+uv run --locked ty check                   # 型別檢查（全部 Python，scan 除外）
 cargo clippy --locked --workspace --all-targets -- -D warnings   # Rust lint
 python3 .github/ci/rust_tests.py           # 產生公開測試輸入＋Rust 完整覆蓋率（90%）
 cargo deny check && cargo machete          # 依賴的安全公告與未用依賴（pre-push 也會跑）

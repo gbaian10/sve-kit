@@ -7,7 +7,6 @@ use crate::game::internal::Execution;
 use crate::game::internal::conditions::subject as subject_condition;
 use crate::game::internal::grant::EffectiveAbility;
 use crate::ir::events::played::filter;
-use crate::ir::events::subscriptions;
 use crate::ir::optional_payment;
 use crate::ir::{
     Action, CharacteristicPatch, Control, Effect, GrantedAbility, LimitSpec, Located,
@@ -17,7 +16,7 @@ use crate::ir::{
 
 use alloc::collections::BTreeSet;
 
-fn observes_play(ability: &Ability) -> bool {
+pub(super) fn observes_play(ability: &Ability) -> bool {
     filter(ability).is_some()
         || ability.declarations.iter().any(|effect| {
             matches!(effect, Effect::Continuous {
@@ -183,7 +182,7 @@ impl Game {
             let controller = player_id(&self.object(slot)?.controller)?;
             for ability in &self.internal_effective_abilities(slot)? {
                 if ability.node.active_zones == [zone]
-                    && let Some(plan) = filter(&ability.node)
+                    && let Some(plan) = ability.played_filter()
                 {
                     if plan.original.is_some() && !cost_loaded {
                         info.original_cost = self
@@ -193,7 +192,7 @@ impl Game {
                         cost_loaded = true;
                     }
                     if subject_condition::played(
-                        &plan,
+                        plan,
                         &info.borrowed(),
                         holder == source,
                         controller,
@@ -223,25 +222,17 @@ impl Game {
         execution: &Execution,
         cost: ReceiptId,
     ) -> Result<()> {
-        if !self.card_runtime.definitions.cards.values().any(|program| {
-            if program
-                .card()
-                .abilities
-                .iter()
-                .any(|ability| subscriptions::compound(&ability.node))
-            {
-                return true;
-            }
-            program
-                .card()
-                .abilities
-                .iter()
-                .any(|ability| observes_play(&ability.node))
-        }) && !self
+        if !self
             .card_runtime
-            .granted_definitions
+            .definitions
+            .cards
             .values()
-            .any(|ability| filter(&ability.node).is_some())
+            .any(|program| program.observes_play())
+            && !self
+                .card_runtime
+                .granted_definitions
+                .values()
+                .any(|ability| ability.played_filter().is_some())
         {
             return Ok(());
         }
@@ -278,7 +269,7 @@ impl Game {
                 execution: execution.id,
             },
             execution.ability,
-            SnapshotId(self.state.ir_epoch),
+            SnapshotId(self.state.ir_epoch.value()),
         )?;
         let mut candidates = Vec::new();
         for (holder, ability) in matched {

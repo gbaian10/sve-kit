@@ -1,7 +1,7 @@
 use super::*;
 
 fn source(card: &str) -> SourceSpan {
-    SourceSpan {
+    SourceSpan::from(SpanFields {
         card_id: card.to_owned(),
         card_no: card.to_owned(),
         scope: "ability:1".to_owned(),
@@ -12,7 +12,7 @@ fn source(card: &str) -> SourceSpan {
         line: 1,
         fragment: None,
         author_path: "/abilities/0/body".to_owned(),
-    }
+    })
 }
 fn ability_source() -> AbilitySource {
     AbilitySource {

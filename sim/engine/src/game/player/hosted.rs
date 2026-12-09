@@ -25,9 +25,34 @@ impl Clone for InputCache {
     }
 }
 
+/// The input of the stop a main action was submitted at, kept only while that submission runs
+/// so the origin of a declaration made there can share it. Copies never carry it.
+#[derive(Default)]
+pub(in crate::game) struct StopInputs(Option<Arc<[Input; 2]>>);
+
+impl Clone for StopInputs {
+    fn clone(&self) -> Self {
+        Self::default()
+    }
+}
+
 impl InputCache {
+    /// What this stop has already worked out, for the declarations made at it.
+    pub(super) fn stop(&self) -> StopInputs {
+        StopInputs(self.0.as_ref().and_then(OnceLock::get).cloned())
+    }
+
+    /// A frozen origin's input: the one its stop worked out, otherwise worked out on first read.
+    pub(in crate::game) fn origin(stop: StopInputs) -> Self {
+        Self(Some(stop.0.map_or_else(OnceLock::new, OnceLock::from)))
+    }
+
     pub(super) const fn enabled(&self) -> bool {
         self.0.is_some()
+    }
+
+    pub(in crate::game) const fn lazy() -> Self {
+        Self(Some(OnceLock::new()))
     }
 
     pub(super) fn prepared(question: Question) -> Self {
@@ -107,7 +132,7 @@ impl HostedGame {
     /// Take ownership after authority setup. The host can advance rules only by submitting commands.
     #[must_use]
     pub fn new(mut game: Game) -> Self {
-        game.player_inputs = InputCache(Some(OnceLock::new()));
+        game.player_inputs = InputCache::lazy();
         // Hosts consume the player journal. Only the authority-facing APIs need Step JSON.
         game.skip_step_events = true;
         game.emitted.clear();
@@ -224,3 +249,6 @@ impl HostedGame {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -166,8 +166,8 @@ fn restored_reverse_face_uses_its_own_facts_only_for_the_authorized_viewer() {
     let restored: Game = serde_json::from_value(stored.clone()).unwrap();
     let owner = restored.observe(Viewer::P1).unwrap();
     let hand = card(&owner, Viewer::P1, ObservedZone::Hand);
-    assert_eq!(hand.properties.names, ["back"]);
-    assert_eq!(hand.properties.traits, ["reverse trait"]);
+    assert_eq!(*hand.properties.names, ["back"]);
+    assert_eq!(*hand.properties.traits, ["reverse trait"]);
     let opponent = restored.observe(Viewer::P2).unwrap();
     assert_eq!(opponent, original.observe(Viewer::P2).unwrap());
     assert_eq!(serde_json::to_value(restored).unwrap(), stored);
@@ -573,6 +573,37 @@ fn board_relationships_require_both_current_viewer_endpoints() {
     assert_eq!(
         relationship.to,
         card(&observed, Viewer::P1, ObservedZone::Field).handle
+    );
+}
+
+#[test]
+fn board_relationship_visibility_follows_a_restored_embedded_id() {
+    // A restored save can embed an ID naming another table entry; visibility follows that ID.
+    let mut initial = position("secret-a");
+    initial["players"]["P1"]["zones"]["field"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id":"other-base","card":"base"}));
+    let mut saved = serde_json::to_value(game(&initial)).unwrap();
+    saved["state"]["objects"]["physical-base"]["id"] = json!("other-base");
+    saved["state"]["knowledge"]["P1"]["located"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|id| id != "physical-base");
+    let restored: Game = serde_json::from_value(saved).unwrap();
+    let observed = restored.observe(Viewer::P1).unwrap();
+    // The original key's own card is no longer located, so the only field card is the other one.
+    assert_eq!(
+        observed.relationships,
+        [Relationship {
+            kind: RelationshipKind::Evolution,
+            from: card(&observed, Viewer::P1, ObservedZone::Evolution)
+                .handle
+                .clone(),
+            to: card(&observed, Viewer::P1, ObservedZone::Field)
+                .handle
+                .clone(),
+        }]
     );
 }
 

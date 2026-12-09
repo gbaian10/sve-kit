@@ -76,6 +76,10 @@ jobs:
               - 'tools/schema-er/**'
             python:
               - *python_runtime
+              # ty type-checks every Python file outside scan, including standalone scripts and their locks.
+              - '**/*.py'
+              - 'web/scripts/rules/parse_pdf.py.lock'
+              - '!scan/**'
               - 'docs/schema/**'
               - 'authored/**' # the registry tests load and validate the real authored data
               - '!authored/rules/author-effects/**'
@@ -361,16 +365,6 @@ jobs:
           # partial cache that the others hit exactly and then could never update.
           key: prek-${{ github.job }}-${{ runner.os }}-py3.14-${{ hashFiles('.pre-commit-config.yaml', '.github/ci/hooks.toml', 'mise.toml') }}
           restore-keys: prek-${{ github.job }}-${{ runner.os }}-py3.14-
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        id: mypy-cache
-        with:
-          path: |
-            carddb/.mypy_cache
-            publish/.mypy_cache
-          key: mypy-${{ runner.os }}-py3.14-${{ hashFiles('uv.lock', 'pyproject.toml', 'carddb/pyproject.toml', 'publish/pyproject.toml') }}-${{ github.sha }}
-          restore-keys: |
-            mypy-${{ runner.os }}-py3.14-${{ hashFiles('uv.lock', 'pyproject.toml', 'carddb/pyproject.toml', 'publish/pyproject.toml') }}-
-            mypy-${{ runner.os }}-py3.14-
       - name: Runner CPU count
         run: nproc
       # Test hooks are owned by this job but run directly below.
@@ -432,13 +426,6 @@ jobs:
           REPORT_DIR: ${{ runner.temp }}/sve-publish-reports
           SVE_DATA_DIR: ${{ runner.temp }}/sve-carddb-test-data
         run: rm -rf "$REPORT_DIR" "$SVE_DATA_DIR" carddb/htmlcov publish/htmlcov publish/.pytest_cache "${RUNNER_TEMP}"/pytest-of-*
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.mypy-cache.outputs.cache-hit != 'true'
-        with:
-          path: |
-            carddb/.mypy_cache
-            publish/.mypy_cache
-          key: ${{ steps.mypy-cache.outputs.cache-primary-key }}
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.hook-cache.outputs.cache-hit != 'true'
         with:

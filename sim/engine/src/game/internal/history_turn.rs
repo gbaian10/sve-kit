@@ -288,7 +288,7 @@ fn played_count(
         && (execution.spell || execution.field_entry)
         && !execution.facts.iter().any(|fact| {
             matches!(fact,
-            Fact::CardPlayed { execution: id, .. } if *id == execution.id)
+            Fact::CardPlayed { execution: id, .. } if *id == execution.current_execution(game))
         })
     {
         count = count
@@ -424,7 +424,7 @@ fn ub_count(
     // The counter includes explicit starting history as well as IR plays.
     if exclude_current
         && game.state.ir_ub_history.iter().any(|fact| {
-            fact.execution == execution.id.0
+            fact.execution == execution.current_execution(game).0
                 && player.is_none_or(|player| fact.controller == player.seat)
         })
     {
@@ -450,7 +450,7 @@ fn quick_activation_count(
         .iter()
         .filter(|fact| {
             fact.controller == execution.context.controller.seat
-                && (!exclude_current || fact.execution != execution.id.0)
+                && (!exclude_current || fact.execution != execution.current_execution(game).0)
         })
         .count();
     u64::try_from(total).map(Nat).map_err(invalid)

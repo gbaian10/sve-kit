@@ -103,7 +103,8 @@ impl Game {
         let original = execution.ability.ok_or_else(|| invalid("delayed source"))?;
         let mut information = execution
             .source_information
-            .clone()
+            .as_deref()
+            .cloned()
             .ok_or_else(|| invalid("delayed information"))?;
         information.seal(Some(information.snapshot(self, original)?));
         let original = information.callback_source(original)?;
@@ -131,13 +132,15 @@ impl Game {
             .ok_or_else(|| invalid("delayed source position"))?,
         )
         .map_err(invalid)?;
-        self.card_runtime.next_instance = self
+        let next = self
             .card_runtime
             .next_instance
+            .value()
             .checked_add(1)
             .ok_or_else(|| invalid("delayed instance overflow"))?;
+        *self.card_runtime.next_instance_mut() = next;
         let source = RuntimeAbilitySource {
-            instance: AbilityInstanceId(self.card_runtime.next_instance),
+            instance: AbilityInstanceId(next),
             definition: AbilityId(instruction.id.0),
             ..original
         };

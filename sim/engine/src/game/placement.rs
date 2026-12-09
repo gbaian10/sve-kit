@@ -95,9 +95,10 @@ impl Game {
                 .get("placement_order_by")
                 .and_then(Value::as_str)
                 .unwrap_or_else(|| owner.name());
-            if let Some(knowledge) = self.state.knowledge.get_mut(other(chooser)) {
+            let state = &mut *self.state;
+            if let Some(knowledge) = state.knowledge.get_mut(other(chooser)) {
                 for plan in hidden {
-                    knowledge.forget_location(&plan.previous.id);
+                    knowledge.forget_location(&state.objects, &plan.previous.id);
                 }
             }
         }

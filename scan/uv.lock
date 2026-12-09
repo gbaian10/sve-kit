@@ -1042,7 +1042,6 @@ dev = [
     { name = "brotli-stubs", specifier = ">=1.2.1" },
     { name = "commitizen", specifier = ">=4.20.1" },
     { name = "cz-conventional-gitmoji", specifier = ">=0.7.0" },
-    { name = "mypy", specifier = ">=2.4.1" },
     { name = "ruff", specifier = ">=0.17.6" },
     { name = "taplo", specifier = ">=0.9.3" },
     { name = "types-jsonschema", specifier = ">=4.26.0.20261006" },
@@ -1050,7 +1049,6 @@ dev = [
     { name = "types-pyyaml", specifier = ">=6.0.12.20261122" },
     { name = "vulture", specifier = ">=2.16" },
 ]
-pyright = [{ name = "pyright", extras = ["nodejs"], specifier = ">=1.1.414" }]
 test = [
     { name = "numpy", specifier = ">=2.5.5" },
     { name = "opencv-python-headless", specifier = "==5.0.0.93" },

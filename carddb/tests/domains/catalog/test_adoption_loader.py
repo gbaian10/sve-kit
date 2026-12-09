@@ -94,7 +94,7 @@ def test_nested_shard_directory_is_not_skipped(case: Case, group: str) -> None:
 
 def test_unknown_entry(case: Case) -> None:
     with pytest.raises(ValueError, match="Unknown adoption entry"):
-        load_adoptions(case.root, entry=cast("Entry", "other"))
+        load_adoptions(case.root, entry=cast("Entry", "other"))  # ty: ignore[disjoint-cast] -- deliberately invalid runtime input
 
 
 def test_unordered_files_and_records_load_current_values(case: Case) -> None:

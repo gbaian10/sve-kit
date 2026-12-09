@@ -7,7 +7,7 @@ text become `{alt}` tokens and line breaks become newlines.
 
 import re
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from sve_carddb.ingest.http.validate import ValidationError, decode_html
 from sve_carddb.parse.html import (
@@ -205,7 +205,7 @@ def _stats(inner: LexborNode) -> dict[str, str]:
 def _traits(value: str) -> list[str]:
     if value == "-":
         return []
-    parts = _TRAIT_PART.findall(value)
+    parts = cast("list[str]", _TRAIT_PART.findall(value))
     if "・".join(parts) != value:
         msg = f"malformed trait list {value!r}"
         raise ValidationError(msg)

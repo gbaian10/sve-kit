@@ -86,7 +86,7 @@ impl Game {
             after: Int(after),
             delta: Int(delta),
         };
-        let life_before = SnapshotId(self.state.ir_epoch);
+        let life_before = SnapshotId(self.state.ir_epoch.value());
         if delta != 0 {
             self.change_life(seat, after)?;
             self.life_change_triggers(

@@ -5,7 +5,9 @@ use crate::game::object_table::{Locate, ObjectSlot};
 use crate::game::rule_event::{EventCause, Location, RuleEvent};
 use crate::ir::{Position, SnapshotId};
 use crate::{Result, invalid};
+use alloc::borrow::Cow;
 use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::sync::Arc;
 use core::slice::from_ref;
 use serde_json::{Value, json};
 
@@ -89,7 +91,7 @@ impl Game {
         acted: bool,
         cause: &EventCause,
     ) -> Result<Vec<String>> {
-        let before = SnapshotId(self.state.ir_epoch);
+        let before = SnapshotId(self.state.ir_epoch.value());
         let player_batch = self.player_event_mark();
         let group = self.group();
         let mut changed = Vec::new();
@@ -150,7 +152,7 @@ impl Game {
             .collect::<Vec<_>>();
         let hand_traits = discarded
             .iter()
-            .map(|object| self.card_traits(&object.id))
+            .map(|object| self.card_traits(&object.id).map(Cow::into_owned))
             .collect::<Result<Vec<_>>>()?;
         let group = self.group();
         for object in &discarded {
@@ -241,6 +243,25 @@ impl Game {
         let slot = self.locate(id)?;
         let (card, face, printing) = self.information_face(self.object(slot)?)?;
         self.card_names_for_print(slot, card, face, printing)
+    }
+
+    /// `card_names`, sharing the printed rules name when no alias adds a name.
+    pub(super) fn card_name_list(&self, id: impl Locate) -> Result<Arc<[String]>> {
+        let slot = self.locate(id)?;
+        let object = self.object(slot)?;
+        let (card, face, printing) = self.information_face(object)?;
+        let rules = self.catalog.rules_name_list_at(printing, card, face)?;
+        let [rules_name] = &**rules;
+        if !self.card_runtime.is_empty()
+            && self
+                .internal_printed_name_aliases(card, face, printing, object.zone == "field")?
+                .any(|alias| rules_name != alias)
+        {
+            return self
+                .card_names_for_print(slot, card, face, printing)
+                .map(Arc::from);
+        }
+        Ok(Arc::<[String; 1]>::clone(rules))
     }
 
     pub(super) fn card_names_for_print(

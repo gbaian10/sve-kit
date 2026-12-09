@@ -33,7 +33,7 @@ pub(super) struct PaymentBoundary {
 }
 
 impl PaymentBoundary {
-    pub(super) const fn capture(execution: &Execution) -> Self {
+    pub(super) fn capture(execution: &Execution) -> Self {
         Self {
             direct: execution.processing_disclosure.direct_payments.len(),
             pp: execution.pp_payments.len(),

@@ -31,7 +31,7 @@ class ReviewInputPin(RecordData):
 
     def configuration(self) -> dict[str, JsonValue]:
         """Keep the artifact pin, excluding private filesystem and inventory metadata."""
-        return self.model_dump(mode="json", exclude={"root"}) | {
+        return object_value(self.model_dump(mode="json", exclude={"root"})) | {
             "filename": "jp.jsonl",
             "target_region": "jp",
             "coverage_scope": JP_REVIEW_SCOPE,

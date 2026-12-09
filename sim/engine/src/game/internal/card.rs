@@ -11,6 +11,7 @@ use crate::game::knowledge::PublishedKnowledge;
 use crate::game::limit_break::TREASURE;
 use crate::game::object_table::ObjectSlot;
 use crate::game::player::AdmissionGapReason;
+use crate::game::tracked::Unfactored;
 use crate::ir::TurnOperation;
 use crate::ir::attack_restrictions::is_required_static;
 use crate::ir::dice as ir_dice;
@@ -92,7 +93,7 @@ mod removal_restrictions;
 pub(in crate::game::internal) mod resource_entry;
 mod resources;
 mod reveal_cost;
-mod static_keywords;
+pub(in crate::game::internal) mod static_keywords;
 pub(in crate::game::internal) use static_keywords::payment_dependent;
 pub(in crate::game::internal) mod triggers;
 pub use triggers::{PendingOption, QuotaDomain, QuotaSelection};
@@ -135,10 +136,8 @@ pub struct Activation {
     pub resume: ResumeStage,
 }
 
-pub(in crate::game::internal) type PrintedInstanceKey =
-    (ObjectSlot, u64, PrintingSlot, usize, AbilityId);
-pub(in crate::game::internal) type GrantedInstanceKey =
-    (String, u64, super::grant::GrantOrigin, AbilityId);
+pub(in crate::game) type PrintedInstanceKey = (ObjectSlot, u64, PrintingSlot, usize, AbilityId);
+pub(in crate::game) type GrantedInstanceKey = (String, u64, super::grant::GrantOrigin, AbilityId);
 
 #[derive(Clone, Debug, Default)]
 pub(in crate::game) struct CardRuntime {
@@ -147,16 +146,17 @@ pub(in crate::game) struct CardRuntime {
     pub(in crate::game::internal) definitions: Arc<RuntimeCards>,
     resources: BTreeMap<String, String>,
     unadmitted: BTreeSet<String>,
-    pub(in crate::game::internal) instances: Arc<BTreeMap<PrintedInstanceKey, AbilityInstanceId>>,
-    pub(in crate::game::internal) keyword_instances:
-        Arc<BTreeMap<GrantedInstanceKey, AbilityInstanceId>>,
+    // Issuing an instance does not invalidate facts that only read the underlying definition.
+    pub(in crate::game) instances: Unfactored<Arc<BTreeMap<PrintedInstanceKey, AbilityInstanceId>>>,
+    pub(in crate::game) keyword_instances:
+        Unfactored<Arc<BTreeMap<GrantedInstanceKey, AbilityInstanceId>>>,
     pub(in crate::game::internal) granted_definitions:
         BTreeMap<(String, AbilityId), admission::PlannedAbility>,
     links: BTreeMap<(u64, u64, u64, u64), AssociationId>,
     quotas: BTreeMap<(AbilityInstanceId, ConsumptionPoint), (TurnId, u64)>,
     mode_uses: Vec<ModeUse>,
     delayed: Vec<triggers::delayed::Installed>,
-    pub(in crate::game::internal) next_instance: u64,
+    pub(in crate::game) next_instance: Unfactored<u64>,
     rule_ids: BTreeMap<String, RuleId>,
     pub(in crate::game) control: ExecutionControl,
     pub(in crate::game::internal) banish_play: BTreeMap<u32, play_restrictions::BanishPermission>,
@@ -761,7 +761,7 @@ impl Game {
         }
         let (ability, source) =
             selected.ok_or_else(|| invalid("ability is not effective for this holder"))?;
-        let mut execution = self.prepare_effective_activation(holder, ability, actor, source)?;
+        let mut execution = self.prepare_effective_activation(holder, &ability, actor, source)?;
         *declared = true;
         self.internal_run(&mut execution, published)?;
         self.card_play_result(execution)
@@ -770,13 +770,13 @@ impl Game {
     fn prepare_effective_activation(
         &mut self,
         holder: &str,
-        ability: super::grant::EffectiveAbility,
+        ability: &super::grant::EffectiveAbility,
         actor: PlayerId,
         source: RuntimeAbilitySource,
     ) -> Result<Execution> {
         let context =
-            self.check_internal_activation(holder, &ability, actor, Some(source.instance))?;
-        self.prepare_activated_execution(ability.definition, context, source, false)
+            self.check_internal_activation(holder, ability, actor, Some(source.instance))?;
+        self.prepare_activated_execution(&ability.definition, context, source, false)
     }
 
     pub(in crate::game) fn check_internal_resources(&self) -> Result<()> {

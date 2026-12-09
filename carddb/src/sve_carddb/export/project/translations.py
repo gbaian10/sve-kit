@@ -394,7 +394,7 @@ class _SelectedTranslations:
         counterpart: Record | None = None,
     ) -> None:
         """Official counterpart IDs do not occupy the common selection slot."""
-        selected = self.source.matching(
+        selected: list[Record] = self.source.matching(
             "translation_selection",
             "context_id,target_lang,translation_id",
             context_id=use["context_id"],

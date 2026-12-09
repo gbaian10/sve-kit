@@ -244,13 +244,11 @@ code.
 
 Ruff checks Python on commit and in CI using the nearest project configuration.
 The empty `[tool.ruff]` table in the root `pyproject.toml` gives other directories Ruff's defaults.
-Mypy strict is the type-checking gate in CI and runs locally before push.
-Type hints are required. pyright strict is an optional local check (a manual hook, not run in CI,
-because it bundles a large Node.js runtime); run it when you like and fix what it reports as you go:
-
-```bash
-prek run --hook-stage manual pyright   # carddb and tools/schema-er
-```
+ty is the type-checking gate in CI and runs on every commit; its settings live in the root
+`pyproject.toml` and cover every Python file except `scan/` (all rules are errors, with the
+exceptions listed there). Type hints are required. The `[tool.pyright]` settings in
+`carddb/pyproject.toml` only configure editors such as VS Code (Pylance); pyright is not run by
+hooks or CI.
 
 Follow the rules; if a rule is wrong for the whole project, propose changing the config
 instead of silencing it everywhere.
@@ -268,6 +266,12 @@ x = random.random()  # ruff: ignore[suspicious-non-cryptographic-random-usage] -
 - One line: `# ruff: ignore[...]` at the end of that line
 - A whole file (the same rule repeated many times): `# ruff: file-ignore[...]` at the top
 - The old `# noqa` form is rejected by the linter
+
+ty takes the same shape, one line at a time; a suppression that no longer silences anything is an error:
+
+```python
+if created:  # ty: ignore[redundant-condition-strict] -- False when temp.open() raises
+```
 
 Rust: clippy runs on every commit with `-D warnings` and every group on, including
 `restriction`; the few lints that contradict each other are allowed in `Cargo.toml` with
@@ -530,9 +534,7 @@ CI uses at most four workers for pytest, Cargo and Vitest. Each Rust shard build
 binaries because a shared build would add a sequential job and a large artifact to the
 critical path. Concurrency cancels older PR runs. Dependency caches are written on `main`
 and read by PRs. Each hook cache is restored,
-prepared and saved separately to keep prek environments separate by job. Existing mypy data
-is carried forward; PR mypy still validates source hashes and checks changed modules,
-so a retained cache is never proof that current types passed. Rust target caching remains
+prepared and saved separately to keep prek environments separate by job. Rust target caching remains
 enabled: official test data is read at runtime and is not embedded in the compiled tests.
 Official test content, raw reports and output are never cached. Checkout explicitly cleans
 the workspace so test execution does not depend on a previous job's outputs.
@@ -614,6 +616,7 @@ that identifies the caller.
 | Bun, Node and prek                                                  | `mise.toml`, by hand                                                                                |
 | Rust toolchain                                                      | `rust-toolchain.toml`, by hand, together with `rust-version` in `Cargo.toml`                        |
 | cargo tools in CI (`cargo-llvm-cov`, `cargo-deny`, `cargo-machete`) | The `tool:` versions in `.github/workflows/ci.yml`, by hand                                         |
+| `cargo-codspeed` in CI                                              | `.github/workflows/codspeed.yml`, by hand; equal to `codspeed-divan-compat` in `sim/selfplay`       |
 
 carddb and publish share the root `uv.lock` and `.venv` through a uv workspace.
 After changing either member's dependencies (including Dependabot updates), run

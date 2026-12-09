@@ -109,7 +109,7 @@ class VocabularyRecord(Quality):
         )
         return _evidence(self.data.evidence, refs)
 
-    @computed_field  # type: ignore[prop-decorator]  # Pydantic serializes this property; mypy cannot compose property decorators.
+    @computed_field
     @property
     def record_key(self) -> str:
         """Derive identity independently of mutable values and authored metadata."""
@@ -127,7 +127,7 @@ class LanguageRecord(Quality):
         """Retain additional sources that are not referenced by a value."""
         return self.data.evidence
 
-    @computed_field  # type: ignore[prop-decorator]  # Pydantic serializes this property; mypy cannot compose property decorators.
+    @computed_field
     @property
     def record_key(self) -> str:
         """Derive identity independently of mutable values and authored metadata."""
@@ -146,7 +146,7 @@ class AliasRecord(Quality):
     kind: Literal["search_alias_adoption"]
     data: AliasData
 
-    @computed_field  # type: ignore[prop-decorator]  # Pydantic serializes this property; mypy cannot compose property decorators.
+    @computed_field
     @property
     def record_key(self) -> str:
         """Derive identity independently of mutable values and authored metadata."""
@@ -165,7 +165,7 @@ class SymbolRecord(Quality):
     kind: Literal["text_symbol_adoption"]
     data: SymbolData
 
-    @computed_field  # type: ignore[prop-decorator]  # Pydantic serializes this property; mypy cannot compose property decorators.
+    @computed_field
     @property
     def record_key(self) -> str:
         """Derive identity independently of mutable values and authored metadata."""
@@ -184,7 +184,7 @@ class NameRecord(Quality):
     kind: Literal["rules_name_adoption"]
     data: NameData
 
-    @computed_field  # type: ignore[prop-decorator]  # Pydantic serializes this property; mypy cannot compose property decorators.
+    @computed_field
     @property
     def record_key(self) -> str:
         """Derive identity independently of mutable values and authored metadata."""
@@ -203,7 +203,7 @@ class RouteRecord(Quality):
     kind: Literal["route_override_adoption"]
     data: RouteData
 
-    @computed_field  # type: ignore[prop-decorator]  # Pydantic serializes this property; mypy cannot compose property decorators.
+    @computed_field
     @property
     def record_key(self) -> str:
         """Derive identity independently of mutable values and authored metadata."""
@@ -222,7 +222,7 @@ class DefaultRecord(Quality):
     kind: Literal["default_printing_adoption"]
     data: DefaultData
 
-    @computed_field  # type: ignore[prop-decorator]  # Pydantic serializes this property; mypy cannot compose property decorators.
+    @computed_field
     @property
     def record_key(self) -> str:
         """Derive identity independently of mutable values and authored metadata."""

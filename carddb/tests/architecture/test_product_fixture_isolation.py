@@ -52,15 +52,15 @@ def test_shared_identity_values_reject_nested_mutation(
     copy = identity_template.copy(tmp_path / "consumer")
     source = copy.pages[0].source
     with pytest.raises(ValidationError, match="frozen"):
-        source.archive.batch_id = "sha256:" + "0" * 64  # type: ignore[misc]  # exercise frozen nested provenance
+        source.archive.batch_id = "sha256:" + "0" * 64  # ty: ignore[invalid-assignment] -- exercise frozen nested provenance
     evidence = next(iter(copy.preview.evidence.values()))
     with pytest.raises(TypeError):
-        copy.preview.evidence["jp", "changed"] = evidence  # type: ignore[index]  # exercise immutable evidence mapping
+        copy.preview.evidence["jp", "changed"] = evidence  # ty: ignore[invalid-assignment] -- exercise immutable evidence mapping
     record = next(iter(copy.catalog.records.values()))
     with pytest.raises(TypeError):
-        copy.catalog.records["changed"] = record  # type: ignore[index]  # exercise immutable catalog mapping
+        copy.catalog.records["changed"] = record  # ty: ignore[invalid-assignment] -- exercise immutable catalog mapping
     with pytest.raises(FrozenInstanceError):
-        identity_template.revision = "changed"  # type: ignore[misc]  # exercise immutable template holder
+        identity_template.revision = "changed"  # ty: ignore[invalid-assignment] -- exercise immutable template holder
     assert copy.pages == identity_template.pages
 
 

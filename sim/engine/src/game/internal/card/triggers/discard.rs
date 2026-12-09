@@ -10,10 +10,9 @@ use crate::game::internal::admission::PlannedAbility;
 use crate::game::internal::conditions::subject as subject_condition;
 use crate::ir::events::discard as discard_header;
 use crate::ir::events::discard::DiscardFilter;
-use crate::ir::events::subscriptions;
 use crate::ir::{BatchPolicy, Characteristics, DiscardEvent, ObjectRef, PlayerId, RuntimeZoneRef};
 
-fn filter(ability: &Ability) -> Option<DiscardFilter> {
+pub(super) fn filter(ability: &Ability) -> Option<DiscardFilter> {
     if !matches!(ability.source.origin, AbilityOrigin::Printed { .. }) {
         return None;
     }
@@ -90,21 +89,11 @@ pub(in crate::game) struct RuleDiscard {
 
 impl Game {
     fn has_discard_headers(&self) -> bool {
-        self.card_runtime.definitions.cards.values().any(|program| {
-            if program
-                .card()
-                .abilities
-                .iter()
-                .any(|ability| subscriptions::compound(&ability.node))
-            {
-                return true;
-            }
-            program
-                .card()
-                .abilities
-                .iter()
-                .any(|ability| filter(&ability.node).is_some())
-        })
+        self.card_runtime
+            .definitions
+            .cards
+            .values()
+            .any(|program| program.compound() || program.observes_discard())
     }
 
     pub(in crate::game) fn internal_prepare_rule_discard(
@@ -187,13 +176,7 @@ impl Game {
                 .definitions
                 .cards
                 .get(&card)
-                .is_some_and(|program| {
-                    program
-                        .card()
-                        .abilities
-                        .iter()
-                        .any(|ability| filter(&ability.node).is_some())
-                })
+                .is_some_and(|program| program.observes_discard())
             {
                 continue;
             }
@@ -205,12 +188,12 @@ impl Game {
                 _ => ZoneKind::Field,
             };
             for ability in &self.internal_printed_abilities(&holder)? {
-                let Some(plan) = filter(&ability.node) else {
+                let Some(plan) = ability.discard_filter() else {
                     continue;
                 };
                 if ability.node.active_zones != [zone]
                     || !subject_condition::discard_roles(
-                        &plan,
+                        plan,
                         player,
                         card_before,
                         source,
@@ -250,7 +233,7 @@ impl Game {
         }
         let mut candidates = Vec::new();
         let mut cause_traits = None;
-        let before = SnapshotId(self.state.ir_epoch);
+        let before = SnapshotId(self.state.ir_epoch.value());
         for id in members {
             let card_before = self.internal_current_reference(id)?;
             let player = player_id(&self.object(id)?.controller)?;
@@ -261,7 +244,7 @@ impl Game {
             let header = self.pending_header(cause_actor, cause, cause_source, before)?;
             for (holder, ability) in observers {
                 let actor = player_id(&self.object(&holder)?.controller)?;
-                if let Some(by) = filter(&ability.node).and_then(|plan| plan.by) {
+                if let Some(by) = ability.discard_filter().and_then(|plan| plan.by.as_ref()) {
                     let (
                         Cause::Effect {
                             execution: execution_id,
@@ -317,7 +300,7 @@ impl Game {
         for (card, mut occurrence) in plan.0 {
             if let Some((event, after)) = events.iter().find(|(event, _)| event.card_before == card)
             {
-                occurrence.header.after = SnapshotId(self.state.ir_epoch);
+                occurrence.header.after = SnapshotId(self.state.ir_epoch.value());
                 if occurrence
                     .ability
                     .node

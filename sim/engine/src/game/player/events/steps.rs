@@ -41,7 +41,7 @@ impl Game {
                 self.state
                     .knowledge
                     .get(seat(perspective))
-                    .and_then(|knowledge| knowledge.handle(id))
+                    .and_then(|knowledge| knowledge.handle(&self.state.objects, id))
                     .ok_or(EventError::ProjectionGap)?,
             )
         } else {

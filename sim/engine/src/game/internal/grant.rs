@@ -18,6 +18,7 @@ use crate::ir::{
     SourceSpan, TimeAnchor, TriggerCondition, ZoneKind, granted_cost,
 };
 use crate::ir::{RideDriveOperation, TextProvider, UsageReference};
+use alloc::borrow::Cow;
 use alloc::collections::BTreeSet;
 use alloc::sync::Arc;
 use core::ops::Deref;
@@ -63,7 +64,7 @@ impl Deref for EffectiveAbility {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-pub(in crate::game::internal) struct KeywordProvider {
+pub(in crate::game) struct KeywordProvider {
     pub holder: String,
     pub generation: u64,
     pub card: String,
@@ -72,7 +73,7 @@ pub(in crate::game::internal) struct KeywordProvider {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-pub(in crate::game::internal) enum GrantOrigin {
+pub(in crate::game) enum GrantOrigin {
     Installed {
         provider: KeywordProvider,
         execution: u64,
@@ -373,21 +374,23 @@ impl Game {
         source: RuntimeAbilitySource,
         snapshot: &super::source::SourceSnapshot,
     ) -> Result<Option<super::observation::EffectOrigin>> {
-        if let Some(((holder, _, origin, _), _)) = self.card_runtime.keyword_instances.iter().find(
-            |((holder, generation, _, definition), instance)| {
-                **instance == source.instance
-                    && *generation == source.holder.generation.0
-                    && *definition == source.definition
-                    && self.state.ir_objects.get(holder) == Some(&source.holder.id.0)
-            },
-        ) {
+        if let Some(((holder, _, origin, _), _)) =
+            self.card_runtime.keyword_instances.get().iter().find(
+                |((holder, generation, _, definition), instance)| {
+                    **instance == source.instance
+                        && *generation == source.holder.generation.0
+                        && *definition == source.definition
+                        && self.state.ir_objects.get(holder) == Some(&source.holder.id.0)
+                },
+            )
+        {
             return Ok(self
                 .granted_text_origin(holder, origin)?
                 .map(|origin| origin.with_emitter(snapshot.identity().cloned())));
         }
         // Only the registered printed instance can prove Printed; missing grants cannot.
         let Some(((slot, generation, printing, face, definition), _)) =
-            self.card_runtime.instances.iter().find(
+            self.card_runtime.instances.get().iter().find(
                 |((slot, generation, _, _, definition), instance)| {
                     **instance == source.instance
                         && *generation == source.holder.generation.0
@@ -439,25 +442,47 @@ impl Game {
         .printed(identity.clone()))
     }
 
-    pub(in crate::game) fn card_traits(&self, holder: impl Locate) -> Result<BTreeSet<String>> {
+    /// Borrows the printed traits unless an active grant adds some.
+    pub(in crate::game) fn card_traits(
+        &self,
+        holder: impl Locate,
+    ) -> Result<Cow<'_, BTreeSet<String>>> {
         let holder = self.locate(holder)?;
         let object = self.object(holder)?;
-        let mut traits = self.printed_face(object)?.traits.clone()?;
-        if let Some(state) = self
+        let printed = self
+            .printed_face(object)?
+            .traits
+            .as_ref()
+            .map_err(Clone::clone)?;
+        let Some(state) = self
             .state
             .ir_keywords
             .get(self.slot_id(holder)?)
             .filter(|state| object.zone == "field" && state.generation == object.generation)
-        {
-            traits.extend(
-                state
-                    .grants
-                    .iter()
-                    .filter(|grant| grant.active())
-                    .flat_map(|grant| grant.traits.iter().cloned()),
-            );
+        else {
+            return Ok(Cow::Borrowed(printed));
+        };
+        let mut granted = state
+            .grants
+            .iter()
+            .filter(|grant| grant.active())
+            .flat_map(|grant| &grant.traits)
+            .peekable();
+        if granted.peek().is_none() {
+            return Ok(Cow::Borrowed(printed));
         }
-        Ok(traits)
+        let mut traits = printed.clone();
+        traits.extend(granted.cloned());
+        Ok(Cow::Owned(traits))
+    }
+
+    /// `card_traits` as a list, sharing the printed one when no active grant adds a trait.
+    pub(in crate::game) fn card_trait_list(&self, holder: impl Locate) -> Result<Arc<[String]>> {
+        let holder = self.locate(holder)?;
+        Ok(match self.card_traits(holder)? {
+            Cow::Borrowed(_) => Arc::clone(&self.printed_face(self.object(holder)?)?.trait_list),
+            Cow::Owned(traits) => traits.into_iter().collect(),
+        })
     }
 
     pub(in crate::game::internal) fn internal_has_granted_definitions(&self) -> bool {
@@ -500,8 +525,17 @@ impl Game {
             holder,
             |facts| &mut facts.local,
             || {
-                self.local_abilities_matching(holder, |_| true)
-                    .map(Shared::new)
+                let printed = self
+                    .printed_set(holder)?
+                    .map_or_else(Shared::empty, |set| set.local().clone());
+                let mut granted = Vec::new();
+                self.granted_local_abilities(holder, |_| true, &mut granted)?;
+                if granted.is_empty() {
+                    return Ok(printed);
+                }
+                let mut all = printed.to_vec();
+                all.append(&mut granted);
+                Ok(Shared::new(all))
             },
         )
     }
@@ -518,12 +552,23 @@ impl Game {
                 grant: None,
             })
             .collect::<Vec<_>>();
+        self.granted_local_abilities(holder, include, &mut result)?;
+        Ok(result)
+    }
+
+    /// Appends the abilities granted to the holder by keyword grants, after its printed ones.
+    fn granted_local_abilities(
+        &self,
+        holder: ObjectSlot,
+        include: impl Fn(&Ability) -> bool + Copy,
+        result: &mut Vec<EffectiveAbility>,
+    ) -> Result<()> {
         let object = self.object(holder)?;
         let zone = match object.zone.as_str() {
             "field" => ZoneKind::Field,
             "ex" => ZoneKind::Ex,
             "resolution" => ZoneKind::Resolution,
-            _ => return Ok(result),
+            _ => return Ok(()),
         };
         if let Some(state) = self
             .state
@@ -567,7 +612,7 @@ impl Game {
                 }
             }
         }
-        Ok(result)
+        Ok(())
     }
 
     pub(in crate::game::internal) fn internal_effective_abilities(
@@ -583,8 +628,22 @@ impl Game {
                 if self.treasure_abilities_inactive(holder)? {
                     return Ok(Shared::empty());
                 }
-                let local = self.internal_local_abilities(holder)?.to_vec();
-                self.effective_with_static_grants(holder, local, |_| true)
+                let local = self.internal_local_abilities(holder)?;
+                // Printed abilities alone, nothing granted: the admitted variant's effective list,
+                // with the same reads and failures as the general path below.
+                if let Some(set) = self.printed_set(holder)?
+                    && local.ptr_eq(set.local())
+                {
+                    let static_grants = self.internal_static_grants(holder)?;
+                    if !static_grants
+                        .iter()
+                        .any(|(ability, _)| matches!(ability, GrantedAbility::Definition { .. }))
+                    {
+                        self.internal_ub_enabled(holder)?;
+                        return Ok(set.effective().clone());
+                    }
+                }
+                self.effective_with_static_grants(holder, local.to_vec(), |_| true)
                     .map(Shared::new)
             },
         )
@@ -685,8 +744,9 @@ impl Game {
         let origin = if let Some(origin) = &ability.grant {
             self.granted_text_origin(holder, origin)?
         } else {
-            let generation = self.object(holder)?.generation;
-            let (card, _) = self.internal_effective_print(holder)?;
+            let slot = self.locate(holder)?;
+            let generation = self.object(slot)?.generation;
+            let (card, _) = self.internal_effective_print(slot)?;
             let record = EffectOrigin::definition(
                 self,
                 holder,
@@ -694,7 +754,7 @@ impl Game {
                 &card,
                 &ability.definition.located().source,
             )?;
-            SourceIdentity::holder(self, holder, generation)
+            SourceIdentity::holder(self, slot, generation)
                 .and_then(|identity| record.printed(identity))
         };
         origin
@@ -847,17 +907,18 @@ impl Game {
     ) -> Result<RuntimeAbilitySource> {
         let reference = self.internal_current_reference(holder)?;
         let key = granted_instance_key(holder, reference, origin, definition);
-        let instance = if let Some(instance) = self.card_runtime.keyword_instances.get(&key) {
+        let instance = if let Some(instance) = self.card_runtime.keyword_instances.get().get(&key) {
             *instance
         } else {
             let next = self
                 .card_runtime
                 .next_instance
+                .value()
                 .checked_add(1)
                 .ok_or_else(|| invalid("ability instances exhausted"))?;
             let instance = AbilityInstanceId(next);
-            self.card_runtime.next_instance = next;
-            Arc::make_mut(&mut self.card_runtime.keyword_instances).insert(key, instance);
+            *self.card_runtime.next_instance_mut() = next;
+            Arc::make_mut(self.card_runtime.keyword_instances_mut()).insert(key, instance);
             instance
         };
         let source = RuntimeAbilitySource {
@@ -886,6 +947,7 @@ impl Game {
         if let Some(((_, _, origin, _), _)) = self
             .card_runtime
             .keyword_instances
+            .get()
             .iter()
             .find(|(_, instance)| **instance == authority.instance)
         {
@@ -902,6 +964,7 @@ impl Game {
         if let Some(((_, _, origin, _), _)) = self
             .card_runtime
             .keyword_instances
+            .get()
             .iter()
             .find(|(_, instance)| **instance == authority.instance)
         {
@@ -909,6 +972,7 @@ impl Game {
         }
         self.card_runtime
             .instances
+            .get()
             .iter()
             .find_map(|((_, _, printing, _, _), instance)| {
                 (*instance == authority.instance).then_some(*printing)
@@ -1063,11 +1127,7 @@ impl Game {
                     .next_ir_effect
                     .checked_add(1)
                     .ok_or_else(|| invalid("trait effect identities exhausted"))?;
-                self.state.ir_epoch = self
-                    .state
-                    .ir_epoch
-                    .checked_add(1)
-                    .ok_or_else(|| invalid("trait commit identities exhausted"))?;
+                self.take_ir_epoch("trait commit identities exhausted")?;
                 Some(id)
             };
             InstructionOutcome::Modified {
@@ -1233,6 +1293,7 @@ impl Game {
         })
     }
 
+    // `intrinsic_play_unaffordable` must rule out every play-cost input read here.
     pub(in crate::game::internal) fn internal_granted_play_delta(
         &self,
         holder: &str,
@@ -1334,10 +1395,11 @@ impl Game {
     pub(super) fn observed_grant_effects(
         &self,
         perspective: Viewer,
-        holder: &str,
+        slot: ObjectSlot,
     ) -> Result<Vec<InstalledEffect>> {
         use crate::game::player::observation::GrantedDefinition;
-        let object = self.object(holder)?;
+        let holder = self.slot_id(slot)?;
+        let object = self.object(slot)?;
         let zone = match object.zone.as_str() {
             "field" => ZoneKind::Field,
             "ex" => ZoneKind::Ex,
@@ -1355,7 +1417,7 @@ impl Game {
                     .iter()
                     .any(|grant| !grant.definitions.is_empty())
             }) {
-            self.internal_effective_abilities(holder)?
+            self.internal_effective_abilities(slot)?
         } else {
             Shared::empty()
         };
@@ -1369,7 +1431,7 @@ impl Game {
             .flat_map(|state| &state.grants)
         {
             let provider = grant.origin.provider();
-            let unsuppressed = !self.internal_suppresses_grant(holder, &grant.origin);
+            let unsuppressed = !self.internal_suppresses_grant(slot, &grant.origin);
             if !grant.keywords.is_empty() {
                 let keywords = grant
                     .keywords

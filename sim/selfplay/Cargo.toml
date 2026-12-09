@@ -30,7 +30,7 @@ sve-battle-host = { path = "../battle-host" }
 sve-engine = { path = "../engine" }
 
 [dev-dependencies]
-divan = "0.1.21"
+divan = { package = "codspeed-divan-compat", version = "=6.1.0" }
 # The serial benchmark entry reads the thread CPU clock.
 rustix = { version = "1.1.6", features = ["time"] }
 serde-saphyr = "2.0"

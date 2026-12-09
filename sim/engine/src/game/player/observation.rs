@@ -2,6 +2,7 @@
 
 use super::pipeline::viewer_for_seat;
 use crate::game::turn_state::TurnPhase;
+use alloc::sync::Arc;
 
 mod context;
 mod input;
@@ -194,11 +195,11 @@ pub struct CardProperties {
     /// Visible printed face index.
     pub face: u64,
     /// Current rules names.
-    pub names: Vec<String>,
+    pub names: Arc<[String]>,
     /// Visible card kind.
     pub kind: String,
     /// Current rules traits.
-    pub traits: Vec<String>,
+    pub traits: Arc<[String]>,
     /// Owner seat.
     pub owner: Viewer,
     /// Current controller seat.
@@ -682,9 +683,9 @@ impl Game {
             let mut cards = Vec::new();
             let mut offset = 0_u64;
             for item in items {
-                if let Some(id) = item.id()
-                    && let Some(known) = knowledge.filter(|known| known.knows_location(id))
-                    && let Some(Ok(slot)) = item.slot(&self.state.objects)
+                if let Some(Ok(slot)) = item.slot(&self.state.objects)
+                    && let Some(known) =
+                        knowledge.filter(|known| known.knows_location(&self.state.objects, slot))
                     && self
                         .state
                         .objects
@@ -692,7 +693,7 @@ impl Game {
                         .is_some_and(|object| object.zone != "void")
                 {
                     let handle = known
-                        .handle(id)
+                        .handle(&self.state.objects, slot)
                         .ok_or_else(|| invalid("card is not identifiable"))?;
                     cards.push(ZoneCard {
                         position: ordered.then_some(offset),
@@ -756,13 +757,20 @@ impl Game {
 
     pub(in crate::game) fn player_knows_object(&self, perspective: Viewer, id: &str) -> bool {
         self.state
+            .objects
+            .slot(id)
+            .is_some_and(|slot| self.player_knows_slot(perspective, slot))
+    }
+
+    pub(in crate::game) fn player_knows_slot(&self, perspective: Viewer, slot: ObjectSlot) -> bool {
+        self.state
             .knowledge
             .get(seat(perspective))
-            .is_some_and(|known| known.knows_location(id))
+            .is_some_and(|known| known.knows_location(&self.state.objects, slot))
             && self
                 .state
                 .objects
-                .get(id)
+                .at(slot)
                 .is_some_and(|object| object.zone != "void")
     }
 
@@ -802,7 +810,7 @@ impl Game {
             .state
             .knowledge
             .get(seat(perspective))
-            .and_then(|knowledge| knowledge.handle(id))
+            .and_then(|knowledge| knowledge.handle(&self.state.objects, id))
             .ok_or_else(|| invalid("card is not identifiable"))?;
         if !self.player_knows_object(perspective, id) {
             self.resolve_player_object(perspective, &handle)?;
@@ -863,9 +871,9 @@ impl Game {
         Ok(CardProperties {
             card: card.clone(),
             face,
-            names: self.card_names(slot)?,
+            names: self.card_name_list(slot)?,
             kind: self.object_type(slot)?.into(),
-            traits: self.card_traits(slot)?.into_iter().collect(),
+            traits: self.card_trait_list(slot)?,
             owner: viewer(&object.owner)?,
             controller: viewer(&object.controller)?,
             state,
@@ -945,8 +953,8 @@ impl Game {
                 .collect(),
             counters,
             boxed: self.internal_boxed(id),
-            effects: self.observed_installed_effects(perspective, id)?,
-            quotas: self.observed_quotas(perspective, id).ok(),
+            effects: self.observed_installed_effects(perspective, slot)?,
+            quotas: self.observed_quotas(perspective, slot).ok(),
         })
     }
 }

@@ -90,6 +90,10 @@ impl ObjectSlot {
     pub(super) const fn index(self) -> usize {
         self.0
     }
+
+    pub(super) const fn at(index: usize) -> Self {
+        Self(index)
+    }
 }
 
 /// Names one object of a table: an identifier from outside the rules, or a slot found earlier.
@@ -317,7 +321,7 @@ impl ObjectTable {
         }
     }
 
-    pub(super) fn ex_and_equipment(&self) -> impl Iterator<Item = &str> {
+    pub(super) fn ex_and_equipment(&self) -> impl Iterator<Item = Result<ObjectSlot>> {
         // Use the objects' zones in key order, even while seat zone lists are being updated.
         self.ex_and_equipment
             .get_or_init(|| {
@@ -334,13 +338,26 @@ impl ObjectTable {
             })
             .iter()
             .flat_map(|slots| slots.iter())
-            .filter_map(|&slot| self.entry(slot).map(|(_, object)| object.id.as_str()))
+            .filter_map(|&slot| {
+                let (key, object) = self.entry(slot)?;
+                // Providers are found by their embedded IDs, which a restored save can point at
+                // another entry or at none.
+                Some(if **key == *object.id {
+                    Ok(slot)
+                } else {
+                    object.id.slot(self)
+                })
+            })
     }
 
     pub(super) fn iter(&self) -> impl Iterator<Item = (&str, &Object)> {
+        self.iter_slots().map(|(_, id, object)| (id, object))
+    }
+
+    pub(super) fn iter_slots(&self) -> impl Iterator<Item = (ObjectSlot, &str, &Object)> {
         self.order.keys.iter().filter_map(|key| {
             let (id, object) = self.entry(key.slot)?;
-            Some((id.as_ref(), object))
+            Some((key.slot, id.as_ref(), object))
         })
     }
 

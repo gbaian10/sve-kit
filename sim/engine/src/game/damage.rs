@@ -48,7 +48,7 @@ impl Game {
         frame: &Frame,
         facts: Option<&[DamageOccurrence]>,
     ) -> Result<()> {
-        let at = SnapshotId(self.state.ir_epoch);
+        let at = SnapshotId(self.state.ir_epoch.value());
         let combat = if facts.is_none() {
             self.internal_combat_damage_occurrences(actual, at)?
         } else {

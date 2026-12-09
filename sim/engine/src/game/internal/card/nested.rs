@@ -93,7 +93,7 @@ impl Game {
             && let Some(ability) = ability
         {
             let mut execution = self.spell_execution(holder, actor, &ability)?;
-            self.prepare_ability_play(&mut execution, ability, AbilityCostPolicy::Normal)?;
+            self.prepare_ability_play(&mut execution, &ability, AbilityCostPolicy::Normal)?;
             return Ok(execution);
         }
         let context = Context {
@@ -152,7 +152,7 @@ impl Game {
         if let Some(ability) = ability {
             let source = self.internal_card_source(holder, ability.node.id, actor)?;
             execution.bind_source(self, source)?;
-            self.prepare_ability_play(&mut execution, ability, AbilityCostPolicy::Normal)?;
+            self.prepare_ability_play(&mut execution, &ability, AbilityCostPolicy::Normal)?;
         } else {
             self.prepare_intrinsic_card_play(&mut execution)?;
         }
@@ -298,9 +298,9 @@ impl Game {
         match prepare(self, continuation) {
             Ok(child) => *execution = child,
             Err(crate::EngineFailure::IllegalPlay(_)) => {
-                let epoch = self.state.ir_epoch;
+                let epoch = self.state.ir_epoch.value();
                 *self = Arc::unwrap_or_clone(before);
-                self.state.ir_epoch = self.state.ir_epoch.max(epoch);
+                self.raise_ir_epoch(epoch);
                 execution
                     .receipts
                     .insert(receipt, InstructionOutcome::NestedPlay(None));
@@ -333,11 +333,11 @@ impl Game {
             .nested
             .take()
             .ok_or_else(|| invalid("missing child play transaction"))?;
-        let epoch = self.state.ir_epoch;
+        let epoch = self.state.ir_epoch.value();
         // Dispatch owns the live source; its temporary binding is outside child rollback.
         let active_source = self.card_runtime.control.active_source;
         self.restore_player_state(Arc::unwrap_or_clone(nested.before), published)?;
-        self.state.ir_epoch = self.state.ir_epoch.max(epoch);
+        self.raise_ir_epoch(epoch);
         self.card_runtime.control_mut().active_source = active_source;
         let mut parent = nested.parent;
         parent.restore_source_liveness(self);

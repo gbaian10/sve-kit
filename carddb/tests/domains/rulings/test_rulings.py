@@ -1,6 +1,6 @@
 """Real builder and SQLite boundaries preserve pending references without active edges."""
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import pytest
 from pydantic import ValidationError
@@ -28,7 +28,9 @@ if TYPE_CHECKING:
 
 @pytest.fixture
 def stored(request: pytest.FixtureRequest) -> tuple[Database, Frame, SourceBinding]:
-    parent: tuple[Database, Frame, SourceBinding] = request.getfixturevalue("unbound")
+    parent = cast(
+        "tuple[Database, Frame, SourceBinding]", request.getfixturevalue("unbound")
+    )
     db, _, binding = parent
     with db.transaction():
         write_binding(db, "use:synthetic", binding)
@@ -140,10 +142,13 @@ def fixed_cases() -> tuple[dict[str, JsonValue], ...]:
             / "docs/schema/domains/four-layer-cases.json"
         ).read_bytes()
     )
-    return tuple(
-        c | {"data": data["fixtures"][c["input"]["fixture"]]}
-        for c in data["cases"]
-        if c["operation"] in {"ruling_document_shape", "ruling_reference_shape"}
+    return cast(
+        "tuple[dict[str, JsonValue], ...]",
+        tuple(
+            c | {"data": data["fixtures"][c["input"]["fixture"]]}
+            for c in data["cases"]
+            if c["operation"] in {"ruling_document_shape", "ruling_reference_shape"}
+        ),
     )
 
 

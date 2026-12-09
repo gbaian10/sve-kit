@@ -495,8 +495,10 @@ def catalogue_fixture(
     _put(store, _resource(card_url("SYN-001"), "raw/jp.html", RAW, Kind.CARD), RAW)
     for index, language in enumerate(languages):
         name = "Synthetic card" if language == "ja" else "合成測試名"
+        data: dict[str, JsonValue]
+        document: dict[str, JsonValue]
         if game == "sv1":
-            data: dict[str, JsonValue] = {
+            data = {
                 "errors": [],
                 "cards": [
                     {
@@ -512,7 +514,7 @@ def catalogue_fixture(
                 + language
             )
             region = SourceRegion.SV1
-            document: dict[str, JsonValue] = {"data": data}
+            document = {"data": data}
         else:
             data = {
                 "count": 1,

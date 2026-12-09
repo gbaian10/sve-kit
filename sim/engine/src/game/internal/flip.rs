@@ -94,13 +94,9 @@ impl Game {
                 planned.push((id.to_owned(), *member));
             }
         }
-        let before = SnapshotId(self.state.ir_epoch);
-        self.state.ir_epoch = self
-            .state
-            .ir_epoch
-            .checked_add(1)
-            .ok_or_else(|| invalid("IR epoch exhausted"))?;
-        let after = SnapshotId(self.state.ir_epoch);
+        let before = SnapshotId(self.state.ir_epoch.value());
+        self.take_ir_epoch("IR epoch exhausted")?;
+        let after = SnapshotId(self.state.ir_epoch.value());
         let mut successful = Vec::new();
         for (index, (id, member)) in planned.into_iter().enumerate() {
             self.change_face_up(&id, up, &execution.frame().cause)?;

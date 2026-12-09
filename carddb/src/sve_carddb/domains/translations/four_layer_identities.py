@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 
 from sve_carddb.contracts.four_layer import Code, FrameId, hash_payload
 from sve_carddb.contracts.source_binding import SourceSpan, TypedValue
+from sve_carddb.core.json import object_value
 from sve_carddb.core.models import RecordData
 
 if TYPE_CHECKING:
@@ -26,7 +27,7 @@ class ContextVariant(RecordData):
         """Only the pinned source projection enters the context-variant-v2 recipe."""
         payload: dict[str, JsonValue] = {
             "recipe": "context-variant-v2",
-            **self.model_dump(mode="json"),
+            **object_value(self.model_dump(mode="json")),
         }
         return "cv:" + hash_payload(payload)
 

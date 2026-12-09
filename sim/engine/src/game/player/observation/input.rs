@@ -29,7 +29,8 @@ impl Game {
         references: &BattleReferences,
     ) -> Result<InputProjection, ProjectionError> {
         references.validate_catalog(&self.catalog)?;
-        let can_concede = self.state.game.is_none() && self.state.ir_epoch.checked_add(1).is_some();
+        let can_concede =
+            self.state.game.is_none() && self.state.ir_epoch.value().checked_add(1).is_some();
         let native = self.input(viewer);
         if let Input::Question(question) = native {
             return self

@@ -278,7 +278,7 @@ impl Game {
                 game.prepare_effect_ability(
                     &holder,
                     source,
-                    ability.definition.clone(),
+                    &ability.definition,
                     policy,
                     continuation,
                 )
@@ -290,7 +290,7 @@ impl Game {
         &mut self,
         holder: &str,
         source: RuntimeAbilitySource,
-        ability: PlannedAbility,
+        ability: &PlannedAbility,
         policy: AbilityCostPolicy,
         continuation: Box<Continuation>,
     ) -> Result<Execution> {
@@ -301,7 +301,7 @@ impl Game {
                 generation: Generation(source.holder.generation.0),
                 controller: source.controller,
             },
-            Some(&ability),
+            Some(ability),
         )?;
         execution.nested = Some(continuation);
         execution.bind_source(self, source)?;

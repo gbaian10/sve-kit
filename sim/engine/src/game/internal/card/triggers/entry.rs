@@ -17,10 +17,9 @@ use crate::ir::events::subject::{SubjectFields, SubjectFilter, SubjectInformatio
 use crate::ir::optional_payment;
 use crate::ir::{EnterFieldEvent, EntryMethod, EntryOrigin, ObjectRef};
 use crate::ir::{KeywordId, LimitSpec};
-use core::mem;
+use alloc::borrow::Cow;
 use serde_json::Value;
 
-use crate::ir::events::subscriptions;
 pub(super) fn check_header(ability: &Ability) -> Result<bool> {
     let Some(trigger) = &ability.trigger else {
         return Ok(false);
@@ -64,7 +63,7 @@ pub(in crate::game::internal) fn ex_header(ability: &Ability) -> bool {
         && filter(ability).is_some_and(|plan| plan.itself != Some(true))
 }
 
-fn filter(ability: &Ability) -> Option<SubjectFilter> {
+pub(super) fn filter(ability: &Ability) -> Option<SubjectFilter> {
     let TriggerCondition::Event {
         pattern: EventPattern::EnterField { binding, predicate },
     } = &ability.trigger.as_ref()?.on
@@ -158,7 +157,7 @@ impl Game {
                     self.internal_printed_abilities(&id)?
                         .iter()
                         .filter(|ability| {
-                            ability.node.active_zones == [zone] && filter(&ability.node).is_some()
+                            ability.node.active_zones == [zone] && ability.entry_filter().is_some()
                         })
                         .cloned()
                         .collect::<Vec<_>>()
@@ -188,15 +187,19 @@ impl Game {
     fn shares_observer_name(
         &mut self,
         holder: &str,
-        plan: &mut SubjectFilter,
+        plan: &mut Cow<'_, SubjectFilter>,
         subject: &SubjectInformation<'_>,
     ) -> Result<bool> {
-        Ok(mem::take(&mut plan.not_same_name)
-            && self
-                .internal_characteristics(holder)?
-                .names
-                .iter()
-                .any(|name| subject.names.contains(name)))
+        if !plan.not_same_name {
+            return Ok(false);
+        }
+        // Only an observer with the exclusion copies its admitted filter.
+        plan.to_mut().not_same_name = false;
+        Ok(self
+            .internal_characteristics(holder)?
+            .names
+            .iter()
+            .any(|name| subject.names.contains(name)))
     }
 
     /// The entering card's one-based field slot orders its simultaneous occurrences.
@@ -217,7 +220,7 @@ impl Game {
         for plan in observers
             .iter()
             .flat_map(|(_, abilities)| abilities)
-            .filter_map(|ability| filter(&ability.node))
+            .filter_map(PlannedAbility::entry_filter)
         {
             original |= plan.original_cost.is_some();
             effective |= plan.effective_cost.is_some();
@@ -238,11 +241,12 @@ impl Game {
     ) -> Result<()> {
         if previous.is_empty()
             || (!self.has_delayed_entries()
-                && !self.card_runtime.definitions.cards.values().any(|program| {
-                    program.card().abilities.iter().any(|ability| {
-                        filter(&ability.node).is_some() || subscriptions::compound(&ability.node)
-                    })
-                }))
+                && !self
+                    .card_runtime
+                    .definitions
+                    .cards
+                    .values()
+                    .any(|program| program.observes_entry()))
         {
             return Ok(());
         }
@@ -251,7 +255,7 @@ impl Game {
         let reads_keyword = observers
             .iter()
             .flat_map(|(_, abilities)| abilities)
-            .filter_map(|ability| filter(&ability.node))
+            .filter_map(PlannedAbility::entry_filter)
             .any(|plan| plan.keyword.is_some());
         let active = player_id(self.active())?;
         let effect_source = self.internal_entry_effect_source(frame);
@@ -281,8 +285,11 @@ impl Game {
             for (holder, abilities) in &observers {
                 let controller = player_id(&self.object(holder)?.controller)?;
                 for ability in abilities {
-                    let mut plan =
-                        filter(&ability.node).ok_or_else(|| invalid("missing entry filter"))?;
+                    let mut plan = Cow::Borrowed(
+                        ability
+                            .entry_filter()
+                            .ok_or_else(|| invalid("missing entry filter"))?,
+                    );
                     if !own_fanfare_suppressed(frame, holder, old, &ability.node)
                         && !self.shares_observer_name(holder, &mut plan, &subject)?
                         && subject_condition::matches(

@@ -41,6 +41,7 @@ fn execution(game: &mut Game) -> Execution {
             controller: PlayerId { seat: 2 },
         },
         id: ExecutionId(1),
+        naming: super::super::Naming::Own,
         timestamp: 1,
         ids: game.internal_identities().unwrap(),
         todo: VecDeque::new(),
@@ -58,7 +59,7 @@ fn execution(game: &mut Game) -> Execution {
         waiting: None,
         question_stage: None,
         play_phase: None,
-        processing_disclosure: super::super::processing::ProcessingDisclosure::default(),
+        processing_disclosure: super::super::CopyOnWrite::default(),
         number_declarations: Vec::new(),
         play_declarations: Vec::new(),
         pp_payments: Vec::new(),
@@ -107,7 +108,7 @@ fn execution(game: &mut Game) -> Execution {
 fn player_instruction_boundary_sets_the_source_and_restores_it_on_success_and_error() {
     let mut game = fixture();
     let mut execution = execution(&mut game);
-    let original_epoch = game.state.ir_epoch;
+    let original_epoch = game.state.ir_epoch.value();
     for fail in [false, true] {
         let result = game.internal_instruction_boundary(&mut execution, |board, state| {
             assert_eq!(board.card_runtime.control.active_source, state.ability);
@@ -120,16 +121,16 @@ fn player_instruction_boundary_sets_the_source_and_restores_it_on_success_and_er
         assert_eq!(result.is_err(), fail);
         assert_eq!(game.card_runtime.control.active_source, None);
     }
-    assert_eq!(game.state.ir_epoch, original_epoch + 2);
+    assert_eq!(game.state.ir_epoch.value(), original_epoch + 2);
 }
 
 #[test]
 fn player_stages_advance_each_draw_instruction_snapshot() {
     let mut game = fixture();
     let mut execution = execution(&mut game);
-    let original_epoch = game.state.ir_epoch;
+    let original_epoch = game.state.ir_epoch.value();
     let player = Binding::new(1, ScopeId(1));
-    let span = SourceSpan {
+    let span = SourceSpan::from(SpanFields {
         card_id: "unit".into(),
         card_no: "unit".into(),
         face: "0".into(),
@@ -140,7 +141,7 @@ fn player_stages_advance_each_draw_instruction_snapshot() {
         section: None,
         scope: "fragment".into(),
         author_path: "synthetic".into(),
-    };
+    });
     let source = AbilitySource {
         holder: ObjectOperand::SourceHolder {},
         origin: AbilityOrigin::Printed {
@@ -191,7 +192,7 @@ fn player_stages_advance_each_draw_instruction_snapshot() {
     };
     game.internal_nonchoice_player_stages(&mut execution, &control)
         .unwrap();
-    assert_eq!(game.state.ir_epoch, original_epoch + 2);
+    assert_eq!(game.state.ir_epoch.value(), original_epoch + 2);
     assert_eq!(game.card_runtime.control.active_source, None);
 }
 
@@ -209,7 +210,7 @@ fn prohibited_empty_deck_does_not_fail_while_the_other_player_finishes_drawing()
     let card = WellFormedCardProgram::check(CardProgram {
         card_play_costs: vec![],
         abilities: vec![Located {
-            source: SourceSpan {
+            source: SourceSpan::from(SpanFields {
                 card_id: "unit".into(),
                 card_no: "unit".into(),
                 face: "0".into(),
@@ -220,7 +221,7 @@ fn prohibited_empty_deck_does_not_fail_while_the_other_player_finishes_drawing()
                 section: None,
                 scope: "fragment".into(),
                 author_path: "synthetic".into(),
-            },
+            }),
             node: draw_restrictions::ability(origin, ScopeId(1), PlayerRelation::Opponents),
         }],
     })

@@ -1,6 +1,7 @@
 //! Bind executable nodes to the adopted faces of the verified snapshot.
 
 use super::{CurrentCardProgram, CurrentIdentity, CurrentKeywordEvidence, Nat, SourceSpan};
+use crate::ir::SpanFields;
 use crate::ir::lowering::{
     CardCoordinates, CardDeckRule, LoweringError, ast, decode, decode_abilities, error,
     lower_entries, pointer_key,
@@ -78,7 +79,7 @@ pub(in crate::ir::lowering) fn source_span(
     source: &ast::PublishedSourceUse,
 ) -> Result<SourceSpan, LoweringError> {
     let identity = key.identity.ok_or_else(|| invalid(path))?;
-    Ok(SourceSpan {
+    Ok(SourceSpan::from(SpanFields {
         card_id: identity.card_id.clone(),
         card_no: key.key.to_owned(),
         face: source.face_id.clone(),
@@ -98,7 +99,7 @@ pub(in crate::ir::lowering) fn source_span(
         },
         fragment: None,
         author_path: path.to_owned(),
-    })
+    }))
 }
 
 pub(crate) fn lower_program(

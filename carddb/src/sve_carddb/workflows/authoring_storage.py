@@ -230,9 +230,7 @@ def write(  # ruff: ignore[complex-structure, too-many-branches, too-many-statem
     affected_owners = {number.split("-", 1)[0] for number in selected}
     for number in sorted(selected):
         card_id = workspace.current.printing_card(number)
-        old = next(
-            (r for r in records if r.card_id == card_id and r.scope == "shared"), None
-        )
+        old = next((r for r in records if r.card_id == card_id), None)
         if old is not None and old.record_key != number:
             raise AuthorInputError(
                 Diagnostic(
@@ -380,16 +378,16 @@ def write(  # ruff: ignore[complex-structure, too-many-branches, too-many-statem
     for path in sorted(changed):
         check_path(Path(output_root.anchor), output_root / path)
     written: list[str] = []
-    try:
-        for path in sorted(changed):
-            destination = output_root / path
+    for path in sorted(changed):
+        destination = output_root / path
+        try:
             if destination.exists() and destination.read_bytes() == outputs[path].raw:
                 continue
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_bytes(outputs[path].raw)
-            written.append(path)
-    except OSError:
-        raise WriteError(tuple(written), path) from None
+        except OSError:
+            raise WriteError(tuple(written), path) from None
+        written.append(path)
     return {
         "status": "ok",
         "cards": list[JsonValue](sorted(selected)),
