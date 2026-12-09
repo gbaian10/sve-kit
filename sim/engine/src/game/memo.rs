@@ -76,6 +76,15 @@ impl<T> Shared<T> {
     pub(in crate::game) const fn empty() -> Self {
         Self(None)
     }
+
+    /// Whether both are the same list, not merely equal ones.
+    pub(in crate::game) fn ptr_eq(&self, other: &Self) -> bool {
+        match (&self.0, &other.0) {
+            (Some(left), Some(right)) => Arc::ptr_eq(left, right),
+            (None, None) => true,
+            _ => false,
+        }
+    }
 }
 
 impl<T> Deref for Shared<T> {

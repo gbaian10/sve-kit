@@ -1,4 +1,4 @@
-use super::super::card::printed::PrintedPlan;
+use super::super::card::printed::{PrintedPlan, PrintedSet};
 use super::super::{Result, invalid, tokens};
 use crate::game::memo::Shared;
 use crate::ir::AbilityQualification;
@@ -30,7 +30,7 @@ pub(crate) struct AdmittedCard {
     abilities: BTreeMap<usize, Vec<PlannedAbility>>,
     // Each face's current printed abilities, indexed by on the field and then by Union Burst
     // enabled; built once here instead of on every fact recomputation.
-    printed: BTreeMap<usize, [[Shared<PrintedPlan>; 2]; 2]>,
+    printed: BTreeMap<usize, [[Arc<PrintedSet>; 2]; 2]>,
     observes_payment_pp: bool,
     front_has_static_grant: bool,
     front_observes_damage: bool,
@@ -44,18 +44,18 @@ pub(crate) struct AdmittedCard {
 // Burst enabled, so recomputing a holder's facts only shares one of them.
 fn printed_variants(
     abilities: &BTreeMap<usize, Vec<PlannedAbility>>,
-) -> BTreeMap<usize, [[Shared<PrintedPlan>; 2]; 2]> {
+) -> BTreeMap<usize, [[Arc<PrintedSet>; 2]; 2]> {
     abilities
         .iter()
         .map(|(face, planned)| {
             let variant = |field: bool, ub_enabled: bool| {
-                Shared::new(
+                Arc::new(PrintedSet::new(Shared::new(
                     planned
                         .iter()
                         .filter(|ability| printed_now(ability, field, ub_enabled))
                         .map(|ability| PrintedPlan::new(ability.clone()))
                         .collect(),
-                )
+                )))
             };
             (
                 *face,
@@ -224,19 +224,18 @@ impl AdmittedCard {
         self.abilities.get(&face).map_or(&[], Vec::as_slice)
     }
 
-    /// The printed abilities of `face` that act now, compound triggers split.
-    pub(in crate::game::internal) fn printed_plans(
+    /// The printed abilities of `face` that act now; `None` for a face without abilities.
+    pub(in crate::game::internal) fn printed_set(
         &self,
         face: usize,
         field: bool,
         ub_enabled: bool,
-    ) -> Shared<PrintedPlan> {
+    ) -> Option<Arc<PrintedSet>> {
         self.printed
             .get(&face)
             .and_then(|variants| variants.get(usize::from(field)))
             .and_then(|variants| variants.get(usize::from(ub_enabled)))
             .cloned()
-            .unwrap_or_else(Shared::empty)
     }
 
     pub(in crate::game::internal) fn granted(

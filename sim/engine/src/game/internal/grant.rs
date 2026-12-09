@@ -502,8 +502,17 @@ impl Game {
             holder,
             |facts| &mut facts.local,
             || {
-                self.local_abilities_matching(holder, |_| true)
-                    .map(Shared::new)
+                let printed = self
+                    .printed_set(holder)?
+                    .map_or_else(Shared::empty, |set| set.local().clone());
+                let mut granted = Vec::new();
+                self.granted_local_abilities(holder, |_| true, &mut granted)?;
+                if granted.is_empty() {
+                    return Ok(printed);
+                }
+                let mut all = printed.to_vec();
+                all.append(&mut granted);
+                Ok(Shared::new(all))
             },
         )
     }
@@ -520,12 +529,23 @@ impl Game {
                 grant: None,
             })
             .collect::<Vec<_>>();
+        self.granted_local_abilities(holder, include, &mut result)?;
+        Ok(result)
+    }
+
+    /// Appends the abilities granted to the holder by keyword grants, after its printed ones.
+    fn granted_local_abilities(
+        &self,
+        holder: ObjectSlot,
+        include: impl Fn(&Ability) -> bool + Copy,
+        result: &mut Vec<EffectiveAbility>,
+    ) -> Result<()> {
         let object = self.object(holder)?;
         let zone = match object.zone.as_str() {
             "field" => ZoneKind::Field,
             "ex" => ZoneKind::Ex,
             "resolution" => ZoneKind::Resolution,
-            _ => return Ok(result),
+            _ => return Ok(()),
         };
         if let Some(state) = self
             .state
@@ -569,7 +589,7 @@ impl Game {
                 }
             }
         }
-        Ok(result)
+        Ok(())
     }
 
     pub(in crate::game::internal) fn internal_effective_abilities(
@@ -585,8 +605,22 @@ impl Game {
                 if self.treasure_abilities_inactive(holder)? {
                     return Ok(Shared::empty());
                 }
-                let local = self.internal_local_abilities(holder)?.to_vec();
-                self.effective_with_static_grants(holder, local, |_| true)
+                let local = self.internal_local_abilities(holder)?;
+                // Printed abilities alone, nothing granted: the admitted variant's effective list,
+                // with the same reads and failures as the general path below.
+                if let Some(set) = self.printed_set(holder)?
+                    && local.ptr_eq(set.local())
+                {
+                    let static_grants = self.internal_static_grants(holder)?;
+                    if !static_grants
+                        .iter()
+                        .any(|(ability, _)| matches!(ability, GrantedAbility::Definition { .. }))
+                    {
+                        self.internal_ub_enabled(holder)?;
+                        return Ok(set.effective().clone());
+                    }
+                }
+                self.effective_with_static_grants(holder, local.to_vec(), |_| true)
                     .map(Shared::new)
             },
         )
