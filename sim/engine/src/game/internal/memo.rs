@@ -1,7 +1,7 @@
 //! The memoised derived facts of each object, for the content they were found in.
 
 use super::admission::PlannedAbility;
-use super::card::printed::PrintedPlan;
+use super::card::printed::PrintedSet;
 use super::grant::{EffectiveAbility, GrantOrigin};
 use crate::Result;
 use crate::game::memo::{Content, NumberingVersion, Shared};
@@ -21,7 +21,7 @@ pub(in crate::game) struct Facts {
     content: Content,
     // Set once a fact here read an `Unfactored` field: the entry then holds in this numbering only.
     numbering: Option<NumberingVersion>,
-    pub(in crate::game::internal) printed_plans: Option<Result<Shared<PrintedPlan>>>,
+    pub(in crate::game::internal) printed_set: Option<Result<Option<Arc<PrintedSet>>>>,
     pub(in crate::game::internal) printed: Option<Result<Shared<PlannedAbility>>>,
     pub(in crate::game::internal) local: Option<Result<Shared<EffectiveAbility>>>,
     pub(in crate::game::internal) effective: Option<Result<Shared<EffectiveAbility>>>,
@@ -36,7 +36,7 @@ impl Facts {
         Self {
             content,
             numbering: None,
-            printed_plans: None,
+            printed_set: None,
             printed: None,
             local: None,
             effective: None,
