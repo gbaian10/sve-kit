@@ -11,7 +11,7 @@ use crate::random::Random;
 use crate::{Result, invalid};
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
-use core::fmt::{self, Write as _};
+use core::fmt;
 use core::iter::once;
 use core::mem::take;
 use core::result;
@@ -114,6 +114,8 @@ pub(super) struct Knowledge {
     // A save is read before its object table can name slots; `resolve` files it.
     saved: Option<Box<SavedKnowledge>>,
 }
+
+const HEX_DIGITS: &[u8; 16] = b"0123456789abcdef";
 
 /// Where a seat can find one object, and the handle it uses for it.
 #[derive(Clone, Debug)]
@@ -653,15 +655,11 @@ impl Knowledge {
             .0
             .checked_sub(stream_start.0)
             .ok_or_else(|| invalid("handle precedes its stream"))?;
-        // Two zero-padded halves spell the same 64 digits as one `{:02x}` per byte, in one call.
-        let bytes = key.opaque_at(index);
-        let (high, low) = bytes.split_at(16);
-        let half = |digits: &[u8]| {
-            <[u8; 16]>::try_from(digits)
-                .map(u128::from_be_bytes)
-                .map_err(invalid)
-        };
-        write!(text, "{:032x}{:032x}", half(high)?, half(low)?).map_err(invalid)?;
+        // Lowercase hex, two digits per byte, without the formatting machinery.
+        for byte in key.opaque_at(index) {
+            text.push(char::from(HEX_DIGITS[usize::from(byte >> 4_u8)]));
+            text.push(char::from(HEX_DIGITS[usize::from(byte & 0x0f_u8)]));
+        }
         let place = place_at(&mut self.places, slot, id)
             .ok_or_else(|| invalid("object slot out of range"))?;
         place.handle = Some(HandleEntry {
