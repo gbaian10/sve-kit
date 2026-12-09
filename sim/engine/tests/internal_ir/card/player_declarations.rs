@@ -352,3 +352,28 @@ fn player_declarations_rng_does_not_choose_intents_or_run_the_spell_body() {
         "The body consumes genuinely different private RNG streams only after declaration"
     );
 }
+
+#[test]
+fn player_declarations_unaffordable_play_is_omitted_even_where_the_probe_would_fail() {
+    // An anonymous Resolution member makes the probe's move fail before payment.
+    for (resolution, pp, offered) in [(false, 0, false), (true, 0, false), (false, 1, true)] {
+        let mut initial = setup(1, json!([]));
+        initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"f","card":"unit-follower"}]);
+        initial["players"]["P2"]["zones"]["field"] = json!([]);
+        if resolution {
+            initial["players"]["P1"]["zones"]["resolution"] = json!([{"filler":null}]);
+        }
+        initial["players"]["P1"]["pp"] = json!({"current":pp,"max":1});
+        let game = board(
+            &initial,
+            &card(vec![]),
+            &card(vec![]),
+            "unaffordable-anomaly",
+        );
+        assert_eq!(
+            has_play(&question(&game, Viewer::P1)),
+            offered,
+            "resolution {resolution} with {pp} PP"
+        );
+    }
+}

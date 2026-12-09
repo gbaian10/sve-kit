@@ -53,7 +53,7 @@ impl Game {
         }
         self.check_card_play_context(holder, actor)?;
         if self.intrinsic_play_unaffordable(slot, kind, actor)? {
-            // The probe still runs in tests: it must agree, including on its failures.
+            // Tests still run the probe; only an inconsistent position makes it fail instead.
             #[cfg(debug_assertions)]
             self.check_unaffordable(holder, actor);
             return Ok(false);
@@ -69,8 +69,8 @@ impl Game {
         let execution = probe.prepare_permitted_card_execution(holder, actor, None);
         let probed = probe.declaration_payable(execution);
         debug_assert!(
-            matches!(probed, Ok(false)),
-            "unaffordable {holder} probed as {probed:?}"
+            !matches!(probed, Ok(true)),
+            "unaffordable {holder} probed as payable"
         );
     }
 
