@@ -10,13 +10,12 @@ use crate::game::internal::admission::PlannedAbility;
 use crate::game::internal::conditions::subject as subject_condition;
 use crate::game::internal::grant::EffectiveAbility;
 use crate::ir::events::subject::{SubjectFields, SubjectFilter, SubjectInformation};
-use crate::ir::events::subscriptions;
 use crate::ir::events::zone_gate::{DepartureGate, ZoneCountGate};
 use crate::ir::history_turn::source_link::SourceLink;
 use crate::ir::{DestroyEvent, EnterExEvent, EntryOrigin, KeywordId, PlayerId};
 use alloc::collections::BTreeMap;
 
-fn filter(ability: &Ability) -> Option<SubjectFilter> {
+pub(super) fn filter(ability: &Ability) -> Option<SubjectFilter> {
     if !matches!(ability.source.origin, AbilityOrigin::Printed { .. }) {
         return None;
     }
@@ -118,13 +117,21 @@ pub(super) fn check_header(ability: &Ability) -> Result<bool> {
 }
 
 pub(super) fn matches_kind(ability: &Ability, exit: bool) -> bool {
+    departure(ability) == exit && filter(ability).is_some()
+}
+
+/// `matches_kind` of a planned definition, read from its admitted filter.
+pub(in crate::game::internal) fn observer(ability: &PlannedAbility, exit: bool) -> bool {
+    departure(&ability.node) == exit && ability.movement_filter().is_some()
+}
+
+fn departure(ability: &Ability) -> bool {
     matches!(
         ability.trigger.as_ref().map(|trigger| &trigger.on),
         Some(TriggerCondition::Event {
             pattern: EventPattern::LeaveField { .. } | EventPattern::Destroy { .. }
         })
-    ) == exit
-        && filter(ability).is_some()
+    )
 }
 
 fn origin(previous: &Object) -> Result<EntryOrigin> {
@@ -197,21 +204,13 @@ impl Game {
     }
 
     fn movement_observers(&self, exit: bool) -> Result<Vec<(String, Vec<PlannedAbility>)>> {
-        if !self.card_runtime.definitions.cards.values().any(|program| {
-            if program
-                .card()
-                .abilities
-                .iter()
-                .any(|ability| subscriptions::compound(&ability.node))
-            {
-                return true;
-            }
-            program
-                .card()
-                .abilities
-                .iter()
-                .any(|ability| matches_kind(&ability.node, exit))
-        }) {
+        if !self
+            .card_runtime
+            .definitions
+            .cards
+            .values()
+            .any(|program| program.observes_movement(exit))
+        {
             return Ok(Vec::new());
         }
         self.field_ids()
@@ -221,8 +220,7 @@ impl Game {
                     .internal_printed_abilities(&id)?
                     .iter()
                     .filter(|ability| {
-                        matches_kind(&ability.node, exit)
-                            && ability.node.active_zones == [ZoneKind::Field]
+                        observer(ability, exit) && ability.node.active_zones == [ZoneKind::Field]
                     })
                     .cloned()
                     .collect();
@@ -250,7 +248,7 @@ impl Game {
                     .filter(|ability| {
                         ability.grant.is_some()
                             && ability.node.active_zones == [ZoneKind::Field]
-                            && matches_kind(&ability.node, false)
+                            && observer(ability, false)
                     })
                     .cloned()
                     .collect::<Vec<_>>();
@@ -309,9 +307,11 @@ impl Game {
             return Ok(Vec::new());
         }
         let keyword_filter = observers.iter().any(|(_, abilities)| {
-            abilities
-                .iter()
-                .any(|ability| filter(&ability.node).is_some_and(|plan| plan.keyword.is_some()))
+            abilities.iter().any(|ability| {
+                ability
+                    .movement_filter()
+                    .is_some_and(|plan| plan.keyword.is_some())
+            })
         });
         // All batch members and their grant providers still exist in this pre-exit state.
         let keywords: &[KeywordId] = if keyword_filter && self.keywords(id)?.contains("guard") {
@@ -354,10 +354,11 @@ impl Game {
                 if !destination_matches(on, destination) {
                     continue;
                 }
-                let plan =
-                    filter(&ability.node).ok_or_else(|| invalid("missing movement filter"))?;
+                let plan = ability
+                    .movement_filter()
+                    .ok_or_else(|| invalid("missing movement filter"))?;
                 if !subject_condition::matches(
-                    &plan,
+                    plan,
                     &SubjectInformation {
                         keywords,
                         original_cost: Some(snapshot.original_cost()),
@@ -481,9 +482,11 @@ impl Game {
             for (holder, abilities) in &observers {
                 let actor = player_id(&self.object(holder)?.controller)?;
                 for ability in abilities {
-                    let plan = filter(&ability.node).ok_or_else(|| invalid("missing EX filter"))?;
+                    let plan = ability
+                        .movement_filter()
+                        .ok_or_else(|| invalid("missing EX filter"))?;
                     if !subject_condition::matches(
-                        &plan,
+                        plan,
                         &SubjectInformation::from_characters(&characters, None),
                         *holder == old.id,
                         actor,

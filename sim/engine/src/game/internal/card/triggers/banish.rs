@@ -8,7 +8,6 @@ use crate::game::internal::Execution;
 use crate::game::internal::admission::PlannedAbility;
 use crate::game::{Frame, Zone};
 use crate::ir::events::banish as header;
-use crate::ir::events::subscriptions;
 use crate::ir::{BanishEvent, MoveMethod, MoveResult, RuntimeZoneRef};
 use alloc::collections::BTreeMap;
 
@@ -94,12 +93,7 @@ impl Game {
         }
         let mut captured = Vec::new();
         if !self.card_runtime.definitions.cards.values().any(|program| {
-            if program
-                .card()
-                .abilities
-                .iter()
-                .any(|ability| subscriptions::compound(&ability.node))
-            {
+            if program.compound() {
                 return true;
             }
             program

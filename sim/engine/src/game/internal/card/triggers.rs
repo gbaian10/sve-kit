@@ -25,6 +25,10 @@ use super::{
     RuntimeAbilitySource, ZoneKind, invalid, printed_origin, unsupported,
 };
 use crate::game::{Frame, Object, Zone};
+use crate::ir::events::damage::DamageFilter;
+use crate::ir::events::discard::DiscardFilter;
+use crate::ir::events::played::{PlayedFilter, filter as played_filter};
+use crate::ir::events::subject::SubjectFilter;
 use crate::ir::events::subscriptions;
 use crate::ir::{
     BatchId, Cause, DecisionId, EventHeader, EventId, EventPattern, EventPayload,
@@ -62,6 +66,7 @@ mod mill;
 mod movement;
 pub(in crate::game::internal) use evolution::ex_evolution;
 pub(in crate::game::internal) use movement::ex_self_entry;
+pub(in crate::game::internal) use movement::observer as movement_observer;
 mod occurrence;
 mod played;
 mod quota;
@@ -71,6 +76,49 @@ mod targeted;
 mod timing;
 pub(in crate::game::internal) use quota::Admission;
 pub use quota::{QuotaDomain, QuotaSelection};
+
+/// The event filters an admitted definition is matched with, parsed once when it is planned
+/// instead of on every event its observers scan.
+pub(in crate::game::internal) struct ObserverFilters {
+    pub(in crate::game::internal) damage: Option<DamageFilter>,
+    pub(in crate::game::internal) entry: Option<SubjectFilter>,
+    pub(in crate::game::internal) movement: Option<SubjectFilter>,
+    pub(in crate::game::internal) played: Option<PlayedFilter>,
+    pub(in crate::game::internal) discard: Option<DiscardFilter>,
+    /// The definition or one ability it grants observes card plays.
+    pub(in crate::game::internal) observes_play: bool,
+}
+
+fn damage_filter(ability: &Ability) -> Option<DamageFilter> {
+    let TriggerCondition::Event {
+        pattern: EventPattern::Damage { binding, predicate },
+    } = &ability.trigger.as_ref()?.on
+    else {
+        return None;
+    };
+    DamageFilter::parse(*binding, predicate)
+}
+
+impl ObserverFilters {
+    /// `None` when the definition has none of these filters.
+    pub(in crate::game::internal) fn parse(ability: &Ability) -> Option<Self> {
+        let filters = Self {
+            damage: damage_filter(ability),
+            entry: entry::filter(ability),
+            movement: movement::filter(ability),
+            played: played_filter(ability),
+            discard: discard::filter(ability),
+            observes_play: played::observes_play(ability),
+        };
+        (filters.damage.is_some()
+            || filters.entry.is_some()
+            || filters.movement.is_some()
+            || filters.played.is_some()
+            || filters.discard.is_some()
+            || filters.observes_play)
+            .then_some(filters)
+    }
+}
 
 /// Only question-scoped handles and already public information reach a player.
 #[derive(Clone, Debug, PartialEq, Eq)]

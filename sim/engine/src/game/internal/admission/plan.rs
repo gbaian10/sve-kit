@@ -1,9 +1,13 @@
 use super::super::card::printed::{PrintedPlan, PrintedSet};
+use super::super::card::triggers::{ObserverFilters, movement_observer};
 use super::super::copy_on_write::CopyOnWrite;
 use super::super::{Result, invalid, tokens};
 use crate::game::memo::Shared;
 use crate::ir::AbilityQualification;
 use crate::ir::events::damage::DamageFilter;
+use crate::ir::events::discard::DiscardFilter;
+use crate::ir::events::played::PlayedFilter;
+use crate::ir::events::subject::SubjectFilter;
 use crate::ir::events::subscriptions;
 use crate::ir::history_turn::source_link::SourceLink;
 use crate::ir::lowering::CurrentCardProgram;
@@ -40,6 +44,23 @@ pub(crate) struct AdmittedCard {
     pub(crate) needs_damage_context: bool,
     pub(crate) grants_drain: bool,
     pub(crate) grants_definition: bool,
+    observed: ObservedEvents,
+}
+
+/// Whether any definition can observe these events, so a game without such observers skips
+/// their scans. A compound trigger may observe any event, so the accessors count it apart.
+#[derive(Clone, Copy, Debug)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "Each flag answers one independent event scan."
+)]
+struct ObservedEvents {
+    compound: bool,
+    entry: bool,
+    play: bool,
+    arrival: bool,
+    departure: bool,
+    discard: bool,
 }
 
 // Each face's current printed abilities for every combination of on the field and Union
@@ -101,6 +122,20 @@ fn needs_damage_occurrence(ability: &Ability) -> bool {
                 pattern: EventPattern::LeaveField { binding, predicate }
             }) if SourceLink::parse(*binding, predicate).is_some()
         )
+}
+
+impl ObservedEvents {
+    fn of(abilities: &BTreeMap<usize, Vec<PlannedAbility>>) -> Self {
+        let planned = || abilities.values().flatten();
+        Self {
+            compound: planned().any(|ability| subscriptions::compound(&ability.node)),
+            entry: planned().any(|ability| ability.entry_filter().is_some()),
+            play: planned().any(PlannedAbility::observes_play),
+            arrival: planned().any(|ability| movement_observer(ability, false)),
+            departure: planned().any(|ability| movement_observer(ability, true)),
+            discard: planned().any(|ability| ability.discard_filter().is_some()),
+        }
+    }
 }
 
 impl AdmittedCard {
@@ -187,6 +222,7 @@ impl AdmittedCard {
                 }
             }
         }
+        let observed = ObservedEvents::of(&abilities);
         let printed = printed_variants(&abilities);
         Ok(Self {
             checked,
@@ -199,7 +235,38 @@ impl AdmittedCard {
             needs_damage_context,
             grants_drain,
             grants_definition,
+            observed,
         })
+    }
+
+    /// A definition observes field entries, or a compound trigger may.
+    pub(in crate::game::internal) const fn observes_entry(&self) -> bool {
+        self.observed.compound || self.observed.entry
+    }
+
+    /// A definition, or an ability one grants, observes card plays, or a compound trigger may.
+    pub(in crate::game::internal) const fn observes_play(&self) -> bool {
+        self.observed.compound || self.observed.play
+    }
+
+    /// A definition observes departures (`exit`) or EX arrivals, or a compound trigger may.
+    pub(in crate::game::internal) const fn observes_movement(&self, exit: bool) -> bool {
+        self.observed.compound
+            || if exit {
+                self.observed.departure
+            } else {
+                self.observed.arrival
+            }
+    }
+
+    /// A definition has a compound trigger, which may observe any event.
+    pub(in crate::game::internal) const fn compound(&self) -> bool {
+        self.observed.compound
+    }
+
+    /// A definition observes discards; compound triggers are not counted.
+    pub(in crate::game::internal) const fn observes_discard(&self) -> bool {
+        self.observed.discard
     }
 
     pub(in crate::game::internal) const fn observes_payment_pp(&self) -> bool {
@@ -405,10 +472,10 @@ pub(in crate::game::internal) struct PlannedAbility {
     printed_keyword: Option<KeywordId>,
     /// The definition's body, shared with every play prepared from this plan.
     body: Option<CopyOnWrite<Program>>,
-    /// The definition's damage trigger filter, parsed once instead of on every damage event.
-    damage_filter: Option<Arc<DamageFilter>>,
+    /// The definition's event filters, parsed once instead of on every event.
+    observers: Option<Arc<ObserverFilters>>,
 }
-// The body and damage filter derive from the definition, so comparing it already covers them.
+// The body and event filters derive from the definition, so comparing it already covers them.
 impl PartialEq for PlannedAbility {
     fn eq(&self, other: &Self) -> bool {
         self.definition == other.definition
@@ -419,7 +486,7 @@ impl PartialEq for PlannedAbility {
 impl Eq for PlannedAbility {}
 #[expect(
     clippy::missing_fields_in_debug,
-    reason = "The body and damage filter derive from the definition, whose tree dumps abbreviate."
+    reason = "The body and event filters derive from the definition, whose tree dumps abbreviate."
 )]
 impl fmt::Debug for PlannedAbility {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -452,7 +519,7 @@ impl PlannedAbility {
             plan: Arc::new(compiler.finish(definition.node.body.as_ref())?),
             printed_keyword: printed_keywords::card_declaration(&definition.node),
             body: definition.node.body.clone().map(CopyOnWrite::new),
-            damage_filter: damage_filter(&definition.node),
+            observers: observer_filters(&definition.node),
         })
     }
     pub(in crate::game::internal) fn event_alternatives(self) -> impl Iterator<Item = Self> {
@@ -473,7 +540,7 @@ impl PlannedAbility {
                     Self {
                         printed_keyword: printed_keywords::card_declaration(&definition.node),
                         body: definition.node.body.clone().map(CopyOnWrite::new),
-                        damage_filter: damage_filter(&definition.node),
+                        observers: observer_filters(&definition.node),
                         definition: Definition::Owned(Arc::new(definition)),
                         plan: Arc::clone(&self.plan),
                     }
@@ -490,7 +557,29 @@ impl PlannedAbility {
     }
     /// `DamageFilter::parse` of this definition's damage trigger, if it has one.
     pub(in crate::game::internal) fn damage_filter(&self) -> Option<&DamageFilter> {
-        self.damage_filter.as_deref()
+        self.observers.as_deref()?.damage.as_ref()
+    }
+    /// The entry observers' subject filter of this definition, if it has one.
+    pub(in crate::game::internal) fn entry_filter(&self) -> Option<&SubjectFilter> {
+        self.observers.as_deref()?.entry.as_ref()
+    }
+    /// The movement observers' subject filter of this definition, if it has one.
+    pub(in crate::game::internal) fn movement_filter(&self) -> Option<&SubjectFilter> {
+        self.observers.as_deref()?.movement.as_ref()
+    }
+    /// The discard observers' filter of this definition, if it has one.
+    pub(in crate::game::internal) fn discard_filter(&self) -> Option<&DiscardFilter> {
+        self.observers.as_deref()?.discard.as_ref()
+    }
+    /// `played::filter` of this definition, if it observes card plays itself.
+    pub(in crate::game::internal) fn played_filter(&self) -> Option<&PlayedFilter> {
+        self.observers.as_deref()?.played.as_ref()
+    }
+    /// This definition or an ability it grants observes card plays.
+    pub(in crate::game::internal) fn observes_play(&self) -> bool {
+        self.observers
+            .as_deref()
+            .is_some_and(|filters| filters.observes_play)
     }
     pub(in crate::game::internal) fn located(&self) -> &Located<Ability> {
         self.definition.located()
@@ -586,7 +675,7 @@ impl BodyPlan {
             plan: Arc::clone(&ability.plan),
             printed_keyword: ability.printed_keyword,
             body: ability.body.clone(),
-            damage_filter: ability.damage_filter.clone(),
+            observers: ability.observers.clone(),
         }
     }
     pub(in crate::game::internal) fn delayed(
@@ -617,21 +706,15 @@ impl BodyPlan {
         Ok(PlannedAbility {
             printed_keyword: printed_keywords::card_declaration(&callback.node),
             body: callback.node.body.clone().map(CopyOnWrite::new),
-            damage_filter: damage_filter(&callback.node),
+            observers: observer_filters(&callback.node),
             definition: Definition::Owned(Arc::new(callback)),
             plan: Arc::clone(plan),
         })
     }
 }
 
-fn damage_filter(ability: &Ability) -> Option<Arc<DamageFilter>> {
-    let TriggerCondition::Event {
-        pattern: EventPattern::Damage { binding, predicate },
-    } = &ability.trigger.as_ref()?.on
-    else {
-        return None;
-    };
-    DamageFilter::parse(*binding, predicate).map(Arc::new)
+fn observer_filters(ability: &Ability) -> Option<Arc<ObserverFilters>> {
+    ObserverFilters::parse(ability).map(Arc::new)
 }
 
 struct Compiler {
