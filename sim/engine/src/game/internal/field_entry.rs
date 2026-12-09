@@ -64,7 +64,7 @@ impl Game {
                 .is_some_and(|current| current.generation == source.source.holder.generation.0)
         {
             return Ok(Some(
-                self.card_traits(id)?.into_iter().map(TraitId).collect(),
+                self.card_traits(id)?.iter().cloned().map(TraitId).collect(),
             ));
         }
         // A source leaving in this batch or an earlier instruction keeps its authority LKI.

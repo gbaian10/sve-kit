@@ -18,6 +18,7 @@ use crate::ir::{
     SourceSpan, TimeAnchor, TriggerCondition, ZoneKind, granted_cost,
 };
 use crate::ir::{RideDriveOperation, TextProvider, UsageReference};
+use alloc::borrow::Cow;
 use alloc::collections::BTreeSet;
 use alloc::sync::Arc;
 use core::ops::Deref;
@@ -441,25 +442,38 @@ impl Game {
         .printed(identity.clone()))
     }
 
-    pub(in crate::game) fn card_traits(&self, holder: impl Locate) -> Result<BTreeSet<String>> {
+    /// Borrows the printed traits unless an active grant adds some.
+    pub(in crate::game) fn card_traits(
+        &self,
+        holder: impl Locate,
+    ) -> Result<Cow<'_, BTreeSet<String>>> {
         let holder = self.locate(holder)?;
         let object = self.object(holder)?;
-        let mut traits = self.printed_face(object)?.traits.clone()?;
-        if let Some(state) = self
+        let printed = self
+            .printed_face(object)?
+            .traits
+            .as_ref()
+            .map_err(Clone::clone)?;
+        let Some(state) = self
             .state
             .ir_keywords
             .get(self.slot_id(holder)?)
             .filter(|state| object.zone == "field" && state.generation == object.generation)
-        {
-            traits.extend(
-                state
-                    .grants
-                    .iter()
-                    .filter(|grant| grant.active())
-                    .flat_map(|grant| grant.traits.iter().cloned()),
-            );
+        else {
+            return Ok(Cow::Borrowed(printed));
+        };
+        let mut granted = state
+            .grants
+            .iter()
+            .filter(|grant| grant.active())
+            .flat_map(|grant| &grant.traits)
+            .peekable();
+        if granted.peek().is_none() {
+            return Ok(Cow::Borrowed(printed));
         }
-        Ok(traits)
+        let mut traits = printed.clone();
+        traits.extend(granted.cloned());
+        Ok(Cow::Owned(traits))
     }
 
     pub(in crate::game::internal) fn internal_has_granted_definitions(&self) -> bool {

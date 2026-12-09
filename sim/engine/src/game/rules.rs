@@ -223,7 +223,7 @@ impl Game {
         self.object_mut(id)?
             .state
             .set_number(ObjectNumber::AttacksThisTurn, attacks.saturating_add(1));
-        let traits = self.card_traits(id)?;
+        let traits = self.card_traits(id)?.into_owned();
         let elemental_references = ELEMENTAL_TRAITS.into_iter().filter(|attribute| {
             !traits.contains(*attribute)
                 && traits.iter().any(|actual| trait_matches(actual, attribute))

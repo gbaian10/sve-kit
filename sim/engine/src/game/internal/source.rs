@@ -623,7 +623,12 @@ impl Game {
             class: self.face(source)?["card_class"]
                 .as_str()
                 .map(|value| ClassId(value.into())),
-            traits: self.card_traits(source)?.into_iter().map(TraitId).collect(),
+            traits: self
+                .card_traits(source)?
+                .iter()
+                .cloned()
+                .map(TraitId)
+                .collect(),
         })
     }
 
