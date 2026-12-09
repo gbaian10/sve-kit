@@ -15,8 +15,10 @@ use sve_engine::catalog::Catalog;
 use sve_engine::game::Game;
 use sve_engine::game::player::Viewer;
 use sve_engine::game::player::observation::{
-    CardObservation, Observation, ObservedZone, Relationship, RelationshipKind,
+    BoardMaterial, CardObservation, Observation, ObservedZone, Relationship, RelationshipKind,
+    SideMaterial, Stats,
 };
+use sve_engine::policy::{board_material, material};
 
 #[expect(
     clippy::unwrap_used,
@@ -25,11 +27,16 @@ use sve_engine::game::player::observation::{
 fn catalog() -> Arc<Catalog> {
     static CATALOG: OnceLock<Arc<Catalog>> = OnceLock::new();
     Arc::clone(CATALOG.get_or_init(|| {
-        let snapshot = ["base", "evolved", "secret-a", "secret-b"]
+        let snapshot = ["base", "evolved", "secret-a", "secret-b", "charm"]
             .into_iter()
             .map(|number| {
+                let kind = if number == "charm" {
+                    "アミュレット"
+                } else {
+                    "フォロワー"
+                };
                 let face = json!({
-                    "name":number,"card_class":"ニュートラル","card_type":"フォロワー",
+                    "name":number,"card_class":"ニュートラル","card_type":kind,
                     "cost":"1","power":"2","hp":"3","traits":[],"text":null,"sections":[]
                 });
                 let faces = if number == "base" {
@@ -46,7 +53,7 @@ fn catalog() -> Arc<Catalog> {
             })
             .collect::<Vec<_>>()
             .join("\n");
-        let cards = ["base", "evolved", "secret-a", "secret-b"]
+        let cards = ["base", "evolved", "secret-a", "secret-b", "charm"]
             .into_iter()
             .map(|number| (number.to_owned(), json!({"status":"complete"})))
             .collect::<serde_json::Map<_, _>>();
@@ -697,6 +704,78 @@ fn board_relationships_require_resource_association_authority_beyond_stored_ids(
                     .cards
                     .len(),
                 1
+            );
+        }
+    }
+}
+
+#[test]
+fn board_material_reads_only_what_the_seat_may_see() {
+    let board = |hand: Value, deck: &str, unseen: Option<&str>| {
+        let mut initial = position("secret-a");
+        initial["players"]["P1"]["zones"]["field"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"id":"own-charm","card":"charm"}));
+        initial["players"]["P2"]["zones"]["hand"] = hand;
+        initial["players"]["P2"]["zones"]["deck"] = json!([{"id":"opponent-deck","card":deck}]);
+        initial["players"]["P2"]["zones"]["field"] =
+            json!([{"id":"opponent-follower","card":"secret-b"}]);
+        let Some(unseen) = unseen else {
+            return game(&initial);
+        };
+        initial["players"]["P2"]["zones"]["field"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"id":unseen,"card":"secret-a"}));
+        let mut saved = serde_json::to_value(game(&initial)).unwrap();
+        // A field card whose place this seat never learned, which only its authority could count.
+        saved["state"]["knowledge"]["P1"]["located"]
+            .as_array_mut()
+            .unwrap()
+            .retain(|id| id != unseen);
+        serde_json::from_value::<Game>(saved).unwrap()
+    };
+    let first = board(
+        json!([{"id":"opponent-secret","card":"secret-a"},{"filler":2_u64}]),
+        "secret-a",
+        None,
+    );
+    let second = board(
+        json!([
+            {"id":"opponent-secret","card":"secret-b"},
+            {"id":"opponent-other","card":"charm"},
+            {"id":"opponent-third","card":"base"}
+        ]),
+        "charm",
+        Some("opponent-unseen"),
+    );
+    let stats = Some(Stats { attack: 2, life: 3 });
+    let seen = first.observe_material(Viewer::P1).unwrap();
+    assert_eq!(
+        seen,
+        BoardMaterial {
+            viewer: Viewer::P1,
+            sides: [
+                SideMaterial {
+                    life: 20,
+                    hand: 1,
+                    field: vec![stats, None],
+                },
+                SideMaterial {
+                    life: 20,
+                    hand: 3,
+                    field: vec![stats],
+                },
+            ],
+        }
+    );
+    assert_eq!(second.observe_material(Viewer::P1).unwrap(), seen);
+    for game in [&first, &second] {
+        for viewer in [Viewer::P1, Viewer::P2] {
+            assert_eq!(
+                board_material(&game.observe_material(viewer).unwrap()),
+                material(&game.observe(viewer).unwrap())
             );
         }
     }
