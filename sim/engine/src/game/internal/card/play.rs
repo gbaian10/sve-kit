@@ -1566,17 +1566,10 @@ impl Game {
                 .as_deref()
                 .is_some_and(PlayState::declares_nothing)
         {
-            // Nothing to pay or declare: the live run fails wherever the probe would, with the same cancellation.
+            // Nothing to pay or declare: the live run fails wherever the probe would, with the same
+            // cancellation.
             #[cfg(debug_assertions)]
-            {
-                let probed = self
-                    .declaration_probe()
-                    .declaration_may_be_payable(Ok(execution.clone()));
-                debug_assert!(
-                    matches!(probed, Ok(true)),
-                    "declaration-free pending ability probed as {probed:?}"
-                );
-            }
+            self.check_declaration_free(execution);
             return Ok(true);
         }
         let probe = self.declaration_probe();
@@ -1591,6 +1584,17 @@ impl Game {
         probe.declaration_may_be_payable(Ok(execution.clone()))
     }
 
+    #[cfg(debug_assertions)]
+    fn check_declaration_free(&self, execution: &Execution) {
+        let probed = self
+            .declaration_probe()
+            .declaration_may_be_payable(Ok(execution.clone()));
+        debug_assert!(
+            matches!(probed, Ok(true)),
+            "declaration-free pending ability probed as {probed:?}"
+        );
+    }
+
     pub(super) fn prepare_ability_play(
         &self,
         execution: &mut Execution,
@@ -1599,6 +1603,7 @@ impl Game {
     ) -> Result<()> {
         execution.plan = Some(ability.body_plan());
         let shared_body = ability.shared_body();
+        let shared_costs = ability.shared_play_costs();
         let ability = &ability.node;
         self.internal_require_ability_permission(&execution.context.source, ability)?;
         let conditional = conditional_play_modes(ability);
@@ -1612,12 +1617,10 @@ impl Game {
             None
         };
         let groups = collect_modes(&body, conditional)?;
-        let play = ability.play.clone().unwrap_or(PlaySpec {
-            limit: None,
-            captures: Vec::new(),
-            parameters: Vec::new(),
-            costs: CostSpec::Ordered { steps: Vec::new() },
-        });
+        let (printed_parameters, limit) =
+            ability.play.as_ref().map_or((Vec::new(), None), |play| {
+                (play.parameters.clone(), play.limit)
+            });
         let additional = if execution.spell {
             self.internal_additional(execution)?
         } else {
@@ -1630,7 +1633,7 @@ impl Game {
             .chain(if resource_entry.is_some() {
                 vec![]
             } else {
-                play.parameters
+                printed_parameters
             });
         // CR 10.6.2.2.4 fixes X before determining additional hand materials.
         let (mut parameters, following): (VecDeque<_>, VecDeque<_>) =
@@ -1655,9 +1658,9 @@ impl Game {
                 None
             },
             optional: optional.into_iter().collect(),
-            costs: Arc::new(play.costs),
+            costs: shared_costs,
             mode_costs: Arc::new(CostSpec::Ordered { steps: vec![] }),
-            limit: play.limit,
+            limit,
             body,
             restart: None,
             distribution_captures: None,

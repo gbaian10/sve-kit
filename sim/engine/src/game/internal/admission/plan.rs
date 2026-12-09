@@ -15,9 +15,9 @@ use crate::ir::printed_keywords;
 use crate::ir::static_declarations::{self, Family};
 use crate::ir::walk::{self, NodeRef, Traversal, Visitor};
 use crate::ir::{
-    Ability, AbilityId, Action, CardProgram, CharacteristicPatch, Effect, EventPattern, FaceId,
-    GrantedAbility, Instruction, InstructionId, KeywordId, Located, NatFrozen, Node, Program,
-    ReceiptId, SourceSpan, SpellCountTime, TriggerCondition, WellFormedCardProgram,
+    Ability, AbilityId, Action, CardProgram, CharacteristicPatch, CostSpec, Effect, EventPattern,
+    FaceId, GrantedAbility, Instruction, InstructionId, KeywordId, Located, NatFrozen, Node,
+    Program, ReceiptId, SourceSpan, SpellCountTime, TriggerCondition, WellFormedCardProgram,
     WellFormedProgram, ZoneKind,
 };
 use alloc::collections::BTreeMap;
@@ -472,6 +472,8 @@ pub(in crate::game::internal) struct PlannedAbility {
     printed_keyword: Option<KeywordId>,
     /// The definition's body, shared with every play prepared from this plan.
     body: Option<CopyOnWrite<Program>>,
+    /// The definition's play costs, shared with every play prepared from this plan.
+    play_costs: Arc<CostSpec>,
     /// The definition's event filters, parsed once instead of on every event.
     observers: Option<Arc<ObserverFilters>>,
 }
@@ -519,6 +521,7 @@ impl PlannedAbility {
             plan: Arc::new(compiler.finish(definition.node.body.as_ref())?),
             printed_keyword: printed_keywords::card_declaration(&definition.node),
             body: definition.node.body.clone().map(CopyOnWrite::new),
+            play_costs: play_costs(&definition.node),
             observers: observer_filters(&definition.node),
         })
     }
@@ -540,6 +543,7 @@ impl PlannedAbility {
                     Self {
                         printed_keyword: printed_keywords::card_declaration(&definition.node),
                         body: definition.node.body.clone().map(CopyOnWrite::new),
+                        play_costs: play_costs(&definition.node),
                         observers: observer_filters(&definition.node),
                         definition: Definition::Owned(Arc::new(definition)),
                         plan: Arc::clone(&self.plan),
@@ -554,6 +558,10 @@ impl PlannedAbility {
     }
     pub(in crate::game::internal) fn shared_body(&self) -> Option<CopyOnWrite<Program>> {
         self.body.clone()
+    }
+    /// The definition's play costs; empty when it has no play declaration.
+    pub(in crate::game::internal) fn shared_play_costs(&self) -> Arc<CostSpec> {
+        Arc::clone(&self.play_costs)
     }
     /// `DamageFilter::parse` of this definition's damage trigger, if it has one.
     pub(in crate::game::internal) fn damage_filter(&self) -> Option<&DamageFilter> {
@@ -675,6 +683,7 @@ impl BodyPlan {
             plan: Arc::clone(&ability.plan),
             printed_keyword: ability.printed_keyword,
             body: ability.body.clone(),
+            play_costs: Arc::clone(&ability.play_costs),
             observers: ability.observers.clone(),
         }
     }
@@ -706,11 +715,19 @@ impl BodyPlan {
         Ok(PlannedAbility {
             printed_keyword: printed_keywords::card_declaration(&callback.node),
             body: callback.node.body.clone().map(CopyOnWrite::new),
+            play_costs: play_costs(&callback.node),
             observers: observer_filters(&callback.node),
             definition: Definition::Owned(Arc::new(callback)),
             plan: Arc::clone(plan),
         })
     }
+}
+
+fn play_costs(ability: &Ability) -> Arc<CostSpec> {
+    Arc::new(ability.play.as_ref().map_or_else(
+        || CostSpec::Ordered { steps: Vec::new() },
+        |play| play.costs.clone(),
+    ))
 }
 
 fn observer_filters(ability: &Ability) -> Option<Arc<ObserverFilters>> {
