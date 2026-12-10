@@ -65,6 +65,8 @@ std::thread_local! {
     // Indexed by slot: equal content holds the same object in each slot. An entry is reset when
     // its slot is queried in another content.
     static OBJECTS: RefCell<Vec<Option<Facts>>> = const { RefCell::new(Vec::new()) };
+    // A success covers all query labels in this content, including those read by nested facts.
+    static AVAILABLE_SOURCES: Cell<Option<(Content, bool)>> = const { Cell::new(None) };
 }
 
 std::thread_local! {
@@ -112,6 +114,41 @@ fn derive<V>(compute: impl FnOnce() -> V) -> (V, bool) {
     let read = READ_NUMBERING.get();
     drop(deriving);
     (value, read)
+}
+
+/// Only a completed success is shared. Each failed query still reports its own diagnostic.
+pub(in crate::game) fn memoized_source_availability(
+    content: Content,
+    scan: impl FnOnce() -> bool,
+) -> bool {
+    #[cfg(debug_assertions)]
+    if RECOMPUTING.get() {
+        return derive(scan).0;
+    }
+
+    if let Some((_, read_numbering)) = AVAILABLE_SOURCES.get().filter(|(saved, read_numbering)| {
+        saved.same_inputs(&content) && (!read_numbering || saved.numbering == content.numbering)
+    }) {
+        if read_numbering {
+            note_numbering_read();
+        }
+        #[cfg(debug_assertions)]
+        {
+            let (available, read) = recompute(scan);
+            assert!(available, "stale ability source validation");
+            assert!(
+                read_numbering || !read,
+                "uncaptured numbering in ability source validation"
+            );
+        };
+        return true;
+    }
+
+    let (available, read_numbering) = derive(scan);
+    if available {
+        AVAILABLE_SOURCES.set(Some((content, read_numbering)));
+    }
+    available
 }
 
 // Release the borrow before computing so one fact can query another.
@@ -166,12 +203,8 @@ where
     value
 }
 
-// A mismatch points to a change to the fact's inputs that bypassed `Tracked`'s `DerefMut`.
 #[cfg(debug_assertions)]
-fn check<V>(object: ObjectSlot, cached: &V, bound: bool, compute: impl FnOnce() -> V)
-where
-    V: PartialEq,
-{
+fn recompute<V>(compute: impl FnOnce() -> V) -> (V, bool) {
     // The recomputation's reads stay out of the enclosing derivation: only the hit path's own
     // report may bind it, or a missing report would pass here and fail in release builds.
     struct RestoreMemoization<'flag> {
@@ -186,14 +219,23 @@ where
         }
     }
 
-    let (fresh, read) = RECOMPUTING.with(|flag| {
+    RECOMPUTING.with(|flag| {
         flag.set(true);
         let _restore = RestoreMemoization {
             recomputing: flag,
             read: READ_NUMBERING.get(),
         };
         derive(compute)
-    });
+    })
+}
+
+// A mismatch points to a change to the fact's inputs that bypassed `Tracked`'s `DerefMut`.
+#[cfg(debug_assertions)]
+fn check<V>(object: ObjectSlot, cached: &V, bound: bool, compute: impl FnOnce() -> V)
+where
+    V: PartialEq,
+{
+    let (fresh, read) = recompute(compute);
     assert!(
         bound || !read,
         "derived fact {} of {object:?} read a numbering field without being bound to it",
@@ -222,19 +264,206 @@ mod tests {
     use serde_json::{Value, json};
     use std::panic::{catch_unwind, resume_unwind};
 
-    fn game() -> Game {
-        let snapshot = json!({
-            "number": "unit",
-            "faces": [
-                {"name":"Unit","card_class":"ニュートラル","card_type":"フォロワー","cost":"1","power":"1","hp":"1","traits":[],"text":null,"sections":[]},
-                {"name":"Amulet","card_class":"ニュートラル","card_type":"アミュレット","cost":"1","power":"-","hp":"-","traits":[],"text":null,"sections":[]}
-            ]
+    #[cfg(debug_assertions)]
+    #[test]
+    fn source_validation_hits_report_numbering_through_nested_facts() {
+        use crate::game::knowledge::ViewerKnowledge;
+
+        let mut game = game();
+        game.state.knowledge = ViewerKnowledge::default();
+        let original = game.content();
+        assert_eq!(epoch_parity(&game), Ok(Some("even")));
+        let outer = |position: &Game| {
+            let content = position.content();
+            memoized(
+                content,
+                position.locate("other")?,
+                |facts| &mut facts.object_type,
+                || {
+                    Ok(super::memoized_source_availability(content, || {
+                        epoch_parity(position) == Ok(Some("even"))
+                    })
+                    .then_some("available"))
+                },
+            )
+        };
+
+        // The outer fact must receive the dependency even when availability and parity are warm.
+        assert!(super::memoized_source_availability(original, || {
+            epoch_parity(&game) == Ok(Some("even"))
+        }));
+        assert_eq!(outer(&game), Ok(Some("available")));
+        assert_eq!(outer(&game), Ok(Some("available")));
+        let origin = game.clone();
+        *game.state.ir_epoch_mut() = 1;
+        let published = game.published_knowledge();
+        game.restore_play_origin(origin, published, None).unwrap();
+        let changed = game.content();
+        assert!(original.same_inputs(&changed));
+        assert_ne!(original.numbering, changed.numbering);
+        assert_eq!(outer(&game), Ok(None));
+    }
+
+    #[cfg(all(debug_assertions, feature = "runner"))]
+    fn play_fixture() -> Game {
+        use crate::game::repository;
+
+        let initial = json!({
+            "history": "explicit",
+            "turn": {"active":"P1","first_player":"P1","phase":"main","elapsed_turns":{"P1":7_u8,"P2":6_u8}},
+            "players": {
+                "P1": {"leader":{"class":"ニュートラル","life":20_u8},"pp":{"current":0_u8,"max":10_u8},
+                    "zones":{"field":[{"id":"a-target","card":"BP17-022"},
+                        {"id":"z-target","card":"BP17-035"}],
+                        "hand":[{"id":"spell","card":"BP17-030"}]}},
+                "P2": {"leader":{"class":"ニュートラル","life":20_u8},
+                    "zones":{"hand":[{"id":"erased","card":"BP01-171"}]}}
+            }
+        });
+        Game::from_selected_effects(
+            repository::selection().clone(),
+            &initial,
+            &Value::Null,
+            &Value::Null,
+            "source-rollback",
+        )
+        .unwrap()
+    }
+
+    #[cfg(debug_assertions)]
+    fn assert_sources_available(position: &Game) {
+        position.require_ability_sources("test").unwrap();
+        let (warm, read_when_warm) = super::derive(|| position.require_ability_sources("test"));
+        let (cold, read_when_cold) = super::recompute(|| position.require_ability_sources("test"));
+        assert_eq!(warm, cold);
+        assert!(read_when_warm || !read_when_cold);
+    }
+
+    #[cfg(all(debug_assertions, feature = "runner"))]
+    #[test]
+    fn source_validation_follows_frozen_play_origins() {
+        use crate::game::player::{
+            Command, Input, MainActionAnswer, MainIntentKind, QuestionShape, SubmissionKind, Viewer,
+        };
+
+        let mut board = play_fixture();
+        let Input::Question(root) = board.input(Viewer::P1) else {
+            panic!("expected a main action");
+        };
+        let QuestionShape::ActionWindow(actions) = &root.shape else {
+            panic!("expected main actions");
+        };
+        let intent = actions
+            .intents
+            .iter()
+            .find(|intent| matches!(intent.kind, MainIntentKind::Play { .. }))
+            .unwrap();
+        let play = Command::MainAction {
+            token: root.token,
+            intent: intent.id.clone(),
+            answer: MainActionAnswer::None,
+        };
+        assert_sources_available(&board);
+        let origin = board.content();
+        let declared = board.submit_player(Viewer::P1, play.clone());
+        assert_eq!(declared.kind, SubmissionKind::Applied);
+        let Input::Question(pending) = declared.input else {
+            panic!("the play must ask for a target");
+        };
+        assert!(pending.withdrawable);
+        assert_sources_available(&board);
+        let reverted = board.submit_player(
+            Viewer::P1,
+            Command::Withdraw {
+                token: pending.token,
+            },
+        );
+        assert_eq!(reverted.kind, SubmissionKind::Reverted);
+        let Input::Question(reopened) = reverted.input else {
+            panic!("withdrawal must return to the main window");
+        };
+        let QuestionShape::ActionWindow(choices) = &reopened.shape else {
+            panic!("expected main actions after withdrawal");
+        };
+        assert_ne!(root.token, reopened.token);
+        assert!(choices.intents.iter().any(|option| {
+            matches!(&option.kind, MainIntentKind::Play { card } if card.physical.card == "BP17-030")
+        }));
+        assert_sources_available(&board);
+        let restored = board.content();
+        // Returning a real play merges knowledge already disclosed to the two seats.
+        assert!(!origin.same_inputs(&restored));
+        assert_ne!(origin.numbering, restored.numbering);
+        let rejected = board.submit_player(Viewer::P1, play);
+        assert_eq!(rejected.kind, SubmissionKind::Rejected);
+        assert_eq!(rejected.input, Input::Question(reopened));
+        assert_eq!(rejected.input, board.input(Viewer::P1));
+        assert_eq!(board.content(), restored);
+    }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    fn source_validation_rechecks_admission_and_hypothetical_voids() {
+        use crate::EngineFailure;
+        use crate::game::replay::Coordinates;
+        use crate::ir::{CardProgram, WellFormedCardProgram};
+
+        let mut board = game();
+        let no_abilities = WellFormedCardProgram::check(CardProgram {
+            card_play_costs: vec![],
+            abilities: vec![],
         })
-        .to_string();
+        .unwrap();
+        board.load_internal_card("sentinel", &no_abilities).unwrap();
+        let sentinel_only = Arc::clone(&board.card_runtime.definitions);
+        board.load_internal_card("unit", &no_abilities).unwrap();
+        assert_sources_available(&board);
+        let restored = board.content();
+        let admitted = Arc::clone(&board.card_runtime.definitions);
+        board.card_runtime.definitions = sentinel_only;
+        assert!(!restored.same_inputs(&board.content()));
+        for label in ["first source check", "second source check"] {
+            let found = board.require_ability_sources(label).unwrap_err();
+            let (cold, _) = super::recompute(|| board.require_ability_sources(label));
+            assert_eq!(found, cold.unwrap_err());
+            let EngineFailure::Unsupported(message) = found else {
+                panic!("expected an unadmitted printing");
+            };
+            assert!(message.contains("holder other "));
+            assert!(message.contains(&format!("query {label} active zones")));
+        }
+        board.card_runtime.definitions = admitted;
+        assert_sources_available(&board);
+
+        let erased = board.object_mut("source").unwrap();
+        erased.zone = "void".into();
+        erased.card = "unadmitted".into();
+        erased.printing_slot = None;
+        board.require_ability_sources("authority").unwrap_err();
+        board.replay = Coordinates::for_deal(&board);
+        assert_sources_available(&board);
+        board.replay = Coordinates::default();
+        board.require_ability_sources("authority").unwrap_err();
+    }
+
+    fn game() -> Game {
+        let snapshot = ["unit", "sentinel"]
+            .map(|number| {
+                json!({
+                    "number": number,
+                    "faces": [
+                        {"name":"Unit","card_class":"ニュートラル","card_type":"フォロワー","cost":"1","power":"1","hp":"1","traits":[],"text":null,"sections":[]},
+                        {"name":"Amulet","card_class":"ニュートラル","card_type":"アミュレット","cost":"1","power":"-","hp":"-","traits":[],"text":null,"sections":[]}
+                    ]
+                })
+                .to_string()
+            })
+            .join("\n");
         let registry = json!({"format":1_u8,"kind":"keyword_registry","rule_names":{}}).to_string();
-        let document =
-            json!({"format":1_u8,"kind":"fixture_cards","cards":{"unit":{"status":"complete"}}})
-                .to_string();
+        let document = json!({"format":1_u8,"kind":"fixture_cards","cards":{
+            "unit":{"status":"complete"}, "sentinel":{"status":"complete"}
+        }})
+        .to_string();
         let catalog = Arc::new(
             Catalog::from_fixture_documents(
                 &snapshot,
