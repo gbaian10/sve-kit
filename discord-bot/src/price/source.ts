@@ -48,7 +48,12 @@ class PriceError extends Error {
   }
 }
 
-async function accessHeaders(file: string): Promise<Record<string, string>> {
+interface AccessHeaders {
+  readonly "CF-Access-Client-Id": string
+  readonly "CF-Access-Client-Secret": string
+}
+
+async function accessHeaders(file: string): Promise<AccessHeaders> {
   try {
     const env = [...parseEnv(await readFile(file, "utf8"))]
     const id = env.filter(([key]) => key.toUpperCase().includes("ID"))
@@ -129,6 +134,10 @@ interface HeldIndex {
   readonly checkedAt: number
 }
 
+interface BackgroundIndex {
+  headers?: AccessHeaders
+}
+
 /** The content-addressed files an index names, which are the only ones worth holding. */
 function listed(index: PriceIndex): Set<string> {
   const keys = new Set([index.shops])
@@ -147,6 +156,7 @@ export function privatePriceReader(
   }
   let held: HeldIndex | undefined
   let refreshTimer: ReturnType<typeof setTimeout> | undefined
+  let backgroundIndex: BackgroundIndex | undefined
   // Map order is use order: the first entry is the least recently used.
   const files = new Map<string, { readonly value: unknown; readonly bytes: number }>()
   let fileBytes = 0
@@ -205,7 +215,7 @@ export function privatePriceReader(
 
   async function send(
     key: string,
-    headers: Record<string, string>,
+    headers: AccessHeaders & { readonly "If-None-Match"?: string },
     signal: AbortSignal,
   ): Promise<Response> {
     try {
@@ -247,21 +257,29 @@ export function privatePriceReader(
     if (!refreshIndex || indexTtlMs <= 0) return
     clearTimeout(refreshTimer)
     refreshTimer = setTimeout(() => {
-      void updateIndex(undefined, ignoreTiming).catch(() => scheduleIndexRefresh(indexTtlMs))
+      const background: BackgroundIndex = {}
+      void updateIndex(undefined, ignoreTiming, background)
+        .catch(() => scheduleIndexRefresh(indexTtlMs))
+        .finally(() => {
+          if (backgroundIndex === background) backgroundIndex = undefined
+        })
     }, delay)
     refreshTimer.unref()
   }
 
   function updateIndex(
-    headers: Record<string, string> | undefined,
+    headers: AccessHeaders | undefined,
     timing: PriceTiming,
+    background?: BackgroundIndex,
   ): Promise<HeldIndex> {
     const asked = performance.now()
     const since = () => Math.round(performance.now() - asked)
     const joined = () => timing("index", since(), undefined, "joined")
     return once(INDEX_KEY, joined, async () => {
+      backgroundIndex = background
       const previous = held
       const credentials = headers ?? (await accessHeaders(source.accessFile))
+      if (background !== undefined) background.headers = credentials
       const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS)
       const conditional = previous?.etag ? { "If-None-Match": previous.etag } : {}
       const response = await send(INDEX_KEY, { ...credentials, ...conditional }, signal)
@@ -290,21 +308,31 @@ export function privatePriceReader(
     })
   }
 
-  async function readIndex(
-    headers: Record<string, string>,
-    timing: PriceTiming,
-  ): Promise<HeldIndex> {
+  async function readIndex(headers: AccessHeaders, timing: PriceTiming): Promise<HeldIndex> {
     if (held !== undefined && Date.now() - held.checkedAt < indexTtlMs) {
       timing("index", 0, undefined, "cached")
       return held
     }
-    return updateIndex(headers, timing)
+    const joining = flights.has(INDEX_KEY) ? backgroundIndex : undefined
+    try {
+      return await updateIndex(headers, timing)
+    } catch (error) {
+      if (joining === undefined || !(error instanceof PriceError)) throw error
+      const sent = joining.headers
+      const rotated =
+        sent?.["CF-Access-Client-Id"] !== headers["CF-Access-Client-Id"] ||
+        sent?.["CF-Access-Client-Secret"] !== headers["CF-Access-Client-Secret"]
+      // The background request may have opened the credential file before it was replaced.
+      if (error.reason === "credentials" || (error.reason === "access" && rotated))
+        return updateIndex(headers, timing)
+      throw error
+    }
   }
 
   async function readHashed<T>(
     stage: "shops" | "latest",
     key: string,
-    headers: Record<string, string>,
+    headers: AccessHeaders,
     decode: (json: unknown) => T,
     timing: PriceTiming,
   ): Promise<T> {
