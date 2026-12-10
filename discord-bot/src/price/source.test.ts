@@ -360,6 +360,67 @@ describe("holding the quotes in memory", () => {
     expect(await read("bp01")).toMatchObject({ checkedAt: 60_000 })
   })
 
+  it("primes the index and refreshes it before expiry without lookups", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] })
+    vi.setSystemTime(0)
+    const key = "v1/index.json"
+    const files = new Map<string, unknown>([[key, INDEX]])
+    const remote = site(files)
+    const startup = remote.hold(key)
+    const read = privatePriceReader(source(), { refreshIndex: true })
+    await vi.advanceTimersByTimeAsync(1)
+    await startup.started
+    startup.release()
+    expect(await read(undefined)).toMatchObject({ book: { index: { generation: 1 } } })
+
+    files.set(key, { ...INDEX, generation: 2 })
+    const refresh = remote.hold(key)
+    await vi.advanceTimersByTimeAsync(59_000)
+    await refresh.started
+    const cached = vias()
+    expect(await read(undefined, cached.timing)).toMatchObject({
+      book: { index: { generation: 1 } },
+    })
+    expect(cached.seen).toEqual(["index:cached"])
+
+    // Expired lookups wait on the same request if the early refresh is still pending.
+    await vi.advanceTimersByTimeAsync(1_001)
+    const opened = Promise.withResolvers<void>()
+    const joined = vias()
+    const next = read(undefined, (...args) => {
+      if (args[0] === "access") queueMicrotask(opened.resolve)
+      joined.timing(...args)
+    })
+    await opened.promise
+    refresh.release()
+    expect(await next).toMatchObject({ book: { index: { generation: 2 } } })
+    expect(joined.seen).toEqual(["index:joined"])
+    expect(remote.asked).toEqual([key, key])
+    expect(await read(undefined)).toMatchObject({ book: { index: { generation: 2 } } })
+  })
+
+  it("keeps a fresh index on refresh failure and retries expired lookups", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] })
+    vi.setSystemTime(0)
+    const key = "v1/index.json"
+    const files = new Map<string, unknown>([[key, INDEX]])
+    const remote = site(files)
+    const read = privatePriceReader(source(), { refreshIndex: true })
+    const first = await read(undefined)
+    remote.fail(key)
+    const refresh = remote.hold(key)
+    await vi.advanceTimersByTimeAsync(59_000)
+    await refresh.started
+    expect(await read(undefined)).toEqual(first)
+    refresh.release()
+
+    await vi.advanceTimersByTimeAsync(1_001)
+    expect(await read(undefined)).toEqual({ failure: "http" })
+    remote.heal(key)
+    expect(await read(undefined)).toMatchObject({ checkedAt: 60_001 })
+    expect(remote.asked).toEqual([key, key, key, key])
+  })
+
   it("does not keep a file whose download finishes after the index stops naming it", async () => {
     vi.useFakeTimers({ toFake: ["Date"] })
     vi.setSystemTime(0)

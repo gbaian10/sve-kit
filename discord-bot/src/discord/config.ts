@@ -33,7 +33,7 @@ export interface BotConfig {
    * The names are private data, so the list lives here and not in the repository.
    */
   readonly priceShopOrder: readonly string[]
-  /** How long the price index is used before the site is asked again, in milliseconds. */
+  /** Maximum age of the last price index confirmation, in milliseconds. */
   readonly priceIndexTtlMs: number
   /** The most bytes of price files held in memory, as downloaded. */
   readonly priceCacheBytes: number
