@@ -41,6 +41,62 @@ fn choose_copy(board: &mut Game) -> CardPlay {
 }
 
 #[test]
+fn hypothesis_without_a_copied_definition_cannot_build_the_root_question() {
+    use sve_battle_contract::QuestionId;
+    use sve_engine::game::player::{HostedGame, Hypothesis, Input, SpeculationError};
+    use sve_engine::policy::{Meter, Stop};
+
+    let mut board = game(&copy_position(json!({
+        "id": "enemy", "card": "ECP01-052",
+        "state": {"hp": 1_u8, "power": 0_u8, "acted": true}
+    })));
+    resolved(choose_copy(&mut board));
+    finish_checks(&mut board);
+    let attack = board
+        .internal_rule_action(&json!({"do":"attack","attacker":"hamsa","target":"enemy"}))
+        .unwrap();
+    assert_eq!(attack.outcome, "resolved");
+    ability_combinations::finish(&mut board, None, &[]);
+    assert_eq!(
+        board.projection(View::Referee).unwrap()["P2"]["deck"],
+        json!(["enemy"])
+    );
+
+    let hosted = HostedGame::new(board);
+    let perspective = Viewer::P1;
+    let seen = hosted.game().observe(perspective).unwrap();
+    let projected = hosted
+        .game()
+        .battle_input(
+            perspective,
+            &QuestionId::new("copied-root".into()),
+            battle_references(),
+        )
+        .unwrap();
+    let Input::Question(asked) = hosted.game().input(perspective) else {
+        panic!("the live copy must have a question");
+    };
+    let stop = Stop::new(&seen, &asked.shape, &projected)
+        .unwrap()
+        .over(hosted.game());
+    let mut lists = player_opening::decks();
+    lists[0].main.push("GFE02-018EN".into());
+    lists[0].evolve.push("GFE02-019EN".into());
+    lists[1].main.push("ECP01-052".into());
+    let mut meter = Meter::new(1);
+    let complete = Hypothesis::new(selection(), &lists).unwrap();
+    stop.speculate(&complete, 37, &mut meter).unwrap();
+    lists[1].main.pop();
+    let missing = Hypothesis::new(selection(), &lists).unwrap();
+    let copies = meter.copies;
+    assert_eq!(
+        stop.speculate(&missing, 37, &mut meter).err(),
+        Some(SpeculationError::Position)
+    );
+    assert_eq!(meter.copies, copies);
+}
+
+#[test]
 fn hamsa_replaces_printed_characteristics_without_copying_effects_on_the_target() {
     let mut board = game(&copy_position(
         json!({"id":"enemy","card":"BP01-037","state":{"power":9_u8,"hp":2_u8,"max_hp":10_u8}}),

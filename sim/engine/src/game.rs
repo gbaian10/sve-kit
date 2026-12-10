@@ -55,7 +55,7 @@ mod view;
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
 use core::{fmt, result};
-use internal::memo::memoized;
+use internal::memo::{memoized, memoized_source_availability};
 use knowledge::ViewerKnowledge;
 use object_state::ObjectState;
 use object_table::{Locate, ObjectNumbers, ObjectSlot, ObjectTable};
@@ -1007,13 +1007,13 @@ impl Game {
             return Ok(());
         }
         // Page proofs vouch for objects with an admitted front face; check only the rest.
-        if self
-            .state
-            .objects
-            .unproven_sources(self.card_runtime.definitions())
-            .filter(|object| self.needs_validation(object))
-            .all(|object| self.require_object_abilities(object, "").is_ok())
-        {
+        if memoized_source_availability(self.content(), || {
+            self.state
+                .objects
+                .unproven_sources(self.card_runtime.definitions())
+                .filter(|object| self.needs_validation(object))
+                .all(|object| self.require_object_abilities(object, "").is_ok())
+        }) {
             return Ok(());
         }
         // Rescan in key order, so a failure names the same object and query as a full scan.
