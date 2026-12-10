@@ -293,7 +293,7 @@ impl Game {
     ) -> StaticGrants {
         let holder = self.locate(holder)?;
         memoized(
-            self.content(),
+            self,
             holder,
             |facts| &mut facts.grants,
             || {
@@ -314,7 +314,7 @@ impl Game {
     ) -> StaticGrants {
         let holder = self.locate(holder)?;
         memoized(
-            self.content(),
+            self,
             holder,
             |facts| &mut facts.unfiltered_grants,
             || self.unfiltered_static_grants(holder).map(Shared::new),
@@ -388,7 +388,7 @@ impl Game {
     /// per content.
     fn provider_grants(&self, provider: ObjectSlot) -> Result<Option<Arc<ProviderGrants>>> {
         memoized(
-            self.content(),
+            self,
             provider,
             |facts| &mut facts.provider_grants,
             || {

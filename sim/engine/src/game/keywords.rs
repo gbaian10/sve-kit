@@ -11,7 +11,7 @@ impl Game {
     pub(super) fn keywords(&self, object: impl Locate) -> Result<Arc<BTreeSet<String>>> {
         let slot = self.locate(object)?;
         memoized(
-            self.content(),
+            self,
             slot,
             |facts| &mut facts.keywords,
             || {

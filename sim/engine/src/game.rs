@@ -965,7 +965,7 @@ impl Game {
         ];
         let slot = self.locate(object)?;
         let known = memoized(
-            self.content(),
+            self,
             slot,
             |facts| &mut facts.object_type,
             || {
@@ -1007,7 +1007,7 @@ impl Game {
             return Ok(());
         }
         // Page proofs vouch for objects with an admitted front face; check only the rest.
-        if memoized_source_availability(self.content(), || {
+        if memoized_source_availability(self, || {
             self.state
                 .objects
                 .unproven_sources(self.card_runtime.definitions())

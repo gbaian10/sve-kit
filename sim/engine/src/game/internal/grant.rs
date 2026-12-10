@@ -521,7 +521,7 @@ impl Game {
     ) -> Result<Shared<EffectiveAbility>> {
         let holder = self.locate(holder)?;
         memoized(
-            self.content(),
+            self,
             holder,
             |facts| &mut facts.local,
             || {
@@ -621,7 +621,7 @@ impl Game {
     ) -> Result<Shared<EffectiveAbility>> {
         let holder = self.locate(holder)?;
         memoized(
-            self.content(),
+            self,
             holder,
             |facts| &mut facts.effective,
             || {

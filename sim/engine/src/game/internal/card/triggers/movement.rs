@@ -9,11 +9,11 @@ use crate::game::Zone;
 use crate::game::internal::admission::PlannedAbility;
 use crate::game::internal::conditions::subject as subject_condition;
 use crate::game::internal::grant::EffectiveAbility;
+use crate::game::movement::MovementDestinations;
 use crate::ir::events::subject::{SubjectFields, SubjectFilter, SubjectInformation};
 use crate::ir::events::zone_gate::{DepartureGate, ZoneCountGate};
 use crate::ir::history_turn::source_link::SourceLink;
 use crate::ir::{DestroyEvent, EnterExEvent, EntryOrigin, KeywordId, PlayerId};
-use alloc::collections::BTreeMap;
 
 pub(super) fn filter(ability: &Ability) -> Option<SubjectFilter> {
     if !matches!(ability.source.origin, AbilityOrigin::Printed { .. }) {
@@ -283,7 +283,7 @@ impl Game {
     pub(super) fn movement_departures(
         &mut self,
         id: &str,
-        destinations: &BTreeMap<String, Zone>,
+        destinations: &MovementDestinations<'_>,
         before: SnapshotId,
         side: Option<&str>,
         frame: &Frame,

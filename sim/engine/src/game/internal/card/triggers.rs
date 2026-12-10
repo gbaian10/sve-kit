@@ -4,6 +4,7 @@ use super::super::history_turn::subject_count_at;
 use super::super::observation::EffectOrigin;
 #[cfg(feature = "runner")]
 use crate::game::EventCause;
+use crate::game::movement::MovementDestinations;
 use crate::game::player::PendingChoice;
 use crate::game::player::Viewer;
 use crate::game::player::events::{
@@ -36,7 +37,6 @@ use crate::ir::{
     OriginFactId, Phase, RuleId, RuntimeVisibility, RuntimeZoneRef, SnapshotId, Timestamp,
     TriggerAggregation, TriggerCondition, TriggerSpec, TurnId,
 };
-use alloc::collections::BTreeMap;
 
 mod ability;
 mod banish;
@@ -448,7 +448,7 @@ impl Game {
     fn pending_source_departures(
         &self,
         ids: &[String],
-        destinations: &BTreeMap<String, Zone>,
+        destinations: &MovementDestinations<'_>,
     ) -> Result<Vec<PendingSourceDeparture>> {
         let mut updates = Vec::new();
         for pending in &self.card_runtime.control.pending {
@@ -509,7 +509,7 @@ impl Game {
     pub(in crate::game) fn internal_before_departures(
         &mut self,
         ids: &[String],
-        destinations: &BTreeMap<String, Zone>,
+        destinations: &MovementDestinations<'_>,
         side: Option<&str>,
         frame: &Frame,
     ) -> Result<DeparturePlan> {

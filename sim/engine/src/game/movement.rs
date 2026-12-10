@@ -11,6 +11,20 @@ use alloc::sync::Arc;
 use core::slice::from_ref;
 use serde_json::{Value, json};
 
+pub(super) enum MovementDestinations<'id> {
+    One(&'id str, Zone),
+    Batch(BTreeMap<&'id str, Zone>),
+}
+
+impl MovementDestinations<'_> {
+    pub(super) fn get(&self, id: &str) -> Option<&Zone> {
+        match self {
+            Self::One(key, destination) => (*key == id).then_some(destination),
+            Self::Batch(entries) => entries.get(id),
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Attachment {
     Equipment,
@@ -118,7 +132,7 @@ impl Game {
     pub(super) fn emit_banish_instruction(
         &mut self,
         movable: &[String],
-        destinations: &BTreeMap<String, Zone>,
+        destinations: &MovementDestinations<'_>,
         frame: &Frame,
     ) -> Result<()> {
         if frame.values.get("banish_instruction") == Some(&json!(true)) {
@@ -351,12 +365,12 @@ impl Game {
             .map(str::to_owned)
     }
 
-    pub(super) fn movement_destinations(
+    pub(super) fn movement_destinations<'id>(
         &mut self,
-        ids: &[String],
+        ids: &'id [String],
         zone: &str,
         frame: &Frame,
-    ) -> Result<BTreeMap<String, Zone>> {
+    ) -> Result<MovementDestinations<'id>> {
         let requested = Zone::parse(zone).ok_or_else(|| invalid("unknown movement zone"))?;
         let mut destinations = BTreeMap::new();
         let group = self.group();
@@ -394,9 +408,12 @@ impl Game {
                     );
                 }
             }
-            destinations.insert(id.clone(), destination);
+            if ids.len() == 1 {
+                return Ok(MovementDestinations::One(id, destination));
+            }
+            destinations.insert(id.as_str(), destination);
         }
-        Ok(destinations)
+        Ok(MovementDestinations::Batch(destinations))
     }
 
     pub(super) fn return_advances(&mut self, ids: &[String]) -> Result<()> {

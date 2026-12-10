@@ -6,6 +6,7 @@ use alloc::collections::BTreeMap;
 use serde_json::Value;
 
 use super::{Frame, Game, Member, Object, Seat, Zone, other};
+use crate::game::movement::MovementDestinations;
 use crate::ir::Position;
 use crate::{EngineFailure, Result, invalid};
 
@@ -112,7 +113,7 @@ impl Game {
     pub(super) fn place_zone_batch(
         &mut self,
         ids: &[String],
-        destinations: &BTreeMap<String, Zone>,
+        destinations: &MovementDestinations<'_>,
         side: Option<&str>,
         position: Option<Position>,
         frame: &Frame,
@@ -133,11 +134,17 @@ impl Game {
                 ));
             }
             let controller = Self::placement_controller(&previous, destination, side, frame)?;
-            if previous.zone == destination.name() && position.is_none() {
+            let same_zone = previous.zone == destination.name();
+            if same_zone && position.is_none() {
                 continue;
             }
+            let previous_position = if same_zone && previous.controller == controller.name() {
+                position_of(self.zone(&previous.controller, &previous.zone), id)
+            } else {
+                None
+            };
             plans.push(Placement {
-                position: self.object_position(id)?,
+                position: previous_position,
                 previous,
                 destination,
                 controller,

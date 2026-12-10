@@ -6,10 +6,10 @@ use super::{
 };
 use crate::game::internal::Execution;
 use crate::game::internal::admission::PlannedAbility;
+use crate::game::movement::MovementDestinations;
 use crate::game::{Frame, Zone};
 use crate::ir::events::banish as header;
 use crate::ir::{BanishEvent, MoveMethod, MoveResult, RuntimeZoneRef};
-use alloc::collections::BTreeMap;
 
 pub(in crate::game::internal) fn hand_header(ability: &Ability) -> bool {
     ability.active_zones == [ZoneKind::Hand]
@@ -189,7 +189,7 @@ impl Game {
     pub(in crate::game) fn internal_before_banish_zone(
         &mut self,
         ids: &[String],
-        destinations: &BTreeMap<String, Zone>,
+        destinations: &MovementDestinations<'_>,
         frame: &Frame,
     ) -> Result<BanishZonePlan> {
         let mut captured = Vec::new();
@@ -197,7 +197,7 @@ impl Game {
             .iter()
             .filter(|id| {
                 destinations
-                    .get(*id)
+                    .get(id)
                     .is_some_and(|zone| *zone == Zone::Banish)
             })
             .cloned()

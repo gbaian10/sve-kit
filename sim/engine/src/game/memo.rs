@@ -7,15 +7,13 @@ use alloc::vec::Vec;
 use core::ops::Deref;
 use core::slice;
 
-/// The inputs of every memoised fact.
+/// The inputs shared by every memoised fact.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(in crate::game) struct Content {
     state: Version,
     runtime: Version,
     // A hypothetical deal does not validate erased objects.
     hypothetical: bool,
-    /// Also names the `Unfactored` fields, for the facts that read them.
-    pub(in crate::game) numbering: NumberingVersion,
 }
 
 /// The content together with its `Unfactored` fields.
@@ -25,25 +23,19 @@ pub(in crate::game) struct NumberingVersion {
     runtime: Version,
 }
 
-impl Content {
-    /// Whether facts that read no `Unfactored` field still hold in `other`.
-    pub(in crate::game) fn same_inputs(&self, other: &Self) -> bool {
-        self.state == other.state
-            && self.runtime == other.runtime
-            && self.hypothetical == other.hypothetical
-    }
-}
-
 impl Game {
     pub(in crate::game) fn content(&self) -> Content {
         Content {
             state: self.state.version(),
             runtime: self.card_runtime.version(),
             hypothetical: self.replay.deal.is_some(),
-            numbering: NumberingVersion {
-                state: self.state.numbering(),
-                runtime: self.card_runtime.numbering(),
-            },
+        }
+    }
+
+    pub(in crate::game) fn numbering_version(&self) -> NumberingVersion {
+        NumberingVersion {
+            state: self.state.numbering(),
+            runtime: self.card_runtime.numbering(),
         }
     }
 }
