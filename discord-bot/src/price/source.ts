@@ -315,17 +315,21 @@ export function privatePriceReader(
     return headers
   }
 
+  async function readFreshIndex(headers: AccessHeaders, timing: PriceTiming): Promise<HeldIndex> {
+    if (held !== undefined && Date.now() - held.checkedAt < indexTtlMs) {
+      timing("index", 0, undefined, "cached")
+      return held
+    }
+    return updateIndex(headers, timing)
+  }
+
   async function readIndex(
     headers: AccessHeaders,
     timing: PriceTiming,
   ): Promise<{ held: HeldIndex; headers: AccessHeaders }> {
-    if (held !== undefined && Date.now() - held.checkedAt < indexTtlMs) {
-      timing("index", 0, undefined, "cached")
-      return { held, headers }
-    }
     const joining = flights.has(INDEX_KEY) ? backgroundIndex : undefined
     try {
-      return { held: await updateIndex(headers, timing), headers }
+      return { held: await readFreshIndex(headers, timing), headers }
     } catch (error) {
       if (
         joining === undefined ||
@@ -341,7 +345,7 @@ export function privatePriceReader(
         sent?.["CF-Access-Client-Secret"] === current["CF-Access-Client-Secret"]
       )
         throw error
-      return { held: await updateIndex(current, timing), headers: current }
+      return { held: await readFreshIndex(current, timing), headers: current }
     }
   }
 

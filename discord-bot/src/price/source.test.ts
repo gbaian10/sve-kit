@@ -514,18 +514,25 @@ describe("holding the quotes in memory", () => {
     if (when === "before joining") await writeFile(rotating, credential("second"))
 
     await vi.advanceTimersByTimeAsync(1_001)
-    const opened = Promise.withResolvers<void>()
     const joined = vias()
-    const lookup = read("bp01", (...args) => {
-      if (args[0] === "access") queueMicrotask(opened.resolve)
-      joined.timing(...args)
+    const lookups = [joined.timing, undefined].map((timing) => {
+      const opened = Promise.withResolvers<void>()
+      const result = read("bp01", (...args) => {
+        if (args[0] === "access") queueMicrotask(opened.resolve)
+        timing?.(...args)
+      })
+      return { result, opened: opened.promise }
     })
-    await opened.promise
+    await Promise.all(lookups.map(({ opened }) => opened))
     if (when === "while waiting") await writeFile(rotating, credential("second"))
     reject.resolve(new Response(null, { status: 403 }))
-    expect(await lookup).toMatchObject({ checkedAt: 60_001 })
+    for (const { result } of lookups) expect(await result).toMatchObject({ checkedAt: 60_001 })
     expect(joined.seen).toContain("index:joined")
-    expect(joined.seen).toContain("index:revalidated")
+    const rotatedRevalidations = fetch.mock.calls.filter(([, init]) => {
+      const headers = new Headers(init.headers)
+      return headers.has("If-None-Match") && headers.get("CF-Access-Client-Secret") === "second"
+    })
+    expect(rotatedRevalidations).toHaveLength(1)
   })
 
   it("does not keep a file whose download finishes after the index stops naming it", async () => {
