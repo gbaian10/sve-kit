@@ -94,9 +94,13 @@ impl Random {
         Self(Arc::new(ChaCha12Rng::from_seed(hash.finalize().into())))
     }
 
-    pub(crate) fn opaque_at(&self, index: u64) -> [u8; 32] {
-        let mut rng = self.0.as_ref().clone();
-        rng.set_word_pos(u128::from(index) * 8);
+    pub(crate) fn opaque_at(&mut self, index: u64) -> [u8; 32] {
+        let rng = Arc::make_mut(&mut self.0);
+        let position = u128::from(index) * 8;
+        // Successive handle indices can use the same buffered ChaCha blocks.
+        if rng.get_word_pos() != position {
+            rng.set_word_pos(position);
+        }
         let mut bytes = [0_u8; 32];
         rng.fill_bytes(&mut bytes);
         bytes

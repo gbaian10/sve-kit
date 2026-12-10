@@ -519,7 +519,7 @@ impl Game {
         self.require_internal_abilities(holder, "event characteristics and LKI abilities")?;
         let object = self.object(holder)?;
         let copied = object.copied_characteristics.is_some();
-        // Checked where the copy used to be read, so errors keep their order.
+        // Raised after the title lookup below, so an invalid controller never hides its errors.
         let controller = player_id(&object.controller);
         let evolution = if object.state.is(Flag::SuperEvolved) {
             EvolutionState::SuperEvolved
