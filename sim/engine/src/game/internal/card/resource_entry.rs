@@ -352,7 +352,7 @@ impl Game {
             || self
                 .state
                 .counters
-                .get(&format!("{}.evolve_played", object.controller))
+                .get(format!("{}.evolve_played", object.controller).as_str())
                 .copied()
                 .unwrap_or_default()
                 > 0
@@ -496,7 +496,7 @@ impl Game {
             ));
         }
         if entry.kind == EntryKind::Advance {
-            let mut costs = play.costs.clone();
+            let mut costs = (*play.costs).clone();
             let CostSpec::Ordered { steps } = &mut costs else {
                 return Err(invalid("Advance costs"));
             };
@@ -588,7 +588,7 @@ impl Game {
                 unit: QuantityUnit::Cards,
             });
         self.consume_entry_quota(execution)?;
-        let CostSpec::Ordered { steps } = &play.costs else {
+        let CostSpec::Ordered { steps } = &*play.costs else {
             return Err(invalid("missing resource entry steps"));
         };
         for step in steps {

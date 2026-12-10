@@ -290,10 +290,10 @@ impl Game {
                 if self
                     .state
                     .counters
-                    .get(&attacks)
+                    .get(attacks.as_str())
                     .is_some_and(|count| *count != 0)
                 {
-                    Arc::make_mut(&mut self.state.counters).insert(attacks, 0);
+                    Arc::make_mut(&mut self.state.counters).insert(attacks.into(), 0);
                 }
             }
             self.collect_movement_knowledge(id, owner, destination, &mut learned);

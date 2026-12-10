@@ -1522,7 +1522,7 @@ impl Execution {
                         && game
                             .state
                             .counters
-                            .get(&format!("{seat}.leader_hp_decreased"))
+                            .get(format!("{seat}.leader_hp_decreased").as_str())
                             .is_some_and(|count| *count > 0),
                 ))
             }

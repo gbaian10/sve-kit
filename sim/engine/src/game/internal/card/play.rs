@@ -144,6 +144,8 @@ impl PlayMode {
     }
 }
 
+// A new field that adds a declaration, payment, or question must also be ruled out by
+// `declares_nothing`, or pending abilities using it skip the declaration probe.
 #[derive(Clone, Debug)]
 pub(in crate::game::internal) struct PlayState {
     cost_policy: AbilityCostPolicy,
@@ -159,9 +161,9 @@ pub(in crate::game::internal) struct PlayState {
     parameters: VecDeque<Decision>,
     pub(super) exchange: Option<super::exchange::ExchangeState>,
     pub(super) optional: Vec<super::optional::OptionalState>,
-    pub(super) costs: CostSpec,
-    pub(super) additional: Option<Box<(FaceId, PlayCostPayment)>>,
-    mode_costs: CostSpec,
+    pub(super) costs: Arc<CostSpec>,
+    pub(super) additional: Option<Arc<(FaceId, PlayCostPayment)>>,
+    mode_costs: Arc<CostSpec>,
     limit: Option<LimitSpec>,
     body: CopyOnWrite<Program>,
     restart: Option<SelectionOrigin>,
@@ -184,7 +186,7 @@ impl PlayState {
         if execution.ability.is_none() {
             return Ok(ReceiptId(0));
         }
-        let CostSpec::Ordered { steps } = &self.costs else {
+        let CostSpec::Ordered { steps } = &*self.costs else {
             return Err(unsupported("intrinsic costs"));
         };
         steps
@@ -231,6 +233,18 @@ impl PlayState {
         })
     }
 
+    /// A pending ability with no cost, parameter, mode, or optional payment to declare.
+    fn declares_nothing(&self) -> bool {
+        matches!(&*self.costs, CostSpec::Ordered { steps } if steps.is_empty())
+            && !self.quick_activation
+            && self.parameters.is_empty()
+            && self.groups.is_empty()
+            && self.optional.is_empty()
+            && self.additional.is_none()
+            && self.exchange.is_none()
+            && self.resource_entry.is_none()
+    }
+
     fn prepare_modes(&mut self) -> Result<()> {
         if !self.modes_prepared {
             for group in &self.groups {
@@ -246,7 +260,9 @@ impl PlayState {
                         let CostSpec::Ordered { steps: mode_steps } = &mode.costs else {
                             return Err(unsupported("mode cost alternatives"));
                         };
-                        let CostSpec::Ordered { steps: selected } = &mut self.mode_costs else {
+                        let CostSpec::Ordered { steps: selected } =
+                            Arc::make_mut(&mut self.mode_costs)
+                        else {
                             return Err(unsupported("selected mode costs"));
                         };
                         selected.extend(mode_steps.clone());
@@ -1546,6 +1562,18 @@ impl Game {
         execution: &Execution,
         resolution_cost: Option<&CostSpec>,
     ) -> Result<bool> {
+        if resolution_cost.is_none()
+            && execution
+                .play
+                .as_deref()
+                .is_some_and(PlayState::declares_nothing)
+        {
+            // Nothing to pay or declare: the live run fails wherever the probe would, with the same
+            // cancellation.
+            #[cfg(debug_assertions)]
+            self.check_declaration_free(execution);
+            return Ok(true);
+        }
         let probe = self.declaration_probe();
         // The discard ability's formal target is used only by its paid branch.
         if let Some(costs) = resolution_cost
@@ -1558,6 +1586,17 @@ impl Game {
         probe.declaration_may_be_payable(Ok(execution.clone()))
     }
 
+    #[cfg(debug_assertions)]
+    fn check_declaration_free(&self, execution: &Execution) {
+        let probed = self
+            .declaration_probe()
+            .declaration_may_be_payable(Ok(execution.clone()));
+        debug_assert!(
+            matches!(probed, Ok(true)),
+            "declaration-free pending ability probed as {probed:?}"
+        );
+    }
+
     pub(super) fn prepare_ability_play(
         &self,
         execution: &mut Execution,
@@ -1566,6 +1605,7 @@ impl Game {
     ) -> Result<()> {
         execution.plan = Some(ability.body_plan());
         let shared_body = ability.shared_body();
+        let shared_costs = ability.shared_play_costs();
         let ability = &ability.node;
         self.internal_require_ability_permission(&execution.context.source, ability)?;
         let conditional = conditional_play_modes(ability);
@@ -1579,12 +1619,10 @@ impl Game {
             None
         };
         let groups = collect_modes(&body, conditional)?;
-        let play = ability.play.clone().unwrap_or(PlaySpec {
-            limit: None,
-            captures: Vec::new(),
-            parameters: Vec::new(),
-            costs: CostSpec::Ordered { steps: Vec::new() },
-        });
+        let (printed_parameters, limit) =
+            ability.play.as_ref().map_or((Vec::new(), None), |play| {
+                (play.parameters.clone(), play.limit)
+            });
         let additional = if execution.spell {
             self.internal_additional(execution)?
         } else {
@@ -1597,7 +1635,7 @@ impl Game {
             .chain(if resource_entry.is_some() {
                 vec![]
             } else {
-                play.parameters
+                printed_parameters
             });
         // CR 10.6.2.2.4 fixes X before determining additional hand materials.
         let (mut parameters, following): (VecDeque<_>, VecDeque<_>) =
@@ -1622,9 +1660,9 @@ impl Game {
                 None
             },
             optional: optional.into_iter().collect(),
-            costs: play.costs,
-            mode_costs: CostSpec::Ordered { steps: vec![] },
-            limit: play.limit,
+            costs: shared_costs,
+            mode_costs: Arc::new(CostSpec::Ordered { steps: vec![] }),
+            limit,
             body,
             restart: None,
             distribution_captures: None,
@@ -1884,7 +1922,7 @@ impl Game {
     fn internal_additional(
         &self,
         execution: &Execution,
-    ) -> Result<Option<Box<(FaceId, PlayCostPayment)>>> {
+    ) -> Result<Option<Arc<(FaceId, PlayCostPayment)>>> {
         let object = self.object(&execution.context.source)?;
         let card = self
             .card_runtime
@@ -1896,7 +1934,7 @@ impl Game {
             face.node
                 .additional
                 .as_ref()
-                .map(|payment| Box::new((face.node.face.clone(), payment.node.clone())))
+                .map(|payment| Arc::new((face.node.face.clone(), payment.node.clone())))
         }))
     }
 
@@ -1936,6 +1974,8 @@ impl Game {
         Ok(())
     }
 
+    // A new rejection of a plain field card's play here must also be ruled out by
+    // `intrinsic_play_affordable`.
     fn finish_play_payment(&mut self, execution: &mut Execution, play: PlayState) -> Result<()> {
         let targets = self.internal_targeted_occurrences(execution)?;
         execution.record_public_target_declarations(self);
@@ -1944,11 +1984,11 @@ impl Game {
             self.internal_quick_activation_payment(execution, &play.costs)?
         } else if execution.spell || execution.field_entry {
             (
-                Cow::Borrowed(&play.costs),
+                Cow::Borrowed(&*play.costs),
                 self.internal_matching_player_costs(execution)?,
             )
         } else {
-            (Cow::Borrowed(&play.costs), vec![])
+            (Cow::Borrowed(&*play.costs), vec![])
         };
         let hand_source = execution
             .source_information
@@ -2362,7 +2402,7 @@ impl Game {
                 self.internal_quick_activation_payment(&probe, &play.costs)?
                     .0
             } else {
-                Cow::Borrowed(&play.costs)
+                Cow::Borrowed(&*play.costs)
             };
             match payment_game
                 .internal_probe_hand_costs(&mut probe, &quoted)
@@ -2620,8 +2660,8 @@ impl Game {
             parameters,
             exchange: self.internal_exchange(execution)?,
             optional: vec![],
-            costs: CostSpec::Ordered { steps: vec![] },
-            mode_costs: CostSpec::Ordered { steps: vec![] },
+            costs: Arc::new(CostSpec::Ordered { steps: vec![] }),
+            mode_costs: Arc::new(CostSpec::Ordered { steps: vec![] }),
             limit: None,
             body: Program {
                 scope: ScopeId(0),

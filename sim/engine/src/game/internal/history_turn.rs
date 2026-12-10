@@ -268,7 +268,7 @@ fn committed_counter(game: &Game, player: PlayerId, name: &str) -> Result<u64> {
     let count = game
         .state
         .counters
-        .get(&format!("{}.{name}", seat_name(player)?))
+        .get(format!("{}.{name}", seat_name(player)?).as_str())
         .copied()
         .unwrap_or_default();
     u64::try_from(count).map_err(invalid)
@@ -680,7 +680,7 @@ fn life_counter(
     let value = game
         .state
         .counters
-        .get(&format!("{seat}.{counter}"))
+        .get(format!("{seat}.{counter}").as_str())
         .copied()
         .unwrap_or_default();
     if value < 0 {
@@ -699,7 +699,7 @@ pub(super) fn sum(execution: &Execution, game: &Game, plan: &NumericHistoryPlan)
             let value = game
                 .state
                 .counters
-                .get(&format!("{seat}.earth_rite_stack_removed"))
+                .get(format!("{seat}.earth_rite_stack_removed").as_str())
                 .copied()
                 .unwrap_or_default();
             if value < 0 {

@@ -1,5 +1,6 @@
 use super::{Execution, PlayState, Result, Slot, unsupported};
 use crate::ir::{AbilityCostPolicy, ChoiceDomain, CostSpec, Decision, DecisionKind, Nat, PlaySlot};
+use alloc::sync::Arc;
 use core::{mem::take, slice};
 
 pub(in crate::game::internal) fn seed_original_x(
@@ -71,8 +72,8 @@ impl PlayState {
         if self.resource_entry.is_some() || self.exchange.is_some() {
             return Err(unsupported("waived intrinsic resource or exchange play"));
         }
-        self.costs = empty_costs();
-        self.mode_costs = empty_costs();
+        self.costs = Arc::new(empty_costs());
+        self.mode_costs = Arc::new(empty_costs());
         self.parameters = remaining_parameters(take(&mut self.parameters), execution)?.into();
         for payment in &mut self.optional {
             payment.costs = empty_costs();
