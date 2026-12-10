@@ -8,7 +8,7 @@
 
 use super::observation::{card_state_visible, seat};
 use super::{AdmissionGapReason, Input, PlayerDeck, QuestionShape, Viewer};
-use crate::catalog::{Catalog, SelectedEffects, same_sources};
+use crate::catalog::{Catalog, PrintingSlot, SelectedEffects, same_sources};
 use crate::game::object_state::{Flag, ObjectState, ObjectText};
 use crate::game::object_table::ObjectSlot;
 use crate::game::player_state::{Member, Seat, Zone};
@@ -30,12 +30,16 @@ mod fault_rollback;
 #[path = "../../../tests/selfplay/speculation.rs"]
 mod tests;
 
-/// The randomness a fixture scripts for the real game's own decisions.
+#[derive(Clone)]
+struct AssumedCard {
+    number: String,
+    slot: Option<PrintingSlot>,
+}
 
 #[derive(Clone, Default)]
 struct Lists {
-    main: Vec<String>,
-    evolve: Vec<String>,
+    main: Vec<AssumedCard>,
+    evolve: Vec<AssumedCard>,
 }
 
 /// What a seat assumes of the cards it cannot see: two deck lists in seat order, its own and
@@ -126,6 +130,12 @@ impl Hypothesis {
                     let mut cards = cards.to_vec();
                     cards.sort_unstable();
                     cards
+                        .into_iter()
+                        .map(|number| AssumedCard {
+                            slot: selected.catalogue.printing_slot(&number),
+                            number,
+                        })
+                        .collect()
                 };
                 Lists {
                     main: sorted(&deck.main),
@@ -135,7 +145,7 @@ impl Hypothesis {
         })
     }
 
-    fn list(&self, owner: &str, evolve: bool) -> &[String] {
+    fn list(&self, owner: &str, evolve: bool) -> &[AssumedCard] {
         let [first, second] = &self.lists;
         let lists = if owner == "P1" { first } else { second };
         if evolve { &lists.evolve } else { &lists.main }
@@ -259,8 +269,7 @@ impl Game {
                 // An unknown member fails here, as reading its object used to.
                 let slots = members
                     .iter()
-                    .filter_map(Member::id)
-                    .map(|id| self.locate(id))
+                    .filter_map(|member| member.slot(&self.state.objects))
                     .collect::<Result<Vec<_>>>()?;
                 for slot in slots {
                     let object = self.object(slot)?;
@@ -282,7 +291,7 @@ impl Game {
         let mut deal = self.state.rng.fork("hidden-cards");
         let mut dealt = Vec::new();
         for ((owner, evolve), slots) in places {
-            let cards = if owner == own {
+            if owner == own {
                 // The seat knows which of its cards are out of sight, not where each one is.
                 let mut cards = slots
                     .iter()
@@ -290,14 +299,18 @@ impl Game {
                     .collect::<Result<Vec<_>>>()?;
                 cards.sort_unstable();
                 deal.shuffle(&mut cards);
-                cards
+                for (slot, card) in slots.into_iter().zip(cards) {
+                    dealt.push(Arc::clone(self.object_key(slot)?));
+                    let printing = self.catalog.printing_slot(&card);
+                    self.place_card_at(slot, card, printing, 0, false)?;
+                }
             } else {
                 let list = hypothesis.list(owner, evolve);
-                self.assumed_cards(viewer, owner, list, slots.len(), &mut deal)?
-            };
-            for (&slot, card) in slots.iter().zip(cards) {
-                dealt.push(Arc::clone(self.object_key(slot)?));
-                self.place_card_at(slot, card, 0, false)?;
+                let cards = self.assumed_cards(viewer, owner, list, slots.len(), &mut deal)?;
+                for (slot, card) in slots.into_iter().zip(cards) {
+                    dealt.push(Arc::clone(self.object_key(slot)?));
+                    self.place_card_at(slot, card.number.clone(), card.slot, 0, false)?;
+                }
             }
         }
         Ok(dealt)
@@ -305,32 +318,38 @@ impl Game {
 
     /// `count` cards for the hidden cards of `owner`: its assumed list less every copy
     /// `viewer` can locate, dealt in random order.
-    fn assumed_cards(
+    fn assumed_cards<'list>(
         &self,
         viewer: Viewer,
         owner: &str,
-        list: &[String],
+        list: &'list [AssumedCard],
         count: usize,
         deal: &mut Random,
-    ) -> result::Result<Vec<String>, Dealing> {
+    ) -> result::Result<Vec<&'list AssumedCard>, Dealing> {
         if list.is_empty() {
             return Err(Dealing::Empty);
         }
-        let mut pool = list.to_vec();
-        for object in self.state.objects.values() {
-            if object.owner == owner
-                && self.player_knows_object(viewer, &object.id)
-                && let Some(index) = pool.iter().position(|card| *card == object.card)
-            {
+        let mut pool: Vec<_> = list.iter().collect();
+        for (slot, key, object) in self.state.objects.iter_slots() {
+            if object.owner != owner {
+                continue;
+            }
+            let known = if key == object.id {
+                self.player_knows_slot(viewer, slot)
+            } else {
+                // A restored object's embedded ID can name a different table entry.
+                self.player_knows_object(viewer, &object.id)
+            };
+            if known && let Some(index) = pool.iter().position(|card| card.number == object.card) {
                 pool.remove(index);
             }
         }
         deal.shuffle(&mut pool);
         // A seat that assumed fewer cards than are hidden is dealt its list again.
         while pool.len() < count {
-            let mut again = list.to_vec();
-            deal.shuffle(&mut again);
-            pool.extend(again);
+            let start = pool.len();
+            pool.extend(list);
+            deal.shuffle(pool.split_at_mut(start).1);
         }
         pool.truncate(count);
         Ok(pool)
@@ -341,7 +360,9 @@ impl Game {
         let visible = self.observed_card(viewer, id)?;
         let face = usize::try_from(visible.physical.face).map_err(invalid)?;
         let place = self.locate(id)?;
-        self.place_card_at(place, visible.physical.card.clone(), face, visible.face_up)?;
+        let card = &visible.physical.card;
+        let printing = self.catalog.printing_slot(card);
+        self.place_card_at(place, card.clone(), printing, face, visible.face_up)?;
         if self.object_type(id)? != visible.properties.kind {
             self.object_mut(id)?
                 .state
@@ -367,11 +388,11 @@ impl Game {
         &mut self,
         place: ObjectSlot,
         card: String,
+        printing: Option<PrintingSlot>,
         face: usize,
         face_up: bool,
     ) -> Result<()> {
-        let slot = self.catalog.printing_slot(&card);
-        let printed = self.catalog.printed_face(slot, &card, face)?;
+        let printed = self.catalog.printed_face(printing, &card, face)?;
         let mut card_state = ObjectState::new(face, printed.power, printed.hp)?;
         card_state.set_flag(Flag::FaceUp, face_up);
         let id = Arc::clone(self.object_key(place)?);
@@ -382,7 +403,7 @@ impl Game {
             .replace_at(place, |old| Object {
                 id: old.id.clone(),
                 card,
-                printing_slot: slot,
+                printing_slot: printing,
                 owner: old.owner.clone(),
                 controller: old.controller.clone(),
                 zone: old.zone.clone(),

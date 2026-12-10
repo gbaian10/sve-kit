@@ -638,28 +638,37 @@ impl Knowledge {
         &mut self,
         slot: ObjectSlot,
         id: &Arc<str>,
-        key: &Random,
+        key: &mut Random,
         stream_start: HandleHighWater,
     ) -> Result<()> {
-        const PREFIX: &str = "vobj:";
+        const PREFIX: &[u8] = b"vobj:";
         const HANDLE_TEXT_LEN: usize = PREFIX.len() + 64;
         let next = self
             .issued
             .0
             .checked_add(1)
             .ok_or_else(|| invalid("player object handles exhausted"))?;
-        let mut text = String::with_capacity(HANDLE_TEXT_LEN);
-        text.push_str(PREFIX);
         let index = self
             .issued
             .0
             .checked_sub(stream_start.0)
             .ok_or_else(|| invalid("handle precedes its stream"))?;
-        // Lowercase hex, two digits per byte, without the formatting machinery.
-        for byte in key.opaque_at(index) {
-            text.push(char::from(HEX_DIGITS[usize::from(byte >> 4_u8)]));
-            text.push(char::from(HEX_DIGITS[usize::from(byte & 0x0f_u8)]));
+        // Encode directly into a stack buffer before putting the handle in shared storage.
+        let mut bytes = [0; HANDLE_TEXT_LEN];
+        let (prefix, hex) = bytes.split_at_mut(PREFIX.len());
+        prefix.copy_from_slice(PREFIX);
+        for (digits, byte) in hex
+            .as_chunks_mut::<2>()
+            .0
+            .iter_mut()
+            .zip(key.opaque_at(index))
+        {
+            *digits = [
+                HEX_DIGITS[usize::from(byte >> 4_u8)],
+                HEX_DIGITS[usize::from(byte & 0x0f_u8)],
+            ];
         }
+        let text = str::from_utf8(&bytes).map_err(invalid)?;
         let place = place_at(&mut self.places, slot, id)
             .ok_or_else(|| invalid("object slot out of range"))?;
         place.handle = Some(HandleEntry {
@@ -784,30 +793,32 @@ impl Game {
         };
         if let [id] = ids {
             let id = id.as_ref();
-            if let Some(object) = self.state.objects.get(id) {
+            if let Some(slot) = self.state.objects.slot(id)
+                && let Some(object) = self.state.objects.at(slot)
+            {
                 if located {
                     self.location_position(perspective, id, object)?;
                 }
-                self.learn_ordered(seat, once(id), located)?;
+                self.learn_ordered(seat, once(slot), located)?;
             }
             return Ok(());
         }
-        let members = ids
-            .iter()
-            .map(AsRef::as_ref)
-            .filter_map(|id| Some((id, self.state.objects.get(id)?)));
+        let members = ids.iter().map(AsRef::as_ref).filter_map(|id| {
+            let slot = self.state.objects.slot(id)?;
+            Some((slot, id, self.state.objects.at(slot)?))
+        });
         let order = if located {
             self.location_order(perspective, members)?
         } else {
-            members.map(|(id, _)| id).collect()
+            members.map(|(slot, _, _)| slot).collect()
         };
         self.learn_ordered(seat, order.into_iter(), located)
     }
 
-    fn learn_ordered<'object_id>(
+    fn learn_ordered(
         &mut self,
         seat: Seat,
-        ids: impl Iterator<Item = &'object_id str>,
+        slots: impl Iterator<Item = ObjectSlot>,
         located: bool,
     ) -> Result<()> {
         let [first, second] = self
@@ -821,9 +832,8 @@ impl Game {
         };
         let mut key = None;
         let origin = self.replay.node.as_ref().unwrap_or(&self.node);
-        for id in ids {
-            let unknown = || invalid(format!("unknown object: {id}"));
-            let slot = self.state.objects.slot(id).ok_or_else(unknown)?;
+        for slot in slots {
+            let unknown = || invalid("unknown object slot");
             let face =
                 self.physical_face_ordinal(self.state.objects.at(slot).ok_or_else(unknown)?)?;
             let state = &mut *self.state;
@@ -937,18 +947,18 @@ impl Game {
 
     /// Handle issuance order: by `controller/zone`, then visible position, then the encoded
     /// visible fields. Only objects tied on the place pay for the encoding.
-    fn location_order<'game, 'id>(
+    fn location_order<'game>(
         &'game self,
         perspective: Viewer,
-        members: impl Iterator<Item = (&'id str, &'game Object)>,
-    ) -> Result<Vec<&'id str>> {
-        struct Member<'id, 'game> {
-            id: &'id str,
+        members: impl Iterator<Item = (ObjectSlot, &'game str, &'game Object)>,
+    ) -> Result<Vec<ObjectSlot>> {
+        struct Member<'game> {
+            slot: ObjectSlot,
             object: &'game Object,
             position: Option<u64>,
             visible: Option<String>,
         }
-        fn place(member: &Member<'_, '_>) -> impl Iterator<Item = u8> {
+        fn place(member: &Member<'_>) -> impl Iterator<Item = u8> {
             let object = member.object;
             object
                 .controller
@@ -956,13 +966,13 @@ impl Game {
                 .chain(once(b'/'))
                 .chain(object.zone.bytes())
         }
-        let same_place = |left: &Member<'_, '_>, right: &Member<'_, '_>| {
+        let same_place = |left: &Member<'_>, right: &Member<'_>| {
             left.position == right.position && place(left).eq(place(right))
         };
         let mut members = members
-            .map(|(id, object)| {
+            .map(|(slot, id, object)| {
                 Ok(Member {
-                    id,
+                    slot,
                     object,
                     position: self.location_position(perspective, id, object)?,
                     visible: None,
@@ -982,7 +992,7 @@ impl Game {
                 tied.sort_by(|left, right| left.visible.cmp(&right.visible));
             }
         }
-        Ok(members.into_iter().map(|member| member.id).collect())
+        Ok(members.into_iter().map(|member| member.slot).collect())
     }
 
     fn visible_card_key(&self, object: &Object) -> Result<String> {
