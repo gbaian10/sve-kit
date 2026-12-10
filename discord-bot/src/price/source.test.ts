@@ -452,6 +452,9 @@ describe("holding the quotes in memory", () => {
     expect(await read(undefined, result.timing)).toMatchObject({ checkedAt: Date.now() })
     expect(result.seen).toEqual(["index:cached"])
     expect(remote.asked).toEqual([key, key, key, key])
+    const initialEtag = `"${createHash("sha256").update(JSON.stringify(INDEX)).digest("hex")}"`
+    for (const [, init] of remote.fetched.mock.calls.slice(-2))
+      expect(new Headers(init?.headers).get("If-None-Match")).toBe(initialEtag)
   })
 
   it("revalidates on demand only when the index TTL is zero", async () => {
@@ -469,7 +472,7 @@ describe("holding the quotes in memory", () => {
     expect(result.seen).toEqual(["index:fetched", "index:revalidated"])
   })
 
-  it("uses the rotated credential after joining a rejected background request", async () => {
+  it.each(["before joining", "while waiting"])("uses the credential rotated %s", async (when) => {
     vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] })
     vi.setSystemTime(0)
     const rotating = path.join(dir, "rotating.env")
@@ -478,14 +481,23 @@ describe("holding the quotes in memory", () => {
     await writeFile(rotating, credential("first"))
     const started = Promise.withResolvers<void>()
     const reject = Promise.withResolvers<Response>()
-    const fetch = vi.fn((_url: string, init: RequestInit) => {
+    const fetch = vi.fn((url: string, init: RequestInit) => {
       const headers = new Headers(init.headers)
-      if (!headers.has("If-None-Match")) {
+      const secret = headers.get("CF-Access-Client-Secret")
+      if (url.endsWith(SHOPS_A) || url.endsWith(BP01)) {
+        if (secret !== "second") return Promise.resolve(new Response(null, { status: 403 }))
         return Promise.resolve(
-          new Response(JSON.stringify(INDEX), { headers: { ETag: '"index"' } }),
+          new Response(JSON.stringify(url.endsWith(SHOPS_A) ? shopsFile() : latestFile("bp01"))),
         )
       }
-      if (headers.get("CF-Access-Client-Secret") === "first") {
+      if (!headers.has("If-None-Match")) {
+        return Promise.resolve(
+          new Response(JSON.stringify(indexOf(SHOPS_A, { bp01: BP01 })), {
+            headers: { ETag: '"index"' },
+          }),
+        )
+      }
+      if (secret === "first") {
         started.resolve()
         return reject.promise
       }
@@ -499,19 +511,21 @@ describe("holding the quotes in memory", () => {
     expect(await read(undefined)).toMatchObject({ checkedAt: 0 })
     await vi.advanceTimersByTimeAsync(59_000)
     await started.promise
-    await writeFile(rotating, credential("second"))
+    if (when === "before joining") await writeFile(rotating, credential("second"))
 
     await vi.advanceTimersByTimeAsync(1_001)
     const opened = Promise.withResolvers<void>()
     const joined = vias()
-    const lookup = read(undefined, (...args) => {
+    const lookup = read("bp01", (...args) => {
       if (args[0] === "access") queueMicrotask(opened.resolve)
       joined.timing(...args)
     })
     await opened.promise
+    if (when === "while waiting") await writeFile(rotating, credential("second"))
     reject.resolve(new Response(null, { status: 403 }))
     expect(await lookup).toMatchObject({ checkedAt: 60_001 })
-    expect(joined.seen).toEqual(["index:joined", "index:revalidated"])
+    expect(joined.seen).toContain("index:joined")
+    expect(joined.seen).toContain("index:revalidated")
   })
 
   it("does not keep a file whose download finishes after the index stops naming it", async () => {

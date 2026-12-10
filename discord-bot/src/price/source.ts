@@ -308,24 +308,40 @@ export function privatePriceReader(
     })
   }
 
-  async function readIndex(headers: AccessHeaders, timing: PriceTiming): Promise<HeldIndex> {
+  async function readAccess(timing: PriceTiming): Promise<AccessHeaders> {
+    const opened = performance.now()
+    const headers = await accessHeaders(source.accessFile)
+    timing("access", Math.round(performance.now() - opened))
+    return headers
+  }
+
+  async function readIndex(
+    headers: AccessHeaders,
+    timing: PriceTiming,
+  ): Promise<{ held: HeldIndex; headers: AccessHeaders }> {
     if (held !== undefined && Date.now() - held.checkedAt < indexTtlMs) {
       timing("index", 0, undefined, "cached")
-      return held
+      return { held, headers }
     }
     const joining = flights.has(INDEX_KEY) ? backgroundIndex : undefined
     try {
-      return await updateIndex(headers, timing)
+      return { held: await updateIndex(headers, timing), headers }
     } catch (error) {
-      if (joining === undefined || !(error instanceof PriceError)) throw error
+      if (
+        joining === undefined ||
+        !(error instanceof PriceError) ||
+        (error.reason !== "credentials" && error.reason !== "access")
+      )
+        throw error
+      // Rotation may have happened while the lookup was waiting for the background request.
+      const current = await readAccess(timing)
       const sent = joining.headers
-      const rotated =
-        sent?.["CF-Access-Client-Id"] !== headers["CF-Access-Client-Id"] ||
-        sent?.["CF-Access-Client-Secret"] !== headers["CF-Access-Client-Secret"]
-      // The background request may have opened the credential file before it was replaced.
-      if (error.reason === "credentials" || (error.reason === "access" && rotated))
-        return updateIndex(headers, timing)
-      throw error
+      if (
+        sent?.["CF-Access-Client-Id"] === current["CF-Access-Client-Id"] &&
+        sent?.["CF-Access-Client-Secret"] === current["CF-Access-Client-Secret"]
+      )
+        throw error
+      return { held: await updateIndex(current, timing), headers: current }
     }
   }
 
@@ -365,10 +381,10 @@ export function privatePriceReader(
     lookups++
     if (lookups % REPORT_EVERY === 0) sendReport()
     try {
-      const opened = performance.now()
-      const headers = await accessHeaders(source.accessFile)
-      timing("access", Math.round(performance.now() - opened))
-      const { index, checkedAt } = await readIndex(headers, timing)
+      const {
+        held: { index, checkedAt },
+        headers,
+      } = await readIndex(await readAccess(timing), timing)
       const latest = family === undefined ? undefined : shopEntry(index.families, family)?.latest
       if (!family || !latest) return { book: { index, shops: {}, printings: {} }, checkedAt }
       const [shops, prices] = await Promise.all([
