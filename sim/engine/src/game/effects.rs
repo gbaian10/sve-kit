@@ -5,13 +5,14 @@
 use crate::game::object_state::{Flag, ObjectText};
 use crate::game::rule_event::{EventCause, Location, NumberChange, RuleEvent};
 use crate::ir::{Position, SnapshotId};
-use alloc::collections::BTreeMap;
+use alloc::borrow::Cow;
 use alloc::sync::Arc;
 use core::slice::from_ref;
 use serde_json::json;
 
+use super::movement::MovementDestinations;
 use super::placement::Placement;
-use super::{Frame, Game, Member, Object, Zone, list, string};
+use super::{Frame, Game, Member, Object, Seat, Zone, list, string};
 use crate::{EngineFailure, Result, invalid};
 
 #[derive(Clone, Copy)]
@@ -94,7 +95,7 @@ impl Game {
     fn rule_carry_movement_ready(
         &self,
         ids: &[String],
-        destinations: &BTreeMap<String, Zone>,
+        destinations: &MovementDestinations<'_>,
         carry_grants: bool,
     ) -> Result<()> {
         for id in ids {
@@ -113,7 +114,7 @@ impl Game {
     fn check_departure_subscriptions(
         &self,
         leaving: &[Object],
-        destinations: &BTreeMap<String, Zone>,
+        destinations: &MovementDestinations<'_>,
     ) -> Result<()> {
         if !leaving.is_empty() {
             self.require_ability_sources("event leave subscriptions")?;
@@ -128,23 +129,17 @@ impl Game {
         Ok(())
     }
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "Simultaneous leave snapshots, moves, token rules and entry triggers share one transaction."
-    )]
-    fn move_objects_with_play_grants(
+    fn apply_stack_replacements<'id>(
         &mut self,
-        ids: &[String],
+        ids: &'id [String],
         zone: &str,
-        side: Option<&str>,
-        position: Option<Position>,
         frame: &Frame,
-        carry_grants: bool,
-    ) -> Result<()> {
-        let player_batch = self.player_event_mark();
-        let mut movable = Vec::new();
-        for id in ids {
+    ) -> Result<Cow<'id, [String]>> {
+        let mut without_replacements: Option<Vec<String>> = None;
+        for (index, id) in ids.iter().enumerate() {
             if self.stack_replaces_departure(id, zone)? {
+                without_replacements
+                    .get_or_insert_with(|| ids.iter().take(index).cloned().collect());
                 let count = self.object(id)?.state.counter_or_zero("stack_counter");
                 self.object_mut(id)?
                     .state
@@ -170,33 +165,58 @@ impl Game {
                     &frame.cause,
                     group,
                 );
-            } else {
+                continue;
+            }
+            if let Some(movable) = &mut without_replacements {
                 movable.push(id.clone());
             }
         }
+        Ok(without_replacements.map_or(Cow::Borrowed(ids), Cow::Owned))
+    }
+
+    #[expect(
+        clippy::too_many_lines,
+        reason = "Simultaneous leave snapshots, moves, token rules and entry triggers share one transaction."
+    )]
+    fn move_objects_with_play_grants(
+        &mut self,
+        ids: &[String],
+        zone: &str,
+        side: Option<&str>,
+        position: Option<Position>,
+        frame: &Frame,
+        carry_grants: bool,
+    ) -> Result<()> {
+        let player_batch = self.player_event_mark();
+        let movable = self.apply_stack_replacements(ids, zone, frame)?;
+        let movable = movable.as_ref();
         let typed_entry_before = SnapshotId(self.state.ir_epoch.value());
-        let destinations = self.movement_destinations(&movable, zone, frame)?;
-        self.rule_carry_movement_ready(&movable, &destinations, carry_grants)?;
-        self.emit_banish_instruction(&movable, &destinations, frame)?;
-        let leaving = movable
-            .iter()
-            .filter_map(|id| self.state.objects.get(id))
-            .filter(|o| o.zone == "field" && zone != "field")
-            .cloned()
-            .collect::<Vec<_>>();
+        let destinations = self.movement_destinations(movable, zone, frame)?;
+        self.rule_carry_movement_ready(movable, &destinations, carry_grants)?;
+        self.emit_banish_instruction(movable, &destinations, frame)?;
+        let leaving = if zone == "field" {
+            Vec::new()
+        } else {
+            movable
+                .iter()
+                .filter_map(|id| self.state.objects.get(id))
+                .filter(|o| o.zone == "field")
+                .cloned()
+                .collect()
+        };
         self.check_departure_subscriptions(&leaving, &destinations)?;
         let group = self.group();
-        let mut learned: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        let mut learned: [Vec<&str>; 2] = Default::default();
         let mut entered = Vec::new();
         let mut erased = Vec::new();
         let mut advances = Vec::new();
         let ex_departures =
-            self.internal_before_ex_departures(&movable, typed_entry_before, frame)?;
+            self.internal_before_ex_departures(movable, typed_entry_before, frame)?;
         let typed_departures =
-            self.internal_before_departures(&movable, &destinations, side, frame)?;
-        let banish_zone = self.internal_before_banish_zone(&movable, &destinations, frame)?;
-        let player_before = self.player_movement_before(&movable);
-        let plans = self.place_zone_batch(&movable, &destinations, side, position, frame)?;
+            self.internal_before_departures(movable, &destinations, side, frame)?;
+        let banish_zone = self.internal_before_banish_zone(movable, &destinations, frame)?;
+        let player_before = self.player_movement_before(movable);
+        let plans = self.place_zone_batch(movable, &destinations, side, position, frame)?;
         let catalog = Arc::clone(&self.catalog);
         for plan in &plans {
             if !plan.changed {
@@ -307,8 +327,10 @@ impl Game {
                 advances.push(id.clone());
             }
         }
-        for (viewer, members) in learned {
-            self.learn_members(&viewer, &members, true)?;
+        for (viewer, members) in Seat::ALL.into_iter().zip(learned) {
+            if !members.is_empty() {
+                self.learn_members(viewer.name(), &members, true)?;
+            }
         }
         for plan in &plans {
             if plan.changed && plan.previous.zone == "limit_break" {
@@ -462,24 +484,24 @@ impl Game {
         Ok(Some(id))
     }
 
-    fn collect_movement_knowledge(
+    fn collect_movement_knowledge<'id>(
         &self,
-        id: &str,
+        id: &'id str,
         owner: &str,
         destination: &str,
-        learned: &mut BTreeMap<String, Vec<String>>,
+        learned: &mut [Vec<&'id str>; 2],
     ) {
-        for viewer in ["P1", "P2"] {
-            let was_known = self
-                .state
-                .knowledge
-                .get(viewer)
-                .is_some_and(|known| known.knows_location(&self.state.objects, id));
+        for (viewer, members) in Seat::ALL.into_iter().zip(learned) {
+            let viewer = viewer.name();
             if !matches!(destination, "hand" | "deck" | "evolve_deck")
                 || (owner == viewer && destination == "hand")
-                || was_known
+                || self
+                    .state
+                    .knowledge
+                    .get(viewer)
+                    .is_some_and(|known| known.knows_location(&self.state.objects, id))
             {
-                learned.entry(viewer.into()).or_default().push(id.into());
+                members.push(id);
             }
         }
     }

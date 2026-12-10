@@ -268,7 +268,7 @@ impl Game {
     ) -> Result<Shared<PlannedAbility>> {
         let holder = self.locate(holder)?;
         memoized(
-            self.content(),
+            self,
             holder,
             |facts| &mut facts.printed,
             || {
@@ -305,7 +305,7 @@ impl Game {
         holder: ObjectSlot,
     ) -> Result<Option<Arc<PrintedSet>>> {
         memoized(
-            self.content(),
+            self,
             holder,
             |facts| &mut facts.printed_set,
             || {

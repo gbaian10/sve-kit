@@ -5,6 +5,7 @@ use super::card::printed::PrintedSet;
 use super::card::static_keywords::ProviderGrants;
 use super::grant::{EffectiveAbility, GrantOrigin};
 use crate::Result;
+use crate::game::Game;
 use crate::game::memo::{Content, NumberingVersion, Shared};
 use crate::game::object_table::ObjectSlot;
 use crate::ir::GrantedAbility;
@@ -50,12 +51,18 @@ impl Facts {
         }
     }
 
-    fn holds_in(&self, content: &Content) -> bool {
-        self.content.same_inputs(content)
+    fn holds_in(&self, content: Content, game: &Game) -> bool {
+        self.content == content
             && self
                 .numbering
-                .is_none_or(|numbering| numbering == content.numbering)
+                .is_none_or(|numbering| numbering == game.numbering_version())
     }
+}
+
+#[derive(Clone, Copy)]
+struct SourceAvailability {
+    content: Content,
+    numbering: Option<NumberingVersion>,
 }
 
 // Objects past this slot are recomputed on each query, so one huge table cannot grow the thread.
@@ -66,13 +73,12 @@ std::thread_local! {
     // its slot is queried in another content.
     static OBJECTS: RefCell<Vec<Option<Facts>>> = const { RefCell::new(Vec::new()) };
     // A success covers all query labels in this content, including those read by nested facts.
-    static AVAILABLE_SOURCES: Cell<Option<(Content, bool)>> = const { Cell::new(None) };
+    static AVAILABLE_SOURCES: Cell<Option<SourceAvailability>> = const { Cell::new(None) };
 }
 
 std::thread_local! {
-    // Facts being derived on this thread, and whether the innermost one read an `Unfactored` field.
-    static DERIVING: Cell<u32> = const { Cell::new(0) };
-    static READ_NUMBERING: Cell<bool> = const { Cell::new(false) };
+    // The innermost derivation's numbering dependency, or `None` outside derivation.
+    static READ_NUMBERING: Cell<Option<bool>> = const { Cell::new(None) };
 }
 
 #[cfg(debug_assertions)]
@@ -82,43 +88,40 @@ std::thread_local! {
 
 /// Called on every read of an `Unfactored` field: the fact being derived depends on it.
 pub(in crate::game) fn note_numbering_read() {
-    if DERIVING.get() != 0 {
-        READ_NUMBERING.set(true);
+    if READ_NUMBERING.get() == Some(false) {
+        READ_NUMBERING.set(Some(true));
     }
 }
 
 /// One derivation; on exit the enclosing derivation inherits its reads.
-struct Deriving {
-    outer: bool,
-}
+struct Deriving(Option<bool>);
 
 impl Deriving {
     fn enter() -> Self {
-        DERIVING.set(DERIVING.get().saturating_add(1));
-        Self {
-            outer: READ_NUMBERING.replace(false),
-        }
+        Self(READ_NUMBERING.replace(Some(false)))
     }
 }
 
 impl Drop for Deriving {
     fn drop(&mut self) {
-        DERIVING.set(DERIVING.get().saturating_sub(1));
-        READ_NUMBERING.set(READ_NUMBERING.get() || self.outer);
+        READ_NUMBERING.set(
+            self.0
+                .map(|outer| outer || READ_NUMBERING.get() == Some(true)),
+        );
     }
 }
 
 fn derive<V>(compute: impl FnOnce() -> V) -> (V, bool) {
     let deriving = Deriving::enter();
     let value = compute();
-    let read = READ_NUMBERING.get();
+    let read = READ_NUMBERING.get() == Some(true);
     drop(deriving);
     (value, read)
 }
 
 /// Only a completed success is shared. Each failed query still reports its own diagnostic.
 pub(in crate::game) fn memoized_source_availability(
-    content: Content,
+    game: &Game,
     scan: impl FnOnce() -> bool,
 ) -> bool {
     #[cfg(debug_assertions)]
@@ -126,9 +129,14 @@ pub(in crate::game) fn memoized_source_availability(
         return derive(scan).0;
     }
 
-    if let Some((_, read_numbering)) = AVAILABLE_SOURCES.get().filter(|(saved, read_numbering)| {
-        saved.same_inputs(&content) && (!read_numbering || saved.numbering == content.numbering)
+    let content = game.content();
+    if let Some(saved) = AVAILABLE_SOURCES.get().filter(|saved| {
+        saved.content == content
+            && saved
+                .numbering
+                .is_none_or(|numbering| numbering == game.numbering_version())
     }) {
+        let read_numbering = saved.numbering.is_some();
         if read_numbering {
             note_numbering_read();
         }
@@ -146,14 +154,17 @@ pub(in crate::game) fn memoized_source_availability(
 
     let (available, read_numbering) = derive(scan);
     if available {
-        AVAILABLE_SOURCES.set(Some((content, read_numbering)));
+        AVAILABLE_SOURCES.set(Some(SourceAvailability {
+            content,
+            numbering: read_numbering.then(|| game.numbering_version()),
+        }));
     }
     available
 }
 
 // Release the borrow before computing so one fact can query another.
 pub(in crate::game) fn memoized<V>(
-    content: Content,
+    game: &Game,
     object: ObjectSlot,
     field: fn(&mut Facts) -> &mut Option<V>,
     compute: impl FnOnce() -> V,
@@ -165,12 +176,13 @@ where
     if RECOMPUTING.get() {
         return derive(compute).0;
     }
+    let content = game.content();
     let index = object.index();
     let known = OBJECTS.with_borrow_mut(|objects| {
         let facts = objects
             .get_mut(index)?
             .as_mut()
-            .filter(|facts| facts.holds_in(&content))?;
+            .filter(|facts| facts.holds_in(content, game))?;
         Some((field(facts).clone()?, facts.numbering.is_some()))
     });
     if let Some((value, bound)) = known {
@@ -188,12 +200,15 @@ where
                 objects.resize_with(index.saturating_add(1), || None);
             }
             if let Some(entry) = objects.get_mut(index) {
-                if entry.as_ref().is_none_or(|facts| !facts.holds_in(&content)) {
+                if entry
+                    .as_ref()
+                    .is_none_or(|facts| !facts.holds_in(content, game))
+                {
                     *entry = Some(Facts::new(content));
                 }
                 if let Some(facts) = entry {
                     if read {
-                        facts.numbering = Some(content.numbering);
+                        facts.numbering = Some(game.numbering_version());
                     }
                     *field(facts) = Some(value.clone());
                 }
@@ -209,7 +224,7 @@ fn recompute<V>(compute: impl FnOnce() -> V) -> (V, bool) {
     // report may bind it, or a missing report would pass here and fail in release builds.
     struct RestoreMemoization<'flag> {
         recomputing: &'flag Cell<bool>,
-        read: bool,
+        read: Option<bool>,
     }
 
     impl Drop for RestoreMemoization<'_> {
@@ -272,15 +287,15 @@ mod tests {
         let mut game = game();
         game.state.knowledge = ViewerKnowledge::default();
         let original = game.content();
+        let original_numbering = game.numbering_version();
         assert_eq!(epoch_parity(&game), Ok(Some("even")));
         let outer = |position: &Game| {
-            let content = position.content();
             memoized(
-                content,
+                position,
                 position.locate("other")?,
                 |facts| &mut facts.object_type,
                 || {
-                    Ok(super::memoized_source_availability(content, || {
+                    Ok(super::memoized_source_availability(position, || {
                         epoch_parity(position) == Ok(Some("even"))
                     })
                     .then_some("available"))
@@ -289,7 +304,7 @@ mod tests {
         };
 
         // The outer fact must receive the dependency even when availability and parity are warm.
-        assert!(super::memoized_source_availability(original, || {
+        assert!(super::memoized_source_availability(&game, || {
             epoch_parity(&game) == Ok(Some("even"))
         }));
         assert_eq!(outer(&game), Ok(Some("available")));
@@ -299,8 +314,8 @@ mod tests {
         let published = game.published_knowledge();
         game.restore_play_origin(origin, published, None).unwrap();
         let changed = game.content();
-        assert!(original.same_inputs(&changed));
-        assert_ne!(original.numbering, changed.numbering);
+        assert_eq!(original, changed);
+        assert_ne!(original_numbering, game.numbering_version());
         assert_eq!(outer(&game), Ok(None));
     }
 
@@ -365,6 +380,7 @@ mod tests {
         };
         assert_sources_available(&board);
         let origin = board.content();
+        let origin_numbering = board.numbering_version();
         let declared = board.submit_player(Viewer::P1, play.clone());
         assert_eq!(declared.kind, SubmissionKind::Applied);
         let Input::Question(pending) = declared.input else {
@@ -392,13 +408,15 @@ mod tests {
         assert_sources_available(&board);
         let restored = board.content();
         // Returning a real play merges knowledge already disclosed to the two seats.
-        assert!(!origin.same_inputs(&restored));
-        assert_ne!(origin.numbering, restored.numbering);
+        assert_ne!(origin, restored);
+        let restored_numbering = board.numbering_version();
+        assert_ne!(origin_numbering, restored_numbering);
         let rejected = board.submit_player(Viewer::P1, play);
         assert_eq!(rejected.kind, SubmissionKind::Rejected);
         assert_eq!(rejected.input, Input::Question(reopened));
         assert_eq!(rejected.input, board.input(Viewer::P1));
         assert_eq!(board.content(), restored);
+        assert_eq!(board.numbering_version(), restored_numbering);
     }
 
     #[cfg(debug_assertions)]
@@ -421,7 +439,7 @@ mod tests {
         let restored = board.content();
         let admitted = Arc::clone(&board.card_runtime.definitions);
         board.card_runtime.definitions = sentinel_only;
-        assert!(!restored.same_inputs(&board.content()));
+        assert_ne!(restored, board.content());
         for label in ["first source check", "second source check"] {
             let found = board.require_ability_sources(label).unwrap_err();
             let (cold, _) = super::recompute(|| board.require_ability_sources(label));
@@ -488,11 +506,11 @@ mod tests {
     #[should_panic(expected = "stale derived fact")]
     fn detects_stale_facts_after_recomputation_unwinds() {
         let game = game();
-        let (content, source) = (game.content(), game.locate("source").unwrap());
+        let source = game.locate("source").unwrap();
         let kind = Cell::new(Some("フォロワー"));
         let read = || {
             memoized(
-                content,
+                &game,
                 source,
                 |facts| &mut facts.object_type,
                 || {
@@ -511,7 +529,7 @@ mod tests {
 
     fn epoch_parity(game: &Game) -> Result<Option<&'static str>> {
         memoized(
-            game.content(),
+            game,
             game.locate("source")?,
             |facts| &mut facts.object_type,
             || {
@@ -531,7 +549,7 @@ mod tests {
         compute: impl FnOnce() -> Result<String>,
     ) -> Arc<BTreeSet<String>> {
         memoized(
-            game.content(),
+            game,
             game.locate(object).unwrap(),
             |facts| &mut facts.keywords,
             || compute().map(|word| Arc::new(BTreeSet::from([word]))),
@@ -592,13 +610,13 @@ mod tests {
         let mut game = game();
         let read = |current: &Game| {
             memoized(
-                current.content(),
+                current,
                 current.locate("source").unwrap(),
                 |facts| &mut facts.object_type,
                 || {
                     catch_unwind(AssertUnwindSafe(|| {
                         memoized(
-                            current.content(),
+                            current,
                             current.locate("other").unwrap(),
                             |facts| &mut facts.object_type,
                             || {
@@ -639,7 +657,7 @@ mod tests {
         let mut game = game();
         let read = |current: &Game| {
             memoized(
-                current.content(),
+                current,
                 current.locate("source").unwrap(),
                 |facts| &mut facts.keywords,
                 || {
@@ -663,7 +681,7 @@ mod tests {
         let mut game = game();
         let read = |current: &Game| {
             memoized(
-                current.content(),
+                current,
                 current.locate("source").unwrap(),
                 |facts| &mut facts.object_type,
                 || {
@@ -699,7 +717,7 @@ mod tests {
         let built = source_fact(&game);
         let read = |current: &Game| {
             memoized(
-                current.content(),
+                current,
                 current.locate("other").unwrap(),
                 |facts| &mut facts.object_type,
                 || {
