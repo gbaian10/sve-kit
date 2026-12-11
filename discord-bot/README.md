@@ -128,19 +128,21 @@ counting. Each quote still carries the time its shop confirmed it, in Japan's ti
 for one that is past its shop's window.
 `bun run try -- --price …` draws the same preview with made-up quotes (`src/price/sample.ts`).
 
-The price reader shares an in-memory cache across lookups. A cold lookup for a family fetches
-the index, the shops and that family's latest quotes. The reader uses the index for
-`PRICE_INDEX_TTL_SECONDS` (60 by default), then requests it again with its ETag if available.
-The site can confirm that the index is unchanged without sending a body. Shops and latest
+The price reader shares an in-memory cache across lookups. The gateway primes the index at startup
+and requests it again before `PRICE_INDEX_TTL_SECONDS` (60 by default) elapse since its last
+confirmation. The site can confirm that the index is unchanged using its ETag without sending a body.
+The first lookup for a family fetches the shops and that family's latest quotes. Shops and latest
 quotes are named by their content and kept without a time limit, up to `PRICE_CACHE_MIB`
 (64 MiB by default, measured before JSON parsing) and 256 files. When either limit is exceeded,
 the least recently used files go first. The reader evicts files a new index no longer names
 and skips caching any file over half the byte budget. Lookups waiting for the same file share
-one request. A failed read is retried on the next lookup. If the index has expired and its
-refresh fails, the lookup fails.
+one request. A failed read is retried on the next lookup. After a failed background refresh, the
+gateway retries in the background after one TTL. If the index has expired, lookups wait for a
+successful revalidation or fail.
 
-Both settings accept one to six decimal digits. An index TTL of zero revalidates on every
-source lookup, and a file budget of zero disables the reader's shops and latest-quote cache.
+Both settings accept one to six decimal digits. An index TTL of zero disables background refresh
+and revalidates on every source lookup. A file budget of zero disables the reader's shops and
+latest-quote cache.
 The limits and index TTL apply to the shared reader. The five-minute preview retention
 described above still applies to a button that reorders quotes already shown.
 The lookup log records how each file arrived (`price_<stage>_fetched`, `_revalidated`,
@@ -362,7 +364,7 @@ its owner can read the file (`chmod 600`). The token is never logged.
 | `PRICE_ORIGIN`            | no       | HTTPS origin of the site the quotes are read from; with the next, or none |
 | `PRICE_ACCESS_FILE`       | no       | `KEY=value` file with the id and secret of its Access service token       |
 | `PRICE_SHOP_ORDER`        | no       | Shops of a price preview listed shop by shop, in order: ids or names      |
-| `PRICE_INDEX_TTL_SECONDS` | no       | Seconds the price index is used before it is asked again (default 60)     |
+| `PRICE_INDEX_TTL_SECONDS` | no       | Maximum seconds since the last price index confirmation (default 60)      |
 | `PRICE_CACHE_MIB`         | no       | Memory for price files held between look-ups, in MiB (default 64)         |
 | `DEFAULT_LANG`            | no       | `zh-Hant` (default), `ja` or `en`: the reader's language for `[[…]]`      |
 

@@ -360,6 +360,181 @@ describe("holding the quotes in memory", () => {
     expect(await read("bp01")).toMatchObject({ checkedAt: 60_000 })
   })
 
+  it("primes the index and refreshes it before expiry without lookups", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] })
+    vi.setSystemTime(0)
+    const key = "v1/index.json"
+    const files = new Map<string, unknown>([[key, INDEX]])
+    const remote = site(files)
+    const startup = remote.hold(key)
+    const read = privatePriceReader(source(), { refreshIndex: true })
+    await vi.advanceTimersByTimeAsync(1)
+    await startup.started
+    startup.release()
+    expect(await read(undefined)).toMatchObject({ book: { index: { generation: 1 } } })
+
+    files.set(key, { ...INDEX, generation: 2 })
+    const refresh = remote.hold(key)
+    await vi.advanceTimersByTimeAsync(59_000)
+    await refresh.started
+    const cached = vias()
+    expect(await read(undefined, cached.timing)).toMatchObject({
+      book: { index: { generation: 1 } },
+    })
+    expect(cached.seen).toEqual(["index:cached"])
+
+    // Expired lookups wait on the same request if the early refresh is still pending.
+    await vi.advanceTimersByTimeAsync(1_001)
+    const opened = Promise.withResolvers<void>()
+    const joined = vias()
+    const next = read(undefined, (...args) => {
+      if (args[0] === "access") queueMicrotask(opened.resolve)
+      joined.timing(...args)
+    })
+    await opened.promise
+    refresh.release()
+    expect(await next).toMatchObject({ book: { index: { generation: 2 } } })
+    expect(joined.seen).toEqual(["index:joined"])
+    expect(remote.asked).toEqual([key, key])
+    expect(await read(undefined)).toMatchObject({ book: { index: { generation: 2 } } })
+  })
+
+  it("keeps a fresh index on refresh failure and retries expired lookups", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] })
+    vi.setSystemTime(0)
+    const key = "v1/index.json"
+    const files = new Map<string, unknown>([[key, INDEX]])
+    const remote = site(files)
+    const read = privatePriceReader(source(), { refreshIndex: true })
+    const first = await read(undefined)
+    remote.fail(key)
+    const refresh = remote.hold(key)
+    await vi.advanceTimersByTimeAsync(59_000)
+    await refresh.started
+    expect(await read(undefined)).toEqual(first)
+    refresh.release()
+
+    await vi.advanceTimersByTimeAsync(1_001)
+    expect(await read(undefined)).toEqual({ failure: "http" })
+    remote.heal(key)
+    expect(await read(undefined)).toMatchObject({ checkedAt: 60_001 })
+    expect(remote.asked).toEqual([key, key, key, key])
+  })
+
+  it("recovers from a failed refresh without a lookup and continues revalidating", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] })
+    vi.setSystemTime(0)
+    const key = "v1/index.json"
+    const remote = site(new Map([[key, INDEX]]))
+    const read = privatePriceReader(source(), { indexTtlMs: 1000, refreshIndex: true })
+    expect(await read(undefined)).toMatchObject({ checkedAt: 0 })
+
+    remote.fail(key)
+    const failure = remote.hold(key)
+    await vi.advanceTimersByTimeAsync(500)
+    await failure.started
+    failure.release()
+    await vi.advanceTimersByTimeAsync(1)
+
+    remote.heal(key)
+    const retry = remote.hold(key)
+    await vi.advanceTimersByTimeAsync(1000)
+    await retry.started
+    retry.release()
+    await vi.advanceTimersByTimeAsync(1)
+
+    const next = remote.hold(key)
+    await vi.advanceTimersByTimeAsync(500)
+    await next.started
+    next.release()
+    await vi.advanceTimersByTimeAsync(0)
+    const result = vias()
+    expect(await read(undefined, result.timing)).toMatchObject({ checkedAt: Date.now() })
+    expect(result.seen).toEqual(["index:cached"])
+    expect(remote.asked).toEqual([key, key, key, key])
+    const initialEtag = `"${createHash("sha256").update(JSON.stringify(INDEX)).digest("hex")}"`
+    for (const [, init] of remote.fetched.mock.calls.slice(-2))
+      expect(new Headers(init?.headers).get("If-None-Match")).toBe(initialEtag)
+  })
+
+  it("revalidates on demand only when the index TTL is zero", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] })
+    vi.setSystemTime(0)
+    const key = "v1/index.json"
+    const remote = site(new Map([[key, INDEX]]))
+    const read = privatePriceReader(source(), { indexTtlMs: 0, refreshIndex: true })
+    const result = vias()
+    await vi.advanceTimersByTimeAsync(60_000)
+    await read(undefined, result.timing)
+    await vi.advanceTimersByTimeAsync(60_000)
+    await read(undefined, result.timing)
+    expect(remote.asked).toEqual([key, key])
+    expect(result.seen).toEqual(["index:fetched", "index:revalidated"])
+  })
+
+  it.each(["before joining", "while waiting"])("uses the credential rotated %s", async (when) => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] })
+    vi.setSystemTime(0)
+    const rotating = path.join(dir, "rotating.env")
+    const credential = (secret: string) =>
+      `SAMPLE_CLIENT_ID=made-up-id\nSAMPLE_CLIENT_SECRET=${secret}\n`
+    await writeFile(rotating, credential("first"))
+    const started = Promise.withResolvers<void>()
+    const reject = Promise.withResolvers<Response>()
+    const fetch = vi.fn((url: string, init: RequestInit) => {
+      const headers = new Headers(init.headers)
+      const secret = headers.get("CF-Access-Client-Secret")
+      if (url.endsWith(SHOPS_A) || url.endsWith(BP01)) {
+        if (secret !== "second") return Promise.resolve(new Response(null, { status: 403 }))
+        return Promise.resolve(
+          new Response(JSON.stringify(url.endsWith(SHOPS_A) ? shopsFile() : latestFile("bp01"))),
+        )
+      }
+      if (!headers.has("If-None-Match")) {
+        return Promise.resolve(
+          new Response(JSON.stringify(indexOf(SHOPS_A, { bp01: BP01 })), {
+            headers: { ETag: '"index"' },
+          }),
+        )
+      }
+      if (secret === "first") {
+        started.resolve()
+        return reject.promise
+      }
+      return Promise.resolve(new Response(null, { status: 304 }))
+    })
+    vi.stubGlobal("fetch", fetch)
+    const read = privatePriceReader(
+      { origin: ORIGIN, accessFile: rotating },
+      { refreshIndex: true },
+    )
+    expect(await read(undefined)).toMatchObject({ checkedAt: 0 })
+    await vi.advanceTimersByTimeAsync(59_000)
+    await started.promise
+    if (when === "before joining") await writeFile(rotating, credential("second"))
+
+    await vi.advanceTimersByTimeAsync(1_001)
+    const joined = vias()
+    const lookups = [joined.timing, undefined].map((timing) => {
+      const opened = Promise.withResolvers<void>()
+      const result = read("bp01", (...args) => {
+        if (args[0] === "access") queueMicrotask(opened.resolve)
+        timing?.(...args)
+      })
+      return { result, opened: opened.promise }
+    })
+    await Promise.all(lookups.map(({ opened }) => opened))
+    if (when === "while waiting") await writeFile(rotating, credential("second"))
+    reject.resolve(new Response(null, { status: 403 }))
+    for (const { result } of lookups) expect(await result).toMatchObject({ checkedAt: 60_001 })
+    expect(joined.seen).toContain("index:joined")
+    const rotatedRevalidations = fetch.mock.calls.filter(([, init]) => {
+      const headers = new Headers(init.headers)
+      return headers.has("If-None-Match") && headers.get("CF-Access-Client-Secret") === "second"
+    })
+    expect(rotatedRevalidations).toHaveLength(1)
+  })
+
   it("does not keep a file whose download finishes after the index stops naming it", async () => {
     vi.useFakeTimers({ toFake: ["Date"] })
     vi.setSystemTime(0)

@@ -48,7 +48,12 @@ class PriceError extends Error {
   }
 }
 
-async function accessHeaders(file: string): Promise<Record<string, string>> {
+interface AccessHeaders {
+  readonly "CF-Access-Client-Id": string
+  readonly "CF-Access-Client-Secret": string
+}
+
+async function accessHeaders(file: string): Promise<AccessHeaders> {
   try {
     const env = [...parseEnv(await readFile(file, "utf8"))]
     const id = env.filter(([key]) => key.toUpperCase().includes("ID"))
@@ -92,8 +97,10 @@ export interface PriceCacheReport {
 }
 
 interface PriceCachePolicy {
-  /** How long an index is used without asking the site again. */
+  /** How long a lookup may use an index without a new confirmation from the site. */
   readonly indexTtlMs: number
+  /** Prime the index on startup and revalidate it ahead of expiry when the TTL is positive. */
+  readonly refreshIndex: boolean
   /** The most bytes of files held, as downloaded (before decoding). */
   readonly maxBytes: number
   readonly report: (state: PriceCacheReport) => void
@@ -103,9 +110,11 @@ export const DEFAULT_INDEX_TTL_SECONDS = 60
 export const DEFAULT_CACHE_MIB = 64
 const MAX_CACHED_FILES = 256
 const REPORT_EVERY = 100
+const REQUEST_TIMEOUT_MS = 15_000
 
 const DEFAULT_POLICY: PriceCachePolicy = {
   indexTtlMs: DEFAULT_INDEX_TTL_SECONDS * 1000,
+  refreshIndex: false,
   maxBytes: DEFAULT_CACHE_MIB * 1024 * 1024,
   report: () => undefined,
 }
@@ -116,11 +125,17 @@ export type PrivatePriceReader = (
   timing?: PriceTiming,
 ) => Promise<PrivatePrices>
 
+const ignoreTiming: PriceTiming = () => undefined
+
 interface HeldIndex {
   readonly index: PriceIndex
   readonly keys: ReadonlySet<string>
   readonly etag: string | null
   readonly checkedAt: number
+}
+
+interface BackgroundIndex {
+  headers?: AccessHeaders
 }
 
 /** The content-addressed files an index names, which are the only ones worth holding. */
@@ -135,11 +150,13 @@ export function privatePriceReader(
   source: PriceSource,
   policy: Partial<PriceCachePolicy> = {},
 ): PrivatePriceReader {
-  const { indexTtlMs, maxBytes, report } = {
+  const { indexTtlMs, refreshIndex, maxBytes, report } = {
     ...DEFAULT_POLICY,
     ...policy,
   }
   let held: HeldIndex | undefined
+  let refreshTimer: ReturnType<typeof setTimeout> | undefined
+  let backgroundIndex: BackgroundIndex | undefined
   // Map order is use order: the first entry is the least recently used.
   const files = new Map<string, { readonly value: unknown; readonly bytes: number }>()
   let fileBytes = 0
@@ -198,7 +215,7 @@ export function privatePriceReader(
 
   async function send(
     key: string,
-    headers: Record<string, string>,
+    headers: AccessHeaders & { readonly "If-None-Match"?: string },
     signal: AbortSignal,
   ): Promise<Response> {
     try {
@@ -236,49 +253,106 @@ export function privatePriceReader(
     }
   }
 
-  async function readIndex(
-    headers: Record<string, string>,
+  function scheduleIndexRefresh(delay: number): void {
+    if (!refreshIndex || indexTtlMs <= 0) return
+    clearTimeout(refreshTimer)
+    refreshTimer = setTimeout(() => {
+      const background: BackgroundIndex = {}
+      void updateIndex(undefined, ignoreTiming, background)
+        .catch(() => scheduleIndexRefresh(indexTtlMs))
+        .finally(() => {
+          if (backgroundIndex === background) backgroundIndex = undefined
+        })
+    }, delay)
+    refreshTimer.unref()
+  }
+
+  function updateIndex(
+    headers: AccessHeaders | undefined,
     timing: PriceTiming,
+    background?: BackgroundIndex,
   ): Promise<HeldIndex> {
     const asked = performance.now()
     const since = () => Math.round(performance.now() - asked)
-    if (held !== undefined && Date.now() - held.checkedAt < indexTtlMs) {
-      timing("index", since(), undefined, "cached")
-      return held
-    }
     const joined = () => timing("index", since(), undefined, "joined")
     return once(INDEX_KEY, joined, async () => {
+      backgroundIndex = background
       const previous = held
-      const signal = AbortSignal.timeout(15_000)
+      const credentials = headers ?? (await accessHeaders(source.accessFile))
+      if (background !== undefined) background.headers = credentials
+      const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS)
       const conditional = previous?.etag ? { "If-None-Match": previous.etag } : {}
-      const response = await send(INDEX_KEY, { ...headers, ...conditional }, signal)
+      const response = await send(INDEX_KEY, { ...credentials, ...conditional }, signal)
       if (previous?.etag && response.status === 304) {
         await response.body?.cancel()
         held = { ...previous, checkedAt: Date.now() }
         timing("index", since(), undefined, "revalidated")
-        return held
+      } else {
+        const { value: index } = await read(response, signal, decodeIndex, (bytes) =>
+          timing("index", since(), bytes, "fetched"),
+        )
+        const keys = listed(index)
+        held = { index, keys, etag: response.headers.get("ETag"), checkedAt: Date.now() }
+        let dropped = false
+        for (const key of files.keys())
+          if (!keys.has(key)) {
+            drop(key)
+            pending.droppedUnlisted++
+            dropped = true
+          }
+        if (dropped) sendReport()
       }
-      const { value: index } = await read(response, signal, decodeIndex, (bytes) =>
-        timing("index", since(), bytes, "fetched"),
-      )
-      const keys = listed(index)
-      held = { index, keys, etag: response.headers.get("ETag"), checkedAt: Date.now() }
-      let dropped = false
-      for (const key of files.keys())
-        if (!keys.has(key)) {
-          drop(key)
-          pending.droppedUnlisted++
-          dropped = true
-        }
-      if (dropped) sendReport()
+      // Allow a slow revalidation to finish before expiry, even with a short TTL.
+      scheduleIndexRefresh(indexTtlMs - Math.min(REQUEST_TIMEOUT_MS, indexTtlMs / 2))
       return held
     })
+  }
+
+  async function readAccess(timing: PriceTiming): Promise<AccessHeaders> {
+    const opened = performance.now()
+    const headers = await accessHeaders(source.accessFile)
+    timing("access", Math.round(performance.now() - opened))
+    return headers
+  }
+
+  async function readFreshIndex(headers: AccessHeaders, timing: PriceTiming): Promise<HeldIndex> {
+    if (held !== undefined && Date.now() - held.checkedAt < indexTtlMs) {
+      timing("index", 0, undefined, "cached")
+      return held
+    }
+    return updateIndex(headers, timing)
+  }
+
+  async function readIndex(
+    headers: AccessHeaders,
+    timing: PriceTiming,
+  ): Promise<{ held: HeldIndex; headers: AccessHeaders }> {
+    const joining = flights.has(INDEX_KEY) ? backgroundIndex : undefined
+    try {
+      return { held: await readFreshIndex(headers, timing), headers }
+    } catch (error) {
+      if (
+        joining === undefined ||
+        !(error instanceof PriceError) ||
+        (error.reason !== "credentials" && error.reason !== "access")
+      )
+        throw error
+      // Rotation may have happened while the lookup was waiting for the background request.
+      const current = await readAccess(timing)
+      const sent = joining.headers
+      if (
+        sent?.["CF-Access-Client-Id"] === current["CF-Access-Client-Id"] &&
+        sent?.["CF-Access-Client-Secret"] === current["CF-Access-Client-Secret"]
+      )
+        throw error
+      return { held: await readFreshIndex(current, timing), headers: current }
+    }
   }
 
   async function readHashed<T>(
     stage: "shops" | "latest",
     key: string,
-    headers: Record<string, string>,
+    headers: AccessHeaders,
     decode: (json: unknown) => T,
     timing: PriceTiming,
   ): Promise<T> {
@@ -293,7 +367,7 @@ export function privatePriceReader(
     }
     const joined = () => timing(stage, since(), undefined, "joined")
     return once(key, joined, async () => {
-      const signal = AbortSignal.timeout(15_000)
+      const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS)
       const { value: file, bytes } = await read(
         await send(key, headers, signal),
         signal,
@@ -305,14 +379,16 @@ export function privatePriceReader(
     })
   }
 
-  return async (family, timing = () => undefined) => {
+  scheduleIndexRefresh(0)
+
+  return async (family, timing = ignoreTiming) => {
     lookups++
     if (lookups % REPORT_EVERY === 0) sendReport()
     try {
-      const opened = performance.now()
-      const headers = await accessHeaders(source.accessFile)
-      timing("access", Math.round(performance.now() - opened))
-      const { index, checkedAt } = await readIndex(headers, timing)
+      const {
+        held: { index, checkedAt },
+        headers,
+      } = await readIndex(await readAccess(timing), timing)
       const latest = family === undefined ? undefined : shopEntry(index.families, family)?.latest
       if (!family || !latest) return { book: { index, shops: {}, printings: {} }, checkedAt }
       const [shops, prices] = await Promise.all([

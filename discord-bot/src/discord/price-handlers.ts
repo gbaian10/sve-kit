@@ -71,6 +71,7 @@ export function priceReader(config: BotConfig): PriceReader | null {
   if (source === null) return null
   return privatePriceReader(source, {
     indexTtlMs: config.priceIndexTtlMs,
+    refreshIndex: true,
     maxBytes: config.priceCacheBytes,
     // How full the memory is, to tune its limits by: numbers only.
     report: (state) => {
