@@ -219,11 +219,11 @@ fn the_turn_planner_plays_the_same_match_when_only_hidden_cards_change() {
     assert_eq!(winner, other_winner);
 
     let (basic, _) = play_against("test-t-anchor", &json!({"strategy":"basic"}));
-    let (planned, baseline) = steps.iter().zip(&basic).find(|(a, b)| a != b).unwrap();
-    assert_eq!(planned["seat"], "p1");
-    assert_eq!(planned["use"], "main_action");
-    assert_eq!(planned["question"], baseline["question"]);
-    assert_ne!(planned["sent"], baseline["sent"]);
+    let (chosen, baseline) = steps.iter().zip(&basic).find(|(a, b)| a != b).unwrap();
+    assert_eq!(chosen["seat"], "p1");
+    assert_eq!(chosen["use"], "main_action");
+    assert_eq!(chosen["question"], baseline["question"]);
+    assert_ne!(chosen["sent"], baseline["sent"]);
 }
 
 /// Sends the same thing at every stop.
