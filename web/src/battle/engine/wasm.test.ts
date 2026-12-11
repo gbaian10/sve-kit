@@ -242,11 +242,13 @@ describe("engine WebAssembly", () => {
     try {
       const lists = JSON.stringify([deck(["test-t-anchor"]), deck(["test-t-anchor"])])
       expect(SeatStrategy.supposes("lookahead")).toBe(true)
+      expect(SeatStrategy.supposes("fable-v2.1@456")).toBe(true)
       expect(SeatStrategy.supposes("basic")).toBe(false)
       expect(SeatStrategy.supposes("opus")).toBe(false)
       const seated = [
         SeatStrategy.create("p1", "basic", undefined, 0n, "{}"),
         SeatStrategy.create("p2", "random", undefined, 2n ** 64n - 1n, "{}"),
+        SeatStrategy.create("p2", "fable-v2.1@456", prepared.assume(lists), 1n, "{}"),
         SeatStrategy.create("p2", "lookahead", prepared.assume(lists), 1n, '{"edges":1000}'),
         SeatStrategy.create("p1", "lookahead", undefined, 1n, '{"edges":5000,"candidates":64}'),
       ]
