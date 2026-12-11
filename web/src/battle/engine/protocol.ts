@@ -27,9 +27,9 @@ interface DeckSetup {
 }
 
 /** The engine roster's strategies a local opponent can be seated with. */
-export type StrategyKind = "basic" | "random" | "lookahead"
+export type StrategyKind = "basic" | "random" | "lookahead" | "fable-v2.1" | "fable-v2.1@456"
 
-/** Limits lowered below a strategy's own; only `lookahead` has any. */
+/** Limits a caller can lower for a search strategy. */
 interface StrategyBudget {
   edges?: number
   candidates?: number

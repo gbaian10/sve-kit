@@ -194,6 +194,38 @@ fn a_strategy_is_shown_nothing_the_other_seat_holds_privately() {
     }
 }
 
+#[test]
+fn the_turn_planner_plays_the_same_match_when_only_hidden_cards_change() {
+    let assets = prepared();
+    let play_against = |hidden, strategy: &Value| {
+        let decks_with = |card| {
+            let mut match_setup = setup(["test-t-anchor", card], "planner-privacy", ["player"; 2]);
+            // The passive seat must end before its hand limit makes a card public.
+            match_setup["decks"][1]["main"] = json!(vec![card; 7]);
+            match_setup
+        };
+        let actual = decks_with(hidden);
+        let supposed = decks_with("test-t-anchor");
+        let mut session = assets.open(&actual.to_string()).unwrap();
+        let mut active = named(&assets, &supposed, Seat::P1, strategy);
+        play(&mut session, &mut [active.as_mut(), &mut Passive])
+    };
+    let planner = json!({"strategy":"fable-v2.1@456","seed":11_u8});
+    let (steps, winner) = play_against("test-t-anchor", &planner);
+    assert_eq!(winner, json!(Seat::P1));
+    assert!(steps.iter().all(|step| step["result"] == "applied"));
+    let (other_steps, other_winner) = play_against("test-t-unused", &planner);
+    assert!(steps == other_steps, "the planner's match diverged");
+    assert_eq!(winner, other_winner);
+
+    let (basic, _) = play_against("test-t-anchor", &json!({"strategy":"basic"}));
+    let (chosen, baseline) = steps.iter().zip(&basic).find(|(a, b)| a != b).unwrap();
+    assert_eq!(chosen["seat"], "p1");
+    assert_eq!(chosen["use"], "main_action");
+    assert_eq!(chosen["question"], baseline["question"]);
+    assert_ne!(chosen["sent"], baseline["sent"]);
+}
+
 /// Sends the same thing at every stop.
 struct Fixed(Result<Command, PolicyFailure>);
 

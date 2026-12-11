@@ -152,20 +152,21 @@ and one seed for the engine and every answer.
 `strategies` seats one strategy per seat, in seat order. Without it both seats draw their
 answers from one random stream, as in `run`.
 
-| Strategy    | Answers                                                                                                                                                                                                         |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `random`    | At random inside the domain each question states, each seat from its own stream                                                                                                                                 |
-| `basic`     | The engine's basic policy chooses deterministically from the seat's current question and strategy state                                                                                                         |
-| `lookahead` | At each main action, the engine's one-step policy tries each action on a hypothetical game up to its seat's next main action and keeps the best-valued outcome; it answers every other question as `basic` does |
+| Strategy         | Answers                                                                                                                                                                                                         |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `random`         | At random inside the domain each question states, each seat from its own stream                                                                                                                                 |
+| `basic`          | The engine's basic policy chooses deterministically from the seat's current question and strategy state                                                                                                         |
+| `lookahead`      | At each main action, the engine's one-step policy tries each action on a hypothetical game up to its seat's next main action and keeps the best-valued outcome; it answers every other question as `basic` does |
+| `fable-v2.1`     | Plans the rest of the turn with up to 228 new decision edges per think and 300 edges total per answer, including work kept from earlier thinks                                                                  |
+| `fable-v2.1@456` | Uses the same turn planner with limits of 456 edges per think and 600 per answer                                                                                                                                |
 
 The host consults a seat's strategy in that seat's place. The strategy is given that seat's
 observation and question and nothing of the other seat, the authority or the engine seed:
 a strategy that draws is seeded from a one-way digest of the match's seed.
 
-A `lookahead` seat supposes the cards it cannot see. It assumes the two deck lists of the
-match's setup, as in a room where both lists are public: how many copies of each card, never
-their order or where they are. Its hypothetical games draw from the seat's own stream. The
-native tool seats it; `replay-wasm.mjs` does not.
+The search strategies assume the two deck lists from the match setup. Each list gives
+the number of copies of each card. The strategy samples its own hypothetical card order and
+locations using the seat's stream.
 
 The command writes every original record to `records.jsonl`. Each unfinished match or
 divergent replay also has an entry in `failures.jsonl` and a failure group in `summary.json`.
@@ -590,8 +591,8 @@ with `engine_micros + encode_micros` of the native replay. Its `end` is `finishe
 diverges from the record (the script then exits with 1), `panic: …` for a trap (it stops there), or
 `unfinished` for every other way a recorded match stopped short.
 
-For a record that names `strategies` the script seats the same strategies in the WebAssembly
-build and consults them, so a call also includes their thinking. Compare it with
+For a record that names `strategies`, the script can seat `basic` and `random` in the
+WebAssembly build. The timing includes their thinking. Compare it with
 `think_micros + engine_micros + encode_micros`. A different answering seat or command ends
 the replay with `replay`, as does a missing answer to a recorded step. A named strategy
 must be known and its match seed must be an integer from 0 through 2^53 − 1 for the

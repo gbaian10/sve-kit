@@ -3,6 +3,7 @@
 //! A host passes a seed it has already derived for the seat; the roster never sees a match's
 //! own seed, and deriving one stays with whoever schedules matches.
 
+use super::fable_v2_1::{FableV21, TURN_CANDIDATES, Think};
 use super::{BasicPolicy, Lookahead, RandomPolicy, Strategy, THINK_CANDIDATES, THINK_EDGES};
 use crate::game::player::{Hypothesis, Viewer};
 use serde::{Deserialize, Deserializer};
@@ -16,6 +17,8 @@ pub enum Roster {
     Random,
     /// The one-step strategy, which supposes the cards its seat cannot see.
     Lookahead,
+    /// The turn-planning strategy with the named search budget.
+    FableV21(Think),
 }
 
 /// Limits a caller lowers below a kind's own. A field left out keeps the kind's limit.
@@ -69,6 +72,8 @@ impl Roster {
             "basic" => Some(Self::Basic),
             "random" => Some(Self::Random),
             "lookahead" => Some(Self::Lookahead),
+            "fable-v2.1" => Some(Self::FableV21(Think::Standard)),
+            "fable-v2.1@456" => Some(Self::FableV21(Think::Edges456)),
             _ => None,
         }
     }
@@ -77,7 +82,7 @@ impl Roster {
     /// when it is given a hypothesis.
     #[must_use]
     pub const fn supposes(self) -> bool {
-        matches!(self, Self::Lookahead)
+        matches!(self, Self::Lookahead | Self::FableV21(_))
     }
 
     /// A fresh instance for `viewer` at the kind's own limits. A kind that supposes nothing
@@ -112,17 +117,22 @@ impl Roster {
         match self {
             Self::Basic | Self::Random if *budget == Budget::default() => Ok(None),
             Self::Basic | Self::Random => Err(RosterError::Budget),
-            Self::Lookahead => {
-                let edges = budget.edges.unwrap_or(THINK_EDGES);
-                let candidates = budget.candidates.unwrap_or(THINK_CANDIDATES);
-                if (1..=THINK_EDGES).contains(&edges)
-                    && (1..=THINK_CANDIDATES).contains(&candidates)
-                {
-                    Ok(Some((edges, candidates)))
-                } else {
-                    Err(RosterError::Budget)
-                }
-            }
+            Self::Lookahead => Self::lowered(budget, THINK_EDGES, THINK_CANDIDATES),
+            Self::FableV21(think) => Self::lowered(budget, think.edges(), TURN_CANDIDATES),
+        }
+    }
+
+    fn lowered(
+        budget: &Budget,
+        max_edges: u64,
+        max_candidates: usize,
+    ) -> Result<Option<(u64, usize)>, RosterError> {
+        let edges = budget.edges.unwrap_or(max_edges);
+        let candidates = budget.candidates.unwrap_or(max_candidates);
+        if (1..=max_edges).contains(&edges) && (1..=max_candidates).contains(&candidates) {
+            Ok(Some((edges, candidates)))
+        } else {
+            Err(RosterError::Budget)
         }
     }
 
@@ -142,6 +152,11 @@ impl Roster {
                     Some((edges, candidates)) => seat.limited(edges, candidates),
                     None => seat,
                 })
+            }
+            Self::FableV21(think) => {
+                let (edges, candidates) =
+                    limits.unwrap_or_else(|| (think.edges(), TURN_CANDIDATES));
+                Box::new(FableV21::new(viewer, hypothesis, seed, edges, candidates))
             }
         }
     }
@@ -171,6 +186,8 @@ mod tests {
             ("lookahead", r#"{"edges":1000}"#),
             ("lookahead", r#"{"edges":5000,"candidates":64}"#),
             ("lookahead", r#"{"edges":1,"candidates":1}"#),
+            ("fable-v2.1", r#"{"edges":228}"#),
+            ("fable-v2.1@456", r#"{"edges":456,"candidates":64}"#),
         ] {
             assert_eq!(within(kind, budget), Ok(Viewer::P2), "{kind} {budget}");
         }
@@ -192,6 +209,8 @@ mod tests {
             ("lookahead", "[]"),
             ("lookahead", "[1,1]"),
             ("lookahead", ""),
+            ("fable-v2.1", r#"{"edges":229}"#),
+            ("fable-v2.1@456", r#"{"edges":457}"#),
         ] {
             assert_eq!(
                 within(kind, budget),
@@ -202,8 +221,11 @@ mod tests {
     }
 
     #[test]
-    fn only_the_one_step_kind_supposes() {
+    fn only_searching_kinds_suppose_hidden_cards() {
         assert!(Roster::Lookahead.supposes());
+        for name in ["fable-v2.1", "fable-v2.1@456"] {
+            assert!(Roster::named(name).is_some_and(Roster::supposes));
+        }
         assert!(!Roster::Basic.supposes());
         assert!(!Roster::Random.supposes());
     }
