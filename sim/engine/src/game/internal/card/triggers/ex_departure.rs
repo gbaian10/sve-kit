@@ -110,14 +110,11 @@ impl Game {
 
     pub(in crate::game) fn internal_ex_departure_events(
         &mut self,
-        plan: Option<ExDeparturePlan>,
-        moved: &[(Object, String, String)],
+        plan: ExDeparturePlan,
+        moved: &[(&Object, &str, &str)],
         before: SnapshotId,
         frame: &Frame,
     ) -> Result<()> {
-        let Some(plan) = plan else {
-            return Ok(());
-        };
         let mut pending = Vec::new();
         for observer in plan.observers {
             let filter = filter(&observer.pending.ability.node)
@@ -126,13 +123,13 @@ impl Game {
                 .iter()
                 .filter(|(old, to, controller)| {
                     old.zone == "ex"
-                        && (to != "ex" || *controller != old.controller)
+                        && (*to != "ex" || *controller != old.controller)
                         && player_id(&old.controller).is_ok_and(|owner| {
                             filter.matches(owner, observer.pending.source.controller, plan.active)
                         })
                         && filter.to.is_none_or(|kind| {
                             matches!(
-                                (kind, to.as_str()),
+                                (kind, *to),
                                 (ZoneKind::Cemetery, "cemetery") | (ZoneKind::Hand, "hand")
                             )
                         })
@@ -154,7 +151,7 @@ impl Game {
                     .take(if batch { 1 } else { usize::MAX })
             {
                 let after = self.internal_current_reference(&old.id)?;
-                let kind = match to.as_str() {
+                let kind = match *to {
                     "field" => ZoneKind::Field,
                     "hand" => ZoneKind::Hand,
                     "deck" => ZoneKind::Deck,

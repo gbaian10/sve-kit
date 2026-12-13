@@ -5,6 +5,7 @@ use crate::game::Object;
 use crate::game::effects::token_erasure_zone;
 use crate::game::limit_break::TREASURE;
 use crate::game::object_state::Flag;
+use crate::game::object_table::ObjectSnapshot;
 use crate::game::rule_event::RuleEvent;
 use crate::ir::Requirements;
 use crate::ir::events::timing::opponent;
@@ -58,7 +59,7 @@ pub(in crate::game) fn zone_capacity(zone: &str) -> Option<i64> {
 struct PlannedMove {
     result_index: usize,
     id: String,
-    previous: Object,
+    previous: ObjectSnapshot,
     from_kind: ZoneKind,
     followup: Option<&'static str>,
     evolution: Option<(String, u64)>,
@@ -1310,7 +1311,7 @@ impl Game {
         let mut plans = Vec::new();
         for &before in members {
             let id = execution.object_id(before)?.to_owned();
-            let previous = self.object(&id)?.clone();
+            let previous = self.object_snapshot(&id)?;
             let requested_to = RuntimeZoneRef {
                 player: if shared_destination(zone) && !owner_destination {
                     execution.context.controller

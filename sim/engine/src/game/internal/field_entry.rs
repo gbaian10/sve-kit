@@ -73,7 +73,7 @@ impl Game {
 
     pub(in crate::game) fn internal_record_field_entry_methods(
         &mut self,
-        previous: &[Object],
+        previous: &[&Object],
         frame: &Frame,
     ) -> Result<()> {
         let method = if frame.cause.execution().is_some() {

@@ -433,7 +433,7 @@ impl Game {
 
     pub(in crate::game) fn internal_ex_events(
         &mut self,
-        previous: &[Object],
+        previous: &[&Object],
         before: SnapshotId,
         frame: &Frame,
     ) -> Result<()> {

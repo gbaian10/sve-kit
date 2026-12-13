@@ -5,6 +5,7 @@ use super::super::observation::EffectOrigin;
 #[cfg(feature = "runner")]
 use crate::game::EventCause;
 use crate::game::movement::MovementDestinations;
+use crate::game::object_table::ObjectSnapshot;
 use crate::game::player::PendingChoice;
 use crate::game::player::Viewer;
 use crate::game::player::events::{
@@ -159,7 +160,7 @@ pub(in crate::game::internal) struct PendingOccurrence {
 pub(in crate::game) struct DeparturePlan {
     history: Vec<super::super::SubjectHistoryFact>,
     updates: Vec<PendingSourceDeparture>,
-    departures: Vec<(PendingOccurrence, Object)>,
+    departures: Vec<(PendingOccurrence, ObjectSnapshot)>,
 }
 
 // Equipment erasure follows its host move after departure sources have been committed.
@@ -525,7 +526,7 @@ impl Game {
                 destinations.get(id).copied().map(Zone::name),
                 frame,
             )?);
-            let object = self.object(id)?.clone();
+            let object = self.object_snapshot(id)?;
             let observed = self.movement_departures(id, destinations, before, side, frame)?;
             let mut observed_header = observed.first().map(|pending| pending.header.clone());
             for pending in observed {

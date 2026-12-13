@@ -58,7 +58,7 @@ use core::{fmt, result};
 use internal::memo::{memoized, memoized_source_availability};
 use knowledge::ViewerKnowledge;
 use object_state::ObjectState;
-use object_table::{Locate, ObjectNumbers, ObjectSlot, ObjectTable};
+use object_table::{Locate, ObjectNumbers, ObjectSlot, ObjectSnapshot, ObjectTable};
 use player_state::{Leader, Member, Players, Pp, Seat, Zone, Zones};
 use randomness::{RandomCursors, RandomScripts};
 use rule_event::EventCause;
@@ -807,6 +807,14 @@ impl Game {
         self.state
             .objects
             .at(slot)
+            .ok_or_else(|| invalid("unknown object slot"))
+    }
+
+    fn object_snapshot(&self, object: impl Locate) -> Result<ObjectSnapshot> {
+        let slot = object.slot(&self.state.objects)?;
+        self.state
+            .objects
+            .snapshot(slot)
             .ok_or_else(|| invalid("unknown object slot"))
     }
 
