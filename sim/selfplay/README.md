@@ -753,6 +753,9 @@ deck-pool indices, first chooser and SHA-256 proof. Each subsequent line records
 the match index, authoritative submission index, advance ordinal, native question purpose and concrete shape.
 The ordinal recovers the exact typed answer from the policy's search. The proof
 covers that answer, question, both observations around the edge and its outcome.
+The coordinates depend on the match and search paths. A rule change can change the
+path even with the same seeds and deck pool. When replay skips a pinned coordinate,
+the benchmark reports the first missing match, submission and advance ordinal.
 
 Time mode checks the proof first and fails on a mismatch. It then samples each edge on the branch the AI
 actually advances. The timer includes the native question read and submission
