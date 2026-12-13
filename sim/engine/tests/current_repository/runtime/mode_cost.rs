@@ -116,15 +116,18 @@ fn bp16_081_with_one_pp_declines_the_second_selected_payment() {
     };
     assert_eq!(
         player_presentation::answer(&mut game, Answer::Pending(pending[0].handle)),
-        SubmissionKind::Applied
+        SubmissionKind::Applied,
+        "choosing the pending Fanfare starts its mode selection"
     );
     assert_eq!(
         player_presentation::answer(&mut game, Answer::Modes(vec![ModeId(1), ModeId(2)])),
-        SubmissionKind::Applied
+        SubmissionKind::Applied,
+        "both modes can be declared with their optional fees"
     );
     assert_eq!(
         player_presentation::answer(&mut game, Answer::OptionalCost(true)),
-        SubmissionKind::Applied
+        SubmissionKind::Applied,
+        "the first fee can reserve the one remaining PP"
     );
     let QuestionShape::Decision(DecisionShape::Targets(targets)) =
         player_presentation::question(&game).shape
@@ -133,18 +136,44 @@ fn bp16_081_with_one_pp_declines_the_second_selected_payment() {
     };
     assert_eq!(
         player_presentation::answer(&mut game, Answer::Targets(vec![targets.members[0].handle])),
-        SubmissionKind::Applied
+        SubmissionKind::Applied,
+        "the first mode resolves after the second fee is declined"
     );
-    assert!(matches!(
-        player_presentation::question(&game).shape,
-        QuestionShape::ActionWindow(_)
-    ));
+    assert!(
+        matches!(
+            player_presentation::question(&game).shape,
+            QuestionShape::ActionWindow(_)
+        ),
+        "the Fanfare returns to the main phase after settling both modes"
+    );
     let view = state(&game);
-    assert_eq!(view["P1"]["pp"]["current"], 0_u8);
-    assert_eq!(view["P2"]["cemetery"], json!(["enemy"]));
-    assert_eq!(view["objects"]["source"]["power"], 2_u8);
-    assert_eq!(view["objects"]["source"]["hp"], 2_u8);
-    assert!(!view["objects"]["source"]["keywords"].as_array().unwrap().contains(&json!("守護")));
+    assert_eq!(
+        view["P1"]["pp"]["current"],
+        0_u8,
+        "the first mode spends the only remaining PP"
+    );
+    assert_eq!(
+        view["P2"]["cemetery"],
+        json!(["enemy"]),
+        "the paid mode destroys its chosen follower"
+    );
+    assert_eq!(
+        view["objects"]["source"]["power"],
+        2_u8,
+        "the unpaid second mode leaves the source's attack unchanged"
+    );
+    assert_eq!(
+        view["objects"]["source"]["hp"],
+        2_u8,
+        "the unpaid second mode leaves the source's defense unchanged"
+    );
+    assert!(
+        !view["objects"]["source"]["keywords"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("守護")),
+        "the unpaid second mode grants no Ward"
+    );
 }
 
 #[test]
@@ -204,10 +233,26 @@ fn bp19_090_with_one_pp_applies_only_the_first_selected_mode() {
     let mut game = game(&initial);
     play(&mut game, &[1, 2]);
     let view = state(&game);
-    assert_eq!(view["P1"]["pp"]["current"], 0_u8);
-    assert_eq!(view["P1"]["leader"]["life"], 19_u8);
-    assert_eq!(view["objects"]["enemy"]["damage"], 2_u8);
-    assert_eq!(view["P1"]["deck"], json!(["draw1", "draw2"]));
+    assert_eq!(
+        view["P1"]["pp"]["current"],
+        0_u8,
+        "the spell pays one PP for the first mode"
+    );
+    assert_eq!(
+        view["P1"]["leader"]["life"],
+        19_u8,
+        "only the paid mode deals damage to the leader"
+    );
+    assert_eq!(
+        view["objects"]["enemy"]["damage"],
+        2_u8,
+        "the paid first mode deals two damage to its target"
+    );
+    assert_eq!(
+        view["P1"]["deck"],
+        json!(["draw1", "draw2"]),
+        "the unpaid second mode draws no card"
+    );
 }
 
 #[test]
