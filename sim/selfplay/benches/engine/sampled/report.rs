@@ -1,5 +1,5 @@
 use super::super::measure::{Mode, cpu_ns, trace, work};
-use super::{Fixture, Set, Site, advanced, decks, prefixes, walk};
+use super::{Fixture, Set, Site, advanced, check_replayed, decks, prefixes, walk};
 use alloc::collections::{BTreeMap, VecDeque};
 use core::iter::repeat_with;
 use divan::black_box;
@@ -180,7 +180,7 @@ pub(super) fn run(
                 result
             },
         );
-        assert!(pending.is_empty(), "some sampled sites were not replayed");
+        check_replayed(set, &pending);
         times.push(measured);
     }
     match mode {

@@ -72,6 +72,20 @@ impl Set {
 // All three coordinates are zero-based, including attempts that did not consume an edge.
 type Site = (usize, usize, usize);
 
+#[expect(
+    clippy::panic,
+    reason = "A missing sampled site invalidates the benchmark."
+)]
+fn check_replayed(set: Set, pending: &VecDeque<Site>) {
+    if let Some(&(game, submission, edge)) = pending.front() {
+        let name = set.name();
+        panic!(
+            "sampled {name} did not replay match {game}, submission {submission}, advance {edge}; \
+             regenerate with SVE_BENCH_SAMPLED=generate:{name}"
+        );
+    }
+}
+
 #[derive(Clone, Copy, Deserialize, Serialize)]
 struct MatchSpec {
     decks: [usize; 2],
@@ -512,7 +526,7 @@ fn pin(set: Set, games: &[MatchSpec], pool: &[decks::PooledDeck], sites: Vec<Sit
             result
         },
     );
-    assert!(pending.is_empty(), "some sampled sites were not replayed");
+    check_replayed(set, &pending);
     let mut proof = String::new();
     for byte in digest.finalize() {
         write!(proof, "{byte:02x}").unwrap();
@@ -650,9 +664,11 @@ pub(super) fn run(action: &str) {
                 if action == "verify" {
                     assert!(
                         bytes == set.fixture(),
-                        "sampled {} changed; reconstructed proof {}",
+                        "sampled {} changed; reconstructed proof {}; \
+                         regenerate with SVE_BENCH_SAMPLED=generate:{}",
                         set.name(),
-                        fixture.header.proof
+                        fixture.header.proof,
+                        set.name(),
                     );
                 } else {
                     let destination = var_os("SVE_BENCH_SAMPLED_OUT").unwrap();
@@ -690,8 +706,12 @@ pub(super) fn run(action: &str) {
             );
             assert!(
                 checked.header.proof == fixture.header.proof && checked.steps == fixture.steps,
-                "sampled {} did not reproduce the pinned edges",
-                set.name()
+                "sampled {} did not reproduce the pinned edges (expected proof {}, reconstructed {}); \
+                 regenerate with SVE_BENCH_SAMPLED=generate:{}",
+                set.name(),
+                fixture.header.proof,
+                checked.header.proof,
+                set.name(),
             );
             let mode = Mode::from_env();
             let default_runs = match (mode, set) {
@@ -709,7 +729,7 @@ pub(super) fn run(action: &str) {
 // The first edges of the representative set as one Divan benchmark. A simulated CPU counts a
 // benchmark once and runs about 50 times slower, so the whole set is out of reach there.
 
-/// Leading edges of `representative.jsonl`: the 32 of match 0 and the first 32 of match 1.
+/// Leading edges of `representative.jsonl`.
 const STEPS: usize = 64;
 
 type Captured = (Speculation, Choice, Outcome);
@@ -749,14 +769,15 @@ fn representative_steps(bencher: Bencher<'_, '_>) {
             result
         },
     );
-    assert!(pending.is_empty(), "some sampled sites were not replayed");
+    check_replayed(Set::Representative, &pending);
     let captured: Vec<_> = captured
         .into_iter()
         .zip(pinned)
         .map(|((edge, kind, shape), (site, pinned_kind, pinned_shape))| {
             assert!(
                 kind == *pinned_kind && shape == *pinned_shape,
-                "sample {site:?} reached another question"
+                "sample {site:?} reached another question; \
+                 regenerate with SVE_BENCH_SAMPLED=generate:representative"
             );
             edge
         })
