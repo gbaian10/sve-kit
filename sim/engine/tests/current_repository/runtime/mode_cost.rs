@@ -1,4 +1,5 @@
 use super::*;
+use sve_engine::game::player::{DecisionShape, QuestionShape, SubmissionKind};
 
 fn position(card: &str) -> Value {
     let mut initial = draw_position();
@@ -100,6 +101,52 @@ fn bp16_081_pays_for_each_selected_fanfare_mode_before_destroy_and_buff() {
         "bp16 081 pays for each selected fanfare mode before destroy and buff"
     );
 }
+
+#[test]
+fn bp16_081_with_one_pp_declines_the_second_selected_payment() {
+    let mut initial = position("BP16-081");
+    initial["players"]["P1"]["pp"]["current"] = json!(3_u8);
+    let mut game = game(&initial);
+    game.advance_player_input();
+    player_presentation::declare(&mut game, "BP16-081");
+    let QuestionShape::Decision(DecisionShape::Pending(pending)) =
+        player_presentation::question(&game).shape
+    else {
+        panic!("expected the Fanfare");
+    };
+    assert_eq!(
+        player_presentation::answer(&mut game, Answer::Pending(pending[0].handle)),
+        SubmissionKind::Applied
+    );
+    assert_eq!(
+        player_presentation::answer(&mut game, Answer::Modes(vec![ModeId(1), ModeId(2)])),
+        SubmissionKind::Applied
+    );
+    assert_eq!(
+        player_presentation::answer(&mut game, Answer::OptionalCost(true)),
+        SubmissionKind::Applied
+    );
+    let QuestionShape::Decision(DecisionShape::Targets(targets)) =
+        player_presentation::question(&game).shape
+    else {
+        panic!("the second fee must be declined before choosing the first mode's target");
+    };
+    assert_eq!(
+        player_presentation::answer(&mut game, Answer::Targets(vec![targets.members[0].handle])),
+        SubmissionKind::Applied
+    );
+    assert!(matches!(
+        player_presentation::question(&game).shape,
+        QuestionShape::ActionWindow(_)
+    ));
+    let view = state(&game);
+    assert_eq!(view["P1"]["pp"]["current"], 0_u8);
+    assert_eq!(view["P2"]["cemetery"], json!(["enemy"]));
+    assert_eq!(view["objects"]["source"]["power"], 2_u8);
+    assert_eq!(view["objects"]["source"]["hp"], 2_u8);
+    assert!(!view["objects"]["source"]["keywords"].as_array().unwrap().contains(&json!("守護")));
+}
+
 #[test]
 fn bp17_053_charges_only_for_the_damage_mode() {
     for mode in [1, 2] {
@@ -151,32 +198,16 @@ fn bp19_090_two_paid_modes_charge_two_pp_and_each_applies_its_own_life_loss() {
     );
 }
 #[test]
-fn unpayable_combined_modes_commit_neither_payment_nor_body_effects() {
+fn bp19_090_with_one_pp_applies_only_the_first_selected_mode() {
     let mut initial = position("BP19-090");
-    initial["players"]["P1"]["pp"] = json!({"current":1_i64,"max":1_i64});
+    initial["players"]["P1"]["pp"]["current"] = json!(1_u8);
     let mut game = game(&initial);
-    let result = game
-        .play_internal_card("source", PlayerId { seat: 1 })
-        .unwrap();
-    finish(&mut game, result, &[1, 2]).unwrap_err();
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(
-        state["P1"]["pp"]["current"], 1_i64,
-        "unpayable combined modes commit neither payment nor body effects"
-    );
-    assert_eq!(
-        state["P1"]["leader"]["life"], 20_i64,
-        "unpayable combined modes commit neither payment nor body effects"
-    );
-    assert_eq!(
-        state["objects"]["enemy"]["damage"], 0_i64,
-        "unpayable combined modes commit neither payment nor body effects"
-    );
-    assert_eq!(
-        state["P1"]["deck"],
-        json!(["draw1", "draw2"]),
-        "unpayable combined modes commit neither payment nor body effects"
-    );
+    play(&mut game, &[1, 2]);
+    let view = state(&game);
+    assert_eq!(view["P1"]["pp"]["current"], 0_u8);
+    assert_eq!(view["P1"]["leader"]["life"], 19_u8);
+    assert_eq!(view["objects"]["enemy"]["damage"], 2_u8);
+    assert_eq!(view["P1"]["deck"], json!(["draw1", "draw2"]));
 }
 
 #[test]

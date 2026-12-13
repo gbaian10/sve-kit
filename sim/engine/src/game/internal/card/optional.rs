@@ -12,12 +12,12 @@ use crate::ir::shuffle;
 use crate::ir::x_pp;
 use crate::ir::{
     Ability, AbilityKind, AbilityOrigin, Action, Binding, Bool, Cardinality, ChoiceDomain, Control,
-    CostSpec, DamageAmount, DamageFlags, DecisionId, DecisionKind, DiscardEvent, EventPattern,
-    Expr, InstructionContext, Int, KeywordId, MoveDestination, MoveReason, MovementEvent, Nat,
-    Node, ObjectOperand, PaymentOptionality, PaymentResult, PaymentTime, PlaySlot, PlayerId,
-    PlayerRef, PlayerRelation, Program, ReceiptId, RecipientSet, RepeatBody, Resource,
-    ResourceOperation, RuntimeReceiptId, SelectionView, Selector, TriggerCondition, Visibility,
-    WellFormedCardProgram, ZoneKind, ZoneRef, optional_payment,
+    CostSpec, CostStep, DamageAmount, DamageFlags, DecisionId, DecisionKind, DiscardEvent,
+    EventPattern, Expr, InstructionContext, Int, KeywordId, MoveDestination, MoveReason,
+    MovementEvent, Nat, Node, ObjectOperand, PaymentOptionality, PaymentResult, PaymentTime,
+    PlaySlot, PlayerId, PlayerRef, PlayerRelation, Program, ReceiptId, RecipientSet, RepeatBody,
+    Resource, ResourceOperation, RuntimeReceiptId, SelectionView, Selector, TriggerCondition,
+    Visibility, WellFormedCardProgram, ZoneKind, ZoneRef, optional_payment,
 };
 use core::slice::from_ref;
 
@@ -238,6 +238,10 @@ fn player_pp(costs: &CostSpec) -> Option<(&PlayerRef, i64)> {
     let [step] = steps.as_slice() else {
         return None;
     };
+    player_pp_step(step)
+}
+
+fn player_pp_step(step: &CostStep) -> Option<(&PlayerRef, i64)> {
     let instruction = &step.instruction;
     let Action::Resource {
         player,
@@ -595,6 +599,16 @@ pub(super) fn take(body: &mut Program) -> Option<OptionalState> {
     Some(state)
 }
 
+pub(super) fn mode_state(body: &Program) -> Option<OptionalState> {
+    let (costs, receipt, _) = optional_payment::mode_declaration(body)?;
+    Some(OptionalState {
+        costs: costs.clone(),
+        required: false,
+        receipt,
+        accepted: None,
+    })
+}
+
 pub(in crate::game::internal) fn accept(
     execution: &mut Execution,
     player: PlayerId,
@@ -830,67 +844,61 @@ impl Game {
         execution: &mut Execution,
         play: &mut PlayState,
     ) -> Result<bool> {
-        let Some(payment) = play
-            .optional
-            .iter_mut()
-            .find(|payment| payment.accepted.is_none())
-        else {
-            return Ok(false);
-        };
-        if execution.spell
-            && !payment.required
-            && super::hand_payment::single_additional(&payment.costs)
-        {
-            // A standalone discard can only use the hand present at declaration.
-            let mut probe = execution.clone();
-            match self.internal_probe_hand_payments(&mut probe, &[&payment.costs]) {
-                Ok(()) => {}
-                Err(crate::EngineFailure::IllegalPlay(_)) => {
-                    // Only player answers are recorded as declarations.
-                    payment.accepted = Some(false);
-                    return self.internal_optional_decision(execution, play);
+        let controller = execution.context.controller;
+        let mut accepted_pp = 0_i64;
+        for payment in &mut play.optional {
+            if let Some(accepted) = payment.accepted {
+                if accepted && let CostSpec::Ordered { steps } = &payment.costs {
+                    accepted_pp = steps
+                        .iter()
+                        .filter_map(player_pp_step)
+                        .filter_map(|(payer, amount)| {
+                            (*payer == (PlayerRef::Controller {})).then_some(amount)
+                        })
+                        .fold(accepted_pp, i64::saturating_add);
                 }
-                Err(error) => return Err(error),
+                continue;
             }
+            // R-0006 allows declining a mode fee. Earlier accepted fees still need to be paid.
+            if play.modes_prepared
+                && let Some((PlayerRef::Controller {}, amount)) = player_pp(&payment.costs)
+                && self
+                    .player(seat_name(controller)?)?
+                    .pp
+                    .current()
+                    .unwrap_or_default()
+                    .saturating_sub(accepted_pp)
+                    < amount
+            {
+                payment.accepted = Some(false);
+                continue;
+            }
+            if execution.spell
+                && !payment.required
+                && super::hand_payment::single_additional(&payment.costs)
+            {
+                // A standalone discard can only use the hand present at declaration.
+                let mut probe = execution.clone();
+                match self.internal_probe_hand_payments(&mut probe, &[&payment.costs]) {
+                    Ok(()) => {}
+                    Err(crate::EngineFailure::IllegalPlay(_)) => {
+                        // Only player answers are recorded as declarations.
+                        payment.accepted = Some(false);
+                        continue;
+                    }
+                    Err(error) => return Err(error),
+                }
+            }
+            self.internal_wait(
+                execution,
+                DecisionId(payment.receipt.0),
+                controller,
+                InputDomain::OptionalCost,
+                Wait::OptionalCost,
+            )?;
+            return Ok(true);
         }
-        self.internal_wait(
-            execution,
-            DecisionId(payment.receipt.0),
-            execution.context.controller,
-            InputDomain::OptionalCost,
-            Wait::OptionalCost,
-        )?;
-        Ok(true)
-    }
-
-    pub(super) fn internal_mode_payment(
-        &self,
-        body: &Program,
-        controller: PlayerId,
-    ) -> Result<Option<OptionalState>> {
-        let Some((costs, receipt, _)) = optional_payment::mode_declaration(body) else {
-            return Ok(None);
-        };
-        // A legal mode can still be declared without its optional payment (R-0006).
-        // If public PP already rules out payment, only the decline can settle the play.
-        let accepted = if let Some((PlayerRef::Controller {}, amount)) = player_pp(costs)
-            && self
-                .player(seat_name(controller)?)?
-                .pp
-                .current()
-                .unwrap_or_default()
-                < amount
-        {
-            Some(false)
-        } else {
-            None
-        };
-        Ok(Some(OptionalState {
-            costs: costs.clone(),
-            required: false,
-            receipt,
-            accepted,
-        }))
+        Ok(false)
     }
 
     pub(super) fn internal_optional_payment(
