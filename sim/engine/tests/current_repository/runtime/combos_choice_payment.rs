@@ -1,5 +1,6 @@
 use super::*;
 use sve_engine::game::internal::DistributionMember;
+use sve_engine::game::player::{DecisionShape, QuestionShape, SubmissionKind};
 
 const PLAYER: PlayerId = PlayerId { seat: 1 };
 
@@ -76,6 +77,7 @@ fn play(game: &mut Game, modes: &[u64], picks: &[&str]) {
 #[test]
 fn bp22_062_pays_five_for_the_second_mode_and_grants_assail() {
     let mut initial = position();
+    initial["players"]["P1"]["pp"]["current"] = json!(6_u8);
     initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"source","card":"BP22-062"}]);
     initial["players"]["P1"]["zones"]["cemetery"] = json!([
         {"id":"roar","card":"BP22-067"},
@@ -91,13 +93,84 @@ fn bp22_062_pays_five_for_the_second_mode_and_grants_assail() {
             .unwrap()
             .contains(&json!("ignis"))
     );
-    assert_eq!(view["P1"]["pp"]["current"], 4_u8);
+    assert_eq!(view["P1"]["pp"]["current"], 0_u8);
     assert!(
         view["objects"]["ignis"]["keywords"]
             .as_array()
             .unwrap()
             .contains(&json!("指定攻撃"))
     );
+}
+
+fn bejeweled_dragon_fanfare(pp: u8, cemetery: Value) -> Game {
+    let mut initial = position();
+    initial["players"]["P1"]["pp"]["current"] = json!(pp);
+    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"source","card":"BP22-062"}]);
+    initial["players"]["P1"]["zones"]["cemetery"] = cemetery;
+    let mut game = loaded(&initial);
+    game.advance_player_input();
+    player_presentation::declare(&mut game, "BP22-062");
+    let QuestionShape::Decision(DecisionShape::Pending(pending)) =
+        player_presentation::question(&game).shape
+    else {
+        panic!("Bejeweled Dragon's Fanfare");
+    };
+    assert_eq!(
+        player_presentation::answer(&mut game, Answer::Pending(pending[0].handle)),
+        SubmissionKind::Applied
+    );
+    game
+}
+
+#[test]
+fn bp22_062_finishes_the_second_mode_when_five_pp_cannot_be_paid() {
+    let mut game = bejeweled_dragon_fanfare(5, json!([{"id":"ignis","card":"BP22-056"}]));
+    assert_eq!(
+        player_presentation::answer(&mut game, Answer::Modes(vec![ModeId(2)])),
+        SubmissionKind::Applied
+    );
+    let QuestionShape::Decision(DecisionShape::Targets(targets)) =
+        player_presentation::question(&game).shape
+    else {
+        panic!("an unaffordable confirmation would let the Fanfare roll back");
+    };
+    assert_eq!(
+        player_presentation::answer(&mut game, Answer::Targets(vec![targets.members[0].handle])),
+        SubmissionKind::Applied
+    );
+    assert!(matches!(
+        player_presentation::question(&game).shape,
+        QuestionShape::ActionWindow(_)
+    ));
+    let view = state(&game);
+    assert_eq!(view["P1"]["field"], json!(["source"]));
+    assert_eq!(view["P1"]["cemetery"], json!(["ignis"]));
+    assert_eq!(view["P1"]["pp"]["current"], 4_u8);
+}
+
+#[test]
+fn bp22_062_offers_only_the_mode_with_a_legal_target() {
+    let mut game = bejeweled_dragon_fanfare(10, json!([{"id":"roar","card":"BP22-067"}]));
+    let QuestionShape::Decision(DecisionShape::Modes { modes, .. }) =
+        player_presentation::question(&game).shape
+    else {
+        panic!("Bejeweled Dragon's modes");
+    };
+    assert_eq!(modes, [ModeId(1)]);
+    assert_eq!(
+        player_presentation::answer(&mut game, Answer::Modes(modes)),
+        SubmissionKind::Applied
+    );
+    let QuestionShape::Decision(DecisionShape::Targets(targets)) =
+        player_presentation::question(&game).shape
+    else {
+        panic!("Piercing Roar target");
+    };
+    assert_eq!(
+        player_presentation::answer(&mut game, Answer::Targets(vec![targets.members[0].handle])),
+        SubmissionKind::Applied
+    );
+    assert_eq!(state(&game)["P1"]["ex"], json!(["roar"]));
 }
 
 fn naginata(number: &str, modes: &[u64]) -> Value {

@@ -1,6 +1,6 @@
 //! Optional declaration is separate from its all-or-nothing payment.
 use super::play::PlayState;
-use super::{AbilitySource, Execution, Game, Result, invalid, unsupported};
+use super::{AbilitySource, Execution, Game, Result, invalid, seat_name, unsupported};
 use crate::game::internal::{
     Answer, CostPaymentPurpose, DecisionToken, InputDomain, InstructionOutcome, PlayDeclaration,
     QuestionStage, Wait,
@@ -222,7 +222,7 @@ pub(super) fn cemetery_self_banish(ability: &Ability) -> bool {
 }
 
 fn positive_pp(costs: &CostSpec) -> bool {
-    player_pp(costs) == Some(&PlayerRef::Controller {})
+    matches!(player_pp(costs), Some((PlayerRef::Controller {}, _)))
 }
 
 fn maximum_pp(costs: &CostSpec) -> bool {
@@ -231,7 +231,7 @@ fn maximum_pp(costs: &CostSpec) -> bool {
             if super::super::resource::maximum_pp_cost(&step.instruction.action)))
 }
 
-fn player_pp(costs: &CostSpec) -> Option<&PlayerRef> {
+fn player_pp(costs: &CostSpec) -> Option<(&PlayerRef, i64)> {
     let CostSpec::Ordered { steps } = costs else {
         return None;
     };
@@ -239,15 +239,22 @@ fn player_pp(costs: &CostSpec) -> Option<&PlayerRef> {
         return None;
     };
     let instruction = &step.instruction;
+    let Action::Resource {
+        player,
+        resource: Resource::PpCurrent,
+        operation: ResourceOperation::Pay,
+        amount: Expr::Literal(Int(amount)),
+    } = &instruction.action
+    else {
+        return None;
+    };
     (step.materials.is_none()
         && instruction.precondition.is_none()
         && instruction.context == InstructionContext::Cost
         && super::super::alternatives::participant(&instruction.actor)
-        && matches!(&instruction.action, Action::Resource {
-            player, resource: Resource::PpCurrent, operation: ResourceOperation::Pay,
-            amount: Expr::Literal(Int(n)),
-        } if *player == instruction.actor && *n > 0))
-    .then_some(&instruction.actor)
+        && *player == instruction.actor
+        && *amount > 0)
+        .then_some((player, *amount))
 }
 
 fn discard_return(program: &Program) -> Option<Binding<DiscardEvent>> {
@@ -588,16 +595,6 @@ pub(super) fn take(body: &mut Program) -> Option<OptionalState> {
     Some(state)
 }
 
-pub(super) fn mode_state(body: &Program) -> Option<OptionalState> {
-    let (costs, receipt, _) = optional_payment::mode_declaration(body)?;
-    Some(OptionalState {
-        costs: costs.clone(),
-        required: false,
-        receipt,
-        accepted: None,
-    })
-}
-
 pub(in crate::game::internal) fn accept(
     execution: &mut Execution,
     player: PlayerId,
@@ -690,7 +687,7 @@ impl Game {
         }
         // The payer answers its own payment; source costs stay with the effect controller.
         let payer = match player_pp(&costs) {
-            Some(payer) => execution.player(self, payer)?,
+            Some((payer, _)) => execution.player(self, payer)?,
             None => execution.context.controller,
         };
         self.internal_wait(
@@ -864,6 +861,36 @@ impl Game {
             Wait::OptionalCost,
         )?;
         Ok(true)
+    }
+
+    pub(super) fn internal_mode_payment(
+        &self,
+        body: &Program,
+        controller: PlayerId,
+    ) -> Result<Option<OptionalState>> {
+        let Some((costs, receipt, _)) = optional_payment::mode_declaration(body) else {
+            return Ok(None);
+        };
+        // A legal mode can still be declared without its optional payment (R-0006).
+        // If public PP already rules out payment, only the decline can settle the play.
+        let accepted = if let Some((PlayerRef::Controller {}, amount)) = player_pp(costs)
+            && self
+                .player(seat_name(controller)?)?
+                .pp
+                .current()
+                .unwrap_or_default()
+                < amount
+        {
+            Some(false)
+        } else {
+            None
+        };
+        Ok(Some(OptionalState {
+            costs: costs.clone(),
+            required: false,
+            receipt,
+            accepted,
+        }))
     }
 
     pub(super) fn internal_optional_payment(

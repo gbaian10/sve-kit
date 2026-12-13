@@ -245,7 +245,7 @@ impl PlayState {
             && self.resource_entry.is_none()
     }
 
-    fn prepare_modes(&mut self) -> Result<()> {
+    fn prepare_modes(&mut self, game: &Game, controller: PlayerId) -> Result<()> {
         if !self.modes_prepared {
             for group in &self.groups {
                 let chosen = self
@@ -256,7 +256,7 @@ impl PlayState {
                     if chosen.contains(&mode.id) {
                         self.parameters.extend(mode.parameters.clone());
                         self.optional
-                            .extend(super::optional::mode_state(&mode.body));
+                            .extend(game.internal_mode_payment(&mode.body, controller)?);
                         let CostSpec::Ordered { steps: mode_steps } = &mode.costs else {
                             return Err(unsupported("mode cost alternatives"));
                         };
@@ -1843,7 +1843,7 @@ impl Game {
             return Ok(());
         }
         play.waive_original_costs(execution)?;
-        play.prepare_modes()?;
+        play.prepare_modes(self, execution.context.controller)?;
         if self.internal_x_parameter(execution, &mut play)? {
             execution.play = Some(play);
             return Ok(());
