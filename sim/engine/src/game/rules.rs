@@ -640,16 +640,16 @@ impl Game {
             return Ok(());
         }
         let mut losers = Vec::new();
-        for seat in Seat::ALL {
-            let name = seat.name();
-            if self.restricted(&format!("{name}.leader"), "lose")? {
+        for (seat, forbidden) in Seat::ALL.into_iter().zip(self.loss_restrictions()?) {
+            if forbidden {
                 continue;
             }
-            if self.player(name)?.leader.life().unwrap_or_default() <= 0 {
+            let player = self.state.players.get(seat);
+            if player.leader.life().unwrap_or_default() <= 0 {
                 losers.push((seat, EndingRule::Life));
                 continue;
             }
-            if self.state.draws_failed.contains(name) {
+            if self.state.draws_failed.contains(seat.name()) {
                 losers.push((seat, EndingRule::DrawFailure));
             }
         }

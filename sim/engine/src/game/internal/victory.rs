@@ -37,13 +37,21 @@ pub(super) fn check_static(located: &Located<Ability>) -> Result<()> {
 }
 
 impl Game {
-    pub(in crate::game) fn internal_result_forbidden(&self, seat: &str, win: bool) -> Result<bool> {
+    pub(in crate::game) fn internal_results_forbidden<const N: usize>(
+        &self,
+        seats: [&str; N],
+        win: bool,
+        mut forbidden: [bool; N],
+    ) -> Result<[bool; N]> {
+        if forbidden.iter().all(|&blocked| blocked) {
+            return Ok(forbidden);
+        }
         for provider in self.field_slots() {
             let provider = provider?;
             if !self.effective_printing_loaded(provider)? {
                 continue;
             }
-            let own = self.object(provider)?.controller == seat;
+            let controller = self.object(provider)?.controller.as_str();
             for located in &self.internal_printed_abilities(provider)? {
                 if !victory::is_static(&located.node) {
                     continue;
@@ -51,14 +59,19 @@ impl Game {
                 for effect in &located.node.declarations {
                     if let Some((relation, forbids_win)) = victory::permission(effect)
                         && win == forbids_win
-                        && own == (*relation == PlayerRelation::SelfPlayer)
                     {
-                        return Ok(true);
+                        let own = *relation == PlayerRelation::SelfPlayer;
+                        for (seat, blocked) in seats.iter().zip(&mut forbidden) {
+                            *blocked |= (controller == *seat) == own;
+                        }
+                        if forbidden.iter().all(|&blocked| blocked) {
+                            return Ok(forbidden);
+                        }
                     }
                 }
             }
         }
-        Ok(false)
+        Ok(forbidden)
     }
 
     pub(super) fn internal_game_result(

@@ -1,4 +1,4 @@
-use super::Game;
+use super::{Game, Seat};
 use crate::Result;
 
 impl Game {
@@ -17,7 +17,7 @@ impl Game {
         }
         if let Some(seat) = id.strip_suffix(".leader")
             && matches!(action, "win" | "lose")
-            && self.internal_result_forbidden(seat, action == "win")?
+            && let [true] = self.internal_results_forbidden([seat], action == "win", [false])?
         {
             return Ok(true);
         }
@@ -28,5 +28,16 @@ impl Game {
         }
         self.require_ability_sources(format_args!("restriction {action}"))?;
         Ok(false)
+    }
+
+    pub(super) fn loss_restrictions(&self) -> Result<[bool; Seat::ALL.len()]> {
+        let seats = Seat::ALL.map(Seat::name);
+        let phase = seats.map(|seat| self.internal_phase_restricted(seat, "lose"));
+        let forbidden = self.internal_results_forbidden(seats, false, phase)?;
+        // Every unprotected seat requires the same source validation in this state.
+        if forbidden.contains(&false) {
+            self.require_ability_sources(format_args!("restriction lose"))?;
+        }
+        Ok(forbidden)
     }
 }
