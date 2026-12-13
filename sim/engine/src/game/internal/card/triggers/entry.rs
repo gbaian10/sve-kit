@@ -234,7 +234,7 @@ impl Game {
     )]
     pub(in crate::game) fn internal_field_events(
         &mut self,
-        previous: &[Object],
+        previous: &[&Object],
         before: SnapshotId,
         frame: &Frame,
         #[cfg(feature = "runner")] entered: &[(Object, EventCause)],

@@ -7,11 +7,12 @@ use serde_json::Value;
 
 use super::{Frame, Game, Member, Object, Seat, Zone, other};
 use crate::game::movement::MovementDestinations;
+use crate::game::object_table::ObjectSnapshot;
 use crate::ir::Position;
 use crate::{EngineFailure, Result, invalid};
 
 pub(super) struct Placement {
-    pub(super) previous: Object,
+    pub(super) previous: ObjectSnapshot,
     pub(super) destination: Zone,
     pub(super) controller: Seat,
     pub(super) changed: bool,
@@ -120,7 +121,7 @@ impl Game {
     ) -> Result<Vec<Placement>> {
         let mut plans = Vec::new();
         for id in ids {
-            let previous = self.object(id)?.clone();
+            let previous = self.object_snapshot(id)?;
             let destination = destinations
                 .get(id)
                 .copied()

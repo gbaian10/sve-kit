@@ -9,7 +9,7 @@ use alloc::collections::BTreeMap;
 use alloc::sync::Arc;
 #[cfg(feature = "bench-probes")]
 use core::ptr::from_ref;
-use core::{fmt, iter, result};
+use core::{fmt, iter, ops::Deref, result};
 use foldhash::fast::RandomState;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::collections::HashMap;
@@ -23,6 +23,18 @@ type Mask = u8;
 )]
 const PAGE_SIZE: usize = Mask::BITS as usize;
 type Entry = (Arc<str>, Object);
+
+/// Keeps one object as it was before a movement writes its slot.
+#[derive(Clone)]
+pub(super) struct ObjectSnapshot(Arc<Entry>);
+
+impl Deref for ObjectSnapshot {
+    type Target = Object;
+
+    fn deref(&self) -> &Object {
+        &self.0.1
+    }
+}
 
 // Speculative writes usually touch a single object in each copied page.
 #[derive(Clone)]
@@ -233,6 +245,11 @@ impl ObjectTable {
         self.entry(slot).map(|(_, object)| object)
     }
 
+    pub(super) fn snapshot(&self, slot: ObjectSlot) -> Option<ObjectSnapshot> {
+        self.shared_entry(slot)
+            .map(|entry| ObjectSnapshot(Arc::clone(entry)))
+    }
+
     /// Saved fixtures can carry an embedded object ID different from the table key.
     pub(super) fn id_at(&self, slot: ObjectSlot) -> Option<&str> {
         self.key_at(slot).map(AsRef::as_ref)
@@ -247,11 +264,14 @@ impl ObjectTable {
     }
 
     fn entry(&self, slot: ObjectSlot) -> Option<&Entry> {
+        self.shared_entry(slot).map(Arc::as_ref)
+    }
+
+    fn shared_entry(&self, slot: ObjectSlot) -> Option<&Arc<Entry>> {
         self.pages
             .get(slot.0 / PAGE_SIZE)?
             .entries
             .get(slot.0 % PAGE_SIZE)
-            .map(Arc::as_ref)
     }
 
     /// Replaces the object at `slot` with what `replace` builds from it. Unlike `object_at_mut`, a

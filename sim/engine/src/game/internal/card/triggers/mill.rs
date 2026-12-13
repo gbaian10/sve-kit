@@ -75,7 +75,7 @@ impl Game {
     /// Each card moved from a deck to its owner's cemetery is one occurrence per observer.
     pub(in crate::game) fn internal_mill_events(
         &mut self,
-        previous: &[Object],
+        previous: &[&Object],
         before: SnapshotId,
         frame: &Frame,
     ) -> Result<()> {

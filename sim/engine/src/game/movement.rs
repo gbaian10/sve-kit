@@ -1,7 +1,7 @@
 use super::{Frame, Game, Object, ObjectState, Seat, Zone, scalar};
 use crate::catalog::PrintingSlot;
 use crate::game::object_state::{Flag, ObjectNumber, ObjectText};
-use crate::game::object_table::{Locate, ObjectSlot};
+use crate::game::object_table::{Locate, ObjectSlot, ObjectSnapshot};
 use crate::game::rule_event::{EventCause, Location, RuleEvent};
 use crate::ir::{Position, SnapshotId};
 use crate::{Result, invalid};
@@ -485,7 +485,11 @@ impl Game {
         Ok(())
     }
 
-    pub(super) fn release_links(&mut self, leaving: &[Object], frame: &Frame) -> Result<()> {
+    pub(super) fn release_links(
+        &mut self,
+        leaving: &[ObjectSnapshot],
+        frame: &Frame,
+    ) -> Result<()> {
         let mut resources = BTreeSet::new();
         let mut attachments = BTreeSet::new();
         for object in leaving {

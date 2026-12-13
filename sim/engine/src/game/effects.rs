@@ -3,6 +3,7 @@
     reason = "Validated JSON uses total read indexing; writes target constructed objects."
 )]
 use crate::game::object_state::{Flag, ObjectText};
+use crate::game::object_table::ObjectSnapshot;
 use crate::game::rule_event::{EventCause, Location, NumberChange, RuleEvent};
 use crate::ir::{Position, SnapshotId};
 use alloc::borrow::Cow;
@@ -113,7 +114,7 @@ impl Game {
 
     fn check_departure_subscriptions(
         &self,
-        leaving: &[Object],
+        leaving: &[ObjectSnapshot],
         destinations: &MovementDestinations<'_>,
     ) -> Result<()> {
         if !leaving.is_empty() {
@@ -197,11 +198,14 @@ impl Game {
         let leaving = if zone == "field" {
             Vec::new()
         } else {
+            let objects = &self.state.objects;
             movable
                 .iter()
-                .filter_map(|id| self.state.objects.get(id))
-                .filter(|o| o.zone == "field")
-                .cloned()
+                .filter_map(|id| {
+                    let slot = objects.slot(id)?;
+                    objects.at(slot).filter(|object| object.zone == "field")?;
+                    objects.snapshot(slot)
+                })
                 .collect()
         };
         self.check_departure_subscriptions(&leaving, &destinations)?;
@@ -376,7 +380,7 @@ impl Game {
                     && (plan.previous.zone != "ex"
                         || plan.previous.controller != plan.controller.name())
             })
-            .map(|plan| plan.previous.clone())
+            .map(|plan| &*plan.previous)
             .collect::<Vec<_>>();
         self.internal_ex_events(&ex_previous, typed_entry_before, frame)?;
         let milled = plans
@@ -384,7 +388,7 @@ impl Game {
             .filter(|plan| {
                 plan.changed && plan.previous.zone == "deck" && plan.destination == Zone::Cemetery
             })
-            .map(|plan| plan.previous.clone())
+            .map(|plan| &*plan.previous)
             .collect::<Vec<_>>();
         self.internal_mill_events(&milled, typed_entry_before, frame)?;
         let banished = plans
@@ -395,18 +399,20 @@ impl Game {
             .map(|plan| plan.previous.id.clone())
             .collect::<Vec<_>>();
         self.internal_commit_banish_zone(banish_zone, &banished)?;
-        let departed_ex = plans
-            .iter()
-            .filter(|plan| plan.changed && plan.previous.zone == "ex")
-            .map(|plan| {
-                (
-                    plan.previous.clone(),
-                    plan.destination.name().to_owned(),
-                    plan.controller.name().to_owned(),
-                )
-            })
-            .collect::<Vec<_>>();
-        self.internal_ex_departure_events(ex_departures, &departed_ex, typed_entry_before, frame)?;
+        if let Some(ex_departures) = ex_departures {
+            let departed = plans
+                .iter()
+                .filter(|plan| plan.changed && plan.previous.zone == "ex")
+                .map(|plan| {
+                    (
+                        &*plan.previous,
+                        plan.destination.name(),
+                        plan.controller.name(),
+                    )
+                })
+                .collect::<Vec<_>>();
+            self.internal_ex_departure_events(ex_departures, &departed, typed_entry_before, frame)?;
+        }
         self.group();
         self.finish_field_entries(&plans, &entered, typed_entry_before, frame)
     }
@@ -426,7 +432,7 @@ impl Game {
             .filter(|plan| {
                 plan.changed && plan.destination == Zone::Field && plan.previous.zone != "field"
             })
-            .map(|plan| plan.previous.clone())
+            .map(|plan| &*plan.previous)
             .collect::<Vec<_>>();
         self.internal_record_field_entry_methods(&entry_previous, frame)?;
         self.internal_field_events(
