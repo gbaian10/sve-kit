@@ -502,6 +502,7 @@ impl Game {
             || has_evolution
             || resource_links;
         if special {
+            // The exchange authorizes the requested move before any destination replacement.
             if execution.ability.is_none()
                 && !(method == MoveMethod::Put
                     && self.internal_additional_field_put_authorized(
@@ -512,7 +513,7 @@ impl Game {
                 && !self.internal_exchange_field_put_authorized(
                     execution,
                     &previous.id,
-                    zone,
+                    requested_zone,
                     has_evolution,
                 )?
             {

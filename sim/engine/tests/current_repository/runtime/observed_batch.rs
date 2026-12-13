@@ -2,6 +2,7 @@ use super::*;
 use alloc::collections::BTreeMap;
 use serde_json::Map;
 use std::{fs::read_to_string, path::PathBuf};
+use sve_engine::game::player::{DecisionShape, QuestionShape, SubmissionKind};
 
 const CONTROLS: [(&str, &str, &str, &str, u8); 9] = [
     ("fairy", "外部童話", "フォロワー", "童話", 1),
@@ -338,6 +339,101 @@ fn bp18_054_real_evolution_adds_an_observed_academy_card_and_mills_the_remainder
 #[test]
 fn bp21_034_fanfare_adds_an_observed_levion_card_and_mills_the_other_card() {
     fanfare("BP21-034", "levion", 2, 1, "hand");
+}
+
+fn geno_position(number: &str, zone: &str, count: u8) -> Value {
+    let mut initial = position(number, zone, "BP13-028", count);
+    initial["players"]["P1"]["pp"]["current"] = json!(3_u8);
+    initial["players"]["P2"]["zones"]["field"] = json!([{"id":"fafnir","card":"BP18-061"}]);
+    initial
+}
+
+fn take_geno_from_deck(game: &mut Game, number: &str) {
+    let CardPlay::Awaiting(question) = trigger(game, number, 1) else {
+        panic!("observed selection");
+    };
+    let InputDomain::Targets(domain) = &question.domain else {
+        panic!("observed selection");
+    };
+    game.advance_player_input();
+    assert_eq!(
+        player_presentation::answer(game, Answer::Targets(vec![domain.members[0].handle])),
+        SubmissionKind::Applied
+    );
+}
+
+fn play_geno_with_evolved_material(game: &mut Game) {
+    player_presentation::declare(game, "BP13-028");
+    assert_eq!(
+        player_presentation::answer(game, Answer::OptionalCost(true)),
+        SubmissionKind::Applied
+    );
+    let QuestionShape::Decision(DecisionShape::CostMaterials(domain)) =
+        player_presentation::question(game).shape
+    else {
+        panic!("exchange material choice");
+    };
+    let material = domain
+        .members
+        .iter()
+        .find(|member| member.card.as_deref() == Some("BP13-030"))
+        .unwrap()
+        .handle;
+    assert_eq!(
+        player_presentation::answer(game, Answer::CostMaterials(vec![material])),
+        SubmissionKind::Applied
+    );
+    let after = state(game);
+    assert!(after["P1"]["field"].as_array().unwrap().contains(&json!("picked")));
+    assert_eq!(after["P1"]["banish"], json!(["mime"]));
+    assert_eq!(after["P1"]["evolve_deck"], json!(["form"]));
+    assert_eq!(after["objects"]["form"]["face_up"], true);
+}
+
+#[test]
+fn bp21_034_fanfare_leaves_geno_playable_with_replaced_evolved_material() {
+    let mut initial = geno_position("BP21-034", "hand", 2);
+    initial["players"]["P1"]["zones"]["field"] = json!([
+        {"id":"mime","card":"BP13-030","state":{"evolved":true,"evolved_with":"form"}}
+    ]);
+    initial["players"]["P1"]["zones"]["evolution"] = json!([{"id":"form","card":"BP13-031"}]);
+    let mut game = game(&initial);
+    game.advance_player_input();
+    player_presentation::declare(&mut game, "BP21-034");
+    take_geno_from_deck(&mut game, "BP21-034");
+    assert_remainder(&game, 2, "hand");
+    play_geno_with_evolved_material(&mut game);
+    assert_eq!(state(&game)["P1"]["pp"]["current"], 0_u8);
+}
+
+#[test]
+fn bp13_031_evolution_leaves_geno_playable_with_replaced_evolved_material() {
+    let mut initial = geno_position("BP13-030", "field", 4);
+    initial["players"]["P1"]["zones"]["field"][0]["id"] = json!("mime");
+    initial["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"form","card":"BP13-031"}]);
+    let mut game = game(&initial);
+    assert_eq!(
+        game.internal_rule_action(
+            &json!({"do":"evolve","source":"mime","evolve_card":"form","pay":{"pp":1_u8}})
+        )
+        .unwrap()
+        .outcome,
+        "resolved"
+    );
+    take_geno_from_deck(&mut game, "BP13-031");
+    let QuestionShape::Decision(DecisionShape::Order(order)) =
+        player_presentation::question(&game).shape
+    else {
+        panic!("deck order choice");
+    };
+    let handles = order.cards.iter().map(|card| card.handle).collect();
+    assert_eq!(
+        player_presentation::answer(&mut game, Answer::Order(handles)),
+        SubmissionKind::Applied
+    );
+    assert_eq!(state(&game)["P1"]["deck"], json!(["tail", "rest1", "rest2", "rest3"]));
+    play_geno_with_evolved_material(&mut game);
+    assert_eq!(state(&game)["P1"]["pp"]["current"], 1_u8);
 }
 #[test]
 fn cp02_036_fanfare_places_one_of_three_observed_cards_into_ex_and_mills_the_other_two() {
