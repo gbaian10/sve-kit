@@ -358,7 +358,8 @@ fn take_geno_from_deck(game: &mut Game, number: &str) {
     game.advance_player_input();
     assert_eq!(
         player_presentation::answer(game, Answer::Targets(vec![domain.members[0].handle])),
-        SubmissionKind::Applied
+        SubmissionKind::Applied,
+        "taking the observed card from the deck is accepted"
     );
 }
 
@@ -366,7 +367,8 @@ fn play_geno_with_evolved_material(game: &mut Game) {
     player_presentation::declare(game, "BP13-028");
     assert_eq!(
         player_presentation::answer(game, Answer::OptionalCost(true)),
-        SubmissionKind::Applied
+        SubmissionKind::Applied,
+        "choosing to pay the exchange cost is accepted"
     );
     let QuestionShape::Decision(DecisionShape::CostMaterials(domain)) =
         player_presentation::question(game).shape
@@ -381,13 +383,17 @@ fn play_geno_with_evolved_material(game: &mut Game) {
         .handle;
     assert_eq!(
         player_presentation::answer(game, Answer::CostMaterials(vec![material])),
-        SubmissionKind::Applied
+        SubmissionKind::Applied,
+        "the evolved follower pays the exchange cost even though it is banished instead"
     );
     let after = state(game);
-    assert!(after["P1"]["field"].as_array().unwrap().contains(&json!("picked")));
-    assert_eq!(after["P1"]["banish"], json!(["mime"]));
-    assert_eq!(after["P1"]["evolve_deck"], json!(["form"]));
-    assert_eq!(after["objects"]["form"]["face_up"], true);
+    assert!(
+        after["P1"]["field"].as_array().unwrap().contains(&json!("picked")),
+        "the discounted card enters the field"
+    );
+    assert_eq!(after["P1"]["banish"], json!(["mime"]), "the replacement banishes the evolved follower");
+    assert_eq!(after["P1"]["evolve_deck"], json!(["form"]), "the evolved card returns to the evolve deck");
+    assert_eq!(after["objects"]["form"]["face_up"], true, "the returned evolved card is face up");
 }
 
 #[test]
