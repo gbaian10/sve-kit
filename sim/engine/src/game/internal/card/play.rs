@@ -156,7 +156,7 @@ pub(in crate::game::internal) struct PlayState {
     pub(in crate::game::internal) snapshot_id: SnapshotId,
     modes: VecDeque<PlayMode>,
     groups: Vec<PlayMode>,
-    modes_prepared: bool,
+    pub(super) modes_prepared: bool,
     pub(in crate::game::internal) chosen: BTreeMap<DecisionId, Vec<ModeId>>,
     parameters: VecDeque<Decision>,
     pub(super) exchange: Option<super::exchange::ExchangeState>,

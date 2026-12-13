@@ -1,6 +1,6 @@
 //! Optional declaration is separate from its all-or-nothing payment.
 use super::play::PlayState;
-use super::{AbilitySource, Execution, Game, Result, invalid, unsupported};
+use super::{AbilitySource, Execution, Game, Result, invalid, seat_name, unsupported};
 use crate::game::internal::{
     Answer, CostPaymentPurpose, DecisionToken, InputDomain, InstructionOutcome, PlayDeclaration,
     QuestionStage, Wait,
@@ -12,12 +12,12 @@ use crate::ir::shuffle;
 use crate::ir::x_pp;
 use crate::ir::{
     Ability, AbilityKind, AbilityOrigin, Action, Binding, Bool, Cardinality, ChoiceDomain, Control,
-    CostSpec, DamageAmount, DamageFlags, DecisionId, DecisionKind, DiscardEvent, EventPattern,
-    Expr, InstructionContext, Int, KeywordId, MoveDestination, MoveReason, MovementEvent, Nat,
-    Node, ObjectOperand, PaymentOptionality, PaymentResult, PaymentTime, PlaySlot, PlayerId,
-    PlayerRef, PlayerRelation, Program, ReceiptId, RecipientSet, RepeatBody, Resource,
-    ResourceOperation, RuntimeReceiptId, SelectionView, Selector, TriggerCondition, Visibility,
-    WellFormedCardProgram, ZoneKind, ZoneRef, optional_payment,
+    CostSpec, CostStep, DamageAmount, DamageFlags, DecisionId, DecisionKind, DiscardEvent,
+    EventPattern, Expr, InstructionContext, Int, KeywordId, MoveDestination, MoveReason,
+    MovementEvent, Nat, Node, ObjectOperand, PaymentOptionality, PaymentResult, PaymentTime,
+    PlaySlot, PlayerId, PlayerRef, PlayerRelation, Program, ReceiptId, RecipientSet, RepeatBody,
+    Resource, ResourceOperation, RuntimeReceiptId, SelectionView, Selector, TriggerCondition,
+    Visibility, WellFormedCardProgram, ZoneKind, ZoneRef, optional_payment,
 };
 use core::slice::from_ref;
 
@@ -222,7 +222,7 @@ pub(super) fn cemetery_self_banish(ability: &Ability) -> bool {
 }
 
 fn positive_pp(costs: &CostSpec) -> bool {
-    player_pp(costs) == Some(&PlayerRef::Controller {})
+    matches!(player_pp(costs), Some((PlayerRef::Controller {}, _)))
 }
 
 fn maximum_pp(costs: &CostSpec) -> bool {
@@ -231,23 +231,34 @@ fn maximum_pp(costs: &CostSpec) -> bool {
             if super::super::resource::maximum_pp_cost(&step.instruction.action)))
 }
 
-fn player_pp(costs: &CostSpec) -> Option<&PlayerRef> {
+fn player_pp(costs: &CostSpec) -> Option<(&PlayerRef, i64)> {
     let CostSpec::Ordered { steps } = costs else {
         return None;
     };
     let [step] = steps.as_slice() else {
         return None;
     };
+    player_pp_step(step)
+}
+
+fn player_pp_step(step: &CostStep) -> Option<(&PlayerRef, i64)> {
     let instruction = &step.instruction;
+    let Action::Resource {
+        player,
+        resource: Resource::PpCurrent,
+        operation: ResourceOperation::Pay,
+        amount: Expr::Literal(Int(amount)),
+    } = &instruction.action
+    else {
+        return None;
+    };
     (step.materials.is_none()
         && instruction.precondition.is_none()
         && instruction.context == InstructionContext::Cost
         && super::super::alternatives::participant(&instruction.actor)
-        && matches!(&instruction.action, Action::Resource {
-            player, resource: Resource::PpCurrent, operation: ResourceOperation::Pay,
-            amount: Expr::Literal(Int(n)),
-        } if *player == instruction.actor && *n > 0))
-    .then_some(&instruction.actor)
+        && *player == instruction.actor
+        && *amount > 0)
+        .then_some((player, *amount))
 }
 
 fn discard_return(program: &Program) -> Option<Binding<DiscardEvent>> {
@@ -690,7 +701,7 @@ impl Game {
         }
         // The payer answers its own payment; source costs stay with the effect controller.
         let payer = match player_pp(&costs) {
-            Some(payer) => execution.player(self, payer)?,
+            Some((payer, _)) => execution.player(self, payer)?,
             None => execution.context.controller,
         };
         self.internal_wait(
@@ -833,37 +844,61 @@ impl Game {
         execution: &mut Execution,
         play: &mut PlayState,
     ) -> Result<bool> {
-        let Some(payment) = play
-            .optional
-            .iter_mut()
-            .find(|payment| payment.accepted.is_none())
-        else {
-            return Ok(false);
-        };
-        if execution.spell
-            && !payment.required
-            && super::hand_payment::single_additional(&payment.costs)
-        {
-            // A standalone discard can only use the hand present at declaration.
-            let mut probe = execution.clone();
-            match self.internal_probe_hand_payments(&mut probe, &[&payment.costs]) {
-                Ok(()) => {}
-                Err(crate::EngineFailure::IllegalPlay(_)) => {
-                    // Only player answers are recorded as declarations.
-                    payment.accepted = Some(false);
-                    return self.internal_optional_decision(execution, play);
+        let controller = execution.context.controller;
+        let mut accepted_pp = 0_i64;
+        for payment in &mut play.optional {
+            if let Some(accepted) = payment.accepted {
+                if accepted && let CostSpec::Ordered { steps } = &payment.costs {
+                    accepted_pp = steps
+                        .iter()
+                        .filter_map(player_pp_step)
+                        .filter_map(|(payer, amount)| {
+                            (*payer == (PlayerRef::Controller {})).then_some(amount)
+                        })
+                        .fold(accepted_pp, i64::saturating_add);
                 }
-                Err(error) => return Err(error),
+                continue;
             }
+            // R-0006 allows declining a mode fee. Earlier accepted fees still need to be paid.
+            if play.modes_prepared
+                && let Some((PlayerRef::Controller {}, amount)) = player_pp(&payment.costs)
+                && self
+                    .player(seat_name(controller)?)?
+                    .pp
+                    .current()
+                    .unwrap_or_default()
+                    .saturating_sub(accepted_pp)
+                    < amount
+            {
+                payment.accepted = Some(false);
+                continue;
+            }
+            if execution.spell
+                && !payment.required
+                && super::hand_payment::single_additional(&payment.costs)
+            {
+                // A standalone discard can only use the hand present at declaration.
+                let mut probe = execution.clone();
+                match self.internal_probe_hand_payments(&mut probe, &[&payment.costs]) {
+                    Ok(()) => {}
+                    Err(crate::EngineFailure::IllegalPlay(_)) => {
+                        // Only player answers are recorded as declarations.
+                        payment.accepted = Some(false);
+                        continue;
+                    }
+                    Err(error) => return Err(error),
+                }
+            }
+            self.internal_wait(
+                execution,
+                DecisionId(payment.receipt.0),
+                controller,
+                InputDomain::OptionalCost,
+                Wait::OptionalCost,
+            )?;
+            return Ok(true);
         }
-        self.internal_wait(
-            execution,
-            DecisionId(payment.receipt.0),
-            execution.context.controller,
-            InputDomain::OptionalCost,
-            Wait::OptionalCost,
-        )?;
-        Ok(true)
+        Ok(false)
     }
 
     pub(super) fn internal_optional_payment(
