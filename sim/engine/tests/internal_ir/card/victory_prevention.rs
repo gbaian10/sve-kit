@@ -167,22 +167,30 @@ fn victory_prevention_is_removed_by_silence_and_the_opponents_effect_victory_res
     );
 }
 #[test]
-fn both_guardians_prevent_defeat_at_the_same_check() {
+fn guardians_protect_only_their_own_seat_at_the_same_defeat_check() {
     let programs = lowerer().lower(&tree()).unwrap();
-    let mut initial = setup(1, json!([]));
-    for seat in ["P1", "P2"] {
-        initial["players"][seat]["leader"]["life"] = json!(0);
-        initial["players"][seat]["zones"]["hand"] = json!([]);
-        initial["players"][seat]["zones"]["field"] =
-            json!([{"id":format!("{seat}-guard"),"card":"unit-follower"}]);
+    for (guarded, winner) in [
+        (&["P1", "P2"][..], None),
+        (&["P1"][..], Some("P1")),
+        (&["P2"][..], Some("P2")),
+    ] {
+        let mut initial = setup(1, json!([]));
+        for seat in ["P1", "P2"] {
+            initial["players"][seat]["leader"]["life"] = json!(0);
+            initial["players"][seat]["zones"]["hand"] = json!([]);
+            initial["players"][seat]["zones"]["field"] = json!([]);
+        }
+        for seat in guarded {
+            initial["players"][seat]["zones"]["field"] =
+                json!([{"id":format!("{seat}-guard"),"card":"unit-follower"}]);
+        }
+        let mut game = evolution_linked_movement::loaded(&initial, &programs["unit-follower"]);
+        game.internal_rule_action(&json!({"do":"end-phase"}))
+            .unwrap();
+        let state = game.projection(View::Referee).unwrap();
+        assert_eq!(state["game"]["winner"].as_str(), winner);
+        assert_eq!(state["game"]["ended"] == true, winner.is_some());
     }
-    let mut game = evolution_linked_movement::loaded(&initial, &programs["unit-follower"]);
-    game.internal_rule_action(&json!({"do":"end-phase"}))
-        .unwrap();
-    assert_ne!(
-        game.projection(View::Referee).unwrap()["game"]["ended"],
-        true
-    );
 }
 
 #[test]
