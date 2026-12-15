@@ -165,7 +165,7 @@ function writeBattleInputs(exportRoot: string, engine: Uint8Array): void {
         decks: [deck, deck],
         control: ["player", "player"],
         max_submissions: 300,
-        opponent: { seat: "p2", strategy: { kind: "basic" } },
+        opponent: { seat: "p2", strategy: { kind: "fable-v2.1@456" } },
       },
     }
     writeBuild(build)

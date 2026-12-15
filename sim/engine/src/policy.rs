@@ -9,6 +9,7 @@ mod basic;
 pub mod bench_steps;
 mod candidates;
 mod decision;
+mod fable_v2_1;
 mod lookahead;
 pub mod random;
 mod roster;
@@ -18,6 +19,7 @@ mod strategy;
 
 pub use basic::{BasicPolicy, Choice};
 pub use candidates::{Candidates, candidates};
+pub use fable_v2_1::Think;
 pub use lookahead::{Lookahead, THINK_CANDIDATES, THINK_EDGES, Thought, board_material, material};
 pub use random::RandomPolicy;
 pub use roster::{Budget, Roster, RosterError};
