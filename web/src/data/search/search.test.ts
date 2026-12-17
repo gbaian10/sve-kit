@@ -950,6 +950,16 @@ it("returns a viewport list without fetching image metadata until a visible prin
   expect(h.main()).toMatchObject([
     { kind: "images-result", faces: [{ printingId: first.printingId }] },
   ])
+
+  const eager = h.session.createChannel()
+  eager.view(query)
+  await h.worker()
+  const enriched = h.main().at(-1)
+  expect(enriched?.kind === "view-result" && enriched.view.faces.length).toBeGreaterThan(0)
+
+  h.channel.view(query, { viewportImages: true })
+  await h.worker()
+  expect(h.main()).toMatchObject([{ kind: "view-result", view: { faces: [] } }])
   h.session.dispose()
 })
 

@@ -321,7 +321,12 @@ export class SearchEngine {
             if (fullyReady) active.memory.set(key, cached)
             while (active.memory.size > 8)
               active.memory.delete(active.memory.keys().next().value ?? "")
-            event = { kind: "view-result", ...identity, view }
+            // An eager caller can have enriched the shared view before the viewport requests it.
+            event = {
+              kind: "view-result",
+              ...identity,
+              view: request.viewportImages && view.faces.length ? { ...view, faces: [] } : view,
+            }
             if (this.active !== active || this.queries.get(channel) !== job) return
             this.emit(event)
             void stored.then(async () => {

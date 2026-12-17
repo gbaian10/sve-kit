@@ -623,6 +623,7 @@ it("keeps rarity and type lists pending independently of the basic set and class
   const basic = requests.findLast((request) => request.query.state.rarities.length === 0)
   const rarity = requests.findLast((request) => request.query.state.rarities.includes("pr"))
   if (!basic || !rarity) throw new Error("missing option requests")
+  expect([basic, rarity]).toMatchObject([{ viewportImages: true }, { viewportImages: true }])
   const keywords = [
     {
       id: "kw:synthetic",

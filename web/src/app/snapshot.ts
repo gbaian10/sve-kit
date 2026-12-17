@@ -327,11 +327,11 @@ export function useSearch(query: SearchQuery | null) {
   }, [channel, key])
   return useSyncExternalStore(channel.subscribe, channel.getStatus, channel.getStatus)
 }
-function useSearchView(query: SearchQuery) {
+function useSearchOptionsView(query: SearchQuery) {
   const { channel, status } = useWorkerChannel()
   const key = JSON.stringify(query)
   useEffect(() => {
-    channel.view(JSON.parse(key) as SearchQuery)
+    channel.view(JSON.parse(key) as SearchQuery, { viewportImages: true })
   }, [channel, key])
   const channelState = useSyncExternalStore(channel.subscribe, channel.getStatus, channel.getStatus)
   const matches = JSON.stringify(channelState.lastInput) === key
@@ -342,8 +342,7 @@ function useSearchView(query: SearchQuery) {
       ? channelState.previous
       : channelState.result
   const view = result.phase === "complete" ? result.view : undefined
-  const images = useMemo(() => (view ? viewImages(view) : undefined), [view])
-  return { result, view, images, status }
+  return { result, view, status }
 }
 export function useListView(
   query: SearchQuery,
@@ -749,7 +748,7 @@ export function useRecentSummaries(ids: readonly string[], edition: Region, by?:
 }
 export function useSetOptions() {
   const cardEdition = useRouteEdition()
-  const { view, result, status } = useSearchView({
+  const { view, result, status } = useSearchOptionsView({
     state: DEFAULT_QUERY,
     edition: cardEdition,
     limit: 60,
@@ -767,7 +766,7 @@ export function useSetOptions() {
 /** Both filter lists wait for the region's complete printing closure. */
 export function usePrintingOptions() {
   const edition = useRouteEdition()
-  const { view } = useSearchView({
+  const { view } = useSearchOptionsView({
     state: { ...DEFAULT_QUERY, rarities: ["pr"] },
     edition,
     limit: 1,
