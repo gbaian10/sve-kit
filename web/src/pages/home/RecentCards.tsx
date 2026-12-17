@@ -8,8 +8,8 @@ import { isPlainClick } from "../../components/results/plain-click"
 import type { SuggestRow } from "../../components/search/SuggestList"
 import { Button } from "../../components/ui/Button"
 import type { ImageIndex } from "../../data"
+import { printingPath } from "../../domain/cardRoute"
 import { recentStore } from "../../settings"
-import { cardPath } from "./home-model"
 
 export interface RecentCardsProps {
   /** Rows of the ids the catalog knows; null while the catalog is not loaded. */
@@ -92,7 +92,7 @@ function RecentLink({
 }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const to = cardPath(row.summary)
+  const to = printingPath(row.summary)
   const href = useHref(to)
   const details = [
     row.name.secondary?.text,

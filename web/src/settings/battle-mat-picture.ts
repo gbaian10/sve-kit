@@ -5,58 +5,14 @@
 // read back is no picture, and one that could not be written leaves what was there before.
 import { useSyncExternalStore } from "react"
 
+import { objectStore } from "./idb"
 import { type BattleMatFraming, type BattleMatSize, isBattleMatFraming } from "./prefs"
 
 const DB_NAME = "sve-kit-battle-mat"
 const STORE = "picture"
 const KEY = "mat"
 
-let connection: Promise<IDBDatabase> | undefined
-
-function open(): Promise<IDBDatabase> {
-  connection ??= new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, 1)
-    request.onupgradeneeded = () => {
-      request.result.createObjectStore(STORE)
-    }
-    request.onsuccess = () => {
-      const database = request.result
-      // Another tab deleting the database (clearing local data) needs this connection gone.
-      database.onversionchange = () => {
-        database.close()
-        connection = undefined
-      }
-      resolve(database)
-    }
-    request.onerror = () => {
-      reject(request.error ?? new Error("Cannot open the mat picture database"))
-    }
-    request.onblocked = () => {
-      reject(new Error("The mat picture database is blocked by another tab"))
-    }
-  }).catch((error: unknown) => {
-    connection = undefined
-    throw error
-  })
-  return connection
-}
-
-async function transact<T>(
-  mode: IDBTransactionMode,
-  work: (store: IDBObjectStore) => IDBRequest<T>,
-): Promise<T> {
-  const database = await open()
-  return new Promise<T>((resolve, reject) => {
-    const transaction = database.transaction(STORE, mode)
-    const request = work(transaction.objectStore(STORE))
-    transaction.oncomplete = () => {
-      resolve(request.result)
-    }
-    transaction.onerror = transaction.onabort = () => {
-      reject(transaction.error ?? new Error("The mat picture transaction failed"))
-    }
-  })
-}
+const { transact } = objectStore(DB_NAME, STORE, "mat picture")
 
 /** The picture as it is kept: the whole of it, its size, and where the player framed it. */
 interface Kept {

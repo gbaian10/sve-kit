@@ -17,7 +17,6 @@ interface Job {
   readonly resolve: (bytes: Uint8Array) => void
   readonly reject: (error: unknown) => void
 }
-const cacheInitializers = new WeakMap<CacheStorage, Promise<unknown>>()
 
 /** Bytes only: background work never decodes fragments or builds an image index. */
 export class MetadataBytes {
@@ -27,7 +26,6 @@ export class MetadataBytes {
   private readonly verified = new Set<string>()
   private readonly abort = new AbortController()
   private disposed = false
-  private readonly initialized: Promise<void>
   private readonly raw: RawBlobStore
 
   private readonly files: ReadonlyMap<string, JsonObject>
@@ -43,20 +41,6 @@ export class MetadataBytes {
     this.raw = new RawBlobStore(base, fetcher, storage, backgroundFetch, (file) => {
       this.rawMissed(file.sha256)
     })
-    if (storage) {
-      const scope = `${encodeURIComponent(base)}:`
-      const initialized = (cacheInitializers.get(storage) ?? Promise.resolve())
-        .then(async () => {
-          if (!this.active()) return
-          for (const name of await storage.keys())
-            if (name.startsWith(`sve-images-${scope}-`)) await storage.delete(name)
-        })
-        .catch(() => {
-          // A later session retries legacy cleanup if storage refuses it.
-        })
-      cacheInitializers.set(storage, initialized)
-      this.initialized = Promise.all([initialized, this.raw.ready]).then(() => undefined)
-    } else this.initialized = this.raw.ready
   }
 
   private active(): boolean {
@@ -143,7 +127,7 @@ export class MetadataBytes {
     const activeSignal = signal ? AbortSignal.any([this.abort.signal, signal]) : this.abort.signal
     if (!this.active()) throw new Error("snapshot replaced")
     activeSignal.throwIfAborted()
-    await this.initialized
+    await this.raw.ready
     if (!priority && !this.raw.persistent)
       throw new Error("persistent cache required for background fetch")
     let bytes: Uint8Array

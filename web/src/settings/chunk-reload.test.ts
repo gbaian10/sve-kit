@@ -37,13 +37,6 @@ it("reloads silently once per retired entry and lets a later deployment recover"
   await expect(recoverFromChunkError(entryA, currentPage)).resolves.toBe("entry-already-retried")
 })
 
-it("recovers a restored tab that previously retried with the old build's storage format", async () => {
-  // Builds served before the cache fix persisted this marker across browser restores.
-  sessionStorage.setItem("sve-kit:chunk-reloaded", "current")
-  probe(404)
-  await expect(recoverFromChunkError(entryA, currentPage)).resolves.toBe("reload-retired")
-})
-
 it("retries a failure on the current build once and reports it", async () => {
   probe(200)
   await expect(recoverFromChunkError(entryA, currentPage)).resolves.toBe("reload-current")

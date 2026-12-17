@@ -7,8 +7,6 @@ type ChunkErrorRecovery = "reload-retired" | "reload-current" | "entry-already-r
 function retriedEntries(): string[] {
   const stored = sessionStorage.getItem(RETRIED)
   if (stored === null) return []
-  // Older builds stored a single entry URL or the marker "current".
-  if (!stored.startsWith("[")) return [stored]
   const entries: unknown = JSON.parse(stored)
   if (!Array.isArray(entries) || !entries.every((entry) => typeof entry === "string")) {
     throw new Error("Invalid chunk reload history")

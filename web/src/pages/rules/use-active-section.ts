@@ -26,10 +26,10 @@ export function useActiveSection(ids: readonly string[]): string | undefined {
     window.addEventListener("scroll", schedule, { passive: true })
     window.addEventListener("resize", schedule)
     // Content still laying out (fonts, the chunk rendering) moves headings without any scroll.
-    const layout = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(schedule)
-    layout?.observe(document.body)
+    const layout = new ResizeObserver(schedule)
+    layout.observe(document.body)
     return () => {
-      layout?.disconnect()
+      layout.disconnect()
       cancelAnimationFrame(frame)
       window.removeEventListener("scroll", schedule)
       window.removeEventListener("resize", schedule)

@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event"
 import { afterEach, describe, expect, it } from "vitest"
 
 import { DEFAULT_PREFS, prefsStore } from "../../settings"
-import { readPrefs } from "../../settings/prefs-read-write"
+import { readPrefs } from "../../settings/prefs"
 import { renderInRouter } from "../../test-utils"
 import { AccountMenuPanel } from "./AccountMenuPanel"
 

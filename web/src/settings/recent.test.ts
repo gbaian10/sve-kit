@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { readRecent, RECENT_KEY } from "./recent-read"
-import { createRecentStore } from "./recent-storage"
+import { createRecentStore, readRecent, RECENT_KEY } from "./recent"
 
 class MemoryStorage implements Storage {
   private readonly map = new Map<string, string>()

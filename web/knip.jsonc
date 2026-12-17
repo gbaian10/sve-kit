@@ -1,5 +1,7 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
+  // Stores export their factory for tests and use it in place; that alone is not a reason to split a file.
+  "ignoreExportsUsedInFile": true,
   "ignore": [
     "tests/lint-fixtures/**",
     // wasm-bindgen output from `build:engine`; its exports are the engine's, not ours.
@@ -29,24 +31,19 @@
     // `screenshots` is a development-only CLI invoked by package scripts.
     "scripts/screenshots/main.ts",
   ],
-  "ignoreDependencies": ["@fontsource/ibm-plex-sans"],
   "entry": [
     "bench/driver.ts",
     // Vite loads the decoder identities during production builds.
     "scripts/decoder-identity.ts!",
-    // The battle Worker and screens (#2127, #2132) import the contract from here; nothing ships yet.
-    "src/battle/contract/index.ts!",
     "scripts/ci/public-junit-reporter.ts",
-    // Local battle entry; the battle screen imports it next (#2130), keep it in production analysis.
+    // The battle screen already imports these, but some exports are tested before it answers
+    // through them; they stay production entries until that work lands, then come off this list.
+    "src/battle/contract/index.ts!",
     "src/battle/engine/client.ts!",
-    // Playback order of one seat's updates; the battle screen and its audio (#2130, #2131) consume it next.
     "src/battle/presentation/queue.ts!",
-    // What a main-phase question lets a seat do; the battle screen answers through `act` next (#2130).
     "src/battle/view/actions.ts!",
-    // Readers of the selecting questions; the battle screen's next slices answer through them (#2130).
     "src/battle/view/choices.ts!",
     "src/battle/view/select.ts!",
-    // Readers of the remaining questions; the battle screen answers through them after that (#2130).
     "src/battle/view/arrange.ts!",
     "src/battle/view/payments.ts!",
     // Wrangler deploys this Worker for the preview host, so keep it in production analysis.
@@ -67,6 +64,4 @@
     "scripts/fixture/cards.ts",
     "scripts/fixture/view.ts",
   ],
-  // knip 6.38 does not know Bun's newer `bun check` and `bun fmt` commands and reads them as binaries.
-  "ignoreBinaries": ["check", "fmt"],
 }
