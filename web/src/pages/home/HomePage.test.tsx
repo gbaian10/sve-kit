@@ -6,6 +6,7 @@ import { buildSnapshot } from "../../../scripts/fixture/build"
 import { routes } from "../../app/routes"
 import { DEFAULT_PREFS, prefsStore, recentStore } from "../../settings"
 import { renderRoutes } from "../../test-utils"
+import { serveFiles } from "../../test-utils/fixture-fetch"
 import { TestSearchWorker } from "../../test-utils/search-worker"
 
 const built = await buildSnapshot({ encodeImage: () => Promise.resolve(new Uint8Array([1])) })
@@ -13,13 +14,7 @@ const built = await buildSnapshot({ encodeImage: () => Promise.resolve(new Uint8
 beforeEach(() => vi.stubGlobal("Worker", TestSearchWorker))
 
 beforeAll(() => {
-  vi.stubGlobal("fetch", (input: RequestInfo | URL) => {
-    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url
-    const bytes = built.files.get(url.replace(/^.*\/cdn\//u, ""))
-    return Promise.resolve(
-      bytes ? new Response(bytes.slice().buffer) : new Response(null, { status: 404 }),
-    )
-  })
+  serveFiles(built.files)
 })
 afterAll(() => {
   vi.unstubAllGlobals()

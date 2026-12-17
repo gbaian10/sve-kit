@@ -9,6 +9,7 @@ import { routes } from "../../app/routes"
 import { prefsStore } from "../../settings"
 import { renderRoutes } from "../../test-utils"
 import { TestAppWorker } from "../../test-utils/app-workers"
+import { serveFiles } from "../../test-utils/fixture-fetch"
 
 beforeEach(() => vi.stubGlobal("Worker", TestAppWorker))
 afterEach(() => vi.unstubAllGlobals())
@@ -17,13 +18,7 @@ const built = await buildSnapshot({ encodeImage: () => Promise.resolve(new Uint8
 
 it("says the cards could not load, keeps the pasted list and loads them on retry", async () => {
   let online = false
-  vi.stubGlobal("fetch", (input: RequestInfo | URL) => {
-    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url
-    const body = online ? built.files.get(url.replace(/^.*\/cdn\//u, "")) : undefined
-    return Promise.resolve(
-      body ? new Response(body.slice().buffer) : new Response(null, { status: 503 }),
-    )
-  })
+  serveFiles(built.files, () => (online ? undefined : new Response(null, { status: 503 })))
   prefsStore.set({ uiLanguage: "zh-TW" })
   await renderRoutes(routes, { initialEntries: ["/decks/import"] })
   const input = await screen.findByRole("textbox", { name: "牌組文字、分享碼或 DeckLog 代碼" })

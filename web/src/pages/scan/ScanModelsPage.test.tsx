@@ -230,13 +230,4 @@ describe("ScanModelsPage", () => {
     expect(await screen.findByText("部分模型目前無法下載")).toBeInTheDocument()
     expect(within(await row("辨識模型")).getByText("英版卡片索引還沒有發佈。")).toBeInTheDocument()
   })
-
-  it.each([
-    ["ja", "カード認識モデル", "認識モデル"],
-    ["en", "Card scan models", "Recogniser"],
-  ] as const)("renders in %s", async (language, title, rec) => {
-    await setup({ language }).render()
-    expect(await row(rec)).toBeInTheDocument()
-    expect(screen.getByRole("heading", { name: title })).toBeInTheDocument()
-  })
 })

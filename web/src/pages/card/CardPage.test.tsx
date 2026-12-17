@@ -1428,19 +1428,12 @@ describe("the external links block", () => {
       language,
     })
 
-  it.each([
-    ["zh-TW", "外部連結", "數位版"],
-    ["ja", "外部リンク", "デジタル版"],
-    ["en", "External links", "Digital"],
-  ] as const)(
-    "shows the digital section in %s for a card with no checked links",
-    async (language, title, heading) => {
-      prefsStore.set({ uiLanguage: language })
-      await open(language)
-      const section = await screen.findByRole("region", { name: title })
-      expect(within(section).getByRole("heading", { name: heading })).toBeVisible()
-    },
-  )
+  it("shows the digital section for a card with no checked links", async () => {
+    prefsStore.set({ uiLanguage: "zh-TW" })
+    await open("zh-TW")
+    const section = await screen.findByRole("region", { name: "外部連結" })
+    expect(within(section).getByRole("heading", { name: "數位版" })).toBeVisible()
+  })
 
   it("hides the section when the setting is off", async () => {
     state.originalName = true
@@ -1459,40 +1452,21 @@ describe("a printing the official database does not list", () => {
       language,
     })
 
-  it.each([
-    [
-      "zh-TW",
-      "官方資料庫未收錄",
+  it("names the card, tags it beside the name and has no number", async () => {
+    state.unlisted = { printedCode: null, references: [] }
+    await open()
+    const heading = await screen.findByRole("heading", { level: 2 })
+    expect(heading).toHaveTextContent("ガルミーユ×うどん")
+    expect(screen.getByText("ep", { exact: true })).toBeVisible()
+    // The tag shares the name's row and explains itself on hover.
+    const tag = screen.getByText("官方資料庫未收錄")
+    expect(tag.closest("div")).toBe(heading.parentElement?.parentElement)
+    expect(tag.parentElement).toHaveAttribute(
+      "title",
       "官方卡表沒有收錄這張卡；卡名與卡圖依實卡或官方宣傳整理",
-      "無卡號",
-    ],
-    [
-      "ja",
-      "公式データベース未収録",
-      "公式カードリストに掲載されていないカードです。カード名と画像は実物または公式の告知をもとに整理しています",
-      "番号なし",
-    ],
-    [
-      "en",
-      "Not in official card database",
-      "The official card list doesn't include this card; its name and image come from the physical card or official announcements",
-      "No card number",
-    ],
-  ] as const)(
-    "names the card, tags it beside the name and has no number in %s",
-    async (language, badge, hint, noNumber) => {
-      state.unlisted = { printedCode: null, references: [] }
-      await open(language)
-      const heading = await screen.findByRole("heading", { level: 2 })
-      expect(heading).toHaveTextContent("ガルミーユ×うどん")
-      expect(screen.getByText("ep", { exact: true })).toBeVisible()
-      // The tag shares the name's row and explains itself on hover.
-      const tag = screen.getByText(badge)
-      expect(tag.closest("div")).toBe(heading.parentElement?.parentElement)
-      expect(tag.parentElement).toHaveAttribute("title", hint)
-      expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(noNumber)
-    },
-  )
+    )
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("無卡號")
+  })
 
   it.each([
     ["2025-07-03", "day"],

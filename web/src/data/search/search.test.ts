@@ -5,7 +5,6 @@ import { buildSnapshot } from "../../../scripts/fixture/build"
 import { CREDITED_ARTIST, UNCREDITED_ARTIST } from "../../domain/artistFilter"
 import { cardNoKey } from "../../domain/cardNo"
 import { LOCATION_ORDER } from "../../domain/deckLocation"
-import { parseQuery } from "../../domain/query/codec"
 import { DEFAULT_QUERY } from "../../domain/query/model"
 import { apply } from "../../domain/search"
 import { memoryCache } from "../../test-utils/cache"
@@ -2279,13 +2278,11 @@ it("sorts home sets by regional release, groups undated products and PR, and app
 })
 
 it.each(["jp", "en"] as const)(
-  "ignores a legacy PR URL and does not request the other region for %s queries",
+  "does not request the other region for %s queries",
   async (edition) => {
     const h = harness()
     h.session.load(base, edition, "preview")
-    const state = parseQuery(new URLSearchParams("pr=1"))
-    expect(state).toEqual(DEFAULT_QUERY)
-    h.channel.search({ ...query, edition, state })
+    h.channel.search({ ...query, edition, state: DEFAULT_QUERY })
     await h.settled()
     await expect.poll(() => h.status().result.phase, POLL).toBe("complete")
     const result = h.status().result

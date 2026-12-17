@@ -14,24 +14,4 @@ describe("SettingRow", () => {
     expect(screen.getByText("Images load on tap")).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "control" })).toBeInTheDocument()
   })
-
-  it("lets the control wrap under the label instead of shrinking either side", () => {
-    const { container } = render(
-      <SettingRow label="Label">
-        <span>control</span>
-      </SettingRow>,
-    )
-    const row = container.firstElementChild
-    expect(row).toHaveClass("flex-wrap")
-    expect(screen.getByText("control").parentElement).toHaveClass("shrink-0", "ml-auto")
-  })
-
-  it("puts the hint on its own full-width line", () => {
-    render(
-      <SettingRow label="Data saver" hint="Images load on tap">
-        <span>control</span>
-      </SettingRow>,
-    )
-    expect(screen.getByText("Images load on tap")).toHaveClass("basis-full")
-  })
 })

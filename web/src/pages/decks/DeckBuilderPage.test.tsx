@@ -23,6 +23,7 @@ import type { UiLanguage } from "../../i18n"
 import { decksStore, DEFAULT_PREFS, prefsStore } from "../../settings"
 import { renderRoutes } from "../../test-utils"
 import { TestAppWorker } from "../../test-utils/app-workers"
+import { serveFiles } from "../../test-utils/fixture-fetch"
 
 beforeEach(() => vi.stubGlobal("Worker", TestAppWorker))
 
@@ -65,13 +66,7 @@ const built = await buildSnapshot({
 })
 
 beforeAll(() => {
-  vi.stubGlobal("fetch", (input: RequestInfo | URL) => {
-    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url
-    const bytes = built.files.get(url.replace(/^.*\/cdn\//u, ""))
-    return Promise.resolve(
-      bytes ? new Response(bytes.slice().buffer) : new Response(null, { status: 404 }),
-    )
-  })
+  serveFiles(built.files)
 })
 afterAll(() => {
   vi.unstubAllGlobals()

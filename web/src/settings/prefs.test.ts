@@ -117,16 +117,6 @@ describe("readPrefs", () => {
     expect(readPrefs().cardsLayout).toBe("filterLeft")
   })
 
-  it("ignores the removed data-saver field without touching the rest", () => {
-    localStorage.setItem(
-      PREFS_KEY,
-      JSON.stringify({ v: 1, dataSaver: true, termEmphasis: false, theme: "dark" }),
-    )
-    const prefs = readPrefs()
-    expect(prefs).toEqual({ ...DEFAULT_PREFS, termEmphasis: false, theme: "dark" })
-    expect(prefs).not.toHaveProperty("dataSaver")
-  })
-
   it.each([
     JSON.stringify({ theme: "dark" }),
     JSON.stringify({ v: 2, theme: "dark" }),

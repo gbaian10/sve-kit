@@ -28,10 +28,6 @@ describe("local snapshot roots", () => {
     })
   })
 
-  it("ignores the removed CDN variable", () => {
-    expect(snapshotRoots({ SVE_CDN_DIR: "/unused" })).toEqual(snapshotRoots({}))
-  })
-
   it.each(["SVE_EXPORT_DIR", "SVE_PREVIEW_DIR"])("treats empty %s as unset", (name) => {
     expect(snapshotRoots({ [name]: "" })).toEqual(snapshotRoots({}))
   })

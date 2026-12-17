@@ -15,6 +15,7 @@ import {
 import { readPrefs } from "../../settings/prefs"
 import { renderRoutes } from "../../test-utils"
 import { TestAppWorker } from "../../test-utils/app-workers"
+import { serveFiles } from "../../test-utils/fixture-fetch"
 
 // The first case pays for the cold snapshot load, which stretches on a busy machine.
 vi.setConfig({ testTimeout: 15_000 })
@@ -40,7 +41,8 @@ let desktop = true
 let sidebarWidth = false
 const matchMedia = (query: string): MediaQueryList =>
   ({
-    matches: sidebarWidth && query.includes("1180px"),
+    // Reduced motion closes the drawer without waiting out its exit animation.
+    matches: (sidebarWidth && query.includes("1180px")) || query.includes("prefers-reduced-motion"),
     media: query,
     onchange: null,
     addEventListener: () => undefined,
@@ -49,13 +51,7 @@ const matchMedia = (query: string): MediaQueryList =>
   }) as unknown as MediaQueryList
 
 beforeAll(() => {
-  vi.stubGlobal("fetch", (input: RequestInfo | URL) => {
-    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url
-    const bytes = built.files.get(url.replace(/^.*\/cdn\//u, ""))
-    return Promise.resolve(
-      bytes ? new Response(bytes.slice().buffer) : new Response(null, { status: 404 }),
-    )
-  })
+  serveFiles(built.files)
   vi.stubGlobal("matchMedia", matchMedia)
 })
 afterAll(() => {

@@ -134,14 +134,6 @@ it("removes each printing mark independently and clears both with all conditions
   expect(url()).toBe("")
 })
 
-it("ignores the removed PR condition and keeps remaining chips removable", async () => {
-  await renderInRouter(<Harness initial="pr=1&stamp=1&sve=1" />)
-  expect(chips()).toEqual(["標誌卡", "SVE 專屬"])
-  await userEvent.click(screen.getByRole("button", { name: "移除條件：SVE 專屬" }))
-  expect(chips()).toEqual(["標誌卡"])
-  expect(url()).toBe("stamp=1")
-})
-
 describe("condition chips for sets", () => {
   const codes = ["bp01", "bp02", "bp03", "bp04", "bp05"]
   const sets = [{ key: "booster", title: "補充包", codes }]

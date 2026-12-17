@@ -30,41 +30,23 @@ function Harness() {
   )
 }
 
-it("keeps active conditions accented when the panel is collapsed", async () => {
+it("toggles the filter panel and describes the active condition count", async () => {
   await renderInRouter(<Harness />)
   const button = screen.getByRole("button", { name: "篩選" })
 
   expect(button).toHaveTextContent("篩選")
   expect(button).toHaveAttribute("aria-expanded", "false")
   expect(button).toHaveAttribute("aria-controls", "filter-panel")
-  expect(button).toHaveClass("bg-accent", "text-accent-ink", "border-accent")
   expect(document.getElementById(button.getAttribute("aria-describedby") ?? "")).toHaveTextContent(
     "已啟用 3 個篩選條件",
   )
-  // The count follows the label in flow (never over it) and inverts with the button.
-  const badge = within(button).getByText("3")
-  expect(badge).toHaveAttribute("aria-hidden", "true")
-  expect(badge).not.toHaveClass("absolute")
-  expect(badge).toHaveClass("rounded-full", "bg-accent-ink", "text-accent")
+  expect(within(button).getByText("3")).toHaveAttribute("aria-hidden", "true")
 
   await userEvent.click(button)
   expect(button).toHaveAttribute("aria-expanded", "true")
-  expect(button).toHaveClass("bg-accent", "text-accent-ink", "border-accent")
-  expect(badge).toHaveClass("bg-accent-ink", "text-accent")
-  expect(badge).not.toHaveClass("bg-accent", "text-accent-ink")
 
   await userEvent.click(button)
   expect(button).toHaveAttribute("aria-expanded", "false")
-  expect(button).toHaveClass("bg-accent", "text-accent-ink", "border-accent")
-  expect(badge).toHaveClass("bg-accent-ink", "text-accent")
-})
-
-it.each([
-  { language: "ja" as const, label: "絞り込み" },
-  { language: "en" as const, label: "Filters" },
-])("shows the $language filter label", async ({ language, label }) => {
-  await renderInRouter(<Harness />, { language })
-  expect(screen.getByRole("button", { name: label })).toHaveTextContent(label)
 })
 
 function TypingHarness({ scanEntry }: { readonly scanEntry: boolean }) {

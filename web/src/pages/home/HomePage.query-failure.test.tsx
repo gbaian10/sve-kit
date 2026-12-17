@@ -7,6 +7,7 @@ import { routes } from "../../app/routes"
 import { type JsonObject, stringValue } from "../../data"
 import { prefsStore, recentStore } from "../../settings"
 import { renderRoutes } from "../../test-utils"
+import { serveFiles } from "../../test-utils/fixture-fetch"
 import { TestSearchWorker } from "../../test-utils/search-worker"
 
 const built = await buildSnapshot({ encodeImage: () => Promise.resolve(new Uint8Array([1])) })
@@ -23,15 +24,7 @@ it("shows effect-query failures after readiness and retries without losing histo
       .map((file) => stringValue(file["path"])),
   )
   let broken = false
-  vi.stubGlobal("fetch", (input: RequestInfo | URL) => {
-    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url
-    const key = url.replace(/^.*\/cdn\//u, "")
-    if (broken && metadata.has(key)) return Promise.resolve(new Response("{}"))
-    const body = built.files.get(key)
-    return Promise.resolve(
-      body ? new Response(body.slice().buffer) : new Response(null, { status: 404 }),
-    )
-  })
+  serveFiles(built.files, (path) => (broken && metadata.has(path) ? new Response("{}") : undefined))
   prefsStore.set({ uiLanguage: "zh-TW" })
   const { router } = await renderRoutes(routes, { initialEntries: ["/"] })
   const user = userEvent.setup()

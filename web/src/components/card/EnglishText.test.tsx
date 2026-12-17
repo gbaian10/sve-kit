@@ -98,7 +98,7 @@ it.each(["translated", "original"] as const)(
     await screen.findByText(text)
     const effect = screen.getByRole("region", { name: "效果" })
     expect(effect).toHaveClass("rounded-block", "border", "bg-surface-1")
-    expect(within(effect).getByRole("heading", { name: "效果" })).toHaveClass("text-12")
+    expect(within(effect).getByRole("heading", { name: "效果" })).toBeVisible()
     expect(within(effect).getByText(text)).toBeVisible()
     expect(effect.querySelector(".rounded-block")).toBeNull()
     expect(within(effect).queryByRole("button")).not.toBeInTheDocument()

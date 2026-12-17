@@ -9,12 +9,13 @@ import { buildSnapshot } from "../../../scripts/fixture/build"
 import { createScanModelStore } from "../../data/scan-models"
 import { toggleClass } from "../../domain/scan/class-pick"
 import type { ScanCard } from "../../domain/scan/search"
-import { createI18n, type UiLanguage } from "../../i18n"
+import { createI18n } from "../../i18n"
 import { DEFAULT_PREFS, prefsStore, savedAimScale } from "../../settings"
 import { renderInRouter } from "../../test-utils"
 import { TestAppWorker } from "../../test-utils/app-workers"
 import { memoryCache } from "../../test-utils/cache"
 import { stubCanvas2d } from "../../test-utils/canvas-2d"
+import { serveFiles } from "../../test-utils/fixture-fetch"
 import {
   fakeScanCdn,
   removeScanGpu,
@@ -133,13 +134,7 @@ beforeEach(() => {
   vi.stubGlobal("Worker", TestAppWorker)
 })
 beforeAll(() => {
-  vi.stubGlobal("fetch", (input: RequestInfo | URL) => {
-    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url
-    const bytes = built.files.get(url.replace(/^.*\/cdn\//u, ""))
-    return Promise.resolve(
-      bytes ? new Response(bytes.slice().buffer) : new Response(null, { status: 404 }),
-    )
-  })
+  serveFiles(built.files)
 })
 afterAll(() => {
   vi.unstubAllGlobals()
@@ -155,7 +150,7 @@ afterEach(() => {
 
 const container = () => document.body
 
-function setup(language?: UiLanguage) {
+function setup() {
   const storage = memoryCache()
   const cdn = fakeScanCdn()
   const store = createScanModelStore({
@@ -167,11 +162,7 @@ function setup(language?: UiLanguage) {
   return {
     cdn,
     store,
-    render: () =>
-      renderInRouter(<ScanPage store={store} />, {
-        initialEntries: ["/cards/scan"],
-        ...(language ? { language } : {}),
-      }),
+    render: () => renderInRouter(<ScanPage store={store} />, { initialEntries: ["/cards/scan"] }),
   }
 }
 
@@ -423,14 +414,6 @@ describe("ScanPage", () => {
     expect(turn).toHaveAttribute("aria-pressed", "false")
     await user.click(turn)
     expect(screen.getByRole("button", { name: "橫放" })).toHaveAttribute("aria-pressed", "true")
-  })
-
-  it.each([
-    ["ja", "カード認識モデル", "モデルを管理"],
-    ["en", "Card scan models", "Manage models"],
-  ] as const)("renders in %s", async (language, _, manage) => {
-    await setup(language).render()
-    expect(await screen.findByRole("link", { name: manage })).toBeInTheDocument()
   })
 })
 

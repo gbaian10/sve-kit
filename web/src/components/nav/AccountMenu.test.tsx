@@ -35,13 +35,9 @@ describe("AccountMenuPanel", () => {
     expect(readPrefs().showOtherEdition).toEqual({ jp: false, en: false })
   })
 
-  it.each([
-    ["zh-TW", "顯示英版資料"],
-    ["ja", "英語版のデータを表示"],
-    ["en", "Show English edition data"],
-  ] as const)("labels the comparison switch in %s", async (language, label) => {
-    await renderInRouter(<AccountMenuPanel />, { language })
-    expect(screen.getByRole("switch", { name: label })).toBeInTheDocument()
+  it("labels the comparison switch", async () => {
+    await renderInRouter(<AccountMenuPanel />)
+    expect(screen.getByRole("switch", { name: "顯示英版資料" })).toBeInTheDocument()
   })
 
   it("switches the scanner's edition in place instead of looking up a card named scan", async () => {

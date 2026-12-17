@@ -69,18 +69,26 @@ async function pairingCase(blocked?: {
   return { client, resolver, texts }
 }
 
-it("pairs printed sections by ordinal and keeps printed-only sections in the final original box", async () => {
-  const { client, resolver } = await pairingCase()
-  await renderInRouter(
+/** The latest revision's effect, paired with the printed one unless `paired` is false. */
+function renderEffect(
+  { client, resolver }: Pick<Awaited<ReturnType<typeof pairingCase>>, "client" | "resolver">,
+  paired = true,
+) {
+  return renderInRouter(
     <CardText
       client={client}
       edition="jp"
       owner={latest}
-      printed={printed}
+      {...(paired ? { printed } : {})}
       field="effect"
       sharedResolver={resolver}
     />,
   )
+}
+
+it("pairs printed sections by ordinal and keeps printed-only sections in the final original box", async () => {
+  const { client, resolver } = await pairingCase()
+  await renderEffect({ client, resolver })
   const region = screen.getByRole("region", { name: "效果" })
   const first = within(region).getByText("第一段譯文").closest("[data-section]")
   const third = within(region).getByText("第三段譯文").closest("[data-section]")
@@ -113,16 +121,7 @@ it("does not create an empty original effect box when printed wording only has s
   const effect = texts.get("printed:effect:null")
   if (!effect) throw new Error("printed effect missing")
   texts.set("printed:effect:null", { ...effect, original: selected("").original })
-  await renderInRouter(
-    <CardText
-      client={client}
-      edition="jp"
-      owner={latest}
-      printed={printed}
-      field="effect"
-      sharedResolver={resolver}
-    />,
-  )
+  await renderEffect({ client, resolver })
   const region = screen.getByRole("region", { name: "效果" })
   expect(region.querySelectorAll("[data-original]")).toHaveLength(2)
   expect(within(region).getByText("Printed third")).toBeVisible()
@@ -139,16 +138,7 @@ it.each(["latest", "printed"] as const)(
     // Requests start after paint; rejection may happen before the resolver subscribes.
     void request.catch(() => undefined)
     const { client, resolver } = await pairingCase({ owner, request })
-    await renderInRouter(
-      <CardText
-        client={client}
-        edition="jp"
-        owner={latest}
-        printed={printed}
-        field="effect"
-        sharedResolver={resolver}
-      />,
-    )
+    await renderEffect({ client, resolver })
     const region = screen.getByRole("region", { name: "效果" })
     const otherText = owner === "printed" ? "第三段譯文" : "Printed third"
     expect(within(region).getByText(otherText)).toBeVisible()
@@ -167,15 +157,7 @@ it.each(["latest", "printed"] as const)(
 it("keeps a multi-line effect translation and its full original in one box", async () => {
   const { client, resolver, texts } = await pairingCase()
   texts.set("latest:effect:null", selected("一行目\n二行目\n三行目", "第一行\n第二行\n第三行"))
-  const view = await renderInRouter(
-    <CardText
-      client={client}
-      edition="jp"
-      owner={latest}
-      field="effect"
-      sharedResolver={resolver}
-    />,
-  )
+  const view = await renderEffect({ client, resolver }, false)
   const region = screen.getByRole("region", { name: "效果" })
   expect(region.querySelectorAll("[data-original]")).toHaveLength(1)
   expect([...region.querySelectorAll("p[lang]")].map((p) => p.textContent)).toEqual([
@@ -184,15 +166,7 @@ it("keeps a multi-line effect translation and its full original in one box", asy
   ])
   view.unmount()
   texts.set("latest:effect:null", selected("一行目\n二行目\n三行目", "第一行\n第二行"))
-  await renderInRouter(
-    <CardText
-      client={client}
-      edition="jp"
-      owner={latest}
-      field="effect"
-      sharedResolver={resolver}
-    />,
-  )
+  await renderEffect({ client, resolver }, false)
   const whole = screen.getByRole("region", { name: "效果" })
   expect(whole.querySelectorAll("[data-original]")).toHaveLength(1)
   expect([...whole.querySelectorAll("p[lang]")].map((p) => p.textContent)).toEqual([
@@ -215,16 +189,7 @@ it.each([true, false])(
     })
     texts.set("latest:section:3", selected("Latest section one\nLatest section two"))
     texts.set("printed:section:3", selected("Printed section one\nPrinted section two"))
-    await renderInRouter(
-      <CardText
-        client={client}
-        edition="jp"
-        owner={latest}
-        printed={printed}
-        field="effect"
-        sharedResolver={resolver}
-      />,
-    )
+    await renderEffect({ client, resolver })
     const region = screen.getByRole("region", { name: "效果" })
     expect([...region.querySelectorAll("p[lang]")].map((p) => p.textContent)).toEqual([
       "Latest one\nLatest two",
@@ -242,16 +207,7 @@ it.each([false, true])(
     const { client, resolver, texts } = await pairingCase()
     texts.set("latest:section:3", selected("Latest A\nLatest B", "甲\n乙"))
     texts.set("printed:section:3", selected("Printed A\nPrinted B"))
-    await renderInRouter(
-      <CardText
-        client={client}
-        edition="jp"
-        owner={latest}
-        {...(borrowed ? { printed } : {})}
-        field="effect"
-        sharedResolver={resolver}
-      />,
-    )
+    await renderEffect({ client, resolver }, borrowed)
     const region = screen.getByRole("region", { name: "效果" })
     const section = [...region.querySelectorAll<HTMLElement>("[data-section]")].find((candidate) =>
       [...candidate.querySelectorAll("p[lang]")].some(
@@ -286,16 +242,7 @@ it.each([false, true])(
     })
     texts.set("latest:section:3", selected("Latest section A\nLatest section B", "段落甲\n段落乙"))
     texts.set("printed:section:3", selected(printedSection))
-    await renderInRouter(
-      <CardText
-        client={client}
-        edition="jp"
-        owner={latest}
-        printed={printed}
-        field="effect"
-        sharedResolver={resolver}
-      />,
-    )
+    await renderEffect({ client, resolver })
     const region = screen.getByRole("region", { name: "效果" })
     expect([...region.querySelectorAll("p[lang]")].map((p) => p.textContent)).toEqual(
       differentLineCounts

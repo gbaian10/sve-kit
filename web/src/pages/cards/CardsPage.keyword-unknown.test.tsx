@@ -6,6 +6,7 @@ import { CARDS } from "../../../scripts/fixture/cards"
 import { routes } from "../../app/routes"
 import { DEFAULT_PREFS, prefsStore } from "../../settings"
 import { renderRoutes } from "../../test-utils"
+import { serveFiles } from "../../test-utils/fixture-fetch"
 import { TestSearchWorker } from "../../test-utils/search-worker"
 
 // A separate root lifetime keeps this alternate snapshot isolated from the default page fixture.
@@ -18,13 +19,9 @@ let indexRequests = 0
 
 beforeAll(() => {
   vi.stubGlobal("Worker", TestSearchWorker)
-  vi.stubGlobal("fetch", (input: RequestInfo | URL) => {
-    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url
-    if (url.endsWith("/snapshots/versions/index.json")) indexRequests++
-    const bytes = built.files.get(url.replace(/^.*\/cdn\//u, ""))
-    return Promise.resolve(
-      bytes ? new Response(bytes.slice().buffer) : new Response(null, { status: 404 }),
-    )
+  serveFiles(built.files, (path) => {
+    if (path === "snapshots/versions/index.json") indexRequests++
+    return undefined
   })
 })
 afterAll(() => {

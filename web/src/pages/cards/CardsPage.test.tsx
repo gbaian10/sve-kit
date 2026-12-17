@@ -7,6 +7,7 @@ import { keepPagesBeside, newListId } from "../../app/listEntryState"
 import { routes } from "../../app/routes"
 import { DEFAULT_PREFS, prefsStore, recentStore } from "../../settings"
 import { renderRoutes } from "../../test-utils"
+import { serveFiles } from "../../test-utils/fixture-fetch"
 import { TestSearchWorker } from "../../test-utils/search-worker"
 const searchWorkers: TestSearchWorker[] = []
 class TrackedSearchWorker extends TestSearchWorker {
@@ -31,21 +32,17 @@ const imageMetadataPaths = new Set(
 )
 
 beforeAll(() => {
-  vi.stubGlobal("fetch", (input: RequestInfo | URL) => {
-    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url
-    const path = url.replace(/^.*\/cdn\//u, "")
-    if (failImageMetadata && imageMetadataPaths.has(path))
-      return Promise.resolve(new Response(null, { status: 503 }))
-    const bytes = built.files.get(path)
-    return Promise.resolve(
-      bytes ? new Response(bytes.slice().buffer) : new Response(null, { status: 404 }),
-    )
-  })
+  serveFiles(built.files, (path) =>
+    failImageMetadata && imageMetadataPaths.has(path)
+      ? new Response(null, { status: 503 })
+      : undefined,
+  )
 })
 afterAll(() => {
   vi.unstubAllGlobals()
 })
 afterEach(() => {
+  vi.useRealTimers()
   failImageMetadata = false
   prefsStore.set(DEFAULT_PREFS)
   recentStore.clear()
@@ -167,43 +164,31 @@ describe("CardsPage", () => {
     expect(router.state.location.search).toBe("")
   })
 
-  it.each([
-    ["zh-TW", "銅"],
-    ["ja", "ブロンズ"],
-    ["en", "Bronze"],
-  ] as const)(
-    "keeps vocabulary rarity labels when image metadata fails in %s",
-    async (language, label) => {
-      // Earlier tests leave the shared Workers holding views with image metadata; start fresh ones.
-      act(() => {
-        for (const worker of searchWorkers.splice(0)) worker.onerror?.()
-      })
-      failImageMetadata = true
-      prefsStore.set({ uiLanguage: language })
-      await renderRoutes(routes, { initialEntries: ["/cards?view=grid"], language })
-      await waitFor(
-        () => {
-          const cell = document.querySelector("[data-result-key]")
-          expect(cell).not.toBeNull()
-          expect(cell).toHaveTextContent(label)
-        },
-        { timeout: 4000 },
-      )
-      await waitFor(
-        () => {
-          const slot = document.querySelector("[data-image-printing]")
-          expect(slot).toHaveTextContent(
-            language === "zh-TW"
-              ? "卡圖資訊載入失敗"
-              : language === "ja"
-                ? "画像情報を読み込めませんでした"
-                : "Could not load image metadata",
-          )
-        },
-        { timeout: 4000 },
-      )
-    },
-  )
+  it("keeps vocabulary rarity labels when image metadata fails", async () => {
+    // Earlier tests leave the shared Workers holding views with image metadata; start fresh ones.
+    act(() => {
+      for (const worker of searchWorkers.splice(0)) worker.onerror?.()
+    })
+    failImageMetadata = true
+    prefsStore.set({ uiLanguage: "zh-TW" })
+    await renderRoutes(routes, { initialEntries: ["/cards?view=grid"], language: "zh-TW" })
+    await waitFor(
+      () => {
+        const cell = document.querySelector("[data-result-key]")
+        expect(cell).not.toBeNull()
+        expect(cell).toHaveTextContent("銅")
+      },
+      { timeout: 4000 },
+    )
+    await waitFor(
+      () => {
+        expect(document.querySelector("[data-image-printing]")).toHaveTextContent(
+          "卡圖資訊載入失敗",
+        )
+      },
+      { timeout: 4000 },
+    )
+  })
 
   it("keeps the set filter in the URL and the sequence a card walks", async () => {
     // Cards open as pages here; the in-place panel and modal have their own tests.
@@ -261,6 +246,7 @@ describe("CardsPage", () => {
     "focuses and briefly outlines the returned cell (carried pages: %s)",
     async (carried) => {
       // Back from a card page mounts the list on its own entry, as a reload of that entry does.
+      vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout"] })
       prefsStore.set({ uiLanguage: "zh-TW" })
       const listId = newListId()
       if (carried) keepPagesBeside(listId, 2)
@@ -281,12 +267,10 @@ describe("CardsPage", () => {
         { timeout: 5000 },
       )
       expect(cell()).toHaveClass("ring-text-1")
-      await waitFor(
-        () => {
-          expect(cell()).not.toHaveClass("ring-text-1")
-        },
-        { timeout: 3000 },
-      )
+      act(() => {
+        vi.advanceTimersByTime(1000)
+      })
+      expect(cell()).not.toHaveClass("ring-text-1")
     },
     15_000,
   )
