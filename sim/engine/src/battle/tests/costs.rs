@@ -317,6 +317,11 @@ fn wire_costs_refuse_numbers_beyond_the_safe_range_without_clamping() {
     let too_large = MAX_SAFE_INTEGER.checked_add(1).unwrap();
     for line in [
         native::CostLine::Pp(native::PpQuote::Known(i64::MAX)),
+        native::CostLine::Pp(native::PpQuote::Variable {
+            fixed: 0,
+            copies: 1,
+            x: Some(too_large),
+        }),
         native::CostLine::Move {
             cards: Some(too_large),
         },

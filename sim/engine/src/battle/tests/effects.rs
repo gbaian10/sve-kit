@@ -400,11 +400,13 @@ fn wire_installed_effects_refuse_inexact_numbers_without_clamping_or_truncating(
         result[0].pointer("/change/change/threshold"),
         Some(&json!(MAX_SAFE_INTEGER))
     );
-    observed.players[0].effects = vec![effect(cap(MAX_SAFE_INTEGER + 1, 0))];
-    assert_eq!(
-        project(fixture().unwrap(), &observed),
-        Err(ProjectionError::Range)
-    );
+    for change in [cap(MAX_SAFE_INTEGER + 1, 0), cap(0, MAX_SAFE_INTEGER + 1)] {
+        observed.players[0].effects = vec![effect(change)];
+        assert_eq!(
+            project(fixture().unwrap(), &observed),
+            Err(ProjectionError::Range)
+        );
+    }
 }
 
 #[test]
