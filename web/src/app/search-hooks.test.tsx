@@ -470,7 +470,7 @@ it("visible ability previews stay complete during replacement but never cross ed
   expect(result.current).toMatchObject({ phase: "error", error: { kind: "edition-not-ready" } })
 })
 
-it("combines view images with nearby fallback faces and drops them on snapshot changes", async () => {
+it("requests and prioritizes visible result images and drops old faces on snapshot changes", async () => {
   const observers: {
     callback: IntersectionObserverCallback
     nodes: Set<Element>
@@ -500,6 +500,7 @@ it("combines view images with nearby fallback faces and drops them on snapshot c
     const { view, images, imageRoot } = useListView(
       { ...query, state: { ...DEFAULT_QUERY, text: filtered ? "synthetic" : "" } },
       1,
+      { viewportImages: true },
     )
     return (
       <>
@@ -521,6 +522,9 @@ it("combines view images with nearby fallback faces and drops them on snapshot c
           ))}
           <output data-testid="known">
             {["p", "q", "r"].filter((id) => images?.known?.(id, "f")).join(",")}
+          </output>
+          <output data-testid="high">
+            {["p", "q", "r"].filter((id) => images?.priority(id, "f") === "high").join(",")}
           </output>
         </div>
       </>
@@ -553,10 +557,22 @@ it("combines view images with nearby fallback faces and drops them on snapshot c
     })
   }
   const imagesRequests = () => fake.requests.filter((request) => request.kind === "images")
-  near("p", window.innerHeight)
   await waitFor(() => {
-    expect(imagesRequests().at(-1)).toMatchObject({ printingIds: ["p"] })
+    expect(observers.some((observer) => observer.nodes.has(screen.getByTestId("p")))).toBe(true)
   })
+  vi.useFakeTimers()
+  try {
+    near("p", window.innerHeight)
+    act(() => {
+      vi.advanceTimersByTime(300)
+    })
+    expect(imagesRequests()).toHaveLength(0)
+  } finally {
+    vi.useRealTimers()
+  }
+  near("p", 0)
+  expect(imagesRequests().at(-1)).toMatchObject({ printingIds: ["p"] })
+  expect(screen.getByTestId("high")).toHaveTextContent(/^p$/)
   expect(observers.some((observer) => observer.nodes.has(screen.getByTestId("outside")))).toBe(
     false,
   )
@@ -575,36 +591,20 @@ it("combines view images with nearby fallback faces and drops them on snapshot c
   }
   answerImages("p")
   expect(screen.getByTestId("known")).toHaveTextContent("p")
-  expect(observers.some((observer) => observer.nodes.has(screen.getByTestId("p")))).toBe(false)
   near("q", 0)
-  await waitFor(() => {
-    expect(imagesRequests().at(-1)).toMatchObject({ printingIds: ["q"] })
-  })
+  expect(imagesRequests().at(-1)).toMatchObject({ printingIds: ["q"] })
   answerImages("q")
   expect(screen.getByTestId("known")).toHaveTextContent("p,q")
+  near("r", 0)
+  expect(imagesRequests().at(-1)).toMatchObject({ printingIds: ["r"] })
+  answerImages("r")
+  expect(screen.getByTestId("known")).toHaveTextContent("p,q,r")
   const count = imagesRequests().length
-  vi.useFakeTimers()
-  try {
-    near("r", 0)
-    answerViews(
-      [],
-      ["p", "q", "r"],
-      [{ printingId: "r", faceId: "f", intId: 3, ordinal: 0, asset: { availability: "missing" } }],
-    )
-    expect(screen.getByTestId("known")).toHaveTextContent("p,q,r")
-    act(() => {
-      vi.advanceTimersByTime(1000)
-    })
-    expect(imagesRequests()).toHaveLength(count)
-  } finally {
-    vi.useRealTimers()
-  }
   act(() => {
     screen.getByRole("button", { name: "Filter" }).click()
   })
   answerViews([], ["p", "q"])
   expect(screen.getByTestId("known")).toHaveTextContent("p,q")
-  expect(observers.some((observer) => observer.nodes.has(screen.getByTestId("p")))).toBe(false)
   expect(imagesRequests()).toHaveLength(count)
   act(() => {
     window.dispatchEvent(new Event("online"))
@@ -623,6 +623,7 @@ it("keeps rarity and type lists pending independently of the basic set and class
   const basic = requests.findLast((request) => request.query.state.rarities.length === 0)
   const rarity = requests.findLast((request) => request.query.state.rarities.includes("pr"))
   if (!basic || !rarity) throw new Error("missing option requests")
+  expect([basic, rarity]).toMatchObject([{ viewportImages: true }, { viewportImages: true }])
   const keywords = [
     {
       id: "kw:synthetic",

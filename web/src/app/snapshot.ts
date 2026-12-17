@@ -327,11 +327,11 @@ export function useSearch(query: SearchQuery | null) {
   }, [channel, key])
   return useSyncExternalStore(channel.subscribe, channel.getStatus, channel.getStatus)
 }
-function useSearchView(query: SearchQuery) {
+function useSearchOptionsView(query: SearchQuery) {
   const { channel, status } = useWorkerChannel()
   const key = JSON.stringify(query)
   useEffect(() => {
-    channel.view(JSON.parse(key) as SearchQuery)
+    channel.view(JSON.parse(key) as SearchQuery, { viewportImages: true })
   }, [channel, key])
   const channelState = useSyncExternalStore(channel.subscribe, channel.getStatus, channel.getStatus)
   const matches = JSON.stringify(channelState.lastInput) === key
@@ -342,10 +342,13 @@ function useSearchView(query: SearchQuery) {
       ? channelState.previous
       : channelState.result
   const view = result.phase === "complete" ? result.view : undefined
-  const images = useMemo(() => (view ? viewImages(view) : undefined), [view])
-  return { result, view, images, status }
+  return { result, view, status }
 }
-export function useListView(query: SearchQuery, pages: number) {
+export function useListView(
+  query: SearchQuery,
+  pages: number,
+  { viewportImages }: { readonly viewportImages?: true } = {},
+) {
   const imageRoot = useRef<HTMLDivElement>(null)
   const { root } = useActiveSnapshot()
   const { session } = workerOf(root)
@@ -429,7 +432,7 @@ export function useListView(query: SearchQuery, pages: number) {
     const request = (channel: SearchChannel, page: number) => {
       channel.view(
         { ...(JSON.parse(key) as SearchQuery), offset: page * 60, limit: 60 },
-        page === 0,
+        { remember: page === 0, ...(viewportImages && { viewportImages }) },
       )
     }
     const lifecycle = deferredDisposal(() => {
@@ -466,13 +469,13 @@ export function useListView(query: SearchQuery, pages: number) {
       },
       release: lifecycle.release,
     }
-  }, [session, key])
+  }, [session, key, viewportImages])
   useEffect(() => {
     store.start(pages)
     return store.release
   }, [store, pages])
   const result = useSyncExternalStore(store.subscribe, store.get, store.get)
-  const images = useVisibleResultImages(result.view, imageRoot, query.edition)
+  const images = useVisibleResultImages(result.view, imageRoot, query.edition, viewportImages)
   const page = result.view?.page
   useEffect(() => {
     if (page) performance.mark("sve-view-ready")
@@ -529,15 +532,16 @@ function retainedFaces(
   }
 }
 
-/** Request visible faces when the view's own image metadata has not arrived. */
+/** The list can ask for exact viewport faces once its placeholders have a layout. */
 function useVisibleResultImages(
   view: CompleteView | undefined,
   imageRoot: RefObject<HTMLDivElement | null>,
   edition: Region,
+  viewportImages: true | undefined,
 ) {
   const { channel, status } = useWorkerChannel()
   const state = useSyncExternalStore(channel.subscribe, channel.getStatus, channel.getStatus)
-  const [wanted, setWanted] = useState<readonly string[]>([])
+  const [visiblePrintings, setVisiblePrintings] = useState<readonly string[]>([])
   const retained = useMemo(
     () => retainedFaces(channel, status.root, status.manifestHash, edition),
     [channel, status.root, status.manifestHash, edition],
@@ -549,9 +553,10 @@ function useVisibleResultImages(
     const present = new Set([...faces, ...(supplied ?? [])].map((face) => face.printingId))
     return new Set((items ?? []).map((item) => item.printingId).filter((id) => !present.has(id)))
   }, [items, faces, supplied])
+  const missingOnly = viewportImages ? undefined : missingPrintings
   useEffect(() => {
     const root = imageRoot.current
-    if (!root || !missingPrintings.size) return
+    if (!root || missingOnly?.size === 0) return
     const visible = new Set<Element>()
     const scan = () => {
       const ids = [
@@ -560,10 +565,12 @@ function useVisibleResultImages(
             .filter((node) => root.contains(node))
             .map((node) => node.getAttribute("data-image-printing") ?? ""),
         ),
-      ]
-        .filter((id) => missingPrintings.has(id))
-        .sort()
-      setWanted((previous) => (JSON.stringify(previous) === JSON.stringify(ids) ? previous : ids))
+      ].filter(Boolean)
+      setVisiblePrintings((previous) =>
+        previous.length === ids.length && previous.every((id, index) => id === ids[index])
+          ? previous
+          : ids,
+      )
     }
     const observer =
       typeof IntersectionObserver === "undefined"
@@ -571,19 +578,24 @@ function useVisibleResultImages(
         : new IntersectionObserver(
             (entries) => {
               for (const entry of entries) {
-                if (entry.isIntersecting) visible.add(entry.target)
+                if (entry.isIntersecting && (!viewportImages || entry.intersectionRatio > 0))
+                  visible.add(entry.target)
                 else visible.delete(entry.target)
               }
               scan()
             },
-            { rootMargin: `${String(window.innerHeight * 1.5)}px 0px` },
+            {
+              rootMargin: viewportImages ? "0px" : `${String(window.innerHeight * 1.5)}px 0px`,
+              // A slot can touch the viewport at ratio zero before any pixels enter it.
+              threshold: viewportImages ? 0.001 : 0,
+            },
           )
     const observed = new Set<Element>()
     const scanNodes = () => {
       for (const node of root.querySelectorAll("[data-image-printing]")) {
         if (
           observed.has(node) ||
-          !missingPrintings.has(node.getAttribute("data-image-printing") ?? "")
+          (missingOnly && !missingOnly.has(node.getAttribute("data-image-printing") ?? ""))
         )
           continue
         observed.add(node)
@@ -599,20 +611,23 @@ function useVisibleResultImages(
       scan()
     }
     const mutations = new MutationObserver(scanNodes)
-    mutations.observe(root, { childList: true, subtree: true })
+    mutations.observe(root, {
+      childList: true,
+      subtree: true,
+      attributeFilter: ["data-image-printing"],
+    })
     scanNodes()
     return () => {
       observer?.disconnect()
       mutations.disconnect()
     }
-  }, [imageRoot, missingPrintings])
-  const ids = JSON.stringify(wanted.filter((id) => missingPrintings.has(id)))
-  const searchReady = status.searchReady
+  }, [imageRoot, missingOnly, viewportImages])
+  const ids = JSON.stringify(visiblePrintings.filter((id) => missingPrintings.has(id)).sort())
+  const waitForViewImages = !viewportImages && status.searchReady !== false
   useEffect(() => {
     const missing = JSON.parse(ids) as string[]
     if (!missing.length) return
-    // A restored view can precede its index. Otherwise give the Worker a head start.
-    if (searchReady === false) {
+    if (!waitForViewImages) {
       channel.images(missing, edition)
       return
     }
@@ -622,29 +637,34 @@ function useVisibleResultImages(
     return () => {
       clearTimeout(timeout)
     }
-  }, [channel, ids, edition, searchReady])
-  const priorityKeys = useMemo(
-    () =>
-      (items ?? [])
-        .slice(0, 60)
-        .flatMap(({ summary }) => (summary ? [faceKeyOf(summary.printingId, summary.faceId)] : []))
-        .slice(0, 12),
-    [items],
-  )
+  }, [channel, ids, edition, status.root, status.manifestHash, waitForViewImages])
   const failed = state.result.phase === "error"
   return useMemo(() => {
     if (!view) return undefined
     const images = viewImages({ ...view, faces: [...faces, ...view.faces] })
-    const high = new Set(priorityKeys.slice(0, 6))
-    const eager = new Set(priorityKeys)
+    const visible = new Set(visiblePrintings)
+    const prioritized = viewportImages
+      ? view.page.items
+          .filter(({ printingId }) => visible.has(printingId))
+          .map(({ printingId }) => printingId)
+      : view.page.items
+          .slice(0, 60)
+          .flatMap(({ summary }) =>
+            summary ? [faceKeyOf(summary.printingId, summary.faceId)] : [],
+          )
+          .slice(0, 12)
+    const eager = new Set(prioritized)
+    const high = new Set(prioritized.slice(0, 6))
+    const imageKey = (printingId: string, faceId: string) =>
+      viewportImages ? printingId : faceKeyOf(printingId, faceId)
     return {
       ...images,
       ...(failed ? { failed: true, known: () => true } : {}),
-      eager: (printingId: string, faceId: string) => eager.has(faceKeyOf(printingId, faceId)),
+      eager: (printingId: string, faceId: string) => eager.has(imageKey(printingId, faceId)),
       priority: (printingId: string, faceId: string) =>
-        high.has(faceKeyOf(printingId, faceId)) ? ("high" as const) : undefined,
+        high.has(imageKey(printingId, faceId)) ? ("high" as const) : undefined,
     }
-  }, [view, faces, failed, priorityKeys])
+  }, [view, faces, failed, visiblePrintings, viewportImages])
 }
 
 function useSummaryImages(result: SearchChannelStatus["previous"], edition: Region) {
@@ -728,7 +748,7 @@ export function useRecentSummaries(ids: readonly string[], edition: Region, by?:
 }
 export function useSetOptions() {
   const cardEdition = useRouteEdition()
-  const { view, result, status } = useSearchView({
+  const { view, result, status } = useSearchOptionsView({
     state: DEFAULT_QUERY,
     edition: cardEdition,
     limit: 60,
@@ -746,7 +766,7 @@ export function useSetOptions() {
 /** Both filter lists wait for the region's complete printing closure. */
 export function usePrintingOptions() {
   const edition = useRouteEdition()
-  const { view } = useSearchView({
+  const { view } = useSearchOptionsView({
     state: { ...DEFAULT_QUERY, rarities: ["pr"] },
     edition,
     limit: 1,

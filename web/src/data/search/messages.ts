@@ -19,6 +19,10 @@ export interface LoadRequest {
   readonly edition: Region
   readonly entry: "index" | "preview"
 }
+export interface SearchViewOptions {
+  readonly remember?: boolean
+  readonly viewportImages?: true
+}
 export type PurposeRequest =
   | { readonly kind: "images"; readonly printingIds: readonly string[] }
   | {
@@ -34,7 +38,7 @@ export type PurposeRequest =
       readonly language: string
     }
   | { readonly kind: "search"; readonly query: SearchQuery }
-  | { readonly kind: "view"; readonly query: SearchQuery; readonly remember?: boolean }
+  | ({ readonly kind: "view"; readonly query: SearchQuery } & SearchViewOptions)
   | { readonly kind: "suggest"; readonly text: string; readonly limit: number }
   | {
       readonly kind: "recent"

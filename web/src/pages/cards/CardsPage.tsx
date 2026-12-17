@@ -256,7 +256,7 @@ export function CardsPage() {
     error: queryError,
     progress,
     retry: retryView,
-  } = useListView(searchQuery, pages)
+  } = useListView(searchQuery, pages, { viewportImages: true })
   const page = listView?.page ?? null
   const positionRef = useRef({ query: positionQuery, key: location.key, card: openCard })
   useLayoutEffect(() => {

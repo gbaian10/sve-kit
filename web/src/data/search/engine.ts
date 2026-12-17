@@ -341,7 +341,12 @@ export class SearchEngine {
             if (fullyReady) active.memory.set(key, cached)
             while (active.memory.size > 8)
               active.memory.delete(active.memory.keys().next().value ?? "")
-            event = { kind: "view-result", ...identity, view }
+            // An eager caller can have enriched the shared view before the viewport requests it.
+            event = {
+              kind: "view-result",
+              ...identity,
+              view: request.viewportImages && view.faces.length ? { ...view, faces: [] } : view,
+            }
             if (this.active !== active || this.queries.get(channel) !== job) return
             this.emit(event)
             void stored.then(async () => {
@@ -353,7 +358,8 @@ export class SearchEngine {
               )
                 await active.views.remember(view.query, active.hash)
             })
-            if (!index || view.faces.length || !view.page.items.length) return
+            if (request.viewportImages || !index || view.faces.length || !view.page.items.length)
+              return
             // A list and its filters can request the same view while its images are in flight.
             cached.imageView ??= completeImages(
               active.request.base,
