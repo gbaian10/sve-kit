@@ -20,8 +20,6 @@ sve-carddb = "sve_carddb.cli:main"
 [project.optional-dependencies]
 cli = [
     "rich>=15.0.0",
-    "loguru>=0.8.0",
-    "python-dotenv>=1.2.4",
     "pydantic-settings>=2.16.3",
     "ruamel-yaml>=0.19.1",
     "httpx>=0.29.0",
@@ -29,8 +27,6 @@ cli = [
     "stamina>=26.2.0",
     "typer>=0.29.3",
     "pillow==13.0.0",
-    "pyyaml>=6.0.4",
-    "psutil>=7.2.2",
     "yamlrocks==0.7.1",
 ]
 
@@ -50,7 +46,6 @@ dev = [
     "types-jsonschema>=4.26.0.20261006",
     "types-pyyaml>=6.0.12.20261122",
     "brotli-stubs>=1.2.1",
-    "types-psutil>=7.2.2.20261122",
     "vulture>=2.16",
 ]
 
@@ -62,13 +57,9 @@ test = [
     "pytest-xdist>=3.8.0",
     "pytest-dotenv>=0.5.2",
     "pytest-emoji>=0.2.0",
-    "pytest-md>=0.2.0",
-    "pytest-html>=4.2.0",
     "pytest-cov>=7.1.0",
-    "pytest-clarity>=1.0.1",
-    "pytest-random-order>=1.2.0",
-    "opencv-python-headless==5.0.0.93",
-    "numpy>=2.5.5",
+    "pyyaml>=6.0.4",
+    "sve-carddb[art-matching]",
 ]
 
 [tool.uv]
@@ -189,7 +180,6 @@ exclude_also = [
     "raise NotImplementedError",
     "raise AssertionError",
     "class .*\\bProtocol\\):",
-    "if settings.is_dev()",
 ]
 fail_under = 90
 
