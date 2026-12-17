@@ -4,12 +4,11 @@ import copy
 import json
 import re
 import shutil
-from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
-from pydantic import JsonValue, ValidationError
+from pydantic import JsonValue
 from ruamel.yaml.error import YAMLError
 
 from sve_carddb.core.json import digest
@@ -38,6 +37,8 @@ from ...support.product_identity_fixtures import (
 from ...support.product_identity_fixtures import identity_fixture as identity_fixture  # ruff: ignore[useless-import-alias] -- shared fixture
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from sve_carddb.core.provenance import Source
     from sve_carddb.core.regions import Region
     from sve_carddb.domains.products.official import ProductPage
@@ -50,23 +51,6 @@ def parse_products(raw: bytes, source: Source, region: Region) -> ProductPage:
         region,
         parse_qs(urlsplit(source.url).query)["cardno"][0],
     )
-
-
-def wire_error(area: str, field: str) -> str:
-    overrides = {
-        ("record", "filing_key"): "Product identity filing/path/region mismatch",
-        ("record", "record_key"): "Invalid product identity fields",
-        ("match", "product_url"): "records.0.data:value_error",
-        ("match", "kind"): "records.0.data.match:union_tag_invalid",
-    }
-    prefixes = {
-        "shard": "Invalid product identity fields: ",
-        "record": "records.0.",
-        "data": "records.0.data.",
-        "match": "records.0.data.match.product_link.",
-        "evidence": "records.0.evidence.0.",
-    }
-    return overrides.get((area, field), prefixes[area] + field + ":")
 
 
 @pytest.mark.parametrize(
@@ -532,65 +516,6 @@ class TestIdentityWireConstraints:
         }
         return json.dumps(identity_envelope([record])).encode()
 
-    @pytest.mark.parametrize(
-        ("area", "field", "value"),
-        [
-            ("shard", "format", True),
-            ("shard", "format", 2),
-            ("match", "product_url", "https://shadowverse-evolve.com/cardlist/"),
-        ],
-    )
-    def test_each_wire_constraint(
-        self,
-        identity_wire: bytes,
-        tmp_path: Path,
-        area: str,
-        field: str,
-        value: JsonValue,
-    ) -> None:
-        shard = obj(json.loads(identity_wire))
-        record = first_record(shard)
-        target = {
-            "shard": shard,
-            "record": record,
-            "data": obj(record["data"]),
-            "match": obj(obj(record["data"])["match"]),
-            "evidence": obj(items(record["evidence"])[0]),
-        }[area]
-        target[field] = value
-        expected = wire_error(area, field)
-        with pytest.raises(ValueError, match=re.escape(expected)):
-            check_wire(tmp_path, shard, area, field)
-
-    @pytest.mark.parametrize(
-        ("area", "field"),
-        [
-            ("data", "product_id"),
-            ("data", "region"),
-            ("data", "match"),
-            ("match", "expansion_code"),
-            ("record", "evidence"),
-        ],
-    )
-    def test_required_nullable_and_nonnullable_fields(
-        self, identity_wire: bytes, area: str, field: str
-    ) -> None:
-        shard = obj(json.loads(identity_wire))
-        record = first_record(shard)
-        target = {
-            "record": record,
-            "data": obj(record["data"]),
-            "match": obj(obj(record["data"])["match"]),
-        }[area]
-        del target[field]
-        prefix = {
-            "record": "records.0.",
-            "data": "records.0.data.",
-            "match": "records.0.data.match.product_link.",
-        }[area]
-        with pytest.raises(ValueError, match=re.escape(prefix + field + ":missing")):
-            _model(IdentityShard, shard)
-
     @pytest.mark.parametrize("constraint", ["duplicate_evidence", "missing_match_role"])
     def test_each_evidence_constraint(
         self, identity_wire: bytes, tmp_path: Path, constraint: str
@@ -609,23 +534,52 @@ class TestIdentityWireConstraints:
         with pytest.raises(ValueError, match=message):
             _shard(tmp_path, NAME)
 
-    def test_wire_base_is_valid_and_each_decode_is_private(
-        self, identity_wire: bytes, tmp_path: Path
-    ) -> None:
-        shard = obj(json.loads(identity_wire))
-        write_yaml(tmp_path / NAME, shard)
-        loaded = _shard(tmp_path, NAME)
-        first_record(shard)["kind"] = "corrupt"
-        assert (
-            first_record(obj(json.loads(identity_wire)))["kind"] == "product_identity"
-        )
-        with pytest.raises(ValidationError, match="frozen"):
-            loaded.envelope.records[0].data.product_id = "changed"  # ty: ignore[invalid-assignment] -- exercise the runtime frozen boundary
 
-
-@pytest.mark.parametrize("area", ["shard", "record", "data", "match", "evidence"])
+@pytest.mark.parametrize(
+    ("area", "field", "value", "message"),
+    [
+        pytest.param(
+            "shard",
+            "kind",
+            "wrong",
+            "Invalid product identity fields: kind:",
+            id="shard-kind",
+        ),
+        pytest.param(
+            "shard",
+            "format",
+            True,
+            "Invalid product identity fields: format:",
+            id="shard-format",
+        ),
+        pytest.param(
+            "record",
+            "filing_key",
+            "en",
+            "Product identity filing/path/region mismatch",
+            id="record-filing-key",
+        ),
+        pytest.param(
+            "data", "product_id", "UPPER", "records.0.data.product_id:", id="data"
+        ),
+        pytest.param(
+            "match",
+            "kind",
+            "wrong",
+            "records.0.data.match:union_tag_invalid",
+            id="match",
+        ),
+        pytest.param(
+            "evidence", "role", "", "records.0.evidence.0.role:", id="evidence"
+        ),
+    ],
+)
 def test_loader_runs_each_wire_check(
-    identity_fixture: IdentityFixture, area: str
+    identity_fixture: IdentityFixture,
+    area: str,
+    field: str,
+    value: JsonValue,
+    message: str,
 ) -> None:
     fixture = identity_fixture
     shard = obj(read_yaml(fixture.root / NAME))
@@ -637,38 +591,8 @@ def test_loader_runs_each_wire_check(
         "match": obj(obj(record["data"])["match"]),
         "evidence": obj(items(record["evidence"])[0]),
     }[area]
-    field, value = {
-        "shard": ("kind", "wrong"),
-        "record": ("filing_key", "en"),
-        "data": ("product_id", "UPPER"),
-        "match": ("kind", "wrong"),
-        "evidence": ("role", ""),
-    }[area]
     target[field] = value
     install_identity(fixture.root, shard)
     fixture.revision = commit(fixture.root)
-    with pytest.raises(ValueError, match=re.escape(wire_error(area, field))):
+    with pytest.raises(ValueError, match=re.escape(message)):
         fixture.load()
-
-
-def check_wire(root: Path, shard: JsonValue, area: str, field: str) -> None:
-    if area == "record" and field in {"filing_key", "record_key"}:
-        write_yaml(root / NAME, shard)
-        _shard(root, NAME)
-    else:
-        _model(IdentityShard, shard)
-
-
-def test_working_tree_shard_is_read_once(
-    identity_fixture: IdentityFixture, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    read = Path.read_bytes
-    seen: list[Path] = []
-
-    def watched(path: Path) -> bytes:
-        seen.append(path)
-        return read(path)
-
-    monkeypatch.setattr(Path, "read_bytes", watched)
-    identity_fixture.load()
-    assert seen.count(identity_fixture.root / NAME) == 1

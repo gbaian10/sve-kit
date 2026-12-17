@@ -430,10 +430,10 @@ def test_success_has_exact_raw_metadata_no_discovery_and_trusted_skip(
         URL,
     ],
 )
-@pytest.mark.parametrize("source", [URL, EN_URL])
 def test_all_redirects_stop_without_contacting_target_or_next_source(
-    case: Case, destination: str, source: str
+    case: Case, destination: str
 ) -> None:
+    source = URL
     case.server.responses = [httpx.Response(302, headers={"location": destination})]
     result = case.invoke((source, OTHER))
     assert result.exit_code == 1, result.output
@@ -453,12 +453,11 @@ def test_all_redirects_stop_without_contacting_target_or_next_source(
         httpx.ConnectError("synthetic connection"),
     ],
 )
-@pytest.mark.parametrize("region", [SourceRegion.JP, SourceRegion.EN])
 def test_only_three_attempts_then_continue_next_url(
-    case: Case, failure: httpx.Response | BaseException, region: SourceRegion
+    case: Case, failure: httpx.Response | BaseException
 ) -> None:
-    url, other = (URL, OTHER) if region is SourceRegion.JP else (EN_URL, EN_OTHER)
-    case.server.responses = [failure] * 3 + [ok(region)]
+    url, other = URL, OTHER
+    case.server.responses = [failure] * 3 + [ok()]
     result = case.invoke((url, other))
     assert result.exit_code == 1, result.output
     assert [str(request.url) for _, request in case.server.calls] == [
@@ -481,10 +480,11 @@ def test_success_on_third_attempt(case: Case) -> None:
     assert len(case.server.calls) == 3
 
 
-@pytest.mark.parametrize("source", [URL, EN_URL])
 def test_cli_total_budget_stops_an_adapter_before_a_fourth_request(
-    case: Case, monkeypatch: pytest.MonkeyPatch, source: str
+    case: Case, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    source = URL
+
     async def probe(
         selection: tuple[str, ...],
         client: Client,

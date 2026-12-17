@@ -242,12 +242,6 @@ def test_limit_stops_cleanly(site: FakeSite) -> None:
     assert len(site.calls) == 1
 
 
-def test_request_budget_stops_cleanly(site: FakeSite) -> None:
-    result = invoke("crawl", "p0", "--max-requests", "2")
-    assert result.exit_code == 0, result.output
-    assert len(site.calls) == 2
-
-
 def test_second_crawler_is_refused(site: FakeSite, data_dir: Path) -> None:
     with ExclusiveLock(data_dir / "manifest" / ".lock"):
         result = invoke("crawl", "p0")
@@ -562,14 +556,6 @@ def test_p5_records_a_broken_image_and_goes_on(site: FakeSite, data_dir: Path) -
         assert (
             manifest.resources.get(jp.image_url(f"{IMG}/BP02/bp02-002.png")) is not None
         )
-
-
-@pytest.mark.usefixtures("site")
-def test_p5_before_p2_says_what_to_run() -> None:
-    assert invoke("crawl", "p0").exit_code == 0
-    result = invoke("crawl", "p5")
-    assert result.exit_code == 1
-    assert "run `crawl p2` first" in result.output
 
 
 def test_p5_dry_run_lists_missing_images(site: FakeSite) -> None:

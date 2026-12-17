@@ -63,11 +63,6 @@ def test_repository_author_keywords_are_registered() -> None:
     assert not (used - registered)
 
 
-@pytest.fixture(scope="module")
-def schemas() -> AuthorSchemas:
-    return AuthorSchemas(REPO / "dsl")
-
-
 def write(root: Path, path: str, value: JsonValue) -> Path:
     target = root / path
     target.parent.mkdir(parents=True, exist_ok=True)

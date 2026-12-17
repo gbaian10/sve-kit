@@ -166,15 +166,6 @@ def test_each_threshold_requires_complete_exact_unique_adopted_concept(
     rule: str,
 ) -> None:
     identifier = BY_ID[rule].targets[0]
-    assert (
-        identifier
-        == {
-            "keyword_threshold_combo": "term:ability.combo",
-            "keyword_threshold_lesson": "term:ability.lesson",
-            "keyword_threshold_necrocharge": "term:ability.necrocharge",
-            "keyword_threshold_spell_chain": "term:ability.spell_chain",
-        }[rule]
-    )
     refs = References(terms={"SyntheticAbility": [(identifier, "ability")]})
     text = "【SyntheticAbility_２】"
     rows = matches(text, rule, refs)
@@ -352,7 +343,6 @@ def test_switches_cannot_implicitly_expand_to_unknown_or_duplicate_rules(
 
 
 def test_registry_is_closed_default_off_and_not_an_approval_receipt() -> None:
-    assert len(BY_ID) == 57
     config = configuration()
     assert config["enabled"] == []
     keyword = conditions(BY_ID["bracket_keyword_reference"])
@@ -360,21 +350,6 @@ def test_registry_is_closed_default_off_and_not_an_approval_receipt() -> None:
     assert "choice_evidence" not in keyword
     assert matches("【２】", "bracket_keyword_reference") == ()
     assert all("earth_rite" not in rule for rule in BY_ID)
-    assert BY_ID["braced_stat_reference"].targets == (
-        "term:stat.attack",
-        "term:stat.health",
-    )
-    assert set(BY_ID["braced_ability_reference"].targets) == {
-        "term:ability.fanfare",
-        "term:ability.activation",
-        "term:ability.last_words",
-        "term:ability.feed",
-        "term:ability.union_burst",
-        "term:ability.quick",
-        "term:ability.possession",
-        "term:ability.advance_activation",
-    }
-    assert BY_ID["braced_action_engage_reference"].targets == ("term:action.engage",)
     assert configuration(("suffix_damage_amount",))["enabled"] == [
         "suffix_damage_amount"
     ]

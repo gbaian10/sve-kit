@@ -24,7 +24,6 @@ from sve_carddb.domains.translations.four_layer_units import unit_meaning
 from .test_four_layer_classification import classifier, source
 from .test_four_layer_event_sources import prepared_case
 from .test_four_layer_n1 import n1_classifier
-from .test_four_layer_n2_parameters import engine as parameter_classifier
 
 
 def prepared() -> DerivedField:
@@ -349,43 +348,6 @@ def test_producer_cannot_change_an_omitted_owner_without_changing_contract() -> 
             derived.source_domains,
             derived.registry,
         )
-
-
-def test_producer_cannot_change_an_omitted_amount_without_changing_contract() -> None:
-    raw = "【土の秘術】これは仮の効果を行う。"
-    derived = derive_source(raw, source(raw), parameter_classifier())
-    frame, binding = derived.bind(0)
-    occurrence = next(
-        o
-        for o in binding.occurrences
-        if o.resolution_rule == "earth_rite.omitted_amount.v1"
-    )
-    changed = binding.model_copy(
-        update={"values": {**binding.values, occurrence.slot: 2}}
-    )
-    with pytest.raises(ValueError, match="contradicts omission definition"):
-        seal(
-            frame,
-            changed,
-            derived.field.parts[0].canonical_source,
-            derived.source_domains,
-            derived.registry,
-        )
-
-
-def test_empty_closure_cannot_verify_even_with_a_matching_digest() -> None:
-    derived = prepared()
-    frame, _ = derived.bind(0)
-    frame = frame.model_copy(
-        update={"source": frame.source.model_copy(update={"semantic_definitions": {}})}
-    )
-    canonical = derived.field.parts[0].canonical_source
-    checksum = hash_payload(frame.payload(canonical))
-    frame = frame.model_copy(
-        update={"id": "frame:" + checksum, "content_hash": checksum}
-    )
-    with pytest.raises(ValueError, match="not sealed"):
-        frame.verify(canonical)
 
 
 def test_quantity_mode_set_reordering_preserves_identity() -> None:

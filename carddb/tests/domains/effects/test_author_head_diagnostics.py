@@ -1,7 +1,6 @@
 """Failed ability unions report source locations without broadening acceptance."""
 
 import json
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -15,13 +14,7 @@ from .test_author_entries import ability, document
 if TYPE_CHECKING:
     from pydantic import JsonValue
 
-SCHEMAS = Path(__file__).resolve().parents[4] / "dsl"
 ABILITY_PATH = ("cards", "FIX-001", "abilities", 0)
-
-
-@pytest.fixture(scope="module")
-def schemas() -> AuthorSchemas:
-    return AuthorSchemas(SCHEMAS)
 
 
 @pytest.mark.parametrize(("head", "payload"), HEADS.items())

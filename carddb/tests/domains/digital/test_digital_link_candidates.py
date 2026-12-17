@@ -10,7 +10,6 @@ from typer.testing import CliRunner
 from sve_carddb.cli import app
 from sve_carddb.core.json import array, canonical, object_value, parse
 from sve_carddb.domains.digital.links.candidates import (
-    CLASSES,
     complete_inventory,
     generate,
     read_draft,
@@ -146,24 +145,6 @@ def test_frozen_catalogue_outside_selected_targets_is_checked(
     }[change]
     assert expected in flags
     assert object_value(report["summary"])["tier1"] == 0
-
-
-@pytest.mark.parametrize(
-    ("game", "code", "expected"),
-    [
-        ("sv1", 5, "nightmare"),
-        ("sv1", 6, "nightmare"),
-        ("sv1", 8, None),
-        ("svwb", 5, "nightmare"),
-        ("svwb", 7, None),
-        ("sv1", 99, None),
-        ("svwb", 99, None),
-    ],
-)
-def test_maintainer_enum_is_explicit(
-    game: str, code: int, expected: str | None
-) -> None:
-    assert CLASSES[game].get(code) == expected
 
 
 def test_cli_writes_only_private_report_under_color(

@@ -86,18 +86,39 @@ def test_yaml_presentation_does_not_change_records(product_root: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    ("field", "value"),
+    ("area", "field", "value"),
     [
-        ("state", "sampled"),
-        ("state", None),
-        ("note", None),
-        ("reviewed_by", "reviewer"),
-        ("decision_id", "d:" + "0" * 64),
+        pytest.param("shard", "format", True, id="format-bool"),
+        pytest.param("shard", "format", 2, id="format-2"),
+        pytest.param("shard", "format", "1", id="format-string"),
+        pytest.param("record", "state", "sampled", id="state-sampled"),
+        pytest.param("record", "state", None, id="state-null"),
+        pytest.param("record", "note", None, id="note-null"),
+        pytest.param("record", "reviewed_by", "reviewer", id="reviewed-by"),
+        pytest.param("record", "decision_id", "d:" + "0" * 64, id="decision-id"),
+        pytest.param("data", "id", "", id="family-id"),
+        pytest.param("data", "code", "BP02", id="family-code"),
+        pytest.param("data", "name", {"lang": "ja", "text": ""}, id="family-name"),
+        pytest.param("evidence", "store_id", "../bad", id="evidence-store"),
+        pytest.param("evidence", "batch_id", "hash", id="evidence-batch"),
+        pytest.param(
+            "evidence", "source_version_id", "src:unknown", id="evidence-version"
+        ),
+        pytest.param("evidence", "locator", "", id="evidence-locator"),
+        pytest.param("evidence", "role", "", id="evidence-role"),
     ],
 )
-def test_each_review_field(product_root: Path, field: str, value: JsonValue) -> None:
+def test_each_invalid_field_value(
+    product_root: Path, area: str, field: str, value: JsonValue
+) -> None:
     raw = shard(product_root)
-    first_record(raw)[field] = value
+    record = first_record(raw)
+    if area == "evidence":
+        target = reference()
+        record["evidence"] = [target]
+    else:
+        target = {"shard": raw, "record": record, "data": obj(record["data"])}[area]
+    target[field] = value
     install(product_root, NAME, raw)
     with pytest.raises(ValueError, match="Invalid product authored"):
         load(product_root)
@@ -106,20 +127,6 @@ def test_each_review_field(product_root: Path, field: str, value: JsonValue) -> 
 def test_missing_state_is_not_read_as_confirmed(product_root: Path) -> None:
     raw = shard(product_root)
     del first_record(raw)["state"]
-    install(product_root, NAME, raw)
-    with pytest.raises(ValueError, match="Invalid product authored"):
-        load(product_root)
-
-
-@pytest.mark.parametrize(
-    ("field", "value"),
-    [("id", ""), ("code", "BP02"), ("name", {"lang": "ja", "text": ""})],
-)
-def test_each_family_data_field(
-    product_root: Path, field: str, value: JsonValue
-) -> None:
-    raw = shard(product_root)
-    obj(first_record(raw)["data"])[field] = value
     install(product_root, NAME, raw)
     with pytest.raises(ValueError, match="Invalid product authored"):
         load(product_root)
@@ -143,15 +150,6 @@ def test_closed_complete_field_sets(
         target["unknown"] = None
     else:
         del target[next(iter(target))]
-    install(product_root, NAME, raw)
-    with pytest.raises(ValueError, match="Invalid product authored"):
-        load(product_root)
-
-
-@pytest.mark.parametrize("value", [True, 2, "1"])
-def test_explicit_version_type(product_root: Path, value: JsonValue) -> None:
-    raw = shard(product_root)
-    raw["format"] = value
     install(product_root, NAME, raw)
     with pytest.raises(ValueError, match="Invalid product authored"):
         load(product_root)
@@ -314,26 +312,6 @@ def test_nonfamily_evidence_required(product_root: Path, area: str) -> None:
     record["evidence"] = []
     install(product_root, f"products/{area}/unassigned/001.yaml", envelope([record]))
     with pytest.raises(ValueError, match="evidence must be nonempty"):
-        load(product_root)
-
-
-@pytest.mark.parametrize(
-    ("field", "value"),
-    [
-        ("store_id", "../bad"),
-        ("batch_id", "hash"),
-        ("source_version_id", "src:unknown"),
-        ("locator", ""),
-        ("role", ""),
-    ],
-)
-def test_each_evidence_field(product_root: Path, field: str, value: JsonValue) -> None:
-    raw = shard(product_root)
-    ref = reference()
-    ref[field] = value
-    first_record(raw)["evidence"] = [ref]
-    install(product_root, NAME, raw)
-    with pytest.raises(ValueError, match="Invalid product authored"):
         load(product_root)
 
 

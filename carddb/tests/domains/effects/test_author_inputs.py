@@ -1,7 +1,6 @@
 """Synthetic author-boundary cases, independent of the prototype effect data."""
 
 import json
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -17,13 +16,6 @@ if TYPE_CHECKING:
     from pydantic import JsonValue
 
     from sve_carddb.domains.effects.author_inputs import Leaf
-
-SCHEMAS = Path(__file__).resolve().parents[4] / "dsl"
-
-
-@pytest.fixture(scope="module")
-def schemas() -> AuthorSchemas:
-    return AuthorSchemas(SCHEMAS)
 
 
 @pytest.mark.parametrize("name", ["on", "off", "n"])

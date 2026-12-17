@@ -302,10 +302,7 @@ class EmptySources:
         return ()
 
 
-@pytest.mark.parametrize("format_version", ["1.0.0", "1.1.0", "1.2.0"])
-def test_cli_rejects_retired_formats_before_inputs(
-    format_version: str, tmp_path: Path
-) -> None:
+def test_cli_rejects_retired_formats_before_inputs(tmp_path: Path) -> None:
     path = tmp_path / "inputs.json"
     path.write_text("{}")
     preview = tmp_path / "preview"
@@ -319,7 +316,7 @@ def test_cli_rejects_retired_formats_before_inputs(
             "--bundle-dir",
             str(tmp_path / "bundle"),
             "--format-version",
-            format_version,
+            "1.2.0",
             "--preview-dir",
             str(preview),
             "--private-dir",

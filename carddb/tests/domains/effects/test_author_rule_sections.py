@@ -1,6 +1,5 @@
 """Explicit rule sections require ability coverage without reclassifying sources."""
 
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -21,12 +20,9 @@ from ...support.direct_current_fixture import synthetic_current
 from ..text_observations.test_effect_presence import page
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from pydantic import JsonValue
-
-
-@pytest.fixture(scope="module")
-def schemas() -> AuthorSchemas:
-    return AuthorSchemas(Path(__file__).resolve().parents[4] / "dsl")
 
 
 def rule_card() -> dict[str, JsonValue]:

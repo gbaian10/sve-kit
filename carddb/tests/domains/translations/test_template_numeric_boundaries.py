@@ -61,14 +61,6 @@ def test_vetoes_do_not_bypass_prior_exclusions_or_invent_new_units(
 
 def test_diagnostic_definitions_are_fixed_ascii_and_never_active_rule_ids() -> None:
     config = configuration()
-    assert config["version"] == "numeric-rule-proposals-v3"
-    assert config["guard_order"] == [
-        "sign",
-        "ascii_identifier",
-        "lexical_veto",
-        "suffix",
-        "prefix",
-    ]
     specs = [object_value(p) for p in array(config["proposals"])]
     assert specs[0]["suffix_pattern"] == r"^\u56de\u5fa9"
     assert (

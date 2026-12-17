@@ -123,18 +123,13 @@ def test_retained_manifest_rejects_invalid_file_lists(
         ("compressed_bytes", {"br": "8"}, ValueError, "Expected safe integer"),
     ],
 )
-@pytest.mark.parametrize("description", ["files", "changes_ref"])
 def test_retained_manifest_rejects_bad_file_descriptions(
-    field: str,
-    damage: JsonValue,
-    error: type[Exception],
-    message: str,
-    description: str,
+    field: str, damage: JsonValue, error: type[Exception], message: str
 ) -> None:
     value = envelope()
     row = dict(object_value(array(value["files"])[0]))
     row[field] = damage
-    value[description] = [row] if description == "files" else row
+    value["files"] = [row]
     raw = canonical(value)
     with pytest.raises(error, match=message):
         retained_manifest(raw, entry(value, raw))

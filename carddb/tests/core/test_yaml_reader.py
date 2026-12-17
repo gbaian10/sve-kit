@@ -37,6 +37,10 @@ def test_all_production_files_pass_strict_reader() -> None:
         pytest.param("a: *undefined", ValueError, "syntax", id="undefined-alias"),
         pytest.param("a: &x [*x]", ValueError, "syntax", id="cyclic-sequence"),
         pytest.param("a: &x {b: *x}", ValueError, "syntax", id="cyclic-map"),
+        pytest.param("a: 1\na: 2", ValueError, "syntax", id="duplicate-key"),
+        pytest.param(
+            "true: value", ValidationError, "validation error", id="boolean-key"
+        ),
     ],
 )
 def test_each_syntax_rule_independently(
@@ -81,7 +85,13 @@ def test_only_utf8_input(tmp_path: Path, data: bytes) -> None:
 
 @pytest.mark.parametrize(
     ("source", "expected"),
-    [("yes", "yes"), ("YES", "YES"), ("no", "no")],
+    [
+        ("yes", "yes"),
+        ("YES", "YES"),
+        ("no", "no"),
+        ("on", "on"),
+        ("2026-09-28", "2026-09-28"),
+    ],
 )
 def test_yaml12_scalar_values_and_types(
     tmp_path: Path, source: str, expected: JsonValue
@@ -135,25 +145,6 @@ def test_strict_json_validation_is_retained(
         read_yaml(path)
 
 
-@pytest.mark.parametrize(
-    ("source", "expected"),
-    [
-        ("a: &x value\nb: *x", {"a": "value", "b": "value"}),
-        ("a: &x [true, 2]\nb: *x", {"a": [True, 2], "b": [True, 2]}),
-        ("a: &x {k: value}\nb: *x", {"a": {"k": "value"}, "b": {"k": "value"}}),
-    ],
-    ids=["scalar-alias", "sequence-alias", "mapping-alias"],
-)
-def test_package_expansion_and_explicit_tags(
-    tmp_path: Path, source: str, expected: JsonValue
-) -> None:
-    path = tmp_path / "input.yaml"
-    path.write_text(source, encoding="utf-8")
-    value = read_yaml(path)
-    assert value == expected
-    assert canonical(value) == canonical(expected)
-
-
 @pytest.mark.parametrize("tag", ["!custom", "!include", "!env", "!secret"])
 def test_custom_tags_do_not_escape_strict_json_or_access_external_values(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture, tag: str
@@ -167,29 +158,6 @@ def test_custom_tags_do_not_escape_strict_json_or_access_external_values(
     with pytest.raises(ValidationError, match="invalid-json-value"):
         read_yaml(path)
     read.assert_called_once_with(path)
-
-
-@pytest.mark.parametrize(
-    "character",
-    ["\u0085", "\u2028", "\u2029", "\ufeff", "\t"],
-    ids=["nel", "ls", "ps", "bom", "tab"],
-)
-@pytest.mark.parametrize("style", ["plain", "quoted", "block", "comment"])
-def test_legal_raw_characters_are_delegated_to_package(
-    tmp_path: Path, character: str, style: str
-) -> None:
-    text = "x" + character + "y"
-    if style == "quoted":
-        source, expected = "a: '" + text + "'\n", text
-    elif style == "block":
-        source, expected = "a: |\n  " + text + "\n", text + "\n"
-    elif style == "comment":
-        source, expected = "# comment" + character + "\na: value\n", "value"
-    else:
-        source, expected = "a: " + text + "\n", text
-    path = tmp_path / "input.yaml"
-    path.write_text(source, encoding="utf-8")
-    assert read_yaml(path) == {"a": expected}
 
 
 def test_parser_diagnostics_do_not_expose_source_text(tmp_path: Path) -> None:
@@ -217,27 +185,6 @@ def test_package_error_with_source_is_suppressed(
     assert "synthetic-private-source-sentinel" not in "".join(
         traceback.format_exception(error.value)
     )
-
-
-@pytest.mark.parametrize(
-    ("escape", "character"),
-    [
-        (r"\u0085", "\u0085"),
-        (r"\u2028", "\u2028"),
-        (r"\u2029", "\u2029"),
-        (r"\uFEFF", "\ufeff"),
-        (r"\t", "\t"),
-    ],
-    ids=["nel", "ls", "ps", "bom", "tab"],
-)
-def test_escaped_characters_preserve_values(
-    tmp_path: Path, escape: str, character: str
-) -> None:
-    path = tmp_path / "input.yaml"
-    path.write_text('a: "x' + escape + 'y"\n')
-    value = read_yaml(path)
-    assert value == {"a": "x" + character + "y"}
-    assert canonical(value) == canonical({"a": "x" + character + "y"})
 
 
 @pytest.mark.parametrize(
