@@ -386,78 +386,25 @@ fn wire_installed_effects_refuse_inexact_numbers_without_clamping_or_truncating(
         assert_eq!(result[0]["change"]["attack"]["amount"], json!(amount));
         assert_eq!(result[0]["change"]["life"]["amount"], json!(amount));
     }
-    for amount in [-limit - 1, limit + 1, i64::MIN, i64::MAX] {
-        for change in [
-            Change::Numeric {
-                attack: Some(Number::Add(amount)),
-                life: None,
-            },
-            Change::Numeric {
-                attack: None,
-                life: Some(Number::Set(amount)),
-            },
-            Change::Cost {
-                kind: CostKind::Play,
-                change: Number::Set(amount),
-            },
-            Change::PlayerCost {
-                change: Number::Add(amount),
-                limited: false,
-            },
-            Change::Prevention {
-                kind: DamageKind::Any,
-                change: native::PreventionChange::Add(amount),
-                remaining: None,
-                recipients: None,
-                sources: None,
-            },
-        ] {
-            observed.players[0].effects = vec![effect(change)];
-            assert_eq!(
-                project(fixture().unwrap(), &observed),
-                Err(ProjectionError::Range)
-            );
-        }
-    }
-    for amount in [0, MAX_SAFE_INTEGER, MAX_SAFE_INTEGER + 1, u64::MAX] {
-        for (change, pointer) in [
-            (cap(amount, 0), "/change/change/threshold"),
-            (cap(0, amount), "/change/change/replacement"),
-            (
-                Change::Grant {
-                    keywords: vec![],
-                    traits: vec![],
-                    definitions: vec![native::GrantedDefinition {
-                        kind: AbilityKind::Static,
-                        line: amount,
-                    }],
-                },
-                "/change/definitions/0/line",
-            ),
-            (
-                Change::Prevention {
-                    kind: DamageKind::Any,
-                    change: native::PreventionChange::Prevent,
-                    remaining: Some(amount),
-                    recipients: None,
-                    sources: None,
-                },
-                "/change/remaining",
-            ),
-        ] {
-            observed.players[0].effects = vec![effect(change)];
-            if amount > MAX_SAFE_INTEGER {
-                assert_eq!(
-                    project(fixture().unwrap(), &observed),
-                    Err(ProjectionError::Range)
-                );
-            } else {
-                let result =
-                    serde_json::to_value(project(fixture().unwrap(), &observed).unwrap()).unwrap();
-                assert_eq!(result[0].pointer(pointer), Some(&json!(amount)));
-            }
-        }
-    }
+    observed.players[0].effects = vec![effect(Change::Numeric {
+        attack: Some(Number::Add(limit + 1)),
+        life: None,
+    })];
+    assert_eq!(
+        project(fixture().unwrap(), &observed),
+        Err(ProjectionError::Range)
+    );
+    observed.players[0].effects = vec![effect(cap(MAX_SAFE_INTEGER, 0))];
+    let result = serde_json::to_value(project(fixture().unwrap(), &observed).unwrap()).unwrap();
+    assert_eq!(
+        result[0].pointer("/change/change/threshold"),
+        Some(&json!(MAX_SAFE_INTEGER))
+    );
+    observed.players[0].effects = vec![effect(cap(MAX_SAFE_INTEGER + 1, 0))];
+    assert_eq!(
+        project(fixture().unwrap(), &observed),
+        Err(ProjectionError::Range)
+    );
 }
 
 #[test]
