@@ -1,3 +1,5 @@
+import { normalizeText } from "../../domain/normalize"
+import { querySearch } from "../../domain/query/codec"
 import { DEFAULT_QUERY } from "../../domain/query/model"
 import type { Region } from "../../domain/search"
 import { catalogWork } from "../catalog-timing"
@@ -14,7 +16,7 @@ import {
   parseJson,
   stringValue,
 } from "../format-v3/json"
-import { catalogKeys, isCompatible, requireManifestShape } from "../format-v3/reader"
+import { catalogKeys, type Fragment, isCompatible, requireManifestShape } from "../format-v3/reader"
 import {
   checkEntry,
   chooseIndexEntry,
@@ -103,6 +105,7 @@ export class SearchEngine {
         filesCount: number
         effects?: Promise<EffectIndex>
         printings?: Promise<void>
+        earlySetOrder?: boolean
         mechanics?: Promise<void>
         previews?: Promise<PreviewReader>
         index?: SearchIndex
@@ -217,7 +220,16 @@ export class SearchEngine {
         try {
           if ("query" in request && request.query.state.sveOnly && active.index)
             await this.completeSveOnly(active)
+          // Only the unchanged first page can use the locator's printing membership and numbers.
+          const earlyFirstPage =
+            active.earlySetOrder === true &&
+            active.printings !== undefined &&
+            request.kind === "view" &&
+            request.remember === true &&
+            (request.query.offset ?? 0) === 0 &&
+            querySearch(request.query.state) === ""
           if (
+            !earlyFirstPage &&
             (request.kind === "search" ||
               request.kind === "view" ||
               request.kind === "neighbours" ||
@@ -298,7 +310,15 @@ export class SearchEngine {
                   const view = await active.views.read(query, active.hash)
                   if (view) return { view, stored: Promise.resolve() }
                   if (!index) return undefined
-                  const completed = completeView(query, index, eligible)
+                  let completed = completeView(query, index, eligible)
+                  // A locator lacks the state and integer ID used to order unnumbered printings.
+                  if (
+                    earlyFirstPage &&
+                    completed.page.items.some((item) => !normalizeText(item.summary?.cardNo ?? ""))
+                  ) {
+                    await active.printings
+                    completed = completeView(query, index, eligible)
+                  }
                   return {
                     view: completed,
                     // Locator-only summaries lack non-default printing badges and must refresh.
@@ -877,6 +897,29 @@ export class SearchEngine {
         persistent: blobs.persistent,
       })
       this.emit({ kind: "stage", generation: request.generation, step: "config" })
+      const products: { fragments?: Fragment[] } = {}
+      if (this.plan === defaultPlan) {
+        const regionalProducts = [...files.values()].filter(
+          (file) =>
+            file["purpose"] === "product" &&
+            (file["region"] === request.edition || file["region"] === null),
+        )
+        // Product dates are small, but a slow or failed product read must not hold basic search.
+        void Promise.all(
+          regionalProducts.map(async (file) => {
+            const bytes = await startupBlobs.read(file, signal)
+            signal.throwIfAborted()
+            const decoded = decodeMessage({ kind: "file", bytes, file, version })
+            if (decoded.kind !== "fragments") throw new Error("product metadata shape")
+            return decoded.fragments
+          }),
+        ).then(
+          (parts) => {
+            products.fragments = parts.flat()
+          },
+          () => undefined,
+        )
+      }
       let done = 0
       const fetched = keys.map(async (key) => {
         const file = files.get(key)
@@ -932,6 +975,8 @@ export class SearchEngine {
       }
       signal.throwIfAborted()
       if (!config) throw new SnapshotError("config-programs-count", "config missing")
+      const earlySetOrder = products.fragments !== undefined
+      if (products.fragments) bootstrap.ingest(products.fragments)
       mark = performance.now()
       this.emit({ kind: "stage", generation: request.generation, step: "search" })
       catalogWork("seal", () => bootstrap?.seal())
@@ -978,6 +1023,7 @@ export class SearchEngine {
       const controller = new AbortController()
       const active: NonNullable<SearchEngine["active"]> = {
         printings: printingsGate.promise,
+        earlySetOrder,
         mechanics: mechanicsGate.promise,
         generation: request.generation,
         index,
@@ -1017,6 +1063,7 @@ export class SearchEngine {
       const backgroundBlobs = new SearchBlobs(request.base, this.backgroundFetch, this.storage)
       const backgroundFiles = [...files.values()].filter((file) => {
         if (file["region"] !== null && file["region"] !== request.edition) return false
+        if (file["purpose"] === "product" && earlySetOrder) return false
         const tables = arrayValue(file["row_counts"]).map((count) =>
           stringValue(arrayValue(count)[0]),
         )
