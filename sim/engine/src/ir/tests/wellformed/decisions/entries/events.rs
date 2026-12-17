@@ -265,12 +265,7 @@ fn source_objects() -> Selector {
 }
 
 fn permanent() -> Duration {
-    Duration {
-        end: DurationEnd::NoTemporalExpiry {},
-        anchor: TimeAnchor::Installation {},
-        usage: None,
-        intervals: vec![],
-    }
+    Duration::permanent()
 }
 
 fn redirect() -> Effect {

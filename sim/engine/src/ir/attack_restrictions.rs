@@ -1,8 +1,8 @@
 use super::phase_restrictions::affected_player;
 use super::{
-    Ability, AbilityKind, AbilityOrigin, ActionPattern, Binding, Bool, BoolRead, Duration,
-    DurationEnd, Effect, EffectDefinitionId, Expr, ObjectOperand, ObjectRef, PermissionSubject,
-    PlayerRef, Polarity, RecipientSet, SelectionView, Selector, TimeAnchor, ZoneKind,
+    Ability, AbilityKind, AbilityOrigin, ActionPattern, Binding, Bool, BoolRead, Duration, Effect,
+    EffectDefinitionId, Expr, ObjectOperand, ObjectRef, PermissionSubject, PlayerRef, Polarity,
+    RecipientSet, SelectionView, Selector, ZoneKind,
 };
 
 pub(crate) struct AttackPermission<'effect> {
@@ -160,14 +160,6 @@ fn static_shape(ability: &Ability, project: fn(&Effect) -> Option<AttackPermissi
         && matches!(ability.source.origin, AbilityOrigin::Printed { .. })
         && !ability.declarations.is_empty()
         && ability.declarations.iter().all(|effect| {
-            project(effect).is_some_and(|shape| {
-                shape.duration
-                    == &Duration {
-                        end: DurationEnd::NoTemporalExpiry {},
-                        anchor: TimeAnchor::Installation {},
-                        usage: None,
-                        intervals: vec![],
-                    }
-            })
+            project(effect).is_some_and(|shape| shape.duration == &Duration::permanent())
         })
 }

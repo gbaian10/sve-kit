@@ -1,8 +1,7 @@
 //! Closed self-name declarations shared by lowering and runtime admission.
 use super::{
-    Ability, AbilityKind, AbilityOrigin, AbilityQualification, CardName, CharacteristicPatch,
-    ContinuousLayer, Duration, DurationEnd, Effect, EffectTarget, ObjectOperand, PlayerRef,
-    Selector, TimeAnchor, TimestampBasis, ZoneKind,
+    Ability, CardName, CharacteristicPatch, ContinuousLayer, Duration, Effect, EffectTarget,
+    ObjectOperand, Selector, TimestampBasis, ZoneKind,
 };
 
 pub(crate) const ALL_ZONES: [ZoneKind; 13] = [
@@ -22,15 +21,7 @@ pub(crate) const ALL_ZONES: [ZoneKind; 13] = [
 ];
 
 pub(crate) fn name(ability: &Ability) -> Option<&CardName> {
-    if ability.kind != AbilityKind::Static
-        || ability.qualification != AbilityQualification::Ordinary
-        || !matches!(ability.source.origin, AbilityOrigin::Printed { .. })
-        || ability.source.holder != (ObjectOperand::SourceHolder {})
-        || ability.source.controller != (PlayerRef::Controller {})
-        || ability.play.is_some()
-        || ability.trigger.is_some()
-        || ability.body.is_some()
-        || !ability.event_captures.is_empty()
+    if !ability.is_printed_static()
         || !(ability.active_zones == [ZoneKind::Field] || ability.active_zones == ALL_ZONES)
     {
         return None;
@@ -62,12 +53,6 @@ pub(crate) fn name(ability: &Ability) -> Option<&CardName> {
             == (TimestampBasis::ZoneEntry {
                 object: ObjectOperand::SourceHolder {},
             })
-        && *duration
-            == (Duration {
-                end: DurationEnd::NoTemporalExpiry {},
-                anchor: TimeAnchor::Installation {},
-                usage: None,
-                intervals: vec![],
-            }))
+        && *duration == Duration::permanent())
     .then_some(name)
 }

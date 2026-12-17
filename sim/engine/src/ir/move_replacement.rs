@@ -1,8 +1,7 @@
 //! Live field-to-cemetery proposals redirected to banishment.
 use super::{
-    AbilitySource, Bool, Duration, DurationEnd, Effect, EventRewrite, Expr, MoveDestination,
-    OncePerEvent, OwnerZone, PlayerRef, ProposedEventPattern, ReplacementScope, Selector,
-    TimeAnchor, ZoneKind,
+    AbilitySource, Bool, Duration, Effect, EventRewrite, Expr, MoveDestination, OncePerEvent,
+    OwnerZone, PlayerRef, ProposedEventPattern, ReplacementScope, Selector, ZoneKind,
 };
 
 pub(crate) struct Replacement<'effect> {
@@ -40,14 +39,7 @@ pub(crate) fn projection(effect: &Effect) -> Option<Replacement<'_>> {
     else {
         return None;
     };
-    (*duration
-        == Duration {
-            end: DurationEnd::NoTemporalExpiry {},
-            anchor: TimeAnchor::Installation {},
-            usage: None,
-            intervals: vec![],
-        })
-    .then_some(Replacement {
+    (*duration == Duration::permanent()).then_some(Replacement {
         source,
         objects,
         condition,

@@ -76,7 +76,7 @@ fn assert_wire_attack_links(game: &Game, current: bool) -> Option<()> {
         let attacks: Vec<_> = history
             .subjects
             .iter()
-            .filter(|fact| fact.event == wire::HistoryEvent::Attack)
+            .filter(|fact| fact.event == HistoryEvent::Attack)
             .collect();
         assert!(
             !attacks.is_empty(),

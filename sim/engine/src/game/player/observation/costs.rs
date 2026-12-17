@@ -1,15 +1,7 @@
 //! Read-only cost summaries; payment revalidates the current authority.
 
 use crate::game::player::ObjectHandle;
-
-/// Context in which an amount was read.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum QuoteBasis {
-    /// Before play; moving the card or later declarations can change the price.
-    CurrentContext,
-    /// A play is awaiting input before its atomic payment.
-    BeforePayment,
-}
+pub use sve_battle_contract::observation::{PendingCost, QuoteBasis};
 
 /// The PP part of one cost group, without private expression bindings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -116,25 +108,6 @@ pub struct CostGroup {
     pub kind: CostGroupKind,
     /// Known components, including non-PP costs.
     pub lines: Vec<CostLine>,
-}
-
-/// Conditions still needed before a complete cost can be stated.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum PendingCost {
-    /// X has not been declared.
-    X,
-    /// A payment declaration has not been accepted or declined.
-    Optional,
-    /// Modes have not been chosen.
-    Modes,
-    /// Cost materials have not been chosen.
-    Materials,
-    /// An exchange declaration or route is undecided.
-    Exchange,
-    /// Intrinsic resources or their EP substitution remain undecided.
-    EntryResources,
-    /// A component is not safely quotable in this context.
-    Unavailable,
 }
 
 /// An actor's cost summary; no amount here claims that payment has committed.

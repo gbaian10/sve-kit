@@ -686,7 +686,7 @@ impl Game {
             QuestionShape::Opening(OpeningQuestion::Mulligan(_))
         )
         .then_some(wire::Procedure {
-            kind: wire::ProcedureKind::EachPlayer,
+            kind: ProcedureKind::EachPlayer,
             actor: actor_seat,
             round: None,
         });

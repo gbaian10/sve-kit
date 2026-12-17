@@ -1,7 +1,7 @@
 //! The printed field aura relaxes only the controller's intrinsic evolution limit.
 use super::{
-    Ability, AbilityKind, AbilityOrigin, AbilityQualification, Bool, Duration, DurationEnd, Effect,
-    Expr, ObjectOperand, PlayerRef, RuleModifier, TimeAnchor, ZoneKind,
+    Ability, AbilityKind, AbilityOrigin, AbilityQualification, Bool, Duration, Effect, Expr,
+    ObjectOperand, PlayerRef, RuleModifier, ZoneKind,
 };
 
 pub(crate) fn is_static(ability: &Ability) -> bool {
@@ -30,11 +30,5 @@ pub(crate) fn is_static(ability: &Ability) -> bool {
         && ability.play.is_none()
         && ability.trigger.is_none()
         && ability.body.is_none()
-        && *duration
-            == Duration {
-                end: DurationEnd::NoTemporalExpiry {},
-                anchor: TimeAnchor::Installation {},
-                usage: None,
-                intervals: vec![],
-            }
+        && *duration == Duration::permanent()
 }

@@ -7,11 +7,11 @@ use super::{
 use crate::game::EventCause;
 use crate::game::Frame;
 use crate::game::damage::damage_flags;
+use crate::game::internal::DamageOccurrence;
 use crate::game::internal::admission::AdmittedCard;
 use crate::game::internal::conditions::subject as subject_condition;
 use crate::game::internal::grant;
 use crate::game::internal::source::SourceSnapshot;
-use crate::game::internal::{DamageOccurrence, SubjectHistoryEvent};
 use crate::game::object_state::ObjectNumber;
 use crate::game::object_table::{Locate, ObjectSlot};
 #[cfg(feature = "runner")]
@@ -30,6 +30,7 @@ use crate::ir::{DamageEvent, DamageFlags, PositiveInt, RuntimeObjectView};
 use crate::ir::{EntryOrigin, Expr, ObjectFrozen, Predicate};
 use core::num::NonZeroU64;
 use serde_json::Value;
+use sve_battle_contract::observation::HistoryEvent;
 
 use crate::ir::events::timing::{
     attack_predicate, evolve_predicate, opponent, phase_predicate, second_header, targeted_filter,
@@ -327,7 +328,7 @@ impl Game {
         before: SnapshotId,
     ) -> Result<()> {
         use crate::ir::events::attack::filter;
-        self.internal_record_subject_event(attacker, SubjectHistoryEvent::Attack)?;
+        self.internal_record_subject_event(attacker, HistoryEvent::Attack)?;
         if !self.internal_has_granted_definitions()
             && !self.card_runtime.definitions.cards.values().any(|program| {
                 if program.compound() {

@@ -1,8 +1,10 @@
 use super::{
-    Ability, Allocator, CardCoordinates, Located, LoweringError, ScopeId, ast, entry_posture,
-    move_replacement, other_costs, prevention, source_span, static_keywords, target_priority,
-    trigger_multiplicity, unsupported,
+    Ability, Allocator, BodyContext, CardCoordinates, Located, LoweringError, ScopeId, SourceSpan,
+    ability_source, ast, entry_posture, move_replacement, other_costs, prevention, source_span,
+    static_keywords, target_priority, trigger_multiplicity, unsupported,
 };
+use crate::ir::{AbilitySource, Effect, ZoneKind};
+use core::mem::swap;
 use core::slice::from_ref;
 
 type Lower = fn(
@@ -10,7 +12,7 @@ type Lower = fn(
     &str,
     &ast::Ability,
     ScopeId,
-    super::SourceSpan,
+    SourceSpan,
     &[ast::StaticEffect],
     &mut Allocator,
 ) -> Result<Located<Ability>, LoweringError>;
@@ -44,6 +46,28 @@ fn provider(effect: &ast::StaticEffect) -> Option<Lower> {
         | ast::StaticEffect::IgnoreWard(_)
         | ast::StaticEffect::MustAttack(_) => None,
     }
+}
+
+/// A static ability whose declarations are lowered in a body-free context sharing `bindings`.
+pub(super) fn declaring(
+    allocator: &mut Allocator,
+    entry: &ast::Ability,
+    scope: ScopeId,
+    source: SourceSpan,
+    bindings: &mut Allocator,
+    active_zones: Vec<ZoneKind>,
+    declare: impl FnOnce(&mut BodyContext<'_>, &AbilitySource) -> Result<Vec<Effect>, LoweringError>,
+) -> Result<Located<Ability>, LoweringError> {
+    let origin = ability_source(&source, None);
+    let empty = ast::Body::default();
+    let mut context = BodyContext::new(entry, scope, &empty, None, allocator);
+    swap(&mut context.allocator, bindings);
+    let declarations = declare(&mut context, &origin)?;
+    swap(&mut context.allocator, bindings);
+    Ok(Located {
+        source,
+        node: Ability::declaring(scope, origin, active_zones, declarations),
+    })
 }
 
 pub(super) fn supports(head: &ast::Static) -> bool {

@@ -23,6 +23,7 @@ use crate::ir::{
 };
 use alloc::sync::Arc;
 use core::fmt;
+pub use sve_battle_contract::event::PendingCancelReason;
 
 /// A cursor for one game and one authenticated perspective.
 #[derive(Clone)]
@@ -225,15 +226,6 @@ pub enum ActionDetails {
         /// Its controller after.
         after: Viewer,
     },
-}
-
-/// Rules reasons that may be disclosed without exposing payment inputs.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PendingCancelReason {
-    /// A required payment was declined or could not be made.
-    UnpaidCost,
-    /// Rules prevented the occurrence from becoming a play.
-    Rule,
 }
 
 /// An authorized participant; hidden cards have no placeholder identity.

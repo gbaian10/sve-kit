@@ -68,25 +68,10 @@ pub(super) fn scoped(
 
 pub(in crate::battle) fn summary(cost: &native::CostSummary) -> Result<wire::CostSummary> {
     Ok(wire::CostSummary {
-        basis: match cost.basis {
-            native::QuoteBasis::CurrentContext => wire::QuoteBasis::CurrentContext,
-            native::QuoteBasis::BeforePayment => wire::QuoteBasis::BeforePayment,
-        },
+        basis: cost.basis,
         total_pp: cost.total_pp.map(integer).transpose()?,
         groups: cost.groups.iter().map(group).collect::<Result<Vec<_>>>()?,
-        pending: cost
-            .pending
-            .iter()
-            .map(|pending| match pending {
-                native::PendingCost::X => wire::PendingCost::X,
-                native::PendingCost::Optional => wire::PendingCost::Optional,
-                native::PendingCost::Modes => wire::PendingCost::Modes,
-                native::PendingCost::Materials => wire::PendingCost::Materials,
-                native::PendingCost::Exchange => wire::PendingCost::Exchange,
-                native::PendingCost::EntryResources => wire::PendingCost::EntryResources,
-                native::PendingCost::Unavailable => wire::PendingCost::Unavailable,
-            })
-            .collect(),
+        pending: cost.pending.clone(),
     })
 }
 

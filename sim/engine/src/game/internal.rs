@@ -94,9 +94,7 @@ mod grant;
 mod history_turn;
 mod limit_break;
 mod transfer;
-pub(super) use history_turn::{
-    AbilityPlayHistoryFact, StatGainHistoryFact, SubjectHistoryEvent, SubjectHistoryFact,
-};
+pub(super) use history_turn::{AbilityPlayHistoryFact, StatGainHistoryFact, SubjectHistoryFact};
 pub(in crate::game) use history_turn::{DamageHistoryFact, DiceHistoryFact};
 mod fact_log;
 mod field_entry;

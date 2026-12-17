@@ -1,9 +1,8 @@
 //! Dice bindings and fixed repeats preserve the ordinary instruction and control trees.
 use super::{
-    Ability, AbilityId, AbilityKind, AbilityQualification, AbilitySource, Action, Allocator,
-    Binding, BodyContext, Bool, CardCoordinates, Expr, Located, LoweringError, Nat, NatRead, Node,
-    PlayerRef, Predicate, ScopeId, SourceSpan, ZoneKind, ability_source, ast, source_span,
-    unsupported,
+    Ability, AbilitySource, Action, Allocator, Binding, BodyContext, Bool, CardCoordinates, Expr,
+    Located, LoweringError, Nat, NatRead, Node, PlayerRef, Predicate, ScopeId, SourceSpan,
+    ZoneKind, ability_source, ast, source_span, unsupported,
 };
 use crate::ir::{DiceOperation, IterationCheck, RepeatBody, RuleId, Termination};
 
@@ -126,21 +125,14 @@ pub(super) fn reroll(
     let origin = ability_source(&source, None);
     Ok(Located {
         source,
-        node: Ability {
-            id: AbilityId(scope.0),
+        node: Ability::declaring(
             scope,
-            source: origin,
-            kind: AbilityKind::Static,
-            qualification: AbilityQualification::Ordinary,
-            active_zones: vec![ZoneKind::Field],
-            event_captures: vec![],
-            play: None,
-            trigger: None,
-            body: None,
-            declarations: vec![super::super::dice::permission(
+            origin,
+            vec![ZoneKind::Field],
+            vec![super::super::dice::permission(
                 Nat(value.times),
                 RuleId(scope.0),
             )],
-        },
+        ),
     })
 }

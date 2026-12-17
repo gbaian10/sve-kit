@@ -3,6 +3,7 @@
 use super::{EffectSource, ObservedZone};
 use crate::game::player::{ObjectHandle, Viewer};
 use crate::ir::{AbilityKind, CardKind, ConsumptionPoint};
+pub use sve_battle_contract::observation::{HistoryEvent, TriggerTiming};
 
 /// A currently identifiable effect recipient.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -27,75 +28,6 @@ pub enum PreventionChange {
         /// Damage dealt instead.
         replacement: u64,
     },
-}
-
-/// Trigger event category without a payload, binding or event identity.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TriggerTiming {
-    /// A card enters the field.
-    EnterField,
-    /// Targets are declared.
-    Targeted,
-    /// An ability resolves.
-    Resolve,
-    /// A payment commits.
-    Payment,
-    /// Counters change.
-    CounterChange,
-    /// A card enters EX.
-    EnterEx,
-    /// A card leaves the field.
-    LeaveField,
-    /// A follower attacks.
-    Attack,
-    /// A follower evolves.
-    Evolve,
-    /// A phase begins.
-    Phase,
-    /// A stat changes.
-    StatChange,
-    /// Posture changes.
-    Posture,
-    /// A card is destroyed.
-    Destroy,
-    /// Union Burst is activated.
-    UnionBurst,
-    /// Cards are fused.
-    Fusion,
-    /// A card is played.
-    Play,
-    /// Cards are discarded.
-    Discard,
-    /// Cards are banished.
-    Banish,
-    /// Cards are drawn.
-    Draw,
-    /// A player searched their deck.
-    DeckSearched,
-    /// Drive is acquired.
-    DriveGained,
-    /// A Drive check completes.
-    DriveChecked,
-    /// A Drive trigger completes.
-    DriveTrigger,
-    /// A die roll completes.
-    Dice,
-    /// Equipment is attached.
-    Equip,
-    /// The follower completed a normal limit break.
-    LimitBreak,
-    /// The follower completed a final limit break.
-    FinalLimitBreak,
-    /// The holder was publicly revealed from its controller’s hand.
-    HandReveal,
-    /// A card moves.
-    Move,
-    /// A race completes.
-    Race,
-    /// Leader life changes.
-    LifeChange,
-    /// Damage is dealt.
-    Damage,
 }
 
 /// One disclosed pending occurrence; never an answerable option.
@@ -124,19 +56,6 @@ pub struct AbilityQuota {
     pub remaining: u64,
     /// Rules stage that consumes the use.
     pub consume_at: ConsumptionPoint,
-}
-
-/// Public subject fact category.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum HistoryEvent {
-    /// Formal card play committed.
-    Play,
-    /// Attack committed.
-    Attack,
-    /// Evolution committed.
-    Evolve,
-    /// Departure committed.
-    Leave,
 }
 
 /// A committed public subject fact from the current turn.

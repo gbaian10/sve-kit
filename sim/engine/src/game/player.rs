@@ -55,6 +55,7 @@ pub use super::internal::{Answer, DamageShare, SearchAnswer, TargetRoleAssignmen
 use crate::ir::{Nat, PlayerId};
 use alloc::sync::Arc;
 use core::fmt;
+pub use sve_battle_contract::question::QuestionPurpose;
 
 /// An authenticated player perspective supplied by the host.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -102,21 +103,6 @@ impl ObjectHandle {
     pub fn as_str(&self) -> &str {
         &self.0
     }
-}
-
-/// A question's rules purpose, independent of its answer shape or presentation time.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum QuestionPurpose {
-    /// Parameters of a play, including a nested play during effect resolution.
-    PlayParameter,
-    /// A choice belonging to an effect's resolution.
-    ResolutionChoice,
-    /// A choice required by a rules procedure.
-    RuleChoice,
-    /// A fixed Quick window, including one whose only legal answer is Pass.
-    QuickWindow,
-    /// An active player's main-phase action window.
-    MainAction,
 }
 
 /// Classification for the read-only player input result.

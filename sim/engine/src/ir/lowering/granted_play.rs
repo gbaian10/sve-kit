@@ -1,10 +1,7 @@
 use super::{
-    Ability, AbilityId, Located, LoweringError, SourceSpan, ability_source, ast, numeric,
-    unsupported,
+    Ability, Located, LoweringError, SourceSpan, ability_source, ast, numeric, unsupported,
 };
-use crate::ir::{
-    AbilityKind, AbilityQualification, CostChange, CostKind, Effect, Expr, Int, ScopeId, ZoneKind,
-};
+use crate::ir::{CostChange, CostKind, Effect, Expr, Int, ScopeId, ZoneKind};
 
 pub(super) fn lower(
     entry: &ast::Ability,
@@ -45,18 +42,11 @@ pub(super) fn lower(
     let origin = ability_source(&source, None);
     Ok(Located {
         source,
-        node: Ability {
-            id: AbilityId(scope.0),
+        node: Ability::declaring(
             scope,
-            source: origin,
-            kind: AbilityKind::Static,
-            qualification: AbilityQualification::Ordinary,
-            active_zones: vec![ZoneKind::Ex, ZoneKind::Resolution],
-            event_captures: vec![],
-            play: None,
-            trigger: None,
-            body: None,
-            declarations: vec![Effect::CostModifier {
+            origin,
+            vec![ZoneKind::Ex, ZoneKind::Resolution],
+            vec![Effect::CostModifier {
                 kind: CostKind::Play,
                 subjects: numeric::holder(),
                 change: CostChange::Delta {
@@ -65,6 +55,6 @@ pub(super) fn lower(
                 duration: numeric::duration(None, path)?,
                 usage: None,
             }],
-        },
+        ),
     })
 }

@@ -1,24 +1,11 @@
 use super::{Ability, Game, Located, Result, unsupported};
 use crate::ir::static_declarations::{self, Family};
 use crate::ir::trigger_multiplicity::projection;
-use crate::ir::{
-    AbilityKind, AbilityOrigin, AbilityQualification, Effect, ObjectOperand, Phase, PlayerId,
-    PlayerRef, ZoneKind,
-};
+use crate::ir::{Effect, Phase, PlayerId, ZoneKind};
 
 pub(super) fn check(located: &Located<Ability>, declarations: &[Effect]) -> Result<()> {
     let ability = &located.node;
-    if ability.kind != AbilityKind::Static
-        || !matches!(ability.source.origin, AbilityOrigin::Printed { .. })
-        || ability.active_zones != [ZoneKind::Field]
-        || ability.qualification != AbilityQualification::Ordinary
-        || ability.source.holder != (ObjectOperand::SourceHolder {})
-        || ability.source.controller != (PlayerRef::Controller {})
-        || ability.play.is_some()
-        || ability.trigger.is_some()
-        || ability.body.is_some()
-        || !ability.event_captures.is_empty()
-    {
+    if !ability.is_printed_static() || ability.active_zones != [ZoneKind::Field] {
         return Err(unsupported("static trigger multiplicity header"));
     }
     for effect in declarations {

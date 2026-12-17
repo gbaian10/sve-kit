@@ -133,7 +133,9 @@ pub struct CostGroup {
 }
 
 /// A condition still needed before a complete cost can be stated.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum PendingCost {
     /// X has not been declared.

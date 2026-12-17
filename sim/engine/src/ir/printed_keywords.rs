@@ -2,10 +2,10 @@
 use super::{
     AbilitiesRead, Ability, AbilityId, AbilityKind, AbilityOrigin, AbilityPredicate,
     AbilityQualification, AbilitySource, ActionPattern, Binding, Bool, CardKind, Cardinality,
-    CharacteristicView, Duration, DurationEnd, Effect, Expr, FaceId, KeywordId, KindRead, Nat,
-    ObjectOperand, ObjectRef, ObjectView, PermissionSubject, PlayerRef, PlayerRelation, PlayerSet,
-    Polarity, Posture, PostureRead, Predicate, RecipientSet, RuleId, ScopeId, SelectionView,
-    Selector, TextQuantifier, TimeAnchor, ZoneKind,
+    CharacteristicView, Duration, Effect, Expr, FaceId, KeywordId, KindRead, Nat, ObjectOperand,
+    ObjectRef, ObjectView, PermissionSubject, PlayerRef, PlayerRelation, PlayerSet, Polarity,
+    Posture, PostureRead, Predicate, RecipientSet, RuleId, ScopeId, SelectionView, Selector,
+    TextQuantifier, ZoneKind,
 };
 
 mod stack;
@@ -180,12 +180,7 @@ pub(crate) fn definition(
                 action,
                 polarity: Polarity::Forbid,
                 condition,
-                duration: Duration {
-                    end: DurationEnd::NoTemporalExpiry {},
-                    anchor: TimeAnchor::Installation {},
-                    usage: None,
-                    intervals: vec![],
-                },
+                duration: Duration::permanent(),
                 rule,
             })
             .collect(),

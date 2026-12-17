@@ -1,11 +1,11 @@
 //! Closed dice predicates and field reroll permissions share one accepted-result model.
 use super::{
     Ability, AbilityKind, AbilityOrigin, AbilityQualification, ActionPattern, Binding, Bool,
-    Cardinality, Comparison, Control, DiceEvent, DieFace, Duration, DurationEnd, Effect,
-    EventPattern, Expr, HistoryCutoff, HistoryQuery, HistoryRange, HistoryWindow, InclusionPolicy,
-    IterationCheck, Nat, NatFrozen, ObjectOperand, PermissionSubject, PlayerFrozen, PlayerRef,
-    PlayerRelation, PlayerSet, Polarity, Predicate, Program, RepeatBody, RuleId, Termination,
-    TextQuantifier, TimeAnchor, ZoneKind,
+    Cardinality, Comparison, Control, DiceEvent, DieFace, Duration, Effect, EventPattern, Expr,
+    HistoryCutoff, HistoryQuery, HistoryRange, HistoryWindow, InclusionPolicy, IterationCheck, Nat,
+    NatFrozen, ObjectOperand, PermissionSubject, PlayerFrozen, PlayerRef, PlayerRelation,
+    PlayerSet, Polarity, Predicate, Program, RepeatBody, RuleId, Termination, TextQuantifier,
+    ZoneKind,
 };
 
 pub(crate) fn predicate(event: Binding<DiceEvent>) -> Expr<Bool> {
@@ -34,12 +34,7 @@ pub(crate) const fn permission(times: Nat, rule: RuleId) -> Effect {
         },
         polarity: Polarity::Allow,
         condition: Expr::Literal(Bool(true)),
-        duration: Duration {
-            end: DurationEnd::NoTemporalExpiry {},
-            anchor: TimeAnchor::Installation {},
-            usage: None,
-            intervals: vec![],
-        },
+        duration: Duration::permanent(),
         rule,
     }
 }

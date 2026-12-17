@@ -1,8 +1,7 @@
 //! The printed holder's destruction and banishment prohibitions.
 use super::{
-    Ability, AbilityKind, AbilityOrigin, ActionPattern, Bool, CausePattern, Duration, DurationEnd,
-    Effect, EffectSource, Expr, ObjectOperand, PermissionSubject, Polarity, RuleId, Selector,
-    TimeAnchor,
+    Ability, AbilityKind, AbilityOrigin, ActionPattern, Bool, CausePattern, Duration, Effect,
+    EffectSource, Expr, ObjectOperand, PermissionSubject, Polarity, RuleId, Selector,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -24,13 +23,7 @@ pub(crate) fn projection(effect: &Effect) -> Option<Removal> {
         return None;
     };
     if !matches!(objects, Selector::Objects { objects } if matches!(objects.as_slice(), [ObjectOperand::SourceHolder {}]))
-        || *duration
-            != (Duration {
-                end: DurationEnd::NoTemporalExpiry {},
-                anchor: TimeAnchor::Installation {},
-                usage: None,
-                intervals: vec![],
-            })
+        || *duration != Duration::permanent()
     {
         return None;
     }

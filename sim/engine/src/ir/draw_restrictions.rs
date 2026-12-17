@@ -1,9 +1,8 @@
 //! Printed draw restrictions retain the affected player and excluded phase.
 use super::{
-    Ability, AbilityId, AbilityKind, AbilityOrigin, AbilityQualification, AbilitySource,
-    ActionPattern, Cardinality, Duration, DurationEnd, Effect, Expr, Nat, ObjectOperand,
-    PermissionSubject, Phase, PhaseRead, PlayerRef, PlayerRelation, PlayerSet, Polarity, Predicate,
-    RuleId, ScopeId, TextQuantifier, TimeAnchor, ZoneKind,
+    Ability, AbilityOrigin, AbilitySource, ActionPattern, Cardinality, Duration, Effect, Expr, Nat,
+    ObjectOperand, PermissionSubject, Phase, PhaseRead, PlayerRef, PlayerRelation, PlayerSet,
+    Polarity, Predicate, RuleId, ScopeId, TextQuantifier, ZoneKind,
 };
 
 pub(crate) fn ability(source: AbilitySource, scope: ScopeId, relation: PlayerRelation) -> Ability {
@@ -12,18 +11,11 @@ pub(crate) fn ability(source: AbilitySource, scope: ScopeId, relation: PlayerRel
     } else {
         super::events::timing::opponent()
     };
-    Ability {
-        id: AbilityId(scope.0),
+    Ability::declaring(
         scope,
         source,
-        kind: AbilityKind::Static,
-        qualification: AbilityQualification::Ordinary,
-        active_zones: vec![ZoneKind::Field],
-        event_captures: vec![],
-        play: None,
-        trigger: None,
-        body: None,
-        declarations: vec![Effect::Permission {
+        vec![ZoneKind::Field],
+        vec![Effect::Permission {
             subject: PermissionSubject::Players {
                 players: PlayerSet {
                     relation,
@@ -43,15 +35,10 @@ pub(crate) fn ability(source: AbilitySource, scope: ScopeId, relation: PlayerRel
                     right: Expr::Literal(Phase::Start),
                 })),
             })),
-            duration: Duration {
-                end: DurationEnd::NoTemporalExpiry {},
-                anchor: TimeAnchor::Installation {},
-                usage: None,
-                intervals: vec![],
-            },
+            duration: Duration::permanent(),
             rule: RuleId(133),
         }],
-    }
+    )
 }
 
 pub(crate) fn projection(candidate: &Ability) -> Option<&PlayerRelation> {

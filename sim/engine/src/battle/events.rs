@@ -13,7 +13,7 @@ use super::ProjectionError;
 use crate::game::player::Viewer;
 use crate::game::player::events::{
     ActionDetails, ActionEvent, ActionKind, EventCard, EventKind, EventLocation, EventSubject,
-    MovementMethod, NumberFacet, PendingCancelReason,
+    MovementMethod, NumberFacet,
 };
 use crate::game::player::observation::{EffectSource, ObservedZone, TurnObservation};
 use crate::ir::{
@@ -407,7 +407,7 @@ impl<O: EventObjects> Projection<'_, O> {
                 Ok(EventBody::TriggerPending {
                     controller: player(action)?,
                     source: self.source(action)?.ok_or(ProjectionError::Unavailable)?,
-                    timing: timing.map(super::pending::timing),
+                    timing,
                 })
             }
             ActionKind::PendingCancelled => {
@@ -416,10 +416,7 @@ impl<O: EventObjects> Projection<'_, O> {
                 };
                 Ok(EventBody::PendingCancelled {
                     source: self.source(action)?.ok_or(ProjectionError::Unavailable)?,
-                    reason: match reason {
-                        PendingCancelReason::UnpaidCost => wire::PendingCancelReason::UnpaidCost,
-                        PendingCancelReason::Rule => wire::PendingCancelReason::Rule,
-                    },
+                    reason,
                 })
             }
             ActionKind::DeckSearch => Ok(EventBody::DeckSearched {

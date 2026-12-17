@@ -34,10 +34,7 @@ pub(super) fn project(
             .procedure
             .map(|procedure| -> Result<_> {
                 Ok(wire::Procedure {
-                    kind: match procedure.kind {
-                        native::ProcedureKind::EachPlayer => wire::ProcedureKind::EachPlayer,
-                        native::ProcedureKind::Repeat => wire::ProcedureKind::Repeat,
-                    },
+                    kind: procedure.kind,
                     actor: seat(procedure.actor),
                     round: Some(Nat::try_from(procedure.round)?),
                 })
@@ -166,17 +163,7 @@ fn payment(value: &native::ProcessingPayment) -> Result<wire::ProcessingPayment>
             native::PaymentKind::FlipUp => wire::PaymentKind::FlipUp,
             native::PaymentKind::Counter(name) => wire::PaymentKind::Counter { name: name.clone() },
         },
-        purpose: value.purpose.map(|purpose| match purpose {
-            native::PaymentPurpose::Original => wire::PaymentPurpose::Original,
-            native::PaymentPurpose::Modes => wire::PaymentPurpose::Modes,
-            native::PaymentPurpose::Additional => wire::PaymentPurpose::Additional,
-            native::PaymentPurpose::Optional { required } => {
-                wire::PaymentPurpose::Optional { required }
-            }
-            native::PaymentPurpose::Resolution => wire::PaymentPurpose::Resolution,
-            native::PaymentPurpose::ResourceEntry => wire::PaymentPurpose::ResourceEntry,
-            native::PaymentPurpose::Exchange => wire::PaymentPurpose::Exchange,
-        }),
+        purpose: value.purpose,
         amount: Int::try_from(value.amount)?,
         unit: match value.unit {
             QuantityUnit::Cards => wire::PaymentUnit::Cards,

@@ -1,10 +1,10 @@
 use super::{
-    Ability, AbilityId, Allocator, CardCoordinates, Located, LoweringError, ability_source, ast,
-    numeric, source_span, unsupported,
+    Ability, Allocator, CardCoordinates, Located, LoweringError, ability_source, ast, numeric,
+    source_span, unsupported,
 };
 use crate::ir::{
-    AbilityKind, AbilityQualification, CardName, CharacteristicPatch, ContinuousLayer, Effect,
-    EffectDefinitionId, EffectTarget, ObjectOperand, ScopeId, TimestampBasis, ZoneKind, names,
+    CardName, CharacteristicPatch, ContinuousLayer, Effect, EffectDefinitionId, EffectTarget,
+    ObjectOperand, ScopeId, TimestampBasis, ZoneKind, names,
 };
 
 pub(super) fn lower(
@@ -53,18 +53,6 @@ pub(super) fn lower(
     };
     Ok(Located {
         source,
-        node: Ability {
-            id: AbilityId(scope.0),
-            scope,
-            source: origin,
-            kind: AbilityKind::Static,
-            qualification: AbilityQualification::Ordinary,
-            active_zones: zones,
-            event_captures: vec![],
-            play: None,
-            trigger: None,
-            body: None,
-            declarations: vec![effect],
-        },
+        node: Ability::declaring(scope, origin, zones, vec![effect]),
     })
 }

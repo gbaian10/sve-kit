@@ -1,15 +1,14 @@
 use super::{
-    Ability, AbilityId, Allocator, BodyContext, CardCoordinates, Located, LoweringError,
-    ability_source, ast, numeric, source_span, unsupported,
-};
-use crate::ir::{
-    AbilityKind, AbilityQualification, CharacteristicPatch, ContinuousLayer, Effect,
-    EffectDefinitionId, EffectTarget, ObjectOperand, ScopeId, TimestampBasis, ZoneKind,
+    Ability, Allocator, CardCoordinates, Located, LoweringError, ast, numeric, source_span,
+    unsupported,
 };
 use crate::ir::{Bool, Expr, Predicate};
+use crate::ir::{
+    CharacteristicPatch, ContinuousLayer, Effect, EffectDefinitionId, EffectTarget, ObjectOperand,
+    ScopeId, TimestampBasis, ZoneKind,
+};
 use crate::ir::{GrantedAbility, KeywordId, ObjectRelation};
 use crate::ir::{ObjectView, Selector};
-use core::mem::swap;
 
 pub(super) fn grant(
     effect: &ast::StaticEffect,
@@ -93,89 +92,80 @@ pub(super) fn lower_at_source(
     let head = entry.r#static.as_ref().ok_or_else(|| unsupported(path))?;
     let zones = active_zones(head, path)?;
     let equipment = zones == [ZoneKind::Equipment];
-    let origin = ability_source(&source, None);
-    let empty: ast::Body = super::decode(serde_json::json!({"do":[]}), path)?;
-    let mut context = BodyContext::new(entry, scope, &empty, None, allocator);
-    swap(&mut context.allocator, bindings);
-    let head_condition = head
-        .r#while
-        .as_ref()
-        .map(|condition| context.qualification(condition, path))
-        .transpose()?;
-    let mut declarations = Vec::new();
-    for effect in effects {
-        let Some((grant, branch)) = grant(effect) else {
-            return Err(unsupported(path));
-        };
-        let condition = combined(
-            head_condition.as_ref(),
-            branch
-                .map(|predicate| context.qualification(predicate, path))
-                .transpose()?,
-        );
-        if (equipment || zones.len() > 1) && condition.is_some() {
-            return Err(unsupported(path));
-        }
-        if grant.keywords.is_empty() && grant.abilities.is_empty() {
-            return Err(unsupported(path));
-        }
-        let abilities =
-            context.granted_abilities(&grant.keywords, &grant.abilities, &source, path)?;
-        if zones.len() > 1
-            && !matches!(
-                abilities.as_slice(),
-                [GrantedAbility::Keyword {
-                    keyword: KeywordId::Rush
-                }]
-            )
-        {
-            return Err(unsupported(path));
-        }
-        let selector = if equipment {
-            if !matches!(&grant.on, Some(ast::Objects::Bound(name)) if name == "host") {
-                return Err(unsupported(path));
-            }
-            Selector::Relation {
-                object: ObjectView::Current {
-                    object: Box::new(ObjectOperand::SourceHolder {}),
-                },
-                relation: ObjectRelation::Equipment,
-            }
-        } else {
-            grant
-                .on
-                .as_ref()
-                .map_or_else(|| Ok(numeric::holder()), |on| context.objects(on, path))?
-        };
-        declarations.push(Effect::Continuous {
-            id: EffectDefinitionId(context.card_allocator.id(path)?),
-            source: origin.clone(),
-            target: EffectTarget::Dynamic { selector },
-            condition: condition.clone(),
-            patch: CharacteristicPatch::GrantAbility { abilities },
-            layer: ContinuousLayer::Ability,
-            timestamp: TimestampBasis::ZoneEntry {
-                object: ObjectOperand::SourceHolder {},
-            },
-            active_zones: zones.clone(),
-            duration: numeric::duration(None, path)?,
-        });
-    }
-    swap(&mut context.allocator, bindings);
-    Ok(Located {
+    let span = source.clone();
+    super::static_declarations::declaring(
+        allocator,
+        entry,
+        scope,
         source,
-        node: Ability {
-            id: AbilityId(scope.0),
-            scope,
-            source: origin,
-            kind: AbilityKind::Static,
-            qualification: AbilityQualification::Ordinary,
-            active_zones: zones,
-            event_captures: vec![],
-            play: None,
-            trigger: None,
-            body: None,
-            declarations,
+        bindings,
+        zones.clone(),
+        |context, origin| {
+            let head_condition = head
+                .r#while
+                .as_ref()
+                .map(|condition| context.qualification(condition, path))
+                .transpose()?;
+            let mut declarations = Vec::new();
+            for effect in effects {
+                let Some((grant, branch)) = grant(effect) else {
+                    return Err(unsupported(path));
+                };
+                let condition = combined(
+                    head_condition.as_ref(),
+                    branch
+                        .map(|predicate| context.qualification(predicate, path))
+                        .transpose()?,
+                );
+                if (equipment || zones.len() > 1) && condition.is_some() {
+                    return Err(unsupported(path));
+                }
+                if grant.keywords.is_empty() && grant.abilities.is_empty() {
+                    return Err(unsupported(path));
+                }
+                let abilities =
+                    context.granted_abilities(&grant.keywords, &grant.abilities, &span, path)?;
+                if zones.len() > 1
+                    && !matches!(
+                        abilities.as_slice(),
+                        [GrantedAbility::Keyword {
+                            keyword: KeywordId::Rush
+                        }]
+                    )
+                {
+                    return Err(unsupported(path));
+                }
+                let selector = if equipment {
+                    if !matches!(&grant.on, Some(ast::Objects::Bound(name)) if name == "host") {
+                        return Err(unsupported(path));
+                    }
+                    Selector::Relation {
+                        object: ObjectView::Current {
+                            object: Box::new(ObjectOperand::SourceHolder {}),
+                        },
+                        relation: ObjectRelation::Equipment,
+                    }
+                } else {
+                    grant
+                        .on
+                        .as_ref()
+                        .map_or_else(|| Ok(numeric::holder()), |on| context.objects(on, path))?
+                };
+                declarations.push(Effect::Continuous {
+                    id: EffectDefinitionId(context.card_allocator.id(path)?),
+                    source: origin.clone(),
+                    target: EffectTarget::Dynamic { selector },
+                    condition: condition.clone(),
+                    patch: CharacteristicPatch::GrantAbility { abilities },
+                    layer: ContinuousLayer::Ability,
+                    timestamp: TimestampBasis::ZoneEntry {
+                        object: ObjectOperand::SourceHolder {},
+                    },
+                    active_zones: zones.clone(),
+                    duration: numeric::duration(None, path)?,
+                });
+            }
+            Ok(declarations)
         },
-    })
+    )
 }

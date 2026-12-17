@@ -10,10 +10,10 @@ use crate::game::player::observation::InstalledEffect;
 use crate::ir::public_numbers;
 use crate::ir::static_declarations::{self, Family};
 use crate::ir::{
-    AbilityKind, AbilityOrigin, AbilityQualification, Action, Bool, CostChange, CostKind, CostSpec,
-    Duration, DurationEnd, Effect, EffectReference, Expr, InstallationSubjects, InstallationTime,
-    Instruction, Int, Interval, Nat, ObjectOperand, PlayerId, PlayerRef, PlayerRelation, Resource,
-    ResourceOperation, SelectionView, Selector, TimeAnchor, UsageScope, ZoneKind,
+    AbilityKind, Action, Bool, CostChange, CostKind, CostSpec, Duration, DurationEnd, Effect,
+    EffectReference, Expr, InstallationSubjects, InstallationTime, Instruction, Int, Interval, Nat,
+    ObjectOperand, PlayerId, PlayerRef, PlayerRelation, Resource, ResourceOperation, SelectionView,
+    Selector, TimeAnchor, UsageScope, ZoneKind,
 };
 use crate::ir::{MovementReceiptList, ObjectRef};
 use alloc::borrow::Cow;
@@ -132,17 +132,9 @@ fn check_duration(duration: &Duration, installed: bool) -> Result<()> {
 
 pub(super) fn check(located: &Located<Ability>, declarations: &[Effect]) -> Result<()> {
     let ability = &located.node;
-    if ability.kind != AbilityKind::Static
-        || !matches!(ability.source.origin, AbilityOrigin::Printed { .. })
+    if !ability.is_printed_static()
         || ability.declarations.is_empty()
         || ability.active_zones != [ZoneKind::Field]
-        || ability.qualification != AbilityQualification::Ordinary
-        || ability.source.holder != (ObjectOperand::SourceHolder {})
-        || ability.source.controller != (PlayerRef::Controller {})
-        || ability.play.is_some()
-        || ability.trigger.is_some()
-        || ability.body.is_some()
-        || !ability.event_captures.is_empty()
     {
         return Err(unsupported("static player cost header"));
     }

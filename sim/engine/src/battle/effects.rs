@@ -1,6 +1,6 @@
 //! Frozen installed changes are distinct from effective card characteristics.
 
-use super::{BattleReferences, ProjectionError, objects::ObjectScope, pending, sources};
+use super::{BattleReferences, ProjectionError, objects::ObjectScope, sources};
 use crate::catalog::Catalog;
 #[cfg(all(test, feature = "runner"))]
 use crate::game::player::ObjectHandle;
@@ -188,9 +188,9 @@ fn change(
             }
         }
         native::InstalledChange::BanishPlay => wire::InstalledChange::BanishPlay,
-        native::InstalledChange::Delayed { timing } => wire::InstalledChange::Delayed {
-            timing: pending::timing(*timing),
-        },
+        native::InstalledChange::Delayed { timing } => {
+            wire::InstalledChange::Delayed { timing: *timing }
+        }
     })
 }
 

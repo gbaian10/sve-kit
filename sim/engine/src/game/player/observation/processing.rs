@@ -3,6 +3,7 @@
 use super::{CardFace, EffectSource};
 use crate::game::player::{ObjectHandle, Viewer};
 use crate::ir::QuantityUnit;
+pub use sve_battle_contract::observation::{PaymentPurpose, ProcedureKind};
 
 /// Producer-recorded progress, independent of a question's answer shape.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -31,15 +32,6 @@ pub enum ProcessingSubject {
         /// Current link, absent after losing the original generation or knowledge period.
         object: Option<ObjectHandle>,
     },
-}
-
-/// A procedure's actual kind, without its program coordinates.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ProcedureKind {
-    /// Players act in the producer's order.
-    EachPlayer,
-    /// A body is executed repeatedly.
-    Repeat,
 }
 
 /// Position authorized for the player currently participating in a procedure.
@@ -140,28 +132,6 @@ pub enum PaymentKind {
     FlipUp,
     /// Remove named counters.
     Counter(String),
-}
-
-/// Rules role of a completed payment, without its internal receipt identity.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PaymentPurpose {
-    /// Original card or ability costs.
-    Original,
-    /// Costs of chosen modes.
-    Modes,
-    /// Additional printed costs.
-    Additional,
-    /// A declared optional cost.
-    Optional {
-        /// Whether declining cancels play.
-        required: bool,
-    },
-    /// A payment offered during resolution.
-    Resolution,
-    /// Intrinsic entry costs.
-    ResourceEntry,
-    /// Accepted exchange materials.
-    Exchange,
 }
 
 /// One successful debit. Partial or quoted payments are not included.

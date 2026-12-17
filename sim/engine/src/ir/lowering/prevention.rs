@@ -1,19 +1,18 @@
 use super::{
-    Ability, AbilityId, Allocator, BodyContext, CardCoordinates, Located, LoweringError,
-    ability_source, ast, numeric, source_span, unsupported,
+    Ability, Allocator, BodyContext, CardCoordinates, Located, LoweringError, ast, numeric,
+    source_span, unsupported,
 };
 use crate::ir::phase_restrictions::{Restriction, affected_player};
 use crate::ir::player_rules::PlayerRule;
 use crate::ir::prevention::{holder_counter_step, opponent_controller, own_leader, projection};
 use crate::ir::{
-    AbilityKind, AbilityQualification, AbilitySource, Action, Binding, Bool, Cardinality,
-    DamageKind, DamageRecipient, Duration, DurationEnd, Effect, EffectDefinitionId,
-    EffectReference, EventRewrite, Expr, InstallationSubjects, InstallationTime, Int, Nat,
-    ObjectOperand, OncePerEvent, Phase, PlayerRef, PlayerRelation, PlayerSet, Predicate,
-    ProposedEventPattern, RecipientPredicate, ReplacementScope, ScopeId, Selector, SourcePredicate,
-    TextQuantifier, UsageScope, UseLimit, ZoneKind,
+    AbilitySource, Action, Binding, Bool, Cardinality, DamageKind, DamageRecipient, Duration,
+    DurationEnd, Effect, EffectDefinitionId, EffectReference, EventRewrite, Expr,
+    InstallationSubjects, InstallationTime, Int, Nat, ObjectOperand, OncePerEvent, Phase,
+    PlayerRef, PlayerRelation, PlayerSet, Predicate, ProposedEventPattern, RecipientPredicate,
+    ReplacementScope, ScopeId, Selector, SourcePredicate, TextQuantifier, UsageScope, UseLimit,
+    ZoneKind,
 };
-use core::mem::swap;
 use core::num::NonZeroU64;
 
 fn recipient(objects: Selector, binding: Binding<DamageRecipient>) -> RecipientPredicate {
@@ -652,176 +651,169 @@ pub(super) fn lower_at_source(
     {
         return Err(unsupported(path));
     }
-    let origin = ability_source(&source, None);
-    let empty: ast::Body = super::decode(serde_json::json!({"do":[]}), path)?;
-    let mut context = BodyContext::new(entry, scope, &empty, None, allocator);
-    swap(&mut context.allocator, bindings);
-    let condition = head
-        .r#while
-        .as_ref()
-        .map(|condition| context.qualification(condition, path))
-        .transpose()?
-        .unwrap_or(Expr::Literal(Bool(true)));
-    let mut declarations = Vec::new();
-    for declaration in effects {
-        let (on, damage_source, kind, rewrite) = match declaration {
-            ast::StaticEffect::Cannot(ast::Cannot::Removal(shape)) => {
-                if head.r#while.is_some() {
-                    return Err(unsupported(path));
-                }
-                declarations.push(super::attack_restrictions::removal(shape, path)?);
-                continue;
-            }
-            ast::StaticEffect::If(shape) => {
-                if head.r#while.is_some()
-                    || !head.effects.iter().any(|effect| {
-                        matches!(effect, ast::StaticEffect::Cannot(ast::Cannot::Removal(_)))
-                    })
-                {
-                    return Err(unsupported(path));
-                }
-                let [ast::StaticConditionalEffect::Prevent(prevent)] = &shape.then else {
-                    return Err(unsupported(path));
+    super::static_declarations::declaring(
+        allocator,
+        entry,
+        scope,
+        source,
+        bindings,
+        vec![zone],
+        |context, origin| {
+            let condition = head
+                .r#while
+                .as_ref()
+                .map(|condition| context.qualification(condition, path))
+                .transpose()?
+                .unwrap_or(Expr::Literal(Bool(true)));
+            let mut declarations = Vec::new();
+            for declaration in effects {
+                let (on, damage_source, kind, rewrite) = match declaration {
+                    ast::StaticEffect::Cannot(ast::Cannot::Removal(shape)) => {
+                        if head.r#while.is_some() {
+                            return Err(unsupported(path));
+                        }
+                        declarations.push(super::attack_restrictions::removal(shape, path)?);
+                        continue;
+                    }
+                    ast::StaticEffect::If(shape) => {
+                        if head.r#while.is_some()
+                            || !head.effects.iter().any(|effect| {
+                                matches!(effect, ast::StaticEffect::Cannot(ast::Cannot::Removal(_)))
+                            })
+                        {
+                            return Err(unsupported(path));
+                        }
+                        let [ast::StaticConditionalEffect::Prevent(prevent)] = &shape.then else {
+                            return Err(unsupported(path));
+                        };
+                        let branch_condition = context.qualification(&shape.cond, path)?;
+                        declarations.push(context.prevention_effect(
+                            prevent,
+                            numeric::holder(),
+                            origin,
+                            branch_condition,
+                            numeric::duration(None, path)?,
+                            path,
+                        )?);
+                        continue;
+                    }
+                    ast::StaticEffect::TakeLeaderDamage(_) => {
+                        if zone != ZoneKind::Field || head.r#while.is_some() {
+                            return Err(unsupported(path));
+                        }
+                        let recipient = context.prevention_recipients(
+                            Some(&ast::Recipients::Leader {
+                                leader: ast::LeaderSide::Controller,
+                            }),
+                            numeric::holder(),
+                            path,
+                        )?;
+                        let mut effect = context.damage_prevention(
+                            ProposedEventPattern::Damage {
+                                recipient: Some(recipient),
+                                source: None,
+                                kind: DamageKind::Any,
+                            },
+                            origin,
+                            super::super::prevention::holder_standing(),
+                            numeric::duration(None, path)?,
+                            path,
+                        )?;
+                        let Effect::Replacement { rewrite, .. } = &mut effect else {
+                            return Err(unsupported(path));
+                        };
+                        *rewrite = EventRewrite::DamageToHolder {};
+                        declarations.push(effect);
+                        continue;
+                    }
+                    ast::StaticEffect::Prevent(shape) => {
+                        if shape.next_only == Some(true) {
+                            return Err(unsupported(path));
+                        }
+                        declarations.push(context.prevention_effect(
+                            shape,
+                            numeric::holder(),
+                            origin,
+                            condition.clone(),
+                            numeric::duration(None, path)?,
+                            path,
+                        )?);
+                        continue;
+                    }
+                    ast::StaticEffect::DamageMod(shape) => {
+                        if shape.next_only == Some(true) {
+                            return Err(unsupported(path));
+                        }
+                        (
+                            shape.on.as_ref(),
+                            shape.source.as_ref(),
+                            damage_kind(shape.kind.as_ref()),
+                            context.static_damage_modifier(shape, path)?,
+                        )
+                    }
+                    ast::StaticEffect::DamageCap(shape) => (
+                        shape.on.as_ref(),
+                        None,
+                        DamageKind::Any,
+                        damage_cap(shape, path)?,
+                    ),
+                    ast::StaticEffect::BanishInstead(_)
+                    | ast::StaticEffect::MustTarget(_)
+                    | ast::StaticEffect::EntersActed(_)
+                    | ast::StaticEffect::ExtraTrigger(_)
+                    | ast::StaticEffect::MakeType(_)
+                    | ast::StaticEffect::Reroll(_)
+                    | ast::StaticEffect::ChoiceAny(_)
+                    | ast::StaticEffect::RuleOverride(_)
+                    | ast::StaticEffect::UnlimitedEvolve(_)
+                    | ast::StaticEffect::AlsoNamed(_)
+                    | ast::StaticEffect::Grant(_)
+                    | ast::StaticEffect::NoTrigger(_)
+                    | ast::StaticEffect::Cannot(_)
+                    | ast::StaticEffect::CostMod(_)
+                    | ast::StaticEffect::EvolveCostMod(_)
+                    | ast::StaticEffect::IgnoreWard(_)
+                    | ast::StaticEffect::MustAttack(_) => {
+                        return Err(unsupported(path));
+                    }
                 };
-                let branch_condition = context.qualification(&shape.cond, path)?;
-                declarations.push(context.prevention_effect(
-                    prevent,
-                    numeric::holder(),
-                    &origin,
-                    branch_condition,
-                    numeric::duration(None, path)?,
-                    path,
-                )?);
-                continue;
-            }
-            ast::StaticEffect::TakeLeaderDamage(_) => {
-                if zone != ZoneKind::Field || head.r#while.is_some() {
-                    return Err(unsupported(path));
-                }
-                let recipient = context.prevention_recipients(
-                    Some(&ast::Recipients::Leader {
-                        leader: ast::LeaderSide::Controller,
-                    }),
-                    numeric::holder(),
-                    path,
-                )?;
+                let recipient = if on.is_none()
+                    && matches!(
+                        damage_source,
+                        Some(
+                            ast::PreventionSource::Objects(_)
+                                | ast::PreventionSource::Characteristics(_)
+                        )
+                    ) {
+                    None
+                } else {
+                    Some(context.prevention_recipients(on, numeric::holder(), path)?)
+                };
+                let damage_source = damage_source
+                    .map(|filter| context.prevention_filter(filter, path))
+                    .transpose()?;
                 let mut effect = context.damage_prevention(
                     ProposedEventPattern::Damage {
-                        recipient: Some(recipient),
-                        source: None,
-                        kind: DamageKind::Any,
+                        recipient,
+                        source: damage_source,
+                        kind,
                     },
-                    &origin,
-                    super::super::prevention::holder_standing(),
-                    numeric::duration(None, path)?,
-                    path,
-                )?;
-                let Effect::Replacement { rewrite, .. } = &mut effect else {
-                    return Err(unsupported(path));
-                };
-                *rewrite = EventRewrite::DamageToHolder {};
-                declarations.push(effect);
-                continue;
-            }
-            ast::StaticEffect::Prevent(shape) => {
-                if shape.next_only == Some(true) {
-                    return Err(unsupported(path));
-                }
-                declarations.push(context.prevention_effect(
-                    shape,
-                    numeric::holder(),
-                    &origin,
+                    origin,
                     condition.clone(),
                     numeric::duration(None, path)?,
                     path,
-                )?);
-                continue;
-            }
-            ast::StaticEffect::DamageMod(shape) => {
-                if shape.next_only == Some(true) {
-                    return Err(unsupported(path));
+                )?;
+                if let Effect::Replacement {
+                    rewrite: output, ..
+                } = &mut effect
+                {
+                    *output = rewrite;
                 }
-                (
-                    shape.on.as_ref(),
-                    shape.source.as_ref(),
-                    damage_kind(shape.kind.as_ref()),
-                    context.static_damage_modifier(shape, path)?,
-                )
+                declarations.push(effect);
             }
-            ast::StaticEffect::DamageCap(shape) => (
-                shape.on.as_ref(),
-                None,
-                DamageKind::Any,
-                damage_cap(shape, path)?,
-            ),
-            ast::StaticEffect::BanishInstead(_)
-            | ast::StaticEffect::MustTarget(_)
-            | ast::StaticEffect::EntersActed(_)
-            | ast::StaticEffect::ExtraTrigger(_)
-            | ast::StaticEffect::MakeType(_)
-            | ast::StaticEffect::Reroll(_)
-            | ast::StaticEffect::ChoiceAny(_)
-            | ast::StaticEffect::RuleOverride(_)
-            | ast::StaticEffect::UnlimitedEvolve(_)
-            | ast::StaticEffect::AlsoNamed(_)
-            | ast::StaticEffect::Grant(_)
-            | ast::StaticEffect::NoTrigger(_)
-            | ast::StaticEffect::Cannot(_)
-            | ast::StaticEffect::CostMod(_)
-            | ast::StaticEffect::EvolveCostMod(_)
-            | ast::StaticEffect::IgnoreWard(_)
-            | ast::StaticEffect::MustAttack(_) => {
-                return Err(unsupported(path));
-            }
-        };
-        let recipient = if on.is_none()
-            && matches!(
-                damage_source,
-                Some(ast::PreventionSource::Objects(_) | ast::PreventionSource::Characteristics(_))
-            ) {
-            None
-        } else {
-            Some(context.prevention_recipients(on, numeric::holder(), path)?)
-        };
-        let damage_source = damage_source
-            .map(|filter| context.prevention_filter(filter, path))
-            .transpose()?;
-        let mut effect = context.damage_prevention(
-            ProposedEventPattern::Damage {
-                recipient,
-                source: damage_source,
-                kind,
-            },
-            &origin,
-            condition.clone(),
-            numeric::duration(None, path)?,
-            path,
-        )?;
-        if let Effect::Replacement {
-            rewrite: output, ..
-        } = &mut effect
-        {
-            *output = rewrite;
-        }
-        declarations.push(effect);
-    }
-    swap(&mut context.allocator, bindings);
-    Ok(Located {
-        source,
-        node: Ability {
-            id: AbilityId(scope.0),
-            scope,
-            source: origin,
-            kind: AbilityKind::Static,
-            qualification: AbilityQualification::Ordinary,
-            active_zones: vec![zone],
-            event_captures: vec![],
-            play: None,
-            trigger: None,
-            body: None,
-            declarations,
+            Ok(declarations)
         },
-    })
+    )
 }
 
 /// 「N以上のダメージをMにする」: each single damage of at least N becomes M (Q760, Q1067).

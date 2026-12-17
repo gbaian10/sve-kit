@@ -1,8 +1,8 @@
 //! Printed permissions and restrictions checked before committing a card play.
 use super::{
-    Ability, AbilityId, AbilityKind, AbilityOrigin, AbilityQualification, AbilitySource,
-    ActionPattern, Bool, Duration, DurationEnd, Effect, Expr, ObjectOperand, PermissionSubject,
-    PlayerRef, Polarity, RuleId, ScopeId, Selector, TimeAnchor, ZoneKind,
+    Ability, AbilityOrigin, AbilitySource, ActionPattern, Bool, Duration, DurationEnd, Effect,
+    Expr, ObjectOperand, PermissionSubject, PlayerRef, Polarity, RuleId, ScopeId, Selector,
+    TimeAnchor, ZoneKind,
 };
 use super::{
     Action, Binding, Cardinality, InstallationSubjects, InstallationTime, Nat, ObjectRef,
@@ -42,33 +42,21 @@ fn declaration(
     let objects = Selector::Objects {
         objects: vec![ObjectOperand::SourceHolder {}],
     };
-    Ability {
-        id: AbilityId(scope.0),
+    Ability::declaring(
         scope,
         source,
-        kind: AbilityKind::Static,
-        qualification: AbilityQualification::Ordinary,
         active_zones,
-        event_captures: vec![],
-        play: None,
-        trigger: None,
-        body: None,
-        declarations: vec![Effect::Permission {
+        vec![Effect::Permission {
             subject: PermissionSubject::Objects {
                 objects: objects.clone(),
             },
             action: ActionPattern::PlayCard { objects },
             polarity,
             condition,
-            duration: Duration {
-                end: DurationEnd::NoTemporalExpiry {},
-                anchor: TimeAnchor::Installation {},
-                usage: None,
-                intervals: vec![],
-            },
+            duration: Duration::permanent(),
             rule: RuleId(133),
         }],
-    }
+    )
 }
 
 pub(crate) struct CardPlayRule<'condition> {

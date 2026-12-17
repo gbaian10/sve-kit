@@ -1,8 +1,8 @@
 //! Required targeting is a permission over legal ability-target answers.
 use super::{
-    ActionPattern, Bool, Cardinality, Duration, DurationEnd, Effect, Expr, Nat, ObjectOperand,
+    ActionPattern, Bool, Cardinality, Duration, Effect, Expr, Nat, ObjectOperand,
     PermissionSubject, PlayerRef, PlayerRelation, PlayerSet, Polarity, RuleId, Selector,
-    TextQuantifier, TimeAnchor,
+    TextQuantifier,
 };
 
 pub(crate) fn requirement() -> Effect {
@@ -25,12 +25,7 @@ pub(crate) fn requirement() -> Effect {
         },
         polarity: Polarity::Require,
         condition: Expr::Literal(Bool(true)),
-        duration: Duration {
-            end: DurationEnd::NoTemporalExpiry {},
-            anchor: TimeAnchor::Installation {},
-            usage: None,
-            intervals: vec![],
-        },
+        duration: Duration::permanent(),
         rule: RuleId(133),
     }
 }

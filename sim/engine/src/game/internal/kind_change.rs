@@ -3,9 +3,8 @@ use super::duration::EffectEnd;
 use super::{Execution, Game, InstructionOutcome, Result, invalid, unsupported};
 use crate::game::object_table::Locate;
 use crate::ir::{
-    Ability, AbilityKind, AbilityOrigin, AbilityQualification, Action, CardKind,
-    CharacteristicPatch, DurationEnd, Effect, EffectId, EffectReference, Instruction, Located,
-    ObjectOperand, ObjectRef, PlayerRef, TimeAnchor, ZoneKind, kind_change,
+    Ability, Action, CardKind, CharacteristicPatch, DurationEnd, Effect, EffectId, EffectReference,
+    Instruction, Located, ObjectRef, TimeAnchor, ZoneKind, kind_change,
 };
 
 #[derive(Clone, Debug)]
@@ -18,17 +17,7 @@ pub(super) struct Installed {
 
 pub(super) fn check_static(located: &Located<Ability>, declarations: &[Effect]) -> Result<()> {
     let ability = &located.node;
-    if ability.kind != AbilityKind::Static
-        || !matches!(ability.source.origin, AbilityOrigin::Printed { .. })
-        || ability.qualification != AbilityQualification::Ordinary
-        || ability.active_zones != [ZoneKind::Field]
-        || ability.source.holder != (ObjectOperand::SourceHolder {})
-        || ability.source.controller != (PlayerRef::Controller {})
-        || ability.play.is_some()
-        || ability.trigger.is_some()
-        || ability.body.is_some()
-        || !ability.event_captures.is_empty()
-    {
+    if !ability.is_printed_static() || ability.active_zones != [ZoneKind::Field] {
         return Err(unsupported("static kind header"));
     }
     for effect in declarations {

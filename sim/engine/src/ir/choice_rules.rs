@@ -1,24 +1,16 @@
 //! Printed EX permissions may replace a nonzero Choice count with any number of modes.
 use super::{
-    Ability, AbilityId, AbilityKind, AbilityOrigin, AbilityQualification, AbilitySource,
-    ActionPattern, Bool, Cardinality, Duration, DurationEnd, Effect, Expr, Nat, ObjectOperand,
-    PermissionSubject, PlayerRef, PlayerRelation, PlayerSet, Polarity, RuleId, ScopeId,
-    TextQuantifier, TimeAnchor, ZoneKind,
+    Ability, AbilityOrigin, AbilitySource, ActionPattern, Bool, Cardinality, Duration, Effect,
+    Expr, Nat, ObjectOperand, PermissionSubject, PlayerRef, PlayerRelation, PlayerSet, Polarity,
+    RuleId, ScopeId, TextQuantifier, ZoneKind,
 };
 
 pub(crate) fn ability(source: AbilitySource, scope: ScopeId) -> Ability {
-    Ability {
-        id: AbilityId(scope.0),
+    Ability::declaring(
         scope,
         source,
-        kind: AbilityKind::Static,
-        qualification: AbilityQualification::Ordinary,
-        active_zones: vec![ZoneKind::Ex],
-        event_captures: vec![],
-        play: None,
-        trigger: None,
-        body: None,
-        declarations: vec![Effect::Permission {
+        vec![ZoneKind::Ex],
+        vec![Effect::Permission {
             subject: PermissionSubject::Players {
                 players: PlayerSet {
                     relation: PlayerRelation::SelfPlayer,
@@ -38,15 +30,10 @@ pub(crate) fn ability(source: AbilitySource, scope: ScopeId) -> Ability {
             },
             polarity: Polarity::Allow,
             condition: Expr::Literal(Bool(true)),
-            duration: Duration {
-                end: DurationEnd::NoTemporalExpiry {},
-                anchor: TimeAnchor::Installation {},
-                usage: None,
-                intervals: vec![],
-            },
+            duration: Duration::permanent(),
             rule: RuleId(133),
         }],
-    }
+    )
 }
 
 pub(crate) fn is_static(candidate: &Ability) -> bool {

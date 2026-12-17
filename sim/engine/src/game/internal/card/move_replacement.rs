@@ -2,24 +2,13 @@ use super::{Ability, Game, Located, Result, admission, unsupported};
 use crate::ir::move_replacement::projection;
 use crate::ir::static_declarations::{self, Family};
 use crate::ir::{
-    AbilityKind, AbilityOrigin, AbilityQualification, Action, Control, Effect, Instruction,
-    InstructionContext, InstructionId, Node, ObjectOperand, PlayerRef, Program, ReceiptId,
-    ZoneKind,
+    Action, Control, Effect, Instruction, InstructionContext, InstructionId, Node, PlayerRef,
+    Program, ReceiptId, ZoneKind,
 };
 
 pub(super) fn check(located: &Located<Ability>, declarations: &[Effect]) -> Result<()> {
     let ability = &located.node;
-    if ability.kind != AbilityKind::Static
-        || !matches!(ability.source.origin, AbilityOrigin::Printed { .. })
-        || ability.active_zones != [ZoneKind::Field]
-        || ability.qualification != AbilityQualification::Ordinary
-        || ability.source.holder != (ObjectOperand::SourceHolder {})
-        || ability.source.controller != (PlayerRef::Controller {})
-        || ability.play.is_some()
-        || ability.trigger.is_some()
-        || ability.body.is_some()
-        || !ability.event_captures.is_empty()
-    {
+    if !ability.is_printed_static() || ability.active_zones != [ZoneKind::Field] {
         return Err(unsupported("static movement replacement header"));
     }
     for effect in declarations {

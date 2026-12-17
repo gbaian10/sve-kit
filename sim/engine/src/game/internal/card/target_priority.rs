@@ -1,23 +1,10 @@
 use super::{Ability, Execution, Game, Located, Result, invalid, player_id, unsupported};
 use crate::game::player::{SelectionGroup, SelectionQuestion};
-use crate::ir::{
-    AbilityKind, AbilityOrigin, AbilityQualification, Cardinality, Effect, Nat, ObjectOperand,
-    ObjectRef, PlayerId, PlayerRef, ZoneKind, target_priority,
-};
+use crate::ir::{Cardinality, Effect, Nat, ObjectRef, PlayerId, ZoneKind, target_priority};
 
 pub(super) fn check(located: &Located<Ability>, declarations: &[Effect]) -> Result<()> {
     let ability = &located.node;
-    if ability.kind != AbilityKind::Static
-        || !matches!(ability.source.origin, AbilityOrigin::Printed { .. })
-        || ability.qualification != AbilityQualification::Ordinary
-        || ability.active_zones != [ZoneKind::Field]
-        || ability.source.holder != (ObjectOperand::SourceHolder {})
-        || ability.source.controller != (PlayerRef::Controller {})
-        || ability.play.is_some()
-        || ability.trigger.is_some()
-        || ability.body.is_some()
-        || !ability.event_captures.is_empty()
-    {
+    if !ability.is_printed_static() || ability.active_zones != [ZoneKind::Field] {
         return Err(unsupported("required targeting header"));
     }
     for effect in declarations {

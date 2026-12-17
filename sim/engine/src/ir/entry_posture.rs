@@ -1,8 +1,8 @@
 //! A card's prospective field characteristics supply its intrinsic entry posture.
 use super::{
-    AbilitySource, Bool, CharacteristicView, Duration, DurationEnd, Effect, EffectDefinitionId,
-    EventRewrite, Expr, ObjectOperand, OncePerEvent, PlayerRef, Posture, ProposedEventPattern,
-    ReplacementScope, Selector, TimeAnchor,
+    AbilitySource, Bool, CharacteristicView, Duration, Effect, EffectDefinitionId, EventRewrite,
+    Expr, ObjectOperand, OncePerEvent, PlayerRef, Posture, ProposedEventPattern, ReplacementScope,
+    Selector,
 };
 
 pub(crate) fn replacement(id: EffectDefinitionId, source: AbilitySource) -> Effect {
@@ -23,12 +23,7 @@ pub(crate) fn replacement(id: EffectDefinitionId, source: AbilitySource) -> Effe
         once_per_event: OncePerEvent::Enforced,
         usage: None,
         prospective_chars: Some(CharacteristicView::ProspectiveEntry),
-        duration: Duration {
-            end: DurationEnd::NoTemporalExpiry {},
-            anchor: TimeAnchor::Installation {},
-            usage: None,
-            intervals: vec![],
-        },
+        duration: Duration::permanent(),
     }
 }
 

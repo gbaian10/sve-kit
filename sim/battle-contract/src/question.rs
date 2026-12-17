@@ -27,7 +27,9 @@ use serde::de::Deserializer;
 use serde::{Deserialize, Serialize, Serializer};
 
 /// Rules role of a question, independent of its answer shape.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum QuestionPurpose {
     /// A parameter of a play, including a nested play.
