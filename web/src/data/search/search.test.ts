@@ -793,7 +793,7 @@ describe("persistent index images", () => {
     const first = harness(origin(), storage)
     first.session.load(base, "jp", "preview")
     await first.settled()
-    first.channel.view(query, true)
+    first.channel.view(query, { remember: true })
     const selection = await storage.open(`sve-search-view-selection:${encodeURIComponent(base)}`)
     await expect.poll(async () => (await selection.keys()).length, POLL).toBe(1)
     first.session.dispose()
@@ -929,6 +929,30 @@ it("ignores a queued image supplement after the list changes queries", async () 
   h.session.dispose()
 })
 
+it("returns a viewport list without fetching image metadata until a visible printing is requested", async () => {
+  const h = crossing()
+  h.session.load(base, "jp", "preview")
+  await h.worker()
+  h.main()
+
+  h.channel.view(query, { viewportImages: true })
+  await h.worker()
+  const events = h.main()
+  expect(events).toHaveLength(1)
+  const [initial] = events
+  if (initial?.kind !== "view-result") throw new Error("missing list")
+  expect(initial.view.faces).toEqual([])
+  const [first] = initial.view.page.items
+  if (!first) throw new Error("missing printing")
+
+  h.channel.images([first.printingId], "jp")
+  await h.worker()
+  expect(h.main()).toMatchObject([
+    { kind: "images-result", faces: [{ printingId: first.printingId }] },
+  ])
+  h.session.dispose()
+})
+
 it("printing pages preserve every edition printing, numbering, filters and cache identity", async () => {
   const served = origin()
   const client = createSnapshotClient(base, {
@@ -1006,7 +1030,7 @@ it("printing pages preserve every edition printing, numbering, filters and cache
       state: { ...CARD_QUERY, unit: "printing" as const },
       limit: 60,
     }
-    h.channel.view(viewQuery, true)
+    h.channel.view(viewQuery, { remember: true })
     const viewEvents = () => h.events.filter((event) => event.kind === "view-result")
     await expect.poll(() => viewEvents().length, POLL).toBeGreaterThanOrEqual(2)
     const [initial, enriched] = viewEvents()

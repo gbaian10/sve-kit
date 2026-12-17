@@ -333,7 +333,8 @@ export class SearchEngine {
               )
                 await active.views.remember(view.query, active.hash)
             })
-            if (!index || view.faces.length || !view.page.items.length) return
+            if (request.viewportImages || !index || view.faces.length || !view.page.items.length)
+              return
             // A list and its filters can request the same view while its images are in flight.
             cached.imageView ??= completeImages(
               active.request.base,

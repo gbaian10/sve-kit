@@ -11,6 +11,7 @@ import type {
   SearchMetrics,
   SearchRequest,
   SearchStage,
+  SearchViewOptions,
 } from "./messages"
 import { mainNetwork, type NetworkMessage } from "./network"
 import type { CompleteView, ViewFace } from "./view"
@@ -114,7 +115,7 @@ export interface SearchChannel {
   neighbours(query: SearchQuery, target: string, maxItems?: number): void
   preview(printingId: string, faceId: string, language: string, edition: Region): void
   search(query: SearchQuery): void
-  view(query: SearchQuery, remember?: boolean): void
+  view(query: SearchQuery, options?: SearchViewOptions): void
   suggest(text: string, edition: Region, limit?: number): void
   recent(printingIds: readonly string[], edition: Region, by?: "card-no"): void
   releases(edition: Region): void
@@ -157,8 +158,8 @@ class Channel implements SearchChannel {
         : status
     for (const listener of this.listeners) listener()
   }
-  view(query: SearchQuery, remember = false): void {
-    this.submit({ kind: "view", query, remember }, query)
+  view(query: SearchQuery, options?: SearchViewOptions): void {
+    this.submit({ kind: "view", query, ...options }, query)
   }
   suggest(text: string, edition: Region, limit = 8): void {
     this.submit({ kind: "suggest", text, limit }, { state: { ...DEFAULT_QUERY, text }, edition })
