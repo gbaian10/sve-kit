@@ -2301,6 +2301,42 @@ it("shows the same default first page before and after the printing supplement",
   }
 })
 
+it("keeps the default first page waiting for printings while a product file is slow", async () => {
+  const reference = harness()
+  reference.session.load(base, "jp", "preview")
+  reference.channel.view({ state: DEFAULT_QUERY, edition: "jp", limit: 5 }, true)
+  await reference.settled()
+  await expect.poll(() => reference.status().result.phase, POLL).toBe("complete")
+  const expected = reference.status().result
+  reference.session.dispose()
+  if (expected.phase !== "complete") throw new Error("reference view missing")
+
+  const h = harness()
+  const product = (built.manifest["files"] as JsonObject[]).find(
+    (file) => file["purpose"] === "product" && file["region"] === "jp",
+  )
+  if (!product) throw new Error("fixture has no product file")
+  const release = h.served.hold(stringValue(product["path"]))
+  try {
+    h.session.load(base, "jp", "preview")
+    h.channel.view({ state: DEFAULT_QUERY, edition: "jp", limit: 5 }, true)
+    await expect.poll(() => h.status().phase, POLL).toBe("ready")
+    await h.queried()
+    // Without dated products the set order is unknown, so no page may be shown yet.
+    expect(h.status().result.phase).toBe("pending")
+    release()
+    await h.settled()
+    await expect.poll(() => h.status().result.phase, POLL).toBe("complete")
+    const result = h.status().result
+    expect(result.phase === "complete" && result.page.items.map((item) => item.printingId)).toEqual(
+      expected.page.items.map((item) => item.printingId),
+    )
+  } finally {
+    release()
+    h.session.dispose()
+  }
+})
+
 function sveArtOrigin() {
   const served = origin()
   const manifest = structuredClone(built.manifest)
