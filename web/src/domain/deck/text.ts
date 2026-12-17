@@ -51,7 +51,7 @@ export interface ParsedDeckText {
 }
 
 // Side-list headings in the three UI languages and common deck-site spellings.
-const SIDE_HEADING = /候補|候选|maybe|side/iu
+const SIDE_HEADING = /備牌|候補|候选|maybe|side/iu
 const CARD_NO = String.raw`([A-Za-z0-9]+-[^\s×xX]+)`
 // "3 BP01-001 name", "3x BP01-001", "BP01-001 x3", "BP01-001 ×3", or a lone number for one copy.
 const COUNT_FIRST = new RegExp(String.raw`^(\d{1,3})\s*[x×]?\s+${CARD_NO}`, "u")

@@ -40,6 +40,32 @@ async function openImport(path = "/decks/import") {
 }
 
 describe("DeckImportPage", () => {
+  it("keeps violations on import and lets the builder reduce or move offending cards", async () => {
+    await openImport()
+    fireEvent.change(screen.getByRole("textbox", { name: "牌組文字、分享碼或 DeckLog 代碼" }), {
+      target: { value: "# 違規牌組\n1 SD01-L01\n4 BP01-001\n1 BP01-010" },
+    })
+    const user = userEvent.setup()
+    const create = await screen.findByRole("button", { name: "建立牌組" })
+    await waitFor(() => {
+      expect(create).toBeEnabled()
+    })
+    await user.click(create)
+    await user.click(await screen.findByRole("button", { name: "打開牌組" }))
+    expect(await screen.findByText(/有 4 張.*同名最多 3 張/u)).toBeVisible()
+    expect(await screen.findByRole("button", { name: /只能放.*與中立/u })).toBeVisible()
+    const main = within(screen.getByRole("region", { name: "主牌組" }))
+    expect(main.getByRole("button", { name: "加一張 試作の見習い兵" })).toBeDisabled()
+    await user.click(main.getByRole("button", { name: "減一張 試作の見習い兵" }))
+    await user.click(main.getByRole("button", { name: "移到備牌：試作の妖精" }))
+    expect(storedDecks()[0]).toMatchObject({
+      main: [{ cardId: "c:bp01-001", count: 3 }],
+      side: [{ cardId: "c:bp01-010", count: 1 }],
+    })
+    const side = within(screen.getByRole("region", { name: "備牌" }))
+    expect(side.getByRole("button", { name: "移回牌組：試作の妖精" })).toBeDisabled()
+  })
+
   it("loads a server share link and lets a guest keep a copy in the browser", async () => {
     const code = "ABC234"
     const cardId = `c:${"1".repeat(32)}`
@@ -61,7 +87,7 @@ describe("DeckImportPage", () => {
     try {
       const { router } = await openImport(`/decks/import?s=${code}`)
       const preview = await screen.findByRole("region", { name: "辨識結果" })
-      expect(within(preview).getByText("主牌組 2 張・進化牌組 0 張・候補 0 張")).toBeVisible()
+      expect(within(preview).getByText("主牌組 2 張・進化牌組 0 張・備牌 0 張")).toBeVisible()
       const create = screen.getByRole("button", { name: "建立牌組" })
       await waitFor(() => {
         expect(create).toBeEnabled()
@@ -99,7 +125,7 @@ describe("DeckImportPage", () => {
     try {
       await openImport("/decks/import?s=ABC234")
       const preview = await screen.findByRole("region", { name: "辨識結果" })
-      expect(within(preview).getByText("主牌組 60 張・進化牌組 0 張・候補 0 張")).toBeVisible()
+      expect(within(preview).getByText("主牌組 60 張・進化牌組 0 張・備牌 0 張")).toBeVisible()
       expect(screen.getByText(/舊分享的部分欄位已縮短/)).toBeVisible()
     } finally {
       routeFixtureFetch(undefined)
@@ -112,7 +138,7 @@ describe("DeckImportPage", () => {
       target: { value: "# 王族\n3 BP01-001\n1 SD01-L01\n2 BP99-999\nhello\n## 候補\n1 BP01-004" },
     })
     const preview = await screen.findByRole("region", { name: "辨識結果" }, { timeout: 25_000 })
-    expect(within(preview).getByText("主牌組 3 張・進化牌組 0 張・候補 1 張")).toBeInTheDocument()
+    expect(within(preview).getByText("主牌組 3 張・進化牌組 0 張・備牌 1 張")).toBeInTheDocument()
     expect(within(preview).getByText("BP99-999 ×2")).toBeInTheDocument()
     expect(within(preview).getByText("5：hello")).toBeInTheDocument()
     await userEvent.setup().click(screen.getByRole("button", { name: "建立牌組" }))
@@ -232,7 +258,7 @@ describe("DeckImportPage", () => {
     const text = await within(dialog).findByRole<HTMLTextAreaElement>("textbox", { name: "文字" })
     expect(text.value).toContain("# 往返")
     expect(text.value).toContain("3 BP01-001")
-    expect(text.value).toContain("## 候補區 (1)")
+    expect(text.value).toContain("## 備牌 (1)")
     await user.click(within(dialog).getByRole("radio", { name: "分享" }))
     const link = within(dialog).getByRole<HTMLTextAreaElement>("textbox", { name: "分享連結" })
     const url = new URL(link.value)
@@ -240,7 +266,7 @@ describe("DeckImportPage", () => {
       await router.navigate(`${url.pathname}${url.search}`)
     })
     const preview = await screen.findByRole("region", { name: "辨識結果" }, { timeout: 25_000 })
-    expect(within(preview).getByText("主牌組 5 張・進化牌組 0 張・候補 1 張")).toBeInTheDocument()
+    expect(within(preview).getByText("主牌組 5 張・進化牌組 0 張・備牌 1 張")).toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "建立牌組" }))
     const copy = storedDecks().find((item) => item.id !== deck.id)
     expect(copy).toMatchObject({
@@ -290,7 +316,7 @@ describe("DeckImportPage", () => {
       // The second pass pastes the text list, whose name line looks like a code.
       if (route === "/decks/import") fireEvent.change(input, { target: { value: list } })
       const preview = await screen.findByRole("region", { name: "辨識結果" }, { timeout: 25_000 })
-      expect(within(preview).getByText("主牌組 2 張・進化牌組 0 張・候補 0 張")).toBeInTheDocument()
+      expect(within(preview).getByText("主牌組 2 張・進化牌組 0 張・備牌 0 張")).toBeInTheDocument()
       const create = screen.getByRole("button", { name: "建立牌組" })
       await waitFor(() => {
         expect(create).toBeEnabled()
@@ -383,7 +409,7 @@ describe("DeckImportPage", () => {
       expect(within(preview).getByText("來源：DeckLog AB12C")).toBeInTheDocument()
       // DeckLog's own wording is marked as Japanese inside the Chinese sentence.
       expect(within(preview).getByText("ロイヤル")).toHaveAttribute("lang", "ja")
-      expect(within(preview).getByText("主牌組 5 張・進化牌組 0 張・候補 0 張")).toBeInTheDocument()
+      expect(within(preview).getByText("主牌組 5 張・進化牌組 0 張・備牌 0 張")).toBeInTheDocument()
       expect(within(preview).getByText("BP99-999 ×2")).toBeInTheDocument()
       expect(screen.getByRole("button", { name: "從 DeckLog 讀取" })).toBeDisabled()
       await user.click(screen.getByRole("button", { name: "建立牌組" }))

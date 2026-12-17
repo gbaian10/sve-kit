@@ -44,11 +44,13 @@ function renderBar(
       uiLanguage: "zh-TW",
       textLang: "ja",
       nameDisplay: "original",
+      describeProblem: (problem) => (typeof problem === "string" ? problem : problem.kind),
       openCard: () => undefined,
       highlight: null,
       focusCard: () => undefined,
       pickLeader: () => undefined,
     },
+    "2026-11-03",
     () => undefined,
   )
   render(

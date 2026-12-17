@@ -13,6 +13,8 @@ export function CountStepper({
   count,
   limit,
   sameNameCount,
+  addDisabled = false,
+  addDescription,
   onChange,
   name,
   stretch = false,
@@ -22,6 +24,8 @@ export function CountStepper({
   readonly limit?: number
   /** Total includes another card ID with the same construction name. */
   readonly sameNameCount?: number | undefined
+  readonly addDisabled?: boolean
+  readonly addDescription?: string | undefined
   readonly onChange: (count: number) => void
   /** The card's name for the buttons' accessible names. */
   readonly name: string
@@ -75,6 +79,8 @@ export function CountStepper({
       <button
         type="button"
         className={BUTTON}
+        disabled={addDisabled}
+        aria-describedby={addDescription}
         aria-label={t("decks.addOne", { name })}
         onClick={() => {
           onChange(count + 1)

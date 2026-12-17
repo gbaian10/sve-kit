@@ -148,44 +148,57 @@ function resizableWindow() {
 }
 
 describe("DeckBuilderPage", () => {
-  it("adds copies past the same-name limit, warns about it and lists them in the deck", async () => {
+  it("blocks a fourth copy, saves it to the maybeboard and checks the move back", async () => {
     const deck = await openBuilder()
     const user = userEvent.setup()
     // The steppers appear once the pool's results and the deck's card facts have both loaded.
     await screen.findAllByRole("button", { name: "加一張 試作の見習い兵" }, { timeout: 25_000 })
     const pool = () => document.querySelector<HTMLElement>("[data-card-pool]") ?? document.body
     const add = () => within(pool()).getByRole("button", { name: "加一張 試作の見習い兵" })
+    await waitFor(() => {
+      expect(add()).toBeEnabled()
+    })
     await user.click(add())
     // The rule's limit stays the denominator however many copies are in.
     expect(add().parentElement).toHaveTextContent("1/3")
-    // Construction rules only warn: a fourth copy still goes in (maintainer decision 2026-11-03).
-    for (let copy = 1; copy < 4; copy += 1) await user.click(add())
-    expect(add()).toBeEnabled()
-    expect(stored(deck.id)?.main).toEqual([{ cardId: "c:bp01-001", count: 4 }])
+    await user.click(add())
+    await user.click(add())
+    expect(add()).toBeDisabled()
+    expect(add()).toHaveAccessibleDescription("主牌組同名卡最多 3 張。")
+    await user.click(within(pool()).getByRole("button", { name: "加入備牌：試作の見習い兵" }))
+    expect(stored(deck.id)?.main).toEqual([{ cardId: "c:bp01-001", count: 3 }])
+    expect(stored(deck.id)?.side).toEqual([{ cardId: "c:bp01-001", count: 1 }])
     // Below 1180 px the deck is a sheet over the pool.
     await user.click(screen.getByRole("button", { name: "打開牌組" }))
     const list = await screen.findByRole("region", { name: "主牌組" })
     expect(within(list).getByRole("button", { name: "試作の見習い兵" })).toBeInTheDocument()
-    expect(
-      await screen.findByText("主牌組有 4 張「試作の見習い兵」，同名最多 3 張。"),
-    ).toBeInTheDocument()
-    expect(screen.getByText("CR 6.1.1.4")).toBeVisible()
-
+    const move = () =>
+      within(screen.getByRole("region", { name: "備牌" })).getByRole("button", {
+        name: "移回牌組：試作の見習い兵",
+      })
+    expect(move()).toBeDisabled()
+    expect(screen.getByText("此牌組目前不能開打")).toBeVisible()
+    expect(screen.getByText(/主牌組卡牌數量不足（3 張/u)).toBeVisible()
     await user.click(within(list).getByRole("button", { name: "減一張 試作の見習い兵" }))
+    expect(stored(deck.id)?.main).toEqual([{ cardId: "c:bp01-001", count: 2 }])
+    expect(move()).toBeEnabled()
+    await user.click(move())
     expect(stored(deck.id)?.main).toEqual([{ cardId: "c:bp01-001", count: 3 }])
-    expect(screen.getByText("主牌組 3 張，要 40～50 張。")).toBeInTheDocument()
-    expect(screen.queryByText(/同名最多/u)).not.toBeInTheDocument()
+    expect(stored(deck.id)?.side).toEqual([])
     await user.click(screen.getByRole("button", { name: "繼續加卡" }))
     expect(screen.queryByRole("dialog", { name: "牌組" })).not.toBeInTheDocument()
   }, 60_000)
 
   it("updates the JP pool and its warning when a one-copy rule begins and ends", async () => {
     setTestClock(new Date(2026, 2, 31, 12))
-    await openBuilder({ basis: { kind: "class", classCode: "witch" } })
+    const deck = await openBuilder({ basis: { kind: "class", classCode: "witch" } })
     const user = userEvent.setup()
     const mage = await screen.findByRole("link", { name: /BP01-021/u })
     const fireball = await screen.findByRole("link", { name: /BP01-020/u })
     const add = () => screen.getByRole("button", { name: "加一張 試作の魔導士" })
+    await waitFor(() => {
+      expect(add()).toBeEnabled()
+    })
     await user.click(add())
     expect(add().parentElement).toHaveTextContent("1/3")
     expect(within(mage).queryByText("限1")).not.toBeInTheDocument()
@@ -198,21 +211,26 @@ describe("DeckBuilderPage", () => {
     expect(await within(mage).findByText("限1")).toBeVisible()
     expect(add().parentElement).toHaveTextContent("1/1")
     await user.click(add())
+    expect(stored(deck.id)?.main).toEqual([{ cardId: "c:bp01-021", count: 2 }])
     await user.click(screen.getByRole("button", { name: "打開牌組" }))
     expect(
-      await screen.findByRole("button", { name: /殿堂入り.*2026-04-01.*目前 2/u }),
+      await screen.findByRole("button", {
+        name: /目前有 2 張.*殿堂入り.*2026-04-01.*不可在標準環境使用/u,
+      }),
     ).toHaveTextContent("禁限")
     act(() => {
       prefsStore.set({ uiLanguage: "ja" })
     })
-    expect(await screen.findByText(/殿堂入り.*2026-04-01 より適用/u)).toBeVisible()
+    expect(
+      await screen.findByText(/殿堂入り.*2026-04-01.*スタンダードで使用できません/u),
+    ).toBeVisible()
     expect(screen.getByText("総合ルール 6.1.1.2")).toBeVisible()
 
     act(() => {
       setAprilDay(3)
       window.dispatchEvent(new Event("focus"))
     })
-    expect(screen.queryByText(/殿堂入り.*より適用/u)).not.toBeInTheDocument()
+    expect(screen.queryByText(/殿堂入り.*スタンダードで使用できません/u)).not.toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "カードを追加する" }))
     expect(within(mage).queryByText("1枚制限")).not.toBeInTheDocument()
     expect(
@@ -222,7 +240,7 @@ describe("DeckBuilderPage", () => {
 
   it("uses the English edition's own restrictions and lets the builder add a banned card", async () => {
     setTestClock(new Date(2026, 3, 1, 12))
-    await openBuilder({
+    const deck = await openBuilder({
       basis: { kind: "class", classCode: "witch" },
       edition: "en",
       uiLanguage: "en",
@@ -235,11 +253,14 @@ describe("DeckBuilderPage", () => {
     ).not.toBeInTheDocument()
     const add = screen.getByRole("button", { name: "Add one Prototype Fireball" })
     await user.click(add)
+    expect(stored(deck.id)?.main).toEqual([{ cardId: "c:bp01-020", count: 1 }])
     expect(add.parentElement).toHaveTextContent("1/0")
     expect(add).toBeEnabled()
     await user.click(screen.getByRole("button", { name: "Open the deck" }))
     expect(
-      await screen.findByRole("button", { name: /Prototype Fireball.*banned from 2026-04-01/u }),
+      await screen.findByRole("button", {
+        name: /Prototype Fireball.*banned in Standard from 2026-04-01/u,
+      }),
     ).toHaveTextContent("Restriction")
     expect(screen.getByText("CR 6.1.1.2")).toBeVisible()
   })
@@ -254,7 +275,7 @@ describe("DeckBuilderPage", () => {
       if (decode) Object.defineProperty(HTMLImageElement.prototype, "decode", decode)
       else Reflect.deleteProperty(HTMLImageElement.prototype, "decode")
     })
-    await openBuilder({ main: [{ cardId: "c:bp01-001", count: 3 }] })
+    const deck = await openBuilder({ main: [{ cardId: "c:bp01-001", count: 3 }] })
     const user = userEvent.setup()
     const search = await screen.findByRole("combobox", { name: "搜尋卡片" })
     await user.type(search, "BP01-001")
@@ -263,9 +284,10 @@ describe("DeckBuilderPage", () => {
     const dialog = await screen.findByRole("dialog", { name: "單卡面板" })
     const add = await within(dialog).findByRole("button", { name: "加一張 試作の見習い兵" })
     expect(add.parentElement).toHaveTextContent("3/3")
-    await user.click(add)
-    expect(add.parentElement).toHaveTextContent("4/3")
-    expect(add).toBeEnabled()
+    expect(add).toBeDisabled()
+    await user.click(within(dialog).getByRole("button", { name: "加入備牌：試作の見習い兵" }))
+    expect(stored(deck.id)?.main).toEqual([{ cardId: "c:bp01-001", count: 3 }])
+    expect(stored(deck.id)?.side).toEqual([{ cardId: "c:bp01-001", count: 1 }])
   })
 
   it("marks the restriction filter as incomplete beyond coverage even with no active entries", async () => {
@@ -302,7 +324,7 @@ describe("DeckBuilderPage", () => {
     })
     await user.click(screen.getByRole("button", { name: "打開牌組" }))
     expect(await screen.findByRole("button", { name: "含引擎尚未支援的卡" })).toBeVisible()
-    expect(await screen.findByText("主牌組 1 張，要 40～50 張。")).toBeVisible()
+    expect(await screen.findByText(/主牌組卡牌數量不足（1 張/u)).toBeVisible()
   })
 
   it("sets the leader from the pool and keeps other classes out by default", async () => {
