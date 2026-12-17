@@ -95,7 +95,6 @@ def test_retained_manifest_rejects_invalid_file_lists(
 @pytest.mark.parametrize(
     ("field", "damage", "error", "message"),
     [
-        ("path", "../private.json", ExportError, "Invalid immutable payload path"),
         (
             "path",
             "snapshots/blobs/" + "b" * 64 + ".json",
@@ -123,34 +122,45 @@ def test_retained_manifest_rejects_invalid_file_lists(
         ("compressed_bytes", {"br": "8"}, ValueError, "Expected safe integer"),
     ],
 )
-@pytest.mark.parametrize("description", ["files", "changes_ref"])
 def test_retained_manifest_rejects_bad_file_descriptions(
-    field: str,
-    damage: JsonValue,
-    error: type[Exception],
-    message: str,
-    description: str,
+    field: str, damage: JsonValue, error: type[Exception], message: str
 ) -> None:
     value = envelope()
     row = dict(object_value(array(value["files"])[0]))
     row[field] = damage
-    value[description] = [row] if description == "files" else row
+    value["files"] = [row]
     raw = canonical(value)
     with pytest.raises(error, match=message):
         retained_manifest(raw, entry(value, raw))
 
 
 @pytest.mark.parametrize("description", ["files", "changes_ref"])
-def test_retained_manifest_rejects_invalid_hash_with_matching_path(
-    description: str,
+@pytest.mark.parametrize(
+    ("damage", "message"),
+    [
+        pytest.param(
+            {"path": "../private.json"},
+            "Invalid immutable payload path",
+            id="private-path",
+        ),
+        pytest.param(
+            {
+                "sha256": "sha256:" + "A" * 64,
+                "path": "snapshots/blobs/" + "A" * 64 + ".json",
+            },
+            "Invalid retained manifest file description",
+            id="matching-invalid-hash",
+        ),
+    ],
+)
+def test_retained_manifest_rejects_unsafe_members(
+    description: str, damage: dict[str, JsonValue], message: str
 ) -> None:
     value = envelope()
-    row = dict(object_value(array(value["files"])[0]))
-    row["sha256"] = "sha256:" + "A" * 64
-    row["path"] = "snapshots/blobs/" + "A" * 64 + ".json"
+    row = object_value(array(value["files"])[0]) | damage
     value[description] = [row] if description == "files" else row
     raw = canonical(value)
-    with pytest.raises(ExportError, match="Invalid retained manifest file description"):
+    with pytest.raises(ExportError, match=message):
         retained_manifest(raw, entry(value, raw))
 
 

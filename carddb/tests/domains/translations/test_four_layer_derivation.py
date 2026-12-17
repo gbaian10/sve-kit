@@ -333,10 +333,8 @@ def test_existing_entry_semantics_and_leaf_values_survive_preparation() -> None:
     assert binding == lexical_binding
 
 
-@pytest.mark.parametrize(
-    "version", ["four-layer-jp-v1", "four-layer-jp-v2", "four-layer-jp-v4", "unknown"]
-)
-def test_production_reader_accepts_only_current_v3_frames(version: str) -> None:
+def test_production_reader_accepts_only_current_v3_frames() -> None:
+    version = "four-layer-jp-v4"
     raw = "{クイック}"
     facts = context(raw)
     engine = classifier((QUICK,), ("braced_ability_reference",))

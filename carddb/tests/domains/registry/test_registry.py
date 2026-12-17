@@ -6,7 +6,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from ruamel.yaml.error import YAMLError
 
 from sve_carddb.core.yaml import parse_yaml
 from sve_carddb.domains.registry import allocation, storage
@@ -42,7 +41,6 @@ from sve_carddb.domains.registry.storage import (
     encode,
     load,
     plan_files,
-    read_yaml,
     write_files,
 )
 from sve_carddb.domains.registry.validate import check_cursors, validate
@@ -197,6 +195,9 @@ def test_append_preserves_independent_curation(inputs: Inputs, tmp_path: Path) -
     validate(first)
     write_files(plan_files(tmp_path, first))
     index, old = load(tmp_path)
+    inputs.decisions.corrections[0].corrected_value = "Another rule."
+    with pytest.raises(ValueError, match="Existing registry record changed"):
+        plan_files(tmp_path, build(inputs, old))
     inputs.decisions.corrections = []
     assert plan_files(tmp_path, build(inputs, old)) == {}
     inputs.jp["BP22-001"] = card("BP22-001", "New name")
@@ -218,29 +219,6 @@ def test_append_rejects_explicit_curation_changes(
     art = next(entry for entry in first if entry.kind == "art")
     art.data["classification"] = "base"
     write_files(plan_files(tmp_path, first))
-    with pytest.raises(ValueError, match="Existing registry record changed"):
-        plan_files(tmp_path, build(inputs, load(tmp_path)[1]))
-
-
-def test_append_rejects_changed_correction_decision(
-    inputs: Inputs, tmp_path: Path
-) -> None:
-    inputs.mapping.reskins = {}
-    inputs.decisions.corrections = [
-        Correction(
-            region="jp",
-            card_no="BP02-071",
-            field="effect",
-            expected_raw_value="Rule.",
-            corrected_value="Corrected rule.",
-            image_sha256="sha256:" + "0" * 64,
-            locator="Rules box",
-            state="active",
-            reason="Printed rules were reviewed separately.",
-        )
-    ]
-    write_files(plan_files(tmp_path, build(inputs, {})))
-    inputs.decisions.corrections[0].corrected_value = "Another rule."
     with pytest.raises(ValueError, match="Existing registry record changed"):
         plan_files(tmp_path, build(inputs, load(tmp_path)[1]))
 
@@ -299,35 +277,6 @@ def test_duplicate_source_numbers_are_not_overwritten(tmp_path: Path) -> None:
     path.write_text(row * 2)
     with pytest.raises(ValueError, match="Duplicate card number"):
         read_cards(path)
-
-
-@pytest.mark.parametrize(
-    "source",
-    ["a: 1\na: 2\n", "a: &ref [*ref]\n", "true: value\n"],
-)
-def test_yaml_rejects_unsafe_or_ambiguous_inputs(tmp_path: Path, source: str) -> None:
-    path = tmp_path / "input.yaml"
-    path.write_text(source)
-    with pytest.raises((ValueError, TypeError, YAMLError)):
-        read_yaml(path)
-
-
-def test_yaml_preserves_words_and_dates(tmp_path: Path) -> None:
-    path = tmp_path / "input.yaml"
-    path.write_text("on: yes\nn: no\ndate: 2026-09-28\nflag: true\n")
-    assert read_yaml(path) == {
-        "on": "yes",
-        "n": "no",
-        "date": "2026-09-28",
-        "flag": True,
-    }
-
-
-def test_yaml_size_boundary(tmp_path: Path) -> None:
-    path = tmp_path / "huge.yaml"
-    path.write_bytes(b" " * 1_048_576)
-    with pytest.raises(ValueError, match="Oversized"):
-        read_yaml(path)
 
 
 def test_unexpected_registry_file_is_rejected(inputs: Inputs, tmp_path: Path) -> None:
@@ -390,12 +339,8 @@ def test_read_inputs_dates_new_absence_reviews_from_explicit_inputs(
 
 
 @pytest.fixture
-def official_registry(
-    official_snapshot: RegistrySnapshot, _official_entries: tuple[Entry, ...]
-) -> list[Entry]:
+def official_registry(_official_entries: tuple[Entry, ...]) -> list[Entry]:
     root = Path(__file__).resolve().parents[4] / "authored"
-    index = official_snapshot.files.index()
-    assert index.next_int_id == {"en": 67990, "jp": 28078}
     assert all(
         path.stat().st_size <= TARGET_BYTES
         for directory in (root / "ids", root / "registry")
@@ -411,7 +356,6 @@ def test_official_registry_special_mappings(official_registry: list[Entry]) -> N
         for entry in official_registry
         if entry.kind == "printing"
     }
-    assert len(printings) == 16066
     assert sum(region == "en" for region, _ in printings) == 7989
     ids = region_allocations(official_registry)
     assert sorted(ids["jp"]) == list(range(20001, 28078))

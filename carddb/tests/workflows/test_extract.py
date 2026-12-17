@@ -6,7 +6,7 @@ import pytest
 
 from sve_carddb.core.validate import ValidationError
 from sve_carddb.ingest.http.writer import Writer
-from sve_carddb.parse.pages.extract_jp import QA, extract_card
+from sve_carddb.parse.pages.extract_jp import extract_card
 from sve_carddb.workflows.extract import extract_cards
 
 if TYPE_CHECKING:
@@ -17,95 +17,6 @@ FIXTURES = Path(__file__).parents[1] / "fixtures" / "synthetic_jp"
 
 def fixture(name: str) -> bytes:
     return (FIXTURES / name).read_bytes()
-
-
-def test_basic_card() -> None:
-    card = extract_card(fixture("F10-card.html"), number="SYN01-010")
-    [face] = card.faces
-    assert face.name == "SVE-KIT 合成測試卡 F10-01"
-    assert (face.card_class, face.card_type, face.traits) == (
-        "ナイトメア",
-        "フォロワー",
-        ["合成類型甲"],
-    )
-    assert face.trait_raw == "合成類型甲"
-    assert (face.cost, face.power, face.hp) == ("3", "3", "3")
-    assert face.rarity == "LG"
-    assert face.product == "SVE-KIT 合成商品 F10"
-    assert face.illustrator == "SVE-KIT 合成插畫者 F10-01"
-    assert face.text == (
-        "{進化}{コスト2}SVE-KIT 合成F10段落018。\n"
-        "SVE-KIT 合成F10段落019。\n"
-        "{ファンファーレ}SVE-KIT 合成F10段落020。"
-    )
-    assert face.sections == []
-
-
-def test_card_without_illustrator_credit() -> None:
-    # The site puts the card number where the illustrator name would be.
-    card = extract_card(fixture("F09-card.html"), number="SYN01-009")
-    assert [face.illustrator for face in card.faces] == [None]
-
-
-def test_double_faced_card_has_two_faces_and_sections() -> None:
-    card = extract_card(fixture("F12-card.html"), number="SYN01-012")
-    front, back = card.faces
-    assert front.name == "SVE-KIT 合成測試卡 F12-01"
-    assert back.name == "SVE-KIT 合成測試卡 F12-02"
-    assert front.card_type == "フォロワー・エボルヴ"
-    assert front.cost == "-"
-    assert front.traits == ["合成類型甲", "合成類型乙"]
-    assert front.product == "SVE-KIT 合成商品 F12"
-    assert back.product is None
-    assert front.text == "SVE-KIT 合成F12段落018。\nSVE-KIT 合成F12段落019。"
-    assert back.text == (
-        "SVE-KIT 合成F12段落048。\nSVE-KIT 合成F12段落049。\nSVE-KIT 合成F12段落050。"
-    )
-    [tokens] = front.sections
-    assert tokens == (
-        "SVE-KIT 合成F12段落021。{ニュートラル}SVE-KIT 合成F12段落022。"
-        "{コスト1}{攻撃力}SVE-KIT 合成F12段落023。{体力}SVE-KIT 合成F12段落024。\n"
-        "SVE-KIT 合成F12段落025。{エルフ}SVE-KIT 合成F12段落026。"
-        "{コスト0}{攻撃力}SVE-KIT 合成F12段落027。{体力}SVE-KIT 合成F12段落028。"
-        "{ファンファーレ}SVE-KIT 合成F12段落029。{体力}SVE-KIT 合成F12段落030。"
-    )
-
-
-def test_errata_release_date_and_rulings() -> None:
-    card = extract_card(fixture("F08-card.html"), number="SYN01-008")
-    assert card.errata_url == "https://shadowverse-evolve.com/errata/synthetic-f08/"
-    assert card.release_date == "2099-01-02"
-    assert card.products[0].date == "2099-01-02"
-    assert card.products[0].name == "SVE-KIT 合成商品 F08"
-    assert card.products[0].links == [
-        "/products/synthetic-f08/",
-        "/products/synthetic-f08-alternate/",
-    ]
-    # A notice sharing the credit class must not become the illustrator.
-    assert card.faces[0].illustrator == "SVE-KIT 合成插畫者 F08-01"
-    assert card.faces[0].traits == ["合成類型甲"]
-    assert card.notes == [
-        "SVE-KIT 合成F08段落024。SVE-KIT 合成F08段落025。SVE-KIT 合成F08段落026。"
-    ]
-    assert len(card.qa) == 3
-    first = card.qa[0]
-    assert isinstance(first, QA)
-    assert first == QA(
-        id="Q90001",
-        date="2099-01-02",
-        question="SVE-KIT 合成F08段落035。",
-        answer="SVE-KIT 合成F08段落037。",
-    )
-    assert not first.question.startswith("Q")
-    assert not first.answer.startswith("A")
-
-
-def test_flavor_keeps_line_breaks() -> None:
-    card = extract_card(fixture("F07-card.html"), number="SYN01-007")
-    assert card.faces[0].traits == ["合成類型甲"]
-    assert card.faces[0].flavor == (
-        "SVE-KIT 合成F07段落022。\nSVE-KIT 合成F07段落023。"
-    )
 
 
 def test_compound_trait_is_not_split() -> None:

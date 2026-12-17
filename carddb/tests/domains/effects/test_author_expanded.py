@@ -20,11 +20,6 @@ SCHEMAS = Path(__file__).resolve().parents[4] / "dsl"
 NODES = "urn:sve-kit:author-nodes:1.0"
 
 
-@pytest.fixture(scope="module")
-def schemas() -> AuthorSchemas:
-    return AuthorSchemas(SCHEMAS)
-
-
 def profile_validator(schema: dict[str, JsonValue]) -> Draft202012Validator:
     registry = Registry().with_resource(NODES, Resource.from_contents(schema))
     return Draft202012Validator({"$ref": NODES + "#/$defs/expanded"}, registry=registry)

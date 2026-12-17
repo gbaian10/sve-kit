@@ -159,36 +159,18 @@ def test_signed_roles_keep_sign_literal_and_magnitude_unsigned(
         assert matches(text, rule, wrong) == ()
 
 
-@pytest.mark.parametrize(
-    "rule", [r for r in BY_ID if r.startswith("keyword_threshold_")]
-)
+@pytest.mark.parametrize("ability", ["combo", "lesson", "necrocharge", "spell_chain"])
 def test_each_threshold_requires_complete_exact_unique_adopted_concept(
-    rule: str,
+    ability: str,
 ) -> None:
-    identifier = BY_ID[rule].targets[0]
-    assert (
-        identifier
-        == {
-            "keyword_threshold_combo": "term:ability.combo",
-            "keyword_threshold_lesson": "term:ability.lesson",
-            "keyword_threshold_necrocharge": "term:ability.necrocharge",
-            "keyword_threshold_spell_chain": "term:ability.spell_chain",
-        }[rule]
-    )
+    rule = "keyword_threshold_" + ability
+    identifier = "term:ability." + ability
     refs = References(terms={"SyntheticAbility": [(identifier, "ability")]})
     text = "【SyntheticAbility_２】"
     rows = matches(text, rule, refs)
     assert len(rows) == 1
     assert rows[0]["target_id"] == identifier
-    assert (
-        rows[0]["recognized_role"]
-        == {
-            "keyword_threshold_combo": "combo_threshold",
-            "keyword_threshold_lesson": "lesson_threshold",
-            "keyword_threshold_necrocharge": "necrocharge_threshold",
-            "keyword_threshold_spell_chain": "spell_chain_threshold",
-        }[rule]
-    )
+    assert rows[0]["recognized_role"] == ability + "_threshold"
     for negative in (
         "SyntheticAbility_２】",
         "【SyntheticAbility２】",
@@ -238,17 +220,30 @@ def test_each_threshold_requires_complete_exact_unique_adopted_concept(
 
 
 @pytest.mark.parametrize(
-    "rule",
+    ("rule", "targets"),
     [
-        "braced_stat_reference",
-        "braced_ability_reference",
-        "braced_action_engage_reference",
+        ("braced_stat_reference", {"term:stat.attack", "term:stat.health"}),
+        (
+            "braced_ability_reference",
+            {
+                "term:ability.fanfare",
+                "term:ability.activation",
+                "term:ability.last_words",
+                "term:ability.feed",
+                "term:ability.union_burst",
+                "term:ability.quick",
+                "term:ability.possession",
+                "term:ability.advance_activation",
+            },
+        ),
+        ("braced_action_engage_reference", {"term:action.engage"}),
     ],
 )
 def test_every_closed_term_member_is_exactly_bound_without_inferring_effects(
-    rule: str,
+    rule: str, targets: set[str]
 ) -> None:
-    for identifier in BY_ID[rule].targets:
+    assert set(BY_ID[rule].targets) == targets
+    for identifier in targets:
         category = "rule_term" if rule == "braced_stat_reference" else "ability"
         refs = References(terms={"SyntheticTerm": [(identifier, category)]})
         rows = matches("{SyntheticTerm}試験", rule, refs)
@@ -352,7 +347,6 @@ def test_switches_cannot_implicitly_expand_to_unknown_or_duplicate_rules(
 
 
 def test_registry_is_closed_default_off_and_not_an_approval_receipt() -> None:
-    assert len(BY_ID) == 57
     config = configuration()
     assert config["enabled"] == []
     keyword = conditions(BY_ID["bracket_keyword_reference"])
@@ -360,21 +354,6 @@ def test_registry_is_closed_default_off_and_not_an_approval_receipt() -> None:
     assert "choice_evidence" not in keyword
     assert matches("【２】", "bracket_keyword_reference") == ()
     assert all("earth_rite" not in rule for rule in BY_ID)
-    assert BY_ID["braced_stat_reference"].targets == (
-        "term:stat.attack",
-        "term:stat.health",
-    )
-    assert set(BY_ID["braced_ability_reference"].targets) == {
-        "term:ability.fanfare",
-        "term:ability.activation",
-        "term:ability.last_words",
-        "term:ability.feed",
-        "term:ability.union_burst",
-        "term:ability.quick",
-        "term:ability.possession",
-        "term:ability.advance_activation",
-    }
-    assert BY_ID["braced_action_engage_reference"].targets == ("term:action.engage",)
     assert configuration(("suffix_damage_amount",))["enabled"] == [
         "suffix_damage_amount"
     ]

@@ -23,11 +23,6 @@ GOLDEN = (
 )
 
 
-@pytest.fixture(scope="module")
-def schemas() -> AuthorSchemas:
-    return AuthorSchemas(SCHEMAS)
-
-
 def ability(head: dict[str, JsonValue]) -> dict[str, JsonValue]:
     source = source_use()
     if "keywords" in head:

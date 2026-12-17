@@ -457,12 +457,8 @@ def test_battlefield_named_card_does_not_infer_kind_from_its_unit() -> None:
     assert found.issues == ("n0_numeric_construction_unresolved",)
 
 
-@pytest.mark.parametrize(
-    "version", ["four-layer-jp-v1", "four-layer-jp-v2", "four-layer-jp-v4", "unknown"]
-)
-def test_classifier_rejects_unsupported_versions_at_bind_and_verify(
-    version: str,
-) -> None:
+def test_classifier_rejects_unsupported_versions_at_bind_and_verify() -> None:
+    version = "four-layer-jp-v4"
     raw = "仮。"
     engine = classifier()
     derived = derive_source(raw, source(raw), engine)

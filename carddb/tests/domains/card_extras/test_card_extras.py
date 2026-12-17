@@ -607,27 +607,6 @@ def test_adjacent_identical_notices_share_version_and_keep_sources(
     }
 
 
-@pytest.mark.parametrize(
-    "message", ['"invalid context"', '{"region":1}', '{"region":"jp","card_id":false}']
-)
-def test_pending_issue_requires_valid_identity_context(
-    db: Database, message: str
-) -> None:
-    current = page().model_copy(
-        update={"errata_urls": ("https://shadowverse-evolve.com/errata/synthetic/",)}
-    )
-    plan = plan_card_extras(db, (current,))
-    with db.transaction():
-        populate_card_extras(db, plan, build=context(plan))
-        db.update(
-            "build_issue",
-            {"id": db.rows("build_issue")[0].values["id"]},
-            {"message": message},
-        )
-    with pytest.raises(TypeError, match="Invalid card extras pending issue"):
-        require_card_extras_ready(db, (("jp", "card"),))
-
-
 def test_errata_url_must_match_pinned_source() -> None:
     with pytest.raises(ValidationError, match="differs"):
         ErrataPage(

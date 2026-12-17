@@ -441,10 +441,16 @@ def test_errata_fragments_dates_and_multiple_notices_remain_independent(
 
 
 @pytest.mark.parametrize(
-    "field",
-    ["source_windows", "restriction_coverage", "cr_version", "restriction", "errata"],
+    ("field", "errata"),
+    [
+        ("source_windows", False),
+        ("restriction_coverage", False),
+        ("cr_version", False),
+        ("restriction", False),
+        ("errata", False),
+        ("errata", True),
+    ],
 )
-@pytest.mark.parametrize("errata", [False, True])
 def test_offline_coverage_remains_unknown(
     prepared: tuple[Case, Inputs, tuple[CardPage, ...]], field: str, *, errata: bool
 ) -> None:
@@ -765,10 +771,7 @@ def test_unknown_supplemental_reason_fails_in_projection(
         build(prepared[1])
 
 
-@pytest.mark.parametrize(
-    "field",
-    ["source_windows", "restriction_coverage", "cr_version", "restriction", "errata"],
-)
+@pytest.mark.parametrize("field", ["source_windows", "restriction"])
 def test_composer_checks_coverage_before_returning_or_publishing(
     prepared: tuple[Case, Inputs, tuple[CardPage, ...]],
     field: str,

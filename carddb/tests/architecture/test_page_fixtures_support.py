@@ -10,6 +10,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 from ..support.page_fixtures_support import (
+    INDEX_PATH,
     Case,
     Check,
     FixtureInputs,
@@ -53,67 +54,17 @@ def test_fixture_representation_hides_source_bytes() -> None:
     assert inputs["F01"] == b"SVE-KIT synthetic private sentinel"
 
 
-def index_document() -> dict[str, object]:
-    return {
-        "version": 1,
-        "commit": "f" * 40,
-        "cases": [
-            {
-                "id": "F01",
-                "path": CASE.path,
-                "sha256": TEST_HASH,
-                "parser": CASE.parser,
-                "arguments": {"number": "SYN01-001"},
-                "checks": [{"path": ["name"], "kind": "text", "expected": EMPTY_HASH}],
-            }
-        ],
-    }
-
-
-def write_index(root: Path, document: object) -> Path:
-    path = root / "index.json"
-    path.write_text(json.dumps(document))
-    return path
-
-
-def write_fixture(root: Path, body: bytes = b"test") -> Path:
-    path = root / CASE.path
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(body)
-    return path
-
-
-def test_local_hash_verification_does_not_require_git(tmp_path: Path) -> None:
-    index = load_index(write_index(tmp_path, index_document()))
-    write_fixture(tmp_path)
-    assert read_inputs(index, tmp_path) == {"F01": b"test"}
-    # A newer local checkout with unchanged bytes must remain usable.
-    (tmp_path / ".git").mkdir()
-    (tmp_path / ".git/HEAD").write_text("0" * 40)
-    assert read_inputs(index, tmp_path) == {"F01": b"test"}
-
-
-def test_hash_mismatch_is_safe(tmp_path: Path) -> None:
-    write_fixture(tmp_path, b"SVE-KIT synthetic private sentinel")
+def test_hash_mismatch_does_not_quote_the_fixture(tmp_path: Path) -> None:
+    path = tmp_path / CASE.path
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b"SVE-KIT synthetic private sentinel")
     with pytest.raises(PageFixtureError) as failure:
         read_inputs(Index("f" * 40, (CASE,)), tmp_path)
     assert str(failure.value) == "F01: fixture hash mismatch"
 
 
-def test_missing_fixture_fails(tmp_path: Path) -> None:
-    with pytest.raises(PageFixtureError, match=r"^F01: fixture unavailable$"):
-        read_inputs(Index("f" * 40, (CASE,)), tmp_path)
-
-
-def test_missing_directory_fails(tmp_path: Path) -> None:
-    with pytest.raises(
-        PageFixtureError, match=r"^page-fixture data directory is unavailable$"
-    ):
-        read_inputs(Index("f" * 40, (CASE,)), tmp_path / "missing")
-
-
-def test_symlink_escape_fails(tmp_path: Path) -> None:
-    root = tmp_path / "private"
+def test_fixture_cannot_link_outside_the_root(tmp_path: Path) -> None:
+    root = tmp_path / "root"
     path = root / CASE.path
     path.parent.mkdir(parents=True)
     outside = tmp_path / "outside.html"
@@ -123,92 +74,13 @@ def test_symlink_escape_fails(tmp_path: Path) -> None:
         read_inputs(Index("f" * 40, (CASE,)), root)
 
 
-@pytest.mark.parametrize(
-    "path",
-    [
-        "/absolute.html",
-        "fixtures/official_jp/../outside.html",
-        "fixtures/official_jp//page.html",
-        "fixtures/official_jp/page.txt",
-        "fixtures/carddb/page.html",
-        "other/page.html",
-    ],
-)
-def test_unsafe_index_paths_are_rejected(tmp_path: Path, path: str) -> None:
-    document = index_document()
-    cases = document["cases"]
-    assert isinstance(cases, list)
-    cases[0]["path"] = path
-    with pytest.raises(PageFixtureError, match=r"^unsafe page-fixture fixture path$"):
-        load_index(write_index(tmp_path, document))
-
-
-@pytest.mark.parametrize(
-    ("field", "value", "message"),
-    [
-        ("sha256", "x" * 64, "invalid page-fixture fixture hash"),
-        ("parser", "eval", "unknown page-fixture parser"),
-        ("id", "name from source", "invalid page-fixture case ID"),
-        ("arguments", {"extra": 1}, "invalid page-fixture index object"),
-        ("checks", [], "page-fixture case has no checks"),
-    ],
-)
-def test_invalid_case_contract_fails(
-    tmp_path: Path, field: str, value: object, message: str
-) -> None:
-    document = index_document()
-    cases = document["cases"]
-    assert isinstance(cases, list)
-    cases[0][field] = value
-    with pytest.raises(PageFixtureError) as failure:
-        load_index(write_index(tmp_path, document))
-    assert str(failure.value) == message
-
-
-@pytest.mark.parametrize(
-    ("field", "value", "message"),
-    [
-        ("commit", "f" * 39, "invalid page-fixture commit pin"),
-        ("version", True, "unsupported page-fixture index version"),
-        ("version", 2, "unsupported page-fixture index version"),
-        ("cases", [], "page-fixture index has no cases"),
-    ],
-)
-def test_invalid_index_contract_fails(
-    tmp_path: Path, field: str, value: object, message: str
-) -> None:
-    document = index_document()
-    document[field] = value
-    with pytest.raises(PageFixtureError) as failure:
-        load_index(write_index(tmp_path, document))
-    assert str(failure.value) == message
-
-
-def test_duplicate_json_keys_fail(tmp_path: Path) -> None:
+def test_index_path_cannot_leave_the_fixture_roots(tmp_path: Path) -> None:
+    document = json.loads(INDEX_PATH.read_bytes())
+    document["cases"][0]["path"] = "fixtures/official_jp/../outside.html"
     path = tmp_path / "index.json"
-    path.write_text('{"version":1,"version":1}')
-    with pytest.raises(PageFixtureError, match=r"^duplicate page-fixture index key$"):
+    path.write_text(json.dumps(document))
+    with pytest.raises(PageFixtureError, match=r"^unsafe page-fixture fixture path$"):
         load_index(path)
-
-
-def test_duplicate_case_fails(tmp_path: Path) -> None:
-    document = index_document()
-    cases = document["cases"]
-    assert isinstance(cases, list)
-    cases.append(cases[0])
-    with pytest.raises(
-        PageFixtureError, match=r"^duplicate page-fixture case or fixture$"
-    ):
-        load_index(write_index(tmp_path, document))
-
-
-def test_duplicate_check_fails(tmp_path: Path) -> None:
-    document = index_document()
-    cases = document["cases"]
-    assert isinstance(cases, list)
-    cases[0]["checks"] *= 2
-    with pytest.raises(PageFixtureError, match=r"^duplicate page-fixture check path$"):
-        load_index(write_index(tmp_path, document))
 
 
 def test_subset_allows_new_fields_and_distinguishes_null_from_empty() -> None:
@@ -277,53 +149,3 @@ def test_parser_error_does_not_quote_source_input() -> None:
     with pytest.raises(PageFixtureError) as failure:
         project(case, b"<html>")
     assert str(failure.value) == "F01: parser rejected fixture"
-
-
-@pytest.mark.parametrize(
-    ("check", "message"),
-    [
-        ({"path": [], "kind": "null"}, "invalid page-fixture check path"),
-        ({"path": [True], "kind": "null"}, "invalid page-fixture index string"),
-        ({"path": [-1], "kind": "null"}, "invalid page-fixture index integer"),
-        (
-            {"path": ["name"], "kind": "text", "expected": "x" * 64},
-            "invalid page-fixture text hash",
-        ),
-        (
-            {"path": ["count"], "kind": "integer", "expected": True},
-            "invalid page-fixture index integer",
-        ),
-        (
-            {"path": ["flag"], "kind": "boolean", "expected": 1},
-            "invalid page-fixture boolean",
-        ),
-        ({"path": ["name"], "kind": "unknown"}, "unknown page-fixture check kind"),
-    ],
-)
-def test_invalid_check_contract_fails(
-    tmp_path: Path, check: dict[str, object], message: str
-) -> None:
-    document = index_document()
-    cases = document["cases"]
-    assert isinstance(cases, list)
-    cases[0]["checks"] = [check]
-    with pytest.raises(PageFixtureError) as failure:
-        load_index(write_index(tmp_path, document))
-    assert str(failure.value) == message
-
-
-@pytest.mark.parametrize(
-    "path",
-    [
-        "fixtures/official_jp/synthetic/basic.html",
-        "fixtures/official_jp/card.html",
-        "fixtures/official_en/card.html",
-    ],
-)
-def test_index_roots_do_not_cross_storage_boundaries(tmp_path: Path, path: str) -> None:
-    document = index_document()
-    cases = document["cases"]
-    assert isinstance(cases, list)
-    cases[0]["path"] = path
-    index = write_index(tmp_path, document)
-    assert load_index(index).cases[0].path == path

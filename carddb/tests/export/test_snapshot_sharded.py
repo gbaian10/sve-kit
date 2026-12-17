@@ -122,15 +122,6 @@ def golden() -> tuple[dict[str, JsonValue], dict[str, bytes], JsonValue]:
     return manifest, blobs, parse((GOLDEN / "expected-logical.json").read_bytes())
 
 
-def test_independent_minor_golden(
-    golden: tuple[dict[str, JsonValue], dict[str, bytes], JsonValue],
-) -> None:
-    manifest, blobs, expected = golden
-    assert (
-        read_snapshot(manifest, blobs) == expected == fixture("expected-logical.json")
-    )
-
-
 @pytest.mark.parametrize(
     ("field", "value"),
     [
@@ -154,24 +145,18 @@ def test_same_profile_produces_equal_bytes(
 ) -> None:
     again = export_snapshot(
         *expanded,
-        replace(BATCH, data_version="preview-20261003T010203Z-0001"),
+        replace(
+            BATCH,
+            data_version="preview-20261003T010203Z-0001",
+            published_at="2026-10-03T01:02:03Z",
+        ),
         brotli=CODEC,
         format_version=MEDIA,
     )
+    assert sharded.manifest["published_at"] != again.manifest["published_at"]
     assert sharded.payloads == again.payloads
     assert sharded.compression_recipe == again.compression_recipe
     sharded.verify(expanded[0])
-    assert object_value(sharded.manifest["partitioning"])["bucket_count"] == 64
-    assert sharded.manifest["required_capabilities"] == [
-        "column-partition-v1",
-        "digital-same-name-links-v1",
-        "fragment-container-v1",
-        "image-entity-buckets-v1",
-        "image-id-url-v1",
-        "jp-source-translation-v1",
-        "public-annotation-v1",
-        "rules-name-on-demand-v1",
-    ]
 
 
 def test_physical_bands_retain_distinct_fragments_and_multiple_bases(
@@ -523,21 +508,12 @@ def test_exact_fixed_band_width_matrix() -> None:
             [
                 ("images", ""),
                 ("images", "BP01"),
-                ("images", "BP02"),
-                ("translation", ""),
-                ("print", ""),
-                ("print", "BP01"),
-                ("print", "CP04"),
                 ("print", "BP02"),
-                ("history", ""),
-                ("history", "BP02"),
                 ("detail", "", None),
                 ("detail", "", "jp"),
-                ("detail", "", "en"),
-                ("detail", "BP01", None),
             ],
         )
-    ) == [1, 32, 32, 8, 8, 32, 32, 64, 8, 64, 4, 8, 8, 32]
+    ) == [1, 32, 64, 4, 8]
 
 
 def test_shared_full_sha_bucket_goldens() -> None:

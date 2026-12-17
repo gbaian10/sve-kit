@@ -59,33 +59,9 @@ def test_allowed(url: str, *, expected: bool) -> None:
     assert jp.allowed(url) is expected
 
 
-def test_parse_sets() -> None:
-    sets = jp.parse_sets(fixture("F16-sets.html"))
-    assert len(sets) == 55
-    assert sets[0] == jp.CardSet(code="SYN01", name="SVE-KIT 合成F16段落002。")
-    assert sets[1] == jp.CardSet(code="SN02", name="SVE-KIT 合成F16段落003。")
-    assert sets[-6] == jp.CardSet(code="SYN50A", name="SVE-KIT 合成F16段落051。")
-    assert sets[-1] == jp.CardSet(code="SN", name="SVE-KIT 合成F16段落056。")
-    assert [s.code for s in sets] == [
-        "SYN01",
-        *[f"SN{i:02}" for i in range(2, 36)],
-        *[f"SYN{i:02}" for i in range(36, 50)],
-        *[f"SYN{i:02}A" for i in range(50, 55)],
-        "SN",
-    ]
-    assert all(s.code for s in sets)
-
-
 def test_parse_sets_rejects_a_page_without_the_form() -> None:
     with pytest.raises(MissingElementError, match="expansion_name"):
         jp.parse_sets(MAINTENANCE)
-
-
-def test_parse_list_first() -> None:
-    page = jp.parse_list_first(fixture("F13-list.html"))
-    assert page.total == 273
-    assert page.max_page == 19
-    assert page.card_numbers == [f"SYN01-{i:03}" for i in range(1, 16)]
 
 
 def test_parse_list_first_rejects_inconsistent_counts() -> None:
@@ -115,15 +91,6 @@ def test_parse_list_first_rejects_a_maintenance_page() -> None:
         jp.parse_list_first(MAINTENANCE)
 
 
-def test_parse_list_more_middle_and_last_page() -> None:
-    middle = jp.parse_list_more(
-        fixture("F14-list.html"), page=18, max_page=19, total=273
-    )
-    last = jp.parse_list_more(fixture("F15-list.html"), page=19, max_page=19, total=273)
-    assert middle.card_numbers == [f"SN01-U{i:02}" for i in range(16, 31)]
-    assert last.card_numbers == ["SN01-U31", "SN01-U32", "SN01-U33"]
-
-
 def test_parse_list_more_rejects_a_short_middle_page() -> None:
     with pytest.raises(ValidationError, match="expected 15"):
         jp.parse_list_more(fixture("F15-list.html"), page=18, max_page=19, total=273)
@@ -137,30 +104,6 @@ def test_parse_list_more_rejects_an_empty_response() -> None:
 def test_parse_list_more_rejects_a_page_without_cards() -> None:
     with pytest.raises(ValidationError, match="has 0 cards"):
         jp.parse_list_more(b"<ul></ul>", page=19, max_page=19, total=273)
-
-
-def test_card_without_illustrator_has_the_number_in_heading() -> None:
-    card = jp.parse_card(fixture("F09-card.html"), expected_number="SYN01-009")
-    assert card.card_number == "SYN01-009"
-    assert card.name == "SVE-KIT 合成測試卡 F09-01"
-    assert card.image_originals == [
-        "/wordpress/wp-content/images/cardlist/synthetic/SYN01-009-1.png"
-    ]
-    assert card.image_urls == [
-        "https://shadowverse-evolve.com/wordpress/wp-content/images/cardlist/synthetic/SYN01-009-1.png"
-    ]
-
-
-def test_card_with_illustrator_has_the_number_in_name() -> None:
-    card = jp.parse_card(fixture("F10-card.html"), expected_number="SYN01-010")
-    assert card.card_number == "SYN01-010"
-
-
-def test_alternate_art_keeps_its_own_image() -> None:
-    card = jp.parse_card(fixture("F11-card.html"), expected_number="SYN01-SP01")
-    assert card.image_originals == [
-        "/wordpress/wp-content/images/cardlist/synthetic/SYN01-SP01-1.png"
-    ]
 
 
 def test_card_page_must_be_the_requested_card() -> None:

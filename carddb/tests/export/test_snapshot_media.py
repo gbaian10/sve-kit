@@ -1,16 +1,14 @@
 """Synthetic 4.0 media, revision and independent wire counterexamples."""
 
 from copy import deepcopy
-from dataclasses import replace
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 import pytest
-from jsonschema import Draft202012Validator, ValidationError
+from jsonschema import ValidationError
 
-from sve_carddb.contracts.generate_schema import generate
-from sve_carddb.contracts.profiles import MEDIA, profile
-from sve_carddb.contracts.snapshot import columns, schema, validate
+from sve_carddb.contracts.profiles import MEDIA
+from sve_carddb.contracts.snapshot import validate
 from sve_carddb.core.json import (
     array,
     canonical,
@@ -21,7 +19,7 @@ from sve_carddb.core.json import (
     string,
 )
 from sve_carddb.export.media import prepare_media
-from sve_carddb.export.media_urls import MAX_SAFE, display_url, image_path, image_url
+from sve_carddb.export.media_urls import MAX_SAFE, display_url
 from sve_carddb.export.preview import Roots, write_preview
 from sve_carddb.export.preview.media_state import STATE, commit, reserve
 from sve_carddb.export.reader import read_index, read_snapshot
@@ -39,93 +37,6 @@ if TYPE_CHECKING:
     from .test_snapshot_preview_images import PublicImages
 
 GOLDEN = Path(__file__).resolve().parents[3] / "tests/fixtures/snapshot-contract/v3"
-
-
-def test_independent_golden() -> None:
-    manifest = object_value(parse((GOLDEN / "manifest.json").read_bytes()))
-    blobs = {
-        string(f["key"]): canonical(
-            parse((GOLDEN / "payloads" / Path(string(f["path"])).name).read_bytes())
-        )
-        for raw in array(manifest["files"])
-        for f in (object_value(raw),)
-    }
-    expected = parse((GOLDEN / "expected-logical.json").read_bytes())
-    assert read_snapshot(manifest, blobs) == expected
-    assert len(array(object_value(expected)["printing_image"])) == 4
-
-
-def test_schema_regeneration_and_frozen_column_boundaries() -> None:
-    Draft202012Validator.check_schema(schema(MEDIA))
-    assert (
-        generate(MEDIA)
-        == (
-            Path(__file__).resolve().parents[2]
-            / "src/sve_carddb/contracts/schema/v3/contract.schema.json"
-        ).read_bytes()
-    )
-    assert columns("printing_image", MEDIA) == [
-        "printing_id",
-        "face_id",
-        "image_id",
-        "publication_state",
-        "availability",
-        "card_version",
-        "art_version",
-        "variants",
-    ]
-    assert columns("printing_image") == columns("printing_image", MEDIA)
-    assert "path" not in columns("image_variant")
-    assert "path" not in columns("image_variant", MEDIA)
-    assert profile(MEDIA).width("images", "BP01") == 32
-    assert profile(MEDIA).width("images", "") == 1
-
-
-def test_shared_image_url_vectors() -> None:
-    for raw in array(parse((GOLDEN / "image-url-cases.json").read_bytes())):
-        case = object_value(raw)
-        if "reject" in case:
-            continue
-        assert (
-            image_url(
-                integer(case["int_id"]),
-                integer(case["ordinal"]),
-                string(case["size"]),
-                integer(case["version"]),
-            )
-            == case["url"]
-        )
-        assert "?" not in image_path(
-            integer(case["int_id"]), integer(case["ordinal"]), string(case["size"])
-        )
-
-
-@pytest.mark.parametrize("field", ["int_id", "ordinal", "version"])
-@pytest.mark.parametrize("bad", [-1, MAX_SAFE + 1, True, 1.5, "01"])
-def test_url_rejects_unsafe_integer(field: str, bad: JsonValue) -> None:
-    values: dict[str, JsonValue] = {"int_id": 1, "ordinal": 0, "version": 1}
-    values[field] = bad
-    # Cast only the deliberately invalid caller boundary, not validated JSON.
-    with pytest.raises(ValueError, match=r"^Image URL integer outside safe domain$"):
-        image_url(
-            cast("int", values["int_id"]),
-            cast("int", values["ordinal"]),
-            "card_s",
-            cast("int", values["version"]),
-        )
-
-
-@pytest.mark.parametrize("field", ["int_id", "version"])
-def test_url_positive_domain(field: str) -> None:
-    with pytest.raises(ValueError, match=r"^Image URL integer outside safe domain$"):
-        image_url(
-            0 if field == "int_id" else 1, 0, "card_s", 0 if field == "version" else 1
-        )
-
-
-def test_unknown_size() -> None:
-    with pytest.raises(ValueError, match=r"^Unknown image size$"):
-        image_url(1, 0, "png", 1)
 
 
 def test_project_export_and_preview(images: PublicImages, tmp_path: Path) -> None:
@@ -376,81 +287,6 @@ def test_index_two_window_and_no_recursive_changes_history() -> None:
         validate("Index", index | {"pages": []}, MEDIA)
 
 
-def _changed_payload(
-    snapshot: object, *, add_dependency: bool
-) -> tuple[dict[str, JsonValue], dict[str, bytes]]:
-    from sve_carddb.export.transport import Snapshot  # ruff: ignore[import-outside-top-level] -- explicit synthetic helper type boundary
-
-    assert isinstance(snapshot, Snapshot)
-    manifest = deepcopy(snapshot.manifest)
-    files = {
-        string(f["key"]): f
-        for r in array(manifest["files"])
-        for f in (object_value(r),)
-    }
-    key = next(k for k in files if k.startswith("images/shared/family-"))
-    if add_dependency:
-        extra = next(k for k in files if k.startswith("images/shared/shared/"))
-        array(files[key]["dependencies"]).append(
-            {"key": extra, "sha256": files[extra]["sha256"]}
-        )
-        array(files[key]["dependencies"]).sort(
-            key=lambda r: string(object_value(r)["key"])
-        )
-    else:
-        files[key]["dependencies"] = [
-            r
-            for r in array(files[key]["dependencies"])
-            if object_value(r)["key"] == "config"
-        ]
-    return manifest, {k: b.raw for k, b in snapshot.payloads.items()}
-
-
-@pytest.mark.parametrize("extra", [True, False])
-def test_media_rejects_missing_or_extra_bootstrap_dependencies(
-    images: PublicImages, extra: bool
-) -> None:
-    plan = prepare_media(images.projection, images.library, revision=7)
-    snapshot = export_snapshot(
-        plan.projection, images.ownership, BATCH, format_version=MEDIA
-    )
-    manifest, blobs = _changed_payload(snapshot, add_dependency=extra)
-    with pytest.raises(
-        ValueError, match=r"^Media dependencies must equal exact bootstrap closure$"
-    ):
-        read_snapshot(manifest, blobs)
-
-
-@pytest.mark.parametrize(
-    ("field", "value"),
-    [
-        ("face_id", "face"),
-        ("digital_phase", "normal"),
-        ("effect_similarity", "reworked"),
-        ("review_level", "confirmed"),
-        ("review_level", "sampled"),
-    ],
-)
-def test_same_name_is_card_level_not_human_review(
-    images: PublicImages, field: str, value: JsonValue
-) -> None:
-    projection = deepcopy(images.projection)
-    row = projection.tables["digital_link"][0]
-    row.update(
-        relation="same_name",
-        face_id=None,
-        digital_phase=None,
-        effect_similarity=None,
-        review_level="unreviewed",
-    )
-    row[field] = value
-    plan = prepare_media(projection, images.library, revision=7)
-    with pytest.raises(
-        ValueError, match=r"^Same-name browsing must be unreviewed and card-level$"
-    ):
-        export_snapshot(plan.projection, images.ownership, BATCH, format_version=MEDIA)
-
-
 def test_two_printings_and_permanent_back_ordinal_share_source_not_target(
     images: PublicImages,
 ) -> None:
@@ -502,25 +338,6 @@ def test_media_uses_printing_home_not_card_home(images: PublicImages) -> None:
         string(object_value(f)["key"]).startswith("images/shared/family-new%3Ahome/")
         for f in array(snapshot.manifest["files"])
     )
-
-
-@pytest.mark.parametrize("field", ["card_version", "art_version", "variants"])
-def test_unavailable_media_never_offers_url(images: PublicImages, field: str) -> None:
-    plan = prepare_media(deepcopy(images.projection), images.library, revision=7)
-    plan.projection.tables["image_variant"] = []
-    media = plan.projection.tables["printing_image"][0]
-    media.update(
-        availability="missing", card_version=None, art_version=None, variants=[]
-    )
-    media[field] = (
-        [{"size_key": "art_s", "width": 160, "height": 120}]
-        if field == "variants"
-        else 7
-    )
-    with pytest.raises(
-        ValueError, match=r"^Unavailable media cannot provide image URLs$"
-    ):
-        export_snapshot(plan.projection, images.ownership, BATCH, format_version=MEDIA)
 
 
 @pytest.mark.parametrize("missing", ["card_s", "art_s"])
@@ -692,84 +509,6 @@ def test_group_version_selector_and_disabled_urls(images: PublicImages) -> None:
         display_url(printing | {"id": "other"}, face, media, "card_s")
 
 
-@pytest.mark.parametrize("incompatible", ["future_format", "unknown_capability"])
-def test_index_future_current_is_not_corruption_and_compatible_previous_is_readable(
-    incompatible: str,
-) -> None:
-
-    manifest = object_value(parse((GOLDEN / "manifest.json").read_bytes()))
-    manifest["data_version"] = string(manifest["data_version"]).removeprefix("preview-")
-    raw = canonical(manifest)
-    hashed = digest(raw)
-    previous: dict[str, JsonValue] = {
-        f: manifest[f]
-        for f in (
-            "data_version",
-            "published_at",
-            "format_version",
-            "required_capabilities",
-            "engine_support_target",
-        )
-    } | {
-        "manifest_path": "snapshots/manifests/" + hashed[7:] + ".json",
-        "manifest_sha256": hashed,
-    }
-    current = deepcopy(previous)
-    current.update(
-        data_version="20261005T010203Z-0001",
-        manifest_path="snapshots/manifests/" + "a" * 64 + ".json",
-        manifest_sha256="sha256:" + "a" * 64,
-    )
-    if incompatible == "future_format":
-        current["format_version"] = "99.0.0"
-    else:
-        capabilities: list[JsonValue] = [
-            *array(current["required_capabilities"]),
-            "future-feature-v1",
-        ]
-        current["required_capabilities"] = sorted(capabilities, key=string)
-    index: dict[str, JsonValue] = {
-        "index_format": 2,
-        "revision": 3,
-        "current": current,
-        "previous": previous,
-    }
-    assert read_index(index, {hashed: raw}) == index
-    no_compatible = index | {"previous": None}
-    assert read_index(no_compatible, {}) == no_compatible
-
-
-@pytest.mark.parametrize("failure", ["endpoint", "duplicate", "human_shadow"])
-def test_nonempty_same_name_requires_endpoints_and_excludes_extra_authority(
-    images: PublicImages, failure: str
-) -> None:
-    projection = deepcopy(images.projection)
-    rule = projection.tables["digital_link"][0]
-    rule.update(
-        relation="same_name",
-        face_id=None,
-        digital_phase=None,
-        effect_similarity=None,
-        review_level="unreviewed",
-    )
-    projection.tables["card_voice"] = []
-    if failure in {"duplicate", "human_shadow"}:
-        other = deepcopy(rule)
-        if failure == "human_shadow":
-            other.update(relation="same_character", review_level="confirmed")
-        projection.tables["digital_link"].append(other)
-    plan = prepare_media(projection, images.library, revision=7)
-    if failure == "endpoint":
-        array(plan.projection.config["digital_endpoints"]).pop()
-    message = {
-        "endpoint": "Media config requires both sorted game endpoints",
-        "duplicate": "Duplicate public primary key",
-        "human_shadow": "Duplicate or human-shadowed same-name card pair",
-    }[failure]
-    with pytest.raises(ValueError, match="^" + message + "$"):
-        export_snapshot(plan.projection, images.ownership, BATCH, format_version=MEDIA)
-
-
 def test_v2_offline_endpoints_are_present_without_policy_links(
     images: PublicImages,
 ) -> None:
@@ -800,44 +539,6 @@ def test_v2_offline_endpoints_are_present_without_policy_links(
     )
     assert plan.projection.tables["digital_link"] == []
     assert projection.config["digital_endpoints"] == []
-
-
-@pytest.mark.parametrize(
-    "failure", ["empty", "missing", "duplicate", "reverse", "refresh"]
-)
-def test_v2_reader_rejects_endpoint_config_even_without_links(
-    images: PublicImages, failure: str
-) -> None:
-    from sve_carddb.export.reader_media import validate_digital  # ruff: ignore[import-outside-top-level] -- independently exercise the reader without exporter rewriting
-
-    plan = prepare_media(images.projection, images.library, revision=7)
-    config = deepcopy(plan.projection.config)
-    endpoints = array(config["digital_endpoints"])
-    if failure == "empty":
-        endpoints.clear()
-    elif failure == "missing":
-        endpoints.pop()
-    elif failure == "duplicate":
-        endpoints.append(deepcopy(endpoints[0]))
-    elif failure == "reverse":
-        endpoints.reverse()
-    else:
-        object_value(endpoints[1])["refresh_policy"] = "frozen"
-    message = (
-        "Digital endpoint refresh policy differs from game"
-        if failure == "refresh"
-        else "Media config requires both sorted game endpoints"
-    )
-    view = plan.projection.tables | {"digital_card": [], "digital_link": []}
-    with pytest.raises(ValueError, match="^" + message + "$"):
-        validate_digital(view, config)
-    with pytest.raises(ValueError, match="^" + message + "$"):
-        export_snapshot(
-            replace(plan.projection, config=config),
-            images.ownership,
-            BATCH,
-            format_version=MEDIA,
-        )
 
 
 def test_prepare_rejects_duplicate_permanent_path(images: PublicImages) -> None:

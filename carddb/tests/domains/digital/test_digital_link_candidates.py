@@ -10,7 +10,6 @@ from typer.testing import CliRunner
 from sve_carddb.cli import app
 from sve_carddb.core.json import array, canonical, object_value, parse
 from sve_carddb.domains.digital.links.candidates import (
-    CLASSES,
     complete_inventory,
     generate,
     read_draft,
@@ -21,6 +20,7 @@ from sve_carddb.domains.digital.links.evidence import batch_refs, inventory
 from sve_carddb.domains.digital.links.importer import review_context
 
 from ...support.digital_link_import_fixtures import (
+    RAW,
     Fixture,
     catalogue_fixture,
     copied,
@@ -148,22 +148,33 @@ def test_frozen_catalogue_outside_selected_targets_is_checked(
     assert object_value(report["summary"])["tier1"] == 0
 
 
-@pytest.mark.parametrize(
-    ("game", "code", "expected"),
-    [
-        ("sv1", 5, "nightmare"),
-        ("sv1", 6, "nightmare"),
-        ("sv1", 8, None),
-        ("svwb", 5, "nightmare"),
-        ("svwb", 7, None),
-        ("sv1", 99, None),
-        ("svwb", 99, None),
-    ],
-)
-def test_maintainer_enum_is_explicit(
-    game: str, code: int, expected: str | None
+def test_both_first_game_nightmare_classes_match_the_card_class(
+    baseline: Fixture, tmp_path: Path
 ) -> None:
-    assert CLASSES[game].get(code) == expected
+    def transform(data: dict[str, JsonValue], _lang: str) -> None:
+        cards = array(data["cards"])
+        first = object_value(cards[0])
+        cards[:] = [first | {"clan": 5}, first | {"card_id": 123456790, "clan": 6}]
+
+    fixture = catalogue_fixture(
+        copied(baseline, tmp_path / "repo"),
+        game="sv1",
+        languages=("ja", "zh-tw"),
+        page=RAW.replace("エルフ".encode(), "ナイトメア".encode()),
+        transform=transform,
+    )
+    cards: list[JsonValue] = [
+        {"source": "sv1", "card_id": identifier, "zh": "合成測試名"}
+        for identifier in (123456789, 123456790)
+    ]
+    report = generate(
+        draft(sources=cards, relation_by_source={"sv1": "same_card"}), fixture.sources()
+    )
+    candidate = object_value(array(report["candidates"])[0])
+    assert {
+        object_value(target)["official_id"] for target in array(candidate["targets"])
+    } == {"123456789", "123456790"}
+    assert "class_mismatch_or_unknown" not in array(candidate["failures"])
 
 
 def test_cli_writes_only_private_report_under_color(

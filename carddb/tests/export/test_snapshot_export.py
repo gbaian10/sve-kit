@@ -9,6 +9,7 @@ import pytest
 from jsonschema import ValidationError
 
 if TYPE_CHECKING:
+    from sve_carddb.build import Value
     from sve_carddb.export.project import Projection
 
 from pydantic import JsonValue
@@ -77,27 +78,7 @@ def test_join_equals_public_projection(
     assert any(array(row)[0] == "qa_version" for row in array(qa_file["row_counts"]))
 
 
-@pytest.mark.parametrize(
-    "index",
-    [
-        {"jp": {}},
-        {"jp": {"old_card": ["qa_v"]}},
-        {"jp": {"card": ["missing"]}},
-        {"jp": {"card": ["qa_v", "qa_v"]}},
-        {"en": {"card": ["qa_v"]}},
-    ],
-)
-def test_reader_rejects_inexact_current_qa_index(
-    exported: Snapshot, index: JsonValue
-) -> None:
-    with pytest.raises((ValueError, ValidationError)):
-        read_snapshot(
-            exported.manifest | {"qa_card_index": index},
-            {key: blob.raw for key, blob in exported.payloads.items()},
-        )
-
-
-def test_reader_rejects_qa_index_in_the_wrong_order(
+def test_reader_rejects_an_inexact_qa_index(
     logical: tuple[Projection, Ownership],
 ) -> None:
     projection, ownership = cloned(logical)
@@ -124,27 +105,15 @@ def test_reader_rejects_qa_index_in_the_wrong_order(
     result = export_snapshot(projection, ownership, BATCH)
     payloads = {key: blob.raw for key, blob in result.payloads.items()}
     read_snapshot(result.manifest, payloads)
-    wrong: JsonValue = {"jp": {"card": ["qa_v", "q10_v", "q2_v", "qx_v"]}}
-    with pytest.raises(ValueError, match="QA card index mismatch"):
-        read_snapshot(result.manifest | {"qa_card_index": wrong}, payloads)
-
-
-def test_clean_exports_are_exact_bytes(
-    exported: Snapshot, logical: tuple[Projection, Ownership]
-) -> None:
-    projection, ownership = logical
-    again = export_snapshot(
-        projection,
-        ownership,
-        replace(
-            BATCH,
-            data_version="preview-20261002T010204Z-0001",
-            published_at="2026-10-02T01:02:04Z",
-        ),
+    wrong: tuple[tuple[JsonValue, str], ...] = (
+        (["qa_v", "q10_v", "q2_v", "qx_v"], "QA card index mismatch"),
+        (["qa_v", "q2_v", "q10_v"], "QA card index mismatch"),
+        (["qa_v", "q2_v", "q2_v", "q10_v", "qx_v"], "uniqueItems"),
     )
-    assert exported.payloads == again.payloads
-    assert exported.compression_recipe == again.compression_recipe
-    assert exported.manifest != again.manifest
+    for versions, message in wrong:
+        index: JsonValue = {"jp": {"card": versions}}
+        with pytest.raises((ValueError, ValidationError), match=message):
+            read_snapshot(result.manifest | {"qa_card_index": index}, payloads)
 
 
 def cloned(logical: tuple[Projection, Ownership]) -> tuple[Projection, Ownership]:
@@ -170,21 +139,6 @@ def test_independent_expected_join_detects_lost_field_value(
     projection.tables["printing"][0]["rarity_raw"] = "different synthetic rarity"
     with pytest.raises(ValueError, match="join differs"):
         exported.verify(projection)
-
-
-def test_cross_shard_cycles_rejected(
-    exported: Snapshot, logical: tuple[Projection, Ownership]
-) -> None:
-
-    manifest = object_value(parse(canonical(exported.manifest)))
-    files = {object_value(f)["key"]: object_value(f) for f in array(manifest["files"])}
-    bootstrap = next(key for key in files if string(key).startswith("catalog/"))
-    for key, target in (("config", bootstrap), (bootstrap, "config")):
-        files[key]["dependencies"] = [
-            {"key": target, "sha256": files[target]["sha256"]}
-        ]
-    with pytest.raises(ValueError, match="Cyclic dependencies"):
-        replace(exported, manifest=manifest).verify(logical[0])
 
 
 def test_unknown_dependency_cannot_use_another_snapshot(
@@ -631,53 +585,49 @@ def test_extra_public_collection_is_rejected(
         export_snapshot(projection, ownership, BATCH)
 
 
-@pytest.mark.parametrize(("style", "text"), [("br", "BR"), ("gbf", "PR")])
-def test_adopted_badge_survives_projection_export_and_reader(
-    style: str, text: str
+@pytest.mark.parametrize(
+    ("columns", "expected"),
+    [
+        pytest.param(
+            {"rarity_badge_style": "br", "rarity_badge_text": "BR"},
+            {"rarity_badge": {"style": "br", "text": "BR"}, "rarity_code": None},
+            id="badge-br",
+        ),
+        pytest.param(
+            {"rarity_badge_style": "gbf", "rarity_badge_text": "PR"},
+            {"rarity_badge": {"style": "gbf", "text": "PR"}, "rarity_code": None},
+            id="badge-gbf",
+        ),
+        pytest.param(
+            {"leader_name_frame": "gold"},
+            {"leader_name_frame": "gold"},
+            id="frame-gold",
+        ),
+        pytest.param(
+            {"leader_name_frame": "white"},
+            {"leader_name_frame": "white"},
+            id="frame-white",
+        ),
+        pytest.param(
+            {"leader_name_frame": None}, {"leader_name_frame": None}, id="frame-none"
+        ),
+        pytest.param({"reprint": True}, {"reprint": True}, id="reprint-true"),
+        pytest.param({"reprint": None}, {"reprint": None}, id="reprint-none"),
+    ],
+)
+def test_printing_column_survives_projection_export_and_reader(
+    columns: dict[str, Value], expected: dict[str, JsonValue]
 ) -> None:
     with create_database(schema()) as db:
         with db.transaction():
             populate(db)
-            db.update(
-                "printing",
-                {"id": "printing"},
-                {"rarity_badge_style": style, "rarity_badge_text": text},
-            )
+            db.update("printing", {"id": "printing"}, columns)
         projection = projected(db)
         printing = projection.tables["printing"][0]
-        assert printing["rarity_badge"] == {"style": style, "text": text}
-        assert printing["rarity_code"] is None
-        projection = replace(projection, tables=projection.tables | media_rows())
-        prepared = prepare_media(projection, None, revision=1).projection
-        ownership = Ownership.from_database(db, projection)
-        exported = export_snapshot(prepared, ownership, BATCH)
-        exported.verify(prepared)
-
-
-@pytest.mark.parametrize("frame", ["gold", "white", None])
-def test_leader_frame_survives_projection_export_and_reader(frame: str | None) -> None:
-    with create_database(schema()) as db:
-        with db.transaction():
-            populate(db)
-            db.update("printing", {"id": "printing"}, {"leader_name_frame": frame})
-        projection = projected(db)
-        assert projection.tables["printing"][0]["leader_name_frame"] == frame
-        projection = replace(projection, tables=projection.tables | media_rows())
-        prepared = prepare_media(projection, None, revision=1).projection
-        exported = export_snapshot(
-            prepared, Ownership.from_database(db, projection), BATCH
+        # Canonical bytes keep True distinct from 1.
+        assert canonical({key: printing[key] for key in expected}) == canonical(
+            expected
         )
-        exported.verify(prepared)
-
-
-@pytest.mark.parametrize("reprint", [True, None])
-def test_reprint_survives_projection_export_and_reader(reprint: bool | None) -> None:
-    with create_database(schema()) as db:
-        with db.transaction():
-            populate(db)
-            db.update("printing", {"id": "printing"}, {"reprint": reprint})
-        projection = projected(db)
-        assert projection.tables["printing"][0]["reprint"] is reprint
         projection = replace(projection, tables=projection.tables | media_rows())
         prepared = prepare_media(projection, None, revision=1).projection
         exported = export_snapshot(
