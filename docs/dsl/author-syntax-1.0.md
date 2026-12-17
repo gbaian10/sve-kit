@@ -112,7 +112,7 @@ roles、數量、Cost、wrapper、Target.groups 與 choose／search groups 的�
 
 `optional_cost / additional_cost` 可帶 `result`，是已付款 receipt；付款前不得讀 paid。optional_cost 單組可帶 option；多組用至少兩項的陣列，每項 option 必填、各自決定與付款。C1 驗 option 嚴格遞增、互異及所屬 choice 存在性；多組不使用裸 paid:optional。`x: {min?, max?}` 為 D.play-param X。可變材料數直接由材料選擇決定，不另問一次數字；`x: {from_payment: receipt}` 是付款量別名，與自由宣告 X 互斥，詳 §13 GAP-A-041。
 
-費用的規則判讀：`leader_life: N` 依 CR 10.4.5 只扣自己的領袖生命，生命不足時整筆付款失敗；可剛好付至 0，敗北留到結算後的規則處理。越光の六銘伝・マナ（BP18-040）的進化時費用依 CR 10.4.3 只能消滅己方場上另一名從者，須先選到合法的對手從者目標並實際消滅材料，才破壞目標並抽牌（Q2331／Q2332）。多組棄牌費用的候選可以重疊，但同一張卡只能供應一組（Q2168）。BP05-063 的正式目標先宣告，解決時才檢查覺醒；無合法目標時整個入場能力不執行（Q724）。
+費用的規則判讀：`leader_life: N` 依 CR 10.4.5 只扣自己的領袖生命，生命不足時整筆付款失敗；可剛好付至 0，敗北留到結算後的規則處理。越光の六銘伝・マナ（BP18-040）的進化時費用依 CR 10.4.3 只能消滅己方場上另一名從者，須先選到合法的對手從者目標並實際消滅材料，才破壞目標並抽牌（Q2331／Q2332）；免於消滅的從者仍列為材料候選，選它時因付款不成立而取消能力。多組棄牌費用的候選可以重疊，但同一張卡只能供應一組（Q2168）。BP05-063 的正式目標先宣告，解決時才檢查覺醒；無合法目標時整個入場能力不執行（Q724）。
 
 to_deck 的材料 payload 必填 shuffle:true。discard 的 random 只接受 `{sel,n,random:true,result?}`，不收其他材料約束；include_self 沒有接受形狀，自身用 ref:this、自身加其他材料用 groups。
 
@@ -267,7 +267,7 @@ owner，也不限制來源必須仍在場上。其餘帶 zone 的來源物件集
 
 `enters_acted:{on}` 是入場姿態取代。自身 static 在 ProspectiveEntry 以目的區資訊求值（CR 10.9.3），因此預設 active_zones=field 仍能在入場當下生效，毋須擴成手牌／墓地皆有效；不產生額外 act 事件。
 
-`instead: [{if, <動作 payload 差異>, after?: Steps}]` 可掛 damage/move/buff/life/grant/create/draw/search/banish/destroy。同型差異保留未改欄位，數量鍵取代整個數量 variant。降低為一次自我取代，不是先做原動作；after 是取代成功適用後同條件段落的後續句，R-0007 不允許把它放成無條件下一步。choice.instead 獨立為 `{if,n}` 或 `{if,upto}`，不接受 after；只在打出時計算模式數，不裝全域攔截器。search.to.instead 是找到後的目的地取代，與指示開始的 search.instead 分開，詳動作矩陣。
+`instead: [{if, <動作 payload 差異>, after?: Steps}]` 可掛 damage/move/buff/life/grant/create/draw/search/banish/destroy。同型差異保留未改欄位，數量鍵取代整個數量 variant。降低為一次自我取代，不是先做原動作；after 是取代成功適用後同條件段落的後續句，R-0007 不允許把它放成無條件下一步。choice.instead 獨立為 `{if,n}` 或 `{if,upto}`，不接受 after；只在打出時計算模式數，不裝全域攔截器。search.to.instead 是找到後的目的地取代，與指示開始時判斷的 search.instead 分開；後者還不能讀 `found`。
 
 Until 保留 turn、next_opp_turn、this_and_next_opp_turn、game；明確長形 `{next_phase: {who,phase:start|main|end,edge:begin|end}}`、`{next_turn: {who,edge:begin|end}}`；`{during_next_turn:{who}}` 表示完整下次回合區間；`{during_next_phase:{who,phase}}` 表示完整下次階段區間（BP05-006），不是到開始即到期。who 在安裝時捕捉（master_of 與 owner_of 不可混淆）。舊無參數 next_start_phase / next_main_phase / next_owner_turn_end 遷移時要求補錨點，不猜。
 

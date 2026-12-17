@@ -396,9 +396,10 @@ temporary `SVE_DATA_DIR` and rejects SQLite databases and source writes outside 
 pytest temporary root (including resolved symlink targets) as well as external network
 access. Use `httpx.MockTransport` or a localhost fake server, and do not modify the
 guard's private state or remove its session patches. The guard covers Python I/O in
-each pytest worker; it is not an operating-system sandbox, so do not add tests that
-invoke external network tools or reach other paths through SQLite `ATTACH` or
-`VACUUM INTO`.
+each pytest worker; it is not an operating-system sandbox. Tests and the subprocesses
+they start must keep their data under the pytest temporary root even where the guard
+cannot check it, such as SQLite `ATTACH` or `VACUUM INTO`, and must not invoke external
+network tools.
 
 carddb tests follow the source layers under `carddb/tests/`: `core`, `contracts`,
 `ingest`, `parse`, `build`, `domains/<domain>`, `images`, `export` and `workflows`.

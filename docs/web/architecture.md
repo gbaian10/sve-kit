@@ -145,7 +145,7 @@ interface QueryState {
 
 原則：**疊層只在背景可以從 URL 重建時呈現，否則整頁。** 不依賴記憶體內的結果陣列。
 
-- 結果項目 `ResultItem = { key: ResultKey; printingId: PrintingId }`（`domain/search.ts`）：`key` 依 `unit` 是 card／art／printing 的 ID，
+- 結果項目是 `SearchPage.items`（`data/search/index.ts`）的 `{ key, printingId, summary }`：`key` 依 `unit` 是 card／art／printing 的 ID，
   `printingId` 是這一格實際打開的代表版次。結果順序是純函數：同一份快照、同一個 URL 一定得到同一個序列。
 - 從列表或建議清單開卡時 `navigate` 帶 `state = { background, source: "results" | "suggest", pages, resultKey }`：`background` 是列表當時的
   search string（`source=suggest` 時只有 `?q=`，序列＝建議清單的順序）；`pages` 是列表已載入的頁數。
@@ -265,7 +265,7 @@ interface QueryState {
   效果全文按需交 Worker 載入並掃描整區該用途閉包（去抖、取消舊查詢、顯示進度），完成後回完整結果，不把已掃片的部分命中當完成。冷啟動與看過幾張卡後的結果須一致。
 - 正規化（`domain/normalize.ts`）：NFKC、大小寫折疊、去空白與連字號差異；卡號寬鬆比對（`bp01-51`、`BP01 051`、`BP01-051EN` 都命中）。
   `search_alias.normalized` 的規則要與匯出器（`config.search.normalizer_version`）一致。
-- 篩選 `domain/search.ts` 的 `apply`：`QueryState` × `CardIndex` → `ResultItem[]`；合併印刷時代表版次優先選符合目前卡片版本與條件者，其次依卡號。
+- 篩選、排序與分頁由搜尋 Worker 內的 `SearchIndex.search`（`data/search/index.ts`）執行，回傳 `SearchPage`；合併印刷時代表版次優先選符合目前卡片版本與條件者，其次依卡號。
 
 ### 4.8 假資料與三層防漂移
 
