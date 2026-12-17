@@ -1,9 +1,7 @@
 # 內部執行的分配、移動、搜尋與排列契約
 
-本文件規定 typed IR 交給引擎時的語義；它不表示 executor 已支援全部形狀。
-[良構檢查](typed-ir-validation.md)只證明結構、型別及作用域；runtime 必須再驗整張卡與
-對局情境。公開 program、capability 和最低版本不由本文件新增或放行。
-下列輸入、輸出及拒絕條件都是實作義務，局面表是後續 executor 驗收規格。
+本文件規定 typed IR 交給引擎時的語義。良構檢查只證明結構、型別及作用域；runtime 必須再驗整張卡與
+對局情境。
 
 規則依據為[日文 CR 1.28.0（2026-09-28）](https://shadowverse-evolve.com/wordpress/wp-content/uploads/2026/09/28121513/ShadowverseEVOLVE_cr_1.28.0_260928.pdf)，
 核對日 2026-10-21。卡例採 `card-data/jp/` 已審來源，連結指向官方卡頁；
@@ -93,8 +91,6 @@
 每目標事實保持每項正量；receipt 合計不另生一個總量傷害事件。只在整個指示完成後
 發布，simultaneous sibling 不可提前讀。求和、Int／Nat 轉型與乘法皆 checked；超出
 內部可表示範圍回傳 Unsupported／執行錯誤並回復提交，不飽和也不當作遊戲規則。
-內部 executor 的 Uniform 與合成 ResolutionChoice Allocation 子集依此契約開放同型 Damage 投影；
-正式 play 分配依[內部執行子集](internal-execution.md#共同選擇-snapshot-與回復)驗收；真實結算分配的來源證據准入仍未開放。
 該內部子集只接納從者物件成員；含不能確認為從者的物件集合整次拒絕，不在此定義其 requested。
 目前世代的非場上物件、或捕捉時不全在場上的集合也拒絕；從場上捕捉後失效的從者不受此限制。
 
@@ -131,9 +127,6 @@ D-E 的局面用同一規則程序在分配後、傷害前移動目標，不引�
    合法性檢查。Static 不經 play；Triggered 只能由 authority 的待機 producer 啟動。
 
 輸出是 authority 封閉的執行環境或明確拒絕；禁止外部補一個「trusted=true」繞過檢查。
-首批 play 可採 Printed Spell／Activated／已支援的 PerFact Triggered 子集；尚未實作
-任何一層、卡片類型的場容量或移入／離開解決區程序，便維持相應整卡拒絕。異玩家
-Handoff、Grant／Delay、重複觸發、RuleCarry 等須在各自依賴驗收後另行准入。
 
 ### 2.2 producer 與來源
 
@@ -155,7 +148,7 @@ Follower／Amulet 的卡片 play 與場上能力分開，詳見[有效區對映]
 不取消已待機／已打出的能力（CR 3.1.2、10.6.2.8.2.1、10.7.7）。來源所需的舊資訊
 以事件／LKI 視圖保存；Current 讀取仍須驗世代，不能偷偷改成 LKI。
 常見觸發的 pending 選序、來源資訊 producer 與終局接點依
-[觸發與 LKI 契約](trigger-lki-semantics.md)；該契約不代表 executor 已准入。
+[觸發與 LKI 契約](trigger-lki-semantics.md)。
 
 CR 10.12.1.1／10.12.2.2 決定能力效果及傷害的來源通常為持有能力的卡。由規則造成
 的處理用 `Cause::Rule`，不捏造能力來源。來源身分與 controller 在本次 execution
@@ -171,17 +164,9 @@ stage，不能憑「目前沒有問題」自動推進到 end／discard。
 ### 2.3 卡例與局面
 
 [BP01-006 ロビンフッド](https://shadowverse-evolve.com/cardlist/?cardno=BP01-006) 的
-起動成本與目標／傷害可驗同一 instance 兩次起動、不同 ExecutionId；只完成傷害片段
-不等於其 Fanfare／Act 成本都已支援。
+起動成本與目標／傷害可驗同一 instance 兩次起動、不同 ExecutionId。
 [CP02-007 ブランニュー・ビート](https://shadowverse-evolve.com/cardlist/?cardno=CP02-007)
 成本使來源離場，本文仍加攻體；Q917 禁止沒有目標時先付離場成本。
-
-| ID | 正例 | 反例 |
-| --- | --- | --- |
-| P-A | 同一來源兩次起動 instance 相同、execution 不同，事件歸到各自 execution | 第二次讀第一次的分配、receipt 或 token 拒絕 |
-| P-B | CP02-007 有目標且成本完整，來源離場後本文仍結算 | 無目標不能先把來源移入墓地；缺少離場後來源支援則預檢整棵拒絕 |
-| P-C | 已選模式 A 有合法目標；模式 B 已實作但當前無目標，A 仍可打出 | B 含未實作 Action，即使此次不選 B，載入整卡拒絕 |
-| P-D | 成本與能力完全受驗後，在規定時點產生一次 play 與 resolve 事實 | 僅有 WellFormedProgram 不可宣稱 CardProgram 可執行；偽造 pending／origin 拒絕 |
 
 ## 3. 破壞、移動與成功成員
 
@@ -322,6 +307,9 @@ epoch；同 DecisionId 在下一次迭代有新 epoch。其他 execution／舊 e
 第一張是底部區塊最上方，不反轉。先從原牌庫移除這個域，再一次插入區塊；域外卡的
 相對順序不變。只發受允許的 Order 結果，moves 空、世代不變，無離場／入場事件。
 
+非空排列會讓其他玩家對該牌庫的舊位置證據全部失效，排列者對已排列成員的證據也失效，即使回答沒有改變順序；
+要再排列或移動這些成員，須先取得新的 Look。同一次 Look 中沒有參與排列的餘牌仍可使用（「好きな枚数を上に、残りを下に」）。
+
 CR 4.1.3、4.1.5 及 [BP07-SL09 アイアロンの支配者・ベルフォメット](https://shadowverse-evolve.com/cardlist/?cardno=BP07-SL09)
 的 Look 餘牌排序提供實例。混 owner 分牌庫後保留相對順序只是資料處理方式，
 不授權單 chooser 操控他人順序：預設依 CR 4.1.5 由目的區所屬玩家定序；首批單一
@@ -348,7 +336,7 @@ Q445 的先找到再選場／手與 [CP04-060 カヤ](https://shadowverse-evolve
 - 放入另一牌庫的時序可按上列程序描述，但缺乏本片採納的真實卡例與 found 排列
   binding 良構擴充，仍不放行。
 - 明文「洗牌後放置」需要另一個獲證據支持的流程；不能在 SearchDestination 偷加
- 任意 Program callback。Look 餘牌本來仍在牌庫，依原卡使用獨立 Order，不是 Search。
+  任意 Program callback。Look 餘牌本來仍在牌庫，依原卡使用獨立 Order，不是 Search。
 
 這個邊界使實作者可先完成無 order／position 的 Search 與獨立 Order；不允許僅為
 通過測試解除所有 Search destination 限制。多 Placement、獨立／compound Order domain、
@@ -366,11 +354,10 @@ entry_effects 與 Move＋Token 共享容量仍依各自契約驗收。
 | O-F | 合成帶 Search destination.position／order 的整棵程式拒絕 | 不能先洗再放頂假裝符合 Search；不得以 revealed 縮小 found 域 |
 | O-G | 私有 Look 排列僅 chooser 可見；對手不同私有排序有相同輸出 | 對手不得收到固定隱藏 ID、完整排列或可重用 handle |
 
-## 5. Numeric、usage 與 timestamp 的首批範圍
+## 5. Numeric、usage 與 timestamp
 
 受傷 Set 的具體計算、authority ProperPlay、同層排序及 occurrence／check timing
-依[數值修正、排序與期限](numeric-timing.md)。該文件的局面為 executor 驗收義務，
-不表示本節所列片段已全部實作。
+依[數值修正、排序與期限](numeric-timing.md)。
 
 CR 1.3.2.4 允許無特定上下限的數值資訊為 0 或負數，Attack／Life 的 Set 亦不例外；
 5.14.1.1 明示體力可為負。1.3.2.2.1 將負數當 0 是以該資訊為基準執行其他非加減動作
@@ -390,13 +377,7 @@ ProperPlay 時點，不是每次讀取、安裝或重算時重新計時。效果
 仍在成功安裝時產生；id 產生時點與排序 timestamp 不混用。合成 closed Program 沒有
 play 來源時，需由可信入口明示合法 timestamp，否則拒絕 timestamp 相依效果。
 同 timestamp 的不可交換排序沿用既有 inferred 的 ContinuousTieOrder 契約；不宣稱
-CR 已直接裁定。非數值／Grant 完整 timestamp、RuleCarry 仍未准入。
-
-局面：CP02-007 的來源離場後加攻體仍在目標舊世代存續；目標換區後不跟隨。
-BP16-049 把已受傷目標 Set 1／1 後讀有效值，重算不另發 stat_changed；同一次明示
-Attack／Life 修改只形成一個多 facet 事實。反例須含負 Set 拒絕、usage Modify 拒絕、
-成本失敗額度不減、兩個不同 play 反序安裝仍依 ProperPlay 排序，以及 snapshot 重算
-不推進 timestamp。這些是 executor 待實現的測試，非本次 Rust 良構測試的保證。
+CR 已直接裁定。
 
 ## 6. Search 的輸入點、回答與觀察
 
@@ -592,3 +573,12 @@ R-C：回復或存檔恢復不能重用已消耗 epoch；無完整 pending／序
 存檔。錯誤回答保持該輪待答；不能一併回滾前一輪已完成的回答，除非整次 execution
 因錯誤撤銷，此時所有外發 token 仍失效。這些是 Repeat executor 的驗收要求；目前
 內部入口仍拒絕 Repeat，本文件不宣稱已完成 R-A～C 的局面測試。
+
+## 9. 抽牌、公開與牌庫頂的規則依據
+
+- 「最多 N 張」的抽牌逐張詢問，每張之前都可以停，牌庫已空時也要給這個選擇（CR 5.10.3.1；[`I.draw`](ir-vocabulary-1.0.md) 的 UpToStepwise）。
+- 抽牌上限以執行單張抽牌指示的次數計，空牌庫的嘗試也計一次；抽空敗北在解決後的下一次規則處理（CR 5.10.3.2–.3、5.10.1.1、11.2.2；Q1514 同型）。
+- 被禁止的抽牌不執行，不算抽到、不產生抽牌事件，也不誘發抽牌能力（CR 1.3.3、Q1332／Q1333、Q756）。每張成功入手的牌各是一次抽牌事件（Q756、Q758）；搜尋、回收、牌庫空與未實際進手牌的移動都不是抽牌（Q755）。
+- 把牌庫頂送墓不先看、不抽牌，牌庫不足或為空仍盡可能執行，不造成抽牌失敗（Q696）。
+- 消滅區原則公開、表側放置（CR 4.10.2）；牌庫頂消滅的過程不看內容、不改順序（Q691），不能當成預先 Look／Reveal 的授權。
+- 翻到指定匹配數為止的公開：場上只剩一格時仍公開到兩張匹配，再由控制者選一張入場（Q1324）；只有一張或沒有匹配時仍盡可能完成（Q1322、Q1323）。

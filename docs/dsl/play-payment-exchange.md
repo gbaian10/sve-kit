@@ -1,8 +1,7 @@
 # 付款交換打出費用修正
 
 本契約補足[打出費用修正](play-cost-semantics.md) §3：只定同一次 card play 中，
-一個可選材料成本換一個常值 delta／set，以及單一常值 PP 加費宣告的內部語義。它是 D0 的實作義務，並非 executor
-已支援的聲明；DSL 語法仍以 `dsl/` 為權威，不改公開 program、capability 或最低版本。
+一個可選材料成本換一個常值 delta／set，以及單一常值 PP 加費宣告的語義。
 
 依據為[日文 CR 1.28.0（2026-09-28）](https://shadowverse-evolve.com/wordpress/wp-content/uploads/2026/09/28121513/ShadowverseEVOLVE_cr_1.28.0_260928.pdf)，
 核對日 2026-10-23；條號皆指該版。卡文與 Q&A 使用已保存的
@@ -132,103 +131,6 @@ pending 佇列；不另外建立付款事件佇列。材料自己離場時封存
 產生實際離場與謝幕待機。Q2052 的『真実の信者』作為ライオ材料先入墓，不觀測之後的
 CardPlayed；Q979 的離場待機與 Fanfare 依共同選序處理。多組付款、材料 X 等其他形狀
 仍維持原有界線。
-
-## 4. 決定值與 receipt 的承載
-
-以下為待實作的最小內部增補；沿既有 `FacePlayCost` 自身修正入口，不能放在 Fanfare：
-
-```text
-FacePlayCost.exchange: Option<Located<PlayCostExchange>>
-PlayCostExchange {
-  scope: ScopeId,
-  decision: DecisionId,
-  materials: Vec<Decision>,
-  route: Option<DecisionId>,
-  cost: CostSpec,
-  change: CostChange,
-  receipt: ReceiptId
-}
-PaymentReference.CardPlay { face: FaceId, receipt: ReceiptId }
-```
-
-`decision` 是此 exchange 專用的二值問題，actor 為 play controller、visibility 為 Public，
-答案恰為接受／拒絕；authority 以當次 card execution 保存
-結果，只用於本組計畫，不偽裝 `Binding<Nat>` 或付款 receipt，也不新增通用決定讀值運算。
-`materials` 保存各支的 Controller／Public `D.play-param CostMaterials` Objects 決定，
-selection_snapshot 是該材料決定的付款前版本；它的 binding 是材料集合的唯一定義。
-單支 cost 恰為一個 Ordered step；兩支則為 Alternative 裡兩個單步 Ordered，與材料決定依序配對。
-InstructionContext 為 Cost，指示以該支 binding 選取足額材料；
-CostStep.materials 留空，不重複定義 binding。原子依 §1 為 Move（Put 到 owner 墓地）、
-Banish 或 Posture（Acted），不降低成本文 Move／Destroy／May。現行通用成本良構不收
-非來源 Move 與 Banish，materials 也只配 Discard／Posture；本入口另行准入這三種原子，
-不放寬能力或其他 play 的成本。
-scope 封閉材料 binding 與成本指示；既有 face 條件不繼承它。decision／材料／receipt
-身分須唯一且保留各自來源座標，不以 author mapping 遍歷順序生成執行先後。
-face 可以只有 exchange 而沒有普通 modifiers；兩者都空才是空項，face 唯一性不變。
-
-PP 加費宣告使用同一 `PlayCostExchange`：`materials=[]`、`route=None`、
-`cost=Ordered([])`、`change=Delta(N)` 且 N>0。良構與 runtime 共用此封閉形狀判定；
-材料交換仍不接受正 delta。PP 宣告的完成回條只參照唯一固有 PP receipt，不另造付款指示。
-
-`receipt` 是整組交換的 PaymentResult：拒絕在步驟 5 結束記 Declined／不完整；接受且
-固有 PP 與材料都付完才記 PaymentComplete=true。付不起不產生可供本文消費的結果。
-公開材料自身的動作 receipt 仍只供 authority 記錄。手牌交換的 `discard.result` 可具名其棄牌回條，
-僅同 face、同次普通 Spell 在完整付款後可用 `cmp: {left: {count: {in: {objects_of: fuel, view: before}, orig_cost_ge: 7}}, op: ge, right: 1}`
-讀取已棄卡的原始印刷費用，沿用 `Predicate::ReceiptAny`，不受目前費用或移區後狀態影響。拒付時回條為空，查詢為 false；
-成本、目標、captures 與其他能力不能提前或跨次讀取。這個結果不是 Fanfare 的付款來源，亦不授權讀取其他手牌。既有合法置換可算付款成功是 CR 10.6.2.5.2 的一般規則，
-但本版依 §3.2 拒絕置換，不據物理移動數替未支援置換猜付款成功。
-
-wrapper.result 若有名稱，只降低為上述 CardPlay 的具名 PaymentComplete 讀值；
-一般 Local receipt 仍不能跨 scope；CardPlay 只帶 ReceiptId，不包 Local／Iteration 位置，
-也不放進本文 scope 的 receipt 表。WF 只在同 face、同次普通 Spell 的步驟 5 之後
-允許 CardPlay 讀值，確認該 receipt 確由該 face exchange 定義；不從任意 execution
-查歷史。Follower 沒有同次 Spell body，不能把它的付款結果直接注入 Fanfare／Lastword
-或下一次 play。成本、captures、targets、模式數及材料 selector 中的讀取一律拒絕。
-lowering 不為交換產生本文 `K.pay PlayParameter`；本文另有這種付款節點屬 §1 的額外
-optional，整卡拒絕。同次本文除上述 PaymentComplete 外，只增加前述已棄卡回條查詢；不保留兩份付款描述。
-
-## 5. lowering、良構與准入
-
-- DSL 入口接 `play.optional_cost` 的單一 mapping 或 §1 的兩支 `one_of`（每支 exact Material，wrapper.result
-  可省略），並且恰有一個 literal `optional_cost_delta` 或 `optional_cost_set`。
-  單一 PP 宣告則只帶正整數 `pp` 與可選 `result`，不帶上述 delta／set 欄位。
-  兩種入口均不帶 option、不帶 choice 關聯；材料交換缺修正、帶列表或條件式交換修正均拒絕。
-  公開材料沿用物件篩選器，包含 `name_contains`；候選 binding 換到材料決定的獨立
-  scope 時保留完整篩選條件。名稱包含並不放寬卡種或直立資格，例如 CP04-036 只接受
-  名稱含「ペコリーヌ」的直立從者，仍須恰好一張，不能以錯名、錯卡種或已橫置的卡付款。
-- lowering 把材料與修正或單一 PP 宣告構成 face 的唯一 exchange，與一般 modifiers 並列；不讓 exchange
-  change 同時進普通 modifiers。Spell 的 `PlaySpec.costs` 保持唯一印刷 PP literal，
-  Follower 仍走卡片規則成本。既有來源 reader 若只能看 abilities，須接 card-level play
-  才能開放此功能；不新增DSL 欄位或從卡文 regex 自動由 DSL 推導效果。
-- WF traversal 檢查新增樹、scope／支配、decision 與材料身分、receipt 定義及時點，
-  合計 set 宣告數與 literal 值域。整卡准入另驗來源、卡表、印刷費用、所有未選分支及
-  §3.2 動態局面；保留既有 qualification 與來源閉包 guard。
-- 內部 requirement traversal 必須走 exchange 及 CardPlay 讀值，使用與普通自身修正／
-  安裝 CostModifier 不同的內部需求識別；未實作不能因已有 `effect.cost-delta` 而通過。
-  不改公開 capability／版本。Unsupported 保留原 author path，不當作拒付或 no-op。
-
-代表 IR 正例為 `exchange(cost=墓地 Spell exact 10, change=Set(7), receipt=r)`，
-與已承接 delta −5 得 PP 2；同次 Spell body 可讀 `PaymentComplete(CardPlay(face,r))`。
-反例把該讀值放進 modifier condition，即使宣告順序先寫 exchange 也須拒絕，不能用
-false fallback 讓卡片通過。例子只測承載，不要求次元の超越的追加回合本文已實作。
-
-## 6. 最小代表驗收
-
-實作時只補以下行為情境；不建立操作、玩家、條件與 receipt 的交叉矩陣。
-
-1. 合成公開材料 Spell：接受橫置 2 張換 −2，另有成立的 −1，印刷 4 得 PP 1；材料一次
-   變 Act，本文讀 true 且不再扣費。同情境拒付得 PP 3、材料不動、本文讀 false。
-2. 沿 §5 的 set 7 與 −5 正例支付 PP 2、墓地十張消滅；少一張或 PP 不足回整個 origin，
-   不能留下減費／部分移動。正例同時驗來源卡仍在 Resolution，不能作自己的墓地材料。
-3. 合成場滿 Follower，送墓材料騰出場位才入場；本文／觸發仍沿既有准入。可合併一個
-   付款前成立、送墓後不再成立的公開場上張數門檻子情境，證明付款送墓不重新計算 PP；
-   不增加另一套 snapshot 矩陣。
-4. §5 的提前 receipt 反例仍在靜態時點拒絕；材料誘發驗證完整付款與本文後才開放待機。
-   另以 PP 相依常駐守護的離場訂閱，驗證 §3.2 在付款前完整拒絕；其他拒絕沿既有准入。
-5. 單一 PP 加費 Spell：印刷 1、宣告 +4 與減費 −3，接受付 2、拒絕付 0；
-   減費使總額成為 0 時，接受回條仍為 true。付不起回整次 origin，不出材料題，
-   固有 PP receipt 只支付一次。BP13-035 的三組具名搜尋可少找（Q1743）；
-   BP13-060 沒有必要敵方從者目標時不能打出（Q1770），不留下加費或移動。
 
 ## 7. 兩支材料的執行邊界
 

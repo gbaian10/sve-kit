@@ -1,15 +1,13 @@
 # チョイス擴充與起動能力限次
 
 本文件補充[正式 play](play-semantics.md)、[執行語義](runtime-semantics.md)與
-[觸發額度](trigger-lki-semantics.md#3-限次與同時批次)，是內部契約。
-現行支援以[內部執行入口](internal-execution.md)為準；不新增DSL 語法、公開 program、
-capability、最低版本或整卡資格；Quick、費用及結算重驗仍受內部執行入口的已驗範圍限制。
+[觸發額度](trigger-lki-semantics.md#3-限次與同時批次)。
 
 規則依據為[日文 CR 1.28.0（2026-09-28）](https://shadowverse-evolve.com/wordpress/wp-content/uploads/2026/09/28121513/ShadowverseEVOLVE_cr_1.28.0_260928.pdf)，
 PDF SHA-256 `c44b8f2ff7e1019bc2b4ec59df894d6a067179ff05eac2542b7723648a22cd47`。
 條號指該版。能力實例、TurnId、交易與 IR 欄位是專案表示，不是官方新增規則。
 
-## 1. 准入範圍
+## 1. 擴充與規則依據
 
 只承載單一 play 入口、唯一頂層 ChoiceKeyword、controller 選擇、公開模式。
 模式參數仍只流入自己的 body；不互讀 sibling，不把結算時的 `choose` 當作チョイス。
@@ -21,15 +19,7 @@ PDF SHA-256 `c44b8f2ff7e1019bc2b4ec59df894d6a067179ff05eac2542b7723648a22cd47`�
 | 本回合模式排除 | `exclude_chosen: this_turn`，固定 exact 1，唯一模式群組 | 卡文及 Q1567、Q1779、Q2563；IR 的 H.mode-use |
 | 起動限次 | Field 的普通 Printed Activated 或印刷 Quick 起動、常值正安全整數 `per_turn=N` | 卡文、10.6.2.5.4／.7、5.16.2.2.1 |
 
-先拒絕：對手／其他 actor 選模式、巢狀或多個 ChoiceKeyword、If／Repeat 內的
-ChoiceKeyword、模式內 Distribution、無 option 的根 targets 與模式 targets 混用、
-任意私有選擇、通用條件模式數、選擇數取代、共享／玩家／整局額度、授予能力限次。
-模式付款已支援選定模式後宣告 X，並將該模式的 `pp: x` 隨打出一併支付。寫法見[效果作者工具](authoring-tools.md#對局能力)。
 觸發 `per_turn=N` 使用同一 LimitSpec 與能力實例，於 PendingAdmission 消耗；同時批次依剩餘額度選足可收集的發生，詳見觸發契約。
-
-這些是第一版支援界線，不是否認合法卡文。模式內既有 Search 等獨立已驗操作不因本文件
-擴成通用 ResolutionChoice；未選模式也須通過靜態支援閉包，不能靠選其他模式規避拒絕。
-護符、Crest、UB、額外費用或未支援的 trigger 不因含上述形狀而取得整卡准入。
 
 ## 2. 模式決定、合法性與資訊
 
@@ -146,65 +136,5 @@ Q471（2022-12-09）確認自己與對手的回合各可使用一次。其場上
 [BP08-084 欲望の狂信者](https://shadowverse-evolve.com/cardlist/?cardno=BP08-084)
 提供每回合兩次的卡文形狀，並不因此解鎖其生命成本。
 玩家的進化／進化相當能力共享行動次數是 RulePermission，不能塞進本片的 AbilityInstance 額度。
-
-## 4. lowering、良構與執行接線
-
-以下為 D1 的輸入與良構義務；已驗子集見[內部執行入口](internal-execution.md#共同選擇-snapshot-與回復)。
-
-### 4.1 輸入與 lowering
-
-輸入為現有 DSL schema 的 `choice.n`／`upto`／`instead`／`exclude_chosen`、
-`activate.per_turn`，以及能定位 owner／face／能力行／fragment／DSL 路徑的來源證據。
-不要從 regex 盤點或卡名自行製造正式 authored 來源。所有未選模式、成本與能力都須
-保留原來源閉包；無法映射的形狀按能力／整卡拒絕，不刪掉欄位後假裝無限次。
-
-- `choice.upto` 與 `n` 保留區別，按 §2.1 產生 count／cardinality。`instead` 首批
-  只接已驗 SC／NC 條件表示，從 schema 到窄 AST 都要保留相同語義；不接受混合 exact>1。
-- `exclude_chosen: this_turn` 降為既有 Modes.exclude_used 的
-  `CurrentTurnAbilityInstance`。只收 exact 1、controller、唯一頂層群組；來源沒有
-  排除文字時不得自動加上，也不得把跨回合或全同名卡的排除降成它。
-- 起動 `per_turn` 降為 §3 的 LimitSpec。內部欄位
-  `PlaySpec.limit: Option<LimitSpec>`，僅 Activated 能力允許 Some；Spell／Triggered 能力
-  及 `Action::PlayCard.parameters` 的 PlaySpec 必須 None，Triggered 額度仍在
-  `TriggerSpec.limit`，不重複承載。無限次明示 None，不能以 maximum=0 表示；
-  Some 接受正安全整數。
-
-### 4.2 良構與准入
-
-良構須遞迴驗新 PlaySpec.limit 只在 Activated 出現，且 maximum（正整數）、window、
-scope、consume_at 為 §3.1 的精確組合；
-不更改既有 Duration.usage 的 UseLimit 或其零值規則。模式排除只在 §4.1 的入口成立，
-不能令封閉 Program、ResolutionAlternative 或巢狀 Mode 憑 enum 取得歷史權限。
-其餘 actor、可見性、binding 支配、未選模式及來源檢查全部沿用。
-
-執行器須從已驗整卡入口建立／保存真正的 AbilityInstanceId、TurnId、模式歷史及額度。
-模式問答沿既有 CardPlay Awaiting／answer_internal_card，成功仍回既有 Activation；
-不新增 caller 可填的 instance、已用次數或核可旗標。准入能接受結構，不代表當前局面
-可以起動；已耗盡是 IllegalPlay，錯答是 Invalid，未支援形狀是 Unsupported。
-
-兩個代表良構例，以結構摘要表示，非新DSL 語法：
-
-```text
-正：Activated.play.limit = { maximum: 1, window: Turn,
-      scope: AbilityInstance, consume_at: PlayCommitted }
-反：同一輸入把 consume_at 改成 PendingAdmission → 拒絕
-
-正：唯一頂層 ChoiceKeyword，controller／Public／exact 1，
-    exclude_used = CurrentTurnAbilityInstance
-反：同一群組改成 upto 2，或改為結算時的 ResolutionAlternative → 拒絕
-```
-
-模式 body 內的巢狀 ChoiceKeyword 已由既有良構拒絕，不能代替上述排除反例。
-
-### 4.3 最小驗收
-
-只在既有相應測試補代表例，不建矩陣；已有證據覆蓋的程序不重建一套。
-
-1. 合成 upto 2 的兩模式：選一個合法、選空或重複 ID 非法，反序回答兩個仍按印刷序。
-   其中一個缺必要目標時只可選另一個；把 count 改成 exact 2 則不能打出。
-   既有 SC／NC AtPlay 測試沿用，不複製三份。
-2. 合成 exact 1 排除歷史：第一次成功後不能再選同一項，另一 instance 可選；
-   新回合可再選。付款失敗後仍可選，成功但本文 false 則不可。所有選項耗盡不能打出。
-3. 合成 Printed 起動每回合一次：第一次付款失敗不耗次，成功一次後第二次被拒絕；
-   新回合恢復。以同一生命週期案例確認普通離場再入場是新實例、進化的新印刷定義
-   也是新實例；不另做玩家／成本／能力種類交叉格。每回合兩次只補第三次被拒的短例。
+`unlimited_evolve` 只在來源仍在控制者場上且保有該能力時放寬固有進化的次數，時機、資源與付款照常檢查；
+來源離場或失去能力後立即恢復原上限，當回合已用的次數照算、不重設。它不放寬食事、憑依或アドバンス起動的次數。

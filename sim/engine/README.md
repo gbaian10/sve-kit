@@ -15,15 +15,21 @@ through the player interface only, and `sim/engine/tests/typed_exam.rs` compares
 result with [tests/engine/typed-known-results.yaml](../../tests/engine/typed-known-results.yaml).
 See [engine status](../../docs/sim/engine-status.md#驗證方式) for the list rules.
 
-The player match interface uses the typed path. Typed replay, assist and AI are tracked in
-[#2206](https://github.com/gbaian10/sve-kit/issues/2206),
-[#2207](https://github.com/gbaian10/sve-kit/issues/2207) and
-[#2208](https://github.com/gbaian10/sve-kit/issues/2208). Draw, movement,
-combat, turn and terminal primitives still called by typed execution remain
-maintained. The first typed AI uses a basic policy through the player interface;
-search is a separate follow-up. Scope and progress are tracked in
-[#1971](https://github.com/gbaian10/sve-kit/issues/1971); enduring boundaries are in
+The player match interface, replay and assist use the typed path. Draw, movement,
+combat, turn and terminal primitives called by typed execution remain maintained.
+AI players act only through the player interface. Enduring boundaries are in
 [engine status](../../docs/sim/engine-status.md).
+
+`ir/wellformed.rs` checks lowered programs before execution admission. Scope,
+instruction, decision and receipt IDs are unique; a binding is identified by its
+scope and slot and is never redeclared with another type. Every use must be
+dominated by its declaration, including in branches that do not run. `sequence`
+and `if` children export no bindings or receipts, and sibling branches cannot read
+each other. Each-object elements stay inside their body; each-player stage outputs
+flow only to later stages for the same player. Simultaneous members share the
+environment after the batch's choices but not each other's results. Repeat exports
+name receipts local to the body, and instructions guarded by a precondition export
+no new bindings.
 
 Tests use synthetic cards for boundaries and a fresh projection of the pinned JP
 batch for the shared suites. The wrapper generates that input, replaces any inherited

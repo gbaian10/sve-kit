@@ -2,22 +2,19 @@
 
 本文件定義內部 typed IR 的執行義務，補充[執行語義](runtime-semantics.md)、
 [打出程序](play-semantics.md)與 [IR §7](ir-vocabulary-1.0.md#7-事件cause-與誘發)。
-這是待實作契約；不代表[良構檢查](typed-ir-validation.md)或
-[executor](internal-execution.md)已准入，也不變更DSL 語法、公開 program、capability 或最低版本。
 
 規則依據為[日文 CR 1.28.0（2026-09-28）](https://shadowverse-evolve.com/wordpress/wp-content/uploads/2026/09/28121513/ShadowverseEVOLVE_cr_1.28.0_260928.pdf)，
 PDF SHA-256 `c44b8f2ff7e1019bc2b4ec59df894d6a067179ff05eac2542b7723648a22cd47`。
 條號均指該版；以保存的 PDF 核對。事件欄位、producer 與交易狀態是專案表示，
-不是官方新增規則。本文不宣稱整卡已可執行。
+不是官方新增規則。
 
-## 1. 第一版範圍
+## 1. 觸發入口
 
-依 JP 卡文中五族（抽牌、傷害、破壞、搜尋、加攻體）的詞彙盤點，Fanfare 之外
-優先承載下列五類。僅接受 Printed 能力及 Printed 關鍵字的來源，
+Fanfare 之外的常見觸發入口如下。僅接受 Printed 能力及 Printed 關鍵字的來源，
 `AbilityKind::Triggered`、能力與 trigger 的 `active_zones=[Field]`。
 本文、選項、成本及所有可能介入的效果仍須逐棵准入，不能以觸發種類放行整卡。
 
-| 入口 | 首批事件與限制 | 依據 |
+| 入口 | 事件與限制 | 依據 |
 | --- | --- | --- |
 | ラストワード | 自身實際 Field→Cemetery；不限定 MoveMethod 或 cause | 12.5、10.7.4.1.2 |
 | 進化時 | 自身 Evolve；含合法超進化的 evolve facet；不含進化相當能力 | 12.6、12.2.4、5.16 |
@@ -31,11 +28,8 @@ PDF SHA-256 `c44b8f2ff7e1019bc2b4ec59df894d6a067179ff05eac2542b7723648a22cd47`�
 一次同時入場時，新入場的監看者也按 10.7.4.2 觀察同批其他入場，
 先原子安裝入場效果、算有效資訊，再匹配。場間控制權轉移不產生 EnterField。
 
-main phase、傷害、自身離場與獨立超進化時的有限擴充另見
-[第二批觸發契約](trigger-second-semantics.md)；未列入口仍拒絕。
-本文件的首批範圍中，main phase、抽牌／傷害／生命變更等其他訂閱、一般離場、獨立超進化時、State、
-Delay／Grant／非 Field 有效區、一般 AnyOf、PerBatch 皆先拒絕。
-這是首批支援限制，不否定 IR 詞彙登錄的完整語義。一般回合開始／結束文字不自動
+main phase、傷害、自身離場與獨立超進化時另見
+[第二批觸發契約](trigger-second-semantics.md)。一般回合開始／結束文字不自動
 別名到 main／end phase；「次の…」產生的延遲能力也不冒充 Printed phase 訂閱。
 
 ## 2. 事件、待機與檢查時點
@@ -205,27 +199,3 @@ Spell 的來源是進 Resolution 後的新世代；不能把 Hand 的 AtPlay 視
 使所有舊 prompts 失效，停止 pending 與本文後續，不退費、不 rollback、不偽造尚未
 完成的 resolved。若終局在本文已完成後的 CheckTiming，既有 resolved 仍成立。
 首批不承載卡文直接勝敗指示；遇到該形狀預檢拒絕，不混為來源生命週期問題。
-
-## 6. 良構接點與代表驗收
-
-本片不修改 Rust 型別或 checker。D1 接線時須同時補正式 lowering／良構與整卡准入：
-新 SourceInformation 僅在能力入口提供來源 context 時可用，closed synthetic Program
-不得憑字面 source 取得權限；Last Words 精確使用 LeaveField 而非 Destroy。
-Evolve／Attack／Phase 的 `AfterEntry`、limit 的精確四欄及事件 binding 的支配關係
-須遞迴檢查。新增內部型別時補既有 walker／診斷，但不宣稱任何公開 qualification。
-TriggerEvent receipt、MovedRef 泛用跟隨及任意 LKI producer 均維持拒絕。
-
-代表驗收只用下列兩個情境加小型變體，不建交叉矩陣：
-
-1. 合成來源有 Last Words，攻擊力先從 2 加到 4，再因**非 Destroy** 的合法成本
-   Field→Cemetery；待機後相同實體牌回場為新世代、攻擊力 7。
-   舊能力仍須打出，SourceInformation 讀 4，傷害 source 是舊 holder；
-   改成回手則不觸發 Last Words。把讀值換成 stale Current 或偽造 LKI 必須拒絕，
-   不得得到 0 或 7。這是合成契約例，不宣稱有這張完整真卡。
-2. 合成 Printed 入場監看能力每回合一次，同時兩個符合從者進場，controller 選其中
-   一個事件占額度。雙方都有 pending 時先回合玩家，且每解決一個都重跑規則；
-   該能力本文條件 false 仍不退額度。改成 PerBatch 或用 PlayCommitted 消耗必須
-   靜態拒絕。Attack／Evolve／Phase producer 各自接線時只加一個時點代表例，
-   不把這個 pending 情境重建三遍。
-
-離場主體的守護篩選在同批移動前讀取有效關鍵字，包含同世代授予與持續效果，不以只含印刷能力的 `Characteristics.abilities` 代替。即使守護提供者與從者同批離場，也在移動清除授予前完成判斷；待機形成後不再讀墓場中的新世代。此讀值只服務已准入的守護離場標頭，不擴張通用 `SourceSnapshot` 或數值來源的資訊。

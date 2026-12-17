@@ -1,54 +1,10 @@
 # 第二批自動能力：超進化、main phase、離場與受傷
 
-本文件補充[第一批觸發契約](trigger-lki-semantics.md)，只定義內部 typed IR 的執行義務。
-以下四個有限入口取代第一批 §1 對應的暫時拒絕；未列出的形狀維持拒絕。
-lowering／checker／executor 已接上以下有限入口；DSL 的 `whose=each` 仍受現有 A.player-ref
-schema 限制而拒絕。這不改 DSL schema、公開 program、capability 或最低版本；
-本文、選項、成本及所有介入效果仍須整棵准入。執行與資訊邊界見
-[內部執行契約](internal-execution.md#第二批自動能力入口)。
+本文件補充[第一批觸發契約](trigger-lki-semantics.md)：超進化時、main phase 到來、自身離場與自身受傷。
 
 規則依據為[日文 CR 1.28.0（2026-09-28）](https://shadowverse-evolve.com/wordpress/wp-content/uploads/2026/09/28121513/ShadowverseEVOLVE_cr_1.28.0_260928.pdf)，
 PDF SHA-256 `c44b8f2ff7e1019bc2b4ec59df894d6a067179ff05eac2542b7723648a22cd47`。
 以下條號均指此版；事件表示與准入限制是專案設計，不是官方新增裁定。
-
-## 1. 盤點與准入範圍
-
-盤點使用 `card-data/index.json` 的 JP 分片，每張卡取 `observations` 中
-`(source.fetched_at, source.id)` 最大者所指文件的 `record.faces`，只讀非空 `text`，
-以原樣 `(name, text)` 去重；不合併異文、不同名稱或不同進化面，不計 sections、Q&A、flavor。
-基準為 commit `a3b2d67484e390d4aae24ba4a5cb489707fd86a6`：7,383 個印刷面，
-3,689 個非空去重面。下列數字是**面數**，不是能力數、整卡可執行數或正式 coverage 分母。
-
-| 候選族 | 字樣命中面數 | 本片入口與排除 |
-| --- | --- | --- |
-| 超進化時 | 51 | 行首 `【超進化時】` 50 面；排除 PR-404 SEP 的規則說明 |
-| メインフェイズ | 36 | 自分／相手 main 到來單一行首 32 面；扣除 EX 有效的 BP13-071，得到 31 面入口候選。各プレイヤー主語、授予、AnyOf 與階段禁止文字不納入 |
-| 場を離れ | 32 | 只收自身「これが場を離れたとき」及自分回合限定，共 12 面入口候選；其他物件監看、移區歷史及取代提醒文不納入 |
-| ダメージを受けた | 30 | 26 面為自身受傷入口；另 1 面主戰者受傷、3 面受傷歷史條件不納入 |
-
-入口候選仍可能有未支援本文，例如離場後讀祈りカウンター；不能由上述數字宣稱整卡可執行。
-其他第一批以外的候選以全文子字串或正則命中計，一面可跨列；授予、延遲及本文中的引文
-也可能命中，數字只用來排序，不能當成 Printed 訂閱清冊：
-
-| 字樣／族 | 面數 | 本片處置 |
-| --- | --- | --- |
-| プレイしたとき／捨てたとき／進化したとき | 45／34／26 | 拒絕長寫打出、棄牌與監看其他進化；原有自身進化時不受影響 |
-| 場から墓場に置かれたとき／場から手札に戻ったとき | 26／8 | 拒絕一般 Move 訂閱及移動後跟隨 |
-| 攻撃したとき或攻撃するとき／ダメージを与えたとき | 19／10 | 拒絕長寫攻擊與造成傷害訂閱 |
-| リーダーの{体力}を+したとき／リーダーの体力が減少したとき | 12／6 | 拒絕 LifeChange |
-| これの{攻撃力}或{体力}を+したとき | 7 | 拒絕 StatChange；不是 Damage 的別名 |
-| ドライブチェックによってトリガーしたとき／ドライブチェックしたとき | 7／3 | 拒絕聯動機制 |
-| EXエリアに…置かれたとき／アクトしたとき | 6／6 | 拒絕 EnterEx、Posture |
-| 融合したとき或融合されたとき | 5 | 融合訂閱依目前准入邊界 |
-| 自分がサイコロをふったとき | 5 | 接受自身最終骰值事件；點數條件在本文判斷，重擲不另計事件 |
-| 破壊されたとき／消滅したとき／引いたとき | 3／2／2 | 拒絕獨立 Destroy、Banish、Draw 訂閱 |
-| 出走したとき／{UB}能力が発動したとき | 2／2 | 拒絕聯動機制 |
-| 装備したとき／選ばれたとき／カウンターが0になったとき | 1／1／1 | 拒絕 Equip、Targeted、State |
-
-這是依卡文字樣的候選盤點，不聲稱窮盡所有改寫句型。沒有命中的事件也不因此准入。
-所有入口只收 Printed（或以 Printed 為 origin 的關鍵字）、`AbilityKind::Triggered`、
-能力與 trigger 的 `active_zones=[Field]`、`PerFact`，以及第一批 §3 的無限次／每回合一次。
-本節第一版入口不包含 Grant、Delay、非 Field 有效區、AnyOf、PerBatch 與其他限次；傷害批次的封閉例外見 §6.1，已准入的授予形狀另依[作者工具](authoring-tools.md)。
 
 ## 2. 共用交易與資訊邊界
 
@@ -91,20 +47,6 @@ source、規則時間與 before／after snapshot。predicate 與 captures 讀 At
 沒有「進化時一定先於超進化時」。兩者要先全部入待機，才交出選序題。
 `view=AfterEntry`；source/cause 由真實付款與規則程序建立，不接受 caller 的 `kind` 字串。
 來源與進化卡在此都是已公開資訊，但不公開內部關聯 ID。
-
-### 3.2 引擎接點
-
-下列為檔案所見的現況，非本片新增的 runtime 保證：
-
-| 已有接點 | D1 必須補的差異 |
-| --- | --- |
-| `game/progression.rs` 的 `can_super_evolve`、`evolve_with_code`、`apply_evolution` 已檢查經過回合、PP／EP／SEP、扣費、關聯與加 1 | 沿用該程序，不增加第二條超進化付款路徑；失敗依外層 origin 回復 |
-| `game/internal/card/evolution.rs` 以受驗 intrinsic 投影進上述程序；`tests/internal_ir/card/evolution.rs` 已有正常／超進化代表局面 | 不把規則動作支援等同於超進化時訂閱支援 |
-| `game/internal/card/triggers/evolution.rs` 已生成含 SuperEvolved 的 EvolveEvent，現只掃 Evolve pattern 並逐能力建 pending | 加入超進化關鍵字入口、真正按 kind 匹配，將兩種候選原子交給既有待機機制；普通進化不能觸發超進化時 |
-| `ir/events/timing.rs` 與 `game/internal/card/triggers/timing.rs` 只准自身 OnEvolve | 擴充正規 predicate、來源證據與准入；保留同事實不同能力的重數 |
-
-舊字串路徑依序 emit「進化」「超進化」的 log／group，不是 typed IR 可以採用的
-選序依據。其先後順序不得形成兩次檢查時點或兩筆 typed 進化事實。
 
 ## 4. main phase 到來
 
@@ -205,44 +147,6 @@ source 為傷害來源的 RuntimeObjectView，controller 是該傷害來源的 c
 良構檢查先驗證整個事件篩選，再移除批次的單一事件 binding 與 payload 權限；
 本文、宣告及捕捉不能任選其中一次命中當作唯一事件，來源資訊與能力實例則照常保存。
 待機後來源離場及錯誤回復沿既有交易處理，不延伸為任意事件的聚合或新的事件欄位求值。
-
-## 7. lowering、良構與最小驗收
-
-沿[DSL 事件矩陣](author-event-matrix-1.0.md)與 schema 既有寫法，不新增別名。
-lowering 的 `Ability` 補 `super_evolve_time`，phase 解碼接受 main，Auto 補本片的
-left_field／damaged 有限 payload；現有 `During` 只收 self，damaged 須另收 opp。
-未列欄位與 shape 靜態拒絕，不忽略。
-body 與限次沿既有 lowering；`auto.on.super_evolved`、長寫 evolved、一般事件聯集不在本片。
-
-現有 `KeywordId::OnSuperEvolve`、`EvolutionStateFields::EvolveKind`、
-`EventPattern::{Evolve,Phase,LeaveField,Damage}` 與 payload 足以表示本片，毋須新事件型別。
-checker／runtime admission 必須同時擴充正規形與 frozen 欄位求值，不能只放寬 walker 白名單：
-
-- 超進化 predicate 為自身 Evolve subject **且** kind=SuperEvolved；
-  進化時仍是自身 Evolve subject，不加排除 Super 的條件。
-- main 為 Main、Begin 與 whose 條件；離場為自身 before；
-  受傷為自身 recipient 加已列的 flags／turn 條件。事件 binding 支配所有讀值。
-- 每棵使用的 producer、來源 origin、有效區、view、aggregation 與 limit 必須受驗；
-  closed synthetic Program 不得自填 source／event 就取得能力入口權限。
-
-兩組型別／良構代表對照（語義摘要，不是另一套可序列化語法）：
-
-| 正例 | 反例與拒絕理由 |
-| --- | --- |
-| Printed→OnSuperEvolve，Evolve subject=self 且 kind=SuperEvolved，AfterEntry | 同關鍵字只比 subject，會在普通進化誤觸發，拒絕整棵 |
-| Printed 自身 LeaveField，BeforeExit，本文讀 SourceInformation | 改成 AfterEntry 或追蹤隱藏目的區新世代，缺合法來源視圖／跟隨權限，拒絕 |
-
-D1 每類只新增一個代表局面，搭配下列小變體；沿用第一批選序、回復與額度驗收，
-不重建矩陣，不把以下待實作案例當作本片已跑的測試：
-
-1. 合成進化後同時有「進化時抽 1」「超進化時抽 2」：合法 SEP 付款與 +1 後可任選
-   其中一個先解決，另一個仍待機；普通進化只待機前者。沿用現有付款失敗測試。
-2. main 到來待機一次，處理完成前不能自由行動；之後一次普通行動返回 main 不重發。
-   首回合入口以同一情境的小變體驗證，不另建階段矩陣。
-3. 合成自身離場抽 1 的來源回手仍待機，投影無手牌新 ID；同批共用 before。
-   改成移動被完全防止則不待機。Last Words 的回手不觸發沿用第一批反例。
-4. 合成自身受傷抽 1 的來源受致命正傷害，先待機、檢查先破壞、再抽 1；
-   改 0 傷害沒有 pending。無 kind 限制的同例覆用戰鬥 hit；不得另造完整傷害測試格。
 
 ## 8. 裝備自身的裝備完成事件
 

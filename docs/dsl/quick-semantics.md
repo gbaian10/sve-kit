@@ -1,8 +1,6 @@
 # Quick 許可與規則窗口
 
-本文件定義內部 typed IR 的執行義務；已驗範圍仍以
-[內部執行入口](internal-execution.md)為準。不變更DSL 語法、公開 program、capability
-或最低版本。卡片 Quick 與起動能力 Quick 是不同許可，不由DSL 容器的位置推斷。
+卡片 Quick 與起動能力 Quick 是不同許可，不由DSL 容器的位置推斷。
 
 依據為[日文 CR 1.28.0（2026-09-28）](https://shadowverse-evolve.com/wordpress/wp-content/uploads/2026/09/28121513/ShadowverseEVOLVE_cr_1.28.0_260928.pdf)，
 核對日 2026-10-23，以下條號均指此版。IR 承載、token 與交易是專案表示約定。
@@ -116,58 +114,3 @@ CheckTiming 須回到原窗口，先完成 typed pending。
 這些是內部 prompt／answer 的義務，不宣告新的公開 wire schema。候選物件識別沿既有
 view 的 audience 與 observation epoch；待答保存只有在完整保留續體／domain／token 序列
 時才可用，做不到便沿既有禁止待答存檔，不新增另一套重播帳本。
-
-## 5. 內部 IR 正規形與 lowering 邊界
-
-以下是內部狹窄語義准入，不定義新的DSL 寫法。
-沿既有 `Ability`、`AbilityOrigin::Keyword` 與 `Effect::Permission`，不新增 IR 型別：
-
-| 類別 | 首批內部承載 |
-| --- | --- |
-| 卡片自身的獨立 Quick（`keywords: [quick]`） | 獨立 `Static` 能力，`Keyword(Quick, Printed(face,line))`，holder=SourceHolder、controller=Controller、active_zones 恰為 Hand／Ex，無 play／trigger／body／event captures；唯一 declaration 是下述自身打出許可 |
-| 起動前的 Quick | 原 `Activated` 能力的 origin 為 `Keyword(Quick, Printed(face,line))`，active_zones=[Field]，其餘 PlaySpec／body 原樣；不另造 Static 許可、不改成 Spell、不標記其他起動能力 |
-
-卡片許可恰為 `Permission`：subject 與 `PlayCard.objects` 都只選 SourceHolder 當前世代，
-`polarity=Allow`、`condition=true`，`rule` 標示 CR12.3.2；duration 為 NoTemporalExpiry、
-Installation anchor、無 usage／intervals。selector 恰為 `Objects([SourceHolder])`，
-不接受他卡、額外 Filter 或跨世代跟隨。其效果只是 §2 的有限時點許可，不能以
-泛用 Allow 跳過任何其他 play 檢查，也不安裝跨區永續實例。正式載入要求此 Static 的 face
-對應同一普通 Spell 本文；Spell 本文仍是 Printed、[Resolution]，不把 Quick 改成本文的來源。
-
-通用良構的 Permission 動作只收 Destroy／Banish；checker 與整卡准入僅為上述精確 header
-及 declaration 接受例外，不能只放行 `KeywordId::Quick`、`PlayCard` 或整個 `effect.permission` requirement；
-良構通過也不等於 Quick 執行准入。`RuleId` 目前是不透明編號、沒有固定的 CR 對照，准入不憑
-它辨識 Quick，而以 origin 與精確形狀判定。origin 只能包一層 Quick＋Printed，不接受任意
-巢狀 Keyword、Granted 或 Triggered Quick。authority 再比對整卡、face、來源座標閉包與實際時點。
-
-代表正反例（示意，不是DSL YAML）：
-
-1. 正例：BP01-024 的已核對獨立 Quick 位置 lower 成上述 Static 許可，另保留原 Spell 本文；
-   可在 Hand 的 Attack 窗口選該卡，進 Resolution 後按原本文執行。反例：把同一許可的
-   subject 改成全部己方手牌，或直接在 Spell 本文包 Quick origin，均拒絕。
-2. 正例：BP02-027 的 Quick 僅包住那個 Field Activated 的 Printed origin，沿原 Act 成本。
-   反例：持有者還在 Hand 時，不能因這個能力有 Quick 就把整張從者列為 Quick 的卡片 play。
-
-lowering 必須保留 Quick 自身與被修飾起動的真實 face／印刷行，無法定位就拒絕，不猜 line；
-來源閉包涵蓋許可與本文。未選模式或死分支中的不支援內容仍令整卡拒絕。候選診斷須分清
-「Quick 許可已可 lower」與「整卡其他形狀未受驗」，不能只丟棄 Quick 而宣稱 main 可執行。
-DSL 端的 card_field 或能力頭應由各自入口映到同一語義形；本文件不改 P1 的分類、hash
-或來源格式，不把 card_field 假造為 ability_body。未具備所選DSL 入口的正式來源映射前，
-可以用內部 typed 合成輸入驗 D1，不冒稱DSL 端已完成。
-
-## 6. 代表驗收與實作接點
-
-沿既有 play、成本、pending、期限與觀察測試，只加以下代表行為；不展開卡種、玩家、
-窗口與付款的交叉矩陣。此處為實作驗收要求，不代表本文件提交已執行測試。
-
-| 編號 | 代表局面與結果 |
-| --- | --- |
-| Q-A | 攻擊先產生 pending，排空後非回合玩家連用兩次受驗 Quick Spell，各次只付費一次、完成收尾及新 pending 後才重問；回合玩家不可插入行動。Pass 才回戰鬥；其中一次移走攻擊者仍重問，Pass 後不以新世代代打 |
-| Q-E | End Begin → pending → 守護 act → 檢查 → Quick；只含 Pass 仍問。Pass 後棄牌檢查、7.4.8 到期，期間不重發 End Begin、不重開 Quick；到期前修正仍有效 |
-| Q-I | Field 的 BP02-027 形狀沿原起動付款；同一持有者改在 Hand 不能 Quick 打出從者。普通 Quick Spell 在自己 main 仍走普通 play；自己的 end 沒有 Quick 權限 |
-| Q-R | 一個錯 actor／舊 token 代表例保持原題；另一次開始後失敗回本次 play origin、以新 epoch 恢復窗口，保留先前成功行動。對手投影不暴露候選；沿用現有終局測試補驗不再重開窗口 |
-
-D1 的接點為：整卡准入的 Quick 精確例外、play／activate 的時點 gate、規則 Procedure 的
-prompt／answer、CheckTiming 後的 authority 續體，以及對局預檢與私有投影。現有原型
-`game/rules.rs` 的 Quick 流程只供對照，不能據此跳過 typed 的 checkpoint、來源或拒絕邊界。
-`engine-rules/1` 的作品設定、公開支援清單與最低版本均不因本規格變動。
