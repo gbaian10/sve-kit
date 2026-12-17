@@ -15,7 +15,7 @@ import {
 } from "./list-columns"
 
 export const PREFS_KEY = "sve-kit:prefs"
-export const PREFS_VERSION = 1
+const PREFS_VERSION = 1
 
 export const CARD_EDITIONS = ["jp", "en"] as const
 type CardEdition = (typeof CARD_EDITIONS)[number]
@@ -269,7 +269,7 @@ const sanitizers: Sanitizers = {
   battleInfoPinned: withDefault(isBoolean, DEFAULT_PREFS.battleInfoPinned),
 }
 
-export function sanitize(raw: unknown): Prefs {
+function sanitize(raw: unknown): Prefs {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return DEFAULT_PREFS
   const record = raw as Record<string, unknown>
   if (record["v"] !== PREFS_VERSION) return DEFAULT_PREFS

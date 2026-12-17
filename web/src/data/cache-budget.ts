@@ -9,6 +9,9 @@ const INVENTORY_MATCH_BATCH = 16
 // The adopted-selection pointer names a retained manifest; losing it would drop the active choice.
 const activeSelection = (url: string) => /\/active$/u.test(url)
 
+// Layouts of earlier releases that nothing reads any more.
+const RETIRED = /^sve-(images-|search-blobs:)/u
+
 export function isDataCache(name: string): boolean {
   return /^sve-(search-|snapshot:|images-|raw:|retained:)/u.test(name)
 }
@@ -44,7 +47,12 @@ export async function trimDataCaches(
 /** A quota retry reuses the same inventory before and after inserting its replacement. */
 export async function readDataCacheBudget(storage: CacheStorage, root: string) {
   const encoded = encodeURIComponent(root)
-  const names = (await storage.keys()).filter(isDataCache)
+  const names: string[] = []
+  for (const name of (await storage.keys()).filter(isDataCache)) {
+    // Left in place, they could refuse a download that fits.
+    if (RETIRED.test(name)) await storage.delete(name)
+    else names.push(name)
+  }
   const retained = await retainedReferences(storage, names)
   const describe = (name: string, url: string) => {
     const hash = url.match(/\/sha256%3A([a-f0-9]{64})$/u)?.[1]
@@ -53,7 +61,7 @@ export async function readDataCacheBudget(storage: CacheStorage, root: string) {
     const view = name.startsWith("sve-search-view:")
     return {
       name,
-      root: name.endsWith(`:${encoded}`) || name.startsWith(`sve-images-${encoded}:-`),
+      root: name.endsWith(`:${encoded}`),
       view,
       ...(hash ? { hash } : {}),
       ...(rawHash ? { rawHash: decodeURIComponent(rawHash) } : {}),

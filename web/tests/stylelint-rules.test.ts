@@ -16,6 +16,14 @@ async function rulesFor(code: string, file = "src/styles/app.css"): Promise<stri
 }
 
 describe("stylelint rules", () => {
+  it("rejects named colours, 100vh and !important", async () => {
+    expect(await rulesFor(".a { color: red !important; height: 100vh; }")).toEqual([
+      "color-named",
+      "declaration-no-important",
+      "unit-disallowed-list",
+    ])
+  })
+
   it("accepts the Tailwind theme reset of colour tokens", async () => {
     const code = "@theme inline { --color-*: initial; --color-text: var(--text); }"
     expect(await rulesFor(code)).toEqual([])

@@ -41,8 +41,7 @@ let desktop = true
 let sidebarWidth = false
 const matchMedia = (query: string): MediaQueryList =>
   ({
-    // Reduced motion closes the drawer without waiting out its exit animation.
-    matches: (sidebarWidth && query.includes("1180px")) || query.includes("prefers-reduced-motion"),
+    matches: sidebarWidth && query.includes("1180px"),
     media: query,
     onchange: null,
     addEventListener: () => undefined,
