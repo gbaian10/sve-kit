@@ -91,7 +91,7 @@ restriction.state 的 confirmed／announced／withdrawn 是限制的生命周期
 
 ### 1.4 現行一覽的單日 human confirmed 入口
 
-`domains.construction.adoption.prepare`／`Prepared.populate` 支援 profiles、copy-limit restrictions 與 coverage 的 human confirmed 採納；其餘 kind、approved_policy、CR／ref／角色覆寫與完整事件 adapter 仍拒絕。全入口先驗 immutable authored revision 的 index／全部分片 exact bytes、canonical hash、完整決定成員、連續採納鏈、兩廠商最終 basis 與真人事件，再對當前建置驗完整 rules_name／card／profile 依賴。既有 `populate_construction` 的 decision-backed staging 仍 fail-closed，沒有 caller 放行旗標。
+`domains.construction.adoption.prepare`／`Prepared.populate` 支援 profiles、copy-limit restrictions 與 coverage 的 human confirmed 採納；其餘 kind、approved_policy、CR／ref／角色覆寫與完整事件 adapter 仍拒絕。全入口先驗 immutable authored revision 的 index／全部分片 exact bytes、canonical hash、完整決定成員、連續採納鏈、兩廠商最終 basis 與真人事件，再對當前建置驗完整 rules_name／card／profile 依賴。
 
 一覽資料使用獨立 `DateSourceUse`：外形仍為 `{source,usage,locator}`，source 是 `DateSource`，kind 固定 official_page，fetched_at=null；另有 observed_precision=date、observed_on、observed_timezone、observed_basis、import_receipt_id，其他 raw／archive 欄位沿 §3。來源須可從 sealed v2 manifest 的完整匯入收據驗回一次性日期核准；只讀其 immutable manifest 副本。generic Source／FrozenSources 維持 Instant 邊界，不以午夜或歸檔時刻替代。
 

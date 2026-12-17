@@ -564,34 +564,6 @@ def test_current_index_rejects_unlisted_cursors(registry_root: Path) -> None:
         load_registry(registry_root)
 
 
-@pytest.mark.parametrize(
-    "policy", ["region-ranges-2026-09-28-v1", "region-ranges-2026-11-09-v2"]
-)
-def test_historical_index_preserves_transition_basis_hashes(policy: str) -> None:
-    raw: dict[str, JsonValue] = {
-        "format": 2,
-        "kind": "registry_index",
-        "allocation_policy": policy,
-        "next_int_id": {"en": 67421, "jp": 27675},
-    }
-    if policy.endswith("v2"):
-        raw["next_unlisted_int_id"] = {"en": 95007, "jp": 55019}
-    assert Index.model_validate(raw).model_dump(mode="json") == raw
-
-
-@pytest.mark.parametrize("cursors", [None, {"en": 95000, "jp": 54999}])
-def test_historical_v2_index_rejects_missing_or_invalid_cursors(
-    cursors: JsonValue,
-) -> None:
-    with pytest.raises(ValueError, match=r"historical v2|cursors disagree"):
-        Index.model_validate(
-            {
-                "allocation_policy": "region-ranges-2026-11-09-v2",
-                "next_unlisted_int_id": cursors,
-            }
-        )
-
-
 def test_unlisted_faces_are_not_name_owners(
     default_text_case: TextCaseTemplate, tmp_path: Path
 ) -> None:

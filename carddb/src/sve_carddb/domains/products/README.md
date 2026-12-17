@@ -61,24 +61,24 @@ proof of a real product relationship.
 ## Composition with identity preview
 
 ```python
-from sve_carddb.domains.products import import_product_preview, load_products
+from sve_carddb.domains.products import load_products, populate_product_preview
 
 catalog = load_products(authored_root, registry=plan.snapshot)
-inputs = import_product_preview(
-    db,
-    catalog,
-    plan,
-    authored_revision=authored_revision,
-    build=build_context,
-    languages=build_languages,
-)
+with db.transaction():
+    inputs = populate_product_preview(
+        db,
+        catalog,
+        plan,
+        authored_revision=authored_revision,
+        build=build_context,
+        languages=build_languages,
+    )
 ```
 
 `plan` is the existing `registry.preview.plan_preview` result. The catalog and
-plan must use the same complete identity index. `import_product_preview` owns one
-transaction for family, text, provenance and identity writes. Use
-`populate_product_preview` inside an existing transaction or `rebuild_database`
-callback; it does not start a nested transaction. The existing
+plan must use the same complete identity index. `populate_product_preview` writes
+family, text, provenance and identity rows inside the caller's transaction or
+`rebuild_database` callback; it does not start a nested transaction. The existing
 `registry.preview.populate_preview` still rejects any missing family parent.
 Missing or proposed parents, source metadata conflicts, missing DDL, insert
 failures and commit-time FK/integrity/query failures roll back the whole combined

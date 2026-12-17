@@ -99,7 +99,10 @@ class RuleLinkPlan:
         }
 
 
-def _parents(names: dict[tuple[str, str, str, str], Name], game: str) -> None:
+def check_parent_closure(
+    names: dict[tuple[str, str, str, str], Name], game: str
+) -> None:
+    """Require every nonzero parent ID to name a Japanese card of the same game."""
     available = {
         identifier for (g, identifier, _, lang) in names if g == game and lang == "ja"
     }

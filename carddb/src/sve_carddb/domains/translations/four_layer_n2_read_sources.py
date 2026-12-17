@@ -531,16 +531,14 @@ class ReadSources:
                 )
         return None
 
-    def _provider(
-        self, pattern: str, consumer: int, *, following: bool = False
-    ) -> Span | None:
+    def _provider(self, pattern: str, consumer: int) -> Span | None:
         region = self._region(consumer)
         matches = [
             m
             for m in re.compile(pattern).finditer(self._text, region.start, region.end)
             if self._scope(m.start()) == region.id
             and self._scope(m.end() - 1) == region.id
-            and (following or m.end() <= consumer)
+            and m.end() <= consumer
         ]
         if len(matches) != 1:
             self.pending.add(

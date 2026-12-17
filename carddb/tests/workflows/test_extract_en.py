@@ -9,10 +9,10 @@ from typer.testing import CliRunner
 
 from sve_carddb import cli
 from sve_carddb.core.regions import SourceRegion
+from sve_carddb.core.validate import ValidationError
 from sve_carddb.domains.registry.inputs import Card
 from sve_carddb.domains.registry.projection import en_card
 from sve_carddb.domains.registry.review import observation
-from sve_carddb.ingest.http.validate import ValidationError
 from sve_carddb.ingest.http.writer import LocalState
 from sve_carddb.parse.html import MissingElementError, parse, require_one
 from sve_carddb.parse.pages import extract_en as official_en

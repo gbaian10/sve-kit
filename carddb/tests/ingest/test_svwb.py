@@ -7,12 +7,12 @@ import orjson
 import pytest
 
 from sve_carddb.core.regions import SourceRegion
+from sve_carddb.core.validate import ValidationError
 from sve_carddb.ingest.archive.manifest import Kind, Manifest
 from sve_carddb.ingest.crawl.crawl import Crawler
 from sve_carddb.ingest.crawl.crawl_svwb import SVWB_SITE, cards, stored_image_urls
 from sve_carddb.ingest.http.client import Client, ClientPolicy, FetchError
 from sve_carddb.ingest.http.throttle import CircuitBreaker, Throttle
-from sve_carddb.ingest.http.validate import ValidationError
 from sve_carddb.ingest.http.writer import Writer
 from sve_carddb.parse.pages import official_svwb as svwb
 

@@ -30,9 +30,10 @@ def configuration(
     }
 
 
-def _phases(
+def card_phases(
     game: str, common: dict[str, JsonValue], item: dict[str, JsonValue]
 ) -> tuple[str, ...]:
+    """Name the evolution phases a digital card record represents."""
     if game == "sv1":
         if type(common.get("char_type")) is not int:
             raise ValueError("Invalid sv1 character type")
@@ -151,7 +152,7 @@ def import_digital(  # ruff: ignore[complex-structure,too-many-branches,too-many
             },
             ("id",),
         )
-        phases = _phases(game, common, item)
+        phases = card_phases(game, common, item)
         for phase in phases:
             face = identifier + ":" + phase
             insert_exact(
@@ -178,7 +179,7 @@ def import_digital(  # ruff: ignore[complex-structure,too-many-branches,too-many
                 name = value.get("card_name" if game == "sv1" else "name")
                 if not isinstance(name, str) or not name:
                     continue
-                localized_phases = _phases(game, value, localized)
+                localized_phases = card_phases(game, value, localized)
                 if localized_phases != phases:
                     raise ValueError("Digital localized face closure mismatch")
                 insert_raw_sources(db, (localized_source,))
@@ -238,7 +239,7 @@ def name_proof(  # ruff: ignore[too-many-locals] -- exact names need both frozen
             item = common
             locator = f"/data/cards/{index}/card_name"
             name = common.get("card_name")
-        if phase not in _phases(game, common, item):
+        if phase not in card_phases(game, common, item):
             raise ValueError("Selected digital face is absent from frozen source")
         if name != text:
             raise ValueError("Selected digital name differs from frozen source")

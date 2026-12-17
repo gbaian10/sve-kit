@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 from sve_carddb.core.provenance import input_record
 from sve_carddb.domains.catalog.rules_names import populate_rules_names
-from sve_carddb.domains.products import populate_product_preview, product_preview_uses
+from sve_carddb.domains.products import populate_product_preview
 from sve_carddb.domains.text_observations.configuration import text_configuration
 from sve_carddb.domains.text_observations.importer import populate_text_observations
 from sve_carddb.domains.text_observations.plan import plan_text_observations
@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from pydantic import JsonValue
 
     from sve_carddb.build import Database
-    from sve_carddb.core.provenance import BuildContext, InputRecord, SourceUse
+    from sve_carddb.core.provenance import BuildContext, InputRecord
     from sve_carddb.domains.catalog.models import NameBinding
     from sve_carddb.domains.products import Language
     from sve_carddb.domains.products.loader import ProductSnapshot
@@ -35,23 +35,6 @@ if TYPE_CHECKING:
     from sve_carddb.domains.text_observations.vocabulary import Vocabulary
     from sve_carddb.domains.text_observations.wording import ObservedText, WordingView
     from sve_carddb.ingest.archive.frozen_sources import FrozenBatches
-
-
-def text_preview_uses(
-    catalog: ProductSnapshot,
-    plan: TextPlan,
-    stores: Mapping[str, Path],
-    *,
-    batches: FrozenBatches | None = None,
-    official: OfficialProducts | None = None,
-) -> tuple[SourceUse, ...]:
-    """Declare complete input use closure independently of actual database insertion."""
-    return (
-        *product_preview_uses(
-            catalog, plan.identity, stores, official=official, batches=batches
-        ),
-        *plan.source_uses(),
-    )
 
 
 def populate_text_preview(  # ruff: ignore[too-many-arguments] -- one transaction binds the catalog, frozen plan and explicit build configuration

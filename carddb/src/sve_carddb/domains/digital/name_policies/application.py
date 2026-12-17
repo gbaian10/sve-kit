@@ -92,7 +92,7 @@ def populate(
     )
 
 
-def _counterparts(
+def counterpart_candidates(
     db: Database,
     sources: Sources,
     owner: NameOwner,
@@ -100,6 +100,7 @@ def _counterparts(
     *,
     name_ref: SourceRef | None = None,
 ) -> tuple[NameCandidate, ...]:
+    """List Traditional Chinese digital names linked to an eligible owner."""
     if links is None:
         return ()
     eligible = links.eligible_owner(db, sources, owner, name_ref=name_ref)

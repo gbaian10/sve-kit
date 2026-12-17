@@ -93,13 +93,11 @@ printing uses `(region, region + ":" + raw_card_no)` as its staging scope key.
 It has `card_id=None` and an empty face list until identity is adopted.
 
 Following [authored-layout §9.1](../../../../../docs/schema/domains/authored-layout.md#91-未採納表記的顯示與來源更正),
-the default never rejects display or removes cards, printings or faces. Callers
+the check never rejects display or removes cards, printings or faces. Callers
 keep readable observations visible, mark wording pending/conflicted as appropriate,
 and limit affected faces to manual use. The function only reports restrictions;
 it does not mark a face as confirmed current or modify display selection.
-For an automatic operation or promotion to confirmed current, explicitly pass
-`strict=True` with the operation's scope; unresolved evidence then raises.
-Never use strict mode as a snapshot/display filter. Importing fragments or
+Importing fragments or
 confirming that an old printing was listed does not clear these restrictions.
 Resolution belongs to
 the subsequent adjudication workflow; this importer does not create a decision

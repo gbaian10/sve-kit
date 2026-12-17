@@ -15,7 +15,7 @@ from sve_carddb.domains.digital.links.importer import review_context
 from sve_carddb.domains.digital.name_policies.evaluate import (
     LINK_GAMES,
     FrozenName,
-    _parents,
+    check_parent_closure,
 )
 
 if TYPE_CHECKING:
@@ -84,7 +84,7 @@ def catalogue(policy: Policy, sources: Sources) -> Catalogue:
     names: list[FrozenName] = []
     for game in policy.content.game_priority:
         full = complete_inventory(sources, review, game)
-        _parents(full, game)
+        check_parent_closure(full, game)
         names.extend(
             FrozenName(n.game, n.official_id, n.phase, n.lang, n.text, n.ref)
             for _, n in sorted(full.items())
@@ -114,7 +114,7 @@ def link_catalogue(policy: LinkPolicy, sources: Sources) -> Catalogue:
     names: list[FrozenName] = []
     for game in LINK_GAMES:
         full = complete_inventory(sources, review, game)
-        _parents(full, game)
+        check_parent_closure(full, game)
         names.extend(
             FrozenName(n.game, n.official_id, n.phase, n.lang, n.text, n.ref)
             for _, n in sorted(full.items())

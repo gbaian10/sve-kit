@@ -24,15 +24,13 @@ from ...support.registry_preview_fixtures import mapping_review
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    from sve_carddb.domains.effects.author_expansion import AuthorExpander
+    from sve_carddb.domains.effects.author_inputs import AuthorSchemas
 
 REPO = Path(__file__).resolve().parents[4]
 
 
 @pytest.fixture
-def workspace(
-    tmp_path: Path, expander: AuthorExpander
-) -> Iterator[authoring.Workspace]:
+def workspace(tmp_path: Path, schemas: AuthorSchemas) -> Iterator[authoring.Workspace]:
     authored = tmp_path / "authored"
     authored.mkdir()
     with synthetic_current(tmp_path) as current:
@@ -41,7 +39,7 @@ def workspace(
                 profile="public", repo=REPO, jp_batch_id="sha256:" + "0" * 64
             ),
             current,
-            expander,
+            schemas,
             authored,
         )
 

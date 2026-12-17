@@ -98,7 +98,8 @@ def _model[T: RecordData](model: type[T], raw: JsonValue) -> T:
         raise ValueError("Invalid product authored fields") from None
 
 
-def _safe_file(root: Path, path: Path) -> None:
+def require_safe_file(root: Path, path: Path) -> None:
+    """Reject product paths that leave the root or pass through a symlink."""
     if not path.is_relative_to(root):
         raise ValueError("Unsafe product path")
     for component in (path, *path.parents):
@@ -135,7 +136,7 @@ def _inventory(root: Path) -> list[str]:
 
 def _load_shard(root: Path, name: str) -> LoadedShard:
     path = root / name
-    _safe_file(root, path)
+    require_safe_file(root, path)
     raw = read_yaml(path)
     shard = _model(Shard, raw)
     _check_records(shard, name)

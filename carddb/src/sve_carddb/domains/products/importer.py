@@ -126,45 +126,6 @@ def _product_use(reference: Evidence, checked: CheckedSource) -> SourceUse:
     )
 
 
-def product_source_uses(
-    catalog: ProductSnapshot, evidence: Mapping[Evidence, CheckedSource]
-) -> tuple[SourceUse, ...]:
-    """Declare every evidence use from the complete validated product input."""
-    return tuple(
-        _product_use(ref, evidence[ref])
-        for record in catalog.records.values()
-        for ref in record.evidence
-    )
-
-
-def product_preview_uses(
-    catalog: ProductSnapshot,
-    plan: PreviewPlan,
-    stores: Mapping[str, Path],
-    *,
-    official: OfficialProducts | None = None,
-    batches: FrozenBatches | None = None,
-) -> tuple[SourceUse, ...]:
-    """Declare the complete expected source closure independently of database writes."""
-    _require_family_catalog(catalog)
-    evidence = resolve_evidence(
-        tuple(ref for record in catalog.records.values() for ref in record.evidence),
-        stores,
-        batches=batches,
-    )
-    if official is not None and official.preview != plan:
-        raise ValueError(
-            "Official products and identity must use the same preview plan"
-        )
-    if official is not None and official.identities.catalog != catalog:
-        raise ValueError("Official product types and families require the same catalog")
-    return (
-        *product_source_uses(catalog, evidence),
-        *plan.source_uses(),
-        *(() if official is None else official.source_uses()),
-    )
-
-
 def populate_product_preview(  # ruff: ignore[too-many-arguments] -- compose explicit build, authored, language and archive inputs
     db: Database,
     catalog: ProductSnapshot,
@@ -204,33 +165,6 @@ def populate_product_preview(  # ruff: ignore[too-many-arguments] -- compose exp
     return input_record(
         build, (*family_inputs.uses, *identity_inputs.uses, *official_inputs)
     )
-
-
-def import_product_preview(  # ruff: ignore[too-many-arguments] -- transaction owner forwards the complete pinned inputs
-    db: Database,
-    catalog: ProductSnapshot,
-    plan: PreviewPlan,
-    *,
-    authored_revision: str,
-    build: BuildContext,
-    languages: tuple[Language, ...] = (),
-    stores: Mapping[str, Path] | None = None,
-    batches: FrozenBatches | None = None,
-    official: OfficialProducts | None = None,
-) -> InputRecord:
-    """Own one transaction for the complete family/audit/identity graph."""
-    with db.transaction():
-        return populate_product_preview(
-            db,
-            catalog,
-            plan,
-            authored_revision=authored_revision,
-            build=build,
-            languages=languages,
-            stores=stores,
-            batches=batches,
-            official=official,
-        )
 
 
 class _Texts:

@@ -13,9 +13,9 @@ from sve_carddb.core.json import (
     string,
 )
 from sve_carddb.core.provenance import SourceUse
+from sve_carddb.core.urls import canonicalize
 from sve_carddb.domains.digital.links.evidence import configured_refs
 from sve_carddb.domains.translations.digital import import_digital
-from sve_carddb.ingest.urls import canonicalize
 from sve_carddb.parse.pages import official_sv1, official_svwb
 
 if TYPE_CHECKING:

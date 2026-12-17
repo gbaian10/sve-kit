@@ -3,7 +3,7 @@ import zlib
 
 import pytest
 
-from sve_carddb.ingest.http.validate import (
+from sve_carddb.core.validate import (
     ValidationError,
     check_image,
     check_jpeg,

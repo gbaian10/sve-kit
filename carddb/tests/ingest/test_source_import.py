@@ -12,8 +12,8 @@ from typer.testing import CliRunner
 
 from sve_carddb.cli import app
 from sve_carddb.core.json import canonical, digest
+from sve_carddb.core.paths import rename_no_replace
 from sve_carddb.ingest.archive import manifest as manifest_module
-from sve_carddb.ingest.archive import source_archive as archive
 from sve_carddb.ingest.archive.manifest import Manifest, ManifestError
 from sve_carddb.ingest.archive.source_archive import (
     ArchiveError,
@@ -256,7 +256,7 @@ def test_interruption_leaves_no_partial_output(
         raise KeyboardInterrupt
 
     monkeypatch.setattr(
-        importer, "_write" if stage == "write" else "_rename_no_replace", interrupt
+        importer, "_write" if stage == "write" else "rename_no_replace", interrupt
     )
     with pytest.raises(KeyboardInterrupt):
         _register(inputs, tmp_path)
@@ -267,14 +267,14 @@ def test_interruption_leaves_no_partial_output(
 def test_output_race_never_replaces_competitor(
     inputs: Inputs, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    original = archive._rename_no_replace
+    original = rename_no_replace
 
     def race(stage: Path, destination: Path) -> None:
         destination.mkdir()
         (destination / "competitor").write_bytes(b"preserve")
         original(stage, destination)
 
-    monkeypatch.setattr(importer, "_rename_no_replace", race)
+    monkeypatch.setattr(importer, "rename_no_replace", race)
     with pytest.raises(FileExistsError):
         _register(inputs, tmp_path)
     assert (tmp_path / "isolated/competitor").read_bytes() == b"preserve"

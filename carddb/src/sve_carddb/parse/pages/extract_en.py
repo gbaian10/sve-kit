@@ -6,7 +6,7 @@ from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, Literal
 from urllib.parse import urlsplit
 
-from sve_carddb.ingest.http.validate import ValidationError, decode_html
+from sve_carddb.core.validate import ValidationError, decode_html
 from sve_carddb.parse.html import (
     Queryable,
     attribute,

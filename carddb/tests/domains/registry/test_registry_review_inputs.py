@@ -7,11 +7,7 @@ import pytest
 from sve_carddb.build import create_database
 from sve_carddb.build.t1 import compile_build
 from sve_carddb.core.json import canonical, digest
-from sve_carddb.domains.registry.preview import (
-    FrozenRegions,
-    import_preview,
-    plan_preview,
-)
+from sve_carddb.domains.registry.preview import FrozenRegions, plan_preview
 from sve_carddb.domains.registry.preview.review_inputs import (
     RegistryReviewInputs,
     ReviewInputPin,
@@ -19,7 +15,12 @@ from sve_carddb.domains.registry.preview.review_inputs import (
 from sve_carddb.domains.registry.records import MappingReviewData
 from sve_carddb.workflows.offline import build
 
-from ...support.registry_preview_fixtures import BUILD, REVISION, parents
+from ...support.registry_preview_fixtures import (
+    BUILD,
+    REVISION,
+    import_preview,
+    parents,
+)
 from ...support.registry_snapshot_fixtures import edit_record
 from ...workflows.test_snapshot_offline import prepared as prepared  # ruff: ignore[useless-import-alias] -- full offline build fixture
 from .test_registry import inputs as inputs  # ruff: ignore[useless-import-alias] -- dependency of the frozen registry

@@ -12,7 +12,7 @@ from sve_carddb.core.provenance import BuildContext
 from sve_carddb.core.regions import SourceRegion
 from sve_carddb.domains.catalog.adoption_models import SourceRef
 from sve_carddb.domains.translations.digital import (
-    _phases,
+    card_phases,
     configuration,
     import_digital,
     name_proof,
@@ -588,7 +588,7 @@ def test_choice_source_matches_adopted_evidence(
 )
 def test_recognized_face_layouts_only(fault: str, message: str) -> None:
     with pytest.raises(ValueError, match="^" + message + "$"):
-        _phases(
+        card_phases(
             "sv1" if fault == "char_type" else "svwb",
             {"char_type": True},
             {"super_evo": {}}

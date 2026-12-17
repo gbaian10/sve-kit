@@ -8,11 +8,11 @@ from typing import TYPE_CHECKING
 from urllib.parse import unquote, urlsplit
 
 from sve_carddb.core.regions import SourceRegion
+from sve_carddb.core.urls import canonicalize
+from sve_carddb.core.validate import ValidationError, require_media_type
 from sve_carddb.ingest.archive.manifest import Kind, Manifest, Outcome, RequestResult
 from sve_carddb.ingest.http.client import Client, FetchError, Request, StopCrawlError
-from sve_carddb.ingest.http.validate import ValidationError, require_media_type
 from sve_carddb.ingest.http.writer import Fetched, LocalState, Writer, sha256
-from sve_carddb.ingest.urls import canonicalize
 from sve_carddb.parse.html import parse, select_one
 
 if TYPE_CHECKING:

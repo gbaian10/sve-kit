@@ -12,7 +12,7 @@ from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Literal, override
 
 from sve_carddb.core.json import canonical, digest
-from sve_carddb.core.paths import UnsafePathError
+from sve_carddb.core.paths import UnsafePathError, fsync_dir
 from sve_carddb.ingest.archive import source_archive as archive
 from sve_carddb.ingest.archive.manifest import ExclusiveLock, Manifest, Resource, utcnow
 from sve_carddb.ingest.archive.store import (
@@ -141,7 +141,7 @@ class RefreshWriter(Writer):
         info = self._manifest.backup(path)
         with path.open("rb") as file:
             os.fsync(file.fileno())
-        archive._fsync_dir(path.parent)
+        fsync_dir(path.parent)
         return path, "sha256:" + info.sha256
 
     def _save_snapshot(self, snapshot: tuple[Path, str]) -> None:
@@ -410,7 +410,7 @@ class RefreshWriter(Writer):
                 )
                 if rewritten:
                     temporary.replace(target)
-                    archive._fsync_dir(temporary.parent)
+                    fsync_dir(temporary.parent)
                 else:
                     assert previous is not None
                     temporary.unlink()
@@ -878,7 +878,7 @@ class RefreshWriter(Writer):
             if archive._file_identity(temporary.stat()) != temporary_stat:
                 raise archive.ArchiveRaceError("prepared recovery file changed")
             temporary.replace(target)
-            archive._fsync_dir(target.parent)
+            fsync_dir(target.parent)
         self.touched.add((current.region.value, current.kind.value))
         self._resume_reads()
 

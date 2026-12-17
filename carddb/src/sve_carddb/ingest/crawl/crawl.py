@@ -15,13 +15,9 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import TYPE_CHECKING, NoReturn
 
+from sve_carddb.core.validate import ValidationError, check_image, require_media_type
 from sve_carddb.ingest.archive.manifest import Kind, Link, Outcome, RequestResult
 from sve_carddb.ingest.http.client import FetchError, Request
-from sve_carddb.ingest.http.validate import (
-    ValidationError,
-    check_image,
-    require_media_type,
-)
 from sve_carddb.ingest.http.writer import Fetched, LocalState, sha256
 from sve_carddb.ingest.queries import card_numbers, current_sets, list_root, sets_root
 from sve_carddb.parse.html import MissingElementError

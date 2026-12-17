@@ -140,10 +140,8 @@ class CardExtrasRestriction:
 def require_card_extras_ready(
     db: Database,
     scope: tuple[tuple[str, str], ...],
-    *,
-    strict: bool = False,
 ) -> tuple[CardExtrasRestriction, ...]:
-    """Report manual-only faces; strict checks reject automation/current adoption."""
+    """Report manual-only faces for supplemental evidence still pending review."""
     faces: dict[tuple[str, str], set[str]] = defaultdict(set)
     printings = {row.values["id"]: row.values for row in db.rows("printing")}
     for row in db.rows("printing_face"):
@@ -193,8 +191,4 @@ def require_card_extras_ready(
                     else None,
                 )
             )
-    if strict and restrictions:
-        raise ValueError(
-            "Unresolved supplemental evidence blocks automation or confirmed current"
-        )
     return tuple(sorted(restrictions, key=lambda restriction: restriction.issue_id))

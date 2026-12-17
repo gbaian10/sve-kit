@@ -11,7 +11,6 @@ from sve_carddb.build import Json, create_database, rebuild_database
 from sve_carddb.build.t1 import compile_build
 from sve_carddb.domains.products import (
     Language,
-    import_product_preview,
     load_products,
     populate_families,
     populate_product_preview,
@@ -26,6 +25,7 @@ from ...support.product_fixtures import (
     envelope,
     family,
     first_record,
+    import_product_preview,
     inclusion,
     install,
     items,

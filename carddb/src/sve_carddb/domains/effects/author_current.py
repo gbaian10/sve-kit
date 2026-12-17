@@ -27,7 +27,7 @@ if TYPE_CHECKING:
     from sve_carddb.build import Database, Row, Value
     from sve_carddb.contracts.author_leaves import AuthorIndexRecord
     from sve_carddb.core.regions import Region
-    from sve_carddb.domains.effects.author_expansion import AuthorExpander
+    from sve_carddb.domains.effects.author_inputs import AuthorSchemas
     from sve_carddb.domains.effects.author_set import AuthorInputSet
     from sve_carddb.domains.registry.snapshot import RegistrySnapshot
 
@@ -189,10 +189,10 @@ class CurrentAuthorSources:
         return names
 
     def validate_inputs(
-        self, inputs: AuthorInputSet, expander: AuthorExpander
+        self, inputs: AuthorInputSet, schemas: AuthorSchemas
     ) -> tuple[CardResult, ...]:
         """Validate an in-memory complete inventory before writing any authored file."""
-        validate_author_set(inputs, expander.schemas)
+        validate_author_set(inputs, schemas)
         authored = handwriting(inputs)
         results: list[CardResult] = []
         for record in inputs.index.records:
@@ -224,7 +224,7 @@ class CurrentAuthorSources:
                 "scope": "shared",
                 "cards": {number: card},
             }
-            expander.schemas.expanded(canonical(tree), context=record)
+            schemas.expanded(canonical(tree), context=record)
             violation = lint(tree, authored.cards[number].get("lint_exceptions", []))
             if violation is None:
                 results.append(CardAccepted(record, tree, payload))

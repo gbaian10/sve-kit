@@ -18,6 +18,7 @@ from typer.testing import CliRunner
 from sve_carddb import cli
 from sve_carddb.core.paths import UnsafePathError
 from sve_carddb.core.regions import SourceRegion
+from sve_carddb.core.validate import ValidationError
 from sve_carddb.ingest.archive.manifest import (
     ExclusiveLock,
     Kind,
@@ -44,7 +45,6 @@ from sve_carddb.ingest.http.client import (
     StopCrawlError,
 )
 from sve_carddb.ingest.http.throttle import CircuitBreaker, Throttle
-from sve_carddb.ingest.http.validate import ValidationError
 from sve_carddb.ingest.http.writer import PathConflictError, Writer, sha256
 from tests.support.manifest_history import request_outcomes
 

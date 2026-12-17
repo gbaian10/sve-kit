@@ -9,7 +9,7 @@ from sve_carddb.build import create_database
 from sve_carddb.build.t1 import compile_build
 from sve_carddb.core.json import canonical
 from sve_carddb.domains import physical_sources
-from sve_carddb.domains.registry.preview import import_preview, plan_preview
+from sve_carddb.domains.registry.preview import plan_preview
 from sve_carddb.domains.registry.records import ArtData, ArtUse, PrintingData
 from sve_carddb.domains.registry.snapshot import load_registry
 from sve_carddb.domains.registry.storage import Entry, Shard
@@ -37,7 +37,7 @@ from sve_carddb.parse.pages import official_jp
 
 from ...ingest.test_source_archive import _put, _resource
 from ...support.adoption_fixtures import commit
-from ...support.registry_preview_fixtures import BUILD, parents
+from ...support.registry_preview_fixtures import BUILD, import_preview, parents
 from .test_registry import inputs as inputs  # ruff: ignore[useless-import-alias] -- dependency of case
 from .test_registry_preview_en_sources import frozen_registry as frozen_registry  # ruff: ignore[useless-import-alias] -- dependency of case
 from .test_review_renewal import case as case  # ruff: ignore[useless-import-alias] -- shared minimal Git and sealed source fixture

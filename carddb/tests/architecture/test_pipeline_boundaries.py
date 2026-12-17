@@ -30,8 +30,6 @@ PARSE_ALLOWED = (
     "sve_carddb.core",
     "sve_carddb.contracts",
     "sve_carddb.parse",
-    "sve_carddb.ingest.urls",
-    "sve_carddb.ingest.http.validate",
 )
 
 
@@ -55,6 +53,12 @@ def forbidden_imports(
             )
         )
     }
+    if within(module_name, "sve_carddb.core"):
+        forbidden.update(
+            module
+            for module in imports
+            if module != "sve_carddb" and not within(module, "sve_carddb.core")
+        )
     if within(module_name, "sve_carddb.ingest") and not within(
         module_name, "sve_carddb.ingest.crawl"
     ):
@@ -68,14 +72,7 @@ def forbidden_imports(
             if module != "sve_carddb"
             and (
                 within(module, "sve_carddb.core.authored")
-                or (
-                    module
-                    not in {
-                        "sve_carddb.ingest",
-                        "sve_carddb.ingest.http",
-                    }
-                    and not any(within(module, prefix) for prefix in PARSE_ALLOWED)
-                )
+                or not any(within(module, prefix) for prefix in PARSE_ALLOWED)
             )
         )
     if any(
@@ -110,9 +107,9 @@ def test_completed_pipeline_dependencies(path: Path) -> None:
 @pytest.mark.parametrize(
     ("module_name", "source"),
     [
+        ("sve_carddb.core.urls", "from sve_carddb.ingest.crawl import crawl"),
         ("sve_carddb.ingest", "from sve_carddb.ingest.crawl import crawl"),
         ("sve_carddb.ingest.queries", "from sve_carddb.ingest.crawl import crawl"),
-        ("sve_carddb.ingest.urls", "from sve_carddb.ingest.crawl import crawl"),
         ("sve_carddb.ingest.config", "from sve_carddb.ingest import crawl"),
         ("sve_carddb.ingest.http", "from sve_carddb.ingest import crawl"),
         ("sve_carddb.ingest.archive", "from .. import crawl"),
@@ -159,9 +156,6 @@ def test_boundary_detects_reverse_imports(module_name: str, source: str) -> None
     ("module_name", "source"),
     [
         ("sve_carddb.parse", "from .pages import extract_en"),
-        ("sve_carddb.parse", "from sve_carddb.ingest.http import validate"),
-        ("sve_carddb.parse", "from sve_carddb.ingest import urls"),
-        ("sve_carddb.parse", "from sve_carddb.ingest.http.validate import decode_html"),
         ("sve_carddb.parse", "from sve_carddb.core.regions import Region"),
         ("sve_carddb.ingest.archive", "from sve_carddb.parse.html import parse"),
         ("sve_carddb.ingest.http", "from sve_carddb.ingest.archive import manifest"),
@@ -178,19 +172,6 @@ def test_boundary_detects_reverse_imports(module_name: str, source: str) -> None
 )
 def test_boundary_allows_shared_helpers(module_name: str, source: str) -> None:
     assert not forbidden_imports(source, module_name)
-
-
-def test_parse_cannot_reach_crawl_through_urls() -> None:
-    assert not forbidden_imports(
-        "from sve_carddb.ingest import urls",
-        "sve_carddb.parse.pages.official_jp",
-        package="sve_carddb.parse.pages",
-    )
-    assert forbidden_imports(
-        "from .crawl import crawl",
-        "sve_carddb.ingest.urls",
-        package="sve_carddb.ingest",
-    ) == {"sve_carddb.ingest.crawl", "sve_carddb.ingest.crawl.crawl"}
 
 
 def css_first_lines(source: str) -> list[int]:

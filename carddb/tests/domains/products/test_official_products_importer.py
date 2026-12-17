@@ -12,12 +12,7 @@ from sve_carddb.build import create_database
 from sve_carddb.build.source_rows import source_values
 from sve_carddb.build.t1 import compile_build
 from sve_carddb.core.json import canonical
-from sve_carddb.domains.products import (
-    import_product_preview,
-    load_products,
-    populate_product_preview,
-    product_preview_uses,
-)
+from sve_carddb.domains.products import load_products, populate_product_preview
 from sve_carddb.domains.products.archive import FrozenProducts
 from sve_carddb.domains.products.plan import plan_official_products
 from sve_carddb.domains.registry.build import build
@@ -40,6 +35,7 @@ from sve_carddb.parse.pages.extract_en import extract_card as extract_en
 from sve_carddb.parse.pages.extract_jp import extract_card
 
 from ...support.identity_evidence_fixtures import MemoryEvidence
+from ...support.product_fixtures import import_product_preview
 from ...support.product_identity_fixtures import (
     LANGUAGES,
     IdentityFixture,
@@ -647,35 +643,6 @@ def test_importer_authored_revision_must_equal_identity_revision(
             )
         assert not db.rows("printing")
         assert not db.rows("product")
-
-
-def test_official_type_catalog_must_equal_imported_family_catalog(
-    identity_fixture: IdentityFixture,
-) -> None:
-    from ...support.product_fixtures import envelope, family, install, obj  # ruff: ignore[import-outside-top-level] -- load distinct validated catalogs with different confirmed kinds
-
-    fixture = identity_fixture
-    imported_catalog = fixture.catalog
-    record = family("TEST")
-    obj(record["data"]).update(public_code="Test-A", kind="deck")
-    install(fixture.root, "products/family/TEST/001.yaml", envelope([record]))
-    fixture.catalog = load_products(fixture.root, registry=fixture.preview.snapshot)
-    fixture.revision = commit(fixture.root)
-    official = fixture.official()
-    assert official.identities.catalog == fixture.catalog
-    assert official.identities.catalog != imported_catalog
-    assert official.products[0].data.product_type == "deck"
-    stores = {"test-store": fixture.store}
-    assert product_preview_uses(
-        fixture.catalog, fixture.preview, stores, official=official
-    )
-    with pytest.raises(
-        ValueError,
-        match=r"^Official product types and families require the same catalog$",
-    ):
-        product_preview_uses(
-            imported_catalog, fixture.preview, stores, official=official
-        )
 
 
 def test_proposed_family_does_not_supply_official_product_type(

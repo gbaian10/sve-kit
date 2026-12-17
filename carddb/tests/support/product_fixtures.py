@@ -6,13 +6,19 @@ from typing import TYPE_CHECKING
 import pytest
 from pydantic import JsonValue
 
-from sve_carddb.domains.products import Language
+from sve_carddb.domains.products import Language, populate_product_preview
 
 from .fixture_files import FrozenFiles, freeze_files, restore_files
 from .yaml_fixtures import yaml_emitter
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from pathlib import Path
+
+    from sve_carddb.build import Database
+    from sve_carddb.core.provenance import BuildContext, InputRecord
+    from sve_carddb.domains.products import OfficialProducts, ProductSnapshot
+    from sve_carddb.domains.registry.preview import PreviewPlan
 
 Object = dict[str, JsonValue]
 LANGUAGES = (Language(code="ja", fallback_order=(), display_name="Japanese"),)
@@ -132,3 +138,27 @@ def product_files(tmp_path_factory: pytest.TempPathFactory) -> FrozenFiles:
 def product_root(registry_root: Path, product_files: FrozenFiles) -> Path:
     restore_files(product_files, registry_root)
     return registry_root
+
+
+def import_product_preview(  # ruff: ignore[too-many-arguments] -- mirrors populate_product_preview
+    db: Database,
+    catalog: ProductSnapshot,
+    plan: PreviewPlan,
+    *,
+    authored_revision: str,
+    build: BuildContext,
+    languages: tuple[Language, ...] = (),
+    stores: Mapping[str, Path] | None = None,
+    official: OfficialProducts | None = None,
+) -> InputRecord:
+    with db.transaction():
+        return populate_product_preview(
+            db,
+            catalog,
+            plan,
+            authored_revision=authored_revision,
+            build=build,
+            languages=languages,
+            stores=stores,
+            official=official,
+        )

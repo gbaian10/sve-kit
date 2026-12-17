@@ -5,10 +5,10 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from sve_carddb.core.json import canonical
+from sve_carddb.core.validate import decode_html
 from sve_carddb.domains.registry.projection import en_card, jp_card
 from sve_carddb.domains.registry.records import Observation
 from sve_carddb.domains.registry.review import observation
-from sve_carddb.ingest.http.validate import decode_html
 from sve_carddb.parse.html import Queryable, parse, select_all, select_one
 from sve_carddb.parse.pages import extract_en, extract_jp, official_en, official_jp
 

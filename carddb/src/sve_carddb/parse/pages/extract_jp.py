@@ -9,7 +9,7 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
-from sve_carddb.ingest.http.validate import ValidationError, decode_html
+from sve_carddb.core.validate import ValidationError, decode_html
 from sve_carddb.parse.html import (
     Queryable,
     attribute,
@@ -154,7 +154,7 @@ def _face(inner: LexborNode, *, number: str) -> Face:
         name=name,
         card_class=_required(info, "クラス"),
         card_type=_required(info, "カード種類"),
-        traits=_traits(trait_raw),
+        traits=split_traits(trait_raw),
         rarity=_required(info, "レアリティ"),
         product=info.get("収録商品"),
         title=info.get("タイトル"),
@@ -202,7 +202,8 @@ def _stats(inner: LexborNode) -> dict[str, str]:
     return stats
 
 
-def _traits(value: str) -> list[str]:
+def split_traits(value: str) -> list[str]:
+    """Split a printed trait list on its separator, rejecting malformed lists."""
     if value == "-":
         return []
     parts = cast("list[str]", _TRAIT_PART.findall(value))

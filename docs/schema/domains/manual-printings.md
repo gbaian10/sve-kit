@@ -68,7 +68,6 @@ record 恰為 `{kind: manual_printing, owner, data}`，`record_key = manual_prin
 | en | 60001–94999 | 95000–99999 |
 
 1–20000 仍保留、60000 仍未分配。`ids/index.yaml`（`format: 2`）僅保存官方 `next_int_id`；現行 index 不接受 `next_unlisted_int_id`。
-歷史 v1／v2 index 仍可讀以重播身分修復的 basis；v2 保留原有兩組游標，不將它們轉成 v3。
 地區仍讀 `printing.region`，不從號碼反推。
 
 人工版次的每筆記錄與 `manual-printings append --spec` 輸入都必須明定 `int_id`。工具只配發永久字串 ID，

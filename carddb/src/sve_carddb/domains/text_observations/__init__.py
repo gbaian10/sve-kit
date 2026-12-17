@@ -1,11 +1,7 @@
 """Report-only text staging, pending current candidates and regional output closure."""
 
 from sve_carddb.domains.text_observations.archive import FrozenTexts, RegionalTexts
-from sve_carddb.domains.text_observations.composition import (
-    TextObservations,
-    TextViews,
-    text_preview_uses,
-)
+from sve_carddb.domains.text_observations.composition import TextObservations, TextViews
 from sve_carddb.domains.text_observations.configuration import text_configuration
 from sve_carddb.domains.text_observations.models import FaceContent, TextCard
 from sve_carddb.domains.text_observations.plan import TextPlan, plan_text_observations
@@ -23,5 +19,4 @@ __all__ = [
     "Vocabulary",
     "plan_text_observations",
     "text_configuration",
-    "text_preview_uses",
 ]

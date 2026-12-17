@@ -9,11 +9,7 @@ from sve_carddb.build import create_database
 from sve_carddb.build.source_rows import insert_raw_sources, source_values
 from sve_carddb.build.t1 import compile_build
 from sve_carddb.core.provenance import SourceUse, input_record
-from sve_carddb.domains.products import (
-    import_product_preview,
-    load_products,
-    populate_product_preview,
-)
+from sve_carddb.domains.products import load_products, populate_product_preview
 from sve_carddb.domains.registry.preview import plan_preview
 from sve_carddb.domains.registry.records import AllocationData, PrintingData
 
@@ -23,7 +19,7 @@ from ..support.build_input_fixtures import (
     frozen_provider,
     reference_identity_source,
 )
-from ..support.product_fixtures import LANGUAGES
+from ..support.product_fixtures import LANGUAGES, import_product_preview
 from ..support.product_fixtures import product_root as product_root  # ruff: ignore[useless-import-alias] -- shared fixture
 from ..support.registry_preview_fixtures import BUILD, REVISION
 from ..support.registry_snapshot_fixtures import registry_root as registry_root  # ruff: ignore[useless-import-alias] -- fixture dependency

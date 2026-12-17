@@ -29,9 +29,9 @@ from sve_carddb.export.reader import read_snapshot
 from sve_carddb.export.transport import (
     Batch,
     Brotli,
+    Files,
     Ownership,
     Snapshot,
-    _Files,
     export_snapshot,
 )
 from sve_carddb.export.transport.compression import compress, python_brotli
@@ -433,7 +433,7 @@ def test_primary_key_boundary_rejects_duplicates(
 
 def test_file_key_collision_preserves_the_first_payload() -> None:
     with ThreadPoolExecutor(max_workers=1) as pool:
-        files = _Files(None, pool)
+        files = Files(None, pool)
         first = files.add("config", "config", {"synthetic": "first"}, [])
         original = files.raw["config"]
         with pytest.raises(ValueError, match="Duplicate logical file key"):

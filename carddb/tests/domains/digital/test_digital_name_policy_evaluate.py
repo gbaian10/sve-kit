@@ -423,7 +423,7 @@ def test_unknown_owner_with_borrowed_reference_is_rejected(
 
 @pytest.mark.parametrize("fault", ["name", "target", "parent"])
 def test_catalogue_refusals_are_reachable(baseline: PolicyFixture, fault: str) -> None:
-    from sve_carddb.domains.digital.name_policies.evaluate import _parents  # ruff: ignore[import-outside-top-level] -- checks the catalogue parent boundary directly
+    from sve_carddb.domains.digital.name_policies.evaluate import check_parent_closure  # ruff: ignore[import-outside-top-level] -- checks the catalogue parent boundary directly
 
     links = baseline.snapshot().links
     assert links is not None
@@ -435,7 +435,7 @@ def test_catalogue_refusals_are_reachable(baseline: PolicyFixture, fault: str) -
         with pytest.raises(
             ValueError, match=r"^Digital-name catalogue parent closure mismatch$"
         ):
-            _parents(full, "sv1")
+            check_parent_closure(full, "sv1")
         return
     document = links.model_dump(mode="json")
     content = object_value(document["content"])

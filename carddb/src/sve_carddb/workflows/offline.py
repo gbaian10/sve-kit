@@ -45,7 +45,7 @@ from sve_carddb.domains.effects.author_current import (
     CurrentAuthorSources,
     english_only_cards,
 )
-from sve_carddb.domains.effects.author_expansion import AuthorExpander
+from sve_carddb.domains.effects.author_inputs import AuthorSchemas
 from sve_carddb.domains.effects.author_set import load_author_set
 from sve_carddb.domains.effects.programs import populate as populate_programs
 from sve_carddb.domains.manual_printings import (
@@ -240,11 +240,9 @@ def registry_provider(inputs: Inputs, batches: FrozenBatches) -> FrozenRegions:
     )
 
 
-def registry_snapshot(
-    inputs: Inputs, *, authored: Path | None = None
-) -> RegistrySnapshot:
+def registry_snapshot(inputs: Inputs) -> RegistrySnapshot:
     """Read the published registry and the effective values already checked on write."""
-    root = authored if authored is not None else authored_root(inputs.repo)
+    root = authored_root(inputs.repo)
     if read_transition_files(root).shards:
         if inputs.registry_review_inputs is None:
             raise ValueError(
@@ -680,15 +678,15 @@ def build(  # ruff: ignore[too-many-locals, complex-structure, too-many-statemen
         configuration |= names.configuration(inputs)
     if image_index is not None:
         configuration["image_index"] = digest(image_index.content())
-    expander = None
+    schemas = None
     author_inputs = None
     root = authored_root(inputs.repo)
     if any(
         (root / "rules" / area).exists() or (root / "rules" / area).is_symlink()
         for area in ("effects-index", "author-effects", "effect-bodies")
     ):
-        expander = AuthorExpander(inputs.repo / "dsl")
-        author_inputs = load_author_set(root, expander.schemas)
+        schemas = AuthorSchemas(inputs.repo / "dsl")
+        author_inputs = load_author_set(root, schemas)
         configuration["author_programs"] = {
             "files": {
                 item.path: item.input_hash
@@ -948,13 +946,13 @@ def build(  # ruff: ignore[too-many-locals, complex-structure, too-many-statemen
         mark("views + decisions")
         program_printings = None
         if author_inputs is not None and author_inputs.index.records:
-            assert expander is not None
+            assert schemas is not None
             with db.transaction():
                 program_printings = populate_programs(
                     db,
                     CurrentAuthorSources(db, english_only_cards(identity.snapshot)),
                     author_inputs,
-                    expander,
+                    schemas,
                 )
             mark("db: admitted author programs")
         mechanic_report = None

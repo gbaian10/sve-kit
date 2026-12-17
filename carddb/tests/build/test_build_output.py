@@ -47,7 +47,7 @@ def test_failed_rename_cleans_temporary_output(
         assert target == destination
         raise OSError("Synthetic rename failure")
 
-    monkeypatch.setattr(build_output, "_rename_no_replace", fail_rename)
+    monkeypatch.setattr(build_output, "rename_no_replace", fail_rename)
     with create_database(compiled()) as db:
         with pytest.raises(OSError, match="Synthetic rename failure"):
             save(db, destination, b"{}", {})

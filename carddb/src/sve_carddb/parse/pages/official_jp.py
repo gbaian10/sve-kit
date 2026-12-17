@@ -11,8 +11,8 @@ from urllib.parse import quote, unquote, urljoin, urlsplit
 
 from sve_carddb.core.paths import relpath
 from sve_carddb.core.regions import SourceRegion
-from sve_carddb.ingest.http.validate import ValidationError, decode_html
-from sve_carddb.ingest.urls import canonicalize
+from sve_carddb.core.urls import canonicalize
+from sve_carddb.core.validate import ValidationError, decode_html
 from sve_carddb.parse.html import (
     Queryable,
     attribute,

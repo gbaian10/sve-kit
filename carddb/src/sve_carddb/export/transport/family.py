@@ -22,7 +22,7 @@ from sve_carddb.export.transport.wire import container, encode
 
 if TYPE_CHECKING:
     from sve_carddb.contracts.profiles import Profile
-    from sve_carddb.export.transport import _Files
+    from sve_carddb.export.transport import Files
 
 
 def file_reference(file: dict[str, JsonValue]) -> dict[str, JsonValue]:
@@ -453,7 +453,7 @@ class FamilyLayout:
             raise ValueError("public-annotation/owner") from None
 
     def seal(
-        self, files: _Files, config: Row, profile: Profile, regions: tuple[str, ...]
+        self, files: Files, config: Row, profile: Profile, regions: tuple[str, ...]
     ) -> None:
         """Seal strong dependencies before publishing exact one-hop source references."""
         self._prepare()
@@ -526,7 +526,7 @@ class FamilyLayout:
         self._seal_card_locations(files, profile, regions)
 
     def _seal_card_locations(
-        self, files: _Files, profile: Profile, regions: tuple[str, ...]
+        self, files: Files, profile: Profile, regions: tuple[str, ...]
     ) -> None:
         basics = (
             (scope.region, scope.key, piece.table, piece.rows)

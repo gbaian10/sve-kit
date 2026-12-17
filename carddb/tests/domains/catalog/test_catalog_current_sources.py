@@ -40,7 +40,7 @@ RUNTIME = (
     "carddb/pyproject.toml",
     "carddb/src/sve_carddb/domains/catalog/adoption_sources.py",
     "carddb/src/sve_carddb/parse/html.py",
-    "carddb/src/sve_carddb/ingest/http/validate.py",
+    "carddb/src/sve_carddb/core/validate.py",
     "carddb/src/sve_carddb/parse/pages/official_jp.py",
     "carddb/src/sve_carddb/parse/pages/official_en.py",
     "carddb/src/sve_carddb/parse/pages/extract_jp.py",

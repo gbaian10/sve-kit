@@ -20,7 +20,7 @@ from sve_carddb.domains.products.identity_models import (
     ProductLink,
     SourceBlock,
 )
-from sve_carddb.domains.products.loader import _safe_file
+from sve_carddb.domains.products.loader import require_safe_file
 from sve_carddb.domains.products.models import Evidence, ProductRecord
 from sve_carddb.domains.products.official import PARSER, ProductPage
 from sve_carddb.ingest.archive.frozen_sources import FrozenBatches
@@ -171,7 +171,7 @@ def _inventory(root: Path) -> list[str]:
 
 def _shard(root: Path, name: str) -> IdentityFile:
     path = root / name
-    _safe_file(root, path)
+    require_safe_file(root, path)
     exact = path.read_bytes()
     if len(exact) >= MAX_BYTES:
         raise ValueError("Product identity shard exceeds size limit")

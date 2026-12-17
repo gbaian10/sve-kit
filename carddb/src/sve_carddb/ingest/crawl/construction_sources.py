@@ -7,6 +7,8 @@ from typing import TYPE_CHECKING, Literal
 from urllib.parse import urlsplit
 
 from sve_carddb.core.regions import SourceRegion
+from sve_carddb.core.urls import canonicalize
+from sve_carddb.core.validate import require_media_type
 from sve_carddb.ingest.archive.manifest import Kind, Outcome, RequestResult
 from sve_carddb.ingest.config import BROWSER_USER_AGENT
 from sve_carddb.ingest.http.client import (
@@ -17,9 +19,7 @@ from sve_carddb.ingest.http.client import (
     StopCrawlError,
 )
 from sve_carddb.ingest.http.throttle import CircuitBreaker
-from sve_carddb.ingest.http.validate import require_media_type
 from sve_carddb.ingest.http.writer import Fetched, LocalState, sha256
-from sve_carddb.ingest.urls import canonicalize
 from sve_carddb.parse.html import MissingElementError
 from sve_carddb.parse.pages.construction_outline import parse_construction_outline
 
