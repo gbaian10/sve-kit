@@ -8,7 +8,7 @@ import pytest
 from sve_carddb.core.json import array, canonical, object_value, parse
 from sve_carddb.core.provenance import BuildContext
 from sve_carddb.domains.digital.links.importer import Inputs, populate_links
-from sve_carddb.domains.digital.name_policies.application import _counterparts
+from sve_carddb.domains.digital.name_policies.application import counterpart_candidates
 from sve_carddb.domains.translations.digital import configuration
 from sve_carddb.domains.translations.names.sources import NameOwner
 
@@ -71,7 +71,7 @@ def test_counterpart_uses_each_linked_phase_and_rechecks_printing(
         owner = NameOwner(
             "face_revision", str(db.rows("face_revision")[0].values["id"])
         )
-        candidates = _counterparts(db, case.sources(), owner, result)
+        candidates = counterpart_candidates(db, case.sources(), owner, result)
         assert len(candidates) == 2
         assert {c.origin for c in candidates} == {"official_svwb"}
         assert len({c.decision_id for c in candidates}) == 2
@@ -79,7 +79,11 @@ def test_counterpart_uses_each_linked_phase_and_rechecks_printing(
         proof = case.fixture.owner().name_ref
         assert proof is not None
         assert (
-            len(_counterparts(db, case.sources(), printing, result, name_ref=proof))
+            len(
+                counterpart_candidates(
+                    db, case.sources(), printing, result, name_ref=proof
+                )
+            )
             == 2
         )
         db.update(
@@ -87,7 +91,10 @@ def test_counterpart_uses_each_linked_phase_and_rechecks_printing(
             {"printing_id": printing.identifier, "face_id": printing.face_id},
             {"printed_text_state": "unknown", "printed_name_unit_id": None},
         )
-        assert _counterparts(db, case.sources(), printing, result, name_ref=proof) == ()
+        assert (
+            counterpart_candidates(db, case.sources(), printing, result, name_ref=proof)
+            == ()
+        )
         with pytest.raises(
             ValueError,
             match=r"^Digital-link owner reference differs from its own name$",
@@ -111,7 +118,7 @@ def test_counterpart_uses_each_linked_phase_and_rechecks_printing(
             dict(own) | {"id": "third-revision", "face_id": "third-face"},
         )
         assert (
-            _counterparts(
+            counterpart_candidates(
                 db, case.sources(), NameOwner("face_revision", "third-revision"), result
             )
             == ()

@@ -17,6 +17,7 @@ from sve_carddb.contracts.four_layer import (
     hash_payload,
 )
 from sve_carddb.core.json import canonical, digest
+from sve_carddb.core.validate import ValidationError
 from sve_carddb.domains.translations.english_records import (
     EnglishTargetRecord,
     EnglishUseRecord,
@@ -30,7 +31,6 @@ from sve_carddb.domains.translations.four_layer_storage import (
     write_annotation,
 )
 from sve_carddb.ingest.archive.source_archive import ArchiveError
-from sve_carddb.ingest.http.validate import ValidationError
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

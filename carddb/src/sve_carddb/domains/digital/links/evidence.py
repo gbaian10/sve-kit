@@ -11,7 +11,7 @@ from sve_carddb.core.models import Text
 from sve_carddb.core.provenance import SourceUse, Version
 from sve_carddb.domains.catalog.adoption_models import Batch, ReviewContext, SourceRef
 from sve_carddb.domains.registry.records import CardData, FaceData, PrintingData
-from sve_carddb.domains.translations.digital import _phases
+from sve_carddb.domains.translations.digital import card_phases
 from sve_carddb.domains.translations.sources import Sources, pointer
 from sve_carddb.parse.pages.official_jp import card_url
 
@@ -76,7 +76,7 @@ def inventory(  # ruff: ignore[complex-structure,too-many-locals] -- both API la
                 raise ValueError("Digital inventory official ID width mismatch")
             if game == "svwb" and base.rsplit("/", 1)[1] != official:
                 raise ValueError("Digital inventory key differs from official ID")
-            phases = _phases(game, common, item)
+            phases = card_phases(game, common, item)
             field = "card_name" if game == "sv1" else "name"
             text = common.get(field)
             if text is not None and not isinstance(text, str):

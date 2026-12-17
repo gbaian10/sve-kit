@@ -15,7 +15,7 @@ from dataclasses import dataclass, replace
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
-from sve_carddb.core.paths import UnsafePathError
+from sve_carddb.core.paths import UnsafePathError, fsync_dir
 from sve_carddb.ingest.archive.manifest import (
     Kind,
     Manifest,
@@ -306,7 +306,7 @@ class Writer:
                 os.link(temp, target, follow_symlinks=False)
             else:
                 temp.replace(target)
-            _fsync_dir(target.parent)
+            fsync_dir(target.parent)
         except OSError as exc:
             if exc.errno == errno.ENOSPC:
                 msg = f"disk full while writing {fetched.path}"
@@ -339,11 +339,3 @@ def _require_size(path: Path, expected: int) -> None:
 
 def _is_compressed(resource: Resource) -> bool:
     return resource.path.suffix == ".zst"
-
-
-def _fsync_dir(directory: Path) -> None:
-    fd = os.open(directory, os.O_RDONLY)
-    try:
-        os.fsync(fd)
-    finally:
-        os.close(fd)

@@ -11,8 +11,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from sve_carddb.core.json import canonical, digest, parse
+from sve_carddb.core.paths import fsync_dir, rename_no_replace
 from sve_carddb.ingest.archive.manifest import Manifest, ManifestError
-from sve_carddb.ingest.archive.source_archive import _fsync_dir, _rename_no_replace
 from sve_carddb.ingest.archive.source_import.models import (
     Content,
     Mapping,
@@ -43,6 +43,7 @@ PROGRAM_FILES = (
     "carddb/src/sve_carddb/core/paths.py",
     "carddb/src/sve_carddb/core/provenance.py",
     "carddb/src/sve_carddb/core/regions.py",
+    "carddb/src/sve_carddb/core/urls.py",
     "carddb/src/sve_carddb/domains/__init__.py",
     "carddb/src/sve_carddb/domains/registry/__init__.py",
     "carddb/src/sve_carddb/domains/registry/records.py",
@@ -56,7 +57,6 @@ PROGRAM_FILES = (
     "carddb/src/sve_carddb/ingest/archive/source_import/importer.py",
     "carddb/src/sve_carddb/ingest/archive/source_import/models.py",
     "carddb/src/sve_carddb/ingest/archive/store.py",
-    "carddb/src/sve_carddb/ingest/urls.py",
     "carddb/src/sve_carddb/parse/__init__.py",
     "carddb/src/sve_carddb/parse/html.py",
     "pyproject.toml",
@@ -299,7 +299,7 @@ def _write(path: Path, raw: bytes) -> None:
         stream.write(raw)
         stream.flush()
         os.fsync(stream.fileno())
-    _fsync_dir(path.parent)
+    fsync_dir(path.parent)
 
 
 def register(plan: Plan, output: Path, program_root: Path) -> dict[str, str | int]:
@@ -326,16 +326,16 @@ def register(plan: Plan, output: Path, program_root: Path) -> dict[str, str | in
                 raise ManifestError("New import manifest failed integrity check")
         with target.open("rb") as stream:
             os.fsync(stream.fileno())
-        _fsync_dir(target.parent)
+        fsync_dir(target.parent)
         _write(stage / ".source-import", plan.id.encode())
         for directory in sorted(
             (item for item in stage.rglob("*") if item.is_dir()), reverse=True
         ):
-            _fsync_dir(directory)
-        _fsync_dir(stage)
+            fsync_dir(directory)
+        fsync_dir(stage)
         _recheck(plan)
-        _rename_no_replace(stage, output)
-        _fsync_dir(output.parent)
+        rename_no_replace(stage, output)
+        fsync_dir(output.parent)
     finally:
         if stage.exists():
             shutil.rmtree(stage)

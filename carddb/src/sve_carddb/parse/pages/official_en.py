@@ -10,7 +10,7 @@ from urllib.parse import quote, urlsplit
 
 from sve_carddb.core.paths import relpath
 from sve_carddb.core.regions import SourceRegion
-from sve_carddb.ingest.urls import canonicalize
+from sve_carddb.core.urls import canonicalize
 from sve_carddb.parse.pages import official_jp as jp
 
 if TYPE_CHECKING:

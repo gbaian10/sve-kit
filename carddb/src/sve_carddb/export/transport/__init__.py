@@ -83,7 +83,7 @@ def _compressed_bytes(blob: Blob) -> Record:
     }
 
 
-class _Files:
+class Files:
     def __init__(self, brotli: Brotli | None, pool: ThreadPoolExecutor) -> None:
         self.brotli = brotli
         self.pool = pool
@@ -209,7 +209,7 @@ def export_snapshot(
         raise ValueError("Public region is outside the explicit manifest scope")
     layout = Layout(compact_names(projection.tables), ownership, count, payload_version)
     with ThreadPoolExecutor(max_workers=2) as shards:
-        files = _Files(brotli, shards)
+        files = Files(brotli, shards)
         config = files.add(
             "config",
             "config",

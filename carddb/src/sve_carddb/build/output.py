@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING
 
 from sve_carddb.core.json import canonical
-from sve_carddb.ingest.archive.source_archive import _fsync_dir, _rename_no_replace
+from sve_carddb.core.paths import fsync_dir, rename_no_replace
 
 if TYPE_CHECKING:
     from pydantic import JsonValue
@@ -27,6 +27,6 @@ def save(db: Database, destination: Path, inputs: bytes, report: JsonValue) -> N
         for path in candidate.iterdir():
             with path.open("rb") as file:
                 os.fsync(file.fileno())
-        _fsync_dir(candidate)
-        _rename_no_replace(candidate, destination)
-        _fsync_dir(destination.parent)
+        fsync_dir(candidate)
+        rename_no_replace(candidate, destination)
+        fsync_dir(destination.parent)

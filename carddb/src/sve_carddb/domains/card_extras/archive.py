@@ -6,11 +6,11 @@ from typing import TYPE_CHECKING
 from urllib.parse import parse_qsl, urljoin, urlsplit
 
 from sve_carddb.core.json import digest
+from sve_carddb.core.validate import decode_html
 from sve_carddb.domains import physical_sources
 from sve_carddb.domains.card_extras.dates import parse_en_date
 from sve_carddb.domains.card_extras.models import CardPage, QAEntry, RelatedLink
 from sve_carddb.ingest.archive.frozen_sources import FrozenSources
-from sve_carddb.ingest.http.validate import decode_html
 from sve_carddb.parse.html import Queryable, attribute, parse, require_one, select_all
 from sve_carddb.parse.pages import official_en, official_jp
 from sve_carddb.parse.pages.extract_en import qa_text as en_qa_text

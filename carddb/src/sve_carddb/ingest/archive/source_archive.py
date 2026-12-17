@@ -1,6 +1,5 @@
 """Immutable raw-source batches built from a locked crawl manifest."""
 
-import ctypes
 import errno
 import hashlib
 import os
@@ -16,7 +15,7 @@ from typing import TYPE_CHECKING, Literal
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from sve_carddb.core.json import canonical, digest, parse
-from sve_carddb.core.paths import UnsafePathError
+from sve_carddb.core.paths import UnsafePathError, fsync_dir, rename_no_replace
 from sve_carddb.core.regions import SourceRegion
 from sve_carddb.ingest.archive.manifest import (
     READABLE_SCHEMA_VERSIONS,
@@ -36,8 +35,6 @@ _CHUNK = 1024 * 1024
 _HEX = frozenset("0123456789abcdef")
 _HEX_LENGTH = 64
 _HASH_LENGTH = len("sha256:") + _HEX_LENGTH
-_AT_FDCWD = -100
-_RENAME_NOREPLACE = 1
 _LINK_FALLBACK_ERRNOS = {errno.EXDEV, errno.EPERM, errno.EACCES, errno.EOPNOTSUPP}
 
 
@@ -610,7 +607,7 @@ def _write_new(path: Path, data: bytes) -> None:
         output.write(data)
         output.flush()
         os.fsync(output.fileno())
-    _fsync_dir(path.parent)
+    fsync_dir(path.parent)
 
 
 def _mkdir_safe(path: Path) -> None:
@@ -625,15 +622,7 @@ def _mkdir_safe(path: Path) -> None:
         current = current.parent
     for directory in reversed(missing):
         directory.mkdir(exist_ok=True)
-        _fsync_dir(directory.parent)
-
-
-def _fsync_dir(path: Path) -> None:
-    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
-    try:
-        os.fsync(fd)
-    finally:
-        os.close(fd)
+        fsync_dir(directory.parent)
 
 
 def _canonical_model(value: _Model) -> bytes:
@@ -663,7 +652,7 @@ def _install_bytes(path: Path, data: bytes) -> None:
             if path.is_symlink() or path.read_bytes() != data:
                 msg = f"immutable archive metadata differs: {path}"
                 raise ArchiveError(msg) from None
-        _fsync_dir(path.parent)
+        fsync_dir(path.parent)
     finally:
         temporary.unlink(missing_ok=True)
 
@@ -678,7 +667,7 @@ def _install_link(
         if not trusted_existing:
             msg = f"archive path appeared unexpectedly: {target}"
             raise ArchiveError(msg) from None
-    _fsync_dir(target.parent)
+    fsync_dir(target.parent)
 
 
 def _evidence(resource: Resource) -> ResourceEvidence:
@@ -944,7 +933,7 @@ def _publish(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
     _write_new(batch / "inventory.json", inventory_bytes)
     seal = Seal(inventory_sha256=batch_id, inventory_bytes=len(inventory_bytes))
     _write_new(batch / "seal.json", _canonical_model(seal))
-    _fsync_dir(batch)
+    fsync_dir(batch)
     destination = store.root / "batches" / _hex(batch_id)
     _mkdir_safe(destination.parent)
     if destination.exists():
@@ -952,8 +941,8 @@ def _publish(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
             msg = f"existing batch ID has different inventory: {batch_id}"
             raise ArchiveError(msg)
     else:
-        _rename_no_replace(batch, destination)
-        _fsync_dir(destination.parent)
+        rename_no_replace(batch, destination)
+        fsync_dir(destination.parent)
     return BatchResult(
         batch_id=batch_id,
         inventory=inventory,
@@ -964,27 +953,6 @@ def _publish(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
             pin.resource.stored_bytes for pin in prepared if pin.method == "copy"
         ),
     )
-
-
-def _rename_no_replace(source: Path, destination: Path) -> None:
-    rename = ctypes.CDLL(None, use_errno=True).renameat2
-    rename.argtypes = (
-        ctypes.c_int,
-        ctypes.c_char_p,
-        ctypes.c_int,
-        ctypes.c_char_p,
-        ctypes.c_uint,
-    )
-    rename.restype = ctypes.c_int
-    if rename(
-        _AT_FDCWD,
-        os.fsencode(source),
-        _AT_FDCWD,
-        os.fsencode(destination),
-        _RENAME_NOREPLACE,
-    ):
-        error = ctypes.get_errno()
-        raise OSError(error, os.strerror(error), destination)
 
 
 def read_sealed_inventory(root: Path, batch_id: str) -> Inventory:
@@ -1534,7 +1502,7 @@ def _copy_immutable(source: Path, target: Path) -> None:
             msg = f"backup copy differs from source: {source}"
             raise ArchiveError(msg)
         os.link(temporary, target)
-        _fsync_dir(target.parent)
+        fsync_dir(target.parent)
     finally:
         temporary.unlink(missing_ok=True)
 

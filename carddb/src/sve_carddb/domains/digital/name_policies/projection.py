@@ -9,7 +9,7 @@ from sve_carddb.build.t2_translation import OWNERS
 from sve_carddb.core.json import canonical, digest, object_value, parse
 from sve_carddb.core.provenance import input_record, uses_sorted
 from sve_carddb.domains.digital.links.importer import review_context
-from sve_carddb.domains.digital.name_policies.application import _counterparts
+from sve_carddb.domains.digital.name_policies.application import counterpart_candidates
 from sve_carddb.domains.digital.name_policies.catalogue import catalogue
 from sve_carddb.domains.digital.name_policies.evaluate import name_result, owner_text
 from sve_carddb.domains.digital.name_policies.owners import publication_owners
@@ -194,7 +194,7 @@ def prepare(  # ruff: ignore[complex-structure,too-many-branches,too-many-locals
         resolved = replay.resolve(db, owner)
         if resolved is None:
             raise ValueError("Current name resolver omitted a known owner")
-        counterparts = _counterparts(
+        counterparts = counterpart_candidates(
             db, sources, owner, links, name_ref=policy_owner.name_ref
         )
         overrides = [

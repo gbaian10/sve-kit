@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from sve_carddb.contracts.four_layer import Span
+from sve_carddb.core.validate import ValidationError
 from sve_carddb.domains.translations.four_layer_grammar import TOKEN_HEADER, TYPE_WORDS
 from sve_carddb.domains.translations.recognition.lexical import DIGITS
 from sve_carddb.domains.translations.recognition.models import (
@@ -26,8 +27,7 @@ from sve_carddb.domains.translations.recognition.numeric_rules import (
     excluded,
 )
 from sve_carddb.domains.translations.recognition.provenance import Unit, merged
-from sve_carddb.ingest.http.validate import ValidationError
-from sve_carddb.parse.pages.extract_jp import _traits as parse_traits
+from sve_carddb.parse.pages.extract_jp import split_traits
 
 if TYPE_CHECKING:
     from sve_carddb.domains.translations.recognition.lexical import Part
@@ -133,7 +133,7 @@ def header_positions(normalized: str) -> tuple[Position, ...]:
     prefix = match["kind"][: suffix.start()]
     if prefix:
         try:
-            traits = parse_traits(prefix[:-1]) if prefix.endswith("・") else []
+            traits = split_traits(prefix[:-1]) if prefix.endswith("・") else []
         except ValidationError:
             traits = []
         if not traits:

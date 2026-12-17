@@ -7,6 +7,7 @@ import orjson
 import pytest
 
 from sve_carddb.core.regions import SourceRegion
+from sve_carddb.core.validate import ValidationError
 from sve_carddb.ingest.archive.manifest import Kind, Link, Manifest, Outcome
 from sve_carddb.ingest.crawl.crawl import Crawler, LimitReachedError
 from sve_carddb.ingest.crawl.crawl_sv1 import (
@@ -18,7 +19,6 @@ from sve_carddb.ingest.crawl.crawl_sv1 import (
 )
 from sve_carddb.ingest.http.client import Client, ClientPolicy, FetchError
 from sve_carddb.ingest.http.throttle import CircuitBreaker, CircuitOpenError, Throttle
-from sve_carddb.ingest.http.validate import ValidationError
 from sve_carddb.ingest.http.writer import LocalState, Writer
 from sve_carddb.parse.html import MissingElementError
 from sve_carddb.parse.pages import official_sv1 as sv1

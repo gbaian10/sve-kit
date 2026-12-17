@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Protocol
 import orjson
 
 from sve_carddb.core.regions import SourceRegion
-from sve_carddb.ingest.http.validate import ValidationError
+from sve_carddb.core.validate import ValidationError
 from sve_carddb.ingest.http.writer import LocalState
 from sve_carddb.ingest.queries import card_numbers
 from sve_carddb.parse.html import MissingElementError

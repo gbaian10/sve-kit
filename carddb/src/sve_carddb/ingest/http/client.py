@@ -19,8 +19,8 @@ from urllib.parse import urljoin
 import httpx
 import stamina
 
+from sve_carddb.core.urls import canonicalize
 from sve_carddb.ingest.archive.manifest import Outcome, RequestResult, RequestStart
-from sve_carddb.ingest.urls import canonicalize
 
 if TYPE_CHECKING:
     from collections.abc import Callable

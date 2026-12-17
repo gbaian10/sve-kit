@@ -5,11 +5,11 @@ import httpx
 import pytest
 
 from sve_carddb.core.regions import SourceRegion
+from sve_carddb.core.validate import ValidationError
 from sve_carddb.ingest.archive.manifest import Kind, Manifest
 from sve_carddb.ingest.crawl.crawl import EN_CATALOG, EN_SITE, Crawler, ListSummary
 from sve_carddb.ingest.http.client import Client, ClientPolicy, FetchError
 from sve_carddb.ingest.http.throttle import CircuitBreaker, Throttle
-from sve_carddb.ingest.http.validate import ValidationError
 from sve_carddb.ingest.http.writer import Writer
 from sve_carddb.ingest.queries import current_sets, list_root, sets_root
 from sve_carddb.parse.pages import official_en as en

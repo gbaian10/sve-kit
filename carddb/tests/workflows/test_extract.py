@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from sve_carddb.ingest.http.validate import ValidationError
+from sve_carddb.core.validate import ValidationError
 from sve_carddb.ingest.http.writer import Writer
 from sve_carddb.parse.pages.extract_jp import QA, extract_card
 from sve_carddb.workflows.extract import extract_cards
