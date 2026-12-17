@@ -877,6 +877,12 @@ export function CardView({
     else setReport(draft)
   }
   const Heading = frame ? "h2" : "h1"
+  const deckAction = frame?.deckAction?.(summary)
+  const deckSlot = deckAction ? (
+    <div data-deck-slot="" inert={pending} className="flex min-w-0 justify-center">
+      {deckAction}
+    </div>
+  ) : null
   const navigation = navigationShown && (
     <>
       <Button
@@ -890,19 +896,9 @@ export function CardView({
         <ChevronLeft className="size-4.5" aria-hidden="true" />
         {t("cardPage.previous")}
       </Button>
-      {/* The deck builder fills the deck slot; elsewhere it only keeps the bar balanced. */}
-      {frame &&
-        (frame.deckAction ? (
-          <span
-            data-deck-slot=""
-            inert={pending}
-            className="flex shrink-0 items-center justify-center"
-          >
-            {frame.deckAction(summary)}
-          </span>
-        ) : (
-          <span aria-hidden="true" data-deck-slot="" className="w-14 shrink-0" />
-        ))}
+      {frame && !deckSlot && (
+        <span aria-hidden="true" data-deck-slot="" className="w-14 shrink-0" />
+      )}
       <Button
         data-card-navigation
         className={cn("h-10 gap-1 px-3 text-14", frame && "flex-1")}
@@ -1368,9 +1364,10 @@ export function CardView({
             )}
           </div>
         </div>
-        {frame && navigation && (
-          <div className="sticky bottom-0 z-20 mt-auto flex gap-2 border-t border-border bg-surface-1 px-4 py-3 pb-[max(env(safe-area-inset-bottom),0.75rem)]">
-            {navigation}
+        {frame && (navigation || deckSlot) && (
+          <div className="sticky bottom-0 z-20 mt-auto flex flex-col gap-2 border-t border-border bg-surface-1 px-4 py-3 pb-[max(env(safe-area-inset-bottom),0.75rem)]">
+            {deckSlot}
+            {navigation && <div className="flex justify-center gap-2">{navigation}</div>}
           </div>
         )}
         <Dialog

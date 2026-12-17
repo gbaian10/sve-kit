@@ -21,7 +21,7 @@ import type { GridCell } from "../../components/results/CardGrid"
 import type { OpenOutcome } from "../../components/results/plain-click"
 import { Segmented } from "../../components/ui/Segmented"
 import { Switch } from "../../components/ui/Switch"
-import type { CardSummary, SearchQuery } from "../../data"
+import type { CardSummary, RestrictionStatus, SearchQuery } from "../../data"
 import { printingPath } from "../../domain/cardRoute"
 import { displayName, UI_TEXT_LANG } from "../../domain/nameDisplay"
 import { DEFAULT_QUERY, NEUTRAL_CLASS, type QueryState } from "../../domain/query/model"
@@ -54,6 +54,7 @@ export function CardPool({
   onScopeChange,
   onOpener,
   deckAction,
+  restrictionStatus,
   sidebarDefaultCollapsed,
 }: {
   readonly scope: PoolScope
@@ -62,6 +63,7 @@ export function CardPool({
   readonly onOpener: (open: ((summary: CardSummary) => void) | null) => void
   /** The control in the open card's bottom bar. */
   readonly deckAction: (summary: CardSummary | undefined) => ReactNode
+  readonly restrictionStatus: RestrictionStatus | undefined
   readonly sidebarDefaultCollapsed: boolean
 }) {
   const { t } = useTranslation()
@@ -87,17 +89,13 @@ export function CardPool({
   const [sidebarChoice, setSidebarChoice] = useState<boolean | null>(null)
   const sidebarCollapsed = sidebarChoice ?? sidebarDefaultCollapsed
 
-  const titleSets = useMemo(
-    () => (basis.kind === "title" ? (editor.facts?.setsOfTitle(basis.titleCode) ?? []) : []),
-    [basis, editor.facts],
-  )
   // One cell per card whatever the panel sends: copies count per card, never per printing.
   const shown = useMemo<QueryState>(
     () => ({ ...query, unit: "card", text: debounced.trim() }),
     [query, debounced],
   )
   // By default the pool answers "what can go into this deck": the deck's class and neutral (or the
-  // title's sets) and cards that go into a deck at all; the scope tab narrows it to one deck.
+  // deck's title) and cards that go into a deck at all; the scope tab narrows it to one deck.
   const effective = useMemo<QueryState>(() => {
     const locations = scope === "all" ? shown.locations : [...SCOPE_LOCATIONS[scope]]
     if (!legalOnly) return { ...shown, locations }
@@ -107,13 +105,17 @@ export function CardPool({
       return legal
     if (basis.kind === "class")
       return { ...legal, classes: [...new Set([basis.classCode, NEUTRAL_CLASS])].sort() }
-    // Title decks keep to the sets that carry the title; shared sets such as PR also list cards of
-    // other titles, which the deck's problem list then reports.
-    return titleSets.length > 0 ? { ...legal, sets: [...titleSets] } : legal
-  }, [shown, scope, legalOnly, basis, titleSets])
+    return legal
+  }, [shown, scope, legalOnly, basis])
+  const restrictions = editor.restrictions
   const searchQuery = useMemo<SearchQuery>(
-    () => ({ state: effective, edition }),
-    [effective, edition],
+    () => ({
+      state: effective,
+      edition,
+      ...(legalOnly && basis.kind === "title" ? { cardTitle: basis.titleCode } : {}),
+      ...(effective.restrictionsOnly ? { restrictedCardIds: [...restrictions.keys()] } : {}),
+    }),
+    [effective, edition, legalOnly, basis, restrictions],
   )
   const [pagesFor, setPagesFor] = useState(searchQuery)
   if (pagesFor !== searchQuery) {
@@ -137,20 +139,23 @@ export function CardPool({
   )
   const cells: GridCell[] = useMemo(
     () =>
-      page?.items.flatMap((item) =>
-        item.summary
-          ? [
-              {
-                key: item.key,
-                summary: item.summary,
-                name: nameOf(item.summary),
-                to: printingPath(item.summary),
-                state: null,
-              },
-            ]
-          : [],
-      ) ?? [],
-    [page, nameOf],
+      page?.items.flatMap((item) => {
+        if (!item.summary) return []
+        const summary = {
+          ...item.summary,
+          restrictions: restrictions.get(item.summary.cardId) ?? [],
+        }
+        return [
+          {
+            key: item.key,
+            summary,
+            name: nameOf(summary),
+            to: printingPath(summary),
+            state: null,
+          },
+        ]
+      }) ?? [],
+    [page, nameOf, restrictions],
   )
 
   const [entry] = useListEntryState()
@@ -248,6 +253,7 @@ export function CardPool({
         uiLanguage={uiLanguage}
         textLang={UI_TEXT_LANG[uiLanguage]}
         query={shown}
+        restrictionStatus={restrictionStatus ?? null}
         onQueryChange={commit}
         // The deck fixes the edition; the panel's switch has nothing to change.
         onEditionChange={() => undefined}

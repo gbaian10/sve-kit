@@ -1,4 +1,5 @@
 import { Crown, Layers } from "lucide-react"
+import { useId } from "react"
 import { useTranslation } from "react-i18next"
 
 import { CardImage } from "../../components/card/CardImage"
@@ -10,6 +11,9 @@ import type { DeckEntry, DeckSection } from "../../domain/deck/types"
 import { displayName } from "../../domain/nameDisplay"
 import { CountStepper } from "./CountStepper"
 import { useDeckEditor } from "./deck-editor"
+
+const SIDE_ACTION =
+  "min-h-11 rounded-button border border-border bg-surface-1 px-2 text-12 font-semibold hover:bg-surface-2 disabled:text-text-3"
 
 function CostGem({ cost }: { readonly cost: number | null }) {
   const { t } = useTranslation()
@@ -48,21 +52,28 @@ export function DeckRow({
 }) {
   const { t } = useTranslation()
   const editor = useDeckEditor()
+  const reasonId = useId()
   const facts = editor.facts?.factsOf(entry.cardId)
   const summary = editor.facts?.summaryOf(entry.cardId, entry.printingId)
   const name = summary
     ? displayName(summary.name, editor.uiLanguage, editor.nameDisplay)
     : { primary: { text: facts?.name ?? entry.cardId, lang: "ja" as const } }
   const restrictions = editor.restrictions.get(entry.cardId)
-  const failing = editor.problems.some(
-    (item) => item.severity === "error" && item.cardIds.includes(entry.cardId),
-  )
+  const failing =
+    section !== "side" &&
+    editor.problems.some((item) => item.severity === "error" && item.cardIds.includes(entry.cardId))
+  const entryProblem = section === "side" ? undefined : editor.entryProblem(section, entry.cardId)
+  const block =
+    section === "side"
+      ? editor.moveInBlock(entry.cardId)
+      : editor.addBlock(entry.cardId, undefined, section)
+  const reason = block === undefined ? undefined : editor.describeProblem(block, true)
   const otherPrintings = (facts?.printings.length ?? 1) - 1
   return (
     <li
       data-deck-card={entry.cardId}
       className={cn(
-        "flex items-center gap-2 rounded-button px-1 py-1",
+        "flex flex-wrap items-center gap-x-2 rounded-button px-1 py-1",
         editor.highlight === entry.cardId && "ring-2 ring-accent",
         failing && "bg-danger-soft",
       )}
@@ -115,24 +126,59 @@ export function DeckRow({
           <RestrictionBadge restrictions={restrictions} />
         </span>
       </span>
-      {section === "side" ? (
-        <button
-          type="button"
-          onClick={() => {
-            editor.moveIn(entry.cardId)
-          }}
-          className="h-11 shrink-0 rounded-button border border-border bg-surface-1 px-2 text-12 font-semibold hover:bg-surface-2"
-        >
-          {t("decks.side.moveIn")}
-        </button>
-      ) : (
+      <span title={section === "side" ? undefined : reason}>
         <CountStepper
           count={entry.count}
+          addDisabled={section !== "side" && block !== undefined}
+          addDescription={section !== "side" && block !== undefined ? reasonId : undefined}
           name={name.primary.text}
           onChange={(count) => {
             editor.setCount(section, entry.cardId, count)
           }}
         />
+      </span>
+      {section === "side" ? (
+        <div className="flex basis-full flex-wrap items-center justify-between gap-x-2 pb-1">
+          {reason && (
+            <span id={reasonId} className="min-w-0 flex-1 text-12 text-text-2">
+              {reason}
+            </span>
+          )}
+          <button
+            type="button"
+            disabled={block !== undefined}
+            aria-describedby={block === undefined ? undefined : reasonId}
+            aria-label={t("decks.side.moveInNamed", { name: name.primary.text })}
+            onClick={() => {
+              editor.moveIn(entry.cardId)
+            }}
+            className={cn(SIDE_ACTION, "ml-auto")}
+          >
+            {t("decks.side.moveIn")}
+          </button>
+        </div>
+      ) : (
+        <>
+          {reason && (
+            <span id={reasonId} className="sr-only">
+              {reason}
+            </span>
+          )}
+          {entryProblem && (
+            <div className="flex basis-full justify-end pb-1">
+              <button
+                type="button"
+                className={SIDE_ACTION}
+                aria-label={t("decks.side.moveOutNamed", { name: name.primary.text })}
+                onClick={() => {
+                  editor.moveToSide(section, entry.cardId)
+                }}
+              >
+                {t("decks.side.moveOut")}
+              </button>
+            </div>
+          )}
+        </>
       )}
     </li>
   )
@@ -154,11 +200,12 @@ export function LeaderRow({
     ? displayName(summary.name, editor.uiLanguage, editor.nameDisplay)
     : undefined
   const otherPrintings = (facts?.printings.length ?? 1) - 1
+  const entryProblem = leader && editor.entryProblem("leader", leader.cardId)
   return (
     <div
       data-deck-card={leader?.cardId}
       className={cn(
-        "flex items-center gap-3 rounded-button border border-border bg-surface-1 p-2",
+        "flex flex-wrap items-center gap-x-3 rounded-button border border-border bg-surface-1 p-2",
         leader !== null && editor.highlight === leader.cardId && "ring-2 ring-accent",
       )}
     >
@@ -215,6 +262,20 @@ export function LeaderRow({
       >
         {leader ? t("decks.changeLeader") : t("decks.chooseLeader")}
       </button>
+      {leader && entryProblem && (
+        <div className="flex basis-full justify-end pt-1">
+          <button
+            type="button"
+            className={SIDE_ACTION}
+            aria-label={t("decks.side.moveOutNamed", { name: name?.primary.text ?? leader.cardId })}
+            onClick={() => {
+              editor.moveToSide("leader", leader.cardId)
+            }}
+          >
+            {t("decks.side.moveOut")}
+          </button>
+        </div>
+      )}
     </div>
   )
 }

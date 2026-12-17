@@ -60,6 +60,10 @@ import { uniquePromoLeader } from "./promo-leader"
 export interface SearchQuery {
   readonly state: QueryState
   readonly edition: Region
+  /** The deck pool's declared work, applied per card before counting or paging. */
+  readonly cardTitle?: string
+  /** When supplied, the restriction filter uses the deck's active list. */
+  readonly restrictedCardIds?: readonly string[]
   readonly offset?: number
   readonly limit?: number
 }
@@ -177,6 +181,7 @@ const CARD_COLUMNS = [
   "nameStart",
   "aliasStart",
   "traitStart",
+  "titles",
   "kinds",
   "present",
   "abilities",
@@ -220,7 +225,7 @@ const seal = <T extends string>(columns: Record<T, number[]>): Record<T, Uint32A
   ) as Record<T, Uint32Array>
 
 /** Version of the packed index layout. Decoder identity covers changes in derived data. */
-export const INDEX_IMAGE_FORMAT = 47
+export const INDEX_IMAGE_FORMAT = 49
 
 // Card-level special kinds, packed into the `kinds` column; Token stays per printing.
 const KIND_EVOLVE = 1
@@ -682,6 +687,7 @@ function build(
     const evolve = locations.includes("evolve")
     const advance = locations.includes("advance")
     const cardTraits = arrayValue(revision?.["traits"] ?? []).map((value) => stringValue(value))
+    cards.titles.push(pool.encode(arrayValue(revision?.["titles"] ?? [])))
     cards.kinds.push((evolve ? KIND_EVOLVE : 0) | (advance ? KIND_ADVANCE : 0))
     cards.traitStart.push(traits.length)
     traits.push(...cardTraits.map(intern))
@@ -1437,10 +1443,24 @@ export class SearchIndex {
       return Math.min(nameRank, printed)
     }
     const wanted = state.mechanics
+    const restrictedIds =
+      query.restrictedCardIds === undefined ? undefined : new Set(query.restrictedCardIds)
     for (let card = 0; card < this.cards.id.length; card += 1) {
+      if (
+        query.cardTitle !== undefined &&
+        !arrayValue(this.pool.decode(this.cards.titles[card] ?? 0)).includes(query.cardTitle)
+      )
+        continue
       if (state.errataOnly && this.cards.errata[card] !== 1) continue
       if (state.regionOnly && this.cards.regionOnly[card] !== 1) continue
-      if (state.restrictionsOnly && this.cards.restricted[card] !== 1) continue
+      if (
+        state.restrictionsOnly &&
+        !(
+          restrictedIds?.has(this.pool.get(this.cards.id[card] ?? 0)) ??
+          this.cards.restricted[card] === 1
+        )
+      )
+        continue
       const heldKeywords = arrayValue(this.pool.decode(this.cards.present[card] ?? 0))
       if (
         wanted.length &&

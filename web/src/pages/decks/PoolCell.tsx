@@ -1,8 +1,11 @@
 import { Check, Crown } from "lucide-react"
+import { useId } from "react"
 import { useTranslation } from "react-i18next"
 
 import type { GridCell } from "../../components/results/CardGrid"
 import { cn } from "../../components/ui/cn"
+import type { CardSummary } from "../../data"
+import { displayName } from "../../domain/nameDisplay"
 import { CountStepper } from "./CountStepper"
 import { useDeckEditor } from "./deck-editor"
 
@@ -52,57 +55,86 @@ export function PoolCellAction({
   readonly cell: GridCell
   readonly compact?: boolean
 }) {
+  return <PoolCardActions summary={cell.summary} stretch={!compact} />
+}
+
+export function PoolCardActions({
+  summary,
+  stretch = false,
+}: {
+  readonly summary: CardSummary
+  readonly stretch?: boolean
+}) {
   const { t } = useTranslation()
   const editor = useDeckEditor()
-  const { summary } = cell
+  const reasonId = useId()
   const status = editor.statusOf(summary.cardId)
-  // A cell showing another printing than the card's default adds that printing.
   const printingId =
     editor.facts?.factsOf(summary.cardId)?.defaultPrintingId === summary.printingId
       ? undefined
       : summary.printingId
-  const name = cell.name.primary.text
-  if (status.placement === "leader")
-    return (
-      <button
-        type="button"
-        aria-pressed={status.isLeader}
-        aria-label={t("decks.cell.setLeaderNamed", { name })}
-        onClick={() => {
-          editor.setLeader(status.isLeader ? null : summary.cardId, printingId)
-        }}
-        className={cn(
-          "flex h-11 items-center justify-center gap-1 rounded-button border px-2 font-semibold",
-          compact ? "text-12" : "w-full text-13",
-          status.isLeader
-            ? "border-accent bg-accent-soft text-accent-text"
-            : "border-border bg-surface-1 text-text-1 hover:bg-surface-2",
-        )}
-      >
-        {status.isLeader ? (
-          <Check className="size-4" aria-hidden="true" />
-        ) : (
-          <Crown className="size-4" aria-hidden="true" />
-        )}
-        {status.isLeader ? t("decks.cell.isLeader") : t("decks.cell.setLeader")}
-      </button>
-    )
-  if (status.placement === "none")
-    return (
-      <span className="flex h-11 items-center text-12 text-text-3">
-        {compact ? t("decks.cell.notAllowed") : t("decks.cell.notAllowedHint")}
-      </span>
-    )
+  const name = displayName(summary.name, editor.uiLanguage, editor.nameDisplay).primary.text
+  const block = editor.addBlock(summary.cardId, printingId)
   return (
-    <CountStepper
-      count={status.count}
-      limit={status.limit}
-      name={name}
-      stretch={!compact}
-      onChange={(count) => {
-        if (count > status.count) editor.add(summary.cardId, printingId)
-        else editor.remove(summary.cardId)
-      }}
-    />
+    <div className={cn("flex min-w-0 flex-col", stretch && "w-full")}>
+      {status.placement === "leader" ? (
+        <button
+          type="button"
+          aria-pressed={status.isLeader}
+          aria-label={t("decks.cell.setLeaderNamed", { name })}
+          disabled={block !== undefined && !status.isLeader}
+          aria-describedby={block === undefined ? undefined : reasonId}
+          onClick={() => {
+            if (status.isLeader) editor.setLeader(null)
+            else editor.add(summary.cardId, printingId)
+          }}
+          className={cn(
+            "flex h-11 items-center justify-center gap-1 rounded-button border px-2 font-semibold disabled:text-text-3",
+            stretch ? "w-full text-13" : "text-12",
+            status.isLeader
+              ? "border-accent bg-accent-soft text-accent-text"
+              : "border-border bg-surface-1 text-text-1 hover:bg-surface-2",
+          )}
+        >
+          {status.isLeader ? (
+            <Check className="size-4" aria-hidden="true" />
+          ) : (
+            <Crown className="size-4" aria-hidden="true" />
+          )}
+          {status.isLeader ? t("decks.cell.isLeader") : t("decks.cell.setLeader")}
+        </button>
+      ) : status.placement !== "none" ? (
+        <CountStepper
+          count={status.count}
+          limit={status.limit}
+          sameNameCount={status.sameNameCount}
+          addDisabled={block !== undefined}
+          addDescription={block === undefined ? undefined : reasonId}
+          name={name}
+          stretch={stretch}
+          onChange={(count) => {
+            if (count > status.count) editor.add(summary.cardId, printingId)
+            else editor.remove(summary.cardId)
+          }}
+        />
+      ) : null}
+      {block !== undefined && (
+        <>
+          <p id={reasonId} className="px-1 text-center text-11 leading-snug text-text-2">
+            {editor.describeProblem(block, true)}
+          </p>
+          <button
+            type="button"
+            aria-label={t("decks.side.addNamed", { name })}
+            className="min-h-11 self-center rounded-button px-2 text-12 font-semibold text-accent-text hover:bg-surface-2"
+            onClick={() => {
+              editor.addToSide(summary.cardId, printingId)
+            }}
+          >
+            {t("decks.side.add")}
+          </button>
+        </>
+      )}
+    </div>
   )
 }

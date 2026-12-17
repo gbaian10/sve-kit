@@ -26,6 +26,7 @@ export interface Face {
   readonly attack: number | null
   readonly defense: number | null
   readonly traits: readonly string[]
+  readonly titles?: readonly string[]
   readonly flavor?: string
   readonly illustrator?: string
   /** An older wording that the current revision replaced (errata); JP only. */
@@ -96,8 +97,10 @@ export interface Card {
   readonly aliases?: readonly { readonly lang: "ja" | "en" | "zh-Hant"; readonly text: string }[]
   readonly errata?: Errata
   readonly ban?: {
+    readonly region?: Region
     readonly maxCopies: 0 | 1
     readonly effectiveFrom: string
+    readonly effectiveUntil?: string
     readonly announcedOn: string
     readonly state: "confirmed" | "announced"
   }

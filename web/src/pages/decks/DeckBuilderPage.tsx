@@ -1,4 +1,3 @@
-import { Crown } from "lucide-react"
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { useParams, useSearchParams } from "react-router"
@@ -19,11 +18,13 @@ import { currentUiLanguage } from "../../i18n"
 import { deckSaveMessage, decksStore, useDecks, usePrefs } from "../../settings"
 import { PageTitle } from "../PageTitle"
 import { CardPool, type PoolScope } from "./CardPool"
-import { CountStepper } from "./CountStepper"
-import { createDeckEditor, DeckEditorContext, useDeckEditor } from "./deck-editor"
+import { createDeckEditor, DeckEditorContext } from "./deck-editor"
+import { useProblemText } from "./deck-labels"
+import { deckPoolRestrictions } from "./deck-pool-rules"
 import { DeckPanel } from "./DeckPanel"
 import { DeckSummaryBar } from "./DeckSummaryBar"
 import { DeckSyncStatus } from "./DeckSyncStatus"
+import { PoolCardActions } from "./PoolCell"
 import { useDeckData, useDeckImages } from "./useDeckData"
 
 const HIGHLIGHT_MS = 1600
@@ -61,44 +62,32 @@ export function DeckBuilderPage() {
   )
 }
 
-/** The open card's control in its bottom bar: the stepper, or the leader button. */
-function OverlayDeckAction({ summary }: { readonly summary: CardSummary }) {
-  const { t } = useTranslation()
-  const editor = useDeckEditor()
-  const status = editor.statusOf(summary.cardId)
-  const name = summary.name.original.text
-  if (status.placement === "leader")
-    return (
-      <Button
-        variant={status.isLeader ? "primary" : "secondary"}
-        aria-pressed={status.isLeader}
-        onClick={() => {
-          editor.setLeader(status.isLeader ? null : summary.cardId)
-        }}
-      >
-        <Crown className="size-4" aria-hidden="true" />
-        {status.isLeader ? t("decks.cell.isLeader") : t("decks.cell.setLeader")}
-      </Button>
-    )
-  if (status.placement === "none")
-    return <span className="px-2 text-12 text-text-3">{t("decks.cell.notAllowed")}</span>
-  return (
-    <CountStepper
-      count={status.count}
-      limit={status.limit}
-      name={name}
-      onChange={(count) => {
-        if (count > status.count) editor.add(summary.cardId)
-        else editor.remove(summary.cardId)
-      }}
-    />
-  )
-}
-
 /** Restrictions take effect by the player's own calendar day. */
 function localDay(now: Date): string {
   const pad = (value: number) => String(value).padStart(2, "0")
   return `${String(now.getFullYear())}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+}
+
+function useCheckDate(): string {
+  const [date, setDate] = useState(() => localDay(new Date()))
+  useEffect(() => {
+    let timer: number
+    const update = () => {
+      window.clearTimeout(timer)
+      const now = new Date()
+      setDate(localDay(now))
+      const midnight = new Date(now)
+      midnight.setHours(24, 0, 0, 0)
+      timer = window.setTimeout(update, midnight.getTime() - now.getTime())
+    }
+    update()
+    window.addEventListener("focus", update)
+    return () => {
+      window.removeEventListener("focus", update)
+      window.clearTimeout(timer)
+    }
+  }, [])
+  return date
 }
 
 function DeckBuilder({ deck }: { readonly deck: Deck }) {
@@ -106,13 +95,20 @@ function DeckBuilder({ deck }: { readonly deck: Deck }) {
   const toast = useToast()
   const prefs = usePrefs()
   const uiLanguage = currentUiLanguage(prefs.uiLanguage)
+  const describeProblem = useProblemText()
   const [params, setParams] = useSearchParams()
   // From the cards page's sidebar width (1180) the builder has three columns: deck, pool, filters.
   const threeColumns = useSidebarLayout()
   const veryWide = useMediaQuery("(min-width: 1440px)")
   const deckSide = useDrawerSide()
   const data = useDeckData(deck.edition)
-  const { facts, restrictions, restrictionStatus, construction } = data
+  const { facts, restrictionStatus, construction } = data
+  const index = construction.state === "ready" ? construction.index : undefined
+  const date = useCheckDate()
+  const restrictions = useMemo(
+    () => deckPoolRestrictions(index, deck.format, date, facts?.cardIds() ?? []),
+    [index, deck.format, date, facts],
+  )
   // The deck's own images come from the search worker: reprints have no image rows on the main thread.
   const { images } = useDeckImages(deck, facts, data.images)
   const [scope, setScope] = useState<PoolScope>("all")
@@ -166,16 +162,8 @@ function DeckBuilder({ deck }: { readonly deck: Deck }) {
   }, [highlight])
 
   const problems = useMemo(
-    () =>
-      construction.state === "ready"
-        ? deckProblems(
-            deck,
-            construction.index,
-            localDay(new Date()),
-            (cardId) => facts?.factsOf(cardId)?.name,
-          )
-        : [],
-    [deck, facts, construction],
+    () => (index ? deckProblems(deck, index, date, (cardId) => facts?.factsOf(cardId)?.name) : []),
+    [deck, facts, index, date],
   )
   const editor = useMemo(
     () =>
@@ -192,6 +180,7 @@ function DeckBuilder({ deck }: { readonly deck: Deck }) {
           uiLanguage,
           textLang: UI_TEXT_LANG[uiLanguage],
           nameDisplay: prefs.nameDisplay,
+          describeProblem,
           openCard,
           highlight,
           focusCard: (cardId) => {
@@ -209,6 +198,7 @@ function DeckBuilder({ deck }: { readonly deck: Deck }) {
             window.scrollTo({ top: 0, behavior: "smooth" })
           },
         },
+        date,
         (next) => {
           decksStore.save(next, deck).catch((error: unknown) => {
             toast.show({ message: deckSaveMessage(t, error) })
@@ -224,8 +214,10 @@ function DeckBuilder({ deck }: { readonly deck: Deck }) {
       restrictions,
       construction,
       problems,
+      date,
       uiLanguage,
       prefs.nameDisplay,
+      describeProblem,
       openCard,
       highlight,
       threeColumns,
@@ -237,16 +229,25 @@ function DeckBuilder({ deck }: { readonly deck: Deck }) {
   )
   const deckAction = useCallback(
     (summary: CardSummary | undefined): ReactNode =>
-      summary ? <OverlayDeckAction summary={summary} /> : null,
+      summary ? <PoolCardActions summary={summary} /> : null,
     [],
   )
-  const panel = <DeckPanel images={images} restrictionStatus={restrictionStatus} />
+  const missingCoverage = problems.some((problem) => problem.kind === "restrictionsUnknown")
+  const observedRestrictions = index?.formats.has(deck.format) ? restrictionStatus : undefined
+  const poolRestrictionStatus =
+    missingCoverage && observedRestrictions?.state === "complete"
+      ? { ...observedRestrictions, state: "partial" as const }
+      : observedRestrictions
+  const panel = (
+    <DeckPanel images={images} restrictionStatus={observedRestrictions} checkDate={date} />
+  )
   const pool = (
     <CardPool
       scope={scope}
       onScopeChange={setScope}
       onOpener={onOpener}
       deckAction={deckAction}
+      restrictionStatus={poolRestrictionStatus}
       // Below 1440 the filters start folded so the pool keeps four card columns.
       sidebarDefaultCollapsed={threeColumns && !veryWide}
     />

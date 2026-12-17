@@ -126,6 +126,14 @@ const NEUTRAL = "neutral"
 const inForce = (day: string, from: string, until: string | null) =>
   from <= day && (until === null || day < until)
 
+export function activeRestrictions(rules: FormatRules | undefined, date: string) {
+  return rules?.restrictions.filter(({ from, until }) => inForce(date, from, until)) ?? []
+}
+
+function restrictionSections(scope: Scope): readonly Section[] {
+  return scope === "all" ? ["main", "evolve"] : [scope]
+}
+
 /** Every construction violation of a deck; legal means none were found (notes never count). */
 export function checkConstruction(
   deck: DeckInput,
@@ -249,11 +257,10 @@ export function checkConstruction(
 
   if (!rules.coverage.some(([from, until]) => inForce(context.date, from, until)))
     notes.push({ code: "restrictionsUnknown", clause: "restriction" })
-  for (const restriction of rules.restrictions) {
-    if (!inForce(context.date, restriction.from, restriction.until)) continue
+  for (const restriction of activeRestrictions(rules, context.date)) {
     const counted: { readonly id: string; readonly count: number; readonly option: number }[] = []
     for (const member of restriction.members)
-      for (const section of member.scope === "all" ? (["main", "evolve"] as const) : [member.scope])
+      for (const section of restrictionSections(member.scope))
         for (const entry of sections[section])
           if (entry.card.name === member.name)
             counted.push({ id: entry.id, count: entry.count, option: member.option })
@@ -286,6 +293,19 @@ type Entry = {
   readonly printingId: string | undefined
 }
 
+/** CR 6.1.2 applies before the default in 6.1.1.4. */
+export function sameNameCopyLimit(
+  name: number,
+  own: number | undefined,
+  singletonExceptions: readonly ReadonlySet<number>[],
+) {
+  const override = singletonExceptions.some((exempt) => !exempt.has(name)) ? 1 : own
+  return {
+    limit: override ?? SAME_NAME_LIMIT,
+    clause: override === undefined ? "6.1.1.4" : "6.1.2",
+  }
+}
+
 /** CR 6.1.1.4 per deck, with the text overrides of CR 6.1.2 (spec §3.1). */
 function checkSameName(
   sections: Readonly<Record<Section, readonly Entry[]>>,
@@ -309,16 +329,9 @@ function checkSameName(
       groups.set(entry.card.name, group)
     }
     for (const [name, group] of groups) {
-      const singleton =
-        singletons.length > 0 && !singletons.every((exempt) => exempt.has(name)) ? 1 : undefined
-      const limit = singleton ?? group.own ?? SAME_NAME_LIMIT
+      const { limit, clause } = sameNameCopyLimit(name, group.own, singletons)
       if (group.count > limit)
-        add(
-          "sameNameOver",
-          singleton !== undefined || group.own !== undefined ? "6.1.2" : "6.1.1.4",
-          group.ids,
-          { name, section, count: group.count, limit },
-        )
+        add("sameNameOver", clause, group.ids, { name, section, count: group.count, limit })
     }
   }
 }

@@ -6,7 +6,6 @@ import { cn } from "../../components/ui/cn"
 import type { RestrictionStatus } from "../../data"
 import type { DeckProblem } from "../../domain/deck/rules"
 import { useDeckEditor } from "./deck-editor"
-import { useDeckLabels } from "./deck-labels"
 
 const TONE = {
   error: { Icon: CircleAlert, className: "text-danger" },
@@ -15,35 +14,31 @@ const TONE = {
 
 const SHOWN = 6
 
+function preventsPlay(problem: DeckProblem): boolean {
+  return problem.severity === "error" && problem.kind !== "formatUnsupported"
+}
+
 /** The deck's construction problems with their CR clause; one about a card scrolls to it. */
 export function DeckProblems({
   restrictionStatus,
+  checkDate,
 }: {
   readonly restrictionStatus: RestrictionStatus | undefined
+  readonly checkDate: string
 }) {
   const { t } = useTranslation()
   const editor = useDeckEditor()
-  const labels = useDeckLabels()
   const [expanded, setExpanded] = useState(false)
-  const problems = editor.problems
   const { leader, main, evolve } = editor.deck
   const unsupported = [leader, ...main, ...evolve].find(
     (entry) => entry !== null && editor.facts?.factsOf(entry.cardId)?.engineUnsupported === true,
   )
-  const describe = (problem: DeckProblem): string => {
-    const values: Record<string, string | number> = { ...problem.values }
-    for (const key of ["cardClass", "deckClass", "leaderClass"]) {
-      const code = values[key]
-      if (typeof code === "string")
-        values[key] = labels.basisLabel({ kind: "class", classCode: code })
-    }
-    if (typeof values["title"] === "string") values["title"] = labels.titleName(values["title"])
-    if (values["section"] === "main" || values["section"] === "evolve")
-      values["section"] = t(`decks.section.${values["section"]}`)
-    // Each kind has its own values; the default value selects the overload that takes any of them.
-    return t(`decks.problems.${problem.kind}`, { ...values, defaultValue: problem.kind })
-  }
-  const errors = problems.filter((item) => item.severity === "error").length
+  const priority = (problem: DeckProblem) =>
+    (problem.clause === "restriction" && problem.severity === "error") ||
+    problem.kind === "mainTooFew" ||
+    problem.kind === "mainTooMany" ||
+    problem.kind === "evolveTooMany"
+  const problems = [...editor.problems].sort((a, b) => Number(priority(b)) - Number(priority(a)))
   const shown = expanded ? problems : problems.slice(0, SHOWN)
   return (
     <div className="flex flex-col gap-1.5 rounded-button border border-border bg-surface-1 p-2">
@@ -59,25 +54,37 @@ export function DeckProblems({
               <Info className="size-4 text-text-3" aria-hidden="true" />
               {t("decks.rulesFailed")}
             </>
-          ) : errors === 0 ? (
+          ) : problems.some(preventsPlay) ? (
             <>
-              <CircleCheck className="size-4 text-success" aria-hidden="true" />
-              {problems.length > 0 ? t("decks.status.legalWithWarnings") : t("decks.status.legal")}
+              <CircleAlert className="size-4 text-danger" aria-hidden="true" />
+              {t("decks.status.cannotPlay")}
+            </>
+          ) : problems.some((problem) => problem.kind === "formatUnsupported") ? (
+            <>
+              <Info className="size-4 text-info" aria-hidden="true" />
+              {t("decks.status.formatUnchecked")}
             </>
           ) : (
             <>
-              <CircleAlert className="size-4 text-danger" aria-hidden="true" />
-              {t("decks.status.problems", { count: errors })}
+              {problems.length > 0 ? (
+                <Info className="size-4 text-info" aria-hidden="true" />
+              ) : (
+                <CircleCheck className="size-4 text-success" aria-hidden="true" />
+              )}
+              {problems.length > 0 ? t("decks.status.legalWithWarnings") : t("decks.status.legal")}
             </>
           )}
         </span>
-        <span className="text-11 text-text-3">
-          {restrictionStatus === undefined || restrictionStatus.state === "unknown"
-            ? t("decks.restrictionsUnknown")
-            : restrictionStatus.state === "partial"
-              ? t("decks.restrictionsPartial", { date: restrictionStatus.onDate })
-              : t("decks.restrictionsDate", { date: restrictionStatus.onDate })}
-        </span>
+        {editor.construction.state === "ready" &&
+          editor.construction.index.formats.has(editor.deck.format) && (
+            <span className="text-11 text-text-3">
+              {t("decks.restrictionsChecked", { date: checkDate })}
+              {" · "}
+              {restrictionStatus === undefined || restrictionStatus.state === "unknown"
+                ? t("decks.restrictionsUnknown")
+                : t("decks.restrictionsDate", { date: restrictionStatus.onDate })}
+            </span>
+          )}
       </div>
       {unsupported && (
         <button
@@ -99,7 +106,9 @@ export function DeckProblems({
             const content = (
               <>
                 <Icon className={cn("mt-0.5 size-4 shrink-0", tone)} aria-hidden="true" />
-                <span className="min-w-0 flex-1 text-13 text-text-1">{describe(problem)}</span>
+                <span className="min-w-0 flex-1 text-13 text-text-1">
+                  {editor.describeProblem(problem)}
+                </span>
                 <span className="shrink-0 rounded-badge bg-surface-3 px-1.5 text-11 text-text-2 tabular-nums">
                   {problem.clause === "restriction"
                     ? t("decks.clauseRestriction")

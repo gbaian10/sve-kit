@@ -37,8 +37,7 @@ export interface DeckFacts {
   readonly factsOf: (cardId: string) => DeckCardFacts | undefined
   /** The summary a deck entry shows: its chosen printing, else the card's default printing. */
   readonly summaryOf: (cardId: string, printingId?: string) => CardSummary | undefined
-  /** Family codes of the sets whose cards carry a title, for the pool's legal-only filter. */
-  readonly setsOfTitle: (titleCode: string) => readonly string[]
+  readonly cardIds: () => Iterable<string>
   /**
    * The cost an evolve card is charted at. Evolved cards print no cost, so the curve uses the cost
    * of the main-deck follower of the same name, the card it evolves from.
@@ -148,29 +147,6 @@ export function createDeckFacts(catalog: Catalog, edition: Region): DeckFacts {
     cache.set(cardId, facts)
     return facts
   }
-  let titleSets: Map<string, Set<string>> | undefined
-  const setsByTitle = () => {
-    if (titleSets) return titleSets
-    titleSets = new Map()
-    for (const card of index.cards) {
-      const cardId = stringValue(card["id"])
-      const titles = strings(frontRevision(cardId)?.["titles"])
-      if (titles.length === 0) continue
-      const families = index
-        .printingsOf(cardId)
-        .filter((row) => row["region"] === edition)
-        .flatMap((row) => {
-          const family = index.family(stringValue(row["home_set_id"]))
-          return family ? [stringValue(family["code"])] : []
-        })
-      for (const title of titles) {
-        const sets = titleSets.get(title) ?? new Set<string>()
-        for (const code of families) sets.add(code)
-        titleSets.set(title, sets)
-      }
-    }
-    return titleSets
-  }
   let baseCosts: Map<string, number> | undefined
   const baseCostByName = () => {
     if (baseCosts) return baseCosts
@@ -239,7 +215,9 @@ export function createDeckFacts(catalog: Catalog, edition: Region): DeckFacts {
       }
       return byIntId.get(intId)
     },
-    setsOfTitle: (titleCode) => [...(setsByTitle().get(titleCode) ?? [])],
+    cardIds: function* () {
+      for (const card of index.cards) yield stringValue(card["id"])
+    },
     chartCostOf: (cardId) => {
       const facts = factsOf(cardId)
       if (!facts) return null

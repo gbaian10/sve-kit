@@ -79,6 +79,7 @@ const FIELDS: Readonly<Record<string, readonly string[]>> = {
     "defense",
     "traits",
     "special_kinds",
+    "titles",
     "name_unit_id",
     "translations",
   ],

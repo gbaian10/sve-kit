@@ -17,6 +17,7 @@ export interface CardRestriction {
   readonly effectiveFrom: string
   readonly sourceUrl: string | null
   readonly asOf: string
+  readonly checkedForDeck?: boolean
 }
 export interface CardRestrictionDetails {
   readonly status: RestrictionStatus

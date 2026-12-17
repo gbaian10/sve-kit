@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 
 import { useCardSnapshot, useImageIndex, useRecentSummaries } from "../../app/snapshot"
 import {
-  type CardRestriction,
   type ImageIndex,
   loadConstructionIndex,
   loadRestrictionSelection,
@@ -16,7 +15,6 @@ import { createDeckFacts, type DeckFacts } from "./deck-info"
 
 export interface DeckData {
   readonly facts: DeckFacts | null
-  readonly restrictions: ReadonlyMap<string, readonly CardRestriction[]>
   readonly restrictionStatus: RestrictionStatus | undefined
   /** The construction rules of the snapshot's edition; `failed` when the index is missing. */
   readonly construction: ConstructionState
@@ -37,8 +35,6 @@ export type ConstructionState =
   | { readonly state: "failed" }
   | { readonly state: "ready"; readonly index: ConstructionIndex }
 
-const NO_RESTRICTIONS: ReadonlyMap<string, readonly CardRestriction[]> = new Map()
-
 /** The main-thread snapshot (the card page's path) as the deck builder's card facts. */
 export function useDeckData(edition: Region): DeckData {
   const { client, catalog, status } = useCardSnapshot()
@@ -53,18 +49,17 @@ export function useDeckData(edition: Region): DeckData {
   const key = snapshot ? `${snapshot.manifestHash}\u0000${edition}` : ""
   const [selection, setSelection] = useState<{
     readonly key: string
-    readonly map: ReadonlyMap<string, readonly CardRestriction[]>
     readonly status: RestrictionStatus | undefined
-  }>({ key: "", map: NO_RESTRICTIONS, status: undefined })
+  }>({ key: "", status: undefined })
   useEffect(() => {
     if (!snapshot || !current) return
     let active = true
     void loadRestrictionSelection(client, snapshot, edition).then(
       (result) => {
-        if (active) setSelection({ key, map: result.details, status: result.status })
+        if (active) setSelection({ key, status: result.status })
       },
       () => {
-        if (active) setSelection({ key, map: NO_RESTRICTIONS, status: undefined })
+        if (active) setSelection({ key, status: undefined })
       },
     )
     return () => {
@@ -121,7 +116,6 @@ export function useDeckData(edition: Region): DeckData {
     failed,
     retry,
     facts,
-    restrictions: selection.key === key ? selection.map : NO_RESTRICTIONS,
     restrictionStatus: selection.key === key ? selection.status : undefined,
     construction: construction.key === key ? construction.value : { state: "loading" },
     images,

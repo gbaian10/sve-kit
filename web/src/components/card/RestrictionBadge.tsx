@@ -14,10 +14,15 @@ export function RestrictionBadge({
   const { t } = useTranslation()
   const count = copyLimit(restrictions)
   if (count === undefined) return null
+  const first = restrictions?.find((entry) => entry.maxCopies === count)
   return (
     <span
       className={className}
-      title={t("restrictions.badgeHint", { date: restrictions?.[0]?.asOf ?? "" })}
+      title={
+        first?.checkedForDeck
+          ? t("restrictions.effective", { date: first.effectiveFrom })
+          : t("restrictions.badgeHint", { date: first?.asOf ?? "" })
+      }
     >
       <Badge tone={count === 0 ? "danger" : "warning"}>
         {count === 0 ? t("restrictions.banned") : t("restrictions.shortLimit", { count })}
