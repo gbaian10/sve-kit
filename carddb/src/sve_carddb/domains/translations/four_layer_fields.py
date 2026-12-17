@@ -41,14 +41,13 @@ def _verify_targets(compiled: CompiledField, plan: tuple[BoundTarget, ...]) -> N
             derived.verify_target(item.binding, item.selected.target)
 
 
-def render_field(  # ruff: ignore[too-many-arguments] -- explicit suppression preserves validated source bindings without selecting translated text
+def render_field(
     db: Database,
     compiled: CompiledField,
     renderer: Renderer,
     targets: Mapping[tuple[str, str], SelectedTarget],
     lang: str,
     *,
-    assignment: str = "default",
     suppress: bool = False,
 ) -> Result:
     """Persist only complete bindings; absent selected values preserve a whole-field fallback."""
@@ -64,7 +63,7 @@ def render_field(  # ruff: ignore[too-many-arguments] -- explicit suppression pr
         bindings,
         renderer.domains,
     )
-    variant = context_variant(bindings, assignment)
+    variant = context_variant(bindings, "default")
     context_id = "ctx:" + hash_payload(
         {
             "recipe": "context-v1",

@@ -94,9 +94,8 @@ output; an imported identity row alone is **not** a fresh-adoption claim.
 
 ## Database boundary and failure behavior
 
-Use `import_preview(db, plan, authored_revision=<full Git SHA>, build=build_context)` for an existing
-new build database, or `populate_preview` inside the transaction owned by
-`rebuild_database`. The caller supplies a stable, verified authored checkout and
+Call `populate_preview(db, plan, authored_revision=<full Git SHA>, build=build_context)`
+inside the caller's transaction, such as the one owned by `rebuild_database`. The caller supplies a stable, verified authored checkout and
 its full revision. Shard source IDs pin revision, path and the canonical envelope
 hash (`registry-envelope-v3`); `sha256` is the shard's canonical JSON content
 hash, not YAML serialization bytes. Every original shard is recorded, including
@@ -118,8 +117,8 @@ non-empty credit string also becomes one `artist` per region (no cross-region
 pairing, no separator splitting or Unicode normalization) linked to the face's art
 through `art_artist` with role `illustration_<region>`.
 
-`import_preview` owns **one** transaction for sources, selected identities,
-printings, face uses and permanent integer IDs.
+One transaction covers sources, selected identities, printings, face uses and
+permanent integer IDs.
 Source-version metadata collisions, conflicting art uses, invalid rows, missing
 DDL or other errors propagate. At the end of the body, the existing typed DB
 boundary runs FK/integrity/schema/cross-table verification **before COMMIT**.
@@ -130,10 +129,7 @@ caller; it does not catch errors. The rebuild API retains the old destination
 on failure.
 
 Compile T0 for JP identities. Enable `art`, `en` and `related` DDL as required by
-included review rows. This is an identity staging importer, not the complete
-preview pipeline, public snapshot exporter or release gate. It does not mark
-T0 or any other broad capability importer/validator ready. The later preview
-pipeline still needs product, text, public projection and capability validation.
+included review rows.
 
 ## Shared sources and build input records
 

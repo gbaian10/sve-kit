@@ -200,7 +200,7 @@ def write(  # ruff: ignore[complex-structure, too-many-branches, too-many-statem
     selected = frozenset(supplied.cards) if all_cards else cards
     if selected - supplied.cards.keys():
         raise AuthorInputError(Diagnostic("schema", "handwritten_card_missing"))
-    schemas = workspace.expander.schemas
+    schemas = workspace.schemas
     original = load_author_set(output_root, schemas)
     if output_root != workspace.authored:
         reference = load_author_set(workspace.authored, schemas)
@@ -360,7 +360,7 @@ def write(  # ruff: ignore[complex-structure, too-many-branches, too-many-statem
         tuple(companions.values()),
     )
     try:
-        results = workspace.current.validate_inputs(candidate, workspace.expander)
+        results = workspace.current.validate_inputs(candidate, workspace.schemas)
     except AuthorInputError as error:
         raise _located_error(candidate, supplied, error.diagnostic) from None
     rejected = [r for r in results if isinstance(r, CardRejected)]

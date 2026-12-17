@@ -8,12 +8,18 @@ import pytest
 from sve_carddb.build import create_database
 from sve_carddb.build.t1 import compile_build
 from sve_carddb.domains.registry.build import build
-from sve_carddb.domains.registry.preview import import_preview, plan_preview
+from sve_carddb.domains.registry.preview import plan_preview
 from sve_carddb.domains.registry.preview.evidence import FaceEvidence
 from sve_carddb.domains.registry.records import PrintingData
 from sve_carddb.domains.registry.storage import plan_files, write_files
 
-from ...support.registry_preview_fixtures import BUILD, REVISION, evidence, parents
+from ...support.registry_preview_fixtures import (
+    BUILD,
+    REVISION,
+    evidence,
+    import_preview,
+    parents,
+)
 from ...support.registry_snapshot_fixtures import edit_record
 from .test_registry import inputs as inputs  # ruff: ignore[useless-import-alias] -- expose shared fixture dependency
 

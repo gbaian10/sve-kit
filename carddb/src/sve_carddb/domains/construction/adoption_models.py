@@ -14,8 +14,13 @@ from sve_carddb.core.provenance import (
     SourceUse,
 )
 from sve_carddb.core.regions import Region
-from sve_carddb.domains.construction.models import Member
 from sve_carddb.domains.products.models import LocalizedText
+
+
+class Member(RecordData):
+    rules_name_id: Text
+    choice_option: UInt
+    deck_scope: Literal["main", "evolve", "all"]
 
 
 def ordered(values: tuple[RecordData, ...]) -> None:

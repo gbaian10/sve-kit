@@ -1,4 +1,4 @@
-"""Project admitted inputs to the engine's temporary legacy test interface."""
+"""Project admitted inputs to the card table that engine tests load."""
 
 from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING

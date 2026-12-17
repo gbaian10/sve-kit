@@ -5,7 +5,7 @@ from pathlib import Path
 from pydantic import JsonValue
 
 from sve_carddb.core.json import canonical
-from sve_carddb.domains.effects.author_expansion import AuthorExpander
+from sve_carddb.domains.effects.author_inputs import AuthorSchemas
 from sve_carddb.workflows import authoring
 
 from ..domains.text_observations.test_effect_presence import page
@@ -94,7 +94,7 @@ def direct_author_input(
                 profile="public", repo=repo, jp_batch_id="sha256:" + "0" * 64
             ),
             current,
-            AuthorExpander(repo / "dsl"),
+            AuthorSchemas(repo / "dsl"),
             authored,
         )
         authoring.write(

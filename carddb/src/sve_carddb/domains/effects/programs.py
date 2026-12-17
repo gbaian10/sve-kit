@@ -18,7 +18,7 @@ if TYPE_CHECKING:
         CardResult,
         CurrentAuthorSources,
     )
-    from sve_carddb.domains.effects.author_expansion import AuthorExpander
+    from sve_carddb.domains.effects.author_inputs import AuthorSchemas
     from sve_carddb.domains.effects.author_set import AuthorInputSet
 
 
@@ -85,10 +85,10 @@ def populate(
     db: Database,
     current: CurrentAuthorSources,
     inputs: AuthorInputSet,
-    expander: AuthorExpander,
+    schemas: AuthorSchemas,
 ) -> dict[str, JsonValue]:
     """Admit complete programs and return their permanent printing references."""
-    results = current.validate_inputs(inputs, expander)
+    results = current.validate_inputs(inputs, schemas)
     references = _printing_references(current, results)
     documents: dict[str, tuple[str, str, str]] = {}
     for result in results:

@@ -17,7 +17,7 @@ from ..text_observations.test_effect_presence import page
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from sve_carddb.domains.effects.author_expansion import AuthorExpander
+    from sve_carddb.domains.effects.author_inputs import AuthorSchemas
 
 
 def test_public_program_keeps_face_nodes_and_omits_author_and_source_evidence() -> None:
@@ -67,7 +67,7 @@ def test_public_program_keeps_face_nodes_and_omits_author_and_source_evidence() 
 
 
 def test_light_admission_populates_programs_and_manual_states_for_every_card(
-    expander: AuthorExpander,
+    schemas: AuthorSchemas,
     tmp_path: Path,
 ) -> None:
     root = tmp_path / "authored"
@@ -108,7 +108,7 @@ def test_light_admission_populates_programs_and_manual_states_for_every_card(
             }
         )
     )
-    inputs = load_author_set(root, expander.schemas)
+    inputs = load_author_set(root, schemas)
     raw = page("jp", '<div class="detail">Synthetic evolution.</div>')
     with synthetic_current(tmp_path / "source", raw, capabilities=("dsl",)) as current:
         db = current.db
@@ -120,7 +120,7 @@ def test_light_admission_populates_programs_and_manual_states_for_every_card(
                 dict(db.rows("printing")[0].values)
                 | {"id": "other-printing", "card_id": other_card, "card_no": "SYN-02"},
             )
-            references = populate(db, current, inputs, expander)
+            references = populate(db, current, inputs, schemas)
         printing = db.select("printing", ("id",), where={"card_no": "SYN-01"})[0].values
         assert references == {
             identifier: {"representative": printing["id"], "tokens": []}

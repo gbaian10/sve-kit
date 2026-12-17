@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 
 from sve_carddb.core.json import canonical, digest
 from sve_carddb.core.provenance import ArchivePin, BuildContext, Source
+from sve_carddb.domains.registry.preview import populate_preview
 from sve_carddb.domains.registry.preview.evidence import CardEvidence, FaceEvidence
 from sve_carddb.domains.registry.preview.review_inputs import JP_REVIEW_SCOPE
 from sve_carddb.domains.registry.records import (
@@ -19,6 +20,7 @@ from .identity_evidence_fixtures import MemoryEvidence
 
 if TYPE_CHECKING:
     from sve_carddb.build.database import Database
+    from sve_carddb.core.provenance import InputRecord
     from sve_carddb.core.regions import Region
     from sve_carddb.domains.registry.inputs import Card
     from sve_carddb.domains.registry.preview import PreviewPlan
@@ -103,3 +105,12 @@ def mapping_review(coverage_hash: str) -> MappingReviewData:
         coverage_hash=coverage_hash,
         observations=(),
     )
+
+
+def import_preview(
+    db: Database, plan: PreviewPlan, *, authored_revision: str, build: BuildContext
+) -> InputRecord:
+    with db.transaction():
+        return populate_preview(
+            db, plan, authored_revision=authored_revision, build=build
+        )

@@ -27,10 +27,10 @@ from sve_carddb.domains.effects.author_current import (
     english_only_cards,
 )
 from sve_carddb.domains.effects.author_direct import inventory, materialize
-from sve_carddb.domains.effects.author_expansion import AuthorExpander
 from sve_carddb.domains.effects.author_handwritten import ConfigurationError
 from sve_carddb.domains.effects.author_inputs import (
     AuthorInputError,
+    AuthorSchemas,
     Diagnostic,
     SourceError,
 )
@@ -109,7 +109,7 @@ class Inputs(RecordData):
 class Workspace:
     inputs: Inputs
     current: CurrentAuthorSources
-    expander: AuthorExpander
+    schemas: AuthorSchemas
     authored: Path
     vocabulary: Vocabulary | None = None
 
@@ -140,9 +140,9 @@ def _configuration(inputs: Inputs) -> None:
         )
 
 
-def author_numbers(authored: Path, expander: AuthorExpander) -> frozenset[str]:
+def author_numbers(authored: Path, schemas: AuthorSchemas) -> frozenset[str]:
     """Include all indexed authors when preparing a whole-set check."""
-    inputs = load_author_set(authored, expander.schemas)
+    inputs = load_author_set(authored, schemas)
     return frozenset(record.record_key for record in inputs.index.records)
 
 
@@ -216,7 +216,7 @@ def prepare(  # ruff: ignore[too-many-locals] -- keep the complete ordered bound
     for region, batch in pins.items():
         if selection(parsed, batch).region != region:
             raise ConfigurationError(f"Authoring {region.upper()} batch mismatch")
-    expander = AuthorExpander(inputs.repo / "dsl")
+    schemas = AuthorSchemas(inputs.repo / "dsl")
     registry = load_identity_registry(
         authored,
         repository=inputs.repo,
@@ -226,7 +226,7 @@ def prepare(  # ruff: ignore[too-many-locals] -- keep the complete ordered bound
     capabilities = (*MINIMUM_CAPABILITIES, "en", "translation_evidence")
     if inputs.profile == "database":
         with _database_workspace(
-            inputs, pins, capabilities, english, expander, authored
+            inputs, pins, capabilities, english, schemas, authored
         ) as workspace:
             yield workspace
         return
@@ -261,7 +261,7 @@ def prepare(  # ruff: ignore[too-many-locals] -- keep the complete ordered bound
 
     numbers = (
         cards
-        | author_numbers(authored, expander)
+        | author_numbers(authored, schemas)
         | (
             frozenset(read_handwritten(main, None).cards)
             if main is not None
@@ -339,7 +339,7 @@ def prepare(  # ruff: ignore[too-many-locals] -- keep the complete ordered bound
         yield Workspace(
             inputs,
             CurrentAuthorSources(db, english),
-            expander,
+            schemas,
             authored,
             vocabulary,
         )
@@ -351,7 +351,7 @@ def _database_workspace(
     pins: dict[Region, str],
     capabilities: tuple[str, ...],
     english: frozenset[str],
-    expander: AuthorExpander,
+    schemas: AuthorSchemas,
     authored: Path,
 ) -> Generator[Workspace]:
     assert inputs.database is not None
@@ -378,7 +378,7 @@ def _database_workspace(
         )
     )
     with open_database(schema, inputs.database) as db:
-        yield Workspace(inputs, CurrentAuthorSources(db, english), expander, authored)
+        yield Workspace(inputs, CurrentAuthorSources(db, english), schemas, authored)
 
 
 def _inspection_lines(
@@ -441,7 +441,7 @@ def inspect(workspace: Workspace, card: str) -> dict[str, JsonValue]:
     payload = inventory(current, card)
     card_id = string(payload["card_id"])
 
-    schemas = workspace.expander.schemas
+    schemas = workspace.schemas
     inputs = load_author_set(workspace.authored, schemas)
     authored = handwriting(inputs)
     handwritten: list[JsonValue] = []
@@ -491,8 +491,8 @@ def check(
     compare_public: Inputs | None = None,
 ) -> dict[str, JsonValue]:
     """Check every authored card and full inventory, independently of display filters."""
-    inputs = load_author_set(workspace.authored, workspace.expander.schemas)
-    results = workspace.current.validate_inputs(inputs, workspace.expander)
+    inputs = load_author_set(workspace.authored, workspace.schemas)
+    results = workspace.current.validate_inputs(inputs, workspace.schemas)
     rejected = [result for result in results if isinstance(result, CardRejected)]
     if rejected:
         raise AuthorInputError(rejected[0].diagnostic)

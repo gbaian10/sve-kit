@@ -10,11 +10,7 @@ from sve_carddb.build import create_database
 from sve_carddb.build.t1 import compile_build
 from sve_carddb.core.json import canonical, digest, object_value, parse
 from sve_carddb.domains.registry.build import build
-from sve_carddb.domains.registry.preview import (
-    FrozenRegions,
-    import_preview,
-    plan_preview,
-)
+from sve_carddb.domains.registry.preview import FrozenRegions, plan_preview
 from sve_carddb.domains.registry.preview.review_inputs import (
     RegistryReviewInputs,
     ReviewInputPin,
@@ -34,7 +30,7 @@ from sve_carddb.domains.registry.transitions.writer import (
 )
 
 from ...support.adoption_fixtures import commit, git
-from ...support.registry_preview_fixtures import BUILD, parents
+from ...support.registry_preview_fixtures import BUILD, import_preview, parents
 from .test_registry import inputs as inputs  # ruff: ignore[useless-import-alias] -- shared synthetic registry input dependency
 from .test_registry_preview_en_sources import frozen_registry as frozen_registry  # ruff: ignore[useless-import-alias] -- small sealed EN/JP source fixture
 

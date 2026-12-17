@@ -34,16 +34,6 @@ if TYPE_CHECKING:
     )
 
 
-def import_preview(
-    db: Database, plan: PreviewPlan, *, authored_revision: str, build: BuildContext
-) -> InputRecord:
-    """Own one transaction; missing supplied product parents fail without partial import."""
-    with db.transaction():
-        return populate_preview(
-            db, plan, authored_revision=authored_revision, build=build
-        )
-
-
 def populate_preview(
     db: Database, plan: PreviewPlan, *, authored_revision: str, build: BuildContext
 ) -> InputRecord:

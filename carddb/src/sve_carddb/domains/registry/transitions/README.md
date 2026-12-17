@@ -28,12 +28,10 @@ means its envelope is valid; it does not mean these claims have been verified. T
 inputs follow `BuildContext` (program revision and canonical JSON text
 configuration), as required by source-archive §2.2.1.
 
-Until effective projection is implemented, existing registry readers and append
-planners reject every nonempty transition directory rather than building from the
-old unmodified registry. An empty or missing directory keeps existing behavior. No public
-identity-change row, route alias, snapshot schema change, or registry writer is
-introduced here. Replay, fixed-order persistence, publication history, and full
-merge/split/reassign/revert acceptance remain subsequent work under #37.
+Builds apply written transitions with `renewal.load_trusted_registry`. The plain
+`storage.read_registry_files` reader and append planners without a renewal recipe
+reject a nonempty transition directory rather than building from the unmodified
+registry.
 
 ## Effective apply replay (stage B)
 

@@ -4,9 +4,9 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from sve_carddb.core.json import canonical
+from sve_carddb.core.provenance import SourceUse
 from sve_carddb.core.regions import SourceRegion
 from sve_carddb.domains.products.evidence import resolve_evidence
-from sve_carddb.domains.products.importer import product_source_uses
 from sve_carddb.domains.registry.inputs import Card
 from sve_carddb.domains.registry.preview.evidence import CardEvidence, FaceEvidence
 from sve_carddb.domains.registry.records import Observation
@@ -25,7 +25,6 @@ from .product_fixtures import first_record, install, obj
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from sve_carddb.core.provenance import SourceUse
     from sve_carddb.core.regions import Region as CardRegion
     from sve_carddb.domains.products.loader import ProductSnapshot
     from sve_carddb.domains.registry.preview import PreviewPlan
@@ -89,4 +88,12 @@ def expected_uses(
         ref for record in catalog.records.values() for ref in record.evidence
     )
     evidence = resolve_evidence(references, {"test-store": store})
-    return (*product_source_uses(catalog, evidence), *plan.source_uses())
+    products = tuple(
+        SourceUse(
+            source=evidence[ref].source,
+            usage="product_evidence_closure",
+            locator=canonical(ref.model_dump(mode="json")).decode(),
+        )
+        for ref in references
+    )
+    return (*products, *plan.source_uses())

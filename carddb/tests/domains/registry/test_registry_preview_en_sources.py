@@ -13,7 +13,6 @@ from sve_carddb.domains.registry.preview import (
     FrozenEN,
     FrozenJP,
     FrozenRegions,
-    import_preview,
     plan_preview,
 )
 from sve_carddb.domains.registry.records import CorrectionData, PrintingData
@@ -29,7 +28,12 @@ from sve_carddb.parse.pages.extract_jp import extract_card as extract_jp
 from ...ingest.test_source_archive import _put, _resource, _store
 from ...support.en_extract_fixtures import page
 from ...support.registry_observation_fixtures import parsed_card
-from ...support.registry_preview_fixtures import BUILD, REVISION, parents
+from ...support.registry_preview_fixtures import (
+    BUILD,
+    REVISION,
+    import_preview,
+    parents,
+)
 from .test_registry import inputs as inputs  # ruff: ignore[useless-import-alias] -- expose synthetic fixture dependency
 from .test_registry_preview_archive import RAW as JP_RAW
 

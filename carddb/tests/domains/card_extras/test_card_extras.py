@@ -287,7 +287,7 @@ def test_errata_reference_reports_manual_faces_without_excluding_cards(
     assert plan.report()["source_windows"] == []
     visible = {table: db.rows(table) for table in ("card", "printing", "face")}
     unaffected = (("en", "card"), ("jp", "card1"))
-    assert require_card_extras_ready(db, unaffected, strict=True) == ()
+    assert require_card_extras_ready(db, unaffected) == ()
     scope = (*unaffected, ("jp", "card"))
     restrictions = require_card_extras_ready(db, scope)
     assert len(restrictions) == 1
@@ -300,8 +300,6 @@ def test_errata_reference_reports_manual_faces_without_excluding_cards(
     assert restriction.face_ids == ("face",)
     assert restriction.reason == "errata_current_pending"
     assert restriction.issue_id == db.rows("build_issue")[0].values["id"]
-    with pytest.raises(ValueError, match="blocks automation or confirmed current"):
-        require_card_extras_ready(db, scope, strict=True)
     assert {table: db.rows(table) for table in visible} == visible
     assert not db.rows("face_current")
 
@@ -376,8 +374,6 @@ def test_errata_dates_fragments_and_listing_are_independent(db: Database) -> Non
     assert db.rows("errata_printing")[0].values["scope"] == "listed"
     assert db.rows("errata_printing")[0].values["decision_id"] is None
     assert require_card_extras_ready(db, (("jp", "card"),))[0].face_ids == ("face",)
-    with pytest.raises(ValueError, match="blocks automation"):
-        require_card_extras_ready(db, (("jp", "card"),), strict=True)
 
 
 @pytest.mark.parametrize(
@@ -533,8 +529,6 @@ def test_unknown_source_is_staged_without_inventing_card(db: Database) -> None:
     assert restrictions[0].card_id is None
     assert restrictions[0].face_ids == ()
     assert restrictions[0].reason == "source_printing_missing"
-    with pytest.raises(ValueError, match="blocks automation"):
-        require_card_extras_ready(db, (("jp", "jp:UNKNOWN"),), strict=True)
 
 
 def test_plan_is_independent_of_page_order(db: Database) -> None:
