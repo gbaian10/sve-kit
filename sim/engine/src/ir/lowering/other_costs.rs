@@ -1,15 +1,13 @@
 use super::{
-    Ability, AbilityId, Allocator, Binding, BodyContext, Cardinality, Expr, Located, LoweringError,
-    Nat, PlayerRef, PlayerSet, ScopeId, SelectionView, Selector, TextQuantifier, ZoneKind, ast,
+    Ability, Allocator, Binding, BodyContext, Cardinality, Expr, Located, LoweringError, Nat,
+    PlayerRef, PlayerSet, ScopeId, SelectionView, Selector, TextQuantifier, ZoneKind, ast,
     unsupported,
 };
 use crate::ir::Bool;
 use crate::ir::{
-    AbilityKind, AbilityQualification, Action, CostChange, CostKind, Duration, DurationEnd, Effect,
-    EffectReference, InstallationSubjects, InstallationTime, Int, Interval, TimeAnchor, UsageScope,
-    UseLimit,
+    Action, CostChange, CostKind, Duration, DurationEnd, Effect, EffectReference,
+    InstallationSubjects, InstallationTime, Int, Interval, TimeAnchor, UsageScope, UseLimit,
 };
-use core::mem::swap;
 
 fn players(side: &ast::Side, path: &str) -> Result<PlayerSet, LoweringError> {
     Ok(PlayerSet {
@@ -174,84 +172,74 @@ pub(super) fn lower_at_source(
     if head.zone.is_some() || entry.imports.is_some() {
         return Err(unsupported(path));
     }
-    let origin = super::ability_source(&source, None);
-    let empty = ast::Body::default();
-    let mut context = BodyContext::new(entry, scope, &empty, None, allocator);
-    swap(&mut context.allocator, bindings);
-    let condition = head
-        .r#while
-        .as_ref()
-        .map(|value| context.qualification(value, path))
-        .transpose()?;
-    let mut declarations = Vec::new();
-    for value in effects {
-        if let ast::StaticEffect::EvolveCostMod(modifier) = value {
-            if !matches!(modifier.on, ast::EvolutionCostSubject::This)
-                || modifier.set.is_some()
-                || head.r#while.is_some()
-            {
-                return Err(unsupported(path));
-            }
-            let argument = modifier.delta.as_ref().ok_or_else(|| unsupported(path))?;
-            let number: ast::Number = super::decode(argument.clone(), path)?;
-            let amount = context.number(&number, path, &mut super::BTreeSet::new())?;
-            declarations.push(Effect::CostModifier {
-                kind: CostKind::Evolution,
-                subjects: super::numeric::holder(),
-                change: CostChange::Delta { amount },
-                duration: super::numeric::duration(None, path)?,
-                usage: None,
-            });
-            continue;
-        }
-        let ast::StaticEffect::CostMod(value) = value else {
-            return Err(unsupported(path));
-        };
-        if value.next_only.is_some() {
-            return Err(unsupported(path));
-        }
-        let (kind, subjects) = match (&value.when_playing, &value.when_activating) {
-            (Some(playing), None) => (
-                CostKind::Play,
-                selector(playing, context.card_allocator, path)?,
-            ),
-            (None, Some(activating)) if value.set.is_none() => (
-                CostKind::QuickActivation,
-                quick_activation_subject(activating, context.card_allocator, path)?,
-            ),
-            _ => return Err(unsupported(path)),
-        };
-        let mut duration = super::numeric::duration(None, path)?;
-        if let Some(predicate) = &condition {
-            duration.end = DurationEnd::While {
-                predicate: predicate.clone(),
-            };
-        }
-        declarations.push(Effect::CostModifier {
-            kind,
-            subjects,
-            change: change(value, path)?,
-            duration,
-            usage: None,
-        });
-    }
-    swap(&mut context.allocator, bindings);
-    Ok(Located {
+    super::static_declarations::declaring(
+        allocator,
+        entry,
+        scope,
         source,
-        node: Ability {
-            id: AbilityId(scope.0),
-            scope,
-            source: origin,
-            kind: AbilityKind::Static,
-            qualification: AbilityQualification::Ordinary,
-            active_zones: vec![ZoneKind::Field],
-            event_captures: vec![],
-            play: None,
-            trigger: None,
-            body: None,
-            declarations,
+        bindings,
+        vec![ZoneKind::Field],
+        |context, _origin| {
+            let condition = head
+                .r#while
+                .as_ref()
+                .map(|value| context.qualification(value, path))
+                .transpose()?;
+            let mut declarations = Vec::new();
+            for value in effects {
+                if let ast::StaticEffect::EvolveCostMod(modifier) = value {
+                    if !matches!(modifier.on, ast::EvolutionCostSubject::This)
+                        || modifier.set.is_some()
+                        || head.r#while.is_some()
+                    {
+                        return Err(unsupported(path));
+                    }
+                    let argument = modifier.delta.as_ref().ok_or_else(|| unsupported(path))?;
+                    let number: ast::Number = super::decode(argument.clone(), path)?;
+                    let amount = context.number(&number, path, &mut super::BTreeSet::new())?;
+                    declarations.push(Effect::CostModifier {
+                        kind: CostKind::Evolution,
+                        subjects: super::numeric::holder(),
+                        change: CostChange::Delta { amount },
+                        duration: super::numeric::duration(None, path)?,
+                        usage: None,
+                    });
+                    continue;
+                }
+                let ast::StaticEffect::CostMod(value) = value else {
+                    return Err(unsupported(path));
+                };
+                if value.next_only.is_some() {
+                    return Err(unsupported(path));
+                }
+                let (kind, subjects) = match (&value.when_playing, &value.when_activating) {
+                    (Some(playing), None) => (
+                        CostKind::Play,
+                        selector(playing, context.card_allocator, path)?,
+                    ),
+                    (None, Some(activating)) if value.set.is_none() => (
+                        CostKind::QuickActivation,
+                        quick_activation_subject(activating, context.card_allocator, path)?,
+                    ),
+                    _ => return Err(unsupported(path)),
+                };
+                let mut duration = super::numeric::duration(None, path)?;
+                if let Some(predicate) = &condition {
+                    duration.end = DurationEnd::While {
+                        predicate: predicate.clone(),
+                    };
+                }
+                declarations.push(Effect::CostModifier {
+                    kind,
+                    subjects,
+                    change: change(value, path)?,
+                    duration,
+                    usage: None,
+                });
+            }
+            Ok(declarations)
         },
-    })
+    )
 }
 
 impl BodyContext<'_> {

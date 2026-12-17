@@ -1,8 +1,7 @@
 //! Printed counter caps constrain additions while their field ability is effective.
 use super::{
-    Ability, AbilityId, AbilityKind, AbilityOrigin, AbilityQualification, AbilitySource, Bool,
-    CounterKind, Duration, DurationEnd, Effect, Expr, Holder, Nat, ObjectOperand, PlayerRef,
-    RuleModifier, ScopeId, TimeAnchor, ZoneKind,
+    Ability, AbilityOrigin, AbilitySource, Bool, CounterKind, Duration, Effect, Expr, Holder, Nat,
+    ObjectOperand, PlayerRef, RuleModifier, ScopeId, ZoneKind,
 };
 
 pub(crate) fn ability(
@@ -11,18 +10,11 @@ pub(crate) fn ability(
     kind: CounterKind,
     cap: Nat,
 ) -> Ability {
-    Ability {
-        id: AbilityId(scope.0),
+    Ability::declaring(
         scope,
-        source: source.clone(),
-        kind: AbilityKind::Static,
-        qualification: AbilityQualification::Ordinary,
-        active_zones: vec![ZoneKind::Field],
-        event_captures: vec![],
-        play: None,
-        trigger: None,
-        body: None,
-        declarations: vec![Effect::RuleModifier {
+        source.clone(),
+        vec![ZoneKind::Field],
+        vec![Effect::RuleModifier {
             modifier: RuleModifier::CounterCap {
                 holder: Holder::Object {
                     object: ObjectOperand::SourceHolder {},
@@ -31,15 +23,10 @@ pub(crate) fn ability(
                 cap,
             },
             condition: Expr::Literal(Bool(true)),
-            duration: Duration {
-                end: DurationEnd::NoTemporalExpiry {},
-                anchor: TimeAnchor::Installation {},
-                usage: None,
-                intervals: vec![],
-            },
+            duration: Duration::permanent(),
             source,
         }],
-    }
+    )
 }
 
 pub(crate) fn projection(candidate: &Ability) -> Option<(&CounterKind, Nat)> {

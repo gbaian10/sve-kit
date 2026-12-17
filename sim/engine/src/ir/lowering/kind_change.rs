@@ -1,11 +1,8 @@
-use super::{
-    Ability, AbilityId, Allocator, BodyContext, Located, LoweringError, ScopeId, ast, unsupported,
-};
+use super::{Ability, Allocator, BodyContext, Located, LoweringError, ScopeId, ast, unsupported};
 use crate::ir::{
-    AbilityKind, AbilityQualification, Action, CardKind, CharacteristicPatch, EffectDefinitionId,
-    EffectReference, ZoneKind, kind_change,
+    Action, CardKind, CharacteristicPatch, EffectDefinitionId, EffectReference, ZoneKind,
+    kind_change,
 };
-use core::mem::swap;
 
 const fn kind(value: ast::FieldKind) -> CardKind {
     match value {
@@ -31,51 +28,41 @@ pub(super) fn lower_at_source(
     {
         return Err(unsupported(path));
     }
-    let origin = super::ability_source(&source, None);
-    let empty = ast::Body::default();
-    let mut context = BodyContext::new(entry, scope, &empty, None, allocator);
-    swap(&mut context.allocator, bindings);
-    let condition = head
-        .r#while
-        .as_ref()
-        .map(|value| context.qualification(value, path))
-        .transpose()?;
-    let mut declarations = vec![];
-    for effect in effects {
-        let ast::StaticEffect::MakeType(value) = effect else {
-            return Err(unsupported(path));
-        };
-        if !matches!(value.on, None | Some(ast::Objects::This(_))) {
-            return Err(unsupported(path));
-        }
-        let declaration = kind_change::declaration(
-            origin.clone(),
-            kind(value.kind),
-            condition.clone(),
-            EffectDefinitionId(context.card_allocator.id(path)?),
-        );
-        if kind_change::projection(&declaration).is_none() {
-            return Err(unsupported(path));
-        }
-        declarations.push(declaration);
-    }
-    swap(&mut context.allocator, bindings);
-    Ok(Located {
+    super::static_declarations::declaring(
+        allocator,
+        entry,
+        scope,
         source,
-        node: Ability {
-            id: AbilityId(scope.0),
-            scope,
-            source: origin,
-            kind: AbilityKind::Static,
-            qualification: AbilityQualification::Ordinary,
-            active_zones: vec![ZoneKind::Field],
-            event_captures: vec![],
-            play: None,
-            trigger: None,
-            body: None,
-            declarations,
+        bindings,
+        vec![ZoneKind::Field],
+        |context, origin| {
+            let condition = head
+                .r#while
+                .as_ref()
+                .map(|value| context.qualification(value, path))
+                .transpose()?;
+            let mut declarations = vec![];
+            for effect in effects {
+                let ast::StaticEffect::MakeType(value) = effect else {
+                    return Err(unsupported(path));
+                };
+                if !matches!(value.on, None | Some(ast::Objects::This(_))) {
+                    return Err(unsupported(path));
+                }
+                let declaration = kind_change::declaration(
+                    origin.clone(),
+                    kind(value.kind),
+                    condition.clone(),
+                    EffectDefinitionId(context.card_allocator.id(path)?),
+                );
+                if kind_change::projection(&declaration).is_none() {
+                    return Err(unsupported(path));
+                }
+                declarations.push(declaration);
+            }
+            Ok(declarations)
         },
-    })
+    )
 }
 
 impl BodyContext<'_> {

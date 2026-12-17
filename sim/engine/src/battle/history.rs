@@ -75,12 +75,7 @@ fn subject(
     objects: &ObjectScope<'_>,
 ) -> Result<wire::SubjectHistory> {
     Ok(wire::SubjectHistory {
-        event: match fact.event {
-            native::HistoryEvent::Play => wire::HistoryEvent::Play,
-            native::HistoryEvent::Attack => wire::HistoryEvent::Attack,
-            native::HistoryEvent::Evolve => wire::HistoryEvent::Evolve,
-            native::HistoryEvent::Leave => wire::HistoryEvent::Leave,
-        },
+        event: fact.event,
         current: objects.history_link(fact.current.as_ref())?,
         controller: seat(fact.controller),
         active: seat(fact.active),

@@ -495,18 +495,11 @@ pub(super) fn unlimited(
     let origin = ability_source(&source, None);
     Ok(Located {
         source,
-        node: Ability {
-            id: AbilityId(scope.0),
+        node: Ability::declaring(
             scope,
-            source: origin.clone(),
-            kind: AbilityKind::Static,
-            qualification: AbilityQualification::Ordinary,
-            active_zones: vec![ZoneKind::Field],
-            event_captures: vec![],
-            play: None,
-            trigger: None,
-            body: None,
-            declarations: vec![Effect::RuleModifier {
+            origin.clone(),
+            vec![ZoneKind::Field],
+            vec![Effect::RuleModifier {
                 modifier: RuleModifier::EvolutionPlayLimit {
                     player: PlayerRef::Controller {},
                 },
@@ -514,6 +507,6 @@ pub(super) fn unlimited(
                 duration: super::numeric::duration(None, path)?,
                 source: origin,
             }],
-        },
+        ),
     })
 }

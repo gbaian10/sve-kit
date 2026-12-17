@@ -1,8 +1,7 @@
 use super::{
-    Ability, AbilityId, Allocator, Located, LoweringError, ScopeId, ability_source, ast,
-    unsupported,
+    Ability, Allocator, Located, LoweringError, ScopeId, ability_source, ast, unsupported,
 };
-use crate::ir::{AbilityKind, AbilityQualification, ZoneKind, target_priority};
+use crate::ir::{ZoneKind, target_priority};
 
 pub(super) fn lower_at_source(
     _allocator: &mut Allocator,
@@ -37,18 +36,6 @@ pub(super) fn lower_at_source(
     }
     Ok(Located {
         source,
-        node: Ability {
-            id: AbilityId(scope.0),
-            scope,
-            source: origin,
-            kind: AbilityKind::Static,
-            qualification: AbilityQualification::Ordinary,
-            active_zones: vec![ZoneKind::Field],
-            event_captures: vec![],
-            play: None,
-            trigger: None,
-            body: None,
-            declarations,
-        },
+        node: Ability::declaring(scope, origin, vec![ZoneKind::Field], declarations),
     })
 }

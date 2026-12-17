@@ -236,6 +236,42 @@ tags!(AbilityChoiceKind {
     UnionBurst
 });
 record!(@visit Ability { id: AbilityId, scope: ScopeId, source: AbilitySource, kind: AbilityKind, qualification: AbilityQualification, active_zones: Vec<ZoneKind>, event_captures: Vec<Capture>, play: Option<PlaySpec>, trigger: Option<TriggerSpec>, body: Option<Program>, declarations: Vec<Effect> });
+impl Ability {
+    /// An ordinary static ability that only declares `declarations` while in `active_zones`.
+    pub(crate) const fn declaring(
+        scope: ScopeId,
+        source: AbilitySource,
+        active_zones: Vec<ZoneKind>,
+        declarations: Vec<Effect>,
+    ) -> Self {
+        Self {
+            id: AbilityId(scope.0),
+            scope,
+            source,
+            kind: AbilityKind::Static,
+            qualification: AbilityQualification::Ordinary,
+            active_zones,
+            event_captures: vec![],
+            play: None,
+            trigger: None,
+            body: None,
+            declarations,
+        }
+    }
+
+    /// Printed on its holder for the holder's controller, without play, trigger or body.
+    pub(crate) fn is_printed_static(&self) -> bool {
+        self.kind == AbilityKind::Static
+            && matches!(self.source.origin, AbilityOrigin::Printed { .. })
+            && self.qualification == AbilityQualification::Ordinary
+            && self.source.holder == (ObjectOperand::SourceHolder {})
+            && self.source.controller == (PlayerRef::Controller {})
+            && self.play.is_none()
+            && self.trigger.is_none()
+            && self.body.is_none()
+            && self.event_captures.is_empty()
+    }
+}
 tags!(AbilityKind {
     Spell,
     Activated,

@@ -1027,12 +1027,7 @@ impl Game {
                 .into_iter()
                 .map(|keyword| GrantedAbility::Keyword { keyword })
                 .collect(),
-            duration: Duration {
-                end: DurationEnd::NoTemporalExpiry {},
-                anchor: TimeAnchor::Installation {},
-                usage: None,
-                intervals: vec![],
-            },
+            duration: Duration::permanent(),
             provider: TextProvider {
                 provider: ObjectView::Current {
                     object: Box::new(ObjectOperand::SourceHolder {}),

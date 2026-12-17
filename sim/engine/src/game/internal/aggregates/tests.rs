@@ -260,12 +260,7 @@ fn followed_life_reads_current_continuous_changes_from_either_players_context() 
             modifier.context.controller = PlayerId { seat };
             modifier.context.source = if seat == 1 { "s" } else { "opposer" }.into();
             let affected = Binding::new(90, ScopeId(90));
-            let duration = Duration {
-                end: DurationEnd::NoTemporalExpiry {},
-                anchor: TimeAnchor::Installation {},
-                usage: None,
-                intervals: vec![],
-            };
+            let duration = Duration::permanent();
             let source = AbilitySource {
                 holder: ObjectOperand::SourceHolder {},
                 origin: AbilityOrigin::Printed {

@@ -63,7 +63,7 @@ fn assert_wire_optional(game: &Game, accepted: Option<bool>) -> Option<()> {
     if accepted.is_none() {
         assert_eq!(
             projected.pending,
-            [wire::PendingCost::Optional],
+            [PendingCost::Optional],
             "Unanswered acceptance remains explicitly pending"
         );
     }
@@ -118,7 +118,7 @@ fn x_pp_counts_repeated_payments_and_fixed_fees_and_uses_one_immutable_answer() 
     );
     let quoted = play.cost;
     assert_eq!(quoted.total_pp, None);
-    assert_eq!(quoted.pending, [wire::PendingCost::X]);
+    assert_eq!(quoted.pending, [PendingCost::X]);
     assert!(quoted.groups[0].lines.iter().any(|line| matches!(line,
         wire::CostLine::Pp { quote: wire::PpQuote::Variable { fixed, copies, x:None } }
         if fixed.get() == 2 && copies.get() == 2)));

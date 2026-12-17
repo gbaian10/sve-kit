@@ -1,8 +1,8 @@
 //! Card kind is a separate nonnumeric layer; source-counter conditions cannot depend on kind.
 use super::{
-    AbilitySource, Bool, CardKind, CharacteristicPatch, ContinuousLayer, Duration, DurationEnd,
-    Effect, EffectDefinitionId, EffectTarget, Expr, Holder, IntOperation, NatRead, ObjectOperand,
-    PlayerRef, Predicate, Selector, TimeAnchor, TimestampBasis, ZoneKind,
+    AbilitySource, Bool, CardKind, CharacteristicPatch, ContinuousLayer, Duration, Effect,
+    EffectDefinitionId, EffectTarget, Expr, Holder, IntOperation, NatRead, ObjectOperand,
+    PlayerRef, Predicate, Selector, TimestampBasis, ZoneKind,
 };
 
 #[expect(
@@ -50,12 +50,7 @@ pub(crate) fn declaration(
             object: ObjectOperand::SourceHolder {},
         },
         active_zones: vec![ZoneKind::Field],
-        duration: Duration {
-            end: DurationEnd::NoTemporalExpiry {},
-            anchor: TimeAnchor::Installation {},
-            usage: None,
-            intervals: vec![],
-        },
+        duration: Duration::permanent(),
     }
 }
 

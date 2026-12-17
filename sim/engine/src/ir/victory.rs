@@ -1,7 +1,7 @@
 use super::{
-    Ability, AbilityKind, AbilityOrigin, ActionPattern, Bool, Cardinality, Duration, DurationEnd,
-    Effect, Expr, Nat, Outcome, PermissionSubject, PlayerRef, PlayerRelation, PlayerSet, Polarity,
-    TextQuantifier, TimeAnchor,
+    Ability, AbilityKind, AbilityOrigin, ActionPattern, Bool, Cardinality, Duration, Effect, Expr,
+    Nat, Outcome, PermissionSubject, PlayerRef, PlayerRelation, PlayerSet, Polarity,
+    TextQuantifier,
 };
 
 pub(crate) const fn result_cardinality(text: TextQuantifier) -> Cardinality {
@@ -77,13 +77,7 @@ pub(crate) fn permission(effect: &Effect) -> Option<(&PlayerRelation, bool)> {
                 maximum: Some(Nat(1)),
             })
         && players.text_quantifier == TextQuantifier::Implicit
-        && *duration
-            == (Duration {
-                end: DurationEnd::NoTemporalExpiry {},
-                anchor: TimeAnchor::Installation {},
-                usage: None,
-                intervals: vec![],
-            }))
+        && *duration == Duration::permanent())
     .then_some((&players.relation, win))
 }
 

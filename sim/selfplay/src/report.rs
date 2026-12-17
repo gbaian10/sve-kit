@@ -14,15 +14,8 @@ use sve_battle_contract::Seat;
 const SEEDS_KEPT: usize = 10;
 const SLOW_KEPT: usize = 20;
 
-/// Play and validate every seed of `first..first + games` on `jobs` threads. The
-/// calling thread hands the matches to `sink` in completion order.
-pub fn run_seeds<F>(arena: &Arena, first: u64, games: u64, jobs: usize, limits: Limits, sink: F)
-where
-    F: FnMut(Match),
-{
-    run_seeds_with_validation(arena, first, games, jobs, limits, games, sink);
-}
-
+/// Play every seed of `first..first + games` on `jobs` threads, fully validating the first
+/// `verify_games`. The calling thread hands the matches to `sink` in completion order.
 pub(crate) fn run_seeds_with_validation<F>(
     arena: &Arena,
     first: u64,

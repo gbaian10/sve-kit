@@ -2,7 +2,6 @@
 use super::{Cause, Game, Result, SnapshotId, player_id, unsupported};
 use crate::game::EventCause;
 use crate::game::Frame;
-use crate::game::internal::SubjectHistoryEvent;
 use crate::game::internal::admission::PlannedAbility;
 use crate::game::internal::conditions::subject as subject_condition;
 use crate::ir::events::subject::SubjectInformation;
@@ -12,6 +11,7 @@ use crate::ir::{
     Characteristics, EventPattern, EventPayload, EvolutionState, EvolveEvent, TriggerCondition,
     ZoneKind,
 };
+use sve_battle_contract::observation::HistoryEvent;
 
 use crate::ir::events::subscriptions;
 pub(super) fn observer_filter(ability: &Ability) -> Option<SubjectFilter> {
@@ -145,7 +145,7 @@ impl Game {
         original_cause: &EventCause,
         frame: &Frame,
     ) -> Result<()> {
-        self.internal_record_subject_event(holder, SubjectHistoryEvent::Evolve)?;
+        self.internal_record_subject_event(holder, HistoryEvent::Evolve)?;
         let Some(plan) = plan else { return Ok(()) };
         let observers = self.evolution_observers()?;
         let subject_controller = player_id(&self.object(holder)?.controller)?;

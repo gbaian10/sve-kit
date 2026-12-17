@@ -12,9 +12,9 @@ use crate::game::player::Viewer;
 use crate::game::player::observation::InstalledEffect;
 use crate::ir::{
     Action, Bool, CharacteristicPatch, CheckId, DecisionId, DriveCheckedEvent, DriveTriggerEvent,
-    Duration, DurationEnd, EffectReference, EventPayload, Expr, Instruction, Int, Nat,
-    NumericChange, ObjectRef, PlayerId, PlayerRef, Position, Posture, RuntimeReceiptId,
-    RuntimeZoneRef, Selector, Stat, TimeAnchor, TriggerIcon, ZoneKind,
+    Duration, EffectReference, EventPayload, Expr, Instruction, Int, Nat, NumericChange, ObjectRef,
+    PlayerId, PlayerRef, Position, Posture, RuntimeReceiptId, RuntimeZoneRef, Selector, Stat,
+    TriggerIcon, ZoneKind,
 };
 use core::slice::from_ref;
 use serde::{Deserialize, Serialize};
@@ -298,12 +298,7 @@ impl Game {
                             amount: Expr::Literal(Int(2)),
                         },
                     },
-                    expires: Duration {
-                        end: DurationEnd::NoTemporalExpiry {},
-                        anchor: TimeAnchor::Installation {},
-                        usage: None,
-                        intervals: vec![],
-                    },
+                    expires: Duration::permanent(),
                     source: EffectReference::CurrentInstallation {},
                 };
                 self.internal_modify_chosen(execution, &effect, selected.into_iter().collect())?;

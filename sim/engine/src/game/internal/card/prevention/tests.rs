@@ -101,12 +101,7 @@ fn board_with_source(source_filter: Option<SourcePredicate>) -> Game {
         once_per_event: OncePerEvent::Enforced,
         usage: None,
         prospective_chars: None,
-        duration: Duration {
-            end: DurationEnd::NoTemporalExpiry {},
-            anchor: TimeAnchor::Installation {},
-            usage: None,
-            intervals: vec![],
-        },
+        duration: Duration::permanent(),
     };
     let program = WellFormedCardProgram::check(CardProgram {
         card_play_costs: vec![],

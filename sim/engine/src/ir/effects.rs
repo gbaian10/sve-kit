@@ -33,6 +33,17 @@ variants!(CharacteristicPatch {
     Combined { patches: Vec<CharacteristicPatch> } => []
 });
 record!(Duration { end: DurationEnd, anchor: TimeAnchor, usage: Option<UseLimit>, intervals: Vec<Interval> });
+impl Duration {
+    /// From installation, with no expiry and no use limit.
+    pub(crate) const fn permanent() -> Self {
+        Self {
+            end: DurationEnd::NoTemporalExpiry {},
+            anchor: TimeAnchor::Installation {},
+            usage: None,
+            intervals: vec![],
+        }
+    }
+}
 variants!(DurationEnd {
     CurrentTurnEnd {} => ["duration.turn"],
     NextTurnEnd { player: PlayerRef } => ["duration.next-turn-end"],

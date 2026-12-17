@@ -13,14 +13,13 @@ use crate::ir::{
 use core::iter::once;
 use serde::{Deserialize, Serialize};
 
-use super::super::{Context, ObjectIdentities, admission, invalid, player_id};
+use super::super::{Context, ObjectIdentities, invalid, player_id};
 use super::{Ability, Game, Located, Result, unsupported};
 use crate::ir::attack_restrictions::{self, AttackPermission, projection, ward_projection};
 use crate::ir::{
-    AbilityQualification, Action, BatchPolicy, Control, DamageAmount, DamageFlags, DamageRecipient,
-    Effect, EffectDefinitionId, Expr, Generation, Instruction, InstructionContext, InstructionId,
-    Int, Node, ObjectOperand, ObjectRef, ObjectView, PlayerRef, Program, ReceiptId, RecipientSet,
-    RuntimeDamageRecipient, ZoneKind,
+    AbilityQualification, Action, DamageRecipient, Effect, EffectDefinitionId, Expr, Generation,
+    Instruction, ObjectOperand, ObjectRef, PlayerRef, RecipientSet, RuntimeDamageRecipient,
+    ZoneKind,
 };
 
 pub(super) fn is_static(ability: &Ability) -> bool {
@@ -66,54 +65,12 @@ pub(super) fn check(located: &Located<Ability>) -> Result<()> {
                 sets.push(target.clone());
             }
         }
-        let body = Program {
-            scope: ability.scope,
-            steps: sets
-                .into_iter()
-                .zip(1_u64..)
-                .map(|(recipients, id)| Located {
-                    source: located.source.clone(),
-                    node: Node::Instruction {
-                        instruction: Box::new(Instruction {
-                            id: InstructionId(id),
-                            actor: PlayerRef::Controller {},
-                            source: ability.source.clone(),
-                            precondition: None,
-                            context: InstructionContext::Effect,
-                            receipt: ReceiptId(id),
-                            action: Action::Damage {
-                                recipients,
-                                amount: DamageAmount::Uniform {
-                                    amount: Expr::Literal(Int(0)),
-                                },
-                                flags: DamageFlags::Ability,
-                                source: ObjectView::SourceInformation {},
-                                batch: BatchPolicy::Instruction {},
-                            },
-                        }),
-                    },
-                })
-                .collect(),
+        let condition = if attack_restrictions::is_required_static(ability) {
+            super::super::source::mask_holder_posture(shape.condition)
+        } else {
+            shape.condition.clone()
         };
-        let program = Program {
-            scope: ability.scope,
-            steps: vec![Located {
-                source: located.source.clone(),
-                node: Node::Control {
-                    control: Control::If {
-                        condition: if attack_restrictions::is_required_static(ability) {
-                            super::super::source::mask_holder_posture(shape.condition)
-                        } else {
-                            shape.condition.clone()
-                        },
-                        then_body: body,
-                        else_body: None,
-                    },
-                },
-            }],
-        };
-        // Reuse selector and predicate admission without executing the zero-damage probe.
-        admission::check_card(&program, &located.source, &ability.source, None)?;
+        super::prevention::check_zero_damage(located, sets, condition)?;
     }
     Ok(())
 }

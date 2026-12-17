@@ -1,11 +1,11 @@
 use super::{
-    Ability, AbilityId, Allocator, CardCoordinates, Located, LoweringError, ability_source, ast,
-    source_span, unsupported,
+    Ability, Allocator, CardCoordinates, Located, LoweringError, ability_source, ast, source_span,
+    unsupported,
 };
 use crate::ir::{
-    AbilityKind, AbilityPredicate, AbilityQualification, ActionPattern, Bool, Cardinality, Effect,
-    Expr, KeywordId, Nat, PermissionSubject, PlayerRef, PlayerRelation, PlayerSet, Polarity,
-    RuleId, ScopeId, TextQuantifier, ZoneKind,
+    AbilityKind, AbilityPredicate, ActionPattern, Bool, Cardinality, Effect, Expr, KeywordId, Nat,
+    PermissionSubject, PlayerRef, PlayerRelation, PlayerSet, Polarity, RuleId, ScopeId,
+    TextQuantifier, ZoneKind,
 };
 
 pub(super) fn lower(
@@ -72,19 +72,12 @@ pub(super) fn lower(
         }
     }
     Ok(Located {
-        node: Ability {
-            id: AbilityId(scope.0),
+        node: Ability::declaring(
             scope,
-            source: ability_source(&source, None),
-            kind: AbilityKind::Static,
-            qualification: AbilityQualification::Ordinary,
-            active_zones: vec![ZoneKind::Field],
-            event_captures: vec![],
-            play: None,
-            trigger: None,
-            body: None,
+            ability_source(&source, None),
+            vec![ZoneKind::Field],
             declarations,
-        },
+        ),
         source,
     })
 }

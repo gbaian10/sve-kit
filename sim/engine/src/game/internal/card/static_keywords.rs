@@ -8,11 +8,10 @@ use crate::game::object_table::{Locate, ObjectSlot};
 use crate::game::{Object, Seat, object_state::Flag};
 use crate::ir::static_declarations::{self, Family};
 use crate::ir::{
-    AbilityKind, AbilityOrigin, AbilityQualification, Action, Bool, CharacteristicPatch,
-    ContinuousLayer, Control, Duration, DurationEnd, Effect, EffectTarget, Expr, FaceId,
-    GrantedAbility, Instruction, InstructionContext, InstructionId, KeywordId, Node, ObjectOperand,
-    ObjectRef, ObjectRelation, ObjectView, PlayerRef, Program, ReceiptId, Requirements, Selector,
-    TextProvider, TimeAnchor, TimestampBasis, ZoneKind,
+    AbilityKind, AbilityOrigin, Action, Bool, CharacteristicPatch, ContinuousLayer, Control,
+    Duration, Effect, EffectTarget, Expr, FaceId, GrantedAbility, Instruction, InstructionContext,
+    InstructionId, KeywordId, Node, ObjectOperand, ObjectRef, ObjectRelation, ObjectView,
+    PlayerRef, Program, ReceiptId, Requirements, Selector, TextProvider, TimestampBasis, ZoneKind,
 };
 use alloc::collections::BTreeSet;
 use alloc::sync::Arc;
@@ -56,19 +55,11 @@ fn grant_subjects(
 }
 
 fn check_header(ability: &Ability) -> Result<()> {
-    if ability.kind != AbilityKind::Static
-        || !matches!(ability.source.origin, AbilityOrigin::Printed { .. })
+    if !ability.is_printed_static()
         || !matches!(
             ability.active_zones.as_slice(),
             [ZoneKind::Field | ZoneKind::Equipment] | [ZoneKind::Field, ZoneKind::Ex]
         )
-        || ability.qualification != AbilityQualification::Ordinary
-        || ability.source.holder != (ObjectOperand::SourceHolder {})
-        || ability.source.controller != (PlayerRef::Controller {})
-        || ability.play.is_some()
-        || ability.trigger.is_some()
-        || ability.body.is_some()
-        || !ability.event_captures.is_empty()
         || ability.declarations.is_empty()
     {
         return Err(unsupported("static keyword header"));
@@ -108,13 +99,7 @@ pub(super) fn check(located: &Located<Ability>, declarations: &[Effect]) -> Resu
                 != &(TimestampBasis::ZoneEntry {
                     object: ObjectOperand::SourceHolder {},
                 })
-            || duration
-                != &(Duration {
-                    end: DurationEnd::NoTemporalExpiry {},
-                    anchor: TimeAnchor::Installation {},
-                    usage: None,
-                    intervals: vec![],
-                })
+            || duration != &Duration::permanent()
         {
             return Err(unsupported("static keyword lifetime"));
         }

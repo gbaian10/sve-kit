@@ -46,7 +46,7 @@ pub(super) fn scoped(
                     Viewer::P1 => Seat::P1,
                     Viewer::P2 => Seat::P2,
                 },
-                timing: timing(pending.timing),
+                timing: pending.timing,
                 admission_remaining: pending
                     .admission_remaining
                     .map(Nat::try_from)
@@ -55,41 +55,4 @@ pub(super) fn scoped(
             })
         })
         .collect()
-}
-
-pub(super) const fn timing(value: native::TriggerTiming) -> wire::TriggerTiming {
-    match value {
-        native::TriggerTiming::EnterField => wire::TriggerTiming::EnterField,
-        native::TriggerTiming::Targeted => wire::TriggerTiming::Targeted,
-        native::TriggerTiming::Resolve => wire::TriggerTiming::Resolve,
-        native::TriggerTiming::Payment => wire::TriggerTiming::Payment,
-        native::TriggerTiming::CounterChange => wire::TriggerTiming::CounterChange,
-        native::TriggerTiming::EnterEx => wire::TriggerTiming::EnterEx,
-        native::TriggerTiming::LeaveField => wire::TriggerTiming::LeaveField,
-        native::TriggerTiming::Attack => wire::TriggerTiming::Attack,
-        native::TriggerTiming::Evolve => wire::TriggerTiming::Evolve,
-        native::TriggerTiming::Phase => wire::TriggerTiming::Phase,
-        native::TriggerTiming::StatChange => wire::TriggerTiming::StatChange,
-        native::TriggerTiming::Posture => wire::TriggerTiming::Posture,
-        native::TriggerTiming::Destroy => wire::TriggerTiming::Destroy,
-        native::TriggerTiming::UnionBurst => wire::TriggerTiming::UnionBurst,
-        native::TriggerTiming::Fusion => wire::TriggerTiming::Fusion,
-        native::TriggerTiming::Play => wire::TriggerTiming::Play,
-        native::TriggerTiming::Discard => wire::TriggerTiming::Discard,
-        native::TriggerTiming::HandReveal => wire::TriggerTiming::HandReveal,
-        native::TriggerTiming::Banish => wire::TriggerTiming::Banish,
-        native::TriggerTiming::Draw => wire::TriggerTiming::Draw,
-        native::TriggerTiming::DeckSearched => wire::TriggerTiming::DeckSearched,
-        native::TriggerTiming::DriveGained => wire::TriggerTiming::DriveGained,
-        native::TriggerTiming::DriveChecked => wire::TriggerTiming::DriveChecked,
-        native::TriggerTiming::DriveTrigger => wire::TriggerTiming::DriveTrigger,
-        native::TriggerTiming::Dice => wire::TriggerTiming::Dice,
-        native::TriggerTiming::Equip => wire::TriggerTiming::Equip,
-        native::TriggerTiming::LimitBreak => wire::TriggerTiming::LimitBreak,
-        native::TriggerTiming::FinalLimitBreak => wire::TriggerTiming::FinalLimitBreak,
-        native::TriggerTiming::Move => wire::TriggerTiming::Move,
-        native::TriggerTiming::Race => wire::TriggerTiming::Race,
-        native::TriggerTiming::LifeChange => wire::TriggerTiming::LifeChange,
-        native::TriggerTiming::Damage => wire::TriggerTiming::Damage,
-    }
 }

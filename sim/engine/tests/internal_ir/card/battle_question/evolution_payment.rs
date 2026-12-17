@@ -169,7 +169,7 @@ fn wire_evolution_payment_round_trips_every_legal_tuple_for_both_seats() {
             );
             assert_eq!(
                 projection.question().purpose,
-                wire::QuestionPurpose::PlayParameter
+                QuestionPurpose::PlayParameter
             );
             assert_eq!(
                 projection.question().processing.stage,

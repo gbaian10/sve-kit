@@ -95,10 +95,7 @@ fn empty_quick_windows_keep_explicit_pass_in_both_seats() {
             let before = exact_authority(&game);
             let projection = project(&game, actor, "host-quick");
             assert!(exact_authority(&game) == before, "projection is read-only");
-            assert_eq!(
-                projection.question().purpose,
-                wire::QuestionPurpose::QuickWindow
-            );
+            assert_eq!(projection.question().purpose, QuestionPurpose::QuickWindow);
             assert_eq!(projection.question().usage, wire::QuestionUse::Quick);
             assert_eq!(
                 projection.question().processing.stage,

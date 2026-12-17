@@ -476,41 +476,34 @@ fn question_purpose(
     if processing.actor != Some(seat(native.actor)) {
         return Err(ProjectionError::Unavailable);
     }
-    let (native_purpose, purpose, expected_stage) = match &native.shape {
+    let (purpose, expected_stage) = match &native.shape {
         player::QuestionShape::Opening(_) => (
             player::QuestionPurpose::RuleChoice,
-            wire::QuestionPurpose::RuleChoice,
             Some(ProcessingStage::Opening),
         ),
         player::QuestionShape::Closing(_) => (
             player::QuestionPurpose::RuleChoice,
-            wire::QuestionPurpose::RuleChoice,
             Some(ProcessingStage::Closing),
         ),
         player::QuestionShape::Evolution(_) => (
             player::QuestionPurpose::PlayParameter,
-            wire::QuestionPurpose::PlayParameter,
             Some(ProcessingStage::Declare),
         ),
         player::QuestionShape::Decision(
             player::DecisionShape::Quick { .. }
             | player::DecisionShape::Pending(_)
             | player::DecisionShape::TriggerQuota(_),
-        ) => {
-            let (native_purpose, purpose, recorded_stage) =
-                flow::context(native.purpose, processing)?;
-            (native_purpose, purpose, Some(recorded_stage))
-        }
-        player::QuestionShape::Decision(_) => {
-            (native.purpose, flow::purpose(native.purpose), stage)
-        }
+        ) => (
+            native.purpose,
+            Some(flow::context(native.purpose, processing)?),
+        ),
+        player::QuestionShape::Decision(_) => (native.purpose, stage),
         player::QuestionShape::ActionWindow(_) => (
             player::QuestionPurpose::MainAction,
-            wire::QuestionPurpose::MainAction,
             Some(ProcessingStage::Declare),
         ),
     };
-    if native.purpose != native_purpose
+    if native.purpose != purpose
         || observation.viewer != seat(native.actor)
         || stage != expected_stage
     {

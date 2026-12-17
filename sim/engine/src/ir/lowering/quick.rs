@@ -1,10 +1,7 @@
-use super::super::{
-    ActionPattern, Duration, DurationEnd, Effect, PermissionSubject, Polarity, RuleId, TimeAnchor,
-};
+use super::super::{ActionPattern, Duration, Effect, PermissionSubject, Polarity, RuleId};
 use super::{
-    Ability, AbilityId, AbilityKind, AbilityQualification, Allocator, BodyContext, Bool, Expr,
-    KeywordId, Located, LoweringError, ObjectOperand, ScopeId, Selector, ZoneKind, ability_source,
-    ast, source_span, unsupported,
+    Ability, Allocator, BodyContext, Bool, Expr, KeywordId, Located, LoweringError, ObjectOperand,
+    ScopeId, Selector, ZoneKind, ability_source, ast, source_span, unsupported,
 };
 
 pub(super) fn lower(
@@ -67,33 +64,21 @@ fn permission(
         objects: vec![ObjectOperand::SourceHolder {}],
     };
     Located {
-        node: Ability {
-            id: AbilityId(scope.0),
+        node: Ability::declaring(
             scope,
-            source: ability_source(&source, Some(KeywordId::Quick)),
-            kind: AbilityKind::Static,
-            qualification: AbilityQualification::Ordinary,
-            active_zones: vec![ZoneKind::Hand, ZoneKind::Ex],
-            event_captures: vec![],
-            play: None,
-            trigger: None,
-            body: None,
-            declarations: vec![Effect::Permission {
+            ability_source(&source, Some(KeywordId::Quick)),
+            vec![ZoneKind::Hand, ZoneKind::Ex],
+            vec![Effect::Permission {
                 subject: PermissionSubject::Objects {
                     objects: objects.clone(),
                 },
                 action: ActionPattern::PlayCard { objects },
                 polarity: Polarity::Allow,
                 condition,
-                duration: Duration {
-                    end: DurationEnd::NoTemporalExpiry {},
-                    anchor: TimeAnchor::Installation {},
-                    usage: None,
-                    intervals: vec![],
-                },
+                duration: Duration::permanent(),
                 rule: RuleId(1232),
             }],
-        },
+        ),
         source,
     }
 }

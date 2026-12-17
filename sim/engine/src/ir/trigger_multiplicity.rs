@@ -1,8 +1,8 @@
 //! A live phase rule adds occurrences while retaining each original ability's source.
 use super::events::timing::{opponent, phase_predicate};
 use super::{
-    AbilitySource, Binding, Bool, Duration, DurationEnd, Effect, EventPattern, Expr, Nat, Phase,
-    PhaseEvent, PlayerRef, RuleModifier, TimeAnchor,
+    AbilitySource, Binding, Bool, Duration, Effect, EventPattern, Expr, Nat, Phase, PhaseEvent,
+    PlayerRef, RuleModifier,
 };
 
 pub(crate) struct Multiplicity<'effect> {
@@ -29,13 +29,7 @@ pub(crate) fn projection(effect: &Effect) -> Option<Multiplicity<'_>> {
     else {
         return None;
     };
-    if *duration
-        != (Duration {
-            end: DurationEnd::NoTemporalExpiry {},
-            anchor: TimeAnchor::Installation {},
-            usage: None,
-            intervals: vec![],
-        })
+    if *duration != Duration::permanent()
         || (*controller != (PlayerRef::Controller {}) && *controller != opponent())
     {
         return None;

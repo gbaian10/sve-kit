@@ -1,12 +1,12 @@
 use super::{
-    Ability, AbilityId, Allocator, BodyContext, CardCoordinates, Located, LoweringError,
-    SourceSpan, ability_source, ast, numeric, source_span, unsupported,
+    Ability, Allocator, BodyContext, CardCoordinates, Located, LoweringError, SourceSpan,
+    ability_source, ast, numeric, source_span, unsupported,
 };
 use crate::ir::attack_restrictions::owner_field;
 use crate::ir::{
-    AbilityKind, AbilityQualification, Action, ActionPattern, Binding, Bool, BoolRead, Duration,
-    DurationEnd, Effect, EffectDefinitionId, Expr, Interval, ObjectOperand, PermissionSubject,
-    Polarity, RecipientSet, RuleId, ScopeId, Selector, TimeAnchor, ZoneKind,
+    Action, ActionPattern, Binding, Bool, BoolRead, Duration, DurationEnd, Effect,
+    EffectDefinitionId, Expr, Interval, ObjectOperand, PermissionSubject, Polarity, RecipientSet,
+    RuleId, ScopeId, Selector, TimeAnchor, ZoneKind,
 };
 
 pub(super) fn lower(
@@ -98,19 +98,7 @@ pub(super) fn lower_at_source(
     }
     Ok(Located {
         source,
-        node: Ability {
-            id: AbilityId(scope.0),
-            scope,
-            source: origin,
-            kind: AbilityKind::Static,
-            qualification: AbilityQualification::Ordinary,
-            active_zones: vec![ZoneKind::Field],
-            event_captures: vec![],
-            play: None,
-            trigger: None,
-            body: None,
-            declarations,
-        },
+        node: Ability::declaring(scope, origin, vec![ZoneKind::Field], declarations),
     })
 }
 

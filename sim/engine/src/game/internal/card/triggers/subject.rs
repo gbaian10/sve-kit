@@ -2,9 +2,10 @@
 use super::super::super::observation::ObjectLink;
 use super::{Game, Result, invalid, unsupported};
 use crate::game::Frame;
-use crate::game::internal::{SubjectHistoryEvent, SubjectHistoryFact};
+use crate::game::internal::SubjectHistoryFact;
 use crate::ir::events::subject::SubjectInformation;
 use crate::ir::{CardKind, CardName, ClassId, TraitId};
+use sve_battle_contract::observation::HistoryEvent;
 
 pub(super) struct EventSubjectInformation {
     pub(super) original_cost: Option<i64>,
@@ -79,14 +80,14 @@ impl Game {
                 .get("destroyed_subjects")
                 .and_then(serde_json::Value::as_array)
                 .is_some_and(|members| members.iter().any(|value| value.as_str() == Some(id)));
-        self.internal_subject_history(id, SubjectHistoryEvent::Leave, Some(to), destroyed)
+        self.internal_subject_history(id, HistoryEvent::Leave, Some(to), destroyed)
             .map(Some)
     }
 
     pub(in crate::game) fn internal_subject_history(
         &mut self,
         source: &str,
-        event: SubjectHistoryEvent,
+        event: HistoryEvent,
         destination: Option<&str>,
         destroyed: bool,
     ) -> Result<SubjectHistoryFact> {

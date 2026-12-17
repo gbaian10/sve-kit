@@ -2,7 +2,7 @@
 
 use super::{
     AbilityPlayHistoryFact, DamageHistoryFact, DiceHistoryFact, Game, Nat, ObjectLink, Result,
-    StatGainHistoryFact, SubjectHistoryEvent, SubjectHistoryFact, invalid, seat_name, unsupported,
+    StatGainHistoryFact, SubjectHistoryFact, invalid, seat_name, unsupported,
 };
 use crate::game::Object;
 use crate::game::internal::{DamageOccurrence, player_id};
@@ -16,6 +16,7 @@ use alloc::collections::BTreeSet;
 use alloc::sync::Arc;
 use core::iter::once;
 use serde_json::Value;
+use sve_battle_contract::observation::HistoryEvent;
 
 impl Game {
     pub(in crate::game::internal) fn internal_record_stat_gains(
@@ -72,7 +73,7 @@ impl Game {
             let object = self.internal_current_reference(source)?;
             Some(SubjectHistoryFact {
                 link: ObjectLink::capture(self, source, object.generation.0),
-                event: SubjectHistoryEvent::Play,
+                event: HistoryEvent::Play,
                 destination: None,
                 object: object.id.0,
                 generation: object.generation.0,
@@ -174,7 +175,7 @@ impl Game {
     pub(in crate::game) fn internal_record_subject_event(
         &mut self,
         source: &str,
-        event: SubjectHistoryEvent,
+        event: HistoryEvent,
     ) -> Result<()> {
         if !self.card_runtime.is_empty() {
             let observation = self.internal_subject_history(source, event, None, false)?;

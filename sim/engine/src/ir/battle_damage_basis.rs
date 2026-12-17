@@ -1,8 +1,7 @@
 //! A live printed rule changes combat damage without changing power or ability damage.
 use super::{
-    Ability, AbilityId, AbilityKind, AbilityOrigin, AbilityQualification, AbilitySource, Bool,
-    Duration, DurationEnd, Effect, Expr, ObjectOperand, PlayerRef, RuleModifier, ScopeId, Selector,
-    TimeAnchor, ZoneKind,
+    Ability, AbilityOrigin, AbilitySource, Bool, Duration, Effect, Expr, ObjectOperand, PlayerRef,
+    RuleModifier, ScopeId, Selector, ZoneKind,
 };
 
 pub(crate) fn ability(
@@ -11,29 +10,17 @@ pub(crate) fn ability(
     objects: Selector,
     condition: Expr<Bool>,
 ) -> Ability {
-    Ability {
-        id: AbilityId(scope.0),
+    Ability::declaring(
         scope,
-        source: source.clone(),
-        kind: AbilityKind::Static,
-        qualification: AbilityQualification::Ordinary,
-        active_zones: vec![ZoneKind::Field],
-        event_captures: vec![],
-        play: None,
-        trigger: None,
-        body: None,
-        declarations: vec![Effect::RuleModifier {
+        source.clone(),
+        vec![ZoneKind::Field],
+        vec![Effect::RuleModifier {
             modifier: RuleModifier::BattleDamageBasis { objects },
             condition,
-            duration: Duration {
-                end: DurationEnd::NoTemporalExpiry {},
-                anchor: TimeAnchor::Installation {},
-                usage: None,
-                intervals: vec![],
-            },
+            duration: Duration::permanent(),
             source,
         }],
-    }
+    )
 }
 
 pub(crate) fn projection(candidate: &Ability) -> Option<(&Selector, &Expr<Bool>)> {

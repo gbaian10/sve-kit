@@ -18,12 +18,12 @@ use crate::ir::prevention::{
 use crate::ir::removal_restrictions as holder_removal;
 use crate::ir::static_declarations::{self, Family};
 use crate::ir::{
-    AbilityKind, AbilityOrigin, AbilityQualification, AbilitySource, Action, BatchPolicy, Bool,
-    Control, DamageAmount, DamageFlags, DamageKind, DurationEnd, Effect, EventRewrite, ExecutionId,
-    Expr, FaceId, InstallationSubjects, InstallationTime, Instruction, InstructionContext,
-    InstructionId, Int, Interval, Node, ObjectOperand, ObjectRef, ObjectView, PlayerId, PlayerRef,
-    Program, ProposedEventPattern, ReceiptId, RecipientSet, Requirement, Requirements, Selector,
-    TimeAnchor, ZoneKind,
+    AbilityKind, AbilityOrigin, AbilitySource, Action, BatchPolicy, Bool, Control, DamageAmount,
+    DamageFlags, DamageKind, DurationEnd, Effect, EventRewrite, ExecutionId, Expr, FaceId,
+    InstallationSubjects, InstallationTime, Instruction, InstructionContext, InstructionId, Int,
+    Interval, Node, ObjectOperand, ObjectRef, ObjectView, PlayerId, PlayerRef, Program,
+    ProposedEventPattern, ReceiptId, RecipientSet, Requirement, Requirements, Selector, TimeAnchor,
+    ZoneKind,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -246,20 +246,12 @@ fn object_recipients(objects: &Selector) -> RecipientSet {
 
 pub(super) fn check(located: &Located<Ability>, declarations: &[Effect]) -> Result<()> {
     let ability = &located.node;
-    if ability.kind != AbilityKind::Static
-        || !matches!(ability.source.origin, AbilityOrigin::Printed { .. })
+    if !ability.is_printed_static()
         || ability.declarations.is_empty()
         || !matches!(
             ability.active_zones.as_slice(),
             [ZoneKind::Field | ZoneKind::Equipment]
         )
-        || ability.qualification != AbilityQualification::Ordinary
-        || ability.source.holder != (ObjectOperand::SourceHolder {})
-        || ability.source.controller != (PlayerRef::Controller {})
-        || ability.play.is_some()
-        || ability.trigger.is_some()
-        || ability.body.is_some()
-        || !ability.event_captures.is_empty()
     {
         return Err(unsupported("static damage prevention header"));
     }
@@ -299,52 +291,61 @@ pub(super) fn check(located: &Located<Ability>, declarations: &[Effect]) -> Resu
                 };
             }
         }
-        let body = Program {
-            scope: ability.scope,
-            steps: sets
-                .into_iter()
-                .zip(1_u64..)
-                .map(|(recipients, id)| Located {
-                    source: located.source.clone(),
-                    node: Node::Instruction {
-                        instruction: Box::new(Instruction {
-                            id: InstructionId(id),
-                            actor: PlayerRef::Controller {},
-                            source: ability.source.clone(),
-                            precondition: None,
-                            context: InstructionContext::Effect,
-                            receipt: ReceiptId(id),
-                            action: Action::Damage {
-                                recipients,
-                                amount: DamageAmount::Uniform {
-                                    amount: Expr::Literal(Int(0)),
-                                },
-                                flags: DamageFlags::Ability,
-                                source: ObjectView::SourceInformation {},
-                                batch: BatchPolicy::Instruction {},
-                            },
-                        }),
-                    },
-                })
-                .collect(),
-        };
-        let program = Program {
-            scope: ability.scope,
-            steps: vec![Located {
-                source: located.source.clone(),
-                node: Node::Control {
-                    control: Control::If {
-                        condition: shape.condition.clone(),
-                        then_body: body,
-                        else_body: None,
-                    },
-                },
-            }],
-        };
-        // Reuse ordinary selector and predicate admission without executing a dummy hit.
-        admission::check_card(&program, &located.source, &ability.source, None)?;
+        check_zero_damage(located, sets, shape.condition.clone())?;
     }
     Ok(())
+}
+
+/// Admits the selectors and predicate through a zero-damage program that never runs.
+pub(super) fn check_zero_damage(
+    located: &Located<Ability>,
+    sets: Vec<RecipientSet>,
+    condition: Expr<Bool>,
+) -> Result<()> {
+    let ability = &located.node;
+    let body = Program {
+        scope: ability.scope,
+        steps: sets
+            .into_iter()
+            .zip(1_u64..)
+            .map(|(recipients, id)| Located {
+                source: located.source.clone(),
+                node: Node::Instruction {
+                    instruction: Box::new(Instruction {
+                        id: InstructionId(id),
+                        actor: PlayerRef::Controller {},
+                        source: ability.source.clone(),
+                        precondition: None,
+                        context: InstructionContext::Effect,
+                        receipt: ReceiptId(id),
+                        action: Action::Damage {
+                            recipients,
+                            amount: DamageAmount::Uniform {
+                                amount: Expr::Literal(Int(0)),
+                            },
+                            flags: DamageFlags::Ability,
+                            source: ObjectView::SourceInformation {},
+                            batch: BatchPolicy::Instruction {},
+                        },
+                    }),
+                },
+            })
+            .collect(),
+    };
+    let program = Program {
+        scope: ability.scope,
+        steps: vec![Located {
+            source: located.source.clone(),
+            node: Node::Control {
+                control: Control::If {
+                    condition,
+                    then_body: body,
+                    else_body: None,
+                },
+            },
+        }],
+    };
+    admission::check_card(&program, &located.source, &ability.source, None)
 }
 
 pub(in crate::game::internal) fn check_install(

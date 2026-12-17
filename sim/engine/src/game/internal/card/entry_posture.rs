@@ -1,22 +1,9 @@
 use super::{Ability, Game, Located, Result, printed_origin, unsupported};
-use crate::ir::{
-    AbilityKind, AbilityOrigin, AbilityQualification, Effect, ObjectOperand, PlayerRef, Posture,
-    ZoneKind, entry_posture,
-};
+use crate::ir::{Effect, Posture, ZoneKind, entry_posture};
 
 pub(super) fn check(located: &Located<Ability>, declarations: &[Effect]) -> Result<()> {
     let ability = &located.node;
-    if ability.kind != AbilityKind::Static
-        || !matches!(ability.source.origin, AbilityOrigin::Printed { .. })
-        || ability.qualification != AbilityQualification::Ordinary
-        || ability.active_zones != [ZoneKind::Field]
-        || ability.source.holder != (ObjectOperand::SourceHolder {})
-        || ability.source.controller != (PlayerRef::Controller {})
-        || ability.play.is_some()
-        || ability.trigger.is_some()
-        || ability.body.is_some()
-        || !ability.event_captures.is_empty()
-    {
+    if !ability.is_printed_static() || ability.active_zones != [ZoneKind::Field] {
         return Err(unsupported("prospective entry posture header"));
     }
     for effect in declarations {

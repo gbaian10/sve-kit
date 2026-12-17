@@ -26,12 +26,7 @@ pub(super) enum Binding {
 pub(super) fn context(
     purpose: player::QuestionPurpose,
     processing: &ProcessingContext,
-) -> Result<(
-    player::QuestionPurpose,
-    wire::QuestionPurpose,
-    ProcessingStage,
-)> {
-    let wire_purpose = self::purpose(purpose);
+) -> Result<ProcessingStage> {
     // The board owns the current producer's stage, including suspended parent frames.
     let stage = processing.stage.ok_or(ProjectionError::Unavailable)?;
     match (purpose, stage) {
@@ -39,18 +34,8 @@ pub(super) fn context(
         | (
             player::QuestionPurpose::RuleChoice,
             ProcessingStage::PendingOrder | ProcessingStage::TriggerAdmission,
-        ) => Ok((purpose, wire_purpose, stage)),
+        ) => Ok(stage),
         _ => Err(ProjectionError::Unavailable),
-    }
-}
-
-pub(super) const fn purpose(purpose: player::QuestionPurpose) -> wire::QuestionPurpose {
-    match purpose {
-        player::QuestionPurpose::PlayParameter => wire::QuestionPurpose::PlayParameter,
-        player::QuestionPurpose::ResolutionChoice => wire::QuestionPurpose::ResolutionChoice,
-        player::QuestionPurpose::RuleChoice => wire::QuestionPurpose::RuleChoice,
-        player::QuestionPurpose::QuickWindow => wire::QuestionPurpose::QuickWindow,
-        player::QuestionPurpose::MainAction => wire::QuestionPurpose::MainAction,
     }
 }
 

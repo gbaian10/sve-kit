@@ -79,13 +79,7 @@ pub(crate) fn keyword(effect: &Effect) -> Option<KeywordId> {
         || !predicate.except.is_empty()
         || predicate.holder.is_some()
         || predicate.origin.is_some()
-        || *duration
-            != (Duration {
-                end: DurationEnd::NoTemporalExpiry {},
-                anchor: TimeAnchor::Installation {},
-                usage: None,
-                intervals: vec![],
-            })
+        || *duration != Duration::permanent()
     {
         return None;
     }

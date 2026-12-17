@@ -148,10 +148,7 @@ fn trigger_quota_projects_a_real_admission_and_preserves_the_native_handle() {
         assert_eq!(domain.candidates.len(), 3);
         let before = exact_authority(&game);
         let projection = project(&game, actor, "quota-first");
-        assert_eq!(
-            projection.question().purpose,
-            wire::QuestionPurpose::RuleChoice
-        );
+        assert_eq!(projection.question().purpose, QuestionPurpose::RuleChoice);
         assert_eq!(projection.question().usage, wire::QuestionUse::TriggerQuota);
         assert_eq!(
             projection.question().processing.stage,

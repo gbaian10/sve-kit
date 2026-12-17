@@ -651,7 +651,7 @@ fn the_payer_keeps_its_receipt_when_the_other_player_is_asked_next() {
             .payments
             .iter()
             .any(|payment| payment.actor == Seat::P1
-                && payment.purpose == Some(wire::PaymentPurpose::Resolution)
+                && payment.purpose == Some(PaymentPurpose::Resolution)
                 && payment.amount.get() == 1)
     );
     let mine = sources(&game, Viewer::P1);

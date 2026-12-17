@@ -202,18 +202,3 @@ fn play_rollback_restores_effect_tables_and_granted_instances() {
         parent.card_runtime.keyword_instances.get()
     ));
 }
-
-#[test]
-fn committing_an_empty_state_for_an_absent_holder_keeps_the_table_shared() {
-    let parent = game();
-    let mut child = parent.clone();
-    let generation = child.object("source").unwrap().generation;
-    child
-        .commit_numeric_state("source", numeric(generation))
-        .unwrap();
-    assert!(Arc::ptr_eq(
-        &child.state.ir_numeric,
-        &parent.state.ir_numeric
-    ));
-    assert!(child.state.ir_numeric.is_empty());
-}

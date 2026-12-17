@@ -24,6 +24,7 @@ use crate::ir::{ObjectOperand, ObjectRef, PlayerId, Stat};
 use alloc::collections::BTreeSet;
 use core::slice::from_ref;
 use serde::{Deserialize, Serialize};
+use sve_battle_contract::observation::HistoryEvent;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(in crate::game) struct DiceHistoryFact {
@@ -66,7 +67,7 @@ fn stat_gain_exists(execution: &Execution, game: &Game, plan: &StatFilter) -> Re
 impl Game {
     pub(in crate::game) fn observed_history(&self, perspective: Viewer) -> Result<TurnHistory> {
         use crate::game::player::observation::{
-            DamageHistory, HistoryEvent, StatGainHistory, SubjectHistory, TurnHistory, viewer, zone,
+            DamageHistory, StatGainHistory, SubjectHistory, TurnHistory, viewer, zone,
         };
         let subjects = self
             .state
@@ -74,12 +75,7 @@ impl Game {
             .iter()
             .map(|fact| {
                 Ok(SubjectHistory {
-                    event: match fact.event {
-                        SubjectHistoryEvent::Play => HistoryEvent::Play,
-                        SubjectHistoryEvent::Attack => HistoryEvent::Attack,
-                        SubjectHistoryEvent::Evolve => HistoryEvent::Evolve,
-                        SubjectHistoryEvent::Leave => HistoryEvent::Leave,
-                    },
+                    event: fact.event,
                     current: fact.link.observed_public(self, perspective),
                     controller: viewer(seat_name(PlayerId {
                         seat: fact.controller,
@@ -319,9 +315,7 @@ pub(super) fn filtered_played_at(
         .state
         .ir_subject_history
         .iter()
-        .filter(|fact| {
-            fact.event == SubjectHistoryEvent::Play && fact.controller == controller.seat
-        })
+        .filter(|fact| fact.event == HistoryEvent::Play && fact.controller == controller.seat)
         .collect::<Vec<_>>();
     if u64::try_from(all.len()).map_err(invalid)?
         != committed_counter(game, controller, "cards_played")?
@@ -377,20 +371,11 @@ pub(in crate::game) struct AbilityPlayHistoryFact {
     pub(in crate::game::internal) controller: u32,
 }
 
-#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub(in crate::game) enum SubjectHistoryEvent {
-    Play,
-    Attack,
-    Evolve,
-    Leave,
-}
-
 /// Only public characteristics needed by the admitted current-turn queries are retained.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(in crate::game) struct SubjectHistoryFact {
     pub(in crate::game::internal) link: ObjectLink,
-    pub(in crate::game::internal) event: SubjectHistoryEvent,
+    pub(in crate::game::internal) event: HistoryEvent,
     pub(in crate::game::internal) destination: Option<String>,
     pub(in crate::game::internal) object: u64,
     pub(in crate::game::internal) generation: u64,
@@ -595,19 +580,15 @@ pub(super) fn subject_count_at(
     let mut identities = BTreeSet::new();
     for fact in game.state.ir_subject_history.as_ref() {
         let eligible = match event {
-            SubjectHistoryKind::Attack => fact.event == SubjectHistoryEvent::Attack,
-            SubjectHistoryKind::Evolve => fact.event == SubjectHistoryEvent::Evolve,
-            SubjectHistoryKind::Destroy => {
-                fact.event == SubjectHistoryEvent::Leave && fact.destroyed
-            }
-            SubjectHistoryKind::Leave => fact.event == SubjectHistoryEvent::Leave,
+            SubjectHistoryKind::Attack => fact.event == HistoryEvent::Attack,
+            SubjectHistoryKind::Evolve => fact.event == HistoryEvent::Evolve,
+            SubjectHistoryKind::Destroy => fact.event == HistoryEvent::Leave && fact.destroyed,
+            SubjectHistoryKind::Leave => fact.event == HistoryEvent::Leave,
             SubjectHistoryKind::Cemetery => {
-                fact.event == SubjectHistoryEvent::Leave
-                    && fact.destination.as_deref() == Some("cemetery")
+                fact.event == HistoryEvent::Leave && fact.destination.as_deref() == Some("cemetery")
             }
             SubjectHistoryKind::Hand => {
-                fact.event == SubjectHistoryEvent::Leave
-                    && fact.destination.as_deref() == Some("hand")
+                fact.event == HistoryEvent::Leave && fact.destination.as_deref() == Some("hand")
             }
         };
         if !eligible {
