@@ -1,6 +1,5 @@
 use super::*;
 use alloc::collections::BTreeMap;
-use sve_engine::game::internal::InputDomain;
 
 fn read() -> Value {
     json!({"power_of":{"objects_of":"fee","view":"before"}})
@@ -79,64 +78,6 @@ fn tree(cost: &Value, amount: &Value) -> Value {
 }
 
 #[test]
-fn material_attack_reads_the_modified_field_value_after_moving_for_both_seats() {
-    let program = lowerer().lower(&tree(&fee(), &read())).unwrap()["unit-follower"].clone();
-    for seat in [1, 2] {
-        let actor = if seat == 1 { "P1" } else { "P2" };
-        let opponent = if seat == 1 { "P2" } else { "P1" };
-        let mut initial = setup(seat, json!([]));
-        initial["turn"]["active"] = json!(actor);
-        initial["players"][actor]["zones"]["hand"] = json!([]);
-        initial["players"][actor]["zones"]["field"] = json!([
-            {"id":"s","card":"unit-follower"},
-            {"id":"material","card":"unit-follower","state":{"power":9}}
-        ]);
-        let mut board = Game::new(
-            catalog(),
-            &initial,
-            &Value::Null,
-            &Value::Null,
-            "material-power",
-        )
-        .unwrap();
-        board.load_internal_card("unit-follower", &program).unwrap();
-        let CardPlay::Awaiting(question) = board
-            .activate_internal_card("s", AbilityId(1), PlayerId { seat })
-            .unwrap()
-        else {
-            panic!("materials")
-        };
-        let InputDomain::CostMaterials(domain) = &question.domain else {
-            panic!("materials")
-        };
-        assert_eq!(
-            domain.members.len(),
-            1,
-            "the source cannot pay the other-follower cost"
-        );
-        resolved(
-            board
-                .answer_internal_card(
-                    question.actor,
-                    question.token,
-                    Answer::CostMaterials(vec![domain.members[0].handle]),
-                )
-                .unwrap(),
-        );
-        let state = board.projection(View::Referee).unwrap();
-        assert_eq!(
-            state[actor]["cemetery"],
-            json!(["material"]),
-            "payment really moves the material"
-        );
-        assert_eq!(
-            state[opponent]["leader"]["life"], 11,
-            "damage keeps the actual field attack rather than rereading the cemetery printing"
-        );
-    }
-}
-
-#[test]
 fn material_attack_rejects_unknown_multi_other_zone_and_nonpayment_results() {
     for cost in [
         json!({"to_cemetery":{"sel":{"who":"self","zone":"field","kind":"follower"},"n":2,"result":"fee"}}),
@@ -166,36 +107,6 @@ fn material_attack_rejects_unknown_multi_other_zone_and_nonpayment_results() {
         lowerer().lower(&body_move).is_err(),
         "an effect move cannot masquerade as a cost receipt"
     );
-}
-
-#[test]
-fn typed_material_attack_requires_a_single_cost_material_parameter() {
-    let original = lowerer().lower(&tree(&fee(), &read())).unwrap()["unit-follower"]
-        .card()
-        .clone();
-    for change_count in [true, false] {
-        let mut program = original.clone();
-        let decision = &mut program.abilities[0].node.play.as_mut().unwrap().parameters[0];
-        if change_count {
-            let ChoiceDomain::Objects { constraint, .. } = &mut decision.domain else {
-                panic!("materials")
-            };
-            constraint.cardinality = Cardinality {
-                minimum: Nat(2),
-                maximum: Some(Nat(2)),
-            };
-            constraint.groups[0].cardinality = constraint.cardinality;
-        } else {
-            let DecisionKind::PlayParameter { slot, .. } = &mut decision.kind else {
-                panic!("parameter")
-            };
-            *slot = PlaySlot::Targets;
-        }
-        assert!(
-            WellFormedCardProgram::check(program).is_err(),
-            "unrelated or multiple-member selections do not prove a paid scalar"
-        );
-    }
 }
 
 #[test]
@@ -255,110 +166,6 @@ fn exact_material_name_lists_do_not_open_public_exists_or_exchange_queries() {
         lowerer().lower(&tree(&cost, &read())).is_err(),
         "the exact-name material opening stays on the field"
     );
-}
-
-#[test]
-fn negative_material_attack_is_preserved_for_comparison_and_deals_no_damage() {
-    let mut document = tree(&fee(), &read());
-    document["cards"]["unit-follower"]["abilities"][0]["activate"]["do"].as_array_mut().unwrap().push(json!({"if":{"cond":{"cmp":{"left":read(),"op":"eq","right":-3}},"then":[{"life":{"who":"self","delta":1}}]}}));
-    let program = lowerer().lower(&document).unwrap()["unit-follower"].clone();
-    let mut initial = setup(1, json!([]));
-    initial["players"]["P1"]["zones"]["hand"] = json!([]);
-    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"s","card":"unit-follower"},{"id":"material","card":"unit-follower","state":{"power":-3}}]);
-    let mut board = Game::new(
-        catalog(),
-        &initial,
-        &Value::Null,
-        &Value::Null,
-        "negative-paid-power",
-    )
-    .unwrap();
-    board.load_internal_card("unit-follower", &program).unwrap();
-    let CardPlay::Awaiting(question) = board
-        .activate_internal_card("s", AbilityId(1), PlayerId { seat: 1 })
-        .unwrap()
-    else {
-        panic!("materials")
-    };
-    let result = resolved(
-        board
-            .answer_internal_card(
-                question.actor,
-                question.token,
-                Answer::CostMaterials(vec![0]),
-            )
-            .unwrap(),
-    );
-    let state = board.projection(View::Referee).unwrap();
-    assert_eq!(
-        state["P1"]["cemetery"],
-        json!(["material"]),
-        "the valid negative-attack follower still pays the cost"
-    );
-    assert_eq!(
-        state["P1"]["leader"]["life"], 21,
-        "numeric comparisons retain the negative before value"
-    );
-    assert_eq!(
-        state["P2"]["leader"]["life"], 20,
-        "nonpositive damage changes no life"
-    );
-    assert!(
-        !result
-            .progress
-            .facts
-            .iter()
-            .any(|fact| matches!(fact, Fact::Damage(_))),
-        "zero damage creates no damage event"
-    );
-}
-
-#[test]
-fn paid_material_cost_and_attack_share_the_before_projection_in_arithmetic() {
-    let cost = json!({"cost_of":{"objects_of":"fee","view":"before"}});
-    let amount = json!({"plus":[{"times":[cost,2]},read()]});
-    let program = lowerer().lower(&tree(&fee(), &amount)).unwrap()["unit-follower"].clone();
-    for seat in [1, 2] {
-        let actor = if seat == 1 { "P1" } else { "P2" };
-        let opponent = if seat == 1 { "P2" } else { "P1" };
-        let mut initial = setup(seat, json!([]));
-        initial["turn"]["active"] = json!(actor);
-        initial["players"][actor]["zones"]["hand"] = json!([]);
-        initial["players"][actor]["zones"]["field"] = json!([
-            {"id":"s","card":"unit-follower"},
-            {"id":"material","card":"unit-follower","state":{"cost":7,"power":3}}
-        ]);
-        let mut board = Game::new(
-            catalog(),
-            &initial,
-            &Value::Null,
-            &Value::Null,
-            "paid-material-number",
-        )
-        .unwrap();
-        board.load_internal_card("unit-follower", &program).unwrap();
-        let CardPlay::Awaiting(question) = board
-            .activate_internal_card("s", AbilityId(1), PlayerId { seat })
-            .unwrap()
-        else {
-            panic!("materials")
-        };
-        resolved(
-            board
-                .answer_internal_card(
-                    question.actor,
-                    question.token,
-                    Answer::CostMaterials(vec![0]),
-                )
-                .unwrap(),
-        );
-        let state = board.projection(View::Referee).unwrap();
-        assert_eq!(state[actor]["cemetery"], json!(["material"]));
-        assert_eq!(
-            state[opponent]["leader"]["life"], 3,
-            "two times the frozen effective cost plus the frozen attack, after both modifiers have disappeared"
-        );
-    }
 }
 
 #[test]

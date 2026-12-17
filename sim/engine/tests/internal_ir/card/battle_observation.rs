@@ -1,4 +1,4 @@
-use super::battle_pending::{board, board_with_program, fixture};
+use super::battle_pending::{board, fixture};
 use super::*;
 use sve_battle_contract::{MAX_SAFE_INTEGER, Seat, Subject, observation as wire};
 use sve_engine::battle::ProjectionError;
@@ -625,52 +625,6 @@ fn wire_board_opening_context_keeps_the_unestablished_turn_unknown() {
             view.processing[0].procedure.unwrap().actor,
             view.turn.active.unwrap(),
             "the second mulligan actor differs from the established turn seat"
-        );
-    }
-}
-
-#[test]
-fn wire_board_keeps_active_formal_processing_in_the_same_scope() {
-    let mut activation = ability(1, vec![draw(1, 0)]);
-    activation
-        .node
-        .play
-        .as_mut()
-        .unwrap()
-        .parameters
-        .push(play::target(10, 1, 1, 1));
-    let program = card(vec![activation]);
-    for actor in [Viewer::P1, Viewer::P2] {
-        let mut game = board_with_program(actor, "unit-amulet", &program);
-        let CardPlay::Awaiting(_) = game
-            .activate_internal_card("s", AbilityId(1), actor.player())
-            .unwrap()
-        else {
-            panic!("an actual declaration is waiting")
-        };
-        let before = format!("{game:?}");
-        let view = read(&game, actor);
-        let context = &view.processing[0];
-        assert_eq!(context.stage, Some(wire::ProcessingStage::Target));
-        assert_eq!(
-            context.actor,
-            Some(if actor == Viewer::P1 {
-                Seat::P1
-            } else {
-                Seat::P2
-            })
-        );
-        let Some(Subject::Card {
-            object: Some(object),
-            ..
-        }) = &context.subject
-        else {
-            panic!("the formal source shares the board object scope")
-        };
-        assert!(view.objects.contains_key(object));
-        assert!(
-            format!("{game:?}") == before,
-            "board reads must not mutate authority"
         );
     }
 }

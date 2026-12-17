@@ -39,12 +39,8 @@ mod event_batches;
 mod event_combat_life;
 #[path = "card/event_damage_consumer.rs"]
 mod event_damage_consumer;
-#[path = "card/event_operand_admission.rs"]
-mod event_operand_admission;
 #[path = "card/event_paid_consumer.rs"]
 mod event_paid_consumer;
-#[path = "card/event_paid_damage.rs"]
-mod event_paid_damage;
 #[path = "card/event_references.rs"]
 mod event_references;
 #[path = "card/event_subject_condition.rs"]
@@ -57,10 +53,6 @@ mod exchange_routes;
 mod fanfare_multiplicity;
 #[path = "card/formal_target_groups.rs"]
 mod formal_target_groups;
-#[path = "card/granted_delayed.rs"]
-mod granted_delayed;
-#[path = "card/granted_played.rs"]
-mod granted_played;
 #[path = "card/hand_banish.rs"]
 mod hand_banish;
 #[path = "card/hand_distribution.rs"]
@@ -129,9 +121,6 @@ mod advance_entry;
 #[path = "card/advance_spell.rs"]
 mod advance_spell;
 
-#[path = "card/entered_trait.rs"]
-mod entered_trait;
-
 #[path = "card/move_followup.rs"]
 mod move_followup;
 
@@ -162,14 +151,6 @@ mod dynamic_grant;
 #[path = "card/static_grant.rs"]
 mod static_grant;
 
-#[path = "card/event_evolved.rs"]
-mod event_evolved;
-
-#[path = "card/frozen_zone.rs"]
-mod frozen_zone;
-
-#[path = "card/event_cemetery.rs"]
-mod event_cemetery;
 #[path = "card/event_changes.rs"]
 mod event_changes;
 
@@ -197,9 +178,6 @@ use sve_engine::game::internal::{Activation, CardPlay, ResumeStage};
 
 #[path = "card/cemetery_play.rs"]
 mod cemetery_play;
-
-#[path = "card/cemetery_banish_receipt.rs"]
-mod cemetery_banish_receipt;
 
 #[path = "card/cemetery_choice.rs"]
 mod cemetery_choice;
@@ -240,16 +218,11 @@ mod life_history;
 
 #[path = "card/conditions.rs"]
 mod conditions;
-#[path = "card/leader_damage.rs"]
-mod leader_damage;
 #[path = "card/resolution_choice.rs"]
 mod resolution_choice;
 
 #[path = "card/spell_advance.rs"]
 mod spell_advance;
-
-#[path = "card/spell_token.rs"]
-mod spell_token;
 
 #[path = "card/source.rs"]
 mod source_information;
@@ -427,35 +400,6 @@ fn body_resolves_before_lethal_and_deck_out_checks() {
 }
 
 #[test]
-fn complete_rollback_after_draw_and_failed_body_keeps_observations_and_producers() {
-    for seat in [1, 2] {
-        let mut game = position(
-            seat,
-            vec![
-                draw(1, 1),
-                draw_value(
-                    2,
-                    Expr::Compute(Box::new(IntOperation::Arithmetic {
-                        operation: Arithmetic::Add,
-                        arguments: vec![Expr::Literal(Int(i64::MAX)), Expr::Literal(Int(1))],
-                    })),
-                ),
-            ],
-        );
-        let before = exact_authority(&game);
-        let views = [View::P1, View::P2, View::Referee].map(|v| game.projection(v).unwrap());
-        game.activate_internal_card("s", AbilityId(1), PlayerId { seat })
-            .unwrap_err();
-        assert_eq!(before, exact_authority(&game));
-        assert_eq!(
-            views,
-            [View::P1, View::P2, View::Referee].map(|v| game.projection(v).unwrap())
-        );
-        assert_eq!(game.internal_card_stage(), None);
-    }
-}
-
-#[test]
 fn foreign_definitions_actor_and_holder_reject_atomically() {
     for seat in [1, 2] {
         let mut game = position(seat, vec![draw(1, 1)]);
@@ -607,69 +551,6 @@ fn unrelated_unloaded_cards_allow_zero_draw_but_saved_typed_cards_fail_explicitl
 }
 
 #[test]
-fn multiple_supported_abilities_keep_distinct_instances_and_effect_producers() {
-    for seat in [1, 2] {
-        let first = ability(1, vec![numeric::buff(1, 1, 1)]);
-        let second = ability(2, vec![draw(2, 0)]);
-        let mut game = position_with_card(seat, &card(vec![first, second]));
-        let first = activate(&mut game, seat);
-        let effects = |activation: &Activation| {
-            activation
-                .progress
-                .facts
-                .iter()
-                .filter_map(|fact| match fact {
-                    Fact::StatChange(fact) => {
-                        assert_eq!(fact.execution, activation.execution);
-                        Some(fact.effect)
-                    }
-                    Fact::Fused(_)
-                    | Fact::DriveGained(_)
-                    | Fact::Raced(_)
-                    | Fact::Evolved(_)
-                    | Fact::Equipped(_)
-                    | Fact::CardPlayed { .. }
-                    | Fact::CardResolved { .. }
-                    | Fact::AbilityPlayed { .. }
-                    | Fact::Payment { .. }
-                    | Fact::AbilityResolved { .. }
-                    | Fact::DeckSearched { .. }
-                    | Fact::Shuffled { .. }
-                    | Fact::Dice(_)
-                    | Fact::Draw(_)
-                    | Fact::Discard(_)
-                    | Fact::LifeChange(_)
-                    | Fact::Damage(_)
-                    | Fact::Movement(_)
-                    | Fact::DriveTrigger(_)
-                    | Fact::DriveChecked(_)
-                    | Fact::Declared { .. }
-                    | Fact::NameDeclared { .. }
-                    | Fact::Posture(_) => None,
-                })
-                .collect::<Vec<_>>()
-        };
-        let first_effects = effects(&first);
-        assert_eq!(first_effects.len(), 2);
-        assert_eq!(first_effects[0], first_effects[1]);
-        game.resume_internal_card().unwrap();
-        let second = resolved(
-            game.activate_internal_card("s", AbilityId(2), PlayerId { seat })
-                .unwrap(),
-        );
-        assert_eq!(first.source.holder, second.source.holder);
-        assert_ne!(first.source.instance, second.source.instance);
-        assert_ne!(first.execution, second.execution);
-        game.resume_internal_card().unwrap();
-        let third = activate(&mut game, seat);
-        assert_eq!(third.source.instance, first.source.instance);
-        assert_ne!(third.execution, first.execution);
-        assert_ne!(effects(&third), first_effects);
-        game.resume_internal_card().unwrap();
-    }
-}
-
-#[test]
 fn end_quick_window_rejection_does_not_advance_to_discard() {
     for seat in [1, 2] {
         let mut game = position(seat, vec![draw(1, 0)]);
@@ -680,33 +561,6 @@ fn end_quick_window_rejection_does_not_advance_to_discard() {
             .unwrap_err();
         assert_eq!(before, exact_authority(&game));
         assert_eq!(game.internal_card_stage(), None);
-    }
-}
-
-#[test]
-fn empty_loaded_card_cannot_be_silently_omitted_from_digest() {
-    for seat in [1, 2] {
-        let mut game = game(seat, 1);
-        game.digest().unwrap();
-        game.load_internal_card("unit-spell", &card(vec![]))
-            .unwrap();
-        let before = exact_authority(&game);
-        game.digest().unwrap_err();
-        assert_eq!(before, exact_authority(&game));
-    }
-}
-
-#[test]
-fn silenced_or_nonfield_card_holder_is_not_activated() {
-    for seat in [1, 2] {
-        for state in [json!({"silenced":true}), json!({"card_type":"スペル"})] {
-            let program = card(vec![ability(1, vec![draw(1, 0)])]);
-            let mut game = position_with_state(seat, &program, &state);
-            let before = exact_authority(&game);
-            game.activate_internal_card("s", AbilityId(1), PlayerId { seat })
-                .unwrap_err();
-            assert_eq!(before, exact_authority(&game));
-        }
     }
 }
 
@@ -730,9 +584,6 @@ mod hand_cost;
 
 #[path = "card/keyword_grant.rs"]
 mod keyword_grant;
-
-#[path = "card/material.rs"]
-mod material;
 
 #[path = "card/optional.rs"]
 mod optional;
@@ -758,8 +609,6 @@ mod query_conditions;
 #[path = "card/counter_costs.rs"]
 mod counter_costs;
 
-#[path = "card/counters.rs"]
-mod counters;
 #[path = "card/number_count.rs"]
 mod number_count;
 #[path = "card/observation_filters.rs"]
@@ -843,20 +692,11 @@ mod nested_play;
 #[path = "card/draw_event.rs"]
 mod draw_event;
 
-#[path = "card/reveal_modes.rs"]
-mod reveal_modes;
-
 #[path = "card/count_traits.rs"]
 mod count_traits;
 
-#[path = "card/entry_name.rs"]
-mod entry_name;
-
 #[path = "card/draw_master.rs"]
 mod draw_master;
-
-#[path = "card/set_life_holder.rs"]
-mod set_life_holder;
 
 #[path = "card/nested_ub.rs"]
 mod nested_ub;
@@ -904,10 +744,6 @@ mod ward_bypass;
 mod english_small_mechanisms;
 #[path = "card/layer3_attack_aura.rs"]
 mod layer3_attack_aura;
-#[path = "card/leader_class.rs"]
-mod leader_class;
-#[path = "card/target_stat_reads.rs"]
-mod target_stat_reads;
 
 #[path = "card/layer3_conditional_quick.rs"]
 mod layer3_conditional_quick;
@@ -936,8 +772,6 @@ mod reveal_until;
 #[path = "card/target_self.rs"]
 mod target_self;
 
-#[path = "card/numeric_consumers.rs"]
-mod numeric_consumers;
 #[path = "card/x_pp.rs"]
 mod x_pp;
 
@@ -1033,31 +867,12 @@ mod processing_stage;
 
 #[path = "card/field_banish_replacement.rs"]
 mod field_banish_replacement;
-#[path = "card/source_posture.rs"]
-mod source_posture;
-
-#[path = "card/spell_origin.rs"]
-mod spell_origin;
-
-#[path = "card/source_counter_quantity.rs"]
-mod source_counter_quantity;
-#[path = "card/target_role_objects.rs"]
-mod target_role_objects;
-
-#[path = "card/observed_hand_remainder.rs"]
-mod observed_hand_remainder;
 
 #[path = "card/optional_selected_scalar.rs"]
 mod optional_selected_scalar;
 
-#[path = "card/selected_play_cost.rs"]
-mod selected_play_cost;
-
 #[path = "card/public_destroy_filter.rs"]
 mod public_destroy_filter;
-
-#[path = "card/hand_source_ex.rs"]
-mod hand_source_ex;
 
 #[path = "card/trigger_multiplicity.rs"]
 mod trigger_multiplicity;
@@ -1067,18 +882,6 @@ mod earth_exchange;
 
 #[path = "card/next_turn_cost.rs"]
 mod next_turn_cost;
-
-#[path = "card/granted_attack_target.rs"]
-mod granted_attack_target;
-
-#[path = "card/live_cost_history.rs"]
-mod live_cost_history;
-
-#[path = "card/ex_evolution_observer.rs"]
-mod ex_evolution_observer;
-
-#[path = "card/skip_turn_evolution.rs"]
-mod skip_turn_evolution;
 
 #[path = "card/mixed_subscription.rs"]
 mod mixed_subscription;

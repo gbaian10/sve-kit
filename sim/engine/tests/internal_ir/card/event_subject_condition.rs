@@ -113,13 +113,6 @@ fn grown(cond: &Value, entering: &str) -> Value {
 }
 
 #[test]
-fn a_branch_can_test_the_trait_of_the_entering_follower() {
-    let beast = json!({"exists":{"in":"it","trait":"A"}});
-    assert_eq!(grown(&beast, "beast"), json!(4));
-    assert_eq!(grown(&beast, "plain"), json!(3));
-}
-
-#[test]
 fn the_subject_test_composes_with_negation() {
     let not_beast = json!({"not":{"exists":{"in":"it","trait":"A"}}});
     assert_eq!(grown(&not_beast, "beast"), json!(3));

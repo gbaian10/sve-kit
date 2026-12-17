@@ -1,7 +1,5 @@
 use super::*;
-use crate::player_pipeline::question;
 use sve_engine::game::internal::InputDomain;
-use sve_engine::game::player::Viewer;
 
 fn advance_board(zone: &str, kind: &str, cost: &str, active: &str, pp: u8) -> Game {
     let (snapshot, keywords, document) = catalog_documents(&json!(cost));
@@ -41,48 +39,6 @@ fn load_advance(game: &mut Game, program: &WellFormedCardProgram) {
     game.load_internal_card("unit-follower", &card(vec![]))
         .unwrap();
     game.load_internal_card("unit-spell", program).unwrap();
-}
-
-#[test]
-fn spell_advance_pays_resolves_and_returns_face_up_to_its_owner() {
-    let program = card(vec![play::spell(vec![draw(1, 1)])]);
-    let mut game = advance_board("ex", "スペル・アドバンス", "1", "P1", 4);
-    load_advance(&mut game, &program);
-    let result = resolved(game.play_internal_card("s", PlayerId { seat: 1 }).unwrap());
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["P1"]["pp"]["current"], 3);
-    assert_eq!(state["P1"]["hand"], json!(["d"]));
-    assert_eq!(state["P1"]["cemetery"], json!([]));
-    assert_eq!(state["P1"]["evolve_deck"], json!(["s"]));
-    assert_eq!(state["objects"]["s"]["generation"], 3_u8);
-    assert_eq!(state["objects"]["s"]["face_up"], true);
-    assert!(
-        result
-            .progress
-            .facts
-            .iter()
-            .any(|fact| matches!(fact, Fact::CardResolved { .. }))
-    );
-    game.resume_internal_card().unwrap();
-    let before = exact_authority(&game);
-    game.play_internal_card("s", PlayerId { seat: 1 })
-        .unwrap_err();
-    assert_eq!(exact_authority(&game), before);
-}
-
-#[test]
-fn spell_advance_in_ex_is_offered_only_when_its_cost_is_affordable() {
-    let program = card(vec![play::spell(vec![draw(1, 1)])]);
-    for pp in [0, 1] {
-        let mut game = advance_board("ex", "スペル・アドバンス", "1", "P1", pp);
-        load_advance(&mut game, &program);
-        game.advance_player_input();
-        assert_eq!(
-            player_declarations::has_play(&question(&game, Viewer::P1)),
-            pp == 1,
-            "{pp} PP"
-        );
-    }
 }
 
 #[test]

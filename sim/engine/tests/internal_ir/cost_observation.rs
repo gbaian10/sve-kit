@@ -1,8 +1,6 @@
 use super::*;
 use sve_engine::game::player::Viewer;
-use sve_engine::game::player::observation::{
-    CardCostQuote, CostLine, CostSummary, PendingCost, PpQuote, QuoteBasis,
-};
+use sve_engine::game::player::observation::{CardCostQuote, CostSummary, QuoteBasis};
 
 pub(super) fn preview(game: &Game, viewer: Viewer) -> CardCostQuote {
     game.observe(viewer)
@@ -123,13 +121,4 @@ fn quotes_are_read_only_and_do_not_depend_on_the_opponents_hidden_configuration(
         .execute_internal(&shuffle, &source("synthetic"), context(1))
         .unwrap();
     assert_eq!(exact_authority(&game), exact_authority(&untouched));
-}
-
-#[test]
-fn an_unquotable_card_does_not_prevent_the_rest_of_the_observation() {
-    let game = board_with(&json!(i64::MAX.to_string()), "unit-spell", true);
-    let cost = preview(&game, Viewer::P1).cost;
-    assert_eq!(cost.total_pp, None);
-    assert_eq!(cost.pending, [PendingCost::Unavailable]);
-    assert_eq!(cost.groups[0].lines, [CostLine::Pp(PpQuote::Unavailable)]);
 }

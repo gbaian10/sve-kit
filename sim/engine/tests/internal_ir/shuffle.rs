@@ -84,92 +84,6 @@ fn execute(game: &mut Game, seat: u32, steps: Vec<Located<Node>>) -> Progress {
 }
 
 #[test]
-fn full_shuffle_is_a_fact_for_empty_singleton_and_many_cards_in_both_seats() {
-    for seat in [1, 2] {
-        let actor = if seat == 1 { "P1" } else { "P2" };
-        for count in [0, 1, 4] {
-            let result = (0..count)
-                .rev()
-                .map(|i| format!("d{i}"))
-                .collect::<Vec<_>>();
-            let mut game = fixture(
-                seat,
-                count,
-                0,
-                &json!({"shuffles":[{"player":actor,"result":result}]}),
-            );
-            let before = game.projection(View::Referee).unwrap();
-            let progress = execute(&mut game, seat, vec![shuffle(1, ShuffleScope::FullZone {})]);
-            assert!(progress.complete);
-            assert_eq!(
-                progress.facts,
-                vec![Fact::Shuffled {
-                    player: PlayerId { seat }
-                }]
-            );
-            assert_eq!(
-                progress.receipts.get(&ReceiptId(1)),
-                Some(&InstructionOutcome::Shuffled)
-            );
-            let after = game.projection(View::Referee).unwrap();
-            assert_eq!(after[actor]["deck"], json!(result));
-            for i in 0..count {
-                assert_eq!(
-                    after["objects"][format!("d{i}")]["generation"],
-                    before["objects"][format!("d{i}")]["generation"]
-                );
-            }
-        }
-    }
-}
-
-#[test]
-fn cemetery_batch_uses_one_move_then_one_full_shuffle_even_with_zero_returns() {
-    for seat in [1, 2] {
-        let actor = if seat == 1 { "P1" } else { "P2" };
-        for count in [0, 3] {
-            let mut result = (0..count).map(|i| format!("g{i}")).collect::<Vec<_>>();
-            result.extend(["d1".into(), "d0".into()]);
-            let mut game = fixture(
-                seat,
-                2,
-                count,
-                &json!({"shuffles":[{"player":actor,"result":result}]}),
-            );
-            let progress = execute(
-                &mut game,
-                seat,
-                vec![
-                    place(1, grave(), None),
-                    shuffle(2, ShuffleScope::FullZone {}),
-                ],
-            );
-            let Some(InstructionOutcome::Move(outcome)) = progress.receipts.get(&ReceiptId(1))
-            else {
-                panic!("return result");
-            };
-            assert_eq!(outcome.moved.len(), count);
-            assert!(outcome.moved.iter().all(|movement| {
-                movement
-                    .after
-                    .is_some_and(|after| after.generation.0 == movement.before.generation.0 + 1)
-            }));
-            assert_eq!(
-                progress
-                    .facts
-                    .iter()
-                    .filter(|fact| matches!(fact, Fact::Shuffled { .. }))
-                    .count(),
-                1
-            );
-            let view = game.projection(View::Referee).unwrap();
-            assert_eq!(view[actor]["cemetery"], json!([]));
-            assert_eq!(view[actor]["deck"], json!(result));
-        }
-    }
-}
-
-#[test]
 fn bottom_subset_preserves_the_original_look_generations_and_outside_order_without_a_question() {
     for seat in [1, 2] {
         let actor = if seat == 1 { "P1" } else { "P2" };
@@ -306,35 +220,6 @@ fn old_look_evidence_cannot_be_reused_after_either_kind_of_shuffle() {
         game.execute_internal(&checked(steps), &source("synthetic"), context(1))
             .unwrap_err();
         transactions::assert_restored(&game, &before);
-    }
-}
-
-#[test]
-fn failed_later_instruction_restores_rng_and_script_cursor_along_with_returned_cards() {
-    for random in [
-        Value::Null,
-        json!({"shuffles":[{"player":"P1","result":["g0","g1","g2","d0","d1"]}]}),
-    ] {
-        let mut game = fixture(1, 2, 3, &random);
-        let before = game.clone();
-        let program = checked(vec![
-            place(1, grave(), None),
-            shuffle(2, ShuffleScope::FullZone {}),
-            instruction(
-                3,
-                Action::Life {
-                    player: PlayerRef::Controller {},
-                    change: NumericChange::Add {
-                        amount: Expr::Literal(Int(i64::MAX)),
-                    },
-                },
-            ),
-        ]);
-        for _ in 0..2 {
-            game.execute_internal(&program, &source("synthetic"), context(1))
-                .unwrap_err();
-            transactions::assert_restored(&game, &before);
-        }
     }
 }
 

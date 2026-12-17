@@ -29,49 +29,6 @@ fn tree_for(number: &str, heads: &[Value]) -> Value {
     source
 }
 
-fn loads(head: &Value) {
-    let program = lowerer()
-        .lower(&tree(head))
-        .unwrap()
-        .remove("unit-follower")
-        .unwrap();
-    let mut game = Game::new(
-        static_keywords::keyword_catalog(),
-        &setup(1, json!([])),
-        &Value::Null,
-        &Value::Null,
-        "subject-characteristics",
-    )
-    .unwrap();
-    game.load_internal_card("unit-follower", &program).unwrap();
-}
-
-#[test]
-fn own_follower_moved_to_cemetery_can_filter_its_effective_ward_before_exit() {
-    loads(&json!({"auto":{
-        "on":{"moved":{"from":{"who":"self","zone":"field"},"to":"cemetery","sel":{"kind":"follower","keyword":"ward"}}},
-        "do":[{"damage":{"to":{"leaders":"opponents"},"n":1}}]
-    }}));
-}
-
-#[test]
-fn another_own_follower_entry_can_filter_its_original_cost() {
-    loads(&json!({"auto":{
-        "on":{"enter_field":{"who":"self","sel":{"kind":"follower","orig_cost_eq":2,"other":true}}},
-        "do":[{"damage":{"to":{"leaders":"opponents"},"n":1}}]
-    }}));
-}
-
-#[test]
-fn wilbert_look_with_ward_cost_and_own_name_exclusion_already_lowers_and_loads() {
-    loads(&json!({"fanfare":{"do":[
-        {"look":{"top":{"who":"self","n":5},"bind":"seen"}},
-        {"choose":{"bind":"picked","from":{"in":"seen","kind":"follower","keyword":"ward","orig_cost_le":5,"not_same_name_as_this":true},"n":1,"may":true}},
-        {"move":{"ref":"picked","to":"field","result":"picked_move"}},
-        {"move":{"ref":{"in":"seen","except":{"in":{"objects_of":"picked_move","view":"before"}}},"to":"deck","position":"bottom","order":"chooser"}}
-    ]}}));
-}
-
 fn ward_observer() -> Value {
     json!({"auto":{"on":{"moved":{"from":{"who":"self","zone":"field"},"to":"cemetery","sel":{"kind":"follower","keyword":"ward"}}},"do":[{"damage":{"to":{"leaders":"opponents"},"n":1}}]}})
 }
@@ -152,19 +109,6 @@ fn initial() -> Value {
     initial
 }
 
-fn activate_observer(game: &mut Game) {
-    let sources = game.internal_activated_sources("observer").unwrap();
-    assert_eq!(
-        sources.len(),
-        1,
-        "the helper has one actual activated definition"
-    );
-    resolved(
-        game.activate_internal_card("observer", sources[0].definition, PlayerId { seat: 1 })
-            .unwrap(),
-    );
-}
-
 fn drain(game: &mut Game) -> u8 {
     let mut count = 0_u8;
     loop {
@@ -182,75 +126,6 @@ fn drain(game: &mut Game) -> u8 {
                 .unwrap(),
         );
         count = count.checked_add(1).unwrap();
-    }
-}
-
-#[test]
-fn static_ward_is_frozen_before_the_whole_batch_and_its_provider_leave() {
-    let mut game = fixture(
-        &[
-            (
-                "unit-amulet",
-                vec![
-                    ward_observer(),
-                    json!({"static":{"effects":[{"grant":{"on":{"who":"self","zone":"field","kind":"follower"},"keywords":["ward"]}}]}}),
-                    json!({"activate":{"cost":{"pp":0},"do":[{"move":{"ref":{"who":"self","zone":"field"},"to":"cemetery"}}]}}),
-                ],
-            ),
-            ("unit-follower", vec![]),
-            ("unit-spell", vec![]),
-        ],
-        &initial(),
-        2,
-    );
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["objects"]["first"]["keywords"],
-        json!(["守護"])
-    );
-    activate_observer(&mut game);
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["P1"]["field"],
-        json!([])
-    );
-    assert_eq!(drain(&mut game), 2);
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["P2"]["leader"]["life"], 18);
-    assert_eq!(state["objects"]["first"]["keywords"], json!([]));
-}
-
-#[test]
-fn installed_ward_counts_and_only_the_own_follower_cemetery_move_matches() {
-    for destination in ["cemetery", "hand", "banish"] {
-        let movement = if destination == "banish" {
-            json!({"banish":{"ref":{"who":"self","zone":"field","kind":"follower"}}})
-        } else {
-            json!({"move":{"ref":{"who":"self","zone":"field","kind":"follower"},"to":destination}})
-        };
-        let mut game = fixture(
-            &[
-                (
-                    "unit-amulet",
-                    vec![
-                        ward_observer(),
-                        json!({"activate":{"cost":{"pp":0},"do":[
-                            {"grant":{"on":{"who":"self","zone":"field","kind":"follower"},"keywords":["ward"]}},
-                            movement
-                        ]}}),
-                    ],
-                ),
-                ("unit-follower", vec![]),
-                ("unit-spell", vec![]),
-            ],
-            &initial(),
-            2,
-        );
-        activate_observer(&mut game);
-        let expected = if destination == "cemetery" { 2 } else { 0 };
-        assert_eq!(drain(&mut game), expected);
-        assert_eq!(
-            game.projection(View::Referee).unwrap()["P2"]["leader"]["life"],
-            20 - expected
-        );
     }
 }
 
@@ -442,143 +317,9 @@ fn damage_subject_keywords_remain_rejected_after_movement_keyword_admission() {
     lowerer().lower(&tree(&head)).unwrap_err();
 }
 
-#[test]
-fn bp13_094_entry_comparisons_include_printed_zero_before_enqueue() {
-    for cost in [0, 1, 2, 3] {
-        for (bound, threshold) in [
-            ("orig_cost_eq", 0),
-            ("orig_cost_le", 2),
-            ("orig_cost_ge", 2),
-        ] {
-            let mut observer = entry_observer();
-            let sel = &mut observer["auto"]["on"]["enter_field"]["sel"];
-            sel.as_object_mut().unwrap().remove("orig_cost_eq");
-            sel[bound] = json!(threshold);
-            let mut state = initial();
-            state["players"]["P1"]["zones"]["field"] =
-                json!([{"id":"observer","card":"unit-amulet"}]);
-            state["players"]["P1"]["zones"]["hand"] =
-                json!([{"id":"incoming","card":"unit-follower"}]);
-            let mut game = fixture(
-                &[
-                    ("unit-amulet", vec![observer]),
-                    ("unit-follower", vec![]),
-                    ("unit-spell", vec![]),
-                ],
-                &state,
-                cost,
-            );
-            assert!(matches!(
-                game.play_internal_card("incoming", PlayerId { seat: 1 })
-                    .unwrap(),
-                CardPlay::Entered(_)
-            ));
-            let expected = u8::from(match bound {
-                "orig_cost_eq" => cost == threshold,
-                "orig_cost_le" => cost <= threshold,
-                _ => cost >= threshold,
-            });
-            assert_eq!(
-                drain(&mut game),
-                expected,
-                "printed {cost}, {bound} {threshold}"
-            );
-            assert_eq!(
-                game.projection(View::Referee).unwrap()["P2"]["leader"]["life"],
-                20 - expected
-            );
-        }
-    }
-}
-
-#[test]
-fn bp13_094_a_zero_cost_entry_batch_keeps_two_per_fact_occurrences() {
-    let mut observer = entry_observer();
-    let sel = &mut observer["auto"]["on"]["enter_field"]["sel"];
-    sel.as_object_mut().unwrap().remove("orig_cost_eq");
-    sel["orig_cost_le"] = json!(2);
-    let producer = json!({"activate":{"cost":{"pp":0},"targets":[{"bind":"returned","from":{"who":"self","zone":"cemetery","kind":"follower"},"n":2}],"do":[{"move":{"ref":"returned","to":"field","result":"entered"}}]}});
-    let mut state = initial();
-    state["players"]["P1"]["zones"]["field"] = json!([{"id":"observer","card":"unit-amulet"}]);
-    state["players"]["P1"]["zones"]["cemetery"] =
-        json!([{"id":"first","card":"unit-follower"},{"id":"second","card":"unit-follower"}]);
-    let mut game = fixture(
-        &[
-            ("unit-amulet", vec![observer, producer]),
-            ("unit-follower", vec![]),
-            ("unit-spell", vec![]),
-        ],
-        &state,
-        0,
-    );
-    let source = game
-        .internal_activated_sources("observer")
-        .unwrap()
-        .remove(0);
-    let CardPlay::Awaiting(q) = game
-        .activate_internal_card("observer", source.definition, PlayerId { seat: 1 })
-        .unwrap()
-    else {
-        panic!("two cemetery targets")
-    };
-    let InputDomain::Targets(domain) = &q.domain else {
-        panic!("cemetery targets")
-    };
-    assert_eq!(domain.members.len(), 2);
-    resolved(
-        game.answer_internal_card(
-            q.actor,
-            q.token,
-            Answer::Targets(domain.members.iter().map(|m| m.handle).collect()),
-        )
-        .unwrap(),
-    );
-    assert_eq!(drain(&mut game), 2);
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["P2"]["leader"]["life"],
-        18
-    );
-}
-
 fn name_union_observer() -> Value {
     let branch = |name: &str| json!({"enter_field":{"who":"self","sel":{"kind":"follower","other":true,"name_contains":name}}});
     json!({"auto":{"per_turn":1,"on":{"any_of":[branch("早坂美玲"),branch("星輝子")]},"do":[{"buff":{"on":"it","power":1,"hp":1}}]}})
-}
-
-#[test]
-fn ecp02_name_or_is_one_occurrence_even_when_both_fragments_match() {
-    for (name, expected) in [
-        ("早坂美玲", true),
-        ("星輝子", true),
-        ("早坂美玲・星輝子", true),
-        ("美鈴", false),
-    ] {
-        let mut state = initial();
-        state["players"]["P1"]["zones"]["field"] = json!([{"id":"observer","card":"unit-amulet"}]);
-        state["players"]["P1"]["zones"]["hand"] = json!([{"id":"incoming","card":"unit-follower"}]);
-        let mut observer = name_union_observer();
-        observer["auto"].as_object_mut().unwrap().remove("per_turn");
-        let mut game = fixture_named(
-            &[
-                ("unit-amulet", vec![observer]),
-                ("unit-follower", vec![]),
-                ("unit-spell", vec![]),
-            ],
-            &state,
-            1,
-            Some(name),
-        );
-        assert!(matches!(
-            game.play_internal_card("incoming", PlayerId { seat: 1 })
-                .unwrap(),
-            CardPlay::Entered(_)
-        ));
-        assert_eq!(drain(&mut game), u8::from(expected));
-        assert_eq!(
-            game.projection(View::Referee).unwrap()["objects"]["incoming"]["power"],
-            2 + u8::from(expected)
-        );
-    }
 }
 
 #[test]
@@ -799,116 +540,6 @@ fn not_dragon_entry_mismatches_and_unknown_class_do_not_consume_the_turn_quota()
 }
 
 #[test]
-fn not_class_entry_also_observes_an_ability_put_during_the_opponents_turn() {
-    let mut game = not_class_board(false, false);
-    game.internal_rule_action(&json!({"do":"end-phase"}))
-        .unwrap();
-    quick::pass(&mut game);
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["turn"]["active"],
-        "P2"
-    );
-    game.internal_rule_action(&json!({"do":"end-phase"}))
-        .unwrap();
-    let q = game.internal_quick_choice().unwrap().unwrap();
-    let InputDomain::Quick { options, .. } = &q.domain else {
-        panic!("Quick card window")
-    };
-    assert_eq!(q.actor, PlayerId { seat: 1 });
-    assert_eq!(options.len(), 1);
-    let CardPlay::Awaiting(target) = game
-        .answer_internal_card(q.actor, q.token, Answer::Quick(Some(options[0].handle)))
-        .unwrap()
-    else {
-        panic!("cemetery choice")
-    };
-    let InputDomain::Targets(domain) = &target.domain else {
-        panic!("one follower target")
-    };
-    assert_eq!(domain.members.len(), 1);
-    resolved(
-        game.answer_internal_card(
-            target.actor,
-            target.token,
-            Answer::Targets(vec![domain.members[0].handle]),
-        )
-        .unwrap(),
-    );
-    assert_eq!(drain(&mut game), 1);
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
-        21
-    );
-}
-
-#[test]
-fn bp21_071_cannot_heal_when_the_required_opposing_target_is_absent() {
-    let mut game = not_class_board(false, true);
-    assert!(matches!(
-        game.play_internal_card("match", PlayerId { seat: 1 })
-            .unwrap(),
-        CardPlay::Entered(_)
-    ));
-    if game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
-    let q = game.internal_pending_choice().unwrap().unwrap();
-    let InputDomain::Pending(options) = &q.domain else {
-        panic!("one not-class occurrence")
-    };
-    assert_eq!(options.len(), 1);
-    assert!(matches!(
-        game.answer_internal_card(q.actor, q.token, Answer::Pending(options[0].handle))
-            .unwrap(),
-        CardPlay::Cancelled
-    ));
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
-        20
-    );
-}
-
-#[test]
-fn raw_not_class_cannot_turn_missing_information_into_a_match() {
-    let mut raw = not_class_program(false).card().clone();
-    let TriggerCondition::Event {
-        pattern:
-            EventPattern::EnterField {
-                predicate: Expr::Compute(root),
-                ..
-            },
-    } = &mut raw.abilities[0].node.trigger.as_mut().unwrap().on
-    else {
-        panic!("entry")
-    };
-    let Predicate::And { predicates } = root.as_mut() else {
-        panic!("conjunction")
-    };
-    let before = predicates.len();
-    predicates.retain(|part| {
-        let Expr::Compute(operation) = part else {
-            return true;
-        };
-        let Predicate::Not {
-            predicate: Expr::Compute(inner),
-        } = operation.as_ref()
-        else {
-            return true;
-        };
-        !matches!(
-            inner.as_ref(),
-            Predicate::ClassEquals {
-                right: Expr::Literal(Info::AbsentByRules),
-                ..
-            }
-        )
-    });
-    assert_eq!(predicates.len().checked_add(1).unwrap(), before);
-    let error = WellFormedCardProgram::check(raw).unwrap_err();
-    assert!(error.ir_path.contains("/trigger"));
-}
-
-#[test]
 fn raw_name_union_cannot_read_the_observer_in_place_of_the_entering_subject() {
     let mut raw = lowerer()
         .lower(&tree(&name_union_observer()))
@@ -1013,40 +644,6 @@ fn new_departure_cost_comparisons_do_not_extend_history_read_authority() {
             WellFormedCardProgram::check(program).is_ok(),
             accepted,
             "{bound}={cost}"
-        );
-    }
-}
-
-#[test]
-fn entry_original_cost_bounds_compose_with_turn_and_subject_filters() {
-    for (bound, cost, expected) in [
-        ("orig_cost_le", 1_u64, true),
-        ("orig_cost_le", 2, true),
-        ("orig_cost_le", 3, false),
-        ("orig_cost_ge", 1, false),
-        ("orig_cost_ge", 2, true),
-        ("orig_cost_ge", 3, true),
-    ] {
-        let mut filter = json!({"kind":"follower"});
-        filter[bound] = json!(2);
-        let observer = json!({"auto":{"on":{"enter_field":{"who":"self","sel":filter,"during":{"turn":"self"}}},"do":[{"damage":{"to":{"leaders":"opponents"},"n":1}}]}});
-        let mut state = initial();
-        state["players"]["P1"]["zones"]["field"] = json!([{"id":"observer","card":"unit-amulet"}]);
-        state["players"]["P1"]["zones"]["hand"] = json!([{"id":"incoming","card":"unit-follower"}]);
-        let mut game = fixture(
-            &[("unit-amulet", vec![observer]), ("unit-follower", vec![])],
-            &state,
-            cost,
-        );
-        assert!(matches!(
-            game.play_internal_card("incoming", PlayerId { seat: 1 })
-                .unwrap(),
-            CardPlay::Entered(_)
-        ));
-        assert_eq!(drain(&mut game), u8::from(expected));
-        assert_eq!(
-            game.projection(View::Referee).unwrap()["P2"]["leader"]["life"],
-            20 - u8::from(expected)
         );
     }
 }

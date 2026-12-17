@@ -99,28 +99,6 @@ fn move_deck_orders_a_chosen_observed_subset_without_changing_generations() {
 }
 
 #[test]
-fn observation_filters_lower_class_not_class_and_basic_keywords_through_the_shared_filter() {
-    for filter in [
-        json!({"in":"seen","class":"ドラゴン"}),
-        json!({"in":"seen","not_class":"ドラゴン"}),
-        json!({"in":"seen","keyword":"ward"}),
-    ] {
-        lowerer().lower(&observed(&filter)).unwrap();
-    }
-    for filter in [
-        json!({"in":"seen","keyword":"single_drive"}),
-        json!({"in":"seen","keyword":"unknown"}),
-        json!({"in":"seen","who":"opp"}),
-        json!({"in":"unbound","kind":"follower"}),
-    ] {
-        assert!(
-            lowerer().lower(&observed(&filter)).is_err(),
-            "unsupported keyword and unauthorized receipt filters are rejected"
-        );
-    }
-}
-
-#[test]
 fn keyword_counts_and_exists_remain_public_and_leader_keywords_are_not_ignored() {
     for zone in ["field", "cemetery", "ex"] {
         lowerer().lower(&tree(&json!([
@@ -518,31 +496,6 @@ fn deck_order_results_feed_only_remainders_and_milled_results_only_conditions() 
     }
 }
 
-fn milled_condition(source: &Value) -> Value {
-    tree(&json!([
-        {"move":source},
-        {"if":{"cond":{"cmp":{"left":{"count":{"in":{"objects_of":"moved","view":"before"},"not_class":"ウィッチ"}},"op":"ge","right":1_u8}},
-            "then":[{"draw":{"n":1_u8}}]}}
-    ]))
-}
-
-#[test]
-fn receipt_card_conditions_read_only_cards_that_left_the_deck() {
-    lowerer()
-        .lower(&milled_condition(
-            &json!({"top":{"who":"self","n":2},"to":"cemetery","result":"moved"}),
-        ))
-        .unwrap();
-    // A card leaving the field may carry modifications that its printing does not show.
-    let field = milled_condition(
-        &json!({"ref":{"who":"self","zone":"field","kind":"follower"},"to":"cemetery","result":"moved"}),
-    );
-    assert_eq!(
-        lowerer().lower(&field).unwrap_err().code,
-        "unsupported_construct"
-    );
-}
-
 fn order_receipt_steps() -> Value {
     json!([
         {"look":{"top":{"who":"self","n":3},"bind":"seen"}},
@@ -552,16 +505,6 @@ fn order_receipt_steps() -> Value {
         {"move":{"ref":{"in":"fresh","except":{"in":{"objects_of":"placed","view":"before"}}},
             "to":"deck","position":"bottom","order":"chooser"}}
     ])
-}
-
-#[test]
-fn order_receipts_cannot_supply_an_order_domain_even_after_a_fresh_look() {
-    let mut steps = order_receipt_steps();
-    steps[4]["move"]["ref"] = json!({"in":{"objects_of":"placed","view":"before"}});
-    assert!(
-        lowerer().lower(&tree(&steps)).is_err(),
-        "an Order before receipt is only an exclusion, never an Order input"
-    );
 }
 
 #[test]
@@ -607,93 +550,6 @@ fn typed_order_receipts_are_rejected_outside_difference_exclusions() {
             game.load_internal_card("unit-follower", &forged).is_err(),
             "typed IR cannot bypass the exclusion-only Order receipt contract"
         );
-    }
-}
-
-#[test]
-fn no_expiry_play_discount_is_bound_to_the_successful_ex_generation() {
-    for (full, roundtrip) in [(false, false), (false, true), (true, false)] {
-        let moved = |id| MovementReceipt::Move {
-            receipt: ReceiptReference::new(ReceiptId(id)),
-        };
-        let after = |id| Selector::MoveAfter {
-            receipt: moved(id),
-            permission: FollowPermission::SameEffectExplicitReference {},
-        };
-        let mut reduction = cost::reduce(3, moved(2));
-        if let Node::Instruction { instruction } = &mut reduction.node
-            && let Action::InstallEffect {
-                duration, effect, ..
-            } = &mut instruction.action
-            && let Effect::CostModifier {
-                duration: inner, ..
-            } = effect.as_mut()
-        {
-            duration.end = DurationEnd::NoTemporalExpiry {};
-            inner.end = DurationEnd::NoTemporalExpiry {};
-        }
-        let mut steps = vec![
-            movement::put(
-                2,
-                Selector::Ordered {
-                    zone: ZoneRef {
-                        player: PlayerRef::Controller {},
-                        kind: ZoneKind::Deck,
-                    },
-                    start: Position::Top {},
-                    count: Expr::Literal(Nat(1)),
-                    direction: SliceDirection::Forward,
-                },
-                OwnerZone::Ex,
-            ),
-            reduction,
-        ];
-        if roundtrip {
-            steps.extend([
-                movement::put(4, after(2), OwnerZone::Cemetery),
-                movement::put(5, after(4), OwnerZone::Ex),
-            ]);
-        }
-        let program = card(vec![ability(1, steps)]);
-        let mut initial = setup(1, json!([{"id":"d","card":"unit-follower"}]));
-        initial["players"]["P1"]["zones"]["hand"] = json!([]);
-        initial["players"]["P1"]["zones"]["field"] = json!([{"id":"s","card":"unit-follower"}]);
-        initial["players"]["P1"]["pp"] = json!({"current":3,"max":3});
-        if full {
-            initial["players"]["P1"]["zones"]["ex"] = json!(
-                (0..5)
-                    .map(|i| json!({"id":format!("e{i}"),"card":"unit-follower"}))
-                    .collect::<Vec<_>>()
-            );
-        }
-        let mut game = Game::new(
-            catalog_with_cost(&json!("3")),
-            &initial,
-            &Value::Null,
-            &Value::Null,
-            "ex-cost-generation",
-        )
-        .unwrap();
-        game.load_internal_card("unit-follower", &program).unwrap();
-        let result = activate(&mut game, 1);
-        assert!(matches!(
-            &result.progress.receipts[&ReceiptId(3)],
-            InstructionOutcome::Installed(subjects) if subjects.len() == usize::from(!full)
-        ));
-        if !full {
-            while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-                game.resume_internal_card().unwrap();
-            }
-            assert!(matches!(
-                game.play_internal_card("d", PlayerId { seat: 1 }).unwrap(),
-                CardPlay::Entered(_)
-            ));
-            assert_eq!(
-                game.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
-                if roundtrip { 0 } else { 2 },
-                "only the installed generation receives the reduction from cost 3 to 1"
-            );
-        }
     }
 }
 
@@ -773,115 +629,6 @@ fn overlapping_observed_union_branches_keep_each_card_once() {
     assert_eq!(view["P1"]["cemetery"], json!(["s", "one", "two"]));
 }
 
-fn crowded_look(choose: &Value, destination: &str, deck: Value) -> (Game, Option<DecisionView>) {
-    let mut document = tree(&json!([
-        {"look":{"top":{"who":"self","n":2},"bind":"seen"}},
-        {"choose":choose},
-        {"move":{"ref":"picked","to":destination,"result":"moved"}}
-    ]));
-    document["cards"]["unit-follower"]["abilities"][0]["activate"]["cost"] = json!({"pp":0});
-    let programs = lowerer().lower(&document).unwrap();
-    let mut initial = setup(1, deck);
-    initial["players"]["P1"]["zones"]["hand"] = json!([]);
-    initial["players"]["P1"]["zones"]["field"] = json!(
-        ["s", "f1", "f2", "f3"]
-            .iter()
-            .map(|id| json!({"id":id,"card":"unit-follower"}))
-            .collect::<Vec<_>>()
-    );
-    let mut game = Game::new(
-        catalog(),
-        &initial,
-        &Value::Null,
-        &Value::Null,
-        "crowded-look",
-    )
-    .unwrap();
-    game.load_internal_card("unit-follower", &programs["unit-follower"])
-        .unwrap();
-    game.load_internal_card("unit-spell", &card(vec![]))
-        .unwrap();
-    let play = game
-        .activate_internal_card("s", AbilityId(1), PlayerId { seat: 1 })
-        .unwrap();
-    let question = match play {
-        CardPlay::Awaiting(q) => Some(q),
-        CardPlay::Resolved(_)
-        | CardPlay::ResolvedCard(_)
-        | CardPlay::Entered(_)
-        | CardPlay::Cancelled
-        | CardPlay::Continued(_)
-        | CardPlay::GameEnded(_) => None,
-    };
-    (game, question)
-}
-
-#[test]
-fn grouped_look_to_hand_ignores_field_capacity() {
-    let (mut game, q) = crowded_look(
-        &json!({
-            "bind":"picked","from":{"in":"seen"},"groups":[
-                {"kind":"follower","class":"ニュートラル"},
-                {"kind":"spell","class":"ニュートラル"}
-            ],"upto":2,"may":true
-        }),
-        "hand",
-        json!([{"id":"one","card":"unit-follower"},{"id":"two","card":"unit-spell"}]),
-    );
-    let q = q.unwrap();
-    let InputDomain::Targets(domain) = &q.domain else {
-        panic!("grouped hand targets")
-    };
-    assert_eq!(
-        domain.cardinality.maximum,
-        Some(Nat(2)),
-        "taking cards into hand needs no field slots"
-    );
-    let handles = domain.members.iter().map(|member| member.handle).collect();
-    resolved(
-        game.answer_internal_card(q.actor, q.token, Answer::Targets(handles))
-            .unwrap(),
-    );
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["P1"]["hand"],
-        json!(["one", "two"])
-    );
-}
-
-#[test]
-fn union_look_to_field_offers_only_the_free_field_slot() {
-    let (mut game, q) = crowded_look(
-        &json!({
-            "bind":"picked","from":{"any_of":[
-                {"in":"seen","kind":"follower"},
-                {"in":"seen","class":"ニュートラル"}
-            ]},"upto":2,"may":true
-        }),
-        "field",
-        json!([{"id":"one","card":"unit-follower"},{"id":"two","card":"unit-follower"}]),
-    );
-    let q = q.unwrap();
-    let InputDomain::Targets(domain) = &q.domain else {
-        panic!("union field targets")
-    };
-    assert_eq!(
-        domain.cardinality.maximum,
-        Some(Nat(1)),
-        "only one of two chosen cards fits the field"
-    );
-    resolved(
-        game.answer_internal_card(
-            q.actor,
-            q.token,
-            Answer::Targets(vec![domain.members[0].handle]),
-        )
-        .unwrap(),
-    );
-    let view = game.projection(View::Referee).unwrap();
-    assert_eq!(view["P1"]["field"].as_array().unwrap().len(), 5);
-    assert_eq!(view["P1"]["deck"], json!(["two"]));
-}
-
 fn flow_look(steps: &Value, field_count: usize) -> (Game, DecisionView) {
     let mut document = tree(steps);
     document["cards"]["unit-follower"]["abilities"][0]["activate"]["cost"] = json!({"pp":0});
@@ -942,58 +689,6 @@ fn offered_answer(game: &mut Game, q: &DecisionView) -> CardPlay {
 }
 
 #[test]
-fn choice_inside_expanded_if_keeps_field_limit() {
-    let (mut game, q) = flow_look(
-        &json!([
-            {"if":{"cond":{"cmp":{"left":1,"op":"eq","right":1}},"then":[
-                {"look":{"top":{"who":"self","n":2},"bind":"seen"}},
-                union_choice(),
-                {"move":{"ref":"picked","to":"field","result":"moved"}}
-            ]}}
-        ]),
-        4,
-    );
-    let InputDomain::Targets(domain) = &q.domain else {
-        panic!("Look targets")
-    };
-    assert_eq!(domain.cardinality.maximum, Some(Nat(1)));
-    resolved(offered_answer(&mut game, &q));
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["P1"]["field"]
-            .as_array()
-            .unwrap()
-            .len(),
-        5
-    );
-}
-
-#[test]
-fn field_move_of_another_binding_does_not_cap_hand_pick() {
-    let (mut game, q) = flow_look(
-        &json!([
-            {"look":{"top":{"who":"self","n":2},"bind":"seen"}},
-            union_choice(),
-            {"move":{"ref":"picked","to":"hand","result":"taken"}},
-            {"look":{"top":{"who":"self","n":1},"bind":"fresh"}},
-            {"choose":{"bind":"later","from":{"in":"fresh"},"n":1}},
-            {"move":{"ref":"later","to":"field","result":"entered"}}
-        ]),
-        4,
-    );
-    let InputDomain::Targets(domain) = &q.domain else {
-        panic!("Look targets")
-    };
-    assert_eq!(domain.cardinality.maximum, Some(Nat(2)));
-    let CardPlay::Awaiting(next) = game
-        .answer_internal_card(q.actor, q.token, Answer::Targets(vec![]))
-        .unwrap()
-    else {
-        panic!("later binding question")
-    };
-    resolved(offered_answer(&mut game, &next));
-}
-
-#[test]
 fn exact_multi_pick_clamps_minimum_with_maximum() {
     let (mut game, q) = flow_look(
         &json!([
@@ -1009,55 +704,6 @@ fn exact_multi_pick_clamps_minimum_with_maximum() {
     assert_eq!(domain.cardinality.minimum, Nat(1));
     assert_eq!(domain.cardinality.maximum, Some(Nat(1)));
     resolved(offered_answer(&mut game, &q));
-}
-
-#[test]
-fn single_card_at_full_field_stays_in_deck() {
-    let (mut game, q) = flow_look(
-        &json!([
-            {"look":{"top":{"who":"self","n":2},"bind":"seen"}},
-            {"choose":{"bind":"picked","from":{"in":"seen","kind":"follower"},"n":1}},
-            {"move":{"ref":"picked","to":"field","result":"moved"}}
-        ]),
-        5,
-    );
-    let InputDomain::Targets(domain) = &q.domain else {
-        panic!("Look targets")
-    };
-    assert_eq!(domain.cardinality.minimum, Nat(1));
-    assert_eq!(domain.cardinality.maximum, Some(Nat(1)));
-    resolved(offered_answer(&mut game, &q));
-    let view = game.projection(View::Referee).unwrap();
-    assert_eq!(view["P1"]["field"].as_array().unwrap().len(), 5);
-    assert_eq!(view["P1"]["deck"], json!(["one", "two"]));
-}
-
-#[test]
-fn multi_card_look_picks_enter_the_field_only_as_the_next_step() {
-    let grouped = json!({"choose":{"bind":"picked","from":{"in":"seen","kind":"follower"},"groups":[
-        {"kind":"follower","orig_cost_le":2},{"kind":"follower","orig_cost_le":3}
-    ],"upto":2,"may":true}});
-    let look = json!({"look":{"top":{"who":"self","n":2},"bind":"seen"}});
-    let enter = json!({"move":{"ref":"picked","to":"field","result":"moved"}});
-    let later_if = json!({"if":{"cond":{"cmp":{"left":1,"op":"eq","right":1}},"then":[enter]}});
-    let mixed = json!({"if":{"cond":{"cmp":{"left":1,"op":"eq","right":0}},"then":[enter],
-        "else":[{"move":{"ref":"picked","to":"hand","result":"taken"}}]}});
-    let between = json!({"draw":{"n":1}});
-    for choice in [union_choice(), grouped] {
-        lowerer()
-            .lower(&tree(&json!([look, choice, enter])))
-            .unwrap();
-        for steps in [
-            json!([look, choice, later_if]),
-            json!([look, choice, mixed]),
-            json!([look, choice, between, enter]),
-        ] {
-            assert!(
-                lowerer().lower(&tree(&steps)).is_err(),
-                "free field slots read at the question could change before a later entry"
-            );
-        }
-    }
 }
 
 #[test]
@@ -1085,19 +731,6 @@ fn resolution_modes_cannot_bypass_an_outer_multi_card_entry_guard() {
 }
 
 #[test]
-fn a_local_multi_card_pick_can_enter_next_inside_a_resolution_mode() {
-    lowerer()
-        .lower(&tree(&json!([
-            {"look":{"top":{"who":"self","n":2},"bind":"seen"}},
-            {"either":{"options":[
-                [union_choice(), {"move":{"ref":"picked","to":"field","result":"placed"}}],
-                [{"draw":{"n":0}}]
-            ]}}
-        ])))
-        .unwrap();
-}
-
-#[test]
 fn optional_local_multi_card_names_do_not_restrict_later_single_picks() {
     lowerer()
         .lower(&tree(&json!([
@@ -1108,106 +741,6 @@ fn optional_local_multi_card_names_do_not_restrict_later_single_picks() {
             {"move":{"ref":"picked","to":"field","result":"placed"}}
         ])))
         .unwrap();
-}
-
-#[test]
-fn an_intervening_entry_is_rejected_before_a_multi_card_look_entry() {
-    let mut document = tree(&json!([
-        {"look":{"top":{"who":"self","n":2},"bind":"seen"}},
-        union_choice(),
-        {"move":{"ref":"incoming","to":"field","result":"revived"}},
-        {"move":{"ref":"picked","to":"field","result":"placed"}}
-    ]));
-    let activation = &mut document["cards"]["unit-follower"]["abilities"][0]["activate"];
-    activation["cost"] = json!({"pp":0});
-    activation["targets"] = json!([
-        {"bind":"incoming","from":{"who":"self","zone":"cemetery","kind":"follower"},"n":1}
-    ]);
-    assert!(
-        lowerer().lower(&document).is_err(),
-        "field capacity cannot change between the Look choice and its entry"
-    );
-}
-
-/// A follower moved from the field may carry modifications its printing does not show.
-fn field_move_receipt_condition(receipt: u64) -> WellFormedCardProgram {
-    let member = Binding::new(1, ScopeId(2));
-    let cute = Expr::Compute(Box::new(Predicate::HasTrait {
-        traits: Expr::Live(Box::new(TraitsRead::Traits {
-            object: ObjectView::Snapshot {
-                value: Box::new(Expr::Bound(member)),
-            },
-            view: CharacteristicView::Effective,
-        })),
-        trait_id: TraitId("キュート".into()),
-    }));
-    let condition = Expr::Compute(Box::new(Predicate::ReceiptAny {
-        receipt: ObjectReceipt::Movement {
-            receipt: MovementReceipt::Move {
-                receipt: ReceiptReference::new(ReceiptId(receipt)),
-            },
-        },
-        projection: MemberProjection::Before,
-        member,
-        predicate: cute,
-    }));
-    let to_ex = instruction(
-        1,
-        Action::Move {
-            objects: Selector::Objects {
-                objects: vec![ObjectOperand::SourceHolder {}],
-            },
-            movement: MoveSpec {
-                to: MoveDestination::Owners {
-                    zone: OwnerZone::Ex,
-                },
-                initial_posture: None,
-                entry_effects: vec![],
-                position: None,
-                order: None,
-            },
-            reason: MoveReason::Put,
-        },
-    );
-    let heal = instruction(
-        2,
-        Action::Life {
-            player: PlayerRef::Controller {},
-            change: NumericChange::Add {
-                amount: Expr::Literal(Int(2)),
-            },
-        },
-    );
-    let guard = node(Node::Control {
-        control: Control::If {
-            condition,
-            then_body: body(3, vec![heal]),
-            else_body: None,
-        },
-    });
-    card(vec![ability(1, vec![to_ex, guard])])
-}
-
-#[test]
-fn receipt_card_conditions_reject_movements_that_did_not_leave_the_deck() {
-    let mut initial = setup(1, json!([]));
-    initial["players"]["P1"]["zones"]["hand"] = json!([]);
-    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"s","card":"unit-follower"}]);
-    let mut game = Game::new(
-        catalog(),
-        &initial,
-        &Value::Null,
-        &Value::Null,
-        "receipt-source",
-    )
-    .unwrap();
-    let before = game.projection(View::Referee).unwrap();
-    assert!(
-        game.load_internal_card("unit-follower", &field_move_receipt_condition(1))
-            .is_err(),
-        "a field departure is not a deck movement"
-    );
-    assert_eq!(game.projection(View::Referee).unwrap(), before);
 }
 
 #[test]

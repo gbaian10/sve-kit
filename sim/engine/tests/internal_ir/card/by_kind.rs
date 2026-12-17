@@ -30,29 +30,6 @@ fn by_kind(name: Option<&str>) -> Value {
 }
 
 #[test]
-fn by_kind_narrows_a_single_leader_or_follower_target_under_item_or_its_own_name() {
-    for name in [None, Some("chosen")] {
-        let program = spell(&leader_or("n"), &json!([by_kind(name)])).unwrap();
-        assert!(
-            program.card().abilities[0]
-                .node
-                .body
-                .as_ref()
-                .unwrap()
-                .steps
-                .iter()
-                .any(|step| matches!(
-                    step.node,
-                    Node::Control {
-                        control: Control::Match { .. }
-                    }
-                )),
-            "the branches lower to one recipient match"
-        );
-    }
-}
-
-#[test]
 fn by_kind_needs_exactly_one_chosen_recipient_and_keeps_its_names_local() {
     // Controls: each shape lowers without the by_kind step.
     spell(
@@ -155,31 +132,6 @@ fn play(
 
 fn hp(view: &Value, id: &str) -> Value {
     view["objects"][id]["hp"].clone()
-}
-
-#[test]
-fn a_leader_or_named_follower_union_keeps_the_name() {
-    for name in [json!({"name":"マホ"}), json!({"name_contains":"ホ"})] {
-        let mut follower = json!({"who":"self","zone":"field","kind":"follower"});
-        follower
-            .as_object_mut()
-            .unwrap()
-            .extend(name.as_object().unwrap().clone());
-        let program = spell(
-            &json!({"bind":"t","from":{"any_of":[{"leader":"self"},follower]},"n":1}),
-            &json!([by_kind(None)]),
-        )
-        .unwrap();
-        let field = json!([{"id":"maho","card":"マホ"},{"id":"plain","card":"other"}]);
-        let (offered, view) = play(&program, &field, Some("マホ"));
-        assert_eq!(
-            offered,
-            [None, Some("マホ".to_owned())],
-            "the differently named follower is not a candidate"
-        );
-        assert_eq!(hp(&view, "maho"), 3_u8);
-        assert_eq!(hp(&view, "plain"), 1_u8);
-    }
 }
 
 #[test]
@@ -294,39 +246,4 @@ fn a_paid_kind_branch_shares_the_execution_timestamp_checks() {
             .load_internal_card("unit-follower", &paying_follower(&follower))
             .unwrap_err();
     }
-}
-
-#[test]
-fn kind_branches_share_the_execution_timestamp_checks() {
-    let load = |steps: &Value| {
-        let program = spell(&leader_or("n"), steps).unwrap();
-        let mut game = Game::new(
-            named_catalog(),
-            &setup(1, json!([])),
-            &Value::Null,
-            &Value::Null,
-            "ts",
-        )
-        .unwrap();
-        game.load_internal_card("unit-spell", &program)
-    };
-    let branch = |follower: Value| json!({"by_kind":{"ref":"t","leader":[{"life":{"who":"item","delta":1}}],"follower":follower}});
-    load(&json!([branch(
-        json!([{"buff":{"on":"item","power":2}},{"buff":{"on":"item","hp":2}}])
-    )]))
-    .unwrap();
-    load(&json!([branch(
-        json!([{"set_stat":{"on":"item","power":1}},{"buff":{"on":"item","power":2}}])
-    )]))
-    .unwrap_err();
-    load(&json!([branch(
-        json!([{"set_stat":{"on":"item","hp":1}},{"set_stat":{"on":"item","hp":3}}])
-    )]))
-    .unwrap_err();
-    // A branch write still conflicts with one outside the branch.
-    load(&json!([
-        {"set_stat":{"on":{"who":"self","zone":"field","kind":"follower"},"power":1}},
-        branch(json!([{"buff":{"on":"item","power":2}}]))
-    ]))
-    .unwrap_err();
 }

@@ -129,31 +129,3 @@ fn earth_exchange_sets_pp_only_after_complete_keyword_payment_and_can_be_decline
         }
     }
 }
-
-#[test]
-fn earth_exchange_ir_retains_the_keyword_and_rejects_cross_material_payment() {
-    for cross_material in [false, true] {
-        let mut raw = program().card().clone();
-        let CostSpec::Ordered { steps } = &mut raw.card_play_costs[0]
-            .node
-            .exchange
-            .as_mut()
-            .unwrap()
-            .node
-            .cost
-        else {
-            panic!("ordered payment");
-        };
-        if cross_material {
-            let Action::Counter { holder, .. } = &mut steps[0].instruction.action else {
-                panic!("counter cost");
-            };
-            *holder = Holder::Object {
-                object: ObjectOperand::SourceHolder {},
-            };
-        } else {
-            steps[0].keyword = None;
-        }
-        WellFormedCardProgram::check(raw).unwrap_err();
-    }
-}

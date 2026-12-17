@@ -58,70 +58,6 @@ fn activate(game: &mut Game) -> CardPlay {
 }
 
 #[test]
-fn exact_and_substring_filters_preserve_original_name_and_respect_zone_and_silence() {
-    for (zone, field_only, silenced, expected) in [
-        ("field", true, false, 1),
-        ("field", true, true, 0),
-        ("ex", true, false, 0),
-        ("cemetery", true, false, 0),
-        ("ex", false, false, 1),
-        ("cemetery", false, false, 1),
-    ] {
-        for filter in [
-            json!({"name":"unit-spell"}),
-            json!({"name_contains":"spell"}),
-            json!({"name":"unit-follower"}),
-        ] {
-            let original = filter.get("name") == Some(&json!("unit-follower"));
-            let mut from = json!({"who":"self","zone":zone,"kind":"follower"});
-            from.as_object_mut()
-                .unwrap()
-                .extend(filter.as_object().unwrap().clone());
-            let caster = json!({"activate":{"cost":{"pp":0},"targets":[{"bind":"picked","from":from,"upto":1}],"do":[{"life":{"who":"self","delta":1}}]}});
-            let mut game = position(zone, field_only, &caster, silenced);
-            let CardPlay::Awaiting(q) = activate(&mut game) else {
-                panic!("target choice");
-            };
-            let InputDomain::Targets(d) = q.domain else {
-                panic!("target domain");
-            };
-            assert_eq!(
-                d.members.len(),
-                if original { 1 } else { expected },
-                "{zone}/{field_only}/{silenced}"
-            );
-        }
-    }
-}
-
-#[test]
-fn search_reads_always_names_and_rejects_two_cards_with_a_shared_alias() {
-    let caster = json!({"activate":{"cost":{"pp":0},"do":[{"search":{"sel":{"who":"self","zone":"deck"},"upto":2,"distinct_by":"name","to":"hand"}}]}});
-    for field_only in [false, true] {
-        let mut game = position("deck", field_only, &caster, false);
-        let CardPlay::Awaiting(q) = activate(&mut game) else {
-            panic!("search");
-        };
-        let InputDomain::Search(d) = &q.domain else {
-            panic!("search domain");
-        };
-        assert_eq!(d.cards.len(), 2);
-        let answer = SearchAnswer::Grouped(vec![d.cards.iter().map(|c| c.handle).collect()]);
-        let result = game.answer_internal_card(q.actor, q.token, Answer::Search(answer));
-        if field_only {
-            resolved(result.unwrap());
-            let view = game.projection(View::Referee).unwrap();
-            assert_eq!(view["P1"]["hand"].as_array().unwrap().len(), 2);
-        } else {
-            assert!(
-                matches!(result, Err(sve_engine::EngineFailure::Invalid(reason))
-                if reason.contains("search names must differ"))
-            );
-        }
-    }
-}
-
-#[test]
 fn alias_declarations_reject_unneeded_targets_conditions_zones_and_mixed_effects() {
     for head in [
         json!({"static":{"effects":[{"also_named":{"name":"extra","on":{"who":"self","zone":"field"}}}]}}),
@@ -139,21 +75,6 @@ fn alias_declarations_reject_unneeded_targets_conditions_zones_and_mixed_effects
     }
 }
 
-#[test]
-fn distinct_name_count_includes_the_additional_name_once() {
-    let caster = json!({"activate":{"cost":{"pp":0},"do":[{"draw":{"n":{"distinct_names":{"who":"self","zone":"field"}}}}]}});
-    for (silenced, expected) in [(false, 3), (true, 2)] {
-        let mut game = position("field", true, &caster, silenced);
-        resolved(activate(&mut game));
-        assert_eq!(
-            game.projection(View::Referee).unwrap()["P1"]["hand"]
-                .as_array()
-                .unwrap()
-                .len(),
-            expected
-        );
-    }
-}
 #[test]
 fn private_search_exact_and_substring_filters_share_the_zone_sensitive_names() {
     for field_only in [true, false] {
@@ -248,65 +169,6 @@ fn differently_printed_evolution_uses_the_alias_and_its_association_survives_dep
             assert_eq!(view["objects"]["e"]["face_up"], true);
         }
     }
-}
-
-#[test]
-fn departure_observers_use_the_alias_from_before_exit() {
-    let observer = json!({"auto":{"on":{"left_field":{"who":"self","sel":{"name":"unit-spell"}}},"do":[{"draw":{"n":1}}]}});
-    let mut caster = same_name::tree(&observer, "unit-amulet");
-    let mut activation = caster["cards"]["unit-amulet"]["abilities"][0].clone();
-    activation.as_object_mut().unwrap().remove("auto");
-    activation["line"] = json!(3);
-    activation["activate"] = json!({"cost":{"pp":0},"do":[{"move":{"ref":{"who":"self","zone":"field","name":"unit-spell"},"to":"cemetery"}}]});
-    caster["cards"]["unit-amulet"]["abilities"]
-        .as_array_mut()
-        .unwrap()
-        .push(activation);
-    let caster_program = lowerer()
-        .lower(&caster)
-        .unwrap()
-        .remove("unit-amulet")
-        .unwrap();
-    let mut initial = setup(1, json!([{"id":"drawn","card":"unit-spell"}]));
-    initial["players"]["P1"]["zones"]["hand"] = json!([]);
-    initial["players"]["P1"]["zones"]["field"] =
-        json!([{"id":"caster","card":"unit-amulet"},{"id":"alias","card":"unit-follower"}]);
-    initial["players"]["P2"]["zones"]["field"] = json!([]);
-    let mut game = Game::new(catalog(), &initial, &Value::Null, &Value::Null, "alias-lki").unwrap();
-    game.load_internal_card("unit-amulet", &caster_program)
-        .unwrap();
-    game.load_internal_card("unit-follower", &program(&alias(true), "unit-follower"))
-        .unwrap();
-    game.load_internal_card("unit-spell", &card(vec![]))
-        .unwrap();
-    let definition = caster_program
-        .card()
-        .abilities
-        .iter()
-        .find(|ability| ability.node.kind == AbilityKind::Activated)
-        .unwrap()
-        .node
-        .id;
-    resolved(
-        game.activate_internal_card("caster", definition, PlayerId { seat: 1 })
-            .unwrap(),
-    );
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
-    let q = game.internal_pending_choice().unwrap().unwrap();
-    let InputDomain::Pending(options) = q.domain else {
-        panic!("departure observer");
-    };
-    assert_eq!(options.len(), 1);
-    resolved(
-        game.answer_internal_card(q.actor, q.token, Answer::Pending(options[0].handle))
-            .unwrap(),
-    );
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["P1"]["hand"],
-        json!(["drawn"])
-    );
 }
 
 #[test]

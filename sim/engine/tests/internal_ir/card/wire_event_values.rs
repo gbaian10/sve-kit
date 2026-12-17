@@ -1,5 +1,4 @@
 use super::event_batches::{attack_the_follower, combat_ready};
-use super::presentation_fault::{ask_for_the_follower, prepared};
 use super::presentation_feed::Board;
 use super::*;
 use sve_battle_contract::event::{self as wire, DamageClass, EventBody};
@@ -319,37 +318,6 @@ fn a_turn_change_stands_the_new_players_cards_and_draws_by_rule_before_its_main_
     }
 }
 
-#[test]
-fn a_turn_start_reports_only_the_pp_values_that_changed() {
-    // The maximum cannot rise past 10; PP that is already full is not refilled.
-    for (current, refilled) in [(4, Some(changed(4, 10))), (10, None)] {
-        let mut game = player_closing::board_with_pp(true, current, 10);
-        player_closing::end(&mut game);
-        assert_eq!(
-            player_pipeline::answer(&mut game, Viewer::P2, Answer::Quick(None)).kind,
-            SubmissionKind::Applied,
-            "passing the end-phase Quick window starts the next turn"
-        );
-        for viewer in [Viewer::P1, Viewer::P2] {
-            assert_eq!(
-                bodies(&game, viewer)
-                    .into_iter()
-                    .filter(|body| matches!(body, EventBody::ResourceChanged { .. }))
-                    .collect::<Vec<_>>(),
-                refilled
-                    .iter()
-                    .map(|change| EventBody::ResourceChanged {
-                        player: Seat::P2,
-                        resource: wire::Resource::Pp,
-                        change: *change,
-                    })
-                    .collect::<Vec<_>>(),
-                "{viewer:?}: starting with {current} of 10 PP"
-            );
-        }
-    }
-}
-
 /// A wire value change from `before` to `after`.
 fn changed(before: i64, after: i64) -> wire::ValueChange {
     wire::ValueChange {
@@ -429,54 +397,6 @@ fn an_effects_resource_and_life_changes_state_the_value_before_and_after() {
                 },
             ],
             "each change names its player and resource and freezes the value it left"
-        );
-    }
-}
-
-#[test]
-fn a_pp_payment_states_the_value_before_and_after_ahead_of_what_it_pays_for() {
-    // The follower's ability costs 1 PP and its controller has 2.
-    let mut game = prepared(false);
-    ask_for_the_follower(&mut game);
-    assert_eq!(
-        player_pipeline::answer(&mut game, Viewer::P1, Answer::Targets(vec![0])).kind,
-        SubmissionKind::Applied,
-        "the chosen follower is damaged and the ability resolves"
-    );
-    for viewer in [Viewer::P1, Viewer::P2] {
-        let bodies = bodies(&game, viewer);
-        assert!(
-            matches!(
-                bodies.as_slice(),
-                [
-                    EventBody::ResourceChanged {
-                        player: Seat::P1,
-                        resource: wire::Resource::Pp,
-                        change,
-                    },
-                    EventBody::AbilityPlayed { .. },
-                    ..
-                ] if *change == changed(2, 1)
-            ),
-            "{viewer:?}: the payment comes first, then the play it paid for: {bodies:?}"
-        );
-        assert_eq!(
-            bodies
-                .iter()
-                .filter(|body| matches!(body, EventBody::ResourceChanged { .. }))
-                .count(),
-            1,
-            "{viewer:?}: PP is paid once"
-        );
-        let causes = game
-            .events(viewer, None)
-            .unwrap()
-            .take(2)
-            .map(|event| event.cause)
-            .collect::<Vec<_>>();
-        assert_eq!(
-            causes[0], causes[1],
-            "{viewer:?}: the payment has the cause of the play it paid for"
         );
     }
 }

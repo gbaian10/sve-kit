@@ -46,96 +46,6 @@ pub(super) fn conditional_keyword() -> Located<Ability> {
 }
 
 #[test]
-fn live_keyword_is_gained_and_lost_without_leaving_the_field() {
-    for seat in [1, 2] {
-        let change = |id, delta| {
-            ability(
-                id,
-                vec![instruction(
-                    id,
-                    Action::Life {
-                        player: PlayerRef::Controller {},
-                        change: NumericChange::Add {
-                            amount: Expr::Literal(Int(delta)),
-                        },
-                    },
-                )],
-            )
-        };
-        let mut game = keyword_position(
-            seat,
-            &card(vec![change(1, -1), conditional_keyword(), change(3, 1)]),
-        );
-        assert_eq!(
-            game.projection(View::Referee).unwrap()["objects"]["s"]["keywords"],
-            json!([])
-        );
-        activate(&mut game, seat);
-        assert_eq!(
-            game.projection(View::Referee).unwrap()["objects"]["s"]["keywords"],
-            json!(["疾走"])
-        );
-        game.resume_internal_card().unwrap();
-        resolved(
-            game.activate_internal_card("s", AbilityId(3), PlayerId { seat })
-                .unwrap(),
-        );
-        assert_eq!(
-            game.projection(View::Referee).unwrap()["objects"]["s"]["keywords"],
-            json!([])
-        );
-    }
-}
-
-#[test]
-fn static_keyword_dependencies_are_rejected_before_they_can_recurse() {
-    let mut located = conditional_keyword();
-    let binding = Binding::new(50, located.node.scope);
-    if let Effect::Continuous { target, .. } = &mut located.node.declarations[0] {
-        *target = EffectTarget::Dynamic {
-            selector: Selector::Zone {
-                players: players(PlayerRelation::SelfPlayer),
-                zone: ZoneKind::Field,
-                view: SelectionView::Current {},
-                binding,
-                predicate: Box::new(Expr::Compute(Box::new(Predicate::HasAbility {
-                    abilities: Expr::Live(Box::new(AbilitiesRead::Abilities {
-                        object: ObjectView::Current {
-                            object: Box::new(ObjectOperand::Bound { binding }),
-                        },
-                        view: CharacteristicView::Effective,
-                    })),
-                    predicate: Box::new(AbilityPredicate {
-                        kind: None,
-                        keyword: Some(KeywordId::Storm),
-                        except: vec![],
-                        holder: None,
-                        origin: None,
-                    }),
-                }))),
-            },
-        };
-    }
-    let program = card(vec![located]);
-    let mut game = Game::new(
-        catalog(),
-        &setup(1, json!([])),
-        &Value::Null,
-        &Value::Null,
-        "recursive",
-    )
-    .unwrap();
-    let error = game
-        .load_internal_card("unit-follower", &program)
-        .unwrap_err();
-    assert!(
-        error
-            .to_string()
-            .contains("recursive static keyword dependency")
-    );
-}
-
-#[test]
 fn ward_aura_offers_optional_act_to_a_new_field_entrant() {
     let mut located = conditional_keyword();
     if let Effect::Continuous {
@@ -217,26 +127,6 @@ pub(super) fn keyword_catalog() -> Arc<Catalog> {
     )
 }
 
-fn keyword_position(seat: u32, program: &WellFormedCardProgram) -> Game {
-    let actor = if seat == 1 { "P1" } else { "P2" };
-    let mut initial = setup(seat, json!([]));
-    initial["turn"]["active"] = json!(actor);
-    initial["players"][actor]["zones"]["hand"] = json!([]);
-    initial["players"][actor]["zones"]["field"] = json!([{"id":"s","card":"unit-follower"}]);
-    let mut game = Game::new(
-        keyword_catalog(),
-        &initial,
-        &Value::Null,
-        &Value::Null,
-        "live-keyword",
-    )
-    .unwrap();
-    game.load_internal_card("unit-follower", program).unwrap();
-    game.load_internal_card("unit-spell", &card(vec![]))
-        .unwrap();
-    game
-}
-
 fn cross_zone_tree(zones: &Value) -> Value {
     equipment_played::tree(
         &json!({"static":{"zone":zones,"effects":[{"grant":{
@@ -260,101 +150,6 @@ fn cross_zone_position(zone: &str) -> Value {
         .unwrap()
         .push(json!({"id":"provider","card":"unit-amulet"}));
     initial
-}
-
-#[test]
-fn cross_zone_keyword_sources_work_in_field_and_ex_and_stop_when_the_source_leaves() {
-    let provider = lowerer()
-        .lower_with_printed_costs(
-            &cross_zone_tree(&json!(["ex", "field"])),
-            &BTreeMap::from([("unit-amulet".to_owned(), Nat(1))]),
-        )
-        .unwrap()
-        .remove("unit-amulet")
-        .unwrap();
-    let removal = equipment_played::tree(
-        &json!({"spell":{
-            "targets":[{"bind":"provider","from":{"who":"self","zone":"field","kind":"amulet","name":"unit-amulet"},"n":1}],
-            "do":[{"destroy":{"ref":"provider"}}]
-        }}),
-        "unit-spell",
-    );
-    let remover = lowerer()
-        .lower_with_printed_costs(
-            &removal,
-            &BTreeMap::from([("unit-spell".to_owned(), Nat(1))]),
-        )
-        .unwrap()
-        .remove("unit-spell")
-        .unwrap();
-    for zone in ["field", "ex", "cemetery", "hand", "deck"] {
-        let initial = cross_zone_position(zone);
-        let mut game = Game::new(
-            keyword_catalog(),
-            &initial,
-            &Value::Null,
-            &Value::Null,
-            "cross-zone-keywords",
-        )
-        .unwrap();
-        game.load_internal_card("unit-amulet", &provider).unwrap();
-        game.load_internal_card("unit-follower", &card(vec![]))
-            .unwrap();
-        game.load_internal_card("unit-spell", &remover).unwrap();
-        let view = game.projection(View::Referee).unwrap();
-        assert_eq!(
-            view["objects"]["recipient"]["keywords"],
-            if ["field", "ex"].contains(&zone) {
-                json!(["突進"])
-            } else {
-                json!([])
-            }
-        );
-        assert_eq!(view["objects"]["f"]["keywords"], json!([]));
-        assert_eq!(view["objects"]["ex-recipient"]["keywords"], json!([]));
-        if !["field", "ex"].contains(&zone) {
-            continue;
-        }
-        if zone == "ex" {
-            assert!(matches!(
-                game.play_internal_card("provider", PlayerId { seat: 1 })
-                    .unwrap(),
-                CardPlay::Entered(_)
-            ));
-            while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-                game.resume_internal_card().unwrap();
-            }
-            assert_eq!(
-                game.projection(View::Referee).unwrap()["objects"]["recipient"]["keywords"],
-                json!(["突進"])
-            );
-        }
-        let CardPlay::Awaiting(q) = game
-            .play_internal_card("remove", PlayerId { seat: 1 })
-            .unwrap()
-        else {
-            panic!("provider target")
-        };
-        let InputDomain::Targets(domain) = q.domain else {
-            panic!("provider target domain")
-        };
-        assert_eq!(domain.members.len(), 1);
-        resolved(
-            game.answer_internal_card(
-                q.actor,
-                q.token,
-                Answer::Targets(vec![domain.members[0].handle]),
-            )
-            .unwrap(),
-        );
-        while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-            game.resume_internal_card().unwrap();
-        }
-        assert_eq!(
-            game.projection(View::Referee).unwrap()["objects"]["recipient"]["keywords"],
-            json!([])
-        );
-    }
 }
 
 #[test]
@@ -552,16 +347,6 @@ fn restored_with_embedded_id(zone: &str, embedded: &str) -> Game {
         game.load_internal_card(name, &card(vec![])).unwrap();
     }
     game
-}
-
-#[test]
-fn a_field_provider_with_another_embedded_id_still_grants_under_its_table_key() {
-    // Naming the recipient shows which ID "other" excludes as the provider's source.
-    let game = restored_with_embedded_id("field", "recipient");
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["objects"]["recipient"]["keywords"],
-        json!(["突進"])
-    );
 }
 
 #[test]

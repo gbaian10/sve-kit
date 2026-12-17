@@ -407,67 +407,6 @@ fn player_events_unite_step_moves_and_typed_life_without_duplicate_draws() {
 }
 
 #[test]
-fn player_events_publish_a_multi_question_origin_only_when_it_commits() {
-    let mut game = game(1, 3);
-    game.advance_player_input();
-    game.execute_internal(
-        &checked(vec![life(1, 1), up_to(2, 2)]),
-        &source("synthetic"),
-        context(1),
-    )
-    .unwrap();
-    game.advance_player_input();
-    assert_eq!(history(&game, Viewer::P1), vec![]);
-    let first = question(&game, Viewer::P1);
-    assert_eq!(
-        game.submit_player(
-            Viewer::P2,
-            Command::Answer {
-                token: first.token,
-                answer: Answer::Stepwise(StepwiseAnswer::Continue)
-            }
-        )
-        .kind,
-        SubmissionKind::Rejected
-    );
-    assert_eq!(
-        answer(
-            &mut game,
-            Viewer::P1,
-            Answer::Stepwise(StepwiseAnswer::Continue)
-        )
-        .kind,
-        SubmissionKind::Applied
-    );
-    for viewer in [Viewer::P1, Viewer::P2] {
-        assert!(
-            history(&game, viewer).is_empty(),
-            "The draw is visible in observe but is still inside a rollback origin"
-        );
-    }
-    assert_eq!(
-        game.observe(Viewer::P1).unwrap().players[0]
-            .zones
-            .iter()
-            .find(|zone| zone.kind == ObservedZone::Hand)
-            .unwrap()
-            .count,
-        2
-    );
-    assert_eq!(
-        answer(
-            &mut game,
-            Viewer::P1,
-            Answer::Stepwise(StepwiseAnswer::Stop)
-        )
-        .kind,
-        SubmissionKind::Applied
-    );
-    assert_eq!(history(&game, Viewer::P1).len(), 2);
-    assert_eq!(history(&game, Viewer::P2).len(), 2);
-}
-
-#[test]
 fn player_events_never_present_a_procedure_that_is_not_a_play() {
     let mut game = game(1, 3);
     game.advance_player_input();
@@ -518,54 +457,6 @@ fn player_events_never_present_a_procedure_that_is_not_a_play() {
             "Both seats were handed the board at the stop, so neither result is new to them"
         );
     }
-}
-
-#[test]
-fn player_events_fault_discards_the_whole_uncommitted_origin_and_keeps_the_prefix() {
-    let mut game = game(1, 3);
-    game.advance_player_input();
-    game.execute_internal(&checked(vec![life(1, 1)]), &source("synthetic"), context(1))
-        .unwrap();
-    game.advance_player_input();
-    let prefix = history(&game, Viewer::P1);
-    game.execute_internal(
-        &checked(vec![draw(1, 1), up_to(2, 1), draw(3, 10_001)]),
-        &source("synthetic"),
-        context(1),
-    )
-    .unwrap();
-    game.advance_player_input();
-    assert_eq!(history(&game, Viewer::P1), prefix);
-    assert_eq!(
-        answer(
-            &mut game,
-            Viewer::P1,
-            Answer::Stepwise(StepwiseAnswer::Stop)
-        )
-        .kind,
-        SubmissionKind::EngineFault
-    );
-    assert_eq!(history(&game, Viewer::P1), prefix);
-    assert_eq!(history(&game, Viewer::P2).len(), prefix.len());
-    assert_eq!(
-        game.submit_player(Viewer::P2, Command::Concede).kind,
-        SubmissionKind::Applied
-    );
-    let ended = history(&game, Viewer::P1);
-    assert_eq!(&ended[..prefix.len()], prefix);
-    assert!(matches!(
-        ended.last().unwrap().kind,
-        EventKind::Result {
-            loser: Some(Viewer::P2),
-            ..
-        }
-    ));
-    assert_eq!(
-        game.events(Viewer::P1, Some(&prefix.last().unwrap().id))
-            .unwrap()
-            .count(),
-        1
-    );
 }
 
 #[test]

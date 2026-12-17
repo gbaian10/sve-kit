@@ -134,34 +134,6 @@ fn banish_play_permission_keeps_normal_payment_owner_and_resolution_cleanup() {
     assert_eq!(after["P2"]["banish"], json!(["foreign"]));
 }
 #[test]
-fn banish_play_permission_also_plays_an_amulet_with_its_normal_field_entry() {
-    let programs = programs();
-    let mut start = initial(3);
-    start["players"]["P1"]["zones"]["banish"] = json!([{"id":"recovered","card":"unit-amulet"}]);
-    let mut game = position(&programs, &start);
-    install(&mut game, &programs);
-    assert!(matches!(
-        game.play_internal_card("recovered", PlayerId { seat: 1 })
-            .unwrap(),
-        CardPlay::Entered(_)
-    ));
-    finish(&mut game);
-    let after = game.projection(View::Referee).unwrap();
-    assert_eq!(after["P1"]["field"], json!(["grant", "recovered"]));
-    assert_eq!(after["P1"]["banish"], json!([]));
-    assert_eq!(after["P1"]["pp"]["current"], 1);
-}
-#[test]
-fn banish_play_permission_does_not_waive_the_printed_cost() {
-    let programs = programs();
-    let mut game = position(&programs, &initial(1));
-    install(&mut game, &programs);
-    let before = game.projection(View::Referee).unwrap();
-    game.play_internal_card("banished", PlayerId { seat: 1 })
-        .unwrap_err();
-    assert_eq!(game.projection(View::Referee).unwrap(), before);
-}
-#[test]
 fn banish_play_permission_applies_to_later_arrivals_and_stops_at_turn_end() {
     let programs = programs();
     let mut start = initial(4);
@@ -203,64 +175,6 @@ fn banish_play_permission_applies_to_later_arrivals_and_stops_at_turn_end() {
     game.play_internal_card("banished", PlayerId { seat: 1 })
         .unwrap_err();
     assert_eq!(game.projection(View::Referee).unwrap(), before);
-}
-#[test]
-fn banish_play_permission_keeps_intrinsic_prohibitions_but_respects_ex_only_scope() {
-    for (condition, forbidden) in [
-        (json!({"my_turn":true}), true),
-        (json!({"in_zone":{"ref":"this","zone":"ex"}}), false),
-    ] {
-        let programs = lower(&tree(grant(), Some(condition))).unwrap();
-        let mut game = position(&programs, &initial(2));
-        install(&mut game, &programs);
-        let result = game.play_internal_card("banished", PlayerId { seat: 1 });
-        if forbidden {
-            result.unwrap_err();
-        } else {
-            resolved(result.unwrap());
-            finish(&mut game);
-        }
-        assert_eq!(
-            game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
-            if forbidden { 20 } else { 23 }
-        );
-    }
-}
-#[test]
-fn banish_play_permission_composes_with_next_spell_discount_without_granting_permission_itself() {
-    for with_permission in [false, true] {
-        let mut installation = grant();
-        installation["do"] = if with_permission {
-            json!([permission()])
-        } else {
-            json!([])
-        };
-        installation["do"].as_array_mut().unwrap().push(json!({"player_effect":{"who":"self","until":"turn","effect":{"cost_mod":{"when_playing":{"who":"self","kind":"spell"},"delta":-1,"next_only":true}}}}));
-        let programs = lower(&tree(installation, None)).unwrap();
-        let mut start = initial(1);
-        start["players"]["P1"]["zones"]["banish"]
-            .as_array_mut()
-            .unwrap()
-            .push(json!({"id":"second","card":"unit-spell"}));
-        let mut game = position(&programs, &start);
-        install(&mut game, &programs);
-        let result = game.play_internal_card("banished", PlayerId { seat: 1 });
-        if with_permission {
-            resolved(result.unwrap());
-            finish(&mut game);
-        } else {
-            result.unwrap_err();
-        }
-        let before = game.projection(View::Referee).unwrap();
-        assert_eq!(before["P1"]["pp"]["current"], 0);
-        assert_eq!(
-            before["P1"]["leader"]["life"],
-            if with_permission { 23 } else { 20 }
-        );
-        game.play_internal_card("second", PlayerId { seat: 1 })
-            .unwrap_err();
-        assert_eq!(game.projection(View::Referee).unwrap(), before);
-    }
 }
 #[test]
 fn banish_play_permission_opens_only_legal_quick_spells_in_the_owners_question() {

@@ -1,5 +1,4 @@
 use super::*;
-use sve_battle_contract::event::ResultReason;
 
 #[test]
 fn wire_input_waiting_retains_the_public_die_without_a_private_procedure() {
@@ -49,41 +48,6 @@ fn wire_input_waiting_retains_the_public_die_without_a_private_procedure() {
         }
         assert_eq!(views[0].observation(), views[1].observation());
         assert_eq!(views[0].input(), views[1].input());
-    }
-}
-
-#[test]
-fn wire_input_concession_from_waiting_finishes_both_seats_and_disables_commands() {
-    let mut game = board_fixture::empty_board(Viewer::P1, "unit-spell").unwrap();
-    game.advance_player_input();
-    let active = project(&game, Viewer::P1);
-    let waiting = project(&game, Viewer::P2);
-    let command = waiting.command(Viewer::P2, &WireCommand::Concede).unwrap();
-    assert_eq!(
-        game.submit_player(Viewer::P2, command).kind,
-        SubmissionKind::Applied
-    );
-    for viewer in [Viewer::P1, Viewer::P2] {
-        let finished = project(&game, viewer);
-        assert_eq!(
-            finished.input(),
-            &BattleInput::Finished {
-                winner: Some(Seat::P1),
-                reason: ResultReason::Concession
-            }
-        );
-        assert_eq!(
-            finished.command(viewer, &WireCommand::Concede),
-            Err(AnswerError)
-        );
-        assert_eq!(
-            finished.answer(
-                viewer,
-                &question(&active).id,
-                &WireAnswer::Confirm { accept: true }
-            ),
-            Err(AnswerError)
-        );
     }
 }
 

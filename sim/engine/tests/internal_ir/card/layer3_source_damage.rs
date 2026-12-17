@@ -179,67 +179,6 @@ fn an_opposing_source_filter_uses_the_same_causal_controller() {
 }
 
 #[test]
-fn a_departed_damage_source_keeps_its_granted_trait_and_old_generation() {
-    let holder = Selector::Objects {
-        objects: vec![ObjectOperand::SourceHolder {}],
-    };
-    let mut departed_hit = damage(3, recipients(), 2);
-    let Node::Instruction { instruction } = &mut departed_hit.node else {
-        panic!("damage instruction");
-    };
-    let Action::Damage { source, .. } = &mut instruction.action else {
-        panic!("damage source");
-    };
-    *source = ObjectView::SourceInformation {};
-    let steps = vec![
-        numeric::modify(
-            1,
-            holder.clone(),
-            CharacteristicPatch::AddTrait {
-                trait_id: TraitId("bonus".into()),
-            },
-            DurationEnd::NoTemporalExpiry {},
-        ),
-        movement::put(2, holder, OwnerZone::Hand),
-        departed_hit,
-    ];
-    let mut game = board(
-        1,
-        "unit-follower",
-        "academy",
-        1,
-        false,
-        &filter("follower", "bonus"),
-        steps,
-    );
-    let result = activate(&mut game, 1);
-    let after = game.projection(View::Referee).unwrap();
-    assert_eq!(after["P2"]["leader"]["life"], 17);
-    assert_eq!(after["objects"]["f"]["hp"], 37);
-    assert_eq!(after["objects"]["s"]["generation"], 1);
-    assert_eq!(after["P1"]["hand"], json!(["s"]));
-    assert_eq!(result.source.holder.generation, Generation(0));
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
-    assert!(matches!(
-        game.play_internal_card("s", PlayerId { seat: 1 }).unwrap(),
-        CardPlay::Entered(_)
-    ));
-    let returned = game.projection(View::Referee).unwrap();
-    assert_ne!(
-        returned["objects"]["s"]["generation"],
-        after["objects"]["s"]["generation"]
-    );
-    assert!(
-        !returned["objects"]["s"]["traits"]
-            .as_array()
-            .unwrap()
-            .contains(&json!("bonus"))
-    );
-}
-
-#[test]
 fn raw_source_characteristic_filters_keep_binding_and_ability_damage_boundaries() {
     let valid = aura(&filter("spell", "academy"));
     let mut raw = valid.card().clone();

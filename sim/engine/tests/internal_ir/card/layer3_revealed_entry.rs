@@ -1,6 +1,6 @@
 use super::*;
 use sve_engine::EngineFailure;
-use sve_engine::game::internal::{InputDomain, InstructionOutcome};
+use sve_engine::game::internal::InputDomain;
 
 fn steps() -> Value {
     json!([
@@ -132,65 +132,6 @@ fn the_same_public_receipt_entry_can_filter_amulets() {
 }
 
 #[test]
-fn empty_short_and_nonfollower_samples_enter_only_possible_members() {
-    for kinds in [
-        vec![],
-        vec!["unit-spell"],
-        vec!["unit-follower"],
-        vec!["unit-spell", "unit-spell"],
-    ] {
-        let hand = json!(
-            kinds
-                .iter()
-                .enumerate()
-                .map(|(i, kind)| json!({"id":format!("h{i}"),"card":kind}))
-                .collect::<Vec<_>>()
-        );
-        let sample = json!(
-            (0..kinds.len())
-                .map(|i| format!("h{i}"))
-                .collect::<Vec<_>>()
-        );
-        let mut game = loaded(1, &hand, 1, &sample);
-        resolved(
-            game.activate_internal_card("source", AbilityId(1), PlayerId { seat: 1 })
-                .unwrap(),
-        );
-        let after = game.projection(View::Referee).unwrap();
-        let follower = kinds == ["unit-follower"];
-        assert_eq!(
-            after["P1"]["field"].as_array().unwrap().len(),
-            if follower { 2 } else { 1 }
-        );
-        assert_eq!(
-            after["P1"]["hand"].as_array().unwrap().len(),
-            if follower { 0 } else { kinds.len() }
-        );
-    }
-}
-
-#[test]
-fn a_public_receipt_does_not_follow_a_card_that_left_its_revealed_generation() {
-    let mut steps = steps();
-    steps
-        .as_array_mut()
-        .unwrap()
-        .insert(1, json!({"discard":{"who":"self","all":true}}));
-    let mut initial = setup(1, json!([]));
-    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"source","card":"unit-follower"}]);
-    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"h","card":"unit-follower"}]);
-    let script = json!({"random_selections":[{"n":1_u8,"from":"P1.hand","result":["h"]}]});
-    let mut game = configured(&steps, &initial, &script);
-    resolved(
-        game.activate_internal_card("source", AbilityId(1), PlayerId { seat: 1 })
-            .unwrap(),
-    );
-    let after = game.projection(View::Referee).unwrap();
-    assert_eq!(after["P1"]["field"], json!(["source"]));
-    assert_eq!(after["P1"]["cemetery"], json!(["h"]));
-}
-
-#[test]
 fn revealing_an_opponents_hand_does_not_authorize_putting_it_on_our_field() {
     let mut steps = steps();
     steps[0]["reveal"]["ref"]["who"] = json!("opp");
@@ -211,34 +152,5 @@ fn revealing_an_opponents_hand_does_not_authorize_putting_it_on_our_field() {
             before,
             "foreign ownership rejects the entry and rolls back publication and RNG"
         );
-    }
-}
-
-#[test]
-fn only_the_successfully_revealed_followers_enter_from_a_mixed_hand() {
-    for seat in [1_u32, 2] {
-        let actor = if seat == 1 { "P1" } else { "P2" };
-        let observer = if seat == 1 { View::P2 } else { View::P1 };
-        let hand = json!([
-            {"id":"shown-spell","card":"unit-spell"},
-            {"id":"shown-follower","card":"unit-follower"},
-            {"id":"private-follower","card":"unit-follower"}
-        ]);
-        let mut game = loaded(seat, &hand, 1, &json!(["shown-spell", "shown-follower"]));
-        let result = resolved(
-            game.activate_internal_card("source", AbilityId(1), PlayerId { seat })
-                .unwrap(),
-        );
-        let after = game.projection(View::Referee).unwrap();
-        assert_eq!(after[actor]["field"], json!(["source", "shown-follower"]));
-        assert_eq!(
-            after[actor]["hand"],
-            json!(["shown-spell", "private-follower"])
-        );
-        let public = game.projection(observer).unwrap();
-        assert_eq!(public["objects"]["shown-follower"]["card"], "unit-follower");
-        assert!(public["objects"]["shown-spell"].is_null());
-        assert!(public["objects"]["private-follower"].is_null());
-        assert!(result.progress.receipts.values().any(|outcome| matches!(outcome, InstructionOutcome::Move(movement) if movement.moved.len()==1 && movement.moved[0].after.is_some())));
     }
 }

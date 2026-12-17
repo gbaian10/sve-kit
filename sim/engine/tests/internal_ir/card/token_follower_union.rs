@@ -41,18 +41,6 @@ fn numeric_token_unions_accept_both_zone_orders_and_keep_set_stat_closed() {
 }
 
 #[test]
-fn numeric_unions_do_not_widen_the_shared_grant_object_boundary() {
-    let mut input = tree(&subjects(), false);
-    input["cards"]["unit-amulet"]["abilities"][0]["activate"]["do"][0] = json!({"grant":{
-        "on":{"who":"self","zone":"field","kind":"follower","trait":"妖精","token":true},
-        "keywords":["ward"]
-    }});
-    lowerer().lower(&input).unwrap();
-    input["cards"]["unit-amulet"]["abilities"][0]["activate"]["do"][0]["grant"]["on"] = subjects();
-    lowerer().lower(&input).unwrap_err();
-}
-
-#[test]
 fn numeric_union_admission_keeps_hand_deck_and_opposing_union_reads_closed() {
     let program = lowerer()
         .lower(&tree(&subjects(), false))

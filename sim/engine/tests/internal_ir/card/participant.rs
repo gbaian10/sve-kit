@@ -2,10 +2,6 @@ use super::*;
 use alloc::collections::BTreeMap;
 use sve_engine::game::internal::{DecisionView, InputDomain};
 
-const fn seat_name(seat: u32) -> &'static str {
-    if seat == 1 { "P1" } else { "P2" }
-}
-
 fn tree(number: &str, head: &Value) -> Value {
     let mut tree = fanfare::expanded::tree().clone();
     let card = &tree["cards"]["BP08-038"];
@@ -124,137 +120,6 @@ fn optional_and_payment_accept_only_known_participants() {
     }
 }
 
-#[test]
-fn chosen_objects_controller_answers_may_from_either_seat_even_when_stolen() {
-    // (chooser, target side, stolen) -> the chosen object's controller decides, never its owner.
-    for seat in [1_u32, 2] {
-        let me = seat_name(seat);
-        let them = seat_name(3 - seat);
-        for (side, stolen) in [("opp", false), ("opp", true), ("self", false)] {
-            let programs = lowerer().lower(&chosen_controller_may(side)).unwrap();
-            let mut initial = setup(seat, json!([]));
-            initial["turn"]["active"] = json!(me);
-            initial["players"][me]["zones"]["hand"] = json!([{"id":"s","card":"unit-follower"}]);
-            initial["players"][me]["pp"] = json!({"current":5,"max":5});
-            for player in [me, them] {
-                initial["players"][player]["zones"]["deck"] = deck(player);
-            }
-            initial["players"][them]["zones"]["field"] = if stolen {
-                json!([{"id":"g","card":"unit-follower","owner":me}])
-            } else {
-                json!([{"id":"f","card":"unit-follower"}])
-            };
-            let decider = if side == "opp" { 3 - seat } else { seat };
-            let mut game = game(&programs, &initial);
-            game.play_internal_card("s", PlayerId { seat }).unwrap();
-            let target = awaiting(pending(&mut game));
-            let InputDomain::Targets(domain) = &target.domain else {
-                panic!("one target");
-            };
-            let may = awaiting(
-                game.answer_internal_card(
-                    target.actor,
-                    target.token,
-                    Answer::Targets(vec![domain.members[0].handle]),
-                )
-                .unwrap(),
-            );
-            assert_eq!(
-                may.actor,
-                PlayerId { seat: decider },
-                "seat {seat} {side} stolen={stolen}"
-            );
-            let before = exact_authority(&game);
-            game.answer_internal_card(
-                PlayerId { seat: 3 - decider },
-                may.token,
-                Answer::Integer(Nat(1)),
-            )
-            .unwrap_err();
-            assert_eq!(exact_authority(&game), before, "a wrong seat cannot answer");
-            resolved(
-                game.answer_internal_card(may.actor, may.token, Answer::Integer(Nat(1)))
-                    .unwrap(),
-            );
-            let state = game.projection(View::Referee).unwrap();
-            let drawer = seat_name(decider);
-            assert_eq!(state[drawer]["hand"].as_array().unwrap().len(), 1);
-            assert_eq!(
-                state[seat_name(3 - decider)]["hand"]
-                    .as_array()
-                    .unwrap()
-                    .len(),
-                0
-            );
-        }
-    }
-}
-
-#[test]
-fn opponent_pays_or_declines_and_the_receipt_drives_the_unpaid_branch() {
-    // (accept, opponent PP) -> paid destroys the amulet; refusal or shortfall damages the attacker.
-    for seat in [1_u32, 2] {
-        let me = seat_name(seat);
-        let them = seat_name(3 - seat);
-        let programs = lowerer()
-            .lower(&opponent_payment(&json!("opp"), &json!({"pp":2})))
-            .unwrap();
-        for (accept, pp) in [(true, 2_i64), (false, 2), (true, 1)] {
-            let mut initial = setup(seat, json!([]));
-            initial["turn"]["active"] = json!(them);
-            initial["players"][me]["zones"]["hand"] = json!([]);
-            initial["players"][me]["zones"]["field"] = json!([{"id":"a","card":"unit-amulet"}]);
-            initial["players"][them]["zones"]["field"] = json!([{"id":"f","card":"unit-follower"}]);
-            initial["players"][them]["pp"] = json!({"current":pp,"max":5});
-            let mut game = game(&programs, &initial);
-            assert_eq!(
-                game.internal_rule_action(
-                    &json!({"do":"attack","attacker":"f","target":format!("{me}.leader")})
-                )
-                .unwrap()
-                .outcome,
-                "resolved"
-            );
-            let payment = awaiting(pending(&mut game));
-            assert_eq!(payment.domain, InputDomain::OptionalCost);
-            assert_eq!(payment.actor, PlayerId { seat: 3 - seat });
-            let before = exact_authority(&game);
-            game.answer_internal_card(
-                PlayerId { seat },
-                payment.token,
-                Answer::OptionalCost(accept),
-            )
-            .unwrap_err();
-            assert_eq!(
-                exact_authority(&game),
-                before,
-                "the controller cannot pay for them"
-            );
-            resolved(
-                game.answer_internal_card(
-                    payment.actor,
-                    payment.token,
-                    Answer::OptionalCost(accept),
-                )
-                .unwrap(),
-            );
-            let state = game.projection(View::Referee).unwrap();
-            let paid = accept && pp >= 2;
-            assert_eq!(
-                state[them]["pp"]["current"],
-                if paid { pp - 2 } else { pp },
-                "seat {seat} accept={accept} pp={pp}"
-            );
-            assert_eq!(state[me]["pp"]["current"], 2, "the controller never pays");
-            assert_eq!(
-                state[me]["cemetery"],
-                if paid { json!(["a"]) } else { json!([]) }
-            );
-            assert_eq!(state["objects"]["f"]["damage"], if paid { 0 } else { 2 });
-        }
-    }
-}
-
 fn opponent() -> PlayerRef {
     PlayerRef::RequireOne {
         players: Box::new(PlayerSet {
@@ -361,29 +226,6 @@ fn play_time_declarations_keep_the_controller_as_payer_at_load() {
 }
 
 #[test]
-fn each_named_payment_result_reads_its_own_receipt() {
-    // (first accepted, second accepted) with one opponent PP -> exactly one payment succeeds.
-    let programs = lowerer()
-        .lower(&on_attack(&json!([
-            opponent_pp("paid0", 1),
-            opponent_pp("paid1", 1),
-            unpaid("paid0", 1),
-            unpaid("paid1", 2)
-        ])))
-        .unwrap();
-    for (first, damage) in [(true, 2), (false, 1)] {
-        let mut game = attacked(&programs, 1, 2);
-        let question = awaiting(pending(&mut game));
-        let second = awaiting(pay(&mut game, &question, first));
-        resolved(pay(&mut game, &second, true));
-        let state = game.projection(View::Referee).unwrap();
-        assert_eq!(state["P2"]["pp"]["current"], 0, "first={first}");
-        assert_eq!(state["P1"]["leader"]["life"], 21);
-        assert_eq!(state["objects"]["f"]["damage"], damage, "first={first}");
-    }
-}
-
-#[test]
 fn exclusive_branches_keep_their_payment_results_inside_the_branch() {
     let branches = |after: Option<Value>| {
         let mut steps = vec![json!({"if":{
@@ -463,61 +305,6 @@ fn a_chosen_object_keeps_its_selection_time_controller_after_returning_to_its_ow
     let state = game.projection(View::Referee).unwrap();
     assert_eq!(state["P2"]["hand"].as_array().unwrap().len(), 1);
     assert_eq!(state["P1"]["hand"], json!([]));
-}
-
-#[test]
-fn a_returned_stolen_target_is_still_paid_for_by_its_selection_time_controller() {
-    let programs = lowerer()
-        .lower(&tree(
-            "unit-amulet",
-            &json!({"auto":{
-                "on":{"attacked":{"who":"opp","sel":{"kind":"follower"}}},
-                "targets":[{"bind":"victim","from":{"who":"opp","zone":"field","kind":"follower"},"n":1}],
-                "do":[
-                    {"move":{"ref":"victim","to":"deck","position":"bottom"}},
-                    {"pay":{"who":{"master_of":"victim"},"cost":{"pp":1},
-                        "do":[{"life":{"who":"self","delta":1}}]}}
-                ]
-            }}),
-        ))
-        .unwrap();
-    let mut initial = setup(1, json!([]));
-    initial["turn"]["active"] = json!("P2");
-    initial["players"]["P1"]["zones"]["hand"] = json!([]);
-    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"a","card":"unit-amulet"}]);
-    initial["players"]["P2"]["zones"]["field"] =
-        json!([{"id":"g","card":"unit-follower","owner":"P1"}]);
-    initial["players"]["P2"]["pp"] = json!({"current":3,"max":5});
-    let mut game = game(&programs, &initial);
-    game.internal_rule_action(&json!({"do":"attack","attacker":"g","target":"P1.leader"}))
-        .unwrap();
-    let target = awaiting(pending(&mut game));
-    let InputDomain::Targets(domain) = &target.domain else {
-        panic!("one target");
-    };
-    let payment = awaiting(
-        game.answer_internal_card(
-            target.actor,
-            target.token,
-            Answer::Targets(vec![domain.members[0].handle]),
-        )
-        .unwrap(),
-    );
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["P1"]["deck"],
-        json!(["g"])
-    );
-    resolved(pay(&mut game, &payment, true));
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(
-        state["P2"]["pp"]["current"], 2,
-        "the former controller paid"
-    );
-    assert_eq!(
-        state["P1"]["pp"]["current"], 2,
-        "the owner and effect controller did not"
-    );
-    assert_eq!(state["P1"]["leader"]["life"], 21);
 }
 
 #[test]

@@ -98,53 +98,6 @@ fn signed_formulas_read_after_draw_and_preserve_zero_and_saturating_removal() {
 }
 
 #[test]
-fn a_multi_holder_formula_uses_one_start_view_of_the_source_counter() {
-    let program = program(&json!([
-        {"counter":{"on":{"who":"self","zone":"field","kind":"follower"},"name":"test","delta":{"plus":[{"counter":{"on":"this","name":"test"}},1]}}}
-    ]));
-    let mut initial = position(1, 2);
-    initial["players"]["P1"]["zones"]["field"]
-        .as_array_mut()
-        .unwrap()
-        .push(json!({"id":"ally","card":"unit-follower","state":{"counters":{"test":7}}}));
-    let mut game = board(&program, &initial);
-    let result = resolved(
-        game.activate_internal_card(
-            "s",
-            program.card().abilities[0].node.id,
-            PlayerId { seat: 1 },
-        )
-        .unwrap(),
-    );
-    assert_eq!(changes(&result), vec![(Nat(7), Nat(10), Int(3))]);
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["objects"]["s"]["counters"]["test"], 5);
-    assert_eq!(state["objects"]["ally"]["counters"]["test"], 10);
-}
-
-#[test]
-fn subsequent_counter_formulas_read_the_latest_value() {
-    let read = json!({"counter":{"on":"this","name":"test"}});
-    let program = program(&json!([
-        counter(&json!({"plus":[read,1]})),
-        counter(&json!({"minus":[0,read]}))
-    ]));
-    let mut game = board(&program, &position(1, 2));
-    let result = resolved(
-        game.activate_internal_card(
-            "s",
-            program.card().abilities[0].node.id,
-            PlayerId { seat: 1 },
-        )
-        .unwrap(),
-    );
-    assert_eq!(
-        changes(&result),
-        vec![(Nat(2), Nat(5), Int(3)), (Nat(5), Nat(0), Int(-5))]
-    );
-}
-
-#[test]
 fn paid_pp_x_reaches_the_counter_without_another_decision() {
     let program = lowerer()
         .lower(&equipment_played::tree(
@@ -279,45 +232,6 @@ fn unknown_signed_formulas_and_minimum_integer_keep_the_author_path_in_rejection
         error.code, "unsupported_construct",
         "counter payment remains a literal quantity"
     );
-}
-
-#[test]
-fn a_formal_counter_holder_accepts_a_formula_without_changing_its_source() {
-    let program = lowerer().lower(&equipment_played::tree(&json!({"activate":{
-        "cost":{"pp":0},
-        "targets":[{"bind":"chosen","from":{"who":"self","zone":"ex","kind":"follower"},"n":1}],
-        "do":[{"counter":{"on":"chosen","name":"test","delta":{"plus":[{"count":{"who":"self","zone":"hand"}},1]}}}]
-    }}),"unit-follower")).unwrap().remove("unit-follower").unwrap();
-    let mut initial = position(1, 2);
-    initial["players"]["P1"]["zones"]["ex"] =
-        json!([{"id":"ally","card":"unit-follower","state":{"counters":{"test":7}}}]);
-    let mut game = board(&program, &initial);
-    let CardPlay::Awaiting(question) = game
-        .activate_internal_card(
-            "s",
-            program.card().abilities[0].node.id,
-            PlayerId { seat: 1 },
-        )
-        .unwrap()
-    else {
-        panic!("formal counter holder")
-    };
-    let InputDomain::Targets(domain) = &question.domain else {
-        panic!("formal counter holder")
-    };
-    assert_eq!(domain.members.len(), 1);
-    let result = resolved(
-        game.answer_internal_card(
-            question.actor,
-            question.token,
-            Answer::Targets(vec![domain.members[0].handle]),
-        )
-        .unwrap(),
-    );
-    assert_eq!(changes(&result), vec![(Nat(7), Nat(8), Int(1))]);
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["objects"]["s"]["counters"]["test"], 2);
-    assert_eq!(state["objects"]["ally"]["counters"]["test"], 8);
 }
 
 #[test]

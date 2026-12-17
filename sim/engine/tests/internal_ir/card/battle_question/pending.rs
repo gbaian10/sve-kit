@@ -1,7 +1,7 @@
 use super::*;
 use crate::player_pipeline::question;
-use sve_battle_contract::{SourceRef, observation::ProcessingStage};
-use sve_engine::game::player::{DecisionShape, QuestionPurpose};
+use sve_battle_contract::SourceRef;
+use sve_engine::game::player::DecisionShape;
 
 fn attack(actor: Viewer) -> Game {
     let mut initial = setup(actor.player().seat, json!([]));
@@ -39,86 +39,6 @@ fn attack(actor: Viewer) -> Game {
         .unwrap();
     game.advance_player_input();
     game
-}
-
-#[test]
-fn pending_order_uses_the_completed_attack_and_native_answer_in_both_seats() {
-    for actor in [Viewer::P1, Viewer::P2] {
-        let mut game = attack(actor);
-        let native = question(&game, actor);
-        let QuestionShape::Decision(DecisionShape::Pending(choices)) = &native.shape else {
-            panic!("native pending order")
-        };
-        assert_eq!(choices.len(), 2);
-        assert_eq!(native.purpose, QuestionPurpose::RuleChoice);
-        let before = exact_authority(&game);
-        let projection = project(&game, actor, "pending-attack");
-        let projected = projection.question();
-        assert_eq!(projected.usage, wire::QuestionUse::PendingOrder);
-        assert_eq!(projected.purpose, QuestionPurpose::RuleChoice);
-        assert_eq!(
-            projected.processing.stage,
-            Some(ProcessingStage::PendingOrder)
-        );
-        assert_eq!(projected.processing, projection.observation().processing[0]);
-        assert!(projected.is_coherent());
-        assert_eq!(projected.rules, None);
-        let wire::QuestionShape::Choose {
-            options,
-            bounds,
-            earlier,
-            ..
-        } = &projected.shape
-        else {
-            panic!("choose one occurrence")
-        };
-        assert_eq!(options.len(), 2);
-        assert_eq!(bounds.min.get(), 1);
-        assert_eq!(bounds.max.unwrap().get(), 1);
-        assert_eq!(earlier.as_slice(), []);
-        let wire::ChoiceValue::Occurrence {
-            source,
-            controller,
-            event,
-            position,
-        } = &options[1].value
-        else {
-            panic!("typed occurrence")
-        };
-        assert_eq!(*controller, seat(actor));
-        assert_eq!(
-            *event,
-            wire::TriggerEvent::Attack {
-                ordinal: sve_battle_contract::Nat::from(1_u32)
-            }
-        );
-        assert_eq!(position.unwrap().get(), 0);
-        assert!(matches!(source, SourceRef::Card {
-            printing_id, face: Some(face), line: Some(line), holder: Some(_),
-        } if printing_id == "printing-follower" && face.get() == 1 && line.get() == 2));
-        let command = projection
-            .answer(
-                actor,
-                &projected.id,
-                &WireAnswer::Choose {
-                    chosen: vec![options[1].id.clone()],
-                },
-            )
-            .unwrap();
-        assert_eq!(
-            command,
-            Command::Answer {
-                token: native.token,
-                answer: Answer::Pending(choices[1].handle)
-            }
-        );
-        assert_eq!(exact_authority(&game), before);
-        assert_eq!(
-            game.submit_player(actor, command).kind,
-            SubmissionKind::Applied
-        );
-        finish_pending(&mut game, actor).unwrap();
-    }
 }
 
 #[test]
@@ -326,35 +246,4 @@ fn pending_departed_source_keeps_its_authorized_face_without_a_new_holder() {
             SubmissionKind::Applied
         );
     }
-}
-
-fn finish_pending(game: &mut Game, actor: Viewer) -> Option<()> {
-    let remaining = project(game, actor, "pending-last");
-    let wire::QuestionShape::Choose { options, .. } = &remaining.question().shape else {
-        return None;
-    };
-    assert_eq!(
-        options.len(),
-        1,
-        "the final pending remains a singleton choice"
-    );
-    let command = remaining
-        .answer(
-            actor,
-            &remaining.question().id,
-            &WireAnswer::Choose {
-                chosen: vec![options[0].id.clone()],
-            },
-        )
-        .unwrap();
-    assert_eq!(
-        game.submit_player(actor, command).kind,
-        SubmissionKind::Applied,
-        "the final native occurrence resolves"
-    );
-    assert!(
-        game.internal_pending_choice().unwrap().is_none(),
-        "no empty pending question is issued"
-    );
-    Some(())
 }

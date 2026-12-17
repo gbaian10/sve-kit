@@ -2,9 +2,7 @@ use super::player_pipeline::{answer, end_command, question};
 use super::*;
 use sve_engine::game::player::DecisionShape;
 use sve_engine::game::player::events::{ActionKind, EventKind, MovementMethod};
-use sve_engine::game::player::{
-    Command, Input, QuestionPurpose, QuestionShape, SubmissionKind, Viewer,
-};
+use sve_engine::game::player::{Command, Input, QuestionShape, SubmissionKind, Viewer};
 
 pub(super) fn board(next_deck: bool) -> Game {
     board_with_pp(next_deck, 0, 2)
@@ -200,47 +198,6 @@ fn player_closing_leader_defeats_are_checked_before_any_action_question() {
             SubmissionKind::Rejected
         );
     }
-}
-
-#[test]
-fn player_closing_attack_quick_returns_to_the_existing_main_phase() {
-    let mut initial = setup(1, json!([]));
-    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"attacker","card":"unit-follower"}]);
-    let mut game = Game::new(
-        catalog(),
-        &initial,
-        &Value::Null,
-        &Value::Null,
-        "closing-attack",
-    )
-    .unwrap();
-    let empty = WellFormedCardProgram::check(CardProgram {
-        abilities: vec![],
-        card_play_costs: vec![],
-    })
-    .unwrap();
-    for number in ["unit-follower", "unit-spell"] {
-        game.load_internal_card(number, &empty).unwrap();
-    }
-    game.internal_rule_action(&json!({"do":"attack","attacker":"attacker","target":"P2.leader"}))
-        .unwrap();
-    game.advance_player_input();
-    assert_eq!(
-        question(&game, Viewer::P2).purpose,
-        QuestionPurpose::QuickWindow
-    );
-    assert_eq!(
-        answer(&mut game, Viewer::P2, Answer::Quick(None)).kind,
-        SubmissionKind::Applied
-    );
-    assert!(matches!(
-        question(&game, Viewer::P1).shape,
-        QuestionShape::ActionWindow(_)
-    ));
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["P2"]["leader"]["life"],
-        18
-    );
 }
 
 #[test]

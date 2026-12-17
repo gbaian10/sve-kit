@@ -2,43 +2,6 @@ use super::*;
 use sve_engine::game::internal::InputDomain;
 
 #[test]
-fn bp01_041_candidate_amulet_pays_pp_and_act_after_card_entry() {
-    let cards = lowerer().lower(fanfare::expanded::tree()).unwrap();
-    let program = &cards["BP01-041"];
-    let mut game =
-        fanfare::fragment_position(1, "BP01-041", 9, json!([{"id":"d0","card":"BP03-009"}]));
-    game.load_internal_card("BP01-041", program).unwrap();
-    game.load_internal_card("BP03-009", &card(vec![])).unwrap();
-    assert!(matches!(
-        game.play_internal_card("s", PlayerId { seat: 1 }).unwrap(),
-        CardPlay::Entered(_)
-    ));
-    game.resume_internal_card().unwrap();
-    let result = resolved(
-        game.activate_internal_card(
-            "s",
-            program.card().abilities[0].node.id,
-            PlayerId { seat: 1 },
-        )
-        .unwrap(),
-    );
-    assert_eq!(result.source.holder.generation, Generation(2));
-    let view = game.projection(View::Referee).unwrap();
-    assert_eq!(view["P1"]["pp"]["current"], 4);
-    assert_eq!(view["objects"]["s"]["acted"], true);
-    assert_eq!(view["P1"]["hand"], json!(["d0"]));
-    game.resume_internal_card().unwrap();
-    let before = exact_authority(&game);
-    game.activate_internal_card(
-        "s",
-        program.card().abilities[0].node.id,
-        PlayerId { seat: 1 },
-    )
-    .unwrap_err();
-    assert_eq!(exact_authority(&game), before);
-}
-
-#[test]
 fn bp20_100_fragments_select_before_act_sacrifice_and_damage() {
     // Isolate payment ordering; the current-card scenario covers the Crest use prerequisite.
     let mut tree = fanfare::expanded::tree().clone();

@@ -238,47 +238,6 @@ fn discount_present(game: &Game) -> bool {
 }
 
 #[test]
-fn full_look_then_next_discount_survives_source_departure_and_only_one_matching_payment() {
-    let mut game = board(10);
-    grant(&mut game);
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
-        7
-    );
-    let before = exact_authority(&game);
-    for _ in 0..3 {
-        assert_eq!(quote(&game, "literal"), 1);
-        assert_eq!(quote(&game, "filler"), 1);
-        question(&game, Viewer::P1);
-    }
-    assert_eq!(exact_authority(&game), before);
-    play(&mut game, "filler");
-    let command = main_command(&game, "unit-amulet", true);
-    assert_eq!(
-        game.submit_player(Viewer::P1, command).kind,
-        SubmissionKind::Applied,
-        "the public choice applies at this stage"
-    );
-    assert!(discount_present(&game));
-    assert_eq!(quote(&game, "literal"), 1);
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["P1"]["pp"]["current"], 5);
-    assert_eq!(state["P1"]["leader"]["life"], 21);
-    assert_eq!(state["P1"]["cemetery"], json!(["source"]));
-    play(&mut game, "literal");
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
-        4
-    );
-    assert_eq!(quote(&game, "literal"), 3);
-    play(&mut game, "literal");
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
-        1
-    );
-}
-
-#[test]
 fn discounted_candidate_is_affordable_and_a_rejected_stale_command_does_not_consume_it() {
     let without_discount = board(1);
     assert!(

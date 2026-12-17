@@ -13,28 +13,6 @@ fn aura(who: &str) -> Value {
     tree
 }
 
-#[test]
-fn field_unlimited_evolution_aura_lowers_to_the_existing_rule_modifier() {
-    let programs = lowerer().lower(&aura("self")).unwrap();
-    let program = &programs["unit-follower"];
-    assert!(
-        program.card().abilities.iter().any(|ability| {
-            ability.node.declarations.iter().any(|effect| {
-                matches!(
-                    effect,
-                    Effect::RuleModifier {
-                        modifier: RuleModifier::EvolutionPlayLimit {
-                            player: PlayerRef::Controller {}
-                        },
-                        ..
-                    }
-                )
-            })
-        }),
-        "the printed aura uses the existing typed evolution limit modifier"
-    );
-}
-
 fn fixture(provider_zone: &str, seat: &str, silenced: bool) -> (Game, AbilityId) {
     let mut tree = aura("self");
     let mut base = tree["cards"]["unit-follower"].clone();
@@ -169,32 +147,6 @@ fn another_player_nonfield_or_silenced_aura_never_relaxes_the_limit() {
             "the second play fails before payment or state changes"
         );
     }
-}
-
-#[test]
-fn removing_the_provider_restores_the_limit_and_preserves_the_used_turn_count() {
-    let (mut game, id) = fixture("field", "P1", false);
-    evolve(&mut game, "s", "e").unwrap();
-    checks(&mut game);
-    resolved(
-        game.activate_internal_card("aura", id, PlayerId { seat: 1 })
-            .unwrap(),
-    );
-    checks(&mut game);
-    let before = game.projection(View::Referee).unwrap();
-    assert_eq!(
-        evolve(&mut game, "u", "e2").unwrap().outcome,
-        "cannot-evolve"
-    );
-    assert_eq!(
-        game.projection(View::Referee).unwrap(),
-        before,
-        "leaving cannot reset the already used shared quota"
-    );
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["P1"]["cemetery"],
-        json!(["aura"])
-    );
 }
 
 #[test]

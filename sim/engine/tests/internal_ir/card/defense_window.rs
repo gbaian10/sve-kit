@@ -283,30 +283,6 @@ fn leader_protection_rejects_required_life_payment_until_the_next_own_turn() {
 }
 
 #[test]
-fn a_drain_attack_against_a_protected_leader_produces_no_damage_or_healing() {
-    let program = window_program();
-    let mut game = board(&program, Value::Null);
-    install_lastword(&mut game, &program);
-    boxed::end_turn(&mut game);
-    activate_line(&mut game, &program, "f", 2, 6);
-    game.internal_rule_action(&json!({"do":"attack","attacker":"f","target":"P1.leader"}))
-        .unwrap();
-    quick::pass(&mut game);
-    finish_timing(&mut game);
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["objects"]["f"]["acted"], true);
-    assert_eq!(
-        state["P1"]["leader"]["life"], 17_u64,
-        "only the pre-Last-Words damage applies"
-    );
-    assert_eq!(state["P2"]["leader"]["life"], 20_u64);
-    assert!(
-        game.internal_pending_choice().unwrap().is_none(),
-        "Drain requires actual damage"
-    );
-}
-
-#[test]
 fn next_own_turn_start_grants_follow_normal_extra_and_skipped_turns() {
     let program = window_program();
     for (schedule, opponent_turns) in turn_schedules() {

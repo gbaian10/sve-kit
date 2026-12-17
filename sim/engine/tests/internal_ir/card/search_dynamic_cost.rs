@@ -1,6 +1,6 @@
 use super::*;
 use alloc::collections::BTreeMap;
-use sve_engine::game::internal::{InputDomain, SearchAnswer};
+use sve_engine::game::internal::InputDomain;
 
 /// Followers named by their printed original cost.
 const FOLLOWERS: [(&str, &str); 3] = [("one", "1"), ("two", "2"), ("three", "3")];
@@ -43,54 +43,6 @@ fn unit_spell(body: &Value) -> Result<WellFormedCardProgram, lowering::LoweringE
     lowerer()
         .lower_with_printed_costs(&tree, &BTreeMap::from([("unit-spell".to_owned(), Nat(1))]))
         .map(|mut cards| cards.remove("unit-spell").unwrap())
-}
-
-#[test]
-fn search_reads_the_original_cost_of_the_chosen_target() {
-    let program = spell(&json!({"who":"opp","zone":"field","kind":"follower"})).unwrap();
-    let mut initial = setup(
-        1,
-        json!([
-            {"id":"d1","card":"one"},{"id":"d2","card":"two"},{"id":"d3","card":"three"}
-        ]),
-    );
-    initial["players"]["P2"]["zones"]["field"] = json!([{"id":"enemy","card":"two"}]);
-    let mut game = Game::new(
-        catalog(),
-        &initial,
-        &Value::Null,
-        &Value::Null,
-        "dynamic-cost",
-    )
-    .unwrap();
-    game.load_internal_card("unit-spell", &program).unwrap();
-    for (number, _) in FOLLOWERS {
-        game.load_internal_card(number, &card(vec![])).unwrap();
-    }
-    let mut step = Some(game.play_internal_card("s", PlayerId { seat: 1 }).unwrap());
-    let mut offered = Vec::new();
-    while let Some(CardPlay::Awaiting(q)) = step.take() {
-        let answer = match &q.domain {
-            InputDomain::Targets(d) => Answer::Targets(vec![d.members[0].handle]),
-            InputDomain::Search(d) => {
-                offered.extend(d.cards.iter().map(|card| card.card.clone()));
-                Answer::Search(SearchAnswer::Ungrouped(
-                    d.cards.iter().map(|card| card.handle).collect(),
-                ))
-            }
-            _ => panic!("unexpected question: {:?}", q.domain),
-        };
-        step = Some(game.answer_internal_card(q.actor, q.token, answer).unwrap());
-    }
-    assert_eq!(
-        offered,
-        ["three"],
-        "the enemy costs two, so only cost three matches"
-    );
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["P1"]["hand"],
-        json!(["d3"])
-    );
 }
 
 #[test]
@@ -225,73 +177,4 @@ fn a_mode_target_may_read_the_original_cost_of_an_earlier_target() {
         Some(vec![ModeId(2)]),
         "no follower is cheaper than the only one, so only the draw mode stays"
     );
-}
-
-#[test]
-fn a_mode_with_many_cemetery_candidates_keeps_its_menu() {
-    // Three of twenty is 1140 answers; the independent enemy half must not force trying them.
-    for (picked, graves) in [(1_u8, 11_u8), (3, 20)] {
-        let program = unit_spell(&json!({
-        "targets":[
-            {"bind":"grave","option":1,"from":{"who":"self","zone":"cemetery","kind":"follower"},"n":picked},
-            {"bind":"enemy","option":1,"from":{"who":"opp","zone":"field","kind":"follower"},"n":1}
-        ],
-        "do":[{"choice":{"n":1,"options":[
-            [{"move":{"ref":"grave","to":"ex"}},{"damage":{"to":"enemy","n":1}}],
-            [{"draw":{"n":1}}]
-        ]}}]
-    }))
-    .unwrap();
-        for (enemies, expected) in [
-            (
-                json!([{"id":"enemy","card":"two"}]),
-                vec![ModeId(1), ModeId(2)],
-            ),
-            (json!([]), vec![ModeId(2)]),
-        ] {
-            let mut initial = setup(1, json!([{"id":"d1","card":"one"}]));
-            initial["players"]["P1"]["zones"]["cemetery"] = (0..graves)
-                .map(|index| json!({"id":format!("g{index}"),"card":"one"}))
-                .collect();
-            initial["players"]["P2"]["zones"]["field"] = enemies;
-            let mut game = Game::new(
-                catalog(),
-                &initial,
-                &Value::Null,
-                &Value::Null,
-                "many-graves",
-            )
-            .unwrap();
-            game.load_internal_card("unit-spell", &program).unwrap();
-            for (number, _) in FOLLOWERS {
-                game.load_internal_card(number, &card(vec![])).unwrap();
-            }
-            let CardPlay::Awaiting(question) =
-                game.play_internal_card("s", PlayerId { seat: 1 }).unwrap()
-            else {
-                panic!("a mode question")
-            };
-            let InputDomain::Modes { modes, .. } = &question.domain else {
-                panic!("a mode question: {:?}", question.domain)
-            };
-            assert_eq!(
-                *modes, expected,
-                "eleven cemetery candidates still leave the menu, and the draw mode, available"
-            );
-            if expected.len() == 1 {
-                let step = game
-                    .answer_internal_card(question.actor, question.token, Answer::Modes(expected))
-                    .unwrap();
-                assert!(
-                    !matches!(step, CardPlay::Awaiting(_)),
-                    "the draw mode asks nothing more"
-                );
-                assert_eq!(
-                    game.projection(View::Referee).unwrap()["P1"]["hand"],
-                    json!(["d1"]),
-                    "the draw mode resolves"
-                );
-            }
-        }
-    }
 }

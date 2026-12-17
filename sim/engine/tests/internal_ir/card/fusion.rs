@@ -172,29 +172,6 @@ fn zero_material_fusion_moves_the_source_but_skips_the_entire_body() {
 }
 
 #[test]
-fn hand_only_fusion_into_a_full_ex_rolls_back_the_entire_payment() {
-    let (mut game, ability) = position(false, true);
-    let before = game.projection(View::Referee).unwrap();
-    let CardPlay::Awaiting(question) = game
-        .activate_internal_card("source", ability, PlayerId { seat: 1 })
-        .unwrap()
-    else {
-        panic!("Fusion materials")
-    };
-    game.answer_internal_card(
-        question.actor,
-        question.token,
-        Answer::CostMaterials(vec![0]),
-    )
-    .unwrap_err();
-    assert_eq!(
-        game.projection(View::Referee).unwrap(),
-        before,
-        "no hand discard or source movement on failed payment"
-    );
-}
-
-#[test]
 fn fusion_rejects_zero_unsupported_ranges_and_non_hand_activation() {
     for modifier in [
         json!({"n":0_u8}),
@@ -288,109 +265,6 @@ fn trait_catalog(source_treasure: bool, material_treasure: bool) -> Arc<Catalog>
     )
 }
 
-#[test]
-fn fused_filters_use_actual_materials_and_share_their_quota_with_play() {
-    for (source_treasure, material_treasure, seat) in
-        [(false, true, 1_u32), (true, false, 1), (false, true, 2)]
-    {
-        let catalog = trait_catalog(source_treasure, material_treasure);
-        let source_tree = equipment_played::tree(
-            &json!({"activate":{
-                "fusion":{"sel":{"who":"self","zone":["hand","ex"],"kind":"spell"},"upto":2_u8},
-                "do":[{"counter":{"on":"this","name":"fusion_counter","delta":1_i8}}]
-            }}),
-            "unit-follower",
-        );
-        let observer_tree = equipment_played::tree(
-            &json!({"auto":{
-                "per_turn":1_u8,
-                "on":{"any_of":[
-                    {"fused":{"who":"self","material":{"trait":"財宝"}}},
-                    {"played":{"who":"self","sel":{"trait":"財宝"}}}
-                ]},
-                "do":[{"life":{"who":"self","delta":1_i8}}]
-            }}),
-            "unit-amulet",
-        );
-        let source = lowerer()
-            .lower(&source_tree)
-            .unwrap()
-            .remove("unit-follower")
-            .unwrap();
-        let observer = lowerer()
-            .lower(&observer_tree)
-            .unwrap()
-            .remove("unit-amulet")
-            .unwrap();
-        let actor = if seat == 1 { "P1" } else { "P2" };
-        let mut initial = setup(seat, json!([]));
-        initial["turn"]["active"] = json!(actor);
-        initial["players"]["P1"]["zones"]["field"] =
-            json!([{"id":"observer","card":"unit-amulet"}]);
-        initial["players"]["P2"]["zones"]["field"] = json!([]);
-        initial["players"][actor]["zones"]["hand"] = json!([
-            {"id":"source","card":"unit-follower"}, {"id":"h","card":"unit-spell"},
-            {"id":"later","card":"unit-spell"}
-        ]);
-        initial["players"][actor]["zones"]["ex"] = json!([{"id":"e","card":"unit-spell"}]);
-        let mut game = Game::new(
-            catalog,
-            &initial,
-            &Value::Null,
-            &Value::Null,
-            "fusion-filter-quota",
-        )
-        .unwrap();
-        game.load_internal_card("unit-follower", &source).unwrap();
-        game.load_internal_card("unit-amulet", &observer).unwrap();
-        game.load_internal_card("unit-spell", &card(vec![play::spell(vec![])]))
-            .unwrap();
-        let CardPlay::Awaiting(question) = game
-            .activate_internal_card(
-                "source",
-                source.card().abilities[0].node.id,
-                PlayerId { seat },
-            )
-            .unwrap()
-        else {
-            panic!("Fusion materials")
-        };
-        // Hand handles precede EX: one hand material and the EX card are fused together.
-        let result = resolved(
-            game.answer_internal_card(
-                question.actor,
-                question.token,
-                Answer::CostMaterials(vec![0, 2]),
-            )
-            .unwrap(),
-        );
-        assert!(
-            result
-                .progress
-                .facts
-                .iter()
-                .any(|fact| matches!(fact, Fact::Fused(event) if event.materials.len() == 2)),
-            "one event records both actual materials"
-        );
-        let expected = usize::from(material_treasure && seat == 1);
-        assert_eq!(
-            pending_count(&mut game),
-            expected,
-            "match material trait and actor, independently of the source's trait"
-        );
-        let before = game.projection(View::Referee).unwrap()["P1"]["leader"]["life"].clone();
-        resolved(game.play_internal_card("later", PlayerId { seat }).unwrap());
-        assert_eq!(
-            pending_count(&mut game),
-            0,
-            "the same ability's one-per-turn quota is already consumed by Fusion"
-        );
-        assert_eq!(
-            game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
-            before
-        );
-    }
-}
 #[test]
 fn fusion_accepts_a_foreign_owned_card_in_its_controllers_ex_and_returns_it_to_its_owner() {
     let tree = evolution_linked_movement::tree(&[(

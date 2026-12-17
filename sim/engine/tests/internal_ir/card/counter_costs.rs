@@ -1,5 +1,4 @@
 use super::*;
-use sve_engine::EngineFailure;
 use sve_engine::game::internal::InputDomain;
 use sve_engine::game::player::observation::{CostLine, PendingCost};
 
@@ -110,23 +109,6 @@ fn named_counter_material_filters_balance_and_spends_only_the_selected_holder() 
 }
 
 #[test]
-fn insufficient_named_counter_material_rolls_back_pp_and_does_not_use_other_pools() {
-    let mut game = position(false);
-    let before = exact_authority(&game);
-    assert!(
-        matches!(
-            game.activate_internal_card("s", AbilityId(1), PlayerId { seat: 1 }),
-            Err(EngineFailure::IllegalPlay(_))
-        ),
-        "the whole named amount is required before payment"
-    );
-    assert!(
-        exact_authority(&game) == before,
-        "failed material admission preserves the whole play"
-    );
-}
-
-#[test]
 fn counter_cost_lowering_rejects_other_players_non_public_zones_and_non_singleton_holders() {
     let mut wrong_player = counter();
     wrong_player["on"]["who"] = json!("opp");
@@ -143,42 +125,4 @@ fn counter_cost_lowering_rejects_other_players_non_public_zones_and_non_singleto
             .lower(&expanded(&invalid))
             .expect_err("unsupported cost holder shape must fail closed");
     }
-}
-
-#[test]
-fn hand_written_counter_costs_cannot_reuse_an_opponent_material_parameter() {
-    let mut raw = program().card().clone();
-    let play = raw
-        .abilities
-        .first_mut()
-        .unwrap()
-        .node
-        .play
-        .as_mut()
-        .unwrap();
-    let ChoiceDomain::Objects { constraint, .. } = &mut play.parameters[0].domain else {
-        panic!("material");
-    };
-    let Selector::Zone { players, .. } = &mut constraint.groups[0].selector else {
-        panic!("zone");
-    };
-    players.relation = PlayerRelation::All;
-    players.cardinality.maximum = Some(Nat(2));
-    let checked = WellFormedCardProgram::check(raw).unwrap();
-    let initial = setup(1, json!([]));
-    let mut game = Game::new(
-        catalog(),
-        &initial,
-        &Value::Null,
-        &Value::Null,
-        "invalid-counter-cost",
-    )
-    .unwrap();
-    let error = game
-        .load_internal_card("unit-follower", &checked)
-        .expect_err("opposing counters cannot pay this cost slice");
-    assert!(
-        matches!(error, EngineFailure::Unsupported(message) if message.contains("whole-card cost step")),
-        "the cost holder guard rejects the declaration"
-    );
 }

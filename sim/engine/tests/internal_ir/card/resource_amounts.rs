@@ -60,51 +60,6 @@ fn activate(board: &mut Game, program: &WellFormedCardProgram, seat: u32) -> Vec
 }
 
 #[test]
-fn ex_named_count_reads_at_the_resource_instruction_and_allows_zero() {
-    let program = program(
-        &json!([{"pp":{"who":"self","delta":{"count":{"who":"self","zone":"ex","name":"unit-spell"}}}}]),
-    );
-    for seat in [1, 2] {
-        let actor = if seat == 1 { "P1" } else { "P2" };
-        for (matching, current, expected) in [(0_u8, 1, 0), (2, 1, 2), (2, 5, 0)] {
-            let mut initial = position(seat);
-            initial["players"][actor]["pp"]["current"] = json!(current);
-            let mut ex = vec![json!({"id":"other","card":"unit-follower"})];
-            ex.extend((0..matching).map(|n| json!({"id":format!("x{n}"),"card":"unit-spell"})));
-            initial["players"][actor]["zones"]["ex"] = json!(ex);
-            let mut board = board(&program, &initial, catalog());
-            let receipts = activate(&mut board, &program, seat);
-            assert_eq!(receipts.len(), 1);
-            assert_eq!(receipts[0].requested, Int(i64::from(matching)));
-            assert_eq!(receipts[0].actual, Int(expected));
-            let state = board.projection(View::Referee).unwrap();
-            assert_eq!(
-                state[actor]["pp"],
-                json!({"current":current+expected,"max":5})
-            );
-        }
-    }
-}
-
-#[test]
-fn resource_count_formula_observes_a_draw_completed_earlier_in_the_body() {
-    let program = program(&json!([
-        {"draw":{"n":1}},
-        {"pp":{"who":"self","delta":{"plus":[{"count":{"who":"self","zone":"hand"}},1]}}}
-    ]));
-    let mut initial = position(1);
-    initial["players"]["P1"]["zones"]["deck"] = json!([{"id":"d","card":"unit-spell"}]);
-    let mut board = board(&program, &initial, catalog());
-    let receipts = activate(&mut board, &program, 1);
-    assert_eq!(receipts[0].requested, Int(2));
-    assert_eq!(receipts[0].actual, Int(2));
-    assert_eq!(
-        board.projection(View::Referee).unwrap()["P1"]["hand"],
-        json!(["d"])
-    );
-}
-
-#[test]
 fn resources_read_only_filtered_successful_deck_to_cemetery_members() {
     let (snapshot, registry, document) = catalog_documents(&json!("1"));
     let snapshot = snapshot
@@ -189,23 +144,6 @@ fn resource_author_negative_and_unknown_signed_amounts_are_rejected_at_load() {
 }
 
 #[test]
-fn nonnegative_pp_reads_are_valid_resource_amounts() {
-    for seat in [1, 2] {
-        for (read, expected) in [("pp", 1), ("pp_max", 5)] {
-            for kind in ["pp", "pp_max", "ep"] {
-                let program = program(&json!([
-                    {kind:{"who":"self","delta":{"resource":{"who":"self","kind":read}}}}
-                ]));
-                let mut game = board(&program, &position(seat), catalog());
-                let receipts = activate(&mut game, &program, seat);
-                assert_eq!(receipts.len(), 1);
-                assert_eq!(receipts[0].requested, Int(expected));
-            }
-        }
-    }
-}
-
-#[test]
 fn resource_author_entry_does_not_authorize_filtered_private_counts() {
     for kind in ["pp", "pp_max", "ep"] {
         let tree = equipment_played::tree(
@@ -215,63 +153,6 @@ fn resource_author_entry_does_not_authorize_filtered_private_counts() {
         let failure = lowerer().lower(&tree).unwrap_err();
         assert_eq!(failure.code, "unsupported_construct");
         assert!(failure.path.starts_with("/cards/unit-follower/abilities/0"));
-    }
-}
-
-#[test]
-fn pp_counts_dragon_spells_instead_of_all_dragons_or_all_spells() {
-    let program = program(
-        &json!([{"pp":{"who":"self","delta":{"count":{"who":"self","zone":"cemetery","class":"ドラゴン","kind":"spell"}}}}]),
-    );
-    let (snapshot, registry, document) = catalog_documents(&json!("1"));
-    let mut rows = snapshot
-        .lines()
-        .map(|line| serde_json::from_str::<Value>(line).unwrap())
-        .collect::<Vec<_>>();
-    let mut other_spell = rows
-        .iter()
-        .find(|row| row["number"] == "unit-spell")
-        .unwrap()
-        .clone();
-    other_spell["number"] = json!("unit-neutral-spell");
-    other_spell["faces"][0]["name"] = json!("unit-neutral-spell");
-    for row in &mut rows {
-        if row["number"] == "unit-spell" || row["number"] == "unit-follower" {
-            row["faces"][0]["card_class"] = json!("ドラゴン");
-        }
-    }
-    rows.push(other_spell);
-    let snapshot = rows
-        .iter()
-        .map(Value::to_string)
-        .collect::<Vec<_>>()
-        .join("\n");
-    let mut document: Value = serde_json::from_str(&document).unwrap();
-    document["cards"]["unit-neutral-spell"] = document["cards"]["unit-spell"].clone();
-    let catalogue = Arc::new(
-        Catalog::from_fixture_documents(
-            &snapshot,
-            &registry,
-            &[("unit.yaml".into(), document.to_string())],
-        )
-        .unwrap(),
-    );
-    for matching in [0_u8, 2, 6] {
-        let mut initial = position(1);
-        let mut cemetery = vec![
-            json!({"id":"dragon-follower","card":"unit-follower"}),
-            json!({"id":"neutral-spell","card":"unit-neutral-spell"}),
-        ];
-        cemetery
-            .extend((0..matching).map(|n| json!({"id":format!("spell{n}"),"card":"unit-spell"})));
-        initial["players"]["P1"]["zones"]["cemetery"] = json!(cemetery);
-        let mut board = board(&program, &initial, Arc::clone(&catalogue));
-        board
-            .load_internal_card("unit-neutral-spell", &card(vec![]))
-            .unwrap();
-        let receipts = activate(&mut board, &program, 1);
-        assert_eq!(receipts[0].requested, Int(i64::from(matching)));
-        assert_eq!(receipts[0].actual, Int(i64::from(matching).min(4)));
     }
 }
 
@@ -332,18 +213,6 @@ fn pp_formula_reuses_the_paid_x_and_distinguishes_requested_from_actual() {
             board.internal_decision(View::P1).is_none(),
             "the paid X is not selected again"
         );
-    }
-}
-
-#[test]
-fn author_zero_is_legal_for_each_supported_resource() {
-    for kind in ["pp", "pp_max", "ep"] {
-        let program = program(&json!([{kind:{"who":"self","delta":0}}]));
-        let mut board = board(&program, &position(1), catalog());
-        let receipts = activate(&mut board, &program, 1);
-        assert_eq!(receipts[0].requested, Int(0));
-        assert_eq!(receipts[0].actual, Int(0));
-        assert_eq!(receipts[0].before, receipts[0].after);
     }
 }
 

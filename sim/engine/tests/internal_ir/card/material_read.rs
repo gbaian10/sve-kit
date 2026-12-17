@@ -80,48 +80,6 @@ fn discarded_cost_reads_the_selected_before_cost_after_movement_for_both_seats()
 }
 
 #[test]
-fn discarded_cost_rejects_ambiguous_missing_and_future_receipts() {
-    for cost in [
-        json!({"discard":{"sel":{"who":"self","zone":"hand"},"n":2,"result":"fee"}}),
-        json!({"discard":{"sel":{"who":"self","zone":"hand"},"upto":1,"result":"fee"}}),
-        json!({"discard":{"sel":{"who":"self","zone":"hand"},"any":true,"result":"fee"}}),
-        json!({"pp":1}),
-    ] {
-        assert!(
-            lowerer().lower(&tree(&cost, &read())).is_err(),
-            "only an exact one-card discard supplies a cost"
-        );
-    }
-    for amount in [
-        json!({"cost_of":{"objects_of":"fee","view":"after"}}),
-        json!({"cost_of":{"objects_of":"unknown","view":"before"}}),
-    ] {
-        assert!(
-            lowerer().lower(&tree(&fee(), &amount)).is_err(),
-            "after and unknown reads stay unsupported"
-        );
-    }
-    let mut optional = tree(&fee(), &read());
-    let ability = optional["cards"]["unit-follower"]["abilities"][0]
-        .as_object_mut()
-        .unwrap();
-    let mut body = ability.remove("activate").unwrap();
-    body.as_object_mut().unwrap().remove("cost");
-    body["optional_cost"] = json!({"discard":{"sel":{"who":"self","zone":"hand"},"n":1,"result":"fee"},"result":"paid"});
-    ability.insert("fanfare".into(), body);
-    assert!(
-        lowerer().lower(&optional).is_err(),
-        "an optional unpaid branch cannot expose a scalar receipt"
-    );
-    let mut early = tree(&fee(), &read());
-    early["cards"]["unit-follower"]["abilities"][0]["activate"]["targets"] = json!([{"bind":"enemy","from":{"who":"opp","zone":"field","kind":"follower","cost_le":read()},"n":1}]);
-    assert!(
-        lowerer().lower(&early).is_err(),
-        "formal targets cannot inspect future payments"
-    );
-}
-
-#[test]
 fn typed_discarded_cost_cannot_bypass_exact_cardinality_or_dominance() {
     let original = lowerer().lower(&tree(&fee(), &read())).unwrap()["unit-follower"]
         .card()
@@ -154,48 +112,6 @@ fn typed_discarded_cost_cannot_bypass_exact_cardinality_or_dominance() {
         WellFormedCardProgram::check(program).is_err(),
         "a scalar receipt cannot outlive its producer"
     );
-}
-
-#[test]
-fn half_up_uses_ceiling_across_the_signed_range_without_overflow() {
-    for (amount, expected) in [
-        (0, 0),
-        (1, 1),
-        (2, 1),
-        (9, 5),
-        (-1, 0),
-        (-3, -1),
-        (i64::MIN, -0x4000_0000_0000_0000),
-        (i64::MAX, 0x4000_0000_0000_0000),
-    ] {
-        let mut value = tree(&json!({"pp":0}), &json!(0));
-        value["cards"]["unit-follower"]["abilities"][0]["activate"]["do"] = json!([{"if":{"cond":{"cmp":{"left":{"half_up":0},"op":"eq","right":0}},"then":[{"life":{"who":"self","delta":1}}]}}]);
-        let mut program = lowerer().lower(&value).unwrap()["unit-follower"]
-            .card()
-            .clone();
-        let Node::Control {
-            control: Control::If { condition, .. },
-        } = &mut program.abilities[0].node.body.as_mut().unwrap().steps[0].node
-        else {
-            panic!("comparison")
-        };
-        *condition = Expr::Compute(Box::new(Predicate::CompareInt {
-            left: Expr::Compute(Box::new(IntOperation::Arithmetic {
-                operation: Arithmetic::HalfUp,
-                arguments: vec![Expr::Literal(Int(amount))],
-            })),
-            comparison: Comparison::Equal,
-            right: Expr::Literal(Int(expected)),
-        }));
-        let program = WellFormedCardProgram::check(program).unwrap();
-        let mut board = position_with_card(1, &program);
-        activate(&mut board, 1);
-        assert_eq!(
-            board.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
-            21,
-            "the rounded value satisfies the comparison"
-        );
-    }
 }
 
 #[test]

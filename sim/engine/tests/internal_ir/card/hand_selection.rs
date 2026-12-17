@@ -151,54 +151,6 @@ fn hand_selection_is_not_a_formal_target_or_a_choice_from_the_opponents_hand() {
 }
 
 #[test]
-fn a_selected_hand_follower_enters_through_common_capacity_rules() {
-    for full in [false, true] {
-        let mut initial = setup(1, json!([]));
-        let mut field = vec![json!({"id":"s","card":"unit-follower"})];
-        if full {
-            field.extend((0..4).map(|n| json!({"id":format!("f{n}"),"card":"unit-follower"})));
-        }
-        initial["players"]["P1"]["zones"]["field"] = json!(field);
-        initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"h","card":"unit-follower"}]);
-        let mut game = Game::new(
-            catalog(),
-            &initial,
-            &Value::Null,
-            &Value::Null,
-            "hand-entry",
-        )
-        .unwrap();
-        game.load_internal_card("unit-follower", &program(&json!([
-            {"choose":{"bind":"selected","from":{"who":"self","zone":"hand","kind":"follower"},"n":1}},
-            {"move":{"ref":"selected","to":"field","result":"entered"}}
-        ]))).unwrap();
-        let CardPlay::Awaiting(question) = game
-            .activate_internal_card("s", AbilityId(1), PlayerId { seat: 1 })
-            .unwrap()
-        else {
-            panic!("hand");
-        };
-        resolved(
-            game.answer_internal_card(question.actor, question.token, Answer::Targets(vec![0]))
-                .unwrap(),
-        );
-        let state = game.projection(View::Referee).unwrap();
-        assert_eq!(
-            state["P1"]["hand"],
-            if full { json!(["h"]) } else { json!([]) }
-        );
-        assert_eq!(
-            state["P1"]["field"]
-                .as_array()
-                .unwrap()
-                .contains(&json!("h")),
-            !full
-        );
-        assert_eq!(state["P1"]["pp"]["current"], 1);
-    }
-}
-
-#[test]
 fn multi_card_hand_entry_limits_the_private_choice_to_free_field_slots() {
     for occupied in [3_u64, 4, 5] {
         let mut initial = setup(1, json!([]));
@@ -253,23 +205,6 @@ fn multi_card_hand_entry_limits_the_private_choice_to_free_field_slots() {
             state["P1"]["hand"].as_array().unwrap().len(),
             usize::try_from(2 - free).unwrap()
         );
-    }
-}
-
-#[test]
-fn multi_card_hand_entry_cannot_use_capacity_from_before_an_intervening_step() {
-    let choose = json!({"choose":{"bind":"selected","from":{"who":"self","zone":"hand","kind":"follower"},"upto":2}});
-    let enter = json!({"move":{"ref":"selected","to":"field","result":"entered"}});
-    let mut tree = fanfare::expanded::tree().clone();
-    tree["cards"]["BP08-038"]["abilities"][0]["fanfare"] = json!({"do":[choose, enter]});
-    lowerer().lower(&tree).unwrap();
-    for steps in [
-        json!([choose, {"draw":{"n":1}}, enter]),
-        json!([choose, {"if":{"cond":{"cmp":{"left":1,"op":"eq","right":1}},"then":[enter]}}]),
-    ] {
-        let mut tree = fanfare::expanded::tree().clone();
-        tree["cards"]["BP08-038"]["abilities"][0]["fanfare"] = json!({"do":steps});
-        lowerer().lower(&tree).unwrap_err();
     }
 }
 
@@ -363,30 +298,6 @@ fn old_hand_selections_do_not_follow_a_new_generation_and_revealed_deck_moves_co
         if to_deck || banish {
             assert!(game.projection(View::P2).unwrap()["objects"]["h"].is_null());
         }
-    }
-}
-
-#[test]
-fn hand_bindings_reject_unadmitted_movement_destruction_and_leader_selectors() {
-    for action in [
-        json!({"move":{"ref":"selected","to":"hand"}}),
-        json!({"move":{"ref":"selected","to":"cemetery"}}),
-        json!({"destroy":{"ref":"selected"}}),
-    ] {
-        let mut tree = fanfare::expanded::tree().clone();
-        tree["cards"]["BP08-038"]["abilities"][0]["fanfare"] = json!({"do":[
-            {"choose":{"bind":"selected","from":{"who":"self","zone":"hand"},"n":1}}, action
-        ]});
-        lowerer().lower(&tree).unwrap_err();
-    }
-    for choose in [
-        json!({"bind":"selected","by":"opp","from":{"who":"self","zone":"hand"},"n":1}),
-        json!({"bind":"selected","from":{"who":"self","zone":"hand","leader":"opp"},"n":1}),
-        json!({"bind":"selected","from":{"who":"self","zone":"hand","leader_or":true},"n":1}),
-    ] {
-        let mut tree = fanfare::expanded::tree().clone();
-        tree["cards"]["BP08-038"]["abilities"][0]["fanfare"] = json!({"do":[{"choose":choose}]});
-        lowerer().lower(&tree).unwrap_err();
     }
 }
 

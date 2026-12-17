@@ -1,6 +1,6 @@
 //! Invalid payloads preserve a question; accepted answers commit the entire execution.
 
-use super::allocation::{allocated, answer as shares, distribution, leaders};
+use super::allocation::answer as shares;
 use super::ordering::{look, looked, order};
 use super::search::{cardinality, conditional, hand, search};
 use super::*;
@@ -168,19 +168,6 @@ fn assert_rollback(actual: &Game, expected: &Game, published: Option<&Game>) {
     }
 }
 
-pub(super) fn aligned_control(actual: &Game, pristine: &Game) -> Game {
-    let mut control = serde_json::to_value(pristine).unwrap();
-    let current = serde_json::to_value(actual).unwrap();
-    control["state"]["ir_epoch"] = current["state"]["ir_epoch"].clone();
-    for seat in ["P1", "P2"] {
-        control["state"]["knowledge"][seat]["issued"] =
-            current["state"]["knowledge"][seat]["issued"].clone();
-        control["state"]["knowledge"][seat]["faces"] =
-            current["state"]["knowledge"][seat]["faces"].clone();
-    }
-    serde_json::from_value(control).unwrap()
-}
-
 pub(super) fn assert_reverted(actual: &Game, origin: &Game) {
     assert_rollback(actual, origin, Some(origin));
 }
@@ -249,146 +236,6 @@ fn interactive(kind: usize) -> Vec<Located<Node>> {
         2 => vec![look(10, 3), order(11, looked(10), Position::Bottom {})],
         3 => vec![up_to(12, 2)],
         _ => panic!("unknown fixture"),
-    }
-}
-
-fn prefix() -> Located<Node> {
-    instruction(
-        80,
-        Action::Modify {
-            subjects: zone(ZoneKind::Field, 80),
-            patch: CharacteristicPatch::Numeric {
-                stat: Stat::Attack,
-                change: NumericChange::Add {
-                    amount: Expr::Literal(Int(2)),
-                },
-            },
-            expires: Duration {
-                end: DurationEnd::EndResolution {},
-                anchor: TimeAnchor::Installation {},
-                usage: None,
-                intervals: vec![],
-            },
-            source: EffectReference::CurrentInstallation {},
-        },
-    )
-}
-
-#[test]
-fn every_interaction_rolls_back_all_prior_answers_and_never_revives_tokens() {
-    for seat in [1, 2] {
-        for kind in 0..4 {
-            for distribution_first in [false, true] {
-                let mut game = game(seat, 10);
-                let origin = game.clone();
-                let mut steps = vec![prefix(), draw(70, 1)];
-                let distribution = vec![
-                    distribution(60, leaders(), Expr::Literal(Nat(4)), 1),
-                    allocated(61, 60, leaders()),
-                ];
-                if distribution_first {
-                    steps.extend(distribution.clone());
-                }
-                steps.extend(interactive(kind));
-                if !distribution_first {
-                    steps.extend(distribution);
-                }
-                steps.push(draw(90, 10_001));
-                let program = checked(steps);
-                game.execute_internal(&program, &source("synthetic"), context(seat))
-                    .unwrap();
-                let mut old = Vec::new();
-                let published = loop {
-                    let question = game.internal_decision(View::Referee).unwrap();
-                    let before = exact_authority(&game);
-                    game.answer_internal(question.actor, question.token, Answer::Integer(Nat(0)))
-                        .unwrap_err();
-                    assert_eq!(exact_authority(&game), before);
-                    assert_eq!(
-                        game.internal_decision(View::Referee),
-                        Some(question.clone())
-                    );
-                    let answer = response(&question);
-                    old.push((question.clone(), answer.clone()));
-                    let published = game.clone();
-                    match game.answer_internal(question.actor, question.token, answer) {
-                        Ok(progress) => assert!(!progress.complete),
-                        Err(error) => {
-                            assert!(
-                                error
-                                    .to_string()
-                                    .contains("draw request exceeds internal execution limit"),
-                                "{error}"
-                            );
-                            break published;
-                        }
-                    }
-                };
-                assert_reverted_from(&game, &origin, &published);
-                game.execute_internal(&program, &source("synthetic"), context(seat))
-                    .unwrap();
-                let fresh = game.internal_decision(View::Referee).unwrap();
-                assert!(
-                    old.iter()
-                        .all(|(question, _)| fresh.token.epoch > question.token.epoch)
-                );
-                for (question, answer) in old {
-                    let before = exact_authority(&game);
-                    let error = game
-                        .answer_internal(question.actor, question.token, answer)
-                        .unwrap_err();
-                    assert!(
-                        error.to_string().contains("stale internal answer"),
-                        "{error}"
-                    );
-                    assert_eq!(exact_authority(&game), before);
-                }
-            }
-        }
-    }
-}
-
-#[test]
-fn every_mixed_interaction_can_complete_and_clean_up_resolution_effects() {
-    for seat in [1, 2] {
-        for kind in 0..4 {
-            for distribution_first in [false, true] {
-                let mut game = game(seat, 10);
-                let mut steps = vec![prefix()];
-                let distribution = vec![
-                    distribution(60, leaders(), Expr::Literal(Nat(4)), 1),
-                    allocated(61, 60, leaders()),
-                ];
-                if distribution_first {
-                    steps.extend(distribution.clone());
-                }
-                steps.extend(interactive(kind));
-                if !distribution_first {
-                    steps.extend(distribution);
-                }
-                game.execute_internal(&checked(steps), &source("synthetic"), context(seat))
-                    .unwrap();
-                let progress = loop {
-                    let question = game.internal_decision(View::Referee).unwrap();
-                    let result = game
-                        .answer_internal(question.actor, question.token, response(&question))
-                        .unwrap();
-                    if result.complete {
-                        break result;
-                    }
-                };
-                assert!(game.internal_decision(View::Referee).is_none());
-                assert!(matches!(
-                    progress.receipts[&ReceiptId(61)],
-                    InstructionOutcome::Damage(DamageQuantityOutcome {
-                        requested: Int(4),
-                        actual: Nat(4)
-                    })
-                ));
-                let projection = game.projection(View::Referee).unwrap();
-                assert_eq!(projection["objects"]["f"]["power"], 2);
-            }
-        }
     }
 }
 

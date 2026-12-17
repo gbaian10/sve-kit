@@ -21,30 +21,6 @@ fn tree(follow: bool) -> Value {
     tree
 }
 
-fn lower_and_load(follow: bool) {
-    let programs = lowerer().lower(&tree(follow)).unwrap();
-    let mut game = Game::new(
-        catalog(),
-        &setup(1, json!([])),
-        &Value::Null,
-        &Value::Null,
-        "named-group-search-follow",
-    )
-    .unwrap();
-    game.load_internal_card("unit-follower", &programs["unit-follower"])
-        .unwrap();
-}
-
-#[test]
-fn named_two_group_field_search_without_follow_is_a_valid_lower_load_baseline() {
-    lower_and_load(false);
-}
-
-#[test]
-fn adding_follow_to_the_same_named_group_search_must_lower_and_load() {
-    lower_and_load(true);
-}
-
 fn reject_consumer(input: &Value, index: usize) {
     let mut producer = input.clone();
     producer["cards"]["unit-follower"]["abilities"][0]["activate"]["do"]

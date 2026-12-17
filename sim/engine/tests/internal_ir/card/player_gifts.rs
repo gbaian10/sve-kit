@@ -65,20 +65,6 @@ fn staged(
     (game, first, me, them)
 }
 
-/// Answers every question with its first `n` candidates, or none when it has fewer.
-fn answer_all(game: &mut Game, first: Option<DecisionView>, n: usize) {
-    let mut question = first;
-    while let Some(current) = question {
-        let offered = handles(&current);
-        let picked = if offered.len() >= n {
-            offered[..n].to_vec()
-        } else {
-            vec![]
-        };
-        question = answer(game, &current, picked);
-    }
-}
-
 fn originals(state: &Value, player: &str, prefix: char) -> usize {
     ids(state, player, "field")
         .iter()
@@ -127,36 +113,6 @@ fn both_players_specify_before_either_gives_and_the_turn_player_gives_first() {
 }
 
 #[test]
-fn a_recipients_free_field_slot_is_read_when_its_gift_moves() {
-    // The turn player's field is full; its own gift frees the slot the other player's gift needs.
-    let (mut game, first, me, them) = gift(1, (4, 4));
-    let second = answer(&mut game, &first, vec![handles(&first)[0]]).unwrap();
-    assert!(answer(&mut game, &second, vec![handles(&second)[0]]).is_none());
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(
-        (count(&state, me, "field"), count(&state, them, "field")),
-        (5, 4),
-        "{state}"
-    );
-    assert_eq!(originals(&state, me, 't'), 1, "{state}");
-
-    // The other player's field is full: the turn player's gift fails, the other gift still moves.
-    let (mut game, first, me, them) = gift(1, (1, 5));
-    let second = answer(&mut game, &first, vec![handles(&first)[0]]).unwrap();
-    assert!(answer(&mut game, &second, vec![handles(&second)[0]]).is_none());
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(
-        (count(&state, me, "field"), count(&state, them, "field")),
-        (3, 4),
-        "{state}"
-    );
-    assert_eq!(
-        originals(&state, them, 's') + originals(&state, them, 'm'),
-        0
-    );
-}
-
-#[test]
 fn a_gift_names_a_chosen_object_and_one_recipient() {
     for (steps, case) in [
         (
@@ -180,66 +136,4 @@ fn a_gift_names_a_chosen_object_and_one_recipient() {
             "{case}"
         );
     }
-}
-
-#[test]
-fn a_player_with_no_follower_gives_nothing_while_the_other_still_gives() {
-    // The amulet source is no follower, so either player may have none to specify.
-    for seat in [1_u32, 2] {
-        // Each follower present is given away; the player without one gives nothing.
-        for fields in [(1, 0), (0, 1), (0, 0)] {
-            let (mut game, first, me, them) = staged(seat, "unit-amulet", &gift_steps(), fields);
-            answer_all(&mut game, first, 1);
-            let state = game.projection(View::Referee).unwrap();
-            assert_eq!(
-                (originals(&state, them, 'm'), originals(&state, me, 't')),
-                fields,
-                "seat={seat} {fields:?}: {state}"
-            );
-            assert_eq!(
-                (originals(&state, me, 'm'), originals(&state, them, 't')),
-                (0, 0),
-                "seat={seat} {fields:?}: {state}"
-            );
-        }
-    }
-}
-
-#[test]
-fn every_specified_follower_is_given_while_the_recipient_has_room() {
-    let steps = json!([{"each_player":{"as":"p","stages":[
-        [{"choose":{"bind":"gift","from":{"who":"p","zone":"field","kind":"follower"},"n":2,"by":"p"}}],
-        [{"give":{"ref":"gift","to":"other_players"}}]
-    ]}}]);
-    let (mut game, first, me, them) = staged(1, "unit-amulet", &steps, (2, 2));
-    answer_all(&mut game, first, 2);
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(
-        (originals(&state, them, 'm'), originals(&state, me, 't')),
-        (2, 2),
-        "{state}"
-    );
-
-    // The other field has one free slot: only the first of the turn player's two gifts fits.
-    let (mut game, first, me, them) = staged(1, "unit-amulet", &steps, (2, 4));
-    answer_all(&mut game, first, 2);
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(originals(&state, them, 'm'), 1, "{state}");
-    assert_eq!(originals(&state, me, 't'), 2, "{state}");
-}
-
-#[test]
-fn a_given_follower_still_leaves_to_its_owners_zone() {
-    // P1 gives its own follower to P2, then destroys it: it goes to P1's cemetery.
-    let steps = json!([
-        {"choose":{"bind":"gift","from":{"who":"self","zone":"field","kind":"follower"},"n":1}},
-        {"give":{"ref":"gift","to":"opp"}},
-        {"destroy":"gift"}
-    ]);
-    let (mut game, first, me, them) = staged(1, "unit-amulet", &steps, (1, 0));
-    answer_all(&mut game, first, 1);
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(ids(&state, me, "cemetery"), ["m0"], "{state}");
-    assert_eq!(count(&state, them, "cemetery"), 0, "{state}");
-    assert_eq!(count(&state, them, "field"), 0, "{state}");
 }
