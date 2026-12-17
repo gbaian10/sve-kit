@@ -24,7 +24,7 @@
 
 主檔以 format 2 的 `author_effect_set` 保存卡號及各印刷行的能力，`meta` 可保存審查與裁定。
 作者可直接寫能力或用 `use` 參照具名本體。卡號照官網保存，面與版次由身分登錄解析。
-欄位矩陣見[入口形狀](author-entry-shapes-1.0.md)，位置與資料契約見[DSL 承載契約](author-contract-1.0.md)。
+位置與資料契約見[DSL 承載契約](author-contract-1.0.md)。
 
 ```yaml
 format: 2
@@ -50,7 +50,7 @@ cards:
 | `keywords: [Keyword…]` | `B.keyword`，保留規則展開來源；quick、ward、storm、rush、assail、bane、drain、intimidate、aura、stack、single_drive、twin_drive、drive、start_amulet、final_limit_break_possible。`quick` 表示卡的 Quick 許可，不控制引擎是否開窗口；參數型關鍵字依 CR 12–14 登錄 |
 | `fanfare / lastword / evolve_time / super_evolve_time / attack_time / race_time / drive_time` | `B.trigger` 巨集；分別匹配入場／場到墓地／進化／超進化／攻擊／出走／首次獲 Drive，均以 this 為主體 |
 | `auto: {on, do, …}` | 一般事件能力；`on: {state: Cond}` 是 CR 10.7.6 狀態誘發，保留待機 latch |
-| `activate: {cost, do, …}` 或 `{fusion, do, …}` | 一般起動可有 usable_if／quick／advance；fusion 與 cost 互斥且不收 quick／advance；數量與欄位見[能力矩陣](author-ability-shapes-1.0.md) |
+| `activate: {cost, do, …}` 或 `{fusion, do, …}` | 一般起動可有 usable_if／quick／advance；fusion 與 cost 互斥且不收 quick／advance |
 | `evolve: {cost, into?, usable_if?}`、`ride: {cost}`、`feed: {times?, cost}` | 進化相當能力入口、共用額度與 EP 代付規則；Meal／Ride 不捏造進化事件 |
 | `spell: {targets?, optional_cost?, x?, define?, do}` | 法術本文；空 do 合法不代表無需打出程序 |
 | `static: {while?, zone?, effects}` | 宣告動態效果，while 每次求值；有效區由接受者種類與明寫 zone 決定 |
@@ -95,10 +95,7 @@ evolve:
 BP09-092 天狐の社亦先選傷害目標，解決時才決定是否橫置，不把 pay 內文字的「選ぶ」
 改成付款後的 choose。
 
-roles 的逐 variant 形狀與數量位置分型見[角色與選取位置矩陣](author-selection-shapes-1.0.md)。
-單組 Target／choose／search 與 counter 的數量父變體見[要求量矩陣](author-quantity-shapes-1.0.md)；
-Cost、wrapper 與 Target.groups 已定形，見[費用與目標矩陣](author-cost-target-shapes-1.0.md)；
-choose／search groups 與已定動作欄位見[動作矩陣](author-step-shapes-1.0.md)，不表示完整DSL 樹已實作。
+roles、數量、Cost、wrapper、Target.groups 與 choose／search groups 的欄位形狀以 [`author-nodes.schema.json`](../../dsl/author-nodes.schema.json) 為準。
 
 `A.cost` 保留 v0 的 pp、ep、act_self、self_to_cemetery、banish_self、discard、banish、to_cemetery、return_to_hand、reveal、counter、flip_down、flip_up、leader_life、lesson、earth_rite、stack_counter_from；增加 §13 的 act、to_ex、to_deck_bottom、to_deck、pp_max、skip_turn、one_of。其中 stack_counter_from 只保留舊名稱登錄、沒有接受形狀，不是獨立付款操作。外層有兩種互斥形狀：
 
@@ -114,6 +111,8 @@ choose／search groups 與已定動作欄位見[動作矩陣](author-step-shapes
 選材料為 `{sel,n|upto|any}` 或 `{groups:[{sel,n|upto|any},…]}`（至少兩組），兩形互斥；共通選填 distinct_by、cost_sum_ge（總原費用下限）、result。top 切片不額外選身份。材料組 groups 共用 disjoint=true 與整體限制；不是逐組貪婪選。K.pay 全付或全不付；合法零費用、合法取代依 CR 10.6.2.5.2–.3 可算完整付款，但不製造原動作事件。
 
 `optional_cost / additional_cost` 可帶 `result`，是已付款 receipt；付款前不得讀 paid。optional_cost 單組可帶 option；多組用至少兩項的陣列，每項 option 必填、各自決定與付款。C1 驗 option 嚴格遞增、互異及所屬 choice 存在性；多組不使用裸 paid:optional。`x: {min?, max?}` 為 D.play-param X。可變材料數直接由材料選擇決定，不另問一次數字；`x: {from_payment: receipt}` 是付款量別名，與自由宣告 X 互斥，詳 §13 GAP-A-041。
+
+費用的規則判讀：`leader_life: N` 依 CR 10.4.5 只扣自己的領袖生命，生命不足時整筆付款失敗；可剛好付至 0，敗北留到結算後的規則處理。越光の六銘伝・マナ（BP18-040）的進化時費用依 CR 10.4.3 只能消滅己方場上另一名從者，須先選到合法的對手從者目標並實際消滅材料，才破壞目標並抽牌（Q2331／Q2332）。多組棄牌費用的候選可以重疊，但同一張卡只能供應一組（Q2168）。BP05-063 的正式目標先宣告，解決時才檢查覺醒；無合法目標時整個入場能力不執行（Q724）。
 
 to_deck 的材料 payload 必填 shuffle:true。discard 的 random 只接受 `{sel,n,random:true,result?}`，不收其他材料約束；include_self 沒有接受形狀，自身用 ref:this、自身加其他材料用 groups。
 
@@ -139,8 +138,7 @@ to_deck 的材料 payload 必填 shuffle:true。discard 的 random 只接受 `{s
 
 ## 5. 表達式、捕捉與選擇器
 
-已定形的數值、非歷史條件與收據片段見[讀值形狀矩陣](author-expression-shapes-1.0.md)。
-它逐 variant 區分必填、互斥與葉參數位置；每個 variant 的 operand 也仍是片段值域，
+數值、非歷史條件與收據片段的欄位形狀以 schema 為準；schema 逐 variant 區分必填、互斥與葉參數位置；每個 variant 的 operand 也仍是片段值域，
 不能當作本節完整 Expr／Cond／Sel 或 expanded profile。
 
 沿用 `count: Sel / count_of / objects_of / bound / power_of / hp_of / cost_of / hand / leader_life / counter / distinct_names / distinct_orig_costs / dice / paid / x_paid / history_count`；算術為 `plus / minus / times / half_up / per: {of, unit}`，二元運算用二元素陣列。增加 `resource / agg / min / max / event / turn_number` 與 `define`，見 §13。`cmp: {left, op: eq|ne|lt|le|gt|ge, right}` 比較數值；Player 同型比較的兩邊須 `{player:PlayerRef}` 且只收 eq/ne。paid、chosen 是 Cond；objects_of 只在列明 operand，不是自由數值；`all / any / not` 組合條件。保留 `exists / on_field / in_zone / leader_life / hand / zone_free / my_turn / opp_turn / construction / standing / acted / evolved / chosen / did / entered_from / played_from` 與 combo、spellchain、necro、awakened、crimson。
@@ -163,29 +161,26 @@ to_deck 的材料 payload 必填 shuffle:true。discard 的 random 只接受 `{s
 
 `Sel` 欄位沿用 `who`、`zone`、`kind`、`class/not_class`、`trait/traits_any/not_trait`、`name/names/name_contains/not_same_name_as_this`、`other`、`cost_*/orig_cost_*`、`hp_le`、`power_max`、`acted`、`evolved`、`keyword`、`has_trigger/has_evolve`、`not_token`、`face_up`、`leader/leader_or/leader_of`、`in`、`entered_this_turn`、`any_of`、`except`、`where`；增加 as（局部元素別名）、advance_follower、boxed、racing、同型／同名引用；頂部來源只用動作 top:DeckSlice。`in` 僅接物件 binding，receipt 必須先用 objects_of（或 count_of.where 在材料快照篩選）。未知 filter 不當 no-op。
 
-區域物件、in、except、where／as 與計數集合的已定形片段見
-[物件來源與計數矩陣](author-object-query-shapes-1.0.md)。
 ObjectSel 與 CountObjects 分別保留 source 與 counted 角色；
 agg／distinct／count.except 的 CollectionSource 不繼承 counted 參數權限；
 計數 any_of 先去重再數張數。選取位置的 ObjectUnion 只收物件，
 具名 RecipientSel 另納入領袖與至少含一個領袖 limb 的接受者聯集；
-逐型與選用規則見[接受者矩陣](author-selection-shapes-1.0.md#領袖與聯集)。
 等義聯集與集合形欄位不推定相同 body hash。這些片段不代表完整 Sel 或父動作已完成。
 Sel.top/bottom 不接受，頂部來源使用動作同層 top:DeckSlice；
 「看過的牌之中」使用 in:looked，不重新查詢牌庫頂。動作同層 top 另共用 DeckSlice。
 
+不限定持有者的場上物件寫 `who: each`（BP06-112；BP01-095 有官方 Q&A），不靠省略 who 推定雙方。
+
 ## 6. 玩家、引用、結果
 
-已定形的引用／玩家／期限原子之必填、互斥與名稱字元域見[引用形狀矩陣](author-reference-shapes-1.0.md)。矩陣區分引用原子與含 Sel 的動作位置型別，不以片段 schema 宣稱完整語法已交付。
+引用／玩家／期限原子的必填、互斥與名稱字元域以 schema 為準；引用原子不是含 Sel 的完整動作位置型別。
 
 `self / turn / non_turn / current / owner_of / master_of` 為 PlayerRef；`opp` 在單人位置以 RequireOne(Opponents) 取得唯一席位；`opponents / each / other_players` 保留 PlayerSet 與原文基數。執行目前僅二席；「相手すべて」不因此抹去集合。`leader: self|opp`、`leaders: opponents|all` 是領袖 recipient；集合動作保留批次。
 
-`this / it / bind / attack_target / host / cost1` 保留 R.object 世代或事件快照。不接受 first/second/rest 引用別名：前者／後者使用 Target binding 或 roles；剩餘集合扣除成功搬移的 before，見[動作矩陣](author-step-shapes-1.0.md)。目標引用 R.target 在結算驗合法；LKI 可讀不代表能對離場物件執行。`follow: receipt` 只接具合法移動授權的實際 after refs（R.follow-move），失敗或消去成員不回傳可操作物件。合法 follow 若沒有成功成員，後續對該集合的動作依 CR 1.3.2 不做，不是載入錯誤；未綁定或無授權的 follow 仍應拒絕。
+`this / it / bind / attack_target / host / cost1` 保留 R.object 世代或事件快照。不接受 first/second/rest 引用別名：前者／後者使用 Target binding 或 roles；剩餘集合扣除成功搬移的 before。目標引用 R.target 在結算驗合法；LKI 可讀不代表能對離場物件執行。`follow: receipt` 只接具合法移動授權的實際 after refs（R.follow-move），失敗或消去成員不回傳可操作物件。合法 follow 若沒有成功成員，後續對該集合的動作依 CR 1.3.2 不做，不是載入錯誤；未綁定或無授權的 follow 仍應拒絕。
 
 `result` 可掛所有動作、費用、simultaneous。`count_of` 是指定單位 actual；`objects_of` 預設成功成員的快照，`follow` 才取得可執行的新區引用。`count_of: {receipt, where, view: before|after}` 用有型別材料快照，無資訊按 CR 1.3.6。`did`：卡片移動／建立／公開／抽／找須至少一個實際成功成員；傷害須實際正量；姿態／翻面／counter 需所要求全數實變；pay 是 PaymentComplete；evolve 是 receipt.evolved=true。非預設語意必須使用明示 predicate 並附依據，不通用地用 actual>0。
 
-已定形的長短讀值、快照 view、材料 filter 與降低時的成功判準責任見
-[收據讀值矩陣](author-expression-shapes-1.0.md#快照與收據讀值矩陣)。
 其中 objects_of 須明示 before／after；「預設成功成員」不授予省略 view 的語義。
 這些仍是片段，不代表完整 Sel、DSL 入口或收據接線已完成。
 
@@ -200,8 +195,7 @@ native 的洗牌僅接受 `shuffle: {who: self}`。自己的墓場正式選取�
 此子集不是一般 Subset 洗牌 API，也不更改 Search 的內建末尾洗牌。
 
 move／banish／look／reveal 的 top 一律在動作同層使用
-[DeckSlice](author-quantity-shapes-1.0.md#牌庫切片的消費位置)，不另收 ref:{top:…} 別名。
-四個父動作、choose/search 群組、遞迴 Steps 的接受形狀及限制見[動作矩陣](author-step-shapes-1.0.md)；費用 banish.top 也共用 DeckSlice。下表未接入的規則程序不代表可接受任意欄位。
+DeckSlice，不另收 ref:{top:…} 別名；費用 banish.top 也共用 DeckSlice。下表未接入的規則程序不代表可接受任意欄位。
 
 | 鍵 | payload | 降低成 |
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -247,13 +241,11 @@ move／banish／look／reveal 的 top 一律在動作同層使用
 
 共同事件 filter `by: {ability_of: EventObjectSel}` 判直接來源；入場加 entered_by，UB 加 holder，傷害加 recipient，融合加 material，drew 加 not_phase。`stat_changed: {ref,stat: power|hp或清單,direction:up|down}` 對應 Attack/Life，同一指示對同一主體的攻體增減保存為一個事實的多個 facet，不重複計（`strength: inferred`；Q2075 只證明超進化會誘發，未證明次數）。stat_changed 的 history.where 同樣只用 ref／stat／direction：ref 降為 IR subject，stat 的 power／hp 降為 StatDelta.property 的 Attack／Life；DSL 層不接受 subject／property 別名。從者事件只由明示數值指示或超進化 CR 12.2.4.1 的 +1 步驟產生；進化基礎替換不產生（Q2758），超進化產生（Q2759）。持續效果條件變化、期限到期、種類還原與快取重算不產生，標 `strength: inferred`；領袖的傷害／回復／生命支付仍保留獨立來源。
 
-`history: {event,who?,zone?,from?,to?,sel?,where?,window:this_turn|game|{since:BindingName},at_least?,distinct?:facts|subjects,exclude?}` 是條件；`history_count` 回數量；`history_sum: {… ,field}` 回 typed payload 總量。事件鍵取上表的非 state 事件加 history-only payment（骰子統一 dice_rolled）；where 只接該事件登錄欄位，phase.which 在歷史不收 param。完整封閉形狀見[事件與歷史形狀](author-history-shapes-1.0.md)。exclude=this_execution 排除本次 AbilityExecutionId，不排除同卡過去執行或外層執行。UB 在適正打出完成的 E.play 記一次發動，內層查詢已可見外層；另見 IR §13 GAP-S-015。所有歷史保存事件當時特徵，不查目前卡片；內部歷史身份不洩漏隱藏牌固定 ID。
-
-逐事件 required／optional／enum 與 history.where 對照見[事件矩陣](author-event-matrix-1.0.md)。
+`history: {event,who?,zone?,from?,to?,sel?,where?,window:this_turn|game|{since:BindingName},at_least?,distinct?:facts|subjects,exclude?}` 是條件；`history_count` 回數量；`history_sum: {… ,field}` 回 typed payload 總量。事件鍵取上表的非 state 事件加 history-only payment（骰子統一 dice_rolled）；where 只接該事件登錄欄位，phase.which 在歷史不收 param。exclude=this_execution 排除本次 AbilityExecutionId，不排除同卡過去執行或外層執行。UB 在適正打出完成的 E.play 記一次發動，內層查詢已可見外層；另見 IR §13 GAP-S-015。所有歷史保存事件當時特徵，不查目前卡片；內部歷史身份不洩漏隱藏牌固定 ID。
 
 ## 9. 效果、取代與期限
 
-各鍵必填／選填、cannot 變體及安裝上下文見[效果形狀](author-effect-shapes-1.0.md)。C0 接受 27 鍵片段，含 EffectSpec.grant 的 keywords／abilities；內容至少一項且非空，授予頭子集合見[能力矩陣](author-ability-shapes-1.0.md)。
+EffectSpec.grant 可含 keywords／abilities，內容至少一項且非空。
 
 `A.effect` 可用於 static.effects、player_effect.effect、apply.effect；apply.on 預設在指示開始捕捉集合，可依明確證據用 capture:play，static selector 隨狀態求值。保留 stat/set_stat、keywords/grant/lose_abilities、also_named/add_trait/make_type、cost_mod、damage_mod、banish_instead、cannot、must_attack、play_permission、no_trigger、unlimited_evolve、rule_override；補 prevent、damage_cap、evolve_cost_mod、enters_acted、reroll、ignore_ward、choice_any、extra_trigger、must_target。各鍵只接受配對 IR 封閉變體；無語義的 boxed 宣告改本文 box。
 
@@ -283,6 +275,9 @@ Until 保留 turn、next_opp_turn、this_and_next_opp_turn、game；明確長形
 
 省略期限＝NoTemporalExpiry，但目標世代換區即依法失效；EX→解決→場僅 RuleCarry 白名單。本文效果不因來源離場自行失效；static 受來源有效區與 while 限制。依存與事件邊界見 [ADR-0008](../adr/0008-continuous.md)。
 
+一個 `grant` 的 `until` 適用其全部內容；期限只掛在部分內容時，寫成有序的多個 grant。
+BP20-036 的官方英文卡文把「本回合」只掛在後面的防傷能力，前面的關鍵字無期限：CR 10.2.1.2 規定無明示期限的效果不在回合末結束（Q629 確認未限期的指定攻擊不在回合末失去），7.4.8 只結束限本回合的效果。官方 Q&A 未直接回答 BP20-036 的掛接範圍，這是文字範圍判讀。
+
 ## 10. 巨集規範
 
 具名本體依[共用作者流程](common-family-authoring.md)重用：1～2 張不同遊戲卡可走 light，達三張提示集中整理為 shared。新用途核對參數、能力頭與上下文；等價句子可以共用，不要求精確 FrameId 相同。
@@ -301,11 +296,9 @@ Until 保留 turn、next_opp_turn、this_and_next_opp_turn、game；明確長形
 
 輸入為單一 UTF-8 YAML 文件；省略版本指示或明示 `%YAML 1.2` 可讀，其他版本指示拒絕。`carddb` 採已鎖定 yamlrocks 的純量語意，例 `on`／`off`／`yes`／`no`／`n` 是字串、`true`／`false` 是布林、日期不是隱式 timestamp；不宣稱完全沿用舊 1.2 core resolver。所有 mapping 鍵必須是字串，布林、數值、null、集合鍵均拒絕；不可先轉字串再驗，亦不可容許 true／false 字串鍵冒充構造。重複鍵須在資料被覆蓋前拒絕。
 
-每個鍵必須在**目前構造上下文**的登錄表：例如 cannot 沒有 n，buff 有 on；不能以另一構造曾使用 n 就放行。cards、define、roles 的動態名稱須符合其專屬卡號／識別字規則，不是任意額外欄位。未知鍵附卡號、行與完整路徑報錯。event 與 history 的欄位依[事件與歷史形狀](author-history-shapes-1.0.md)分工；登錄的 who/zone/from/to/sel 提升到 history 頂層，不留在 where。
+每個鍵必須在**目前構造上下文**的登錄表：例如 cannot 沒有 n，buff 有 on；不能以另一構造曾使用 n 就放行。cards、define、roles 的動態名稱須符合其專屬卡號／識別字規則，不是任意額外欄位。未知鍵附卡號、行與完整路徑報錯。event 與 history 的欄位分工以 schema 為準；登錄的 who/zone/from/to/sel 提升到 history 頂層，不留在 where。
 
-`carddb` 的 authored 讀取採 `yamlrocks==0.7.0`，以套件選項拒絕重複鍵與複合鍵，再由 strict JSON 與 canonical 拒絕其他非字串鍵、自訂 tag 物件與非有限數；anchor／alias／merge 與顯式 tag 讀取允許、寫入不產生，字元與數字拼法完整邊界見 [authored 格式 §1](../schema/domains/authored-layout.md#1-路徑與共同格式)。寫出維持 ruamel，不自製 parser／resolver 或 PyYAML fallback；其他既有 Python DSL 工具維持 `ruamel.yaml` 的 `YAML(typ="safe", pure=True)`、版本 `(1, 2)`、`allow_duplicate_keys=False`，本次未替換。正式 1.0 由 Python C0 嚴格讀 YAML 並交付已驗且完全展開的DSL JSON 樹，Rust D0 只接該樹降低 IR；不要求第二套 Rust DSL YAML parser。YAML 原始文字作來源證據保存，不以 load→dump 作反向翻譯來源。
-
-Python YAML 載入器必過金絲雀：含 on、n、yes／no 值的最小卡片保留字串與數字；true 值仍為布林；布林鍵、字串 true 鍵、重複 on、未知鍵、cannot.draw.n、stat_changed 歷史中的 subject／property 舊別名均拒絕。Rust D0 接入時另驗 JSON 型別化解碼、未知節點／錯型別／scope／版本與能力拒絕，並比較同一份 canonical 展開樹；不以 Python 結果宣稱 Rust 已驗收。
+`carddb` 的 authored 讀取採 yamlrocks，以套件選項拒絕重複鍵與複合鍵，再由 strict JSON 與 canonical 拒絕其他非字串鍵、自訂 tag 物件與非有限數；anchor／alias／merge 與顯式 tag 讀取允許、寫入不產生，字元與數字拼法完整邊界見 [authored 格式 §1](../schema/domains/authored-layout.md#1-路徑與共同格式)。寫出維持 ruamel，不自製 parser／resolver 或 PyYAML fallback。Python C0 嚴格讀 YAML 並交付已驗且完全展開的DSL JSON 樹，Rust D0 只接該樹降低 IR；不要求第二套 Rust DSL YAML parser。YAML 原始文字作來源證據保存，不以 load→dump 作反向翻譯來源。
 
 完整DSL 採納依序做上述 YAML 版本／純量與 JSON 型別／鍵型別／重複鍵／構造鍵名檢查、format／kind 選定資源及 DSL 支援集、卡／面身分、欄位型別、binding scope、捕捉時點、receipt 可用性、目標／費用時點、效果安裝型別、引擎 capability；任一失敗都不能進入自動結算。各項執行邊界依[承載契約 §8](author-contract-1.0.md#8-驗證時點與拒絕診斷)分工；普通建置只讀並比對依賴，瀏覽器不重跑完整 Schema。正向 YAML 語法檢查不能替代此流程。禁止一般字串 selector、缺值回 0、未支援欄位默默忽略。詳 [ADR-0002](../adr/0002-author-ir.md)、[DSL 驗收規格](validation.md)。
 
@@ -313,7 +306,7 @@ Python YAML 載入器必過金絲雀：含 on、n、yes／no 值的最小卡片�
 
 `meta.status` 與 `meta.reviewed_by` 保存真實審查紀錄，`disputed` 只阻擋受影響卡。輕量與共用本體的准入依[承載契約](author-contract-1.0.md)執行。
 
-R-0001～R-0009 的效力、strength、取代關係以裁定登錄為準，完整對照在 IR §0。第 9～17 族本文件補語法；第 18、19 族統一 capture，第 20 族因 R-0009 不再需要兩次條件求值而結案，第 21 族以遷移稽核處理。沒有改寫 v0 標註。每族是否能提升「兩層通過」須聯合檢查該句型所有缺口，不可加總重疊族行數。
+R-0001～R-0009 的效力、strength、取代關係以裁定登錄為準，完整對照在 IR §0。
 
 ## 13. GAP-A 逐族補法與真實卡例
 
@@ -2224,7 +2217,7 @@ evolve_time:
 
 ### 欄位正規化補充
 
-`Sel.in` 接 ObjectRef 或物件 binding，單一 ref 正規化為 singleton；`traits_all` 是集合包含全部指定種族。`token:true` 是 TokenStatus 的別名；`zone` 可為集合，降低 S.combine Union。`zone_free:{who,zone}` 在 Expr 位置回 Nat，在 Cond 位置須有 ge/eq 比較。cost.counter.n/upto/any 均接受，holders 預設 this 時唯一、有 Sel 時要求明示數量；on:this 不再問 holder。只有原本 optional 的 `effect.on` 才能由 apply 提供 affected；必填 on 仍須明寫。damage_mod 帶 source、缺 on 時跨上下文表示所有符合的接受者；完整範圍表見[效果形狀](author-effect-shapes-1.0.md#4-安裝位置與範圍)。
+`Sel.in` 接 ObjectRef 或物件 binding，單一 ref 正規化為 singleton；`traits_all` 是集合包含全部指定種族。`token:true` 是 TokenStatus 的別名；`zone` 可為集合，降低 S.combine Union。`zone_free:{who,zone}` 在 Expr 位置回 Nat，在 Cond 位置須有 ge/eq 比較。cost.counter.n/upto/any 均接受，holders 預設 this 時唯一、有 Sel 時要求明示數量；on:this 不再問 holder。只有原本 optional 的 `effect.on` 才能由 apply 提供 affected；必填 on 仍須明寫。damage_mod 帶 source、缺 on 時跨上下文表示所有符合的接受者。
 
 `play.optional_cost.result` 與 `additional_cost.result` 可以在同 execution 用 V.receipt-field；入場衍生的 fanfare 則用 entry_payment:additional 明確跨 execution provenance。`history_sum` 允許 field=amount/delta/removed_stack，必須先按事件與 cost_kind 窄化。`damage` 的來源篩選與 recipient 的世代、LKI 壽命見 IR §13 S-023。
 

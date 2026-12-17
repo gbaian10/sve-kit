@@ -1,8 +1,6 @@
 # 正式卡片打出、Spell 與選擇快照
 
-本文件是內部 typed IR 的執行義務，補足[執行語義](runtime-semantics.md)的完整 play 程序。
-它不代表 executor 已完成；已驗子集以[內部執行入口](internal-execution.md)為準。
-不新增DSL 語法、公開 program、capability 或最低版本。一般觸發與來源離場後的 LKI、
+本文件補足[執行語義](runtime-semantics.md)的完整 play 程序。一般觸發與來源離場後的 LKI、
 prepared play 終局接點另依[觸發與 LKI 契約](trigger-lki-semantics.md)。
 模式數、本回合模式排除與起動限次的擴充子集依[選擇與限次契約](choice-limit-semantics.md)。
 
@@ -22,9 +20,7 @@ prepared play 終局接點另依[觸發與 LKI 契約](trigger-lki-semantics.md)
 | Printed Fanfare | `Triggered`、`Keyword(Fanfare, Printed)`、`[Field]` | 入場新世代的自身 EnterField 產生 pending；其後是另一次能力 play，不是卡片 play 的選模式／目標階段 |
 
 Spell 的 Resolution 對映依 10.1.1、10.3.4、10.6.2.1、10.6.2.8.2；Follower／Amulet
-能力的 Field 預設依 10.3.5。Fanfare 依 12.4、10.7.1–.3，不要求卡片是經 play 入場；
-已驗的從者／護符 play 子集及共同入場 producer 見[內部執行入口](internal-execution.md#普通護符的執行子集)；
-不因此開放其他未受驗入場路徑。
+能力的 Field 預設依 10.3.5。Fanfare 依 12.4、10.7.1–.3，不要求卡片是經 play 入場。
 
 載入整卡時驗 header、卡表類型／face／來源閉包及整樹支援；實際打出再驗 holder 世代、
 owner／controller、區域、禁止與時點。普通起點限 Hand／EX，不新增 `PlaySpec` 起點欄位。
@@ -134,23 +130,3 @@ ChoiceKeyword 雖存於 body 的 ModeGroup，runtime 須在步驟 2 取出決定
 執行選中 body；不能走到該 node 才問模式。預檢仍走所有未選模式／死分支的支援閉包，
 動態目標合法性只驗選中模式（5.18.3.1.2、5.18.4）。需前置 X、未受驗參數相依、條件
 內藏 play mode 或跨模式 binding 的形狀保持拒絕；這些是支援限制，不是另造遊戲規則。
-
-## 4. 良構承載與兩個代表局面
-
-現有 `Ability`、`PlaySpec`、`CaptureTime`、`Decision`、`ModeGroup` 已足以表達上述首批
-形狀，無須加 IR 欄位。`WellFormedCardProgram` 保存能力入口作用域；正式執行應由它取得
-已驗定義與入口環境，不能把帶 play binding 的 body 拆出再當封閉 `WellFormedProgram`，
-也不能為通過檢查刪除 binding。合成封閉入口的限制不變。新的 active_zones 對映與
-成本／卡表比對屬正式 lowering／整卡准入義務，通用 checker 不冒稱已驗卡表語義。
-
-以下是後續實作的代表驗收，不新增組合矩陣：
-
-1. 合成普通 Printed Spell，`[Resolution]`、自己的 Hand、固有 PP 1，本文抽 1：
-   先入 Resolution 新世代、扣 PP 一次、played、抽牌、去 owner 墓地、resolved、CheckTiming。
-   同一輸入改為 `[Hand, Ex]` 必須在正式准入拒絕，不扣 PP、不移區；有場位與否不影響此 Spell。
-2. 沿[既有分配局面 D-A～C](runtime-semantics.md#14-可重現局面)驗正式 play：選定分配
-   total=4 卻選 5 個目標時，回目標前而未付款；改選兩個可答 3＋1，錯答 4＋0 留原題。
-   同例另以合成子情境觀察 snapshot：AtSelection 捕捉付款前 PP=4 作分配總量，支付
-   固有 PP 1 後目前 PP=3，本文仍消費原 3＋1 分配，不能重讀成 total=3。這不是
-   BP08-028 的卡文或付款行為。零目標採既有 Q1069 空分配，仍繼續後句；
-   不把此例重建成涵蓋所有能力／玩家／付款形狀的交叉測試。

@@ -409,7 +409,7 @@ CharacteristicPatch 初版參數為 `GrantAbility / SuppressAbility / SetKind / 
 物件解析其持有者，後者在目前良構子集只接受 Field／Ex。不能把混合持有者集合送到來源
 控制者的一個私人區域。MoveResult 保留 requested_position 與 actual_position，並與
 requested_to、actual_to、replacements 一起保存；這是內部承載，非公開 IR schema 或
-executor 驗收。各動作目前接受的良構範圍見 [typed IR 的良構不變量](typed-ir-validation.md)。
+executor 驗收。
 
 Search 自身的 DecisionId、每段 Partition 與替代輸入點全樹唯一；groups 是單次分組回答，
 不是逐組 Decision。`SearchSelectionAnswer`／`SearchPartitionAnswer`／`SearchReplacementAnswer`
@@ -440,12 +440,6 @@ R-0004 revision 2 納入維護者 2026-10-19 對三組舊新版次共用 DSL 的
 正式位置是 `authored/rules/rulings/`：R-0001～R-0009 經使用者裁定；六項專案解讀登錄為 R-0010～R-0015，標 strength: inferred（R-0015 之後依英文官方 Q2451 改正、R-0021 依官方 Q233 補依據，兩者改為 official）。不存 `decided_by` 的決定者，裁定日期以頂層 `decided_on` 保留；證據、結論與強度仍完整保留。條文更新按依賴圖反查 IR、巨集與卡片 meta 重審。`supersedes` 保存被取代範圍，effective view 僅採目前有效部分；R-0002 的結算條件及段落範圍仍有效。
 來源互相衝突時保留 disputed 與相反證據，不以模型投票決定官方答案。提示按具體結論標強度並提供介面語言回退；新裁定不自動提升能力為 verified。
 卡片 meta 引用裁定 ID，提示再引用對應 Q&A，不逐卡複製整份來源。參見 [ADR-0009](../adr/0009-rulings-evidence.md)。
-
-## 12. 未決範圍
-
-語法可表達、IR 定義、載入通過、執行驗收是四件事。新增登錄不把 Untested 提升為已實作。保留 G.loop（永久循環／BodyRef 觀察）、G.multiplayer（執行目前二席）、G.card-facts（來源缺漏）、已採用的專案解讀之實作驗收與日後官方證據追蹤；它們不全部等同目前句型的 GAP-S。
-
-設計涵蓋預估解除 S-008 從者部分與 S-019 變身分配時點排除；資料来源兩族保留 provenance／修正工作，SRC-001 已有獨立 token 對照可維持原 Writable，SRC-002 無頭能力行不強猜。設計涵蓋預估只是設計證據，不是載入或執行驗收。
 
 ## 13. GAP-S 逐族登錄
 
@@ -605,12 +599,10 @@ Q2701 的兩次防止與 Q2779 的兩次減傷；非傷害生命設定依 Q1406�
 ## 內部執行契約的補充
 
 常見觸發的限定事件、pending 選序、限次及來源資訊 producer 依
-[觸發與 LKI 契約](trigger-lki-semantics.md)；未實作的 SourceInformation 是內部擴充義務，
-不把任意 Current 改成隱式 LKI，也不解鎖其他已登錄的事件族。
+[觸發與 LKI 契約](trigger-lki-semantics.md)；不把任意 Current 改成隱式 LKI。
 
 Distribution 的每項最低量以 `minimum: Nat` 明示；CardProgram 准入、打出 snapshot、
 Damage requested／actual 聚合、移動成功 Before、Order 的 DecisionId／答案／epoch
-與 Search 收尾時序依[執行語義契約](runtime-semantics.md)。這些是內部執行義務，
-不等於公開 capability 或已完成的 executor 支援。
+與 Search 收尾時序依[執行語義契約](runtime-semantics.md)。
 
 同名建立的 `kind: Follower` 限定解析出的印刷模板須是從者 token；若來源因操縱暫為從者，但原模板是護符 token，該建立步驟不處理，保留合法法術的結算（依 CR9.1.2.3、1.3.2 推論）。不複製來源上的操縱效果。

@@ -3,7 +3,7 @@
 文件中的官方卡名、卡文及規則／Q&A 原文片段為引用，不在本專案授權內；
 專案自有規格與解讀依 Apache-2.0。來源及版本定位方式見[文件引用說明](../quotations.md)。
 
-語義規格：**DSL 1.0**，2026-09-28 採用。正式入口 `format: 1, kind: author_effect_set` 的承載文稿另依 DSL 承載契約，尚未實作。規則依據：綜合規則（CR）1.27.0。
+語義規格：**DSL 1.0**，2026-09-28 採用。作者主檔與具名本體的承載依 DSL 承載契約。規則依據：綜合規則（CR）1.27.0。
 
 2026-10-23 補核的抽牌、付款取代、費用讀值、LKI、材料種類、資訊與目標語義，
 引用 CR 1.27.0 及各處列明的官方 Q&A；個別執行契約原先引用的較新版 CR 另保留版號。
@@ -25,8 +25,8 @@ EX 滿時挑中未移動者算入「其餘」則是已採用的 `inferred` 專�
 DSL 構造以 `A.*` 標示，IR 元素以 `I.*`、`K.*`、`L.*`、`E.*` 等標示，穩定 ID 不重用給不同語義。
 DSL 語法的每個構造都說明降低到哪些 IR 元素；IR 詞彙不另設 DSL 文法。
 
-這些文件是規格，不是實作。正式 JSON Schema 會放在 `dsl/`，完成後由它作為語法的唯一機器權威；
-Schema 與規格不一致時要修到一致，不能讓任一邊默默降級。
+語法的唯一權威是 `dsl/` 的 JSON Schema；本目錄只記 schema 表達不了的規則語義。
+新增寫法只改 schema 與測試，語義規則改變時才改這裡。
 
 文中的 GAP 家族 ID（`GAP-A-nnn`、`GAP-S-nnn`）與句型 ID（`T…`）來自設計期全卡句型分類，供規格定位；它們不是已驗收能力標記。
 
@@ -43,7 +43,7 @@ Schema 與規格不一致時要修到一致，不能讓任一邊默默降級。
 | 歷史事實與 UB | [ADR-0007](../adr/0007-history.md) | DSL §8；IR §8 |
 | 持續效果、依存、取代、數值事件 | [ADR-0008](../adr/0008-continuous.md) | DSL §9；IR §9、§14 |
 | PlayerRef／PlayerSet | [玩家型別規格](ir-vocabulary-1.0.md#1-型別身分與能力來源) | DSL §6；IR §1 |
-| 分層證據與測試 | [DSL 驗收規格](validation.md) | DSL §10、§12；IR §12 |
+| 分層證據與測試 | [DSL 驗收規格](validation.md) | DSL §10、§12 |
 | 裁定登錄與證據強度 | [ADR-0009](../adr/0009-rulings-evidence.md) | DSL §12；IR §0、§11 |
 | 公開程式包 | [ADR-0023](../adr/0023-publish-expanded-ast.md) | 承載 §7 |
 | 版本與每卡 meta | [ADR-0010](../adr/0010-version-meta.md) | DSL §1 |
@@ -53,8 +53,17 @@ Schema 與規格不一致時要修到一致，不能讓任一邊默默降級。
 - [引擎邊界](engine-boundaries.md)：權威狀態、投影、付款回復與跨玩家程序
 - [驗證責任表](validation-responsibilities.md)：作者 Schema、CardDB、Rust 良構與執行准入的驗證責任
 - [讀值與結構走訪政策](read-policy.md)：來源、權限、時點、scope 與 consumer 分工
-- [內部 typed IR 的良構不變量](typed-ir-validation.md)：封閉程式體的作用域、結果型別與明確拒絕範圍
 - [驗收規格](validation.md)：分層證據、正反例與資格失效
+- [作者工具](authoring-tools.md)與[共用本體](common-family-authoring.md)：寫入、檢查與共用本體的審查
+
+## 執行語義
+
+- [執行語義](runtime-semantics.md)：分配、移動、搜尋、排列與抽牌
+- [正式打出](play-semantics.md)、[打出費用修正](play-cost-semantics.md)、[付款交換](play-payment-exchange.md)
+- [Quick 許可](quick-semantics.md)、[チョイス與起動限次](choice-limit-semantics.md)
+- [常見自動能力與 LKI](trigger-lki-semantics.md)、[第二批自動能力](trigger-second-semantics.md)
+- [已選目標與進化承接](target-evolution-semantics.md)、[數值修正、排序與期限](numeric-timing.md)
+- [食事與出走](meal-race-semantics.md)
 
 ## 裁定
 
