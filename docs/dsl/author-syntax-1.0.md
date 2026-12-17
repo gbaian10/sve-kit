@@ -108,7 +108,7 @@ roles、數量、Cost、wrapper、Target.groups 與 choose／search groups 的�
 
 `targets` 陣列保持卡文順序，不能排序；`roles` 的 mapping 鍵序不建立選取順序，`groups` 的陣列位置不把同時選取改成逐組貪婪。`play` 的 additional_cost／optional_cost／alt_cost 等不同欄位，以及能力頭的 cost／optional_cost，依各自規則合併與付款，不能從 mapping 鍵序推導跨欄位順序。若需表達卡文要求的跨欄位特定順序，須先登錄明示陣列構造，不得借鍵序補上。
 
-選材料為 `{sel,n|upto|any}` 或 `{groups:[{sel,n|upto|any},…]}`（至少兩組），兩形互斥；共通選填 distinct_by、cost_sum_ge（總原費用下限）、result。top 切片不額外選身份。材料組 groups 共用 disjoint=true 與整體限制；不是逐組貪婪選。K.pay 全付或全不付；合法零費用、合法取代依 CR 10.6.2.5.2–.3 可算完整付款，但不製造原動作事件。
+選材料為 `{sel,n|upto|any}` 或 `{groups:[{sel,n|upto|any},…]}`（至少兩組），兩形互斥；共通選填 distinct_by、cost_sum_ge（總原費用下限）、result。top 切片不額外選身份。材料組 groups 共用 disjoint=true 與整體限制；不是逐組貪婪選。K.pay 全付或全不付；合法零費用、合法取代依 CR 10.6.2.5.2–.3 可算完整付款，但不製造原動作事件。同一次付款的所有手牌棄牌費用（含已接受的模式選用費用）要先一起找得到互斥的分配才能開始，後續材料題排除已選的牌；玩家在較早的題目選走後面費用唯一可用的牌時，整次嘗試回復到付款前，不替玩家換答案。
 
 `optional_cost / additional_cost` 可帶 `result`，是已付款 receipt；付款前不得讀 paid。optional_cost 單組可帶 option；多組用至少兩項的陣列，每項 option 必填、各自決定與付款。C1 驗 option 嚴格遞增、互異及所屬 choice 存在性；多組不使用裸 paid:optional。`x: {min?, max?}` 為 D.play-param X。可變材料數直接由材料選擇決定，不另問一次數字；`x: {from_payment: receipt}` 是付款量別名，與自由宣告 X 互斥，詳 §13 GAP-A-041。
 

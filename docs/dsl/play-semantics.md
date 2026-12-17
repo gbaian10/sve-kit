@@ -53,6 +53,9 @@ Quick 的首批時點、許可與交易續接義務見 [Quick 契約](quick-sema
 | 8：解決 | Follower／Amulet 依 .8.1 從 Resolution 進場；Spell／Activated／Triggered 依 .8.2 按本文次序解算，被選模式按印刷序（.8.2.2）。AtResolution 在其既定入口一次捕捉 |
 | 9：收尾 | .8.3：仍在 Resolution 的卡去 owner 墓地，能力則移除；不把已移走的卡之後的新世代再拉回墓地。完成本文、Resolution 與 EndResolution 收尾後才形成 resolved，再交 CheckTiming |
 
+步驟 9 中，從 EX 打出的 Advance 法術先去 owner 墓地，再依 CR 9.2.2 立即表向回 owner 的進化牌組，不留在墓地；
+回到進化牌組不代表可以從那裡再次直接打出。
+
 步驟 7 是遊戲規則上的「已打出」，不是提前提交部分交易的許可。本文暫停
 時可保存本次暫存 facts／receipts，但成功完成前不能把它們當成已提交的完整 Activation。
 供音畫使用的獨立暫態投影依[對戰契約](../sim/battle-contract.md#6-有限暫態呈現)：
