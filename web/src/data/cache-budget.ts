@@ -49,9 +49,14 @@ export async function readDataCacheBudget(storage: CacheStorage, root: string) {
   const encoded = encodeURIComponent(root)
   const names: string[] = []
   for (const name of (await storage.keys()).filter(isDataCache)) {
-    // Left in place, they could refuse a download that fits.
-    if (RETIRED.test(name)) await storage.delete(name)
-    else names.push(name)
+    // Left in place, they could refuse a download that fits; one that cannot go still counts.
+    const gone =
+      RETIRED.test(name) &&
+      (await storage.delete(name).then(
+        () => true,
+        () => false,
+      ))
+    if (!gone) names.push(name)
   }
   const retained = await retainedReferences(storage, names)
   const describe = (name: string, url: string) => {
@@ -61,7 +66,7 @@ export async function readDataCacheBudget(storage: CacheStorage, root: string) {
     const view = name.startsWith("sve-search-view:")
     return {
       name,
-      root: name.endsWith(`:${encoded}`),
+      root: name.endsWith(`:${encoded}`) || name.startsWith(`sve-images-${encoded}:-`),
       view,
       ...(hash ? { hash } : {}),
       ...(rawHash ? { rawHash: decodeURIComponent(rawHash) } : {}),
