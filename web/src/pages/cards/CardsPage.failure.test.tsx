@@ -6,6 +6,7 @@ import { routes } from "../../app/routes"
 import { arrayValue, type JsonObject, type JsonValue, objectValue, stringValue } from "../../data"
 import { prefsStore } from "../../settings"
 import { renderRoutes } from "../../test-utils"
+import { serveFiles } from "../../test-utils/fixture-fetch"
 import { TestSearchWorker } from "../../test-utils/search-worker"
 beforeEach(() => vi.stubGlobal("Worker", TestSearchWorker))
 
@@ -51,13 +52,7 @@ it.each(["hash mismatch", "invalid JSON", "missing card ID"])(
     objectValue(index["current"])["manifest_path"] = path
     objectValue(index["current"])["manifest_sha256"] = digest
     files.set("snapshots/versions/index.json", new TextEncoder().encode(JSON.stringify(index)))
-    vi.stubGlobal("fetch", (input: RequestInfo | URL) => {
-      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url
-      const body = files.get(url.replace(/^.*\/cdn\//u, ""))
-      return Promise.resolve(
-        body ? new Response(body.slice().buffer) : new Response(null, { status: 404 }),
-      )
-    })
+    serveFiles(files)
     prefsStore.set({ uiLanguage: "zh-TW" })
     await renderRoutes(routes, { initialEntries: ["/cards"] })
     const alert = await screen.findByRole("alert")

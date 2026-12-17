@@ -147,26 +147,14 @@ describe("page image metadata", () => {
     await bytes.read("file0")
     expect(requests).toBe(1)
   })
-  it("removes legacy metadata namespaces for this root while retaining shared raw across versions", async () => {
+  it("shares one raw cache across versions and leaves unrelated caches alone", async () => {
     const cache = storage()
     await cache.open("unrelated-app")
-    await cache.open("sve-images-%2Fcdn-preview:-preview")
-    await cache.open("sve-images-%2Fcdn:-a")
-    await cache.open("sve-images-%2Fcdn:-b")
     const fetcher: Fetcher = () =>
       Promise.resolve(new Response(canonical({ synthetic: 0 }).slice().buffer))
-    const first = new MetadataBytes("/cdn", metadataFiles(1), fetcher, cache)
-    await first.read("file0")
-    const second = new MetadataBytes("/cdn", metadataFiles(1), fetcher, cache, fetcher)
-    await second.read("file0")
-    expect((await cache.keys()).sort()).toEqual(
-      ["sve-raw:%2Fcdn", "sve-images-%2Fcdn-preview:-preview", "unrelated-app"].sort(),
-    )
-    const third = new MetadataBytes("/cdn", metadataFiles(1), fetcher, cache, fetcher)
-    await third.read("file0")
-    expect((await cache.keys()).sort()).toEqual(
-      ["sve-raw:%2Fcdn", "sve-images-%2Fcdn-preview:-preview", "unrelated-app"].sort(),
-    )
+    await new MetadataBytes("/cdn", metadataFiles(1), fetcher, cache).read("file0")
+    await new MetadataBytes("/cdn", metadataFiles(1), fetcher, cache, fetcher).read("file0")
+    expect((await cache.keys()).sort()).toEqual(["sve-raw:%2Fcdn", "unrelated-app"])
   })
   it("revalidates equal-length persistent bytes instead of accepting a corrupt cache entry", async () => {
     const cache = storage()

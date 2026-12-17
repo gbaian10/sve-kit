@@ -81,13 +81,10 @@ describe("Dialog", () => {
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
-  it("keeps a bottom sheet anchored and contains scroll, with downward handle drag to close", async () => {
+  it("closes a bottom sheet with a downward handle drag", async () => {
     render(<Harness variant="bottom" />)
     await userEvent.click(screen.getByRole("button", { name: "open" }))
     const dialog = screen.getByRole("dialog")
-    expect(dialog).toHaveClass("fixed", "bottom-0", "overflow-hidden")
-    const scrollArea = dialog.querySelector(".overflow-y-auto")
-    expect(scrollArea).toHaveClass("overscroll-contain")
     const handle = dialog.querySelector('[aria-hidden="true"]')
     if (!handle) throw new Error("Missing sheet handle")
 

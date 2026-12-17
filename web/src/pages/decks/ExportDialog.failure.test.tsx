@@ -11,6 +11,7 @@ import { createDeck } from "../../domain/deck/model"
 import { decksStore, prefsStore } from "../../settings"
 import { renderRoutes } from "../../test-utils"
 import { TestAppWorker } from "../../test-utils/app-workers"
+import { serveFiles } from "../../test-utils/fixture-fetch"
 
 beforeEach(() => vi.stubGlobal("Worker", TestAppWorker))
 afterEach(() => vi.unstubAllGlobals())
@@ -26,14 +27,9 @@ const printingFiles = new Set(
 it("offers a retry when the printings fail to load, then exports", async () => {
   expect(printingFiles.size).toBeGreaterThan(0)
   let printingsOnline = false
-  vi.stubGlobal("fetch", (input: RequestInfo | URL) => {
-    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url
-    const path = url.replace(/^.*\/cdn\//u, "")
-    const body = printingFiles.has(path) && !printingsOnline ? undefined : built.files.get(path)
-    return Promise.resolve(
-      body ? new Response(body.slice().buffer) : new Response(null, { status: 503 }),
-    )
-  })
+  serveFiles(built.files, (path) =>
+    printingFiles.has(path) && !printingsOnline ? new Response(null, { status: 503 }) : undefined,
+  )
   const deck = createDeck(
     { name: "重試", edition: "jp", basis: { kind: "class", classCode: "royal" } },
     new Date("2026-11-03T00:00:00.000Z"),

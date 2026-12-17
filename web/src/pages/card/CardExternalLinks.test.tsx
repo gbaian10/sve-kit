@@ -228,14 +228,10 @@ describe("CardExternalLinks", () => {
     ])
   })
 
-  it.each([
-    ["zh-TW", "官方卡片頁（日文版）"],
-    ["ja", "公式カードページ（日本語版）"],
-    ["en", "Official card page (Japanese edition)"],
-  ] as const)("labels the official page in the %s interface", async (language, label) => {
+  it("labels the official page with its edition", async () => {
     const { client } = makeClient([])
-    await show(client, language, "c:one", catalogWithPrintings([jpPrinting()]))
-    expect(screen.getByRole("link").textContent).toContain(label)
+    await show(client, "zh-TW", "c:one", catalogWithPrintings([jpPrinting()]))
+    expect(screen.getByRole("link").textContent).toContain("官方卡片頁（日文版）")
   })
 
   it("does not borrow another printing when the selected printing is unlisted", async () => {

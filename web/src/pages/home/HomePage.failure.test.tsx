@@ -7,6 +7,7 @@ import { routes } from "../../app/routes"
 import { type JsonObject, objectValue } from "../../data"
 import { prefsStore } from "../../settings"
 import { renderRoutes } from "../../test-utils"
+import { serveFiles } from "../../test-utils/fixture-fetch"
 import { TestSearchWorker } from "../../test-utils/search-worker"
 
 const built = await buildSnapshot({ encodeImage: () => Promise.resolve(new Uint8Array([1])) })
@@ -28,13 +29,7 @@ it("keeps the home page and the typed text when the catalog fails to load", asyn
   objectValue(index["current"])["manifest_sha256"] = `sha256:${"0".repeat(64)}`
   files.set(path, new TextEncoder().encode("{}"))
   files.set("snapshots/versions/index.json", new TextEncoder().encode(JSON.stringify(index)))
-  vi.stubGlobal("fetch", (input: RequestInfo | URL) => {
-    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url
-    const body = files.get(url.replace(/^.*\/cdn\//u, ""))
-    return Promise.resolve(
-      body ? new Response(body.slice().buffer) : new Response(null, { status: 404 }),
-    )
-  })
+  serveFiles(files)
   prefsStore.set({ uiLanguage: "zh-TW" })
   const { router } = await renderRoutes(routes, { initialEntries: ["/"] })
   const alert = await screen.findByRole("alert")

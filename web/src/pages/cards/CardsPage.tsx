@@ -61,10 +61,6 @@ const DEBOUNCE_MS = 150
 const RETURN_FLASH_MS = 1000
 const RETURN_FRAMES = 30
 
-function cardPath(summary: CardSummary): string {
-  return printingPath(summary)
-}
-
 function createCellReader(nameOf: (summary: CardSummary) => GridCell["name"]) {
   const cells = new WeakMap<SearchPage["items"][number], GridCell>()
   return (item: SearchPage["items"][number]): GridCell | undefined => {
@@ -75,7 +71,7 @@ function createCellReader(nameOf: (summary: CardSummary) => GridCell["name"]) {
       key: item.key,
       summary: item.summary,
       name: nameOf(item.summary),
-      to: cardPath(item.summary),
+      to: printingPath(item.summary),
       state: null,
     }
     cells.set(item, cell)
@@ -420,7 +416,7 @@ export function CardsPage() {
     recentStore.push(row.summary.printingId)
     setEdit(null)
     setFocused(false)
-    void navigate(cardPath(row.summary), { state })
+    void navigate(printingPath(row.summary), { state })
   }
   const seeAll = () => {
     setFocused(false)

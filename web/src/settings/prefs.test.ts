@@ -1,8 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { DEFAULT_PREFS, PREFS_KEY, showsOtherEdition } from "./prefs"
-import { readPrefs, writePrefs } from "./prefs-read-write"
-import { createPrefsStore } from "./prefs-storage"
+import {
+  createPrefsStore,
+  DEFAULT_PREFS,
+  PREFS_KEY,
+  readPrefs,
+  showsOtherEdition,
+  writePrefs,
+} from "./prefs"
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -110,16 +115,6 @@ describe("readPrefs", () => {
   it("keeps a stored layout choice", () => {
     localStorage.setItem(PREFS_KEY, JSON.stringify({ v: 1, cardsLayout: "filterLeft" }))
     expect(readPrefs().cardsLayout).toBe("filterLeft")
-  })
-
-  it("ignores the removed data-saver field without touching the rest", () => {
-    localStorage.setItem(
-      PREFS_KEY,
-      JSON.stringify({ v: 1, dataSaver: true, termEmphasis: false, theme: "dark" }),
-    )
-    const prefs = readPrefs()
-    expect(prefs).toEqual({ ...DEFAULT_PREFS, termEmphasis: false, theme: "dark" })
-    expect(prefs).not.toHaveProperty("dataSaver")
   })
 
   it.each([

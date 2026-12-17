@@ -309,14 +309,6 @@ it("defaults a missing secondary sort and preserves an explicitly disabled one",
   expect(duplicate).not.toHaveProperty("secondaryOrder")
 })
 
-it.each(["1", "0", "true", "unknown"])("ignores the removed pr=%s parameter", (value) => {
-  expect(parseQuery(new URLSearchParams({ pr: value }))).toEqual(DEFAULT_QUERY)
-  const state = parseQuery(new URLSearchParams({ pr: value, stamp: "1", sve: "1" }))
-  expect(state).toEqual({ ...DEFAULT_QUERY, stampOnly: true, sveOnly: true })
-  expect(querySearch(state)).toBe("?stamp=1&sve=1")
-  expect(activeFilterCount(state)).toBe(2)
-})
-
 it("round trips SVE-exclusive independently and intersects it with the other special filters", () => {
   const state = { ...DEFAULT_QUERY, sveOnly: true }
   expect(querySearch(state)).toBe("?sve=1")

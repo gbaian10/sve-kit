@@ -1,5 +1,3 @@
-import { type CardSummary } from "../../data"
-import { printingPath } from "../../domain/cardRoute"
 import type { DisplayedText } from "../../domain/nameDisplay"
 
 export const RECENT_SET_LIMIT = 3
@@ -10,10 +8,6 @@ export interface SetEntry {
   readonly publicCode: string
   readonly name: DisplayedText
   readonly releasedOn: string
-}
-
-export function cardPath(summary: CardSummary): string {
-  return printingPath(summary)
 }
 
 /** What the home page keeps on its own history entry, so back restores the typed text. */

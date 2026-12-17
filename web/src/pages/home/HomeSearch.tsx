@@ -20,12 +20,13 @@ import { optionId } from "../../components/search/suggest-ids"
 import { SuggestList, type SuggestRow } from "../../components/search/SuggestList"
 import { Button } from "../../components/ui/Button"
 import type { ImageIndex, SearchQuery } from "../../data"
+import { printingPath } from "../../domain/cardRoute"
 import type { DisplayedName } from "../../domain/nameDisplay"
 import { editionUrl, querySearch } from "../../domain/query/codec"
 import { DEFAULT_QUERY } from "../../domain/query/model"
 import type { Region } from "../../domain/search"
 import { recentStore } from "../../settings"
-import { cardPath, homeEntryState, readHomeEntry } from "./home-model"
+import { homeEntryState, readHomeEntry } from "./home-model"
 
 const DEBOUNCE_MS = 150
 const SHORTCUT =
@@ -160,7 +161,7 @@ export function HomeSearch({
     recentStore.push(row.summary.printingId)
     setFocused(false)
     remember()
-    void navigate(cardPath(row.summary), { state: { ...state, ...routeState(row.summary) } })
+    void navigate(printingPath(row.summary), { state: { ...state, ...routeState(row.summary) } })
   }
   const seeAll = () => {
     setFocused(false)
@@ -233,7 +234,7 @@ export function HomeSearch({
       resultKey: summary.printingId,
       ...routeState(summary),
     }
-    void navigate(cardPath(summary), { state })
+    void navigate(printingPath(summary), { state })
   }
 
   return (

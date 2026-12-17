@@ -122,3 +122,15 @@ it("evicts a legacy headerless record once without reading its body on later sca
     read.mockRestore()
   }
 })
+
+it("reclaims layouts nothing reads any more instead of counting them", async () => {
+  const storage = memoryCache()
+  for (const name of ["sve-images-%2Fcdn:-old", "sve-search-blobs:%2Fcdn", "sve-raw:%2Fcdn"])
+    await storage.open(name)
+  await readDataCacheBudget(storage, "/cdn")
+  expect(await storage.keys()).toEqual(["sve-raw:%2Fcdn"])
+
+  await storage.open("sve-images-%2Fother:-old")
+  vi.spyOn(storage, "delete").mockRejectedValue(new Error("denied"))
+  await expect(readDataCacheBudget(storage, "/cdn")).resolves.toBeDefined()
+})

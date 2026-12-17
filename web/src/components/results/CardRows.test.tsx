@@ -65,6 +65,22 @@ const cell: GridCell = {
   },
 }
 
+const renderList = () =>
+  renderInRouter(
+    <CardList typeLabel={typeLabel} classLabel={classLabel} cells={[cell]} onOpen={vi.fn()} />,
+  )
+
+/** The name column's resize handle, its heading measured at `width`. */
+function nameHandle(width: number) {
+  const handle = screen.getByRole("separator", { name: "調整「名稱」欄寬" })
+  const heading = handle.parentElement
+  if (!heading) throw new Error("missing heading")
+  vi.spyOn(heading, "getBoundingClientRect").mockReturnValue({ width } as DOMRect)
+  Object.defineProperty(handle, "setPointerCapture", { value: vi.fn() })
+  Object.defineProperty(handle, "releasePointerCapture", { value: vi.fn() })
+  return handle
+}
+
 describe("row costs", () => {
   it("shows a plain numeric list cost and the table stat line", async () => {
     const props = { cells: [cell], onOpen: vi.fn() }
@@ -223,9 +239,7 @@ describe("spreadsheet list", () => {
   })
 
   it("waits until rows enter the viewport before requesting ability previews", async () => {
-    await renderInRouter(
-      <CardList typeLabel={typeLabel} classLabel={classLabel} cells={[cell]} onOpen={vi.fn()} />,
-    )
+    await renderList()
     expect(useAbilityPreview).not.toHaveBeenCalled()
     expect(document.querySelector('[data-preview="waiting"]')).not.toBeNull()
   })
@@ -455,21 +469,14 @@ it("hides matching headers and cells, keeps an identity column, and preserves ro
 })
 
 it("resizes a column by keyboard, persists it on reload, and restores the default", async () => {
-  const { unmount } = await renderInRouter(
-    <CardList typeLabel={typeLabel} classLabel={classLabel} cells={[cell]} onOpen={vi.fn()} />,
-  )
-  const handle = screen.getByRole("separator", { name: "調整「名稱」欄寬" })
-  const heading = handle.parentElement
-  if (!heading) throw new Error("missing heading")
-  vi.spyOn(heading, "getBoundingClientRect").mockReturnValue({ width: 192 } as DOMRect)
+  const { unmount } = await renderList()
+  const handle = nameHandle(192)
   handle.focus()
   await userEvent.keyboard("{ArrowRight}")
   expect(prefsStore.get().listWidths.name).toBe(202)
   unmount()
   prefsStore.reload()
-  await renderInRouter(
-    <CardList typeLabel={typeLabel} classLabel={classLabel} cells={[cell]} onOpen={vi.fn()} />,
-  )
+  await renderList()
   expect(screen.getByRole("table").style.getPropertyValue("--list-user-name")).toBe("202px")
   act(() => {
     prefsStore.set(DEFAULT_PREFS)
@@ -478,15 +485,8 @@ it("resizes a column by keyboard, persists it on reload, and restores the defaul
 })
 
 it("previews a drag locally and persists once when released", async () => {
-  await renderInRouter(
-    <CardList typeLabel={typeLabel} classLabel={classLabel} cells={[cell]} onOpen={vi.fn()} />,
-  )
-  const handle = screen.getByRole("separator", { name: "調整「名稱」欄寬" })
-  const heading = handle.parentElement
-  if (!heading) throw new Error("missing heading")
-  vi.spyOn(heading, "getBoundingClientRect").mockReturnValue({ width: 192 } as DOMRect)
-  Object.defineProperty(handle, "setPointerCapture", { value: vi.fn() })
-  Object.defineProperty(handle, "releasePointerCapture", { value: vi.fn() })
+  await renderList()
+  const handle = nameHandle(192)
   const writes = vi.spyOn(Storage.prototype, "setItem")
   const notified = vi.fn()
   const unsubscribe = prefsStore.subscribe(notified)
@@ -513,15 +513,8 @@ it("keeps touch resize drafts separate from desktop widths and restores both def
   act(() => {
     prefsStore.set({ listWidths: { name: 280 } })
   })
-  const { unmount } = await renderInRouter(
-    <CardList typeLabel={typeLabel} classLabel={classLabel} cells={[cell]} onOpen={vi.fn()} />,
-  )
-  const handle = screen.getByRole("separator", { name: "調整「名稱」欄寬" })
-  const heading = handle.parentElement
-  if (!heading) throw new Error("missing heading")
-  vi.spyOn(heading, "getBoundingClientRect").mockReturnValue({ width: 124 } as DOMRect)
-  Object.defineProperty(handle, "setPointerCapture", { value: vi.fn() })
-  Object.defineProperty(handle, "releasePointerCapture", { value: vi.fn() })
+  const { unmount } = await renderList()
+  const handle = nameHandle(124)
   const writes = vi.spyOn(Storage.prototype, "setItem")
   try {
     fireEvent.pointerDown(handle, { pointerId: 1, pointerType: "touch", button: 0, clientX: 100 })
@@ -542,9 +535,7 @@ it("keeps touch resize drafts separate from desktop widths and restores both def
   }
   unmount()
   prefsStore.reload()
-  await renderInRouter(
-    <CardList typeLabel={typeLabel} classLabel={classLabel} cells={[cell]} onOpen={vi.fn()} />,
-  )
+  await renderList()
   expect(screen.getByRole("table").style.getPropertyValue("--list-mobile-user-name")).toBe("204px")
   act(() => {
     prefsStore.set(DEFAULT_PREFS)

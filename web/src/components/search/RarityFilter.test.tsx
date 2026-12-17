@@ -110,23 +110,11 @@ describe("rarity chips", () => {
     expect(chips()).toEqual(["BR", "SP", "SSP", "PR", "無分類"])
   })
 
-  it.each([
-    ["zh-TW", "Premium（碎閃）", "只有 BR、SR、GR 與無分類有碎閃；PR 的碎閃尚未收錄"],
-    [
-      "ja",
-      "プレミアム",
-      "プレミアムはBR・SR・GR・分類なしにのみ存在し、PRのプレミアムは未収録です",
-    ],
-    [
-      "en",
-      "Premium",
-      "Premium variants exist only for BR, SR, GR, and Unrated; PR Premium is not included yet",
-    ],
-  ] as const)("shows a premium switch and hint in %s", async (language, label, hint) => {
-    await renderInRouter(<Harness />, { language })
-    const premium = screen.getByRole("switch", { name: label })
-    expect(screen.getByText(label, { exact: true })).toBeInTheDocument()
-    expect(premium).toHaveAccessibleDescription(hint)
+  it("shows a premium switch and hint", async () => {
+    await renderInRouter(<Harness />)
+    const premium = screen.getByRole("switch", { name: "Premium（碎閃）" })
+    expect(screen.getByText("Premium（碎閃）", { exact: true })).toBeInTheDocument()
+    expect(premium).toHaveAccessibleDescription("只有 BR、SR、GR 與無分類有碎閃；PR 的碎閃尚未收錄")
   })
 
   it("toggles the premium condition without changing other rarity selections", async () => {

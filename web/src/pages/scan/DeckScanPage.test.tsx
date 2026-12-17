@@ -14,6 +14,7 @@ import { renderInRouter, renderRoutes } from "../../test-utils"
 import { TestAppWorker } from "../../test-utils/app-workers"
 import { memoryCache } from "../../test-utils/cache"
 import { stubCanvas2d } from "../../test-utils/canvas-2d"
+import { serveFiles } from "../../test-utils/fixture-fetch"
 import {
   fakeScanCdn,
   removeScanGpu,
@@ -30,7 +31,12 @@ const SCAN_PARTS = ["runtime-webgpu", "det", "rec"] as const
 
 // ONNX Runtime does not run in jsdom. The stand-in finds no cards, and the test decides when the
 // card finder answers, to catch a reading still running when the photo goes away.
-const finder = vi.hoisted(() => ({ hold: false, card: false, waiting: [] as (() => void)[] }))
+const finder = vi.hoisted(() => ({
+  hold: false,
+  card: false,
+  tiles: 0,
+  waiting: [] as (() => void)[],
+}))
 vi.mock("onnxruntime-web/webgpu", () => {
   class Tensor {
     readonly data: Float32Array
@@ -40,11 +46,11 @@ vi.mock("onnxruntime-web/webgpu", () => {
       this.dims = dims
     }
   }
-  // With `card`, every tile shows one card-shaped box in its middle (cell 16, 16).
+  // With `card`, each of the first tiles shows one card-shaped box in its middle (cell 16, 16).
   const output = () => {
     const heat = new Float32Array(1024)
     const corners = new Float32Array(8192)
-    if (finder.card) {
+    if (finder.card && finder.tiles++ < 6) {
       const at = 16 * 32 + 16
       heat[at] = 0.9
       ;[-3, -4.2, 3, -4.2, 3, 4.2, -3, 4.2].forEach((offset, channel) => {
@@ -127,6 +133,7 @@ afterEach(() => {
   closeScanEngine()
   finder.hold = false
   finder.card = false
+  finder.tiles = 0
   // Answer what is still held: an inference that never settles would keep its engine from freeing.
   for (const answer of finder.waiting.splice(0)) answer()
   prefsStore.set(DEFAULT_PREFS)
@@ -143,13 +150,7 @@ beforeEach(() => {
   stubCanvas2d()
 })
 beforeAll(() => {
-  vi.stubGlobal("fetch", (input: RequestInfo | URL) => {
-    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url
-    const bytes = built.files.get(url.replace(/^.*\/cdn\//u, ""))
-    return Promise.resolve(
-      bytes ? new Response(bytes.slice().buffer) : new Response(null, { status: 404 }),
-    )
-  })
+  serveFiles(built.files)
   vi.stubGlobal("matchMedia", () => ({ matches: false }))
 })
 afterAll(() => {

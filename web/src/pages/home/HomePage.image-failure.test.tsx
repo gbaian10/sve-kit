@@ -6,6 +6,7 @@ import { buildSnapshot } from "../../../scripts/fixture/build"
 import { routes } from "../../app/routes"
 import { prefsStore, recentStore } from "../../settings"
 import { renderRoutes } from "../../test-utils"
+import { serveFiles } from "../../test-utils/fixture-fetch"
 import { TestSearchWorker } from "../../test-utils/search-worker"
 
 const built = await buildSnapshot({ encodeImage: () => Promise.resolve(new Uint8Array([1])) })
@@ -19,18 +20,9 @@ it("keeps recent and suggested rows with the image error label when metadata fai
       .filter((file) => JSON.stringify(file.row_counts).includes("printing_image"))
       .map((file) => file.path),
   )
-  vi.stubGlobal("fetch", (input: RequestInfo | URL) => {
-    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url
-    const path = url.replace(/^.*\/cdn\//u, "")
-    const bytes = built.files.get(path)
-    return Promise.resolve(
-      imagePaths.has(path)
-        ? new Response(null, { status: 503 })
-        : bytes
-          ? new Response(bytes.slice().buffer)
-          : new Response(null, { status: 404 }),
-    )
-  })
+  serveFiles(built.files, (path) =>
+    imagePaths.has(path) ? new Response(null, { status: 503 }) : undefined,
+  )
   recentStore.push("p:bp01-001")
   prefsStore.set({ uiLanguage: "zh-TW" })
   await renderRoutes(routes, { initialEntries: ["/"] })

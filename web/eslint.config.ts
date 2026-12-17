@@ -276,7 +276,7 @@ export default defineConfig(
   },
 
   {
-    files: ["src/**/*.test.{ts,tsx}", "src/test-setup.ts", "tests/**/*.ts"],
+    files: ["src/**/*.test.{ts,tsx}", "tests/**/*.ts"],
     rules: {
       "i18next/no-literal-string": "off",
       "no-restricted-syntax": ["error", ...nonUiRestrictedSyntax],

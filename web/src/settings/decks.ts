@@ -165,7 +165,7 @@ function createDecksStore() {
   }
   const load = () => {
     if (loading) return loading
-    if (channel === undefined && typeof BroadcastChannel !== "undefined") {
+    if (channel === undefined) {
       channel = new BroadcastChannel(CHANNEL)
       channel.onmessage = () => {
         void refresh()

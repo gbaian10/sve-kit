@@ -599,7 +599,7 @@ export function CardList({
   useLayoutEffect(() => {
     const container = scroll.current
     const table = container?.querySelector("table")
-    if (!container || !table || typeof ResizeObserver === "undefined") return
+    if (!container || !table) return
     const update = () => {
       setOverflow(table.offsetWidth > container.clientWidth)
     }
@@ -875,7 +875,6 @@ function ColumnResize({
       )
     }
     update()
-    if (typeof ResizeObserver === "undefined") return
     const observer = new ResizeObserver(update)
     observer.observe(heading)
     if (text) observer.observe(text)

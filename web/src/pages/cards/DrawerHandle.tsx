@@ -22,7 +22,6 @@ export function DrawerHandle({ side }: { readonly side: DrawerSide }) {
       setWidth(Math.round(drawer.getBoundingClientRect().width))
     }
     update()
-    if (typeof ResizeObserver === "undefined") return
     const observer = new ResizeObserver(update)
     observer.observe(drawer)
     return () => {

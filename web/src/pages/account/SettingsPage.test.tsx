@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { appBackgroundDownloads } from "../../data"
 import { DEFAULT_PREFS, prefsStore, recentStore } from "../../settings"
-import { readPrefs } from "../../settings/prefs-read-write"
+import { readPrefs } from "../../settings/prefs"
 import { renderInRouter } from "../../test-utils"
 import { memoryCache } from "../../test-utils/cache"
 import { SettingsPage } from "./SettingsPage"
