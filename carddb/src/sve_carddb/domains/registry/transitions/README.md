@@ -28,7 +28,8 @@ means its envelope is valid; it does not mean these claims have been verified. T
 inputs follow `BuildContext` (program revision and canonical JSON text
 configuration), as required by source-archive §2.2.1.
 
-Builds apply written transitions with `renewal.load_trusted_registry`. The plain
+Builds apply written review renewals and art-use extensions with
+`renewal.load_trusted_registry`, which rejects any other transition. The plain
 `storage.read_registry_files` reader and append planners without a renewal recipe
 reject a nonempty transition directory rather than building from the unmodified
 registry.

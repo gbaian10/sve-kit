@@ -53,6 +53,12 @@ def forbidden_imports(
             )
         )
     }
+    if within(module_name, "sve_carddb.core"):
+        forbidden.update(
+            module
+            for module in imports
+            if module != "sve_carddb" and not within(module, "sve_carddb.core")
+        )
     if within(module_name, "sve_carddb.ingest") and not within(
         module_name, "sve_carddb.ingest.crawl"
     ):
@@ -101,6 +107,7 @@ def test_completed_pipeline_dependencies(path: Path) -> None:
 @pytest.mark.parametrize(
     ("module_name", "source"),
     [
+        ("sve_carddb.core.urls", "from sve_carddb.ingest.crawl import crawl"),
         ("sve_carddb.ingest", "from sve_carddb.ingest.crawl import crawl"),
         ("sve_carddb.ingest.queries", "from sve_carddb.ingest.crawl import crawl"),
         ("sve_carddb.ingest.config", "from sve_carddb.ingest import crawl"),
