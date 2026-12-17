@@ -907,6 +907,8 @@ Look 中所選子集可用 `move: {ref: kept, to: deck, position: top, order: ch
 
 牌庫頂送墓（含對手牌庫）也可帶 `result`，但只供卡片條件讀取，不能當移動輸入或追蹤對象。離開牌庫的卡沒有修正，條件讀其印刷資訊：`cmp: {left: {count: {in: {objects_of: milled, view: before}, not_class: ウィッチ}}, op: ge, right: 1}` 表示「{ウィッチ}でないカードを墓場に置いたなら」（BP17-045）；`kind`、`trait`、`class`、`not_class`、`name`、`name_contains`、`orig_cost_ge` 可組合，多種卡擇一用 `any` 連接多個條件（ECP02-040 依キュート／クール／パッション分別判斷）。看牌後選取再移動的收據（`move: {ref: picked, to: hand, result: taken}`）同樣可讀，表示「〜を公開したなら」（CP02-015）。只接受「至少一張符合／沒有符合」的比較；從場上或其他公開區移動的收據可能帶有場上修正，仍拒絕。
 
+`top.who` 寫 `{owner_of: <正式目標>}` 時，讀選取當下保存的擁有者：目標由對手控制但擁有者是自己，送墓的就是自己的牌庫頂；沒有選到目標就不讀任何牌庫（BP12-023）。
+
 公開場上物件移至 EX 的 `move` 可用 `result: moved`，後續 `if: {cond: {did: moved}, then: [...]}` 只在至少一個成員實際移動成功時執行；選零或目的 EX 已滿不算成功，搬兩張也只執行一次後句。這個子集只接受已綁定的 Move 收據名稱，不接受其他結果種類、過濾條件或前向／分支外引用；一般公開卡與本次已觀察卡移至 EX 時，部分容量另詢問精確剩餘格數；未放入者留在原區且不算成功。
 
 動態數量另接受本次 `destroy: {ref: ..., result: broken}` 的成功回條：`n: {count: {in: {objects_of: broken, view: before}, as: victim, where: {cmp: {left: {player: {master_of: victim}}, op: eq, right: {player: p}}}}}`。只計本次實際從場上被破壞者，按離場前控制者區分，包含隨後消去的 token；破壞失敗不計數，不按目前區域或擁有者重新計算。
@@ -975,6 +977,7 @@ apply:
 私有看牌後，`choose.from: {in: seen, kind: follower, trait: かげろう, except: {in: seen, name: ドラゴンナイト アリフ}}` 可排除同一批已觀察牌中的單一字面名字，並保留其餘種類、特徵條件。它與排除持有者同名的 `not_same_name_as_this` 不同；此例的持有者是進化後異名卡。`except` 的觀察綁定必須相同、名字非空；不開放公開目標、手牌選卡、搜尋、聯集或分組選卡，也不接受和 `not_same_name_as_this` 合用。未選牌仍沿既有 Look receipt 的成功移動差集與排序流程處理。
 
 依能力持有者排除同名時，在同一觀察查詢加 `not_same_name_as_this: true`。它可與卡種、類型及印刷原費一起篩選。若選中的牌要入場，用具名的 `move.result` 記錄實際入場者，再從同一 Look 的餘牌扣除該回條的成功 Before 成員（CP05-090）。
+分組選卡共用的 `from` 會把同名排除套到每一組。原文只排除其中一組時，要確認其他組不可能選到持有者同名的卡才能共用：BP18-104 只修飾透京組，第二組的指定名稱與持有者不同，結果才相同。
 
 移動結果的數值後續可寫 `agg: {of: {in: {follow: placed}}, attr: orig_cost, fn: sum}`（BP13-050）或 `agg: {of: {in: {follow: entered}}, attr: hp, fn: sum}`（BP20-066／PR-548）。生產者限自己的牌庫頂端移動，以及私有 Look 選牌後的移動；`orig_cost` 只讀實際到達 EX 的成員，`hp` 只讀實際入場從者的當前有效體力，包含已生效的數值修正及傷害。數值本身須是這個 `agg`，消費端限 `life.delta` 或同量傷害的 `damage.n`；不開放其他算術包裝、費用／攻擊力、min／max、before、搜尋或建立 token 的結果，也不接受額外集合篩選。
 
