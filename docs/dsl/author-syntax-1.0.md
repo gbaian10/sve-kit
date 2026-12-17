@@ -138,8 +138,7 @@ to_deck 的材料 payload 必填 shuffle:true。discard 的 random 只接受 `{s
 
 ## 5. 表達式、捕捉與選擇器
 
-數值、非歷史條件與收據片段的欄位形狀以 schema 為準；schema 逐 variant 區分必填、互斥與葉參數位置；每個 variant 的 operand 也仍是片段值域，
-不能當作本節完整 Expr／Cond／Sel 或 expanded profile。
+數值、條件與收據的欄位形狀以 schema 為準。
 
 沿用 `count: Sel / count_of / objects_of / bound / power_of / hp_of / cost_of / hand / leader_life / counter / distinct_names / distinct_orig_costs / dice / paid / x_paid / history_count`；算術為 `plus / minus / times / half_up / per: {of, unit}`，二元運算用二元素陣列。增加 `resource / agg / min / max / event / turn_number` 與 `define`，見 §13。`cmp: {left, op: eq|ne|lt|le|gt|ge, right}` 比較數值；Player 同型比較的兩邊須 `{player:PlayerRef}` 且只收 eq/ne。paid、chosen 是 Cond；objects_of 只在列明 operand，不是自由數值；`all / any / not` 組合條件。保留 `exists / on_field / in_zone / leader_life / hand / zone_free / my_turn / opp_turn / construction / standing / acted / evolved / chosen / did / entered_from / played_from` 與 combo、spellchain、necro、awakened、crimson。
 
@@ -165,7 +164,7 @@ ObjectSel 與 CountObjects 分別保留 source 與 counted 角色；
 agg／distinct／count.except 的 CollectionSource 不繼承 counted 參數權限；
 計數 any_of 先去重再數張數。選取位置的 ObjectUnion 只收物件，
 具名 RecipientSel 另納入領袖與至少含一個領袖 limb 的接受者聯集；
-等義聯集與集合形欄位不推定相同 body hash。這些片段不代表完整 Sel 或父動作已完成。
+等義聯集與集合形欄位不推定相同 body hash。
 Sel.top/bottom 不接受，頂部來源使用動作同層 top:DeckSlice；
 「看過的牌之中」使用 in:looked，不重新查詢牌庫頂。動作同層 top 另共用 DeckSlice。
 
@@ -182,7 +181,6 @@ Sel.top/bottom 不接受，頂部來源使用動作同層 top:DeckSlice；
 `result` 可掛所有動作、費用、simultaneous。`count_of` 是指定單位 actual；`objects_of` 預設成功成員的快照，`follow` 才取得可執行的新區引用。`count_of: {receipt, where, view: before|after}` 用有型別材料快照，無資訊按 CR 1.3.6。`did`：卡片移動／建立／公開／抽／找須至少一個實際成功成員；傷害須實際正量；姿態／翻面／counter 需所要求全數實變；pay 是 PaymentComplete；evolve 是 receipt.evolved=true。非預設語意必須使用明示 predicate 並附依據，不通用地用 actual>0。
 
 其中 objects_of 須明示 before／after；「預設成功成員」不授予省略 view 的語義。
-這些仍是片段，不代表完整 Sel、DSL 入口或收據接線已完成。
 
 ## 7. 動作原子
 
@@ -223,7 +221,7 @@ DeckSlice，不另收 ref:{top:…} 別名；費用 banish.top 也共用 DeckSli
 | box / pilot | box:`{ref,until}`；pilot:`{ref}`（目前只准入 this） | I.box-pilot；依 CR 5.31/5.32 的能力及關聯展開 |
 | race / feed / gain_drive / drive_check | race:`{ref,n?}`、gain_drive:`{ref}`；feed/drive_check 尚無接受形狀 | I.meal-race / I.ride-drive / I.drive-check 的對應規則程序 |
 | play_card / play_ability | `{ref}`（cost?:0；其餘費用覆寫尚不接受） / `{of,trigger或ability,cost_policy?}` | I.play-card / I.play-ability；內層獨立 execution |
-| delayed | `{on,do,targets?,optional_cost?,x?,define?,aggregation?,next_only?,until?}` | I.delay；無期限只一次，有期限預設各次；不收 line/result，詳能力矩陣 |
+| delayed | `{on,do,targets?,optional_cost?,x?,define?,aggregation?,next_only?,until?}` | I.delay；無期限只一次，有期限預設各次；不收 line/result |
 | player_effect / apply | `{who,effect,until?}` / `{on,effect,until?}` | I.install-effect，分玩家與物件範圍；不是 I.grant |
 | win / skip_turn / extra_turn | `{who}` | I.game-result / I.schedule-turn |
 | make_type | `{on,type,until?}` | I.modify SetKind；不隱式失去能力 |
