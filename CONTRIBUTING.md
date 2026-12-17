@@ -361,9 +361,8 @@ workflow steps and does not depend on local mise configuration.
 | `SVE_R2_ACCESS_KEY_ID`, `SVE_R2_SECRET_ACCESS_KEY` | R2 credentials | publish upload/remote GC SDK | Required for remote execution only; no default; keep secrets outside the repo |
 | `R2_ACCOUNT_ID`, `R2_DEV_BUCKET` | R2 account and target bucket | publish upload/remote GC | Execution requires CLI or env; no default |
 | `SVE_PREVIEW_CONFIGURED` | Browser preview-root flag | Vite → Web UI | Derived by Vite; do not configure manually |
-| `SVE_VOICE_ORIGIN` | Planned voice source selection | No implemented reader (build-db design only) | Unimplemented; no default |
 
-`SVE_CDN_DIR` has been replaced by `SVE_EXPORT_DIR`. HTTP tuning defaults and
+HTTP tuning defaults and
 validation stay in carddb `ingest.config.Settings`, rather than being duplicated in mise.
 Local paths and R2 credentials must never be injected into browser code.
 
@@ -385,7 +384,6 @@ The Git hooks run the quick checks on every commit and push. `pytest`, `cargo-te
 are manual hooks, because a full run takes minutes; CI runs each of them when a pull request changes
 that component or a shared input. The Python manual hook enforces 90% combined line and branch
 coverage; Rust tests enforce 90% line coverage for both project and fork PRs.
-Python project and fork PRs use the same complete test scope and 90% combined line and branch threshold.
 publish has its own 92% combined line and branch coverage gate, including fork PRs,
 and requires no private test data.
 Direct `pytest` runs do not enable coverage, so you can run selected files or tests without the
@@ -393,36 +391,14 @@ full-suite gate; use the Python manual hook for the complete coverage check.
 Web tests enforce 85% branch coverage (`coverage.thresholds` in `web/vite.config.ts`) when CI runs
 Vitest with `--coverage`; local `vitest` runs do not enable it.
 
-carddb and publish tests each use their own session-wide isolation guard. It supplies a temporary
-`SVE_DATA_DIR` and requires file-backed SQLite databases and source writes to stay
-under the pytest temporary root, including resolved symlink targets. An unset or
-non-temporary `SVE_DATA_DIR` is rejected before data I/O. Each xdist worker permits
-the shared pytest run root for immutable fixture templates. Standard-library
-temporary directories also use this isolated root, rather than the ambient system
-temporary directory. SQLite in-memory
-databases, coverage data files and Python bytecode caches remain available;
-these artifact exceptions do not permit arbitrary manifest files outside the
-temporary root. Bytecode caches under any `__pycache__` directory are allowed,
-including importlib's temporary `.pyc.<id>` files, so a first import of a standard
-library or dependency module can populate its cache.
-
-Use `httpx.MockTransport` or a localhost fake server. Default HTTP transports
-reject external URLs before DNS, and a Python audit hook also rejects external
-DNS, TCP and UDP operations. The audit hook and HTTP patches belong to the test
-session, so an individual test's `monkeypatch.undo()` cannot remove them. The
-guard checks both UDP `sendto` and `sendmsg`; filesystem Unix sockets are allowed
-only under the pytest temporary root, including at bind time. Abstract Unix
-socket addresses are outside the supported scope. Do not modify the session
-guard's private state or remove its session patches.
-
-Known limits: SQLite `ATTACH` and `VACUUM INTO` bypass the connection audit;
-`os.mkfifo` has no covered audit event; and an `open` audit event omits `dir_fd`,
-so relative open paths are checked against the current working directory.
-Tests must not use these operations to access paths outside the temporary root.
-Already-open file descriptors are not revalidated for each write. The
-guard covers Python I/O in each pytest worker; it is not an operating-system
-sandbox for subprocesses. Existing Git fixture subprocesses operate offline on
-synthetic repositories. Do not add tests that invoke external network tools.
+carddb and publish tests each run under a session-wide isolation guard. It supplies a
+temporary `SVE_DATA_DIR` and rejects SQLite databases and source writes outside the
+pytest temporary root (including resolved symlink targets) as well as external network
+access. Use `httpx.MockTransport` or a localhost fake server, and do not modify the
+guard's private state or remove its session patches. The guard covers Python I/O in
+each pytest worker; it is not an operating-system sandbox, so do not add tests that
+invoke external network tools or reach other paths through SQLite `ATTACH` or
+`VACUUM INTO`.
 
 carddb tests follow the source layers under `carddb/tests/`: `core`, `contracts`,
 `ingest`, `parse`, `build`, `domains/<domain>`, `images`, `export` and `workflows`.
@@ -449,95 +425,26 @@ prek run --hook-stage manual web-test     # web Vitest (CI runs test:prepared af
 
 ### CI tests and summaries
 
-CI keeps the existing component jobs and the required `ci-ok` gate. The `python` and `rust`
-jobs run the component's hooks (and the publish tests). The single `python-tests` job runs
-carddb pytest with its 90% combined line and branch coverage gate, `--durations=30` and JUnit.
-Grouping tests by file lets each worker reuse expensive fixtures, and independent
-fresh-interpreter imports can run across workers.
+CI runs the component jobs selected by the changed paths and gates them on the
+required `ci-ok` job; `.github/workflows/ci.yml` and the scripts in `.github/ci/`
+document each job. The coverage gates are the ones listed above. Codecov statuses are
+informational, and a failed or slow upload never fails a job.
 
-`rust-tests` uses three parallel shards. `.github/ci/rust_tests.py --shard=I/N` lists the
-whole workspace, picks names by hash and passes them to libtest with `--exact`.
-The Rust shards compile dependencies with `opt-level = 2` (`profile.dev.package."*"`,
-which excludes workspace members) to speed up parsing the large public inputs.
-Every workspace crate stays unoptimised and instrumented, and the report excludes
-dependency sources. Each shard records how many tests it collected and selected.
-Its summary fails if any selected test did not report a result. `rust-coverage` checks
-that the shards together ran every collected test exactly once. LLVM counts lines per
-function, so each shard ships its merged profile, the coverage sections of its test
-objects and the exact `llvm-cov export` filter cargo-llvm-cov used
-(`.github/ci/rust_coverage.py`). `rust-coverage` requires identical objects and verifies
-that llvm-cov reproduces each shard's totals before merging the profiles and applying
-the 90% line gate to llvm-cov's own total.
+Draft pull requests run only the quick checks (repository hooks and the title).
+Component jobs are skipped and `ci-ok` fails with a note that tests were not run.
+Marking the PR ready for review starts the full run, which decides `ci-ok`.
 
-Web CI generates and verifies the battle contract, then restores or builds the WebAssembly
-engine for formatting, lint, types, Vitest, dependency checks and the Vite build. The
-engine cache holds the generated engine and bindings from a build with no card export.
-An exact key covers the Rust and schema inputs, toolchain and wasm-bindgen versions, and
-Bun build inputs. A miss saves the build before the later checks run: a PR's save stays in
-that PR's scope, and PRs also restore what `main` saved. The separate `engine-wasm` job builds and measures WASM on Rust changes that skip Web CI.
-Local manual test hooks run the whole suite at once. The hook ownership table marks direct
-steps so prek skips them.
+Open **Actions → a workflow run → Summary** for test totals, timings, coverage and a
+**Failed tests** section with the repository path and line of each failure. Raw test
+output and JUnit may contain official card wording: they stay in runner temporary
+files, are never uploaded or cached, and summaries omit failure messages and
+parameter values.
 
-CI uploads carddb, Web and Rust coverage (file names and line hits, no card text) and the
-Web bundle size to Codecov. `python-tests` uploads its own coverage report and
-`rust-coverage` uploads the merged Rust report. Codecov statuses are informational.
-The gates run in the test and coverage steps; a failed or slow upload never fails the job,
-and each upload step has its own timeout.
-The carddb pytest results go to Codecov Test Analytics only after `.github/ci/junit_public.py` rewrites them:
-parameters become a short hash, failure messages and captured output are dropped, because the raw JUnit
-can hold card wording. The Web results come from `web/scripts/ci/public-junit-reporter.ts`, which names
-a case by a hash of its title and records each Vitest retry as a failed attempt, so tests that pass only on
-retry show up as flaky (`--retry=2` hides them from the built-in reports).
-
-Changes to DSL author files, named bodies and their index run `author-data` and the Rust
-suite. The focused Python job covers cases that read the checked-in author files. The Rust
-input generator also validates the complete author inventory. Changes that also select
-the full Python suite get those cases through `python-tests`. The fresh-interpreter
-import matrix runs for Python code, dependency, toolchain and CI changes.
-
-Draft pull requests run only the quick checks (repository hooks and the title). Component
-jobs are skipped and `ci-ok` fails with a note that tests
-were not run. Marking the PR ready for review starts the full run, which decides `ci-ok`.
-
-Repository-wide hooks normally check changed files on pull requests and pushes to `main`.
-The gitleaks scan still covers the whole commit range. Changes to shared
-hook configuration, workflow/action metadata or Python lock inputs trigger a full scan, as do
-schema input deletions or renames. The `full_scan_inputs` list in `.github/workflows/ci.yml`
-includes mise, Markdown, EditorConfig, Git attributes, gitleaks, Ruff, Taplo and uv settings.
-Other deletions and renames run the link check over all Markdown files.
-Python changes run `ruff-check` over all Python files because module changes can affect untouched imports.
-
-Open **Actions → a workflow run → Summary** for test totals, passed/skipped/failed counts,
-elapsed time and coverage. Python and Web include the slowest 30 cases and counts/time per
-source file. Case times include setup/teardown and overlap under parallel execution; they
-are not wall time. Rust reports aggregate test-binary counts/time and build/coverage wall time.
-Each Rust shard has its own test summary. `rust-coverage` adds the shard totals and merged coverage.
-Rust per-case timings are not collected by the stable libtest reporter.
-The **Failed tests** section lists all reported failures regardless of duration. It shows
-the repository path and line from the traceback or panic when available, plus a fixed
-failure description. The test function, Web case ordinal or Rust libtest path identifies
-the case.
-
-Raw test output and JUnit may contain official card wording. They stay in runner temporary
-files, are removed after the job and are never uploaded or cached. Each passing Rust shard
-passes its coverage profile, the objects' coverage sections (function names, source paths
-and counters) and test counts to `rust-coverage` as a one-day workflow artifact. Summaries omit raw failure
-messages, assertion operands, captured output, parameter values and arbitrary Web case
-descriptions. A missing report is reported explicitly and cannot make a failing test step pass.
-
-Every job uses GitHub-hosted `ubuntu-latest`. **Before merging, the PR must be rebased onto
-the latest `main` and its CI must be green**; the ruleset does not enforce this prerequisite,
-so the maintainer and merge coordinator must check it.
+**Before merging, the PR must be rebased onto the latest `main` and its CI must be
+green**; the ruleset does not enforce this prerequisite, so the maintainer and merge
+coordinator must check it.
 
 `CI_PYTEST_WORKERS` is an optional repository variable, default `4`, accepted range `1`–`4`.
-CI uses at most four workers for pytest, Cargo and Vitest. Each Rust shard builds the same
-binaries because a shared build would add a sequential job and a large artifact to the
-critical path. Concurrency cancels older PR runs. Dependency caches are written on `main`
-and read by PRs. Each hook cache is restored,
-prepared and saved separately to keep prek environments separate by job. Rust target caching remains
-enabled: official test data is read at runtime and is not embedded in the compiled tests.
-Official test content, raw reports and output are never cached. Checkout explicitly cleans
-the workspace so test execution does not depend on a previous job's outputs.
 
 ### Official fixtures and fork PRs
 
@@ -547,39 +454,15 @@ and `official_en/`. `official-pages.json` retains their original file and field 
 All project and fork runs execute these cases alongside the synthetic boundary tests.
 
 Rust uses a temporary JSONL generated by carddb from the admitted `card-data/` and
-the regional batches in `tests/engine/card-input.json`. It contains all current JP
-printings and the EN printings of cards with a reviewed absence of JP printings.
-The engine applies authored effects, rule names and token selection to the test
-catalogue. Update the batch pin explicitly when changing
-the test baseline. `.github/ci/rust_tests.py` writes the inputs to a private temporary
-folder, replaces any inherited `SVE_TEST_SNAPSHOT`, runs Cargo, and removes the
-temporary data. CI always generates them fresh. Locally it first hashes the generator
-inputs, including file paths and bytes, directory paths and node kinds (`INPUTS` in
-the script: `card-data/`, `authored/`, `dsl/`, the batch pin, `carddb/src/`, the
-`carddb/tests/` package with `support/`, `carddb/pyproject.toml`,
-`publish/pyproject.toml`, and the workspace `pyproject.toml` and `uv.lock`) and copies a pair generated from identical files and directory
-layout instead of generating again. A pair is kept under
-`${XDG_CACHE_HOME:-~/.cache}/sve-kit/engine-inputs` (newest 8), only when the inputs
-hashed the same before and after generation. A missing
-input, unreadable directory, symlink or other nonregular input still fails. Bytecode
-cache directories and the hatch-vcs `carddb/src/sve_carddb/_version.py` (written when
-uv installs carddb; its version is exposed by the package but not used in the
-generated inputs) are ignored. Cache copies, publication and pruning share a local
-lock so concurrent worktrees cannot delete a pair while it is copied; generation
-and staging copies run outside that lock. Delete that folder to force a fresh
-generation when no wrapper is running. Both the manual `cargo-test` hook and the CI
-shards use the script. Project and fork PRs run the same complete
-workspace with the 90% line coverage gate, without private credentials. Direct
-Cargo snapshot tests fail if the generated input is missing; they never skip.
-
-The permanently private repository keeps its old JSONL, 19 original files and full
-history; do not delete, publish or rewrite it. Python does not read that repository.
-The 16 public SVE fixtures retain their field-level hashes, and synthetic SV1/SVWB
-pages exercise the other parser shapes without copying third-party wording.
-Project and fork Python runs execute the same public fixtures and synthetic tests
-with the complete 90% combined line and branch coverage gate. Generated JSONL,
-official test content and raw test logs are not stored in Actions caches or uploaded
-as artifacts.
+the regional batches in `tests/engine/card-input.json`: all current JP printings and
+the EN printings of cards with a reviewed absence of JP printings. The engine applies
+authored effects, rule names and token selection to the test catalogue. Update the
+batch pin explicitly when changing the test baseline. `.github/ci/rust_tests.py`
+writes the inputs to a private temporary folder, runs Cargo and removes them. CI
+always generates them fresh; local runs reuse a pair generated from identical inputs
+(see the script). Delete `${XDG_CACHE_HOME:-~/.cache}/sve-kit/engine-inputs` to force
+a fresh generation when no wrapper is running. Direct Cargo snapshot tests fail if
+the generated input is missing; they never skip.
 
 Now and then, and before a release, run the mutation test. Every surviving mutant
 is a bug the tests would not notice; add a test, or explain why it cannot change behaviour:

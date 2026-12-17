@@ -145,7 +145,7 @@ interface QueryState {
 
 原則：**疊層只在背景可以從 URL 重建時呈現，否則整頁。** 不依賴記憶體內的結果陣列。
 
-- 結果項目 `ResultItem = { key: ResultKey; printingId: PrintingId }`（`domain/query/apply.ts`）：`key` 依 `unit` 是 card／art／printing 的 ID，
+- 結果項目 `ResultItem = { key: ResultKey; printingId: PrintingId }`（`domain/search.ts`）：`key` 依 `unit` 是 card／art／printing 的 ID，
   `printingId` 是這一格實際打開的代表版次。結果順序是純函數：同一份快照、同一個 URL 一定得到同一個序列。
 - 從列表或建議清單開卡時 `navigate` 帶 `state = { background, source: "results" | "suggest", pages, resultKey }`：`background` 是列表當時的
   search string（`source=suggest` 時只有 `?q=`，序列＝建議清單的順序）；`pages` 是列表已載入的頁數。
@@ -169,7 +169,7 @@ interface QueryState {
 | 偏好                           | `settings/prefs.ts`：一個 `Prefs` 物件、`useSyncExternalStore`、localStorage `sve-kit:prefs`（有版本欄、無效值回預設、讀寫都 try／catch） |
 | 最近查看                       | `settings/recent.ts`：最多 8 筆                                                                                                           |
 | 牌組                           | `settings/decks.ts`：IndexedDB 資料庫 `sve-kit-decks`（每副一筆，以 `id` 為鍵）；讀回時逐筆驗證，壞掉的跳過；「清除本機資料」不刪它       |
-| 快照載入狀態與索引             | `data/status.ts` 的 store，`useSnapshot()`／`useCard()`／`useDetail()` 訂閱                                                               |
+| 快照載入狀態與索引             | `app/snapshot.ts` 的 hooks（`useActiveSnapshot()`、`useSearch()`、`useListView()` 等）                                                    |
 | 篩選面板開合                   | 偏好 `filterPanelOpen`（§3 `Prefs`）；條件本身在 URL，按鈕即時生效                                                                        |
 | toast                          | React state／context，離開頁面即丟                                                                                                        |
 
@@ -187,7 +187,7 @@ interface QueryState {
   不在 repo 授權範圍內），不走 CDN。
 - **預覽快照**（快照格式 §4.2）：另一個根目錄（`SVE_PREVIEW_DIR`）、`data_version` 帶 `preview-` 前綴、不寫版本索引。reader 明確選擇資料根：
   `data/` 的所有狀態與快取以根目錄 base 為 key（`createSnapshotClient(base)`），切換根目錄＝換一個 client，記憶體內不混用；日後 IndexedDB／
-  CacheStorage 的 namespace 同樣帶 base 與 `data_version`。畫面上 `data_version` 帶 `preview-` 前綴時顯示「預覽資料」。預覽的清單入口由快照格式定義；本文不指定入口路徑，由 `data/versions.ts` 實作。
+  CacheStorage 的 namespace 同樣帶 base 與 `data_version`。畫面上 `data_version` 帶 `preview-` 前綴時顯示「預覽資料」。預覽的清單入口由快照格式定義；本文不指定入口路徑，由 `data/client.ts` 實作。
 
 ### 4.2 載入順序與驗證鏈
 
@@ -223,15 +223,13 @@ interface QueryState {
 - TS 邏輯值與索引存於 `data/store.ts`；文字呈現由 `data/annotated-text.ts` 依精確 owner 取得，
   Unicode scalar ranges 在呈現邊界轉成 UTF-16，不正規化原始文字。必要 FK 與 annotation 閉包驗證遵守公開契約。
 
-### 4.4 索引（`data/store/`）
+### 4.4 索引（`data/store.ts`）
 
 基本目錄先建所選區全部卡／面、版次輕量定位、正規化卡號 → 版次、current／暫顯／共同名稱與可用翻譯、基本 facet（職業、種類、費用、攻擊、體力、類型、卡包、特殊種類）。
 稀有度／異圖、商品收錄、機制三態（§4.6）、Q&A／勘誤各依用途完整載入後補索引，分別保留未備妥狀態。介面 `CardIndex` 固定；實作可由 `Map`／陣列換成 TypedArray posting lists＋唯一字串池（快照格式 §3.1）而不改呼叫端。`size-budget.md` 的記憶體門檻以目標手機實測為準。
 
 ### 4.5 詳情分片、文字與定位
 
-- `details.ts`：`loadShard(key)` → 解碼 → 驗拒絕條件 → `row_index` 對回精確 base fragment 的列（`printing.faces` 用 `face_ordinal`）；LRU。
-- `text.ts`：`textOf(unitId)` 先查基本目錄，再查已載入的詳情片；沒載入時回「未載入」，與完整查找後不存在分開（[公開 annotation §4.1](../schema/export/public-annotation.md#41-三種就緒狀態與部分-reader)），呼叫端顯示載入中。
 - **定位**：快照格式允許同 family 依 ID bucket 拆成多片，所以「一個 owner → 一個檔」不成立。`Locator.shardsFor(kind, ref) → fileKey[]`
   回傳候選檔集合（`kind` 是分片種類，`ref` 是 owner 或 `text_unit` bucket）；要找某一列時依序載入候選片、用片內索引確認；
   「不存在」只在所有候選片都載入且都沒有時才成立。候選集合如何從快照清單算出由快照格式定義；`Locator` 是唯一知道這個規則的模組。
@@ -267,7 +265,7 @@ interface QueryState {
   效果全文按需交 Worker 載入並掃描整區該用途閉包（去抖、取消舊查詢、顯示進度），完成後回完整結果，不把已掃片的部分命中當完成。冷啟動與看過幾張卡後的結果須一致。
 - 正規化（`domain/normalize.ts`）：NFKC、大小寫折疊、去空白與連字號差異；卡號寬鬆比對（`bp01-51`、`BP01 051`、`BP01-051EN` 都命中）。
   `search_alias.normalized` 的規則要與匯出器（`config.search.normalizer_version`）一致。
-- 篩選 `domain/query/apply.ts`：`QueryState` × `CardIndex` → `ResultItem[]`；合併印刷時代表版次優先選符合目前卡片版本與條件者，其次依卡號。
+- 篩選 `domain/search.ts` 的 `apply`：`QueryState` × `CardIndex` → `ResultItem[]`；合併印刷時代表版次優先選符合目前卡片版本與條件者，其次依卡號。
 
 ### 4.8 假資料與三層防漂移
 
@@ -284,10 +282,10 @@ interface QueryState {
 
 - 介面文字走 i18next；`zh-TW` 是參考形狀，其他語言 `satisfies Messages`，key 齊全由型別檢查；另有靜態檢查：三語同 key 的插值集合一致、
   `zh-TW` 不含維護清單內的簡體專用字。數量與日期用 `Intl`。
-- 卡面語言模型 `domain/textLanguage.ts` 的 `resolveFaceText({ edition, uiLanguage, face, revision, prefs })`，實作快照格式 §5 的矩陣：
+- 卡面語言模型實作快照格式 §5 的矩陣：
   卡片版本決定原文與卡圖，介面語言決定譯文列；日／英介面不回退繁中；機器翻譯與本站翻譯都標「非官方」（樣式不同）；缺譯有提示文字，不出現空白；
   切英版但無對應時提示「尚未發行英文版」且卡圖維持日版。
-- 卡文渲染 `domain/cardText.ts`：`{記號}`、`{コストN}`、`【關鍵字_N】`、`\n` 切成片段；記號表來自快照 `text_symbol`、關鍵字來自 `keyword`，不寫死。
+- 卡文渲染（`domain/textMarkers.ts`）：`{記號}`、`{コストN}`、`【關鍵字_N】`、`\n` 切成片段；快照尚無 `text_symbol` 列，記號以官方圖示檔名對應。
   記號顯示官方圖示（`aria-label` 用 `localizations`）；關鍵字是可點方塊，點了就地解說並提供「找有此關鍵字的卡」。
 - 日文文字節點加 `lang="ja"`。
 
@@ -370,7 +368,7 @@ interface QueryState {
 ## 11. 與其他部分的接點
 
 - **卡表管線**：快照格式是契約，前端不對格式未規定的地方另作假設；格式改變時同步改 `data/format-v3/`、版本入口與 `Locator`。
-- **建牌**：同一個搜尋工作區加牌組面板；列表元件預留每張卡的動作列插槽，`useBlocker` 處理離開編輯頁。
+- **建牌**：同一個搜尋工作區加牌組面板；列表元件預留每張卡的動作列插槽。
 - **上線**：登入、PWA（Service Worker、CacheStorage、IndexedDB 索引持久化，namespace 帶根目錄與 `data_version`）、正式部署
   （`VITE_CDN_BASE` 指向 CDN 網域）。
 

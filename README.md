@@ -127,83 +127,9 @@ $SVE_DATA_DIR/
 
 ## Development
 
-### Adding reviewed JP and EN errata sources
-
-`crawl errata-new --urls reviewed-errata-urls.json` accepts a JSON array of exact
-HTTPS announcement URLs on `shadowverse-evolve.com/errata/<slug>` (JP) or
-`en.shadowverse-evolve.com/errata/<slug>` (EN). The entire selection must pass
-validation before a manifest is opened or a request is made. Preserve original
-card-page hrefs when preparing the selection; reject unexpected hosts, path
-shapes or trailing junk, and report them for maintainer review instead of
-guessing or silently repairing URLs. Validate the selection with `--dry-run` first; live fetching requires the maintainer's separate
-authorization. This entry point adds sources only: it skips trusted existing
-sources without changing their metadata and stops on damaged, missing, archived,
-or conflicting existing destinations. It never repairs or overwrites them.
-
-Every request uses the configured browser User-Agent and a gap of at least two
-seconds. Retryable failures get at most three attempts, then that URL is reported
-as failed and the next selected URL is tried. Access denial, repeated rate limits,
-the circuit breaker, and **any redirect** stop the run. A redirect to another
-selected URL also stops: review its destination before changing the selection;
-trailing slashes are not inferred. Page links and images are never fetched.
-
-Bodies require HTTP 200, HTML media type, valid UTF-8 and a nonempty `title`.
-The exact layout chain is
-`div.st-Container > div.st-Container_Inner > div.sw-Lower > div.sw-Lower_Wrapper`,
-with a direct `div.sw-Lower_Heading > h1.sw-Ttl` and `div.sw-Lower_Container`.
-JP requires the container's direct
-`div.eratta-Detail > div.eratta-Detail_Inner`; EN uses
-`div.errata-Detail > div.errata-Detail_Inner`. Inside that detail, both a direct
-`div.heading > h1.ttl` and `div.contents.sw-Txtarea` must have nonempty text.
-The JP `eratta` spelling is intentional. Shared layout alone, generic
-`main`/`article`/`.entry-content`, index tables and error pages do not qualify.
-This validates structure only, not a correction's meaning, dates or card scope.
-The command stores exact body bytes under `raw/jp/errata/` or `raw/en/errata/`,
-with the URL's corresponding manifest region and kind `errata`. It prints
-metadata only, does not discover links, import formal errata or change card text.
-
-The JP detail selector was checked offline against a saved research detail
-page, while saved JP index/404 and EN index pages are rejected. This does not
-verify the current live JP page. **No saved EN detail page was available:**
-EN's detail class names are inferred from the EN index's corresponding
-`errata-*` template and remain unverified. Once live fetching is separately
-authorized, first dry-run each reviewed regional selection, then fetch **one**
-JP URL and, independently, **one** EN URL in separate pilot runs. Check stored
-raw, manifest metadata and structure offline, seal and independently back up
-each regional pilot batch, and pass its restore check before fetching that
-region's remaining URLs. If a pilot fails or redirects, stop and report
-metadata only; do not loosen validation or retry the rest. A rejected body is
-not saved by this command. Retain failed fetch logs and backups: a reviewed
-fix can append a new attempt for a still-new URL; it never edits the failed
-observation or treats it as an unfinished request.
-
-This entry point holds the shared manifest lock and refuses unfinished requests,
-raw temporary files, or configured archive work. It never runs general crawl
-recovery or archive cleanup. Before publication, caught interruptions clean only
-the temporary file created by this write. Published raw files are complete and
-installed without replacing any existing destination. A hard process kill can
-leave a private temporary file; an interruption between publication and manifest
-commit can leave a complete unregistered raw. The next run refuses these states
-and requires a separately reviewed recovery, rather than deleting or overwriting
-them.
-
-Recovery belongs to the maintainer or a named operator under a separately
-reviewed plan. There is currently **no scoped errata recovery command**. Do not
-run ordinary `crawl` (including resume/repair) or `refresh` to clear the blockage,
-delete a lock, remove raw files, or restore an older manifest over the live one.
-Preserve the interrupted state, create a new locked manifest backup, inspect
-the closed backup and affected files offline, then request a recovery tool
-limited to the reviewed request IDs, URLs, paths and hashes. The detailed
-[recovery procedure](docs/schema/ingest/refresh-operation.md#勘誤新增入口中斷後的處置)
-requires evidence preservation, synthetic rehearsal and explicit maintainer
-approval before any recovery writes.
-
-The operator must back up the manifest before and after the run, then seal the
-reviewed `jp:errata` and/or `en:errata` scopes, back up its closure and verify this batch with
-`archive restore-check`; these operations are explicit and are not performed by
-`errata-new`. See [source archive](docs/schema/ingest/source-archive.md) and
-[protected fetching](docs/schema/ingest/refresh-operation.md). Official bodies stay
-outside git, tests, reports and public snapshots.
+Adding reviewed JP and EN errata sources (`crawl errata-new`), its pilot runs and
+interruption handling follow [protected fetching](docs/schema/ingest/refresh-operation.md)
+and the [pack intake procedure](docs/operations/pack-intake.md).
 
 ```bash
 uv --directory carddb sync          # install dependencies

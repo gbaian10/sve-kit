@@ -635,13 +635,7 @@ page (after the drawer was opened and closed once) returns to the same viewport 
 focus on its cell. It exits non-zero on any failed check and writes `drawer-check.json` when
 `--out` is given.
 
-## Not set up yet
-
-Added once pages exist:
-
-- `@axe-core/playwright`
-- First-load size budget script
-- Component tests that the jsx-a11y component mapping (`CardImage`, `Link`, `Button`) matches the rendered DOM
+## Third-party licenses
 
 Production builds include `third-party-licenses.md` from Vite's dependency license reporting.
 The dependency report includes the MIT notices for p-queue,

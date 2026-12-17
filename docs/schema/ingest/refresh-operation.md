@@ -29,7 +29,9 @@
 既有不可信來源、目的檔案或未完成任務則停止。即使四項設定完整，也不自動封存或備份；
 部分配置仍在開啟 manifest、連網前拒絕非 dry-run 執行。真實抓取須另獲維護者授權，
 操作方須在抓取前後備份 manifest，抓取後明確 seal 對應 scope、獨立 backup 與本批 restore-check。
-URL、轉址、重試與中斷限制見 [README](../../../README.md#adding-reviewed-jp-and-en-errata-sources)。
+每個請求帶設定的瀏覽器 User-Agent，間隔至少兩秒；可重試的失敗至多三次，之後回報該 URL 失敗並續試下一則。
+存取被拒、反覆限流、斷路器與**任何轉址**都停止整次執行；轉到清單中另一則 URL 也停止，須先審查目的地再改清單，不推定尾端斜線。
+不抓頁內連結或圖片。
 
 ### 勘誤新增入口的單一 URL 試跑
 
@@ -43,7 +45,7 @@ JP 存 `raw/jp/errata/`，EN 存 `raw/en/errata/`，kind 均為 `errata`。
 正文須符合 `st-Container` → `st-Container_Inner` → `sw-Lower` → `sw-Lower_Wrapper` 的直接子節點鏈，
 具有非空 `sw-Lower_Heading > h1.sw-Ttl`，及直接 `sw-Lower_Container` 內的正文 detail／inner：
 JP 是 `eratta-Detail > eratta-Detail_Inner`（拼字依已保存樣本），EN 暫採同系列的 `errata-Detail > errata-Detail_Inner`。
-inner 內須有非空的直接 `heading > h1.ttl` 與 `contents.sw-Txtarea`；`title` 亦須非空。
+inner 內須有非空的直接 `heading > h1.ttl` 與 `contents.sw-Txtarea`；回應須為 HTTP 200、HTML 媒體類型與有效 UTF-8，`title` 亦須非空。
 共享外框或一般 `main`／`article`／`.entry-content` 不足以放行索引、首頁或錯誤頁。
 
 JP 選擇器已唯讀比對一份研究正文 HTML；研究 JP 索引／404 與 EN 索引均被拒絕。
