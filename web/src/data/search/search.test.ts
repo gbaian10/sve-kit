@@ -2268,6 +2268,39 @@ it.each(["jp", "en"] as const)(
   },
 )
 
+it("shows the same default first page before and after the printing supplement", async () => {
+  const h = harness()
+  const print = (built.manifest["files"] as JsonObject[]).find(
+    (file) => file["purpose"] === "print" && file["region"] === "jp",
+  )
+  if (!print) throw new Error("fixture has no printing supplement")
+  const release = h.served.hold(stringValue(print["path"]))
+  const result = () => {
+    const current = h.status().result
+    if (current.phase !== "complete") return undefined
+    return {
+      total: current.page.total,
+      ids: current.page.items.map((item) => item.printingId),
+    }
+  }
+  try {
+    const custom = h.session.createChannel()
+    h.session.load(base, "jp", "preview")
+    h.channel.view({ state: DEFAULT_QUERY, edition: "jp", limit: 5 }, true)
+    custom.view({ state: { ...DEFAULT_QUERY, secondaryOrder: "desc" }, edition: "jp" }, true)
+    await expect.poll(() => result()?.ids.length, POLL).toBe(5)
+    expect(custom.getStatus().result.phase).toBe("pending")
+    const first = result()
+    release()
+    await h.settled()
+    await expect.poll(result, POLL).toEqual(first)
+    await expect.poll(() => custom.getStatus().result.phase, POLL).toBe("complete")
+  } finally {
+    release()
+    h.session.dispose()
+  }
+})
+
 function sveArtOrigin() {
   const served = origin()
   const manifest = structuredClone(built.manifest)
