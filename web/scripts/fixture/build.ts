@@ -554,16 +554,25 @@ function addKeywords(builder: Builder): void {
   })
 }
 
-function addRules(builder: Builder): void {
+function standardProfile(region: Region): typeof PROFILE {
+  return {
+    ...PROFILE,
+    region,
+    id: `profile:${region}-standard`,
+    revisionId: `profrev:${region}-standard-1`,
+  }
+}
+
+function addRules(builder: Builder, profile: typeof PROFILE): void {
   builder.push("rules_profile", GLOBAL, "bootstrap", {
-    id: PROFILE.id,
-    region: PROFILE.region,
-    format_code: PROFILE.formatCode,
-    name_unit_id: builder.unit(LANGS.ja, PROFILE.name.ja, true),
+    id: profile.id,
+    region: profile.region,
+    format_code: profile.formatCode,
+    name_unit_id: builder.unit(LANGS.ja, profile.name.ja, true),
     revisions: [
       {
-        id: PROFILE.revisionId,
-        effective_from: PROFILE.effectiveFrom,
+        id: profile.revisionId,
+        effective_from: profile.effectiveFrom,
         effective_until: null,
         cr_version_id: null,
         default_copy_limit: 3,
@@ -752,7 +761,7 @@ function addFaces(ctx: CardContext): FaceRevisions {
         attack: face.attack,
         defense: face.defense,
         traits: [...face.traits].sort(compareCodePoints),
-        titles: [],
+        titles: [...(face.titles ?? [])],
         special_kinds: [],
         sections: effectSections(builder, plan.lang, plan.effect),
         translations: sortRows(translations, ["field", "ordinal", "target_lang"]),
@@ -1224,18 +1233,23 @@ async function addCard(ctx: CardContext): Promise<void> {
     }
   }
   if (card.ban) {
+    const region = card.ban.region ?? PROFILE.region
     builder.push("restriction", GLOBAL, "bootstrap", {
       id: `restr:${card.id.slice(2)}`,
-      profile_id: PROFILE.id,
+      profile_id: standardProfile(region).id,
       announced_on: card.ban.announcedOn,
       effective_from: card.ban.effectiveFrom,
-      effective_until: null,
+      effective_until: card.ban.effectiveUntil ?? null,
       kind: "copy_limit",
       state: card.ban.state,
       max_copies: card.ban.maxCopies,
       max_selected_groups: null,
       members: [
-        { rules_name_id: `rn:jp:${card.faces[0]?.id ?? ""}`, choice_option: 0, deck_scope: "all" },
+        {
+          rules_name_id: `rn:${region}:${card.faces[0]?.id ?? ""}`,
+          choice_option: 0,
+          deck_scope: "all",
+        },
       ],
     })
   }
@@ -1867,6 +1881,9 @@ function regionalLocations(fragments: readonly Fragment[], region: string): Json
 
 export async function buildSnapshot(options: BuildOptions): Promise<BuiltSnapshot> {
   const cards = options.cards ?? CARDS
+  const profiles = [
+    ...new Set([PROFILE.region, ...cards.map((card) => card.ban?.region ?? PROFILE.region)]),
+  ].map(standardProfile)
   const dataVersion = options.dataVersion ?? "20260929T000000Z-0001"
   const publishedAt = options.publishedAt ?? "2026-09-29T00:00:00Z"
   const families = SETS
@@ -1883,12 +1900,14 @@ export async function buildSnapshot(options: BuildOptions): Promise<BuiltSnapsho
     addVocabulary(builder, "rarity", code, text)
   for (const [code, text] of Object.entries(vocabulary.traits))
     addVocabulary(builder, "trait", code, text)
+  const titles = new Set(cards.flatMap((card) => card.faces.flatMap((face) => face.titles ?? [])))
+  for (const title of titles) addVocabulary(builder, "title", title, { ja: title })
   addVocabulary(builder, "frame", "normal", { ja: "通常", zhHant: "一般", en: "Standard" })
   addVocabulary(builder, "frame", "alt", { ja: "特別", zhHant: "特別", en: "Special" })
   addSets(builder, families)
   addStamp(builder)
   addKeywords(builder)
-  addRules(builder)
+  for (const profile of profiles) addRules(builder, profile)
   for (const [seed, card] of cards.entries()) {
     await addCard({
       builder,
@@ -2215,19 +2234,17 @@ export async function buildSnapshot(options: BuildOptions): Promise<BuiltSnapsho
     partitioning: { algorithm: "sha256-mod-v1", bucket_count: 64 },
     coverage: { reviews: [], translations: [], mechanics: [] },
     mechanic_universe_id: digest(canonical(keywordUniverse)),
-    restriction_coverage: [
-      {
-        profile_id: PROFILE.id,
-        from_date: options.restrictionAsOf ?? PROFILE.effectiveFrom,
-        until_date: options.restrictionAsOf
-          ? new Date(Date.parse(`${options.restrictionAsOf}T00:00:00Z`) + 86_400_000)
-              .toISOString()
-              .slice(0, 10)
-          : null,
-        state: options.restrictionCoverageState ?? "complete",
-        source_url: "https://example.invalid/restrictions",
-      },
-    ],
+    restriction_coverage: profiles.map((profile) => ({
+      profile_id: profile.id,
+      from_date: options.restrictionAsOf ?? profile.effectiveFrom,
+      until_date: options.restrictionAsOf
+        ? new Date(Date.parse(`${options.restrictionAsOf}T00:00:00Z`) + 86_400_000)
+            .toISOString()
+            .slice(0, 10)
+        : null,
+      state: options.restrictionCoverageState ?? "complete",
+      source_url: "https://example.invalid/restrictions",
+    })),
     source_windows: [
       {
         kind: "errata",

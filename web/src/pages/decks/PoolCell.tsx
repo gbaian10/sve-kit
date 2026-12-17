@@ -97,6 +97,7 @@ export function PoolCellAction({
     <CountStepper
       count={status.count}
       limit={status.limit}
+      sameNameCount={status.sameNameCount}
       name={name}
       stretch={!compact}
       onChange={(count) => {

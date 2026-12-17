@@ -62,9 +62,11 @@ export function CountPill({
 export function DeckPanel({
   images,
   restrictionStatus,
+  checkDate,
 }: {
   readonly images: ImageIndex | undefined
   readonly restrictionStatus: RestrictionStatus | undefined
+  readonly checkDate: string
 }) {
   const { t } = useTranslation()
   const editor = useDeckEditor()
@@ -181,7 +183,7 @@ export function DeckPanel({
               setPicking({ cardId, section: "leader" })
             }}
           />
-          <DeckProblems restrictionStatus={restrictionStatus} />
+          <DeckProblems restrictionStatus={restrictionStatus} checkDate={checkDate} />
           <DeckStatsView />
           <div className="flex items-center justify-between gap-2 px-1">
             <span className="text-13 font-semibold text-text-1">{t("decks.listTitle")}</span>

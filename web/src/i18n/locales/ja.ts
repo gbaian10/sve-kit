@@ -928,8 +928,8 @@ export default {
       legalWithWarnings: "使用可能（注意あり）",
       problems: "問題 {{count}} 件",
     },
-    restrictionsDate: "禁止・制限：{{date}} の一覧を参照",
-    restrictionsPartial: "禁止・制限：{{date}} の一覧を参照（データ不完全）",
+    restrictionsChecked: "禁止・制限の判定日 {{date}}",
+    restrictionsDate: "一覧の確認日 {{date}}",
     restrictionsUnknown: "禁止・制限データ未確認",
     problemsMore: "ほか {{count}} 件…",
     problemsLess: "折りたたむ",
@@ -976,8 +976,7 @@ export default {
         "トリガーを持つ「{{name}}」のクラスは{{cardClass}}です。リーダーと同じクラス（{{leaderClass}}）のカードを入れてください。",
       triggerIconUnknown:
         "一部のカードにはトリガーアイコンのデータがないため、そのカードのクラス制限は未確認です。",
-      restrictionsUnknown:
-        "公式の禁止・制限一覧が今日の時点まで確認できていません。新しい制限があるかもしれません。",
+      restrictionsUnknown: "判定日の禁止・制限を網羅するデータがありません。",
     },
     cell: {
       notAllowed: "デッキに入れられません",
@@ -988,6 +987,7 @@ export default {
       sideShort: "候補",
     },
     addOne: "{{name}} を 1 枚追加",
+    sameNameCount: "同名 {{count}}/{{limit}}",
     removeOne: "{{name}} を 1 枚減らす",
     pool: {
       scope: "表示範囲",

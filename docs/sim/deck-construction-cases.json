@@ -862,6 +862,33 @@
       }
     },
     {
+      "id": "double-faced-first-face-at-limit",
+      "rule": "6.1.1.4.1",
+      "note": "兩面卡依第 1 面卡名計，進化牌組放 3 張合規",
+      "deck": {
+        "basis": {
+          "kind": "class",
+          "class": "elf"
+        },
+        "leader": "BP01-LD01",
+        "main": [],
+        "evolve": [["BP08-003", 3]],
+        "fill": {
+          "set": "elf",
+          "count": 40
+        }
+      },
+      "context": {
+        "format": "standard",
+        "date": "2026-11-01"
+      },
+      "expect": {
+        "legal": true,
+        "violations": [],
+        "notes": []
+      }
+    },
+    {
       "id": "double-faced-first-face",
       "rule": "6.1.1.4.1",
       "note": "兩面卡以第 1 面卡名計：決意の人形・オーキス 4 張",

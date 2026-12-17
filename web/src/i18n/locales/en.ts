@@ -941,8 +941,8 @@ export default {
       legalWithWarnings: "Playable, with notes",
       problems: "Problems: {{count}}",
     },
-    restrictionsDate: "Restrictions as of the {{date}} list",
-    restrictionsPartial: "Restrictions as of the {{date}} list (incomplete data)",
+    restrictionsChecked: "Restrictions checked for {{date}}",
+    restrictionsDate: "List observed {{date}}",
     restrictionsUnknown: "Restriction data unconfirmed",
     problemsMore: "{{count}} more…",
     problemsLess: "Show fewer",
@@ -988,8 +988,7 @@ export default {
         "“{{name}}” has a trigger icon and is {{cardClass}}. Its class must match your leader’s ({{leaderClass}}).",
       triggerIconUnknown:
         "Some printings have no trigger icon data. The class restriction for those printings has not been checked.",
-      restrictionsUnknown:
-        "The official restriction list is not confirmed up to today; newer restrictions may apply.",
+      restrictionsUnknown: "The snapshot’s restriction coverage is incomplete for the check date.",
     },
     cell: {
       notAllowed: "Cannot be in a deck",
@@ -1000,6 +999,7 @@ export default {
       sideShort: "maybe",
     },
     addOne: "Add one {{name}}",
+    sameNameCount: "Same name {{count}}/{{limit}}",
     removeOne: "Remove one {{name}}",
     pool: {
       scope: "Pool scope",

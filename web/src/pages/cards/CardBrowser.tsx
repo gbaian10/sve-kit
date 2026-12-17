@@ -39,7 +39,13 @@ import { Button } from "../../components/ui/Button"
 import { cn } from "../../components/ui/cn"
 import { Notice } from "../../components/ui/Notice"
 import { Segmented } from "../../components/ui/Segmented"
-import type { ImageIndex, ImageSource, QueryFailure, SearchPage } from "../../data"
+import type {
+  ImageIndex,
+  ImageSource,
+  QueryFailure,
+  RestrictionStatus,
+  SearchPage,
+} from "../../data"
 import { CREDITED_ARTIST, UNCREDITED_ARTIST } from "../../domain/artistFilter"
 import { leaderFrameTokens, tokenKindTokens } from "../../domain/deckLocation"
 import { MECHANIC_RELATIONS, parseMechanicKey } from "../../domain/mechanics"
@@ -102,6 +108,7 @@ export interface CardBrowserProps {
   readonly uiLanguage: UiLanguage
   readonly textLang: TextLang
   readonly query: QueryState
+  readonly restrictionStatus?: RestrictionStatus | null
   readonly onQueryChange: (next: QueryState) => void
   readonly onEditionChange: (edition: Region) => void
   /** "Clear all" buttons; the page decides what else resets (typed text, scope). */
@@ -155,6 +162,7 @@ export function CardBrowser({
   uiLanguage,
   textLang,
   query,
+  restrictionStatus,
   onQueryChange,
   onEditionChange,
   onClearAll,
@@ -181,6 +189,10 @@ export function CardBrowser({
   const prefs = usePrefs()
   const { sets, quickSets, setCounts, rarities } = useSetOptions()
   const printingOptions = usePrintingOptions()
+  const restrictions =
+    restrictionStatus === undefined
+      ? printingOptions?.restrictions
+      : (restrictionStatus ?? undefined)
   const panelId = useId()
   const sidebarId = useId()
   const { page, cells, images, error: queryError, progress, loading: pageLoading, pages } = results
@@ -329,7 +341,7 @@ export function CardBrowser({
       edition={edition}
       onEditionChange={onEditionChange}
       sortControls={<SortControls query={query} onChange={commit} />}
-      restrictions={printingOptions?.restrictions}
+      restrictions={restrictions}
       resultTotal={page?.total}
       onClose={() => {
         onSheetOpenChange(false)
@@ -525,18 +537,16 @@ export function CardBrowser({
       <StatusStrip readiness={readiness} />
       {query.restrictionsOnly && (
         <Notice tone="info" role="status">
-          {!printingOptions?.restrictions || printingOptions.restrictions.state === "unknown"
+          {!restrictions || restrictions.state === "unknown"
             ? t("filters.restrictionsUnknown")
             : t(
-                printingOptions.restrictions.synthetic
+                restrictions.synthetic
                   ? "filters.restrictionsSyntheticDate"
                   : "filters.restrictionsDate",
-                { date: printingOptions.restrictions.onDate },
+                { date: restrictions.onDate },
               )}
-          {printingOptions?.restrictions?.synthetic ? ` ${t("filters.restrictionsSynthetic")}` : ""}
-          {printingOptions?.restrictions?.state === "partial"
-            ? ` ${t("filters.restrictionsPartial")}`
-            : ""}
+          {restrictions?.synthetic ? ` ${t("filters.restrictionsSynthetic")}` : ""}
+          {restrictions?.state === "partial" ? ` ${t("filters.restrictionsPartial")}` : ""}
         </Notice>
       )}
       <div

@@ -1,7 +1,8 @@
 import { createContext, useContext } from "react"
 
 import type { CardRestriction, CardSummary } from "../../data"
-import { SAME_NAME_LIMIT } from "../../domain/deck/construction"
+import { copyLimit } from "../../domain/copyLimit"
+import { SAME_NAME_LIMIT, sameNameCopyLimit } from "../../domain/deck/construction"
 import {
   countOf,
   editDeck,
@@ -23,8 +24,9 @@ interface CardStatus {
   /** Copies in the card's own deck (main or evolve). */
   readonly count: number
   readonly sideCount: number
-  /** The same-name limit its deck shows (3, or what the card text allows); never a cap on adding. */
+  /** The copy limit the stepper shows for this card. */
   readonly limit: number
+  readonly sameNameCount?: number | undefined
   readonly isLeader: boolean
 }
 
@@ -96,6 +98,20 @@ type EditorView = Pick<
 /** The editing actions over one deck; `save` stores each changed deck. */
 export function createDeckEditor(view: EditorView, save: (deck: Deck) => void): DeckEditor {
   const { deck, facts } = view
+  const index = view.construction.state === "ready" ? view.construction.index : undefined
+  type CopyGroup = { count: number; own: number | undefined }
+  const groups = { main: new Map<number, CopyGroup>(), evolve: new Map<number, CopyGroup>() }
+  const singletonExceptions: ReadonlySet<number>[] = []
+  for (const section of ["main", "evolve"] as const)
+    for (const entry of deck[section]) {
+      const card = index?.card(entry.cardId)
+      if (!card) continue
+      if (section === "main" && card.singletonExcept) singletonExceptions.push(card.singletonExcept)
+      const group = groups[section].get(card.name) ?? { count: 0, own: undefined }
+      group.count += entry.count
+      group.own ??= card.copies?.[section]
+      groups[section].set(card.name, group)
+    }
   const change = (patch: Partial<Omit<Deck, "id" | "createdAt">>) => {
     save(editDeck(deck, patch, new Date()))
   }
@@ -106,14 +122,19 @@ export function createDeckEditor(view: EditorView, save: (deck: Deck) => void): 
     const placement = info ? placementOf(info) : "none"
     if (!info || placement === "leader" || placement === "none")
       return { placement, count: 0, sideCount, limit: 0, isLeader }
+    const count = countOf(deck[placement], cardId)
+    const card = index?.card(cardId)
+    const group = card ? groups[placement].get(card.name) : undefined
+    const sameNameLimit = card
+      ? sameNameCopyLimit(card.name, group?.own ?? card.copies?.[placement], singletonExceptions)
+          .limit
+      : SAME_NAME_LIMIT
     return {
       placement,
-      count: countOf(deck[placement], cardId),
+      count,
       sideCount,
-      limit:
-        (view.construction.state === "ready"
-          ? view.construction.index.card(cardId)?.copies?.[placement]
-          : undefined) ?? SAME_NAME_LIMIT,
+      limit: Math.min(sameNameLimit, copyLimit(view.restrictions.get(cardId)) ?? sameNameLimit),
+      sameNameCount: group?.count !== count ? group?.count : undefined,
       isLeader,
     }
   }

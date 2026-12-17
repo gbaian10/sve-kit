@@ -18,8 +18,10 @@ const SHOWN = 6
 /** The deck's construction problems with their CR clause; one about a card scrolls to it. */
 export function DeckProblems({
   restrictionStatus,
+  checkDate,
 }: {
   readonly restrictionStatus: RestrictionStatus | undefined
+  readonly checkDate: string
 }) {
   const { t } = useTranslation()
   const editor = useDeckEditor()
@@ -61,7 +63,11 @@ export function DeckProblems({
             </>
           ) : errors === 0 ? (
             <>
-              <CircleCheck className="size-4 text-success" aria-hidden="true" />
+              {problems.length > 0 ? (
+                <Info className="size-4 text-info" aria-hidden="true" />
+              ) : (
+                <CircleCheck className="size-4 text-success" aria-hidden="true" />
+              )}
               {problems.length > 0 ? t("decks.status.legalWithWarnings") : t("decks.status.legal")}
             </>
           ) : (
@@ -71,13 +77,16 @@ export function DeckProblems({
             </>
           )}
         </span>
-        <span className="text-11 text-text-3">
-          {restrictionStatus === undefined || restrictionStatus.state === "unknown"
-            ? t("decks.restrictionsUnknown")
-            : restrictionStatus.state === "partial"
-              ? t("decks.restrictionsPartial", { date: restrictionStatus.onDate })
-              : t("decks.restrictionsDate", { date: restrictionStatus.onDate })}
-        </span>
+        {editor.construction.state === "ready" &&
+          editor.construction.index.formats.has(editor.deck.format) && (
+            <span className="text-11 text-text-3">
+              {t("decks.restrictionsChecked", { date: checkDate })}
+              {" · "}
+              {restrictionStatus === undefined || restrictionStatus.state === "unknown"
+                ? t("decks.restrictionsUnknown")
+                : t("decks.restrictionsDate", { date: restrictionStatus.onDate })}
+            </span>
+          )}
       </div>
       {unsupported && (
         <button

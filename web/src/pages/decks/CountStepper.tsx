@@ -11,17 +11,17 @@ const FACE =
 /** The explicit "− n ＋" control of every deck card. */
 export function CountStepper({
   count,
-  max,
   limit,
+  sameNameCount,
   onChange,
   name,
   stretch = false,
 }: {
   readonly count: number
-  /** ＋ stops here; omitted, it never stops (construction rules only warn, they never block). */
-  readonly max?: number
-  /** Shown after the count ("n/3"); the rule's limit, not what is left of it. */
+  /** The rule's maximum shown beside the count. */
   readonly limit?: number
+  /** Total includes another card ID with the same construction name. */
+  readonly sameNameCount?: number | undefined
   readonly onChange: (count: number) => void
   /** The card's name for the buttons' accessible names. */
   readonly name: string
@@ -29,6 +29,13 @@ export function CountStepper({
   readonly stretch?: boolean
 }) {
   const { t } = useTranslation()
+  const copies = sameNameCount ?? count
+  const limitTone =
+    limit === undefined || copies < limit
+      ? "text-text-3"
+      : copies === limit
+        ? "text-warning"
+        : "text-danger"
   return (
     <span
       className={cn(
@@ -56,12 +63,18 @@ export function CountStepper({
         )}
       >
         {count}
-        {limit !== undefined && <span className="text-text-3">/{limit}</span>}
+        {limit !== undefined &&
+          (sameNameCount === undefined ? (
+            <span className={limitTone}>/{limit}</span>
+          ) : (
+            <span className={cn("block text-11 leading-tight", limitTone)}>
+              {t("decks.sameNameCount", { count: sameNameCount, limit })}
+            </span>
+          ))}
       </span>
       <button
         type="button"
         className={BUTTON}
-        disabled={max !== undefined && count >= max}
         aria-label={t("decks.addOne", { name })}
         onClick={() => {
           onChange(count + 1)

@@ -291,7 +291,11 @@ describe("DeckImportPage", () => {
       if (route === "/decks/import") fireEvent.change(input, { target: { value: list } })
       const preview = await screen.findByRole("region", { name: "辨識結果" }, { timeout: 25_000 })
       expect(within(preview).getByText("主牌組 2 張・進化牌組 0 張・候補 0 張")).toBeInTheDocument()
-      await user.click(screen.getByRole("button", { name: "建立牌組" }))
+      const create = screen.getByRole("button", { name: "建立牌組" })
+      await waitFor(() => {
+        expect(create).toBeEnabled()
+      })
+      await user.click(create)
       await waitFor(() => {
         expect(router.state.location.pathname).not.toBe("/decks/import")
       })

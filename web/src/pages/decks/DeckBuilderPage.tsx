@@ -21,6 +21,7 @@ import { PageTitle } from "../PageTitle"
 import { CardPool, type PoolScope } from "./CardPool"
 import { CountStepper } from "./CountStepper"
 import { createDeckEditor, DeckEditorContext, useDeckEditor } from "./deck-editor"
+import { deckPoolRestrictions } from "./deck-pool-rules"
 import { DeckPanel } from "./DeckPanel"
 import { DeckSummaryBar } from "./DeckSummaryBar"
 import { DeckSyncStatus } from "./DeckSyncStatus"
@@ -86,6 +87,7 @@ function OverlayDeckAction({ summary }: { readonly summary: CardSummary }) {
     <CountStepper
       count={status.count}
       limit={status.limit}
+      sameNameCount={status.sameNameCount}
       name={name}
       onChange={(count) => {
         if (count > status.count) editor.add(summary.cardId)
@@ -101,6 +103,28 @@ function localDay(now: Date): string {
   return `${String(now.getFullYear())}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
 }
 
+function useCheckDate(): string {
+  const [date, setDate] = useState(() => localDay(new Date()))
+  useEffect(() => {
+    let timer: number
+    const update = () => {
+      window.clearTimeout(timer)
+      const now = new Date()
+      setDate(localDay(now))
+      const midnight = new Date(now)
+      midnight.setHours(24, 0, 0, 0)
+      timer = window.setTimeout(update, midnight.getTime() - now.getTime())
+    }
+    update()
+    window.addEventListener("focus", update)
+    return () => {
+      window.removeEventListener("focus", update)
+      window.clearTimeout(timer)
+    }
+  }, [])
+  return date
+}
+
 function DeckBuilder({ deck }: { readonly deck: Deck }) {
   const { t } = useTranslation()
   const toast = useToast()
@@ -112,7 +136,13 @@ function DeckBuilder({ deck }: { readonly deck: Deck }) {
   const veryWide = useMediaQuery("(min-width: 1440px)")
   const deckSide = useDrawerSide()
   const data = useDeckData(deck.edition)
-  const { facts, restrictions, restrictionStatus, construction } = data
+  const { facts, restrictionStatus, construction } = data
+  const index = construction.state === "ready" ? construction.index : undefined
+  const date = useCheckDate()
+  const restrictions = useMemo(
+    () => deckPoolRestrictions(index, deck.format, date, facts?.cardIds() ?? []),
+    [index, deck.format, date, facts],
+  )
   // The deck's own images come from the search worker: reprints have no image rows on the main thread.
   const { images } = useDeckImages(deck, facts, data.images)
   const [scope, setScope] = useState<PoolScope>("all")
@@ -166,16 +196,8 @@ function DeckBuilder({ deck }: { readonly deck: Deck }) {
   }, [highlight])
 
   const problems = useMemo(
-    () =>
-      construction.state === "ready"
-        ? deckProblems(
-            deck,
-            construction.index,
-            localDay(new Date()),
-            (cardId) => facts?.factsOf(cardId)?.name,
-          )
-        : [],
-    [deck, facts, construction],
+    () => (index ? deckProblems(deck, index, date, (cardId) => facts?.factsOf(cardId)?.name) : []),
+    [deck, facts, index, date],
   )
   const editor = useMemo(
     () =>
@@ -240,13 +262,22 @@ function DeckBuilder({ deck }: { readonly deck: Deck }) {
       summary ? <OverlayDeckAction summary={summary} /> : null,
     [],
   )
-  const panel = <DeckPanel images={images} restrictionStatus={restrictionStatus} />
+  const missingCoverage = problems.some((problem) => problem.kind === "restrictionsUnknown")
+  const observedRestrictions = index?.formats.has(deck.format) ? restrictionStatus : undefined
+  const poolRestrictionStatus =
+    missingCoverage && observedRestrictions?.state === "complete"
+      ? { ...observedRestrictions, state: "partial" as const }
+      : observedRestrictions
+  const panel = (
+    <DeckPanel images={images} restrictionStatus={observedRestrictions} checkDate={date} />
+  )
   const pool = (
     <CardPool
       scope={scope}
       onScopeChange={setScope}
       onOpener={onOpener}
       deckAction={deckAction}
+      restrictionStatus={poolRestrictionStatus}
       // Below 1440 the filters start folded so the pool keeps four card columns.
       sidebarDefaultCollapsed={threeColumns && !veryWide}
     />

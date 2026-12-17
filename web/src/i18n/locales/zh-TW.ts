@@ -886,8 +886,8 @@ const zhTW = {
       legalWithWarnings: "可用，但有提醒",
       problems: "問題 {{count}} 個",
     },
-    restrictionsDate: "禁限：以 {{date}} 一覽為準",
-    restrictionsPartial: "禁限：以 {{date}} 一覽為準（資料不完整）",
+    restrictionsChecked: "禁限判定日 {{date}}",
+    restrictionsDate: "一覽觀測日 {{date}}",
     restrictionsUnknown: "禁限資料未確認",
     problemsMore: "還有 {{count}} 個…",
     problemsLess: "收合",
@@ -927,7 +927,7 @@ const zhTW = {
       triggerClassMismatch:
         "「{{name}}」有 Trigger 圖示，職業是{{cardClass}}，必須與主戰者的職業（{{leaderClass}}）相同。",
       triggerIconUnknown: "部分版次缺少 Trigger 圖示資料，這些版次的職業限制尚未檢查。",
-      restrictionsUnknown: "官方禁限一覽尚未確認到今天，可能有新的限制。",
+      restrictionsUnknown: "卡表快照對判定日的禁限資料覆蓋不完整。",
     },
     cell: {
       notAllowed: "不能放進牌組",
@@ -938,6 +938,7 @@ const zhTW = {
       sideShort: "候補",
     },
     addOne: "加一張 {{name}}",
+    sameNameCount: "同名 {{count}}/{{limit}}",
     removeOne: "減一張 {{name}}",
     pool: {
       scope: "卡池範圍",
