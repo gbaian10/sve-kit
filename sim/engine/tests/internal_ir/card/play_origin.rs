@@ -1,4 +1,5 @@
 use super::*;
+use sve_engine::game::internal::InputDomain;
 
 fn candidate(zone: &str) -> Value {
     let mut tree = fanfare::expanded::tree().clone();
@@ -116,4 +117,88 @@ fn played_from_reads_the_frozen_origin_and_requires_an_actual_card_play() {
             );
         }
     }
+}
+
+#[test]
+fn played_from_keeps_the_original_ex_play_after_its_source_leaves() {
+    let mut tree = candidate("ex");
+    let mut departure = tree["cards"]["unit-follower"]["abilities"][0].clone();
+    departure["line"] = json!(2);
+    departure["fanfare"] = json!({"do":[{"move":{"ref":"this","to":"cemetery"}}]});
+    tree["cards"]["unit-follower"]["abilities"]
+        .as_array_mut()
+        .unwrap()
+        .push(departure);
+    let cards = lowerer().lower(&tree).unwrap();
+    let mut abilities = cards["unit-follower"].card().abilities.clone();
+    for (ability, line) in abilities.iter_mut().zip(1_u64..) {
+        ability.source = source("unit-follower");
+        ability.source.fragment = None;
+        ability.source.line = u32::try_from(line).unwrap();
+        if let AbilityOrigin::Keyword { origin, .. } = &mut ability.node.source.origin {
+            **origin = AbilityOrigin::Printed {
+                face: FaceId("0".into()),
+                line: Nat(line),
+            };
+        }
+        locate_steps(
+            &mut ability.node.body.as_mut().unwrap().steps,
+            &ability.source,
+            &ability.node.source,
+        );
+    }
+    let mut initial = setup(1, json!([]));
+    initial["players"]["P1"]["zones"]["hand"] = json!([]);
+    initial["players"]["P1"]["zones"]["ex"] = json!([{"id":"incoming","card":"unit-follower"}]);
+    initial["players"]["P1"]["zones"]["deck"] = json!([{"id":"drawn","card":"unit-spell"}]);
+    let mut game = Game::new(
+        catalog(),
+        &initial,
+        &Value::Null,
+        &Value::Null,
+        "frozen-play-origin",
+    )
+    .unwrap();
+    game.load_internal_card("unit-follower", &card(abilities))
+        .unwrap();
+    game.load_internal_card("unit-spell", &card(vec![]))
+        .unwrap();
+    assert!(
+        matches!(
+            game.play_internal_card("incoming", PlayerId { seat: 1 })
+                .unwrap(),
+            CardPlay::Entered(_)
+        ),
+        "the source is played from EX"
+    );
+    let question = game.internal_pending_choice().unwrap().unwrap();
+    let InputDomain::Pending(options) = &question.domain else {
+        panic!("two entry triggers");
+    };
+    let handle = options
+        .iter()
+        .find(|option| option.line == 2)
+        .unwrap()
+        .handle;
+    resolved(
+        game.answer_internal_card(question.actor, question.token, Answer::Pending(handle))
+            .unwrap(),
+    );
+    game.resume_internal_card().unwrap();
+    let question = game.internal_pending_choice().unwrap().unwrap();
+    resolved(
+        game.answer_internal_card(question.actor, question.token, Answer::Pending(1))
+            .unwrap(),
+    );
+    let state = game.projection(View::Referee).unwrap();
+    assert_eq!(
+        state["P1"]["cemetery"],
+        json!(["incoming"]),
+        "the source has left the field"
+    );
+    assert_eq!(
+        state["P1"]["hand"],
+        json!(["drawn"]),
+        "its original EX play remains the deciding fact"
+    );
 }

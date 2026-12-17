@@ -318,6 +318,39 @@ fn an_equipment_template_must_be_admitted_before_the_source_can_create_it() {
     );
 }
 
+#[test]
+fn equipment_follows_its_hosts_controller_and_dangling_equipment_is_erased() {
+    for attached in [true, false] {
+        let mut initial = setup(1, json!([]));
+        initial["players"]["P1"]["zones"]["hand"] = json!([]);
+        initial["players"]["P1"]["zones"]["field"] = json!([{"id":"s","card":"unit-follower"}]);
+        initial["players"]["P2"]["zones"]["equipment"] = json!([{"id":"e","card":"unit-spell","state":{"equipped_to":if attached {"s"} else {"missing"}}}]);
+        let mut game = Game::new(
+            equipment_catalog("イクイップメント・トークン"),
+            &initial,
+            &Value::Null,
+            &Value::Null,
+            "equipment-rules",
+        )
+        .unwrap();
+        game.load_internal_card("unit-spell", &card(vec![]))
+            .unwrap();
+        game.load_internal_card("unit-follower", &card(vec![ability(1, vec![])]))
+            .unwrap();
+        activate(&mut game, 1);
+        game.resume_internal_card().unwrap();
+        let view = game.projection(View::Referee).unwrap();
+        assert_eq!(view["P2"]["equipment"], json!([]));
+        if attached {
+            assert_eq!(view["P1"]["equipment"], json!(["e"]));
+            assert_eq!(view["P1"]["field"], json!(["s"]));
+        } else {
+            assert_eq!(view["P1"]["equipment"], json!([]));
+            assert!(view["objects"]["e"].is_null());
+        }
+    }
+}
+
 fn sword_program() -> WellFormedCardProgram {
     let head = json!({"static":{"zone":"equipment","effects":[{"damage_mod":{"source":"host","delta":2}},{"damage_mod":{"on":"host","delta":-2}}]}});
     lowered(&head, "unit-spell")

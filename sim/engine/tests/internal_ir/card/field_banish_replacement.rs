@@ -97,6 +97,27 @@ fn field_banish_replacement_replacement_uses_the_before_batch_field_even_when_it
     assert!(game.internal_pending_choice().unwrap().is_none());
 }
 
+#[test]
+fn field_banish_replacement_relative_opponent_uses_control_and_returns_to_the_cards_owner() {
+    let mut initial = draw_position();
+    initial["players"]["P2"]["zones"]["field"] = json!([
+        {"id":"replacement","card":"unit-provider"}
+    ]);
+    initial["players"]["P1"]["zones"]["field"] = json!([
+        {"id":"departing","card":"unit-body","owner":"P2"}
+    ]);
+    let mut game = with_producer(
+        &initial,
+        move_named(ZoneKind::Field, OwnerZone::Cemetery, "body"),
+    );
+    activate(&mut game, "P1");
+    finish(&mut game);
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P2"]["banish"],
+        json!(["departing"])
+    );
+}
+
 fn draw_position() -> Value {
     let mut initial = setup(1, json!([]));
     for player in ["P1", "P2"] {

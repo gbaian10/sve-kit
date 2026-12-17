@@ -98,6 +98,31 @@ fn signed_formulas_read_after_draw_and_preserve_zero_and_saturating_removal() {
 }
 
 #[test]
+fn a_multi_holder_formula_uses_one_start_view_of_the_source_counter() {
+    let program = program(&json!([
+        {"counter":{"on":{"who":"self","zone":"field","kind":"follower"},"name":"test","delta":{"plus":[{"counter":{"on":"this","name":"test"}},1]}}}
+    ]));
+    let mut initial = position(1, 2);
+    initial["players"]["P1"]["zones"]["field"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id":"ally","card":"unit-follower","state":{"counters":{"test":7}}}));
+    let mut game = board(&program, &initial);
+    let result = resolved(
+        game.activate_internal_card(
+            "s",
+            program.card().abilities[0].node.id,
+            PlayerId { seat: 1 },
+        )
+        .unwrap(),
+    );
+    assert_eq!(changes(&result), vec![(Nat(7), Nat(10), Int(3))]);
+    let state = game.projection(View::Referee).unwrap();
+    assert_eq!(state["objects"]["s"]["counters"]["test"], 5);
+    assert_eq!(state["objects"]["ally"]["counters"]["test"], 10);
+}
+
+#[test]
 fn paid_pp_x_reaches_the_counter_without_another_decision() {
     let program = lowerer()
         .lower(&equipment_played::tree(

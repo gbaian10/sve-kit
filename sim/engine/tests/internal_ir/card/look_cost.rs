@@ -132,6 +132,70 @@ fn literal_name_exclusion_does_not_open_other_receipts_or_public_and_union_selec
     );
 }
 
+#[test]
+fn observed_source_names_survive_the_source_being_sacrificed_as_a_cost() {
+    let programs = lowerer().lower(&tree()).unwrap();
+    let mut game = position();
+    game.load_internal_card("unit-follower", &programs["unit-follower"])
+        .unwrap();
+    let CardPlay::Awaiting(q) = game
+        .activate_internal_card("s", AbilityId(1), PlayerId { seat: 1 })
+        .unwrap()
+    else {
+        panic!("private Look")
+    };
+    let InputDomain::Targets(domain) = &q.domain else {
+        panic!("observed candidates")
+    };
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P1"]["cemetery"],
+        json!(["s"]),
+        "the source has left the field before its names filter runs"
+    );
+    assert_eq!(
+        domain.members.len(),
+        1_usize,
+        "sealed source names exclude another physical card with the source name"
+    );
+    assert_eq!(
+        domain.members[0].card.as_deref(),
+        Some("unit-amulet"),
+        "a differently named observed card remains eligible after source departure"
+    );
+    let CardPlay::Awaiting(order) = game
+        .answer_internal_card(
+            q.actor,
+            q.token,
+            Answer::Targets(vec![domain.members[0].handle]),
+        )
+        .unwrap()
+    else {
+        panic!("remainder order")
+    };
+    let InputDomain::Order(cards) = &order.domain else {
+        panic!("private order")
+    };
+    resolved(
+        game.answer_internal_card(
+            order.actor,
+            order.token,
+            Answer::Order(cards.iter().map(|card| card.handle).collect()),
+        )
+        .unwrap(),
+    );
+    let view = game.projection(View::Referee).unwrap();
+    assert_eq!(
+        view["P1"]["hand"],
+        json!(["other"]),
+        "the different-name choice reaches hand"
+    );
+    assert_eq!(
+        view["P1"]["deck"],
+        json!(["same"]),
+        "the excluded same-name card remains in the ordered deck"
+    );
+}
+
 fn unseal_names(program: &mut CardProgram) {
     let Node::Decision { decision } =
         &mut program.abilities[0].node.body.as_mut().unwrap().steps[1].node

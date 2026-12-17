@@ -1,6 +1,7 @@
+use super::player_declarations::play_command;
 use super::*;
 use sve_engine::EngineFailure;
-use sve_engine::game::player::Viewer;
+use sve_engine::game::player::{SubmissionKind, Viewer};
 use sve_engine::ir::lowering::LoweringError;
 
 fn raw(amount: Expr<Int>, condition: Option<Expr<Bool>>) -> CardProgram {
@@ -110,6 +111,38 @@ fn cost_counts_do_not_inherit_field_selector_object_or_count_permissions() {
     }
 }
 
+#[test]
+fn a_static_cost_condition_uses_its_providers_controller_during_quote_and_payment() {
+    let mut tree = fanfare::expanded::tree().clone();
+    let mut entry = tree["cards"]["BP08-038"]["abilities"][0].clone();
+    entry.as_object_mut().unwrap().remove("fanfare");
+    entry["static"] = json!({"while":{"leader_life":{"who":"self","le":10}},"effects":[{"cost_mod":{"when_playing":{"who":"opp","kind":"follower"},"delta":-2}}]});
+    tree["cards"] =
+        json!({"unit-follower":{"meta":tree["cards"]["BP08-038"]["meta"],"abilities":[entry]}});
+    let program = lowerer()
+        .lower(&tree)
+        .unwrap()
+        .remove("unit-follower")
+        .unwrap();
+    for (life, expected) in [(9, 1), (11, 3)] {
+        let mut initial = initial();
+        initial["players"]["P2"]["leader"]["life"] = json!(life);
+        initial["players"]["P2"]["zones"]["field"] =
+            json!([{"id":"provider","card":"unit-follower"}]);
+        let mut game = board(&initial);
+        game.load_internal_card("unit-follower", &program).unwrap();
+        assert_eq!(
+            cost_observation::preview(&game, Viewer::P1).cost.total_pp,
+            Some(expected)
+        );
+        game.play_internal_card("s", PlayerId { seat: 1 }).unwrap();
+        assert_eq!(
+            game.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
+            10 - expected
+        );
+    }
+}
+
 fn lower_head(head: &str, body: Value) -> Result<WellFormedCardProgram, LoweringError> {
     let mut tree = fanfare::expanded::tree().clone();
     let mut entry = tree["cards"]["BP08-038"]["abilities"][0].clone();
@@ -119,6 +152,41 @@ fn lower_head(head: &str, body: Value) -> Result<WellFormedCardProgram, Lowering
         "meta":tree["cards"]["BP08-038"]["meta"],"abilities":[entry]
     }});
     Ok(lowerer().lower(&tree)?.remove("unit-follower").unwrap())
+}
+
+#[test]
+fn an_ex_play_is_offered_when_its_departure_enables_a_field_discount() {
+    // Only the move to resolution empties EX and enables the discount.
+    let program = lower_head(
+        "static",
+        json!({
+            "while":{"cmp":{"left":{"count":{"who":"self","zone":"ex"}},"op":"le","right":0}},
+            "effects":[{"cost_mod":{"when_playing":{"who":"self","zone":"ex","kind":"follower"},"delta":-2}}]
+        }),
+    )
+    .unwrap();
+    let mut initial = initial();
+    initial["players"]["P1"]["pp"] = json!({"current":1,"max":10});
+    initial["players"]["P1"]["zones"] = json!({
+        "field":[{"id":"provider","card":"unit-follower"}],
+        "ex":[{"id":"s","card":"unit-follower"}]
+    });
+    let mut game = board(&initial);
+    game.load_internal_card("unit-follower", &program).unwrap();
+    assert_eq!(
+        cost_observation::preview(&game, Viewer::P1).cost.total_pp,
+        Some(3)
+    );
+    game.advance_player_input();
+    let command = play_command(&game, "unit-follower");
+    assert_eq!(
+        game.submit_player(Viewer::P1, command).kind,
+        SubmissionKind::Applied
+    );
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
+        0
+    );
 }
 
 #[test]

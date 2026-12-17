@@ -1,7 +1,9 @@
 use super::*;
 use crate::{board_fixture, board_fixtures};
 use sve_engine::battle::{BattleReferences, ProjectionError};
-use sve_engine::game::player::Viewer;
+use sve_engine::game::player::{
+    Command, Input, OpeningAnswer, OpeningQuestion, QuestionShape, SubmissionKind, Viewer,
+};
 
 fn position(seat: u32) -> Value {
     let mut value = board_fixtures::setup(seat, json!([]));
@@ -159,6 +161,66 @@ fn assert_ep(game: &Game, seat: u32, expected: (i64, i64, i64)) {
     }
 }
 
+fn increase(game: &mut Game, seat: u32, amount: i64) -> sve_engine::Result<Progress> {
+    increases(game, seat, &[amount])
+}
+
+fn increases(game: &mut Game, seat: u32, amounts: &[i64]) -> sve_engine::Result<Progress> {
+    let steps = amounts
+        .iter()
+        .enumerate()
+        .map(|(index, amount)| {
+            instruction(
+                u64::try_from(index).unwrap().checked_add(1).unwrap(),
+                Action::Resource {
+                    player: PlayerRef::Controller {},
+                    resource: Resource::Ep,
+                    operation: ResourceOperation::Add,
+                    amount: Expr::Literal(Int(*amount)),
+                },
+            )
+        })
+        .collect();
+    game.execute_internal(&checked(steps), &source("synthetic"), context(seat))
+}
+
+#[test]
+fn wire_evolution_resources_recover_slots_then_expand_for_larger_ep_pools() {
+    for seat in [1_u32, 2_u32] {
+        let mut initial = position(seat);
+        let actor = if seat == 1 { "P1" } else { "P2" };
+        initial["players"][actor]["ep"] = json!(1_i32);
+        initial["players"][actor]["ep_capacity"] = json!(3_i32);
+        let mut game = game(&initial);
+        for (amount, expected) in [
+            (1_i64, (2_i64, 3_i64, 1_i64)),
+            (1, (3, 3, 0)),
+            (2, (5, 5, 0)),
+        ] {
+            increase(&mut game, seat, amount).unwrap();
+            assert_ep(&game, seat, expected);
+        }
+        let before = exact_authority(&game);
+        assert!(matches!(
+            increase(&mut game, seat, i64::MAX),
+            Err(sve_engine::EngineFailure::Invariant(_))
+        ));
+        assert!(
+            exact_authority(&game) == before,
+            "an overflowing increase cannot expand the retained capacity"
+        );
+        assert!(matches!(
+            increases(&mut game, seat, &[2_i64, i64::MAX]),
+            Err(sve_engine::EngineFailure::Invariant(_))
+        ));
+        assert!(
+            exact_authority(&game) == before,
+            "a later failure restores EP capacity grown earlier in the same transaction"
+        );
+        assert_ep(&game, seat, (5, 5, 0));
+    }
+}
+
 fn assert_sep(
     game: &Game,
     references: &BattleReferences,
@@ -220,5 +282,71 @@ fn wire_evolution_resources_refuse_unsafe_capacity_and_unlock_numbers() {
             game.battle_observation(Viewer::P1, &board_fixture::fixture().unwrap().references),
             Err(ProjectionError::Range)
         ));
+    }
+}
+
+fn finish_opening(game: &mut Game, first: Viewer) -> Option<()> {
+    for _step in 0_u32..3_u32 {
+        let native = [Viewer::P1, Viewer::P2].into_iter().find_map(|viewer| {
+            if let Input::Question(question) = game.input(viewer) {
+                Some(question)
+            } else {
+                None
+            }
+        })?;
+        let QuestionShape::Opening(shape) = native.shape else {
+            return None;
+        };
+        let answer = match shape {
+            OpeningQuestion::FirstPlayer => OpeningAnswer::FirstPlayer(first),
+            OpeningQuestion::Mulligan(_) => OpeningAnswer::Keep,
+            OpeningQuestion::StartAmulet(_) => return None,
+        };
+        assert_eq!(
+            game.submit_player(
+                native.actor,
+                Command::Opening {
+                    token: native.token,
+                    answer
+                }
+            )
+            .kind,
+            SubmissionKind::Applied,
+            "each real opening question advances to the next stage"
+        );
+    }
+    Some(())
+}
+
+#[test]
+fn wire_evolution_resources_follow_real_opening_allocations_for_either_first_player() {
+    for first in [Viewer::P1, Viewer::P2] {
+        let mut initial = json!({"pregame":true,"players":{}});
+        for seat in ["P1", "P2"] {
+            initial["players"][seat] = json!({"construction":"class","leader":{"class":"ニュートラル"},"deck_list":(0_u32..8_u32).map(|index|json!({"id":format!("{seat}-deck-{index}"),"card":"unit-spell"})).collect::<Vec<_>>(),"evolve_deck_list":[]});
+        }
+        let mut game = game(&initial);
+        for viewer in [Viewer::P1, Viewer::P2] {
+            let before = players(&game, viewer);
+            for index in [0_usize, 1_usize] {
+                assert_eq!(before[index]["ep_capacity"], 0_i32);
+                assert_eq!(before[index]["sep_available_from"], Value::Null);
+            }
+        }
+        finish_opening(&mut game, first).unwrap();
+        assert!(
+            matches!(game.input(first),Input::Question(question) if matches!(question.shape,QuestionShape::ActionWindow(_)))
+        );
+        for viewer in [Viewer::P1, Viewer::P2] {
+            let after = players(&game, viewer);
+            let first_index = usize::from(first != Viewer::P1);
+            let other_index = usize::from(first == Viewer::P1);
+            assert_eq!(after[first_index]["ep_capacity"], 0_i32);
+            assert_eq!(after[other_index]["ep_capacity"], 3_i32);
+            assert_eq!(after[first_index]["ep_used"], 0_i32);
+            assert_eq!(after[other_index]["ep_used"], 0_i32);
+            assert_eq!(after[first_index]["sep_available_from"], 7_u32);
+            assert_eq!(after[other_index]["sep_available_from"], 6_u32);
+        }
     }
 }

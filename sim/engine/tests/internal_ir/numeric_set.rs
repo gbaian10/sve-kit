@@ -27,6 +27,67 @@ pub(super) fn fixed(patch: CharacteristicPatch) -> Located<Node> {
 }
 
 #[test]
+fn proper_play_order_overrides_installation_order_for_both_stats() {
+    for seat in [1, 2] {
+        for set_first in [true, false] {
+            for reverse_install in [true, false] {
+                let mut board = game(seat, 0);
+                run(
+                    &mut board,
+                    vec![damage(
+                        1,
+                        RecipientSet::Objects {
+                            objects: zone(ZoneKind::Field, 310),
+                        },
+                        1,
+                    )],
+                    seat,
+                );
+                let set = checked(vec![fixed(set_pair(1))]);
+                let add = checked(vec![buff(1, 1, 1)]);
+                let (first, second) = if set_first {
+                    (&set, &add)
+                } else {
+                    (&add, &set)
+                };
+                let a = board
+                    .prepare_internal_play(first, &source("synthetic"), context(seat))
+                    .unwrap();
+                let b = board
+                    .prepare_internal_play(second, &source("synthetic"), context(seat))
+                    .unwrap();
+                let order = if reverse_install {
+                    [b, a.clone()]
+                } else {
+                    [a.clone(), b]
+                };
+                for play in order {
+                    board.execute_internal_play(&play).unwrap();
+                }
+                let expected = if set_first { 2 } else { 1 };
+                for view in [View::P1, View::P2, View::Referee] {
+                    let projection = board.projection(view).unwrap();
+                    assert_eq!(projection["objects"]["f"]["power"], expected);
+                    assert_eq!(projection["objects"]["f"]["hp"], expected);
+                    assert_eq!(projection["objects"]["f"]["max_hp"], expected + 1);
+                    assert_eq!(projection["objects"]["f"]["damage"], 1);
+                }
+                let before = exact_authority(&board);
+                board.execute_internal_play(&a).unwrap_err();
+                assert_eq!(exact_authority(&board), before);
+                let mut restored: Game =
+                    serde_json::from_value(serde_json::to_value(&board).unwrap()).unwrap();
+                run(&mut restored, vec![], seat);
+                assert_eq!(
+                    restored.projection(View::Referee).unwrap()["objects"]["f"]["hp"],
+                    expected
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn recursive_combined_merges_commuting_writes_without_extra_events() {
     for seat in [1, 2] {
         let mut board = game(seat, 0);

@@ -8,6 +8,144 @@ fn observer(filter: &Value, own_turn: bool) -> Value {
     equipment_played::tree(&json!({"auto":auto}), "unit-follower")
 }
 
+fn probe(
+    filter: &Value,
+    own_turn: bool,
+    cost: Option<&Value>,
+    traits: &[&str],
+    copies: u8,
+) -> Game {
+    probe_at(filter, own_turn, cost, traits, copies, 1)
+}
+
+fn probe_at(
+    filter: &Value,
+    own_turn: bool,
+    cost: Option<&Value>,
+    traits: &[&str],
+    copies: u8,
+    active: u32,
+) -> Game {
+    let mut tree = observer(filter, own_turn);
+    tree["cards"]["unit-follower"]["abilities"][0]["auto"]["do"] =
+        json!([{"life":{"who":"self","delta":1}}]);
+    let program = lowerer().lower(&tree).unwrap();
+    let (snapshot, registry, document) = catalog_documents(&json!("1"));
+    let snapshot = snapshot
+        .lines()
+        .map(|line| {
+            let mut row: Value = serde_json::from_str(line).unwrap();
+            if row["number"] == "unit-spell" {
+                if let Some(cost) = cost {
+                    row["faces"][0]["cost"] = cost.clone();
+                } else {
+                    row["faces"][0].as_object_mut().unwrap().remove("cost");
+                }
+                row["faces"][0]["traits"] = json!(traits);
+            }
+            row.to_string()
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let catalog = Arc::new(
+        Catalog::from_fixture_documents(&snapshot, &registry, &[("unit.yaml".into(), document)])
+            .unwrap(),
+    );
+    let mut initial = setup(1, json!([]));
+    initial["turn"]["active"] = json!(format!("P{active}"));
+    initial["players"]["P1"]["pp"] = json!({"current":10,"max":10});
+    initial["players"]["P1"]["zones"]["field"] = json!(
+        (0_u8..copies)
+            .map(|i| json!({"id":format!("observer{i}"),"card":"unit-follower"}))
+            .collect::<Vec<_>>()
+    );
+    initial["players"]["P1"]["zones"]["hand"] =
+        json!([{"id":"first","card":"unit-spell"},{"id":"second","card":"unit-spell"}]);
+    let mut board = Game::new(
+        catalog,
+        &initial,
+        &Value::Null,
+        &Value::Null,
+        "played-original-cost-runtime",
+    )
+    .unwrap();
+    board
+        .load_internal_card("unit-follower", &program["unit-follower"])
+        .unwrap();
+    let amount = cost.unwrap().as_str().unwrap().parse::<i64>().unwrap();
+    let mut spell = play::spell(vec![]);
+    let costs = &mut spell.node.play.as_mut().unwrap().costs;
+    assert!(
+        matches!(costs, CostSpec::Ordered { .. }),
+        "the synthetic Spell has one declared intrinsic payment"
+    );
+    if let CostSpec::Ordered { steps } = costs {
+        steps[0].instruction.action = payment::pp(amount);
+    }
+    board
+        .load_internal_card("unit-spell", &card(vec![spell, quick::permit()]))
+        .unwrap();
+    board
+}
+
+fn play_and_count(board: &mut Game, id: &str) -> usize {
+    resolved(board.play_internal_card(id, PlayerId { seat: 1 }).unwrap());
+    let before = board.projection(View::Referee).unwrap();
+    assert!(
+        before["P1"]["cemetery"]
+            .as_array()
+            .unwrap()
+            .contains(&json!(id)),
+        "the Spell has left its committed Play generation before the pending ability resolves"
+    );
+    drain_observers(board)
+}
+
+#[expect(
+    clippy::panic,
+    reason = "Only committed Play occurrences can be pending in this fixture."
+)]
+fn drain_observers(board: &mut Game) -> usize {
+    use sve_engine::game::internal::InputDomain;
+    let mut count = 0_usize;
+    loop {
+        while board.internal_card_stage() == Some(ResumeStage::CheckTiming) {
+            board.resume_internal_card().unwrap();
+        }
+        let Some(q) = board.internal_pending_choice().unwrap() else {
+            break;
+        };
+        let InputDomain::Pending(options) = q.domain else {
+            panic!("printed Play pending");
+        };
+        resolved(
+            board
+                .answer_internal_card(q.actor, q.token, Answer::Pending(options[0].handle))
+                .unwrap(),
+        );
+        count = count.checked_add(1).unwrap();
+        assert!(
+            count <= 2,
+            "only the declared observer instances can trigger"
+        );
+    }
+    count
+}
+
+#[test]
+fn single_trait_original_cost_boundary_is_checked_at_committed_play() {
+    for (n, expected) in [(3_u8, 1_usize), (4, 0)] {
+        let mut board = probe(
+            &json!({"trait":"魔法使い","orig_cost_le":3}),
+            false,
+            Some(&json!(n.to_string())),
+            &["魔法使い"],
+            1,
+        );
+        assert_eq!(play_and_count(&mut board, "first"), expected);
+    }
+}
+
 #[test]
 fn event_cost_ranges_compose_for_entry_but_keep_history_and_other_events_closed() {
     let mut entry = equipment_played::tree(

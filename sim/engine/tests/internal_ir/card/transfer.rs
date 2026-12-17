@@ -527,6 +527,55 @@ fn transfer_base_uses_the_thiefs_evolution_resource_and_returns_each_to_its_owne
 }
 
 #[test]
+fn transfer_does_not_turn_an_old_field_object_into_an_entered_this_turn_target() {
+    let mut document = tree();
+    let mut probe = document["cards"]["unit-follower"]["abilities"][0].clone();
+    probe["line"] = json!(3_u8);
+    probe["activate"] = json!({"cost":{"pp":0},"targets":[{"bind":"fresh","from":{"who":"self","zone":"field","kind":"follower","other":true,"entered_this_turn":true},"n":1}],"do":[{"stand":"fresh"}]});
+    document["cards"]["unit-follower"]["abilities"]
+        .as_array_mut()
+        .unwrap()
+        .push(probe);
+    let programs = lowerer().lower(&document).unwrap();
+    for entered in [false, true] {
+        let mut initial = initial(1, false);
+        initial["players"]["P2"]["zones"]["field"][0]["state"]["entered_this_turn"] =
+            json!(entered);
+        let mut game = loaded(&initial, &programs, false);
+        steal(&mut game, &programs, 1);
+        finish(&mut game);
+        let probe = game.activate_internal_card(
+            "source",
+            programs["unit-follower"].card().abilities[2].node.id,
+            PlayerId { seat: 1 },
+        );
+        if entered {
+            let question = question(probe.unwrap());
+            let InputDomain::Targets(domain) = question.domain else {
+                panic!("actual entry target")
+            };
+            assert!(
+                domain
+                    .members
+                    .iter()
+                    .any(|member| member.card.as_deref() == Some("unit-amulet"))
+            );
+        } else {
+            match probe {
+                Err(_) => {}
+                Ok(CardPlay::Awaiting(question)) => {
+                    let InputDomain::Targets(domain) = question.domain else {
+                        panic!("entry target")
+                    };
+                    assert_eq!(domain.members, Vec::new());
+                }
+                Ok(_) => panic!("an old field object cannot satisfy entered_this_turn"),
+            }
+        }
+    }
+}
+
+#[test]
 fn transfer_does_not_rebind_a_target_to_a_later_generation_after_it_leaves_the_field() {
     let mut document = tree();
     document["cards"]["unit-follower"]["abilities"][0]["activate"]["do"] = json!([

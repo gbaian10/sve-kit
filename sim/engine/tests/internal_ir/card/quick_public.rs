@@ -1,4 +1,5 @@
 use super::*;
+use sve_engine::game::internal::{DecisionView, InputDomain};
 
 fn program(cost: &Value) -> WellFormedCardProgram {
     let mut tree = fanfare::expanded::tree().clone();
@@ -14,6 +15,149 @@ fn program(cost: &Value) -> WellFormedCardProgram {
         .unwrap()
         .remove("unit-follower")
         .unwrap()
+}
+
+fn source_and_material() -> Value {
+    json!({"steps":[{"act_self":true},{"act":{"sel":{"who":"self","zone":"field"},"n":1_u8}}]})
+}
+
+fn board(extra: bool) -> Game {
+    let mut initial = setup(1, json!([{"id":"drawn","card":"unit-spell"}]));
+    initial["turn"]["active"] = json!("P2");
+    initial["players"]["P1"]["zones"]["hand"] = json!([]);
+    let mut field = vec![json!({"id":"source","card":"unit-follower","state":{"acted":false}})];
+    if extra {
+        field.push(json!({"id":"fuel","card":"unit-amulet","state":{"acted":false}}));
+    }
+    initial["players"]["P1"]["zones"]["field"] = json!(field);
+    let mut game = Game::new(
+        catalog(),
+        &initial,
+        &Value::Null,
+        &Value::Null,
+        "quick-public-proof",
+    )
+    .unwrap();
+    game.load_internal_card("unit-follower", &program(&source_and_material()))
+        .unwrap();
+    for number in ["unit-spell", "unit-amulet"] {
+        game.load_internal_card(number, &card(vec![])).unwrap();
+    }
+    game.internal_rule_action(&json!({"do":"end-phase"}))
+        .unwrap();
+    game
+}
+
+#[expect(
+    clippy::panic,
+    reason = "A missing question invalidates the payment protocol fixture."
+)]
+fn awaiting(play: CardPlay) -> DecisionView {
+    let CardPlay::Awaiting(question) = play else {
+        panic!("Quick material question");
+    };
+    question
+}
+
+#[expect(
+    clippy::panic,
+    reason = "Each stage must expose the actual public material question."
+)]
+fn materials(game: &mut Game) -> DecisionView {
+    let question = game.internal_quick_choice().unwrap().unwrap();
+    let InputDomain::Quick { options, .. } = &question.domain else {
+        panic!("Quick window");
+    };
+    assert_eq!(
+        options.len(),
+        1,
+        "the source has a complete affordable plan"
+    );
+    let target = awaiting(
+        game.answer_internal_card(
+            question.actor,
+            question.token,
+            Answer::Quick(Some(options[0].handle)),
+        )
+        .unwrap(),
+    );
+    assert!(
+        matches!(target.domain, InputDomain::Targets(_)),
+        "formal targets precede public cost materials"
+    );
+    awaiting(
+        game.answer_internal_card(target.actor, target.token, Answer::Targets(vec![0]))
+            .unwrap(),
+    )
+}
+
+#[test]
+fn quick_quotes_find_a_complete_cost_plan_without_double_acting_the_source() {
+    for extra in [false, true] {
+        let mut game = board(extra);
+        let before = game.projection(View::Referee).unwrap();
+        let question = game.internal_quick_choice().unwrap().unwrap();
+        let InputDomain::Quick { options, .. } = &question.domain else {
+            panic!("Quick window");
+        };
+        assert_eq!(
+            options.len(),
+            usize::from(extra),
+            "one object cannot pay two Act costs"
+        );
+        let after = game.projection(View::Referee).unwrap();
+        for key in ["objects", "P1", "P2"] {
+            assert_eq!(
+                after[key], before[key],
+                "quoting cannot commit posture, cards or resources"
+            );
+        }
+        if extra {
+            let question = materials(&mut game);
+            let InputDomain::CostMaterials(domain) = &question.domain else {
+                panic!("cost materials");
+            };
+            assert_eq!(
+                domain.members.len(),
+                2,
+                "the quote must test plans rather than exclude legal candidates globally"
+            );
+            game.answer_internal_card(
+                question.actor,
+                question.token,
+                Answer::CostMaterials(vec![0]),
+            )
+            .unwrap_err();
+            let rejected = game.projection(View::Referee).unwrap();
+            assert_eq!(
+                rejected["objects"]["source"]["acted"], false,
+                "failed payment restores the first Act"
+            );
+            assert_eq!(
+                rejected["objects"]["fuel"]["acted"], false,
+                "unpaid alternatives stay standing"
+            );
+            let retry = materials(&mut game);
+            resolved(
+                game.answer_internal_card(retry.actor, retry.token, Answer::CostMaterials(vec![1]))
+                    .unwrap(),
+            );
+            let paid = game.projection(View::Referee).unwrap();
+            assert_eq!(
+                paid["objects"]["source"]["acted"], true,
+                "the source pays its own Act"
+            );
+            assert_eq!(
+                paid["objects"]["fuel"]["acted"], true,
+                "a distinct object pays the material Act"
+            );
+            assert_eq!(
+                paid["P1"]["hand"],
+                json!(["drawn"]),
+                "the target plan is checked before payment changes posture"
+            );
+        }
+    }
 }
 
 fn reject(raw: CardProgram, expected: &str, number: &str) {

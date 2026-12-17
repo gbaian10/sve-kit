@@ -1,4 +1,6 @@
 use super::*;
+use sve_engine::EngineFailure;
+use sve_engine::game::internal::InputDomain;
 
 fn tree(condition: &Value) -> Value {
     let mut tree = fanfare::expanded::tree().clone();
@@ -22,6 +24,55 @@ fn restriction(condition: &Value) -> Located<Ability> {
         .insert(0, spell);
     let lowered = lowerer().lower(&expanded).unwrap();
     lowered["unit-spell"].card().abilities[1].clone()
+}
+
+#[test]
+fn printed_play_restrictions_filter_quick_options_but_allow_opponent_turn() {
+    for (condition, forbidden_ex) in [
+        (json!({"in_zone":{"ref":"this","zone":"ex"}}), true),
+        (json!({"my_turn":true}), false),
+    ] {
+        let spell = card(vec![
+            play::spell(vec![]),
+            quick::permit(),
+            restriction(&condition),
+        ]);
+        let mut initial = setup(1, json!([]));
+        initial["players"]["P1"]["zones"]["hand"] = json!([]);
+        initial["players"]["P2"]["pp"] = json!({"current":4,"max":4});
+        initial["players"]["P2"]["zones"]["hand"] = json!([{"id":"h","card":"unit-spell"}]);
+        initial["players"]["P2"]["zones"]["ex"] = json!([{"id":"e","card":"unit-spell"}]);
+        let mut game = Game::new(
+            catalog(),
+            &initial,
+            &Value::Null,
+            &Value::Null,
+            "restrictions",
+        )
+        .unwrap();
+        game.load_internal_card("unit-spell", &spell).unwrap();
+        game.load_internal_card("unit-follower", &card(vec![]))
+            .unwrap();
+        game.internal_rule_action(&json!({"do":"end-phase"}))
+            .unwrap();
+        let question = game.internal_quick_choice().unwrap().unwrap();
+        let InputDomain::Quick { options, .. } = &question.domain else {
+            panic!("Quick");
+        };
+        assert_eq!(options.len(), if forbidden_ex { 1 } else { 2 });
+        let hand = options.iter().find(|option| option.zone == "hand").unwrap();
+        resolved(
+            game.answer_internal_card(
+                question.actor,
+                question.token,
+                Answer::Quick(Some(hand.handle)),
+            )
+            .unwrap(),
+        );
+        let view = game.projection(View::Referee).unwrap();
+        assert_eq!(view["P2"]["pp"]["current"], 3);
+        assert_eq!(view["P2"]["cemetery"], json!(["h"]));
+    }
 }
 
 #[test]
@@ -149,5 +200,61 @@ fn cemetery_permission_rejects_unneeded_origins_unconditional_and_mixed_play_mod
             .extend(extra.as_object().unwrap().clone());
         expanded["cards"]["unit-spell"]["abilities"][0]["play"] = play;
         lowerer().lower(&expanded).unwrap_err();
+    }
+}
+
+#[test]
+fn source_zone_restriction_is_checked_even_with_a_banish_play_permission() {
+    for only_hand in [true, false] {
+        let granting=lowerer().lower(&equipment_played::tree(&json!({"activate":{"cost":{"pp":0},"do":[
+        {"player_effect":{"who":"self","until":"turn","effect":{"play_permission":{"from":["banish"],"on":{"who":"self","zone":"banish"}}}}}
+    ]}}),"unit-follower")).unwrap().remove("unit-follower").unwrap();
+        let mut abilities = vec![play::spell(vec![])];
+        if only_hand {
+            abilities.push(restriction(
+                &json!({"not":{"in_zone":{"ref":"this","zone":"hand"}}}),
+            ));
+        }
+        let program = card(abilities);
+        let mut initial = setup(1, json!([]));
+        initial["players"]["P1"]["zones"]["field"] = json!([{"id":"grant","card":"unit-follower"}]);
+        initial["players"]["P1"]["zones"]["hand"] = json!([]);
+        initial["players"]["P1"]["zones"]["banish"] = json!([{"id":"s","card":"unit-spell"}]);
+        let mut game = Game::new(
+            catalog(),
+            &initial,
+            &Value::Null,
+            &Value::Null,
+            "hand-only-banish",
+        )
+        .unwrap();
+        game.load_internal_card("unit-follower", &granting).unwrap();
+        game.load_internal_card("unit-spell", &program).unwrap();
+        resolved(
+            game.activate_internal_card(
+                "grant",
+                granting.card().abilities[0].node.id,
+                PlayerId { seat: 1 },
+            )
+            .unwrap(),
+        );
+        while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
+            game.resume_internal_card().unwrap();
+        }
+        let before = game.projection(View::Referee).unwrap();
+        let result = game.play_internal_card("s", PlayerId { seat: 1 });
+        if only_hand {
+            assert!(
+                matches!(&result, Err(EngineFailure::Unsupported(message)) if message == "internal D1 does not support card play holder, permission or timing"),
+                "{result:?}"
+            );
+            assert_eq!(game.projection(View::Referee).unwrap(), before);
+        } else {
+            resolved(result.unwrap());
+            assert_eq!(
+                game.projection(View::Referee).unwrap()["P1"]["cemetery"],
+                json!(["s"])
+            );
+        }
     }
 }

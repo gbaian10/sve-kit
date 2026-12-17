@@ -232,6 +232,25 @@ fn box_cutoff_preserves_later_grants_and_expiry_restores_earlier_ones() {
 }
 
 #[test]
+fn box_blocks_rule_stand_but_allows_effect_stand_and_reboxing_captures_new_grants() {
+    let (mut game, card) = board_with(&tree(), false);
+    activate(&mut game, &card, 2);
+    activate(&mut game, &card, 5);
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["objects"]["enemy"]["acted"],
+        false
+    );
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["objects"]["enemy"]["boxed"],
+        true
+    );
+    activate(&mut game, &card, 4);
+    assert_eq!(keywords(&game), json!(["guard"]));
+    activate(&mut game, &card, 2);
+    assert_eq!(keywords(&game), json!([]));
+}
+
+#[test]
 fn boxed_follower_has_no_lastword_and_move_does_not_carry_box_to_the_new_generation() {
     let (mut game, card) = board_with(&tree(), false);
     activate(&mut game, &card, 3);
@@ -357,6 +376,9 @@ fn boxed_boolean_selects_only_the_current_state_and_rejects_nonfield_queries() {
         );
     }
 }
+
+#[path = "boxed/evolution.rs"]
+mod evolution;
 
 #[test]
 fn boxed_filter_stays_closed_for_resolution_choices() {

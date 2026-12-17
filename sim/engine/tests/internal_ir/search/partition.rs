@@ -44,6 +44,13 @@ fn question(game: &Game, seat: u32) -> (DecisionToken, Vec<u64>, Cardinality) {
         domain.cardinality,
     )
 }
+#[expect(clippy::panic, reason = "A missing typed domain is a test failure.")]
+fn search_handles(game: &Game, seat: u32) -> Vec<u64> {
+    let InputDomain::Search(domain) = game.internal_decision(view(seat)).unwrap().domain else {
+        panic!("search domain");
+    };
+    domain.cards.iter().map(|card| card.handle).collect()
+}
 fn rejected(game: &mut Game, seat: u32, token: DecisionToken, answer: Answer) {
     let before = exact_authority(game);
     game.answer_internal(PlayerId { seat }, token, answer)
@@ -58,6 +65,124 @@ fn allocate(game: &mut Game, seat: u32, handles: Vec<u64>) -> Progress {
     let token = game.internal_decision(view(seat)).unwrap().token;
     game.answer_internal(PlayerId { seat }, token, Answer::SearchPartition(handles))
         .unwrap()
+}
+
+fn assert_first_partial_movement(progress: &Progress, seat: u32) {
+    assert!(
+        matches!(
+            progress.facts.as_slice(),
+            [Fact::DeckSearched { player }, Fact::Movement(_)] if player.seat == seat
+        ),
+        "the search records its actor once before the first destination commits"
+    );
+}
+
+#[test]
+#[expect(
+    clippy::cognitive_complexity,
+    reason = "The end-to-end trace compares all zero, singleton and two-stage outcomes for both seats."
+)]
+fn zero_one_and_two_found_follow_printed_order_and_shuffle_only_at_the_end() {
+    for seat in [1, 2] {
+        for count in 0..=2 {
+            let mut game = game(seat, 3);
+            execute(
+                &mut game,
+                seat,
+                partition(cardinality(1, 1), cardinality(1, 1)),
+            );
+            let search_token = game.internal_decision(view(seat)).unwrap().token;
+            let search_handles = search_handles(&game, seat);
+            let progress = answer(
+                &mut game,
+                seat,
+                SearchAnswer::Ungrouped((0..count).collect()),
+            );
+            if count == 0 {
+                assert!(progress.complete);
+                assert_eq!(outcome(&progress).found.len(), 0);
+                assert_eq!(outcome(&progress).moved.len(), 0);
+                assert_eq!(shuffles(&progress), 1);
+                assert!(game.internal_decision(view(seat)).is_none());
+                continue;
+            }
+            assert!(!progress.complete && progress.receipts.is_empty());
+            assert_eq!(shuffles(&progress), 0);
+            let (first, handles, bounds) = question(&game, seat);
+            assert_eq!(first.decision, DecisionId(11));
+            assert_eq!(first.execution, search_token.execution);
+            assert!(first.epoch > search_token.epoch);
+            assert_eq!(bounds, cardinality(1, 1));
+            assert_eq!(handles.len(), usize::try_from(count).unwrap());
+            assert!(!handles.iter().any(|handle| search_handles.contains(handle)));
+            // A singleton find must still go to the hand; search handles stay out of scope.
+            for stale in [vec![], vec![search_handles[0]]] {
+                rejected(&mut game, seat, first, Answer::SearchPartition(stale));
+            }
+            assert!(game.internal_decision(view(3 - seat)).is_none());
+            let opponent = game.projection(view(3 - seat)).unwrap();
+            assert!(opponent["awaiting"].is_null());
+            assert!(!opponent.to_string().contains("d2"));
+            for index in 0..count {
+                let id = format!("d{index}");
+                assert!(
+                    opponent["known_cards"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .any(|card| card["id"] == id)
+                );
+                assert!(
+                    !opponent["knowledge"]["located"]
+                        .as_array()
+                        .unwrap()
+                        .contains(&json!(id))
+                );
+            }
+            let visible = game.projection(view(seat)).unwrap();
+            assert_eq!(visible["awaiting"]["domain"]["kind"], "search-partition");
+            // Answer order has no placement semantics; choose the last offered member.
+            let progress = allocate(&mut game, seat, vec![*handles.last().unwrap()]);
+            let result = if count == 2 {
+                assert!(!progress.complete && progress.receipts.is_empty());
+                assert_eq!(shuffles(&progress), 0);
+                assert_first_partial_movement(&progress, seat);
+                let (second, remaining, bounds) = question(&game, seat);
+                assert_eq!(second.decision, DecisionId(12));
+                assert_eq!(second.execution, first.execution);
+                assert!(second.epoch > first.epoch);
+                assert_eq!(remaining.len(), 1);
+                assert_eq!(bounds, cardinality(1, 1));
+                assert!(remaining.iter().all(|handle| !handles.contains(handle)));
+                let referee = game.projection(View::Referee).unwrap();
+                assert!(
+                    referee[seat_name(seat)]["hand"]
+                        .as_array()
+                        .unwrap()
+                        .contains(&json!("d1"))
+                );
+                allocate(&mut game, seat, remaining)
+            } else {
+                progress
+            };
+            assert!(result.complete);
+            assert_eq!(shuffles(&result), 1);
+            let outcome = outcome(&result);
+            assert_eq!(outcome.found, outcome.revealed);
+            assert_eq!(outcome.found.len(), usize::try_from(count).unwrap());
+            assert_eq!(outcome.moved.len(), usize::try_from(count).unwrap());
+            assert_eq!(outcome.moved[0].actual_to.unwrap().kind, ZoneKind::Hand);
+            if count == 2 {
+                assert_eq!(outcome.moved[1].actual_to.unwrap().kind, ZoneKind::Cemetery);
+                assert_eq!(outcome.moved[0].before, outcome.found[1].object);
+                assert_eq!(outcome.moved[1].before, outcome.found[0].object);
+            }
+            for movement in &outcome.moved {
+                assert_eq!(movement.before.generation, Generation(0));
+                assert_eq!(movement.after.unwrap().generation, Generation(1));
+            }
+        }
+    }
 }
 
 #[test]

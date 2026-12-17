@@ -354,6 +354,97 @@ fn checked_tree(input: &Value) -> WellFormedCardProgram {
         .unwrap()
 }
 
+fn second_printed_ability(mut ability: Value) -> Value {
+    ability["line"] = json!(4);
+    ability["sources"][0]["ability_scope"] = json!("ability_1");
+    ability["sources"][0]["occurrence"]["line_ordinal"] = json!(3);
+    ability
+}
+
+fn with_ordinary_evolution() -> WellFormedCardProgram {
+    let mut input = tree(true, false);
+    let mut evolution =
+        second_printed_ability(input["cards"]["unit-follower"]["abilities"][0].clone());
+    evolution.as_object_mut().unwrap().remove("activate");
+    evolution["evolve"] = json!({"cost":{"pp":1}});
+    input["cards"]["unit-follower"]["abilities"]
+        .as_array_mut()
+        .unwrap()
+        .push(evolution);
+    checked_tree(&input)
+}
+
+fn check_timing(game: &mut Game) {
+    if game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
+        game.resume_internal_card().unwrap();
+    }
+}
+
+#[test]
+fn advance_and_ordinary_evolution_exclude_each_other_in_both_directions() {
+    let program = with_ordinary_evolution();
+    for advance_first in [false, true] {
+        let mut game = board(&program, 7, 1, false, false);
+        let normal =
+            json!({"do":"evolve","source":"second","evolve_card":"normal-form","pay":{"pp":1}});
+        if advance_first {
+            let play = game
+                .activate_internal_card("source", AbilityId(1), PlayerId { seat: 1 })
+                .unwrap();
+            resolved(payment(&mut game, play, true));
+            check_timing(&mut game);
+            let before = game.projection(View::Referee).unwrap();
+            let refused = game.internal_rule_action(&normal).unwrap();
+            assert_eq!(
+                refused.outcome, "cannot-evolve",
+                "Advance used the ordinary evolution quota"
+            );
+            assert!(
+                refused.events.is_empty(),
+                "a rejected evolution produces no events"
+            );
+            assert_eq!(
+                game.projection(View::Referee).unwrap(),
+                before,
+                "the failed evolution has no public state changes"
+            );
+        } else {
+            let evolved = game.internal_rule_action(&normal).unwrap();
+            assert_eq!(
+                evolved.outcome, "resolved",
+                "the ordinary evolution control is valid"
+            );
+            let view = game.projection(View::Referee).unwrap();
+            assert_eq!(
+                view["objects"]["second"]["evolved_with"], "normal-form",
+                "the printed ordinary evolution attaches its same-name EvolveFollower"
+            );
+            assert_eq!(
+                view["P1"]["pp"]["current"], 6,
+                "ordinary evolution paid its printed one PP"
+            );
+            assert_eq!(
+                view["P1"]["ep"], 1,
+                "this ordinary evolution control did not pay EP"
+            );
+            check_timing(&mut game);
+            let before = exact_authority(&game);
+            let error = game
+                .activate_internal_card("source", AbilityId(1), PlayerId { seat: 1 })
+                .unwrap_err();
+            assert!(
+                matches!(error, EngineFailure::IllegalPlay(_)),
+                "ordinary evolution prevents Advance declaration"
+            );
+            assert_eq!(
+                exact_authority(&game),
+                before,
+                "Advance rejection is atomic despite enough PP and EP"
+            );
+        }
+    }
+}
+
 #[test]
 fn face_up_advance_resources_are_not_inside_the_evolve_deck() {
     let program = program(false, true);
@@ -493,6 +584,59 @@ fn named_entry_rejects_an_unused_movement_result_instead_of_silently_discarding_
         error.path.ends_with("/do/1"),
         "the changed valid consumer is rejected: {error}"
     );
+}
+
+#[test]
+fn activation_prohibition_also_blocks_advance_despite_an_evolution_exception() {
+    for except_evolution in [false, true] {
+        let mut input = tree(true, false);
+        let mut predicate = json!({"kind":"activated"});
+        if except_evolution {
+            predicate["except"] = json!(["evolution"]);
+        }
+        let mut lock =
+            second_printed_ability(input["cards"]["unit-follower"]["abilities"][0].clone());
+        lock["activate"] = json!({"cost":{"pp":0},"do":[{"apply":{"on":"this",
+            "effect":{"cannot":{"what":"play_ability","ability":predicate}},"until":"turn"}}]});
+        input["cards"]["unit-follower"]["abilities"]
+            .as_array_mut()
+            .unwrap()
+            .push(lock);
+        let program = lowerer()
+            .lower(&input)
+            .unwrap()
+            .remove("unit-follower")
+            .unwrap();
+        let actor = PlayerId { seat: 1 };
+        let mut game = board(&program, 7, 1, false, false);
+        resolved(
+            game.activate_internal_card("source", program.card().abilities[1].node.id, actor)
+                .unwrap(),
+        );
+        game.resume_internal_card().unwrap();
+        let before = exact_authority(&game);
+        let error = game
+            .activate_internal_card("source", program.card().abilities[0].node.id, actor)
+            .unwrap_err();
+        assert!(
+            matches!(error, EngineFailure::IllegalPlay(_)),
+            "even an evolution exception forbids Advance activation"
+        );
+        assert_eq!(
+            exact_authority(&game),
+            before,
+            "forbidden Advance pays nothing and asks no question"
+        );
+        let play = game
+            .activate_internal_card("second", program.card().abilities[0].node.id, actor)
+            .unwrap();
+        resolved(payment(&mut game, play, true));
+        assert_eq!(
+            game.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
+            4_u8,
+            "the other unlocked copy can still substitute EP for one PP"
+        );
+    }
 }
 
 fn to_ex_program() -> WellFormedCardProgram {

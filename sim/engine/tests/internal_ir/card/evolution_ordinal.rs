@@ -156,17 +156,43 @@ fn wellformed_event_history_rejects_policy_query_and_same_batch_dependencies() {
     WellFormedCardProgram::check(raw).unwrap_err();
 }
 
+#[derive(Clone, Copy)]
+enum SourceReturn {
+    Stay,
+    Hand,
+    Field,
+}
 fn fixture(observer_in_hand: bool, opponent_turn: bool) -> Game {
+    fixture_with_departure(observer_in_hand, opponent_turn, SourceReturn::Stay)
+}
+fn fixture_with_departure(
+    observer_in_hand: bool,
+    opponent_turn: bool,
+    source_return: SourceReturn,
+) -> Game {
+    let depart = !matches!(source_return, SourceReturn::Stay);
     let mut input = tree(&read());
-    let observer = input["cards"]["unit-follower"].clone();
+    let mut observer = input["cards"]["unit-follower"].clone();
+    if depart {
+        observer["abilities"][0]["auto"]["do"] = json!([
+            {"life":{"who":"self","delta":read()}},
+            {"if":{"cond":{"cmp":{"left":read(),"op":"ge","right":2}},"then":[
+                {"buff":{"on":"this","power":2,"hp":2}},
+                {"grant":{"on":"this","keywords":["storm"]}}
+            ]}}
+        ]);
+    }
     let total = if observer_in_hand || opponent_turn {
         1
+    } else if depart {
+        3
     } else {
         4
     };
-    let producer = producer_tree(total, opponent_turn);
+    let producer = producer_tree(total, source_return, opponent_turn);
     input["cards"] = producer["cards"].clone();
     input["cards"]["unit-amulet"] = observer;
+    let catalog = fixture_catalog(depart);
     let mut initial = setup(1, json!([]));
     initial["players"]["P1"]["leader"]["life"] = json!(1);
     initial["players"]["P1"]["pp"] = json!({"current":10,"max":10});
@@ -196,7 +222,7 @@ fn fixture(observer_in_hand: bool, opponent_turn: bool) -> Game {
             json!([{"id":"opponent-form","card":"unit-form"}]);
     }
     let mut game = Game::new(
-        fixture_catalog(),
+        catalog,
         &initial,
         &Value::Null,
         &Value::Null,
@@ -211,8 +237,23 @@ fn fixture(observer_in_hand: bool, opponent_turn: bool) -> Game {
         .unwrap();
     game
 }
-fn fixture_catalog() -> Arc<Catalog> {
+fn fixture_catalog(depart: bool) -> Arc<Catalog> {
     let (mut snapshot, registry, document) = catalog_documents(&json!("1"));
+    if depart {
+        snapshot = snapshot
+            .lines()
+            .map(|line| {
+                let mut row: Value = serde_json::from_str(line).unwrap();
+                if row["number"] == "unit-amulet" {
+                    row["faces"][0]["card_type"] = json!("フォロワー");
+                    row["faces"][0]["power"] = json!("2");
+                    row["faces"][0]["hp"] = json!("3");
+                }
+                row.to_string()
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+    }
     snapshot.push('\n');
     snapshot.push_str(&json!({"number":"unit-form","faces":[{"name":"unit-follower","card_class":"ニュートラル","card_type":"フォロワー・エボルヴ","cost":"-","power":"4","hp":"5","traits":[],"text":null,"sections":[]}]}).to_string());
     let mut definitions: Value = serde_json::from_str(&document).unwrap();
@@ -226,7 +267,9 @@ fn fixture_catalog() -> Arc<Catalog> {
         .unwrap(),
     )
 }
-fn producer_tree(total: usize, opponent_turn: bool) -> Value {
+fn producer_tree(total: usize, source_return: SourceReturn, opponent_turn: bool) -> Value {
+    let depart = !matches!(source_return, SourceReturn::Stay);
+    let reenter = matches!(source_return, SourceReturn::Field);
     let targets = (0..total).map(|index|json!({"bind":format!("recipient{index}"),"from":{"who":"self","zone":"field","kind":"follower","has_evolve":true},"n":1})).collect::<Vec<_>>();
     let steps = (0..total)
         .map(|index| json!({"evolve":{"ref":format!("recipient{index}")}}))
@@ -237,6 +280,20 @@ fn producer_tree(total: usize, opponent_turn: bool) -> Value {
         }}),
         "unit-follower",
     );
+    if depart {
+        let body = &mut producer["cards"]["unit-follower"]["abilities"][0]["activate"];
+        body["targets"].as_array_mut().unwrap().push(json!({"bind":"observer","from":{"who":"self","zone":"field","kind":"follower","name":"unit-amulet"},"n":1}));
+        let departure = if reenter {
+            json!([
+                {"move":{"ref":"observer","to":"cemetery"}},
+                {"choose":{"bind":"returned","from":{"who":"self","zone":"cemetery","kind":"follower","name":"unit-amulet"},"n":1}},
+                {"move":{"ref":"returned","to":"field","result":"reentered"}}
+            ])
+        } else {
+            json!([{ "move":{"ref":"observer","to":"hand"}}])
+        };
+        body["do"].as_array_mut().unwrap().push(json!({"if":{"cond":{"cmp":{"left":{"history_count":query()},"op":"ge","right":3}},"then":departure}}));
+    }
     let mut activation = producer["cards"]["unit-follower"]["abilities"][0].clone();
     let mut intrinsic = activation.clone();
     intrinsic.as_object_mut().unwrap().remove("activate");
@@ -419,6 +476,37 @@ fn history_before_observer_entry_and_own_evolutions_on_opponent_turn_are_counted
 }
 
 #[test]
+fn captured_values_survive_source_departure_without_modifying_its_hand_generation() {
+    let mut game = fixture_with_departure(false, false, SourceReturn::Hand);
+    effect_batch(&mut game, 3, false);
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P1"]["hand"],
+        json!(["observer"])
+    );
+
+    for _ in 0..3 {
+        resolve_at(&mut game, 0);
+    }
+    let view = game.projection(View::Referee).unwrap();
+    assert_eq!(
+        view["P1"]["leader"]["life"], 7,
+        "all three saved ordinals still resolve after the source leaves"
+    );
+    assert_eq!(
+        view["objects"]["observer"]["power"], 2,
+        "the old holder must not buff its hand generation"
+    );
+    assert_eq!(view["objects"]["observer"]["hp"], 3);
+    assert!(
+        !view["objects"]["observer"]["keywords"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("疾走")),
+        "the old holder must not grant Storm to its hand generation"
+    );
+}
+
+#[test]
 fn natural_event_capture_uses_the_same_closed_query_and_formal_play_headers_stay_closed() {
     let original = lower(&tree(&read()));
     let mut natural = original.card().clone();
@@ -464,4 +552,34 @@ fn natural_event_capture_uses_the_same_closed_query_and_formal_play_headers_stay
     });
     let checked = WellFormedCardProgram::check(formal).unwrap();
     load(&checked).unwrap_err();
+}
+
+#[test]
+fn captured_ordinals_do_not_follow_a_source_that_returns_to_the_field() {
+    let mut game = fixture_with_departure(false, false, SourceReturn::Field);
+    effect_batch(&mut game, 3, false);
+    let returned = game.projection(View::Referee).unwrap();
+    assert!(
+        returned["P1"]["field"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("observer")),
+        "the source genuinely re-enters through a new cemetery choice and successful field move"
+    );
+    for _ in 0..3 {
+        resolve_at(&mut game, 0);
+    }
+    let view = game.projection(View::Referee).unwrap();
+    assert_eq!(view["P1"]["leader"]["life"], 7);
+    assert_eq!(
+        view["objects"]["observer"]["power"], 2,
+        "the old pending must not buff the new field generation"
+    );
+    assert_eq!(view["objects"]["observer"]["hp"], 3);
+    assert!(
+        !view["objects"]["observer"]["keywords"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("疾走"))
+    );
 }

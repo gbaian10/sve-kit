@@ -22,6 +22,35 @@ fn loss_mut(card: &mut CardProgram) -> &mut Action {
 }
 
 #[test]
+fn ability_loss_preserves_traits_suppresses_lastwords_and_ends_at_a_new_generation() {
+    let mut input = input();
+    input["cards"]["unit-follower"]["abilities"][4]["activate"]["do"] = json!([
+        {"apply":{"on":"enemy","effect":{"add_trait":{"trait":"武装"}}}}
+    ]);
+    let (mut game, program) = boxed::board_with(&input, false);
+    boxed::activate(&mut game, &program, 3);
+    boxed::activate(&mut game, &program, 5);
+    boxed::activate(&mut game, &program, 2);
+    assert!(
+        game.projection(View::Referee).unwrap()["objects"]["enemy"]["traits"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("武装"))
+    );
+    boxed::activate(&mut game, &program, 6);
+    assert!(game.internal_pending_choice().unwrap().is_none());
+    let departed = game.projection(View::Referee).unwrap();
+    assert_eq!(departed["P1"]["cemetery"], json!(["enemy"]));
+    assert_eq!(departed["P2"]["deck_count"], 1);
+    boxed::activate(&mut game, &program, 8);
+    let returned = game.projection(View::Referee).unwrap();
+    assert_eq!(returned["objects"]["enemy"]["generation"], 2);
+    assert_eq!(returned["objects"]["enemy"]["boxed"], false);
+    assert_eq!(boxed::keywords(&game), json!(["guard"]));
+    assert_eq!(returned["objects"]["enemy"]["traits"], json!([]));
+}
+
+#[test]
 fn ability_loss_rejects_unneeded_author_shapes_and_raw_scopes_or_expiry() {
     for body in [
         json!({"apply":{"on":"enemy","effect":{"lose_abilities":{}},"until":{"during_next_turn":{"who":"opp"}}}}),

@@ -178,6 +178,33 @@ fn zero_found_and_false_cost_skip_replacement_even_when_the_field_is_full() {
 }
 
 #[test]
+fn full_field_sends_the_found_card_to_hand_without_opening_replacement() {
+    for seat in [1, 2] {
+        let mut game = position(seat, 2, 1, 5);
+        execute(&mut game, seat, replacement(cost_condition()));
+        let token = game.internal_decision(view(seat)).unwrap().token;
+        let result = answer(&mut game, seat, SearchAnswer::Ungrouped(vec![0]));
+        assert!(result.complete && game.internal_decision(view(seat)).is_none());
+        assert_eq!(
+            outcome(&result).moved[0].actual_to.unwrap().kind,
+            ZoneKind::Hand
+        );
+        assert_eq!(shuffles(&result), 1);
+
+        let before = exact_authority(&game);
+        assert!(matches!(
+            game.answer_internal(
+                PlayerId { seat },
+                token,
+                Answer::Search(SearchAnswer::Ungrouped(vec![0]))
+            ),
+            Err(EngineFailure::Invalid(_))
+        ));
+        assert_eq!(exact_authority(&game), before);
+    }
+}
+
+#[test]
 fn a_found_spell_cannot_acquire_an_optional_field_destination() {
     for seat in [1, 2] {
         let mut game = Game::new(

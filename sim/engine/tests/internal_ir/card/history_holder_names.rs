@@ -157,3 +157,103 @@ fn history_name_exclusion_keeps_the_other_closed_filters_rejected() {
         );
     }
 }
+
+/// The holder is a card being played: it was silenced in hand when the amulet returned, and
+/// enters the resolution zone as a new generation whose alias applies again.
+fn played_holder_cost(silenced_in_hand: bool, holder_alias: bool) -> u64 {
+    let returner = same_name::tree(
+        &json!({"line":1,"activate":{"cost":{"pp":0},
+            "targets":[{"bind":"t","from":{"who":"self","zone":"field","kind":"amulet","other":true},"n":1}],
+            "do":[{"move":{"ref":"t","to":"hand"}}]}}),
+        "unit-amulet",
+    );
+    let mut holder = same_name::tree(
+        &json!({"line":1,"play":{"cost_delta":{"if":{"history":{"event":"moved",
+            "from":{"who":"self","zone":"field"},"to":"hand","window":"this_turn",
+            "sel":{"not_same_name_as_this":true}}},"delta":-1}}}),
+        "unit-follower",
+    );
+    if holder_alias {
+        let alias = same_name::tree(
+            &json!({"line":2,"static":{"effects":[{"also_named":{"name":"unit-amulet"}}]}}),
+            "unit-follower",
+        )["cards"]["unit-follower"]["abilities"][0]
+            .clone();
+        holder["cards"]["unit-follower"]["abilities"]
+            .as_array_mut()
+            .unwrap()
+            .push(alias);
+    }
+    let mut initial = setup(1, json!([]));
+    initial["players"]["P1"]["zones"]["hand"] =
+        json!([{"id":"holder","card":"unit-follower","state":{"silenced":silenced_in_hand}}]);
+    initial["players"]["P2"]["zones"]["field"] = json!([]);
+    initial["players"]["P1"]["zones"]["field"] = json!([
+        {"id":"returner","card":"unit-amulet"},
+        {"id":"returned","card":"unit-amulet"}
+    ]);
+    let mut game = Game::new(
+        catalog(),
+        &initial,
+        &Value::Null,
+        &Value::Null,
+        "history-holder-generation",
+    )
+    .unwrap();
+    let returner = program(&returner, "unit-amulet");
+    let back = returner.card().abilities[0].node.id;
+    game.load_internal_card("unit-amulet", &returner).unwrap();
+    game.load_internal_card("unit-follower", &program(&holder, "unit-follower"))
+        .unwrap();
+    let CardPlay::Awaiting(question) = game
+        .activate_internal_card("returner", back, PlayerId { seat: 1 })
+        .unwrap()
+    else {
+        panic!("return target");
+    };
+    let InputDomain::Targets(domain) = &question.domain else {
+        panic!("return target domain");
+    };
+    resolved(
+        game.answer_internal_card(
+            question.actor,
+            question.token,
+            Answer::Targets(vec![domain.members[0].handle]),
+        )
+        .unwrap(),
+    );
+    settle(&mut game);
+    let before = game.projection(View::Referee).unwrap()["P1"]["pp"]["current"]
+        .as_u64()
+        .unwrap();
+    game.play_internal_card("holder", PlayerId { seat: 1 })
+        .unwrap();
+    before
+        .checked_sub(
+            game.projection(View::Referee).unwrap()["P1"]["pp"]["current"]
+                .as_u64()
+                .unwrap(),
+        )
+        .unwrap()
+}
+
+#[test]
+fn a_played_holder_compares_with_its_names_in_the_resolution_zone() {
+    // The holder shares the returned amulet's name only through its alias.
+    assert_eq!(
+        played_holder_cost(false, false),
+        0,
+        "differently named return discounts"
+    );
+    assert_eq!(
+        played_holder_cost(false, true),
+        1,
+        "the alias excludes the return"
+    );
+    // Silenced in hand when the return happened, the holder is read as the card being played.
+    assert_eq!(
+        played_holder_cost(true, true),
+        1,
+        "the query reads the resolution generation, not the hand one"
+    );
+}

@@ -607,6 +607,124 @@ pub(super) fn next_turn(game: &mut Game) {
         .unwrap();
 }
 
+#[expect(clippy::panic, reason = "The fixture must retain its mode group.")]
+fn excluded_position() -> Game {
+    let mut initial = setup(
+        1,
+        json!([{"id":"d1","card":"unit-spell"},{"id":"d2","card":"unit-spell"}]),
+    );
+    initial["players"]["P1"]["zones"]["hand"] = json!([]);
+    initial["players"]["P1"]["zones"]["field"] =
+        json!([{"id":"s","card":"unit-follower"},{"id":"u","card":"unit-follower"}]);
+    initial["players"]["P2"]["zones"]["deck"] =
+        json!([{"id":"o1","card":"unit-spell"},{"id":"o2","card":"unit-spell"}]);
+    let mode = literal_choice(true, true, false);
+    let mut a = payment::paid_ability(vec![payment::pp(1)], vec![mode]);
+    let Node::Control {
+        control: Control::Mode { modes, .. },
+    } = &mut a.node.body.as_mut().unwrap().steps[0].node
+    else {
+        panic!("mode");
+    };
+    modes[0].body.steps = vec![node(Node::Control {
+        control: Control::If {
+            condition: Expr::Literal(Bool(false)),
+            then_body: body(4, vec![draw(3, 1)]),
+            else_body: None,
+        },
+    })];
+    locate_steps(
+        &mut a.node.body.as_mut().unwrap().steps,
+        &a.source,
+        &a.node.source,
+    );
+    let program = card(vec![a]);
+    initial["players"]["P1"]["pp"] = json!({"current":0,"max":4});
+    let mut failed = Game::new(
+        catalog(),
+        &initial,
+        &Value::Null,
+        &Value::Null,
+        "mode-history",
+    )
+    .unwrap();
+    failed
+        .load_internal_card("unit-follower", &program)
+        .unwrap();
+    failed
+        .load_internal_card("unit-spell", &card(vec![]))
+        .unwrap();
+    failed
+}
+
+#[test]
+fn excluded_modes_commit_only_on_play_and_are_scoped_to_instance_and_turn() {
+    let mut failed = excluded_position();
+    let before = failed.clone();
+    assert!(matches!(
+        failed.activate_internal_card("s", AbilityId(1), PlayerId { seat: 1 }),
+        Err(sve_engine::EngineFailure::IllegalPlay(_))
+    ));
+    transactions::assert_restored(&failed, &before);
+    next_turn(&mut failed);
+    next_turn(&mut failed);
+    let q = awaiting(
+        failed
+            .activate_internal_card("s", AbilityId(1), PlayerId { seat: 1 })
+            .unwrap(),
+    );
+    let first = resolved(
+        failed
+            .answer_internal_card(q.actor, q.token, Answer::Modes(vec![ModeId(1)]))
+            .unwrap(),
+    );
+    failed.resume_internal_card().unwrap();
+    let q = awaiting(
+        failed
+            .activate_internal_card("s", AbilityId(1), PlayerId { seat: 1 })
+            .unwrap(),
+    );
+    assert!(matches!(&q.domain, InputDomain::Modes { modes, .. } if *modes == vec![ModeId(2)]));
+    assert!(matches!(
+        failed.answer_internal_card(q.actor, q.token, Answer::Modes(vec![ModeId(1)])),
+        Err(sve_engine::EngineFailure::Invalid(_))
+    ));
+    resolved(
+        failed
+            .answer_internal_card(q.actor, q.token, Answer::Modes(vec![ModeId(2)]))
+            .unwrap(),
+    );
+    failed.resume_internal_card().unwrap();
+    assert!(matches!(
+        failed.activate_internal_card("s", AbilityId(1), PlayerId { seat: 1 }),
+        Err(sve_engine::EngineFailure::IllegalPlay(_))
+    ));
+    let q = awaiting(
+        failed
+            .activate_internal_card("u", AbilityId(1), PlayerId { seat: 1 })
+            .unwrap(),
+    );
+    let other = resolved(
+        failed
+            .answer_internal_card(q.actor, q.token, Answer::Modes(vec![ModeId(1)]))
+            .unwrap(),
+    );
+    assert_ne!(first.source.instance, other.source.instance);
+    failed.resume_internal_card().unwrap();
+    next_turn(&mut failed);
+    next_turn(&mut failed);
+    let q = awaiting(
+        failed
+            .activate_internal_card("s", AbilityId(1), PlayerId { seat: 1 })
+            .unwrap(),
+    );
+    resolved(
+        failed
+            .answer_internal_card(q.actor, q.token, Answer::Modes(vec![ModeId(1)]))
+            .unwrap(),
+    );
+}
+
 #[test]
 fn resolving_spell_returns_only_its_current_source_to_hand_and_preserves_other_resolution_cards() {
     let source = || Selector::Objects {

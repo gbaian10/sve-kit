@@ -2,6 +2,10 @@ use super::*;
 use alloc::collections::BTreeMap;
 use sve_engine::game::internal::{DecisionView, InputDomain};
 
+const fn seat_name(seat: u32) -> &'static str {
+    if seat == 1 { "P1" } else { "P2" }
+}
+
 fn tree(number: &str, head: &Value) -> Value {
     let mut tree = fanfare::expanded::tree().clone();
     let card = &tree["cards"]["BP08-038"];
@@ -117,6 +121,71 @@ fn optional_and_payment_accept_only_known_participants() {
             "unsupported_construct",
             "{case}"
         );
+    }
+}
+
+#[test]
+fn opponent_pays_or_declines_and_the_receipt_drives_the_unpaid_branch() {
+    // (accept, opponent PP) -> paid destroys the amulet; refusal or shortfall damages the attacker.
+    for seat in [1_u32, 2] {
+        let me = seat_name(seat);
+        let them = seat_name(3 - seat);
+        let programs = lowerer()
+            .lower(&opponent_payment(&json!("opp"), &json!({"pp":2})))
+            .unwrap();
+        for (accept, pp) in [(true, 2_i64), (false, 2), (true, 1)] {
+            let mut initial = setup(seat, json!([]));
+            initial["turn"]["active"] = json!(them);
+            initial["players"][me]["zones"]["hand"] = json!([]);
+            initial["players"][me]["zones"]["field"] = json!([{"id":"a","card":"unit-amulet"}]);
+            initial["players"][them]["zones"]["field"] = json!([{"id":"f","card":"unit-follower"}]);
+            initial["players"][them]["pp"] = json!({"current":pp,"max":5});
+            let mut game = game(&programs, &initial);
+            assert_eq!(
+                game.internal_rule_action(
+                    &json!({"do":"attack","attacker":"f","target":format!("{me}.leader")})
+                )
+                .unwrap()
+                .outcome,
+                "resolved"
+            );
+            let payment = awaiting(pending(&mut game));
+            assert_eq!(payment.domain, InputDomain::OptionalCost);
+            assert_eq!(payment.actor, PlayerId { seat: 3 - seat });
+            let before = exact_authority(&game);
+            game.answer_internal_card(
+                PlayerId { seat },
+                payment.token,
+                Answer::OptionalCost(accept),
+            )
+            .unwrap_err();
+            assert_eq!(
+                exact_authority(&game),
+                before,
+                "the controller cannot pay for them"
+            );
+            resolved(
+                game.answer_internal_card(
+                    payment.actor,
+                    payment.token,
+                    Answer::OptionalCost(accept),
+                )
+                .unwrap(),
+            );
+            let state = game.projection(View::Referee).unwrap();
+            let paid = accept && pp >= 2;
+            assert_eq!(
+                state[them]["pp"]["current"],
+                if paid { pp - 2 } else { pp },
+                "seat {seat} accept={accept} pp={pp}"
+            );
+            assert_eq!(state[me]["pp"]["current"], 2, "the controller never pays");
+            assert_eq!(
+                state[me]["cemetery"],
+                if paid { json!(["a"]) } else { json!([]) }
+            );
+            assert_eq!(state["objects"]["f"]["damage"], if paid { 0 } else { 2 });
+        }
     }
 }
 

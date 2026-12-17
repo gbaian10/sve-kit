@@ -1,6 +1,7 @@
 use super::*;
 use crate::rule_fixtures;
 use std::sync::OnceLock;
+use sve_engine::game::internal::InputDomain;
 
 fn header() -> Value {
     json!({"ub_activated":{"who":"self","holder":{"who":"self","zone":"field","kind":"follower","other":true}}})
@@ -81,10 +82,85 @@ pub(super) fn title_catalog() -> Arc<Catalog> {
     }))
 }
 
+fn build_from(input: &Value, source_kind: &str, seat: u32) -> (Game, AbilityId) {
+    let programs = lowerer().lower(input).unwrap();
+    let catalog = title_catalog();
+    let mut initial = setup(seat, json!([]));
+    initial["turn"]["active"] = json!(if seat == 1 { "P1" } else { "P2" });
+    for side in ["P1", "P2"] {
+        initial["players"][side]["construction"] = json!("title");
+        initial["players"][side]["title_code"] = json!("ub_test");
+        initial["players"][side]["zones"]["hand"] = json!([]);
+        initial["players"][side]["zones"]["field"] = json!([]);
+    }
+    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"observer","card":"unit-follower"}]);
+    let actor = if seat == 1 { "P1" } else { "P2" };
+    initial["players"][actor]["zones"]["field"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id":"producer","card":source_kind}));
+    let mut game = Game::new(catalog, &initial, &Value::Null, &Value::Null, "ub-event").unwrap();
+    for (number, program) in &programs {
+        game.load_internal_card(number, program).unwrap();
+    }
+    game.load_internal_card("unit-spell", &card(vec![]))
+        .unwrap();
+    let definition = programs[source_kind]
+        .card()
+        .abilities
+        .iter()
+        .find(|a| a.node.kind == AbilityKind::Activated)
+        .unwrap()
+        .node
+        .id;
+    (game, definition)
+}
 pub(super) fn finish(game: &mut Game) {
     while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
         game.resume_internal_card().unwrap();
     }
+}
+
+#[test]
+fn an_observer_paid_to_the_cemetery_before_the_ub_commit_does_not_trigger() {
+    let mut input = tree(true, false, 0);
+    input["cards"]["unit-follower"]["abilities"][0]["activate"]["cost"] = json!({"to_cemetery":{"sel":{"who":"self","zone":"field","kind":"follower","other":true},"n":1}});
+    let (mut game, definition) = build_from(&input, "unit-follower", 1);
+    let CardPlay::Awaiting(question) = game
+        .activate_internal_card("producer", definition, PlayerId { seat: 1 })
+        .unwrap()
+    else {
+        panic!("one material cost");
+    };
+    let InputDomain::CostMaterials(domain) = &question.domain else {
+        panic!("public field material");
+    };
+    assert_eq!(domain.members.len(), 1);
+    let activation = resolved(
+        game.answer_internal_card(
+            question.actor,
+            question.token,
+            Answer::CostMaterials(vec![domain.members[0].handle]),
+        )
+        .unwrap(),
+    );
+    assert!(activation.progress.facts.iter().any(|fact| matches!(
+        fact,
+        Fact::AbilityPlayed {
+            qualification: AbilityQualification::UnionBurst,
+            ..
+        }
+    )));
+    finish(&mut game);
+    let state = game.projection(View::Referee).unwrap();
+    assert!(
+        state["P1"]["cemetery"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("observer"))
+    );
+    assert_eq!(state["P1"]["leader"]["life"], 20_u8);
+    assert!(game.internal_pending_choice().unwrap().is_none());
 }
 
 #[test]

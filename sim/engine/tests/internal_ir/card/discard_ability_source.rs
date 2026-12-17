@@ -157,6 +157,36 @@ fn direct_trait_and_ability_controller_filter_each_committed_card_independently_
     }
 }
 
+#[test]
+fn departed_direct_source_uses_its_authority_snapshot_and_unfiltered_sources_need_no_traits() {
+    let source = producer(
+        json!({"pp":0_u8}),
+        json!([
+            {"move":{"ref":"this","to":"cemetery"}}, {"discard":{"all":true}}
+        ]),
+    );
+    let mut game = fixture(
+        &observer(true, json!([{"life":{"who":"self","delta":1_u8}}])),
+        &source,
+        Some("ウマ娘"),
+        &initial(),
+    );
+    resolved(activate(&mut game, 1));
+    assert_eq!(drain(&mut game), 1);
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P1"]["field"],
+        json!([])
+    );
+    let mut plain = fixture(
+        &observer(false, json!([{"life":{"who":"self","delta":1_u8}}])),
+        &discard_all(),
+        None,
+        &initial(),
+    );
+    resolved(activate(&mut plain, 1));
+    assert_eq!(drain(&mut plain), 1);
+}
+
 fn guarded_return() -> Value {
     json!([{"if":{
         "cond":{"cmp":{"left":{"resource":{"who":"self","kind":"pp_max"}},"op":"ge","right":7_u8}},
@@ -528,6 +558,45 @@ fn event_cause_in_a_body_does_not_gain_the_header_exception() {
     .unwrap();
     game.load_internal_card("unit-follower", &checked)
         .unwrap_err();
+}
+
+#[test]
+fn a_granted_discard_ability_uses_its_recipient_holder_instead_of_the_provider() {
+    let grant = producer(
+        json!({"pp":0_u8}),
+        json!([
+            {"grant":{"on":{"who":"self","zone":"field","kind":"follower"},"abilities":[
+                {"activate":{"cost":{"pp":0_u8},"do":[{"discard":{"all":true}}]}}
+            ]}}
+        ]),
+    );
+    let mut state = initial();
+    state["players"]["P1"]["zones"]["field"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id":"receiver","card":"unit-follower"}));
+    let mut game = fixture(
+        &observer(true, json!([{"life":{"who":"self","delta":1_u8}}])),
+        &grant,
+        Some("ウマ娘"),
+        &state,
+    );
+    resolved(activate(&mut game, 1));
+    finish_checks(&mut game);
+    let source = game
+        .internal_activated_sources("receiver")
+        .unwrap()
+        .pop()
+        .unwrap();
+    resolved(
+        game.activate_internal_card_instance("receiver", source.instance, PlayerId { seat: 1 })
+            .unwrap(),
+    );
+    assert_eq!(
+        drain(&mut game),
+        0,
+        "the Uma provider is not the direct holder of the granted ability"
+    );
 }
 
 #[test]

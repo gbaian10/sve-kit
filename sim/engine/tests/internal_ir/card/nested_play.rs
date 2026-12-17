@@ -41,9 +41,11 @@ fn tree(side: &str, child: &str, extra_cost: bool, stale: bool) -> Value {
 #[derive(Clone, Copy)]
 pub(super) enum Scenario {
     Plain,
+    AdditionalCost { material: bool },
     MandatoryReveal { material: bool },
     StaleSelection,
     FullField,
+    TwoLayers,
     ParentDeparture,
     ReturnMaterial { fail: bool },
 }
@@ -124,7 +126,9 @@ fn build_programs(
 ) -> BTreeMap<String, WellFormedCardProgram> {
     let extra_cost = matches!(
         scenario,
-        Scenario::MandatoryReveal { .. } | Scenario::ReturnMaterial { .. }
+        Scenario::AdditionalCost { .. }
+            | Scenario::MandatoryReveal { .. }
+            | Scenario::ReturnMaterial { .. }
     );
     let stale = matches!(scenario, Scenario::StaleSelection);
     let mut input = tree(side, child, extra_cost, stale);
@@ -138,11 +142,20 @@ fn build_programs(
         input["cards"]["unit-spell"]["abilities"][0]["spell"]["do"].as_array_mut().unwrap().insert(1,
             json!({"choose":{"bind":"pause","from":{"who":"self","zone":"hand","kind":"follower"},"n":1}}));
     }
+    if matches!(scenario, Scenario::TwoLayers) {
+        let mut leaf = input["cards"]["unit-spell"].clone();
+        leaf["abilities"][0]["spell"] = json!({"do":[{"life":{"who":"self","delta":3}}]});
+        input["cards"]["unit-leaf"] = leaf;
+        input["cards"]["unit-spell"]["abilities"][0]["spell"] = json!({"targets":[{"bind":"leaf","from":{"who":"self","zone":"cemetery","name":"unit-leaf"},"n":1}],"do":[{"play_card":{"ref":"leaf","cost":0}},{"life":{"who":"self","delta":2}}]});
+    }
     if matches!(scenario, Scenario::ParentDeparture) {
         input["cards"]["unit-spell"]["abilities"][0]["spell"] = json!({"targets":[{"bind":"parent","from":{"who":"self","zone":"field","kind":"amulet"},"n":1}],"do":[{"destroy":"parent"},{"life":{"who":"self","delta":2}}]});
     }
     let mut programs = lowerer()
-        .lower_with_printed_costs(&input, &BTreeMap::from([("unit-spell".into(), Nat(1))]))
+        .lower_with_printed_costs(
+            &input,
+            &BTreeMap::from([("unit-spell".into(), Nat(1)), ("unit-leaf".into(), Nat(1))]),
+        )
         .unwrap();
     if let Scenario::ReturnMaterial { fail } = scenario {
         return_child_material(&mut programs, fail);
@@ -172,7 +185,10 @@ pub(super) fn build_position(
         initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"hidden","card":"unit-follower"}]);
     }
     initial["players"]["P1"]["zones"]["field"] = json!([{"id":"parent","card":"unit-amulet"}]);
-    if matches!(scenario, Scenario::ReturnMaterial { .. }) {
+    if matches!(
+        scenario,
+        Scenario::AdditionalCost { material: true } | Scenario::ReturnMaterial { .. }
+    ) {
         initial["players"]["P1"]["zones"]["field"]
             .as_array_mut()
             .unwrap()
@@ -193,15 +209,37 @@ pub(super) fn build_position(
     }
     let owner = if side == "self" { "P1" } else { "P2" };
     initial["players"][owner]["zones"]["cemetery"] = json!([{"id":"child","card":child}]);
+    let catalog = if matches!(scenario, Scenario::TwoLayers) {
+        initial["players"]["P1"]["zones"]["cemetery"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"id":"leaf","card":"unit-leaf"}));
+        let (mut snapshot, keywords, document) = catalog_documents(&json!("1"));
+        let mut leaf = snapshot
+            .lines()
+            .map(|line| serde_json::from_str::<Value>(line).unwrap())
+            .find(|row| row["number"] == "unit-spell")
+            .unwrap();
+        leaf["number"] = json!("unit-leaf");
+        leaf["faces"][0]["name"] = json!("unit-leaf");
+        snapshot.push('\n');
+        snapshot.push_str(&leaf.to_string());
+        let extra =
+            json!({"format":1,"kind":"fixture_cards","cards":{"unit-leaf":{"status":"complete"}}})
+                .to_string();
+        Arc::new(
+            Catalog::from_fixture_documents(
+                &snapshot,
+                &keywords,
+                &[("unit.yaml".into(), document), ("leaf.yaml".into(), extra)],
+            )
+            .unwrap(),
+        )
+    } else {
+        base_catalog().unwrap()
+    };
     customize_position(&mut initial);
-    let mut game = Game::new(
-        base_catalog().unwrap(),
-        &initial,
-        &Value::Null,
-        &Value::Null,
-        "nested-card",
-    )
-    .unwrap();
+    let mut game = Game::new(catalog, &initial, &Value::Null, &Value::Null, "nested-card").unwrap();
     for (number, program) in &programs {
         game.load_internal_card(number, program).unwrap();
     }
@@ -254,6 +292,62 @@ fn a_cemetery_spell_declares_its_own_targets_and_resumes_the_parent_after_cleanu
         let child_resolved = result.progress.facts.iter().position(|fact| matches!(fact,Fact::CardResolved{execution,..} if *execution==inner.token.execution)).unwrap();
         let parent_resolved = result.progress.facts.iter().position(|fact| matches!(fact,Fact::AbilityResolved{execution,..} if *execution==outer.token.execution)).unwrap();
         assert!(child_resolved < parent_resolved);
+    }
+}
+#[test]
+fn zero_base_override_preserves_required_material_costs_and_child_only_failure() {
+    for material in [false, true] {
+        let (mut game, definition) = build(
+            "self",
+            "unit-spell",
+            true,
+            Scenario::AdditionalCost { material },
+        );
+        let outer = question(
+            game.activate_internal_card("parent", definition, PlayerId { seat: 1 })
+                .unwrap(),
+        );
+        let child = select(&mut game, &outer);
+        let result = if material {
+            let CardPlay::Awaiting(materials) = child else {
+                panic!("expected the required additional material question");
+            };
+            assert!(matches!(materials.domain, InputDomain::CostMaterials(_)));
+            let victim = question(
+                game.answer_internal_card(
+                    materials.actor,
+                    materials.token,
+                    Answer::CostMaterials(vec![0]),
+                )
+                .unwrap(),
+            );
+            resolved(select(&mut game, &victim))
+        } else {
+            resolved(child)
+        };
+        let state = game.projection(View::Referee).unwrap();
+        assert_eq!(
+            state["P1"]["leader"]["life"],
+            if material { 33_u8 } else { 31_u8 }
+        );
+        assert_eq!(state["P1"]["pp"]["current"], 2_u8);
+        assert_eq!(
+            state["P1"]["cemetery"],
+            if material {
+                json!(["material", "child"])
+            } else {
+                json!(["child"])
+            }
+        );
+        assert_eq!(
+            result
+                .progress
+                .facts
+                .iter()
+                .filter(|fact| matches!(fact, Fact::CardPlayed { .. }))
+                .count(),
+            usize::from(material)
+        );
     }
 }
 #[test]
@@ -400,6 +494,38 @@ fn cancelled_child_cannot_retire_a_handle_only_revoked_by_unpublished_payment() 
             );
         }
     }
+}
+
+#[test]
+fn two_child_layers_keep_distinct_executions_and_resume_both_parent_bodies() {
+    let (mut game, definition) = build("self", "unit-spell", false, Scenario::TwoLayers);
+    let outer = question(
+        game.activate_internal_card("parent", definition, PlayerId { seat: 1 })
+            .unwrap(),
+    );
+    let inner = question(select(&mut game, &outer));
+    let result = resolved(select(&mut game, &inner));
+    assert_eq!(result.execution, outer.token.execution);
+    assert_eq!(result.source.definition, definition);
+    let children = result
+        .progress
+        .facts
+        .iter()
+        .filter_map(|fact| {
+            if let Fact::CardPlayed { execution, .. } = fact {
+                Some(*execution)
+            } else {
+                None
+            }
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(children.len(), 2);
+    assert_ne!(children[0], children[1]);
+    assert!(children.iter().all(|id| *id != outer.token.execution));
+    let state = game.projection(View::Referee).unwrap();
+    assert_eq!(state["P1"]["leader"]["life"], 36_u8);
+    assert_eq!(state["P1"]["cemetery"], json!(["leaf", "child"]));
+    assert_eq!(state["P1"]["pp"]["current"], 2_u8);
 }
 
 #[test]

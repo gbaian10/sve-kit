@@ -50,6 +50,8 @@ mod basic_actions;
 #[path = "internal_ir/card.rs"]
 mod card;
 use card::pass_quick;
+#[path = "internal_ir/cost.rs"]
+mod cost;
 #[path = "internal_ir/cost_observation.rs"]
 mod cost_observation;
 #[path = "internal_ir/damage.rs"]
@@ -792,6 +794,9 @@ fn explicit_object_and_leader_recipients_deduplicate_source_generations() {
 
 #[path = "internal_ir/movement.rs"]
 mod movement;
+
+#[path = "internal_ir/crimson.rs"]
+mod crimson;
 
 /// Identity-only references for the original one-face synthetic catalogue.
 fn base_references() -> sve_engine::Result<BattleReferences> {

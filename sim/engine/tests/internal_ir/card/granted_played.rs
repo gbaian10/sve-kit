@@ -1,0 +1,178 @@
+use super::*;
+use alloc::collections::BTreeMap;
+use std::sync::OnceLock;
+use sve_engine::game::internal::InputDomain;
+
+fn installation() -> Value {
+    // This models BP17-042's SuperEvolve clause, not its separate Look closure.
+    json!({"grant":{"on":"this","until":"turn","abilities":[{
+        "auto":{"on":{"played":{"who":"self","sel":{"trait":"機械"}}},"do":[
+            {"damage":{"to":{"leaders":"opponents"},"n":1}},
+            {"damage":{"to":{"who":"opp","zone":"field","kind":"follower"},"n":1}}
+        ]}
+    }]}})
+}
+
+fn programs() -> &'static BTreeMap<String, WellFormedCardProgram> {
+    static PROGRAMS: OnceLock<BTreeMap<String, WellFormedCardProgram>> = OnceLock::new();
+    PROGRAMS.get_or_init(|| {
+        let mut input = equipment_played::tree(
+            &json!({"line":1,"evolve":{"cost":{"pp":1}}}),
+            "unit-follower",
+        );
+        let extra = equipment_played::tree(
+            &json!({"line":2,"activate":{"cost":{"pp":0},"do":[installation()]}}),
+            "unit-follower",
+        );
+        input["cards"]["unit-follower"]["abilities"]
+            .as_array_mut()
+            .unwrap()
+            .push(extra["cards"]["unit-follower"]["abilities"][0].clone());
+        let form = equipment_played::tree(
+            &json!({"super_evolve_time":{"do":[installation()]}}),
+            "unit-form",
+        );
+        input["cards"]["unit-form"] = form["cards"]["unit-form"].clone();
+        lowerer().lower(&input).unwrap()
+    })
+}
+
+fn board_with_spell(spell: &WellFormedCardProgram) -> Game {
+    let (snapshot, registry, document) = catalog_documents(&json!("1"));
+    let mut rows = snapshot
+        .lines()
+        .map(|line| {
+            let mut row: Value = serde_json::from_str(line).unwrap();
+            if row["number"] == "unit-spell" {
+                row["faces"][0]["traits"] = json!(["機械"]);
+            }
+            row
+        })
+        .collect::<Vec<_>>();
+    let mut form = rows
+        .iter()
+        .find(|row| row["number"] == "unit-follower")
+        .unwrap()
+        .clone();
+    form["number"] = json!("unit-form");
+    form["faces"][0]["card_type"] = json!("フォロワー・エボルヴ");
+    rows.push(form);
+    let mut document: Value = serde_json::from_str(&document).unwrap();
+    document["cards"]["unit-form"] = json!({"status":"complete"});
+    let catalog = Arc::new(
+        Catalog::from_fixture_documents(
+            &rows
+                .iter()
+                .map(Value::to_string)
+                .collect::<Vec<_>>()
+                .join("\n"),
+            &registry,
+            &[("unit.yaml".into(), document.to_string())],
+        )
+        .unwrap(),
+    );
+    let mut initial = setup(1, json!([]));
+    initial["turn"]["active"] = json!("P1");
+    initial["turn"]["elapsed_turns"]["P1"] = json!(7);
+    for side in ["P1", "P2"] {
+        initial["players"][side]["pp"] = json!({"current":10,"max":10});
+        initial["players"][side]["zones"]["hand"] = json!([]);
+        initial["players"][side]["zones"]["deck"] = json!([
+            {"id":format!("{side}-draw"),"card":"unit-amulet"}
+        ]);
+    }
+    initial["players"]["P1"]["sep"] = json!(1);
+    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"source","card":"unit-follower"}]);
+    initial["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"form","card":"unit-form"}]);
+    initial["players"]["P1"]["zones"]["hand"] = json!([
+        {"id":"spell0","card":"unit-spell"},{"id":"spell1","card":"unit-spell"},
+        {"id":"mismatch","card":"unit-amulet"}
+    ]);
+    initial["players"]["P2"]["zones"]["field"] = json!([{"id":"enemy","card":"unit-follower"}]);
+    let mut game = Game::new(
+        catalog,
+        &initial,
+        &Value::Null,
+        &Value::Null,
+        "granted-played",
+    )
+    .unwrap();
+    for (number, program) in programs() {
+        game.load_internal_card(number, program).unwrap();
+    }
+    game.load_internal_card("unit-spell", spell).unwrap();
+    game.load_internal_card("unit-amulet", &card(vec![]))
+        .unwrap();
+    game
+}
+
+fn resolve_pending(game: &mut Game, count: usize) -> Vec<Activation> {
+    let mut results = vec![];
+    for remaining in (1..=count).rev() {
+        event_ability::finish(game);
+        let q = game.internal_pending_choice().unwrap().unwrap();
+        let InputDomain::Pending(options) = &q.domain else {
+            panic!("granted pending")
+        };
+        assert_eq!(
+            options.len(),
+            remaining,
+            "each installation retains one independent occurrence"
+        );
+        results.push(resolved(
+            game.answer_internal_card(q.actor, q.token, Answer::Pending(options[0].handle))
+                .unwrap(),
+        ));
+    }
+    event_ability::finish(game);
+    assert!(
+        game.internal_pending_choice().unwrap().is_none(),
+        "all expected grant occurrences have resolved"
+    );
+    results
+}
+
+fn play_card(game: &mut Game, id: &str) {
+    assert!(
+        matches!(
+            game.play_internal_card(id, PlayerId { seat: 1 }).unwrap(),
+            CardPlay::Entered(_) | CardPlay::Resolved(_)
+        ),
+        "the fixture commits a proper card Play"
+    );
+    event_ability::finish(game);
+}
+
+#[test]
+fn committed_granted_played_keeps_its_source_after_the_spell_moves_the_holder() {
+    let returning = movement::put(1, zone(ZoneKind::Field, 50), OwnerZone::Hand);
+    let mut game = board_with_spell(&card(vec![play::spell(vec![returning])]));
+    let definition = programs()["unit-follower"].card().abilities[1].node.id;
+    resolved(
+        game.activate_internal_card("source", definition, PlayerId { seat: 1 })
+            .unwrap(),
+    );
+    event_ability::finish(&mut game);
+    play_card(&mut game, "spell0");
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P1"]["field"],
+        json!([])
+    );
+    let q = game.internal_pending_choice().unwrap().unwrap();
+    let InputDomain::Pending(options) = &q.domain else {
+        panic!("retained grant")
+    };
+    assert_eq!(options.len(), 1);
+    assert_eq!(options[0].card, "unit-follower");
+    let source = resolve_pending(&mut game, 1).remove(0).source;
+    assert_eq!(source.controller, PlayerId { seat: 1 });
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P2"]["leader"]["life"],
+        19
+    );
+    play_card(&mut game, "spell1");
+    assert!(
+        game.internal_pending_choice().unwrap().is_none(),
+        "a departed holder does not observe a later Play"
+    );
+}

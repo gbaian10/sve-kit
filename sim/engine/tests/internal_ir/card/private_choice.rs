@@ -293,6 +293,59 @@ fn a_reused_name_or_an_inherited_pick_enters_the_field_of_its_own_selection() {
     }
 }
 
+#[test]
+fn a_multi_card_pick_is_capped_by_the_receiving_field() {
+    // (controller field, holder field) -> how many the holder may put.
+    let programs = lowerer()
+        .lower(&tree(
+            "unit-follower",
+            &json!({"fanfare":{"do":[hand_pick("put", "opp", "opp", 2), enter("put", "entered")]}}),
+        ))
+        .unwrap();
+    let fill = |prefix: &str, n: usize| {
+        Value::Array(
+            (0..n)
+                .map(|i| json!({"id":format!("{prefix}{i}"),"card":"unit-follower"}))
+                .collect(),
+        )
+    };
+    for (mine, theirs, maximum) in [(4_usize, 0_usize, 2_u64), (0, 4, 1)] {
+        let mut initial = setup(1, json!([]));
+        initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"s","card":"unit-follower"}]);
+        initial["players"]["P1"]["pp"] = json!({"current":5,"max":5});
+        initial["players"]["P1"]["zones"]["field"] = fill("m", mine);
+        initial["players"]["P2"]["zones"]["field"] = fill("t", theirs);
+        initial["players"]["P2"]["zones"]["hand"] =
+            json!([{"id":"h1","card":"unit-follower"},{"id":"h2","card":"unit-follower"}]);
+        let mut game =
+            Game::new(catalog(), &initial, &Value::Null, &Value::Null, "capacity").unwrap();
+        game.load_internal_card("unit-follower", &programs["unit-follower"])
+            .unwrap();
+        game.play_internal_card("s", PlayerId { seat: 1 }).unwrap();
+        let choice = awaiting(pending(&mut game));
+        let InputDomain::Targets(domain) = &choice.domain else {
+            panic!("own hand candidates");
+        };
+        assert_eq!(choice.actor, PlayerId { seat: 2 });
+        assert_eq!(
+            domain.cardinality.maximum,
+            Some(Nat(maximum)),
+            "mine={mine} theirs={theirs}"
+        );
+        let picked = targets(&choice)[..usize::try_from(maximum).unwrap()].to_vec();
+        resolved(
+            game.answer_internal_card(choice.actor, choice.token, Answer::Targets(picked))
+                .unwrap(),
+        );
+        let state = game.projection(View::Referee).unwrap();
+        assert_eq!(
+            state["P2"]["field"].as_array().unwrap().len(),
+            theirs + usize::try_from(maximum).unwrap()
+        );
+        assert_eq!(state["P1"]["field"].as_array().unwrap().len(), mine + 1);
+    }
+}
+
 /// BP01-111's shape: the opponent reveals their hand, the controller picks, the holder discards.
 fn revealed_discard() -> Value {
     tree(

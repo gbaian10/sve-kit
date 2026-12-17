@@ -151,3 +151,20 @@ fn ordinary_grants_cannot_bypass_drive_acquisition_or_expand_single_drive() {
         .unwrap_err();
     }
 }
+
+#[test]
+fn a_departed_holder_cannot_acquire_drive_from_the_rest_of_its_body() {
+    let bounce = movement::put(
+        1,
+        Selector::Objects {
+            objects: vec![ObjectOperand::SourceHolder {}],
+        },
+        OwnerZone::Hand,
+    );
+    let mut game = position(1, vec![bounce, gain(2)]);
+    assert_eq!(gained(&activate(&mut game, 1)), 0);
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["objects"]["s"]["keywords"],
+        json!([])
+    );
+}

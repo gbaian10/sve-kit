@@ -386,3 +386,43 @@ fn opponent_mill_takes_only_the_cards_a_short_or_empty_deck_has() {
         );
     }
 }
+
+#[test]
+fn owner_of_mills_the_chosen_followers_owner_not_its_controller() {
+    let body = json!({
+        "targets":[{"bind":"enemy","from":{"who":"opp","zone":"field","kind":"follower"},"n":1}],
+        "do":[
+            {"damage":{"to":"enemy","n":2}},
+            {"move":{"top":{"who":{"owner_of":"enemy"},"n":1},"to":"cemetery"}}
+        ]
+    });
+    let mut initial = mill_position(1, 0);
+    initial["players"]["P2"]["zones"]["field"] =
+        json!([{"id":"enemy","card":"unit-follower","owner":"P1"}]);
+    let view = play_fanfare(&initial, &body);
+    assert_eq!(
+        view["objects"]["enemy"]["damage"], 2_u8,
+        "the chosen follower is damaged"
+    );
+    assert_eq!(
+        view["P1"]["cemetery"],
+        json!(["mine0"]),
+        "P1 owns the follower"
+    );
+    assert_eq!(view["P1"]["deck"], json!(["mine1"]));
+    assert_eq!(
+        view["P2"]["deck"],
+        json!(["top0"]),
+        "the controller's deck is untouched"
+    );
+    assert_eq!(view["P2"]["cemetery"], json!([]));
+
+    initial["players"]["P2"]["zones"]["field"] = json!([]);
+    let untargeted = play_fanfare(&initial, &body);
+    assert_eq!(
+        untargeted["P1"]["deck"],
+        json!(["mine0", "mine1"]),
+        "no chosen follower, no owner"
+    );
+    assert_eq!(untargeted["P2"]["deck"], json!(["top0"]));
+}

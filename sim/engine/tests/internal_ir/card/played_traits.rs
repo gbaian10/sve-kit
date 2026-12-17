@@ -273,6 +273,27 @@ fn raw_duplicate_and_three_way_trait_unions_are_not_canonical_played_queries() {
     }
 }
 
+#[test]
+fn traits_added_after_play_do_not_rewrite_committed_play_information() {
+    let mut input = tree(Some(json!({"trait":"後付"})));
+    input["cards"]["unit-follower"]["abilities"][0]["activate"]["do"].as_array_mut().unwrap().insert(0,json!({"apply":{"on":{"who":"self","zone":"field","kind":"follower"},"effect":{"add_trait":{"trait":"後付"}}}}));
+    let reader = lowerer()
+        .lower(&input)
+        .unwrap()
+        .remove("unit-follower")
+        .unwrap();
+    let mut game = position(&initial(), &reader, false);
+    play_card(&mut game, "dual", 1);
+    read_count(&mut game, &reader, 0);
+    assert!(
+        game.projection(View::Referee).unwrap()["objects"]["dual"]["traits"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("後付")),
+        "the current card gained the trait while its old Play fact did not"
+    );
+}
+
 fn union_subscription(filter: &Value) -> Value {
     equipment_played::tree(
         &json!({"auto":{"on":{"played":{"who":"self","sel":filter}},

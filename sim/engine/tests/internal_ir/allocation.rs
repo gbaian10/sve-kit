@@ -48,6 +48,12 @@ pub(super) fn allocated(id: u64, producer: u64, recipients: RecipientSet) -> Loc
     )
 }
 
+fn both_fields() -> RecipientSet {
+    RecipientSet::Objects {
+        objects: zone(ZoneKind::Field, 70),
+    }
+}
+
 pub(super) const fn leaders() -> RecipientSet {
     RecipientSet::Leaders {
         players: players(PlayerRelation::All),
@@ -225,6 +231,137 @@ fn complete_answers_minima_exact_total_actor_epoch_and_handles_both_seats() {
             );
         }
     }
+}
+
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "One resolution demonstrates both frozen membership and frozen quantity."
+)]
+fn frozen_union_members_and_total_ignore_later_live_changes_and_keep_original_generations() {
+    for seat in [1, 2] {
+        let actor = if seat == 1 { "P1" } else { "P2" };
+        let mut position = setup(
+            seat,
+            json!(
+                (0..12)
+                    .map(|i| json!({"id":format!("d{i}"),"card":"unit-follower"}))
+                    .collect::<Vec<_>>()
+            ),
+        );
+        position["players"][actor]["leader"]["life"] = json!(10);
+        position["players"][actor]["zones"]["field"] = json!([{"id":"a","card":"unit-follower"}]);
+        let mut game = Game::new(
+            catalog(),
+            &position,
+            &Value::Null,
+            &Value::Null,
+            "frozen-allocation",
+        )
+        .unwrap();
+        let recipients = RecipientSet::Union {
+            sets: vec![
+                both_fields(),
+                RecipientSet::Objects {
+                    objects: zone(ZoneKind::Field, 71),
+                },
+            ],
+        };
+        let total = Expr::Compute(Box::new(NatOperation::CheckedInt {
+            value: Expr::Live(Box::new(IntRead::PlayerResource {
+                player: PlayerRef::Controller {},
+                property: PlayerResource::Life,
+            })),
+        }));
+        let own = own_field(72);
+        let program = checked(vec![
+            distribution(1, recipients.clone(), total, 1),
+            movement::put(2, own, OwnerZone::Banish),
+            damage(
+                3,
+                RecipientSet::Leaders {
+                    players: players(PlayerRelation::SelfPlayer),
+                },
+                1,
+            ),
+            allocated(4, 1, recipients),
+            draw_value(5, requested_damage(4)),
+            draw_value(
+                6,
+                Expr::Compute(Box::new(IntOperation::FromNat {
+                    value: Expr::Frozen(Box::new(NatFrozen::ReceiptActual {
+                        receipt: MeasuredReceipt::Damage {
+                            receipt: ReceiptReference::new(ReceiptId(4)),
+                        },
+                    })),
+                })),
+            ),
+        ]);
+        game.execute_internal(&program, &source("synthetic"), context(seat))
+            .unwrap();
+        let question = game.internal_decision(View::Referee).unwrap();
+        let InputDomain::Distribution(domain) = &question.domain else {
+            panic!("distribution")
+        };
+        assert_eq!(domain.members.len(), 2);
+        assert_eq!(domain.total, Nat(10));
+        let own = domain
+            .members
+            .iter()
+            .find(|member| member.player.seat == seat)
+            .unwrap()
+            .handle;
+        let other = domain
+            .members
+            .iter()
+            .find(|member| member.player.seat != seat)
+            .unwrap()
+            .handle;
+        let progress = game
+            .answer_internal(
+                question.actor,
+                question.token,
+                answer(&[(own, 9), (other, 1)]),
+            )
+            .unwrap();
+        result(&progress, 4, 10, 1);
+        cards(&progress, 5, 10, 10);
+        cards(&progress, 6, 1, 1);
+        let hits = progress
+            .facts
+            .iter()
+            .filter_map(|fact| {
+                if let Fact::Damage(hit) = fact {
+                    Some(hit)
+                } else {
+                    None
+                }
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(hits.len(), 2);
+        assert_eq!(hits[1].amount.0.get(), 1);
+        let projection = game.projection(View::Referee).unwrap();
+        assert_eq!(projection[actor]["leader"]["life"], 9);
+        assert_eq!(projection["objects"]["f"]["hp"], 2);
+    }
+}
+
+fn own_field(scope: u64) -> Selector {
+    Selector::Zone {
+        players: players(PlayerRelation::SelfPlayer),
+        zone: ZoneKind::Field,
+        view: SelectionView::Current {},
+        binding: Binding::new(9, ScopeId(scope)),
+        predicate: Box::new(Expr::Literal(Bool(true))),
+    }
+}
+
+fn requested_damage(id: u64) -> Expr<Int> {
+    Expr::Frozen(Box::new(IntFrozen::ReceiptRequested {
+        receipt: MeasuredReceipt::Damage {
+            receipt: ReceiptReference::new(ReceiptId(id)),
+        },
+    }))
 }
 
 #[test]

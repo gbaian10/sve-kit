@@ -86,6 +86,35 @@ fn cemetery_play_returns_the_observer_after_a_committed_spell_and_head_payment()
 }
 
 #[test]
+fn cemetery_play_captures_before_the_spell_body_and_never_subscribes_from_field() {
+    for initially_dead in [false, true] {
+        let mut initial = initial(3);
+        let mut steps = vec![];
+        if !initially_dead {
+            initial["players"]["P1"]["zones"]["cemetery"] = json!([]);
+            initial["players"]["P1"]["zones"]["field"] =
+                json!([{"id":"phoenix","card":"unit-follower"}]);
+            steps.push(instruction(
+                1,
+                Action::Destroy {
+                    objects: zone(ZoneKind::Field, 88),
+                },
+            ));
+        }
+        let mut game = game(&initial, &tree(), steps);
+        play(&mut game);
+        assert_eq!(
+            game.internal_pending_choice().unwrap().is_some(),
+            initially_dead
+        );
+        assert_eq!(
+            game.projection(View::Referee).unwrap()["P1"]["cemetery"],
+            json!(["phoenix", "s"])
+        );
+    }
+}
+
+#[test]
 fn cemetery_body_admits_independent_effects_and_self_moves_but_rejects_other_holder_operations() {
     for body in [
         json!({"do":[]}),

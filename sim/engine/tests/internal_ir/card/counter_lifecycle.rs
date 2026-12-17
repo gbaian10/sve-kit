@@ -2,6 +2,72 @@ use super::*;
 use sve_engine::EngineFailure;
 use sve_engine::game::internal::{Answer, InputDomain};
 
+fn information_count() -> Expr<Int> {
+    Expr::Compute(Box::new(IntOperation::FromNat {
+        value: Expr::Frozen(Box::new(NatFrozen::SnapshotCounter {
+            object: Expr::Frozen(Box::new(SnapshotFields::SourceInformation {})),
+            kind: CounterKind("test".into()),
+        })),
+    }))
+}
+
+#[test]
+fn counter_source_information_tracks_live_changes_then_seals_at_body_or_cost_departure() {
+    for paid_departure in [false, true] {
+        let mut body = vec![];
+        if !paid_departure {
+            body.push(instruction(
+                1,
+                Action::Counter {
+                    holder: Holder::Object {
+                        object: ObjectOperand::SourceHolder {},
+                    },
+                    kind: CounterKind("test".into()),
+                    operation: CounterOperation::Remove {},
+                    amount: Expr::Literal(Nat(1)),
+                },
+            ));
+            body.push(movement::put(
+                2,
+                Selector::Objects {
+                    objects: vec![ObjectOperand::SourceHolder {}],
+                },
+                OwnerZone::Cemetery,
+            ));
+        }
+        body.push(source_information::source_hit(3, information_count()));
+        let costs = if paid_departure {
+            vec![payment::self_to_cemetery()]
+        } else {
+            vec![payment::pp(0)]
+        };
+        let a = payment::paid_ability(costs, body);
+        let mut game = position_with_state(1, &card(vec![a]), &json!({"counters":{"test":3}}));
+        let result = activate(&mut game, 1);
+        let hits = result
+            .progress
+            .facts
+            .iter()
+            .filter_map(|fact| {
+                if let Fact::Damage(event) = fact {
+                    Some(event.amount.0.get())
+                } else {
+                    None
+                }
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(hits, [if paid_departure { 3 } else { 2 }]);
+        let view = game.projection(View::Referee).unwrap();
+        assert_eq!(view["P1"]["cemetery"], json!(["s"]));
+        assert_eq!(
+            view["objects"]["s"]["counters"]["test"]
+                .as_u64()
+                .unwrap_or(0),
+            0
+        );
+    }
+}
+
 fn after_move(counter_on: &Value, destination: &str) -> Value {
     let mut tree = fanfare::expanded::tree().clone();
     let mut seed = tree["cards"]["BP01-041"].clone();

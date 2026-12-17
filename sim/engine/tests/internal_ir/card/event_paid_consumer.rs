@@ -1,4 +1,5 @@
 use super::*;
+use sve_engine::game::internal::{DecisionView, InputDomain};
 
 pub(super) fn lower(steps: &Value) -> WellFormedCardProgram {
     lowerer()
@@ -50,6 +51,119 @@ fn paid_subject() -> WellFormedCardProgram {
         })),
     }));
     WellFormedCardProgram::check(raw).unwrap()
+}
+
+pub(super) fn state(acted: bool) -> Value {
+    let mut state = setup(2, json!([{"id":"opponent-draw","card":"unit-spell"}]));
+    state["turn"]["active"] = json!("P2");
+    state["players"]["P1"]["zones"]["hand"] = json!([]);
+    state["players"]["P1"]["zones"]["deck"] = json!([{"id":"paid-draw","card":"unit-spell"}]);
+    state["players"]["P1"]["zones"]["field"] =
+        json!([{"id":"observer","card":"unit-amulet","state":{"acted":acted}}]);
+    state["players"]["P2"]["zones"]["field"] = json!([]);
+    state["players"]["P2"]["zones"]["hand"] = json!([{"id":"incoming","card":"unit-follower"}]);
+    state
+}
+
+fn board(program: &WellFormedCardProgram, acted: bool) -> Game {
+    position(program, &state(acted), &card(vec![]), &card(vec![]))
+}
+
+pub(super) fn position(
+    program: &WellFormedCardProgram,
+    initial: &Value,
+    follower: &WellFormedCardProgram,
+    spell: &WellFormedCardProgram,
+) -> Game {
+    let mut game = Game::new(
+        static_keywords::keyword_catalog(),
+        initial,
+        &Value::Null,
+        &Value::Null,
+        "paid-event-subject",
+    )
+    .unwrap();
+    game.load_internal_card("unit-amulet", program).unwrap();
+    game.load_internal_card("unit-spell", spell).unwrap();
+    game.load_internal_card("unit-follower", follower).unwrap();
+    game
+}
+
+pub(super) fn question(play: CardPlay) -> DecisionView {
+    let CardPlay::Awaiting(question) = play else {
+        panic!("resolution payment question")
+    };
+    assert_eq!(
+        question.domain,
+        InputDomain::OptionalCost,
+        "each resolution payment asks independently"
+    );
+    assert_eq!(
+        question.actor,
+        PlayerId { seat: 1 },
+        "the source controller pays despite the opponent causing the event"
+    );
+    question
+}
+
+fn payment(game: &mut Game) -> DecisionView {
+    assert!(
+        matches!(
+            game.play_internal_card("incoming", PlayerId { seat: 2 })
+                .unwrap(),
+            CardPlay::Entered(_)
+        ),
+        "the opponent's follower enters before the source controller pays"
+    );
+    let pending = game.internal_pending_choice().unwrap().unwrap();
+    let InputDomain::Pending(options) = &pending.domain else {
+        panic!("entry occurrence")
+    };
+    question(
+        game.answer_internal_card(
+            pending.actor,
+            pending.token,
+            Answer::Pending(options[0].handle),
+        )
+        .unwrap(),
+    )
+}
+
+#[test]
+fn a_departed_source_cannot_pay_for_an_event_subject_continuation() {
+    let mut raw = paid_subject().card().clone();
+    let departure = lower(&json!([{"move":{"ref":"this","to":"cemetery"}}]));
+    let mut departure = departure.card().abilities[0]
+        .node
+        .body
+        .as_ref()
+        .unwrap()
+        .steps[0]
+        .clone();
+    let Node::Instruction { instruction } = &mut departure.node else {
+        panic!("source departure")
+    };
+    instruction.id = InstructionId(900_001);
+    instruction.receipt = ReceiptId(900_002);
+    raw.abilities[0]
+        .node
+        .body
+        .as_mut()
+        .unwrap()
+        .steps
+        .insert(0, departure);
+    let mut game = board(&WellFormedCardProgram::check(raw).unwrap(), false);
+    let cost = payment(&mut game);
+    let result = resolved(
+        game.answer_internal_card(cost.actor, cost.token, Answer::OptionalCost(true))
+            .unwrap(),
+    );
+    let view = game.projection(View::Referee).unwrap();
+    assert_eq!(view["P1"]["cemetery"], json!(["observer"]));
+    assert_eq!(view["P1"]["leader"]["life"], 20);
+    assert_eq!(view["P2"]["field"], json!(["incoming"]));
+    assert_eq!(view["P1"]["hand"], json!([]));
+    assert!(result.progress.receipts.values().any(|receipt| matches!(receipt, InstructionOutcome::ExchangePayment(payment) if payment.complete == Bool(false) && payment.steps.is_empty())), "a missing source cannot produce a paid continuation");
 }
 
 #[test]

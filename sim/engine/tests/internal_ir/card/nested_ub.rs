@@ -5,10 +5,14 @@ use sve_engine::game::internal::{DecisionView, InputDomain};
 #[derive(Clone, Copy)]
 enum Case {
     Variable,
+    Printed,
+    BodyPayment,
     HeaderPayment,
     Granted,
     Silenced,
     Limited,
+    History,
+    Observer,
 }
 
 fn life(n: u8) -> Value {
@@ -23,12 +27,19 @@ fn tree(case: Case) -> Value {
     let mut steps = vec![life(1)];
     steps.extend([json!({"play_ability":{"of":"friend","ability":{"ub":true,"n":1},"cost_policy":"waive_original"}}), life(10)]);
     parent["activate"] = json!({"cost":{"pp":1},"targets":[{"bind":"friend","from":{"who":"self","zone":"field","kind":"follower","other":true},"n":1}],"do":steps});
+    if matches!(case, Case::History | Case::Observer) {
+        parent["activate"]["ub"] = json!(true);
+    }
     child["line"] = json!(5);
     child["activate"] =
         json!({"ub":true,"cost":{"steps":[{"pp":9},{"act_self":true}]},"do":[life(2)]});
     match case {
         Case::Variable => {
             child["activate"] = json!({"ub":true,"x":{},"cost":{"steps":[{"pp":"x"},{"act_self":true}]},"do":[{"life":{"who":"self","delta":"x"}}]});
+        }
+        Case::BodyPayment => {
+            child.as_object_mut().unwrap().remove("activate");
+            child["auto"] = json!({"on":{"phase":{"whose":"self","which":"end"}},"ub":true,"cost":{"pp":9},"do":[{"pay":{"cost":{"act_self":true},"do":[life(2)]}}]});
         }
         Case::HeaderPayment => {
             child.as_object_mut().unwrap().remove("activate");
@@ -38,12 +49,24 @@ fn tree(case: Case) -> Value {
             child["activate"]["per_turn"] = json!(1);
             child["activate"]["cost"] = json!({"steps":[{"pp":1},{"act_self":true}]});
         }
-        Case::Granted | Case::Silenced => {}
+        Case::History | Case::Observer => {
+            child["activate"]["cost"] = json!({"pp":0});
+            child["activate"]["do"] = json!([{"if":{"cond":{"cmp":{"left":{"history_count":{"window":"this_turn","event":"ub_activated","who":"self","exclude":"this_execution"}},"op":"ge","right":3}},"then":[life(2)]}}]);
+        }
+        Case::Printed | Case::Granted | Case::Silenced => {}
+    }
+    let mut children = vec![child];
+    if matches!(case, Case::Observer) {
+        let mut observer = parent.clone();
+        observer["line"] = json!(6);
+        observer.as_object_mut().unwrap().remove("activate");
+        observer["auto"] = json!({"on":{"ub_activated":{"who":"self","holder":{"who":"self","zone":"field","kind":"follower","other":true}}},"do":[life(1)]});
+        children.push(observer);
     }
     let mut outer = prototype.clone();
     outer["abilities"] = json!([parent]);
     let mut inner = prototype;
-    inner["abilities"] = json!([child]);
+    inner["abilities"] = json!(children);
     tree["cards"] = json!({"unit-other-follower":outer,"unit-follower":inner});
     if matches!(case, Case::Granted | Case::Silenced) {
         let mut provider = tree["cards"]["unit-other-follower"].clone();
@@ -155,10 +178,72 @@ fn state(game: &Game, pp: u8, life: u8, ub: u8) {
 }
 
 #[test]
+fn waived_printed_and_granted_ub_costs_do_not_mutate_the_later_normal_play() {
+    for case in [Case::Printed, Case::Granted] {
+        let (mut game, parent, _) = build(case, true);
+        let granted = matches!(case, Case::Granted);
+        let result = resolved(select(&mut game, parent, granted));
+        state(&game, 9, if granted { 35 } else { 33 }, 1);
+        let played = result
+            .progress
+            .facts
+            .iter()
+            .filter_map(|fact| {
+                if let Fact::AbilityPlayed { source, .. } = fact {
+                    Some(*source)
+                } else {
+                    None
+                }
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(played.len(), 2);
+        assert_ne!(played[0].holder, played[1].holder);
+        assert_ne!(played[0].instance, played[1].instance);
+        assert!(
+            !result
+                .progress
+                .facts
+                .iter()
+                .any(|fact| matches!(fact, Fact::Posture(_)))
+        );
+        event_ability::finish(&mut game);
+        let normal = resolved(
+            game.activate_internal_card_instance("child", played[1].instance, PlayerId { seat: 1 })
+                .unwrap(),
+        );
+        assert_eq!(normal.source, played[1]);
+        assert_ne!(normal.execution, result.execution);
+        state(&game, 0, if granted { 39 } else { 35 }, 2);
+    }
+}
+
+#[test]
 fn original_head_materials_are_absent_but_its_paid_branch_is_authorized() {
     let (mut game, parent, _) = build(Case::HeaderPayment, true);
     resolved(select(&mut game, parent, false));
     state(&game, 9, 33, 1);
+}
+
+#[test]
+fn body_payment_is_still_offered_and_paid_or_declined_after_the_original_cost_is_waived() {
+    for accepted in [false, true] {
+        let (mut game, parent, _) = build(Case::BodyPayment, true);
+        let question = awaiting(select(&mut game, parent, false));
+        assert!(matches!(question.domain, InputDomain::OptionalCost));
+        resolved(
+            game.answer_internal_card(
+                question.actor,
+                question.token,
+                Answer::OptionalCost(accepted),
+            )
+            .unwrap(),
+        );
+        state(&game, 9, if accepted { 33 } else { 31 }, 1);
+        assert_eq!(
+            game.projection(View::Referee).unwrap()["objects"]["child"]["acted"],
+            accepted
+        );
+    }
 }
 
 #[test]
@@ -212,6 +297,47 @@ fn an_effect_play_counts_for_normal_quota_without_limiting_its_effect_authorizat
     );
     resolved(select(&mut game, parent, false));
     state(&game, 8, 46, 2);
+}
+
+#[test]
+fn nested_ub_history_retains_prior_same_definition_plays_and_the_committed_mother() {
+    for case in [Case::History, Case::Observer] {
+        let (mut game, parent, child) = build(case, true);
+        for _ in 0..2 {
+            resolved(
+                game.activate_internal_card("child", child, PlayerId { seat: 1 })
+                    .unwrap(),
+            );
+            event_ability::finish(&mut game);
+            assert!(game.internal_pending_choice().unwrap().is_none());
+        }
+        state(&game, 10, 20, 2);
+        resolved(select(&mut game, parent, false));
+        state(&game, 9, 33, 4);
+        event_ability::finish(&mut game);
+        if matches!(case, Case::Observer) {
+            let question = game.internal_pending_choice().unwrap().unwrap();
+            let InputDomain::Pending(options) = &question.domain else {
+                panic!("UB observer");
+            };
+            assert_eq!(
+                options.len(),
+                1,
+                "the receiver observes the outer other holder only"
+            );
+            resolved(
+                game.answer_internal_card(
+                    question.actor,
+                    question.token,
+                    Answer::Pending(options[0].handle),
+                )
+                .unwrap(),
+            );
+            state(&game, 9, 34, 4);
+            event_ability::finish(&mut game);
+        }
+        assert!(game.internal_pending_choice().unwrap().is_none());
+    }
 }
 
 #[test]

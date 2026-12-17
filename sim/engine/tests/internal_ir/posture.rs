@@ -160,6 +160,106 @@ fn no_stand_only_blocks_one_rule_start_and_never_effect_stand() {
     }
 }
 #[test]
+fn no_stand_survives_source_departure_but_not_target_new_generation() {
+    let mut game = board(1);
+    run(
+        &mut game,
+        vec![
+            lock(),
+            Action::Move {
+                objects: Selector::Objects {
+                    objects: vec![ObjectOperand::SourceHolder {}],
+                },
+                movement: MoveSpec {
+                    to: MoveDestination::Owners {
+                        zone: OwnerZone::Cemetery,
+                    },
+                    initial_posture: None,
+                    entry_effects: vec![],
+                    position: None,
+                    order: None,
+                },
+                reason: MoveReason::Put,
+            },
+        ],
+        1,
+    )
+    .unwrap();
+    end(&mut game);
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["objects"]["f"]["acted"],
+        true
+    );
+
+    let mut game = board(1);
+    run(
+        &mut game,
+        vec![
+            lock(),
+            Action::Move {
+                objects: subjects(904),
+                movement: MoveSpec {
+                    to: MoveDestination::Owners {
+                        zone: OwnerZone::Cemetery,
+                    },
+                    initial_posture: None,
+                    entry_effects: vec![],
+                    position: None,
+                    order: None,
+                },
+                reason: MoveReason::Put,
+            },
+        ],
+        1,
+    )
+    .unwrap();
+    let returned = checked(vec![instruction(
+        1,
+        Action::Move {
+            objects: Selector::Objects {
+                objects: vec![ObjectOperand::SourceHolder {}],
+            },
+            movement: MoveSpec {
+                to: MoveDestination::Shared {
+                    zone: ZoneRef {
+                        player: PlayerRef::Controller {},
+                        kind: ZoneKind::Field,
+                    },
+                },
+                initial_posture: None,
+                entry_effects: vec![],
+                position: None,
+                order: None,
+            },
+            reason: MoveReason::Put,
+        },
+    )]);
+    game.execute_internal(
+        &returned,
+        &source("synthetic"),
+        Context {
+            source: "f".into(),
+            generation: Generation(1),
+            controller: PlayerId { seat: 2 },
+        },
+    )
+    .unwrap();
+    run(
+        &mut game,
+        vec![Action::Posture {
+            objects: subjects(905),
+            posture: Posture::Acted,
+        }],
+        1,
+    )
+    .unwrap();
+    end(&mut game);
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["objects"]["f"]["acted"],
+        false
+    );
+}
+#[test]
 fn no_stand_rejects_other_permission_lifetimes_without_mutation() {
     for wrong in [0, 1, 2, 3] {
         let mut action = lock();

@@ -76,6 +76,21 @@ fn alias_declarations_reject_unneeded_targets_conditions_zones_and_mixed_effects
 }
 
 #[test]
+fn distinct_name_count_includes_the_additional_name_once() {
+    let caster = json!({"activate":{"cost":{"pp":0},"do":[{"draw":{"n":{"distinct_names":{"who":"self","zone":"field"}}}}]}});
+    for (silenced, expected) in [(false, 3), (true, 2)] {
+        let mut game = position("field", true, &caster, silenced);
+        resolved(activate(&mut game));
+        assert_eq!(
+            game.projection(View::Referee).unwrap()["P1"]["hand"]
+                .as_array()
+                .unwrap()
+                .len(),
+            expected
+        );
+    }
+}
+#[test]
 fn private_search_exact_and_substring_filters_share_the_zone_sensitive_names() {
     for field_only in [true, false] {
         for filter in [

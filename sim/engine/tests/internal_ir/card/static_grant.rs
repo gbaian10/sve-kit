@@ -184,6 +184,40 @@ fn activate(game: &mut Game, id: u64) {
     game.resume_internal_card().unwrap();
 }
 
+fn pay(game: &mut Game) -> i64 {
+    let before = game.projection(View::Referee).unwrap()["P1"]["pp"]["current"]
+        .as_i64()
+        .unwrap();
+    game.play_internal_card("r", PlayerId { seat: 1 }).unwrap();
+    before
+        .checked_sub(
+            game.projection(View::Referee).unwrap()["P1"]["pp"]["current"]
+                .as_i64()
+                .unwrap(),
+        )
+        .unwrap()
+}
+
+#[test]
+fn static_granted_costs_compose_after_the_provider_leaves_and_across_the_actual_play_moves() {
+    let mut game = position(&program(-2, DurationEnd::NoTemporalExpiry {}));
+    activate(&mut game, 1);
+    activate(&mut game, 1);
+    activate(&mut game, 2);
+    assert_eq!(
+        pay(&mut game),
+        1,
+        "two independent installed definitions reduce five PP to one after their provider leaves"
+    );
+    assert!(
+        game.projection(View::Referee).unwrap()["P1"]["field"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("r")),
+        "payment and both play rule movements complete with the same carried effect instances"
+    );
+}
+
 #[test]
 fn static_granted_cost_declaration_rejects_unsupported_cost_rules_before_execution() {
     let GrantedAbility::Definition { ability: valid } = fixed_cost(-2) else {
@@ -257,6 +291,99 @@ fn static_granted_cost_declaration_rejects_unsupported_cost_rules_before_executi
         loader_cases.contains(&0) && loader_cases.contains(&1),
         "positive deltas and fixed prices must reach the granted-cost loader before being rejected"
     );
+}
+
+fn ex_phase_program() -> WellFormedCardProgram {
+    let mut tree = fanfare::expanded::tree().clone();
+    let mut entry = tree["cards"]["BP08-038"]["abilities"][0].clone();
+    entry.as_object_mut().unwrap().remove("fanfare");
+    entry["activate"] = json!({"cost":{"pp":0},"do":[
+        {"move":{"ref":{"who":"self","zone":"field","kind":"follower"},"to":"ex","result":"moved"}},
+        {"grant":{"on":{"follow":"moved"},"abilities":[{"auto":{"zone":"ex","on":{"phase":{"which":"end","whose":"self"}},"do":[{"move":{"ref":"this","to":"cemetery"}}]}}]}}
+    ]});
+    let mut seed = tree["cards"]["BP08-038"].clone();
+    seed["abilities"] = json!([entry]);
+    tree["cards"] = json!({"unit-amulet":seed});
+    lowerer()
+        .lower(&tree)
+        .unwrap()
+        .remove("unit-amulet")
+        .unwrap()
+}
+
+#[test]
+fn grants_follow_only_a_successful_new_ex_generation_and_trigger_at_the_actual_end() {
+    let program = ex_phase_program();
+    let id = program.card().abilities[0].node.id;
+    for succeeds in [false, true] {
+        let mut initial = setup(1, json!([]));
+        initial["players"]["P1"]["zones"]["hand"] = json!([]);
+        initial["players"]["P1"]["zones"]["field"] = json!([{"id":"s","card":"unit-amulet"}]);
+        initial["players"]["P1"]["zones"]["ex"] = json!([]);
+        if succeeds {
+            initial["players"]["P1"]["zones"]["field"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!({"id":"r","card":"unit-follower"}));
+        } else {
+            initial["players"]["P1"]["zones"]["ex"] = json!([{"id":"r","card":"unit-follower"}]);
+        }
+        let mut game = Game::new(
+            catalog(),
+            &initial,
+            &Value::Null,
+            &Value::Null,
+            "ex-phase-grant",
+        )
+        .unwrap();
+        game.load_internal_card("unit-amulet", &program).unwrap();
+        game.load_internal_card("unit-follower", &card(vec![]))
+            .unwrap();
+        resolved(
+            game.activate_internal_card("s", id, PlayerId { seat: 1 })
+                .unwrap(),
+        );
+        game.resume_internal_card().unwrap();
+        assert!(
+            game.internal_pending_choice().unwrap().is_none(),
+            "moving to EX does not itself trigger an End ability"
+        );
+        game.internal_rule_action(&json!({"do":"end-phase"}))
+            .unwrap();
+        let pending = game.internal_pending_choice().unwrap();
+        assert_eq!(
+            pending.is_some(),
+            succeeds,
+            "a failed movement receipt must not attach an ability to an old EX object with the same physical ID"
+        );
+        if let Some(question) = pending {
+            let InputDomain::Pending(options) = &question.domain else {
+                panic!("EX phase pending")
+            };
+            assert_eq!(
+                options.len(),
+                1,
+                "the freshly granted EX End ability triggers exactly once"
+            );
+            assert_eq!(
+                options[0].card, "unit-amulet",
+                "the pending ability keeps its actual text provider"
+            );
+            resolved(
+                game.answer_internal_card(
+                    question.actor,
+                    question.token,
+                    Answer::Pending(options[0].handle),
+                )
+                .unwrap(),
+            );
+            assert_eq!(
+                game.projection(View::Referee).unwrap()["P1"]["cemetery"],
+                json!(["r"]),
+                "the granted EX ability moves its receiving generation to the cemetery"
+            );
+        }
+    }
 }
 
 fn carried_program(pure_keywords: bool) -> WellFormedCardProgram {

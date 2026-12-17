@@ -161,6 +161,44 @@ fn numeric_effects_survive_save_and_repeated_queries_without_new_events() {
 }
 
 #[test]
+fn numeric_operands_are_frozen_once_before_any_subject_changes() {
+    for seat in [1, 2] {
+        let mut position = setup(seat, json!([]));
+        let actor = if seat == 1 { "P1" } else { "P2" };
+        position["players"][actor]["zones"]["hand"] = json!([]);
+        position["players"][actor]["zones"]["field"] = json!([{"id":"s","card":"unit-follower"}]);
+        let mut game =
+            Game::new(catalog(), &position, &Value::Null, &Value::Null, "frozen").unwrap();
+        let read = Expr::Compute(Box::new(IntOperation::InformationOrZero {
+            information: NumberRead::Stats {
+                object: ObjectView::Current {
+                    object: Box::new(ObjectOperand::SourceHolder {}),
+                },
+                property: Stat::Attack,
+                view: CharacteristicView::Effective,
+            },
+        }));
+        let program = checked(vec![modify(
+            1,
+            zone(ZoneKind::Field, 122),
+            CharacteristicPatch::Combined {
+                patches: vec![patch(Stat::Attack, read.clone()), patch(Stat::Life, read)],
+            },
+            DurationEnd::NoTemporalExpiry {},
+        )]);
+        let progress = game
+            .execute_internal(&program, &source("synthetic"), context(seat))
+            .unwrap();
+        assert_eq!(changes(&progress).len(), 2);
+        for id in ["s", "f"] {
+            let projection = game.projection(View::Referee).unwrap();
+            assert_eq!(projection["objects"][id]["power"], 4);
+            assert_eq!(projection["objects"][id]["hp"], 5);
+        }
+    }
+}
+
+#[test]
 fn overflow_and_invalid_subject_restore_every_authority_field() {
     for seat in [1, 2] {
         let mut game = game(seat, 2);

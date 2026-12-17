@@ -104,6 +104,48 @@ fn shuffles(progress: &Progress) -> usize {
 }
 
 #[test]
+fn candidate_existence_does_not_change_opponents_start_observation() {
+    for seat in [1, 2] {
+        let mut opponents = Vec::new();
+        for card in ["unit-follower", "unit-spell"] {
+            let mut game = Game::new(
+                catalog(),
+                &setup(seat, json!([{"id":"d0","card":card}])),
+                &Value::Null,
+                &Value::Null,
+                "same-hidden-game",
+            )
+            .unwrap();
+            let before = game.projection(view(3 - seat)).unwrap();
+            let progress = execute(
+                &mut game,
+                seat,
+                search(conditional(), cardinality(1, 1), hand()),
+            );
+            assert!(
+                !progress.complete && progress.receipts.is_empty() && progress.facts.is_empty()
+            );
+            let question = game.internal_decision(view(seat)).unwrap();
+            assert_eq!(question.token.decision, DecisionId(10));
+            let InputDomain::Search(domain) = question.domain else {
+                panic!("search domain");
+            };
+            assert_eq!(domain.cards.len(), usize::from(card == "unit-follower"));
+            assert_eq!(domain.cardinality.minimum, Nat(0));
+            assert!(game.internal_decision(view(3 - seat)).is_none());
+            opponents.push(game.projection(view(3 - seat)).unwrap());
+            assert!(opponents.last().unwrap()["awaiting"].is_null());
+            assert_eq!(before["objects"], opponents.last().unwrap()["objects"]);
+            let result = answer(&mut game, seat, SearchAnswer::Ungrouped(vec![]));
+            assert!(result.complete);
+            assert_eq!(outcome(&result).found.len(), 0);
+            assert_eq!(shuffles(&result), 1);
+        }
+        assert_eq!(opponents[0], opponents[1]);
+    }
+}
+
+#[test]
 fn wrong_actor_token_variant_duplicates_and_foreign_handles_keep_pending_unchanged() {
     for seat in [1, 2] {
         let mut game = game(seat, 3);

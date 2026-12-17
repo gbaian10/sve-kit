@@ -113,6 +113,36 @@ fn both_players_specify_before_either_gives_and_the_turn_player_gives_first() {
 }
 
 #[test]
+fn a_recipients_free_field_slot_is_read_when_its_gift_moves() {
+    // The turn player's field is full; its own gift frees the slot the other player's gift needs.
+    let (mut game, first, me, them) = gift(1, (4, 4));
+    let second = answer(&mut game, &first, vec![handles(&first)[0]]).unwrap();
+    assert!(answer(&mut game, &second, vec![handles(&second)[0]]).is_none());
+    let state = game.projection(View::Referee).unwrap();
+    assert_eq!(
+        (count(&state, me, "field"), count(&state, them, "field")),
+        (5, 4),
+        "{state}"
+    );
+    assert_eq!(originals(&state, me, 't'), 1, "{state}");
+
+    // The other player's field is full: the turn player's gift fails, the other gift still moves.
+    let (mut game, first, me, them) = gift(1, (1, 5));
+    let second = answer(&mut game, &first, vec![handles(&first)[0]]).unwrap();
+    assert!(answer(&mut game, &second, vec![handles(&second)[0]]).is_none());
+    let state = game.projection(View::Referee).unwrap();
+    assert_eq!(
+        (count(&state, me, "field"), count(&state, them, "field")),
+        (3, 4),
+        "{state}"
+    );
+    assert_eq!(
+        originals(&state, them, 's') + originals(&state, them, 'm'),
+        0
+    );
+}
+
+#[test]
 fn a_gift_names_a_chosen_object_and_one_recipient() {
     for (steps, case) in [
         (

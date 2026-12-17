@@ -377,6 +377,37 @@ fn field_destroy_keeps_candidate_independent_false_conditions() {
 }
 
 #[test]
+fn put_to_cemetery_is_not_destruction_and_same_zone_is_not_a_move() {
+    let mut game = game(1, 0);
+    let result = game
+        .execute_internal(
+            &checked(vec![
+                put(1, zone(ZoneKind::Field, 2), OwnerZone::Cemetery),
+                put(2, zone(ZoneKind::Cemetery, 3), OwnerZone::Cemetery),
+            ]),
+            &source("synthetic"),
+            context(1),
+        )
+        .unwrap();
+    let Some(InstructionOutcome::Move(first)) = result.receipts.get(&ReceiptId(1)) else {
+        panic!("move")
+    };
+    let Some(InstructionOutcome::Move(second)) = result.receipts.get(&ReceiptId(2)) else {
+        panic!("move")
+    };
+    assert!(first.moved[0].after.is_some());
+    assert!(second.moved[0].after.is_none());
+    assert!(second.moved[0].actual_to.is_none());
+    assert_eq!(result.facts.len(), 1);
+    let Fact::Movement(fact) = &result.facts[0] else {
+        panic!("movement")
+    };
+    assert_eq!(fact.method, MoveMethod::Put);
+    let saved = serde_json::to_value(&game).unwrap();
+    assert_eq!(saved["state"]["objects"]["f"]["generation"], 1);
+}
+
+#[test]
 fn off_field_destroy_and_late_failure_restore_the_entire_game() {
     for (origin, name) in [
         (ZoneKind::Ex, "ex"),

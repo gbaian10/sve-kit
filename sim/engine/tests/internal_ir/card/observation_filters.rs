@@ -554,6 +554,93 @@ fn typed_order_receipts_are_rejected_outside_difference_exclusions() {
 }
 
 #[test]
+fn no_expiry_play_discount_is_bound_to_the_successful_ex_generation() {
+    for (full, roundtrip) in [(false, false), (false, true), (true, false)] {
+        let moved = |id| MovementReceipt::Move {
+            receipt: ReceiptReference::new(ReceiptId(id)),
+        };
+        let after = |id| Selector::MoveAfter {
+            receipt: moved(id),
+            permission: FollowPermission::SameEffectExplicitReference {},
+        };
+        let mut reduction = cost::reduce(3, moved(2));
+        if let Node::Instruction { instruction } = &mut reduction.node
+            && let Action::InstallEffect {
+                duration, effect, ..
+            } = &mut instruction.action
+            && let Effect::CostModifier {
+                duration: inner, ..
+            } = effect.as_mut()
+        {
+            duration.end = DurationEnd::NoTemporalExpiry {};
+            inner.end = DurationEnd::NoTemporalExpiry {};
+        }
+        let mut steps = vec![
+            movement::put(
+                2,
+                Selector::Ordered {
+                    zone: ZoneRef {
+                        player: PlayerRef::Controller {},
+                        kind: ZoneKind::Deck,
+                    },
+                    start: Position::Top {},
+                    count: Expr::Literal(Nat(1)),
+                    direction: SliceDirection::Forward,
+                },
+                OwnerZone::Ex,
+            ),
+            reduction,
+        ];
+        if roundtrip {
+            steps.extend([
+                movement::put(4, after(2), OwnerZone::Cemetery),
+                movement::put(5, after(4), OwnerZone::Ex),
+            ]);
+        }
+        let program = card(vec![ability(1, steps)]);
+        let mut initial = setup(1, json!([{"id":"d","card":"unit-follower"}]));
+        initial["players"]["P1"]["zones"]["hand"] = json!([]);
+        initial["players"]["P1"]["zones"]["field"] = json!([{"id":"s","card":"unit-follower"}]);
+        initial["players"]["P1"]["pp"] = json!({"current":3,"max":3});
+        if full {
+            initial["players"]["P1"]["zones"]["ex"] = json!(
+                (0..5)
+                    .map(|i| json!({"id":format!("e{i}"),"card":"unit-follower"}))
+                    .collect::<Vec<_>>()
+            );
+        }
+        let mut game = Game::new(
+            catalog_with_cost(&json!("3")),
+            &initial,
+            &Value::Null,
+            &Value::Null,
+            "ex-cost-generation",
+        )
+        .unwrap();
+        game.load_internal_card("unit-follower", &program).unwrap();
+        let result = activate(&mut game, 1);
+        assert!(matches!(
+            &result.progress.receipts[&ReceiptId(3)],
+            InstructionOutcome::Installed(subjects) if subjects.len() == usize::from(!full)
+        ));
+        if !full {
+            while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
+                game.resume_internal_card().unwrap();
+            }
+            assert!(matches!(
+                game.play_internal_card("d", PlayerId { seat: 1 }).unwrap(),
+                CardPlay::Entered(_)
+            ));
+            assert_eq!(
+                game.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
+                if roundtrip { 0 } else { 2 },
+                "only the installed generation receives the reduction from cost 3 to 1"
+            );
+        }
+    }
+}
+
+#[test]
 fn observed_unions_need_two_filtered_branches_of_the_same_look() {
     lowerer()
         .lower(&observed(&json!({"any_of":[

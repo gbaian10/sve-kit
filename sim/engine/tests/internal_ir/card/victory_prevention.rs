@@ -112,6 +112,29 @@ fn victory_prevention_crosses_zero_once_and_resolves_every_guardian_after_both_c
     }
 }
 #[test]
+fn victory_prevention_blocks_empty_deck_loss_but_allows_concession_and_own_effect_win() {
+    let (mut game, program, _) = loaded(1);
+    resolved(activate(&mut game, &program, 4));
+    assert_ne!(
+        game.projection(View::Referee).unwrap()["game"]["ended"],
+        true
+    );
+    game.concede_internal(PlayerId { seat: 1 }).unwrap();
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["game"]["winner"],
+        "P2"
+    );
+    let (mut game, program, _) = loaded(1);
+    assert!(matches!(
+        activate(&mut game, &program, 3),
+        CardPlay::GameEnded(_)
+    ));
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["game"]["winner"],
+        "P1"
+    );
+}
+#[test]
 fn guardians_protect_only_their_own_seat_at_the_same_defeat_check() {
     let programs = lowerer().lower(&tree()).unwrap();
     for (guarded, winner) in [

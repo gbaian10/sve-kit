@@ -253,6 +253,82 @@ fn attack_pending(game: &mut Game, holder: &str) -> Vec<Activation> {
 }
 
 #[test]
+fn general_phase_grants_trigger_at_the_actual_end_before_their_turn_expiry() {
+    let mut granted = definition_grant(DurationEnd::CurrentTurnEnd {});
+    let Node::Instruction { instruction } = &mut granted.node else {
+        panic!("grant")
+    };
+    let Action::Grant { abilities, .. } = &mut instruction.action else {
+        panic!("grant")
+    };
+    let GrantedAbility::Definition {
+        ability: definition,
+    } = &mut abilities[0]
+    else {
+        panic!("definition")
+    };
+    definition.source.origin = AbilityOrigin::Printed {
+        face: FaceId("0".into()),
+        line: Nat(1),
+    };
+    let event = Binding::new(90, definition.scope);
+    definition.trigger.as_mut().unwrap().on = TriggerCondition::Event {
+        pattern: EventPattern::Phase {
+            binding: event,
+            predicate: Expr::Compute(Box::new(Predicate::And {
+                predicates: vec![
+                    Expr::Compute(Box::new(Predicate::PhaseEquals {
+                        left: Expr::Frozen(Box::new(PhaseFields::PhasePhase { event })),
+                        right: Expr::Literal(Phase::End),
+                    })),
+                    Expr::Compute(Box::new(Predicate::Equal {
+                        operands: Box::new(ValueEquality::Edge {
+                            left: Expr::Frozen(Box::new(EdgeFields::PhaseEdge { event })),
+                            right: Expr::Literal(Edge::Begin),
+                        }),
+                    })),
+                    Expr::Compute(Box::new(Predicate::PlayerEquals {
+                        left: Expr::Frozen(Box::new(PlayerFrozen::PhasePlayer { event })),
+                        right: Expr::Literal(PlayerRef::Controller {}),
+                    })),
+                ],
+            })),
+        },
+    };
+    let mut span = source("unit-amulet");
+    span.fragment = None;
+    locate_steps(
+        &mut definition.body.as_mut().unwrap().steps,
+        &span,
+        &definition.source,
+    );
+    let mut game = position(&grant_program(vec![ability(1, vec![granted])]));
+    activate_grant(&mut game);
+    game.internal_rule_action(&json!({"do":"end-phase"}))
+        .unwrap();
+    let mut count = 0;
+    while let Some(q) = game.internal_pending_choice().unwrap() {
+        let InputDomain::Pending(options) = &q.domain else {
+            panic!("phase")
+        };
+        resolved(
+            game.answer_internal_card(q.actor, q.token, Answer::Pending(options[0].handle))
+                .unwrap(),
+        );
+        game.resume_internal_card().unwrap();
+        count += 1;
+    }
+    assert_eq!(
+        count, 2,
+        "both recipients subscribe to the same real end edge"
+    );
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
+        22_u8
+    );
+}
+
+#[test]
 fn continuous_general_grants_end_when_the_provider_leaves_or_is_silenced() {
     for (leave, silenced) in [(false, false), (true, false), (false, true)] {
         let mut continuous = aura();

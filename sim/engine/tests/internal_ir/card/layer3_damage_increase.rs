@@ -9,6 +9,144 @@ fn tree(delta: i64) -> Value {
     tree
 }
 
+fn board(seat: u32, reduction: bool) -> Game {
+    let mut tree = tree(2);
+    if reduction {
+        let extra = equipment_played::tree(
+            &json!({"line":2,"static":{"effects":[{"damage_mod":{"delta":-1}}]}}),
+            "unit-follower",
+        );
+        tree["cards"]["unit-follower"]["abilities"]
+            .as_array_mut()
+            .unwrap()
+            .push(extra["cards"]["unit-follower"]["abilities"][0].clone());
+    }
+    prepared_board(seat, &tree)
+}
+
+fn prepared_board(seat: u32, tree: &Value) -> Game {
+    let programs = lowerer().lower(tree).unwrap();
+    let own = if seat == 1 { "P1" } else { "P2" };
+    let other = if seat == 1 { "P2" } else { "P1" };
+    let mut initial = setup(seat, json!([]));
+    initial["turn"]["active"] = json!(own);
+    initial["players"][own]["zones"]["hand"] = json!([]);
+    initial["players"][own]["zones"]["field"] = json!([{"id":"s","card":"unit-follower"}]);
+    initial["players"][other]["zones"]["field"] = json!([
+        {"id":"f","card":"unit-follower","state":{"hp":40_i32}}
+    ]);
+    for player in [own, other] {
+        initial["players"][player]["zones"]["deck"] = json!([
+            {"id":format!("{player}-deck"),"card":"unit-spell"}
+        ]);
+    }
+    let mut game = Game::new(
+        catalog(),
+        &initial,
+        &Value::Null,
+        &Value::Null,
+        "damage-increase",
+    )
+    .unwrap();
+    game.load_internal_card("unit-follower", &programs["unit-follower"])
+        .unwrap();
+    game.load_internal_card("unit-spell", &card(vec![]))
+        .unwrap();
+    game
+}
+
+fn checks(game: &mut Game) {
+    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
+        game.resume_internal_card().unwrap();
+    }
+}
+
+fn install(game: &mut Game, seat: u32) {
+    activate(game, seat);
+    checks(game);
+}
+
+fn opponent_zone(zone: ZoneKind) -> Selector {
+    Selector::Zone {
+        players: players(PlayerRelation::Opponents),
+        zone,
+        view: SelectionView::Current {},
+        binding: Binding::new(9, ScopeId(if zone == ZoneKind::Field { 599 } else { 600 })),
+        predicate: Box::new(Expr::Literal(Bool(true))),
+    }
+}
+
+fn hit(amount: i64) -> WellFormedProgram {
+    checked(vec![damage(
+        100,
+        RecipientSet::Objects {
+            objects: opponent_zone(ZoneKind::Field),
+        },
+        amount,
+    )])
+}
+
+#[test]
+fn increase_survives_the_source_leaving_but_does_not_follow_a_reentered_target() {
+    let mut game = board(1, false);
+    install(&mut game, 1);
+    let departure = checked(vec![movement::put(
+        101,
+        Selector::Objects {
+            objects: vec![ObjectOperand::SourceHolder {}],
+        },
+        OwnerZone::Cemetery,
+    )]);
+    game.execute_internal(&departure, &source("synthetic"), context(1))
+        .unwrap();
+    let mut after_departure = context(1);
+    after_departure.generation = Generation(1);
+    game.execute_internal(&hit(1), &source("synthetic"), after_departure.clone())
+        .unwrap();
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["objects"]["f"]["hp"],
+        37
+    );
+    let reentry = checked(vec![
+        movement::put(102, opponent_zone(ZoneKind::Field), OwnerZone::Cemetery),
+        instruction(
+            103,
+            Action::Move {
+                objects: opponent_zone(ZoneKind::Cemetery),
+                movement: MoveSpec {
+                    to: MoveDestination::Shared {
+                        zone: ZoneRef {
+                            player: PlayerRef::RequireOne {
+                                players: Box::new(PlayerSet {
+                                    cardinality: Cardinality {
+                                        minimum: Nat(1),
+                                        maximum: Some(Nat(1)),
+                                    },
+                                    text_quantifier: TextQuantifier::One,
+                                    ..players(PlayerRelation::Opponents)
+                                }),
+                            },
+                            kind: ZoneKind::Field,
+                        },
+                    },
+                    initial_posture: None,
+                    entry_effects: vec![],
+                    position: None,
+                    order: None,
+                },
+                reason: MoveReason::Put,
+            },
+        ),
+    ]);
+    game.execute_internal(&reentry, &source("synthetic"), after_departure.clone())
+        .unwrap();
+    game.execute_internal(&hit(1), &source("synthetic"), after_departure)
+        .unwrap();
+    let after = game.projection(View::Referee).unwrap();
+    assert_eq!(after["objects"]["f"]["generation"], 2);
+    assert_eq!(after["objects"]["f"]["hp"], 2);
+}
+
 #[test]
 fn object_increase_keeps_other_damage_modifier_shapes_closed() {
     let valid = tree(2);

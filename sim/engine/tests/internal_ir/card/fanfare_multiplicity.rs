@@ -109,6 +109,55 @@ fn board(abilities: &[(&str, Value)], extra_turn: bool) -> Game {
 }
 
 #[test]
+fn next_own_turn_fanfare_doubling_does_not_stack_and_expires() {
+    let mut game = board(
+        &[
+            ("fanfare", json!({"do":[{"life":{"who":"self","delta":1}}]})),
+            (
+                "auto",
+                json!({"on":{"enter_field":{"ref":"this"}},"do":[
+                    {"life":{"who":"self","delta":2}}
+                ]}),
+            ),
+        ],
+        false,
+    );
+    for _ in 0..2 {
+        play(&mut game, Viewer::P1, "unit-amulet");
+    }
+    let installed = game.projection(View::Referee).unwrap();
+    assert_eq!(
+        installed["P1"]["cemetery"],
+        json!(["modifier-a", "modifier-b"])
+    );
+    play(&mut game, Viewer::P1, "unit-follower");
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
+        23
+    );
+    end_turn(&mut game, Viewer::P1, Viewer::P2);
+    play(&mut game, Viewer::P2, "unit-follower");
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P2"]["leader"]["life"],
+        23
+    );
+    end_turn(&mut game, Viewer::P2, Viewer::P1);
+    play(&mut game, Viewer::P1, "unit-follower");
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
+        27,
+        "Fanfare resolves twice and the ordinary entry ability resolves once"
+    );
+    end_turn(&mut game, Viewer::P1, Viewer::P2);
+    end_turn(&mut game, Viewer::P2, Viewer::P1);
+    play(&mut game, Viewer::P1, "unit-follower");
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
+        30
+    );
+}
+
+#[test]
 fn a_doubled_source_transfer_leaves_the_follower_with_the_first_recipient() {
     let mut game = board(
         &[(

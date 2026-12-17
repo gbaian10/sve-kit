@@ -1,5 +1,5 @@
 use super::*;
-use sve_engine::game::internal::Answer;
+use sve_engine::game::internal::{Answer, InputDomain};
 
 fn position(different_name: bool, cost_limit: u64) -> Game {
     let head = json!({"activate":{"cost":{"pp":3},"targets":[{
@@ -35,6 +35,43 @@ fn position(different_name: bool, cost_limit: u64) -> Game {
     game.load_internal_card("unit-spell", &card(vec![]))
         .unwrap();
     game
+}
+
+#[test]
+fn cemetery_pair_capacity_finds_a_compatible_name_beyond_the_first_ten_candidates() {
+    let mut game = position(true, 2);
+    let CardPlay::Awaiting(question) = game
+        .activate_internal_card("caster", AbilityId(1), PlayerId { seat: 1 })
+        .unwrap()
+    else {
+        panic!("formal pair")
+    };
+    let InputDomain::Targets(domain) = &question.domain else {
+        panic!("formal pair")
+    };
+    assert_eq!(domain.members.len(), 12);
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
+        5
+    );
+    let pair = ["unit-follower", "unit-spell"]
+        .iter()
+        .map(|number| {
+            domain
+                .members
+                .iter()
+                .find(|member| member.card.as_deref() == Some(*number))
+                .unwrap()
+                .handle
+        })
+        .collect();
+    resolved(
+        game.answer_internal_card(question.actor, question.token, Answer::Targets(pair))
+            .unwrap(),
+    );
+    let state = game.projection(View::Referee).unwrap();
+    assert_eq!(state["P1"]["pp"]["current"], 2);
+    assert_eq!(state["P1"]["leader"]["life"], 11);
 }
 
 #[test]

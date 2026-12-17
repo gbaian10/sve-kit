@@ -122,6 +122,95 @@ fn awaiting(play: CardPlay) -> DecisionView {
 }
 
 #[test]
+fn declining_one_head_keeps_the_other_pending_ability_of_the_same_holder() {
+    let mut tree = expanded(
+        "unit-follower",
+        "fanfare",
+        json!({"cost":{"pp":0},"do":[{"life":{"who":"self","delta":1}}]}),
+    );
+    let mut second = tree["cards"]["unit-follower"]["abilities"][0].clone();
+    second["line"] = json!(3);
+    second["sources"][0]["occurrence"]["line_ordinal"] = json!(2);
+    second["fanfare"] = json!({"do":[{"life":{"who":"self","delta":2}}]});
+    tree["cards"]["unit-follower"]["abilities"]
+        .as_array_mut()
+        .unwrap()
+        .push(second);
+    let typed = ExpandedLowerer::new()
+        .unwrap()
+        .lower(&tree)
+        .unwrap()
+        .remove("unit-follower")
+        .unwrap();
+    let mut initial = setup(1, json!([]));
+    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"s","card":"unit-follower"}]);
+    let mut game = Game::new(
+        catalog(),
+        &initial,
+        &Value::Null,
+        &Value::Null,
+        "head-occurrences",
+    )
+    .unwrap();
+    game.load_internal_card("unit-follower", &typed).unwrap();
+    assert!(matches!(
+        game.play_internal_card("s", PlayerId { seat: 1 }).unwrap(),
+        CardPlay::Entered(_)
+    ));
+    let pending = game.internal_pending_choice().unwrap().unwrap();
+    let InputDomain::Pending(options) = &pending.domain else {
+        panic!("pending")
+    };
+    assert_eq!(options.len(), 2);
+    let head = options
+        .iter()
+        .find(|option| option.line == 2)
+        .unwrap()
+        .handle;
+    let declaration = awaiting(
+        game.answer_internal_card(pending.actor, pending.token, Answer::Pending(head))
+            .unwrap(),
+    );
+    assert_eq!(
+        game.answer_internal_card(
+            declaration.actor,
+            declaration.token,
+            Answer::OptionalCost(false)
+        )
+        .unwrap(),
+        CardPlay::Cancelled
+    );
+    game.resume_internal_card().unwrap();
+    let remaining = game.internal_pending_choice().unwrap().unwrap();
+    let InputDomain::Pending(options) = &remaining.domain else {
+        panic!("remaining")
+    };
+    assert_eq!(options.len(), 1);
+    assert_eq!(options[0].line, 3);
+    let result = resolved(
+        game.answer_internal_card(
+            remaining.actor,
+            remaining.token,
+            Answer::Pending(options[0].handle),
+        )
+        .unwrap(),
+    );
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
+        22
+    );
+    assert_eq!(
+        result
+            .progress
+            .facts
+            .iter()
+            .filter(|fact| matches!(fact, Fact::AbilityPlayed { .. }))
+            .count(),
+        1
+    );
+}
+
+#[test]
 fn variable_public_materials_reject_conflicting_quantities_and_unavailable_paid_results() {
     let valid = json!({
         "cost":{"return_to_hand":{"sel":{"who":"self","zone":"field","other":true},"any":true,"result":"materials"}},

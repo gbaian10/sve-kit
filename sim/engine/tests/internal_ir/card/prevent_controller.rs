@@ -8,6 +8,17 @@ fn input(effect: &Value) -> Value {
     equipment_played::tree(&json!({"static":{"effects":[effect]}}), "unit-follower")
 }
 
+fn amulet(mut abilities: Vec<Located<Ability>>) -> WellFormedCardProgram {
+    for ability in &mut abilities {
+        ability.source.card_id = "unit-amulet".into();
+        ability.source.card_no = "unit-amulet".into();
+        if let Some(body) = &mut ability.node.body {
+            locate_steps(&mut body.steps, &ability.source, &ability.node.source);
+        }
+    }
+    card(abilities)
+}
+
 fn union_prevention() -> WellFormedCardProgram {
     lowerer().lower(&input(&json!({"prevent":{"kind":"ability","on":{"any_of":[
         {"who":"self","zone":"field","kind":"follower","trait":"academy","not_same_name_as_this":true},
@@ -182,6 +193,180 @@ fn contextual_damage_controller_is_rejected_in_ordinary_values_and_conditions() 
     };
     *condition = comparison;
     WellFormedCardProgram::check(raw).unwrap_err();
+}
+
+#[test]
+fn native_damage_uses_the_ability_controller_even_when_the_object_has_another_owner() {
+    for actor in [1, 2] {
+        for owner in ["P1", "P2"] {
+            let mut position = setup(1, json!([]));
+            position["players"]["P1"]["zones"]["hand"][0]["owner"] = json!(owner);
+            if actor == 2 {
+                position["players"]["P2"]["zones"]["hand"] =
+                    position["players"]["P1"]["zones"]["hand"].take();
+            }
+            let mut board = Game::new(
+                catalog(),
+                &position,
+                &Value::Null,
+                &Value::Null,
+                "controller-owner",
+            )
+            .unwrap();
+            board
+                .load_internal_card("unit-follower", &controller_program())
+                .unwrap();
+            board
+                .load_internal_card("unit-spell", &card(vec![]))
+                .unwrap();
+            let result = board
+                .execute_internal(
+                    &checked(vec![damage(
+                        1,
+                        RecipientSet::Objects {
+                            objects: zone(ZoneKind::Field, 99),
+                        },
+                        2,
+                    )]),
+                    &source("synthetic"),
+                    context(actor),
+                )
+                .unwrap();
+            assert_eq!(
+                result
+                    .facts
+                    .iter()
+                    .filter(|f| matches!(f, Fact::Damage(_)))
+                    .count(),
+                usize::from(actor == 2)
+            );
+            assert_eq!(
+                board.projection(View::Referee).unwrap()["objects"]["f"]["damage"],
+                if actor == 2 { 2 } else { 0 }
+            );
+        }
+    }
+}
+
+#[test]
+fn a_departed_stolen_source_keeps_its_ability_controller_and_old_generation() {
+    for (destination, zone_name) in [(OwnerZone::Cemetery, "cemetery"), (OwnerZone::Hand, "hand")] {
+        let mut position = setup(1, json!([]));
+        position["players"]["P1"]["zones"]["hand"] = json!([]);
+        position["players"]["P1"]["zones"]["field"] =
+            json!([{"id":"s","card":"unit-amulet","owner":"P2"}]);
+        let mut board = Game::new(
+            catalog(),
+            &position,
+            &Value::Null,
+            &Value::Null,
+            "departed-stolen-source",
+        )
+        .unwrap();
+        board
+            .load_internal_card("unit-follower", &controller_program())
+            .unwrap();
+        let departure = movement::put(
+            1,
+            Selector::Objects {
+                objects: vec![ObjectOperand::SourceHolder {}],
+            },
+            destination,
+        );
+        let mut hit = damage(
+            2,
+            RecipientSet::Objects {
+                objects: zone(ZoneKind::Field, 99),
+            },
+            2,
+        );
+        let Node::Instruction { instruction } = &mut hit.node else {
+            panic!("expected the tested IR shape")
+        };
+        let Action::Damage {
+            source: damage_source,
+            ..
+        } = &mut instruction.action
+        else {
+            panic!("expected the tested IR shape")
+        };
+        *damage_source = ObjectView::SourceInformation {};
+        board
+            .load_internal_card(
+                "unit-amulet",
+                &amulet(vec![ability(1, vec![departure, hit])]),
+            )
+            .unwrap();
+        let result = activate(&mut board, 1).progress;
+        assert!(!result.facts.iter().any(|f| matches!(f, Fact::Damage(_))));
+        let state = board.projection(View::Referee).unwrap();
+        assert!(
+            state["P2"][zone_name]
+                .as_array()
+                .unwrap()
+                .contains(&json!("s"))
+        );
+        assert_eq!(state["objects"]["f"]["damage"], 0);
+    }
+}
+
+#[test]
+fn native_hit_uses_the_instruction_source_controller_instead_of_the_object_role() {
+    let mut board = Game::new(
+        catalog(),
+        &setup(1, json!([])),
+        &Value::Null,
+        &Value::Null,
+        "instruction-source-controller",
+    )
+    .unwrap();
+    board
+        .load_internal_card("unit-spell", &card(vec![]))
+        .unwrap();
+    board
+        .load_internal_card("unit-follower", &controller_program())
+        .unwrap();
+    let mut hit = damage(
+        1,
+        RecipientSet::Objects {
+            objects: zone(ZoneKind::Field, 99),
+        },
+        2,
+    );
+    let Node::Instruction { instruction } = &mut hit.node else {
+        panic!("expected the tested IR shape")
+    };
+    instruction.source.controller = PlayerRef::RequireOne {
+        players: Box::new(PlayerSet {
+            relation: PlayerRelation::Opponents,
+            relative_to: PlayerRef::Controller {},
+            cardinality: Cardinality {
+                minimum: Nat(1),
+                maximum: Some(Nat(1)),
+            },
+            text_quantifier: TextQuantifier::One,
+        }),
+    };
+    let result = board
+        .execute_internal(&checked(vec![hit]), &source("synthetic"), context(1))
+        .unwrap();
+    let hits = result
+        .facts
+        .iter()
+        .filter_map(|fact| {
+            if let Fact::Damage(hit) = fact {
+                Some(hit)
+            } else {
+                None
+            }
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].controller, PlayerId { seat: 2 });
+    assert_eq!(
+        board.projection(View::Referee).unwrap()["objects"]["f"]["damage"],
+        2
+    );
 }
 
 #[test]

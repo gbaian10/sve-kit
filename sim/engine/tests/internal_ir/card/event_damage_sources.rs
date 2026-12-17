@@ -1,4 +1,5 @@
 use super::*;
+use sve_engine::game::internal::InputDomain;
 use sve_engine::game::player::Viewer;
 use sve_engine::game::player::events::{ActionKind, EventKind, EventSubject};
 
@@ -217,6 +218,98 @@ fn printed_observer(field_source: bool) -> WellFormedCardProgram {
         .unwrap()
         .remove("unit-amulet")
         .unwrap()
+}
+
+fn source_board(
+    field_source: bool,
+    has_trait: bool,
+    steps: Vec<Located<Node>>,
+    zone: &str,
+    number: &str,
+    state: &Value,
+) -> Game {
+    let source = if number == "unit-follower" {
+        card(vec![ability(1, steps)])
+    } else {
+        card(vec![play::spell(steps)])
+    };
+    source_game(
+        &source_position(zone, number, state),
+        has_trait,
+        number,
+        &source,
+        &printed_observer(field_source),
+    )
+}
+
+fn finish_source_checks(game: &mut Game) {
+    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
+        game.resume_internal_card().unwrap();
+    }
+}
+
+fn observe_all(game: &mut Game) -> usize {
+    finish_source_checks(game);
+    let mut count = 0_usize;
+    while let Some(question) = game.internal_pending_choice().unwrap() {
+        assert!(
+            matches!(&question.domain, InputDomain::Pending(_)),
+            "the observer produces a pending ability question"
+        );
+        if let InputDomain::Pending(options) = question.domain {
+            assert!(
+                options.iter().all(|option| option.card == "unit-amulet"),
+                "only the printed observer is pending"
+            );
+            assert_ne!(
+                options.len(),
+                0,
+                "the pending question contains an occurrence"
+            );
+            resolved(
+                game.answer_internal_card(
+                    question.actor,
+                    question.token,
+                    Answer::Pending(options[0].handle),
+                )
+                .unwrap(),
+            );
+            count = count.checked_add(1).unwrap();
+            assert!(
+                count <= 2,
+                "only the expected damage instructions can trigger"
+            );
+            finish_source_checks(game);
+        }
+    }
+    count
+}
+
+#[test]
+fn departed_sources_keep_their_field_zone_and_trait_without_reading_the_hand_generation() {
+    for has_trait in [true, false] {
+        let departure = movement::put(
+            1,
+            Selector::Objects {
+                objects: vec![ObjectOperand::SourceHolder {}],
+            },
+            OwnerZone::Hand,
+        );
+        let mut game = source_board(
+            true,
+            has_trait,
+            vec![departure, field_hit(2, 1, false)],
+            "field",
+            "unit-follower",
+            &json!({}),
+        );
+        activate(&mut game, 1);
+        assert_eq!(
+            game.projection(View::Referee).unwrap()["P1"]["hand"],
+            json!(["s"])
+        );
+        assert_eq!(observe_all(&mut game), usize::from(has_trait));
+    }
 }
 
 #[test]

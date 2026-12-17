@@ -301,6 +301,78 @@ fn a_later_stage_reads_each_players_own_earlier_choice() {
 }
 
 #[test]
+fn the_turn_player_chooses_first_even_when_it_is_not_the_effect_controller() {
+    let programs = lowerer()
+        .lower(&tree(
+            "unit-amulet",
+            &json!({"auto":{
+                "on":{"attacked":{"who":"opp","sel":{"kind":"follower"}}},
+                "do":[{"each_player":{"as":"p","stages":[[
+                    {"choose":{"bind":"kept","from":{"who":"p","zone":"field","kind":"follower"},"n":1,"by":"p"}},
+                    {"move":{"ref":{"who":"p","zone":"field","kind":"follower","except":{"in":"kept"}},"to":"cemetery"}}
+                ]]}}]
+            }}),
+        ))
+        .unwrap();
+    let mut initial = setup(1, json!([]));
+    initial["turn"]["active"] = json!("P2");
+    initial["players"]["P1"]["zones"]["hand"] = json!([]);
+    initial["players"]["P1"]["zones"]["field"] = json!([
+        {"id":"a","card":"unit-amulet"},
+        {"id":"m0","card":"unit-follower"},
+        {"id":"m1","card":"unit-follower"}
+    ]);
+    initial["players"]["P2"]["zones"]["field"] = cards("t", 2, "unit-follower");
+    let mut game = Game::new(
+        catalog(),
+        &initial,
+        &Value::Null,
+        &Value::Null,
+        "turn-first",
+    )
+    .unwrap();
+    game.load_internal_card("unit-amulet", &programs["unit-amulet"])
+        .unwrap();
+    for number in ["unit-spell", "unit-follower"] {
+        game.load_internal_card(number, &card(vec![])).unwrap();
+    }
+    game.internal_rule_action(&json!({"do":"attack","attacker":"t0","target":"P1.leader"}))
+        .unwrap();
+    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
+        game.resume_internal_card().unwrap();
+    }
+    let pending = game.internal_pending_choice().unwrap().unwrap();
+    let InputDomain::Pending(options) = &pending.domain else {
+        panic!("one pending trigger");
+    };
+    let first = awaiting(
+        game.answer_internal_card(
+            pending.actor,
+            pending.token,
+            Answer::Pending(options[0].handle),
+        )
+        .unwrap(),
+    );
+    assert_eq!(
+        first.actor,
+        PlayerId { seat: 2 },
+        "the turn player chooses first"
+    );
+    let second = answer(&mut game, &first, vec![handles(&first)[0]]).unwrap();
+    let state = game.projection(View::Referee).unwrap();
+    assert_eq!(ids(&state, "P2", "field").len(), 1, "P2 finished first");
+    assert_eq!(second.actor, PlayerId { seat: 1 });
+    assert!(answer(&mut game, &second, vec![handles(&second)[0]]).is_none());
+    let state = game.projection(View::Referee).unwrap();
+    assert_eq!(
+        ids(&state, "P1", "field").len(),
+        2,
+        "the amulet and one kept follower"
+    );
+    assert_eq!(ids(&state, "P1", "cemetery").len(), 1);
+}
+
+#[test]
 fn a_nested_procedure_leaves_the_outer_players_choices_intact() {
     let steps = json!([{"each_player":{"as":"p","stages":[
         [{"choose":{"bind":"kept","from":{"who":"p","zone":"field","kind":"follower"},"n":1,"by":"p"}}],
@@ -363,6 +435,63 @@ fn an_unrevealed_hand_choice_is_shown_only_to_its_holder() {
     assert!(answer(&mut game, &second, handles(&second)).is_none());
     let state = game.projection(View::Referee).unwrap();
     assert_eq!(ids(&state, "P2", "field"), ["o0"]);
+}
+
+#[test]
+fn the_effect_controller_draws_each_players_own_hand_count() {
+    // P1 holds two cards and P2 one: only P1, the effect controller, draws 2 + 1.
+    let steps = json!([{"each_player":{"as":"p","stages":[[
+        {"draw":{"who":"self","n":{"count":{"who":"p","zone":"hand"}}}}
+    ]]}}]);
+    let programs = lowerer()
+        .lower(&tree("unit-follower", &json!({"fanfare":{"do":steps}})))
+        .unwrap();
+    let mut initial = setup(1, json!([]));
+    let mut hand = vec![json!({"id":"s","card":"unit-follower"})];
+    hand.extend(
+        cards("k", 2, "unit-spell")
+            .as_array()
+            .unwrap()
+            .iter()
+            .cloned(),
+    );
+    initial["players"]["P1"]["zones"]["hand"] = Value::Array(hand);
+    initial["players"]["P1"]["pp"] = json!({"current":5,"max":5});
+    initial["players"]["P1"]["zones"]["deck"] = cards("P1d", 5, "unit-spell");
+    initial["players"]["P2"]["zones"]["hand"] = cards("o", 1, "unit-spell");
+    initial["players"]["P2"]["zones"]["deck"] = cards("P2d", 5, "unit-spell");
+    let mut game = Game::new(
+        catalog(),
+        &initial,
+        &Value::Null,
+        &Value::Null,
+        "count-draw",
+    )
+    .unwrap();
+    game.load_internal_card("unit-follower", &programs["unit-follower"])
+        .unwrap();
+    game.load_internal_card("unit-spell", &card(vec![]))
+        .unwrap();
+    game.play_internal_card("s", PlayerId { seat: 1 }).unwrap();
+    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
+        game.resume_internal_card().unwrap();
+    }
+    let pending = game.internal_pending_choice().unwrap().unwrap();
+    let InputDomain::Pending(options) = &pending.domain else {
+        panic!("one pending fanfare");
+    };
+    resolved(
+        game.answer_internal_card(
+            pending.actor,
+            pending.token,
+            Answer::Pending(options[0].handle),
+        )
+        .unwrap(),
+    );
+    let state = game.projection(View::Referee).unwrap();
+    assert_eq!(ids(&state, "P1", "hand").len(), 5, "{state}");
+    assert_eq!(ids(&state, "P2", "hand"), ["o0"]);
+    assert_eq!(ids(&state, "P2", "deck").len(), 5);
 }
 
 #[test]

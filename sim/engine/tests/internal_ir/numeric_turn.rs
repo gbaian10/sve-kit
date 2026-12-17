@@ -400,6 +400,40 @@ fn skipped_turns_have_no_occurrence_and_extra_turns_bind_only_when_they_begin() 
 }
 
 #[test]
+fn expiry_lethal_waits_for_start_stand_and_draw_before_rule_destruction() {
+    for seat in [1, 2] {
+        let mut position = position(seat);
+        position["players"][seat_name(3 - seat)]["zones"]["field"][0]["state"] =
+            json!({"acted":true});
+        let mut board =
+            Game::new(catalog(), &position, &Value::Null, &Value::Null, "lethal").unwrap();
+        run(&mut board, vec![current(pair(0, 2)), hit(2, 4)], seat);
+        stats(&board, 2, 1, 5);
+        let events = end(&mut board);
+        let stand = events
+            .iter()
+            .position(|event| event["kind"] == "スタンド" && event["object"] == "f")
+            .unwrap();
+        let draw = events
+            .iter()
+            .position(|event| event["kind"] == "引く")
+            .unwrap();
+        let death = events
+            .iter()
+            .position(|event| event["kind"] == "移動" && event["object"] == "f")
+            .unwrap();
+        assert!(
+            stand < draw && draw < death,
+            "7.4.8 has no check: stand, draw, then destruction"
+        );
+        assert_eq!(
+            board.projection(View::Referee).unwrap()["objects"]["f"]["generation"],
+            1
+        );
+    }
+}
+
+#[test]
 fn numeric_expiry_overflow_rolls_back_the_pass_and_turn_schedule() {
     for seat in [1, 2] {
         let mut board = turn_game(seat);

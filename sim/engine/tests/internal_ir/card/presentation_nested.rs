@@ -1,6 +1,7 @@
 use super::super::player_pipeline::{answer, question};
 use super::nested_play::{Scenario, build};
 use super::*;
+use sve_battle_contract::presentation::NoticeKind;
 use sve_engine::game::player::events::{
     ActionKind, EventKind, PlayerEvent, PresentationOp, ProvisionalBatch,
 };
@@ -295,4 +296,29 @@ fn a_rules_cancellation_of_the_child_never_withdraws_what_the_parent_already_sho
             "the undone child entry left no history: {kinds:?}"
         );
     }
+}
+
+#[test]
+fn a_cancelled_child_preserves_the_parents_look_in_the_same_submission() {
+    let mut game = paused_parent_with_a_full_field();
+    let refs = &board_fixture::fixture().unwrap().references;
+    assert_eq!(
+        answer(&mut game, Viewer::P1, Answer::Targets(vec![0])).kind,
+        SubmissionKind::Applied
+    );
+    assert_eq!(game.take_battle_notices(Viewer::P1, refs).unwrap(), []);
+    assert_eq!(
+        answer(&mut game, Viewer::P1, Answer::Targets(vec![0])).kind,
+        SubmissionKind::Applied
+    );
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P1"]["cemetery"],
+        json!(["child"])
+    );
+    let notices = game.take_battle_notices(Viewer::P1, refs).unwrap();
+    assert!(
+        matches!(notices.as_slice(), [notice] if notice.kind == NoticeKind::Look
+        && matches!(notice.cards.as_slice(), [shown] if shown.card.printing_id == "printing-spell"))
+    );
+    assert_eq!(game.take_battle_notices(Viewer::P2, refs).unwrap(), []);
 }

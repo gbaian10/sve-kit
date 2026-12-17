@@ -218,6 +218,71 @@ fn private_look_ex_capacity_leaves_the_unchosen_card_for_the_printed_remainder()
 }
 
 #[test]
+fn field_capacity_is_saved_across_the_selected_entrants_ward_posture_choice() {
+    let mut tree = field_tree();
+    let mut ward = tree["cards"]["unit-follower"]["abilities"][0].clone();
+    ward.as_object_mut().unwrap().remove("activate");
+    ward["line"] = json!(2);
+    ward["static"] = json!({"effects":[{"grant":{"keywords":["ward"]}}]});
+    tree["cards"]["unit-follower"]["abilities"]
+        .as_array_mut()
+        .unwrap()
+        .push(ward);
+    let program = lowerer()
+        .lower(&tree)
+        .unwrap()
+        .remove("unit-follower")
+        .unwrap();
+    let mut game = evolution_linked_movement::loaded(&field_position(1), &program);
+    let targets = question(
+        game.activate_internal_card(
+            "source",
+            program.card().abilities[0].node.id,
+            PlayerId { seat: 1 },
+        )
+        .unwrap(),
+    );
+    let capacity = question(
+        game.answer_internal_card(targets.actor, targets.token, Answer::Targets(vec![0, 1]))
+            .unwrap(),
+    );
+    assert!(
+        matches!(capacity.domain, InputDomain::SearchPartition(_)),
+        "capacity precedes the entry posture of any entrant"
+    );
+    let ward = question(
+        game.answer_internal_card(
+            capacity.actor,
+            capacity.token,
+            Answer::SearchPartition(vec![1]),
+        )
+        .unwrap(),
+    );
+    assert!(
+        matches!(ward.domain, InputDomain::WardEntry { .. }),
+        "only the chosen entrant asks for Ward posture"
+    );
+    let before = game.projection(View::Referee).unwrap();
+    assert_eq!(
+        before["P1"]["cemetery"],
+        json!(["grave-a", "grave-b"]),
+        "movement waits until posture is chosen"
+    );
+    game.answer_internal_card(ward.actor, ward.token, Answer::SearchPartition(vec![0]))
+        .unwrap_err();
+    assert_eq!(game.projection(View::Referee).unwrap(), before);
+    resolved(
+        game.answer_internal_card(ward.actor, ward.token, Answer::WardEntry(true))
+            .unwrap(),
+    );
+    let state = game.projection(View::Referee).unwrap();
+    assert_eq!(state["P1"]["cemetery"], json!(["grave-a"]));
+    assert_eq!(state["objects"]["grave-b"]["acted"], true);
+    assert_eq!(state["objects"]["grave-b"]["power"], 3);
+    assert_eq!(state["objects"]["grave-a"]["generation"], 0);
+}
+
+#[test]
 fn two_remaining_field_spaces_reject_duplicate_handles_and_ignore_answer_order() {
     let mut tree = field_tree();
     tree["cards"]["unit-follower"]["abilities"][0]["activate"]["targets"][0]["n"] = json!(3);

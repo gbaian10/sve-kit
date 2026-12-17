@@ -150,6 +150,32 @@ fn another_player_nonfield_or_silenced_aura_never_relaxes_the_limit() {
 }
 
 #[test]
+fn removing_the_provider_restores_the_limit_and_preserves_the_used_turn_count() {
+    let (mut game, id) = fixture("field", "P1", false);
+    evolve(&mut game, "s", "e").unwrap();
+    checks(&mut game);
+    resolved(
+        game.activate_internal_card("aura", id, PlayerId { seat: 1 })
+            .unwrap(),
+    );
+    checks(&mut game);
+    let before = game.projection(View::Referee).unwrap();
+    assert_eq!(
+        evolve(&mut game, "u", "e2").unwrap().outcome,
+        "cannot-evolve"
+    );
+    assert_eq!(
+        game.projection(View::Referee).unwrap(),
+        before,
+        "leaving cannot reset the already used shared quota"
+    );
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P1"]["cemetery"],
+        json!(["aura"])
+    );
+}
+
+#[test]
 fn unlimited_declarations_reject_other_players_zones_conditions_and_mixed_effects() {
     for who in ["opp", "all"] {
         lowerer().lower(&aura(who)).unwrap_err();

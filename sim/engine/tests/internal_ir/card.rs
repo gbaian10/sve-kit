@@ -53,6 +53,10 @@ mod exchange_routes;
 mod fanfare_multiplicity;
 #[path = "card/formal_target_groups.rs"]
 mod formal_target_groups;
+#[path = "card/granted_delayed.rs"]
+mod granted_delayed;
+#[path = "card/granted_played.rs"]
+mod granted_played;
 #[path = "card/hand_banish.rs"]
 mod hand_banish;
 #[path = "card/hand_distribution.rs"]
@@ -151,6 +155,8 @@ mod dynamic_grant;
 #[path = "card/static_grant.rs"]
 mod static_grant;
 
+#[path = "card/event_cemetery.rs"]
+mod event_cemetery;
 #[path = "card/event_changes.rs"]
 mod event_changes;
 
@@ -744,6 +750,8 @@ mod ward_bypass;
 mod english_small_mechanisms;
 #[path = "card/layer3_attack_aura.rs"]
 mod layer3_attack_aura;
+#[path = "card/leader_class.rs"]
+mod leader_class;
 
 #[path = "card/layer3_conditional_quick.rs"]
 mod layer3_conditional_quick;
@@ -882,6 +890,9 @@ mod earth_exchange;
 
 #[path = "card/next_turn_cost.rs"]
 mod next_turn_cost;
+
+#[path = "card/ex_evolution_observer.rs"]
+mod ex_evolution_observer;
 
 #[path = "card/mixed_subscription.rs"]
 mod mixed_subscription;

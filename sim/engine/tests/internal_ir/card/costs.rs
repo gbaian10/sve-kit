@@ -2,6 +2,81 @@ use super::*;
 use sve_engine::game::player::Viewer;
 use sve_engine::game::player::observation::{InstalledChange, NumberChange};
 
+fn own_costs(changes: Vec<CostChange>) -> WellFormedCardProgram {
+    let source = source("unit-follower");
+    WellFormedCardProgram::check(CardProgram {
+        abilities: vec![],
+        card_play_costs: vec![Located {
+            source: source.clone(),
+            node: FacePlayCost {
+                additional: None,
+                exchange: None,
+                face: FaceId("0".into()),
+                modifiers: changes
+                    .into_iter()
+                    .map(|change| Located {
+                        source: source.clone(),
+                        node: PlayCostModifier {
+                            condition: None,
+                            change,
+                        },
+                    })
+                    .collect(),
+            },
+        }],
+    })
+    .unwrap()
+}
+
+#[test]
+fn set_then_independent_deltas_pay_four_and_negative_raw_never_restores_pp() {
+    let program = own_costs(vec![
+        CostChange::Delta {
+            amount: Expr::Literal(Int(-2)),
+        },
+        CostChange::Set {
+            amount: Expr::Literal(Int(7)),
+        },
+        CostChange::Delta {
+            amount: Expr::Literal(Int(-1)),
+        },
+    ]);
+    let mut initial = setup(1, json!([]));
+    initial["players"]["P1"]["pp"] = json!({"current":4,"max":4});
+    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"s","card":"unit-follower"}]);
+    let mut game = Game::new(catalog(), &initial, &Value::Null, &Value::Null, "set-cost").unwrap();
+    game.load_internal_card("unit-follower", &program).unwrap();
+    assert_eq!(
+        cost_observation::preview(&game, Viewer::P1).cost.total_pp,
+        Some(4)
+    );
+    assert!(matches!(
+        game.play_internal_card("s", PlayerId { seat: 1 }).unwrap(),
+        CardPlay::Entered(_)
+    ));
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
+        0
+    );
+    let mut free = Game::new(catalog(), &initial, &Value::Null, &Value::Null, "free-cost").unwrap();
+    free.load_internal_card(
+        "unit-follower",
+        &own_costs(vec![CostChange::Delta {
+            amount: Expr::Literal(Int(-2)),
+        }]),
+    )
+    .unwrap();
+    assert_eq!(
+        cost_observation::preview(&free, Viewer::P1).cost.total_pp,
+        Some(0)
+    );
+    free.play_internal_card("s", PlayerId { seat: 1 }).unwrap();
+    assert_eq!(
+        free.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
+        4
+    );
+}
+
 fn player_discount_program(filters: &Value, copies: usize) -> WellFormedCardProgram {
     let mut tree = fanfare::expanded::tree().clone();
     let mut entry = tree["cards"]["BP08-038"]["abilities"][0].clone();
@@ -81,6 +156,47 @@ fn one_matching_play_consumes_all_stacked_player_discounts() {
     assert_eq!(
         game.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
         6
+    );
+}
+
+#[test]
+fn explicit_ex_filter_uses_play_origin_and_does_not_consume_on_a_hand_play() {
+    let program = player_discount_program(
+        &json!({"any_of":[{"who":"self","zone":"ex","kind":"follower"},{"who":"self","zone":"ex","name":"nonmatching"}]}),
+        1,
+    );
+    let mut initial = setup(1, json!([]));
+    initial["players"]["P1"]["pp"] = json!({"current":10,"max":10});
+    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"provider","card":"unit-follower"}]);
+    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"hand","card":"unit-follower"}]);
+    initial["players"]["P1"]["zones"]["ex"] = json!([{"id":"ex","card":"unit-follower"}]);
+    let mut game = Game::new(
+        catalog_with_cost(&json!("3")),
+        &initial,
+        &Value::Null,
+        &Value::Null,
+        "origin-next",
+    )
+    .unwrap();
+    game.load_internal_card("unit-follower", &program).unwrap();
+    game.activate_internal_card(
+        "provider",
+        program.card().abilities[0].node.id,
+        PlayerId { seat: 1 },
+    )
+    .unwrap();
+    game.resume_internal_card().unwrap();
+    game.play_internal_card("hand", PlayerId { seat: 1 })
+        .unwrap();
+    game.resume_internal_card().unwrap();
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
+        7
+    );
+    game.play_internal_card("ex", PlayerId { seat: 1 }).unwrap();
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
+        5
     );
 }
 
