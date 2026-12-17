@@ -110,6 +110,21 @@ describe("deck editor", () => {
     expect(saved[1]?.main).toEqual([{ cardId: "c:follower", count: 2 }])
   })
 
+  it("does not let violations already in an imported deck block a legal card", () => {
+    const { editor, saved } = editorOf({
+      main: [
+        { cardId: "c:dragon", count: 1 },
+        { cardId: "c:follower", count: 4 },
+        { cardId: "c:text-limit", count: 1 },
+      ],
+    })
+    expect(editor.addBlock("c:text-limit")).toBeUndefined()
+    expect(editor.addBlock("c:dragon")).toMatchObject({ kind: "classMismatch" })
+    expect(editor.addBlock("c:follower")).toMatchObject({ kind: "sameNameOver" })
+    editor.add("c:text-limit")
+    expect(saved[0]?.main).toContainEqual({ cardId: "c:text-limit", count: 2 })
+  })
+
   it("honors card text and rejects additions to the wrong section", () => {
     const { editor, saved } = editorOf({ main: [{ cardId: "c:text-limit", count: 5 }] })
     editor.setCount("main", "c:text-limit", 7)
