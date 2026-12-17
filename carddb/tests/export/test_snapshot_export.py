@@ -78,7 +78,7 @@ def test_join_equals_public_projection(
     assert any(array(row)[0] == "qa_version" for row in array(qa_file["row_counts"]))
 
 
-def test_reader_rejects_qa_index_in_the_wrong_order(
+def test_reader_rejects_an_inexact_qa_index(
     logical: tuple[Projection, Ownership],
 ) -> None:
     projection, ownership = cloned(logical)
@@ -105,9 +105,15 @@ def test_reader_rejects_qa_index_in_the_wrong_order(
     result = export_snapshot(projection, ownership, BATCH)
     payloads = {key: blob.raw for key, blob in result.payloads.items()}
     read_snapshot(result.manifest, payloads)
-    wrong: JsonValue = {"jp": {"card": ["qa_v", "q10_v", "q2_v", "qx_v"]}}
-    with pytest.raises(ValueError, match="QA card index mismatch"):
-        read_snapshot(result.manifest | {"qa_card_index": wrong}, payloads)
+    wrong: tuple[tuple[JsonValue, str], ...] = (
+        (["qa_v", "q10_v", "q2_v", "qx_v"], "QA card index mismatch"),
+        (["qa_v", "q2_v", "q10_v"], "QA card index mismatch"),
+        (["qa_v", "q2_v", "q2_v", "q10_v", "qx_v"], "uniqueItems"),
+    )
+    for versions, message in wrong:
+        index: JsonValue = {"jp": {"card": versions}}
+        with pytest.raises((ValueError, ValidationError), match=message):
+            read_snapshot(result.manifest | {"qa_card_index": index}, payloads)
 
 
 def cloned(logical: tuple[Projection, Ownership]) -> tuple[Projection, Ownership]:

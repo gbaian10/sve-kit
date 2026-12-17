@@ -487,12 +487,13 @@ def catalogue_fixture(
     game: str = "svwb",
     query: str = "",
     languages: tuple[str, ...] = ("ja", "cht"),
+    page: bytes = RAW,
     transform: Callable[[dict[str, JsonValue], str], None] | None = None,
 ) -> Fixture:
     """Reseal complete synthetic API pages, preserving the linked old batch."""
     store = _store(fixture.root / "catalogue-store")
     shutil.copytree(fixture.store, store.root, dirs_exist_ok=True)
-    _put(store, _resource(card_url("SYN-001"), "raw/jp.html", RAW, Kind.CARD), RAW)
+    _put(store, _resource(card_url("SYN-001"), "raw/jp.html", page, Kind.CARD), page)
     for index, language in enumerate(languages):
         name = "Synthetic card" if language == "ja" else "合成測試名"
         data: dict[str, JsonValue]

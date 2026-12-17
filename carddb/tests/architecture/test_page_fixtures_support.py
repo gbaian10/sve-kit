@@ -1,17 +1,25 @@
 from __future__ import annotations
 
+import json
 from dataclasses import replace
+from typing import TYPE_CHECKING
 
 import pytest
 
+if TYPE_CHECKING:
+    from pathlib import Path
+
 from ..support.page_fixtures_support import (
+    INDEX_PATH,
     Case,
     Check,
     FixtureInputs,
+    Index,
     PageFixtureError,
     check_projection,
     load_index,
     project,
+    read_inputs,
 )
 
 TEST_HASH = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
@@ -44,6 +52,35 @@ def test_fixture_representation_hides_source_bytes() -> None:
     inputs = FixtureInputs({"F01": b"SVE-KIT synthetic private sentinel"})
     assert repr(inputs) == "<fixture inputs>"
     assert inputs["F01"] == b"SVE-KIT synthetic private sentinel"
+
+
+def test_hash_mismatch_does_not_quote_the_fixture(tmp_path: Path) -> None:
+    path = tmp_path / CASE.path
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b"SVE-KIT synthetic private sentinel")
+    with pytest.raises(PageFixtureError) as failure:
+        read_inputs(Index("f" * 40, (CASE,)), tmp_path)
+    assert str(failure.value) == "F01: fixture hash mismatch"
+
+
+def test_fixture_cannot_link_outside_the_root(tmp_path: Path) -> None:
+    root = tmp_path / "root"
+    path = root / CASE.path
+    path.parent.mkdir(parents=True)
+    outside = tmp_path / "outside.html"
+    outside.write_bytes(b"test")
+    path.symlink_to(outside)
+    with pytest.raises(PageFixtureError, match=r"^F01: unsafe fixture$"):
+        read_inputs(Index("f" * 40, (CASE,)), root)
+
+
+def test_index_path_cannot_leave_the_fixture_roots(tmp_path: Path) -> None:
+    document = json.loads(INDEX_PATH.read_bytes())
+    document["cases"][0]["path"] = "fixtures/official_jp/../outside.html"
+    path = tmp_path / "index.json"
+    path.write_text(json.dumps(document))
+    with pytest.raises(PageFixtureError, match=r"^unsafe page-fixture fixture path$"):
+        load_index(path)
 
 
 def test_subset_allows_new_fields_and_distinguishes_null_from_empty() -> None:

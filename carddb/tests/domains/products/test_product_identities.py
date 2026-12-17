@@ -550,7 +550,14 @@ class TestIdentityWireConstraints:
             "format",
             True,
             "Invalid product identity fields: format:",
-            id="shard-format",
+            id="shard-format-bool",
+        ),
+        pytest.param(
+            "shard",
+            "format",
+            2,
+            "Invalid product identity fields: format:",
+            id="shard-format-2",
         ),
         pytest.param(
             "record",
@@ -570,6 +577,13 @@ class TestIdentityWireConstraints:
             id="match",
         ),
         pytest.param(
+            "match",
+            "product_url",
+            "https://shadowverse-evolve.com/cardlist/",
+            "records.0.data:value_error",
+            id="match-card-list-url",
+        ),
+        pytest.param(
             "evidence", "role", "", "records.0.evidence.0.role:", id="evidence"
         ),
     ],
@@ -583,16 +597,44 @@ def test_loader_runs_each_wire_check(
 ) -> None:
     fixture = identity_fixture
     shard = obj(read_yaml(fixture.root / NAME))
+    wire_objects(shard)[area][field] = value
+    install_identity(fixture.root, shard)
+    fixture.revision = commit(fixture.root)
+    with pytest.raises(ValueError, match=re.escape(message)):
+        fixture.load()
+
+
+@pytest.mark.parametrize(
+    ("area", "field", "message"),
+    [
+        ("record", "evidence", "records.0.evidence:missing"),
+        ("data", "match", "records.0.data.match:missing"),
+        # Null is a value here, so leaving it out must not read as null.
+        (
+            "match",
+            "expansion_code",
+            "records.0.data.match.product_link.expansion_code:missing",
+        ),
+    ],
+)
+def test_loader_requires_explicit_fields(
+    identity_fixture: IdentityFixture, area: str, field: str, message: str
+) -> None:
+    fixture = identity_fixture
+    shard = obj(read_yaml(fixture.root / NAME))
+    del wire_objects(shard)[area][field]
+    install_identity(fixture.root, shard)
+    fixture.revision = commit(fixture.root)
+    with pytest.raises(ValueError, match=re.escape(message)):
+        fixture.load()
+
+
+def wire_objects(shard: dict[str, JsonValue]) -> dict[str, dict[str, JsonValue]]:
     record = first_record(shard)
-    target = {
+    return {
         "shard": shard,
         "record": record,
         "data": obj(record["data"]),
         "match": obj(obj(record["data"])["match"]),
         "evidence": obj(items(record["evidence"])[0]),
-    }[area]
-    target[field] = value
-    install_identity(fixture.root, shard)
-    fixture.revision = commit(fixture.root)
-    with pytest.raises(ValueError, match=re.escape(message)):
-        fixture.load()
+    }

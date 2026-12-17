@@ -145,10 +145,15 @@ def test_same_profile_produces_equal_bytes(
 ) -> None:
     again = export_snapshot(
         *expanded,
-        replace(BATCH, data_version="preview-20261003T010203Z-0001"),
+        replace(
+            BATCH,
+            data_version="preview-20261003T010203Z-0001",
+            published_at="2026-10-03T01:02:03Z",
+        ),
         brotli=CODEC,
         format_version=MEDIA,
     )
+    assert sharded.manifest["published_at"] != again.manifest["published_at"]
     assert sharded.payloads == again.payloads
     assert sharded.compression_recipe == again.compression_recipe
     sharded.verify(expanded[0])

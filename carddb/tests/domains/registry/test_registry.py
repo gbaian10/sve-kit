@@ -195,6 +195,9 @@ def test_append_preserves_independent_curation(inputs: Inputs, tmp_path: Path) -
     validate(first)
     write_files(plan_files(tmp_path, first))
     index, old = load(tmp_path)
+    inputs.decisions.corrections[0].corrected_value = "Another rule."
+    with pytest.raises(ValueError, match="Existing registry record changed"):
+        plan_files(tmp_path, build(inputs, old))
     inputs.decisions.corrections = []
     assert plan_files(tmp_path, build(inputs, old)) == {}
     inputs.jp["BP22-001"] = card("BP22-001", "New name")

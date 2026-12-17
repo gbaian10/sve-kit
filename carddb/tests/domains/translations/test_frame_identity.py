@@ -2,6 +2,7 @@
 
 from copy import deepcopy
 from dataclasses import replace
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -24,6 +25,12 @@ from sve_carddb.domains.translations.four_layer_units import unit_meaning
 from .test_four_layer_classification import classifier, source
 from .test_four_layer_event_sources import prepared_case
 from .test_four_layer_n1 import n1_classifier
+from .test_four_layer_n2_parameters import engine as parameter_classifier
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from sve_carddb.domains.translations.four_layer_classification import Classifier
 
 
 def prepared() -> DerivedField:
@@ -332,13 +339,31 @@ def test_optional_expression_is_closed_without_a_bound_value() -> None:
         seal(frame, binding, canonical, derived.source_domains, Registry(()))
 
 
-def test_producer_cannot_change_an_omitted_owner_without_changing_contract() -> None:
-    raw = "自分の墓場のフォロワー７枚を選び、手札に加える。"
-    derived = derive_source(raw, source(raw), n1_classifier())
+@pytest.mark.parametrize(
+    ("raw", "engine", "value"),
+    [
+        pytest.param(
+            "自分の墓場のフォロワー７枚を選び、手札に加える。",
+            n1_classifier,
+            "opponent",
+            id="owner",
+        ),
+        pytest.param(
+            "【土の秘術】これは仮の効果を行う。",
+            parameter_classifier,
+            2,
+            id="amount",
+        ),
+    ],
+)
+def test_producer_cannot_change_an_omitted_value_without_changing_contract(
+    raw: str, engine: Callable[[], Classifier], value: str | int
+) -> None:
+    derived = derive_source(raw, source(raw), engine())
     frame, binding = derived.bind(0)
     occurrence = next(o for o in binding.occurrences if o.resolution_rule)
     changed = binding.model_copy(
-        update={"values": {**binding.values, occurrence.slot: "opponent"}}
+        update={"values": {**binding.values, occurrence.slot: value}}
     )
     with pytest.raises(ValueError, match="contradicts omission definition"):
         seal(
