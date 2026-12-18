@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 
 use super::Player;
 use super::object_table::{ObjectSlot, ObjectTable};
+use super::turn_state::SavedField;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub(super) enum Seat {
@@ -120,7 +121,11 @@ zones! {
 #[serde(untagged, deny_unknown_fields)]
 pub(super) enum Member {
     Object(ZoneObject),
-    Filler { filler: u64 },
+    Filler {
+        // An explicit null leaves the count unknown until a probe needs a position.
+        #[serde(deserialize_with = "Option::deserialize")]
+        filler: Option<u64>,
+    },
 }
 
 /// A zone's physical object. It shares its identifier with the table entry it was placed
@@ -198,17 +203,24 @@ impl Member {
         )
     }
 
-    pub(super) const fn width(&self) -> u64 {
+    pub(super) const fn width(&self) -> Option<u64> {
         match self {
-            Self::Object(_) => 1,
+            Self::Object(_) => Some(1),
             Self::Filler { filler } => *filler,
         }
+    }
+
+    pub(super) fn observed_width(&self) -> crate::Result<u64> {
+        self.width()
+            .ok_or_else(|| crate::invalid("invalid anonymous zone member"))
     }
 
     pub(super) fn anonymous_count(&self) -> i64 {
         match self {
             Self::Object(_) => 0,
-            Self::Filler { filler } => i64::try_from(*filler).unwrap_or_default(),
+            Self::Filler { filler } => {
+                i64::try_from(filler.unwrap_or_default()).unwrap_or_default()
+            }
         }
     }
 
@@ -283,11 +295,13 @@ impl<'de> Deserialize<'de> for Zones {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct PpPoints {
-    current: i64,
-    max: i64,
+    #[serde(default, skip_serializing_if = "SavedField::is_omitted")]
+    current: SavedField<i64>,
+    #[serde(default, skip_serializing_if = "SavedField::is_omitted")]
+    max: SavedField<i64>,
 }
 
 // Partial starting positions may omit PP until the opening assigns it.
@@ -296,28 +310,40 @@ struct PpPoints {
 pub(super) struct Pp(Option<PpPoints>);
 
 impl Pp {
+    // Payment can use a known amount even when observation lacks the other resource.
+    pub(super) fn from_setup(value: &Value) -> Self {
+        fn amount(value: Option<&Value>) -> SavedField<i64> {
+            value.map_or(SavedField::Omitted, |field| {
+                SavedField::from_option(field.as_i64())
+            })
+        }
+        Self(value.as_object().map(|fields| PpPoints {
+            current: amount(fields.get("current")),
+            max: amount(fields.get("max")),
+        }))
+    }
+
     pub(super) const fn new(current: i64, max: i64) -> Self {
-        Self(Some(PpPoints { current, max }))
+        Self(Some(PpPoints {
+            current: SavedField::Value(current),
+            max: SavedField::Value(max),
+        }))
     }
 
     pub(super) fn current(&self) -> Option<i64> {
-        self.0.as_ref().map(|points| points.current)
+        self.0.as_ref()?.current.value().copied()
     }
 
     pub(super) fn maximum(&self) -> Option<i64> {
-        self.0.as_ref().map(|points| points.max)
+        self.0.as_ref()?.max.value().copied()
     }
 
-    pub(super) const fn set_current(&mut self, amount: i64) {
-        if let Some(points) = &mut self.0 {
-            points.current = amount;
-        }
+    pub(super) fn set_current(&mut self, amount: i64) {
+        self.0.get_or_insert_default().current = SavedField::Value(amount);
     }
 
-    pub(super) const fn set_maximum(&mut self, amount: i64) {
-        if let Some(points) = &mut self.0 {
-            points.max = amount;
-        }
+    pub(super) fn set_maximum(&mut self, amount: i64) {
+        self.0.get_or_insert_default().max = SavedField::Value(amount);
     }
 }
 

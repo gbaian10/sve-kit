@@ -82,41 +82,54 @@ pub(super) struct ObjectState {
     keywords: SavedField<Vec<Value>>,
 }
 
+impl ObjectState {
+    // Setup annotations outside the known fields cannot become authoritative state.
+    pub(super) fn from_setup(mut attrs: Value) -> Result<Self> {
+        let fields = attrs
+            .as_object_mut()
+            .ok_or_else(|| invalid("invalid object state"))?;
+        Self::take_fields(fields).map_err(invalid)
+    }
+
+    fn take_fields(attrs: &mut Map<String, Value>) -> serde_json::Result<Self> {
+        fn take<T>(attrs: &mut Map<String, Value>, key: &str) -> serde_json::Result<SavedField<T>>
+        where
+            T: DeserializeOwned,
+        {
+            attrs
+                .remove(key)
+                .map_or_else(|| Ok(SavedField::Omitted), serde_json::from_value)
+        }
+        let mut state = Self {
+            face: take(attrs, "face")?,
+            evolved_with: take(attrs, "evolved_with")?,
+            counters: take(attrs, "counters")?,
+            links: take(attrs, "links")?,
+            keywords: take(attrs, "keywords")?,
+            ..Self::default()
+        };
+        for (field, slot) in Flag::ALL.iter().zip(&mut state.flags) {
+            *slot = take(attrs, field.key())?;
+        }
+        for (field, slot) in ObjectNumber::ALL.iter().zip(&mut state.numbers) {
+            *slot = take(attrs, field.key())?;
+        }
+        for (field, slot) in ObjectText::ALL.iter().zip(&mut state.texts) {
+            *slot = take(attrs, field.key())?;
+        }
+        Ok(state)
+    }
+}
+
 impl<'de> Deserialize<'de> for ObjectState {
     fn deserialize<D>(deserializer: D) -> result::Result<Self, D::Error>
     where
         D: Deserializer<'de>,
     {
-        fn take<T, E>(attrs: &mut Map<String, Value>, key: &str) -> result::Result<SavedField<T>, E>
-        where
-            T: DeserializeOwned,
-            E: Error,
-        {
-            attrs.remove(key).map_or_else(
-                || Ok(SavedField::Omitted),
-                |value| serde_json::from_value(value).map_err(E::custom),
-            )
-        }
         let Value::Object(mut attrs) = Value::deserialize(deserializer)? else {
             return Err(Error::custom("invalid object state"));
         };
-        let mut state = Self {
-            face: take(&mut attrs, "face")?,
-            evolved_with: take(&mut attrs, "evolved_with")?,
-            counters: take(&mut attrs, "counters")?,
-            links: take(&mut attrs, "links")?,
-            keywords: take(&mut attrs, "keywords")?,
-            ..Self::default()
-        };
-        for (field, slot) in Flag::ALL.iter().zip(&mut state.flags) {
-            *slot = take(&mut attrs, field.key())?;
-        }
-        for (field, slot) in ObjectNumber::ALL.iter().zip(&mut state.numbers) {
-            *slot = take(&mut attrs, field.key())?;
-        }
-        for (field, slot) in ObjectText::ALL.iter().zip(&mut state.texts) {
-            *slot = take(&mut attrs, field.key())?;
-        }
+        let state = Self::take_fields(&mut attrs).map_err(D::Error::custom)?;
         if let Some(key) = attrs.keys().next() {
             return Err(Error::custom(format!("unknown object state field: {key}")));
         }

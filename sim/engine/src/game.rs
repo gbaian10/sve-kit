@@ -530,7 +530,7 @@ impl Game {
                         return Err(invalid("treasure outside EX or limit-break area"));
                     }
                     let mut attrs = json!({"power":scalar(&face["power"]),"hp":scalar(&face["hp"]),"max_hp":scalar(&face["hp"]),"acted":false,"evolved":false,"entered_this_turn":false,"face":face_index,"damage":0_i64,"counters":{},"keywords":[],"silenced":false,"stats_increased_this_turn":false});
-                    if let Some(patch) = item.get("state") {
+                    if let Some(patch) = item.get("state").filter(|value| !value.is_null()) {
                         let patch = patch
                             .as_object()
                             .ok_or_else(|| invalid("invalid object state"))?;
@@ -560,7 +560,7 @@ impl Game {
                         controller: seat.into(),
                         zone: zone.into(),
                         generation: 0,
-                        state: serde_json::from_value(attrs).map_err(invalid)?,
+                        state: ObjectState::from_setup(attrs)?,
                         copied_characteristics: None,
                     }) {
                         return Err(invalid(format!("duplicate physical id: {id}")));
@@ -597,7 +597,7 @@ impl Game {
                 unlimited_hand: false,
                 double_fanfare: BTreeSet::new(),
                 defense_protected: false,
-                pp: serde_json::from_value(entry["pp"].clone()).map_err(invalid)?,
+                pp: Pp::from_setup(&entry["pp"]),
                 ep,
                 ep_capacity,
                 sep,

@@ -273,7 +273,7 @@ impl Game {
                 unknown = unknown.saturating_add(take);
                 if count > take {
                     deck.push(Member::Filler {
-                        filler: u64::try_from(count.saturating_sub(take)).map_err(invalid)?,
+                        filler: Some(u64::try_from(count.saturating_sub(take)).map_err(invalid)?),
                     });
                 }
             }
@@ -285,7 +285,7 @@ impl Game {
         *self.zone_mut(seat, Zone::Deck)? = deck;
         if unknown > 0 {
             self.zone_mut(seat, Zone::Hand)?.push(Member::Filler {
-                filler: u64::try_from(unknown).map_err(invalid)?,
+                filler: Some(u64::try_from(unknown).map_err(invalid)?),
             });
         }
         Ok(())

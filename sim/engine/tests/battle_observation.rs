@@ -181,10 +181,19 @@ fn restored_reverse_face_uses_its_own_facts_only_for_the_authorized_viewer() {
 }
 
 #[test]
+fn setup_uses_only_recognized_object_state_fields() {
+    let mut initial = position("secret-a");
+    let expected = game(&initial).digest().unwrap();
+    for patch in [Value::Null, json!({}), json!({"fixture_extension": true})] {
+        initial["players"]["P1"]["zones"]["hand"][0]["state"] = patch;
+        assert_eq!(game(&initial).digest().unwrap(), expected);
+    }
+}
+
+#[test]
 fn malformed_object_state_or_facing_stops_setup() {
     for (field, value) in [
         ("state", json!({"face": "unknown"})),
-        ("state", json!({"fixture_extension": true})),
         ("state", json!("unknown")),
         ("face_up", json!("unknown")),
     ] {
@@ -283,6 +292,23 @@ fn null_turn_is_kept_and_observation_reports_it() {
     assert_eq!(restored.digest().unwrap(), original.digest().unwrap());
     assert_eq!(serde_json::to_value(&restored).unwrap(), saved);
     restored.observe(Viewer::P1).unwrap_err();
+}
+
+#[test]
+fn partial_pp_keeps_the_known_amount_but_cannot_be_observed() {
+    let mut initial = position("secret-a");
+    initial["players"]["P1"]["pp"] = json!({"current": 5_i64});
+    let original = game(&initial);
+    let saved = serde_json::to_value(&original).unwrap();
+    assert_eq!(
+        saved["state"]["players"]["P1"]["pp"],
+        json!({"current": 5_i64})
+    );
+    let restored: Game = serde_json::from_value(saved).unwrap();
+    assert_eq!(restored.digest().unwrap(), original.digest().unwrap());
+    for viewer in [Viewer::P1, Viewer::P2] {
+        restored.observe(viewer).unwrap_err();
+    }
 }
 
 #[test]

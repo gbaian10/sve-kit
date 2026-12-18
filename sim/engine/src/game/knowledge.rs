@@ -878,7 +878,7 @@ impl Game {
                     position = Some(offset);
                     break;
                 }
-                let width = item.width();
+                let width = item.observed_width()?;
                 offset = offset
                     .checked_add(width)
                     .ok_or_else(|| invalid("zone position overflow"))?;

@@ -851,7 +851,7 @@ fn token_advance_and_linked_objects_reject_the_whole_movement_atomically() {
         ("f", "card_type", json!("フォロワー・トークン")),
         ("f", "card_type", json!("アドバンス")),
         ("f", "evolved_with", json!("d1")),
-        ("f", "links", json!(["d1"])),
+        ("f", "links", json!({"出走":["d1"]})),
         ("s", "equipped_to", json!("f")),
     ];
     let control = game(1, 2)
