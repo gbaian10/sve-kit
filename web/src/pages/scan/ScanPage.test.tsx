@@ -3,15 +3,11 @@ import userEvent from "@testing-library/user-event"
 import type { ReactNode } from "react"
 import { I18nextProvider } from "react-i18next"
 import { MemoryRouter } from "react-router"
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { buildSnapshot } from "../../../scripts/fixture/build"
-import { createScanModelStore } from "../../data/scan-models"
 import { toggleClass } from "../../domain/scan/class-pick"
 import type { ScanCard } from "../../domain/scan/search"
-import { createI18n } from "../../i18n"
-import { DEFAULT_PREFS, prefsStore, savedAimScale } from "../../settings"
-import { renderInRouter } from "../../test-utils"
 import { TestAppWorker } from "../../test-utils/app-workers"
 import { memoryCache } from "../../test-utils/cache"
 import { stubCanvas2d } from "../../test-utils/canvas-2d"
@@ -24,9 +20,6 @@ import {
   scanPublication,
   stubScanGpu,
 } from "../../test-utils/scan-publication"
-import { closeScanEngine } from "./engine"
-import { useScanResults } from "./scan-hooks"
-import { ScanPage } from "./ScanPage"
 
 const SCAN_PARTS = ["runtime-webgpu", "det", "rec"] as const
 
@@ -80,6 +73,7 @@ vi.mock("onnxruntime-web/webgpu", () => {
 /** A back camera whose permission prompt answers when the test says so. */
 function stubCamera() {
   const stopped: string[] = []
+  let asked = 0
   let grant: () => void = () => undefined
   let focused: () => void = () => undefined
   let holdFocus = false
@@ -103,6 +97,7 @@ function stubCamera() {
     value: {
       getUserMedia: () =>
         new Promise((resolve) => {
+          asked += 1
           grant = () => {
             resolve(stream)
           }
@@ -113,6 +108,7 @@ function stubCamera() {
   vi.spyOn(HTMLMediaElement.prototype, "pause").mockReturnValue()
   return {
     stopped,
+    asked: () => asked,
     grant: () => {
       grant()
     },
@@ -129,23 +125,60 @@ function stubCamera() {
 const built = await buildSnapshot({
   encodeImage: () => Promise.resolve(new TextEncoder().encode("stub")),
 })
-beforeEach(() => {
+// The page keeps a few things for as long as its tab stays open: that the camera was on, the class
+// pick, the open engine, the snapshot client. Every case is its own page load, so it loads the
+// page's modules anew instead of inheriting them from the case before.
+async function loadPage() {
+  vi.resetModules()
+  const [page, engine, hooks, settings, utils, models, i18n] = await Promise.all([
+    import("./ScanPage"),
+    import("./engine"),
+    import("./scan-hooks"),
+    import("../../settings"),
+    import("../../test-utils"),
+    import("../../data/scan-models"),
+    import("../../i18n"),
+  ])
+  return {
+    ScanPage: page.ScanPage,
+    closeScanEngine: engine.closeScanEngine,
+    useScanResults: hooks.useScanResults,
+    DEFAULT_PREFS: settings.DEFAULT_PREFS,
+    prefsStore: settings.prefsStore,
+    saveAimScale: settings.saveAimScale,
+    savedAimScale: settings.savedAimScale,
+    renderInRouter: utils.renderInRouter,
+    createScanModelStore: models.createScanModelStore,
+    createI18n: i18n.createI18n,
+  }
+}
+let app: Awaited<ReturnType<typeof loadPage>>
+// A page load ends with its workers; one left running would answer for a later case.
+const workers: ReturnType<typeof TestAppWorker>[] = []
+function PageWorker(url: URL | string) {
+  const worker = TestAppWorker(url)
+  workers.push(worker)
+  return worker
+}
+
+beforeEach(async () => {
+  app = await loadPage()
   stubScanGpu()
-  vi.stubGlobal("Worker", TestAppWorker)
-})
-beforeAll(() => {
   serveFiles(built.files)
+  vi.stubGlobal("Worker", PageWorker)
 })
-afterAll(() => {
-  vi.unstubAllGlobals()
-})
+// What the browser itself keeps between page loads is put back as well.
 afterEach(() => {
   removeScanGpu()
+  Reflect.deleteProperty(navigator, "mediaDevices")
   sees.card = false
   sees.rejectStart = false
-  closeScanEngine()
-  prefsStore.set(DEFAULT_PREFS)
+  app.closeScanEngine()
+  for (const worker of workers.splice(0)) worker.terminate()
+  app.prefsStore.set(app.DEFAULT_PREFS)
+  app.saveAimScale(1)
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 const container = () => document.body
@@ -153,7 +186,7 @@ const container = () => document.body
 function setup() {
   const storage = memoryCache()
   const cdn = fakeScanCdn()
-  const store = createScanModelStore({
+  const store = app.createScanModelStore({
     caches: () => storage,
     fetcher: cdn.fetcher,
     scanBase: () => SCAN_BASE,
@@ -162,7 +195,8 @@ function setup() {
   return {
     cdn,
     store,
-    render: () => renderInRouter(<ScanPage store={store} />, { initialEntries: ["/cards/scan"] }),
+    render: () =>
+      app.renderInRouter(<app.ScanPage store={store} />, { initialEntries: ["/cards/scan"] }),
   }
 }
 
@@ -252,12 +286,31 @@ describe("ScanPage", () => {
     camera.grant()
     await screen.findByRole("button", { name: "鎖定結果" })
     act(() => {
-      prefsStore.set({ cardEdition: "en" })
+      app.prefsStore.set({ cardEdition: "en" })
     })
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
     expect(screen.getByRole("button", { name: "鎖定結果" })).toBeInTheDocument()
     expect(screen.queryByRole("alert")).not.toBeInTheDocument()
     expect(camera.stopped).toEqual([])
+  })
+
+  it("turns the camera back on by itself when the page is opened again", async () => {
+    const user = userEvent.setup()
+    const camera = stubCamera()
+    const page = setup()
+    for (const part of SCAN_PARTS) await page.store.download(part, "jp", () => undefined)
+    const { unmount } = await page.render()
+    await user.click(await screen.findByRole("button", { name: /開啟相機/ }))
+    camera.grant()
+    await screen.findByRole("button", { name: "鎖定結果" })
+    unmount()
+    await page.render()
+    // No click this time: the page asks for the camera itself once it knows the models are there.
+    await waitFor(() => {
+      expect(camera.asked()).toBe(2)
+    })
+    camera.grant()
+    expect(await screen.findByRole("button", { name: "鎖定結果" })).toBeInTheDocument()
   })
 
   it("closes a camera whose permission arrives after the page was left", async () => {
@@ -304,7 +357,7 @@ describe("ScanPage", () => {
     handle.focus()
     await user.keyboard("{ArrowDown}{ArrowDown}")
     expect(handle).toHaveAttribute("aria-valuenow", "90")
-    expect(savedAimScale()).toBe(0.9)
+    expect(app.savedAimScale()).toBe(0.9)
     await user.click(screen.getByRole("button", { name: "直放" }))
     expect(screen.getByRole("button", { name: "橫放" })).toHaveAttribute("aria-pressed", "true")
     const classes = await screen.findByRole("group", { name: "職業" }, { timeout: 15_000 })
@@ -324,26 +377,40 @@ describe("ScanPage", () => {
     for (const part of SCAN_PARTS) await page.store.download(part, "jp", () => undefined)
     await page.store.download("rec", "en", () => undefined)
     let refuseEnglish: (cause: Error) => void = () => undefined
+    const englishAsked = vi.fn()
+    const japaneseAsked = vi.fn()
     const held = {
       ...page.store,
-      load: (edition: "jp" | "en") =>
-        edition === "en"
-          ? new Promise<never>((_, reject) => {
-              refuseEnglish = reject
-            })
-          : page.store.load(edition, "rec"),
+      load: (edition: "jp" | "en") => {
+        if (edition === "jp") {
+          japaneseAsked()
+          return page.store.load(edition, "rec")
+        }
+        return new Promise<never>((_, reject) => {
+          refuseEnglish = reject
+          englishAsked()
+        })
+      },
     }
-    await renderInRouter(<ScanPage store={held} />, { initialEntries: ["/cards/scan"] })
+    await app.renderInRouter(<app.ScanPage store={held} />, { initialEntries: ["/cards/scan"] })
     await user.click(await screen.findByRole("button", { name: /開啟相機/ }))
     camera.grant()
     await screen.findByRole("button", { name: "鎖定結果" })
     act(() => {
-      prefsStore.set({ cardEdition: "en" })
+      app.prefsStore.set({ cardEdition: "en" })
     })
+    // The late answer is the English load's: it has to be on its way before the switch back,
+    // and the page has to have moved on to the Japanese models before it arrives.
+    await waitFor(() => {
+      expect(englishAsked).toHaveBeenCalled()
+    })
+    japaneseAsked.mockClear()
     act(() => {
-      prefsStore.set({ cardEdition: "jp" })
+      app.prefsStore.set({ cardEdition: "jp" })
     })
-    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    await waitFor(() => {
+      expect(japaneseAsked).toHaveBeenCalled()
+    })
     await act(async () => {
       refuseEnglish(new Error("late"))
       await new Promise((resolve) => setTimeout(resolve, 20))
@@ -365,7 +432,7 @@ describe("ScanPage", () => {
     await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
     // The English index is not on this device: the switch stops the camera and offers the download.
     act(() => {
-      prefsStore.set({ cardEdition: "en" })
+      app.prefsStore.set({ cardEdition: "en" })
     })
     expect(await screen.findByRole("button", { name: /下載模型/ })).toBeInTheDocument()
     await act(async () => {
@@ -391,7 +458,7 @@ describe("ScanPage", () => {
       ...page.store,
       load: (edition: "jp" | "en") => gate.then(() => page.store.load(edition, "rec")),
     }
-    const { unmount } = await renderInRouter(<ScanPage store={slow} />, {
+    const { unmount } = await app.renderInRouter(<app.ScanPage store={slow} />, {
       initialEntries: ["/cards/scan"],
     })
     const open = await screen.findByRole("button", { name: /開啟相機|讀取模型/ })
@@ -429,7 +496,7 @@ describe("class pick", () => {
 
 describe("scan results", () => {
   it("names a front face from the site and shows another face with its own picture", async () => {
-    const i18n = await createI18n("zh-TW")
+    const i18n = await app.createI18n("zh-TW")
     const wrapper = ({ children }: { readonly children: ReactNode }) => (
       <I18nextProvider i18n={i18n}>
         <MemoryRouter initialEntries={["/cards/scan"]}>{children}</MemoryRouter>
@@ -445,7 +512,7 @@ describe("scan results", () => {
       classCode: "",
     })
     const cards = [face(0), face(1)]
-    const { result } = renderHook(() => useScanResults(cards, "jp"), { wrapper })
+    const { result } = renderHook(() => app.useScanResults(cards, "jp"), { wrapper })
     await waitFor(
       () => {
         expect(result.current.results[0]?.summary?.cardNo).toBe("BP01-001")

@@ -2,19 +2,44 @@ import { screen, within } from "@testing-library/react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 import { buildSnapshot } from "../../../scripts/fixture/build"
-import { routes } from "../../app/routes"
 import { arrayValue, type JsonObject, type JsonValue, objectValue, stringValue } from "../../data"
-import { prefsStore } from "../../settings"
-import { renderRoutes } from "../../test-utils"
 import { serveFiles } from "../../test-utils/fixture-fetch"
 import { TestSearchWorker } from "../../test-utils/search-worker"
-beforeEach(() => vi.stubGlobal("Worker", TestSearchWorker))
+
+// A page load ends with its workers; one left running would answer for a later case.
+const workers: TestSearchWorker[] = []
+class PageSearchWorker extends TestSearchWorker {
+  constructor() {
+    super()
+    workers.push(this)
+  }
+}
+
+beforeEach(() => {
+  // The snapshot client and its search session live for a page load, and a catalogue that has
+  // loaded would hide the next case's failure: every case opens a newly loaded app.
+  vi.resetModules()
+  vi.stubGlobal("Worker", PageSearchWorker)
+})
+
+async function openCards() {
+  const [{ routes }, { prefsStore }, { renderRoutes }] = await Promise.all([
+    import("../../app/routes"),
+    import("../../settings"),
+    import("../../test-utils"),
+  ])
+  prefsStore.set({ uiLanguage: "zh-TW" })
+  await renderRoutes(routes, { initialEntries: ["/cards"] })
+}
 
 const built = await buildSnapshot({ encodeImage: () => Promise.resolve(new Uint8Array([1])) })
 const hash = async (bytes: Uint8Array) =>
   `sha256:${Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes.slice().buffer)), (value) => value.toString(16).padStart(2, "0")).join("")}`
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  for (const worker of workers.splice(0)) worker.terminate()
+  vi.unstubAllGlobals()
+})
 it.each(["hash mismatch", "invalid JSON", "missing card ID"])(
   "shows a load failure for %s",
   async (failure) => {
@@ -53,8 +78,7 @@ it.each(["hash mismatch", "invalid JSON", "missing card ID"])(
     objectValue(index["current"])["manifest_sha256"] = digest
     files.set("snapshots/versions/index.json", new TextEncoder().encode(JSON.stringify(index)))
     serveFiles(files)
-    prefsStore.set({ uiLanguage: "zh-TW" })
-    await renderRoutes(routes, { initialEntries: ["/cards"] })
+    await openCards()
     const alert = await screen.findByRole("alert")
     expect(alert).toHaveTextContent("載入失敗")
     expect(within(alert).getByRole("button", { name: "重試" })).toBeVisible()
@@ -76,16 +100,6 @@ it("shows how many startup files have arrived during a first download", async ()
           ))),
   )
   const held = stringValue(startup[0]?.["path"])
-  // The page shares one client with the cases above, which published other indexes at the same
-  // revision; a newer revision is a legitimate new version rather than a changed old one.
-  const index = objectValue(
-    JSON.parse(
-      new TextDecoder().decode(built.files.get("snapshots/versions/index.json")),
-    ) as JsonObject,
-  )
-  index["revision"] = Number(index["revision"]) + 1
-  const files = new Map(built.files)
-  files.set("snapshots/versions/index.json", new TextEncoder().encode(JSON.stringify(index)))
   let release = () => {}
   const gate = new Promise<void>((resolve) => {
     release = resolve
@@ -94,11 +108,10 @@ it("shows how many startup files have arrived during a first download", async ()
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url
     const key = url.replace(/^.*\/cdn\//u, "")
     if (key === held) await gate
-    const body = files.get(key)
+    const body = built.files.get(key)
     return body ? new Response(body.slice().buffer) : new Response(null, { status: 404 })
   })
-  prefsStore.set({ uiLanguage: "zh-TW" })
-  await renderRoutes(routes, { initialEntries: ["/cards"] })
+  await openCards()
   const bar = await screen.findByRole("progressbar", { name: "卡片資料準備進度" })
   await vi.waitFor(() => {
     expect(bar.getAttribute("aria-valuenow")).toBe(String(startup.length - 2))
