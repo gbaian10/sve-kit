@@ -172,36 +172,6 @@ fn enter(initial: &Value, zone: &str) -> Game {
         game
     }
 }
-#[test]
-fn bp20_052_discards_once_and_only_nonhand_entry_adds_two_health() {
-    for zone in ["hand", "ex"] {
-        let mut game = enter(&position("BP20-052", zone), zone);
-        settle(&mut game, &[1]);
-        let state = game.projection(View::Referee).unwrap();
-        assert_eq!(state["P1"]["hand"].as_array().unwrap().len(), 1);
-        assert_eq!(state["P1"]["cemetery"].as_array().unwrap().len(), 1);
-        assert_eq!(
-            state["objects"]["source"]["hp"],
-            if zone == "hand" { 3_u8 } else { 5 },
-            "only nonhand entry adds two health"
-        );
-    }
-}
-#[test]
-fn bp20_053_cycles_a_card_and_heals_only_after_nonhand_entry() {
-    for zone in ["hand", "ex"] {
-        let mut game = enter(&position("BP20-053", zone), zone);
-        settle(&mut game, &[1]);
-        let state = game.projection(View::Referee).unwrap();
-        assert_eq!(
-            state["P1"]["leader"]["life"],
-            if zone == "hand" { 10_u8 } else { 12 },
-            "only nonhand entry heals the controller"
-        );
-        assert_eq!(state["P1"]["hand"], json!([]));
-        assert_eq!(state["P1"]["cemetery"].as_array().unwrap().len(), 1);
-    }
-}
 
 fn cemetery(initial: &mut Value, two: bool) {
     initial["players"]["P1"]["zones"]["cemetery"] = json!([

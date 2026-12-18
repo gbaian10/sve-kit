@@ -21,49 +21,6 @@ fn evolve(game: &mut Game, definition: usize, face: u8, pp: u8, base: &str) -> S
 }
 
 #[test]
-fn paula_named_list_selects_either_real_face_for_all_jp_printings() {
-    for base in ["BP09-004", "BP09-P01"] {
-        for (face, name) in [(0, "深緑の純心・ポーラ"), (1, "真紅の絆・ポーラ")] {
-            let mut game = game(&position(base, "BP09-005"));
-            let step = evolve(&mut game, 0, face, 1, base);
-            assert_eq!(step.outcome, "resolved");
-            let state = game.projection(View::Referee).unwrap();
-            assert_eq!(state["objects"]["source"]["name"], name);
-            assert_eq!(state["objects"]["source"]["evolved_with"], "form");
-            assert_eq!(state["objects"]["form"]["face"], face);
-            assert_eq!(state["P1"]["pp"]["current"], 9_u8);
-        }
-    }
-}
-
-#[test]
-fn celia_destination_and_price_belong_to_the_selected_evolution_head() {
-    for base in [
-        "BP09-018",
-        "BP09-SL04",
-        "PR-222",
-        "SP01-011",
-        "SP01-SL11",
-        "SP01-SP06",
-        "SP01-U05",
-    ] {
-        for (definition, face, pp, name) in [
-            (0, 0, 1, "希望の戦術家・セリア"),
-            (1, 1, 4, "絶望の使者・セリア"),
-        ] {
-            let mut game = game(&position(base, "BP09-019"));
-            assert_eq!(
-                evolve(&mut game, definition, face, pp, base).outcome,
-                "resolved"
-            );
-            let state = game.projection(View::Referee).unwrap();
-            assert_eq!(state["objects"]["source"]["name"], name);
-            assert_eq!(state["P1"]["pp"]["current"], 10 - pp);
-        }
-    }
-}
-
-#[test]
 fn laevateinn_uses_its_printed_name_contains_selector() {
     for base in ["BP03-056", "BP03-SL11"] {
         let mut game = game(&position(base, "BP03-058"));

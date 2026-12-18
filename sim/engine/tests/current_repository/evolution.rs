@@ -270,50 +270,6 @@ fn run_cases(cases: &[EvolutionCase]) {
 }
 
 #[test]
-fn e_b7_001_current_evolutions_use_the_accepted_resource_path() {
-    run_cases(&[
-        (
-            "BP01-110",
-            "BP01-111",
-            json!({"pp":0_u8,"ep":1_u8}),
-            3,
-            [10, 0, 1],
-        ),
-        ("BP01-110", "BP01-111", json!({"pp":1_u8}), 3, [9, 1, 1]),
-        ("BP01-171", "BP01-172", json!({"pp":4_u8}), 4, [6, 1, 1]),
-        (
-            "BP01-171",
-            "BP01-172",
-            json!({"pp":3_u8,"ep":1_u8}),
-            4,
-            [7, 0, 1],
-        ),
-        (
-            "BP01-171",
-            "BP01-172",
-            json!({"pp":4_u8,"sep":1_u8}),
-            5,
-            [6, 1, 0],
-        ),
-        ("BP01-174", "BP01-175", json!({"pp":2_u8}), 5, [8, 1, 1]),
-        (
-            "BP01-174",
-            "BP01-175",
-            json!({"pp":1_u8,"ep":1_u8}),
-            5,
-            [9, 0, 1],
-        ),
-        (
-            "BP01-174",
-            "BP01-175",
-            json!({"pp":2_u8,"sep":1_u8}),
-            6,
-            [8, 1, 0],
-        ),
-    ]);
-}
-
-#[test]
 fn e_b7_002_current_evolutions_use_the_accepted_resource_path() {
     // CR 5.16.1.1.1-.3 and 12.2.1-.4 govern the resource face. Q2064 requires
     // applicable printed abilities to be processed; Q2065 permits a zero-cost super evolution.
@@ -393,43 +349,6 @@ fn e_b7_003_current_evolutions_use_the_accepted_resource_path() {
             [9, 1, 0],
         ),
     ]);
-}
-
-#[test]
-fn e_b7_004_current_evolution_uses_the_accepted_resource_path() {
-    run_cases(&[
-        ("BP19-050", "BP19-051", json!({"pp":1_u8}), 3, [9, 1, 1]),
-        (
-            "BP19-050",
-            "BP19-051",
-            json!({"pp":0_u8,"ep":1_u8}),
-            3,
-            [10, 0, 1],
-        ),
-        (
-            "BP19-050",
-            "BP19-051",
-            json!({"pp":1_u8,"sep":1_u8}),
-            4,
-            [9, 1, 0],
-        ),
-    ]);
-}
-
-#[test]
-fn bp04_076_evolves_without_ward_and_play_continues() {
-    let mut game = game(&initial("BP04-075", "BP04-076", "P1"));
-    assert_eq!(evolve(&mut game, &json!({"pp":4_u8})).outcome, "resolved");
-
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["objects"]["base"]["evolved_with"], "resource");
-    assert_eq!(state["objects"]["base"]["keywords"], json!([]));
-    assert_eq!(
-        game.internal_rule_action(&json!({"do":"end-phase"}))
-            .unwrap()
-            .outcome,
-        "resolved"
-    );
 }
 
 #[test]

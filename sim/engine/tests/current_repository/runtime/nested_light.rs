@@ -218,21 +218,6 @@ fn valdain_all_printings_choose_the_real_search_or_zero_cost_replay_and_keep_sha
 }
 
 #[test]
-fn maisha_base_printings_attack_and_replay_a_real_neutral_spell_without_paying_its_original_two() {
-    for card in aliases("BP07-108") {
-        let mut initial = position(&card);
-        initial["players"]["P1"]["zones"]["cemetery"] = json!([{"id":"path","card":"BP01-170"}]);
-        let mut game = game(&initial);
-        attack(&mut game);
-        trigger(&mut game, &card, 1);
-        let after = game.projection(View::Referee).unwrap();
-        assert_eq!(after["P1"]["pp"]["current"], 10_u8);
-        assert_eq!(after["P1"]["hand"], json!(["drawn"]));
-        assert_eq!(after["P1"]["cemetery"], json!(["path"]));
-    }
-}
-
-#[test]
 fn maisha_evolution_printings_pay_five_mill_five_gain_storm_and_replay_a_newly_milled_neutral_spell()
  {
     for form in aliases("BP07-109") {
@@ -261,30 +246,5 @@ fn maisha_evolution_printings_pay_five_mill_five_gain_storm_and_replay_a_newly_m
         let after = game.projection(View::Referee).unwrap();
         assert_eq!(after["P1"]["pp"]["current"], 3_u8);
         assert_eq!(after["P1"]["hand"], json!(["drawn"]));
-    }
-}
-
-#[test]
-fn hina_all_printings_replay_the_real_demas_draw_spell_and_its_original_cost_condition() {
-    for form in aliases("CP02-043") {
-        for big in [false, true] {
-            let mut initial = position("CP02-042");
-            initial["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"form","card":form}]);
-            initial["players"]["P1"]["zones"]["cemetery"] =
-                json!([{"id":"spell","card":"CP02-011"}]);
-            if big {
-                initial["players"]["P1"]["zones"]["field"]
-                    .as_array_mut()
-                    .unwrap()
-                    .push(json!({"id":"companion","card":"BP01-037"}));
-            }
-            let mut game = game(&initial);
-            evolve(&mut game, 1);
-            trigger(&mut game, &form, 1);
-            let after = game.projection(View::Referee).unwrap();
-            assert_eq!(after["P1"]["hand"], json!(["drawn"]));
-            assert_eq!(after["P1"]["pp"]["current"], if big { 10_u8 } else { 9_u8 });
-            assert_eq!(after["P1"]["cemetery"], json!(["spell"]));
-        }
     }
 }

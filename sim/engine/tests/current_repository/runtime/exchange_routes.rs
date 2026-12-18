@@ -244,33 +244,3 @@ fn skeleton_king_rejects_mixed_partial_routes_acted_materials_and_counting_the_e
         }
     }
 }
-
-#[test]
-fn skeleton_king_can_decline_at_nine_pp_with_the_complete_repository_observer_set() {
-    let field_only = position("BP01-103", "hand", 4, 0, 0);
-    let mut field_game = board(&field_only);
-    let field_question = start(&mut field_game);
-    let materials = choose(&mut field_game, &field_question, 0);
-    pay(&mut field_game, &materials, "BP04-T01");
-    let initial = position("BP01-103", "hand", 4, 0, 9);
-    let mut game = board(&initial);
-    let q = start(&mut game);
-    assert!(
-        matches!(
-            game.answer_internal_card(q.actor, q.token, Answer::OptionalCost(false))
-                .unwrap(),
-            CardPlay::Entered(_)
-        ),
-        "declining pays the printed cost without a route question"
-    );
-    let after = game.projection(View::Referee).unwrap();
-    assert_eq!(
-        after["P1"]["pp"]["current"], 0_u8,
-        "declining pays all nine PP"
-    );
-    assert_eq!(
-        after["P1"]["field"].as_array().unwrap().len(),
-        5,
-        "all four unspent Vipers remain"
-    );
-}

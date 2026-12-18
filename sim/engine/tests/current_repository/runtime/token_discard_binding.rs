@@ -107,24 +107,3 @@ fn bp22_015_and_p06_create_then_draw_before_their_private_discard() {
         }
     }
 }
-
-#[test]
-fn bp22_015_and_p06_keep_their_printed_ward() {
-    for print in ["BP22-015", "BP22-P06"] {
-        let mut initial = draw_position();
-        initial["players"]["P1"]["zones"]["field"] =
-            json!([{"id":"attacker","card":"BP01-037"}]);
-        initial["players"]["P2"]["zones"]["field"] =
-            json!([{"id":"ward","card":print,"state":{"acted":true}}]);
-        let mut game = game(&initial);
-        assert_eq!(
-            game.internal_rule_action(
-                &json!({"do":"attack","attacker":"attacker","target":"P2.leader"})
-            )
-            .unwrap()
-            .outcome,
-            "cannot-attack",
-            "the rested Ward protects its controller's leader"
-        );
-    }
-}

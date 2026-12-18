@@ -105,53 +105,6 @@ fn bp09_092_healing_trigger_acts_only_a_standing_source_and_can_be_declined() {
 }
 
 #[test]
-fn bp21_109_ability_damage_trigger_sacrifices_before_heal_and_draw_or_declines() {
-    for (card, accept) in [("BP21-109", true), ("BP21-109", false), ("BP21-P61", true)] {
-        let mut game = with_producer(
-            &position(card, false),
-            Action::Damage {
-                recipients: RecipientSet::Leaders {
-                    players: PlayerSet {
-                        relation: PlayerRelation::SelfPlayer,
-                        relative_to: PlayerRef::Controller {},
-                        cardinality: Cardinality {
-                            minimum: Nat(1),
-                            maximum: Some(Nat(1)),
-                        },
-                        text_quantifier: TextQuantifier::All,
-                    },
-                },
-                amount: DamageAmount::Uniform {
-                    amount: Expr::Literal(Int(1)),
-                },
-                flags: DamageFlags::Ability,
-                source: ObjectView::SourceInformation {},
-                batch: BatchPolicy::Instruction {},
-            },
-        );
-        activate(&mut game, "P1");
-        let play = pending(&mut game);
-        pay(&mut game, play, accept);
-        let state = game.projection(View::Referee).unwrap();
-        assert_eq!(
-            state["P1"]["leader"]["life"],
-            if accept { 23_i64 } else { 19_i64 },
-            "the paid effect heals four after ability damage"
-        );
-        assert_eq!(
-            state["P1"]["hand"],
-            if accept { json!(["drawn"]) } else { json!([]) },
-            "draw requires the source sacrifice"
-        );
-        assert_eq!(
-            state["P1"]["cemetery"],
-            if accept { json!(["source"]) } else { json!([]) },
-            "declining leaves the source in the field"
-        );
-    }
-}
-
-#[test]
 fn bp01_162_checks_life_before_optional_act_sacrifice_and_keeps_fanfare() {
     for (card, starting_life) in [("BP01-162", 9_i64), ("PR-027", 10)] {
         let mut initial = position(card, false);

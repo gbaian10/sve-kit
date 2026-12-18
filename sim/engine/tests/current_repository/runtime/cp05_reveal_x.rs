@@ -159,27 +159,6 @@ fn cp05_057_super_evolution_damages_the_chosen_follower_and_leader_by_actual_pay
 }
 
 #[test]
-fn cp05_056_adds_only_the_matching_top_fire_card_without_moving_the_next_card() {
-    let mut initial = draw_position();
-    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"source","card":"CP05-SL15"}]);
-    initial["players"]["P1"]["zones"]["deck"] = json!([
-        {"id":"fire","card":"CP05-056"}, {"id":"tail","card":"BP01-037"}
-    ]);
-    let mut game = game(&initial);
-    assert!(matches!(
-        game.play_internal_card("source", PlayerId { seat: 1 }).unwrap(),
-        CardPlay::Entered(_)
-    ));
-    let look = pending_line(&mut game, 2);
-    resolved(target(&mut game, look, 1));
-    let view = game.projection(View::Referee).unwrap();
-    assert_eq!(view["P1"]["hand"], json!(["fire"]));
-    assert_eq!(view["P1"]["deck"], json!(["tail"]));
-    let public = game.projection(View::P2).unwrap();
-    assert!(public["known_cards"].as_array().unwrap().iter().any(|card| card["id"] == "fire"));
-}
-
-#[test]
 fn cp05_057_may_pay_with_zero_ordinary_targets_but_requires_one_for_super_evolution() {
     let mut unpaid = evolved(false, 0, 3);
     let zero_cost = pending_line(&mut unpaid, 1);

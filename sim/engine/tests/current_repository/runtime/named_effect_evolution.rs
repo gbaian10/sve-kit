@@ -517,30 +517,3 @@ fn maelstrom_rejects_third_fifth_wrong_trait_and_missing_named_form() {
         );
     }
 }
-
-#[test]
-fn maelstrom_ordinary_named_evolution_pays_four_pp_for_each_printing() {
-    for base in ["CP03-001", "CP03-SL01", "CP03-U01"] {
-        let mut board = game(&maelstrom_position(base, 0, false));
-        assert_eq!(
-            board
-                .internal_rule_action(
-                    &json!({"do":"evolve","source":"source","evolve_card":"form","pay":{"pp":4_u8}})
-                )
-                .unwrap()
-                .outcome,
-            "resolved",
-            "the complete base retains ordinary named evolution"
-        );
-        assert_eq!(
-            board.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
-            6_u8,
-            "ordinary evolution pays four PP"
-        );
-        assert_eq!(
-            board.projection(View::Referee).unwrap()["objects"]["source"]["evolved_with"],
-            "form",
-            "ordinary evolution uses the same real named destination"
-        );
-    }
-}

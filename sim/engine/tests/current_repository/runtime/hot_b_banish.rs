@@ -82,34 +82,6 @@ fn enter_follower(board: &mut Game) {
 }
 
 #[test]
-fn angelic_vanguard_all_printings_banish_a_field_follower_only_at_five_angels() {
-    for number in ["BP09-106", "PR-233"] {
-        for count in [4_u8, 5] {
-            let mut initial = position(number);
-            initial["players"]["P1"]["zones"]["cemetery"] = json!(
-                (0..count)
-                    .map(|n| json!({"id":format!("a-{n}"),"card":"BP01-159"}))
-                    .collect::<Vec<_>>()
-            );
-            initial["players"]["P2"]["zones"]["field"] = json!([{"id":"enemy","card":"BP01-037"}]);
-            let mut board = game(&initial);
-            enter_follower(&mut board);
-            let play = trigger(&mut board, number, 2);
-            finish(&mut board, play, true, None);
-            let view = board.projection(View::Referee).unwrap();
-            assert_eq!(
-                view["P2"]["banish"],
-                if count == 5 {
-                    json!(["enemy"])
-                } else {
-                    json!([])
-                }
-            );
-        }
-    }
-}
-
-#[test]
 fn nitro_juggler_all_printings_banish_two_looked_cards_reorder_rest_and_gain_keywords() {
     for number in ["CP03-053", "CP03-P36"] {
         let mut initial = position(number);

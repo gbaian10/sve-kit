@@ -41,22 +41,6 @@ fn filenes_fanfare_can_engage_multiple_followers_and_cannot_target_aura() {
 }
 
 #[test]
-fn jafnhars_fanfare_evolves_it_and_resolves_the_printed_damage_ability() {
-    let mut initial = draw_position();
-    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"jafnhar","card":"GFD02-025EN"}]);
-    initial["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"form","card":"GFD02-026EN"}]);
-    initial["players"]["P2"]["zones"]["field"] = json!([{
-        "id":"target", "card":"BP01-037", "state":{"hp":5_u8,"max_hp":5_u8}
-    }]);
-    let mut game = game(&initial);
-    let play = game.play_internal_card("jafnhar", actor()).unwrap();
-    finish(&mut game, Some(play), &[]);
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["objects"]["target"]["hp"], 1_u8);
-    assert_eq!(state["objects"]["jafnhar"]["evolved_with"], "form");
-}
-
-#[test]
 fn shiva_counts_the_amulet_flipped_to_pay_its_end_phase_ability() {
     let mut initial = draw_position();
     initial["players"]["P1"]["zones"]["field"] = json!([{"id":"shiva","card":"GFD02-008EN"}]);

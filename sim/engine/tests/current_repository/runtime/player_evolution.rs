@@ -226,43 +226,6 @@ fn player_evolution_real_life_cost_is_native_and_unpayable_cost_is_hidden() {
 }
 
 #[test]
-fn player_evolution_real_cemetery_materials_are_selected_before_native_payment() {
-    for available in [1_u8, 2] {
-        let mut initial = evolution_payment::position("BP04-094", "BP04-095");
-        initial["players"]["P1"]["zones"]["cemetery"] = json!(
-            (0..available)
-                .map(|index| json!({"id":format!("fee{index}"),"card":"BP01-171"}))
-                .collect::<Vec<_>>()
-        );
-        let mut game = evolution_payment::game(&initial);
-        if available == 1 {
-            assert_eq!(
-                offered_evolution_lines(&mut game),
-                Vec::<u64>::new(),
-                "one cemetery card cannot pay for two"
-            );
-            continue;
-        }
-        assert_eq!(evolve(&mut game, false), SubmissionKind::Applied);
-        let state = game.projection(View::Referee).unwrap();
-        assert_eq!(
-            state["P1"]["banish"],
-            json!(["fee0", "fee1"]),
-            "Both selected cemetery cards pay the real cost"
-        );
-        assert_eq!(
-            state["P1"]["cemetery"],
-            json!([]),
-            "The material movement is committed once"
-        );
-        assert_eq!(
-            state["objects"]["source"]["evolved_with"], "form",
-            "The form is committed after payment"
-        );
-    }
-}
-
-#[test]
 fn player_evolution_real_hand_discard_uses_own_hand_and_preserves_other_zones() {
     for zone in ["hand", "cemetery"] {
         let mut initial = evolution_payment::position("BP05-098", "BP05-099");

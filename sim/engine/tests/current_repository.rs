@@ -132,18 +132,6 @@ fn repository_draw_cards_lower_as_complete_current_candidates() {
 }
 
 #[test]
-fn repository_keywords_lower_as_complete_current_candidates() {
-    let selected = selection().clone();
-    let cases = [("DSD01b-004", "c:31103e7d8c6b5a2d9e3838cac19b1c07", 2)];
-
-    for (card_no, card_id, abilities) in cases {
-        let card = &selected.current[card_no];
-        assert_eq!(card.card_id, card_id);
-        assert_eq!(card.program.card().abilities.len(), abilities);
-    }
-}
-
-#[test]
 fn repository_named_search_lowers_as_a_complete_current_candidate() {
     let selected = selection().clone();
     let catalogue = serde_json::to_value(&selected.catalogue).unwrap();

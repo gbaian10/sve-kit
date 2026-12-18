@@ -72,30 +72,6 @@ fn cancel_unusable_trigger(game: &mut Game) {
 }
 
 #[test]
-fn cp05_unusable_triggers_skip_evolution_with_only_one_discard() {
-    let mut initial = draw_position();
-    let zones = &mut initial["players"]["P1"]["zones"];
-    zones["field"] = json!([{"id":"source","card":"CP05-074"}]);
-    zones["evolve_deck"] = json!([{"id":"form","card":"CP05-075"}]);
-    zones["hand"] = json!([{"id":"only","card":"BP01-171"}]);
-    let mut game = game(&initial);
-    assert_eq!(
-        game.internal_rule_action(&json!({
-            "do":"evolve","source":"source","evolve_card":"form","pay":{"pp":1_u8}
-        }))
-        .unwrap()
-        .outcome,
-        "resolved"
-    );
-    game.advance_player_input();
-    cancel_unusable_trigger(&mut game);
-    assert_main(&game);
-    let view = game.projection(View::Referee).unwrap();
-    assert_eq!(view["objects"]["source"]["evolved_with"], "form");
-    assert_eq!(view["P1"]["hand"], json!(["only"]));
-}
-
-#[test]
 fn cp05_unusable_triggers_skip_fanfare_with_only_two_reveals() {
     let mut initial = draw_position();
     let p1 = &mut initial["players"]["P1"];
@@ -115,22 +91,6 @@ fn cp05_unusable_triggers_skip_fanfare_with_only_two_reveals() {
     assert_eq!(view["P1"]["hand"], json!(["fire1", "fire2", "other"]));
     assert_eq!(view["P1"]["leader"]["life"], 15_u8);
     assert_eq!(view["P1"]["ex"], json!([]));
-}
-
-#[test]
-fn cp05_unusable_triggers_skip_fanfare_when_no_discard_matches() {
-    let mut initial = draw_position();
-    let zones = &mut initial["players"]["P1"]["zones"];
-    zones["hand"] = json!([{"id":"meg","card":"CP05-058"},{"id":"other","card":"BP01-171"}]);
-    zones["deck"] = json!([{"id":"top","card":"BP01-171"}]);
-    let mut game = game(&initial);
-    play(&mut game, "CP05-058");
-    cancel_unusable_trigger(&mut game);
-    assert_main(&game);
-    let view = game.projection(View::Referee).unwrap();
-    assert_eq!(view["P1"]["field"], json!(["meg"]));
-    assert_eq!(view["P1"]["hand"], json!(["other"]));
-    assert_eq!(view["P1"]["deck"], json!(["top"]));
 }
 
 #[test]

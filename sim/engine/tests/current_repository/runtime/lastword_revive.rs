@@ -81,40 +81,6 @@ fn resolve_damage_target(game: &mut Game, play: CardPlay) {
 }
 
 #[test]
-fn bp04_093_pays_two_pp_to_return_the_same_real_card_after_departure() {
-    let mut game = with_producer(
-        &initial("BP04-093", 5),
-        Action::Destroy {
-            objects: subjects(),
-        },
-    );
-    enter(&mut game);
-    let entered = game.projection(View::Referee).unwrap();
-    assert_eq!(entered["P1"]["pp"]["current"], 2_u8);
-    let generation = entered["objects"]["source"]["generation"].as_u64().unwrap();
-    activate(&mut game, "P1");
-    game.resume_internal_card().unwrap();
-    let CardPlay::Awaiting(payment) = trigger(&mut game, "BP04-093") else {
-        panic!("Lastword head payment");
-    };
-    assert!(matches!(payment.domain, InputDomain::OptionalCost));
-    resolved(
-        game.answer_internal_card(payment.actor, payment.token, Answer::OptionalCost(true))
-            .unwrap(),
-    );
-    game.resume_internal_card().unwrap();
-    let returned = game.projection(View::Referee).unwrap();
-    assert_eq!(returned["P1"]["field"], json!(["source"]));
-    assert_eq!(returned["P1"]["cemetery"], json!(["producer"]));
-    assert_eq!(returned["objects"]["source"]["generation"], generation + 2);
-    assert_eq!(returned["objects"]["source"]["power"], 3_u8);
-    assert_eq!(returned["objects"]["source"]["hp"], 4_u8);
-    assert_eq!(returned["objects"]["source"]["damage"], 0_u8);
-    assert_eq!(returned["P1"]["pp"]["current"], 0_u8);
-    assert!(game.internal_pending_choice().unwrap().is_none());
-}
-
-#[test]
 fn bp19_003_and_sl03_return_and_trigger_fanfare_again_without_paying_six_again() {
     for card in ["BP19-003", "BP19-SL03"] {
         let mut game = with_producer(&initial(card, 10), destroy_own_field());

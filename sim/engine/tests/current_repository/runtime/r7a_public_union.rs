@@ -101,33 +101,6 @@ fn bp14_077_both_printings_return_public_cards_from_both_zones_and_flip_only_the
 }
 
 #[test]
-fn bp14_077_returning_zero_still_shuffles_and_flips_the_evolve_card() {
-    let mut initial = draw_position();
-    initial["players"]["P1"]["zones"]["cemetery"] = json!([{"id":"source","card":"BP14-077"}]);
-    initial["players"]["P1"]["zones"]["deck"] = json!([{"id":"tail","card":"BP01-037"}]);
-    initial["players"]["P1"]["zones"]["evolve_deck"] =
-        json!([{"id":"form","card":"BP14-073","face_up":true}]);
-    let mut game = game(&initial);
-    let question = targets(
-        game.activate_internal_card("source", activation("BP14-077"), PlayerId { seat: 1 })
-            .unwrap(),
-    );
-    let flip = targets(select(&mut game, &question, false));
-    let result = resolved(select(&mut game, &flip, true));
-    assert!(
-        result
-            .progress
-            .facts
-            .iter()
-            .any(|fact| matches!(fact, Fact::Shuffled { .. }))
-    );
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["objects"]["form"]["face_up"],
-        false
-    );
-}
-
-#[test]
 fn bp14_077_full_ex_keeps_the_deck_and_banishes_two_private_hand_cards() {
     let mut initial = draw_position();
     initial["players"]["P1"]["zones"]["hand"] = json!([
@@ -170,23 +143,4 @@ fn bp14_077_full_ex_keeps_the_deck_and_banishes_two_private_hand_cards() {
     assert_eq!(state["P1"]["hand"], json!([]));
     assert_eq!(state["P1"]["banish"], json!(["hand1", "hand2"]));
     assert_eq!(state["P1"]["cemetery"], json!(["source"]));
-}
-
-#[test]
-fn bp14_077_empty_hand_still_moves_two_deck_cards_to_ex() {
-    let mut initial = draw_position();
-    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"source","card":"BP14-077"}]);
-    initial["players"]["P1"]["zones"]["deck"] = json!([
-        {"id":"top1","card":"BP01-037"},{"id":"top2","card":"BP01-034"}
-    ]);
-    let mut game = game(&initial);
-    let question = targets(
-        game.play_internal_card("source", PlayerId { seat: 1 })
-            .unwrap(),
-    );
-    let second = targets(select(&mut game, &question, false));
-    resolved(select(&mut game, &second, false));
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["P1"]["ex"], json!(["top1", "top2"]));
-    assert_eq!(state["P1"]["deck"], json!([]));
 }

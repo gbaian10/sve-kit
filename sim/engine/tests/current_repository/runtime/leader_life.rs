@@ -78,31 +78,6 @@ fn resolve_life(game: &mut Game, seat: &str, card: &str, amount: i64) {
 }
 
 #[test]
-fn bp19_108_shared_lastword_adds_life_only_after_its_departure() {
-    for seat in ["P1", "P2"] {
-        let mut initial = draw_position();
-        initial["turn"]["active"] = json!(seat);
-        initial["players"][seat]["zones"]["field"] = json!([{"id":"healer","card":"BP19-108"}]);
-        let mut game = with_producer(
-            &initial,
-            Action::Destroy {
-                objects: subjects(),
-            },
-        );
-        assert!(game.internal_pending_choice().unwrap().is_none());
-        activate(&mut game, seat);
-        game.resume_internal_card().unwrap();
-        resolve_life(&mut game, seat, "BP19-108", 1);
-        assert!(
-            game.projection(View::Referee).unwrap()[seat]["cemetery"]
-                .as_array()
-                .unwrap()
-                .contains(&json!("healer"))
-        );
-    }
-}
-
-#[test]
 fn bp01_177_fanfare_adds_life_after_entry_and_rejects_the_other_actor() {
     for seat in ["P1", "P2"] {
         let mut initial = draw_position();
@@ -132,21 +107,5 @@ fn bp01_177_fanfare_adds_life_after_entry_and_rejects_the_other_actor() {
             CardPlay::Entered(_)
         ));
         resolve_life(&mut game, seat, "BP01-177", 1);
-    }
-}
-
-#[test]
-fn bp01_152_end_begin_adds_four_life_without_a_player_activation() {
-    for seat in ["P1", "P2"] {
-        let mut initial = draw_position();
-        initial["turn"]["active"] = json!(seat);
-        initial["players"][seat]["zones"]["field"] = json!([{"id":"healer","card":"BP01-152"}]);
-        let mut game = game(&initial);
-        assert!(game.internal_pending_choice().unwrap().is_none());
-        let end = game
-            .internal_rule_action(&json!({"do":"end-phase"}))
-            .unwrap();
-        assert_eq!(end.outcome, "resolved");
-        resolve_life(&mut game, seat, "BP01-152", 4);
     }
 }

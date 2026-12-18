@@ -73,27 +73,6 @@ fn activation_id(printing: &str) -> AbilityId {
 }
 
 #[test]
-fn cp05_054_flips_two_earth_evolutions_before_its_final_release_damage() {
-    let mut initial = draw_position();
-    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"source","card":"CP05-SL13"}]);
-    initial["players"]["P1"]["zones"]["ex"] = json!([{"id":"gold","card":"CP05-T15"}]);
-    initial["players"]["P1"]["zones"]["evolve_deck"] = earth_forms(2);
-    initial["players"]["P2"]["zones"]["field"] = json!([{"id":"enemy","card":"BP04-117"}]);
-    let mut game = earth_game(&initial);
-    let activated = activate_material(&mut game, "gold", "CP05-T15");
-    finish(
-        &mut game,
-        Some(activated),
-        &["CP05-SL13", "CP05-046", "CP05-092"],
-    );
-    let view = game.projection(View::Referee).unwrap();
-    assert_eq!(view["objects"]["earth2"]["face_up"], true);
-    assert_eq!(view["objects"]["earth3"]["face_up"], true);
-    assert_eq!(view["objects"]["enemy"]["damage"], 2_u8);
-    assert_eq!(view["P2"]["leader"]["life"], 18_u8);
-}
-
-#[test]
 fn cp05_060_counts_its_fanfare_flip_for_both_release_damage_instructions() {
     let mut initial = draw_position();
     initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"source","card":"CP05-P44"}]);
@@ -110,24 +89,6 @@ fn cp05_060_counts_its_fanfare_flip_for_both_release_damage_instructions() {
     assert_eq!(view["objects"]["earth3"]["face_up"], true);
     assert_eq!(view["P2"]["cemetery"], json!(["enemy"]));
     assert_eq!(view["P2"]["leader"]["life"], 18_u8);
-}
-
-#[test]
-fn cp05_069_uses_its_own_flip_to_reach_four_earth_evolutions() {
-    let mut initial = draw_position();
-    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"source","card":"CP05-P53"}]);
-    initial["players"]["P1"]["zones"]["evolve_deck"] = earth_forms(3);
-    let mut game = earth_game(&initial);
-    play(&mut game, &["CP05-092"]);
-    let view = game.projection(View::Referee).unwrap();
-    assert_eq!(view["objects"]["earth3"]["face_up"], true);
-    assert_eq!(view["objects"]["source"]["power"], 5_u8);
-    assert!(
-        view["objects"]["source"]["keywords"]
-            .as_array()
-            .unwrap()
-            .contains(&json!("指定攻撃"))
-    );
 }
 
 fn earth_forms(face_up: usize) -> Value {

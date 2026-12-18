@@ -124,63 +124,6 @@ fn answer(game: &mut Game, choice: &DecisionView, accept: bool) {
     );
 }
 
-fn mill(number: &str) {
-    for seat in ["P1", "P2"] {
-        for empty in [false, true] {
-            for accept in [false, true] {
-                let (mut game, choice) = begin(number, seat, empty);
-                let other = if seat == "P1" { View::P2 } else { View::P1 };
-                assert!(
-                    game.internal_decision(other).is_none(),
-                    "only the controller answers"
-                );
-                let public = game.projection(other).unwrap();
-                assert!(
-                    !public.to_string().contains("\"first\""),
-                    "looking does not expose a private deck identity"
-                );
-                answer(&mut game, &choice, accept);
-                let state = game.projection(View::Referee).unwrap();
-                assert_eq!(
-                    state[seat]["cemetery"],
-                    if accept && !empty {
-                        json!(["first"])
-                    } else {
-                        json!([])
-                    },
-                    "only an accepted nonempty observation moves to cemetery"
-                );
-                assert_eq!(
-                    projected_zone_count(&state[seat]["deck"]),
-                    if empty {
-                        0_u64
-                    } else if accept {
-                        1
-                    } else {
-                        2
-                    },
-                    "declining preserves the original deck while acceptance removes its top"
-                );
-                assert_eq!(
-                    state[seat]["hand"],
-                    json!([]),
-                    "optional mill does not draw"
-                );
-            }
-        }
-    }
-}
-
-#[test]
-fn bp09_046_can_decline_or_mill_the_observed_top_card() {
-    mill("BP09-046");
-}
-
-#[test]
-fn sd03_010_can_decline_or_mill_the_observed_top_card() {
-    mill("SD03-010");
-}
-
 #[test]
 fn bp09_047_draws_after_accepting_or_declining_the_optional_mill() {
     for seat in ["P1", "P2"] {

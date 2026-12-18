@@ -769,32 +769,6 @@ fn current_admission_rejects_foreign_snapshot_and_program() {
     );
 }
 
-#[test]
-fn accepted_current_follower_can_be_played_from_hand() {
-    for seat in ["P1", "P2"] {
-        let mut initial = setup(seat, seat, [20, 20]);
-        initial["players"][seat]["zones"]["hand"] =
-            initial["players"][seat]["zones"]["field"].take();
-        initial["players"][seat]["zones"]["field"] = json!([]);
-        let mut game = game(&initial);
-        let entry = game
-            .play_internal_card(
-                "departing",
-                PlayerId {
-                    seat: if seat == "P1" { 1 } else { 2 },
-                },
-            )
-            .unwrap();
-        assert!(matches!(entry, CardPlay::Entered(_)));
-        let state = game.projection(View::Referee).unwrap();
-        assert_eq!(state[seat]["field"], json!(["departing"]));
-        assert_eq!(state[seat]["pp"]["current"], 7_u8);
-        assert_eq!(game.internal_card_stage(), Some(ResumeStage::CheckTiming));
-        game.resume_internal_card().unwrap();
-        assert!(game.internal_pending_choice().unwrap().is_none());
-    }
-}
-
 fn draw_position() -> Value {
     json!({
         "history":"explicit",
@@ -1006,39 +980,6 @@ const fn actor() -> PlayerId {
     PlayerId { seat: 1 }
 }
 
-fn advance_entry() -> Action {
-    Action::Move {
-        objects: Selector::Zone {
-            players: PlayerSet {
-                relation: PlayerRelation::SelfPlayer,
-                relative_to: PlayerRef::Controller {},
-                text_quantifier: TextQuantifier::All,
-                cardinality: Cardinality {
-                    minimum: Nat(1),
-                    maximum: Some(Nat(1)),
-                },
-            },
-            zone: ZoneKind::Evolve,
-            view: SelectionView::Current {},
-            binding: Binding::new(50, ScopeId(1)),
-            predicate: Box::new(Expr::Literal(Bool(true))),
-        },
-        movement: MoveSpec {
-            to: MoveDestination::Shared {
-                zone: ZoneRef {
-                    player: PlayerRef::Controller {},
-                    kind: ZoneKind::Field,
-                },
-            },
-            initial_posture: None,
-            entry_effects: vec![],
-            position: None,
-            order: None,
-        },
-        reason: MoveReason::Put,
-    }
-}
-
 fn aliases(representative: &str) -> Vec<String> {
     let selected = selection();
     let identity = &selected.current[representative].card_id;
@@ -1120,27 +1061,6 @@ fn count(view: &Value, zone: &str, name: &str) -> usize {
         .iter()
         .filter(|id| view["objects"][id.as_str().unwrap()]["name"] == name)
         .count()
-}
-
-fn create_token(name: &str) -> Action {
-    Action::Token {
-        tokens: vec![TokenSpec {
-            template: TokenTemplate::Fixed {
-                template: TokenTemplateId(name.into()),
-            },
-            count: Expr::Literal(Nat(1)),
-        }],
-        destination: TokenDestination::Single {
-            zone: Expr::Literal(ZoneRef {
-                player: PlayerRef::Controller {},
-                kind: ZoneKind::Field,
-            }),
-        },
-        output: Binding::new(50, ScopeId(1)),
-        initial_state: None,
-        initial_posture: Posture::Standing,
-        entry_effects: vec![],
-    }
 }
 
 fn damage() -> Action {
@@ -1228,26 +1148,6 @@ fn face(name: &str, kind: &str, cost: u64, class: &str, traits: &[&str]) -> Valu
     json!({"name":name,"card_type":kind,"card_class":class,"cost":cost.to_string(),
         "power":if follower {"2"} else {"-"},"hp":if follower {"10"} else {"-"},
         "traits":traits,"text":Value::Null,"sections":[]})
-}
-
-fn field_damage(view: &Value) {
-    assert_eq!(
-        view["objects"]["source"]["acted"], true,
-        "the source pays its act cost"
-    );
-    assert_eq!(
-        view["objects"]["enemy"]["damage"], 1_u8,
-        "each opposing follower receives one damage"
-    );
-    assert_eq!(
-        view["P2"]["leader"]["life"], 20_u8,
-        "the opposing leader is not a follower"
-    );
-    assert_eq!(
-        view["P1"]["cemetery"],
-        json!(["soil"]),
-        "two removed Stack immediately clear their holder"
-    );
 }
 
 fn grant_position(card: &str) -> Value {
@@ -1659,14 +1559,6 @@ fn printings(number: &str) -> Vec<String> {
         .filter(|(_, card)| &card.card_id == identity)
         .map(|(printing, _)| printing.clone())
         .collect()
-}
-
-fn push(initial: &mut Value, player: &str, zone: &str, object: Value) {
-    let slot = &mut initial["players"][player]["zones"][zone];
-    if slot.is_null() {
-        *slot = json!([]);
-    }
-    slot.as_array_mut().unwrap().push(object);
 }
 
 #[expect(

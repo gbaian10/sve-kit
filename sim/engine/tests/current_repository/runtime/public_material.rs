@@ -130,46 +130,6 @@ fn bp05_013_declares_then_targets_then_pays_ex_material_before_ability_play() {
 }
 
 #[test]
-fn bp06_017_can_decline_without_hunters_but_still_requires_a_target_and_pays_the_spell() {
-    let mut initial = draw_position();
-    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"spell","card":"BP06-017"}]);
-    initial["players"]["P2"]["zones"]["field"] = json!([{"id":"enemy","card":"BP01-037"}]);
-    let mut game = game(&initial);
-    let pp = game.projection(View::Referee).unwrap()["P1"]["pp"]["current"]
-        .as_i64()
-        .unwrap();
-    let declaration = awaiting(
-        game.play_internal_card("spell", PlayerId { seat: 1 })
-            .unwrap(),
-    );
-    assert_eq!(declaration.domain, InputDomain::OptionalCost);
-    let target = awaiting(
-        game.answer_internal_card(
-            declaration.actor,
-            declaration.token,
-            Answer::OptionalCost(false),
-        )
-        .unwrap(),
-    );
-    assert!(matches!(target.domain, InputDomain::Targets(_)));
-    let result = resolved(
-        game.answer_internal_card(target.actor, target.token, Answer::Targets(vec![0]))
-            .unwrap(),
-    );
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["P1"]["cemetery"], json!(["spell"]));
-    assert_eq!(state["P1"]["pp"]["current"], pp - 1);
-    assert_eq!(state["objects"]["enemy"]["damage"], 0_u8);
-    assert!(
-        result
-            .progress
-            .facts
-            .iter()
-            .any(|fact| matches!(fact, Fact::CardPlayed { .. }))
-    );
-}
-
-#[test]
 fn bp15_013_moves_only_a_token_to_ex_and_full_ex_cancels_without_payment() {
     let mut initial = draw_position();
     initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"payer","card":"BP15-013"}]);

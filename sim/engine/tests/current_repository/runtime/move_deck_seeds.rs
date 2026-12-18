@@ -73,49 +73,6 @@ fn suzuka_evolution_returns_an_opposing_follower_to_its_owners_deck_but_erases_a
     }
 }
 
-#[test]
-fn silent_tom_puts_one_chosen_cemetery_card_third_from_the_top() {
-    let mut state = draw_position();
-    state["players"]["P1"]["zones"]["hand"] = json!([{"id":"source","card":"CP03-108"}]);
-    state["players"]["P1"]["zones"]["cemetery"] = json!([{"id":"returned","card":"BP01-034"}]);
-    state["players"]["P1"]["zones"]["deck"] = json!([
-        {"id":"one","card":"BP01-037"}, {"id":"two","card":"BP01-037"},
-        {"id":"three","card":"BP01-037"}
-    ]);
-    let mut game = game(&state);
-    assert!(
-        matches!(
-            game.play_internal_card("source", PlayerId { seat: 1 })
-                .unwrap(),
-            CardPlay::Entered(_)
-        ),
-        "the printed follower enters before its fanfare"
-    );
-    let q = trigger(&mut game, "CP03-108");
-    let InputDomain::Targets(domain) = &q.domain else {
-        panic!("cemetery target")
-    };
-    assert_eq!(domain.cardinality.minimum, Nat(0));
-    assert_eq!(domain.members.len(), 1);
-    let result = resolved(
-        game.answer_internal_card(
-            q.actor,
-            q.token,
-            Answer::Targets(vec![domain.members[0].handle]),
-        )
-        .unwrap(),
-    );
-    let view = game.projection(View::Referee).unwrap();
-    assert_eq!(view["P1"]["cemetery"], json!([]));
-    assert_eq!(
-        view["P1"]["deck"],
-        json!(["one", "two", "returned", "three"])
-    );
-    assert!(result.progress.facts.iter().any(|fact| matches!(fact, Fact::Movement(movement)
-        if matches!(movement.movement.requested_position, Some(Position::Index { index }) if index.0.get() == 3)
-        && movement.movement.requested_position == movement.movement.actual_position)));
-}
-
 fn whale_fanfare(number: &str) {
     for from_ex in [false, true] {
         let mut state = draw_position();

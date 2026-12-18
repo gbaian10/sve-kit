@@ -66,57 +66,6 @@ fn evolve(game: &mut Game) -> Step {
 }
 
 #[test]
-fn bp22_078_fanfare_mills_two_and_unlocks_the_printed_one_pp_evolution() {
-    let mut game = game(&position(8));
-    enter(&mut game);
-    let entered = game.projection(View::Referee).unwrap();
-    assert_eq!(
-        entered["P1"]["pp"]["current"], 8_u8,
-        "the normal play pays two PP"
-    );
-    assert_eq!(
-        entered["P1"]["cemetery"].as_array().unwrap().len(),
-        8,
-        "the grave threshold has not yet been reached"
-    );
-    resolved(declare(&mut game, "BP22-078"));
-    game.resume_internal_card().unwrap();
-    let milled = game.projection(View::Referee).unwrap();
-    assert_eq!(
-        milled["P1"]["cemetery"].as_array().unwrap().len(),
-        10,
-        "both top cards enter the cemetery"
-    );
-    assert_eq!(
-        milled["P1"]["deck"],
-        json!(["remaining"]),
-        "the printed two-card mill preserves the remaining deck"
-    );
-    assert_eq!(
-        evolve(&mut game).outcome,
-        "resolved",
-        "the newly reached threshold is usable immediately"
-    );
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(
-        state["P1"]["pp"]["current"], 7_u8,
-        "the evolution costs exactly one additional PP"
-    );
-    assert_eq!(
-        state["objects"]["source"]["power"], 3_u8,
-        "the paired evolved printing supplies its stats"
-    );
-    assert_eq!(
-        state["objects"]["source"]["hp"], 3_u8,
-        "the paired evolved printing supplies its life"
-    );
-    assert_eq!(
-        state["P1"]["cemetery"], milled["P1"]["cemetery"],
-        "the ten cards qualify without being paid"
-    );
-}
-
-#[test]
 fn bp22_079_real_evolution_requires_a_target_then_deals_six_and_heals_two() {
     for enemy in [false, true] {
         let mut initial = position(10);

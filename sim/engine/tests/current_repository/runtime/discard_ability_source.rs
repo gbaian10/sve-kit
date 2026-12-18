@@ -9,7 +9,6 @@ const ACES: [&str; 6] = [
     "ECP01-SP16",
     "ECP01-SSP16",
 ];
-const BARCS: [&str; 2] = ["CP03-030", "PR-276"];
 
 fn position() -> Value {
     let mut initial = draw_position();
@@ -204,110 +203,5 @@ fn printed_spell_optional_discard_cost_is_the_direct_uma_source() {
                 assert!(board.internal_pending_choice().unwrap().is_none());
             }
         }
-    }
-}
-
-#[test]
-fn royal_paladin_fanfare_cost_offers_each_barc_printing_its_optional_ex_move() {
-    for number in BARCS {
-        for accept in [false, true] {
-            let mut initial = position();
-            initial["players"]["P1"]["zones"]["hand"] = json!([
-                {"id":"helper","card":"CP03-036"},{"id":"barc","card":number}
-            ]);
-            let mut board = game(&initial);
-            let entry = board
-                .play_internal_card("helper", PlayerId { seat: 1 })
-                .unwrap();
-            finish(&mut board, entry, number, "BP01-171", true);
-            let fanfare = pending(&mut board, "CP03-036", 1);
-            finish(&mut board, fanfare, number, "BP01-171", true);
-            assert_eq!(
-                board.projection(View::Referee).unwrap()["P1"]["hand"],
-                json!(["d0"])
-            );
-            let transfer = pending(&mut board, number, 1);
-            finish(&mut board, transfer, number, "BP01-171", accept);
-            let state = board.projection(View::Referee).unwrap();
-            assert_eq!(
-                state["P1"]["ex"],
-                if accept { json!(["barc"]) } else { json!([]) }
-            );
-            assert_eq!(
-                state["P1"]["cemetery"],
-                if accept { json!([]) } else { json!(["barc"]) }
-            );
-            assert!(board.internal_pending_choice().unwrap().is_none());
-        }
-    }
-}
-
-#[test]
-fn barc_keeps_ward_and_its_printed_lastword_after_ordinary_play() {
-    for number in BARCS {
-        let mut initial = position();
-        initial["players"]["P1"]["zones"]["hand"] = json!([
-            {"id":"barc","card":number},{"id":"themis","card":"BP01-131"}
-        ]);
-        let mut board = game(&initial);
-        let entry = board
-            .play_internal_card("barc", PlayerId { seat: 1 })
-            .unwrap();
-        let CardPlay::Awaiting(q) = entry else {
-            panic!("the printed Ward asks its entry posture");
-        };
-        assert!(matches!(q.domain, InputDomain::WardEntry { .. }));
-        let posture = board
-            .answer_internal_card(q.actor, q.token, Answer::WardEntry(true))
-            .unwrap();
-        finish(&mut board, posture, number, "BP01-171", true);
-        assert_eq!(
-            board.projection(View::Referee).unwrap()["objects"]["barc"]["acted"],
-            true
-        );
-        let spell = board
-            .play_internal_card("themis", PlayerId { seat: 1 })
-            .unwrap();
-        finish(&mut board, spell, number, "BP01-171", true);
-        let lastword = pending(&mut board, number, 3);
-        finish(&mut board, lastword, number, "BP01-171", true);
-        assert_eq!(
-            board.projection(View::Referee).unwrap()["P1"]["hand"],
-            json!(["d0"])
-        );
-        assert!(board.internal_pending_choice().unwrap().is_none());
-    }
-}
-
-#[test]
-fn ace_keeps_fanfare_meal_and_storm_on_every_ordinary_printing() {
-    for number in ACES {
-        let mut initial = position();
-        initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"source","card":number}]);
-        initial["players"]["P1"]["zones"]["evolve_deck"] =
-            json!([{"id":"carrot-0","card":"CSD01-032"}]);
-        initial["players"]["P2"]["zones"]["field"] = json!([{"id":"enemy","card":"BP01-171"}]);
-        let mut board = game(&initial);
-        let entry = board
-            .play_internal_card("source", PlayerId { seat: 1 })
-            .unwrap();
-        finish(&mut board, entry, number, "BP01-171", true);
-        let fanfare = pending(&mut board, number, 4);
-        finish(&mut board, fanfare, number, "BP01-171", true);
-        meal_race::feed(&mut board, number, 0, false);
-        finish_checks(&mut board);
-        let view = board.projection(View::Referee).unwrap();
-        assert_eq!(view["P1"]["pp"]["current"], 2_u8);
-        assert_eq!(view["P1"]["race"], json!(["carrot-0"]));
-        assert_eq!(view["P2"]["cemetery"], json!(["enemy"]));
-        assert_eq!(
-            board
-                .internal_rule_action(
-                    &json!({"do":"attack","attacker":"source","target":"P2.leader"})
-                )
-                .unwrap()
-                .outcome,
-            "resolved"
-        );
     }
 }

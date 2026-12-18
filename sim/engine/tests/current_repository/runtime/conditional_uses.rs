@@ -70,46 +70,6 @@ fn rejected(game: &mut Game, number: &str) {
 }
 
 #[test]
-fn bp16_021_requires_ten_own_royal_followers_before_cost_and_limits_each_instance() {
-    for number in ["BP16-021", "BP16-SL07", "BP16-U02", "SD07-001"] {
-        for (royal, other, allowed) in [(9_usize, 1_usize, false), (10, 0, true)] {
-            let mut initial = draw_position();
-            initial["players"]["P1"]["zones"]["field"] = json!([
-                {"id":"source","card":number,"state":{"acted":true}},
-                {"id":"second","card":number,"state":{"acted":true}}
-            ]);
-            initial["players"]["P1"]["zones"]["cemetery"] = json!(
-                (0..royal + other).map(|i| json!({"id":format!("grave-{i}"),"card":if i < royal {"BP01-037"} else {"gate-goblin"}})).collect::<Vec<_>>()
-            );
-            initial["players"]["P2"]["zones"]["cemetery"] =
-                json!([{"id":"opponent-royal","card":"BP01-037"}]);
-            let mut game = position(&initial);
-            if !allowed {
-                rejected(&mut game, number);
-                continue;
-            }
-            resolved(
-                game.activate_internal_card("source", definition(number), PlayerId { seat: 1 })
-                    .unwrap(),
-            );
-            let view = game.projection(View::Referee).unwrap();
-            assert_eq!(view["objects"]["source"]["acted"], false);
-            assert_eq!(view["P1"]["pp"]["current"], 7_u8);
-            game.resume_internal_card().unwrap();
-            rejected(&mut game, number);
-            resolved(
-                game.activate_internal_card("second", definition(number), PlayerId { seat: 1 })
-                    .unwrap(),
-            );
-            assert_eq!(
-                game.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
-                4_u8
-            );
-        }
-    }
-}
-
-#[test]
 fn ecp02_003_requires_three_own_cool_followers_and_free_use_still_consumes_quota() {
     for number in ["ECP02-003", "ECP02-SL03"] {
         for count in [2_usize, 3] {
@@ -155,61 +115,6 @@ fn ecp02_003_requires_three_own_cool_followers_and_free_use_still_consumes_quota
             assert_eq!(view["P1"]["pp"]["current"], 10_u8);
             game.resume_internal_card().unwrap();
             rejected(&mut game, number);
-        }
-    }
-}
-
-#[test]
-fn bp12_111_checks_goblin_population_from_hand_and_ex_before_targets_or_pp() {
-    for zone in ["hand", "ex"] {
-        for count in [2_usize, 3] {
-            let mut initial = draw_position();
-            initial["players"]["P1"]["zones"][zone] = json!([{"id":"spell","card":"BP12-111"}]);
-            initial["players"]["P1"]["zones"]["field"] = json!(
-                (0..count)
-                    .map(|i| json!({"id":format!("goblin-{i}"),"card":"gate-goblin"}))
-                    .collect::<Vec<_>>()
-            );
-            initial["players"]["P2"]["zones"]["field"] = json!([{"id":"enemy","card":"BP01-037"}, {"id":"other-goblin","card":"gate-goblin"}]);
-            let mut game = position(&initial);
-            let before = format!("{game:?}");
-            let result = game.play_internal_card("spell", PlayerId { seat: 1 });
-            if count == 2 {
-                assert!(matches!(&result,
-                    Err(EngineFailure::Unsupported(message))
-                    if message == "internal D1 does not support card play holder, permission or timing"
-                ));
-                assert!(
-                    format!("{game:?}") == before,
-                    "forbidden play pays nothing and asks no target"
-                );
-                continue;
-            }
-            let CardPlay::Awaiting(question) = result.unwrap() else {
-                panic!("target");
-            };
-            let InputDomain::Targets(domain) = &question.domain else {
-                panic!("target");
-            };
-            resolved(
-                game.answer_internal_card(
-                    question.actor,
-                    question.token,
-                    Answer::Targets(vec![
-                        domain
-                            .members
-                            .iter()
-                            .find(|member| member.card.as_deref() == Some("BP01-037"))
-                            .unwrap()
-                            .handle,
-                    ]),
-                )
-                .unwrap(),
-            );
-            let view = game.projection(View::Referee).unwrap();
-            assert_eq!(view["P2"]["cemetery"], json!(["enemy"]));
-            assert_eq!(view["P2"]["leader"]["life"], 18_u8);
-            assert_eq!(view["P1"]["pp"]["current"], 8_u8);
         }
     }
 }

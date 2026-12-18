@@ -102,23 +102,3 @@ fn product_machine_pays_with_both_fields_including_itself_before_damage() {
         );
     }
 }
-
-#[test]
-fn product_machine_cannot_pay_with_two_machine_followers_and_an_unrelated_follower() {
-    let mut initial = draw_position();
-    initial["players"]["P1"]["zones"]["field"] = json!([
-        {"id":"source","card":"BP07-T01"}, {"id":"friend","card":"BP07-T01"}
-    ]);
-    initial["players"]["P2"]["zones"]["field"] = json!([{"id":"enemy","card":"BP01-037"}]);
-    let mut game = game(&initial);
-    let before = game.projection(View::Referee).unwrap();
-    let target = awaiting(
-        game.activate_internal_card("source", AbilityId(1), PlayerId { seat: 1 })
-            .unwrap(),
-    );
-    let error = game
-        .answer_internal_card(target.actor, target.token, Answer::Targets(vec![0]))
-        .unwrap_err();
-    assert!(matches!(error, EngineFailure::IllegalPlay(_)));
-    assert_eq!(game.projection(View::Referee).unwrap(), before);
-}

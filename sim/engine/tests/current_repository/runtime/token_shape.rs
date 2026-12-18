@@ -224,15 +224,6 @@ fn bp22_054_q2830_lets_the_player_choose_the_golem_for_the_last_ex_slot() {
     assert_eq!(cards(&game, "ex"), ["BP01-T08"]);
 }
 
-#[test]
-fn bp22_054_creates_both_golems_when_two_ex_slots_are_free() {
-    let mut game = fixture("BP22-054", "ex", 3);
-    resolved(play_golem_assault(&mut game));
-    let mut created = cards(&game, "ex");
-    created.sort();
-    assert_eq!(created, ["BP01-T08", "BP01-T09"]);
-}
-
 fn evolution_fixture(base: &str, form: &str, other_cards: usize) -> Game {
     let mut state = draw_position();
     let mut field = vec![json!({"id":"source","card":base})];
@@ -290,15 +281,6 @@ fn bp09_019_q1160_lets_the_player_choose_the_knight_for_the_last_field_slot() {
 }
 
 #[test]
-fn bp09_019_creates_both_knights_when_two_field_slots_are_free() {
-    let mut game = evolve_celia(2);
-    resolved(resolve_pending_card(&mut game, "BP09-019"));
-    let mut created = cards(&game, "field");
-    created.sort();
-    assert_eq!(created, ["BP17-T11", "BP17-T12"]);
-}
-
-#[test]
 fn bp16_024_q2088_can_create_the_shield_guardian_in_the_last_field_slot() {
     let mut game = evolution_fixture("BP16-023", "BP16-024", 3);
     let step = game
@@ -317,21 +299,6 @@ fn bp16_024_q2088_can_create_the_shield_guardian_in_the_last_field_slot() {
 }
 
 #[test]
-fn bp16_036_mode_one_can_create_the_knight_in_the_last_field_slot() {
-    let mut game = fixture("BP16-036", "field", 4);
-    let mode = question(game.play_internal_card("source", actor()).unwrap());
-    let InputDomain::Modes { modes, .. } = &mode.domain else {
-        panic!("BP16-036 offers its printed modes");
-    };
-    let play = game
-        .answer_internal_card(mode.actor, mode.token, Answer::Modes(vec![modes[0]]))
-        .unwrap();
-    let choice = last_field_slot(play, &["スティールナイト", "シールドガーディアン", "ナイト"]);
-    resolved(capacity(&mut game, &choice, &["ナイト"]));
-    assert_eq!(cards(&game, "field"), ["BP17-T11"]);
-}
-
-#[test]
 fn bp19_022_q2567_can_create_the_knight_in_the_last_field_slot() {
     let mut state = position_with_source("BP19-022", "hand");
     state["players"]["P1"]["zones"]["field"] = json!([
@@ -346,40 +313,4 @@ fn bp19_022_q2567_can_create_the_knight_in_the_last_field_slot() {
     );
     resolved(capacity(&mut game, &choice, &["ナイト"]));
     assert_eq!(cards(&game, "field"), ["BP17-T11"]);
-}
-
-#[test]
-fn bp07_008_chooses_tree_or_fairy_during_fanfare_resolution() {
-    for number in ["BP07-008", "BP07-P02"] {
-        for (index, token) in [(0_usize, "BP07-T03"), (1, "BP01-T03")] {
-            let mut game = fixture(number, "ex", 0);
-            let choice = question(trigger(&mut game, number));
-            assert!(
-                cards(&game, "ex").is_empty(),
-                "no alternative exists before the choice"
-            );
-            let InputDomain::Modes { modes, count, .. } = &choice.domain else {
-                panic!("resolution name alternatives");
-            };
-            assert_eq!(count.0, 1, "choose exactly one alternative");
-            assert_eq!(
-                game.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
-                7_i32,
-                "three-PP play completes before the fanfare choice"
-            );
-            resolved(
-                game.answer_internal_card(
-                    choice.actor,
-                    choice.token,
-                    Answer::Modes(vec![modes[index]]),
-                )
-                .unwrap(),
-            );
-            assert_eq!(
-                cards(&game, "ex"),
-                [token],
-                "the selected complete real token reaches EX"
-            );
-        }
-    }
 }

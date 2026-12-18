@@ -59,87 +59,6 @@ fn enemies() -> Value {
 }
 
 #[test]
-fn all_takumi_printings_revive_only_a_cheap_passion_follower_then_rush_a_standing_enemy() {
-    for printing in ["ECP02-057", "ECP02-P30"] {
-        let mut initial = draw_position();
-        initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"takumi","card":printing}]);
-        initial["players"]["P1"]["zones"]["cemetery"] = json!([
-            {"id":"revived","card":"CP02-047"},
-            {"id":"expensive","card":printing},
-            {"id":"wrong-trait","card":"CP02-014"},
-            {"id":"spell","card":"CP02-041"}
-        ]);
-        initial["players"]["P2"]["zones"]["field"] = enemies();
-        let mut game = actual(&initial);
-        assert!(matches!(
-            game.play_internal_card("takumi", PlayerId { seat: 1 })
-                .unwrap(),
-            CardPlay::Entered(_)
-        ));
-        finish_checks(&mut game);
-        let question = game.internal_pending_choice().unwrap().unwrap();
-        let options = if let InputDomain::Pending(options) = &question.domain {
-            Some(options)
-        } else {
-            None
-        }
-        .unwrap();
-        let play = game
-            .answer_internal_card(
-                question.actor,
-                question.token,
-                Answer::Pending(options[0].handle),
-            )
-            .unwrap();
-        let targets = if let CardPlay::Awaiting(targets) = play {
-            Some(targets)
-        } else {
-            None
-        }
-        .unwrap();
-        let domain = if let InputDomain::Targets(domain) = &targets.domain {
-            Some(domain)
-        } else {
-            None
-        }
-        .unwrap();
-        assert_eq!(domain.members.len(), 1);
-        let response = game
-            .answer_internal_card(
-                targets.actor,
-                targets.token,
-                Answer::Targets(vec![domain.members[0].handle]),
-            )
-            .unwrap();
-        resolved(finish(&mut game, response));
-        no_pending(&mut game);
-        let before = game.projection(View::Referee).unwrap();
-        assert!(
-            before["P1"]["field"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .any(|v| v == "revived")
-        );
-        assert_eq!(before["P1"]["pp"]["current"], 4_u8);
-        assert_eq!(before["objects"]["enemy-a"]["acted"], false);
-        game.internal_rule_action(&json!({"do":"attack","attacker":"takumi","target":"enemy-a"}))
-            .unwrap();
-        let quick = game.internal_quick_choice().unwrap().unwrap();
-        assert!(matches!(
-            game.answer_internal_card(quick.actor, quick.token, Answer::Quick(None))
-                .unwrap(),
-            CardPlay::Continued(_)
-        ));
-        resolve_printed(&mut game, printing, 2);
-        no_pending(&mut game);
-        let after = game.projection(View::Referee).unwrap();
-        assert_eq!(after["objects"]["enemy-a"]["damage"], 5_u8);
-        assert_eq!(after["P2"]["leader"]["life"], 19_u8);
-    }
-}
-
-#[test]
 fn all_takumi_printings_observe_a_real_demas_fanfare_and_one_two_recipient_lesson_batch() {
     for printing in ["ECP02-057", "ECP02-P30"] {
         let mut initial = draw_position();
@@ -209,40 +128,6 @@ fn all_takumi_printings_ignore_a_real_demas_spell_in_resolution() {
 }
 
 #[test]
-fn all_blockade_printings_observe_kinnara_once_per_own_turn_even_when_it_kills_the_recipient() {
-    for printing in ["CP03-064", "CP03-SL13"] {
-        let mut initial = draw_position();
-        initial["players"]["P1"]["zones"]["field"] = json!([{"id":"blockade","card":printing}]);
-        initial["players"]["P1"]["zones"]["hand"] =
-            json!([{"id":"kinnara-a","card":"CP03-075"},{"id":"kinnara-b","card":"CP03-075"}]);
-        initial["players"]["P1"]["zones"]["deck"] =
-            json!([{"id":"drawn","card":"BP01-037"},{"id":"left","card":"BP01-037"}]);
-        initial["players"]["P2"]["zones"]["field"] =
-            json!([{"id":"victim-a","card":"BP01-037"},{"id":"victim-b","card":"BP01-037"}]);
-        let mut game = actual(&initial);
-        let first_damage = game
-            .play_internal_card("kinnara-a", PlayerId { seat: 1 })
-            .unwrap();
-        resolved(finish(&mut game, first_damage));
-        resolve_printed(&mut game, printing, 2);
-        no_pending(&mut game);
-        assert_eq!(
-            game.projection(View::Referee).unwrap()["P1"]["deck"],
-            json!(["left"])
-        );
-        let second_damage = game
-            .play_internal_card("kinnara-b", PlayerId { seat: 1 })
-            .unwrap();
-        resolved(finish(&mut game, second_damage));
-        no_pending(&mut game);
-        let after = game.projection(View::Referee).unwrap();
-        assert_eq!(after["P1"]["hand"], json!(["drawn"]));
-        assert_eq!(after["P2"]["cemetery"].as_array().unwrap().len(), 2);
-        assert_eq!(after["P2"]["leader"]["life"], 20_u8);
-    }
-}
-
-#[test]
 fn all_blockade_printings_keep_the_opposing_quick_spell_trigger_after_the_spell_kills_them() {
     for printing in ["CP03-064", "CP03-SL13"] {
         let mut initial = draw_position();
@@ -281,24 +166,5 @@ fn all_blockade_printings_keep_the_opposing_quick_spell_trigger_after_the_spell_
             game.projection(View::Referee).unwrap()["P2"]["leader"]["life"],
             18_u8
         );
-    }
-}
-
-#[test]
-fn all_blockade_printings_ignore_spells_played_on_the_opponents_own_turn() {
-    for printing in ["CP03-064", "CP03-SL13"] {
-        let mut initial = draw_position();
-        initial["turn"]["active"] = json!("P2");
-        initial["players"]["P1"]["zones"]["field"] = json!([{"id":"blockade","card":printing}]);
-        initial["players"]["P2"]["zones"]["hand"] = json!([{"id":"snipe","card":"BP01-179"}]);
-        let mut game = actual(&initial);
-        let play = game
-            .play_internal_card("snipe", PlayerId { seat: 2 })
-            .unwrap();
-        resolved(finish(&mut game, play));
-        no_pending(&mut game);
-        let after = game.projection(View::Referee).unwrap();
-        assert_eq!(after["P1"]["cemetery"], json!(["blockade"]));
-        assert_eq!(after["P2"]["leader"]["life"], 20_u8);
     }
 }

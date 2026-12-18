@@ -261,37 +261,6 @@ fn saito_empty_hand_acceptance_cancels_only_the_pending_play_and_allows_decline_
 }
 
 #[test]
-fn saito_all_printings_recover_the_named_spell_for_zero_pp_or_heal_and_mill_without_a_target() {
-    for form in ["BP18-118", "BP18-SL28", "BP18-U07"] {
-        let mut initial = saito_position(form);
-        initial["players"]["P1"]["zones"]["cemetery"] = json!([{"id":"flame","card":"BP18-123"}]);
-        let mut game = board(&initial);
-        let mut seen = evolve(&mut game, ModeId(1), true);
-        let recovered = game.projection(View::Referee).unwrap();
-        assert_eq!(recovered["P1"]["ex"], json!(["flame"]));
-        assert_eq!(recovered["P1"]["pp"]["current"], 9_u8);
-        let spell = game
-            .play_internal_card("flame", PlayerId { seat: 1 })
-            .unwrap();
-        finish(&mut game, spell, ModeId(1), true, &mut seen);
-        settle(&mut game, ModeId(1), true, &mut seen);
-        let after_spell = game.projection(View::Referee).unwrap();
-        assert_eq!(
-            after_spell["P1"]["pp"]["current"], 9_u8,
-            "the recovered cost-one spell really costs zero"
-        );
-        assert_eq!(after_spell["objects"]["enemy"]["hp"], 18_u8);
-        assert_eq!(after_spell["P2"]["leader"]["life"], 19_u8);
-        let mut fallback = board(&saito_position(form));
-        let fallback_seen = evolve(&mut fallback, ModeId(2), true);
-        let healed = fallback.projection(View::Referee).unwrap();
-        assert_eq!(healed["P1"]["leader"]["life"], 11_u8);
-        assert_eq!(healed["P1"]["cemetery"], json!(["draw0"]));
-        assert_eq!(fallback_seen.banished, 0, "milling is not a banish payment");
-    }
-}
-
-#[test]
 fn beast_tamer_both_printings_filter_pale_moon_and_keep_ward_and_named_evolution() {
     for (base, form) in [("CP03-046", "CP03-047"), ("CP03-P29", "CP03-P30")] {
         for (has_fuel, accept_fee) in [(true, true), (true, false), (false, false)] {

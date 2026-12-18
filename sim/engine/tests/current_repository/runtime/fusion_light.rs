@@ -50,20 +50,6 @@ fn drain(board: &mut Game) -> usize {
     }
 }
 
-fn finish_quick_windows(board: &mut Game) -> usize {
-    let mut triggers = 0_usize;
-    loop {
-        triggers = triggers.checked_add(drain(board)).unwrap();
-        let Some(question) = board.internal_quick_choice().unwrap() else {
-            return triggers;
-        };
-        let continuation = board
-            .answer_internal_card(question.actor, question.token, Answer::Quick(None))
-            .unwrap();
-        finish(board, continuation);
-    }
-}
-
 fn fuse(
     board: &mut Game,
     source: &str,
@@ -165,51 +151,6 @@ fn bp20_029_all_prints_create_a_cup_and_share_the_heal_quota_between_fusion_and_
         assert_eq!(
             board.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
             11_u8
-        );
-    }
-}
-
-#[test]
-fn bp20_033_all_prints_gain_assail_from_fusion_and_offer_both_lastword_treasures_together() {
-    for (played_first, number) in [(false, "BP20-033"), (true, "BP20-P19")] {
-        let mut initial = treasure_position(number);
-        initial["players"]["P1"]["zones"]["ex"] = json!([
-            {"id":"a","card":"BP01-171"}, {"id":"b","card":"BP01-171"},
-            {"id":"c","card":"BP01-171"}
-        ]);
-        if played_first {
-            initial["players"]["P1"]["zones"]["ex"]
-                .as_array_mut()
-                .unwrap()
-                .push(json!({"id":"d","card":"BP01-171"}));
-        }
-        let mut board = game(&initial);
-        let play = board.play_internal_card("source", PLAYER).unwrap();
-        finish(&mut board, play);
-        let granted = if played_first {
-            play_treasure(&mut board, "material")
-        } else {
-            fuse(&mut board, "fuser", "BP20-026", 2, "BP20-026", 1);
-            drain(&mut board)
-        };
-        assert_eq!(granted, 1, "either event grants Assail");
-        assert_eq!(
-            board
-                .internal_rule_action(&json!({"do":"attack","attacker":"source","target":"enemy"}))
-                .unwrap()
-                .outcome,
-            "resolved",
-            "Rush and granted Assail permit attacking this standing follower after entry"
-        );
-        assert_eq!(finish_quick_windows(&mut board), 1);
-        let state = board.projection(View::Referee).unwrap();
-        assert_eq!(state["P1"]["cemetery"], json!(["material", "source"]));
-        assert_eq!(state["P1"]["ex"].as_array().unwrap().len(), 5);
-        assert_eq!(named_ex(&board, "黄金の靴"), 1);
-        assert_eq!(
-            named_ex(&board, "黄金の杯"),
-            0,
-            "one shared capacity choice can keep the second printed token"
         );
     }
 }

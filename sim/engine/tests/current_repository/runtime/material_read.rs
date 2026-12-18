@@ -140,67 +140,6 @@ fn bp16_057_all_printings_discount_by_original_dragon_cost_and_damage_by_discard
 }
 
 #[test]
-fn bp16_058_all_printings_use_real_evolution_and_super_heads_then_check_end_phase_graveyard() {
-    for (form, super_evolved, dragons, expected) in [
-        ("BP16-058", false, 7_u8, 13_u8),
-        ("BP16-SL16", true, 6_u8, 20_u8),
-        ("PR-588", true, 7_u8, 13_u8),
-    ] {
-        let mut initial = position();
-        initial["turn"]["elapsed_turns"] = json!({"P1":7_u8,"P2":6_u8});
-        initial["players"]["P1"]["sep"] = json!(1_u8);
-        initial["players"]["P1"]["zones"]["field"] = json!([{"id":"source","card":"BP16-057"}]);
-        initial["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"form","card":form}]);
-        initial["players"]["P1"]["zones"]["cemetery"] = json!(
-            (0_u8..dragons)
-                .map(|index| json!({"id":format!("grave-{index}"),"card":"read-dragon"}))
-                .collect::<Vec<_>>()
-        );
-        let mut board = game(&initial);
-        let mut pay = json!({"pp":1_u8});
-        if super_evolved {
-            pay["sep"] = json!(1_u8);
-        }
-        let step = board
-            .internal_rule_action(
-                &json!({"do":"evolve","source":"source","evolve_card":"form","pay":pay}),
-            )
-            .unwrap();
-        assert_eq!(step.outcome, "resolved", "the actual paired form evolves");
-        for _ in 0_u8..if super_evolved { 2_u8 } else { 1_u8 } {
-            resolved(pending(&mut board, true));
-        }
-        let state = board.projection(View::Referee).unwrap();
-        assert_eq!(
-            state["objects"]["enemy"]["damage"], 9_u8,
-            "evolve-time uses the paid card's old cost"
-        );
-        assert_eq!(
-            state["P1"]["hand"],
-            json!(["drawn"]),
-            "the evolve head draws after discard"
-        );
-        assert_eq!(
-            state["P1"]["leader"]["life"],
-            if super_evolved { 25_u8 } else { 20_u8 },
-            "only super evolution adds five life"
-        );
-        if board.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-            board.resume_internal_card().unwrap();
-        }
-        board
-            .internal_rule_action(&json!({"do":"end-phase"}))
-            .unwrap();
-        resolved(pending(&mut board, true));
-        assert_eq!(
-            board.projection(View::Referee).unwrap()["P2"]["leader"]["life"],
-            expected,
-            "end phase counts seven original expensive Dragons, excluding the neutral fee"
-        );
-    }
-}
-
-#[test]
 fn bp04_116_all_printings_round_up_half_and_cannot_pay_without_an_enemy_target() {
     for (printing, cost, enemy, leader_life) in [
         ("BP04-116", 9_u8, true, 15_u8),

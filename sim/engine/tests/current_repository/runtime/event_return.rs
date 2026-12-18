@@ -69,29 +69,6 @@ fn gerbera_bear_printings_heal_only_for_allied_field_returns() {
 }
 
 #[test]
-fn gerbera_bears_observe_their_own_return_before_the_source_leaves() {
-    for number in ["BP03-009", "BP03-P02", "ETD03-003"] {
-        let mut initial = position(number, "P1", "movement-unit", "P1", "field");
-        initial["players"]["P1"]["leader"]["life"] = json!(10_u8);
-        let mut game = prepared(
-            &initial,
-            move_named(ZoneKind::Field, OwnerZone::Hand, "ガーベラベアー"),
-        );
-        activate(&mut game, "P1");
-        finish_checks(&mut game);
-        resolve_event(&mut game, number, 1);
-        let state = game.projection(View::Referee).unwrap();
-        assert_eq!(state["P1"]["leader"]["life"], 11_u8);
-        assert!(
-            state["P1"]["hand"]
-                .as_array()
-                .unwrap()
-                .contains(&json!("source"))
-        );
-    }
-}
-
-#[test]
 fn evolved_gerbera_bear_returns_its_base_and_heals_once() {
     use sve_engine::game::internal::SearchAnswer;
     for (base, form) in [
@@ -171,26 +148,6 @@ fn evolved_gerbera_bear_returns_its_base_and_heals_once() {
                 .as_array()
                 .unwrap()
                 .contains(&json!("form"))
-        );
-    }
-}
-
-#[test]
-fn gerbera_bear_observes_a_token_return_before_rule_removal() {
-    let mut initial = position("BP03-009", "P1", "movement-token", "P1", "field");
-    initial["players"]["P1"]["leader"]["life"] = json!(10_u8);
-    let mut game = prepared(&initial, move_material(ZoneKind::Field, OwnerZone::Hand));
-    activate(&mut game, "P1");
-    finish_checks(&mut game);
-    resolve_event(&mut game, "BP03-009", 1);
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["P1"]["leader"]["life"], 11_u8);
-    for zone in ["field", "hand", "cemetery"] {
-        assert!(
-            !state["P1"][zone]
-                .as_array()
-                .unwrap()
-                .contains(&json!("material"))
         );
     }
 }

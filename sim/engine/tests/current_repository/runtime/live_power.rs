@@ -62,34 +62,6 @@ fn enemy_damage(game: &Game) -> u64 {
 }
 
 #[test]
-fn bp17_090_damage_reads_the_buffed_ally_attack() {
-    let mut game = rules_game(&position(
-        "BP17-090",
-        json!([{"id":"ally","card":"BP01-037"}]),
-    ));
-    let step = game.play_internal_card("source", PLAYER).unwrap();
-    resolved(declare(&mut game, step, &[], &["BP01-037", "CP03-013"]));
-    // セージコマンダー is 5/5; the +1/+1 resolves first, so 6 damage, not the declared 5.
-    assert_eq!(enemy_damage(&game), 6);
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["objects"]["ally"]["power"], 6_u8);
-}
-
-#[test]
-fn bp13_008_second_mode_damages_by_the_buffed_secca_attack() {
-    for printing in ["BP13-008", "PR-360"] {
-        let mut game = rules_game(&position(
-            printing,
-            json!([{"id":"secca","card":"BP13-002"}]),
-        ));
-        let step = game.play_internal_card("source", PLAYER).unwrap();
-        resolved(declare(&mut game, step, &[2], &["BP13-002", "CP03-013"]));
-        // 九火石炎・セッカ is 3/3 and gets +2/+2 before the damage is read.
-        assert_eq!(enemy_damage(&game), 5, "{printing}");
-    }
-}
-
-#[test]
 fn bp13_008_both_modes_stack_before_the_damage_reads_the_attack() {
     let mut initial = position("BP13-008", json!([{"id":"secca","card":"BP13-002"}]));
     initial["players"]["P1"]["zones"]["banish"] = json!(

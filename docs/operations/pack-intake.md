@@ -496,6 +496,7 @@ AI 的判定標 `method: ai`，只是供審閱的依據，合併前要維護者�
    每張新卡都要有主檔；沒有對局能力的卡寫 `abilities: []`。
 
 5. 對局行為測試放 `sim/engine/tests/current_repository/runtime/`，一個檔一組，建置腳本會自動探索。
+   同一機制已有真卡測試時不必每張卡各寫一個；新機制、新的機制組合或有官方裁定的卡才加。
 
 多人並行時，卡片 PR 都會改到同一批共用檔（`effects-index/<代號>.yaml`、測試入口、
 `.github/ci/snapshot-format.lock`），逐支合併會連環衝突。同時有多支已審過的這類 PR 時，併成一支批次 PR，

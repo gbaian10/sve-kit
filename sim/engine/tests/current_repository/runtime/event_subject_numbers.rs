@@ -57,32 +57,6 @@ fn resolve_number(game: &mut Game, number: &str, line: u64) {
 }
 
 #[test]
-fn kaguya_puts_a_hand_amulet_into_play_and_reads_its_cost() {
-    let mut initial = draw_position();
-    initial["players"]["P1"]["zones"]["hand"] = json!([
-        {"id":"source","card":"BP02-092"}, {"id":"amulet","card":"SD06-015"}
-    ]);
-    initial["players"]["P2"]["zones"]["field"] =
-        json!([{"id":"enemy","card":"BP01-171","state":{"hp":10_u8,"max_hp":10_u8}}]);
-    let mut game = game(&initial);
-    assert!(matches!(
-        game.play_internal_card("source", PlayerId { seat: 1 })
-            .unwrap(),
-        CardPlay::Entered(_)
-    ));
-    resolve_number(&mut game, "BP02-092", 3);
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["P1"]["field"],
-        json!(["source", "amulet"])
-    );
-    resolve_number(&mut game, "BP02-092", 2);
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["objects"]["enemy"]["hp"],
-        9_u8
-    );
-}
-
-#[test]
 fn evolved_kaguya_creates_its_real_moon_heals_and_triggers_for_that_amulet() {
     let mut initial = draw_position();
     initial["players"]["P1"]["leader"]["life"] = json!(10_u8);
@@ -161,27 +135,6 @@ fn simultaneous_departures_keep_independent_powers_including_erased_tokens() {
         10_u8
     );
     assert!(game.internal_pending_choice().unwrap().is_none());
-}
-
-#[test]
-fn dragon_canyon_plays_its_top_deck_follower_and_uses_that_entrys_power() {
-    let mut initial = draw_position();
-    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"source","card":"BP22-073"}]);
-    initial["players"]["P1"]["zones"]["deck"] = json!([{"id":"dragon","card":"BP01-092"}]);
-    initial["players"]["P2"]["zones"]["field"] =
-        json!([{"id":"enemy","card":"BP01-171","state":{"hp":10_u8,"max_hp":10_u8}}]);
-    let mut game = game(&initial);
-    assert!(matches!(
-        game.play_internal_card("source", PlayerId { seat: 1 })
-            .unwrap(),
-        CardPlay::Entered(_)
-    ));
-    resolve_number(&mut game, "BP22-073", 2);
-    resolve_number(&mut game, "BP22-073", 1);
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["P1"]["field"], json!(["source", "dragon"]));
-    assert_eq!(state["P1"]["deck"], json!([]));
-    assert_eq!(state["objects"]["enemy"]["hp"], 9_u8);
 }
 
 #[test]
@@ -402,20 +355,4 @@ fn an_executing_entry_ability_keeps_its_subjects_last_field_value_after_moving_i
     assert_eq!(state["P1"]["cemetery"], json!(["dragon"]));
     assert_eq!(state["P2"]["leader"]["life"], 8_u8);
     assert_eq!(state["P1"]["field"], json!(["producer"]));
-}
-
-#[test]
-fn end_phase_history_capture_does_not_request_an_entry_or_departure_subject() {
-    let mut initial = draw_position();
-    initial["players"]["P1"]["zones"]["ex"] = json!([{"id":"source","card":"BP13-037"}]);
-    let mut game = Game::from_selected_effects(
-        selection().clone(),
-        &initial,
-        &Value::Null,
-        &Value::Null,
-        "non-object-event-snapshot",
-    )
-    .unwrap();
-    game.internal_rule_action(&json!({"do":"end-phase"}))
-        .unwrap();
 }

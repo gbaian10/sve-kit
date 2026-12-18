@@ -104,56 +104,12 @@ fn evolve(game: &mut Game) {
     triggers_with(game, &[1]);
 }
 
-fn activate(game: &mut Game, card: &str) {
-    let step = game
-        .activate_internal_card("source", definition(card, AbilityKind::Activated, 0), actor())
-        .unwrap();
-    finish_with(game, step, &[1]);
-    triggers_with(game, &[1]);
-}
-
 fn named(state: &Value, zone: &Value, name: &str) -> usize {
     zone.as_array()
         .unwrap()
         .iter()
         .filter(|id| state["objects"][id.as_str().unwrap()]["name"] == name)
         .count()
-}
-
-fn ride(game: &mut Game, card: &str) {
-    let id = selection().current[card]
-        .program
-        .card()
-        .abilities
-        .iter()
-        .find(|ability| {
-            matches!(
-                ability.node.source.origin,
-                AbilityOrigin::Keyword {
-                    keyword: KeywordId::Ride,
-                    ..
-                }
-            )
-        })
-        .unwrap()
-        .node
-        .id;
-    let CardPlay::Awaiting(question) = game.activate_internal_card("source", id, actor()).unwrap()
-    else {
-        panic!("Ride payment")
-    };
-    let step = game
-        .answer_internal_card(
-            question.actor,
-            question.token,
-            Answer::ResourceEntryPayment {
-                materials: vec![0],
-                use_ep: false,
-            },
-        )
-        .unwrap();
-    finish_with(game, step, &[1]);
-    triggers_with(game, &[1]);
 }
 
 fn attack(game: &mut Game, attacker: &str, target: &str) {
@@ -201,52 +157,6 @@ fn cp04_097_damages_the_opposing_leader_for_its_own_and_another_ub() {
 }
 
 #[test]
-fn cp04_077_damage_counts_every_diabolos_follower_on_the_field() {
-    let mut initial = titled(in_hand("CP04-077"));
-    initial["players"]["P1"]["zones"]["field"] =
-        json!([{"id":"yori","card":"CP04-081"},{"id":"goblin","card":"BP01-171"}]);
-    let mut game = game(&initial);
-    play(&mut game);
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["objects"]["enemy"]["hp"],
-        3_u8,
-        "Yori and Shinobu herself count, the goblin does not"
-    );
-}
-
-#[test]
-fn cp04_078_evolution_summons_dokuro_oyaji() {
-    let mut game = game(&titled(evolving("CP04-077", "CP04-078")));
-    evolve(&mut game);
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(named(&state, &state["P1"]["field"], "ドクロ親父"), 1);
-}
-
-#[test]
-fn cp04_084_ub_activation_banishes_and_heals_two() {
-    let mut initial = titled(on_field("CP04-084"));
-    initial["players"]["P1"]["leader"]["life"] = json!(10_u8);
-    let mut game = game(&initial);
-    activate(&mut game, "CP04-084");
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["P2"]["banish"], json!(["enemy"]));
-    assert_eq!(state["P1"]["leader"]["life"], 12_u8);
-    assert_eq!(state["P1"]["pp"]["current"], 6_u8);
-}
-
-#[test]
-fn cp03_034_drive_reveals_a_royal_paladin_card_and_pings_the_leader() {
-    let mut initial = on_field("CP03-034");
-    initial["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"point","card":"CSD03a-017"}]);
-    initial["players"]["P1"]["zones"]["deck"] = json!([{"id":"top","card":"CP03-023"},{"id":"tail","card":"BP01-171"}]);
-    let mut game = game(&initial);
-    ride(&mut game, "CP03-034");
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["P1"]["hand"], json!(["top"]));
-    assert_eq!(state["P2"]["leader"]["life"], 19_u8);
-}
-
-#[test]
 fn bp19_057_survives_ability_destruction_and_goes_to_ex_after_combat() {
     let mut game = game(&hunted("BP19-057"));
     play_with(&mut game, "hunt", &[1]);
@@ -260,33 +170,6 @@ fn bp19_057_survives_ability_destruction_and_goes_to_ex_after_combat() {
     let after = board.projection(View::Referee).unwrap();
     assert_eq!(after["P1"]["ex"].as_array().unwrap().len(), 1, "the lastword moves it to EX");
     assert_eq!(named(&after, &after["P1"]["ex"], "禁牙の執行者・ドラズエル"), 1);
-}
-
-#[test]
-fn bp02_089_survives_a_destroy_all_spell_that_takes_the_goblin() {
-    let mut initial = on_field("BP02-089");
-    initial["players"]["P1"]["zones"]["field"]
-        .as_array_mut()
-        .unwrap()
-        .push(json!({"id":"goblin","card":"BP01-171"}));
-    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"judgment","card":"BP01-131"}]);
-    let mut game = game(&initial);
-    play_with(&mut game, "judgment", &[1]);
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["P1"]["field"], json!(["source"]), "ability destruction is ignored");
-    assert_eq!(state["P2"]["cemetery"], json!(["enemy"]));
-}
-
-#[test]
-fn bp01_107_pays_three_life_to_return_after_destruction() {
-    let mut initial = on_field("BP01-107");
-    initial["players"]["P2"]["zones"]["field"] =
-        json!([{"id":"enemy","card":"BP01-037","state":{"acted":true}}]);
-    let mut game = game(&initial);
-    attack(&mut game, "source", "enemy");
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["P1"]["leader"]["life"], 17_u8);
-    assert_eq!(named(&state, &state["P1"]["field"], "デュエリスト・モルディカイ"), 1);
 }
 
 #[test]

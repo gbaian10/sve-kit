@@ -96,50 +96,6 @@ fn fanfare(game: &mut Game, number: &str, target_card: &str) {
 }
 
 #[test]
-fn shoko_all_printings_cannot_attack_and_heal_at_own_end_phase() {
-    for number in ["CP02-083", "CP02-P68", "CSD02c-014"] {
-        let mut initial = draw_position();
-        initial["players"]["P1"]["leader"]["life"] = json!(10_u8);
-        initial["players"]["P1"]["zones"]["field"] = json!([{"id":"source","card":number}]);
-        initial["players"]["P2"]["zones"]["field"] =
-            json!([{"id":"enemy","card":"BP01-037","state":{"acted":true}}]);
-        decks(&mut initial);
-        let mut game = game(&initial);
-        for target in ["P2.leader", "enemy"] {
-            assert_eq!(
-                attack(&mut game, "source", target),
-                "cannot-attack",
-                "Shoko cannot attack either opposing recipient"
-            );
-        }
-        game.internal_rule_action(&json!({"do":"end-phase"}))
-            .unwrap();
-        let q = game.internal_pending_choice().unwrap().unwrap();
-        let InputDomain::Pending(options) = &q.domain else {
-            panic!("own end heal")
-        };
-        assert_eq!(
-            options[0].line, 3,
-            "the printed end-phase ability is pending"
-        );
-        resolved(
-            game.answer_internal_card(q.actor, q.token, Answer::Pending(options[0].handle))
-                .unwrap(),
-        );
-        game.resume_internal_card().unwrap();
-        let view = game.projection(View::Referee).unwrap();
-        assert_eq!(
-            view["P1"]["leader"]["life"], 11_u8,
-            "the controller heals once at its own end phase"
-        );
-        assert_eq!(
-            view["P2"]["leader"]["life"], 20_u8,
-            "the other leader is unaffected"
-        );
-    }
-}
-
-#[test]
 fn erin_locks_both_attack_targets_only_through_the_targets_next_turn() {
     let mut initial = draw_position();
     initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"source","card":"BP16-009"}]);

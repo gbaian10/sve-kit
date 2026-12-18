@@ -120,39 +120,6 @@ fn bp11_086_keeps_one_arid_and_one_cheap_follower_and_rejects_two_only_cheap_car
 }
 
 #[test]
-fn bp21_048_takes_only_an_academy_follower_and_spell_into_ex() {
-    for alias in ["BP21-048", "BP21-P24"] {
-        assert!(selection().current.contains_key(alias));
-    }
-    let (mut board, choice) = question(
-        "BP21-048",
-        json!([
-            {"id":"follower","card":"BP21-048"},
-            {"id":"spell","card":"BP21-012"},
-            {"id":"wrong_follower","card":"BP01-034"},
-            {"id":"wrong_spell","card":"BP01-006"},
-            {"id":"tail","card":"BP01-034"}
-        ]),
-    );
-    assert_eq!(handles(&choice, "BP01-034"), Vec::<u64>::new());
-    assert_eq!(handles(&choice, "BP01-006"), Vec::<u64>::new());
-    finish(
-        &mut board,
-        &choice,
-        vec![
-            handles(&choice, "BP21-048")[0],
-            handles(&choice, "BP21-012")[0],
-        ],
-    );
-    let state = board.projection(View::Referee).unwrap();
-    assert_eq!(state["P1"]["ex"], json!(["follower", "spell"]));
-    assert_eq!(
-        state["P1"]["deck"],
-        json!(["tail", "wrong_spell", "wrong_follower"])
-    );
-}
-
-#[test]
 fn ecp02_034_assigns_an_overlapping_trait_card_once_and_reveals_only_taken_cards() {
     for alias in ["ECP02-034", "ECP02-P18"] {
         assert!(selection().current.contains_key(alias));

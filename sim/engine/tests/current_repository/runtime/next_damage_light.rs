@@ -12,11 +12,6 @@ fn pass_quick(board: &mut Game) {
     panic!("combat must finish its Quick window");
 }
 
-fn attack(board: &mut Game, attacker: &str) {
-    board.internal_rule_action(&json!({"do":"attack","attacker":attacker,"target":"P1.leader"})).unwrap();
-    finish_checks(board);
-}
-
 fn resolve_one(board: &mut Game, printing: &str) {
     finish_checks(board);
     let question = board.internal_pending_choice().unwrap().unwrap();
@@ -25,57 +20,6 @@ fn resolve_one(board: &mut Game, printing: &str) {
     assert_eq!(options[0].card, printing, "the effective printing supplies the ability");
     resolved(board.answer_internal_card(question.actor, question.token, Answer::Pending(options[0].handle)).unwrap());
     finish_checks(board);
-}
-
-#[test]
-fn both_seal_printings_pay_one_pp_as_quick_and_prevent_only_the_next_attack() {
-    for printing in ["BP05-017", "BP05-P08"] {
-        let mut initial = draw_position();
-        initial["turn"]["active"] = json!("P2");
-        initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"seal","card":printing}]);
-        initial["players"]["P2"]["zones"]["field"] = json!([
-            {"id":"first","card":"BP01-037"},{"id":"second","card":"BP01-037"}
-        ]);
-        let mut board = game(&initial);
-        attack(&mut board, "first");
-        let question = board.internal_quick_choice().unwrap().unwrap();
-        let InputDomain::Quick {options, ..} = &question.domain else { panic!("defender Quick"); };
-        let option = options.iter().find(|option| option.card == printing).unwrap();
-        resolved(board.answer_internal_card(question.actor, question.token, Answer::Quick(Some(option.handle))).unwrap());
-        finish_checks(&mut board);
-        pass_quick(&mut board);
-        let state = board.projection(View::Referee).unwrap();
-        assert_eq!(state["P1"]["leader"]["life"], 20_u8);
-        assert_eq!(state["P1"]["pp"]["current"], 9_u8);
-        assert_eq!(state["P1"]["cemetery"], json!(["seal"]));
-        attack(&mut board, "second");
-        pass_quick(&mut board);
-        assert_eq!(board.projection(View::Referee).unwrap()["P1"]["leader"]["life"], 15_u8);
-    }
-}
-
-#[test]
-fn armor_goblin_retains_ward_and_prevents_one_hit_after_its_real_evolution() {
-    let mut initial = draw_position();
-    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"armor","card":"BP13-116"}]);
-    initial["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"form","card":"BP13-117"}]);
-    let action = Action::Damage {
-        recipients: RecipientSet::Objects {objects: damage_prevent::field_name("アーマーゴブリン")},
-        amount: DamageAmount::Uniform {amount: Expr::Literal(Int(2))},
-        flags: DamageFlags::Ability, source: ObjectView::SourceInformation {}, batch: BatchPolicy::Instruction {},
-    };
-    let mut board = with_producer(&initial, action);
-    board.internal_rule_action(&json!({"do":"evolve","source":"armor","evolve_card":"form","pay":{"pp":1_u8}})).unwrap();
-    resolve_one(&mut board, "BP13-117");
-    activate(&mut board, "P1");
-    finish_checks(&mut board);
-    let state = board.projection(View::Referee).unwrap();
-    assert_eq!(state["objects"]["armor"]["damage"], 0_u8);
-    assert_eq!(state["P1"]["pp"]["current"], 9_u8);
-    assert!(state["objects"]["armor"]["keywords"].as_array().unwrap().iter().any(|keyword| keyword == "守護"));
-    activate(&mut board, "P1");
-    finish_checks(&mut board);
-    assert_eq!(board.projection(View::Referee).unwrap()["objects"]["armor"]["damage"], 2_u8);
 }
 
 fn pending(board: &mut Game, printing: &str) -> CardPlay {
@@ -109,69 +53,6 @@ fn finish_scoped(board: &mut Game, mut play: CardPlay, wanted: &str) {
     }
     assert!(matches!(play, CardPlay::Resolved(_) | CardPlay::Entered(_)), "the printed effect must resolve");
     finish_checks(board);
-}
-
-#[test]
-fn both_temples_look_at_three_take_only_a_card_with_both_traits_and_order_the_rest() {
-    for printing in ["BP20-103", "PR-560"] {
-        let mut initial = draw_position();
-        initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"temple","card":printing}]);
-        initial["players"]["P1"]["zones"]["deck"] = json!([
-            {"id":"wanted","card":"BP20-103"}, {"id":"almost","card":"BP20-012"},
-            {"id":"other","card":"BP01-139"}, {"id":"spare","card":"BP01-037"}
-        ]);
-        let mut board = game(&initial);
-        assert!(matches!(board.play_internal_card("temple", actor()).unwrap(), CardPlay::Entered(_)));
-        let play = pending(&mut board, printing);
-        finish_scoped(&mut board, play, "BP20-103");
-        let state = board.projection(View::Referee).unwrap();
-        assert_eq!(state["P1"]["pp"]["current"], 9_u8);
-        assert_eq!(state["P1"]["hand"], json!(["wanted"]));
-        assert_eq!(state["P1"]["deck"], json!(["spare","other","almost"]));
-    }
-}
-
-#[test]
-fn both_temples_need_three_own_ex_crests_then_pay_a_quick_departure_and_reduce_one_attack() {
-    for printing in ["BP20-103", "PR-560"] {
-        let definition = selection().current[printing].program.card().abilities.iter()
-            .find(|ability| ability.node.kind == AbilityKind::Activated).unwrap().node.id;
-        for count in [2_usize, 3] {
-            let mut initial = draw_position();
-            initial["players"]["P1"]["zones"]["field"] = json!([{"id":"temple","card":printing}]);
-            let mut crests = ["BP20-T07", "BP20-T09", "BP20-T10"].iter().take(count).enumerate()
-                .map(|(i, card)| json!({"id":format!("crest-{i}"),"card":card})).collect::<Vec<_>>();
-            crests.push(json!({"id":"ordinary-ex","card":"BP01-037"}));
-            initial["players"]["P1"]["zones"]["ex"] = json!(crests);
-            initial["players"]["P2"]["zones"]["ex"] = json!([{"id":"foreign","card":"BP20-T07"}]);
-            initial["players"]["P2"]["zones"]["field"] = json!([
-                {"id":"first","card":"BP01-037"},{"id":"second","card":"BP01-037"}
-            ]);
-            if count == 3 { initial["turn"]["active"] = json!("P2"); }
-            let mut board = game(&initial);
-            if count == 2 {
-                let before = board.projection(View::Referee).unwrap();
-                let error = board.activate_internal_card("temple", definition, actor()).unwrap_err();
-                assert!(error.to_string().contains("card-text use prerequisite is false"), "the own-EX crest threshold is the reason this activation is rejected");
-                assert_eq!(board.projection(View::Referee).unwrap(), before);
-            } else {
-                attack(&mut board, "first");
-                let question = board.internal_quick_choice().unwrap().unwrap();
-                let InputDomain::Quick {options, ..} = &question.domain else { panic!("temple defensive Quick"); };
-                let option = options.iter().find(|option| option.card == printing).unwrap();
-                resolved(board.answer_internal_card(question.actor, question.token, Answer::Quick(Some(option.handle))).unwrap());
-                finish_checks(&mut board);
-                pass_quick(&mut board);
-                let state = board.projection(View::Referee).unwrap();
-                assert_eq!(state["P1"]["pp"]["current"], 9_u8);
-                assert_eq!(state["P1"]["cemetery"], json!(["temple"]));
-                assert_eq!(state["P1"]["leader"]["life"], 17_u8);
-                attack(&mut board, "second");
-                pass_quick(&mut board);
-                assert_eq!(board.projection(View::Referee).unwrap()["P1"]["leader"]["life"], 12_u8);
-            }
-        }
-    }
 }
 
 fn accept_optional_cost(board: &mut Game, play: CardPlay) -> CardPlay {

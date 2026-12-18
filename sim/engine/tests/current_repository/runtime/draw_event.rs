@@ -68,24 +68,6 @@ fn base_experiment_draws_twice_and_grows_once_per_draw() {
 }
 
 #[test]
-fn evolved_experiment_observes_its_own_two_draws_once_each() {
-    let mut initial = position();
-    initial["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"form","card":"BP05-095"}]);
-    let mut board = game(&initial);
-    assert_eq!(board.internal_rule_action(&json!({"do":"evolve","source":"experiment","evolve_card":"form","pay":{"pp":2_u8}})).unwrap().outcome, "resolved");
-    finish_checks(&mut board);
-    let question = board.internal_pending_choice().unwrap().unwrap();
-    let InputDomain::Pending(options) = &question.domain else { panic!("evolve time pending"); };
-    assert_eq!(options.len(), 1, "evolution first queues only its printed evolve-time draw");
-    resolved(board.answer_internal_card(question.actor, question.token, Answer::Pending(options[0].handle)).unwrap());
-    resolve_draws(&mut board, "BP05-095", 2);
-    let state = board.projection(View::Referee).unwrap();
-    assert_eq!(state["objects"]["experiment"]["power"], 5_u8);
-    assert_eq!(state["objects"]["experiment"]["hp"], 9_u8);
-    assert_eq!(state["P1"]["pp"]["current"], 8_u8);
-}
-
-#[test]
 fn opposing_draws_and_non_draw_hand_entries_do_not_grow_the_experiment() {
     for opposing in [true, false] {
         let mut initial = position();

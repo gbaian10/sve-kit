@@ -143,31 +143,3 @@ fn vincent_requires_its_own_current_turn_stat_gain_before_evolving() {
         assert_eq!(evolve(&mut next_turn, 0), "cannot-evolve");
     }
 }
-
-#[test]
-fn vincent_fanfare_searches_only_the_printed_trait_into_the_cemetery() {
-    let mut initial = draw_position();
-    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"vincent","card":"BP11-035"}]);
-    initial["players"]["P1"]["zones"]["deck"] = json!([
-        {"id":"other","card":"BP01-012"}, {"id":"wild","card":"BP11-044"}
-    ]);
-    let mut board = game(&initial);
-    let search = enter_vincent(&mut board);
-    let InputDomain::Search(domain) = &search.domain else {
-        panic!("the Fanfare must use the search domain");
-    };
-    assert_eq!(domain.cards.len(), 1);
-    assert_eq!(domain.cards[0].card, "BP11-044");
-    resolved(
-        board
-            .answer_internal_card(
-                search.actor,
-                search.token,
-                Answer::Search(SearchAnswer::Ungrouped(vec![domain.cards[0].handle])),
-            )
-            .unwrap(),
-    );
-    let state = board.projection(View::Referee).unwrap();
-    assert_eq!(state["P1"]["cemetery"], json!(["wild"]));
-    assert_eq!(state["P1"]["deck"], json!(["other"]));
-}

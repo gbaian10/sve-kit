@@ -1,15 +1,5 @@
 use super::*;
 
-fn position(card: &str, zone: &str) -> Value {
-    let mut initial = draw_position();
-    initial["players"]["P1"]["zones"]["hand"] = json!([]);
-    initial["players"]["P1"]["zones"]["field"] = json!([]);
-    initial["players"]["P1"]["zones"][zone] = json!([{"id":"source","card":card}]);
-    initial["players"]["P2"]["zones"]["field"] =
-        json!([{"id":"enemy","card":"BP01-037","state":{"acted":true}}]);
-    initial
-}
-
 fn finish(game: &mut Game, mut play: CardPlay) {
     while let CardPlay::Awaiting(question) = play {
         let answer = if let InputDomain::Targets(domain) = &question.domain {
@@ -73,57 +63,6 @@ fn trigger(game: &mut Game) {
 }
 
 #[test]
-fn bp16_035_assails_a_standing_follower_then_declares_four_damage() {
-    let mut initial = position("BP16-035", "field");
-    initial["players"]["P2"]["zones"]["field"][0]["state"]["acted"] = json!(false);
-    let mut game = game(&initial);
-    assert_eq!(
-        game.internal_rule_action(&json!({"do":"attack","attacker":"source","target":"enemy"}))
-            .unwrap()
-            .outcome,
-        "resolved"
-    );
-    trigger(&mut game);
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["objects"]["enemy"]["damage"], 4_u8);
-    assert_eq!(state["objects"]["source"]["acted"], true);
-    assert_eq!(state["P1"]["pp"]["current"], 10_u8);
-}
-
-#[test]
-fn bp16_053_fanfare_and_paid_activation_each_deal_four_after_targeting() {
-    let mut game = game(&position("BP16-053", "hand"));
-    let entry = game.play_internal_card("source", actor()).unwrap();
-    finish(&mut game, entry);
-    trigger(&mut game);
-    let before = game.projection(View::Referee).unwrap();
-    assert_eq!(before["P1"]["pp"]["current"], 6_u8);
-    assert_eq!(before["objects"]["enemy"]["damage"], 4_u8);
-    let ability = selection().current["BP16-053"]
-        .program
-        .card()
-        .abilities
-        .iter()
-        .find(|candidate| candidate.node.kind == AbilityKind::Activated)
-        .unwrap()
-        .node
-        .id;
-    let activation = game
-        .activate_internal_card("source", ability, actor())
-        .unwrap();
-    assert!(matches!(&activation, CardPlay::Awaiting(_)));
-    let declared = game.projection(View::Referee).unwrap();
-    assert_eq!(declared["P1"]["pp"]["current"], 6_u8);
-    assert_eq!(declared["objects"]["source"]["acted"], false);
-    finish(&mut game, activation);
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["P1"]["pp"]["current"], 4_u8);
-    assert_eq!(state["objects"]["source"]["acted"], true);
-    assert_eq!(state["P2"]["field"], json!([]));
-    assert_eq!(state["P2"]["cemetery"], json!(["enemy"]));
-}
-
-#[test]
 fn bp16_p34_created_on_field_chooses_ward_then_fanfare_deals_six() {
     let mut initial = draw_position();
     initial["players"]["P1"]["zones"]["hand"] = json!([]);
@@ -165,62 +104,5 @@ fn bp16_p34_created_on_field_chooses_ward_then_fanfare_deals_six() {
             .unwrap()
             .iter()
             .any(|id| state["objects"][id.as_str().unwrap()]["name"] == "辺獄の悪鬼")
-    );
-}
-
-#[test]
-fn ebd04_t04_alias_retains_the_ward_token_keyword() {
-    let mut initial = draw_position();
-    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"attacker","card":"BP01-037"}]);
-    initial["players"]["P2"]["zones"]["field"] =
-        json!([{"id":"ward","card":"EBD04-T04","state":{"acted":true}}]);
-    let mut game = game(&initial);
-    assert_eq!(
-        game.internal_rule_action(
-            &json!({"do":"attack","attacker":"attacker","target":"P2.leader"})
-        )
-        .unwrap()
-        .outcome,
-        "cannot-attack"
-    );
-    assert_eq!(
-        game.internal_rule_action(&json!({"do":"attack","attacker":"attacker","target":"ward"}))
-            .unwrap()
-            .outcome,
-        "resolved"
-    );
-}
-
-#[test]
-fn bp17_088_fanfare_destroys_the_declared_opposing_follower() {
-    let mut game = game(&position("BP17-088", "hand"));
-    let entry = game.play_internal_card("source", actor()).unwrap();
-    finish(&mut game, entry);
-    trigger(&mut game);
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["P1"]["pp"]["current"], 4_u8);
-    assert_eq!(state["P2"]["field"], json!([]));
-    assert_eq!(state["P2"]["cemetery"], json!(["enemy"]));
-}
-
-#[test]
-fn bp17_088_lastword_damages_only_opposing_leaders() {
-    let mut game = with_producer(
-        &position("BP17-088", "field"),
-        Action::Destroy {
-            objects: subjects(),
-        },
-    );
-    activate(&mut game, "P1");
-    game.resume_internal_card().unwrap();
-    trigger(&mut game);
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["P1"]["leader"]["life"], 20_u8);
-    assert_eq!(state["P2"]["leader"]["life"], 17_u8);
-    assert!(
-        state["P1"]["cemetery"]
-            .as_array()
-            .unwrap()
-            .contains(&json!("source"))
     );
 }

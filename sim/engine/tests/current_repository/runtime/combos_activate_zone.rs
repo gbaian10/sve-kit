@@ -118,38 +118,6 @@ fn bp12_054_sends_itself_from_ex_to_deal_six() {
 }
 
 #[test]
-fn bp12_095_banishes_itself_from_ex_to_heal_and_draw() {
-    let mut initial = position();
-    initial["players"]["P1"]["leader"]["life"] = json!(15_u8);
-    initial["players"]["P1"]["zones"]["ex"] = json!([{"id":"source","card":"BP12-095"}]);
-    let mut game = loaded(&initial);
-    activate(&mut game, "BP12-095", 5, &[]);
-    let view = state(&game);
-    assert_eq!(view["P1"]["leader"]["life"], 16_u8);
-    assert_eq!(view["P1"]["hand"], json!(["top"]));
-    assert_eq!(view["P1"]["banish"], json!(["source"]));
-    assert_eq!(view["P1"]["pp"]["current"], 9_u8);
-}
-
-#[test]
-fn bp17_099_enters_acted_from_ex_with_five_machines() {
-    let mut initial = position();
-    initial["players"]["P1"]["zones"]["ex"] = json!([
-        {"id":"source","card":"BP17-099"},
-        {"id":"m1","card":"BP07-035"},
-        {"id":"m2","card":"BP07-042"},
-        {"id":"m3","card":"BP07-044"},
-        {"id":"m4","card":"BP07-046"}
-    ]);
-    let mut game = loaded(&initial);
-    activate(&mut game, "BP17-099", 2, &[]);
-    let view = state(&game);
-    assert_eq!(view["P1"]["field"], json!(["source"]));
-    assert_eq!(view["objects"]["source"]["acted"], true);
-    assert_eq!(view["P1"]["pp"]["current"], 10_u8);
-}
-
-#[test]
 fn bp17_099_hand_look_keeps_an_untaken_card_on_top() {
     // Q2268: a card not added to the hand stays unrevealed on top of the deck.
     for (top, pick) in [

@@ -76,19 +76,6 @@ fn cp03_016_fanfare_draws_once_for_its_controller_and_keeps_the_card_private() {
 }
 
 #[test]
-fn cp03_016_failed_payment_neither_enters_nor_draws() {
-    let mut initial = draw_position();
-    initial["players"]["P1"]["pp"] = json!({"current":1_u64,"max":1_u64});
-    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"played","card":"CP03-016"}]);
-    initial["players"]["P1"]["zones"]["deck"] = json!([{"id":"d","card":"SD03-005"}]);
-    let mut game = trial_game(&initial);
-    let before = game.projection(View::Referee).unwrap();
-    game.play_internal_card("played", actor("P1")).unwrap_err();
-    assert_eq!(game.projection(View::Referee).unwrap(), before);
-    assert!(game.internal_pending_choice().unwrap().is_none());
-}
-
-#[test]
 fn bp01_131_destroys_both_fields_then_resolves_each_lastword_once() {
     let mut initial = draw_position();
     initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"spell","card":"BP01-131"}]);
@@ -126,29 +113,6 @@ fn bp01_131_destroys_both_fields_then_resolves_each_lastword_once() {
     assert_eq!(state["P2"]["leader"]["life"], 16_u64);
     assert_eq!(state["P1"]["hand"], json!([]));
     assert_eq!(state["P1"]["deck"], json!([]));
-}
-
-#[test]
-fn bp01_131_can_resolve_without_followers_but_failed_payment_is_atomic() {
-    for pp in [4_u8, 5_u8] {
-        let mut initial = draw_position();
-        initial["players"]["P1"]["pp"] = json!({"current":pp,"max":pp});
-        initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"spell","card":"BP01-131"}]);
-        let mut game = trial_game(&initial);
-        let before = game.projection(View::Referee).unwrap();
-        let result = game.play_internal_card("spell", actor("P1"));
-        if pp == 4 {
-            result.unwrap_err();
-            assert_eq!(game.projection(View::Referee).unwrap(), before);
-        } else {
-            resolved(result.unwrap());
-            game.resume_internal_card().unwrap();
-            let state = game.projection(View::Referee).unwrap();
-            assert_eq!(state["P1"]["pp"]["current"], 0_u64);
-            assert_eq!(state["P1"]["cemetery"], json!(["spell"]));
-            assert!(game.internal_pending_choice().unwrap().is_none());
-        }
-    }
 }
 
 #[test]
@@ -219,111 +183,4 @@ fn sd03_005_quick_draw_can_play_the_next_quick_in_the_same_end_phase() {
             .unwrap(),
         CardPlay::Continued(_)
     ));
-}
-
-#[test]
-fn sd03_005_main_play_draws_once_and_insufficient_pp_preserves_hand_and_deck() {
-    for pp in [0_u8, 1_u8] {
-        let mut initial = draw_position();
-        initial["players"]["P1"]["pp"] = json!({"current":pp,"max":1_u64});
-        initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"spell","card":"SD03-005"}]);
-        initial["players"]["P1"]["zones"]["deck"] = json!([
-            {"id":"drawn","card":"CP03-016"},
-            {"id":"remaining","card":"CP03-016"}
-        ]);
-        let mut game = trial_game(&initial);
-        let before = game.projection(View::Referee).unwrap();
-        let result = game.play_internal_card("spell", actor("P1"));
-        if pp == 0 {
-            result.unwrap_err();
-            assert_eq!(game.projection(View::Referee).unwrap(), before);
-        } else {
-            resolved(result.unwrap());
-            game.resume_internal_card().unwrap();
-            let state = game.projection(View::Referee).unwrap();
-            assert_eq!(state["P1"]["pp"]["current"], 0_u64);
-            assert_eq!(state["P1"]["hand"], json!(["drawn"]));
-            assert_eq!(state["P1"]["deck"], json!(["remaining"]));
-            assert!(game.internal_pending_choice().unwrap().is_none());
-        }
-    }
-}
-
-#[test]
-fn bp20_p38_zero_pp_activation_targets_only_allies_and_rejects_repeat_use() {
-    for seat in ["P1", "P2"] {
-        let opponent = if seat == "P1" { "P2" } else { "P1" };
-        let mut initial = draw_position();
-        initial["turn"]["active"] = json!(seat);
-        initial["players"][seat]["pp"] = json!({"current":0_u64,"max":0_u64});
-        initial["players"][seat]["zones"]["field"] = json!([{"id":"source","card":"BP20-P38"}]);
-        initial["players"][opponent]["zones"]["field"] = json!([{"id":"enemy","card":"CP03-016"}]);
-        let mut game = trial_game(&initial);
-        let CardPlay::Awaiting(question) = game
-            .activate_internal_card("source", AbilityId(1), actor(seat))
-            .unwrap()
-        else {
-            panic!("target choice");
-        };
-        let InputDomain::Targets(targets) = &question.domain else {
-            panic!("target choice")
-        };
-        let [target] = targets.members.as_slice() else {
-            panic!("only the allied source is legal")
-        };
-        assert_eq!(target.card.as_deref(), Some("BP20-P38"));
-        let before = game.projection(View::Referee).unwrap();
-        game.answer_internal_card(question.actor, question.token, Answer::Targets(vec![99]))
-            .unwrap_err();
-        assert_eq!(game.projection(View::Referee).unwrap(), before);
-        resolved(
-            game.answer_internal_card(
-                question.actor,
-                question.token,
-                Answer::Targets(vec![target.handle]),
-            )
-            .unwrap(),
-        );
-        game.resume_internal_card().unwrap();
-        let state = game.projection(View::Referee).unwrap();
-        assert_eq!(state[seat]["pp"]["current"], 0_u64);
-        assert_eq!(state["objects"]["source"]["hp"], 2_u64);
-        assert_eq!(state["objects"]["enemy"]["hp"], 3_u64);
-        let after_damage = state;
-        game.activate_internal_card("source", AbilityId(1), actor(seat))
-            .unwrap_err();
-        assert_eq!(game.projection(View::Referee).unwrap(), after_damage);
-    }
-}
-
-#[test]
-fn bp20_p38_lethal_self_damage_leaves_the_field_without_triggering_entry_draw() {
-    let mut initial = draw_position();
-    initial["players"]["P1"]["pp"] = json!({"current":0_u64,"max":0_u64});
-    initial["players"]["P1"]["zones"]["field"] =
-        json!([{"id":"source","card":"BP20-P38","state":{"hp":1_u64}}]);
-    let mut game = trial_game(&initial);
-    let CardPlay::Awaiting(question) = game
-        .activate_internal_card("source", AbilityId(1), actor("P1"))
-        .unwrap()
-    else {
-        panic!("target choice")
-    };
-    let InputDomain::Targets(targets) = &question.domain else {
-        panic!("target choice")
-    };
-    resolved(
-        game.answer_internal_card(
-            question.actor,
-            question.token,
-            Answer::Targets(vec![targets.members[0].handle]),
-        )
-        .unwrap(),
-    );
-    game.resume_internal_card().unwrap();
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["P1"]["field"], json!([]));
-    assert_eq!(state["P1"]["cemetery"], json!(["source"]));
-    assert_eq!(state["P1"]["pp"]["current"], 0_u64);
-    assert!(game.internal_pending_choice().unwrap().is_none());
 }

@@ -85,20 +85,6 @@ fn sword_almiraj_sets_current_life_to_the_printed_value() {
 }
 
 #[test]
-fn dragonification_tower_creates_the_token_for_the_destroyed_targets_controller() {
-    let mut game = loaded(&position("BP01-091", "field"));
-    let step = union_burst_batch1::activate(&mut game, "BP01-091");
-    finish(&mut game, Some(step), &[]);
-    let state = view(&game);
-    assert_eq!(state["P1"]["field"], json!(["source"]));
-    assert_eq!(state["P2"]["cemetery"], json!(["enemy"]));
-    let field = state["P2"]["field"].as_array().unwrap();
-    assert_eq!(field.len(), 1);
-    let token = field[0].as_str().unwrap();
-    assert_eq!(state["objects"][token]["card"], "BP01-T11");
-}
-
-#[test]
 fn primordial_dragonkeeper_observes_the_cost_at_entry() {
     let mut initial = position("BP01-078", "field");
     initial["players"]["P1"]["zones"]["field"].as_array_mut().unwrap()

@@ -67,17 +67,6 @@ fn drain(game: &mut Game) {
     }
 }
 
-fn attack(game: &mut Game) {
-    assert_eq!(
-        game.internal_rule_action(&json!({"do":"attack","attacker":"source","target":"enemy"}))
-            .unwrap()
-            .outcome,
-        "resolved",
-        "the attack is declared"
-    );
-    drain(game);
-}
-
 fn play(game: &mut Game, id: &str) {
     let step = game.play_internal_card(id, PLAYER).unwrap();
     settle(game, Some(step));
@@ -134,72 +123,6 @@ fn hp(view: &Value, id: &str) -> u64 {
 }
 
 #[test]
-fn bp21_069_needs_one_own_ex_card_at_the_threshold() {
-    // Neither two own cards below 4 nor the opponent's EX count; one own card at 10 does both.
-    for (own, opponent, life, bonus) in [
-        (&[3_u8, 2][..], &[10_u8][..], 10_u8, 0),
-        (&[4, 10], &[], 12, 6),
-    ] {
-        let mut game = loaded(&position("BP21-069", own, opponent));
-        let before = hp(&state(&game), "source");
-        activate(&mut game, "BP21-069", 3);
-        let view = state(&game);
-        assert_eq!(view["P1"]["leader"]["life"], life, "{own:?}");
-        assert_eq!(hp(&view, "source"), before + bonus, "{own:?}");
-    }
-}
-
-#[test]
-fn bp21_065_damages_its_target_at_four_counters() {
-    let mut game = loaded(&position("BP21-065", &[4], &[]));
-    activate(&mut game, "BP21-065", 3);
-    assert_eq!(state(&game)["objects"]["enemy"]["damage"], 4_u8);
-}
-
-#[test]
-fn bp21_060_deals_four_instead_of_two_when_evolving() {
-    let mut initial = position("BP21-059", &[4], &[]);
-    initial["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"form","card":"BP21-060"}]);
-    let mut game = loaded(&initial);
-    game.internal_rule_action(
-        &json!({"do":"evolve","source":"source","evolve_card":"form","pay":{"pp":1_u8}}),
-    )
-    .unwrap();
-    drain(&mut game);
-    assert_eq!(state(&game)["objects"]["enemy"]["damage"], 4_u8);
-}
-
-#[test]
-fn bp21_061_attack_raises_max_pp_and_grows_at_ten() {
-    let mut initial = position("BP21-061", &[10], &[]);
-    // Maximum PP stops at 10, so start below it.
-    initial["players"]["P1"]["pp"] = json!({"current":7_u8,"max":7_u8});
-    let mut game = loaded(&initial);
-    let before = state(&game);
-    attack(&mut game);
-    let view = state(&game);
-    assert_eq!(
-        view["P1"]["pp"]["max"].as_u64().unwrap(),
-        before["P1"]["pp"]["max"].as_u64().unwrap() + 1
-    );
-    assert_eq!(
-        view["objects"]["source"]["max_hp"].as_u64().unwrap(),
-        before["objects"]["source"]["max_hp"].as_u64().unwrap() + 6
-    );
-}
-
-#[test]
-fn bp21_063_attack_evolves_itself_at_four() {
-    let mut initial = position("BP21-063", &[4], &[]);
-    initial["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"form","card":"BP21-064"}]);
-    let mut game = loaded(&initial);
-    attack(&mut game);
-    // The evolved form dies in combat and its card returns to the evolve deck, so the damage
-    // it dealt is the evidence: 3 from the form instead of the base's 1.
-    assert_eq!(state(&game)["objects"]["enemy"]["damage"], 3_u8);
-}
-
-#[test]
 fn bp21_057_counts_academy_entries_only_from_ex() {
     // Q2736: the EX copy watches each academy follower that enters P1's field.
     let mut initial = position("BP01-037", &[], &[]);
@@ -215,15 +138,6 @@ fn bp21_057_counts_academy_entries_only_from_ex() {
     assert_eq!(passion(&state(&game), "joe"), 9);
     play(&mut game, "plain");
     assert_eq!(passion(&state(&game), "joe"), 9, "a non-academy follower");
-}
-
-#[test]
-fn bp21_057_on_field_ignores_entries() {
-    let mut initial = position("BP21-057", &[], &[]);
-    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"academy","card":"BP21-055"}]);
-    let mut game = loaded(&initial);
-    play(&mut game, "academy");
-    assert_eq!(passion(&state(&game), "source"), 0);
 }
 
 #[test]

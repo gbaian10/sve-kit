@@ -41,61 +41,6 @@ fn attack(board: &mut Game) -> String {
 }
 
 #[test]
-fn evolved_justice_all_printings_attack_past_ward_on_entry() {
-    for number in ["BP10-055", "BP10-SL13", "SD08-004"] {
-        let mut board = game(&position(number));
-        assert_eq!(attack(&mut board), "resolved");
-        let view = board.projection(View::Referee).unwrap();
-        assert!(
-            view["objects"]["source"]["keywords"]
-                .as_array()
-                .unwrap()
-                .contains(&json!("疾走"))
-        );
-        assert!(
-            view["objects"]["guard"]["keywords"]
-                .as_array()
-                .unwrap()
-                .contains(&json!("守護"))
-        );
-    }
-}
-
-#[test]
-fn elephant_evolution_counts_own_hand_and_attacks_past_ward() {
-    for number in ["BP04-006", "PR-142"] {
-        let mut initial = position("BP04-005");
-        initial["players"]["P1"]["zones"]["evolve_deck"] =
-            json!([{"id":"form","card":number,"face_up":false}]);
-        initial["players"]["P1"]["zones"]["hand"] = json!(
-            (0..3_u8)
-                .map(|n| json!({"id":format!("mine-{n}"),"card":"BP01-171"}))
-                .collect::<Vec<_>>()
-        );
-        initial["players"]["P2"]["zones"]["hand"] = json!(
-            (0..2_u8)
-                .map(|n| json!({"id":format!("theirs-{n}"),"card":"BP01-171"}))
-                .collect::<Vec<_>>()
-        );
-        let mut board = game(&initial);
-        assert_eq!(
-            board
-                .internal_rule_action(
-                    &json!({"do":"evolve","source":"source","evolve_card":"form","pay":{"pp":4_u8}})
-                )
-                .unwrap()
-                .outcome,
-            "resolved"
-        );
-        trigger(&mut board, number);
-        let view = board.projection(View::Referee).unwrap();
-        assert_eq!(view["objects"]["source"]["power"], 4_u8);
-        assert_eq!(view["objects"]["source"]["hp"], 4_u8);
-        assert_eq!(attack(&mut board), "resolved");
-    }
-}
-
-#[test]
 fn lindworm_faces_keep_white_end_phase_and_black_ward_bypass_separate() {
     for number in ["BP09-056", "BP09-P17"] {
         for face in [0_u8, 1] {

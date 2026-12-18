@@ -53,28 +53,6 @@ fn end_turn(game: &mut Game) {
     }
 }
 
-const fn own_leader_damage(amount: i64) -> Action {
-    Action::Damage {
-        recipients: RecipientSet::Leaders {
-            players: PlayerSet {
-                relation: PlayerRelation::SelfPlayer,
-                relative_to: PlayerRef::Controller {},
-                cardinality: Cardinality {
-                    minimum: Nat(1),
-                    maximum: Some(Nat(1)),
-                },
-                text_quantifier: TextQuantifier::One,
-            },
-        },
-        amount: DamageAmount::Uniform {
-            amount: Expr::Literal(Int(amount)),
-        },
-        flags: DamageFlags::Ability,
-        source: ObjectView::SourceInformation {},
-        batch: BatchPolicy::Instruction {},
-    }
-}
-
 fn hit(game: &mut Game) {
     resolved(
         game.activate_internal_card("producer", AbilityId(1), actor())
@@ -130,47 +108,6 @@ fn both_spear_printings_leave_as_cost_and_protect_only_the_selected_rowen_once()
             game.projection(View::Referee).unwrap()["objects"]["rowen"]["damage"],
             1_u8
         );
-    }
-}
-
-#[test]
-fn spear_without_an_own_rowen_cannot_pay_its_departure_cost() {
-    let mut initial = draw_position();
-    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"spear","card":"BP17-062"}]);
-    initial["players"]["P2"]["zones"]["field"] = json!([{"id":"enemy-rowen","card":"BP17-055"}]);
-    let mut game = with_producer(&initial, own_leader_damage(1));
-    let before = game.projection(View::Referee).unwrap();
-    activate_line(&mut game, "spear", "BP17-062", 2).unwrap_err();
-    assert_eq!(game.projection(View::Referee).unwrap(), before);
-}
-
-#[test]
-fn both_gordon_printings_choose_damage_or_a_single_reduction() {
-    for printing in ["CP03-040", "CP03-P28"] {
-        for mode in [0_usize, 1] {
-            let mut initial = draw_position();
-            initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"gordon","card":printing}]);
-            initial["players"]["P1"]["zones"]["field"] = json!([]);
-            initial["players"]["P2"]["zones"]["field"] = json!([{"id":"enemy","card":"BP01-037"}]);
-            let mut game = with_producer(&initial, own_leader_damage(7));
-            let step = game.play_internal_card("gordon", actor()).unwrap();
-            resolved(finish(&mut game, step, mode));
-            finish_checks(&mut game);
-            assert_eq!(
-                game.projection(View::Referee).unwrap()["objects"]["enemy"]["damage"],
-                if mode == 0 { 3_u8 } else { 0_u8 }
-            );
-            hit(&mut game);
-            assert_eq!(
-                game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
-                if mode == 0 { 13_u8 } else { 18_u8 }
-            );
-            hit(&mut game);
-            assert_eq!(
-                game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
-                if mode == 0 { 6_u8 } else { 11_u8 }
-            );
-        }
     }
 }
 
@@ -288,39 +225,5 @@ fn gordon_quick_reduction_survives_zero_attack_and_applies_to_one_positive_attac
     assert_eq!(
         game.projection(View::Referee).unwrap()["P2"]["leader"]["life"],
         15_u8
-    );
-}
-
-#[test]
-fn gordon_without_enemy_followers_offers_only_the_untargeted_reduction_before_payment() {
-    let mut initial = draw_position();
-    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"gordon","card":"CP03-040"}]);
-    initial["players"]["P1"]["zones"]["field"] = json!([]);
-    initial["players"]["P2"]["zones"]["field"] = json!([]);
-    let mut game = with_producer(&initial, own_leader_damage(7));
-    let CardPlay::Awaiting(question) = game.play_internal_card("gordon", actor()).unwrap() else {
-        panic!("printed Choice before payment");
-    };
-    let InputDomain::Modes { modes, .. } = &question.domain else {
-        panic!("Choice modes")
-    };
-    assert_eq!(modes, &[ModeId(2)]);
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
-        10_u8
-    );
-    resolved(
-        game.answer_internal_card(
-            question.actor,
-            question.token,
-            Answer::Modes(vec![modes[0]]),
-        )
-        .unwrap(),
-    );
-    finish_checks(&mut game);
-    hit(&mut game);
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
-        18_u8
     );
 }

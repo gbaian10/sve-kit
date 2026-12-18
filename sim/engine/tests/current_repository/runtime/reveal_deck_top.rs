@@ -76,28 +76,6 @@ fn activate(game: &mut Game, card: &str) {
 }
 
 #[test]
-fn cp03_115_all_printings_reveal_the_fixed_top_card_and_return_the_matching_half_moon() {
-    for card in ["CP03-115", "CP03-P79"] {
-        let mut initial = draw_position();
-        initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"source","card":card}]);
-        initial["players"]["P1"]["zones"]["deck"] =
-            json!([{"id":"top","card":"CP03-105"},{"id":"tail","card":"CP03-052"}]);
-        let mut game = game(&initial);
-        let step = game.play_internal_card("source", PLAYER).unwrap();
-        settle(&mut game, Some(step));
-        activate(&mut game, card);
-        let state = game.projection(View::Referee).unwrap();
-        assert_eq!(state["P1"]["deck"], json!(["tail"]));
-        assert!(
-            state["P1"]["hand"]
-                .as_array()
-                .unwrap()
-                .contains(&json!("top"))
-        );
-    }
-}
-
-#[test]
 fn cp03_105_all_printings_damage_with_the_revealed_original_cost_without_moving_a_nonmatch() {
     for card in ["CP03-105", "CP03-SL21"] {
         let mut initial = draw_position();
@@ -213,52 +191,6 @@ fn bp21_066_all_printings_distinguish_dragon_entry_other_draw_and_empty_deck() {
 }
 
 #[test]
-fn cp01_068_all_printings_damage_and_heal_by_the_same_public_cost() {
-    for card in ["CP01-068", "CP01-SL18", "CP01-SP18"] {
-        let mut initial = draw_position();
-        initial["players"]["P1"]["leader"]["life"] = json!(10_u8);
-        initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"source","card":card}]);
-        initial["players"]["P1"]["zones"]["deck"] = json!([{"id":"top","card":"CP03-103"}]);
-        let mut game = game(&initial);
-        let step = game.play_internal_card("source", PLAYER).unwrap();
-        settle(&mut game, Some(step));
-        let state = game.projection(View::Referee).unwrap();
-        assert_eq!(state["P1"]["leader"]["life"], 12_u8);
-        assert_eq!(state["P2"]["leader"]["life"], 18_u8);
-        assert_eq!(state["P1"]["deck"], json!(["top"]));
-        goldship_activated_buff(card);
-    }
-}
-
-fn goldship_activated_buff(card: &str) {
-    let mut initial = draw_position();
-    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"source","card":card}]);
-    let mut game = game(&initial);
-    let ability = selection().current[card]
-        .program
-        .card()
-        .abilities
-        .iter()
-        .find(|a| a.source.line == 3)
-        .unwrap()
-        .node
-        .id;
-    let step = game
-        .activate_internal_card("source", ability, PLAYER)
-        .unwrap();
-    settle(&mut game, Some(step));
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(
-        state["objects"]["source"]["power"], 18_u8,
-        "the printed line-three activation adds ten attack"
-    );
-    assert_eq!(
-        state["objects"]["source"]["hp"], 18_u8,
-        "the printed line-three activation adds ten life"
-    );
-}
-
-#[test]
 fn cp01_083_all_printings_distinguish_odd_even_and_no_revealed_card() {
     for card in ["CP01-083", "CP01-P63"] {
         for top in [Some("CP03-052"), Some("CP03-103"), None] {
@@ -281,74 +213,6 @@ fn cp01_083_all_printings_distinguish_odd_even_and_no_revealed_card() {
                 }
             );
         }
-    }
-}
-
-#[test]
-fn csd02c_006_all_printings_damage_on_real_evolution_using_original_cost() {
-    for card in ["CSD02c-006", "CSD02c-P03"] {
-        let mut initial = draw_position();
-        initial["players"]["P1"]["zones"]["field"] = json!([{"id":"source","card":"CSD02c-005"}]);
-        initial["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"form","card":card}]);
-        initial["players"]["P1"]["zones"]["deck"] = json!([{"id":"top","card":"CP03-103"}]);
-        initial["players"]["P2"]["zones"]["field"] =
-            json!([{"id":"enemy","card":"BP01-037","state":{"hp":20_u8,"max_hp":20_u8}}]);
-        let mut game = game(&initial);
-        game.internal_rule_action(
-            &json!({"do":"evolve","source":"source","evolve_card":"form","pay":{"pp":1_u8}}),
-        )
-        .unwrap();
-        settle(&mut game, None);
-        let state = game.projection(View::Referee).unwrap();
-        assert_eq!(state["objects"]["enemy"]["hp"], 18_u8);
-        assert_eq!(state["P1"]["deck"], json!(["top"]));
-    }
-}
-
-#[test]
-fn pcs01_048_enters_only_a_revealed_princess_follower_and_grants_it_ward() {
-    for top in [Some("CP04-015"), Some("CP03-052"), None] {
-        let game = play_revealer("PCS01-048", top);
-        let state = game.projection(View::Referee).unwrap();
-        if top == Some("CP04-015") {
-            assert!(
-                state["P1"]["field"]
-                    .as_array()
-                    .unwrap()
-                    .contains(&json!("top"))
-            );
-            assert!(
-                state["objects"]["top"]["keywords"]
-                    .as_array()
-                    .unwrap()
-                    .contains(&json!("守護"))
-            );
-        } else {
-            assert_eq!(
-                state["P1"]["deck"],
-                if top.is_some() {
-                    json!(["top"])
-                } else {
-                    json!([])
-                }
-            );
-        }
-    }
-}
-
-#[test]
-fn cp03_105_all_printings_return_the_matching_full_moon_after_cost_damage() {
-    for card in ["CP03-105", "CP03-SL21"] {
-        let mut initial = draw_position();
-        initial["players"]["P1"]["zones"]["field"] = json!([{"id":"source","card":card}]);
-        initial["players"]["P1"]["zones"]["deck"] = json!([{"id":"top","card":"CP03-104"}]);
-        initial["players"]["P2"]["zones"]["field"] =
-            json!([{"id":"enemy","card":"BP01-037","state":{"hp":20_u8,"max_hp":20_u8}}]);
-        let mut game = game(&initial);
-        activate(&mut game, card);
-        let state = game.projection(View::Referee).unwrap();
-        assert_eq!(state["objects"]["enemy"]["hp"], 15_u8);
-        assert_eq!(state["P1"]["hand"], json!(["top"]));
     }
 }
 

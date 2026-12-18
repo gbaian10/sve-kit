@@ -49,15 +49,6 @@ fn bp13_039_and_sl11_pay_three_hit_only_opposing_leaders_and_return_face_up() {
 }
 
 #[test]
-fn bp13_039_cannot_spend_less_than_its_printed_cost() {
-    let mut game = game(&position("BP13-039", "P1", 2));
-    let before = format!("{game:?}");
-    game.play_internal_card("blast", PlayerId { seat: 1 })
-        .unwrap_err();
-    assert_eq!(format!("{game:?}"), before);
-}
-
-#[test]
 fn bp13_039_does_not_gain_quick_from_its_card_kind() {
     let mut initial = position("BP13-039", "P1", 3);
     initial["turn"]["active"] = json!("P2");

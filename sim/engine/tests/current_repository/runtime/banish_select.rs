@@ -68,43 +68,6 @@ fn index_of(cards: &[Option<String>], card: &str) -> usize {
 }
 
 #[test]
-fn cp03_057_returns_a_banished_pale_moon_card_and_banishes_a_hand_card() {
-    for printing in ["CP03-057", "CP03-P40"] {
-        let mut initial = draw_position();
-        initial["players"]["P1"]["zones"]["hand"] = json!([
-            {"id":"source","card":printing},
-            {"id":"spare","card":"BP01-037"}
-        ]);
-        initial["players"]["P1"]["zones"]["banish"] = json!([
-            {"id":"moon","card":"CP03-052"},
-            {"id":"other","card":"BP01-037"}
-        ]);
-        let mut game = rules_game(&initial);
-        // The banish choice offers only the Pale Moon card; the hand choice keeps it.
-        let offered = play_and_settle(&mut game, &|cards| {
-            cards
-                .iter()
-                .position(|card| card.as_deref() == Some("BP01-037"))
-                .unwrap_or(0)
-        });
-        assert_eq!(
-            offered[0],
-            ["CP03-052"],
-            "{printing}: only the Pale Moon card in banish"
-        );
-        let state = game.projection(View::Referee).unwrap();
-        assert!(
-            state["P1"]["hand"]
-                .as_array()
-                .unwrap()
-                .contains(&json!("moon"))
-        );
-        let banish = state["P1"]["banish"].as_array().unwrap();
-        assert!(banish.contains(&json!("spare")) && banish.contains(&json!("other")));
-    }
-}
-
-#[test]
 fn bp18_039_returns_any_banished_card_and_banishes_a_hand_card() {
     for printing in ["BP18-039", "BP18-SL09"] {
         let mut initial = draw_position();
@@ -210,89 +173,6 @@ fn bp18_050_paid_mode_revives_from_banish_and_pays_an_extra_pp() {
         assert_eq!(state["P1"]["pp"]["current"], 6_u8);
         assert_eq!(state["P1"]["field"], json!(["revived"]));
         assert_eq!(state["P1"]["banish"], json!(["expensive"]));
-    }
-}
-
-#[test]
-fn cp03_044_evolution_modes_revive_a_cheap_or_paid_pale_moon_follower() {
-    for card in ["CP03-044", "CP03-SL10"] {
-        for mode in [1_u64, 2] {
-            let mut initial = draw_position();
-            initial["players"]["P1"]["zones"]["field"] = json!([{"id":"source","card":"CP03-043"}]);
-            initial["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"form","card":card}]);
-            initial["players"]["P1"]["zones"]["banish"] = json!([
-                {"id":"revived","card":if mode == 1 {"CP03-052"} else {"CP03-050"}}
-            ]);
-            let mut game = rules_game(&initial);
-            game.internal_rule_action(
-                &json!({"do":"evolve","source":"source","evolve_card":"form","pay":{"pp":1_u8}}),
-            )
-            .unwrap();
-            settle_mode(&mut game, None, mode);
-            let state = game.projection(View::Referee).unwrap();
-            assert_eq!(state["P1"]["field"], json!(["source", "revived"]));
-            assert_eq!(
-                state["P1"]["pp"]["current"],
-                if mode == 1 { 9_u8 } else { 5_u8 }
-            );
-        }
-    }
-}
-
-#[test]
-fn cp03_060_ride_returns_a_banished_card_and_buffs_the_source() {
-    for card in ["CP03-060", "PR-278"] {
-        let mut initial = draw_position();
-        initial["players"]["P1"]["zones"]["field"] = json!([{"id":"source","card":card}]);
-        initial["players"]["P1"]["zones"]["banish"] = json!([{"id":"returned","card":"CP03-052"}]);
-        initial["players"]["P1"]["zones"]["evolve_deck"] =
-            json!([{"id":"point","card":"CSD03a-017"}]);
-        let mut game = rules_game(&initial);
-        let before = game.projection(View::Referee).unwrap();
-        let id = selection().current[card]
-            .program
-            .card()
-            .abilities
-            .iter()
-            .find(|a| {
-                matches!(
-                    a.node.source.origin,
-                    AbilityOrigin::Keyword {
-                        keyword: KeywordId::Ride,
-                        ..
-                    }
-                )
-            })
-            .unwrap()
-            .node
-            .id;
-        let CardPlay::Awaiting(q) = game.activate_internal_card("source", id, PLAYER).unwrap()
-        else {
-            panic!("ride payment")
-        };
-        let step = game
-            .answer_internal_card(
-                q.actor,
-                q.token,
-                Answer::ResourceEntryPayment {
-                    materials: vec![0],
-                    use_ep: false,
-                },
-            )
-            .unwrap();
-        settle_mode(&mut game, Some(step), 1);
-        let state = game.projection(View::Referee).unwrap();
-        assert!(
-            state["P1"]["hand"]
-                .as_array()
-                .unwrap()
-                .contains(&json!("returned"))
-        );
-        assert_eq!(
-            state["objects"]["source"]["power"].as_i64().unwrap(),
-            before["objects"]["source"]["power"].as_i64().unwrap() + 1
-        );
-        assert_eq!(state["P1"]["pp"]["current"], 7_u8);
     }
 }
 

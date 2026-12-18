@@ -162,22 +162,6 @@ fn bp22_031_rejects_two_followers_that_only_fit_the_cost_three_group() {
 }
 
 #[test]
-fn bp22_031_accepts_a_cost_three_follower_with_a_cost_one_follower() {
-    let (mut game, question) = grouped_question(two_threes_deck());
-    let one = handles_of(&question, "BP01-034")[0];
-    let three = handles_of(&question, "BP01-009")[0];
-    assert!(matches!(
-        game.answer_internal_card(
-            question.actor,
-            question.token,
-            Answer::Targets(vec![three, one]),
-        )
-        .unwrap(),
-        CardPlay::Awaiting(_)
-    ));
-}
-
-#[test]
 fn bp22_031_declining_places_nothing_and_orders_all_four_cards() {
     let (mut game, question) = grouped_question(two_threes_deck());
     let CardPlay::Awaiting(order) = game
@@ -223,39 +207,4 @@ fn bp22_031_caps_selection_when_the_field_has_no_free_slots() {
         panic!("expected a private bottom-order question");
     };
     assert_eq!(cards.len(), 4);
-}
-
-#[test]
-fn bp22_032_evolved_printing_deals_five_to_an_opposing_follower() {
-    let mut initial = draw_position();
-    initial["players"]["P1"]["pp"] = json!({"current":1_u8,"max":1_u8});
-    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"source","card":"BP22-031"}]);
-    initial["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"form","card":"BP22-032"}]);
-    initial["players"]["P2"]["zones"]["field"] = json!([{"id":"enemy","card":"BP01-037"}]);
-    let mut game = game(&initial);
-    let step = game
-        .internal_rule_action(
-            &json!({"do":"evolve","source":"source","evolve_card":"form","pay":{"pp":1_u8}}),
-        )
-        .unwrap();
-    assert_eq!(step.outcome, "resolved");
-    let CardPlay::Awaiting(question) = trigger(&mut game, "BP22-032") else {
-        panic!("BP22-032 must ask for an opposing follower");
-    };
-    let InputDomain::Targets(domain) = &question.domain else {
-        panic!("expected the printed follower target");
-    };
-    assert_eq!(domain.members.len(), 1);
-    resolved(
-        game.answer_internal_card(
-            question.actor,
-            question.token,
-            Answer::Targets(vec![domain.members[0].handle]),
-        )
-        .unwrap(),
-    );
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["objects"]["enemy"]["damage"],
-        5_u8
-    );
 }

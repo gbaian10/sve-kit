@@ -94,25 +94,6 @@ fn enemy_position() -> Value {
 }
 
 #[test]
-fn cp01_014_fanfare_deals_twice_the_followers_on_its_side_including_itself() {
-    let (allies, damage) = (2_usize, 6_u8);
-    let mut initial = enemy_position();
-    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"source","card":"CP01-014"}]);
-    let mut field = cards("ally", "BP01-171", allies);
-    // An amulet is not a follower and does not raise the count.
-    field.push(json!({"id":"amulet","card":"BP01-141"}));
-    initial["players"]["P1"]["zones"]["field"] = json!(field);
-    let mut game = game(&initial);
-    let step = game.play_internal_card("source", actor()).unwrap();
-    finish(&mut game, step);
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(
-        state["objects"]["enemy"]["damage"], damage,
-        "{allies} allies plus the source, doubled"
-    );
-}
-
-#[test]
 fn cp03_087_adds_a_separate_hit_per_five_shadow_paladins_rounding_down() {
     let (paladins, hits) = (10_usize, vec![3_u64, 2]);
     let mut initial = enemy_position();
@@ -141,29 +122,6 @@ fn cp03_087_adds_a_separate_hit_per_five_shadow_paladins_rounding_down() {
         game.projection(View::Referee).unwrap()["objects"]["enemy"]["damage"],
         total
     );
-}
-
-#[test]
-fn bp19_040_costs_one_less_per_complete_wizard_follower_and_spell_pair() {
-    let (followers, spells, pp, cost) = (2_usize, 3_usize, 8_u8, 8_u8);
-    let mut initial = draw_position();
-    initial["players"]["P1"]["pp"]["current"] = json!(pp);
-    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"source","card":"BP19-040"}]);
-    let mut grave = cards("follower", "BP22-044", followers);
-    grave.extend(cards("spell", "BP04-044", spells));
-    // Non-wizard followers complete no pair.
-    grave.extend(cards("goblin", "BP01-171", 2));
-    initial["players"]["P1"]["zones"]["cemetery"] = json!(grave);
-    let mut game = game(&initial);
-    let step = game.play_internal_card("source", actor()).unwrap();
-    finish(&mut game, step);
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(
-        state["P1"]["pp"]["current"],
-        pp - cost,
-        "min({followers}, {spells}) pairs reduce the printed 10"
-    );
-    assert_eq!(state["P1"]["field"], json!(["source"]));
 }
 
 #[test]

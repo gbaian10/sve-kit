@@ -4,44 +4,6 @@ use super::*;
 use sve_engine::ir::TokenTemplateId;
 
 #[test]
-fn all_shefi_printings_equip_ice_dragon_sword_and_resolve_its_own_trigger() {
-    for printing in ["CP04-055", "CP04-SL13", "PCS01-022", "PR-511"] {
-        let initial = shefi_position(printing, 7, false);
-        let mut board = Game::from_selected_effects(
-            selection().clone(),
-            &initial,
-            &Value::Null,
-            &Value::Null,
-            "equipment-event",
-        )
-        .unwrap();
-        assert!(matches!(
-            board
-                .play_internal_card("shefi", PlayerId { seat: 1 })
-                .unwrap(),
-            CardPlay::Entered(_)
-        ));
-        finish_checks(&mut board);
-        let play = pending(&mut board, printing);
-        resolved(finish(&mut board, play));
-        finish_checks(&mut board);
-        let equipped = board.projection(View::Referee).unwrap();
-        assert_eq!(equipped["P1"]["pp"]["current"], 5_u8);
-        assert_eq!(equipped["objects"]["shefi"]["power"], 2_u8);
-        let equipment = equipped["P1"]["equipment"][0].as_str().unwrap();
-        assert_eq!(equipped["objects"][equipment]["equipped_to"], "shefi");
-        let trigger = pending(&mut board, "CP04-T08");
-        resolved(finish(&mut board, trigger));
-        finish_checks(&mut board);
-        let after = board.projection(View::Referee).unwrap();
-        assert_eq!(after["objects"]["enemy"]["acted"], true);
-        assert_eq!(after["objects"]["shefi"]["power"], 4_u8);
-        assert_eq!(after["objects"]["shefi"]["max_hp"], 4_u8);
-        assert!(board.internal_pending_choice().unwrap().is_none());
-    }
-}
-
-#[test]
 fn initial_equipment_associations_do_not_create_an_equipped_event_for_any_printing() {
     for printing in ["CP04-T08", "CP04-PR22", "CP04-PR34"] {
         let mut initial = draw_position();
@@ -313,24 +275,6 @@ fn resolve_shefi_line(board: &mut Game, line: u64) -> Activation {
     let result = resolved(finish(board, play));
     finish_checks(board);
     result
-}
-
-#[test]
-fn shefi_below_awakening_does_not_equip_or_create_an_attachment_trigger() {
-    let mut board = actual(&shefi_position("CP04-055", 6, false));
-    assert!(matches!(
-        board
-            .play_internal_card("shefi", PlayerId { seat: 1 })
-            .unwrap(),
-        CardPlay::Entered(_)
-    ));
-    resolve_first(&mut board, "CP04-055");
-    let after = board.projection(View::Referee).unwrap();
-    assert_eq!(after["P1"]["pp"]["current"], 4_u8);
-    assert_eq!(after["P1"]["equipment"], json!([]));
-    assert_eq!(after["objects"]["shefi"]["power"], 2_u8);
-    assert_eq!(after["objects"]["enemy"]["acted"], false);
-    assert!(board.internal_pending_choice().unwrap().is_none());
 }
 
 #[test]

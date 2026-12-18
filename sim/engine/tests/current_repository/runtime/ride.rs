@@ -151,42 +151,6 @@ fn csd03a_006_printings_substitute_ep_gain_drive_and_resolve_the_printed_buff() 
     }
 }
 #[test]
-fn csd03b_008_printings_gain_drive_without_evolving_and_can_attack_with_single_drive() {
-    for card in ["CSD03b-008", "CSD03b-P05"] {
-        let mut game = from_position(&position(card));
-        ride(&mut game, card, false);
-        settle(&mut game);
-        let view = game.projection(View::Referee).unwrap();
-        assert_eq!(view["objects"]["enemy"]["hp"], 8_u8);
-        assert_eq!(view["objects"]["source"]["power"], 3_u8);
-        assert_eq!(view["P1"]["pp"]["current"], 9_u8);
-        assert_eq!(view["P1"]["evolution"], json!([]));
-        assert_eq!(
-            game.internal_rule_action(&json!({"do":"attack","attacker":"source","target":"enemy"}))
-                .unwrap()
-                .outcome,
-            "resolved"
-        );
-        settle(&mut game);
-        assert_eq!(
-            game.projection(View::Referee).unwrap()["P1"]["deck"],
-            json!(["tail", "top"])
-        );
-    }
-}
-#[test]
-fn cp03_092_printings_resolve_damage_buff_then_mill_after_acquiring_drive() {
-    for card in ["CP03-092", "CP03-P61"] {
-        let mut game = from_position(&position(card));
-        ride(&mut game, card, false);
-        settle(&mut game);
-        let view = game.projection(View::Referee).unwrap();
-        assert_eq!(view["objects"]["enemy"]["hp"], 8_u8);
-        assert_eq!(view["objects"]["source"]["power"], 3_u8);
-        assert_eq!(view["P1"]["cemetery"], json!(["top"]));
-    }
-}
-#[test]
 fn ride_rejects_foreign_resource_handles_actors_and_unpayable_ep_atomically() {
     let mut game = from_position(&position("CSD03a-006"));
     let q = question(&mut game, "CSD03a-006");

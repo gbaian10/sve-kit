@@ -116,21 +116,6 @@ fn bp18_007_all_prints_keep_hand_and_ex_plays_legal_before_the_cemetery_threshol
 }
 
 #[test]
-fn bp18_007_all_prints_stay_on_field_when_the_fanfare_has_no_formal_target() {
-    for number in ["BP18-007", "BP18-P03"] {
-        let mut board = game(&position(number, "cemetery", false));
-        play_cards(&mut board, &["first", "second", "third", "source"]);
-        let state = board.projection(View::Referee).unwrap();
-        assert_eq!(
-            state["P1"]["field"],
-            json!(["first", "second", "third", "source"])
-        );
-        assert_eq!(state["P1"]["deck"], json!(["reserve"]));
-        assert_eq!(state["P1"]["pp"]["current"], 6_u8);
-    }
-}
-
-#[test]
 fn bp18_007_all_prints_do_not_count_the_pending_card_as_the_third_committed_play() {
     for number in ["BP18-007", "BP18-P03"] {
         let mut board = game(&position(number, "cemetery", true));

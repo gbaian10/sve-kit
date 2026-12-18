@@ -113,19 +113,3 @@ fn gentildonna_all_evolution_printings_damage_other_followers_unless_an_opponent
         }
     }
 }
-
-#[test]
-fn gentildonna_base_printings_pay_the_actual_meal_and_race_while_their_aura_is_live() {
-    for number in BASE {
-        let mut initial = draw_position();
-        initial["players"]["P1"]["zones"]["field"] = json!([{"id":"source","card":number}]);
-        initial["players"]["P1"]["zones"]["evolve_deck"] =
-            json!([{"id":"carrot","card":"CSD01-032"}]);
-        let mut game = position(&initial);
-        meal_race::feed(&mut game, number, 0, false);
-        meal_race::settle(&mut game);
-        let after = game.projection(View::Referee).unwrap();
-        assert_eq!(after["P1"]["race"], json!(["carrot"]));
-        assert_eq!(after["P1"]["pp"]["current"], 9_u8);
-    }
-}

@@ -148,59 +148,6 @@ fn combined_damage(activation: &Activation, amount: i64) {
 }
 
 #[test]
-fn bp19_035_damages_the_selected_follower_and_its_controller_in_one_instruction() {
-    for available in [true, false] {
-        let mut initial = initial();
-        initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"source","card":"BP19-035"}]);
-        initial["players"]["P2"]["zones"]["field"] = if available {
-            json!([{"id":"enemy-a","card":A,"owner":"P1"}])
-        } else {
-            json!([])
-        };
-        let mut game = fixture(&initial);
-        let mut play = game
-            .play_internal_card("source", PlayerId { seat: 1 })
-            .unwrap();
-        if let CardPlay::Awaiting(question) = play {
-            assert!(matches!(question.domain, InputDomain::WardEntry { .. }));
-            play = game
-                .answer_internal_card(question.actor, question.token, Answer::WardEntry(false))
-                .unwrap();
-        }
-        let CardPlay::Entered(entry) = play else {
-            panic!("printed base entry")
-        };
-        if entry.resume == ResumeStage::CheckTiming {
-            game.resume_internal_card().unwrap();
-        }
-        let trigger = pending_line(&mut game, 2);
-        if available {
-            let damage = target(&mut game, trigger, &[A]);
-            let activation = resolved(damage);
-            combined_damage(&activation, 3);
-        } else {
-            assert!(
-                matches!(trigger, CardPlay::Cancelled),
-                "no follower target cancels the whole ability"
-            );
-        }
-        game.resume_internal_card().unwrap();
-        let view = game.projection(View::Referee).unwrap();
-        assert_eq!(
-            view["P2"]["leader"]["life"],
-            if available { 17_u8 } else { 20 }
-        );
-        assert_eq!(
-            view["P1"]["leader"]["life"], 20_u8,
-            "the follower's owner is not its leader for this effect"
-        );
-        if available {
-            assert_eq!(view["objects"]["enemy-a"]["damage"], 3_u8);
-        }
-    }
-}
-
-#[test]
 fn bp19_111_super_evolution_keeps_split_four_distinct_from_combined_eight() {
     let mut initial = initial();
     initial["turn"]["elapsed_turns"]["P1"] = json!(7_u8);

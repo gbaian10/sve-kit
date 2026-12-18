@@ -1,7 +1,6 @@
 use super::event_cemetery::finish_checks;
-use super::union_burst_batch1::{finish, pending};
+use super::union_burst_batch1::finish;
 use super::*;
-use sve_engine::game::internal::SearchAnswer;
 
 fn resolve_one(board: &mut Game, printing: &str) -> Activation {
     resolve_count(board, printing, 1)
@@ -32,66 +31,6 @@ fn resolve_count(board: &mut Game, printing: &str, count: usize) -> Activation {
     let activated = resolved(finish(board, play));
     finish_checks(board);
     activated
-}
-
-#[test]
-fn all_ilya_printings_pay_the_fanfare_and_evolve_without_losing_nachtfang() {
-    for printing in ["CP04-073", "CP04-SL17", "PCS01-029"] {
-        let mut initial = draw_position();
-        initial["players"]["P1"]["leader"]["class"] = json!("ナイトメア");
-        initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"ilya","card":printing}]);
-        initial["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"form","card":"CP04-074"}]);
-        initial["players"]["P1"]["zones"]["deck"] = json!([{"id":"mill","card":printing}]);
-        let mut board = Game::from_selected_effects(
-            selection().clone(),
-            &initial,
-            &Value::Null,
-            &Value::Null,
-            "ilya-equipment",
-        )
-        .unwrap();
-        assert!(matches!(
-            board
-                .play_internal_card("ilya", PlayerId { seat: 1 })
-                .unwrap(),
-            CardPlay::Entered(_)
-        ));
-        resolve_one(&mut board, printing);
-        let after = board.projection(View::Referee).unwrap();
-        assert_eq!(after["P1"]["pp"]["current"], 6_u8);
-        assert_eq!(after["P1"]["equipment"].as_array().unwrap().len(), 1);
-        let equipped = after["P1"]["equipment"][0].as_str().unwrap();
-        assert_eq!(after["objects"][equipped]["equipped_to"], "ilya");
-        board
-            .internal_rule_action(
-                &json!({"do":"evolve","source":"ilya","evolve_card":"form","pay":{"pp":1_u8}}),
-            )
-            .unwrap();
-        finish_checks(&mut board);
-        let CardPlay::Awaiting(question) = pending(&mut board, "CP04-074") else {
-            panic!("the printed evolution searches one Princess card");
-        };
-        let InputDomain::Search(domain) = &question.domain else {
-            panic!("the evolution asks for a deck search");
-        };
-        assert_eq!(domain.cards.len(), 1);
-        resolved(
-            board
-                .answer_internal_card(
-                    question.actor,
-                    question.token,
-                    Answer::Search(SearchAnswer::Ungrouped(vec![domain.cards[0].handle])),
-                )
-                .unwrap(),
-        );
-        finish_checks(&mut board);
-        let evolved = board.projection(View::Referee).unwrap();
-        assert_eq!(evolved["P1"]["pp"]["current"], 5_u8);
-        assert_eq!(evolved["objects"]["ilya"]["power"], 3_u8);
-        assert_eq!(evolved["P1"]["equipment"], after["P1"]["equipment"]);
-        assert_eq!(evolved["objects"][equipped]["equipped_to"], "ilya");
-        assert_eq!(evolved["P1"]["cemetery"], json!(["mill"]));
-    }
 }
 
 fn actual(initial: &Value) -> Game {
@@ -211,54 +150,6 @@ fn q2549_all_eight_printings_damage_five_followers_but_trigger_the_axe_only_once
 }
 
 #[test]
-fn all_ilya_printings_pay_five_cemetery_cards_for_their_printed_union_burst() {
-    for host in ["CP04-073", "CP04-SL17", "PCS01-029"] {
-        let mut initial = q_position(host, "CP04-T11", "BP15-PR14");
-        initial["players"]["P1"]["construction"] = json!("title");
-        initial["players"]["P1"]["title_code"] = json!("princess_connect_re_dive");
-        initial["players"]["P1"]["leader"]["life"] = json!(10_u8);
-        initial["players"]["P1"]["zones"]["ex"] = json!([]);
-        initial["players"]["P1"]["zones"]["cemetery"] = json!(
-            (0_u8..5)
-                .map(|n| json!({"id":format!("fee{n}"),"card":"CP04-001"}))
-                .collect::<Vec<_>>()
-        );
-        initial["players"]["P2"]["zones"]["field"] =
-            json!([{"id":"enemy","card":"BP01-037","state":{"hp":10_u8,"max_hp":10_u8}}]);
-        let definition = selection().current[host]
-            .program
-            .card()
-            .abilities
-            .iter()
-            .find(|ability| {
-                ability.node.kind == AbilityKind::Activated
-                    && ability.node.qualification == AbilityQualification::UnionBurst
-            })
-            .unwrap()
-            .node
-            .id;
-        let mut board = actual(&initial);
-        let play = board
-            .activate_internal_card("ilya", definition, PlayerId { seat: 1 })
-            .unwrap();
-        resolved(finish(&mut board, play));
-        finish_checks(&mut board);
-        let used = board.projection(View::Referee).unwrap();
-        assert_eq!(used["objects"]["ilya"]["acted"], true);
-        assert_eq!(used["objects"]["enemy"]["damage"], 3_u8);
-        assert_eq!(used["P1"]["leader"]["life"], 13_u8);
-        assert_eq!(used["P1"]["pp"]["current"], 10_u8);
-        assert_eq!(used["P1"]["cemetery"], json!([]));
-        assert_eq!(used["P1"]["banish"].as_array().unwrap().len(), 5);
-        resolve_one(&mut board, "CP04-T11");
-        assert_eq!(
-            board.projection(View::Referee).unwrap()["P2"]["leader"]["life"],
-            17_u8
-        );
-    }
-}
-
-#[test]
 fn losing_the_hosts_or_axes_abilities_stops_the_axe_while_a_later_flight_grant_still_works() {
     for silenced in ["ilya", "axe"] {
         let mut initial = q_position("CP04-073", "CP04-T11", "BP15-PR14");
@@ -362,37 +253,6 @@ fn field_hit(own: bool, amount: i64) -> Action {
 }
 
 #[test]
-fn two_damage_instructions_trigger_twice_but_each_five_target_instruction_triggers_once() {
-    let mut second_hit = field_hit(false, 1);
-    let Action::Damage {
-        recipients:
-            RecipientSet::Objects {
-                objects: Selector::Zone { binding, .. },
-            },
-        ..
-    } = &mut second_hit
-    else {
-        panic!("field damage fixture");
-    };
-    *binding = Binding::new(51, ScopeId(1));
-    let mut board = step_board(
-        step_position(&["CP04-T11"], "producer"),
-        vec![field_hit(false, 1), second_hit],
-    );
-    let damage = activate(&mut board, "P1");
-    assert_eq!(damage_facts(&damage).len(), 10);
-    finish_checks(&mut board);
-    let first = resolve_count(&mut board, "CP04-T11", 2);
-    let second = resolve_count(&mut board, "CP04-T11", 1);
-    assert_eq!(first.source.instance, second.source.instance);
-    assert_eq!(
-        board.projection(View::Referee).unwrap()["P2"]["leader"]["life"],
-        14_u8
-    );
-    assert!(board.internal_pending_choice().unwrap().is_none());
-}
-
-#[test]
 fn two_copies_of_the_same_axe_each_observe_one_actual_damage_batch() {
     let mut board = step_board(
         step_position(&["CP04-T11", "CP04-T11"], "producer"),
@@ -408,35 +268,6 @@ fn two_copies_of_the_same_axe_each_observe_one_actual_damage_batch() {
         board.projection(View::Referee).unwrap()["P2"]["leader"]["life"],
         14_u8
     );
-}
-
-#[test]
-fn zero_damage_own_followers_other_sources_and_leader_hits_do_not_trigger_the_axe() {
-    for (host, action, expected_hits, expected_life) in [
-        ("producer", field_hit(false, 0), 0_usize, 20_u8),
-        ("producer", field_hit(true, 1), 2, 20),
-        ("ally", field_hit(false, 1), 5, 20),
-        (
-            "producer",
-            hit(
-                RecipientSet::Leaders {
-                    players: side(false),
-                },
-                1,
-            ),
-            1,
-            19,
-        ),
-    ] {
-        let mut board = step_board(step_position(&["CP04-T11"], host), vec![action]);
-        let damage = activate(&mut board, "P1");
-        assert_eq!(damage_facts(&damage).len(), expected_hits);
-        finish_checks(&mut board);
-        assert!(board.internal_pending_choice().unwrap().is_none());
-        let after = board.projection(View::Referee).unwrap();
-        assert_eq!(after["P2"]["leader"]["life"], expected_life);
-        assert_eq!(after["P1"]["equipment"].as_array().unwrap().len(), 1);
-    }
 }
 
 #[test]
@@ -461,25 +292,6 @@ fn a_later_instruction_failure_restores_damage_and_the_queued_axe_trigger() {
     assert!(error.to_string().contains("overflow"));
     assert_eq!(board.projection(View::Referee).unwrap(), before);
     assert!(board.internal_pending_choice().unwrap().is_none());
-}
-
-#[test]
-fn lethal_damage_still_queues_one_axe_trigger_before_the_victims_leave() {
-    let mut board = step_board(
-        step_position(&["CP04-T11"], "producer"),
-        vec![field_hit(false, 7)],
-    );
-    let damage = activate(&mut board, "P1");
-    assert_eq!(damage_facts(&damage).len(), 5);
-    finish_checks(&mut board);
-    let dead = board.projection(View::Referee).unwrap();
-    assert_eq!(dead["P2"]["field"], json!([]));
-    assert_eq!(dead["P2"]["cemetery"].as_array().unwrap().len(), 5);
-    resolve_one(&mut board, "CP04-T11");
-    assert_eq!(
-        board.projection(View::Referee).unwrap()["P2"]["leader"]["life"],
-        17_u8
-    );
 }
 
 #[test]

@@ -143,29 +143,3 @@ fn welder_can_turn_on_rush_and_its_attack_trigger_with_the_fanfare_flip() {
         }
     }
 }
-
-#[test]
-fn fiorito_has_ward_and_only_evolves_for_zero_pp_after_the_fourth_earth_flip() {
-    for (card, flip) in [("CP05-031", true), ("CP05-P23", false)] {
-        let mut game = board(card);
-        run_entry(&mut game, card, flip);
-        assert!(has_granted_keyword(&state(&game), "source", "守護"));
-        let before = pp(&game);
-        let evolve = game
-            .internal_rule_action(&json!({
-                "do":"evolve","source":"source","evolve_card":"form","pay":{"pp":0_u8}
-            }))
-            .unwrap();
-        assert_eq!(
-            evolve.outcome,
-            if flip { "resolved" } else { "cannot-evolve" }
-        );
-        let board = state(&game);
-        if flip {
-            assert_eq!(board["objects"]["source"]["evolved_with"], "form");
-        } else {
-            assert!(board["objects"]["source"]["evolved_with"].is_null());
-        }
-        assert_eq!(pp(&game), before);
-    }
-}

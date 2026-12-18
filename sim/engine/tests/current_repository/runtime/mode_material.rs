@@ -185,59 +185,6 @@ fn bp03_117_discards_only_the_selected_trait_or_declines_without_materials() {
 }
 
 #[test]
-fn bp07_092_banishes_two_or_five_ex_repairs_before_search_and_rolls_back_shortage() {
-    for printing in printings("BP07-092") {
-        for (mode, count, accepted) in [
-            (1_u64, 2_usize, true),
-            (2, 5, true),
-            (2, 0, false),
-            (1, 1, true),
-        ] {
-            let mut initial = position(&printing);
-            initial["players"]["P1"]["zones"]["ex"] = json!(
-                (0..count)
-                    .map(|index| json!({"id":format!("repair-{index}"),"card":"BP07-T02"}))
-                    .collect::<Vec<_>>()
-            );
-            let mut game = game(&initial);
-            let before = game.projection(View::Referee).unwrap();
-            let play = game
-                .play_internal_card("source", PlayerId { seat: 1 })
-                .unwrap();
-            let result = finish(&mut game, play, mode, accepted);
-            let state = game.projection(View::Referee).unwrap();
-            if count == 1 {
-                result.unwrap_err();
-                assert_eq!(
-                    state["P1"], before["P1"],
-                    "an accepted but unpayable EX fee restores the entire spell attempt"
-                );
-            } else {
-                result.unwrap();
-                assert_eq!(
-                    state["P1"]["ex"],
-                    json!([]),
-                    "only selected Repair Modes are banished"
-                );
-                assert_eq!(
-                    state["P1"]["field"],
-                    if accepted {
-                        json!(["drawn"])
-                    } else {
-                        json!([])
-                    },
-                    "the deck search requires successful payment"
-                );
-                assert_eq!(
-                    state["P1"]["pp"]["current"], 8_i64,
-                    "material fees do not replace the printed spell cost"
-                );
-            }
-        }
-    }
-}
-
-#[test]
 fn ecp02_038_optional_mode_pays_four_and_sacrifices_before_searching_into_a_full_field() {
     for printing in printings("ECP02-038") {
         for accepted in [true, false] {

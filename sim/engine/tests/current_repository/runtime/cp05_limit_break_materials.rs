@@ -169,33 +169,13 @@ fn element(index: usize) {
 }
 
 #[test]
-fn fire_element_targets_own_fire_follower_and_replaces_the_second_break() {
-    element(0);
-}
-
-#[test]
 fn water_element_targets_own_water_follower_and_replaces_the_second_break() {
     element(1);
 }
 
 #[test]
-fn earth_element_targets_own_earth_follower_and_replaces_the_second_break() {
-    element(2);
-}
-
-#[test]
 fn wind_element_targets_own_wind_follower_and_replaces_the_second_break() {
     element(3);
-}
-
-#[test]
-fn light_element_targets_own_light_follower_and_replaces_the_second_break() {
-    element(4);
-}
-
-#[test]
-fn dark_element_targets_own_dark_follower_and_replaces_the_second_break() {
-    element(5);
 }
 
 #[test]

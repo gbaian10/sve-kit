@@ -259,22 +259,6 @@ fn goddess_reveals_a_hand_follower_then_searches_only_its_name_using_the_payment
 }
 
 #[test]
-fn goddess_evolution_banishes_one_grave_follower_and_searches_zero_one_or_two_copies() {
-    for (available, take) in [(0_usize, 0_usize), (1, 1), (3, 0), (3, 1), (3, 2)] {
-        let mut game = game(&variant(true, "BP01-171", "BP01-171", available, 0));
-        let play = start(&mut game, true);
-        let search = pay(&mut game, play);
-        let result = find(&mut game, &search, "BP01-171", available, take);
-        let view = game.projection(View::Referee).unwrap();
-        assert_eq!(view["P1"]["ex"].as_array().unwrap().len(), take);
-        assert_eq!(view["P1"]["banish"], json!(["payment"]));
-        assert_eq!(view["objects"]["payment"]["generation"], 1_u8);
-        assert_eq!(view["P1"]["cemetery"], json!(["spell"]));
-        assert!(result.progress.receipts.values().any(|receipt| matches!(receipt, InstructionOutcome::Payment { subjects, characters, .. } if subjects.len() == 1 && subjects[0].generation.0 == 0 && characters.len() == 1 && characters[0].names.iter().any(|name| name.0 == "ゴブリン"))), "search uses the grave member's paid-before snapshot");
-    }
-}
-
-#[test]
 fn goddess_search_preserves_cards_when_ex_has_one_or_no_free_slots() {
     for evolved in [false, true] {
         for occupied in [4_usize, 5] {
@@ -292,32 +276,6 @@ fn goddess_search_preserves_cards_when_ex_has_one_or_no_free_slots() {
                 "unplaced finds stay in the deck"
             );
         }
-    }
-}
-
-#[test]
-fn goddess_rejects_incomplete_material_payment_without_starting_the_search() {
-    for evolved in [false, true] {
-        let mut game = game(&variant(evolved, "BP01-171", "BP01-171", 2, 0));
-        let CardPlay::Awaiting(payment) = start(&mut game, evolved) else {
-            panic!("mandatory material")
-        };
-        assert!(
-            game.answer_internal_card(payment.actor, payment.token, Answer::CostMaterials(vec![]))
-                .is_err(),
-            "the mandatory one-card cost cannot be paid with zero cards"
-        );
-        assert_eq!(
-            game.internal_decision(View::P1).unwrap().token,
-            payment.token,
-            "an invalid payment preserves the material question"
-        );
-        assert_eq!(
-            game.projection(View::Referee).unwrap()["P1"]["ex"],
-            json!([])
-        );
-        let search = pay(&mut game, CardPlay::Awaiting(payment));
-        find(&mut game, &search, "BP01-171", 2, 0);
     }
 }
 

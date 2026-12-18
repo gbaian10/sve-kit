@@ -244,26 +244,6 @@ fn cp03_047_and_p30_critical_only_increases_attack_and_stand_locks_leader_attack
 }
 
 #[test]
-fn cp03_067_and_p45_normal_deck_does_not_read_icon_facts_and_rotates_each_reveal() {
-    for number in ["CP03-067", "CP03-P45"] {
-        let mut game = drive_game(&position("CP03-066", number, 6), &Value::Null);
-        let result = resolved(attack(&mut game, number));
-        let events = checks(&result);
-        assert_eq!(events.len(), 2_usize);
-        assert!(events.iter().all(
-            |event| !event.trigger_accepted.0 && event.final_destination.kind == ZoneKind::Deck
-        ));
-        let view = game.projection(View::Referee).unwrap();
-        assert_eq!(view["P1"]["trigger"], json!([]));
-        assert_eq!(
-            view["P1"]["deck"],
-            json!(["third", "tail", "first", "second"])
-        );
-        assert_eq!(view["P1"]["hand"], json!([]));
-    }
-}
-
-#[test]
 fn drive_decline_no_icon_empty_deck_and_unverified_icons_never_guess_a_trigger() {
     let mut initial = position("CP03-025", "CP03-026", 5);
     title(&mut initial);

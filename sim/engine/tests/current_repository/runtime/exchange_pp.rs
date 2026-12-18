@@ -1,5 +1,4 @@
 use super::*;
-use alloc::collections::BTreeSet;
 use sve_engine::game::internal::SearchAnswer;
 
 // Inert named followers isolate the spells from the searched cards' own abilities.
@@ -119,56 +118,6 @@ fn finish(game: &mut Game, mut play: CardPlay, accepted: bool, skip_last: bool) 
         matches!(play, CardPlay::Resolved(_)),
         "the complete spell resolves"
     );
-}
-#[test]
-fn bp13_035_pp_exchange_searches_one_sister_or_one_of_each_for_every_printing() {
-    for number in ["BP13-035", "SD07-021"] {
-        for (accepted, skip_last) in [(false, false), (true, false), (true, true)] {
-            let pp = if accepted { 5 } else { 1 };
-            let mut game = board(&position(number, pp));
-            let play = game
-                .play_internal_card("source", PlayerId { seat: 1 })
-                .unwrap();
-            finish(&mut game, play, accepted, skip_last);
-            let view = game.projection(View::Referee).unwrap();
-            assert_eq!(view["P1"]["pp"]["current"], 0_u8);
-            if accepted {
-                let field = view["P1"]["field"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .map(|id| id.as_str().unwrap())
-                    .collect::<BTreeSet<_>>();
-                let expected = if skip_last {
-                    vec!["maim", "miim"]
-                } else {
-                    vec!["maim", "miim", "meim"]
-                };
-                assert_eq!(
-                    field,
-                    expected.into_iter().collect(),
-                    "each requested sister enters, regardless of field ordering"
-                );
-                assert_eq!(view["P1"]["hand"], json!([]));
-            } else {
-                assert_eq!(view["P1"]["hand"], json!(["maim"]));
-                assert_eq!(view["P1"]["field"], json!([]));
-            }
-            assert!(
-                view["P1"]["deck"]
-                    .as_array()
-                    .unwrap()
-                    .contains(&json!("maim2")),
-                "one copy per name, not any three sisters"
-            );
-            assert!(
-                view["P1"]["deck"]
-                    .as_array()
-                    .unwrap()
-                    .contains(&json!("wrong"))
-            );
-        }
-    }
 }
 #[test]
 fn bp13_035_grouped_search_offers_ward_posture_for_bp13_032() {

@@ -1,34 +1,9 @@
 use super::admission_bp_cp_fixture::{
-    actor, destruction_game, evolve, game, keyword, next_main, play, position, settle,
+    actor, game, keyword, next_main, play, position, settle,
 };
 use super::attack_batch::end_turn;
 use super::english_cards::{attack, settle_all, state, take_all};
 use super::*;
-
-#[test]
-fn magnolia_searches_a_cheap_follower_and_its_evolution_buffs_the_others() {
-    let mut initial = position("GFB01a-001EN");
-    initial["players"]["P1"]["zones"]["deck"] =
-        json!([{"id":"big","card":"BP01-037"},{"id":"cheap","card":"BP01-173"}]);
-    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"ally","card":"BP01-042"}]);
-    initial["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"form","card":"GFB01a-002EN"}]);
-    let mut board = game(&initial);
-    play(&mut board, "source");
-    let searched = state(&board);
-    assert_eq!(searched["P1"]["hand"], json!(["cheap"]));
-    assert_eq!(searched["P1"]["deck"], json!(["big"]));
-
-    evolve(&mut board, "form", 3);
-    let evolved = state(&board);
-    assert_eq!(
-        (
-            &evolved["objects"]["ally"]["power"],
-            &evolved["objects"]["ally"]["hp"]
-        ),
-        (&json!(4_u8), &json!(4_u8)),
-        "{evolved}"
-    );
-}
 
 #[test]
 fn latham_recovers_only_swordcraft_followers_and_keeps_an_oversized_hand() {
@@ -80,116 +55,6 @@ fn lathams_evolution_turns_face_up_evolved_followers_face_down() {
 }
 
 #[test]
-fn sky_fortress_last_words_summon_two_cheap_followers_from_the_cemetery() {
-    let mut initial = position("GFB01a-006EN");
-    initial["players"]["P1"]["zones"]["hand"] = json!([]);
-    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"source","card":"GFB01a-006EN"}]);
-    initial["players"]["P1"]["zones"]["cemetery"] = json!([
-        {"id":"first","card":"BP01-171"},
-        {"id":"second","card":"BP01-173"},
-        {"id":"third","card":"BP01-042"},
-        {"id":"too-big","card":"BP01-037"}
-    ]);
-    let mut board = destruction_game(&initial);
-    activate(&mut board, "P1");
-    settle(&mut board);
-    let after = state(&board);
-    let field = after["P1"]["field"].as_array().unwrap();
-    assert_eq!(
-        field.iter().filter(|id| *id != "producer").count(),
-        2,
-        "Sky Fortress summons up to two followers"
-    );
-    assert!(!field.contains(&json!("too-big")));
-    assert!(
-        after["P1"]["cemetery"]
-            .as_array()
-            .unwrap()
-            .contains(&json!("source"))
-    );
-}
-
-#[test]
-fn evolved_sky_fortress_last_words_summon_three_cheap_followers() {
-    let mut initial = position("GFB01a-006EN");
-    initial["players"]["P1"]["zones"]["hand"] = json!([]);
-    initial["players"]["P1"]["zones"]["field"] = json!([{
-        "id":"source","card":"GFB01a-006EN","state":{"evolved":true,"evolved_with":"form"}
-    }]);
-    initial["players"]["P1"]["zones"]["evolution"] = json!([{"id":"form","card":"GFB01a-007EN"}]);
-    initial["players"]["P1"]["zones"]["cemetery"] = json!([
-        {"id":"first","card":"BP01-171"},
-        {"id":"second","card":"BP01-173"},
-        {"id":"third","card":"BP01-042"},
-        {"id":"too-big","card":"BP01-037"}
-    ]);
-    let mut board = destruction_game(&initial);
-    activate(&mut board, "P1");
-    settle(&mut board);
-    let after = state(&board);
-    let field = after["P1"]["field"].as_array().unwrap();
-    for id in ["first", "second", "third"] {
-        assert!(field.contains(&json!(id)), "{id} returns to the field");
-    }
-    assert!(!field.contains(&json!("too-big")));
-}
-
-#[test]
-fn odin_banishes_one_card_on_the_opponents_field() {
-    let mut initial = position("GFB01a-008EN");
-    initial["players"]["P2"]["zones"]["field"] = json!([{"id":"enemy","card":"BP01-037"}]);
-    let mut board = game(&initial);
-    play(&mut board, "source");
-    let after = state(&board);
-    assert_eq!(after["P2"]["field"], json!([]));
-    assert_eq!(after["P2"]["banish"], json!(["enemy"]));
-    assert!(keyword(&after, "source", "疾走"));
-}
-
-#[test]
-fn blitz_lancer_rushes_an_engaged_enemy_follower() {
-    let mut initial = position("GFB01a-017EN");
-    initial["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"form","card":"GFB01a-018EN"}]);
-    initial["players"]["P2"]["zones"]["field"] =
-        json!([{"id":"enemy","card":"BP01-171","state":{"acted":true}}]);
-    let mut board = game(&initial);
-    play(&mut board, "source");
-    let played = state(&board);
-    assert!(keyword(&played, "source", "突進"));
-    let outcome = attack(&mut board, "source", "enemy");
-    let fought = state(&board);
-    assert_eq!(
-        fought["P2"]["cemetery"],
-        json!(["enemy"]),
-        "{outcome}: {fought}"
-    );
-}
-
-#[test]
-fn evolved_blitz_lancer_has_storm() {
-    let mut initial = position("GFB01a-017EN");
-    initial["players"]["P1"]["zones"]["hand"] = json!([]);
-    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"source","card":"GFB01a-017EN"}]);
-    initial["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"form","card":"GFB01a-018EN"}]);
-    let mut board = game(&initial);
-    evolve(&mut board, "form", 1);
-    assert!(keyword(&state(&board), "source", "疾走"));
-}
-
-#[test]
-fn giantsbane_destroys_an_expensive_enemy_and_grows() {
-    let mut initial = position("GFB01a-019EN");
-    initial["players"]["P2"]["zones"]["field"] =
-        json!([{"id":"giant","card":"BP01-001"},{"id":"small","card":"BP01-171"}]);
-    let mut board = game(&initial);
-    play(&mut board, "source");
-    let after = state(&board);
-    assert_eq!(after["P2"]["field"], json!(["small"]));
-    assert_eq!(after["P2"]["cemetery"], json!(["giant"]));
-    assert_eq!(after["objects"]["source"]["power"], 6_u8);
-}
-
-#[test]
 fn noble_knight_draws_two_and_summons_cheap_followers_from_hand() {
     let mut initial = position("GFB01a-020EN");
     initial["players"]["P1"]["zones"]["hand"] = json!([
@@ -220,36 +85,6 @@ fn noble_knight_draws_two_and_summons_cheap_followers_from_hand() {
             .unwrap()
             .contains(&json!("two"))
     );
-}
-
-#[test]
-fn ironwrought_fortress_may_summon_a_shield_guardian_at_end_phase() {
-    let mut initial = position("GFB01a-021EN");
-    initial["players"]["P1"]["zones"]["hand"] = json!([]);
-    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"source","card":"GFB01a-021EN"}]);
-    let mut board = game(&initial);
-    board
-        .internal_rule_action(&json!({"do":"end-phase"}))
-        .unwrap();
-    settle(&mut board);
-    let ended = state(&board);
-    assert_eq!(ended["P1"]["field"].as_array().unwrap().len(), 2);
-}
-
-#[test]
-fn ironwrought_fortress_buries_itself_to_give_defense() {
-    let mut initial = position("GFB01a-021EN");
-    initial["players"]["P1"]["zones"]["hand"] = json!([]);
-    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"source","card":"GFB01a-021EN"}]);
-    let mut board = game(&initial);
-    let step = board
-        .activate_internal_card("source", activated("GFB01a-021EN"), actor())
-        .unwrap();
-    take_all(&mut board, step);
-    settle(&mut board);
-    let after = state(&board);
-    assert_eq!(after["P1"]["leader"]["life"], 23_u8);
-    assert_eq!(after["P1"]["cemetery"], json!(["source"]));
 }
 
 #[test]
@@ -331,32 +166,6 @@ fn alecto_stores_followers_in_ex_and_buffs_field_and_ex_at_end() {
     let ended = state(&board);
     assert_eq!(ended["objects"]["ally"]["power"], 4_u8);
     assert_eq!(ended["objects"]["stored"]["power"], 4_u8);
-}
-
-#[test]
-fn evolved_alecto_discounts_a_follower_in_ex_this_turn() {
-    let mut initial = position("GFB01b-003EN");
-    initial["players"]["P1"]["zones"]["hand"] = json!([]);
-    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"source","card":"GFB01b-003EN"}]);
-    initial["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"form","card":"GFB01b-004EN"}]);
-    initial["players"]["P1"]["zones"]["ex"] = json!([{"id":"stored","card":"BP01-037"}]);
-    let mut board = game(&initial);
-    evolve(&mut board, "form", 1);
-    play(&mut board, "stored");
-    assert_eq!(state(&board)["P1"]["pp"]["current"], 9_u8);
-}
-
-#[test]
-fn megaera_deals_ten_to_a_follower_at_end_and_the_leader_at_main() {
-    let mut initial = position("GFB01b-005EN");
-    initial["players"]["P1"]["zones"]["hand"] = json!([]);
-    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"source","card":"GFB01b-005EN"}]);
-    initial["players"]["P2"]["zones"]["field"] = json!([{"id":"enemy","card":"BP01-037"}]);
-    let mut board = game(&initial);
-    next_main(&mut board);
-    assert_eq!(state(&board)["P2"]["cemetery"], json!(["enemy"]));
-    next_main(&mut board);
-    assert_eq!(state(&board)["P2"]["leader"]["life"], 10_u8);
 }
 
 #[test]

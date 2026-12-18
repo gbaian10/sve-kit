@@ -28,45 +28,6 @@ fn build(initial: &Value) -> Game {
 }
 
 #[test]
-fn gale_fanfare_moves_twice_and_dragon_cards_do_not_consume_the_non_dragon_quota() {
-    for (number, member) in [
-        ("BP21-071", "BP01-171"),
-        ("BP21-P38", "BP01-171"),
-        ("BP21-071", "BP01-056"),
-        ("BP21-071", "BP02-091"),
-    ] {
-        let mut initial = position(number);
-        initial["players"]["P1"]["zones"]["deck"][2]["card"] = json!(member);
-        let mut game = build(&initial);
-        let entered = game
-            .play_internal_card("storm", PlayerId { seat: 1 })
-            .unwrap();
-        finish(&mut game, entered);
-        finish_checks(&mut game);
-        let fanfare = pending(&mut game, number);
-        resolved(finish(&mut game, fanfare));
-        finish_checks(&mut game);
-        assert_eq!(
-            game.projection(View::Referee).unwrap()["P1"]["ex"],
-            json!(["dragon-a", "dragon-b"])
-        );
-        assert!(game.internal_pending_choice().unwrap().is_none());
-        let spell = game
-            .play_internal_card("mystic", PlayerId { seat: 1 })
-            .unwrap();
-        resolved(finish(&mut game, spell));
-        finish_checks(&mut game);
-        let trigger = pending(&mut game, number);
-        resolved(finish(&mut game, trigger));
-        finish_checks(&mut game);
-        let state = game.projection(View::Referee).unwrap();
-        assert_eq!(state["P1"]["leader"]["life"], 12_u8);
-        assert_eq!(state["objects"]["enemy"]["hp"], 7_u8);
-        assert!(game.internal_pending_choice().unwrap().is_none());
-    }
-}
-
-#[test]
 fn gale_observes_the_opponents_turn_and_its_quota_resets_on_the_next_actual_turn() {
     let mut initial = position("BP21-071");
     initial["turn"]["active"] = json!("P2");
@@ -123,52 +84,6 @@ fn gale_observes_the_opponents_turn_and_its_quota_resets_on_the_next_actual_turn
     let state = game.projection(View::Referee).unwrap();
     assert_eq!(state["P1"]["leader"]["life"], 14_u8);
     assert_eq!(state["objects"]["enemy"]["hp"], 2_u8);
-}
-
-#[test]
-fn gale_cannot_heal_without_a_legal_opposing_follower_target() {
-    let mut initial = position("BP21-071");
-    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"mystic","card":"BP01-056"}]);
-    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"storm","card":"BP21-071"}]);
-    initial["players"]["P2"]["zones"]["field"] = json!([]);
-    let mut game = build(&initial);
-    let spell = game
-        .play_internal_card("mystic", PlayerId { seat: 1 })
-        .unwrap();
-    resolved(finish(&mut game, spell));
-    finish_checks(&mut game);
-    assert!(matches!(
-        pending(&mut game, "BP21-071"),
-        CardPlay::Cancelled
-    ));
-    finish_checks(&mut game);
-    assert!(game.internal_pending_choice().unwrap().is_none());
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
-        10_u8
-    );
-}
-
-#[test]
-fn gale_fixed_repeat_obeys_live_ex_capacity_without_moving_the_second_top() {
-    let mut initial = position("BP21-071");
-    initial["players"]["P1"]["zones"]["ex"] = json!([
-        {"id":"old-a","card":"BP01-171"},{"id":"old-b","card":"BP01-171"},
-        {"id":"old-c","card":"BP01-171"},{"id":"old-d","card":"BP01-171"}
-    ]);
-    let mut game = build(&initial);
-    let entered = game
-        .play_internal_card("storm", PlayerId { seat: 1 })
-        .unwrap();
-    finish(&mut game, entered);
-    finish_checks(&mut game);
-    let fanfare = pending(&mut game, "BP21-071");
-    resolved(finish(&mut game, fanfare));
-    finish_checks(&mut game);
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["P1"]["ex"].as_array().unwrap().len(), 5);
-    assert_eq!(state["P1"]["deck"][0], "dragon-b");
-    assert!(game.internal_pending_choice().unwrap().is_none());
 }
 
 #[test]

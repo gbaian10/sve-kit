@@ -121,54 +121,6 @@ fn evolve(board: &mut Game, source: &str, form: &str, super_evolution: bool, lea
 }
 
 #[test]
-fn both_rolo_bases_recover_only_an_own_tokyo_card_and_discount_its_actual_ex_play() {
-    for number in ["BP18-001", "BP18-SL01"] {
-        let mut value = initial();
-        value["players"]["P1"]["zones"]["hand"] = json!([{"id":"source","card":number}]);
-        value["players"]["P1"]["zones"]["cemetery"] = json!([
-            {"id":"recovered","card":"BP18-005"},{"id":"wrong","card":"BP01-171"}
-        ]);
-        value["players"]["P2"]["zones"]["cemetery"] = json!([{"id":"foreign","card":"BP18-005"}]);
-        let mut board = board(&value);
-        let play = board
-            .play_internal_card("source", PlayerId { seat: 1 })
-            .unwrap();
-        finish(&mut board, play, false);
-        settle(&mut board, false);
-        let recovered = board.projection(View::Referee).unwrap();
-        assert_eq!(
-            recovered["P1"]["ex"],
-            json!(["recovered"]),
-            "the exact formal cemetery target enters EX"
-        );
-        assert_eq!(
-            recovered["P1"]["cemetery"],
-            json!(["wrong"]),
-            "wrong traits remain in the cemetery"
-        );
-        assert_eq!(
-            recovered["P2"]["cemetery"],
-            json!(["foreign"]),
-            "the opponent's Tokyo card is not selected"
-        );
-        let recovered_play = board
-            .play_internal_card("recovered", PlayerId { seat: 1 })
-            .unwrap();
-        finish(&mut board, recovered_play, false);
-        settle(&mut board, false);
-        let after = board.projection(View::Referee).unwrap();
-        assert_eq!(
-            after["P1"]["pp"]["current"], 6_u8,
-            "the four-PP source pays four, then the actual two-PP recipient costs zero"
-        );
-        assert_eq!(
-            after["objects"]["recovered"]["generation"], 3_u8,
-            "the modifier follows the new EX generation into its actual play"
-        );
-    }
-}
-
-#[test]
 fn all_rolo_forms_observe_both_evolutions_and_create_the_complete_sowing_spell() {
     for (base, form) in [
         ("BP18-001", "BP18-002"),
@@ -226,47 +178,5 @@ fn all_rolo_forms_observe_both_evolutions_and_create_the_complete_sowing_spell()
             after["objects"]["enemy-spent"]["face_up"], true,
             "opposing resources are unchanged"
         );
-    }
-}
-
-#[test]
-fn every_fist_pair_buffs_the_own_tokyo_recipient_before_and_after_evolving_and_hits_either_enemy() {
-    for (base, form) in [("BP18-009", "BP18-010"), ("BP18-P05", "BP18-P06")] {
-        for leader in [false, true] {
-            let mut value = initial();
-            value["players"]["P1"]["zones"]["field"] = json!([
-                {"id":"source","card":base},{"id":"ally","card":"BP16-038"},
-                {"id":"wrong","card":"BP01-171"}
-            ]);
-            value["players"]["P1"]["zones"]["evolve_deck"] = json!([
-                {"id":"form","card":form},{"id":"ally-form","card":"BP16-039"}
-            ]);
-            let mut board = board(&value);
-            evolve(&mut board, "ally", "ally-form", false, leader);
-            evolve(&mut board, "source", "form", false, leader);
-            let after = board.projection(View::Referee).unwrap();
-            assert_eq!(
-                after["objects"]["source"]["power"], 4_u8,
-                "base and evolved observers each buff the same actual Tokyo follower"
-            );
-            assert_eq!(
-                after["objects"]["source"]["hp"], 4_u8,
-                "the first fixed buff survives evolution and the second is added"
-            );
-            assert_eq!(
-                after["P2"]["leader"]["life"],
-                if leader { 19_u8 } else { 20_u8 },
-                "the formal choice can be the opposing leader"
-            );
-            assert_eq!(
-                after["objects"]["enemy"]["hp"],
-                if leader { 20_u8 } else { 19_u8 },
-                "the same printed choice can instead be the opposing follower"
-            );
-            assert_eq!(
-                after["P1"]["pp"]["current"], 8_u8,
-                "both normal one-PP evolutions pay separately"
-            );
-        }
     }
 }

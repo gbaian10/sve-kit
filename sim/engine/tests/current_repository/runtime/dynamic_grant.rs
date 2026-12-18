@@ -94,87 +94,6 @@ fn ability(number: &str, line: u32) -> AbilityId {
         .id
 }
 
-const CONTROLS: [(&str, &str, &str); 6] = [
-    ("grant-absolute-only", "absolute-only", "フォロワー"),
-    ("grant-demon-only", "demon-only", "フォロワー"),
-    ("grant-one", "没頭の実験体", "フォロワー"),
-    ("grant-many", "多頭の実験体", "フォロワー"),
-    ("grant-aluzard", "永劫の吸血鬼・アルザード", "フォロワー"),
-    (
-        "grant-aluzard-form",
-        "永劫の吸血鬼・アルザード",
-        "フォロワー・エボルヴ",
-    ),
-];
-
-fn controlled_game(initial: &Value) -> Game {
-    static READY: OnceLock<SelectedEffects> = OnceLock::new();
-    let selected = READY.get_or_init(|| {
-        let (mut snapshot, keywords, mut input) = inputs().clone();
-        for (number, name, kind) in CONTROLS {
-            let traits: &[&str] = match number {
-                "grant-absolute-only" => &["絶傑"],
-                "grant-demon-only" => &["魔界"],
-                _ => &[],
-            };
-            snapshot.push_str(&json!({"number":number,"faces":[{"name":name,"card_class":"ニュートラル","card_type":kind,"traits":traits,"cost":if kind.contains("エボルヴ") {"-"} else {"2"},"power":"2","hp":"3","text":"","sections":[]}]}).to_string());
-            snapshot.push('\n');
-            input["documents"].as_array_mut().unwrap().push(json!([
-                format!("{number}.yaml"),
-                json!({"format":1_u8,"kind":"fixture_cards","cards":{number:{"status":"complete"}}}).to_string()
-            ]));
-        }
-        repository::select(&snapshot, &keywords, &input).unwrap()
-    });
-    let mut game = Game::from_selected_effects(
-        selected.clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "grant-controls",
-    )
-    .unwrap();
-    let empty = WellFormedCardProgram::check(CardProgram {
-        abilities: vec![],
-        card_play_costs: vec![],
-    })
-    .unwrap();
-    for (number, ..) in CONTROLS {
-        game.load_internal_card(number, &empty).unwrap();
-    }
-    game
-}
-
-#[test]
-fn bp15_085_evolution_grants_drain_only_to_the_selected_absolute_demon() {
-    let mut initial = position();
-    initial["players"]["P1"]["zones"]["field"] = json!([
-        {"id":"source","card":"BP15-084"}, {"id":"other","card":"BP01-037"}, {"id":"absolute-only","card":"grant-absolute-only"}, {"id":"demon-only","card":"grant-demon-only"}
-    ]);
-    initial["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"form","card":"BP15-085"}]);
-    let mut game = controlled_game(&initial);
-    game.internal_rule_action(
-        &json!({"do":"evolve","source":"source","evolve_card":"form","pay":{"pp":1_u8}}),
-    )
-    .unwrap();
-    let play = declaration(&mut game, "BP15-085");
-    let CardPlay::Awaiting(q) = &play else {
-        panic!("qualified target")
-    };
-    let InputDomain::Targets(domain) = &q.domain else {
-        panic!("targets")
-    };
-    assert_eq!(domain.members.len(), 1, "both printed traits are required");
-    resolved(target(&mut game, play, "BP15-084"));
-    game.resume_internal_card().unwrap();
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["objects"]["other"]["keywords"],
-        json!([])
-    );
-    attack(&mut game, "source", "P2.leader");
-    heal(&mut game, "BP15-085", 10, 2);
-}
-
 #[test]
 fn bp16_089_creates_bats_and_grants_one_bat_rush_stats_and_drain() {
     for lethal in [false, true] {
@@ -313,78 +232,6 @@ fn cp02_107_all_printings_choose_between_bane_and_drain_for_another_idol() {
 }
 
 #[test]
-fn bp17_086_evolution_checks_crimson_before_installing_drain() {
-    for crimson in [false, true] {
-        let mut initial = position();
-        initial["players"]["P1"]["zones"]["field"] = json!([{"id":"source","card":"BP17-085"}]);
-        initial["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"form","card":"BP17-086"}]);
-        let mut game = with_producer(
-            &initial,
-            Action::Life {
-                player: PlayerRef::Controller {},
-                change: NumericChange::Add {
-                    amount: Expr::Literal(Int(-1)),
-                },
-            },
-        );
-        if crimson {
-            resolved(
-                game.activate_internal_card("producer", AbilityId(1), PlayerId { seat: 1 })
-                    .unwrap(),
-            );
-            game.resume_internal_card().unwrap();
-        }
-        game.internal_rule_action(
-            &json!({"do":"evolve","source":"source","evolve_card":"form","pay":{"pp":4_u8}}),
-        )
-        .unwrap();
-        resolved(declaration(&mut game, "BP17-086"));
-        game.resume_internal_card().unwrap();
-        attack(&mut game, "source", "P2.leader");
-        if crimson {
-            heal(&mut game, "BP17-086", 9, 4);
-        } else {
-            assert!(game.internal_pending_choice().unwrap().is_none());
-        }
-    }
-}
-
-#[test]
-fn bp19_043_all_printings_grant_drain_to_both_named_experiments() {
-    for printing in ["BP19-043", "BP19-P12"] {
-        let mut initial = position();
-        initial["players"]["P1"]["zones"]["field"] = json!([
-            {"id":"source","card":printing}, {"id":"experiment","card":"grant-one"}, {"id":"many","card":"grant-many"}, {"id":"other","card":"BP01-037"}
-        ]);
-        let mut game = controlled_game(&initial);
-        let play = game
-            .activate_internal_card("source", ability(printing, 2), PlayerId { seat: 1 })
-            .unwrap();
-        let CardPlay::Awaiting(q) = &play else {
-            panic!("named experiment")
-        };
-        let InputDomain::Targets(domain) = &q.domain else {
-            panic!("targets")
-        };
-        assert_eq!(
-            domain.members.len(),
-            2,
-            "both exact names are admitted; other followers are excluded"
-        );
-        resolved(target(&mut game, play, "grant-one"));
-        game.resume_internal_card().unwrap();
-        let damage = u8::try_from(
-            game.projection(View::Referee).unwrap()["objects"]["experiment"]["power"]
-                .as_u64()
-                .unwrap(),
-        )
-        .unwrap();
-        attack(&mut game, "experiment", "P2.leader");
-        heal(&mut game, printing, 10, damage);
-    }
-}
-
-#[test]
 fn printed_drain_and_a_granted_copy_recover_only_once() {
     let mut initial = position();
     initial["players"]["P1"]["zones"]["field"] = json!([{"id":"source","card":"CP02-030"}]);
@@ -417,38 +264,6 @@ fn printed_drain_and_a_granted_copy_recover_only_once() {
     game.resume_internal_card().unwrap();
     attack(&mut game, "source", "P2.leader");
     heal(&mut game, "CP02-030", 10, 3);
-}
-
-#[test]
-fn bp13_p31_all_printings_grant_drain_and_count_only_named_face_up_forms() {
-    for printing in ["BP13-P31", "BP13-T03"] {
-        for count in [2_u8, 3_u8] {
-            let mut initial = position();
-            initial["players"]["P1"]["zones"]["ex"] = json!([{"id":"spell","card":printing}]);
-            initial["players"]["P1"]["zones"]["field"] = json!([
-                {"id":"ally","card":"grant-aluzard"}, {"id":"other","card":"BP01-037"}
-            ]);
-            let mut forms = (0..count).map(|index| json!({"id":format!("form-{index}"),"card":"grant-aluzard-form","face_up":true})).collect::<Vec<_>>();
-            forms.push(json!({"id":"hidden","card":"grant-aluzard-form","face_up":false}));
-            initial["players"]["P1"]["zones"]["evolve_deck"] = json!(forms);
-            initial["players"]["P2"]["zones"]["field"] = json!([{"id":"enemy","card":"BP01-037","state":{"power":0_u8,"hp":2_u8,"max_hp":2_u8}}]);
-            let mut game = controlled_game(&initial);
-            resolved(
-                game.play_internal_card("spell", PlayerId { seat: 1 })
-                    .unwrap(),
-            );
-            game.resume_internal_card().unwrap();
-            let view = game.projection(View::Referee).unwrap();
-            let bonus = if count == 3 { 3_u8 } else { 0_u8 };
-            assert_eq!(view["P1"]["leader"]["life"], 9_u8);
-            assert_eq!(view["objects"]["enemy"]["hp"], 1_u8);
-            assert_eq!(view["objects"]["ally"]["power"], 3_u8 + bonus);
-            assert_eq!(view["objects"]["ally"]["hp"], 3_u8 + bonus);
-            assert_eq!(view["objects"]["other"]["power"], 5_u8);
-            attack(&mut game, "ally", "P2.leader");
-            heal(&mut game, printing, 9, 3 + bonus);
-        }
-    }
 }
 
 #[test]

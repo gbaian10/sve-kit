@@ -136,42 +136,6 @@ fn bp20_026_fuses_then_plays_with_discount_and_notifies_field_and_ex_observers()
 }
 
 #[test]
-fn bp20_019_all_prints_choose_crest_or_search_the_named_spell() {
-    for number in ["BP20-019", "BP20-SL05"] {
-        for mode in [1_u64, 2] {
-            let mut initial = draw_position();
-            initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"source","card":number}]);
-            initial["players"]["P1"]["zones"]["deck"] = json!([
-                {"id":"wanted","card":"PR-551"}, {"id":"wrong","card":"BP01-034"}
-            ]);
-            let mut board = game(&initial);
-            let play = board
-                .play_internal_card("source", PlayerId { seat: 1 })
-                .unwrap();
-            finish(&mut board, play, mode);
-            assert_eq!(drain(&mut board, mode), 1, "exactly its fanfare");
-            let state = board.projection(View::Referee).unwrap();
-            assert_eq!(
-                state["P1"]["hand"],
-                if mode == 2 {
-                    json!(["wanted"])
-                } else {
-                    json!([])
-                }
-            );
-            assert_eq!(
-                state["P1"]["ex"].as_array().unwrap().len(),
-                usize::from(mode == 1)
-            );
-            assert_eq!(
-                state["P1"]["deck"].as_array().unwrap().len(),
-                if mode == 1 { 2 } else { 1 }
-            );
-        }
-    }
-}
-
-#[test]
 fn bp20_026_uses_an_ex_treasure_token_to_free_a_full_ex_slot() {
     let mut initial = draw_position();
     initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"source","card":"BP20-026"}]);

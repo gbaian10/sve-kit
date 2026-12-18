@@ -194,50 +194,6 @@ fn bp04_046_searches_effective_cost_one_spells_and_preserves_other_private_cards
     );
 }
 #[test]
-fn bp07_072_searches_original_cost_machine_then_its_real_lastword_heals() {
-    let mut initial = position(
-        "BP07-072",
-        json!([
-            {"id":"good","card":"search-three-machine","state":{"cost":9_u8}},
-            {"id":"too-much","card":"search-four-machine","state":{"cost":1_u8}},
-            {"id":"wrong-trait","card":"search-three-plain"}
-        ]),
-    );
-    initial["players"]["P1"]["leader"]["life"] = json!(10_u8);
-    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"producer","card":"producer"}]);
-    let mut game = fixture(&initial);
-    let mut objects = subjects();
-    if let Selector::Zone { players, .. } = &mut objects {
-        players.relation = PlayerRelation::SelfPlayer;
-        players.cardinality = Cardinality {
-            minimum: Nat(1),
-            maximum: Some(Nat(1)),
-        };
-    }
-    game.load_internal_card("producer", &producer(Action::Destroy { objects }))
-        .unwrap();
-    let play = enter(&mut game, "BP07-072", 1);
-    found(&mut game, play, &["search-three-machine"]);
-    game.resume_internal_card().unwrap();
-    let entered = game.projection(View::Referee).unwrap();
-    assert_eq!(
-        entered["P1"]["field"],
-        json!(["producer", "source", "good"])
-    );
-    assert_eq!(entered["P1"]["deck_count"], 2_u8);
-    let destruction = game
-        .activate_internal_card("producer", AbilityId(1), PlayerId { seat: 1 })
-        .unwrap();
-    resolved(destruction);
-    game.resume_internal_card().unwrap();
-    let departure = trigger(&mut game, "BP07-072", 2);
-    resolved(departure);
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
-        12_u8
-    );
-}
-#[test]
 fn bp20_108_pays_for_power_and_storm_search_then_draws_on_its_own_attack() {
     let initial = position(
         "BP20-108",

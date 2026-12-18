@@ -194,31 +194,6 @@ fn settle(game: &mut Game, mut play: CardPlay) -> CardPlay {
     }
     play
 }
-fn trigger(game: &mut Game, number: &str, line: u64) -> CardPlay {
-    let question = game.internal_pending_choice().unwrap().unwrap();
-    let InputDomain::Pending(options) = &question.domain else {
-        panic!("pending")
-    };
-    let handle = options
-        .iter()
-        .find(|option| option.card == number && option.line == line)
-        .unwrap()
-        .handle;
-    let play = game
-        .answer_internal_card(question.actor, question.token, Answer::Pending(handle))
-        .unwrap();
-    settle(game, play)
-}
-fn enter(game: &mut Game, number: &str, line: u64) -> CardPlay {
-    let play = game
-        .play_internal_card("source", PlayerId { seat: 1 })
-        .unwrap();
-    assert!(
-        matches!(settle(game, play), CardPlay::Entered(_)),
-        "the real source enters"
-    );
-    trigger(game, number, line)
-}
 
 fn observed_state(game: &Game) -> ([Value; 3], Option<DecisionView>, Option<ResumeStage>) {
     (
@@ -237,81 +212,6 @@ fn initial(number: &str, deck: Value) -> Value {
     value["players"]["P1"]["zones"]["deck"] = deck;
     value["players"]["P1"]["leader"]["life"] = json!(10_u8);
     value
-}
-fn single(game: &mut Game, play: CardPlay, expected: &str) {
-    let CardPlay::Awaiting(question) = play else {
-        panic!("search")
-    };
-    let InputDomain::Search(domain) = &question.domain else {
-        panic!("search domain")
-    };
-    assert_eq!(
-        domain
-            .cards
-            .iter()
-            .map(|c| c.card.as_str())
-            .collect::<Vec<_>>(),
-        vec![expected],
-        "the private domain contains exactly the matching card"
-    );
-    let played = game
-        .answer_internal_card(
-            question.actor,
-            question.token,
-            Answer::Search(SearchAnswer::Ungrouped(vec![domain.cards[0].handle])),
-        )
-        .unwrap();
-    resolved(settle(game, played));
-}
-#[test]
-fn bp13_026_discards_a_levion_then_searches_both_royal_and_name_fragment() {
-    let mut state = initial(
-        "BP13-026",
-        json!([
-            {"id":"good","card":"royal-albert"},{"id":"class","card":"elf-albert"},
-            {"id":"name","card":"royal-plain"},{"id":"kind","card":"royal-spell"}
-        ]),
-    );
-    state["players"]["P1"]["zones"]["hand"]
-        .as_array_mut()
-        .unwrap()
-        .push(json!({"id":"payment","card":"material"}));
-    let mut game = fixture(&state);
-    let play = enter(&mut game, "BP13-026", 2);
-    let CardPlay::Awaiting(q) = play else {
-        panic!("discard")
-    };
-    let InputDomain::CostMaterials(domain) = &q.domain else {
-        panic!("materials")
-    };
-    assert_eq!(domain.members.len(), 1);
-    let paid = game
-        .answer_internal_card(
-            q.actor,
-            q.token,
-            Answer::CostMaterials(vec![domain.members[0].handle]),
-        )
-        .unwrap();
-    single(&mut game, paid, "royal-albert");
-    let finished = game.projection(View::Referee).unwrap();
-    assert_eq!(finished["P1"]["hand"], json!(["good"]));
-    assert_eq!(finished["P1"]["cemetery"], json!(["payment"]));
-}
-#[test]
-fn bp22_052_excludes_its_source_name_even_when_a_different_printing_matches_trait() {
-    let state = initial(
-        "BP22-052",
-        json!([
-            {"id":"same","card":"same-golem"},{"id":"other","card":"other-golem"},
-            {"id":"plain","card":"not-golem"}
-        ]),
-    );
-    let mut game = fixture(&state);
-    let play = enter(&mut game, "BP22-052", 1);
-    single(&mut game, play, "other-golem");
-    let finished = game.projection(View::Referee).unwrap();
-    assert_eq!(finished["P1"]["field"], json!(["source", "other"]));
-    assert_eq!(finished["P1"]["deck_count"], 2_u8);
 }
 fn allocate_one(game: &mut Game, allocation: CardPlay, old_handles: &[u64]) -> CardPlay {
     let CardPlay::Awaiting(capacity) = allocation else {

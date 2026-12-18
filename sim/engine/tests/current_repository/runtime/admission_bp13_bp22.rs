@@ -4,25 +4,6 @@ use super::admission_bp_cp_fixture::{
 use super::*;
 
 #[test]
-fn bp15_122_creates_an_artifact_for_each_enemy_follower() {
-    let mut initial = position("BP15-122");
-    initial["players"]["P2"]["zones"]["field"] =
-        json!([{"id":"enemy-a","card":"BP01-037"},{"id":"enemy-b","card":"BP01-037"}]);
-    let mut board = game(&initial);
-    play(&mut board, "source");
-    let state = board.projection(View::Referee).unwrap();
-    let tokens = state["P1"]["field"].as_array().unwrap();
-    assert_eq!(tokens.len(), 2_usize);
-    for token in tokens {
-        let id = token.as_str().unwrap();
-        assert_eq!(state["objects"][id]["card"], "BP05-T04");
-        assert_eq!(state["objects"][id]["power"], 3_u8);
-        assert_eq!(state["objects"][id]["hp"], 1_u8);
-        assert!(keyword(&state, id, "突進"));
-    }
-}
-
-#[test]
 fn bp18_057_hand_play_draws_and_moves_to_ex_then_activates_there() {
     let mut initial = position("BP18-057");
     initial["players"]["P2"]["zones"]["field"] = json!([{"id":"enemy","card":"BP01-037"}]);

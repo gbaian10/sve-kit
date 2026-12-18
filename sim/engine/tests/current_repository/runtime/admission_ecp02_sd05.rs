@@ -1,26 +1,5 @@
-use super::admission_fixture::{enter, finish, position};
+use super::admission_fixture::{finish, position};
 use super::*;
-
-#[test]
-fn sd05_005_creates_one_bat_and_grants_it_drain_from_the_live_source() {
-    let mut game = game(&position("SD05-005"));
-    enter(&mut game);
-    let state = game.projection(View::Referee).unwrap();
-    let field = state["P1"]["field"].as_array().unwrap();
-    assert_eq!(field.len(), 2);
-    let bat = field
-        .iter()
-        .find(|id| id.as_str() != Some("source"))
-        .unwrap()
-        .as_str()
-        .unwrap();
-    assert!(
-        state["objects"][bat]["keywords"]
-            .as_array()
-            .unwrap()
-            .contains(&json!("ドレイン"))
-    );
-}
 
 #[test]
 fn ecp02_039_whole_activation_pays_three_distinct_traits_then_heals_draws_and_recovers_pp() {

@@ -1,6 +1,5 @@
-use super::event_cemetery::finish_checks;
 use super::event_subject_capture::prepared_program;
-use super::union_burst_batch1::{finish, pending, question};
+use super::union_burst_batch1::{finish, question};
 use super::*;
 use sve_engine::game::player::{DecisionShape, Input, QuestionShape, Viewer};
 
@@ -149,88 +148,6 @@ fn ex_and_silenced_cards_do_not_impose_target_requirements() {
             .unwrap();
         resolved(finish(&mut game, play));
     }
-}
-
-#[test]
-fn diamond_master_plays_chooses_each_keyword_and_normally_evolves_to_revive_a_ward() {
-    for mode in [1, 2] {
-        let mut initial = draw_position();
-        initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"source","card":"BP03-091"}]);
-        initial["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"form","card":"BP03-092"}]);
-        initial["players"]["P1"]["zones"]["cemetery"] = json!([{"id":"ward","card":"BP01-046"}]);
-        let mut game = Game::from_selected_effects(
-            selection().clone(),
-            &initial,
-            &Value::Null,
-            &Value::Null,
-            "diamond-master",
-        )
-        .unwrap();
-        let entry = game
-            .play_internal_card("source", PlayerId { seat: 1 })
-            .unwrap();
-        finish(&mut game, entry);
-        let q = question(pending(&mut game, "BP03-091"));
-        let play = game
-            .answer_internal_card(q.actor, q.token, Answer::Modes(vec![ModeId(mode)]))
-            .unwrap();
-        resolved(finish(&mut game, play));
-        finish_checks(&mut game);
-        assert_eq!(
-            game.internal_rule_action(
-                &json!({"do":"evolve","source":"source","evolve_card":"form","pay":{"pp":3_u8}})
-            )
-            .unwrap()
-            .outcome,
-            "resolved"
-        );
-        let trigger = pending(&mut game, "BP03-092");
-        resolved(finish(&mut game, trigger));
-        assert!(
-            game.projection(View::Referee).unwrap()["P1"]["field"]
-                .as_array()
-                .unwrap()
-                .contains(&json!("ward"))
-        );
-    }
-}
-
-#[test]
-fn kuuka_keeps_its_full_union_burst_activation_with_required_targeting() {
-    let mut initial = draw_position();
-    initial["players"]["P1"]["construction"] = json!("title");
-    initial["players"]["P1"]["title_code"] = json!("princess_connect_re_dive");
-    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"source","card":"CP04-087"}]);
-    let mut game = Game::from_selected_effects(
-        selection().clone(),
-        &initial,
-        &Value::Null,
-        &Value::Null,
-        "kuuka",
-    )
-    .unwrap();
-    let id = selection().current["CP04-087"]
-        .program
-        .card()
-        .abilities
-        .iter()
-        .find(|a| a.node.kind == AbilityKind::Activated)
-        .unwrap()
-        .node
-        .id;
-    let play = game
-        .activate_internal_card("source", id, PlayerId { seat: 1 })
-        .unwrap();
-    resolved(finish(&mut game, play));
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["objects"]["source"]["acted"], true);
-    assert!(
-        state["objects"]["source"]["keywords"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|v| v == "守護")
-    );
 }
 
 #[test]

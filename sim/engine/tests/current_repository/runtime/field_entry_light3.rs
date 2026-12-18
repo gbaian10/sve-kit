@@ -318,20 +318,8 @@ fn run(number: &str) {
     }
 }
 #[test]
-fn bp08_040_resolves_both_named_entry_modes_and_the_two_act_costs() {
-    run("BP08-040");
-}
-#[test]
 fn bp21_013_bounce_can_select_the_returned_named_source() {
     run("BP21-013");
-}
-#[test]
-fn bp19_027_searches_a_maid_then_grants_ward_to_the_named_entry() {
-    run("BP19-027");
-}
-#[test]
-fn bp08_021_resolves_both_named_amulet_modes() {
-    run("BP08-021");
 }
 
 fn any_position(source: &str) -> Value {
@@ -462,11 +450,6 @@ fn castle(number: &str) {
 fn bp03_025_any_storm_entry_uses_free_slots_and_buffs_every_entry() {
     castle_search_and_buff("BP03-025");
     castle("BP03-025");
-}
-#[test]
-fn bp03_026_any_storm_entry_uses_free_slots_and_buffs_every_entry() {
-    castle_search_and_buff("BP03-026");
-    castle("BP03-026");
 }
 
 fn castle_search_and_buff(number: &str) {

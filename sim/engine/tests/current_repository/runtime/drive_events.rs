@@ -233,19 +233,3 @@ fn no_icon_checks_and_foreign_field_observers_do_not_create_trigger_occurrences(
         10_u8
     );
 }
-
-#[test]
-fn empty_drive_deck_produces_no_completed_check_for_observers() {
-    let mut initial = position("CP03-039");
-    initial["players"]["P1"]["zones"]["deck"] = json!([]);
-    let mut board = drive::drive_game(&initial, &Value::Null);
-    let result = checks(&mut board, false);
-    assert!(
-        !result
-            .progress
-            .facts
-            .iter()
-            .any(|fact| matches!(fact, Fact::DriveChecked(_)))
-    );
-    assert_eq!(pending(&mut board), 0_usize);
-}

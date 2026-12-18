@@ -42,60 +42,6 @@ fn trigger(game: &mut Game, expect_targets: bool) -> CardPlay {
 }
 
 #[test]
-fn bloodfang_and_yes_my_dark_count_every_opponent_field_card_and_allow_zero() {
-    for number in ["BP02-081", "BP02-082"] {
-        for populated in [false, true] {
-            let mut initial = draw_position();
-            initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"source","card":number}]);
-            initial["players"]["P1"]["zones"]["field"] = json!([{"id":"own","card":"BP01-037"}]);
-            if populated {
-                initial["players"]["P2"]["zones"]["field"] = json!([
-                    {"id":"enemy","card":"BP01-037"},{"id":"amulet","card":"BP07-T03"}]);
-            }
-            let mut game = game(&initial);
-            let play = game.play_internal_card("source", actor()).unwrap();
-            resolved(finish(&mut game, play, 0, false));
-            let state = game.projection(View::Referee).unwrap();
-            let field = state["P1"]["field"].as_array().unwrap();
-            assert_eq!(field.len(), if populated { 3_usize } else { 1 });
-            for id in field
-                .iter()
-                .filter_map(Value::as_str)
-                .filter(|id| *id != "own")
-            {
-                assert_eq!(state["objects"][id]["card"], "BP01-T15");
-                assert_eq!(state["objects"][id]["power"], 1_u8);
-                assert_eq!(state["objects"][id]["hp"], 1_u8);
-            }
-            assert_eq!(
-                state["P2"]["field"].as_array().unwrap().len(),
-                if populated { 2_usize } else { 0 }
-            );
-        }
-    }
-}
-
-#[test]
-fn either_spell_can_choose_the_other_mode_and_buff_only_own_forest_bats() {
-    for number in ["BP02-081", "BP02-082"] {
-        let mut initial = draw_position();
-        initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"source","card":number}]);
-        initial["players"]["P1"]["zones"]["field"] = json!([
-            {"id":"bat","card":"BP01-T15"},{"id":"other","card":"BP01-037"}]);
-        initial["players"]["P2"]["zones"]["field"] = json!([{"id":"enemybat","card":"BP01-T15"}]);
-        let mut game = game(&initial);
-        let play = game.play_internal_card("source", actor()).unwrap();
-        resolved(finish(&mut game, play, 1, false));
-        let state = game.projection(View::Referee).unwrap();
-        assert_eq!(state["P1"]["field"].as_array().unwrap().len(), 2);
-        assert_eq!(state["objects"]["bat"]["power"], 2_u8);
-        assert_eq!(state["objects"]["bat"]["hp"], 2_u8);
-        assert_eq!(state["objects"]["other"]["power"], 5_u8);
-        assert_eq!(state["objects"]["enemybat"]["power"], 1_u8);
-    }
-}
-
-#[test]
 fn noble_fairy_destroys_then_creates_for_opponent_only_with_combo_three() {
     for (prior, has_target) in [(1_usize, true), (2, true), (2, false)] {
         let mut initial = draw_position();

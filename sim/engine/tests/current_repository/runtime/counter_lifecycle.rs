@@ -113,63 +113,6 @@ fn snow_white_and_printing_use_the_departed_counter_and_return_without_that_coun
     }
 }
 
-#[test]
-fn winged_prince_adds_only_to_the_successful_new_ex_generation_and_may_decline() {
-    for full in [false, true] {
-        for accept in [false, true] {
-            let mut initial = draw_position();
-            initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"source","card":"BP03-102"}]);
-            initial["players"]["P1"]["zones"]["field"] = json!([]);
-            initial["players"]["P1"]["zones"]["cemetery"] =
-                json!([{"id":"recovered","card":"BP03-004"}]);
-            initial["players"]["P1"]["zones"]["ex"] = if full {
-                json!([
-                    {"id":"ex-1","card":"BP03-004"}, {"id":"ex-2","card":"BP03-004"},
-                    {"id":"ex-3","card":"BP03-004"}, {"id":"ex-4","card":"BP03-004"},
-                    {"id":"ex-5","card":"BP03-004"}
-                ])
-            } else {
-                json!([])
-            };
-            let mut game = game(&initial);
-            let play = game.play_internal_card("source", PLAYER).unwrap();
-            finish(&mut game, play, accept);
-            finish_checks(&mut game);
-            trigger(&mut game, "BP03-102", 2, accept);
-            let view = game.projection(View::Referee).unwrap();
-            assert_eq!(view["P1"]["pp"]["current"], 5_u8);
-            if full {
-                assert_eq!(view["P1"]["cemetery"], json!(["recovered"]));
-                assert_eq!(view["objects"]["recovered"]["generation"], 0_u8);
-            } else {
-                assert_eq!(view["P1"]["ex"], json!(["recovered"]));
-                assert_eq!(view["objects"]["recovered"]["generation"], 1_u8);
-            }
-            assert_eq!(
-                view["objects"]["recovered"]["counters"]["童話カウンター"]
-                    .as_u64()
-                    .unwrap_or(0),
-                u64::from(accept && !full)
-            );
-        }
-    }
-}
-
-#[test]
-fn aluzard_and_printing_gain_two_dormancy_counters_only_on_the_new_ex_generation() {
-    for number in ["BP13-071", "BP13-SL15"] {
-        let mut game = departed(number, "休眠カウンター", 99);
-        trigger(&mut game, number, 4, true);
-        let view = game.projection(View::Referee).unwrap();
-        assert_eq!(view["P2"]["ex"], json!(["victim"]));
-        assert_eq!(view["objects"]["victim"]["generation"], 2_u8);
-        assert_eq!(
-            view["objects"]["victim"]["counters"]["休眠カウンター"],
-            2_u8
-        );
-    }
-}
-
 fn dormancy_position(number: &str, count: u8) -> Value {
     let mut initial = draw_position();
     initial["players"]["P1"]["zones"]["hand"] = json!([]);

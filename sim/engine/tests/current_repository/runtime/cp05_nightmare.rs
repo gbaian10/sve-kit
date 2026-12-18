@@ -154,30 +154,6 @@ fn nio_reduces_an_enemy_again_at_final_limit_break() {
 }
 
 #[test]
-fn evolved_ferry_draws_one_at_her_evolution() {
-    let mut initial = field("CP05-076");
-    initial["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"form","card":"CP05-GBF50"}]);
-    initial["players"]["P1"]["zones"]["deck"] = json!([{"id":"drawn","card":"BP01-171"}]);
-    let mut game = game(&initial);
-    evolve(&mut game);
-    resolved(pending(&mut game, "CP05-GBF50", 3));
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["P1"]["hand"],
-        json!(["drawn"])
-    );
-}
-
-#[test]
-fn danua_uses_her_one_pp_printed_evolution_cost() {
-    let mut game = game(&danua());
-    evolve(&mut game);
-    let view = game.projection(View::Referee).unwrap();
-    assert_eq!(view["P1"]["pp"]["current"], 9_u8);
-    assert_eq!(view["objects"]["source"]["power"], 2_u8);
-    assert_eq!(view["objects"]["source"]["max_hp"], 2_u8);
-}
-
-#[test]
 fn evolved_danua_searches_by_both_granblue_type_and_printed_cost() {
     let mut initial = danua();
     initial["players"]["P1"]["zones"]["deck"] = json!([

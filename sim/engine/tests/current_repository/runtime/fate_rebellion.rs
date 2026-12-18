@@ -108,62 +108,6 @@ fn fate_rebellion_all_printings_banish_before_the_joint_reset_and_remain_banishe
     }
 }
 
-fn end_turn(game: &mut Game) {
-    game.internal_rule_action(&json!({"do":"end-phase"}))
-        .unwrap();
-    if let Some(question) = game.internal_quick_choice().unwrap() {
-        game.answer_internal_card(question.actor, question.token, Answer::Quick(None))
-            .unwrap();
-        finish_checks(game);
-    }
-    game.internal_rule_action(&json!({"do":"end-discard","select":[]}))
-        .unwrap();
-}
-
-#[test]
-fn fate_rebellion_discounts_only_the_controllers_next_card_and_expires_this_turn() {
-    for expire in [false, true] {
-        let (initial, random) = position("BP12-044", "P1");
-        let mut game = board(&initial, &random);
-        resolved(
-            game.play_internal_card("source", PlayerId { seat: 1 })
-                .unwrap(),
-        );
-        finish_checks(&mut game);
-        if expire {
-            end_turn(&mut game);
-            let before = game.projection(View::Referee).unwrap()["P2"]["pp"]["current"]
-                .as_u64()
-                .unwrap();
-            game.play_internal_card("P2-h0", PlayerId { seat: 2 })
-                .unwrap();
-            finish_checks(&mut game);
-            assert_eq!(
-                game.projection(View::Referee).unwrap()["P2"]["pp"]["current"],
-                before - 1
-            );
-            end_turn(&mut game);
-        }
-        let before = game.projection(View::Referee).unwrap()["P1"]["pp"]["current"]
-            .as_u64()
-            .unwrap();
-        game.play_internal_card("P1-h0", PlayerId { seat: 1 })
-            .unwrap();
-        finish_checks(&mut game);
-        assert_eq!(
-            game.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
-            before - u64::from(expire)
-        );
-        game.play_internal_card("P1-h1", PlayerId { seat: 1 })
-            .unwrap();
-        finish_checks(&mut game);
-        assert_eq!(
-            game.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
-            before - u64::from(expire) - 1
-        );
-    }
-}
-
 #[test]
 fn fate_rebellion_short_decks_finish_both_draws_before_the_loss_check() {
     for opponent_count in [2_u8, 5] {

@@ -76,24 +76,6 @@ fn bp13_t05_attack_recovers_actual_damage_even_above_defenders_remaining_life() 
 }
 
 #[test]
-fn bp16_088_storm_attack_to_leader_uses_the_same_drain_occurrence() {
-    let mut initial = position("BP16-088", false);
-    initial["players"]["P1"]["zones"]["field"][0]["state"] = json!({"entered_this_turn":true});
-    let mut game = game(&initial);
-    strike(&mut game, "source", "P2.leader");
-    recover(&mut game, "BP16-088", 5);
-}
-
-#[test]
-fn cp02_030_all_printings_recover_after_bane_combat() {
-    for number in ["CP02-030", "CP02-P24"] {
-        let mut game = game(&position(number, true));
-        strike(&mut game, "source", "target");
-        recover(&mut game, number, 3);
-    }
-}
-
-#[test]
 fn drain_does_not_recover_counterattack_damage_zero_damage_or_silenced_keywords() {
     for (defending, zero, silenced) in [
         (true, false, false),

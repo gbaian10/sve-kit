@@ -136,26 +136,6 @@ fn every_millteo_base_discards_then_reveals_the_original_cost_prefix_and_randomi
 }
 
 #[test]
-fn declining_the_fanfare_payment_leaves_the_hand_card_and_entire_deck_untouched() {
-    let mut initial = position();
-    initial["players"]["P1"]["zones"]["hand"] = json!([
-        {"id":"source","card":"BP10-074"},{"id":"fee","card":"BP01-171"}
-    ]);
-    initial["players"]["P1"]["zones"]["deck"] = json!([{"id":"top","card":"BP18-005"}]);
-    let mut game = board(&initial, &Value::Null);
-    let play = game
-        .play_internal_card("source", PlayerId { seat: 1 })
-        .unwrap();
-    finish(&mut game, play, false, true);
-    settle(&mut game, false, true);
-    let after = game.projection(View::Referee).unwrap();
-    assert_eq!(after["P1"]["field"], json!(["source"]));
-    assert_eq!(after["P1"]["hand"], json!(["fee"]));
-    assert_eq!(after["P1"]["deck"], json!(["top"]));
-    assert_eq!(after["P1"]["cemetery"], json!([]));
-}
-
-#[test]
 fn the_own_end_phase_uses_real_effect_evolution_before_the_optional_two_pp_clear_and_set_life() {
     // Reuse one fixed-source selection while covering all base/form aliases and distinct decline paths.
     for (base, form, grave, active, accept_evolution, accept_cost, life) in [

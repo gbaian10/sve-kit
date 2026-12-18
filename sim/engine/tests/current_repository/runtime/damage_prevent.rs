@@ -130,47 +130,6 @@ fn invoke_producer(game: &mut Game) -> Progress {
 }
 
 #[test]
-fn bp05_108_all_printings_protect_only_their_own_leader_and_preserve_quick_activation() {
-    for printing in ["BP05-108", "PR-163", "SP01-050", "SP01-SL50"] {
-        let mut initial = draw_position();
-        initial["players"]["P1"]["zones"]["field"] = json!([{"id":"angel","card":printing}]);
-        let mut game = with_producer(&initial, all_leaders_damage());
-        let progress = invoke_producer(&mut game);
-        assert_eq!(
-            progress
-                .facts
-                .iter()
-                .filter(|fact| matches!(fact, Fact::Damage(_)))
-                .count(),
-            1,
-            "prevention produces no zero-damage event"
-        );
-        assert!(
-            progress.receipts.values().any(|outcome| matches!(outcome,
-                InstructionOutcome::Damage(quantity)
-                    if quantity.requested == Int(4) && quantity.actual == Nat(2)
-            )),
-            "the receipt counts only the one actual two-damage hit"
-        );
-        game.resume_internal_card().unwrap();
-        let protected = game.projection(View::Referee).unwrap();
-        assert_eq!(protected["P1"]["leader"]["life"], 20_u8);
-        assert_eq!(protected["P2"]["leader"]["life"], 18_u8);
-        resolved(
-            game.activate_internal_card("angel", AbilityId(4), PlayerId { seat: 1 })
-                .unwrap(),
-        );
-        game.resume_internal_card().unwrap();
-        let activated = game.projection(View::Referee).unwrap();
-        assert_eq!(
-            activated["objects"]["angel"]["acted"], true,
-            "the real activated ability still pays act"
-        );
-        assert_eq!(activated["P2"]["leader"]["life"], 16_u8);
-    }
-}
-
-#[test]
 fn bp05_108_silence_and_actual_departure_remove_the_leader_shield() {
     let mut initial = draw_position();
     initial["players"]["P1"]["zones"]["field"] =
@@ -228,40 +187,6 @@ fn bp05_108_silence_and_actual_departure_remove_the_leader_shield() {
             if destroy { 18_u8 } else { 20_u8 }
         );
         assert_eq!(state["P2"]["leader"]["life"], 18_u8);
-    }
-}
-
-#[test]
-fn bp06_021_all_printings_buff_and_gain_rush_before_preventing_combat_damage() {
-    for printing in ["BP06-021", "BP06-P06"] {
-        let mut initial = draw_position();
-        initial["players"]["P1"]["zones"]["field"] = json!([{"id":"samurai","card":printing}]);
-        initial["players"]["P2"]["zones"]["field"] =
-            json!([{"id":"enemy","card":"BP01-037","state":{"acted":true}}]);
-        let mut game = rules_game(&initial);
-        resolved(
-            game.activate_internal_card("samurai", AbilityId(4), PlayerId { seat: 1 })
-                .unwrap(),
-        );
-        game.resume_internal_card().unwrap();
-        let before = game.projection(View::Referee).unwrap();
-        assert_eq!(before["objects"]["samurai"]["power"], 2_u8);
-        assert_eq!(before["objects"]["samurai"]["hp"], 2_u8);
-        assert_eq!(before["objects"]["samurai"]["keywords"], json!(["突進"]));
-        assert_eq!(before["P1"]["pp"]["current"], 8_u8);
-        game.internal_rule_action(&json!({"do":"attack","attacker":"samurai","target":"enemy"}))
-            .unwrap();
-        pass_quick(&mut game);
-        let after = game.projection(View::Referee).unwrap();
-        assert_eq!(
-            after["objects"]["samurai"]["damage"], 0_u8,
-            "five combat damage was prevented even with a typed numeric layer"
-        );
-        assert_eq!(after["objects"]["samurai"]["hp"], 2_u8);
-        assert_eq!(
-            after["objects"]["enemy"]["damage"], 2_u8,
-            "prevention does not suppress outgoing damage"
-        );
     }
 }
 

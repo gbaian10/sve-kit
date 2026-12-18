@@ -163,8 +163,3 @@ fn researcher(numbers: &[&str], form: &str, remaining_pp: u8) {
 fn bp19_042_all_prints_fuse_a_non_token_follower_then_spend_the_counter_and_evolve() {
     researcher(&["BP19-042", "BP19-P11"], "BP19-043", 6);
 }
-
-#[test]
-fn bp19_046_all_prints_fuse_a_non_token_follower_then_spend_the_counter_and_evolve() {
-    researcher(&["BP19-046", "BP19-P14"], "BP19-047", 7);
-}

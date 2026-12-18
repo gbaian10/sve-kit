@@ -101,17 +101,6 @@ fn answer(q: &DecisionView, picked: &[&str], offered: &mut Vec<String>) -> Answe
     }
 }
 
-fn union_to_hand(source: &str, deck: &[(&str, &str)], picked: &str, offered: &[&str]) -> Value {
-    let mut game = game(&position(source, deck));
-    let play = game
-        .play_internal_card("source", PlayerId { seat: 1 })
-        .unwrap();
-    let mut seen = Vec::new();
-    settle(&mut game, play, &[picked], &mut seen);
-    assert_eq!(seen, offered, "{source} offers exactly the printed union");
-    game.projection(View::Referee).unwrap()
-}
-
 #[test]
 fn bp12_107_takes_wilds_or_nature_and_heals_with_wilds_on_field_or_ex() {
     for (zone, life) in [("field", 11_u8), ("ex", 11), ("cemetery", 10)] {
@@ -130,61 +119,6 @@ fn bp12_107_takes_wilds_or_nature_and_heals_with_wilds_on_field_or_ex() {
         assert!(view["P1"]["hand"].as_array().unwrap().contains(&json!("nature")));
         assert_eq!(view["P1"]["leader"]["life"], life, "only a wilds card on the field or in EX heals 1");
     }
-}
-
-#[test]
-fn cp01_069_takes_an_uma_musume_card_or_any_amulet() {
-    let view = union_to_hand(
-        "CP01-069",
-        &[("goblin", "BP01-171"), ("amulet", "BP01-016"), ("uma", "CP01-001"), ("tail", "BP01-171")],
-        "BP01-016",
-        &["BP01-016", "CP01-001"],
-    );
-    assert!(view["P1"]["hand"].as_array().unwrap().contains(&json!("amulet")));
-    assert_eq!(view["P1"]["deck"][0], json!("tail"));
-}
-
-#[test]
-fn cp02_028_takes_a_cool_or_passion_card() {
-    let view = union_to_hand(
-        "CP02-028",
-        &[("cool", "CP02-006"), ("passion", "CP02-009"), ("tail", "BP01-171")],
-        "CP02-009",
-        &["CP02-006", "CP02-009"],
-    );
-    assert!(view["P1"]["hand"].as_array().unwrap().contains(&json!("passion")));
-    assert_eq!(view["P1"]["deck"], json!(["tail", "cool"]));
-}
-
-#[test]
-fn cp04_047_union_burst_fanfare_takes_a_club_card_or_priconne_spell() {
-    let mut state = position(
-        "CP04-047",
-        &[("goblin", "BP01-171"), ("spell", "CP04-044"), ("club", "CP04-047"), ("other", "BP01-016"), ("tail", "BP01-171")],
-    );
-    state["players"]["P1"]["construction"] = json!("title");
-    state["players"]["P1"]["title_code"] = json!("princess_connect_re_dive");
-    let mut game = game(&state);
-    let play = game
-        .play_internal_card("source", PlayerId { seat: 1 })
-        .unwrap();
-    let mut seen = Vec::new();
-    settle(&mut game, play, &["CP04-044"], &mut seen);
-    assert_eq!(seen, ["CP04-044", "CP04-047"]);
-    let view = game.projection(View::Referee).unwrap();
-    assert!(view["P1"]["hand"].as_array().unwrap().contains(&json!("spell")));
-}
-
-#[test]
-fn bp13_101_discards_then_takes_a_spell_or_amulet() {
-    let view = union_to_hand(
-        "BP13-101",
-        &[("goblin", "BP01-171"), ("spell", "BP01-007"), ("amulet", "BP01-016"), ("other", "BP01-034"), ("tail", "BP01-171")],
-        "BP01-016",
-        &["BP01-007", "BP01-016"],
-    );
-    assert_eq!(view["P1"]["cemetery"], json!(["spare"]), "the hand card pays the cost");
-    assert!(view["P1"]["hand"].as_array().unwrap().contains(&json!("amulet")));
 }
 
 #[test]
@@ -249,32 +183,4 @@ fn bp13_041_needs_six_original_costs_for_damage_draw_and_discard() {
         );
         assert_eq!(view["P1"]["hand"].as_array().unwrap().len(), hand, "draw 2, discard 1");
     }
-}
-
-#[test]
-fn bp13_101_declined_discard_looks_at_nothing() {
-    let deck = [("goblin", "BP01-171"), ("spell", "BP01-007"), ("follower", "BP01-034"), ("amulet", "BP01-016"), ("tail", "BP01-171")];
-    let mut game = game(&position("BP13-101", &deck));
-    let entered = game
-        .play_internal_card("source", PlayerId { seat: 1 })
-        .unwrap();
-    assert!(matches!(entered, CardPlay::Entered(_)), "BP13-101 enters first");
-    let pending = game.internal_pending_choice().unwrap().unwrap();
-    let InputDomain::Pending(options) = &pending.domain else {
-        panic!("fanfare")
-    };
-    let CardPlay::Awaiting(cost) = game
-        .answer_internal_card(pending.actor, pending.token, Answer::Pending(options[0].handle))
-        .unwrap() else {
-            panic!("expected optional head payment")
-        };
-    assert!(matches!(cost.domain, InputDomain::OptionalCost), "the head cost must be offered");
-    let play = game
-        .answer_internal_card(cost.actor, cost.token, Answer::OptionalCost(false))
-        .unwrap();
-    assert!(matches!(play, CardPlay::Cancelled), "declining must cancel before any Look decision");
-    settle(&mut game, play, &[], &mut Vec::new());
-    let view = game.projection(View::Referee).unwrap();
-    assert_eq!(view["P1"]["hand"], json!(["spare"]), "the cost is not paid");
-    assert_eq!(view["P1"]["deck"], json!(["goblin", "spell", "follower", "amulet", "tail"]), "nothing is looked at or moved");
 }

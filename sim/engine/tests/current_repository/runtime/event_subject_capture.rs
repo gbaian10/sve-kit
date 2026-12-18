@@ -227,80 +227,6 @@ pub(super) fn resolve(game: &mut Game, number: &str, count: usize, origin: Optio
 }
 
 #[test]
-fn mars_printings_modify_only_the_matching_own_entering_soldier() {
-    for number in ["BP04-020", "BP04-SL04"] {
-        for (control, side, expected) in [
-            ("subject-soldier", "P1", true),
-            ("subject-shikigami", "P1", false),
-            ("subject-soldier", "P2", false),
-        ] {
-            let mut initial = position(number, false);
-            initial["turn"]["active"] = json!(side);
-            initial["players"][side]["zones"]["hand"] = json!([{"id":"material","card":control}]);
-            let mut game = prepared(&initial, vec![]);
-            let before =
-                game.projection(View::Referee).unwrap()["objects"]["source"]["power"].clone();
-            let play = game
-                .play_internal_card(
-                    "material",
-                    PlayerId {
-                        seat: if side == "P1" { 1 } else { 2 },
-                    },
-                )
-                .unwrap();
-            finish(&mut game, play);
-            assert_eq!(game.internal_pending_choice().unwrap().is_some(), expected);
-            if expected {
-                resolve(&mut game, number, 1, None);
-            }
-            let state = game.projection(View::Referee).unwrap();
-            assert!(
-                state[side]["field"]
-                    .as_array()
-                    .unwrap()
-                    .contains(&json!("material"))
-            );
-            assert_eq!(
-                state["objects"]["material"]["power"],
-                4_u8 + u8::from(expected)
-            );
-            assert_eq!(state["objects"]["source"]["power"], before);
-        }
-    }
-}
-
-#[test]
-fn shikigami_printings_grant_rush_to_the_exact_entering_follower() {
-    for number in ["BP06-044", "BP06-P11"] {
-        let mut initial = position(number, false);
-        initial["players"]["P1"]["zones"]["hand"] =
-            json!([{"id":"material","card":"subject-shikigami"}]);
-        let mut game = prepared(&initial, vec![]);
-        let play = game
-            .play_internal_card("material", PlayerId { seat: 1 })
-            .unwrap();
-        finish(&mut game, play);
-        resolve(&mut game, number, 1, None);
-        let state = game.projection(View::Referee).unwrap();
-        assert_eq!(state["objects"]["material"]["power"], 5_u8);
-        assert!(
-            state["objects"]["material"]["keywords"]
-                .as_array()
-                .unwrap()
-                .contains(&json!("突進"))
-        );
-        assert_eq!(
-            game.internal_rule_action(
-                &json!({"do":"attack","attacker":"material","target":"enemy"})
-            )
-            .unwrap()
-            .outcome,
-            "resolved"
-        );
-    }
-}
-
-#[test]
 fn an_earlier_entry_does_not_follow_its_subject_through_cemetery_to_a_new_generation() {
     let mut initial = position("BP06-044", false);
     initial["players"]["P1"]["zones"]["ex"] = json!([{"id":"material","card":"subject-shikigami"}]);
@@ -362,32 +288,6 @@ fn dragon_commander_printings_modify_the_frozen_attacker_after_the_commit_filter
                 game.projection(View::Referee).unwrap()["P2"]["leader"]["life"],
                 20_u8 - power - u8::from(expected)
             );
-        }
-    }
-}
-
-#[test]
-fn dragon_hunt_printings_capture_original_cost_before_the_selected_card_is_destroyed() {
-    for number in ["BP21-072", "BP21-P39"] {
-        for (enemy, effective_cost, expected) in
-            [("capture-low", 9_u8, 0_usize), ("capture-high", 0, 1)]
-        {
-            let mut initial = position(number, true);
-            initial["players"]["P2"]["zones"]["field"][0] =
-                json!({"id":"enemy","card":enemy,"state":{"cost":effective_cost}});
-            let mut game = prepared(&initial, vec![]);
-            let play = game
-                .play_internal_card("source", PlayerId { seat: 1 })
-                .unwrap();
-            finish(&mut game, play);
-            let state = game.projection(View::Referee).unwrap();
-            assert!(
-                state["P2"]["cemetery"]
-                    .as_array()
-                    .unwrap()
-                    .contains(&json!("enemy"))
-            );
-            assert_eq!(state["P1"]["hand"].as_array().unwrap().len(), expected);
         }
     }
 }

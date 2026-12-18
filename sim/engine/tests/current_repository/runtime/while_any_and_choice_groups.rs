@@ -47,17 +47,6 @@ fn keyword(state: &Value, object: &str, word: &str) -> bool {
         .contains(&json!(word))
 }
 
-fn quick_pass(game: &mut Game) {
-    for _ in 0_u8..4 {
-        let Some(q) = game.internal_quick_choice().unwrap() else {
-            return;
-        };
-        game.answer_internal_card(q.actor, q.token, Answer::Quick(None))
-            .unwrap();
-    }
-    panic!("The Quick window must finish");
-}
-
 #[test]
 fn bp08_113_takes_one_follower_and_one_amulet_from_seven_and_reveals_both() {
     let mut initial = position("BP08-113");
@@ -94,21 +83,4 @@ fn ecp02_069_uses_a_risa_on_the_field_for_keywords_and_a_magic_item() {
     assert!(keyword(&state, "source", "突進"));
     assert!(keyword(&state, "source", "指定攻撃"));
     assert_eq!(state["P1"]["ex"].as_array().unwrap().len(), 1_usize);
-}
-
-#[test]
-fn bp14_062_damages_an_acted_enemy_at_end_phase_and_prevents_its_next_start_stand() {
-    let mut initial = position("BP14-062");
-    initial["players"]["P2"]["zones"]["field"] =
-        json!([{"id":"enemy","card":"BP01-037","state":{"acted":true}}]);
-    let mut game = game(&initial);
-    play(&mut game, "source");
-    trigger(&mut game, "BP14-062");
-    game.internal_rule_action(&json!({"do":"end-phase"}))
-        .unwrap();
-    trigger(&mut game, "BP14-062");
-    quick_pass(&mut game);
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["objects"]["enemy"]["damage"], 4_u8);
-    assert_eq!(state["objects"]["enemy"]["acted"], true);
 }

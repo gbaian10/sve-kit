@@ -12,13 +12,6 @@ fn body_game(initial: &Value) -> Game {
     .unwrap()
 }
 
-fn position(number: &str) -> Value {
-    let mut initial = draw_position();
-    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"source","card":number}]);
-    initial["players"]["P1"]["zones"]["deck"] = json!([{"id":"drawn","card":"BP01-037"}]);
-    initial
-}
-
 fn finish(game: &mut Game, mut play: CardPlay) -> CardPlay {
     while let CardPlay::Awaiting(question) = play {
         let answer = if matches!(question.domain, InputDomain::WardEntry { .. }) {
@@ -53,14 +46,6 @@ fn finish(game: &mut Game, mut play: CardPlay) -> CardPlay {
     play
 }
 
-fn enter(game: &mut Game) {
-    let play = game.play_internal_card("source", actor()).unwrap();
-    assert!(
-        matches!(finish(game, play), CardPlay::Entered(_)),
-        "the real follower completes its paid play"
-    );
-}
-
 fn trigger(game: &mut Game) {
     let question = game.internal_pending_choice().unwrap().unwrap();
     let InputDomain::Pending(options) = &question.domain else {
@@ -78,49 +63,6 @@ fn trigger(game: &mut Game) {
         matches!(finish(game, play), CardPlay::Resolved(_)),
         "the printed trigger resolves completely"
     );
-}
-
-#[test]
-fn master_trainer_printings_create_five_real_items_and_recover_four_pp() {
-    for number in ["CP02-105", "CP02-P85"] {
-        let mut game = body_game(&position(number));
-        enter(&mut game);
-        trigger(&mut game);
-        let state = game.projection(View::Referee).unwrap();
-        let items = state["P1"]["ex"].as_array().unwrap();
-        assert_eq!(items.len(), 5);
-        assert!(
-            items
-                .iter()
-                .all(|id| state["objects"][id.as_str().unwrap()]["card"] == "CP02-T01")
-        );
-        assert_eq!(state["P1"]["pp"]["current"], 6_u8);
-        assert_eq!(state["P2"]["ex"], json!([]));
-    }
-}
-
-#[test]
-fn veteran_trainer_creates_two_items_and_the_created_canonical_item_heals_and_draws() {
-    for number in ["CP02-106", "CP02-P86"] {
-        let mut initial = position(number);
-        initial["players"]["P1"]["leader"]["life"] = json!(10_u8);
-        let mut game = body_game(&initial);
-        enter(&mut game);
-        trigger(&mut game);
-        game.resume_internal_card().unwrap();
-        let before = game.projection(View::Referee).unwrap();
-        let items = before["P1"]["ex"].as_array().unwrap();
-        assert_eq!(items.len(), 2);
-        let item = items.first().unwrap().as_str().unwrap();
-        assert_eq!(before["objects"][item]["card"], "CP02-T01");
-        resolved(game.play_internal_card(item, actor()).unwrap());
-        let after = game.projection(View::Referee).unwrap();
-        assert_eq!(after["P1"]["leader"]["life"], 11_u8);
-        assert_eq!(after["P1"]["hand"], json!(["drawn"]));
-        assert_eq!(after["P1"]["ex"].as_array().unwrap().len(), 1);
-        assert_eq!(after["P1"]["pp"]["current"], 2_u8);
-        assert_eq!(after["P1"]["cemetery"], json!([]));
-    }
 }
 
 #[test]

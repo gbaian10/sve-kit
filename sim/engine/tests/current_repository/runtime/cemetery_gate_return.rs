@@ -58,49 +58,6 @@ fn sacrifice_with(game: &mut Game, source: &str, materials: usize) {
 }
 
 #[test]
-fn bp19_074_returns_a_cheap_eight_hells_follower_without_its_fanfare_from_ten_cards() {
-    let mut game = game(&position(10));
-    sacrifice(&mut game);
-    let question = game.internal_pending_choice().unwrap().unwrap();
-    let InputDomain::Pending(options) = &question.domain else {
-        panic!("BP19-074 trigger: {:?}", question.domain);
-    };
-    assert_eq!(options.len(), 1, "one departure, one occurrence");
-    assert_eq!(options[0].card, "BP19-074");
-    let mut step = game
-        .answer_internal_card(
-            question.actor,
-            question.token,
-            Answer::Pending(options[0].handle),
-        )
-        .unwrap();
-    // BP19-117 has Ward, so its owner picks the entry posture.
-    while let CardPlay::Awaiting(posture) = step {
-        let InputDomain::WardEntry { .. } = posture.domain else {
-            panic!("unexpected decision: {:?}", posture.domain);
-        };
-        step = game
-            .answer_internal_card(posture.actor, posture.token, Answer::WardEntry(false))
-            .unwrap();
-    }
-    resolved(step);
-    settle(&mut game);
-    assert!(
-        game.internal_pending_choice().unwrap().is_none(),
-        "the returned follower's Fanfare does not trigger"
-    );
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["P1"]["field"], json!(["istend", "guard"]));
-    assert_eq!(state["P1"]["hand"], json!([]), "no Fanfare draw");
-    assert_eq!(state["P1"]["deck"], json!(["d1", "d2"]));
-    assert_eq!(
-        state["P2"]["cemetery"],
-        json!(["enemy"]),
-        "the cost paid for a destroy"
-    );
-}
-
-#[test]
 fn bp19_074_does_not_trigger_when_the_departing_card_makes_the_tenth() {
     // Q2590: nine cards before the move do not satisfy 「墓場が10枚以上で」.
     let mut game = game(&position(9));
@@ -112,40 +69,6 @@ fn bp19_074_does_not_trigger_when_the_departing_card_makes_the_tenth() {
     let state = game.projection(View::Referee).unwrap();
     assert_eq!(state["P1"]["field"], json!(["istend"]));
     assert_eq!(state["P1"]["cemetery"].as_array().unwrap().len(), 10);
-}
-
-#[test]
-fn bp19_074_fanfare_mills_the_top_two_cards() {
-    let mut initial = position(0);
-    initial["players"]["P1"]["zones"]["field"] = json!([]);
-    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"istend","card":"BP19-074"}]);
-    let mut game = game(&initial);
-    let entry = game.play_internal_card("istend", PLAYER).unwrap();
-    assert!(
-        matches!(entry, CardPlay::Entered(_)),
-        "BP19-074 enters before its Fanfare"
-    );
-    settle(&mut game);
-    let question = game.internal_pending_choice().unwrap().unwrap();
-    let InputDomain::Pending(options) = &question.domain else {
-        panic!("BP19-074 Fanfare: {:?}", question.domain);
-    };
-    resolved(
-        game.answer_internal_card(
-            question.actor,
-            question.token,
-            Answer::Pending(options[0].handle),
-        )
-        .unwrap(),
-    );
-    settle(&mut game);
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["P1"]["deck"], json!([]), "both deck cards left");
-    assert_eq!(
-        state["P1"]["cemetery"],
-        json!(["d1", "d2"]),
-        "top two milled"
-    );
 }
 
 #[test]

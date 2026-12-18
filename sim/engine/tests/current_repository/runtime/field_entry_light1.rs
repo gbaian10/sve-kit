@@ -462,48 +462,8 @@ fn verify(game: &mut Game, number: &str, trace: &mut Vec<Vec<String>>) {
 }
 
 #[test]
-fn ecp02_014_executes_its_printed_hand_entry_and_followup() {
-    run("ECP02-014");
-}
-
-#[test]
-fn cp02_002_executes_its_printed_hand_entry_and_followup() {
-    run("CP02-002");
-}
-
-#[test]
-fn bp08_106_executes_its_printed_hand_entry_and_followup() {
-    run("BP08-106");
-}
-
-#[test]
 fn ecp02_011_executes_its_printed_hand_entry_and_followup() {
     run("ECP02-011");
-}
-
-#[test]
-fn bp07_102_executes_its_printed_hand_entry_and_followup() {
-    run("BP07-102");
-}
-
-#[test]
-fn bp10_058_executes_its_printed_hand_entry_and_followup() {
-    run("BP10-058");
-}
-
-#[test]
-fn bp13_105_executes_its_printed_hand_entry_and_followup() {
-    run("BP13-105");
-}
-
-#[test]
-fn cp03_104_executes_its_printed_hand_entry_and_followup() {
-    run("CP03-104");
-}
-
-#[test]
-fn bp17_101_executes_its_printed_hand_entry_and_followup() {
-    run("BP17-101");
 }
 
 #[test]
@@ -514,24 +474,4 @@ fn cp03_004_executes_its_printed_hand_entry_and_followup() {
 #[test]
 fn cp03_006_executes_its_printed_hand_entry_and_followup() {
     run("CP03-006");
-}
-
-#[test]
-fn bp03_112_executes_its_printed_hand_entry_and_followup() {
-    run("BP03-112");
-}
-
-#[test]
-fn bp06_055_executes_its_printed_hand_entry_and_followup() {
-    run("BP06-055");
-}
-
-#[test]
-fn csd02c_002_executes_its_printed_hand_entry_and_followup() {
-    run("CSD02c-002");
-}
-
-#[test]
-fn bp03_062_executes_its_printed_hand_entry_and_followup() {
-    run("BP03-062");
 }

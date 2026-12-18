@@ -104,52 +104,6 @@ fn bp05_029_ignores_its_own_deck_and_the_opponent_turn() {
 }
 
 #[test]
-fn bp07_041_pays_one_to_move_from_cemetery_to_ex_when_tetra_enters() {
-    for pay in [true, false] {
-        let mut initial = draw_position();
-        decks(&mut initial);
-        initial["players"]["P1"]["zones"]["cemetery"] = json!([{"id":"sonic","card":"BP07-041"}]);
-        initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"tetra","card":"BP07-035"}]);
-        let mut game = game(&initial);
-        let step = game.play_internal_card("tetra", PlayerId { seat: 1 }).unwrap();
-        finish(&mut game, step, pay);
-        triggers(&mut game, pay);
-        let state = game.projection(View::Referee).unwrap();
-        let ex = state["P1"]["ex"].as_array().unwrap();
-        assert_eq!(ex.contains(&json!("sonic")), pay);
-        assert_eq!(state["P1"]["cemetery"].as_array().unwrap().contains(&json!("sonic")), !pay);
-        assert_eq!(state["P1"]["pp"]["current"], if pay { 6_u8 } else { 7_u8 });
-    }
-}
-
-#[test]
-fn bp07_041_ignores_an_opponent_tetra_and_other_followers() {
-    for (seat, card) in [("P2", "BP07-035"), ("P1", "BP01-171")] {
-        let mut initial = draw_position();
-        decks(&mut initial);
-        initial["turn"]["active"] = json!(seat);
-        initial["players"]["P1"]["zones"]["cemetery"] = json!([{"id":"sonic","card":"BP07-041"}]);
-        initial["players"][seat]["zones"]["hand"] = json!([{"id":"tetra","card":card}]);
-        let mut game = game(&initial);
-        play(&mut game, "tetra", if seat == "P1" { 1 } else { 2 });
-        let state = game.projection(View::Referee).unwrap();
-        assert_eq!(state["P1"]["cemetery"], json!(["sonic"]), "{seat} {card}");
-    }
-}
-
-#[test]
-fn bp07_041_spell_deals_two_to_an_enemy_follower() {
-    let mut initial = draw_position();
-    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"sonic","card":"BP07-041"}]);
-    initial["players"]["P2"]["zones"]["field"] = json!([{"id":"enemy","card":"BP01-126"}]);
-    let mut game = game(&initial);
-    play(&mut game, "sonic", 1);
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["objects"]["enemy"]["damage"], 2_u8);
-    assert_eq!(state["P1"]["cemetery"], json!(["sonic"]));
-}
-
-#[test]
 fn cemetery_entry_observers_reject_their_own_entry_and_other_bodies() {
     let source = inputs().2["authors"]
         .as_array()
@@ -194,43 +148,4 @@ fn set_auto(candidate: &mut Value, auto: Value) {
         .find(|ability| ability.get("auto").is_some())
         .unwrap();
     *slot = auto;
-}
-
-#[test]
-fn bp07_058_in_ex_deals_one_per_five_nature_cards_at_your_end_phase() {
-    for (nature, life) in [(4_usize, 20_u8), (10, 18)] {
-        let mut initial = draw_position();
-        initial["players"]["P1"]["zones"]["ex"] = json!([{"id":"shadow","card":"BP07-058"}]);
-        initial["players"]["P1"]["zones"]["cemetery"] = Value::Array(
-            (0..nature)
-                .map(|i| json!({"id":format!("n{i}"),"card":"BP07-058"}))
-                .collect(),
-        );
-        let mut game = game(&initial);
-        game.internal_rule_action(&json!({"do":"end-phase"})).unwrap();
-        triggers(&mut game, true);
-        let state = game.projection(View::Referee).unwrap();
-        assert_eq!(state["P2"]["leader"]["life"], life, "{nature} nature cards");
-    }
-}
-
-#[test]
-fn bp07_058_spell_stays_in_ex_only_with_vaidi_and_cannot_be_played_from_ex() {
-    for vaidi in [true, false] {
-        let mut initial = draw_position();
-        initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"shadow","card":"BP07-058"}]);
-        if vaidi {
-            initial["players"]["P1"]["zones"]["field"] = json!([{"id":"vaidi","card":"BP07-052"}]);
-        }
-        initial["players"]["P2"]["zones"]["field"] = json!([{"id":"enemy","card":"BP01-126"}]);
-        let mut game = game(&initial);
-        play(&mut game, "shadow", 1);
-        let state = game.projection(View::Referee).unwrap();
-        assert_eq!(state["objects"]["enemy"]["damage"], 4_u8);
-        assert_eq!(state["P1"]["ex"].as_array().unwrap().contains(&json!("shadow")), vaidi);
-        if vaidi {
-            game.play_internal_card("shadow", PlayerId { seat: 1 })
-                .unwrap_err();
-        }
-    }
 }

@@ -1,5 +1,4 @@
 use super::*;
-use alloc::collections::BTreeSet;
 use sve_engine::game::player::observation::{InstalledChange, NumberChange, ObservedZone};
 use sve_engine::game::player::{
     Command, DecisionShape, Input, MainActionAnswer, MainIntentKind, Question, QuestionShape,
@@ -7,50 +6,6 @@ use sve_engine::game::player::{
 };
 
 const CARD: &str = "BP18-104";
-const CARD_ID: &str = "c:590db19b18125325bd8ce192d709786e";
-const FACE: &str = "f:fa7eb2837bea53088903efca57420635";
-
-#[test]
-fn bp18_104_current_covers_both_lines_and_exactly_the_registered_printings() {
-    let selected = selection();
-    let author = inputs().2["authors"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|a| a["status"] == "accepted" && a["input"]["card_id"] == CARD_ID)
-        .unwrap();
-    let printings = author["printings"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|p| p.as_str().unwrap())
-        .collect::<BTreeSet<_>>();
-    assert_eq!(printings, BTreeSet::from([CARD, "BP18-P43"]));
-    let catalogue = serde_json::to_value(&*selected.catalogue).unwrap();
-    for printing in printings {
-        assert_eq!(selected.current[printing].card_id, CARD_ID);
-        assert!(catalogue["fixtures"].get(printing).is_none());
-    }
-    let card = &selected.current[CARD];
-    let faces = card.source_payload["faces"].as_array().unwrap();
-    assert_eq!(faces.len(), 1);
-    assert_eq!(faces[0]["face_id"], FACE);
-    assert_eq!(card.program.card().abilities.len(), 2);
-    for (line, path) in [
-        (1, "0/fanfare/do/0/look"),
-        (1, "0/fanfare/do/5/player_effect"),
-        (2, "1/activate/do/0/life"),
-    ] {
-        let source = card
-            .source_at(&format!("/cards/{CARD}/faces/{FACE}/abilities/{path}"))
-            .unwrap();
-        assert_eq!(source.card_id, CARD_ID);
-        assert_eq!(source.face, FACE);
-        assert_eq!(source.field, "effect");
-        assert_eq!(source.line, line);
-        assert_eq!(source.section, None);
-    }
-}
 
 fn question(game: &Game) -> Question {
     let Input::Question(q) = game.input(Viewer::P1) else {

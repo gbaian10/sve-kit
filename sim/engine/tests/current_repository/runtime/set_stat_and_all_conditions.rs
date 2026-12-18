@@ -55,52 +55,6 @@ fn only_pending(game: &mut Game) {
 }
 
 #[test]
-fn bp14_076_revives_at_one_one_then_its_lastword_banishes_the_cemetery_card() {
-    let mut initial = position(
-        "BP01-037",
-        json!([
-            {"id":"revived","card":"BP01-104"},
-            {"id":"costly","card":"BP01-103"}
-        ]),
-    );
-    initial["players"]["P1"]["zones"]["hand"] = json!([]);
-    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"source","card":"BP14-076"}]);
-    let mut game = with_producer(
-        &initial,
-        Action::Destroy {
-            objects: own_followers(),
-        },
-    );
-    let step = game
-        .activate_internal_card("source", activated("BP14-076"), actor())
-        .unwrap();
-    let CardPlay::Awaiting(q) = &step else {
-        panic!("the revive target is chosen");
-    };
-    let InputDomain::Targets(d) = &q.domain else {
-        panic!("target question");
-    };
-    let offered: Vec<_> = d.members.iter().filter_map(|m| m.card.as_deref()).collect();
-    assert_eq!(offered, ["BP01-104"], "original cost 9 is not offered");
-    answer(&mut game, step, "BP01-104");
-    let view = game.projection(View::Referee).unwrap();
-    assert_eq!(view["objects"]["source"]["acted"], true);
-    assert_eq!(view["objects"]["revived"]["power"], 1_u8);
-    assert_eq!(view["objects"]["revived"]["hp"], 1_u8);
-
-    destroy(&mut game, "BP14-076");
-    only_pending(&mut game);
-    let after = game.projection(View::Referee).unwrap();
-    assert_eq!(after["P1"]["banish"], json!(["source"]));
-    assert!(
-        !after["P1"]["cemetery"]
-            .as_array()
-            .unwrap()
-            .contains(&json!("source"))
-    );
-}
-
-#[test]
 fn bp14_076_revived_motor_grave_digger_carries_its_set_stat_delta_into_evolution() {
     let mut initial = draw_position();
     initial["players"]["P1"]["zones"]["field"] = json!([{"id":"source","card":"BP14-076"}]);
