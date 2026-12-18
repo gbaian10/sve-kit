@@ -43,7 +43,7 @@ fn created_in(view: &Value, zone: &str, card: &str) -> bool {
 }
 
 // Supporting cards keep the real effects independent of the earlier authoring batch.
-fn prepared_game(initial: &Value) -> Game {
+fn supported_selection() -> SelectedEffects {
     let (snapshot, keywords, mut input) = inputs().clone();
     let form = snapshot
         .lines()
@@ -100,10 +100,15 @@ fn prepared_game(initial: &Value) -> Game {
         snapshot.push('\n');
         snapshot.push_str(&record.to_string());
     }
+    repository::select(&snapshot, &keywords, &input).unwrap()
+}
+
+fn prepared_game(initial: &Value) -> Game {
+    static SELECTED: OnceLock<SelectedEffects> = OnceLock::new();
     let mut tree = expanded::tree().clone();
     tree["cards"] = json!({"lunalu-base":tree["cards"]["synthetic-evolution"]});
     let programs = lowerer().lower(&tree).unwrap();
-    let mut game = game_from_selection(initial, &snapshot, &keywords, &input);
+    let mut game = game_from_selection(initial, SELECTED.get_or_init(supported_selection));
     game.load_internal_card("lunalu-base", &programs["lunalu-base"])
         .unwrap();
     game

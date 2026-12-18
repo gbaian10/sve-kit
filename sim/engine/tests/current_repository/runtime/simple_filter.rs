@@ -56,18 +56,26 @@ fn bp01_139_simple_filter_uses_remaining_life_and_excludes_allies_and_amulets() 
     assert_eq!(state["P1"]["field"], json!(["ally"]));
 }
 
+/// The whole catalogue plus the synthetic spell; a filter only changes the program loaded for it.
+fn filter_selection() -> &'static SelectedEffects {
+    static SELECTED: OnceLock<SelectedEffects> = OnceLock::new();
+    SELECTED.get_or_init(|| {
+        let (mut snapshot, keywords, mut input) = inputs().clone();
+        snapshot.push_str(
+            &json!({"number":"synthetic-filter","faces":[{
+                "name":"Synthetic filter","card_class":"ニュートラル","card_type":"スペル",
+                "cost":"1","power":"-","hp":"-","traits":[],"text":null,"sections":[]
+            }]})
+            .to_string(),
+        );
+        snapshot.push('\n');
+        input["documents"].as_array_mut().unwrap().push(json!(["synthetic-filter.yaml",
+            "format: 1\nkind: fixture_cards\ncards:\n  synthetic-filter:\n    status: complete\n"]));
+        repository::select(&snapshot, &keywords, &input).unwrap()
+    })
+}
+
 fn synthetic_filter(initial: &Value, from: &Value) -> Game {
-    let (mut snapshot, keywords, mut input) = inputs().clone();
-    snapshot.push_str(
-        &json!({"number":"synthetic-filter","faces":[{
-            "name":"Synthetic filter","card_class":"ニュートラル","card_type":"スペル",
-            "cost":"1","power":"-","hp":"-","traits":[],"text":null,"sections":[]
-        }]})
-        .to_string(),
-    );
-    snapshot.push('\n');
-    input["documents"].as_array_mut().unwrap().push(json!(["synthetic-filter.yaml",
-        "format: 1\nkind: fixture_cards\ncards:\n  synthetic-filter:\n    status: complete\n"]));
     let mut tree = expanded::spell_tree().clone();
     let mut card = tree["cards"]["SD03-005"].clone();
     card["abilities"][0]["spell"] = json!({
@@ -83,7 +91,7 @@ fn synthetic_filter(initial: &Value, from: &Value) -> Game {
         .unwrap()
         .remove("synthetic-filter")
         .unwrap();
-    let mut game = game_from_selection(initial, &snapshot, &keywords, &input);
+    let mut game = game_from_selection(initial, filter_selection());
     game.load_internal_card("synthetic-filter", &program)
         .unwrap();
     game

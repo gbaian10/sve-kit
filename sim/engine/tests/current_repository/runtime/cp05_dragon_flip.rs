@@ -100,40 +100,14 @@ fn earth_forms(face_up: usize) -> Value {
 }
 
 fn earth_game(initial: &Value) -> Game {
-    static FIXTURE: OnceLock<SelectedEffects> = OnceLock::new();
-    let selection = FIXTURE.get_or_init(|| {
-        let (snapshot, keywords, mut input) = inputs().clone();
-        for printing in EARTH_FORMS {
-            if !selection().current.contains_key(printing) {
-                // The supporting forms stay in the evolve deck and only their printed traits are read.
-                input["documents"].as_array_mut().unwrap().push(json!([
-                    format!("{printing}.yaml"),
-                    json!({"format":1_u8,"kind":"fixture_cards","cards":{printing:{"status":"complete"}}})
-                        .to_string()
-                ]));
-            }
-        }
-        repository::selection_with_rules_from(&snapshot, &keywords, &input)
-    });
-    let mut game = Game::from_selected_effects(
-        selection.clone(),
+    Game::from_selected_effects(
+        selection().clone(),
         initial,
         &Value::Null,
         &Value::Null,
         "cp05-earth-flip",
     )
-    .unwrap();
-    let blank = WellFormedCardProgram::check(CardProgram {
-        abilities: Vec::new(),
-        card_play_costs: Vec::new(),
-    })
-    .unwrap();
-    for printing in EARTH_FORMS {
-        if !selection.current.contains_key(printing) {
-            game.load_internal_card(printing, &blank).unwrap();
-        }
-    }
-    game
+    .unwrap()
 }
 
 fn activate_material(game: &mut Game, object: &str, printing: &str) -> CardPlay {

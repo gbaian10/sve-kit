@@ -1,6 +1,7 @@
 //! The accepted catalogue must produce a bound owner before any ability executes.
 
 use super::{Game, SourceInformation};
+use crate::game::selfplay::run_seeds;
 use crate::game::{limit_break::TREASURE, repository};
 use crate::ir::{AbilityId, AbilityInstanceId, PlayerId, RuntimeAbilitySource};
 use alloc::collections::BTreeMap;
@@ -72,15 +73,22 @@ fn every_registered_printed_source_in_the_current_catalogue_binds_an_owner() {
         "the accepted catalogue must supply real printed abilities"
     );
     assert_eq!(cases.values().map(Vec::len).sum::<usize>(), expected);
-    let mut count = 0_usize;
-    let mut rejected_unregistered = false;
-    for ((number, face), definitions) in cases {
-        let native = admitted
-            .catalog
-            .face(&number, usize::try_from(face).unwrap())
-            .unwrap();
-        let kind = native["card_type"].as_str().unwrap();
-        let initial = source_position(&empty, &number, face, kind);
+    let cases = cases
+        .into_iter()
+        .map(|((number, face), definitions)| {
+            let native = admitted
+                .catalog
+                .face(&number, usize::try_from(face).unwrap())
+                .unwrap();
+            let kind = native["card_type"].as_str().unwrap().to_owned();
+            (number, face, kind, definitions)
+        })
+        .collect::<Vec<_>>();
+    // Each source face gets a game of its own, which is nearly all the time this audit takes.
+    // The faces do not depend on each other, so the self-play workers share them.
+    let bound = run_seeds(&(0..u64::try_from(cases.len()).unwrap()), |case| {
+        let (number, face, kind, definitions) = &cases[usize::try_from(case).unwrap()];
+        let initial = source_position(&empty, number, *face, kind);
         let mut game = Game::from_selected_effects(
             selected.clone(),
             &initial,
@@ -89,7 +97,7 @@ fn every_registered_printed_source_in_the_current_catalogue_binds_an_owner() {
             "source-catalogue-audit",
         )
         .unwrap_or_else(|error| panic!("source position for {number} face {face}: {error}"));
-        for definition in definitions {
+        for (index, &definition) in definitions.iter().enumerate() {
             let source = game
                 .internal_card_source("audit-source", definition, PlayerId { seat: 1 })
                 .unwrap_or_else(|error| {
@@ -104,8 +112,7 @@ fn every_registered_printed_source_in_the_current_catalogue_binds_an_owner() {
                     definition.0
                 )
             });
-            count = count.checked_add(1).unwrap();
-            if !rejected_unregistered {
+            if (case, index) == (0, 0) {
                 let missing = RuntimeAbilitySource {
                     instance: AbilityInstanceId(u64::MAX),
                     ..source
@@ -117,13 +124,13 @@ fn every_registered_printed_source_in_the_current_catalogue_binds_an_owner() {
                     ),
                     "an absent registered instance must fail before producing pending or events"
                 );
-                rejected_unregistered = true;
             }
         }
-    }
+        definitions.len()
+    });
     assert_eq!(
-        count, expected,
+        bound.iter().map(|(_, count)| count).sum::<usize>(),
+        expected,
         "every accepted printing and printed definition is bound once"
     );
-    assert!(rejected_unregistered);
 }

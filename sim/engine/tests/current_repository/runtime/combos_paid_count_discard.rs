@@ -148,7 +148,7 @@ fn synthetic(fanfare: &Value) -> SelectedEffects {
         .unwrap_or_else(|error| panic!("synthetic selection: {error:?}"))
 }
 
-fn synthetic_game(fanfare: &Value, hand: usize, cemetery: usize) -> Game {
+fn synthetic_game(selected: &SelectedEffects, hand: usize, cemetery: usize) -> Game {
     let mut initial = position();
     initial["players"]["P1"]["zones"]["hand"] = Value::Array(
         once(json!({"id":"source","card":"BP22-002"}))
@@ -165,7 +165,7 @@ fn synthetic_game(fanfare: &Value, hand: usize, cemetery: usize) -> Game {
         {"id":"o2","card":"BP01-037"}
     ]);
     let mut game = Game::from_selected_effects(
-        synthetic(fanfare),
+        selected.clone(),
         &initial,
         &Value::Null,
         &Value::Null,
@@ -188,10 +188,10 @@ fn zone_len(view: &Value, seat: &str, zone: &str) -> usize {
 #[test]
 fn counted_discard_reads_its_value_after_the_previous_instruction() {
     let game = synthetic_game(
-        &json!([
+        &synthetic(&json!([
             {"discard":{"who":"self","n":1_u8}},
             {"discard":{"who":"self","n":cemetery_count()}}
-        ]),
+        ])),
         4,
         0,
     );
@@ -202,12 +202,13 @@ fn counted_discard_reads_its_value_after_the_previous_instruction() {
 
 #[test]
 fn counted_discard_takes_the_whole_hand_when_it_asks_for_more() {
-    let game = synthetic_game(&json!([{"discard":{"who":"self","n":cemetery_count()}}]), 2, 3);
+    let selected = synthetic(&json!([{"discard":{"who":"self","n":cemetery_count()}}]));
+    let game = synthetic_game(&selected, 2, 3);
     let view = state(&game);
     assert_eq!(zone_len(&view, "P1", "hand"), 0);
     assert_eq!(zone_len(&view, "P1", "cemetery"), 5);
 
-    let second = synthetic_game(&json!([{"discard":{"who":"self","n":cemetery_count()}}]), 0, 2);
+    let second = synthetic_game(&selected, 0, 2);
     let after = state(&second);
     assert_eq!(zone_len(&after, "P1", "cemetery"), 2, "An empty hand discards nothing");
 }
@@ -215,7 +216,7 @@ fn counted_discard_takes_the_whole_hand_when_it_asks_for_more() {
 #[test]
 fn counted_discard_may_be_random_or_the_opponents_choice() {
     let game = synthetic_game(
-        &json!([{"discard":{"who":"self","n":cemetery_count(),"random":true}}]),
+        &synthetic(&json!([{"discard":{"who":"self","n":cemetery_count(),"random":true}}])),
         3,
         2,
     );
@@ -223,7 +224,7 @@ fn counted_discard_may_be_random_or_the_opponents_choice() {
     assert_eq!(zone_len(&view, "P1", "hand"), 1, "Two random cards leave without a question");
 
     let second = synthetic_game(
-        &json!([{"discard":{"who":"opp","n":cemetery_count()}}]),
+        &synthetic(&json!([{"discard":{"who":"opp","n":cemetery_count()}}])),
         0,
         1,
     );
