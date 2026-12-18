@@ -18,7 +18,7 @@ from sve_carddb.export.construction_index import (
 )
 from sve_carddb.export.image_index import ImageIndex
 from sve_carddb.export.media_config import offline_configuration
-from sve_carddb.export.preview import Roots, write_artifact, write_preview
+from sve_carddb.export.preview import Roots, write_preview
 from sve_carddb.export.publication import require_preview
 from sve_carddb.export.read_api import ExportError, load_battle_inputs, load_snapshot
 from sve_carddb.export.transport import export_snapshot
@@ -193,14 +193,6 @@ def _finish(
     )
     mark("export snapshot (shard + compress)")
     require_preview(snapshot.manifest, regions=batch.regions)
-    write_artifact(
-        roots,
-        "inputs/" + digest(built.input_content)[7:] + ".json",
-        built.input_content,
-        immutable=True,
-        private=True,
-    )
-    mark("write inputs record")
     report = write_preview(
         snapshot, roots, dict(built.report), brotli=codec, regions=batch.regions
     )

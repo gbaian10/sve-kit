@@ -525,10 +525,7 @@ def test_offline_cli_writes_private_bundle_and_dual_preview(
     assert (tmp_path / "bundle/build.sqlite").is_file()
     assert (tmp_path / "preview/snapshots/preview/current.json").is_file()
     assert {p.name for p in (tmp_path / "preview").iterdir()} == {"snapshots"}
-    assert {p.name for p in (tmp_path / "private").iterdir()} == {
-        "inputs",
-        "reports",
-    }
+    assert {p.name for p in (tmp_path / "private").iterdir()} == {"reports"}
 
     root = tmp_path / "preview"
     pointer = object_value(
@@ -660,7 +657,7 @@ def test_cli_rejects_formal_export_before_preview_writes(
     assert isinstance(result.exception, ValueError)
     assert str(result.exception).startswith("Preview requires")
     assert not (tmp_path / "preview/snapshots").exists()
-    assert not (tmp_path / "private/inputs").exists()
+    assert not (tmp_path / "private/reports").exists()
 
 
 @pytest.mark.parametrize("pins", [(), ("jp",), ("jp", "en"), ("en", "en")])
