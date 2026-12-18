@@ -57,6 +57,38 @@ fn position(seat: u32) -> Game {
 }
 
 #[test]
+fn put_to_banish_cannot_produce_a_banish_receipt_or_method() {
+    let mut game = position(1);
+    let put = movement::put(1, zone(ZoneKind::Ex, 1), OwnerZone::Banish);
+    let result = game
+        .execute_internal(
+            &checked(vec![put.clone()]),
+            &source("synthetic"),
+            context(1),
+        )
+        .unwrap();
+    assert!(matches!(
+        result.receipts.get(&ReceiptId(1)),
+        Some(InstructionOutcome::Move(_))
+    ));
+    assert!(
+        matches!(result.facts.as_slice(), [Fact::Movement(fact)] if fact.method == MoveMethod::Put)
+    );
+    let fake_banish = banish(
+        2,
+        Selector::ReceiptMembers {
+            receipt: ObjectReceipt::Movement {
+                receipt: MovementReceipt::Banish {
+                    receipt: ReceiptReference::new(ReceiptId(1)),
+                },
+            },
+            projection: MemberProjection::Before,
+        },
+    );
+    WellFormedProgram::check(body(1, vec![put, fake_banish])).unwrap_err();
+}
+
+#[test]
 fn synthetic_banish_success_projection_follows_only_the_moved_generation() {
     let mut game = position(1);
     let receipt = MovementReceipt::Banish {

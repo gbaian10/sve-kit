@@ -345,3 +345,47 @@ fn player_question_resolution_payment_keeps_acceptance_separate_from_declared_co
         );
     }
 }
+
+#[test]
+fn player_question_cost_discard_keeps_the_native_material_answer_channel() {
+    use crate::player_pipeline::{answer, question};
+    use sve_engine::game::player::{
+        DecisionShape, DiscardKind, QuestionShape, SubmissionKind, Viewer,
+    };
+    let (mut game, _) = start(
+        json!({"discard":{"sel":{"who":"self","zone":"hand"},"n":1}}),
+        1,
+    );
+    game.advance_player_input();
+    assert_eq!(
+        question(&game, Viewer::P1).shape,
+        QuestionShape::Decision(DecisionShape::OptionalCost)
+    );
+    assert_eq!(
+        answer(&mut game, Viewer::P1, Answer::OptionalCost(true)).kind,
+        SubmissionKind::Applied
+    );
+    let discard = question(&game, Viewer::P1);
+    let QuestionShape::Decision(DecisionShape::Discard {
+        kind: DiscardKind::Cost,
+        cards,
+    }) = discard.shape
+    else {
+        panic!("cost discard")
+    };
+    assert_eq!(cards.members.len(), 1);
+    assert_eq!(cards.cardinality.minimum, Nat(1));
+    assert_eq!(
+        answer(
+            &mut game,
+            Viewer::P1,
+            Answer::CostMaterials(vec![cards.members[0].handle])
+        )
+        .kind,
+        SubmissionKind::Applied
+    );
+    let state = game.projection(View::Referee).unwrap();
+    assert_eq!(state["P1"]["hand"], json!([]));
+    assert_eq!(state["P1"]["cemetery"], json!(["material"]));
+    assert_eq!(state["P1"]["leader"]["life"], 22);
+}

@@ -16,6 +16,73 @@ fn withdraw(game: &mut Game, question: &Question) -> SubmissionKind {
     .kind
 }
 
+/// Withdraw at `question`, then require the board from before the declaration and a fresh
+/// action window.
+fn assert_withdrawn(game: &mut Game, asked: &Question, before: &Value, window: &Question) {
+    assert!(
+        asked.withdrawable,
+        "a declaration parameter can be withdrawn"
+    );
+    assert_eq!(
+        withdraw(game, asked),
+        SubmissionKind::Reverted,
+        "withdrawal returns to the origin"
+    );
+    assert_eq!(
+        &game.projection(View::Referee).unwrap(),
+        before,
+        "the state is the one before the declaration"
+    );
+    let again = question(game, Viewer::P1);
+    let (QuestionShape::ActionWindow(restored), QuestionShape::ActionWindow(original)) =
+        (&again.shape, &window.shape)
+    else {
+        panic!("action windows");
+    };
+    assert!(!again.withdrawable, "an action window is not a declaration");
+    assert_ne!(
+        again.token, window.token,
+        "the restored window is a new occurrence"
+    );
+    assert_eq!(
+        restored.intents.len(),
+        original.intents.len(),
+        "the same intents are offered again"
+    );
+}
+
+#[test]
+fn withdraw_a_card_play_after_its_mode_returns_to_the_action_window() {
+    let mut game = play::position(&play::choice_program(), "hand", 1);
+    game.advance_player_input();
+    let window = question(&game, Viewer::P1);
+    let before = game.projection(View::Referee).unwrap();
+    let command = player_declarations::play_command(&game, "unit-spell");
+    assert_eq!(
+        game.submit_player(Viewer::P1, command).kind,
+        SubmissionKind::Applied,
+        "the play is declared"
+    );
+    assert!(
+        question(&game, Viewer::P1).withdrawable,
+        "the mode is a declaration parameter"
+    );
+    assert_eq!(
+        answer(&mut game, Viewer::P1, Answer::Modes(vec![ModeId(1)])).kind,
+        SubmissionKind::Applied,
+        "the mode is chosen"
+    );
+    let targets = question(&game, Viewer::P1);
+    assert!(
+        matches!(
+            targets.shape,
+            QuestionShape::Decision(DecisionShape::Targets(_))
+        ),
+        "the chosen mode asks its target"
+    );
+    assert_withdrawn(&mut game, &targets, &before, &window);
+}
+
 #[test]
 fn withdraw_a_quick_activation_returns_to_the_same_quick_window() {
     let mut game = quick_counter::quick_game(

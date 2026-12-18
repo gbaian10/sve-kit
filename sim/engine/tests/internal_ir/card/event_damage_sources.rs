@@ -410,6 +410,29 @@ fn player_events_departed_source_cannot_reconnect_to_a_newly_revealed_hand_ident
     }
 }
 
+#[test]
+fn combat_captures_each_sides_source_and_zero_attack_is_not_damage() {
+    for (field_source, power, expected) in [(true, 2, 1), (true, 0, 0), (false, 2, 0)] {
+        let mut game = source_board(
+            field_source,
+            true,
+            vec![],
+            "field",
+            "unit-follower",
+            &json!({"entered_this_turn":false,"power":power}),
+        );
+        game.internal_rule_action(&json!({"do":"attack","attacker":"s","target":"f"}))
+            .unwrap();
+        let quick = game.internal_quick_choice().unwrap().unwrap();
+        assert!(matches!(
+            game.answer_internal_card(quick.actor, quick.token, Answer::Quick(None))
+                .unwrap(),
+            CardPlay::Continued(_)
+        ));
+        assert_eq!(observe_all(&mut game), expected);
+    }
+}
+
 fn play_pending_source(game: &mut Game, number: &str, line: u64) -> CardPlay {
     finish_source_checks(game);
     let question = game.internal_pending_choice().unwrap().unwrap();
@@ -534,6 +557,31 @@ fn a_granted_trait_is_sealed_before_departure_clears_the_current_generation() {
     );
     activate(&mut game, 1);
     assert_eq!(observe_all(&mut game), 1);
+}
+
+#[test]
+fn lastword_damage_uses_the_same_pre_departure_field_information_as_other_pending_sources() {
+    for has_trait in [true, false] {
+        let program = card(vec![
+            ability(1, vec![field_hit(1, 3, true)]),
+            lastword(ability(2, vec![field_hit(3, 1, false)])),
+        ]);
+        let mut game = source_game(
+            &source_position("field", "unit-follower", &json!({})),
+            has_trait,
+            "unit-follower",
+            &program,
+            &printed_observer(true),
+        );
+        activate(&mut game, 1);
+        finish_source_checks(&mut game);
+        assert_eq!(
+            game.projection(View::Referee).unwrap()["P1"]["cemetery"],
+            json!(["s"])
+        );
+        resolved(play_pending_source(&mut game, "unit-follower", 2));
+        assert_eq!(observe_all(&mut game), usize::from(has_trait));
+    }
 }
 
 #[test]

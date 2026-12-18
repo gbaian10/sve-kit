@@ -167,6 +167,61 @@ fn receipt_member_conditions_reject_otherwise_supported_but_unadmitted_predicate
 }
 
 #[test]
+fn other_public_class_count_excludes_holder_and_opposing_or_wrong_kind_cards() {
+    let mut document = tree(
+        json!({"pp":1}),
+        json!([{"draw":{"who":"self","n":{"count":{"who":"self","zone":"field","kind":"follower","class":"ニュートラル","other":true}}}}]),
+    );
+    let entry = document["cards"]["BP08-038"].take();
+    document["cards"] = json!({"unit-follower":entry});
+    let program = lowerer()
+        .lower(&document)
+        .unwrap()
+        .remove("unit-follower")
+        .unwrap();
+    for count in [0_usize, 2] {
+        let mut initial = setup(
+            1,
+            json!([
+                {"id":"d1","card":"unit-spell"},{"id":"d2","card":"unit-spell"},{"id":"d3","card":"unit-spell"}
+            ]),
+        );
+        initial["players"]["P1"]["zones"]["hand"] = json!([]);
+        let mut field = vec![
+            json!({"id":"source","card":"unit-follower"}),
+            json!({"id":"wrong-kind","card":"unit-amulet"}),
+        ];
+        field.extend(
+            (0..count).map(|index| json!({"id":format!("ally-{index}"),"card":"unit-follower"})),
+        );
+        initial["players"]["P1"]["zones"]["field"] = json!(field);
+        let mut game = Game::new(
+            catalog(),
+            &initial,
+            &Value::Null,
+            &Value::Null,
+            "other-class-count",
+        )
+        .unwrap();
+        game.load_internal_card("unit-follower", &program).unwrap();
+        for number in ["unit-spell", "unit-amulet"] {
+            game.load_internal_card(number, &card(vec![])).unwrap();
+        }
+        resolved(
+            game.activate_internal_card("source", AbilityId(1), PlayerId { seat: 1 })
+                .unwrap(),
+        );
+        assert_eq!(
+            game.projection(View::Referee).unwrap()["P1"]["hand"]
+                .as_array()
+                .unwrap()
+                .len(),
+            count
+        );
+    }
+}
+
+#[test]
 fn single_body_discard_result_counts_only_successful_cards() {
     let steps = json!([
         {"discard":{"who":"self","n":1,"result":"discarded"}},

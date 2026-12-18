@@ -429,6 +429,70 @@ fn duplicate_subjects_in_one_instruction_receive_one_addition_and_one_fact() {
 }
 
 #[test]
+fn failure_after_resume_restores_pending_numeric_layers_and_completion_keeps_them() {
+    let scaled = Expr::Compute(Box::new(IntOperation::Arithmetic {
+        operation: Arithmetic::Multiply,
+        arguments: vec![signed_binding(1), Expr::Literal(Int(i64::MAX))],
+    }));
+    for seat in [1, 2] {
+        let (_, _, view) = seats(seat);
+        let mut game = game(seat, 1);
+        let origin = game.clone();
+        let steps = vec![
+            modify(
+                1,
+                zone(ZoneKind::Field, 150),
+                pair(1, 1),
+                DurationEnd::NoTemporalExpiry {},
+            ),
+            buff(2, 1, 1),
+            integer_choice(3, 1),
+            draw(4, 1),
+            modify(
+                5,
+                zone(ZoneKind::Field, 151),
+                patch(Stat::Attack, scaled.clone()),
+                DurationEnd::NoTemporalExpiry {},
+            ),
+        ];
+        let pending = run(&mut game, steps.clone(), seat);
+        assert!(!pending.complete);
+        assert_eq!(
+            game.projection(View::Referee).unwrap()["objects"]["f"]["power"],
+            4
+        );
+        serde_json::to_value(&game).unwrap_err();
+        let question = game.internal_decision(view).unwrap();
+        // A nonzero answer overflows only after the resumed draw has committed.
+        game.answer_internal(PlayerId { seat }, question.token, Answer::Integer(Nat(1)))
+            .unwrap_err();
+        transactions::assert_restored(&game, &origin);
+        run(&mut game, steps, seat);
+        let question = game.internal_decision(view).unwrap();
+        let progress = game
+            .answer_internal(PlayerId { seat }, question.token, Answer::Integer(Nat(0)))
+            .unwrap();
+        assert!(progress.complete);
+        assert_eq!(changes(&progress).len(), 2);
+        let effects = [1, 2, 5].map(|receipt| {
+            let InstructionOutcome::Modified {
+                effect: Some(effect),
+                ..
+            } = &progress.receipts[&ReceiptId(receipt)]
+            else {
+                panic!("modified receipt {receipt}");
+            };
+            *effect
+        });
+        assert!(effects[0] != effects[1] && effects[1] != effects[2] && effects[0] != effects[2]);
+        let projection = game.projection(View::Referee).unwrap();
+        assert_eq!(projection["objects"]["f"]["power"], 4);
+        assert_eq!(projection["objects"]["f"]["hp"], 5);
+        assert_eq!(projection["objects"]["f"]["max_hp"], 5);
+    }
+}
+
+#[test]
 fn observations_mark_live_numeric_layers_without_internal_state() {
     for seat in [1, 2] {
         let (_, _, view) = seats(seat);

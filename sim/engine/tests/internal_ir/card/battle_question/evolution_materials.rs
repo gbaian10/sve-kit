@@ -392,3 +392,29 @@ fn material_stops_preserve_both_seats_unrelated_hand_secrets() {
         );
     }
 }
+
+#[test]
+fn optional_material_cost_with_no_candidates_accepts_the_native_empty_set() {
+    let (catalog, references) = battle_evolution::fixture(&["unit-follower"]).unwrap();
+    let base = material_program(true);
+    for actor in [Viewer::P1, Viewer::P2] {
+        let mut game = make(&catalog, &base, actor, &[], &[], "unit-other");
+        let native = domain(&game, actor).unwrap();
+        assert_eq!(native.members.len(), 0);
+        assert_eq!(native.cardinality.minimum.0, 0);
+        let projection = projected(&game, actor, &references, "empty-materials");
+        assert_eq!(selection(&projection).unwrap().candidates.len(), 0);
+        let command = projection
+            .answer(actor, &projection.question().id, &chosen(&projection, &[]))
+            .unwrap();
+        assert_eq!(
+            game.submit_player(actor, command).kind,
+            SubmissionKind::Applied
+        );
+        assert!(matches!(
+            question(&game, actor).shape,
+            QuestionShape::Evolution(EvolutionQuestion::Payment(_))
+        ));
+        pay(&mut game, actor, &references).unwrap();
+    }
+}

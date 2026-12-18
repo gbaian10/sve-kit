@@ -100,6 +100,28 @@ fn life_history_records_zero_neither_as_healing_nor_decrease_and_resets_each_tur
 }
 
 #[test]
+fn life_history_reads_explicit_current_turn_counts_from_the_authoritative_position() {
+    let mut initial = initial();
+    initial["semantic_state"]["counters_this_turn"] =
+        json!({"P1":{"leader_hp_decreased":2,"leader_hp_increased":4}});
+    let mut game = fixture(&initial);
+    let program = lower_bodies(&[json!({"cost":{"pp":0},"do":[
+        {"draw":{"n":{"history_count":history("self","down")}}},
+        {"draw":{"n":{"history_sum":{"window":"this_turn","event":"life_changed","who":"self","where":{"direction":"up"},"field":"delta"}}}}
+    ]})]);
+    let ability = program.card().abilities[0].node.id;
+    game.load_internal_card("unit-follower", &program).unwrap();
+    activate_body(&mut game, ability);
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P1"]["hand"]
+            .as_array()
+            .unwrap()
+            .len(),
+        6
+    );
+}
+
+#[test]
 fn failed_life_payment_rolls_back_the_life_history_alongside_resources() {
     let mut initial = initial();
     initial["players"]["P1"]["leader"]["life"] = json!(3);
@@ -222,6 +244,28 @@ fn life_payments_outside_a_required_trigger_head_remain_rejected() {
             }
         }
     }
+}
+
+#[test]
+fn life_gain_count_reads_explicit_count_instead_of_the_total_amount() {
+    let mut initial = initial();
+    initial["semantic_state"]["counters_this_turn"] = json!({"P1":{
+        "leader_hp_increased":9,"leader_hp_increase_count":2
+    }});
+    let mut game = fixture(&initial);
+    let program = lower_bodies(&[json!({"cost":{"pp":0},"do":[
+        {"draw":{"n":{"history_count":history("self","up")}}}
+    ]})]);
+    let ability = program.card().abilities[0].node.id;
+    game.load_internal_card("unit-follower", &program).unwrap();
+    activate_body(&mut game, ability);
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P1"]["hand"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
 }
 
 #[test]

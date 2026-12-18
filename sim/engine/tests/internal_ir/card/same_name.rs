@@ -1,4 +1,5 @@
 use super::*;
+use alloc::collections::BTreeSet;
 use sve_engine::game::internal::{Answer, InputDomain};
 
 pub(super) fn tree(head: &Value, number: &str) -> Value {
@@ -107,6 +108,25 @@ fn variant_game(initial: &Value, admitted_template: bool, cost: &str, token: boo
     game.load_internal_card("unit-second", &card(vec![]))
         .unwrap();
     game
+}
+fn choose(game: &mut Game, play: CardPlay) -> CardPlay {
+    let CardPlay::Awaiting(question) = play else {
+        panic!("target");
+    };
+    let InputDomain::Targets(domain) = question.domain else {
+        panic!("target domain");
+    };
+    assert_eq!(
+        domain.members.len(),
+        1,
+        "one public token is the sole legal target"
+    );
+    game.answer_internal_card(
+        question.actor,
+        question.token,
+        Answer::Targets(vec![domain.members[0].handle]),
+    )
+    .unwrap()
 }
 #[test]
 fn copied_name_syntax_rejects_unknown_keys_counts_and_unbound_or_unhandled_event_subjects() {
@@ -241,5 +261,121 @@ fn both_hosts_trigger_during_the_opponents_turn_with_separate_once_per_turn_quot
             .unwrap()
             .len(),
         4
+    );
+}
+
+#[test]
+fn phase_trigger_copies_a_selected_name_without_requesting_departure_information() {
+    let mut head = copied("field");
+    let mut body = head["activate"].take();
+    body.as_object_mut().unwrap().remove("cost");
+    body["on"] = json!({"phase":{"which":"end","whose":"self"}});
+    head = json!({"auto":body});
+    let mut game = game(&initial("field"), true);
+    game.load_internal_card("unit-amulet", &program(&head, "unit-amulet"))
+        .unwrap();
+    assert_eq!(
+        game.internal_rule_action(&json!({"do":"end-phase"}))
+            .unwrap()
+            .outcome,
+        "resolved"
+    );
+    let question = game.internal_pending_choice().unwrap().unwrap();
+    let InputDomain::Pending(options) = question.domain else {
+        panic!("pending");
+    };
+    let play = game
+        .answer_internal_card(
+            question.actor,
+            question.token,
+            Answer::Pending(options[0].handle),
+        )
+        .unwrap();
+    resolved(choose(&mut game, play));
+    game.resume_internal_card().unwrap();
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P1"]["field"]
+            .as_array()
+            .unwrap()
+            .len(),
+        3
+    );
+}
+#[test]
+fn simultaneous_departures_offer_different_names_but_admit_only_one_per_holder_and_turn() {
+    let mut choices = BTreeSet::new();
+    for choice in [0_usize, 1] {
+        let mut initial = initial("field");
+        initial["players"]["P1"]["zones"]["field"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"id":"second","card":"unit-second"}));
+        initial["players"]["P1"]["zones"]["hand"] =
+            json!([{"id":"spell","card":"unit-spell"},{"id":"spell2","card":"unit-spell"}]);
+        let mut game = game(&initial, true);
+        game.load_internal_card("unit-amulet", &program(&observer(), "unit-amulet"))
+            .unwrap();
+        let CardPlay::Awaiting(question) = departure(&mut game, 1) else {
+            panic!("quota before movement commits");
+        };
+        let InputDomain::TriggerQuota(domain) = question.domain else {
+            panic!("quota domain");
+        };
+        assert_eq!(domain.candidates.len(), 2);
+        resolved(
+            game.answer_internal_card(
+                question.actor,
+                question.token,
+                Answer::TriggerQuota(domain.candidates[choice].handle),
+            )
+            .unwrap(),
+        );
+        game.resume_internal_card().unwrap();
+        let question = game.internal_pending_choice().unwrap().unwrap();
+        let InputDomain::Pending(options) = question.domain else {
+            panic!("pending");
+        };
+        assert_eq!(options.len(), 1);
+        resolved(
+            game.answer_internal_card(
+                question.actor,
+                question.token,
+                Answer::Pending(options[0].handle),
+            )
+            .unwrap(),
+        );
+        game.resume_internal_card().unwrap();
+        assert!(game.internal_pending_choice().unwrap().is_none());
+        let view = game.projection(View::Referee).unwrap();
+        let created = view["P1"]["field"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(Value::as_str)
+            .find(|id| *id != "caster")
+            .unwrap();
+        choices.insert(
+            view["objects"][created]["name"]
+                .as_str()
+                .unwrap()
+                .to_owned(),
+        );
+        resolved(
+            game.play_internal_card("spell2", PlayerId { seat: 1 })
+                .unwrap(),
+        );
+        game.resume_internal_card().unwrap();
+        assert!(
+            game.internal_pending_choice().unwrap().is_none(),
+            "the selected occurrence consumes this holder's turn quota"
+        );
+        assert_eq!(
+            game.projection(View::Referee).unwrap()["P1"]["field"],
+            json!(["caster"])
+        );
+    }
+    assert_eq!(
+        choices,
+        BTreeSet::from(["unit-follower".to_owned(), "second token".to_owned()])
     );
 }

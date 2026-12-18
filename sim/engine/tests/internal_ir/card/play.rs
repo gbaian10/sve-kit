@@ -325,6 +325,48 @@ pub(super) fn choice_program() -> WellFormedCardProgram {
 }
 
 #[test]
+fn player_declarations_mode_then_target_then_payment_uses_the_formal_program() {
+    use crate::player_pipeline::{answer, question};
+    use sve_engine::game::player::{QuestionShape, SubmissionKind, Viewer};
+    let mut game = position(&choice_program(), "hand", 1);
+    game.advance_player_input();
+    let command = player_declarations::play_command(&game, "unit-spell");
+    assert_eq!(
+        game.submit_player(Viewer::P1, command).kind,
+        SubmissionKind::Applied
+    );
+    assert!(matches!(
+        question(&game, Viewer::P1).shape,
+        QuestionShape::Decision(DecisionShape::Modes { .. })
+    ));
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
+        4
+    );
+    assert_eq!(
+        answer(&mut game, Viewer::P1, Answer::Modes(vec![ModeId(1)])).kind,
+        SubmissionKind::Applied
+    );
+    assert!(matches!(
+        question(&game, Viewer::P1).shape,
+        QuestionShape::Decision(DecisionShape::Targets(_))
+    ));
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
+        4
+    );
+    assert_eq!(
+        answer(&mut game, Viewer::P1, Answer::Targets(vec![0])).kind,
+        SubmissionKind::Applied
+    );
+    let state = game.projection(View::Referee).unwrap();
+    assert_eq!(state["P1"]["pp"]["current"], 3);
+    assert_eq!(state["objects"]["f0"]["hp"], 1);
+    assert_eq!(state["P1"]["hand"], json!([]));
+    assert_eq!(state["P1"]["cemetery"], json!(["s"]));
+}
+
+#[test]
 fn player_declarations_target_retry_distribution_and_payment_keep_the_same_snapshot() {
     use crate::player_pipeline::{answer, question};
     use sve_engine::game::player::{Command, QuestionShape, SubmissionKind, Viewer};
@@ -419,6 +461,33 @@ fn player_declarations_target_retry_distribution_and_payment_keep_the_same_snaps
     for viewer in [Viewer::P1, Viewer::P2] {
         assert_ne!(game.events(viewer, None).unwrap().count(), 0);
     }
+}
+
+#[test]
+fn surrender_during_formal_target_selection_preserves_resolution_prefix() {
+    let mut ability = spell(vec![damage(1, selected(10, 1), 2)]);
+    ability.node.play.as_mut().unwrap().parameters = vec![target(10, 1, 1, 1)];
+    let mut game = position(&card(vec![ability]), "hand", 1);
+    let question = awaiting(game.play_internal_card("s", PlayerId { seat: 1 }).unwrap());
+    let before = game.projection(View::Referee).unwrap();
+    let terminal = game.concede_internal(PlayerId { seat: 2 }).unwrap();
+    let progress = terminal.progress.unwrap();
+    assert!(!progress.complete);
+    assert!(!progress.facts.iter().any(|fact| matches!(
+        fact,
+        Fact::CardPlayed { .. } | Fact::CardResolved { .. } | Fact::Damage(_)
+    )));
+    let view = game.projection(View::Referee).unwrap();
+    for seat in ["P1", "P2"] {
+        assert_eq!(before[seat], view[seat]);
+    }
+    assert_eq!(terminal.step.outcome, "game-end");
+    assert!(game.internal_decision(View::Referee).is_none());
+    assert_eq!(game.internal_card_stage(), None);
+    let ended = exact_authority(&game);
+    game.answer_internal_card(question.actor, question.token, Answer::Targets(vec![0]))
+        .unwrap_err();
+    assert_eq!(ended, exact_authority(&game));
 }
 
 fn literal_choice(exact: bool, excluded: bool, targets: bool) -> Located<Node> {
@@ -749,4 +818,74 @@ fn resolving_spell_returns_only_its_current_source_to_hand_and_preserves_other_r
     assert_eq!(state["P1"]["resolution"], json!(["other"]));
     assert_eq!(state["P1"]["cemetery"], json!([]));
     assert_eq!(state["objects"]["s"]["generation"], 2_u8);
+}
+
+#[test]
+fn live_and_captured_distribution_totals_share_the_pre_payment_snapshot_after_retry() {
+    for live in [false, true] {
+        let mut raw = distribution_spell(0, Expr::Literal(Bool(true)))
+            .card()
+            .clone();
+        if live {
+            let ChoiceDomain::Distribution { total, .. } =
+                &mut raw.abilities[0].node.play.as_mut().unwrap().parameters[1].domain
+            else {
+                panic!("distribution");
+            };
+            *total = Expr::Compute(Box::new(NatOperation::CheckedInt {
+                value: Expr::Live(Box::new(IntRead::PlayerResource {
+                    player: PlayerRef::Controller {},
+                    property: PlayerResource::PpCurrent,
+                })),
+            }));
+        }
+        let program = WellFormedCardProgram::check(raw).unwrap();
+        let mut game = position(&program, "ex", 5);
+        let first = awaiting(game.play_internal_card("s", PlayerId { seat: 1 }).unwrap());
+        let retry = awaiting(
+            game.answer_internal_card(
+                first.actor,
+                first.token,
+                Answer::Targets(vec![0, 1, 2, 3, 4]),
+            )
+            .unwrap(),
+        );
+        assert_ne!(retry.token, first.token);
+        let distribution = awaiting(
+            game.answer_internal_card(retry.actor, retry.token, Answer::Targets(vec![0, 1]))
+                .unwrap(),
+        );
+        assert!(
+            matches!(&distribution.domain, InputDomain::Distribution(domain)
+            if domain.total == Nat(4) && domain.minimum == Nat(1))
+        );
+        let result = resolved(
+            game.answer_internal_card(
+                distribution.actor,
+                distribution.token,
+                Answer::Distribution(vec![
+                    DamageShare {
+                        handle: 0,
+                        amount: Nat(3),
+                    },
+                    DamageShare {
+                        handle: 1,
+                        amount: Nat(1),
+                    },
+                ]),
+            )
+            .unwrap(),
+        );
+        assert_eq!(
+            game.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
+            3
+        );
+        assert_eq!(
+            result.progress.receipts[&ReceiptId(1)],
+            InstructionOutcome::Damage(DamageQuantityOutcome {
+                requested: Int(4),
+                actual: Nat(4)
+            })
+        );
+    }
 }

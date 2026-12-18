@@ -255,10 +255,87 @@ fn conditional_cemetery_play_permission_lowers_to_a_source_allow_rule() {
     assert_eq!(*polarity, Polarity::Allow);
 }
 
+fn cemetery_game(zone: &str, permitted: bool) -> Game {
+    let mut expanded = tree(&json!({"my_turn":true}));
+    let mut follower = expanded["cards"]["unit-spell"].take();
+    follower["abilities"][0]["play"] = json!({"playable_from":{
+        "zone":"cemetery", "if":{"cmp":{
+            "left":{"history_count":{"event":"played","window":"this_turn","who":"self"}},
+            "op":"ge", "right":3_u8
+        }}
+    }});
+    expanded["cards"] = json!({"unit-follower":follower});
+    let program = if permitted {
+        lowerer().lower(&expanded).unwrap()["unit-follower"].clone()
+    } else {
+        card(vec![])
+    };
+    let mut initial = setup(1, json!([]));
+    initial["players"]["P1"]["pp"] = json!({"current":10_u8,"max":10_u8});
+    initial["players"]["P1"]["zones"]["field"] = json!([]);
+    initial["players"]["P2"]["zones"]["field"] = json!([]);
+    initial["players"]["P1"]["zones"]["hand"] = json!([
+        {"id":"first","card":"unit-spell"},
+        {"id":"second","card":"unit-spell"},
+        {"id":"third","card":"unit-spell"}
+    ]);
+    if zone == "hand" {
+        initial["players"]["P1"]["zones"][zone]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"id":"may","card":"unit-follower"}));
+    } else {
+        initial["players"]["P1"]["zones"][zone] = json!([{"id":"may","card":"unit-follower"}]);
+    }
+    let mut game = Game::new(
+        catalog(),
+        &initial,
+        &Value::Null,
+        &Value::Null,
+        "cemetery-permission",
+    )
+    .unwrap();
+    game.load_internal_card("unit-follower", &program).unwrap();
+    game.load_internal_card("unit-spell", &card(vec![play::spell(vec![])]))
+        .unwrap();
+    game
+}
+
 fn finish_play_timing(game: &mut Game) {
     while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
         game.resume_internal_card().unwrap();
     }
+}
+
+#[test]
+fn conditional_cemetery_permission_preserves_hand_and_ex_but_does_not_grant_other_cards() {
+    for zone in ["hand", "ex"] {
+        let mut game = cemetery_game(zone, true);
+        assert!(matches!(
+            game.play_internal_card("may", PlayerId { seat: 1 })
+                .unwrap(),
+            CardPlay::Entered(_)
+        ));
+        finish_play_timing(&mut game);
+        assert_eq!(
+            game.projection(View::Referee).unwrap()["P1"]["field"],
+            json!(["may"])
+        );
+    }
+    let mut unpermitted = cemetery_game("cemetery", false);
+    for holder in ["first", "second", "third"] {
+        resolved(
+            unpermitted
+                .play_internal_card(holder, PlayerId { seat: 1 })
+                .unwrap(),
+        );
+        finish_play_timing(&mut unpermitted);
+    }
+    let before = format!("{unpermitted:?}");
+    unpermitted
+        .play_internal_card("may", PlayerId { seat: 1 })
+        .unwrap_err();
+    assert_eq!(format!("{unpermitted:?}"), before);
 }
 
 #[test]

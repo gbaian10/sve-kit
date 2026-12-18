@@ -696,3 +696,48 @@ fn raw_cemetery_capture_rejects_field_origins_and_multi_card_bindings() {
         assert_eq!(game.projection(View::Referee).unwrap(), before);
     }
 }
+
+#[test]
+fn a_foreign_owned_card_is_playable_only_from_the_controllers_ex() {
+    let programs = lowerer()
+        .lower_with_printed_costs(
+            &tree("opp", "unit-spell", false, false),
+            &BTreeMap::from([("unit-spell".into(), Nat(1))]),
+        )
+        .unwrap();
+    for zone in ["hand", "ex"] {
+        let mut initial = setup(1, json!([]));
+        initial["players"]["P1"]["pp"] = json!({"current":3,"max":3});
+        initial["players"]["P1"]["zones"][zone] =
+            json!([{"id":"child","card":"unit-spell","owner":"P2"}]);
+        initial["players"]["P2"]["zones"]["field"] = json!([{"id":"enemy","card":"unit-follower"}]);
+        let mut game = Game::new(
+            catalog(),
+            &initial,
+            &Value::Null,
+            &Value::Null,
+            "foreign-ex-play",
+        )
+        .unwrap();
+        for (number, program) in &programs {
+            game.load_internal_card(number, program).unwrap();
+        }
+        let before = game.projection(View::Referee).unwrap();
+        game.play_internal_card("child", PlayerId { seat: 2 })
+            .unwrap_err();
+        assert_eq!(game.projection(View::Referee).unwrap(), before);
+        let play = game.play_internal_card("child", PlayerId { seat: 1 });
+        if zone == "hand" {
+            play.unwrap_err();
+            assert_eq!(game.projection(View::Referee).unwrap(), before);
+        } else {
+            let target = question(play.unwrap());
+            resolved(select(&mut game, &target));
+            let state = game.projection(View::Referee).unwrap();
+            assert_eq!(state["P1"]["ex"], json!([]));
+            assert_eq!(state["P2"]["cemetery"], json!(["child"]));
+            assert_eq!(state["P1"]["pp"]["current"], 2_u8);
+            assert_eq!(state["P1"]["leader"]["life"], 22_u8);
+        }
+    }
+}

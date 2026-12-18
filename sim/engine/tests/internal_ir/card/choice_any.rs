@@ -199,6 +199,50 @@ fn choice_any_does_not_modify_resolution_alternatives() {
     .unwrap_err();
 }
 #[test]
+fn choice_any_keeps_only_legal_modes_and_cannot_forge_a_banned_mode() {
+    let mut tree = tree(
+        &json!([{"choice":{"n":1,"options":[[{"damage":{"to":"enemy","n":1}}],[{"life":{"who":"self","delta":1}}]]}}]),
+    );
+    tree["cards"]["unit-follower"]["abilities"][0]["activate"]["targets"] = json!([{"bind":"enemy","option":1,"from":{"who":"opp","zone":"field","kind":"follower"},"n":1}]);
+    let programs = lowerer().lower(&tree).unwrap();
+    let mut game = game(&programs, &initial("own", false));
+    let question = activate(&mut game, &programs);
+    let InputDomain::Modes {
+        modes,
+        cardinality,
+        count,
+    } = &question.domain
+    else {
+        panic!("mode domain")
+    };
+    assert_eq!(*modes, vec![ModeId(2)]);
+    assert_eq!(*count, Nat(1));
+    assert_eq!(
+        *cardinality,
+        Cardinality {
+            minimum: Nat(1),
+            maximum: Some(Nat(1))
+        }
+    );
+    for invalid in [vec![ModeId(1)], vec![]] {
+        game.answer_internal_card(question.actor, question.token, Answer::Modes(invalid))
+            .unwrap_err();
+    }
+    resolved(
+        game.answer_internal_card(
+            question.actor,
+            question.token,
+            Answer::Modes(vec![ModeId(2)]),
+        )
+        .unwrap(),
+    );
+    finish(&mut game);
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
+        2
+    );
+}
+#[test]
 fn choice_any_quick_preflight_cannot_play_when_every_mode_lacks_a_target() {
     // R-0015 keeps the one-mode minimum, and a mode is chosen only if it can be legally
     // carried out (CR 5.18.3.1.2): with no targetable mode the spell cannot be declared.
@@ -250,4 +294,39 @@ fn choice_any_rejects_other_zones_players_conditions_and_raw_permission_shapes()
     };
     cardinality.maximum = Some(Nat(9));
     WellFormedCardProgram::check(raw).unwrap_err();
+}
+
+#[test]
+fn choice_any_does_not_expand_an_original_zero_count() {
+    let mut document = tree(&json!([]));
+    let header = &mut document["cards"]["unit-follower"]["abilities"][0];
+    header.as_object_mut().unwrap().remove("activate");
+    header["fanfare"] = json!({"do":[{"choice":{"upto":{"count":{"who":"self","zone":"field","trait":"absent"}},"options":[[{"life":{"who":"self","delta":1}}],[{"life":{"who":"self","delta":2}}]]}}]});
+    let programs = lowerer().lower(&document).unwrap();
+    let mut initial = initial("own", false);
+    initial["players"]["P1"]["zones"]["field"] = json!([]);
+    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"source","card":"unit-follower"}]);
+    let mut game = game(&programs, &initial);
+    assert!(matches!(
+        game.play_internal_card("source", PlayerId { seat: 1 })
+            .unwrap(),
+        CardPlay::Entered(_)
+    ));
+    finish(&mut game);
+    let question = game.internal_pending_choice().unwrap().unwrap();
+    let InputDomain::Pending(options) = &question.domain else {
+        panic!("fanfare")
+    };
+    resolved(
+        game.answer_internal_card(
+            question.actor,
+            question.token,
+            Answer::Pending(options[0].handle),
+        )
+        .unwrap(),
+    );
+    finish(&mut game);
+    let after = game.projection(View::Referee).unwrap();
+    assert_eq!(after["P1"]["leader"]["life"], 20);
+    assert_eq!(after["P1"]["pp"]["current"], 2);
 }

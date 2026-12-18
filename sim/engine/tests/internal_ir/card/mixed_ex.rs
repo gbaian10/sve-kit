@@ -95,6 +95,90 @@ fn fire(board: &mut Game, line: u64) -> CardPlay {
 }
 
 #[test]
+fn mixed_ex_receipts_publish_one_atomic_batch_without_a_fake_token_movement_fact() {
+    let program = lowerer()
+        .lower(&tree(false))
+        .unwrap()
+        .remove("unit-follower")
+        .unwrap();
+    let mut board = board(Some(&program), 2);
+    resolved(
+        board
+            .activate_internal_card(
+                "s",
+                program.card().abilities[0].node.id,
+                PlayerId { seat: 1 },
+            )
+            .unwrap(),
+    );
+    checks(&mut board);
+    let result = resolved(fire(&mut board, 2));
+    let batch = result
+        .progress
+        .receipts
+        .values()
+        .find_map(|outcome| {
+            if let InstructionOutcome::Batch(batch) = outcome {
+                Some(batch)
+            } else {
+                None
+            }
+        })
+        .unwrap();
+    assert_eq!(
+        batch.receipts.len(),
+        2,
+        "the parent names both completed children"
+    );
+    assert_eq!(
+        batch.successful.len(),
+        2,
+        "the physical move and creation both succeed"
+    );
+    assert_eq!(
+        batch
+            .successful
+            .iter()
+            .filter(|member| member.before.is_none())
+            .count(),
+        1,
+        "a newly allocated token has no prior zone or physical generation"
+    );
+    assert_eq!(
+        result
+            .progress
+            .facts
+            .iter()
+            .filter(|fact| matches!(fact, Fact::Movement(_)))
+            .count(),
+        1,
+        "only the original physical base produces a movement fact"
+    );
+    let token = result
+        .progress
+        .receipts
+        .values()
+        .find_map(|outcome| {
+            if let InstructionOutcome::Token(outcome) = outcome {
+                Some(outcome)
+            } else {
+                None
+            }
+        })
+        .unwrap();
+    assert_eq!(
+        token.created.len(),
+        1,
+        "the creation child exports its live after generation"
+    );
+    assert_eq!(
+        token.created[0].generation,
+        Generation(1),
+        "void allocation is committed once"
+    );
+}
+
+#[test]
 fn mixed_ex_stale_departure_does_not_compete_with_or_follow_the_new_token() {
     let program = lowerer()
         .lower(&tree(true))

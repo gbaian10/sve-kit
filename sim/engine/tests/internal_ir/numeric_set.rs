@@ -27,6 +27,85 @@ pub(super) fn fixed(patch: CharacteristicPatch) -> Located<Node> {
 }
 
 #[test]
+fn injured_set_captures_damage_once_and_later_damage_does_not_heal_on_read() {
+    for seat in [1, 2] {
+        let mut board = game(seat, 0);
+        let progress = run(
+            &mut board,
+            vec![
+                damage(
+                    1,
+                    RecipientSet::Objects {
+                        objects: zone(ZoneKind::Field, 302),
+                    },
+                    1,
+                ),
+                modify(
+                    2,
+                    zone(ZoneKind::Field, 303),
+                    set_pair(1),
+                    DurationEnd::NoTemporalExpiry {},
+                ),
+                integer_choice(3, 1),
+                node(Node::Control {
+                    control: Control::Sequence {
+                        body: body(
+                            2,
+                            vec![
+                                damage(
+                                    4,
+                                    RecipientSet::Objects {
+                                        objects: zone(ZoneKind::Field, 304),
+                                    },
+                                    1,
+                                ),
+                                integer_choice(5, 2),
+                            ],
+                        ),
+                    },
+                }),
+            ],
+            seat,
+        );
+        let facts = changes(&progress);
+        assert_eq!(facts.len(), 1);
+        assert_eq!(facts[0].event.facets.first.operation, StatOperation::Set);
+        assert_eq!(facts[0].event.facets.first.delta, Int(-1));
+        assert_eq!(facts[0].event.facets.rest[0].operation, StatOperation::Set);
+        assert_eq!(facts[0].event.facets.rest[0].delta, Int(-1));
+        let first = board.projection(View::Referee).unwrap();
+        assert_eq!(first["objects"]["f"]["power"], 1);
+        assert_eq!(first["objects"]["f"]["hp"], 1);
+        assert_eq!(first["objects"]["f"]["max_hp"], 2);
+        assert_eq!(first["objects"]["f"]["damage"], 1);
+        let question = board.internal_decision(View::Referee).unwrap();
+        let progress = board
+            .answer_internal(PlayerId { seat }, question.token, Answer::Integer(Nat(0)))
+            .unwrap();
+        assert_eq!(changes(&progress).len(), 1);
+        let before = exact_authority(&board);
+        for view in [View::P1, View::P2, View::Referee] {
+            let projection = board.projection(view).unwrap();
+            assert_eq!(projection["objects"]["f"]["hp"], 0);
+            assert_eq!(projection["objects"]["f"]["max_hp"], 2);
+            assert_eq!(projection["objects"]["f"]["damage"], 2);
+            assert_eq!(projection["objects"]["f"]["generation"], 0);
+        }
+        assert_eq!(exact_authority(&board), before);
+        let question = board.internal_decision(View::Referee).unwrap();
+        let progress = board
+            .answer_internal(PlayerId { seat }, question.token, Answer::Integer(Nat(0)))
+            .unwrap();
+        assert!(progress.complete);
+        assert_eq!(changes(&progress).len(), 1);
+        assert_eq!(
+            board.projection(View::Referee).unwrap()["objects"]["f"]["generation"],
+            1
+        );
+    }
+}
+
+#[test]
 fn proper_play_order_overrides_installation_order_for_both_stats() {
     for seat in [1, 2] {
         for set_first in [true, false] {

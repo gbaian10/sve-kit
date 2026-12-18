@@ -23,6 +23,34 @@ fn loss_mut(card: &mut CardProgram) -> &mut Action {
 }
 
 #[test]
+fn ability_loss_captures_existing_grants_preserves_later_ones_and_does_not_box_or_expire() {
+    let (mut game, program) = boxed::board_with(&input(), true);
+    boxed::activate(&mut game, &program, 3);
+    assert!(
+        boxed::keywords(&game)
+            .as_array()
+            .unwrap()
+            .contains(&json!("storm"))
+    );
+    boxed::activate(&mut game, &program, 2);
+    assert_eq!(boxed::keywords(&game), json!([]));
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["objects"]["enemy"]["boxed"],
+        false
+    );
+    boxed::activate(&mut game, &program, 4);
+    assert_eq!(boxed::keywords(&game), json!(["guard"]));
+    boxed::activate(&mut game, &program, 2);
+    assert_eq!(boxed::keywords(&game), json!([]));
+    boxed::end_turn(&mut game);
+    let after = game.projection(View::Referee).unwrap();
+    assert_eq!(after["turn"]["active"], "P2");
+    assert_eq!(after["objects"]["enemy"]["boxed"], false);
+    assert_eq!(after["objects"]["enemy"]["acted"], false);
+    assert_eq!(boxed::keywords(&game), json!([]));
+}
+
+#[test]
 fn ability_loss_preserves_traits_suppresses_lastwords_and_ends_at_a_new_generation() {
     let mut input = input();
     input["cards"]["unit-follower"]["abilities"][4]["activate"]["do"] = json!([

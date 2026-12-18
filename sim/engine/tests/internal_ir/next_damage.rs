@@ -256,3 +256,30 @@ fn failed_later_instruction_restores_consumed_budget_and_damage() {
         18
     );
 }
+
+#[test]
+fn setting_leader_life_does_not_use_the_next_damage_reduction() {
+    let mut game = game(1, 0);
+    game.execute_internal(
+        &checked(vec![
+            install(1, true),
+            instruction(
+                2,
+                Action::Life {
+                    player: PlayerRef::Controller {},
+                    change: NumericChange::Set {
+                        amount: Expr::Literal(Int(10)),
+                    },
+                },
+            ),
+        ]),
+        &source("synthetic"),
+        context(1),
+    )
+    .unwrap();
+    perform(&mut game, 1, 7, false);
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
+        8
+    );
+}

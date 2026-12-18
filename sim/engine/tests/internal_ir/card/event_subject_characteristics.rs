@@ -176,6 +176,42 @@ fn static_ward_is_frozen_before_the_whole_batch_and_its_provider_leave() {
 }
 
 #[test]
+fn installed_ward_counts_and_only_the_own_follower_cemetery_move_matches() {
+    for destination in ["cemetery", "hand", "banish"] {
+        let movement = if destination == "banish" {
+            json!({"banish":{"ref":{"who":"self","zone":"field","kind":"follower"}}})
+        } else {
+            json!({"move":{"ref":{"who":"self","zone":"field","kind":"follower"},"to":destination}})
+        };
+        let mut game = fixture(
+            &[
+                (
+                    "unit-amulet",
+                    vec![
+                        ward_observer(),
+                        json!({"activate":{"cost":{"pp":0},"do":[
+                            {"grant":{"on":{"who":"self","zone":"field","kind":"follower"},"keywords":["ward"]}},
+                            movement
+                        ]}}),
+                    ],
+                ),
+                ("unit-follower", vec![]),
+                ("unit-spell", vec![]),
+            ],
+            &initial(),
+            2,
+        );
+        activate_observer(&mut game);
+        let expected = if destination == "cemetery" { 2 } else { 0 };
+        assert_eq!(drain(&mut game), expected);
+        assert_eq!(
+            game.projection(View::Referee).unwrap()["P2"]["leader"]["life"],
+            20 - expected
+        );
+    }
+}
+
+#[test]
 fn printed_entry_cost_remains_distinct_from_its_real_discounted_payment() {
     for cost in [2, 3] {
         let mut state = initial();

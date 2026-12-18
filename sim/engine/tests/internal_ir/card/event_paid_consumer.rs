@@ -130,6 +130,51 @@ fn payment(game: &mut Game) -> DecisionView {
 }
 
 #[test]
+fn only_successful_payment_reads_the_subject_origin_and_local_draw_receipt() {
+    let program = paid_subject();
+    for (accept, acted, paid) in [
+        (true, false, true),
+        (false, false, false),
+        (true, true, false),
+    ] {
+        let mut game = board(&program, acted);
+        let cost = payment(&mut game);
+        let result = resolved(
+            game.answer_internal_card(cost.actor, cost.token, Answer::OptionalCost(accept))
+                .unwrap(),
+        );
+        let view = game.projection(View::Referee).unwrap();
+        assert_eq!(view["P1"]["leader"]["life"], if paid { 22 } else { 20 });
+        assert_eq!(
+            view["P1"]["hand"],
+            if paid {
+                json!(["paid-draw"])
+            } else {
+                json!([])
+            }
+        );
+        assert_eq!(
+            view["P2"]["field"],
+            if paid { json!([]) } else { json!(["incoming"]) }
+        );
+        assert_eq!(
+            view["P2"]["cemetery"],
+            if paid { json!(["incoming"]) } else { json!([]) }
+        );
+        assert_eq!(view["objects"]["observer"]["acted"], acted || paid);
+        assert!(result.progress.receipts.values().any(|receipt| matches!(receipt, InstructionOutcome::ExchangePayment(payment) if payment.complete == Bool(paid) && (paid || payment.steps.is_empty()))), "the actual payment outcome controls the continuation");
+        assert_eq!(
+            result
+                .progress
+                .receipts
+                .values()
+                .any(|receipt| matches!(receipt, InstructionOutcome::Cards(_))),
+            paid
+        );
+    }
+}
+
+#[test]
 fn a_departed_source_cannot_pay_for_an_event_subject_continuation() {
     let mut raw = paid_subject().card().clone();
     let departure = lower(&json!([{"move":{"ref":"this","to":"cemetery"}}]));

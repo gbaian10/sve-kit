@@ -388,6 +388,68 @@ fn a_chosen_card_is_discarded_only_by_reference() {
 }
 
 #[test]
+fn the_controller_picks_from_a_revealed_hand_and_its_holder_discards_it() {
+    let programs = lowerer().lower(&revealed_discard()).unwrap();
+    for seat in [1_u32, 2] {
+        let (me, them) = (seat_name(seat), seat_name(other(seat)));
+        for picked in ["h1", "h2"] {
+            let mut game = position(
+                &programs,
+                seat,
+                &json!([{"id":"h1","card":"unit-follower"},{"id":"h2","card":"unit-spell"}]),
+            );
+            game.play_internal_card("s", PlayerId { seat }).unwrap();
+            let choice = awaiting(pending(&mut game));
+            assert_eq!(
+                choice.actor,
+                PlayerId { seat },
+                "the effect controller picks"
+            );
+            let InputDomain::Targets(domain) = &choice.domain else {
+                panic!("revealed candidates");
+            };
+            let card = if picked == "h1" {
+                "unit-follower"
+            } else {
+                "unit-spell"
+            };
+            let handle = domain
+                .members
+                .iter()
+                .find(|member| member.card.as_deref() == Some(card))
+                .unwrap()
+                .handle;
+            assert_eq!(
+                domain.members.len(),
+                2,
+                "every revealed card, spells included"
+            );
+            let before = exact_authority(&game);
+            game.answer_internal_card(
+                PlayerId { seat: other(seat) },
+                choice.token,
+                Answer::Targets(vec![handle]),
+            )
+            .unwrap_err();
+            assert_eq!(exact_authority(&game), before, "the holder cannot pick");
+            resolved(
+                game.answer_internal_card(
+                    choice.actor,
+                    choice.token,
+                    Answer::Targets(vec![handle]),
+                )
+                .unwrap(),
+            );
+            let state = game.projection(View::Referee).unwrap();
+            let kept = if picked == "h1" { "h2" } else { "h1" };
+            assert_eq!(state[them]["cemetery"], json!([picked]), "seat={seat}");
+            assert_eq!(state[them]["hand"], json!([kept]), "seat={seat}");
+            assert_eq!(state[me]["leader"]["life"], 18);
+        }
+    }
+}
+
+#[test]
 fn an_empty_revealed_hand_still_lets_the_rest_resolve() {
     // Q340: the self damage happens even when the opponent has no hand.
     let programs = lowerer().lower(&revealed_discard()).unwrap();
@@ -497,6 +559,43 @@ fn a_revealed_choice_excludes_the_sources_name_even_after_it_left() {
             "departed={departed}"
         );
     }
+}
+
+#[test]
+fn revealed_cards_may_be_picked_in_groups() {
+    let steps = json!([
+        serde_json::from_str::<Value>(SHOWN).unwrap(),
+        {"choose":{"bind":"picked","from":{"in":"shown"},
+            "groups":[{"kind":"follower"},{"kind":"spell"}],"upto":2,"may":true}},
+        {"discard":{"ref":"picked","who":"opp"}}
+    ]);
+    let hand = json!([
+        {"id":"h1","card":"unit-follower"},
+        {"id":"h2","card":"unit-spell"},
+        {"id":"h3","card":"unit-amulet"}
+    ]);
+    let (mut game, choice) = reveal_position(&steps, &hand, &json!([]));
+    assert_eq!(choice.actor, PlayerId { seat: 1 });
+    let mut offered = cards_of(&choice);
+    offered.sort();
+    assert_eq!(
+        offered,
+        ["unit-follower", "unit-spell"],
+        "an amulet fits no group"
+    );
+    let follower = handle_of(&choice, "unit-follower");
+    let spell = handle_of(&choice, "unit-spell");
+    resolved(
+        game.answer_internal_card(
+            choice.actor,
+            choice.token,
+            Answer::Targets(vec![follower, spell]),
+        )
+        .unwrap(),
+    );
+    let state = game.projection(View::Referee).unwrap();
+    assert_eq!(state["P2"]["cemetery"], json!(["h1", "h2"]));
+    assert_eq!(state["P2"]["hand"], json!(["h3"]));
 }
 
 #[test]

@@ -1,6 +1,7 @@
 use super::*;
 use sve_engine::EngineFailure;
 use sve_engine::game::internal::{DecisionView, InputDomain};
+use sve_engine::game::player::observation::{CostLine, PendingCost};
 
 fn entry() -> Value {
     json!([
@@ -221,6 +222,56 @@ fn choose(game: &mut Game, play: CardPlay, accept: bool) -> CardPlay {
     };
     game.answer_internal_card(q.actor, q.token, Answer::Targets(handles))
         .unwrap()
+}
+
+#[test]
+fn advance_activation_substitutes_one_ep_and_shares_the_evolution_quota() {
+    let program = program(true, false);
+    for (pp, remaining) in [(3_u8, 0_u8), (7, 4)] {
+        let mut game = board(&program, pp, 1, false, false);
+        let play = game
+            .activate_internal_card("source", AbilityId(1), PlayerId { seat: 1 })
+            .unwrap();
+        let quote = cost_observation::active(&game);
+        assert_eq!(quote.total_pp, None);
+        assert_eq!(quote.pending, [PendingCost::EntryResources]);
+        assert!(
+            quote.groups[0].lines.contains(&CostLine::EntryResources {
+                cards: 0,
+                use_ep: None
+            }),
+            "intrinsic resources and EP substitution remain distinct from PP"
+        );
+        resolved(payment(&mut game, play, true));
+        let view = game.projection(View::Referee).unwrap();
+        assert_eq!(
+            view["P1"]["pp"]["current"], remaining,
+            "one EP substitutes exactly one printed PP, including an otherwise unaffordable play"
+        );
+        assert_eq!(view["P1"]["ep"], 0, "one EP is consumed");
+        assert_eq!(
+            view["objects"]["source"]["power"], 3,
+            "the ordinary typed body resolves"
+        );
+        if remaining == 4 {
+            if game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
+                game.resume_internal_card().unwrap();
+            }
+            let before = exact_authority(&game);
+            let error = game
+                .activate_internal_card("second", AbilityId(1), PlayerId { seat: 1 })
+                .unwrap_err();
+            assert!(
+                matches!(error, EngineFailure::IllegalPlay(_)),
+                "the second declaration is illegal, rather than an unsupported runtime shape"
+            );
+            assert_eq!(
+                exact_authority(&game),
+                before,
+                "another Advance cannot be declared despite enough PP for its complete cost"
+            );
+        }
+    }
 }
 
 #[test]
@@ -613,6 +664,73 @@ fn a_private_evolve_deck_binding_cannot_escape_its_adjacent_field_or_ex_move() {
     assert!(
         error.path.ends_with("/do/2"),
         "the escaping consumer is rejected: {error}"
+    );
+}
+
+#[test]
+fn advance_activation_requires_its_controllers_own_main_timing() {
+    let program = program(true, false);
+    for timing in [("P2", "main"), ("P1", "end")] {
+        let mut game = board_at(&program, 7, 1, false, false, Some(timing));
+        let before = exact_authority(&game);
+        let error = game
+            .activate_internal_card("source", AbilityId(1), PlayerId { seat: 1 })
+            .unwrap_err();
+        assert!(
+            matches!(error, EngineFailure::Unsupported(_)),
+            "the existing authority timing gate rejects this declaration"
+        );
+        assert_eq!(
+            exact_authority(&game),
+            before,
+            "wrong timing cannot spend resources or allocate a live question"
+        );
+    }
+}
+
+#[test]
+fn forged_ep_substitution_without_ep_preserves_the_payment_question() {
+    let program = program(true, false);
+    let mut game = board(&program, 4, 0, false, false);
+    let q = question(
+        game.activate_internal_card("source", AbilityId(1), PlayerId { seat: 1 })
+            .unwrap(),
+    );
+    let before = exact_authority(&game);
+    let error = game
+        .answer_internal_card(
+            q.actor,
+            q.token,
+            Answer::ResourceEntryPayment {
+                materials: vec![],
+                use_ep: true,
+            },
+        )
+        .unwrap_err();
+    assert!(
+        matches!(error, EngineFailure::Invalid(_)),
+        "an unavailable EP option cannot be forged"
+    );
+    assert_eq!(
+        exact_authority(&game),
+        before,
+        "the rejected answer preserves the original PP-only question"
+    );
+    resolved(
+        game.answer_internal_card(
+            q.actor,
+            q.token,
+            Answer::ResourceEntryPayment {
+                materials: vec![],
+                use_ep: false,
+            },
+        )
+        .unwrap(),
+    );
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
+        0,
+        "the original legal answer still pays the full PP cost"
     );
 }
 

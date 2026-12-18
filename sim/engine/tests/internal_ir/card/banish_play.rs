@@ -177,6 +177,42 @@ fn banish_play_permission_applies_to_later_arrivals_and_stops_at_turn_end() {
     assert_eq!(game.projection(View::Referee).unwrap(), before);
 }
 #[test]
+fn banish_play_permission_composes_with_next_spell_discount_without_granting_permission_itself() {
+    for with_permission in [false, true] {
+        let mut installation = grant();
+        installation["do"] = if with_permission {
+            json!([permission()])
+        } else {
+            json!([])
+        };
+        installation["do"].as_array_mut().unwrap().push(json!({"player_effect":{"who":"self","until":"turn","effect":{"cost_mod":{"when_playing":{"who":"self","kind":"spell"},"delta":-1,"next_only":true}}}}));
+        let programs = lower(&tree(installation, None)).unwrap();
+        let mut start = initial(1);
+        start["players"]["P1"]["zones"]["banish"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"id":"second","card":"unit-spell"}));
+        let mut game = position(&programs, &start);
+        install(&mut game, &programs);
+        let result = game.play_internal_card("banished", PlayerId { seat: 1 });
+        if with_permission {
+            resolved(result.unwrap());
+            finish(&mut game);
+        } else {
+            result.unwrap_err();
+        }
+        let before = game.projection(View::Referee).unwrap();
+        assert_eq!(before["P1"]["pp"]["current"], 0);
+        assert_eq!(
+            before["P1"]["leader"]["life"],
+            if with_permission { 23 } else { 20 }
+        );
+        game.play_internal_card("second", PlayerId { seat: 1 })
+            .unwrap_err();
+        assert_eq!(game.projection(View::Referee).unwrap(), before);
+    }
+}
+#[test]
 fn banish_play_permission_opens_only_legal_quick_spells_in_the_owners_question() {
     let mut installation = grant();
     installation["quick"] = json!(true);

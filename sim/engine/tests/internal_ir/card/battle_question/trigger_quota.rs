@@ -432,6 +432,20 @@ fn repeated_quota_admission_reindexes_candidates_and_commits_budgets_only_after_
     }
 }
 
+#[test]
+fn batches_that_fit_the_quota_go_directly_to_pending_order() {
+    for actor in [Viewer::P1, Viewer::P2] {
+        let game = position(actor, 3, false);
+        let native = question(&game, actor);
+        assert!(
+            matches!(&native.shape, QuestionShape::Decision(DecisionShape::Pending(choices)) if choices.len() == 6)
+        );
+        let pending = project(&game, actor, "quota-not-needed");
+        assert_eq!(pending.question().usage, wire::QuestionUse::PendingOrder);
+        assert_eq!(choices(&pending).unwrap().0.len(), 6);
+    }
+}
+
 fn private_program(number: &str) -> Option<WellFormedCardProgram> {
     let mut raw = source_provenance::granting(number, true).card().clone();
     let template = program(1, "self");

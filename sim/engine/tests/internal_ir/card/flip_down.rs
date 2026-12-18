@@ -485,6 +485,52 @@ fn flip_down_raw_ir_cannot_turn_a_selected_field_card_face_down() {
 }
 
 #[test]
+fn flip_down_named_count_drives_scalar_effects_from_actual_successful_members() {
+    let mut input = tree(&query(), true);
+    input["cards"]["unit-follower"]["abilities"][0]["activate"]["do"] = json!([
+        {"flip_down":{"ref":"turned","result":"flipped"}},
+        {"if":{"cond":{"cmp":{"left":{"count_of":"flipped"},"op":"eq","right":2}},
+            "then":[{"ep":{"who":"self","delta":2}}]}}
+    ]);
+    let program = lowerer()
+        .lower(&input)
+        .unwrap()
+        .remove("unit-follower")
+        .unwrap();
+    for handles in [vec![], vec![0], vec![0, 1]] {
+        let mut game = board(&program);
+        let CardPlay::Awaiting(question) = game
+            .activate_internal_card("s", AbilityId(1), PlayerId { seat: 1 })
+            .unwrap()
+        else {
+            panic!("printed public targets")
+        };
+        let complete = handles.len() == 2;
+        let result = resolved(
+            game.answer_internal_card(
+                question.actor,
+                question.token,
+                Answer::Targets(handles.clone()),
+            )
+            .unwrap(),
+        );
+        assert_eq!(
+            game.projection(View::Referee).unwrap()["P1"]["ep"],
+            if complete { 2 } else { 0 }
+        );
+        assert!(
+            result
+                .progress
+                .receipts
+                .values()
+                .any(|outcome| matches!(outcome,
+            InstructionOutcome::Flip(outcome) if outcome.successful.len() == handles.len())),
+            "the scalar comparison uses actual successful flips, including zero"
+        );
+    }
+}
+
+#[test]
 fn flip_result_does_not_grant_attributes_or_escape_its_optional_branch() {
     let flip = json!({"flip_down":{"ref":"turned","result":"flipped"}});
     for body in [

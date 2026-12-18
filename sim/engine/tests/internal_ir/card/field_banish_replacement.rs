@@ -79,6 +79,25 @@ fn field_banish_replacement_redirects_effect_movement_and_destruction_without_la
 }
 
 #[test]
+fn field_banish_replacement_stops_providing_after_silence_and_respects_banish_prohibition() {
+    for (target, name, silenced) in [
+        ("unit-body", "body", true),
+        ("unit-immune", "immune", false),
+    ] {
+        let mut game = with_producer(
+            &initial(silenced, target),
+            move_named(ZoneKind::Field, OwnerZone::Cemetery, name),
+        );
+        activate(&mut game, "P1");
+        finish(&mut game);
+        assert_eq!(
+            game.projection(View::Referee).unwrap()["P2"]["cemetery"],
+            json!(["departing"])
+        );
+    }
+}
+
+#[test]
 fn field_banish_replacement_replacement_uses_the_before_batch_field_even_when_its_source_leaves() {
     let mut game = with_producer(
         &initial(false, "unit-lastword"),

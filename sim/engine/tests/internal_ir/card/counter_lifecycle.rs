@@ -140,6 +140,79 @@ fn union_target(zones: &Value) -> Value {
 }
 
 #[test]
+fn one_formal_counter_target_can_be_in_field_or_ex_without_changing_player_or_kind_filters() {
+    let programs = lowerer()
+        .lower(&union_target(&json!(["field", "ex"])))
+        .unwrap();
+    let mut saw_ex = false;
+    for choice in 0_usize..3 {
+        let mut initial = setup(1, json!([]));
+        initial["players"]["P1"]["zones"]["hand"] = json!([]);
+        initial["players"]["P1"]["zones"]["field"] = json!([
+            {"id":"s","card":"unit-follower"}, {"id":"ally","card":"unit-follower"},
+            {"id":"wrong-kind","card":"unit-amulet"}
+        ]);
+        initial["players"]["P1"]["zones"]["ex"] = json!([{"id":"extra","card":"unit-follower"}]);
+        initial["players"]["P2"]["zones"]["field"] = json!([]);
+        initial["players"]["P2"]["zones"]["ex"] = json!([{"id":"opponent","card":"unit-follower"}]);
+        let mut game = Game::new(
+            catalog(),
+            &initial,
+            &Value::Null,
+            &Value::Null,
+            "counter-public-pair",
+        )
+        .unwrap();
+        game.load_internal_card("unit-follower", &programs["unit-follower"])
+            .unwrap();
+        game.load_internal_card("unit-amulet", &card(vec![]))
+            .unwrap();
+        let CardPlay::Awaiting(question) = game
+            .activate_internal_card("s", AbilityId(1), PlayerId { seat: 1 })
+            .unwrap()
+        else {
+            panic!("formal target")
+        };
+        let InputDomain::Targets(domain) = &question.domain else {
+            panic!("public targets")
+        };
+        assert_eq!(domain.members.len(), 3);
+        assert_eq!(domain.cardinality.minimum, Nat(1));
+        assert!(
+            domain
+                .members
+                .iter()
+                .all(|member| member.player == (PlayerId { seat: 1 })),
+            "the union retains the printed controller filter"
+        );
+        resolved(
+            game.answer_internal_card(
+                question.actor,
+                question.token,
+                Answer::Targets(vec![domain.members[choice].handle]),
+            )
+            .unwrap(),
+        );
+        let view = game.projection(View::Referee).unwrap();
+        let receivers = ["s", "ally", "extra"]
+            .into_iter()
+            .filter(|id| view["objects"][*id]["counters"]["test"] == 1)
+            .collect::<Vec<_>>();
+        assert_eq!(receivers.len(), 1);
+        saw_ex |= receivers.contains(&"extra");
+        for excluded in ["wrong-kind", "opponent"] {
+            assert_eq!(
+                view["objects"][excluded]["counters"]["test"]
+                    .as_u64()
+                    .unwrap_or(0),
+                0
+            );
+        }
+    }
+    assert!(saw_ex, "the same formal choice reaches an actual EX holder");
+}
+
+#[test]
 fn formal_counter_target_union_does_not_admit_hidden_or_duplicate_zones() {
     for zones in [
         json!(["field", "hand"]),

@@ -2,7 +2,8 @@ use super::*;
 use crate::{board_fixture, board_fixtures};
 use sve_engine::battle::{BattleReferences, ProjectionError};
 use sve_engine::game::player::{
-    Command, Input, OpeningAnswer, OpeningQuestion, QuestionShape, SubmissionKind, Viewer,
+    Command, EvolutionAnswer, EvolutionQuestion, Input, OpeningAnswer, OpeningQuestion,
+    QuestionShape, SubmissionKind, Viewer,
 };
 
 fn position(seat: u32) -> Value {
@@ -221,6 +222,39 @@ fn wire_evolution_resources_recover_slots_then_expand_for_larger_ep_pools() {
     }
 }
 
+fn payment(actor: Viewer, elapsed: u64, unlock: Option<u64>) -> (Game, BattleReferences) {
+    let (catalog, references) = battle_evolution::fixture(&["unit-follower"]).unwrap();
+    let own = if actor == Viewer::P1 { "P1" } else { "P2" };
+    let mut initial = board_fixtures::setup(actor.player().seat, json!([]));
+    initial["turn"]["active"] = json!(own);
+    initial["turn"]["elapsed_turns"][own] = json!(elapsed);
+    initial["players"][own]["ep"] = json!(1_i32);
+    initial["players"][own]["ep_capacity"] = json!(3_i32);
+    initial["players"][own]["sep"] = json!(1_i32);
+    if let Some(turn) = unlock {
+        initial["players"][own]["sep_available_from"] = json!(turn);
+    }
+    initial["players"][own]["zones"]["hand"] = json!([]);
+    initial["players"][own]["zones"]["field"] = json!([{"id":"s","card":"unit-follower"}]);
+    initial["players"][own]["zones"]["evolve_deck"] = json!([{"id":"e","card":"unit-form"}]);
+    let mut game = Game::new(
+        catalog,
+        &initial,
+        &Value::Null,
+        &Value::Null,
+        "resource-payment",
+    )
+    .unwrap();
+    game.load_internal_card("unit-follower", &evolution::programs().0)
+        .unwrap();
+    for number in ["unit-form", "unit-spell", "unit-amulet", "unit-other"] {
+        game.load_internal_card(number, &card(vec![])).unwrap();
+    }
+    player_evolution::start(&mut game, actor);
+    player_evolution::form(&mut game, actor);
+    (game, references)
+}
+
 fn assert_sep(
     game: &Game,
     references: &BattleReferences,
@@ -252,6 +286,53 @@ fn assert_sep(
             turn,
             "the allocation schedule persists independently of the remaining stock"
         );
+    }
+}
+
+#[test]
+fn wire_evolution_resources_keep_sep_unlock_after_ep_and_sep_payment() {
+    for (actor, turn) in [(Viewer::P1, 7_u64), (Viewer::P2, 6_u64)] {
+        for elapsed in [turn.checked_sub(1).unwrap(), turn] {
+            let (mut game, references) = payment(actor, elapsed, None);
+            let native = player_pipeline::question(&game, actor);
+            let QuestionShape::Evolution(EvolutionQuestion::Payment(quote)) = native.shape else {
+                panic!("actual evolution payment")
+            };
+            assert_eq!(quote.super_allowed, elapsed >= turn);
+            assert_sep(&game, &references, actor, 1, Some(turn));
+            let command = Command::Evolution {
+                token: native.token,
+                answer: EvolutionAnswer::Payment {
+                    pp: quote.total_pp.checked_sub(1).unwrap(),
+                    ep: true,
+                    super_evolution: true,
+                },
+            };
+            let before = exact_authority(&game);
+            let result = game.submit_player(actor, command);
+            if elapsed < turn {
+                assert_eq!(result.kind, SubmissionKind::Rejected);
+                assert!(
+                    exact_authority(&game) == before,
+                    "locked SEP rejection preserves resources and capacity"
+                );
+            } else {
+                assert_eq!(result.kind, SubmissionKind::Applied);
+                for viewer in [Viewer::P1, Viewer::P2] {
+                    let board = game.battle_observation(viewer, &references).unwrap();
+                    let index = usize::from(actor != Viewer::P1);
+                    assert_eq!(
+                        (
+                            board.players[index].ep.get(),
+                            board.players[index].ep_capacity.get(),
+                            board.players[index].ep_used.get()
+                        ),
+                        (0_i64, 3_u64, 3_u64)
+                    );
+                }
+                assert_sep(&game, &references, actor, 0, Some(turn));
+            }
+        }
     }
 }
 

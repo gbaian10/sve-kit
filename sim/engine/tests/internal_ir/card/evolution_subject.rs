@@ -1,5 +1,5 @@
 use super::*;
-use sve_engine::game::internal::InputDomain;
+use sve_engine::game::internal::{InputDomain, SearchAnswer};
 
 fn tree(from_deck: bool) -> Value {
     let mut tree = fanfare::expanded::tree().clone();
@@ -95,6 +95,88 @@ fn position_with_form(
     game
 }
 
+#[expect(
+    clippy::panic,
+    reason = "Synthetic fixtures require the declared decision domains."
+)]
+fn run_case(from_deck: bool, accept: bool) {
+    let program = programs(from_deck);
+    let mut game = position(&program, from_deck);
+    let before = game.projection(View::Referee).unwrap();
+    let CardPlay::Awaiting(first) = game
+        .activate_internal_card("source", AbilityId(1), PlayerId { seat: 1 })
+        .unwrap()
+    else {
+        panic!("recipient selection");
+    };
+    let answer = if let InputDomain::Search(domain) = &first.domain {
+        Answer::Search(SearchAnswer::Ungrouped(vec![domain.cards[0].handle]))
+    } else if let InputDomain::Targets(domain) = &first.domain {
+        Answer::Targets(vec![domain.members[0].handle])
+    } else {
+        panic!("recipient selection domain");
+    };
+    let CardPlay::Awaiting(form) = game
+        .answer_internal_card(first.actor, first.token, answer)
+        .unwrap()
+    else {
+        panic!("optional recipient evolution");
+    };
+    let InputDomain::Targets(domain) = &form.domain else {
+        panic!("evolution resource choice");
+    };
+    assert_eq!(
+        domain.cardinality.minimum,
+        Nat(0),
+        "the recipient can decline evolution even when a form exists"
+    );
+    assert_eq!(
+        domain.members.len(),
+        1,
+        "only the recipient's name determines its evolution resource"
+    );
+    assert_eq!(
+        domain.members[0].card.as_deref(),
+        Some("recipient-form"),
+        "the source's form is ineligible"
+    );
+    assert!(
+        game.internal_decision(View::P2).is_none(),
+        "the opponent cannot inspect private evolution resources"
+    );
+    let unchanged = format!("{game:?}");
+    game.answer_internal_card(form.actor, form.token, Answer::Targets(vec![u64::MAX]))
+        .unwrap_err();
+    assert_eq!(
+        format!("{game:?}"),
+        unchanged,
+        "a forged handle cannot alter either subject or form authority"
+    );
+    let activation = resolved(
+        game.answer_internal_card(
+            form.actor,
+            form.token,
+            Answer::Targets(if accept {
+                vec![domain.members[0].handle]
+            } else {
+                vec![]
+            }),
+        )
+        .unwrap(),
+    );
+    assert_eq!(
+        activation
+            .progress
+            .facts
+            .iter()
+            .filter(|fact| matches!(fact, Fact::Evolved(_)))
+            .count(),
+        usize::from(accept),
+        "only accepted recipient evolution emits an event"
+    );
+    assert_result(&game, &before, from_deck, accept);
+}
+
 fn assert_result(game: &Game, before: &Value, from_deck: bool, accept: bool) {
     let after = game.projection(View::Referee).unwrap();
     assert_eq!(
@@ -123,6 +205,13 @@ fn assert_result(game: &Game, before: &Value, from_deck: bool, accept: bool) {
             json!(["source"]),
             "a departed producer does not prevent its entered recipient evolving"
         );
+    }
+}
+
+#[test]
+fn selected_own_follower_uses_its_own_name_and_may_decline_effect_evolution() {
+    for accept in [false, true] {
+        run_case(false, accept);
     }
 }
 
@@ -193,6 +282,64 @@ fn a_trigger_resolution_target_keeps_its_authority_through_the_private_form_choi
 }
 
 #[test]
+fn no_successful_search_entry_skips_the_form_question() {
+    let mut tree = tree(true);
+    tree["cards"]["unit-follower"]["abilities"][0]["activate"]["do"][1]["search"]["sel"]["name"] =
+        json!("missing recipient");
+    let program = lowerer()
+        .lower(&tree)
+        .unwrap()
+        .remove("unit-follower")
+        .unwrap();
+    let mut game = position(&program, true);
+    let CardPlay::Awaiting(search) = game
+        .activate_internal_card("source", AbilityId(1), PlayerId { seat: 1 })
+        .unwrap()
+    else {
+        panic!("search even when there is no match");
+    };
+    let InputDomain::Search(domain) = &search.domain else {
+        panic!("search domain");
+    };
+    assert!(
+        domain.cards.is_empty(),
+        "the nonmatching follower cannot enter"
+    );
+    let activation = resolved(
+        game.answer_internal_card(
+            search.actor,
+            search.token,
+            Answer::Search(SearchAnswer::Ungrouped(vec![])),
+        )
+        .unwrap(),
+    );
+    assert!(
+        !activation
+            .progress
+            .facts
+            .iter()
+            .any(|fact| matches!(fact, Fact::Evolved(_))),
+        "no successful member means no evolution"
+    );
+    let after = game.projection(View::Referee).unwrap();
+    assert_eq!(
+        after["P1"]["field"],
+        json!([]),
+        "an empty search does not create a recipient"
+    );
+    assert_eq!(
+        after["P1"]["cemetery"],
+        json!(["source"]),
+        "the earlier movement remains committed"
+    );
+    assert_eq!(
+        after["P1"]["evolve_deck"],
+        json!(["right-form", "wrong-form"]),
+        "no form was consumed or queried"
+    );
+}
+
+#[test]
 fn subject_evolution_rejects_other_players_zones_kinds_counts_and_destinations() {
     for from in [
         json!({"who":"opp","zone":"field","kind":"follower"}),
@@ -252,5 +399,60 @@ fn forged_field_entry_binding_cannot_authorize_the_inner_subject() {
     assert!(
         WellFormedCardProgram::check(forged).is_err(),
         "only the actual entry binding can supply the inner recipient"
+    );
+}
+
+#[test]
+fn a_recipient_that_left_after_selection_cannot_consume_an_evolution_resource() {
+    let mut tree = tree(false);
+    tree["cards"]["unit-follower"]["abilities"][0]["activate"]["do"] = json!([
+        {"move":{"ref":"recipient","to":"cemetery"}}, {"evolve":{"ref":"recipient"}}
+    ]);
+    let program = lowerer()
+        .lower(&tree)
+        .unwrap()
+        .remove("unit-follower")
+        .unwrap();
+    let mut game = position(&program, false);
+    let CardPlay::Awaiting(target) = game
+        .activate_internal_card("source", AbilityId(1), PlayerId { seat: 1 })
+        .unwrap()
+    else {
+        panic!("recipient");
+    };
+    let InputDomain::Targets(domain) = &target.domain else {
+        panic!("target domain");
+    };
+    let CardPlay::Awaiting(form) = game
+        .answer_internal_card(
+            target.actor,
+            target.token,
+            Answer::Targets(vec![domain.members[0].handle]),
+        )
+        .unwrap()
+    else {
+        panic!("empty form choice");
+    };
+    let InputDomain::Targets(domain) = &form.domain else {
+        panic!("evolution resources");
+    };
+    assert!(
+        domain.members.is_empty(),
+        "the old target generation no longer denotes a field follower"
+    );
+    resolved(
+        game.answer_internal_card(form.actor, form.token, Answer::Targets(vec![]))
+            .unwrap(),
+    );
+    let after = game.projection(View::Referee).unwrap();
+    assert_eq!(
+        after["P1"]["cemetery"],
+        json!(["recipient"]),
+        "the earlier movement remains committed"
+    );
+    assert_eq!(
+        after["P1"]["evolve_deck"],
+        json!(["right-form", "wrong-form"]),
+        "a stale recipient cannot consume either resource"
     );
 }

@@ -30,6 +30,84 @@ fn outcome(progress: &Progress, id: u64, requested: i64, actual: u64) {
 }
 
 #[test]
+fn aggregate_projections_deduplicate_and_do_not_cap_damage_at_remaining_life() {
+    for seat in [1, 2] {
+        let actor = if seat == 1 { "P1" } else { "P2" };
+        let opponent = if seat == 1 { "P2" } else { "P1" };
+        let deck = (0..20)
+            .map(|index| json!({"id":format!("d{index}"),"card":"unit-follower"}))
+            .collect::<Vec<_>>();
+        let mut position = setup(seat, json!(deck));
+        position["players"][opponent]["leader"]["life"] = json!(1);
+        position["players"][opponent]["zones"]["field"] = json!([
+            {"id":"f","card":"unit-follower"},
+            {"id":"g","card":"unit-follower"}
+        ]);
+        let mut game = Game::new(
+            catalog(),
+            &position,
+            &Value::Null,
+            &Value::Null,
+            "aggregate",
+        )
+        .unwrap();
+        let result = game
+            .execute_internal(
+                &checked(vec![
+                    damage(
+                        1,
+                        // The second set repeats the same members under its own selector scope.
+                        RecipientSet::Union {
+                            sets: vec![
+                                recipients(),
+                                RecipientSet::Union {
+                                    sets: vec![
+                                        RecipientSet::Leaders {
+                                            players: players(PlayerRelation::Opponents),
+                                        },
+                                        RecipientSet::Objects {
+                                            objects: zone(ZoneKind::Field, 98),
+                                        },
+                                    ],
+                                },
+                            ],
+                        },
+                        3,
+                    ),
+                    draw_value(2, requested(1)),
+                    draw_value(3, actual(1)),
+                ]),
+                &source("synthetic"),
+                context(seat),
+            )
+            .unwrap();
+        outcome(&result, 1, 9, 9);
+        cards(&result, 2, 9, 9);
+        cards(&result, 3, 9, 9);
+        let hits = result
+            .facts
+            .iter()
+            .filter_map(|fact| {
+                if let Fact::Damage(hit) = fact {
+                    Some(hit)
+                } else {
+                    None
+                }
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(hits.len(), 3);
+        assert!(hits.iter().all(|hit| hit.amount.0.get() == 3));
+        let projection = game.projection(View::Referee).unwrap();
+        assert_eq!(projection[opponent]["leader"]["life"], -2);
+        // Leader defeat ends the game before the existing field cleanup can run.
+        assert_eq!(
+            projection["game"],
+            json!({"ended":true,"winner":actor,"by":"11.2.1"})
+        );
+    }
+}
+
+#[test]
 fn stale_captured_members_keep_requested_but_not_actual_damage() {
     for seat in [1, 2] {
         let actor = if seat == 1 { "P1" } else { "P2" };

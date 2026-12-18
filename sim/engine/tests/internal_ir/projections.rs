@@ -165,6 +165,33 @@ fn success_projections_preserve_old_and_new_generations_without_chasing_later_mo
 }
 
 #[test]
+fn forbidden_destruction_has_no_successful_before_or_after() {
+    for seat in [1, 2] {
+        let mut game = make_game(seat, false);
+        let receipt = MovementReceipt::Destroy {
+            receipt: ReceiptReference::new(ReceiptId(2)),
+        };
+        let progress = execute(
+            &mut game,
+            seat,
+            vec![
+                movement::protection(1, zone(ZoneKind::Field, 8), movement::effect_cause()),
+                instruction(
+                    2,
+                    Action::Destroy {
+                        objects: zone(ZoneKind::Field, 9),
+                    },
+                ),
+                draw_value(3, count(before(receipt.clone()))),
+                draw_value(4, count(after(receipt))),
+            ],
+        );
+        assert_eq!((drawn(&progress, 3), drawn(&progress, 4)), (0, 0));
+        assert_eq!(progress.facts, []);
+    }
+}
+
+#[test]
 fn observed_remainder_subtracts_only_successful_before_and_keeps_same_name_copies() {
     for seat in [1, 2] {
         for full in [false, true] {
@@ -252,6 +279,75 @@ fn observed_remainder_subtracts_only_successful_before_and_keeps_same_name_copie
                 game.answer_internal(PlayerId { seat }, question.token, Answer::Order(vec![]))
                     .unwrap_err();
                 assert_eq!(exact_authority(&game), after_commit);
+            }
+        }
+    }
+}
+
+#[test]
+fn observed_move_rejects_stale_evidence_and_unobserved_domains_atomically() {
+    for seat in [1, 2] {
+        let initial = position(seat, false);
+        let steps = vec![look(1, 1), draw(2, 1), put_ex(3, looked(1))];
+        let mut game = Game::new(
+            catalog(),
+            &initial,
+            &Value::Null,
+            &Value::Null,
+            "invalid-observed-move",
+        )
+        .unwrap();
+        let original = exact_authority(&game);
+        game.execute_internal(&checked(steps), &source("synthetic"), context(seat))
+            .unwrap_err();
+        assert_eq!(exact_authority(&game), original);
+        let public = put_ex(
+            2,
+            Selector::Objects {
+                objects: vec![ObjectOperand::SourceHolder {}],
+            },
+        );
+        let mut foreign = put_ex(2, looked(1));
+        if let Node::Instruction { instruction } = &mut foreign.node
+            && let Action::Move { movement, .. } = &mut instruction.action
+        {
+            movement.to = MoveDestination::Shared {
+                zone: ZoneRef {
+                    player: PlayerRef::RequireOne {
+                        players: Box::new(PlayerSet {
+                            cardinality: Cardinality {
+                                minimum: Nat(1),
+                                maximum: Some(Nat(1)),
+                            },
+                            ..players(PlayerRelation::Opponents)
+                        }),
+                    },
+                    kind: ZoneKind::Ex,
+                },
+            };
+        }
+        for action in [public, foreign] {
+            for dead in [false, true] {
+                let mut game = make_game(seat, false);
+                let original = exact_authority(&game);
+                let action = if dead {
+                    node(Node::Control {
+                        control: Control::If {
+                            condition: Expr::Literal(Bool(false)),
+                            then_body: body(8, vec![action.clone()]),
+                            else_body: None,
+                        },
+                    })
+                } else {
+                    action.clone()
+                };
+                game.execute_internal(
+                    &checked(vec![draw(8, 1), look(1, 1), action]),
+                    &source("synthetic"),
+                    context(seat),
+                )
+                .unwrap_err();
+                assert_eq!(exact_authority(&game), original);
             }
         }
     }

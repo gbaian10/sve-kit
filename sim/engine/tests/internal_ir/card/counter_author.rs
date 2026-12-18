@@ -260,6 +260,45 @@ fn unknown_signed_formulas_and_minimum_integer_keep_the_author_path_in_rejection
 }
 
 #[test]
+fn a_formal_counter_holder_accepts_a_formula_without_changing_its_source() {
+    let program = lowerer().lower(&equipment_played::tree(&json!({"activate":{
+        "cost":{"pp":0},
+        "targets":[{"bind":"chosen","from":{"who":"self","zone":"ex","kind":"follower"},"n":1}],
+        "do":[{"counter":{"on":"chosen","name":"test","delta":{"plus":[{"count":{"who":"self","zone":"hand"}},1]}}}]
+    }}),"unit-follower")).unwrap().remove("unit-follower").unwrap();
+    let mut initial = position(1, 2);
+    initial["players"]["P1"]["zones"]["ex"] =
+        json!([{"id":"ally","card":"unit-follower","state":{"counters":{"test":7}}}]);
+    let mut game = board(&program, &initial);
+    let CardPlay::Awaiting(question) = game
+        .activate_internal_card(
+            "s",
+            program.card().abilities[0].node.id,
+            PlayerId { seat: 1 },
+        )
+        .unwrap()
+    else {
+        panic!("formal counter holder")
+    };
+    let InputDomain::Targets(domain) = &question.domain else {
+        panic!("formal counter holder")
+    };
+    assert_eq!(domain.members.len(), 1);
+    let result = resolved(
+        game.answer_internal_card(
+            question.actor,
+            question.token,
+            Answer::Targets(vec![domain.members[0].handle]),
+        )
+        .unwrap(),
+    );
+    assert_eq!(changes(&result), vec![(Nat(7), Nat(8), Int(1))]);
+    let state = game.projection(View::Referee).unwrap();
+    assert_eq!(state["objects"]["s"]["counters"]["test"], 2);
+    assert_eq!(state["objects"]["ally"]["counters"]["test"], 8);
+}
+
+#[test]
 fn a_formula_cannot_write_to_a_source_that_left_field_and_rolls_back_its_move() {
     let program = program(&json!([
         {"move":{"ref":"this","to":"cemetery"}},

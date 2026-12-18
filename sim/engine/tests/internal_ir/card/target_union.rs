@@ -110,6 +110,32 @@ fn a_card_matching_several_branches_is_offered_once() {
     assert_eq!(cards, ["alpha", "beta", "both"]);
 }
 
+#[test]
+fn an_extremum_branch_composes_with_an_ordinary_branch() {
+    let strongest = json!({"who":"opp","zone":"field","kind":"follower","where":{"cmp":{
+        "left":{"power_of":"item"},"op":"eq",
+        "right":{"agg":{"of":{"who":"opp","zone":"field","kind":"follower"},"attr":"power","fn":"max"}}
+    }}});
+    let program = lower(&spell(
+        &json!([{"bind":"chosen","n":1,"from":{"any_of":[
+            strongest,
+            {"who":"opp","zone":"field","kind":"follower","trait":"A"}
+        ]}}]),
+        &json!([{"destroy":"chosen"}]),
+    ))
+    .unwrap();
+    let mut game = loaded(
+        &program,
+        &json!({"P2":{"field":[object("a","alpha"),object("b","beta"),object("p","plain")]}}),
+    );
+    let (cards, _) = offered(&mut game);
+    assert_eq!(
+        cards,
+        ["alpha", "beta"],
+        "the weak traitless follower is excluded"
+    );
+}
+
 fn power_damage(zone: &Value, steps: &Value, enemy: &Value) -> u64 {
     let program = lower(&spell(&json!([{"bind":"chosen","n":1,"from":zone}]), steps)).unwrap();
     let mut game = loaded(&program, enemy);
@@ -149,6 +175,23 @@ fn grouped(branches: &Value, groups: &Value) -> WellFormedCardProgram {
         &json!([{"move":{"ref":"chosen","to":"hand"}}]),
     ))
     .unwrap()
+}
+
+#[test]
+fn group_conditions_and_branch_conditions_must_both_hold() {
+    let program = grouped(
+        &json!([
+            {"who":"self","zone":"cemetery","kind":"follower","trait":"A","orig_cost_le":3},
+            {"who":"self","zone":"cemetery","kind":"follower","trait":"B","orig_cost_le":3}
+        ]),
+        &json!([{"orig_cost_eq":1},{"orig_cost_eq":2,"trait":"B"}]),
+    );
+    let mut game = loaded(
+        &program,
+        &json!({"P1":{"cemetery":[object("a","alpha"),object("b","beta"),object("ab","both"),object("p","plain")]}}),
+    );
+    let (cards, _) = offered(&mut game);
+    assert_eq!(cards, ["alpha", "beta", "both"]);
 }
 
 #[test]

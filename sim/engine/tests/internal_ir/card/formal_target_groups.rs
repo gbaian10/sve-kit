@@ -49,6 +49,17 @@ fn loaded(count: u8, required: bool, candidates: usize) -> Game {
 }
 
 #[test]
+fn one_object_cannot_supply_two_required_groups() {
+    let mut game = loaded(2, true, 1);
+    game.play_internal_card("s", PlayerId { seat: 1 })
+        .unwrap_err();
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P1"]["hand"],
+        json!(["s"])
+    );
+}
+
+#[test]
 fn three_optional_groups_allow_zero_and_overlap_only_once_per_card() {
     for handles in [vec![], vec![0], vec![0, 1, 2]] {
         let mut game = loaded(3, false, 12);

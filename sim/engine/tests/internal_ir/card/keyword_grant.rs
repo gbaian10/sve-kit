@@ -163,6 +163,40 @@ fn trait_step(end: DurationEnd) -> Located<Node> {
 }
 
 #[test]
+fn trait_addition_is_idempotent_and_survives_at_the_actual_turn_boundary() {
+    let mut repeated = trait_step(DurationEnd::NoTemporalExpiry {});
+    if let Node::Instruction { instruction } = &mut repeated.node {
+        instruction.id = InstructionId(2);
+        instruction.receipt = ReceiptId(2);
+    }
+    let mut game = grant_position(vec![trait_step(DurationEnd::NoTemporalExpiry {}), repeated]);
+    activate(&mut game, 1);
+    let state = game.projection(View::Referee).unwrap();
+    assert_eq!(
+        state["objects"]["s"]["traits"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|value| **value == json!("武装"))
+            .count(),
+        1
+    );
+    game.resume_internal_card().unwrap();
+    game.internal_rule_action(&json!({"do":"end-phase"}))
+        .unwrap();
+    assert!(game.internal_pending_choice().unwrap().is_none());
+    quick::pass(&mut game);
+    game.internal_rule_action(&json!({"do":"end-discard","select":[]}))
+        .unwrap();
+    assert!(
+        game.projection(View::Referee).unwrap()["objects"]["s"]["traits"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("武装"))
+    );
+}
+
+#[test]
 fn added_traits_feed_the_same_effects_public_filters_and_empty_sets_are_harmless() {
     let mut tree = fanfare::expanded::tree().clone();
     let mut seed = tree["cards"]["BP01-041"].clone();

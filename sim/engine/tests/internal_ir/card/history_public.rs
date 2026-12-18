@@ -489,6 +489,34 @@ fn banishing_a_lesson_alias_does_not_count_as_banishing_the_registered_item() {
 }
 
 #[test]
+fn playing_the_ex_spell_into_cemetery_is_not_a_lesson_banish() {
+    let mut board = position();
+    resolved(
+        board
+            .play_internal_card("item", PlayerId { seat: 1 })
+            .unwrap(),
+    );
+    board.resume_internal_card().unwrap();
+    let view = board.projection(View::Referee).unwrap();
+    assert_eq!(view["P1"]["ex"], json!([]), "the token was actually played");
+    assert_eq!(
+        view["P1"]["cemetery"],
+        json!([]),
+        "the spell token was erased"
+    );
+    assert_eq!(
+        view["P1"]["pp"]["current"], 1,
+        "the spell paid its printed cost"
+    );
+    read_lesson(&mut board);
+    assert_eq!(
+        board.projection(View::Referee).unwrap()["P1"]["hand"],
+        json!([]),
+        "normal spell erasure does not count as EX banish"
+    );
+}
+
+#[test]
 fn actual_attack_and_counter_damage_commit_history_without_damage_observers() {
     let mut board = position_with(|initial| {
         initial["players"]["P1"]["zones"]["field"][0]["state"] = json!({"entered_this_turn":false});

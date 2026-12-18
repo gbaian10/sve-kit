@@ -136,6 +136,37 @@ fn lower(abilities: &[Value]) -> WellFormedCardProgram {
 }
 
 #[test]
+fn discard_counts_actual_cards_but_draw_move_and_banish_do_not_count() {
+    for (steps, expected) in [
+        (
+            json!([{"discard":{"who":"self","all":true}}, {"discard":{"who":"self","all":true}}]),
+            2,
+        ),
+        (json!([{"draw":{"n":1}}]), 0),
+        (
+            json!([{"move":{"top":{"who":"self","n":1},"to":"cemetery"}}]),
+            0,
+        ),
+        (
+            json!([{"choose":{"bind":"chosen","from":{"who":"self","zone":"hand"},"n":1}}, {"banish":{"ref":"chosen"}}]),
+            0,
+        ),
+    ] {
+        let program = lower(&[
+            json!({"activate":{"cost":{"pp":0},"do":steps}}),
+            json!({"activate":{"cost":{"pp":0},"do":[read_history()]}}),
+        ]);
+        let mut game = fixture(&initial(), &program);
+        resolved(activate(&mut game, program.card().abilities[0].node.id));
+        resolved(activate(&mut game, program.card().abilities[1].node.id));
+        assert_eq!(
+            game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
+            20 + expected
+        );
+    }
+}
+
+#[test]
 fn an_opponents_discard_does_not_count_as_the_effect_controllers_discard() {
     let program = lower(&[
         json!({"activate":{"cost":{"pp":0},"do":[{"discard":{"who":"opp","all":true}}]}}),

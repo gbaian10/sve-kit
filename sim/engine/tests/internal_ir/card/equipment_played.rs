@@ -126,6 +126,25 @@ fn equipment_granted_play_uses_host_power_and_each_providers_own_two_use_limit()
 }
 
 #[test]
+fn a_silenced_host_or_equipment_does_not_supply_the_granted_play_trigger() {
+    for silenced in ["host", "equipment"] {
+        let mut initial = initial(1, 1);
+        let zone = if silenced == "host" {
+            "field"
+        } else {
+            "equipment"
+        };
+        initial["players"]["P1"]["zones"][zone][0]["state"]["silenced"] = json!(true);
+        let mut game = game(&initial, vec![]);
+        assert_eq!(play_spell(&mut game, "spell0", 1), 0);
+        assert_eq!(
+            game.projection(View::Referee).unwrap()["P2"]["leader"]["life"],
+            20
+        );
+    }
+}
+
+#[test]
 fn a_trigger_captured_before_the_host_leaves_uses_the_hosts_last_known_power() {
     let move_host = instruction(
         1,

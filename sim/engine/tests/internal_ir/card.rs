@@ -127,6 +127,9 @@ mod advance_entry;
 #[path = "card/advance_spell.rs"]
 mod advance_spell;
 
+#[path = "card/entered_trait.rs"]
+mod entered_trait;
+
 #[path = "card/move_followup.rs"]
 mod move_followup;
 
@@ -564,6 +567,69 @@ fn unrelated_unloaded_cards_allow_zero_draw_but_saved_typed_cards_fail_explicitl
                 .is_err()
         );
         assert_eq!(before, exact_authority(&fully_loaded));
+    }
+}
+
+#[test]
+fn multiple_supported_abilities_keep_distinct_instances_and_effect_producers() {
+    for seat in [1, 2] {
+        let first = ability(1, vec![numeric::buff(1, 1, 1)]);
+        let second = ability(2, vec![draw(2, 0)]);
+        let mut game = position_with_card(seat, &card(vec![first, second]));
+        let first = activate(&mut game, seat);
+        let effects = |activation: &Activation| {
+            activation
+                .progress
+                .facts
+                .iter()
+                .filter_map(|fact| match fact {
+                    Fact::StatChange(fact) => {
+                        assert_eq!(fact.execution, activation.execution);
+                        Some(fact.effect)
+                    }
+                    Fact::Fused(_)
+                    | Fact::DriveGained(_)
+                    | Fact::Raced(_)
+                    | Fact::Evolved(_)
+                    | Fact::Equipped(_)
+                    | Fact::CardPlayed { .. }
+                    | Fact::CardResolved { .. }
+                    | Fact::AbilityPlayed { .. }
+                    | Fact::Payment { .. }
+                    | Fact::AbilityResolved { .. }
+                    | Fact::DeckSearched { .. }
+                    | Fact::Shuffled { .. }
+                    | Fact::Dice(_)
+                    | Fact::Draw(_)
+                    | Fact::Discard(_)
+                    | Fact::LifeChange(_)
+                    | Fact::Damage(_)
+                    | Fact::Movement(_)
+                    | Fact::DriveTrigger(_)
+                    | Fact::DriveChecked(_)
+                    | Fact::Declared { .. }
+                    | Fact::NameDeclared { .. }
+                    | Fact::Posture(_) => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let first_effects = effects(&first);
+        assert_eq!(first_effects.len(), 2);
+        assert_eq!(first_effects[0], first_effects[1]);
+        game.resume_internal_card().unwrap();
+        let second = resolved(
+            game.activate_internal_card("s", AbilityId(2), PlayerId { seat })
+                .unwrap(),
+        );
+        assert_eq!(first.source.holder, second.source.holder);
+        assert_ne!(first.source.instance, second.source.instance);
+        assert_ne!(first.execution, second.execution);
+        game.resume_internal_card().unwrap();
+        let third = activate(&mut game, seat);
+        assert_eq!(third.source.instance, first.source.instance);
+        assert_ne!(third.execution, first.execution);
+        assert_ne!(effects(&third), first_effects);
+        game.resume_internal_card().unwrap();
     }
 }
 

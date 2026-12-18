@@ -91,6 +91,21 @@ fn host_rejects_wrong_payloads_only_up_to_the_configured_retry_limit() {
 }
 
 #[test]
+fn host_retries_a_real_rejection_then_accepts_the_fresh_correct_answer() {
+    let mut game = prompt(Vec::new());
+    let mut host = PolicyHost::new(limits(2, 1));
+    let rejected = bad_submission(&mut host, &mut game);
+    assert_eq!(host.record_submission(&rejected), None);
+    let report = host.run(&mut game);
+    assert_eq!(report.outcome, HostOutcome::StepLimit);
+    assert_eq!(report.stats.submissions, 2);
+    assert_eq!(report.stats.rejected, 1);
+    assert_eq!(report.stats.applied, 1);
+    assert_eq!(report.stats.applied_by_seat, [1, 0]);
+    assert!(matches!(game.input(Viewer::P1), Input::Question(_)));
+}
+
+#[test]
 fn host_new_question_has_its_own_rejection_budget() {
     let mut game = prompt(vec![up_to(2, 1)]);
     let mut host = PolicyHost::new(limits(10, 1));

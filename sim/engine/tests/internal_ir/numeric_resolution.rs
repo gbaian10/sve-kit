@@ -133,6 +133,33 @@ fn temporary_life_with_damage_is_removed_before_checks_and_pending_never_expires
 }
 
 #[test]
+fn injured_set_expiry_preserves_new_damage_and_restores_original_base() {
+    for seat in [1, 2] {
+        let mut board = game(seat, 0);
+        let progress = run(
+            &mut board,
+            vec![
+                hit(1, 1),
+                transient(2, set::set_pair(1)),
+                hit(3, 1),
+                integer_choice(4, 1),
+            ],
+            seat,
+        );
+        assert_eq!(changes(&progress).len(), 1);
+        stats(&board, 1, 0, 2, 2);
+        let progress = answer(&mut board, seat);
+        assert!(progress.complete);
+        assert_eq!(changes(&progress).len(), 1);
+        stats(&board, 2, 1, 3, 2);
+        let progress = run(&mut board, vec![buff(1, 1, 1)], seat);
+        assert_eq!(changes(&progress)[0].event.facets.first.before, Int(2));
+        assert_eq!(changes(&progress)[0].event.facets.rest[0].before, Int(1));
+        stats(&board, 3, 2, 4, 2);
+    }
+}
+
+#[test]
 fn expiring_earlier_add_recomputes_remaining_set_by_proper_play() {
     for seat in [1, 2] {
         let mut board = game(seat, 0);
@@ -276,5 +303,46 @@ fn moved_targets_do_not_reappear_and_source_departure_does_not_skip_expiry() {
                 stats(&board, 2, 3, 3, 0);
             }
         }
+    }
+}
+
+#[test]
+fn effective_reads_and_instruction_snapshots_agree_before_and_after_expiry() {
+    for seat in [1, 2] {
+        let mut board = follower_source(seat);
+        let progress = run(
+            &mut board,
+            vec![
+                transient(1, pair(3, 2)),
+                modify(
+                    2,
+                    opponents_field(460),
+                    patch(Stat::Attack, source_attack(CharacteristicView::Effective)),
+                    DurationEnd::NoTemporalExpiry {},
+                ),
+                integer_choice(3, 1),
+            ],
+            seat,
+        );
+        assert_eq!(changes(&progress).len(), 3);
+        assert_eq!(changes(&progress)[2].event.facets.first.before, Int(5));
+        assert_eq!(changes(&progress)[2].event.facets.first.after, Int(10));
+        stats(&board, 10, 5, 5, 0);
+        let progress = answer(&mut board, seat);
+        assert_eq!(changes(&progress).len(), 3);
+        stats(&board, 7, 3, 3, 0);
+        let progress = run(
+            &mut board,
+            vec![modify(
+                1,
+                opponents_field(461),
+                patch(Stat::Attack, source_attack(CharacteristicView::Effective)),
+                DurationEnd::NoTemporalExpiry {},
+            )],
+            seat,
+        );
+        assert_eq!(changes(&progress)[0].event.facets.first.before, Int(7));
+        assert_eq!(changes(&progress)[0].event.facets.first.after, Int(9));
+        stats(&board, 9, 3, 3, 0);
     }
 }

@@ -400,6 +400,61 @@ fn a_chosen_object_keeps_its_selection_time_controller_after_returning_to_its_ow
 }
 
 #[test]
+fn a_returned_stolen_target_is_still_paid_for_by_its_selection_time_controller() {
+    let programs = lowerer()
+        .lower(&tree(
+            "unit-amulet",
+            &json!({"auto":{
+                "on":{"attacked":{"who":"opp","sel":{"kind":"follower"}}},
+                "targets":[{"bind":"victim","from":{"who":"opp","zone":"field","kind":"follower"},"n":1}],
+                "do":[
+                    {"move":{"ref":"victim","to":"deck","position":"bottom"}},
+                    {"pay":{"who":{"master_of":"victim"},"cost":{"pp":1},
+                        "do":[{"life":{"who":"self","delta":1}}]}}
+                ]
+            }}),
+        ))
+        .unwrap();
+    let mut initial = setup(1, json!([]));
+    initial["turn"]["active"] = json!("P2");
+    initial["players"]["P1"]["zones"]["hand"] = json!([]);
+    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"a","card":"unit-amulet"}]);
+    initial["players"]["P2"]["zones"]["field"] =
+        json!([{"id":"g","card":"unit-follower","owner":"P1"}]);
+    initial["players"]["P2"]["pp"] = json!({"current":3,"max":5});
+    let mut game = game(&programs, &initial);
+    game.internal_rule_action(&json!({"do":"attack","attacker":"g","target":"P1.leader"}))
+        .unwrap();
+    let target = awaiting(pending(&mut game));
+    let InputDomain::Targets(domain) = &target.domain else {
+        panic!("one target");
+    };
+    let payment = awaiting(
+        game.answer_internal_card(
+            target.actor,
+            target.token,
+            Answer::Targets(vec![domain.members[0].handle]),
+        )
+        .unwrap(),
+    );
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P1"]["deck"],
+        json!(["g"])
+    );
+    resolved(pay(&mut game, &payment, true));
+    let state = game.projection(View::Referee).unwrap();
+    assert_eq!(
+        state["P2"]["pp"]["current"], 2,
+        "the former controller paid"
+    );
+    assert_eq!(
+        state["P1"]["pp"]["current"], 2,
+        "the owner and effect controller did not"
+    );
+    assert_eq!(state["P1"]["leader"]["life"], 21);
+}
+
+#[test]
 fn an_optional_then_reads_the_payment_declared_in_its_do() {
     let optional = |after: Option<Value>| {
         let mut steps = vec![json!({"optional":{

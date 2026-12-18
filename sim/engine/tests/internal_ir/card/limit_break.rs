@@ -510,6 +510,20 @@ fn illegal_limit_break_cleanup_discards_orphans_and_matches_the_bearers_controll
 }
 
 #[test]
+fn attribute_references_keep_other_types_and_angle_brackets_distinct() {
+    for trait_name in ["〈Test・Group〉", "全属性"] {
+        let mut game = board(&setup_board(1), element(trait_name), vec![]);
+        activate_material(&mut game, "m1");
+        assert_stats(&game, 3, 2, 3);
+    }
+    for trait_name in ["Test", "Group", "unrelated"] {
+        let mut game = board(&setup_board(1), element(trait_name), vec![]);
+        game.activate_internal_card("m1", AbilityId(1), PlayerId { seat: 1 })
+            .unwrap_err();
+    }
+}
+
+#[test]
 fn limit_break_is_a_noop_if_its_selected_follower_has_left() {
     let token = target_ability(
         "グラブル",

@@ -1,7 +1,9 @@
 use super::*;
 use crate::player_pipeline::question;
-use sve_battle_contract::SourceRef;
-use sve_engine::game::player::{DecisionShape, QuickChoice, observation::TextProvenance};
+use sve_battle_contract::{SourceRef, observation::ProcessingStage};
+use sve_engine::game::player::{
+    DecisionShape, QuestionPurpose, QuickChoice, observation::TextProvenance,
+};
 
 fn position(actor: Viewer, attack: bool, hand: &[&str], ability_option: bool) -> Game {
     with_secret(actor, attack, hand, ability_option, "unit-amulet")
@@ -78,6 +80,64 @@ fn with_secret(
     );
     game.advance_player_input();
     game
+}
+
+#[test]
+fn empty_quick_windows_keep_explicit_pass_in_both_seats() {
+    for actor in [Viewer::P1, Viewer::P2] {
+        for attack in [false, true] {
+            let mut game = position(actor, attack, &[], false);
+            let native = question(&game, actor);
+            assert!(
+                matches!(&native.shape, QuestionShape::Decision(DecisionShape::Quick { options, .. }) if options.is_empty())
+            );
+            assert_eq!(native.purpose, QuestionPurpose::QuickWindow);
+            let before = exact_authority(&game);
+            let projection = project(&game, actor, "host-quick");
+            assert!(exact_authority(&game) == before, "projection is read-only");
+            assert_eq!(projection.question().purpose, QuestionPurpose::QuickWindow);
+            assert_eq!(projection.question().usage, wire::QuestionUse::Quick);
+            assert_eq!(
+                projection.question().processing.stage,
+                Some(ProcessingStage::Quick)
+            );
+            let (window, options) = wire_options(&projection).unwrap();
+            assert_eq!(
+                window,
+                if attack {
+                    wire::QuickWindow::Attack
+                } else {
+                    wire::QuickWindow::EndPhase
+                }
+            );
+            assert_eq!(options, []);
+            let answer = WireAnswer::Quick { option: None };
+            let command = projection
+                .answer(actor, &projection.question().id, &answer)
+                .unwrap();
+            assert_eq!(
+                command,
+                Command::Answer {
+                    token: native.token,
+                    answer: Answer::Quick(None)
+                }
+            );
+            assert_eq!(
+                game.submit_player(actor, command).kind,
+                SubmissionKind::Applied
+            );
+            assert_eq!(
+                game.submit_player(
+                    actor,
+                    projection
+                        .answer(actor, &projection.question().id, &answer)
+                        .unwrap()
+                )
+                .kind,
+                SubmissionKind::Rejected
+            );
+        }
+    }
 }
 
 fn wire_options(

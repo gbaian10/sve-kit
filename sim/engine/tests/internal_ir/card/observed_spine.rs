@@ -215,6 +215,44 @@ fn finish_orders(game: &mut Game, mut play: CardPlay) {
 }
 
 #[test]
+fn second_look_choice_drops_moved_members_before_name_cost_and_source_predicates() {
+    for query in [
+        json!({"in":"seen","name":"beta"}),
+        json!({"in":"seen","orig_cost_le":2}),
+        json!({"in":"seen","not_same_name_as_this":true}),
+    ] {
+        let mut value = document(0);
+        let steps = value["cards"]["unit-follower"]["abilities"][0]["activate"]["do"]
+            .as_array_mut()
+            .unwrap();
+        steps.pop();
+        steps[4]["choose"]["from"] = query.clone();
+        let program = program(&value);
+        let mut game = board(&program, &["spell-a", "spell-b", "same-source"]);
+        let first = start(&mut game, &program);
+        let second = question(pick(&mut game, &first, vec![0]));
+        let cards = target_cards(&second);
+        assert!(
+            !cards.contains(&"spell-a".to_owned()),
+            "a moved Look member cannot be reused"
+        );
+        assert!(cards.contains(&"spell-b".to_owned()));
+        if query.get("not_same_name_as_this").is_some() {
+            assert!(!cards.contains(&"same-source".to_owned()));
+        }
+        resolved(pick(&mut game, &second, vec![0]));
+        assert_eq!(
+            game.projection(View::Referee).unwrap()["P1"]["hand"],
+            json!(["d0"])
+        );
+        assert_eq!(
+            game.projection(View::Referee).unwrap()["P1"]["cemetery"],
+            json!(["d1"])
+        );
+    }
+}
+
+#[test]
 fn bp14_selected_deck_reveal_hides_other_members_and_forgets_the_top_before_remainder() {
     let program = program(&document(3));
     let mut left = board(
@@ -687,6 +725,121 @@ fn bp04_short_look_resolves_hand_cemetery_top_bottom_without_fixed_four_picks() 
                 .all(|member| member == &json!({"filler":1}))
         );
     }
+}
+
+#[test]
+fn cp03_remainder_subtracts_both_hand_moves_and_optional_order_before_members() {
+    let program = program(&document(2));
+    for count in 0..=3 {
+        for take_hand in [false, true] {
+            let take_hand = take_hand && count > 0;
+            let remaining_count = count - usize::from(take_hand);
+            for top_count in 0..=remaining_count {
+                let cards = ["oracle", "spell-a", "follower-b"];
+                let mut game = board(&program, &cards[..count]);
+                let first = start(&mut game, &program);
+                assert_eq!(
+                    target_cards(&first),
+                    if count > 0 {
+                        vec!["oracle"]
+                    } else {
+                        Vec::new()
+                    }
+                );
+                let second = question(pick(
+                    &mut game,
+                    &first,
+                    if take_hand { vec![0] } else { vec![] },
+                ));
+                let InputDomain::Targets(domain) = &second.domain else {
+                    panic!("top subset")
+                };
+                assert_eq!(domain.members.len(), remaining_count);
+                let chosen = domain
+                    .members
+                    .iter()
+                    .take(top_count)
+                    .map(|m| m.handle)
+                    .collect();
+                let mut play = pick(&mut game, &second, chosen);
+                if top_count > 0 {
+                    let top = question(play);
+                    let InputDomain::Order(domain) = &top.domain else {
+                        panic!("top Order")
+                    };
+                    assert_eq!(domain.len(), top_count);
+                    play = game
+                        .answer_internal_card(
+                            top.actor,
+                            top.token,
+                            Answer::Order(domain.iter().rev().map(|m| m.handle).collect()),
+                        )
+                        .unwrap();
+                }
+                if remaining_count > top_count {
+                    let bottom = question(play);
+                    let InputDomain::Order(domain) = &bottom.domain else {
+                        panic!("bottom Order")
+                    };
+                    assert_eq!(domain.len(), remaining_count - top_count);
+                    play = game
+                        .answer_internal_card(
+                            bottom.actor,
+                            bottom.token,
+                            Answer::Order(domain.iter().rev().map(|m| m.handle).collect()),
+                        )
+                        .unwrap();
+                }
+                resolved(play);
+                let remaining = (usize::from(take_hand)..count)
+                    .map(|i| format!("d{i}"))
+                    .collect::<Vec<_>>();
+                let expected = remaining[..top_count]
+                    .iter()
+                    .rev()
+                    .chain(remaining[top_count..].iter().rev())
+                    .collect::<Vec<_>>();
+                let view = game.projection(View::Referee).unwrap();
+                assert_eq!(
+                    view["P1"]["hand"],
+                    if take_hand { json!(["d0"]) } else { json!([]) }
+                );
+                assert_eq!(view["P1"]["deck"], json!(expected));
+                let public = game.projection(View::P2).unwrap();
+                for index in 0..count {
+                    assert_eq!(
+                        public["known_cards"]
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .any(|m| m["id"] == format!("d{index}")),
+                        take_hand && index == 0
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn except_union_accepts_atoms_with_nested_differences_and_preserves_exclusion_position() {
+    let mut value = document(2);
+    final_move(&mut value)["ref"]["except"] = json!({"any_of":[
+        {"in":{"objects_of":"taken1","view":"before"}},
+        {"in":{"objects_of":"placed","view":"before"},"except":{"in":{"objects_of":"taken1","view":"before"}}}
+    ]});
+    let program = program(&value);
+    let mut game = board(&program, &["oracle", "follower-a", "follower-b"]);
+    let first = start(&mut game, &program);
+    let second = question(pick(&mut game, &first, vec![0]));
+    let top = question(pick(&mut game, &second, vec![0]));
+    let bottom = question(ordered(&mut game, &top));
+    let InputDomain::Order(domain) = &bottom.domain else {
+        panic!("remaining card")
+    };
+    assert_eq!(domain.len(), 1);
+    assert_eq!(domain[0].card, "follower-b");
+    resolved(ordered(&mut game, &bottom));
 }
 
 #[test]

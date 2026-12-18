@@ -228,6 +228,62 @@ fn exact_material_name_lists_do_not_open_public_exists_or_exchange_queries() {
 }
 
 #[test]
+fn negative_material_attack_is_preserved_for_comparison_and_deals_no_damage() {
+    let mut document = tree(&fee(), &read());
+    document["cards"]["unit-follower"]["abilities"][0]["activate"]["do"].as_array_mut().unwrap().push(json!({"if":{"cond":{"cmp":{"left":read(),"op":"eq","right":-3}},"then":[{"life":{"who":"self","delta":1}}]}}));
+    let program = lowerer().lower(&document).unwrap()["unit-follower"].clone();
+    let mut initial = setup(1, json!([]));
+    initial["players"]["P1"]["zones"]["hand"] = json!([]);
+    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"s","card":"unit-follower"},{"id":"material","card":"unit-follower","state":{"power":-3}}]);
+    let mut board = Game::new(
+        catalog(),
+        &initial,
+        &Value::Null,
+        &Value::Null,
+        "negative-paid-power",
+    )
+    .unwrap();
+    board.load_internal_card("unit-follower", &program).unwrap();
+    let CardPlay::Awaiting(question) = board
+        .activate_internal_card("s", AbilityId(1), PlayerId { seat: 1 })
+        .unwrap()
+    else {
+        panic!("materials")
+    };
+    let result = resolved(
+        board
+            .answer_internal_card(
+                question.actor,
+                question.token,
+                Answer::CostMaterials(vec![0]),
+            )
+            .unwrap(),
+    );
+    let state = board.projection(View::Referee).unwrap();
+    assert_eq!(
+        state["P1"]["cemetery"],
+        json!(["material"]),
+        "the valid negative-attack follower still pays the cost"
+    );
+    assert_eq!(
+        state["P1"]["leader"]["life"], 21,
+        "numeric comparisons retain the negative before value"
+    );
+    assert_eq!(
+        state["P2"]["leader"]["life"], 20,
+        "nonpositive damage changes no life"
+    );
+    assert!(
+        !result
+            .progress
+            .facts
+            .iter()
+            .any(|fact| matches!(fact, Fact::Damage(_))),
+        "zero damage creates no damage event"
+    );
+}
+
+#[test]
 fn zero_paid_material_cost_remains_available_to_a_comparison() {
     let mut input = tree(&fee(), &json!(0));
     input["cards"]["unit-follower"]["abilities"][0]["activate"]["do"] = json!([

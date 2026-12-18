@@ -322,6 +322,50 @@ fn effect_evolution_rejects_unneeded_shapes_and_forged_private_domain() {
 }
 
 #[test]
+fn effect_evolution_does_as_much_as_possible_when_a_later_form_is_unavailable() {
+    let mut input = tree(json!({"evolve":{"ref":"this"}}));
+    input["cards"]["unit-follower"]["abilities"][0]["activate"]["do"] = json!([
+        {"evolve":{"ref":"this"}},{"evolve":{"ref":"this"}}
+    ]);
+    let lowered = lowerer().lower(&input).unwrap();
+    let mut game = evolution::position(1, &lowered["unit-follower"], &card(vec![]));
+    let CardPlay::Awaiting(first) = game
+        .activate_internal_card("s", AbilityId(1), PlayerId { seat: 1 })
+        .unwrap()
+    else {
+        panic!("first evolution");
+    };
+    let CardPlay::Awaiting(second) = game
+        .answer_internal_card(first.actor, first.token, Answer::Targets(vec![0]))
+        .unwrap()
+    else {
+        panic!("second instruction");
+    };
+    let InputDomain::Targets(domain) = &second.domain else {
+        panic!("empty form domain");
+    };
+    assert_eq!(domain.members.len(), 0);
+    assert_eq!(domain.cardinality.minimum, Nat(0));
+    let activation = resolved(
+        game.answer_internal_card(second.actor, second.token, Answer::Targets(vec![]))
+            .unwrap(),
+    );
+    assert_eq!(
+        activation
+            .progress
+            .facts
+            .iter()
+            .filter(|fact| matches!(fact, Fact::Evolved(_)))
+            .count(),
+        1
+    );
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["objects"]["s"]["power"],
+        4
+    );
+}
+
+#[test]
 fn effect_evolution_result_distinguishes_success_absence_and_decline() {
     for (destination, succeeds) in [
         ("named destination", true),

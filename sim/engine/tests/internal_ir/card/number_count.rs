@@ -331,6 +331,87 @@ fn half_up_rounds_signed_halves_towards_positive_infinity() {
 }
 
 #[test]
+fn per_damage_is_a_separate_hit_and_omits_a_zero_hit() {
+    let program = lowered(&json!({"cost":{"pp":0},"do":[
+        {"damage":{"to":{"leaders":"opponents"},"n":3}},
+        {"damage":{"to":{"leaders":"opponents"},"n":{"per":{
+            "of":{"count":{"who":"self","zone":"cemetery","kind":"follower"}},"unit":5
+        }}}}
+    ]}));
+    for (followers, expected) in [
+        (4_usize, vec![3_u64]),
+        (5, vec![3, 1]),
+        (9, vec![3, 1]),
+        (10, vec![3, 2]),
+    ] {
+        let mut initial = setup(1, json!([]));
+        initial["players"]["P1"]["zones"]["hand"] = json!([]);
+        initial["players"]["P1"]["zones"]["field"] = json!([{"id":"s","card":"unit-follower"}]);
+        let mut grave = vec![json!({"id":"other","card":"unit-spell"})];
+        grave.extend((0..followers).map(|n| json!({"id":format!("f{n}"),"card":"unit-follower"})));
+        initial["players"]["P1"]["zones"]["cemetery"] = json!(grave);
+        let mut game =
+            Game::new(catalog(), &initial, &Value::Null, &Value::Null, "per-hits").unwrap();
+        game.load_internal_card("unit-follower", &program).unwrap();
+        game.load_internal_card("unit-spell", &card(vec![]))
+            .unwrap();
+        let result = activate(&mut game, 1);
+        let hits: Vec<_> = result
+            .progress
+            .facts
+            .iter()
+            .filter_map(|fact| {
+                if let Fact::Damage(hit) = fact {
+                    Some(hit.amount.0.get())
+                } else {
+                    None
+                }
+            })
+            .collect();
+        assert_eq!(hits, expected);
+        assert_eq!(
+            game.projection(View::Referee).unwrap()["P2"]["leader"]["life"],
+            20 - expected.iter().sum::<u64>()
+        );
+    }
+}
+
+#[test]
+fn named_count_intersects_other_filters_and_matches_each_card_once() {
+    let program = lowered(&json!({"cost":{"pp":0},"do":[
+        {"life":{"who":"self","delta":{"count":{"who":"self","zone":"cemetery","kind":"follower","names":["unit-follower","unit-spell","unit-follower"]}}}}
+    ]}));
+    let mut initial = setup(1, json!([]));
+    initial["players"]["P1"]["zones"]["hand"] = json!([]);
+    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"s","card":"unit-follower"}]);
+    initial["players"]["P1"]["zones"]["cemetery"] = json!([
+        {"id":"follower","card":"unit-follower"},
+        {"id":"spell","card":"unit-spell"},
+        {"id":"other","card":"unit-amulet"}
+    ]);
+    initial["players"]["P2"]["zones"]["cemetery"] =
+        json!([{"id":"opposing","card":"unit-follower"}]);
+    let mut game = Game::new(
+        catalog(),
+        &initial,
+        &Value::Null,
+        &Value::Null,
+        "named-count",
+    )
+    .unwrap();
+    game.load_internal_card("unit-follower", &program).unwrap();
+    game.load_internal_card("unit-amulet", &card(vec![]))
+        .unwrap();
+    game.load_internal_card("unit-spell", &card(vec![]))
+        .unwrap();
+    activate(&mut game, 1);
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
+        21
+    );
+}
+
+#[test]
 fn a_named_trait_count_limits_modes_to_its_actual_field_population() {
     for name_filter in [
         json!({"name":"unit-follower"}),

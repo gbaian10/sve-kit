@@ -151,6 +151,54 @@ fn hand_selection_is_not_a_formal_target_or_a_choice_from_the_opponents_hand() {
 }
 
 #[test]
+fn a_selected_hand_follower_enters_through_common_capacity_rules() {
+    for full in [false, true] {
+        let mut initial = setup(1, json!([]));
+        let mut field = vec![json!({"id":"s","card":"unit-follower"})];
+        if full {
+            field.extend((0..4).map(|n| json!({"id":format!("f{n}"),"card":"unit-follower"})));
+        }
+        initial["players"]["P1"]["zones"]["field"] = json!(field);
+        initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"h","card":"unit-follower"}]);
+        let mut game = Game::new(
+            catalog(),
+            &initial,
+            &Value::Null,
+            &Value::Null,
+            "hand-entry",
+        )
+        .unwrap();
+        game.load_internal_card("unit-follower", &program(&json!([
+            {"choose":{"bind":"selected","from":{"who":"self","zone":"hand","kind":"follower"},"n":1}},
+            {"move":{"ref":"selected","to":"field","result":"entered"}}
+        ]))).unwrap();
+        let CardPlay::Awaiting(question) = game
+            .activate_internal_card("s", AbilityId(1), PlayerId { seat: 1 })
+            .unwrap()
+        else {
+            panic!("hand");
+        };
+        resolved(
+            game.answer_internal_card(question.actor, question.token, Answer::Targets(vec![0]))
+                .unwrap(),
+        );
+        let state = game.projection(View::Referee).unwrap();
+        assert_eq!(
+            state["P1"]["hand"],
+            if full { json!(["h"]) } else { json!([]) }
+        );
+        assert_eq!(
+            state["P1"]["field"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("h")),
+            !full
+        );
+        assert_eq!(state["P1"]["pp"]["current"], 1);
+    }
+}
+
+#[test]
 fn multi_card_hand_entry_limits_the_private_choice_to_free_field_slots() {
     for occupied in [3_u64, 4, 5] {
         let mut initial = setup(1, json!([]));

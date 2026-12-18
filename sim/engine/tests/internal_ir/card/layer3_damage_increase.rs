@@ -1,4 +1,5 @@
 use super::*;
+use sve_engine::game::internal::InputDomain;
 
 fn tree(delta: i64) -> Value {
     let mut tree = next_damage::tree(json!({"cost":{"pp":0},"do":[
@@ -117,6 +118,52 @@ fn positive_received_damage_modifier_stacks_but_never_creates_a_zero_damage_hit(
             game.projection(View::Referee).unwrap()["objects"]["f"]["hp"],
             29
         );
+    }
+}
+
+#[test]
+fn recipient_orders_increase_and_reduction_and_zero_ends_the_damage_event() {
+    for seat in [1, 2] {
+        for increase_first in [false, true] {
+            let mut game = board(seat, true);
+            install(&mut game, seat);
+            let progress = game
+                .execute_internal(&hit(1), &source("synthetic"), context(seat))
+                .unwrap();
+            assert!(!progress.complete);
+            let question = game.internal_decision(View::Referee).unwrap();
+            assert_eq!(
+                question.actor,
+                PlayerId {
+                    seat: if seat == 1 { 2 } else { 1 }
+                }
+            );
+            let InputDomain::DamageReplacements(options) = &question.domain else {
+                panic!("recipient chooses replacement order");
+            };
+            assert_eq!(options.len(), 2);
+            let increase = options
+                .iter()
+                .find(|option| option.line == Some(1))
+                .unwrap()
+                .handle;
+            let reduction = options
+                .iter()
+                .find(|option| option.line == Some(2))
+                .unwrap()
+                .handle;
+            let order = if increase_first {
+                vec![increase, reduction]
+            } else {
+                vec![reduction, increase]
+            };
+            game.answer_internal(question.actor, question.token, Answer::Order(order))
+                .unwrap();
+            assert_eq!(
+                game.projection(View::Referee).unwrap()["objects"]["f"]["hp"],
+                if increase_first { 38 } else { 40 }
+            );
+        }
     }
 }
 

@@ -1,4 +1,5 @@
 use super::*;
+use sve_engine::EngineFailure;
 use sve_engine::game::internal::{DecisionView, InputDomain};
 
 fn tree(before: &[Value], after: &[Value]) -> Value {
@@ -215,6 +216,25 @@ fn entry_source_traits_are_frozen_before_the_source_changes_or_leaves() {
 }
 
 #[test]
+fn normal_play_ignores_entrant_traits_spoofed_flags_and_unrelated_sources() {
+    let (mut game, producer) = configured(true, true, &[], &[], true);
+    let modes = enter(&mut game, producer, true);
+    let InputDomain::Modes {
+        count,
+        modes: available,
+        ..
+    } = &modes.domain
+    else {
+        panic!("normal play mode count");
+    };
+    assert_eq!(*count, Nat(1));
+    resolved(
+        game.answer_internal_card(modes.actor, modes.token, Answer::Modes(vec![available[0]]))
+            .unwrap(),
+    );
+}
+
+#[test]
 fn entry_source_condition_keeps_method_scope_and_trait_filters_closed() {
     let mut by_play = tree(&[], &[]);
     by_play["cards"]["unit-follower"]["abilities"][0]["fanfare"]["do"][0]["choice"]["instead"][0]
@@ -230,4 +250,30 @@ fn entry_source_condition_keeps_method_scope_and_trait_filters_closed() {
     ability["activate"] = body;
     ability["activate"]["cost"] = json!({"pp":0});
     lowerer().lower(&outside).unwrap_err();
+}
+
+#[test]
+fn a_prototype_cause_without_ability_source_evidence_cannot_claim_the_current_cards_trait() {
+    let (mut game, _) = configured(true, false, &[], &[], false);
+    let program = checked(vec![entry::enter(
+        90,
+        entry::own_zone(ZoneKind::Cemetery, 9),
+    )]);
+    let result = game.execute_internal(
+        &program,
+        &source("synthetic"),
+        Context {
+            source: "source".into(),
+            generation: Generation(0),
+            controller: PlayerId { seat: 1 },
+        },
+    );
+    let error = match result {
+        Err(error) => error,
+        Ok(_) => game.internal_pending_choice().unwrap_err(),
+    };
+    assert!(
+        matches!(error, EngineFailure::Unsupported(_)),
+        "missing producer evidence remains unsupported: {error}"
+    );
 }

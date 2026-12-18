@@ -486,6 +486,59 @@ fn highest_roll_game(
 }
 
 #[test]
+fn comparing_two_rolls_rewards_the_highest_players_with_the_turn_player_rolling_first() {
+    let program = highest_roll_program();
+    for (next, other, seat) in [("P1", "P2", 1_u32), ("P2", "P1", 2_u32)] {
+        let mut outcomes = [false; 3];
+        for index in 0_u8..24 {
+            let mut game =
+                highest_roll_game(&program, next, &format!("highest-roll-{index}"), None);
+            let pending = game.internal_pending_choice().unwrap().unwrap();
+            let InputDomain::Pending(options) = &pending.domain else {
+                panic!("start of main phase ability");
+            };
+            assert_eq!(pending.actor, PlayerId { seat: 1 });
+            let before = [hand_size(&game, next), hand_size(&game, other)];
+            resolved(
+                game.answer_internal_card(
+                    pending.actor,
+                    pending.token,
+                    Answer::Pending(options[0].handle),
+                )
+                .unwrap(),
+            );
+            let dice = game.observe(Viewer::P1).unwrap().history.dice;
+            let [turn_roll, other_roll] = dice.as_slice() else {
+                panic!("one accepted roll per player");
+            };
+            let turn_player = if seat == 1 { Viewer::P1 } else { Viewer::P2 };
+            let other_player = if seat == 1 { Viewer::P2 } else { Viewer::P1 };
+            assert_eq!(
+                (turn_roll.player, other_roll.player),
+                (turn_player, other_player)
+            );
+            let (current, idle) = (turn_roll.value, other_roll.value);
+            outcomes[usize::from(current >= idle) + usize::from(current > idle)] = true;
+            let state = game.projection(View::Referee).unwrap();
+            for (index, (player, won)) in [(next, current >= idle), (other, idle >= current)]
+                .into_iter()
+                .enumerate()
+            {
+                assert_eq!(state[player]["leader"]["life"], if won { 23 } else { 20 });
+                assert_eq!(hand_size(&game, player), before[index] + usize::from(won));
+            }
+            if outcomes == [true; 3] {
+                break;
+            }
+        }
+        assert_eq!(
+            outcomes, [true; 3],
+            "both kinds of win and ties were exercised"
+        );
+    }
+}
+
+#[test]
 fn the_turn_player_finishes_rerolling_before_the_other_player_rolls() {
     let watchers = highest_roll_program();
     let rerollers = card(vec![reroll()]);

@@ -75,6 +75,46 @@ fn the_restriction_uses_its_affected_player_and_allows_draws_during_start() {
 }
 
 #[test]
+fn the_draw_prohibition_ends_when_the_provider_leaves_or_loses_its_ability() {
+    let program = lowerer()
+        .lower(&input())
+        .unwrap()
+        .remove("unit-follower")
+        .unwrap();
+    for leave in [true, false] {
+        let mut game = position(&program, "main");
+        assert!(matches!(
+            draw_as(&mut game, 2).receipts[&ReceiptId(1)],
+            InstructionOutcome::Cards(CardQuantityOutcome { actual: Nat(0), .. })
+        ));
+        if leave {
+            game.execute_internal(
+                &checked(vec![instruction(1, payment::self_to_cemetery())]),
+                &source("synthetic"),
+                context(1),
+            )
+            .unwrap();
+        } else {
+            resolved(
+                game.activate_internal_card(
+                    "s",
+                    program.card().abilities[1].node.id,
+                    PlayerId { seat: 1 },
+                )
+                .unwrap(),
+            );
+            while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
+                game.resume_internal_card().unwrap();
+            }
+        }
+        assert!(matches!(
+            draw_as(&mut game, 2).receipts[&ReceiptId(1)],
+            InstructionOutcome::Cards(CardQuantityOutcome { actual: Nat(1), .. })
+        ));
+    }
+}
+
+#[test]
 fn draw_permissions_keep_noncanonical_scopes_conditions_and_installed_forms_closed() {
     for (key, patch) in [
         ("who", json!("all")),

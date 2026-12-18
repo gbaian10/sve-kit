@@ -114,6 +114,20 @@ fn resolve_one(game: &mut Game, expected: usize) {
     resolved(take_one(game, expected));
 }
 
+fn agree(game: &mut Game, play: CardPlay) -> CardPlay {
+    if let CardPlay::Awaiting(question) = play {
+        assert_eq!(
+            question.domain,
+            InputDomain::OptionalCost,
+            "only the printed head payment may intervene"
+        );
+        game.answer_internal_card(question.actor, question.token, Answer::OptionalCost(true))
+            .unwrap()
+    } else {
+        play
+    }
+}
+
 #[test]
 fn discard_headers_filter_the_discarded_cards_kind_before_it_leaves() {
     // Both discarded hand cards are spells, so only the spell filter triggers, once per card.
@@ -192,6 +206,30 @@ fn discard_headers_reject_unimplemented_filters_and_nonself_hand_observers() {
         programs["unit-spell"].card().abilities[0].node.active_zones,
         [ZoneKind::Hand]
     );
+}
+
+#[test]
+fn simultaneous_discards_trigger_twice_but_the_source_can_act_to_pay_only_once() {
+    let mut source = tree(&json!({"who":"self"}), false, false);
+    source["cards"]["unit-follower"]["abilities"][0]["auto"]["do"] =
+        json!([{"pay":{"cost":{"act_self":true},"do":[{"life":{"who":"self","delta":1_u8}}]}}]);
+    let mut game = fixture(&source, false, 1);
+    resolved(
+        game.activate_internal_card("p", AbilityId(1), PlayerId { seat: 1 })
+            .unwrap(),
+    );
+    let first = take_one(&mut game, 2);
+    resolved(agree(&mut game, first));
+    let second = take_one(&mut game, 1);
+    let second = agree(&mut game, second);
+    if !matches!(second, CardPlay::Cancelled) {
+        resolved(second);
+    }
+    finish_check(&mut game);
+    assert!(game.internal_pending_choice().unwrap().is_none());
+    let state = game.projection(View::Referee).unwrap();
+    assert_eq!(state["P1"]["leader"]["life"], 21_u8);
+    assert_eq!(state["objects"]["s"]["acted"], true);
 }
 
 #[test]
@@ -278,6 +316,41 @@ fn discard_during_uses_the_active_player_independently_of_discarder_and_cause() 
                     if eligible { 22_u8 } else { 20_u8 }
                 );
             }
+        }
+    }
+}
+
+#[test]
+fn per_batch_discards_aggregate_per_source_and_empty_followup_discards_do_not_trigger() {
+    for observers in [1_u32, 2] {
+        for batch in [false, true] {
+            let mut source = tree(
+                &json!({"who":"self","during":{"turn":"self"}}),
+                false,
+                false,
+            );
+            if batch {
+                source["cards"]["unit-follower"]["abilities"][0]["auto"]["aggregation"] =
+                    json!("batch");
+            }
+            source["cards"]["unit-amulet"]["abilities"][0]["activate"]["do"] = json!([
+                {"discard":{"who":"self","all":true}}, {"discard":{"who":"self","all":true}}
+            ]);
+            let mut game = fixture_for_discarder(&source, false, 1, 1, observers);
+            resolved(
+                game.activate_internal_card("p", AbilityId(1), PlayerId { seat: 1 })
+                    .unwrap(),
+            );
+            let count = usize::try_from(observers).unwrap() * if batch { 1 } else { 2 };
+            for remaining in (1..=count).rev() {
+                resolve_one(&mut game, remaining);
+            }
+            finish_check(&mut game);
+            assert!(game.internal_pending_choice().unwrap().is_none());
+            assert_eq!(
+                game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
+                20_usize + count
+            );
         }
     }
 }

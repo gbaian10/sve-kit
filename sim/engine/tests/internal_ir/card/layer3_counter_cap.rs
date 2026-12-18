@@ -51,6 +51,47 @@ fn caps_do_not_remove_existing_counters_and_stop_applying_when_the_ability_is_lo
 }
 
 #[test]
+fn a_zero_cap_clamps_before_signed_addition_and_malformed_rules_do_not_load() {
+    let mut value = input();
+    value["cards"]["unit-follower"]["abilities"][0]["static"]["effects"][0]["rule_override"]["max"] =
+        json!(0);
+    value["cards"]["unit-follower"]["abilities"][1]["activate"]["do"][0]["counter"]["delta"] =
+        json!(0x001F_FFFF_FFFF_FFFF_i64);
+    let program = lowerer()
+        .lower(&value)
+        .unwrap()
+        .remove("unit-follower")
+        .unwrap();
+    let mut initial = setup(1, json!([]));
+    initial["players"]["P1"]["zones"]["hand"] = json!([]);
+    initial["players"]["P1"]["zones"]["field"] =
+        json!([{"id":"s","card":"unit-follower","state":{"counters":{"test":i64::MAX}}}]);
+    let mut game = evolution_linked_movement::loaded(&initial, &program);
+    resolved(
+        game.activate_internal_card(
+            "s",
+            program.card().abilities[1].node.id,
+            PlayerId { seat: 1 },
+        )
+        .unwrap(),
+    );
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["objects"]["s"]["counters"]["test"],
+        i64::MAX
+    );
+    for (key, patch) in [
+        ("max", json!(u64::MAX)),
+        ("on", json!("other")),
+        ("name", json!("")),
+    ] {
+        let mut malformed = value.clone();
+        malformed["cards"]["unit-follower"]["abilities"][0]["static"]["effects"][0]["rule_override"]
+            [key] = patch;
+        lowerer().lower(&malformed).unwrap_err();
+    }
+}
+
+#[test]
 fn moving_counters_respects_the_receivers_effective_caps_and_preserves_both_endpoints() {
     let mut value = input();
     value["cards"]["unit-follower"]["abilities"][1]["activate"]["targets"] = json!([

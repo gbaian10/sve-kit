@@ -134,6 +134,44 @@ fn unchanged(before: &Value, game: &Game) {
     }
 }
 
+#[test]
+fn selected_counter_quotes_skip_wrong_pools_and_acted_sources_without_committing() {
+    for scenario in [
+        "good",
+        "poor",
+        "acted",
+        "wrong-zone",
+        "foreign",
+        "wrong-name",
+    ] {
+        let mut initial = initial(
+            true,
+            if scenario == "poor" { 1 } else { 2 },
+            scenario == "acted",
+        );
+        if scenario == "wrong-zone" || scenario == "foreign" {
+            let moved = initial["players"]["P1"]["zones"]["field"]
+                .as_array_mut()
+                .unwrap()
+                .pop()
+                .unwrap();
+            if scenario == "wrong-zone" {
+                initial["players"]["P1"]["zones"]["ex"] = json!([moved]);
+            } else {
+                initial["players"]["P2"]["zones"]["field"] = json!([moved]);
+            }
+        }
+        if scenario == "wrong-name" {
+            initial["players"]["P1"]["zones"]["field"][1]["card"] = json!("unit-follower");
+        }
+        let mut game = quick_game(&initial, &program(true, true));
+        let before = game.projection(View::Referee).unwrap();
+        let (_, handles) = window(&mut game);
+        assert_eq!(handles.len(), usize::from(scenario == "good"), "{scenario}");
+        unchanged(&before, &game);
+    }
+}
+
 pub(super) fn stale_program() -> WellFormedCardProgram {
     let mut raw = program(true, true).card().clone();
     let play = raw.abilities[0].node.play.as_mut().unwrap();

@@ -132,6 +132,27 @@ fn the_same_public_receipt_entry_can_filter_amulets() {
 }
 
 #[test]
+fn a_public_receipt_does_not_follow_a_card_that_left_its_revealed_generation() {
+    let mut steps = steps();
+    steps
+        .as_array_mut()
+        .unwrap()
+        .insert(1, json!({"discard":{"who":"self","all":true}}));
+    let mut initial = setup(1, json!([]));
+    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"source","card":"unit-follower"}]);
+    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"h","card":"unit-follower"}]);
+    let script = json!({"random_selections":[{"n":1_u8,"from":"P1.hand","result":["h"]}]});
+    let mut game = configured(&steps, &initial, &script);
+    resolved(
+        game.activate_internal_card("source", AbilityId(1), PlayerId { seat: 1 })
+            .unwrap(),
+    );
+    let after = game.projection(View::Referee).unwrap();
+    assert_eq!(after["P1"]["field"], json!(["source"]));
+    assert_eq!(after["P1"]["cemetery"], json!(["h"]));
+}
+
+#[test]
 fn revealing_an_opponents_hand_does_not_authorize_putting_it_on_our_field() {
     let mut steps = steps();
     steps[0]["reveal"]["ref"]["who"] = json!("opp");

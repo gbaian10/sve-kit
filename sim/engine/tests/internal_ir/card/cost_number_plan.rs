@@ -70,6 +70,25 @@ fn inactive_cost_does_not_evaluate_an_overflowing_delta_in_quote_or_payment() {
 }
 
 #[test]
+fn an_overflowing_delta_is_admitted_and_fails_only_when_quoted_for_payment() {
+    let program = WellFormedCardProgram::check(raw(overflow(), None)).unwrap();
+    let mut game = board(&initial());
+    game.load_internal_card("unit-follower", &program).unwrap();
+    let before = exact_authority(&game);
+    assert_eq!(
+        cost_observation::preview(&game, Viewer::P1).cost.total_pp,
+        None
+    );
+    let error = game
+        .play_internal_card("s", PlayerId { seat: 1 })
+        .unwrap_err();
+    assert!(
+        matches!(error, EngineFailure::Invalid(message) if message == "signed arithmetic overflow")
+    );
+    assert_eq!(exact_authority(&game), before);
+}
+
+#[test]
 fn cost_counts_do_not_inherit_field_selector_object_or_count_permissions() {
     let objects = Selector::Objects {
         objects: vec![ObjectOperand::SourceHolder {}],

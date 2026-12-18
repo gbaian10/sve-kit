@@ -1,5 +1,5 @@
 use super::*;
-use sve_engine::game::internal::InputDomain;
+use sve_engine::game::internal::{DecisionView, InputDomain};
 
 fn observer(filtered: bool, steps: Value) -> Value {
     let mut head = json!({
@@ -113,6 +113,13 @@ fn drain(game: &mut Game) -> u8 {
     }
 }
 
+fn question(play: CardPlay) -> DecisionView {
+    let CardPlay::Awaiting(q) = play else {
+        panic!("a printed decision must be offered");
+    };
+    q
+}
+
 fn activate(game: &mut Game, actor: u32) -> CardPlay {
     game.activate_internal_card("p", AbilityId(1), PlayerId { seat: actor })
         .unwrap()
@@ -202,6 +209,59 @@ fn damage_after_payment() -> Value {
     head["targets"] =
         json!([{"bind":"enemy","from":{"who":"opp","zone":"field","kind":"follower"},"n":1_u8}]);
     head
+}
+
+#[test]
+fn self_discard_declares_one_enemy_before_resolving_the_pp_payment() {
+    for (current, accept) in [(1_u8, true), (1, false), (0, true)] {
+        let mut state = initial();
+        state["players"]["P1"]["pp"]["current"] = json!(current);
+        state["players"]["P2"]["zones"]["field"] = json!([
+            {"id":"first","card":"unit-follower"}, {"id":"second","card":"unit-follower"}
+        ]);
+        let mut game = fixture(
+            &damage_after_payment(),
+            &discard_all(),
+            Some("ウマ娘"),
+            &state,
+        );
+        resolved(activate(&mut game, 1));
+        let play = take_pending(&mut game);
+        if current == 0 {
+            assert_eq!(play, CardPlay::Cancelled);
+            let after = game.projection(View::Referee).unwrap();
+            assert_eq!(after["P1"]["pp"]["current"], 0_u8);
+            assert_eq!(after["objects"]["first"]["damage"], 0_u8);
+            assert_eq!(after["objects"]["second"]["damage"], 0_u8);
+            continue;
+        }
+        let targets = question(play);
+        let InputDomain::Targets(domain) = &targets.domain else {
+            panic!("the formal target must precede the resolution payment");
+        };
+        assert_eq!(domain.members.len(), 2);
+        let fee = question(
+            game.answer_internal_card(
+                targets.actor,
+                targets.token,
+                Answer::Targets(vec![domain.members[1].handle]),
+            )
+            .unwrap(),
+        );
+        assert_eq!(fee.domain, InputDomain::OptionalCost);
+        let before = game.projection(View::Referee).unwrap();
+        assert_eq!(before["P1"]["pp"]["current"], current);
+        assert_eq!(before["objects"]["second"]["damage"], 0_u8);
+        resolved(
+            game.answer_internal_card(fee.actor, fee.token, Answer::OptionalCost(accept))
+                .unwrap(),
+        );
+        let after = game.projection(View::Referee).unwrap();
+        let paid = u8::from(accept);
+        assert_eq!(after["P1"]["pp"]["current"], current - paid);
+        assert_eq!(after["objects"]["first"]["damage"], 0_u8);
+        assert_eq!(after["objects"]["second"]["damage"], paid * 3);
+    }
 }
 
 #[test]

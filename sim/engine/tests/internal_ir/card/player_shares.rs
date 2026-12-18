@@ -134,6 +134,15 @@ fn each_player_draws_their_own_returned_count() {
 }
 
 #[test]
+fn a_finished_return_may_be_read_later_in_the_same_stage() {
+    let mut stage = return_hand().as_array().unwrap().clone();
+    stage.push(draw_back());
+    let (game, _) = run(&json!([procedure(&json!([stage]))]), 1, (3, 6), (1, 6));
+    assert_eq!(sizes(&game, "P1"), (3, 6));
+    assert_eq!(sizes(&game, "P2"), (1, 6));
+}
+
+#[test]
 fn independent_procedures_may_reuse_a_result_name() {
     let once = procedure(&json!([return_hand(), [draw_back()]]));
     let (game, draws) = run(&json!([once, once]), 1, (3, 6), (1, 6));

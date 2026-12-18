@@ -344,6 +344,22 @@ fn current_turn_end_remains_through_end_triggers_quick_and_discard_checks() {
 }
 
 #[test]
+fn next_turn_end_excludes_the_current_turn_and_survives_save_restore() {
+    for seat in [1, 2] {
+        let mut board = turn_game(seat);
+        run(&mut board, vec![next(PlayerRef::Controller {})], seat);
+        end(&mut board);
+        stats(&board, 3, 5, 5);
+        let saved = serde_json::to_value(&board).unwrap();
+        let mut board: Game = serde_json::from_value(saved).unwrap();
+        end(&mut board);
+        stats(&board, 3, 5, 5);
+        end(&mut board);
+        stats(&board, 2, 3, 3);
+    }
+}
+
+#[test]
 fn skipped_turns_have_no_occurrence_and_extra_turns_bind_only_when_they_begin() {
     for seat in [1, 2] {
         let mut position = position(seat);
@@ -596,6 +612,27 @@ fn numeric_expiry_overflow_rolls_back_the_pass_and_turn_schedule() {
             "the failed pass preserves the board and reissues the same question"
         );
         stats(&board, i64::MAX, 3, 3);
+    }
+}
+
+#[test]
+fn turn_expiry_recomputes_remaining_set_and_preserves_new_damage() {
+    for seat in [1, 2] {
+        let mut board = turn_game(seat);
+        run(&mut board, vec![current(pair(2, 2))], seat);
+        run(
+            &mut board,
+            vec![set::fixed(set::set_pair(2)), hit(2, 1)],
+            seat,
+        );
+        end(&mut board);
+        stats(&board, 2, 1, 2);
+        let mut board = turn_game(seat);
+        run(&mut board, vec![hit(1, 1)], seat);
+        run(&mut board, vec![current(set::set_pair(4))], seat);
+        run(&mut board, vec![hit(1, 1)], seat);
+        end(&mut board);
+        stats(&board, 2, 1, 3);
     }
 }
 

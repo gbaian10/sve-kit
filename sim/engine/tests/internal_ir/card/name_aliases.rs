@@ -187,6 +187,65 @@ fn differently_printed_evolution_uses_the_alias_and_its_association_survives_dep
 }
 
 #[test]
+fn departure_observers_use_the_alias_from_before_exit() {
+    let observer = json!({"auto":{"on":{"left_field":{"who":"self","sel":{"name":"unit-spell"}}},"do":[{"draw":{"n":1}}]}});
+    let mut caster = same_name::tree(&observer, "unit-amulet");
+    let mut activation = caster["cards"]["unit-amulet"]["abilities"][0].clone();
+    activation.as_object_mut().unwrap().remove("auto");
+    activation["line"] = json!(3);
+    activation["activate"] = json!({"cost":{"pp":0},"do":[{"move":{"ref":{"who":"self","zone":"field","name":"unit-spell"},"to":"cemetery"}}]});
+    caster["cards"]["unit-amulet"]["abilities"]
+        .as_array_mut()
+        .unwrap()
+        .push(activation);
+    let caster_program = lowerer()
+        .lower(&caster)
+        .unwrap()
+        .remove("unit-amulet")
+        .unwrap();
+    let mut initial = setup(1, json!([{"id":"drawn","card":"unit-spell"}]));
+    initial["players"]["P1"]["zones"]["hand"] = json!([]);
+    initial["players"]["P1"]["zones"]["field"] =
+        json!([{"id":"caster","card":"unit-amulet"},{"id":"alias","card":"unit-follower"}]);
+    initial["players"]["P2"]["zones"]["field"] = json!([]);
+    let mut game = Game::new(catalog(), &initial, &Value::Null, &Value::Null, "alias-lki").unwrap();
+    game.load_internal_card("unit-amulet", &caster_program)
+        .unwrap();
+    game.load_internal_card("unit-follower", &program(&alias(true), "unit-follower"))
+        .unwrap();
+    game.load_internal_card("unit-spell", &card(vec![]))
+        .unwrap();
+    let definition = caster_program
+        .card()
+        .abilities
+        .iter()
+        .find(|ability| ability.node.kind == AbilityKind::Activated)
+        .unwrap()
+        .node
+        .id;
+    resolved(
+        game.activate_internal_card("caster", definition, PlayerId { seat: 1 })
+            .unwrap(),
+    );
+    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
+        game.resume_internal_card().unwrap();
+    }
+    let q = game.internal_pending_choice().unwrap().unwrap();
+    let InputDomain::Pending(options) = q.domain else {
+        panic!("departure observer");
+    };
+    assert_eq!(options.len(), 1);
+    resolved(
+        game.answer_internal_card(q.actor, q.token, Answer::Pending(options[0].handle))
+            .unwrap(),
+    );
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P1"]["hand"],
+        json!(["drawn"])
+    );
+}
+
+#[test]
 fn a_printed_search_match_is_conclusive_while_unknown_additional_names_remain_unavailable() {
     for name in ["unit-follower", "missing-name"] {
         let caster = program(

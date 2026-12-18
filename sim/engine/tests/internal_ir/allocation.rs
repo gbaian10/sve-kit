@@ -234,6 +234,35 @@ fn complete_answers_minima_exact_total_actor_epoch_and_handles_both_seats() {
 }
 
 #[test]
+fn empty_domain_skips_distribution_and_preserves_zero_receipt_then_later_damage() {
+    for seat in [1, 2] {
+        let mut game = game(seat, 0);
+        let empty = RecipientSet::Explicit { recipients: vec![] };
+        let progress = game
+            .execute_internal(
+                &checked(vec![
+                    distribution(1, empty.clone(), Expr::Literal(Nat(u64::MAX)), u64::MAX),
+                    allocated(2, 1, empty),
+                    damage(
+                        3,
+                        RecipientSet::Leaders {
+                            players: players(PlayerRelation::Opponents),
+                        },
+                        5,
+                    ),
+                ]),
+                &source("synthetic"),
+                context(seat),
+            )
+            .unwrap();
+        assert!(progress.complete && game.internal_decision(View::Referee).is_none());
+        result(&progress, 2, 0, 0);
+        result(&progress, 3, 5, 5);
+        assert!(matches!(progress.facts.as_slice(), [Fact::Damage(_)]));
+    }
+}
+
+#[test]
 #[expect(
     clippy::too_many_lines,
     reason = "One resolution demonstrates both frozen membership and frozen quantity."

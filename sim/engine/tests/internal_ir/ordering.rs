@@ -4,7 +4,9 @@ use super::{
     catalog, checked, context, exact_authority, game, instruction, players, setup, source,
 };
 use serde_json::{Value, json};
-use sve_engine::game::internal::{Answer, DecisionToken, InstructionOutcome, Progress};
+use sve_engine::game::internal::{
+    Answer, DecisionToken, InputDomain, InstructionOutcome, Progress,
+};
 use sve_engine::game::{Game, View};
 use sve_engine::ir::*;
 
@@ -69,6 +71,86 @@ const fn seat_name(seat: u32) -> &'static str {
 fn execute(game: &mut Game, seat: u32, steps: Vec<Located<Node>>) -> Progress {
     game.execute_internal(&checked(steps), &source("synthetic"), context(seat))
         .unwrap()
+}
+
+#[test]
+fn top_and_bottom_permutations_preserve_outside_order_and_generations() {
+    for seat in [1, 2] {
+        for (position, expected) in [
+            (Position::Top {}, json!(["d2", "d0", "d1", "d3", "d4"])),
+            (Position::Bottom {}, json!(["d3", "d4", "d2", "d0", "d1"])),
+        ] {
+            let mut game = game(seat, 5);
+            let initial = game.projection(View::Referee).unwrap();
+            let progress = execute(
+                &mut game,
+                seat,
+                vec![look(1, 3), order(2, looked(1), position)],
+            );
+            assert!(!progress.complete && progress.facts.is_empty());
+            let Some(InstructionOutcome::Look(looked)) = progress.receipts.get(&ReceiptId(1))
+            else {
+                panic!("look outcome");
+            };
+            assert_eq!(looked.looked.len(), 3);
+            let question = game.internal_decision(view(seat)).unwrap();
+            let InputDomain::Order(cards) = question.domain else {
+                panic!("order domain");
+            };
+            assert_eq!(
+                cards.iter().map(|card| card.handle).collect::<Vec<_>>(),
+                vec![0, 1, 2]
+            );
+            assert!(
+                cards
+                    .iter()
+                    .all(|card| card.card == "unit-follower" && card.name == "unit-follower")
+            );
+            assert!(game.internal_decision(opponent(seat)).is_none());
+            assert!(game.projection(opponent(seat)).unwrap()["awaiting"].is_null());
+            serde_json::to_value(&game).unwrap_err();
+            game.digest().unwrap_err();
+            let result = game
+                .answer_internal(
+                    PlayerId { seat },
+                    question.token,
+                    Answer::Order(vec![2, 0, 1]),
+                )
+                .unwrap();
+            assert!(result.complete && result.facts.is_empty());
+            let Some(InstructionOutcome::Order(outcome)) = result.receipts.get(&ReceiptId(2))
+            else {
+                panic!("order outcome");
+            };
+            assert_eq!(outcome.moves.len(), 0);
+            assert_eq!(
+                outcome
+                    .successful
+                    .iter()
+                    .map(|member| member.before.unwrap().object)
+                    .collect::<Vec<_>>(),
+                vec![
+                    looked.looked[2].object,
+                    looked.looked[0].object,
+                    looked.looked[1].object
+                ]
+            );
+            assert!(
+                outcome
+                    .successful
+                    .iter()
+                    .all(|member| member.before == member.after)
+            );
+            let packet = game.projection(View::Referee).unwrap();
+            assert_eq!(packet[seat_name(seat)]["deck"], expected);
+            assert_eq!(packet["objects"], initial["objects"]);
+            assert!(
+                game.projection(opponent(seat)).unwrap()["objects"]
+                    .get("d0")
+                    .is_none()
+            );
+        }
+    }
 }
 
 #[test]

@@ -259,3 +259,60 @@ fn two_distinct_followers_trade_damage_by_each_others_attack() {
     wide["cards"]["observer"]["abilities"][0]["activate"]["targets"][0]["n"] = json!(3);
     lowerer().lower(&wide).unwrap_err();
 }
+
+#[test]
+fn an_entering_follower_with_evolve_is_noticed_once_per_turn() {
+    let observer = lowered(&json!({"auto":{"per_turn":1,
+        "on":{"enter_field":{"who":"self","sel":{"kind":"follower","has_evolve":true}}},
+        "do":[{"draw":{"who":"self","n":1}}]}}));
+    let evolver = lowerer()
+        .lower(&equipment_played::tree(
+            &json!({"evolve":{"cost":{"pp":1}}}),
+            "evolver",
+        ))
+        .unwrap()
+        .remove("evolver")
+        .unwrap();
+    let summoner = lowerer()
+        .lower(&equipment_played::tree(
+            &json!({"activate":{"cost":{"pp":0},"do":[
+                {"choose":{"bind":"summoned","from":{"who":"self","zone":"hand","kind":"follower"},"upto":1}},
+                {"move":{"ref":"summoned","to":"field","result":"entered"}}
+            ]}}),
+            "charm",
+        ))
+        .unwrap()
+        .remove("charm")
+        .unwrap();
+    let mut game = board(
+        &[
+            ("observer", &observer),
+            ("evolver", &evolver),
+            ("charm", &summoner),
+        ],
+        [
+            json!({"field":[{"id":"p","card":"observer"},{"id":"c","card":"charm"}],
+                "deck":[{"id":"d0","card":"filler"},{"id":"d1","card":"filler"}],
+                "hand":[{"id":"plain","card":"small"},{"id":"e1","card":"evolver"},{"id":"e2","card":"evolver"}]}),
+            json!({}),
+        ],
+    );
+    let summon = |game: &mut Game, card: &str| {
+        let play = game
+            .activate_internal_card(
+                "c",
+                summoner.card().abilities[0].node.id,
+                PlayerId { seat: 1 },
+            )
+            .unwrap();
+        let play = pick(game, &play, &[card]);
+        finish(game, play);
+        settle(game);
+    };
+    summon(&mut game, "small");
+    assert_eq!(referee(&game)["P1"]["hand"], json!(["e1", "e2"]));
+    summon(&mut game, "evolver");
+    assert_eq!(referee(&game)["P1"]["hand"], json!(["e2", "d0"]));
+    summon(&mut game, "evolver");
+    assert_eq!(referee(&game)["P1"]["hand"], json!(["d0"]));
+}

@@ -234,6 +234,77 @@ fn observed_entry_origin_rejects_holder_reference_and_nonentry_events() {
     lowerer().lower(&tree).unwrap_err();
 }
 
+#[test]
+fn cemetery_entry_replaces_the_printed_choice_limit_without_changing_other_entries() {
+    for (from, zone) in [("cemetery", ZoneKind::Cemetery), ("ex", ZoneKind::Ex)] {
+        let program = entry_program(
+            json!({"on":{"enter_field":{"ref":"this"}},"do":[{"choice":{
+                "n":1,"instead":[{"if":{"entered_from":{"ref":"this","from":"cemetery"}},"upto":2}],
+                "options":[[{"draw":{"n":1}}],[{"life":{"who":"self","delta":2}}]]
+            }}]}),
+            zone,
+        );
+        let mut initial = setup(1, json!([]));
+        initial["players"]["P1"]["leader"]["life"] = json!(10);
+        initial["players"]["P1"]["zones"]["hand"] = json!([]);
+        initial["players"]["P1"]["zones"]["deck"] =
+            json!([{"id":"drawn","card":"unit-spell"},{"id":"reserve","card":"unit-spell"}]);
+        initial["players"]["P1"]["zones"]["field"] = json!([{"id":"s","card":"unit-follower"}]);
+        initial["players"]["P1"]["zones"][from] = json!([{"id":"incoming","card":"unit-follower"}]);
+        let mut game = Game::new(
+            catalog(),
+            &initial,
+            &Value::Null,
+            &Value::Null,
+            "origin-modes",
+        )
+        .unwrap();
+        game.load_internal_card("unit-follower", &program).unwrap();
+        game.load_internal_card("unit-spell", &card(vec![]))
+            .unwrap();
+        resolved(
+            game.activate_internal_card("s", AbilityId(9), PlayerId { seat: 1 })
+                .unwrap(),
+        );
+        game.resume_internal_card().unwrap();
+        let q = game.internal_pending_choice().unwrap().unwrap();
+        let InputDomain::Pending(options) = &q.domain else {
+            panic!("entry trigger")
+        };
+        let CardPlay::Awaiting(q) = game
+            .answer_internal_card(q.actor, q.token, Answer::Pending(options[0].handle))
+            .unwrap()
+        else {
+            panic!("entry mode limit")
+        };
+        let InputDomain::Modes { count, .. } = &q.domain else {
+            panic!("modes")
+        };
+        assert_eq!(*count, Nat(if from == "cemetery" { 2 } else { 1 }));
+        if from == "ex" {
+            let before = format!("{game:?}");
+            game.answer_internal_card(q.actor, q.token, Answer::Modes(vec![ModeId(1), ModeId(2)]))
+                .unwrap_err();
+            assert_eq!(format!("{game:?}"), before);
+        }
+        let modes = if from == "cemetery" {
+            vec![ModeId(1), ModeId(2)]
+        } else {
+            vec![ModeId(1)]
+        };
+        resolved(
+            game.answer_internal_card(q.actor, q.token, Answer::Modes(modes))
+                .unwrap(),
+        );
+        let view = game.projection(View::Referee).unwrap();
+        assert_eq!(view["P1"]["hand"], json!(["drawn"]));
+        assert_eq!(
+            view["P1"]["leader"]["life"],
+            if from == "cemetery" { 12 } else { 10 }
+        );
+    }
+}
+
 fn ex_pick(by_opponent: bool, own_field: usize, opponent_field: usize) -> (Game, AbilityId) {
     let mut choice =
         json!({"bind":"incoming","from":{"who":"self","zone":"ex","kind":"follower"},"upto":2_u8});

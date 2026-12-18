@@ -18,6 +18,84 @@ fn tree(condition: Value, targets: Value) -> Value {
     tree
 }
 
+fn fixture_catalog() -> Arc<Catalog> {
+    let (snapshot, keywords, document) = catalog_documents(&json!("1"));
+    let snapshot = snapshot
+        .lines()
+        .map(|line| {
+            let mut row: Value = serde_json::from_str(line).unwrap();
+            if row["number"] == "unit-follower" {
+                row["faces"][0]["traits"] = json!(["竜族", "戦士"]);
+            }
+            row.to_string()
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    Arc::new(
+        Catalog::from_fixture_documents(&snapshot, &keywords, &[("unit.yaml".into(), document)])
+            .unwrap(),
+    )
+}
+
+#[test]
+fn selected_conditions_read_only_the_selected_objects_current_characteristics() {
+    for (filter, matches) in [
+        (json!({"trait":"竜族"}), true),
+        (json!({"trait":"信仰"}), false),
+        (json!({"traits_all":["竜族","戦士"]}), true),
+        (json!({"traits_all":["竜族","信仰"]}), false),
+        (json!({"name":"unit-follower"}), true),
+        (json!({"name_contains":"follower"}), true),
+        (json!({"name":"unit-amulet"}), false),
+        (json!({"class":"ニュートラル"}), true),
+        (json!({"class":"ドラゴン"}), false),
+        (json!({"not_class":"ドラゴン"}), true),
+        (json!({"kind":"evolve_follower"}), false),
+        (json!({"acted":true}), false),
+        (json!({"acted":false}), true),
+    ] {
+        let mut query = filter;
+        query["in"] = json!("picked");
+        let programs = lowerer().lower_with_printed_costs(&tree(json!({"exists":query}),json!([
+            {"bind":"picked","from":{"who":"opp","zone":"field","kind":"follower"},"upto":1}
+        ])), &BTreeMap::from([("unit-spell".to_owned(),Nat(1))])).unwrap();
+        for pick in [false, true] {
+            let mut game = Game::new(
+                fixture_catalog(),
+                &setup(1, json!([])),
+                &Value::Null,
+                &Value::Null,
+                "selected-filter",
+            )
+            .unwrap();
+            game.load_internal_card("unit-spell", &programs["unit-spell"])
+                .unwrap();
+            game.load_internal_card("unit-follower", &card(vec![]))
+                .unwrap();
+            let CardPlay::Awaiting(q) = game.play_internal_card("s", PlayerId { seat: 1 }).unwrap()
+            else {
+                panic!("target")
+            };
+            let InputDomain::Targets(domain) = &q.domain else {
+                panic!("targets")
+            };
+            let chosen = if pick {
+                vec![domain.members[0].handle]
+            } else {
+                vec![]
+            };
+            resolved(
+                game.answer_internal_card(q.actor, q.token, Answer::Targets(chosen))
+                    .unwrap(),
+            );
+            assert_eq!(
+                game.projection(View::Referee).unwrap()["P2"]["leader"]["life"],
+                if pick && matches { 16 } else { 17 }
+            );
+        }
+    }
+}
+
 #[test]
 fn selected_conditions_reject_unbound_names_observations_and_foreign_zone_fields() {
     for query in [
@@ -158,6 +236,68 @@ fn source_posture_condition_is_bound_to_the_current_ability_holder() {
             state["P1"]["deck"],
             if acted { json!(["d"]) } else { json!([]) }
         );
+    }
+}
+
+#[test]
+fn choose_a_subset_of_an_earlier_public_binding_keeps_the_original_population() {
+    for by in ["self", "opp"] {
+        let document = equipment_played::tree(
+            &json!({"activate":{
+                "cost":{"pp":0},"targets":[{"bind":"population","from":{"who":"opp","zone":"field","kind":"follower"},"n":2}],
+                "do":[{"choose":{"bind":"subset","by":by,"from":{"in":"population"},"upto":1}},{"act":"subset"}]
+            }}),
+            "unit-amulet",
+        );
+        let program = lowerer()
+            .lower(&document)
+            .unwrap()
+            .remove("unit-amulet")
+            .unwrap();
+        let mut initial = setup(1, json!([]));
+        initial["players"]["P1"]["zones"]["hand"] = json!([]);
+        initial["players"]["P1"]["zones"]["field"] = json!([{"id":"s","card":"unit-amulet"}]);
+        initial["players"]["P2"]["zones"]["field"] = json!([{"id":"a","card":"unit-follower"},{"id":"b","card":"unit-follower"},{"id":"outside","card":"unit-follower"}]);
+        let mut game = Game::new(
+            catalog(),
+            &initial,
+            &Value::Null,
+            &Value::Null,
+            "bound-subset",
+        )
+        .unwrap();
+        game.load_internal_card("unit-amulet", &program).unwrap();
+        game.load_internal_card("unit-follower", &card(vec![]))
+            .unwrap();
+        let CardPlay::Awaiting(formal) = game
+            .activate_internal_card(
+                "s",
+                program.card().abilities[0].node.id,
+                PlayerId { seat: 1 },
+            )
+            .unwrap()
+        else {
+            panic!("formal population")
+        };
+        let CardPlay::Awaiting(subset) = game
+            .answer_internal_card(formal.actor, formal.token, Answer::Targets(vec![0, 1]))
+            .unwrap()
+        else {
+            panic!("public subset")
+        };
+        let InputDomain::Targets(domain) = &subset.domain else {
+            panic!("subset objects")
+        };
+        assert_eq!(subset.actor.seat, if by == "self" { 1 } else { 2 });
+        assert_eq!(domain.members.len(), 2);
+        resolved(
+            game.answer_internal_card(subset.actor, subset.token, Answer::Targets(vec![1]))
+                .unwrap(),
+        );
+        let state = game.projection(View::Referee).unwrap();
+        assert_eq!(state["objects"]["a"]["acted"], false);
+        assert_eq!(state["objects"]["b"]["acted"], true);
+        assert_eq!(state["objects"]["outside"]["acted"], false);
     }
 }
 

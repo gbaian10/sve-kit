@@ -741,6 +741,81 @@ fn overlapping_observed_union_branches_keep_each_card_once() {
     assert_eq!(view["P1"]["cemetery"], json!(["s", "one", "two"]));
 }
 
+fn crowded_look(choose: &Value, destination: &str, deck: Value) -> (Game, Option<DecisionView>) {
+    let mut document = tree(&json!([
+        {"look":{"top":{"who":"self","n":2},"bind":"seen"}},
+        {"choose":choose},
+        {"move":{"ref":"picked","to":destination,"result":"moved"}}
+    ]));
+    document["cards"]["unit-follower"]["abilities"][0]["activate"]["cost"] = json!({"pp":0});
+    let programs = lowerer().lower(&document).unwrap();
+    let mut initial = setup(1, deck);
+    initial["players"]["P1"]["zones"]["hand"] = json!([]);
+    initial["players"]["P1"]["zones"]["field"] = json!(
+        ["s", "f1", "f2", "f3"]
+            .iter()
+            .map(|id| json!({"id":id,"card":"unit-follower"}))
+            .collect::<Vec<_>>()
+    );
+    let mut game = Game::new(
+        catalog(),
+        &initial,
+        &Value::Null,
+        &Value::Null,
+        "crowded-look",
+    )
+    .unwrap();
+    game.load_internal_card("unit-follower", &programs["unit-follower"])
+        .unwrap();
+    game.load_internal_card("unit-spell", &card(vec![]))
+        .unwrap();
+    let play = game
+        .activate_internal_card("s", AbilityId(1), PlayerId { seat: 1 })
+        .unwrap();
+    let question = match play {
+        CardPlay::Awaiting(q) => Some(q),
+        CardPlay::Resolved(_)
+        | CardPlay::ResolvedCard(_)
+        | CardPlay::Entered(_)
+        | CardPlay::Cancelled
+        | CardPlay::Continued(_)
+        | CardPlay::GameEnded(_) => None,
+    };
+    (game, question)
+}
+
+#[test]
+fn grouped_look_to_hand_ignores_field_capacity() {
+    let (mut game, q) = crowded_look(
+        &json!({
+            "bind":"picked","from":{"in":"seen"},"groups":[
+                {"kind":"follower","class":"ニュートラル"},
+                {"kind":"spell","class":"ニュートラル"}
+            ],"upto":2,"may":true
+        }),
+        "hand",
+        json!([{"id":"one","card":"unit-follower"},{"id":"two","card":"unit-spell"}]),
+    );
+    let q = q.unwrap();
+    let InputDomain::Targets(domain) = &q.domain else {
+        panic!("grouped hand targets")
+    };
+    assert_eq!(
+        domain.cardinality.maximum,
+        Some(Nat(2)),
+        "taking cards into hand needs no field slots"
+    );
+    let handles = domain.members.iter().map(|member| member.handle).collect();
+    resolved(
+        game.answer_internal_card(q.actor, q.token, Answer::Targets(handles))
+            .unwrap(),
+    );
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P1"]["hand"],
+        json!(["one", "two"])
+    );
+}
+
 fn flow_look(steps: &Value, field_count: usize) -> (Game, DecisionView) {
     let mut document = tree(steps);
     document["cards"]["unit-follower"]["abilities"][0]["activate"]["cost"] = json!({"pp":0});
@@ -798,6 +873,32 @@ fn offered_answer(game: &mut Game, q: &DecisionView) -> CardPlay {
     };
     game.answer_internal_card(q.actor, q.token, Answer::Targets(handles))
         .unwrap()
+}
+
+#[test]
+fn field_move_of_another_binding_does_not_cap_hand_pick() {
+    let (mut game, q) = flow_look(
+        &json!([
+            {"look":{"top":{"who":"self","n":2},"bind":"seen"}},
+            union_choice(),
+            {"move":{"ref":"picked","to":"hand","result":"taken"}},
+            {"look":{"top":{"who":"self","n":1},"bind":"fresh"}},
+            {"choose":{"bind":"later","from":{"in":"fresh"},"n":1}},
+            {"move":{"ref":"later","to":"field","result":"entered"}}
+        ]),
+        4,
+    );
+    let InputDomain::Targets(domain) = &q.domain else {
+        panic!("Look targets")
+    };
+    assert_eq!(domain.cardinality.maximum, Some(Nat(2)));
+    let CardPlay::Awaiting(next) = game
+        .answer_internal_card(q.actor, q.token, Answer::Targets(vec![]))
+        .unwrap()
+    else {
+        panic!("later binding question")
+    };
+    resolved(offered_answer(&mut game, &next));
 }
 
 #[test]

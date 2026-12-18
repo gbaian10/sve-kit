@@ -2,7 +2,7 @@ use super::*;
 use sve_battle_contract::Seat;
 use sve_battle_contract::event::{EventBody, PendingCancelReason};
 use sve_battle_contract::observation::TriggerTiming;
-use sve_engine::game::internal::{DamageShare, InputDomain};
+use sve_engine::game::internal::{DamageShare, InputDomain, ResumeStage};
 use sve_engine::game::player::Viewer;
 
 fn tree(head: &str, body: Value) -> Value {
@@ -312,6 +312,96 @@ fn fanfare_distributes_damage_after_declaring_its_targets() {
     let state = game.projection(View::Referee).unwrap();
     assert_eq!(state["objects"]["a"]["damage"], 1);
     assert_eq!(state["objects"]["b"]["damage"], 2);
+}
+
+#[test]
+fn attack_target_condition_can_share_a_capability_with_its_prevention_body() {
+    let program = program(
+        "attack_time",
+        json!({"do":[{"if":{
+            "cond":{"is":{"ref":"attack_target","kind":"follower"}},
+            "then":[{"apply":{"on":"this","until":"turn","effect":{"prevent":{"kind":"any"}}}}]
+        }}]}),
+    );
+    let mut abilities = program.card().abilities.clone();
+    abilities.push(ability(
+        1000,
+        vec![damage(
+            1001,
+            RecipientSet::Objects {
+                objects: Selector::Objects {
+                    objects: vec![ObjectOperand::SourceHolder {}],
+                },
+            },
+            1,
+        )],
+    ));
+    let program = card(abilities);
+    for target in ["f", "P2.leader"] {
+        let mut initial = setup(1, json!([]));
+        initial["players"]["P1"]["zones"]["hand"] = json!([]);
+        initial["players"]["P1"]["zones"]["field"] = json!([
+            {"id":"s","card":"unit-follower","state":{"entered_this_turn":false}}
+        ]);
+        initial["players"]["P2"]["zones"]["field"][0]["state"] = json!({"acted":true});
+        let mut game = Game::new(
+            catalog(),
+            &initial,
+            &Value::Null,
+            &Value::Null,
+            "shared-capability",
+        )
+        .unwrap();
+        game.load_internal_card("unit-follower", &program).unwrap();
+        game.load_internal_card("unit-spell", &card(vec![]))
+            .unwrap();
+        game.internal_rule_action(&json!({"do":"attack","attacker":"s","target":target}))
+            .unwrap();
+        finish_attack(&mut game);
+        let state = game.projection(View::Referee).unwrap();
+        assert_eq!(state["objects"]["s"]["damage"], 0_u8);
+        if target == "f" {
+            assert_eq!(state["objects"]["f"]["damage"], 2_u8);
+        } else {
+            assert_eq!(state["P2"]["leader"]["life"], 18_u8);
+            assert_eq!(state["objects"]["f"]["damage"], 0_u8);
+        }
+        game.activate_internal_card("s", AbilityId(1000), PlayerId { seat: 1 })
+            .unwrap();
+        finish_attack(&mut game);
+        assert_eq!(
+            game.projection(View::Referee).unwrap()["objects"]["s"]["damage"],
+            u8::from(target != "f")
+        );
+    }
+}
+
+#[expect(
+    clippy::panic,
+    reason = "Unexpected decisions invalidate the synthetic attack scenario."
+)]
+fn finish_attack(game: &mut Game) {
+    for _ in 0_u8..20_u8 {
+        if game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
+            game.resume_internal_card().unwrap();
+        } else if let Some(question) = game.internal_pending_choice().unwrap() {
+            let InputDomain::Pending(options) = &question.domain else {
+                panic!("attack occurrence")
+            };
+            game.answer_internal_card(
+                question.actor,
+                question.token,
+                Answer::Pending(options[0].handle),
+            )
+            .unwrap();
+        } else if let Some(question) = game.internal_quick_choice().unwrap() {
+            game.answer_internal_card(question.actor, question.token, Answer::Quick(None))
+                .unwrap();
+        } else {
+            return;
+        }
+    }
+    panic!("attack did not finish")
 }
 
 #[test]

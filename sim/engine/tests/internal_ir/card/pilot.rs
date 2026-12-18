@@ -78,6 +78,27 @@ fn pilot_preserves_granted_aura_through_expiry_and_the_next_pilot() {
     );
 }
 
+#[test]
+fn piloted_token_leaving_field_is_still_erased_as_a_token() {
+    let mut game = loaded(vec![vec![
+        pilot(1),
+        movement::put(
+            2,
+            Selector::Objects {
+                objects: vec![ObjectOperand::SourceHolder {}],
+            },
+            OwnerZone::Cemetery,
+        ),
+    ]]);
+    activate(&mut game, 1);
+    let state = game.projection(View::Referee).unwrap();
+    assert!(
+        state["objects"]["s"].is_null(),
+        "the token special kind survives pilot"
+    );
+    assert_eq!(state["P1"]["cemetery"], json!([]));
+}
+
 fn grant_keyword(ability: u64, keyword: KeywordId) -> Located<Node> {
     instruction(
         2,

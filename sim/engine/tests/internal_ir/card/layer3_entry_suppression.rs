@@ -1,5 +1,5 @@
 use super::*;
-use sve_engine::game::internal::InputDomain;
+use sve_engine::game::internal::{InputDomain, SearchAnswer};
 
 fn input() -> Value {
     let mut tree = evolution_linked_movement::tree(&[
@@ -41,6 +41,86 @@ fn settle(game: &mut Game) {
                 .unwrap(),
         );
     }
+}
+
+fn board(free: u8) -> (Game, AbilityId) {
+    let programs = lowerer().lower(&input()).unwrap();
+    let (snapshot, keywords, document) = catalog_documents(&json!("1"));
+    let catalog = Arc::new(
+        Catalog::from_fixture_documents(&snapshot, &keywords, &[("unit.yaml".into(), document)])
+            .unwrap(),
+    );
+    let mut initial = setup(
+        1,
+        json!([
+            {"id":"a","card":"unit-follower"},{"id":"b","card":"unit-follower"}
+        ]),
+    );
+    initial["players"]["P1"]["leader"]["life"] = json!(10);
+    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"source","card":"unit-amulet"}]);
+    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"later","card":"unit-follower"}]);
+    for n in 0..4_u8.checked_sub(free).unwrap() {
+        initial["players"]["P1"]["zones"]["field"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"id":format!("filler-{n}"),"card":"unit-follower"}));
+    }
+    let mut game = Game::new(
+        catalog,
+        &initial,
+        &Value::Null,
+        &Value::Null,
+        "entry-suppression",
+    )
+    .unwrap();
+    for (number, program) in &programs {
+        game.load_internal_card(number, program).unwrap();
+    }
+    let ability = programs["unit-amulet"].card().abilities[0].node.id;
+    (game, ability)
+}
+
+fn search(game: &mut Game, ability: AbilityId) -> CardPlay {
+    let CardPlay::Awaiting(q) = game
+        .activate_internal_card("source", ability, PlayerId { seat: 1 })
+        .unwrap()
+    else {
+        panic!("grouped search");
+    };
+    let InputDomain::Search(domain) = &q.domain else {
+        panic!("search domain");
+    };
+    game.answer_internal_card(
+        q.actor,
+        q.token,
+        Answer::Search(SearchAnswer::Grouped(vec![
+            vec![domain.cards[0].handle],
+            vec![domain.cards[1].handle],
+        ])),
+    )
+    .unwrap()
+}
+
+#[test]
+fn grouped_search_suppresses_only_the_found_cards_fanfare_and_preserves_other_entry_observers() {
+    let (mut game, ability) = board(4);
+    resolved(search(&mut game, ability));
+
+    settle(&mut game);
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
+        14
+    );
+    assert!(matches!(
+        game.play_internal_card("later", PlayerId { seat: 1 })
+            .unwrap(),
+        CardPlay::Entered(_)
+    ));
+    settle(&mut game);
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
+        19
+    );
 }
 
 #[test]

@@ -29,6 +29,58 @@ fn guarded() -> Located<Ability> {
 }
 
 #[test]
+fn refused_use_spends_neither_ordered_costs_nor_once_per_turn_quota() {
+    for seat in [1, 2] {
+        let lower_life = ability(
+            2,
+            vec![instruction(
+                2,
+                Action::Life {
+                    player: PlayerRef::Controller {},
+                    change: NumericChange::Add {
+                        amount: Expr::Literal(Int(-1)),
+                    },
+                },
+            )],
+        );
+        let mut game = position_with_card(seat, &card(vec![guarded(), lower_life]));
+        let before = format!("{game:?}");
+        let error = game
+            .activate_internal_card("s", AbilityId(1), PlayerId { seat })
+            .unwrap_err();
+        assert!(
+            matches!(error, sve_engine::EngineFailure::IllegalPlay(_)),
+            "the prerequisite refuses use"
+        );
+        assert!(
+            format!("{game:?}") == before,
+            "no PP, posture, clock or quota changes on refusal"
+        );
+        resolved(
+            game.activate_internal_card("s", AbilityId(2), PlayerId { seat })
+                .unwrap(),
+        );
+        game.resume_internal_card().unwrap();
+        activate(&mut game, seat);
+        let actor = if seat == 1 { "P1" } else { "P2" };
+        let state = game.projection(View::Referee).unwrap();
+        assert_eq!(
+            state[actor]["pp"]["current"], 1_u8,
+            "the later legal attempt pays PP once"
+        );
+        assert_eq!(
+            state["objects"]["s"]["acted"], true,
+            "the later attempt can still use its quota and act"
+        );
+        assert_eq!(
+            state[actor]["hand"],
+            json!(["d"]),
+            "the legal body resolves"
+        );
+    }
+}
+
+#[test]
 fn only_the_first_cost_may_carry_a_card_text_use_prerequisite() {
     for change in 0..3 {
         let mut value = guarded();

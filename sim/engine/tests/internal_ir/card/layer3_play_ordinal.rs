@@ -209,3 +209,126 @@ fn ordinal_conditions_keep_zero_other_players_and_other_history_events_closed() 
     });
     assert!(rejected);
 }
+
+fn cost_program() -> WellFormedCardProgram {
+    let tree = equipment_played::tree(
+        &json!({"static":{
+            "while":{"cmp":{"left":{"history_count":{"window":"this_turn","event":"played","who":"self","sel":{"kind":"spell","trait":"runner"}}},"op":"eq","right":0}},
+            "effects":[{"cost_mod":{"when_playing":{"who":"self","kind":"spell","trait":"runner"},"delta":-1}}]
+        }}),
+        "unit-amulet",
+    );
+    lowerer()
+        .lower(&tree)
+        .unwrap()
+        .remove("unit-amulet")
+        .unwrap()
+}
+
+fn quick_spell(cost: u64) -> WellFormedCardProgram {
+    use alloc::collections::BTreeMap;
+    let mut tree = equipment_played::tree(&json!({"line":1,"keywords":["quick"]}), "unit-spell");
+    tree["cards"]["unit-spell"]["abilities"][0]["sources"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("ability_scope");
+    let body = equipment_played::tree(&json!({"line":2,"spell":{"do":[]}}), "unit-spell");
+    tree["cards"]["unit-spell"]["abilities"]
+        .as_array_mut()
+        .unwrap()
+        .push(body["cards"]["unit-spell"]["abilities"][0].clone());
+    lowerer()
+        .lower_with_printed_costs(&tree, &BTreeMap::from([("unit-spell".into(), Nat(cost))]))
+        .unwrap()
+        .remove("unit-spell")
+        .unwrap()
+}
+
+fn cost_board(seat: u32, late: bool, copies: usize, cost: u64) -> Game {
+    let (snapshot, keywords, document) = catalog_documents(&json!(cost.to_string()));
+    let snapshot = snapshot
+        .lines()
+        .map(|line| {
+            let mut row: Value = serde_json::from_str(line).unwrap();
+            row["faces"][0]["traits"] = json!(["runner"]);
+            row.to_string()
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let catalog = Arc::new(
+        Catalog::from_fixture_documents(&snapshot, &keywords, &[("unit.yaml".into(), document)])
+            .unwrap(),
+    );
+    let own = if seat == 1 { "P1" } else { "P2" };
+    let active = if late {
+        own
+    } else if seat == 1 {
+        "P2"
+    } else {
+        "P1"
+    };
+    let mut initial = setup(seat, json!([]));
+    initial["turn"]["active"] = json!(active);
+    initial["players"][own]["pp"] = json!({"current":if late {3} else {0},"max":10});
+    initial["players"][own]["zones"]["hand"] = json!([
+        {"id":"first","card":"unit-spell"},{"id":"second","card":"unit-spell"}
+    ]);
+    initial["players"][own]["zones"]["field"] = json!([]);
+    for index in 0..copies {
+        initial["players"][own]["zones"][if late { "hand" } else { "field" }]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"id":format!("provider-{index}"),"card":"unit-amulet"}));
+    }
+    let mut game = Game::new(
+        catalog,
+        &initial,
+        &Value::Null,
+        &Value::Null,
+        "ordinal-cost",
+    )
+    .unwrap();
+    game.load_internal_card("unit-amulet", &cost_program())
+        .unwrap();
+    game.load_internal_card("unit-spell", &quick_spell(cost))
+        .unwrap();
+    game.load_internal_card("unit-follower", &card(vec![]))
+        .unwrap();
+    game
+}
+
+#[test]
+fn first_matching_discounts_stack_in_opponent_quick_at_zero_pp_and_stop_after_one_play() {
+    use sve_engine::game::internal::InputDomain;
+    for seat in [1, 2] {
+        for (copies, cost) in [(1, 1), (2, 2)] {
+            let mut game = cost_board(seat, false, copies, cost);
+            game.internal_rule_action(&json!({"do":"end-phase"}))
+                .unwrap();
+            let quick = game.internal_quick_choice().unwrap().unwrap();
+            assert_eq!(quick.actor, PlayerId { seat });
+            let InputDomain::Quick { options, .. } = &quick.domain else {
+                panic!("Quick");
+            };
+            assert_eq!(options.len(), 2);
+            resolved(
+                game.answer_internal_card(
+                    quick.actor,
+                    quick.token,
+                    Answer::Quick(Some(options[0].handle)),
+                )
+                .unwrap(),
+            );
+            checks(&mut game);
+            let next = game.internal_quick_choice().unwrap().unwrap();
+            let InputDomain::Quick { options, .. } = &next.domain else {
+                panic!("next Quick");
+            };
+            assert_eq!(options.as_slice(), []);
+            let own = if seat == 1 { "P1" } else { "P2" };
+            let after = game.projection(View::Referee).unwrap();
+            assert_eq!(after[own]["pp"]["current"], 0);
+            assert_eq!(after[own]["hand"].as_array().unwrap().len(), 1);
+        }
+    }
+}
