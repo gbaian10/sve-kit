@@ -47,13 +47,6 @@ fn one_target(board: &mut Game, play: CardPlay) -> Activation {
             .unwrap(),
     )
 }
-fn producer_rules() -> &'static SelectedEffects {
-    static SELECTED: OnceLock<SelectedEffects> = OnceLock::new();
-    SELECTED.get_or_init(|| {
-        let (snapshot, keywords, input) = producer_inputs();
-        repository::selection_with_rules_from(&snapshot, &keywords, &input)
-    })
-}
 
 const fn own_players() -> PlayerSet {
     PlayerSet {
@@ -114,7 +107,7 @@ fn both_frederica_prints_observe_the_discounted_six_cost_spell_after_its_body_an
         initial["players"]["P1"]["zones"]["cemetery"] = json!([{"id":"revived","card":"BP01-171"}]);
         initial["players"]["P1"]["zones"]["deck"] =
             json!([{"id":"drawn","card":"BP01-034"},{"id":"tail","card":"BP01-171"}]);
-        let mut board = with_selected_producer(&initial, discount(), producer_rules());
+        let mut board = with_producer(&initial, discount());
         assert!(matches!(
             board
                 .play_internal_card("source", PlayerId { seat: 1 })

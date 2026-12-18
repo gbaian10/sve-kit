@@ -389,19 +389,21 @@ fn bp18_058_keeps_the_permanent_card_id_shared_with_the_bp18_sl13_printing() {
 
 #[test]
 fn each_b7_evolution_rejects_a_missing_current_ability() {
+    // Each base meets only its own Evolve print, so one selection can leave all nine out.
+    let (snapshot, keywords, mut input) = inputs().clone();
+    input["authors"].as_array_mut().unwrap().retain(|author| {
+        B7_CARDS
+            .iter()
+            .all(|(base, ..)| author["input"]["card_no"] != *base)
+    });
+    let selected = repository::select(&snapshot, &keywords, &input).unwrap();
     for (base, resource, cost) in B7_CARDS {
-        let (snapshot, keywords, mut input) = inputs().clone();
-        input["authors"]
-            .as_array_mut()
-            .unwrap()
-            .retain(|author| author["input"]["card_no"] != base);
-        let selected = repository::select(&snapshot, &keywords, &input).unwrap();
         assert!(
             !selected.current.contains_key(base),
             "{base} is not accepted"
         );
         let mut game = Game::from_selected_effects(
-            selected,
+            selected.clone(),
             &initial(base, resource, "P1"),
             &Value::Null,
             &Value::Null,

@@ -22,7 +22,8 @@ fn unselected_reprint_keeps_the_current_runtime_guard() {
             .is_some_and(|printings| printings.iter().any(|number| number == "ETD03-019"))
     });
     assert_eq!(authors.len() + 1, before_count);
-    let mut game = game_from_selection(&initial, snapshot, keywords, &input);
+    let selected = repository::select(snapshot, keywords, &input).unwrap();
+    let mut game = game_from_selection(&initial, &selected);
     let before = format!("{game:?}");
     let error = game.play_internal_card("spell", actor("P1")).unwrap_err();
     assert!(

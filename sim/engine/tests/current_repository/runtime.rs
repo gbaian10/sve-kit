@@ -103,15 +103,11 @@ fn assert_battle_counter(game: &Game, printing_id: &str, name: &str, amount: u32
     );
 }
 
-pub(super) fn game_from_selection(
-    initial: &Value,
-    snapshot: &str,
-    keywords: &str,
-    input: &Value,
-) -> Game {
-    let selected = repository::select(snapshot, keywords, input).unwrap();
+/// A game on a selection the caller built. Building one is whole-catalogue work, so positions
+/// that need the same one share it.
+pub(super) fn game_from_selection(initial: &Value, selected: &SelectedEffects) -> Game {
     Game::from_selected_effects(
-        selected,
+        selected.clone(),
         initial,
         &Value::Null,
         &Value::Null,
@@ -718,7 +714,7 @@ fn construct(selected: SelectedEffects, seed: &str) -> String {
 #[test]
 fn current_admission_rejects_foreign_snapshot_and_program() {
     let (snapshot, keywords, input) = inputs();
-    let mut cleared = repository::select(snapshot, keywords, input).unwrap();
+    let mut cleared = selection().clone();
     assert_eq!(construct(cleared.clone(), "warm-cleared"), "");
     cleared.current.clear();
     assert!(
@@ -726,7 +722,7 @@ fn current_admission_rejects_foreign_snapshot_and_program() {
         "removing an accepted candidate rejects the whole construction"
     );
     // The catalogue is part of the accepted selection, even when its content is equal.
-    let mut replaced = repository::select(snapshot, keywords, input).unwrap();
+    let mut replaced = selection().clone();
     assert_eq!(construct(replaced.clone(), "warm-replaced"), "");
     replaced.catalogue = repository::select(snapshot, keywords, input)
         .unwrap()
@@ -736,7 +732,7 @@ fn current_admission_rejects_foreign_snapshot_and_program() {
         "replacing the catalogue rejects the whole construction"
     );
     // A current candidate cannot gain admission through an unrelated catalogue.
-    let accepted = repository::select(snapshot, keywords, input).unwrap();
+    let accepted = selection().clone();
     let mut plain = Game::new(
         accepted.catalogue,
         &setup("P1", "P1", [20, 20]),

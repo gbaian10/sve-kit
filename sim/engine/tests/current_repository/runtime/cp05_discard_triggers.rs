@@ -40,14 +40,6 @@ fn discard_everything(game: &mut Game, actor: PlayerId, side: &str) -> CardPlay 
         .unwrap()
 }
 
-fn producer_selection() -> &'static SelectedEffects {
-    static SELECTED: OnceLock<SelectedEffects> = OnceLock::new();
-    SELECTED.get_or_init(|| {
-        let (snapshot, keywords, inputs) = producer_inputs();
-        repository::selection_with_rules_from(&snapshot, &keywords, &inputs)
-    })
-}
-
 fn pending_card(game: &mut Game, number: &str, count: usize) -> CardPlay {
     finish_checks(game);
     let question = game.internal_pending_choice().unwrap().unwrap();

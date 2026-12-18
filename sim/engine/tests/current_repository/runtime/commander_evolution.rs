@@ -1,6 +1,8 @@
 use super::*;
+use alloc::collections::BTreeMap;
 
-fn commander_game(initial: &Value, kind: &str, command: bool) -> Game {
+/// The whole catalogue plus one companion of this kind.
+fn companion_selection(kind: &str, command: bool) -> SelectedEffects {
     let (mut snapshot, keywords, mut input) = inputs().clone();
     let mut face = snapshot
         .lines()
@@ -24,7 +26,11 @@ fn commander_game(initial: &Value, kind: &str, command: bool) -> Game {
     snapshot.push_str(&json!({"number":"commander-companion","faces":[face]}).to_string());
     snapshot.push('\n');
     input["documents"].as_array_mut().unwrap().push(json!(["commander-companion.yaml", "format: 1\nkind: fixture_cards\ncards:\n  commander-companion:\n    status: complete\n"]));
-    let mut game = game_from_selection(initial, &snapshot, &keywords, &input);
+    repository::select(&snapshot, &keywords, &input).unwrap()
+}
+
+fn commander_game(initial: &Value, selected: &SelectedEffects) -> Game {
+    let mut game = game_from_selection(initial, selected);
     game.load_internal_card(
         "commander-companion",
         &WellFormedCardProgram::check(CardProgram {
@@ -67,6 +73,8 @@ fn decision(line: u32, pp: u8) -> Value {
 
 #[test]
 fn commander_evolution_bp08_032_requires_a_commander_card_on_its_own_field() {
+    // Every position with the same kind of companion plays on one selection.
+    let mut companions = BTreeMap::new();
     for seat in ["P1", "P2"] {
         let opponent = if seat == "P1" { "P2" } else { "P1" };
         for (owner, zone, kind, commander, allowed) in [
@@ -78,7 +86,10 @@ fn commander_evolution_bp08_032_requires_a_commander_card_on_its_own_field() {
             (seat, "cemetery", "フォロワー", true, false),
             (seat, "field", "フォロワー", false, false),
         ] {
-            let mut game = commander_game(&position(seat, owner, zone), kind, commander);
+            let selected = companions
+                .entry((kind, commander))
+                .or_insert_with(|| companion_selection(kind, commander));
+            let mut game = commander_game(&position(seat, owner, zone), selected);
             let before = game.projection(View::Referee).unwrap();
             let result = game.internal_rule_action(&decision(2, 0));
             if allowed {
