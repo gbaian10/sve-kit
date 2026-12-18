@@ -100,6 +100,33 @@ fn life_history_records_zero_neither_as_healing_nor_decrease_and_resets_each_tur
 }
 
 #[test]
+fn failed_life_payment_rolls_back_the_life_history_alongside_resources() {
+    let mut initial = initial();
+    initial["players"]["P1"]["leader"]["life"] = json!(3);
+    initial["players"]["P1"]["pp"] = json!({"current":2,"max":2});
+    let mut game = fixture(&initial);
+    let program = lower_bodies(&[
+        json!({"cost":{"steps":[{"leader_life":2},{"pp":3}]},"do":[]}),
+        json!({"cost":{"pp":0},"do":[{"draw":{"n":{"history_count":history("self","down")}}}]}),
+    ]);
+    let failed = program.card().abilities[0].node.id;
+    let reader = program.card().abilities[1].node.id;
+    game.load_internal_card("unit-follower", &program).unwrap();
+    let before = exact_authority(&game);
+    game.activate_internal_card("s", failed, PlayerId { seat: 1 })
+        .unwrap_err();
+    assert_eq!(exact_authority(&game), before);
+    activate_body(&mut game, reader);
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P1"]["hand"]
+            .as_array()
+            .unwrap()
+            .len(),
+        0
+    );
+}
+
+#[test]
 fn life_history_rejects_unhandled_filters_windows_and_directionless_sums() {
     let mut tree = fanfare::expanded::spell_tree().clone();
     let baseline = history("self", "down");

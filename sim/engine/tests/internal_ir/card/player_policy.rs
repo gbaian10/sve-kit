@@ -698,6 +698,45 @@ fn policy_evolution_payment_uses_pp_before_ep_and_never_overpays() {
 }
 
 #[test]
+fn policy_feedback_spends_only_the_submitted_main_choice_and_rejection_is_retryable() {
+    let mut game = board("unit-spell");
+    let public = question(&game, Viewer::P1);
+    let observation = game.observe(Viewer::P1).unwrap();
+    let mut policy = BasicPolicy::new(Viewer::P1);
+    let first = policy.choose(&observation, &public.shape).unwrap();
+    assert_eq!(policy.choose(&observation, &public.shape).unwrap(), first);
+    let wrong = game.submit_player(Viewer::P2, command(&first, public.token));
+    assert_eq!(wrong.kind, SubmissionKind::Rejected);
+    policy.record_submission(&first, wrong.kind);
+    assert_eq!(policy.choose(&observation, &public.shape).unwrap(), first);
+    policy.record_submission(&first, SubmissionKind::EngineFault);
+    assert_eq!(policy.choose(&observation, &public.shape).unwrap(), first);
+    let other = policy
+        .choose(&observation, &QuestionShape::Decision(DecisionShape::May))
+        .unwrap();
+    policy.record_submission(&other, SubmissionKind::Applied);
+    assert_eq!(policy.choose(&observation, &public.shape).unwrap(), first);
+    let applied = game.submit_player(Viewer::P1, command(&first, public.token));
+    assert_eq!(applied.kind, SubmissionKind::Applied);
+    policy.record_submission(&first, applied.kind);
+    let next = question(&game, Viewer::P1);
+    let choice = policy
+        .choose(&game.observe(Viewer::P1).unwrap(), &next.shape)
+        .unwrap();
+    assert!(
+        matches!(&choice, Choice::MainAction { intent, .. } if matches!(intent.kind, MainIntentKind::Activate { .. }))
+    );
+    let applied = game.submit_player(Viewer::P1, command(&choice, next.token));
+    assert_eq!(applied.kind, SubmissionKind::Applied);
+    policy.record_submission(&choice, applied.kind);
+    let next = question(&game, Viewer::P1);
+    assert!(
+        matches!(policy.choose(&game.observe(Viewer::P1).unwrap(), &next.shape).unwrap(),
+        Choice::MainAction { intent, .. } if matches!(intent.kind, MainIntentKind::Attack { .. }))
+    );
+}
+
+#[test]
 fn policy_reverted_and_cancelled_declarations_spend_per_kind_until_public_turn_changes() {
     let game = board("unit-spell");
     let public = question(&game, Viewer::P1);

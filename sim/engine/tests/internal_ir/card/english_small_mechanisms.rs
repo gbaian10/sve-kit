@@ -39,6 +39,18 @@ fn catalog_for_mechanisms() -> Arc<Catalog> {
     )
 }
 
+fn lowered(head: &Value) -> WellFormedCardProgram {
+    lowerer()
+        .lower(&equipment_played::tree(head, "observer"))
+        .unwrap()
+        .remove("observer")
+        .unwrap()
+}
+
+fn activation(steps: &Value) -> WellFormedCardProgram {
+    lowered(&json!({"activate":{"cost":{"pp":0},"do":steps}}))
+}
+
 fn board(programs: &[(&str, &WellFormedCardProgram)], zones: [Value; 2]) -> Game {
     let mut initial = setup(1, json!([]));
     for (player, zones) in ["P1", "P2"].into_iter().zip(zones) {
@@ -96,6 +108,13 @@ fn handles(question: &DecisionView, cards: &[&str]) -> Vec<u64> {
         .collect()
 }
 
+fn pick(game: &mut Game, play: &CardPlay, cards: &[&str]) -> CardPlay {
+    let question = question(play);
+    let picked = handles(question, cards);
+    game.answer_internal_card(question.actor, question.token, Answer::Targets(picked))
+        .unwrap()
+}
+
 fn finish(game: &mut Game, play: CardPlay) {
     resolved(play);
     game.advance_player_input();
@@ -126,6 +145,57 @@ fn settle(game: &mut Game) {
 
 fn referee(game: &Game) -> Value {
     game.projection(View::Referee).unwrap()
+}
+
+fn observer() -> Value {
+    json!([{"id":"p","card":"observer"}])
+}
+
+#[test]
+fn a_hand_choice_by_class_discards_one_card_per_class_and_draws_as_many() {
+    let program = activation(&json!([
+        {"choose":{"bind":"chosen","from":{"who":"self","zone":"hand"},"distinct_by":"class","any":true}},
+        {"discard":{"ref":"chosen","result":"discarded"}},
+        {"draw":{"who":"self","n":{"count_of":"discarded"}}}
+    ]));
+    let deck = (0..3)
+        .map(|index| json!({"id":format!("d{index}"),"card":"filler"}))
+        .collect::<Vec<_>>();
+    let zones = || {
+        [
+            json!({"field":observer(),"deck":deck,"hand":[
+                {"id":"na","card":"night-a"},{"id":"nb","card":"night-b"},{"id":"r","card":"royal"}
+            ]}),
+            json!({}),
+        ]
+    };
+    let mut game = board(&[("observer", &program)], zones());
+    let play = start(&mut game, &program);
+    let pending = exact_authority(&game);
+    let same_class = handles(question(&play), &["night-a", "night-b"]);
+    let asked = question(&play);
+    game.answer_internal_card(asked.actor, asked.token, Answer::Targets(same_class))
+        .unwrap_err();
+    assert_eq!(exact_authority(&game), pending);
+    let resolved_play = pick(&mut game, &play, &["night-a", "royal"]);
+    finish(&mut game, resolved_play);
+    let state = referee(&game);
+    assert_eq!(state["P1"]["hand"], json!(["nb", "d0", "d1"]));
+    assert_eq!(state["P1"]["cemetery"], json!(["na", "r"]));
+
+    // A large hand is bounded by its class count instead of enumerating every subset.
+    let mut large = zones();
+    large[0]["hand"] = json!(
+        (0..12)
+            .map(|index| json!({"id":format!("h{index}"),"card":if index % 2 == 0 {"night-a"} else {"royal"}}))
+            .collect::<Vec<_>>()
+    );
+    let mut game = board(&[("observer", &program)], large);
+    let play = start(&mut game, &program);
+    let InputDomain::Targets(domain) = &question(&play).domain else {
+        panic!("target question");
+    };
+    assert_eq!(domain.members.len(), 12);
 }
 
 #[test]

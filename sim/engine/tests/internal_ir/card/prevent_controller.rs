@@ -66,6 +66,62 @@ fn union_catalog() -> Arc<Catalog> {
     )
 }
 
+fn union_board(silenced: bool) -> Game {
+    let mut position = setup(1, json!([]));
+    position["players"]["P1"]["zones"]["field"] = json!([
+        {"id":"provider","card":"unit-follower","state":{"silenced":silenced}},
+        {"id":"same-name","card":"unit-follower","state":{"silenced":true}},
+        {"id":"academy","card":"academy-peer"},
+        {"id":"beast","card":"beast-peer"},
+        {"id":"ordinary","card":"ordinary-peer"}
+    ]);
+    position["players"]["P2"]["zones"]["field"] = json!([{"id":"enemy","card":"academy-peer"}]);
+    let mut game = Game::new(
+        union_catalog(),
+        &position,
+        &Value::Null,
+        &Value::Null,
+        "prevention-union",
+    )
+    .unwrap();
+    game.load_internal_card("unit-follower", &union_prevention())
+        .unwrap();
+    for number in ["unit-spell", "academy-peer", "beast-peer", "ordinary-peer"] {
+        game.load_internal_card(number, &card(vec![])).unwrap();
+    }
+    game
+}
+
+#[test]
+fn prevention_union_keeps_name_exclusion_in_its_own_branch_and_is_live() {
+    for silenced in [false, true] {
+        let mut game = union_board(silenced);
+        game.execute_internal(
+            &checked(vec![damage(
+                1,
+                RecipientSet::Objects {
+                    objects: zone(ZoneKind::Field, 99),
+                },
+                2,
+            )]),
+            &source("synthetic"),
+            context(1),
+        )
+        .unwrap();
+        let view = game.projection(View::Referee).unwrap();
+        for id in ["provider", "same-name", "ordinary", "enemy"] {
+            assert_eq!(view["objects"][id]["damage"], 2, "unprotected {id}");
+        }
+        for id in ["academy", "beast"] {
+            assert_eq!(
+                view["objects"][id]["damage"],
+                if silenced { 2 } else { 0 },
+                "protected {id}"
+            );
+        }
+    }
+}
+
 #[test]
 fn prevention_union_does_not_authorize_a_private_branch() {
     let mut raw = union_prevention().card().clone();
@@ -308,6 +364,91 @@ fn a_departed_stolen_source_keeps_its_ability_controller_and_old_generation() {
         );
         assert_eq!(state["objects"]["f"]["damage"], 0);
     }
+}
+
+#[test]
+fn a_stolen_sources_real_lastword_uses_its_pre_departure_ability_controller() {
+    use sve_engine::game::internal::{Answer, InputDomain};
+    let mut initial = setup(1, json!([]));
+    initial["players"]["P1"]["zones"]["hand"] = json!([]);
+    initial["players"]["P1"]["zones"]["field"] =
+        json!([{"id":"s","card":"unit-amulet","owner":"P2"}]);
+    let destroy = instruction(
+        1,
+        Action::Destroy {
+            objects: Selector::Objects {
+                objects: vec![ObjectOperand::SourceHolder {}],
+            },
+        },
+    );
+    let mut hit = damage(
+        2,
+        RecipientSet::Objects {
+            objects: zone(ZoneKind::Field, 99),
+        },
+        2,
+    );
+    let Node::Instruction { instruction } = &mut hit.node else {
+        panic!("expected the tested IR shape")
+    };
+    let Action::Damage {
+        source: damage_source,
+        ..
+    } = &mut instruction.action
+    else {
+        panic!("expected the tested IR shape")
+    };
+    *damage_source = ObjectView::SourceInformation {};
+    let program = amulet(vec![
+        ability(1, vec![destroy]),
+        triggers::lastword(ability(2, vec![hit])),
+    ]);
+    let mut board = Game::new(
+        catalog(),
+        &initial,
+        &Value::Null,
+        &Value::Null,
+        "stolen-lastword-controller",
+    )
+    .unwrap();
+    board.load_internal_card("unit-amulet", &program).unwrap();
+    board
+        .load_internal_card("unit-follower", &controller_program())
+        .unwrap();
+    activate(&mut board, 1);
+    while board.internal_card_stage() == Some(ResumeStage::CheckTiming) {
+        board.resume_internal_card().unwrap();
+    }
+    assert_eq!(
+        board.projection(View::Referee).unwrap()["P2"]["cemetery"],
+        json!(["s"])
+    );
+    let question = board.internal_pending_choice().unwrap().unwrap();
+    assert_eq!(question.actor, PlayerId { seat: 1 });
+    let InputDomain::Pending(options) = question.domain else {
+        panic!("expected the tested IR shape")
+    };
+    assert_eq!(options.len(), 1);
+    let result = resolved(
+        board
+            .answer_internal_card(
+                question.actor,
+                question.token,
+                Answer::Pending(options[0].handle),
+            )
+            .unwrap(),
+    );
+    assert!(
+        !result
+            .progress
+            .facts
+            .iter()
+            .any(|fact| matches!(fact, Fact::Damage(_)))
+    );
+    assert_eq!(
+        board.projection(View::Referee).unwrap()["objects"]["f"]["damage"],
+        0
+    );
 }
 
 #[test]
@@ -564,4 +705,60 @@ fn installed_object_prevention_observation_matches_the_real_damage_replacement()
         "frozen scope links must not bypass the retired source identity"
     );
     assert!(rule_observation::field(&game,Viewer::P1,0).effects.iter().any(|effect| matches!(&effect.change,InstalledChange::Prevention { recipients: Some(links), .. } if links == &[EffectRecipient::Card(own.clone())])),"continuous owner knowledge keeps its authorized scope link");
+}
+
+#[test]
+fn prevention_union_name_exclusion_also_keeps_extremum_populations_consistent() {
+    let population =
+        json!({"who":"self","zone":"field","kind":"follower","not_same_name_as_this":true});
+    let mut query = population.clone();
+    query["where"] = json!({"cmp":{"left":{"power_of":"item"},"op":"eq","right":{"agg":{"of":population,"attr":"power","fn":"max"}}}});
+    let tree = equipment_played::tree(
+        &json!({"activate":{"cost":{"pp":0},"do":[{"destroy":{"ref":query}}]}}),
+        "unit-follower",
+    );
+    let program = lowerer()
+        .lower(&tree)
+        .unwrap()
+        .remove("unit-follower")
+        .unwrap();
+    let mut initial = setup(1, json!([]));
+    initial["players"]["P1"]["zones"]["field"] = json!([
+        {"id":"source","card":"unit-follower","state":{"power":10}},
+        {"id":"same-name","card":"beast-peer","state":{"power":8}},
+        {"id":"high","card":"academy-peer","state":{"power":5}},
+        {"id":"low","card":"ordinary-peer","state":{"power":2}}
+    ]);
+    initial["players"]["P2"]["zones"]["field"] = json!([]);
+    let mut game = Game::new(
+        union_catalog(),
+        &initial,
+        &Value::Null,
+        &Value::Null,
+        "excluded-extremum",
+    )
+    .unwrap();
+    game.load_internal_card("unit-follower", &program).unwrap();
+    for number in ["unit-spell", "academy-peer", "beast-peer", "ordinary-peer"] {
+        game.load_internal_card(number, &card(vec![])).unwrap();
+    }
+    resolved(
+        game.activate_internal_card(
+            "source",
+            program.card().abilities[0].node.id,
+            PlayerId { seat: 1 },
+        )
+        .unwrap(),
+    );
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P1"]["cemetery"],
+        json!(["high"]),
+        "the highest candidate is measured after excluding all source names from both populations"
+    );
+    let mut inconsistent = tree;
+    inconsistent["cards"]["unit-follower"]["abilities"][0]["activate"]["do"][0]["destroy"]["ref"]["where"]["cmp"]["right"]["agg"]["of"].as_object_mut().unwrap().remove("not_same_name_as_this");
+    assert!(
+        lowerer().lower(&inconsistent).is_err(),
+        "the existing same-population check detects a different aggregate population"
+    );
 }

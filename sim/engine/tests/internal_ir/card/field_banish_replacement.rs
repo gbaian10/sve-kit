@@ -118,6 +118,80 @@ fn field_banish_replacement_relative_opponent_uses_control_and_returns_to_the_ca
     );
 }
 
+#[test]
+fn field_banish_replacement_redirects_lethal_damage_rule_departures() {
+    let action = Action::Damage {
+        recipients: RecipientSet::Objects {
+            objects: field_name("subject"),
+        },
+        amount: DamageAmount::Uniform {
+            amount: Expr::Literal(Int(8)),
+        },
+        flags: DamageFlags::Ability,
+        source: ObjectView::SourceInformation {},
+        batch: BatchPolicy::Instruction {},
+    };
+    let mut game = with_producer(&initial(false, "unit-lastword"), action);
+    activate(&mut game, "P1");
+    finish(&mut game);
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P2"]["banish"],
+        json!(["departing"])
+    );
+    assert!(game.internal_pending_choice().unwrap().is_none());
+}
+
+#[test]
+fn field_banish_replacement_redirected_source_movement_still_pays_its_cost() {
+    let mut initial = initial(false, "unit-body");
+    initial["turn"]["active"] = json!("P2");
+    let mut raw = producer(Action::Life {
+        player: PlayerRef::Controller {},
+        change: NumericChange::Add {
+            amount: Expr::Literal(Int(1)),
+        },
+    })
+    .card()
+    .clone();
+    let ability = &mut raw.abilities[0].node;
+    ability.play.as_mut().unwrap().costs = CostSpec::Ordered {
+        steps: vec![CostStep {
+            materials: None,
+            keyword: None,
+            instruction: Box::new(Instruction {
+                id: InstructionId(9),
+                receipt: ReceiptId(9),
+                source: ability.source.clone(),
+                actor: PlayerRef::Controller {},
+                context: InstructionContext::Cost,
+                precondition: None,
+                action: Action::Move {
+                    objects: Selector::Objects {
+                        objects: vec![ObjectOperand::SourceHolder {}],
+                    },
+                    movement: MoveSpec {
+                        to: MoveDestination::Owners {
+                            zone: OwnerZone::Cemetery,
+                        },
+                        position: None,
+                        order: None,
+                        initial_posture: None,
+                        entry_effects: vec![],
+                    },
+                    reason: MoveReason::Put,
+                },
+            }),
+        }],
+    };
+    let program = WellFormedCardProgram::check(raw).unwrap();
+    let mut game = with_program(&initial, &program);
+    activate(&mut game, "P2");
+    finish(&mut game);
+    let view = game.projection(View::Referee).unwrap();
+    assert_eq!(view["P2"]["banish"], json!(["producer"]));
+    assert_eq!(view["P2"]["leader"]["life"], 21_u8);
+}
+
 fn draw_position() -> Value {
     let mut initial = setup(1, json!([]));
     for player in ["P1", "P2"] {

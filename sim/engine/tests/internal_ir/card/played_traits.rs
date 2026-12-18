@@ -121,6 +121,27 @@ fn read_count(game: &mut Game, program: &WellFormedCardProgram, expected: u64) {
 }
 
 #[test]
+fn late_entering_reader_sees_plays_without_observers_and_departed_spell() {
+    let reader = history_reader(Some(json!({"traits_any":["宴楽","魔法使い"]})));
+    let mut initial = initial();
+    initial["players"]["P1"]["zones"]["field"] = json!([]);
+    initial["players"]["P1"]["zones"]["hand"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id":"reader","card":"unit-follower"}));
+    let mut game = position(&initial, &reader, false);
+    for id in ["spell", "amulet", "dual"] {
+        play_card(&mut game, id, 1);
+    }
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P1"]["cemetery"],
+        json!(["spell"])
+    );
+    play_card(&mut game, "reader", 1);
+    read_count(&mut game, &reader, 4);
+}
+
+#[test]
 fn incomplete_explicit_history_refuses_filtered_queries_but_preserves_unfiltered_counts() {
     for filter in [
         None,
@@ -147,6 +168,16 @@ fn incomplete_explicit_history_refuses_filtered_queries_but_preserves_unfiltered
             read_count(&mut game, &reader, 3);
         }
     }
+}
+
+#[test]
+fn missing_optional_characteristics_do_not_break_an_unfiltered_ordinary_spell_play() {
+    let mut game = position(&initial(), &card(vec![]), true);
+    play_card(&mut game, "spell", 1);
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["semantic_state"]["counters_this_turn"]["P1"]["cards_played"],
+        1
+    );
 }
 
 #[test]
@@ -237,6 +268,221 @@ fn raw_history_variants_are_rejected_before_runtime() {
             }
         }
         WellFormedCardProgram::check(candidate).unwrap_err();
+    }
+}
+
+fn child_position(full: bool, opponent: bool) -> Value {
+    let mut initial = initial();
+    initial["players"]["P1"]["zones"]["hand"] = json!([]);
+    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"parent","card":"unit-amulet"}]);
+    initial["players"]["P1"]["zones"]["cemetery"] =
+        json!([{"id":"incoming","card":"unit-follower"}]);
+    initial["players"]["P2"]["zones"]["cemetery"] = json!([]);
+    if opponent {
+        initial["players"]["P2"]["zones"]["cemetery"] =
+            initial["players"]["P1"]["zones"]["cemetery"].take();
+        initial["players"]["P1"]["zones"]["cemetery"] = json!([]);
+    }
+    if full {
+        for n in 0..4 {
+            initial["players"]["P1"]["zones"]["field"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!({"id":format!("filler{n}"),"card":"unit-follower"}));
+        }
+    }
+    initial
+}
+
+#[test]
+fn nested_play_and_ability_put_share_the_exact_play_fact_boundary() {
+    for (nested, full, opponent) in [
+        (false, false, false),
+        (true, false, false),
+        (true, true, false),
+        (true, false, true),
+    ] {
+        let mut input = equipment_played::tree(
+            &json!({"fanfare":{"do":[
+                {"if":{"cond":{"entered_by":{"ref":"this","by":"play"}},"then":[{"life":{"who":"self","delta":10}}]}},
+                {"life":{"who":"self","delta":{"history_count":{"event":"played","window":"this_turn","who":"self","sel":{"trait":"宴楽"}}}}}
+            ]}}),
+            "unit-follower",
+        );
+        let action = if nested {
+            json!({"play_card":{"ref":"incoming","cost":0}})
+        } else {
+            json!({"move":{"ref":"incoming","to":"field","result":"entered"}})
+        };
+        let parent = equipment_played::tree(
+            &json!({"activate":{"cost":{"pp":0},"targets":[{"bind":"incoming","from":{"who":if opponent {"opp"}else{"self"},"zone":"cemetery","kind":"follower"},"n":1}],"do":[action,{"life":{"who":"self","delta":{"history_count":{"event":"played","window":"this_turn","who":"self","sel":{"trait":"宴楽"}}}}}]}}),
+            "unit-amulet",
+        );
+        input["cards"]["unit-amulet"] = parent["cards"]["unit-amulet"].clone();
+        let programs = lowerer().lower(&input).unwrap();
+        let initial = child_position(full, opponent);
+        let mut game = Game::new(
+            traits_catalog(false, false),
+            &initial,
+            &Value::Null,
+            &Value::Null,
+            "nested-play-history",
+        )
+        .unwrap();
+        for (number, program) in &programs {
+            game.load_internal_card(number, program).unwrap();
+        }
+        let CardPlay::Awaiting(q) = game
+            .activate_internal_card(
+                "parent",
+                programs["unit-amulet"].card().abilities[0].node.id,
+                PlayerId { seat: 1 },
+            )
+            .unwrap()
+        else {
+            panic!("child target");
+        };
+        assert!(matches!(q.domain, InputDomain::Targets(_)));
+        resolved(
+            game.answer_internal_card(q.actor, q.token, Answer::Targets(vec![0]))
+                .unwrap(),
+        );
+        game.resume_internal_card().unwrap();
+        if full {
+            assert!(game.internal_pending_choice().unwrap().is_none());
+            assert_eq!(
+                game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
+                20
+            );
+            assert_eq!(
+                game.projection(View::Referee).unwrap()["semantic_state"]["counters_this_turn"]["P1"]
+                    ["cards_played"],
+                0
+            );
+            continue;
+        }
+        let q = game.internal_pending_choice().unwrap().unwrap();
+        let InputDomain::Pending(options) = q.domain else {
+            panic!("child fanfare");
+        };
+        resolved(
+            game.answer_internal_card(q.actor, q.token, Answer::Pending(options[0].handle))
+                .unwrap(),
+        );
+        game.resume_internal_card().unwrap();
+        assert_eq!(
+            game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
+            if nested { 32 } else { 20 },
+            "nested proper Play contributes exactly one before its Fanfare; ability Put contributes none"
+        );
+        assert_eq!(
+            game.projection(View::Referee).unwrap()["semantic_state"]["counters_this_turn"]["P1"]["cards_played"],
+            if nested { json!(1) } else { json!(0) }
+        );
+    }
+}
+
+#[test]
+fn failed_full_field_and_unpaid_plays_leave_no_filtered_fact() {
+    for full in [false, true] {
+        let reader = history_reader(Some(json!({"traits_any":["宴楽","魔法使い"]})));
+        let mut initial = initial();
+        if full {
+            for n in 0..4 {
+                initial["players"]["P1"]["zones"]["field"]
+                    .as_array_mut()
+                    .unwrap()
+                    .push(json!({"id":format!("filler{n}"),"card":"unit-follower"}));
+            }
+        } else {
+            initial["players"]["P1"]["pp"] = json!({"current":0,"max":0});
+        }
+        let mut game = position(&initial, &reader, false);
+        let before = game.projection(View::Referee).unwrap();
+        game.play_internal_card(if full { "dual" } else { "spell" }, PlayerId { seat: 1 })
+            .unwrap_err();
+        assert_eq!(game.projection(View::Referee).unwrap(), before);
+        read_count(&mut game, &reader, 0);
+    }
+}
+
+#[test]
+fn played_facts_and_counters_clear_together_at_real_turn_changes() {
+    let reader = history_reader(Some(json!({"trait":"宴楽"})));
+    let mut initial = initial();
+    for seat in ["P1", "P2"] {
+        initial["players"][seat]["zones"]["deck"] =
+            json!([{"id":format!("next-{seat}"),"card":"unit-spell"}]);
+    }
+    let mut game = position(&initial, &reader, false);
+    play_card(&mut game, "dual", 1);
+    read_count(&mut game, &reader, 1);
+    for _ in 0..2 {
+        game.internal_rule_action(&json!({"do":"end-phase"}))
+            .unwrap();
+        quick::pass(&mut game);
+    }
+    read_count(&mut game, &reader, 0);
+}
+
+#[test]
+fn an_old_generation_play_counts_as_another_card_after_the_same_physical_card_returns_to_hand() {
+    let mut input = equipment_played::tree(
+        &json!({"fanfare":{"do":[{"if":{"cond":{"history":{"event":"played","window":"this_turn","who":"self","sel":{"trait":"宴楽"},"at_least":2}},"then":[{"life":{"who":"self","delta":1}}]}}]}}),
+        "unit-follower",
+    );
+    let parent = equipment_played::tree(
+        &json!({"activate":{"cost":{"pp":0},"targets":[{"bind":"child","from":{"who":"self","zone":"field","kind":"follower"},"n":1}],"do":[{"move":{"ref":"child","to":"hand"}}]}}),
+        "unit-amulet",
+    );
+    input["cards"]["unit-amulet"] = parent["cards"]["unit-amulet"].clone();
+    let programs = lowerer().lower(&input).unwrap();
+    let mut initial = initial();
+    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"parent","card":"unit-amulet"}]);
+    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"child","card":"unit-follower"}]);
+    let mut game = Game::new(
+        traits_catalog(false, false),
+        &initial,
+        &Value::Null,
+        &Value::Null,
+        "played-new-generation",
+    )
+    .unwrap();
+    for (number, program) in &programs {
+        game.load_internal_card(number, program).unwrap();
+    }
+    for expected in [20, 21] {
+        play_card(&mut game, "child", 1);
+        let q = game.internal_pending_choice().unwrap().unwrap();
+        let InputDomain::Pending(options) = q.domain else {
+            panic!("child Fanfare");
+        };
+        resolved(
+            game.answer_internal_card(q.actor, q.token, Answer::Pending(options[0].handle))
+                .unwrap(),
+        );
+        game.resume_internal_card().unwrap();
+        assert_eq!(
+            game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
+            expected
+        );
+        if expected == 20 {
+            let CardPlay::Awaiting(q) = game
+                .activate_internal_card(
+                    "parent",
+                    programs["unit-amulet"].card().abilities[0].node.id,
+                    PlayerId { seat: 1 },
+                )
+                .unwrap()
+            else {
+                panic!("return target");
+            };
+            resolved(
+                game.answer_internal_card(q.actor, q.token, Answer::Targets(vec![0]))
+                    .unwrap(),
+            );
+            game.resume_internal_card().unwrap();
+        }
     }
 }
 

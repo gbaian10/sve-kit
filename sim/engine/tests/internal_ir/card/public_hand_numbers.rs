@@ -76,6 +76,54 @@ fn entered(body: &Value, seat: u32, hidden: &[&str]) -> (Game, DecisionView) {
 }
 
 #[test]
+fn target_limit_counts_hand_and_ex_after_the_source_has_left_the_hand() {
+    for hidden in [vec![], vec!["unit-spell", "unit-amulet"]] {
+        let (mut game, question) = entered(&target(), 1, &hidden);
+        let InputDomain::Targets(domain) = &question.domain else {
+            panic!("targets")
+        };
+        let maximum = u64::try_from(hidden.len()).unwrap() + 1;
+        assert_eq!(
+            domain.cardinality,
+            Cardinality {
+                minimum: Nat(0),
+                maximum: Some(Nat(maximum))
+            }
+        );
+        let before = exact_authority(&game);
+        game.answer_internal_card(
+            question.actor,
+            question.token,
+            Answer::Targets((0..=maximum).collect()),
+        )
+        .unwrap_err();
+        assert_eq!(exact_authority(&game), before);
+        resolved(
+            game.answer_internal_card(
+                question.actor,
+                question.token,
+                Answer::Targets(
+                    domain
+                        .members
+                        .iter()
+                        .take(hidden.len() + 1)
+                        .map(|m| m.handle)
+                        .collect(),
+                ),
+            )
+            .unwrap(),
+        );
+        let state = game.projection(View::Referee).unwrap();
+        for i in 0..5 {
+            assert_eq!(
+                state["objects"][format!("enemy-{i}")]["damage"],
+                u64::from(i < hidden.len() + 1)
+            );
+        }
+    }
+}
+
+#[test]
 fn equal_hand_sizes_give_identical_public_questions_for_different_hidden_faces_both_seats() {
     for seat in [1, 2] {
         let mut questions = Vec::new();

@@ -60,6 +60,94 @@ fn assert_guard_skipped_without_ward(game: &mut Game) {
 }
 
 #[test]
+fn bp10_122_attack_pending_precedes_quick_and_keeps_later_departure_information() {
+    let lowered = lowerer().lower(fanfare::expanded::tree()).unwrap();
+    let mut draw = lowered["BP10-122"].card().abilities[0].clone();
+    draw.source = source("unit-follower");
+    draw.source.fragment = None;
+    draw.node.source.origin = AbilityOrigin::Keyword {
+        keyword: KeywordId::OnAttack,
+        origin: Box::new(AbilityOrigin::Printed {
+            face: FaceId("0".into()),
+            line: Nat(1),
+        }),
+    };
+    locate_steps(
+        &mut draw.node.body.as_mut().unwrap().steps,
+        &draw.source,
+        &draw.node.source,
+    );
+    let program = card(vec![
+        draw,
+        on_attack(ability(
+            2,
+            vec![
+                numeric::buff(2, 2, 0),
+                movement::put(
+                    3,
+                    Selector::Objects {
+                        objects: vec![ObjectOperand::SourceHolder {}],
+                    },
+                    OwnerZone::Cemetery,
+                ),
+            ],
+        )),
+        on_attack(ability(
+            3,
+            vec![source_information::source_hit(
+                4,
+                source_information::source_read(
+                    &ObjectView::SourceInformation {},
+                    CharacteristicView::Effective,
+                    Some(Stat::Attack),
+                ),
+            )],
+        )),
+    ]);
+    for seat in [1, 2] {
+        let mut game = position_with_state(seat, &program, &json!({"entered_this_turn":false}));
+        let opponent = if seat == 1 { "P2" } else { "P1" };
+        let before = exact_authority(&game);
+        game.internal_rule_action(&json!({"do":"activate","card":"s"}))
+            .unwrap_err();
+        assert_eq!(before, exact_authority(&game));
+        let attack = game
+            .internal_rule_action(
+                &json!({"do":"attack","attacker":"s","target":format!("{opponent}.leader")}),
+            )
+            .unwrap();
+        assert_eq!(attack.outcome, "resolved");
+        let q = game.internal_pending_choice().unwrap().unwrap();
+        assert!(
+            matches!(&q.domain, InputDomain::Pending(options) if options.len()==3 && options.iter().all(|o| o.event.contains("Attack 1")))
+        );
+        let before = exact_authority(&game);
+        game.internal_rule_action(&json!({"do":"pass"}))
+            .unwrap_err();
+        assert_eq!(before, exact_authority(&game));
+        let sacrificed = next(&mut game, 2);
+        game.resume_internal_card().unwrap();
+        let hit = next(&mut game, 2);
+        assert_eq!(hit.source.holder, sacrificed.source.holder);
+        assert!(hit.progress.facts.iter().any(|fact| matches!(fact, Fact::Damage(hit) if hit.amount.0.get()==4 && hit.source.object==sacrificed.source.holder)));
+        game.resume_internal_card().unwrap();
+        next(&mut game, 1);
+        game.resume_internal_card().unwrap();
+        assert!(game.internal_pending_choice().unwrap().is_none());
+        assert_eq!(
+            game.projection(View::Referee).unwrap()[opponent]["leader"]["life"],
+            16
+        );
+        let quick = quick::pass(&mut game);
+        assert_eq!(quick.outcome, "resolved");
+        assert_eq!(
+            game.projection(View::Referee).unwrap()[opponent]["leader"]["life"],
+            16
+        );
+    }
+}
+
+#[test]
 fn bp09_p17_end_begin_occurs_once_before_guard_quick_and_expiry() {
     let lowered = lowerer().lower(fanfare::expanded::tree()).unwrap();
     let mut end = lowered["BP09-P17"].card().abilities[0].clone();

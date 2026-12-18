@@ -209,6 +209,23 @@ fn multi_card_hand_entry_limits_the_private_choice_to_free_field_slots() {
 }
 
 #[test]
+fn multi_card_hand_entry_cannot_use_capacity_from_before_an_intervening_step() {
+    let choose = json!({"choose":{"bind":"selected","from":{"who":"self","zone":"hand","kind":"follower"},"upto":2}});
+    let enter = json!({"move":{"ref":"selected","to":"field","result":"entered"}});
+    let mut tree = fanfare::expanded::tree().clone();
+    tree["cards"]["BP08-038"]["abilities"][0]["fanfare"] = json!({"do":[choose, enter]});
+    lowerer().lower(&tree).unwrap();
+    for steps in [
+        json!([choose, {"draw":{"n":1}}, enter]),
+        json!([choose, {"if":{"cond":{"cmp":{"left":1,"op":"eq","right":1}},"then":[enter]}}]),
+    ] {
+        let mut tree = fanfare::expanded::tree().clone();
+        tree["cards"]["BP08-038"]["abilities"][0]["fanfare"] = json!({"do":steps});
+        lowerer().lower(&tree).unwrap_err();
+    }
+}
+
+#[test]
 fn empty_hand_choice_keeps_the_private_question_and_allows_the_available_zero() {
     let mut initial = setup(1, json!([]));
     initial["players"]["P1"]["zones"]["hand"] = json!([]);

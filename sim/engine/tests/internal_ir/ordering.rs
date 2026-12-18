@@ -4,7 +4,7 @@ use super::{
     catalog, checked, context, exact_authority, game, instruction, players, setup, source,
 };
 use serde_json::{Value, json};
-use sve_engine::game::internal::{Answer, DecisionToken, Progress};
+use sve_engine::game::internal::{Answer, DecisionToken, InstructionOutcome, Progress};
 use sve_engine::game::{Game, View};
 use sve_engine::ir::*;
 
@@ -144,6 +144,39 @@ fn invalid_permutations_actor_type_and_tokens_restore_the_entire_pending_authori
         )
         .unwrap_err();
         assert_eq!(exact_authority(&game), before);
+    }
+}
+
+#[test]
+fn empty_order_is_automatic_but_one_card_still_requires_a_complete_answer() {
+    for seat in [1, 2] {
+        for count in [0, 1] {
+            let mut game = game(seat, 3);
+            let progress = execute(
+                &mut game,
+                seat,
+                vec![look(1, count), order(2, looked(1), Position::Top {})],
+            );
+            assert_eq!(progress.complete, count == 0);
+            if count == 0 {
+                assert_eq!(
+                    progress.receipts.get(&ReceiptId(2)),
+                    Some(&InstructionOutcome::Order(OrderOutcome {
+                        successful: vec![],
+                        moves: vec![]
+                    }))
+                );
+                assert!(game.internal_decision(view(seat)).is_none());
+            } else {
+                let question = game.internal_decision(view(seat)).unwrap();
+                let before = exact_authority(&game);
+                game.answer_internal(PlayerId { seat }, question.token, Answer::Order(vec![]))
+                    .unwrap_err();
+                assert_eq!(exact_authority(&game), before);
+                game.answer_internal(PlayerId { seat }, question.token, Answer::Order(vec![0]))
+                    .unwrap();
+            }
+        }
     }
 }
 

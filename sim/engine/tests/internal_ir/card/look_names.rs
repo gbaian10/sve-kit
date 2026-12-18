@@ -185,6 +185,40 @@ fn bp08_clause_picks_four_names_and_rejects_reprints_aliases_and_reuse() {
 }
 
 #[test]
+fn same_look_filtered_union_names_uses_one_overlapping_population() {
+    let mut document = tree().clone();
+    document["cards"]["unit-follower"]["abilities"][0]["activate"]["do"][1]["choose"]["from"] =
+        json!({"any_of":[{"in":"seen","trait":"機械"},{"in":"seen","trait":"透京"}]});
+    let program = lowered_program(&document);
+    let mut board = game(&program, &["a", "a-print", "b", "c", "d"], 1);
+    let question = start(&mut board, &program, 0);
+    assert_eq!(handles(&question, "d"), Vec::<u64>::new());
+    board
+        .answer_internal_card(
+            question.actor,
+            question.token,
+            Answer::Targets(vec![
+                handles(&question, "a")[0],
+                handles(&question, "a-print")[0],
+            ]),
+        )
+        .unwrap_err();
+    answer(
+        &mut board,
+        &question,
+        vec![
+            handles(&question, "a")[0],
+            handles(&question, "b")[0],
+            handles(&question, "c")[0],
+        ],
+    );
+    assert_eq!(
+        board.projection(View::Referee).unwrap()["P1"]["field"],
+        json!(["s", "d0", "d2", "d3"])
+    );
+}
+
+#[test]
 fn bp17_clause_assigns_literal_and_trait_groups_once_and_reveals_only_picked_cards() {
     let program = lowered_program(tree());
     let mut board = game(&program, &["literal", "a", "b", "d"], 1);
@@ -215,6 +249,45 @@ fn bp17_clause_assigns_literal_and_trait_groups_once_and_reveals_only_picked_car
         board.projection(View::Referee).unwrap()["P1"]["hand"],
         json!(["d0", "d1"])
     );
+}
+
+#[test]
+fn bp18_clause_freezes_source_name_before_departure_and_excludes_it_from_all_groups() {
+    let mut document = tree().clone();
+    document["cards"]["unit-follower"]["abilities"][2]["activate"]["cost"] =
+        json!({"self_to_cemetery":true});
+    let program = lowered_program(&document);
+    let mut board = game(&program, &["unit-follower", "a", "literal2", "d"], 1);
+    let question = start(&mut board, &program, 2);
+    assert_eq!(handles(&question, "unit-follower"), Vec::<u64>::new());
+    assert_eq!(
+        board.projection(View::Referee).unwrap()["P1"]["cemetery"],
+        json!(["s"])
+    );
+    answer(
+        &mut board,
+        &question,
+        vec![
+            handles(&question, "a")[0],
+            handles(&question, "literal2")[0],
+        ],
+    );
+    assert_eq!(
+        board.projection(View::Referee).unwrap()["P1"]["hand"],
+        json!(["d1", "d2"])
+    );
+
+    let mut document = tree().clone();
+    document["cards"]["unit-follower"]["abilities"][2]["activate"]["do"][1]["choose"]["groups"]
+        [1]["name"] = json!("source");
+    let program = lowered_program(&document);
+    let mut board = game(&program, &["unit-follower", "a"], 1);
+    let question = start(&mut board, &program, 2);
+    assert!(
+        handles(&question, "unit-follower").is_empty(),
+        "global exclusion also applies to the literal group"
+    );
+    answer(&mut board, &question, vec![handles(&question, "a")[0]]);
 }
 
 #[test]

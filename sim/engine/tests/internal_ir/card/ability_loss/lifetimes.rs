@@ -34,6 +34,72 @@ fn end_turn(game: &mut Game) {
 }
 
 #[test]
+fn next_opponent_end_waits_through_an_extra_own_turn_and_restores_each_ability_once() {
+    let tree = timed("next_opp_turn");
+    let mut raw = boxed::program(&tree).card().clone();
+    let scope = raw.abilities[4].node.scope;
+    let Node::Instruction { instruction } =
+        &mut raw.abilities[4].node.body.as_mut().unwrap().steps[0].node
+    else {
+        panic!("extra turn fixture")
+    };
+    instruction.action = Action::ScheduleTurn {
+        player: PlayerRef::Controller {},
+        operation: TurnOperation::InsertBefore {
+            anchor: ScheduleAnchor::NextTurn {},
+        },
+        occurrence: Binding::new(99, scope),
+    };
+    let card = WellFormedCardProgram::check(raw).unwrap();
+    let (mut game, card) = boxed::board_with_card(&tree, false, &decks(), Some(&card));
+    boxed::activate(&mut game, &card, 3);
+    boxed::activate(&mut game, &card, 2);
+    boxed::activate(&mut game, &card, 4);
+    assert_eq!(boxed::keywords(&game), json!(["guard"]));
+    boxed::activate(&mut game, &card, 5);
+    for active in ["P1", "P2"] {
+        end_turn(&mut game);
+        let view = game.projection(View::Referee).unwrap();
+        assert_eq!(view["turn"]["active"], active);
+        assert_eq!(boxed::keywords(&game), json!(["guard"]));
+    }
+    end_phase(&mut game);
+    assert_eq!(boxed::keywords(&game), json!(["guard"]));
+    quick::pass(&mut game);
+    assert_eq!(boxed::keywords(&game), json!(["guard", "storm"]));
+    boxed::activate(&mut game, &card, 6);
+    let q = game.internal_pending_choice().unwrap().unwrap();
+    let InputDomain::Pending(options) = &q.domain else {
+        panic!("restored Lastwords")
+    };
+    assert_eq!(
+        options.len(),
+        2,
+        "one printed and one earlier granted Lastword"
+    );
+    let first = options[0].handle;
+    resolved(
+        game.answer_internal_card(q.actor, q.token, Answer::Pending(first))
+            .unwrap(),
+    );
+    game.resume_internal_card().unwrap();
+    let q = game.internal_pending_choice().unwrap().unwrap();
+    let InputDomain::Pending(options) = &q.domain else {
+        panic!("second restored Lastword")
+    };
+    assert_eq!(options.len(), 1, "expiry must not duplicate either ability");
+    resolved(
+        game.answer_internal_card(q.actor, q.token, Answer::Pending(options[0].handle))
+            .unwrap(),
+    );
+    game.resume_internal_card().unwrap();
+    assert!(game.internal_pending_choice().unwrap().is_none());
+    let after = game.projection(View::Referee).unwrap();
+    assert_eq!(after["P2"]["leader"]["life"], 21);
+    assert_eq!(after["P2"]["hand"].as_array().unwrap().len(), 2);
+}
+
+#[test]
 fn self_loss_keeps_the_current_resolution_and_later_grants_until_its_selected_turn_end() {
     for until in ["turn", "next_opp_turn", "game"] {
         let mut tree = timed(until);

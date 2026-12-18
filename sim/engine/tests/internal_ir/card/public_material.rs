@@ -122,6 +122,148 @@ fn awaiting(play: CardPlay) -> DecisionView {
 }
 
 #[test]
+fn trigger_head_requires_five_own_cemetery_cards_or_cancels_without_playing() {
+    let typed = program(
+        "unit-follower",
+        "fanfare",
+        json!({
+            "cost":{"banish":{"sel":{"who":"self","zone":"cemetery"},"n":5}},
+            "do":[{"life":{"who":"self","delta":1}}]
+        }),
+    );
+    for count in [4, 5] {
+        let mut initial = setup(1, json!([]));
+        initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"s","card":"unit-follower"}]);
+        initial["players"]["P1"]["zones"]["cemetery"] = Value::Array(
+            (0..count)
+                .map(|n| json!({"id":format!("c{n}"),"card":"unit-spell"}))
+                .collect(),
+        );
+        initial["players"]["P2"]["zones"]["cemetery"] =
+            json!([{"id":"foreign","card":"unit-spell"}]);
+        let mut game = Game::new(
+            catalog(),
+            &initial,
+            &Value::Null,
+            &Value::Null,
+            "cemetery-head",
+        )
+        .unwrap();
+        game.load_internal_card("unit-follower", &typed).unwrap();
+        game.load_internal_card("unit-spell", &card(vec![]))
+            .unwrap();
+        assert!(matches!(
+            game.play_internal_card("s", PlayerId { seat: 1 }).unwrap(),
+            CardPlay::Entered(_)
+        ));
+        let pending = game.internal_pending_choice().unwrap().unwrap();
+        let declaration = game
+            .answer_internal_card(pending.actor, pending.token, Answer::Pending(1))
+            .unwrap();
+        if count == 4 {
+            assert_eq!(declaration, CardPlay::Cancelled);
+            let state = game.projection(View::Referee).unwrap();
+            assert_eq!(state["P1"]["cemetery"].as_array().unwrap().len(), 4);
+            assert_eq!(state["P1"]["leader"]["life"], 20);
+            game.resume_internal_card().unwrap();
+            assert!(game.internal_pending_choice().unwrap().is_none());
+            continue;
+        }
+        let declaration = awaiting(declaration);
+        let question = awaiting(
+            game.answer_internal_card(
+                declaration.actor,
+                declaration.token,
+                Answer::OptionalCost(true),
+            )
+            .unwrap(),
+        );
+        let InputDomain::CostMaterials(domain) = &question.domain else {
+            panic!("materials")
+        };
+        assert_eq!(domain.members.len(), 5);
+        let before = exact_authority(&game);
+        game.answer_internal_card(
+            question.actor,
+            question.token,
+            Answer::CostMaterials(vec![0, 1, 2, 3, 3]),
+        )
+        .unwrap_err();
+        assert_eq!(before, exact_authority(&game));
+        let result = resolved(
+            game.answer_internal_card(
+                question.actor,
+                question.token,
+                Answer::CostMaterials(vec![0, 1, 2, 3, 4]),
+            )
+            .unwrap(),
+        );
+        let state = game.projection(View::Referee).unwrap();
+        assert_eq!(state["P1"]["banish"].as_array().unwrap().len(), 5);
+        assert_eq!(state["P2"]["cemetery"], json!(["foreign"]));
+        assert_eq!(state["P1"]["leader"]["life"], 21);
+        let played = result
+            .progress
+            .facts
+            .iter()
+            .position(|fact| matches!(fact, Fact::AbilityPlayed { .. }))
+            .unwrap();
+        assert_eq!(
+            result.progress.facts[..played]
+                .iter()
+                .filter(|fact| matches!(fact, Fact::Movement(_)))
+                .count(),
+            5
+        );
+    }
+}
+
+#[test]
+fn player_pipeline_unpayable_required_head_cancels_only_the_pending_occurrence() {
+    use crate::player_pipeline::{answer, question as player_question};
+    use sve_engine::game::player::{QuestionShape, SubmissionKind, Viewer};
+
+    let typed = program(
+        "unit-follower",
+        "fanfare",
+        json!({
+            "cost":{"banish":{"sel":{"who":"self","zone":"cemetery"},"n":5}},
+            "do":[{"life":{"who":"self","delta":1}}]
+        }),
+    );
+    let mut initial = setup(1, json!([]));
+    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"s","card":"unit-follower"}]);
+    initial["players"]["P1"]["zones"]["cemetery"] = json!([
+        {"id":"c0","card":"unit-spell"}, {"id":"c1","card":"unit-spell"},
+        {"id":"c2","card":"unit-spell"}, {"id":"c3","card":"unit-spell"}
+    ]);
+    let mut game = Game::new(
+        catalog(),
+        &initial,
+        &Value::Null,
+        &Value::Null,
+        "player-cancel",
+    )
+    .unwrap();
+    game.load_internal_card("unit-follower", &typed).unwrap();
+    game.load_internal_card("unit-spell", &card(vec![]))
+        .unwrap();
+    game.play_internal_card("s", PlayerId { seat: 1 }).unwrap();
+    game.advance_player_input();
+    let cancelled = answer(&mut game, Viewer::P1, Answer::Pending(1));
+    assert_eq!(cancelled.kind, SubmissionKind::Cancelled);
+    assert!(matches!(
+        player_question(&game, Viewer::P1).shape,
+        QuestionShape::ActionWindow(_)
+    ));
+    let state = game.projection(View::Referee).unwrap();
+    assert_eq!(state["P1"]["cemetery"].as_array().unwrap().len(), 4);
+    assert_eq!(state["P1"]["leader"]["life"], 20);
+    assert_eq!(state["P1"]["pp"]["current"], 1);
+    assert_eq!(state["P1"]["field"], json!(["s"]));
+}
+
+#[test]
 fn declining_one_head_keeps_the_other_pending_ability_of_the_same_holder() {
     let mut tree = expanded(
         "unit-follower",

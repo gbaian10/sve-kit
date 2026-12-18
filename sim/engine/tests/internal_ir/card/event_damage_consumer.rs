@@ -1,4 +1,5 @@
 use super::*;
+use sve_engine::game::internal::{Answer, InputDomain};
 
 fn observer(who: &str) -> WellFormedCardProgram {
     lowerer()
@@ -19,6 +20,120 @@ fn initial() -> Value {
     state["players"]["P1"]["zones"]["field"] = json!([{"id":"observer","card":"unit-amulet"}]);
     state["players"]["P1"]["zones"]["hand"] = json!([{"id":"incoming","card":"unit-follower"}]);
     state
+}
+
+fn board(
+    state: &Value,
+    observer: &WellFormedCardProgram,
+    spell: Option<&WellFormedCardProgram>,
+) -> Game {
+    let mut game = Game::new(
+        static_keywords::keyword_catalog(),
+        state,
+        &Value::Null,
+        &Value::Null,
+        "event-damage-recipient",
+    )
+    .unwrap();
+    game.load_internal_card("unit-amulet", observer).unwrap();
+    let mut aura = static_keywords::conditional_keyword();
+    let Effect::Continuous {
+        condition, patch, ..
+    } = &mut aura.node.declarations[0]
+    else {
+        panic!("static keyword")
+    };
+    *condition = None;
+    *patch = CharacteristicPatch::GrantAbility {
+        abilities: vec![GrantedAbility::Keyword {
+            keyword: KeywordId::Aura,
+        }],
+    };
+    game.load_internal_card("unit-follower", &card(vec![aura]))
+        .unwrap();
+    let empty = card(vec![]);
+    game.load_internal_card("unit-spell", spell.unwrap_or(&empty))
+        .unwrap();
+    game
+}
+
+fn finish_checks(game: &mut Game) {
+    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
+        game.resume_internal_card().unwrap();
+    }
+}
+
+fn resolve_all(game: &mut Game) -> usize {
+    finish_checks(game);
+    let mut count = 0_usize;
+    while let Some(question) = game.internal_pending_choice().unwrap() {
+        let InputDomain::Pending(options) = &question.domain else {
+            panic!("event pending without a formal target question")
+        };
+        resolved(
+            game.answer_internal_card(
+                question.actor,
+                question.token,
+                Answer::Pending(options[0].handle),
+            )
+            .unwrap(),
+        );
+        finish_checks(game);
+        count = count.checked_add(1).unwrap();
+        assert!(
+            count <= 2,
+            "the fixture produces at most two entry occurrences"
+        );
+    }
+    count
+}
+
+#[test]
+fn author_damage_and_raw_union_read_the_event_subject_without_formal_targeting() {
+    for union in [false, true] {
+        let mut raw = observer("opp").card().clone();
+        if union {
+            let Node::Instruction { instruction } =
+                &mut raw.abilities[0].node.body.as_mut().unwrap().steps[0].node
+            else {
+                panic!("damage")
+            };
+            let Action::Damage { recipients, .. } = &mut instruction.action else {
+                panic!("damage recipients")
+            };
+            *recipients = RecipientSet::Union {
+                sets: vec![
+                    recipients.clone(),
+                    RecipientSet::Leaders {
+                        players: players(PlayerRelation::Opponents),
+                    },
+                ],
+            };
+        }
+        let program = WellFormedCardProgram::check(raw).unwrap();
+        let mut state = initial();
+        state["turn"]["active"] = json!("P2");
+        state["players"]["P1"]["zones"]["hand"] = json!([]);
+        state["players"]["P2"]["zones"]["hand"] = json!([{"id":"incoming","card":"unit-follower"}]);
+        state["players"]["P2"]["zones"]["deck"] =
+            json!([{"id":"opponent-draw","card":"unit-follower"}]);
+        let mut game = board(&state, &program, None);
+        assert!(matches!(
+            game.play_internal_card("incoming", PlayerId { seat: 2 })
+                .unwrap(),
+            CardPlay::Entered(_)
+        ));
+        assert_eq!(
+            game.projection(View::Referee).unwrap()["objects"]["incoming"]["keywords"],
+            json!(["オーラ"])
+        );
+        assert_eq!(resolve_all(&mut game), 1);
+        let view = game.projection(View::Referee).unwrap();
+        assert_eq!(view["objects"]["incoming"]["damage"], 1);
+        assert_eq!(view["objects"]["f"]["damage"], 0);
+        assert_eq!(view["P1"]["leader"]["life"], 20);
+        assert_eq!(view["P2"]["leader"]["life"], if union { 19 } else { 20 });
+    }
 }
 
 #[test]

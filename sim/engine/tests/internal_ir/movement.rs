@@ -58,6 +58,24 @@ pub(super) const fn effect_cause() -> CausePattern {
         source: EffectSource::Any {},
     }
 }
+fn capture_objects(slot: u64, objects: Selector) -> Located<Node> {
+    node(Node::Capture {
+        capture: Capture::Objects {
+            at: CaptureTime::AtResolution { scope: ScopeId(1) },
+            value: objects,
+            into: CaptureRef {
+                binding: Binding::new(slot, ScopeId(1)),
+            },
+        },
+    })
+}
+const fn captured(slot: u64) -> Selector {
+    Selector::Captured {
+        reference: CaptureRef {
+            binding: Binding::new(slot, ScopeId(1)),
+        },
+    }
+}
 fn destroy_outcome(progress: &Progress, id: u64) -> &DestroyOutcome {
     let Some(InstructionOutcome::Destroy(outcome)) = progress.receipts.get(&ReceiptId(id)) else {
         panic!("missing destruction outcome")
@@ -377,6 +395,60 @@ fn field_destroy_keeps_candidate_independent_false_conditions() {
 }
 
 #[test]
+fn mixed_owners_return_to_their_own_cemeteries_with_independent_generations() {
+    for seat in [1, 2] {
+        let mut position = setup(seat, json!([]));
+        let actor = if seat == 1 { "P1" } else { "P2" };
+        let opponent = if seat == 1 { "P2" } else { "P1" };
+        position["players"][actor]["zones"]["field"] = json!([
+            {"id":"a","card":"unit-follower","owner":opponent},
+            {"id":"b","card":"unit-follower","owner":actor}
+        ]);
+        let mut game =
+            Game::new(catalog(), &position, &Value::Null, &Value::Null, "mixed").unwrap();
+        let selected = Selector::Union {
+            sets: vec![zone(ZoneKind::Field, 2), zone(ZoneKind::Field, 3)],
+        };
+        let result = game
+            .execute_internal(
+                &checked(vec![destroy(1, selected)]),
+                &source("synthetic"),
+                context(seat),
+            )
+            .unwrap();
+        let outcome = destroy_outcome(&result, 1);
+        assert_eq!(outcome.successful.len(), 3);
+        assert_eq!(outcome.moves.len(), 3);
+        let projection = game.projection(View::Referee).unwrap();
+        assert_eq!(projection[actor]["cemetery"].as_array().unwrap().len(), 1);
+        assert_eq!(
+            projection[opponent]["cemetery"].as_array().unwrap().len(),
+            2
+        );
+        for item in &outcome.moves {
+            assert_eq!(
+                item.after.unwrap().generation.0,
+                item.before.generation.0 + 1
+            );
+            assert_eq!(item.requested_to, item.actual_to.unwrap());
+            assert_eq!(item.requested_position, None);
+            assert_eq!(item.actual_position, None);
+            assert_eq!(item.replacements.len(), 0);
+        }
+        for fact in &result.facts {
+            let Fact::Movement(fact) = fact else {
+                panic!("movement fact")
+            };
+            assert_eq!(fact.method, MoveMethod::Destroy);
+            assert!(matches!(fact.cause, Cause::Effect { .. }));
+            assert_eq!(fact.from.kind, ZoneKind::Field);
+            assert_eq!(fact.from.player, fact.controller_before);
+        }
+        assert_ne!(outcome.moves[0].before.id, outcome.moves[1].before.id);
+    }
+}
+
+#[test]
 fn put_to_cemetery_is_not_destruction_and_same_zone_is_not_a_move() {
     let mut game = game(1, 0);
     let result = game
@@ -405,6 +477,79 @@ fn put_to_cemetery_is_not_destruction_and_same_zone_is_not_a_move() {
     assert_eq!(fact.method, MoveMethod::Put);
     let saved = serde_json::to_value(&game).unwrap();
     assert_eq!(saved["state"]["objects"]["f"]["generation"], 1);
+}
+
+#[test]
+fn protection_blocks_only_destroy_and_expires_at_resolution_end() {
+    for seat in [1, 2] {
+        let mut game = game(seat, 0);
+        let result = game
+            .execute_internal(
+                &checked(vec![
+                    protection(1, zone(ZoneKind::Field, 2), effect_cause()),
+                    destroy(2, zone(ZoneKind::Field, 3)),
+                ]),
+                &source("BP02-089-predicate-fragment"),
+                context(seat),
+            )
+            .unwrap();
+        let blocked = destroy_outcome(&result, 2);
+        assert!(blocked.successful.is_empty() && result.facts.is_empty());
+        assert_eq!(blocked.moves.len(), 1);
+        assert!(blocked.moves[0].after.is_none() && blocked.moves[0].actual_to.is_none());
+        let result = game
+            .execute_internal(
+                &checked(vec![destroy(1, zone(ZoneKind::Field, 4))]),
+                &source("synthetic"),
+                context(seat),
+            )
+            .unwrap();
+        assert_eq!(destroy_outcome(&result, 1).successful.len(), 1);
+    }
+    for destination in [OwnerZone::Cemetery, OwnerZone::Banish] {
+        let mut game = game(1, 0);
+        let result = game
+            .execute_internal(
+                &checked(vec![
+                    protection(1, zone(ZoneKind::Field, 2), effect_cause()),
+                    put(2, zone(ZoneKind::Field, 3), destination),
+                ]),
+                &source("synthetic"),
+                context(1),
+            )
+            .unwrap();
+        assert_eq!(result.facts.len(), 1);
+    }
+}
+
+#[test]
+fn stale_captures_do_not_destroy_a_later_generation_or_a_same_name_copy() {
+    let mut game = game(1, 0);
+    let result = game
+        .execute_internal(
+            &checked(vec![
+                capture_objects(1, zone(ZoneKind::Field, 2)),
+                put(1, captured(1), OwnerZone::Cemetery),
+                destroy(2, captured(1)),
+                put(3, zone(ZoneKind::Cemetery, 3), OwnerZone::Banish),
+                destroy(4, captured(1)),
+            ]),
+            &source("synthetic"),
+            context(1),
+        )
+        .unwrap();
+    assert_eq!(destroy_outcome(&result, 2).successful.len(), 0);
+    assert_eq!(destroy_outcome(&result, 4).successful.len(), 0);
+    assert_eq!(result.facts.len(), 2);
+    let saved = serde_json::to_value(&game).unwrap();
+    assert_eq!(saved["state"]["objects"]["f"]["generation"], 2);
+    let Fact::Movement(first) = &result.facts[0] else {
+        panic!("move")
+    };
+    let Fact::Movement(second) = &result.facts[1] else {
+        panic!("move")
+    };
+    assert_eq!(first.movement.after.unwrap(), second.movement.before);
 }
 
 #[test]
@@ -464,6 +609,31 @@ fn movement_receipts_and_new_generations_are_absent_from_player_packets() {
     )
     .unwrap_err();
     assert_eq!(exact_authority(&game), before);
+}
+
+#[test]
+fn end_resolution_guard_does_not_prevent_lethal_damage_rule_cleanup() {
+    let mut game = game(1, 0);
+    let result = game
+        .execute_internal(
+            &checked(vec![
+                protection(1, zone(ZoneKind::Field, 2), effect_cause()),
+                damage(
+                    2,
+                    RecipientSet::Objects {
+                        objects: zone(ZoneKind::Field, 3),
+                    },
+                    3,
+                ),
+            ]),
+            &source("synthetic"),
+            context(1),
+        )
+        .unwrap();
+    assert!(result.complete);
+    let projection = game.projection(View::Referee).unwrap();
+    assert_eq!(projection["P2"]["field"].as_array().unwrap().len(), 0);
+    assert_eq!(projection["P2"]["cemetery"].as_array().unwrap().len(), 1);
 }
 
 #[test]

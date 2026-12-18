@@ -129,6 +129,48 @@ fn choice_any_accepts_one_or_all_but_not_zero_and_executes_in_printed_order_with
     }
 }
 #[test]
+fn choice_any_ignores_opponents_field_and_suppressed_sources_then_expires_on_leaving_ex() {
+    let programs = programs();
+    for (location, silenced) in [
+        ("none", false),
+        ("opp", false),
+        ("field", false),
+        ("own", true),
+    ] {
+        let mut game = game(&programs, &initial(location, silenced));
+        let question = activate(&mut game, &programs);
+        let InputDomain::Modes {
+            cardinality, count, ..
+        } = question.domain
+        else {
+            panic!("mode domain")
+        };
+        assert_eq!(cardinality.minimum, Nat(1));
+        assert_eq!(count, Nat(1));
+        game.answer_internal_card(question.actor, question.token, Answer::Modes(vec![]))
+            .unwrap_err();
+    }
+    let mut game = game(&programs, &initial("own", false));
+    resolved(
+        game.activate_internal_card(
+            "rule",
+            programs["unit-amulet"].card().abilities[1].node.id,
+            PlayerId { seat: 1 },
+        )
+        .unwrap(),
+    );
+    finish(&mut game);
+    let question = activate(&mut game, &programs);
+    let InputDomain::Modes {
+        cardinality, count, ..
+    } = question.domain
+    else {
+        panic!("mode domain")
+    };
+    assert_eq!(cardinality.minimum, Nat(1));
+    assert_eq!(count, Nat(1));
+}
+#[test]
 fn choice_any_does_not_modify_resolution_alternatives() {
     let programs=lowerer().lower(&tree(&json!([{"either":{"options":[[{"life":{"who":"self","delta":1}}],[{"life":{"who":"self","delta":2}}]]}}]))).unwrap();
     let mut game = game(&programs, &initial("own", false));

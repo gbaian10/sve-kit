@@ -199,6 +199,69 @@ fn banish_self_to_ex_is_optional_and_respects_capacity() {
 }
 
 #[test]
+fn self_return_does_not_follow_a_later_generation_of_the_same_physical_card() {
+    let tree = input(
+        &header(json!([{"move":{"ref":"this","to":"ex"}}])),
+        banish_steps(1),
+    );
+    let mut programs = lowerer().lower(&tree).unwrap();
+    let mut producer = programs["unit-amulet"].card().clone();
+    let body = producer.abilities[0].node.body.as_mut().unwrap();
+    let previous = body.steps.last().unwrap().clone();
+    let Node::Instruction {
+        instruction: banished,
+    } = previous.node
+    else {
+        panic!("banish instruction")
+    };
+    let next = banished.id.0.checked_add(1).unwrap();
+    // The IR fixture avoids opening an authored banish-result variant just for this probe.
+    body.steps.push(Located {
+        source: previous.source,
+        node: Node::Instruction {
+            instruction: Box::new(Instruction {
+                id: InstructionId(next),
+                receipt: ReceiptId(next),
+                actor: PlayerRef::Controller {},
+                source: banished.source.clone(),
+                precondition: None,
+                context: InstructionContext::Effect,
+                action: Action::Move {
+                    objects: Selector::MoveAfter {
+                        receipt: MovementReceipt::Banish {
+                            receipt: ReceiptReference::new(banished.receipt),
+                        },
+                        permission: FollowPermission::SameEffectExplicitReference {},
+                    },
+                    movement: MoveSpec {
+                        to: MoveDestination::Owners {
+                            zone: OwnerZone::Cemetery,
+                        },
+                        position: None,
+                        order: None,
+                        initial_posture: None,
+                        entry_effects: vec![],
+                    },
+                    reason: MoveReason::Put,
+                },
+            }),
+        },
+    });
+    programs.insert(
+        "unit-amulet".into(),
+        WellFormedCardProgram::check(producer).unwrap(),
+    );
+    let mut game = prepared(&programs, &initial(1, 1), &Value::Null);
+    resolved(pay(&mut game, 1, 1));
+    resolved(pending(&mut game, 1, "Banish", 1));
+    checks(&mut game);
+    let after = game.projection(View::Referee).unwrap();
+    assert_eq!(after["P1"]["cemetery"], json!(["h0"]));
+    assert_eq!(after["P1"]["ex"], json!([]));
+    assert!(game.internal_pending_choice().unwrap().is_none());
+}
+
+#[test]
 fn unrelated_duplicate_printed_coordinates_remain_an_atomic_load_error() {
     for union in [false, true] {
         let head = if union {

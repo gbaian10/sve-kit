@@ -432,6 +432,197 @@ fn damaged_candidate_history_stays_in_its_exact_public_destroy_selector() {
     );
 }
 
+#[test]
+fn no_lesson_banish_means_no_draw_and_each_wrong_owner_remains_independent() {
+    let mut board = position_with(|initial| {
+        initial["players"]["P2"]["zones"]["ex"] = json!([{"id":"opponent-item","card":"lesson"}]);
+    });
+    read_lesson(&mut board);
+    assert_eq!(
+        board.projection(View::Referee).unwrap()["P1"]["hand"],
+        json!([])
+    );
+    activate_line(&mut board, "s", "unit-follower", 9);
+    read_lesson(&mut board);
+    assert_eq!(
+        board.projection(View::Referee).unwrap()["P1"]["hand"],
+        json!([]),
+        "banishing the opposing EX item does not satisfy the controller's history"
+    );
+    activate_line(&mut board, "s", "unit-follower", 3);
+    let view = board.projection(View::Referee).unwrap();
+    assert_eq!(view["P1"]["ex"], json!([]));
+    assert_eq!(view["P1"]["cemetery"], json!([]));
+    read_lesson(&mut board);
+    assert_eq!(
+        board.projection(View::Referee).unwrap()["P1"]["hand"],
+        json!(["d0"]),
+        "each EX holder has independent committed history"
+    );
+}
+
+#[test]
+fn banishing_a_lesson_alias_does_not_count_as_banishing_the_registered_item() {
+    let alias = lowerer()
+        .lower(&equipment_played::tree(
+            &json!({"static":{"effects":[{"also_named":{"name":"魔法のアイテム"}}]}}),
+            "unit-other",
+        ))
+        .unwrap()
+        .remove("unit-other")
+        .unwrap();
+    let mut board = position_with_other(
+        |initial| {
+            initial["players"]["P1"]["zones"]["ex"] = json!([{"id":"alias","card":"unit-other"}]);
+        },
+        &alias,
+    );
+    activate_line(&mut board, "s", "unit-follower", 3);
+    let view = board.projection(View::Referee).unwrap();
+    assert_eq!(view["P1"]["ex"], json!([]));
+    assert_eq!(view["P1"]["banish"], json!(["alias"]));
+    read_lesson(&mut board);
+    assert_eq!(
+        board.projection(View::Referee).unwrap()["P1"]["hand"],
+        json!([])
+    );
+}
+
+#[test]
+fn actual_attack_and_counter_damage_commit_history_without_damage_observers() {
+    let mut board = position_with(|initial| {
+        initial["players"]["P1"]["zones"]["field"][0]["state"] = json!({"entered_this_turn":false});
+        initial["players"]["P2"]["zones"]["field"][0]["state"]["acted"] = json!(true);
+    });
+    board
+        .internal_rule_action(&json!({"do":"attack","attacker":"s","target":"victim"}))
+        .unwrap();
+    let question = board.internal_quick_choice().unwrap().unwrap();
+    assert!(
+        matches!(
+            board
+                .answer_internal_card(question.actor, question.token, Answer::Quick(None))
+                .unwrap(),
+            CardPlay::Continued(_)
+        ),
+        "a real defender pass commits combat"
+    );
+    if board.internal_card_stage() == Some(ResumeStage::CheckTiming) {
+        board.resume_internal_card().unwrap();
+    }
+    let view = board.projection(View::Referee).unwrap();
+    assert_eq!(
+        view["objects"]["s"]["hp"], 1,
+        "the attacker received real counter damage"
+    );
+    assert_eq!(
+        view["objects"]["victim"]["hp"], 1,
+        "the defender received real attack damage"
+    );
+    assert_eq!(
+        view["objects"]["s"]["damaged_this_turn"], true,
+        "counter damage commits the same history"
+    );
+    destroy_damaged(&mut board);
+    let view = board.projection(View::Referee).unwrap();
+    assert_eq!(
+        view["P2"]["cemetery"],
+        json!(["victim"]),
+        "the public consumer finds attack damage"
+    );
+    assert_eq!(
+        view["P1"]["field"],
+        json!(["s"]),
+        "the damaged attacker is outside its opponent selector"
+    );
+}
+
+#[test]
+fn full_prevention_does_not_record_positive_damage_history() {
+    let mut protective = operator("unit-other").card().clone();
+    let declaration = lowerer().lower(&equipment_played::tree(&json!({"static":{"effects":[{"prevent":{"kind":"ability","on":{"who":"self","zone":"field","kind":"follower"}}}]}}), "unit-other")).unwrap().remove("unit-other").unwrap();
+    protective.abilities = declaration.card().abilities.clone();
+    let protective = WellFormedCardProgram::check(protective).unwrap();
+    let mut board = position_with_other(|_| {}, &protective);
+    hit(&mut board, 1);
+    destroy_damaged(&mut board);
+    let view = board.projection(View::Referee).unwrap();
+    assert_eq!(
+        view["objects"]["victim"]["hp"], 3,
+        "the proposed damage was actually prevented"
+    );
+    assert_eq!(
+        view["P2"]["field"],
+        json!(["victim", "untouched"]),
+        "a fully prevented hit does not qualify"
+    );
+}
+
+#[test]
+fn a_departure_condition_reads_a_later_banish_at_resolution() {
+    let mut board = position_with(|initial| {
+        initial["players"]["P1"]["zones"]["field"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"id":"reader","card":"unit-amulet"}));
+    });
+    let reader = lowerer().lower(&equipment_played::tree(&departure(&json!({"event":"banished","window":"this_turn","who":"self","from":"ex","sel":{"name":"魔法のアイテム"}})), "unit-amulet")).unwrap().remove("unit-amulet").unwrap();
+    board.load_internal_card("unit-amulet", &reader).unwrap();
+    activate_line(&mut board, "s", "unit-follower", 10);
+    let question = board.internal_pending_choice().unwrap().unwrap();
+    let InputDomain::Pending(options) = &question.domain else {
+        panic!("two departure occurrences")
+    };
+    assert_eq!(
+        options.len(),
+        2,
+        "the source leaves before either occurrence resolves"
+    );
+    let producer = options
+        .iter()
+        .find(|option| option.card == "unit-follower")
+        .unwrap();
+    resolved(
+        board
+            .answer_internal_card(
+                question.actor,
+                question.token,
+                Answer::Pending(producer.handle),
+            )
+            .unwrap(),
+    );
+    board.resume_internal_card().unwrap();
+    assert_eq!(
+        board.projection(View::Referee).unwrap()["P1"]["ex"],
+        json!([]),
+        "the later pending producer really banished the item"
+    );
+    let question = board.internal_pending_choice().unwrap().unwrap();
+    let InputDomain::Pending(options) = &question.domain else {
+        panic!("the remaining departure reader")
+    };
+    assert_eq!(
+        options.len(),
+        1,
+        "only the previously created reader remains"
+    );
+    resolved(
+        board
+            .answer_internal_card(
+                question.actor,
+                question.token,
+                Answer::Pending(options[0].handle),
+            )
+            .unwrap(),
+    );
+    board.resume_internal_card().unwrap();
+    assert_eq!(
+        board.projection(View::Referee).unwrap()["P1"]["hand"],
+        json!(["d0"]),
+        "the guard is read at resolution, after pending generation"
+    );
+}
+
 fn rejected(raw: CardProgram) {
     if let Ok(program) = WellFormedCardProgram::check(raw) {
         let mut board = Game::new(
@@ -563,6 +754,65 @@ fn raw_banish_history_cannot_change_its_snapshot_scope_or_execution_window() {
         }
         rejected(raw);
     }
+}
+
+#[test]
+fn evolution_keeps_the_committed_damage_history_of_the_same_object() {
+    let mut tree = equipment_played::tree(&json!({"evolve":{"cost":{"pp":1}}}), "unit-follower");
+    let mut hit = equipment_played::tree(&json!({"activate":{"cost":{"pp":0},"do":[{"damage":{"to":{"who":"self","zone":"field","kind":"follower"},"n":1}}]}}), "unit-follower")["cards"]["unit-follower"]["abilities"][0].clone();
+    hit["line"] = json!(2);
+    hit["sources"][0]["ability_scope"] = json!("damage_before_evolution");
+    tree["cards"]["unit-follower"]["abilities"]
+        .as_array_mut()
+        .unwrap()
+        .push(hit);
+    let program = lowerer()
+        .lower(&tree)
+        .unwrap()
+        .remove("unit-follower")
+        .unwrap();
+    let damage = program
+        .card()
+        .abilities
+        .iter()
+        .find(|ability| {
+            matches!(
+                ability.node.source.origin,
+                AbilityOrigin::Printed { line: Nat(2), .. }
+            )
+        })
+        .unwrap()
+        .node
+        .id;
+    let mut board = evolution::position(1, &program, &card(vec![]));
+    resolved(
+        board
+            .activate_internal_card("s", damage, PlayerId { seat: 1 })
+            .unwrap(),
+    );
+    board.resume_internal_card().unwrap();
+    assert_eq!(
+        board.projection(View::Referee).unwrap()["objects"]["s"]["hp"],
+        2,
+        "a real ability commits damage before evolution"
+    );
+    board
+        .internal_rule_action(&json!({"do":"evolve","source":"s","evolve_card":"e","pay":{"pp":1}}))
+        .unwrap();
+    let view = board.projection(View::Referee).unwrap();
+    assert_eq!(
+        view["P1"]["evolution"],
+        json!(["e"]),
+        "the printed one-PP evolution actually completed"
+    );
+    assert_eq!(
+        view["objects"]["s"]["hp"], 4,
+        "evolution preserves the actual one damage on five life"
+    );
+    assert_eq!(
+        view["objects"]["s"]["damaged_this_turn"], true,
+        "the same object retains its committed history"
+    );
 }
 
 #[test]

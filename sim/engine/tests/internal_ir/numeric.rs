@@ -129,6 +129,75 @@ fn combined_add_has_one_fact_per_subject_per_instruction_and_zero_has_none() {
 }
 
 #[test]
+fn target_generation_is_fixed_and_source_leaving_does_not_cancel_add() {
+    for seat in [1, 2] {
+        let mut position = setup(seat, json!([]));
+        let actor = if seat == 1 { "P1" } else { "P2" };
+        position["players"][actor]["zones"]["hand"] = json!([]);
+        position["players"][actor]["zones"]["field"] = json!([{"id":"s","card":"unit-spell"}]);
+        let mut game =
+            Game::new(catalog(), &position, &Value::Null, &Value::Null, "numeric").unwrap();
+        let target = CaptureRef {
+            binding: Binding::new(2, ScopeId(1)),
+        };
+        let program = checked(vec![
+            node(Node::Capture {
+                capture: Capture::Objects {
+                    at: CaptureTime::AtResolution { scope: ScopeId(1) },
+                    value: Selector::Zone {
+                        players: players(PlayerRelation::Opponents),
+                        zone: ZoneKind::Field,
+                        view: SelectionView::Current {},
+                        binding: Binding::new(9, ScopeId(120)),
+                        predicate: Box::new(Expr::Literal(Bool(true))),
+                    },
+                    into: target.clone(),
+                },
+            }),
+            movement::put(
+                1,
+                Selector::Objects {
+                    objects: vec![ObjectOperand::SourceHolder {}],
+                },
+                OwnerZone::Cemetery,
+            ),
+            modify(
+                2,
+                Selector::Captured {
+                    reference: target.clone(),
+                },
+                pair(1, 1),
+                DurationEnd::NoTemporalExpiry {},
+            ),
+            movement::put(
+                3,
+                Selector::Captured {
+                    reference: target.clone(),
+                },
+                OwnerZone::Cemetery,
+            ),
+            modify(
+                4,
+                Selector::Captured { reference: target },
+                pair(10, 10),
+                DurationEnd::NoTemporalExpiry {},
+            ),
+        ]);
+        let progress = game
+            .execute_internal(&program, &source("CP02-007"), context(seat))
+            .unwrap();
+        assert_eq!(changes(&progress).len(), 1);
+        assert!(
+            matches!(&progress.receipts[&ReceiptId(4)], InstructionOutcome::Modified { effect: None, subjects } if subjects.is_empty())
+        );
+        let projection = game.projection(View::Referee).unwrap();
+        assert_eq!(projection["objects"]["s"]["generation"], 1);
+        assert_eq!(projection["objects"]["f"]["generation"], 1);
+        assert_eq!(projection["objects"]["f"]["power"], 2);
+    }
+}
+
+#[test]
 fn numeric_effects_survive_save_and_repeated_queries_without_new_events() {
     for seat in [1, 2] {
         let mut game = game(seat, 1);
@@ -239,6 +308,34 @@ fn overflow_and_invalid_subject_restore_every_authority_field() {
             &progress.receipts[&ReceiptId(1)],
             InstructionOutcome::Modified { effect: None, .. }
         ));
+    }
+}
+
+#[test]
+fn unsupported_numeric_shapes_are_rejected_in_dead_branches_before_draw() {
+    for seat in [1, 2] {
+        let step = modify(
+            2,
+            zone(ZoneKind::Field, 130),
+            CharacteristicPatch::Numeric {
+                stat: Stat::Attack,
+                change: NumericChange::Set {
+                    amount: Expr::Literal(Int(-1)),
+                },
+            },
+            DurationEnd::NoTemporalExpiry {},
+        );
+        let program = checked(vec![
+            draw(1, 1),
+            node(Node::Control {
+                control: Control::If {
+                    condition: Expr::Literal(Bool(false)),
+                    then_body: body(2, vec![step]),
+                    else_body: None,
+                },
+            }),
+        ]);
+        unchanged(&mut game(seat, 2), &program, seat);
     }
 }
 
@@ -353,6 +450,49 @@ fn observations_mark_live_numeric_layers_without_internal_state() {
 }
 
 #[test]
+fn zero_life_waits_for_the_resolution_end_rule_check_and_added_life_absorbs_damage() {
+    for seat in [1, 2] {
+        let (_, opponent, _) = seats(seat);
+        let mut negative = game(seat, 0);
+        let progress = run(&mut negative, vec![buff(1, 0, -3), buff(2, 1, 0)], seat);
+        let facts = changes(&progress);
+        assert_eq!(facts.len(), 2);
+        assert_eq!(facts[0].event.facets.first.property, Stat::Life);
+        assert_eq!(facts[0].event.facets.first.after, Int(0));
+        // Zero life is not cleaned up between instructions, so the follower remains a subject.
+        assert_eq!(facts[1].event.facets.first.property, Stat::Attack);
+        assert_eq!(facts[1].event.facets.first.after, Int(3));
+        let projection = negative.projection(View::Referee).unwrap();
+        assert_eq!(projection[opponent]["field"].as_array().unwrap().len(), 0);
+        assert_eq!(projection["objects"]["f"]["generation"], 1);
+        let mut board = game(seat, 0);
+        run(
+            &mut board,
+            vec![
+                modify(
+                    1,
+                    zone(ZoneKind::Field, 170),
+                    pair(0, 2),
+                    DurationEnd::NoTemporalExpiry {},
+                ),
+                damage(
+                    2,
+                    RecipientSet::Objects {
+                        objects: zone(ZoneKind::Field, 171),
+                    },
+                    3,
+                ),
+            ],
+            seat,
+        );
+        let projection = board.projection(View::Referee).unwrap();
+        assert_eq!(projection[opponent]["field"].as_array().unwrap().len(), 1);
+        assert_eq!(projection["objects"]["f"]["hp"], 2);
+        assert_eq!(projection["objects"]["f"]["damage"], 3);
+    }
+}
+
+#[test]
 fn effective_source_reads_follow_earlier_instructions_and_reject_stale_or_other_views() {
     for seat in [1, 2] {
         let mut game = follower_source(seat);
@@ -423,6 +563,58 @@ fn effective_source_reads_follow_earlier_instructions_and_reject_stale_or_other_
                 },
             })]);
             unchanged(&mut follower_source(seat), &program, seat);
+        }
+    }
+}
+
+#[test]
+fn numeric_and_permission_end_resolution_share_the_closed_body_boundary() {
+    for seat in [1, 2] {
+        let program = |end: DurationEnd, dead: bool| {
+            let numeric = modify(2, zone(ZoneKind::Field, 201), pair(1, 1), end);
+            let numeric = if dead {
+                node(Node::Control {
+                    control: Control::If {
+                        condition: Expr::Literal(Bool(false)),
+                        then_body: body(2, vec![numeric]),
+                        else_body: None,
+                    },
+                })
+            } else {
+                numeric
+            };
+            checked(vec![
+                movement::protection(1, zone(ZoneKind::Field, 200), movement::effect_cause()),
+                numeric,
+            ])
+        };
+        for dead in [false, true] {
+            let mut transient = game(seat, 0);
+            let progress = transient
+                .execute_internal(
+                    &program(DurationEnd::EndResolution {}, dead),
+                    &source("synthetic"),
+                    context(seat),
+                )
+                .unwrap();
+            assert!(progress.complete);
+            assert_eq!(changes(&progress).len(), usize::from(!dead));
+            assert_eq!(
+                transient.projection(View::Referee).unwrap()["objects"]["f"]["power"],
+                2
+            );
+            let mut control = game(seat, 0);
+            control
+                .execute_internal(
+                    &program(DurationEnd::NoTemporalExpiry {}, dead),
+                    &source("synthetic"),
+                    context(seat),
+                )
+                .unwrap();
+            assert_eq!(
+                control.projection(View::Referee).unwrap()["objects"]["f"]["power"],
+                if dead { 2 } else { 3 }
+            );
         }
     }
 }

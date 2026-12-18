@@ -1,5 +1,5 @@
 use super::*;
-use sve_engine::game::internal::{DecisionView, InputDomain};
+use sve_engine::game::internal::{DecisionView, InputDomain, SearchAnswer};
 
 fn tree(choice: &Value, action: &Value) -> Value {
     let mut tree = fanfare::expanded::tree().clone();
@@ -16,6 +16,82 @@ fn awaiting(play: CardPlay) -> DecisionView {
         panic!("resolution choice")
     };
     question
+}
+
+#[test]
+fn resolution_exact_choice_uses_available_field_objects_and_keeps_payment() {
+    let programs = lowerer()
+        .lower(&tree(
+            &json!({"bind":"t","from":{"who":"opp","zone":"field","kind":"follower"},"n":2}),
+            &json!({"damage":{"to":"t","n":1}}),
+        ))
+        .unwrap();
+    for count in [0_u64, 1] {
+        let mut initial = setup(1, json!([]));
+        initial["players"]["P1"]["zones"]["hand"] = json!([]);
+        initial["players"]["P1"]["pp"] = json!({"current":10,"max":10});
+        initial["players"]["P1"]["zones"]["field"] = json!([{"id":"s","card":"unit-follower"}]);
+        initial["players"]["P2"]["zones"]["field"] = json!(
+            (0..count)
+                .map(|n| json!({"id":format!("enemy{n}"),"card":"unit-follower"}))
+                .collect::<Vec<_>>()
+        );
+        let mut game = Game::new(
+            catalog(),
+            &initial,
+            &Value::Null,
+            &Value::Null,
+            "resolution-count",
+        )
+        .unwrap();
+        game.load_internal_card("unit-follower", &programs["unit-follower"])
+            .unwrap();
+        let question = awaiting(
+            game.activate_internal_card("s", AbilityId(1), PlayerId { seat: 1 })
+                .unwrap(),
+        );
+        let InputDomain::Targets(domain) = &question.domain else {
+            panic!("field choice")
+        };
+        assert_eq!(domain.members.len(), usize::try_from(count).unwrap());
+        assert_eq!(domain.cardinality.minimum, Nat(count));
+        assert_eq!(
+            game.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
+            9
+        );
+        let before = format!("{game:?}");
+        game.answer_internal_card(
+            PlayerId { seat: 2 },
+            question.token,
+            Answer::Targets(vec![]),
+        )
+        .unwrap_err();
+        assert!(
+            format!("{game:?}") == before,
+            "invalid answers preserve authority state"
+        );
+        if count == 1 {
+            game.answer_internal_card(question.actor, question.token, Answer::Targets(vec![]))
+                .unwrap_err();
+            assert!(
+                format!("{game:?}") == before,
+                "an available required object cannot be omitted"
+            );
+        }
+        resolved(
+            game.answer_internal_card(
+                question.actor,
+                question.token,
+                Answer::Targets((0..count).collect()),
+            )
+            .unwrap(),
+        );
+        let state = game.projection(View::Referee).unwrap();
+        assert_eq!(state["P1"]["pp"]["current"], 9);
+        if count == 1 {
+            assert_eq!(state["objects"]["enemy0"]["damage"], 1);
+        }
+    }
 }
 
 #[test]
@@ -91,6 +167,47 @@ fn resolution_choice_cannot_replace_an_existing_observation_binding() {
 }
 
 #[test]
+fn exact_distinct_name_resolution_uses_the_largest_compatible_selection() {
+    let programs = lowerer().lower(&tree(
+        &json!({"bind":"t","from":{"who":"opp","zone":"field","name":"unit-follower"},"n":2,"distinct_by":"name"}),
+        &json!({"damage":{"to":"t","n":1}}),
+    )).unwrap();
+    let mut initial = setup(1, json!([]));
+    initial["players"]["P1"]["zones"]["hand"] = json!([]);
+    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"s","card":"unit-follower"}]);
+    initial["players"]["P2"]["zones"]["field"] = json!([{"id":"first","card":"unit-follower"},{"id":"second","card":"unit-follower"},{"id":"unrelated","card":"unit-amulet"}]);
+    let mut game = Game::new(
+        catalog(),
+        &initial,
+        &Value::Null,
+        &Value::Null,
+        "distinct-shortage",
+    )
+    .unwrap();
+    game.load_internal_card("unit-follower", &programs["unit-follower"])
+        .unwrap();
+    game.load_internal_card("unit-amulet", &card(vec![]))
+        .unwrap();
+    let question = awaiting(
+        game.activate_internal_card("s", AbilityId(1), PlayerId { seat: 1 })
+            .unwrap(),
+    );
+    let InputDomain::Targets(domain) = &question.domain else {
+        panic!("named targets");
+    };
+    assert_eq!(
+        domain.members.len(),
+        2,
+        "exact names exclude the unrelated amulet"
+    );
+    assert_eq!(domain.cardinality.minimum, Nat(1));
+    resolved(
+        game.answer_internal_card(question.actor, question.token, Answer::Targets(vec![0]))
+            .unwrap(),
+    );
+}
+
+#[test]
 fn optional_body_can_choose_targets_but_cannot_export_a_conditional_binding() {
     let mut input = tree(
         &json!({"bind":"outer","from":{"who":"opp","zone":"field","kind":"follower"},"upto":1}),
@@ -108,6 +225,73 @@ fn optional_body_can_choose_targets_but_cannot_export_a_conditional_binding() {
         lowerer().lower(&input).is_err(),
         "declined optional body cannot provide an outer binding"
     );
+}
+
+#[test]
+fn optional_search_is_asked_only_after_acceptance_and_keeps_the_outer_continuation() {
+    let mut input = tree(
+        &json!({"bind":"unused","from":{"who":"opp","zone":"field","kind":"follower"},"upto":1}),
+        &json!({"optional":{"do":[{"search":{"sel":{"who":"self","zone":"deck","kind":"follower"},"n":1,"to":"hand"}}]}}),
+    );
+    let steps = input["cards"]["unit-follower"]["abilities"][0]["activate"]["do"]
+        .as_array_mut()
+        .unwrap();
+    steps.remove(0);
+    steps.push(json!({"life":{"who":"self","delta":1}}));
+    let programs = lowerer().lower(&input).unwrap();
+    for accept in [false, true] {
+        let mut initial = setup(1, json!([]));
+        initial["players"]["P1"]["zones"]["hand"] = json!([]);
+        initial["players"]["P1"]["leader"]["life"] = json!(10);
+        initial["players"]["P1"]["pp"] = json!({"current":10,"max":10});
+        initial["players"]["P1"]["zones"]["field"] =
+            json!([{"id":"source","card":"unit-follower"}]);
+        initial["players"]["P1"]["zones"]["deck"] = json!([{"id":"found","card":"unit-follower"}]);
+        let mut game = Game::new(
+            catalog(),
+            &initial,
+            &Value::Null,
+            &Value::Null,
+            "optional-search",
+        )
+        .unwrap();
+        game.load_internal_card("unit-follower", &programs["unit-follower"])
+            .unwrap();
+        let choice = awaiting(
+            game.activate_internal_card("source", AbilityId(1), PlayerId { seat: 1 })
+                .unwrap(),
+        );
+        let mut play = game
+            .answer_internal_card(
+                choice.actor,
+                choice.token,
+                Answer::Integer(Nat(u64::from(accept))),
+            )
+            .unwrap();
+        if accept {
+            let search = awaiting(play);
+            assert!(matches!(search.domain, InputDomain::Search(_)));
+            assert_eq!(
+                game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
+                10
+            );
+            play = game
+                .answer_internal_card(
+                    search.actor,
+                    search.token,
+                    Answer::Search(SearchAnswer::Ungrouped(vec![0])),
+                )
+                .unwrap();
+        }
+        assert!(matches!(play, CardPlay::Resolved(_)));
+        let state = game.projection(View::Referee).unwrap();
+        assert_eq!(state["P1"]["leader"]["life"], 11);
+        assert_eq!(
+            state["P1"]["hand"],
+            if accept { json!(["found"]) } else { json!([]) }
+        );
+        assert_eq!(state["P1"]["pp"]["current"], 9);
+    }
 }
 
 #[test]

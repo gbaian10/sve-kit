@@ -59,6 +59,37 @@ fn finish_pending(game: &mut Game) {
 }
 
 #[test]
+fn opponent_fanfare_is_suppressed_for_followers_and_amulets_but_entry_observers_still_trigger() {
+    let programs = lowerer().lower(&tree()).unwrap();
+    for kind in ["unit-follower", "unit-amulet"] {
+        for (aura_seat, silenced, expected) in [(1, false, 23), (2, false, 22), (2, true, 23)] {
+            let mut initial = setup(1, json!([]));
+            initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"incoming","card":kind}]);
+            for seat in ["P1", "P2"] {
+                initial["players"][seat]["zones"]["field"] = json!([]);
+            }
+            initial["players"][format!("P{aura_seat}")]["zones"]["field"] =
+                json!([{"id":"aura","card":"unit-other-follower","state":{"silenced":silenced}}]);
+            let mut game = position(&programs, &initial);
+            assert!(matches!(
+                game.play_internal_card("incoming", PlayerId { seat: 1 })
+                    .unwrap(),
+                CardPlay::Entered(_)
+            ));
+            finish_pending(&mut game);
+            let state = game.projection(View::Referee).unwrap();
+            assert_eq!(state["P1"]["leader"]["life"], expected);
+            assert!(
+                state["P1"]["field"]
+                    .as_array()
+                    .unwrap()
+                    .contains(&json!("incoming"))
+            );
+        }
+    }
+}
+
+#[test]
 fn prohibition_is_captured_at_entry_before_the_mother_removes_its_provider() {
     for before_removal in [false, true] {
         let mut input = tree();

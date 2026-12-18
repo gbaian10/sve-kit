@@ -1,5 +1,63 @@
 use super::*;
 
+fn restriction() -> Located<Ability> {
+    let mut located = ability(2, vec![]);
+    let ability = &mut located.node;
+    ability.kind = AbilityKind::Static;
+    ability.play = None;
+    ability.body = None;
+    let objects = Selector::Objects {
+        objects: vec![ObjectOperand::SourceHolder {}],
+    };
+    ability.declarations = vec![Effect::Permission {
+        subject: PermissionSubject::Objects {
+            objects: objects.clone(),
+        },
+        action: ActionPattern::Destroy {
+            objects,
+            cause: CausePattern::Effect {
+                source: EffectSource::Any {},
+            },
+        },
+        polarity: Polarity::Forbid,
+        condition: Expr::Literal(Bool(true)),
+        duration: Duration {
+            end: DurationEnd::NoTemporalExpiry {},
+            anchor: TimeAnchor::Installation {},
+            usage: None,
+            intervals: vec![],
+        },
+        rule: RuleId(133),
+    }];
+    located
+}
+
+#[test]
+fn printed_destruction_prohibition_returns_an_empty_success_set() {
+    let action = Action::Destroy {
+        objects: Selector::Objects {
+            objects: vec![ObjectOperand::SourceHolder {}],
+        },
+    };
+    let mut game = position_with_card(
+        1,
+        &card(vec![
+            ability(1, vec![instruction(1, action)]),
+            restriction(),
+        ]),
+    );
+    let result = activate(&mut game, 1);
+    assert!(result.progress.receipts.values().any(|outcome| matches!(outcome, InstructionOutcome::Destroy(outcome) if outcome.successful.is_empty())), "immunity records an attempted destruction without a successful member");
+    game.resume_internal_card().unwrap();
+    assert!(
+        game.projection(View::Referee).unwrap()["P1"]["field"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("s")),
+        "the protected holder stays on the field"
+    );
+}
+
 fn lowering_tree(head: &Value) -> Value {
     let mut tree = fanfare::expanded::tree().clone();
     let mut entry = tree["cards"]["BP08-038"]["abilities"][0].clone();

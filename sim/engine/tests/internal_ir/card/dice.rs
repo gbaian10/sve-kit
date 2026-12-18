@@ -122,6 +122,45 @@ fn multiple_reroll_sources_stack_and_invalid_answers_preserve_the_choice() {
 }
 
 #[test]
+fn following_text_reads_the_replacement_value() {
+    let hit = instruction(
+        11,
+        Action::Damage {
+            recipients: RecipientSet::Leaders {
+                players: players(PlayerRelation::Opponents),
+            },
+            amount: DamageAmount::Uniform {
+                amount: Expr::Compute(Box::new(IntOperation::FromNat {
+                    value: Expr::Bound(Binding::new(20, ScopeId(1))),
+                })),
+            },
+            flags: DamageFlags::Ability,
+            source: ObjectView::Current {
+                object: Box::new(ObjectOperand::SourceHolder {}),
+            },
+            batch: BatchPolicy::Instruction {},
+        },
+    );
+    let program = card(vec![ability(1, vec![roll(1), hit]), reroll()]);
+    let mut game = position_with_card(1, &program);
+    let question = waiting(
+        game.activate_internal_card("s", AbilityId(1), PlayerId { seat: 1 })
+            .unwrap(),
+    );
+    let done = resolved(answer(&mut game, &question, 1));
+    let damage = done
+        .progress
+        .facts
+        .iter()
+        .filter_map(|fact| match fact {
+            Fact::Damage(event) => Some(event.amount.0.get()),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(damage, vec![2]);
+}
+
+#[test]
 fn unadmitted_roller_is_rejected_before_any_random_draw() {
     let mut step = roll(1);
     if let Node::Instruction { instruction } = &mut step.node {

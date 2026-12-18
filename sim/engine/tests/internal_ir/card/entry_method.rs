@@ -1,4 +1,5 @@
 use super::*;
+use sve_engine::game::internal::InputDomain;
 
 fn candidate(by: &str) -> Value {
     let mut tree = fanfare::expanded::tree().clone();
@@ -11,6 +12,93 @@ fn candidate(by: &str) -> Value {
     definition["abilities"] = json!([ability]);
     tree["cards"] = json!({"unit-follower":definition});
     tree
+}
+
+#[test]
+fn entry_method_condition_keeps_the_entry_fact_after_its_source_leaves() {
+    let mut tree = candidate("ability");
+    let mut departure = tree["cards"]["unit-follower"]["abilities"][0].clone();
+    departure["line"] = json!(2);
+    departure["fanfare"] = json!({"do":[{"move":{"ref":"this","to":"cemetery"}}]});
+    tree["cards"]["unit-follower"]["abilities"]
+        .as_array_mut()
+        .unwrap()
+        .push(departure);
+    let cards = lowerer().lower(&tree).unwrap();
+    let mut abilities = cards["unit-follower"].card().abilities.clone();
+    for (entry, line) in abilities.iter_mut().zip(1_u64..) {
+        entry.source = source("unit-follower");
+        entry.source.fragment = None;
+        entry.source.line = u32::try_from(line).unwrap();
+        if let AbilityOrigin::Keyword { origin, .. } = &mut entry.node.source.origin {
+            **origin = AbilityOrigin::Printed {
+                face: FaceId("0".into()),
+                line: Nat(line),
+            };
+        }
+        locate_steps(
+            &mut entry.node.body.as_mut().unwrap().steps,
+            &entry.source,
+            &entry.node.source,
+        );
+    }
+    abilities.push(ability(
+        9,
+        vec![entry::enter(90, entry::own_zone(ZoneKind::Cemetery, 9))],
+    ));
+    let mut initial = setup(1, json!([]));
+    initial["players"]["P1"]["zones"]["hand"] = json!([]);
+    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"s","card":"unit-follower"}]);
+    initial["players"]["P1"]["zones"]["cemetery"] =
+        json!([{"id":"incoming","card":"unit-follower"}]);
+    initial["players"]["P1"]["zones"]["deck"] = json!([{"id":"drawn","card":"unit-spell"}]);
+    let mut game = Game::new(
+        catalog(),
+        &initial,
+        &Value::Null,
+        &Value::Null,
+        "entry-frozen",
+    )
+    .unwrap();
+    game.load_internal_card("unit-follower", &card(abilities))
+        .unwrap();
+    game.load_internal_card("unit-spell", &card(vec![]))
+        .unwrap();
+    resolved(
+        game.activate_internal_card("s", AbilityId(9), PlayerId { seat: 1 })
+            .unwrap(),
+    );
+    game.resume_internal_card().unwrap();
+    let question = game.internal_pending_choice().unwrap().unwrap();
+    let InputDomain::Pending(options) = &question.domain else {
+        panic!("missing pending entry triggers")
+    };
+    let departure = options
+        .iter()
+        .find(|option| option.line == 2)
+        .unwrap()
+        .handle;
+    resolved(
+        game.answer_internal_card(question.actor, question.token, Answer::Pending(departure))
+            .unwrap(),
+    );
+    game.resume_internal_card().unwrap();
+    let question = game.internal_pending_choice().unwrap().unwrap();
+    resolved(
+        game.answer_internal_card(question.actor, question.token, Answer::Pending(1))
+            .unwrap(),
+    );
+    let state = game.projection(View::Referee).unwrap();
+    assert_eq!(
+        state["P1"]["cemetery"],
+        json!(["incoming"]),
+        "the holder already left"
+    );
+    assert_eq!(
+        state["P1"]["hand"],
+        json!(["drawn"]),
+        "the older matched entry fact remains authoritative"
+    );
 }
 
 #[test]

@@ -80,6 +80,61 @@ fn selection_captures_reject_unknown_groups_wrong_anchors_and_multiple_targets()
 }
 
 #[test]
+fn selection_captures_count_distinct_original_costs_of_the_whole_public_selection() {
+    for (members, expected) in [(vec![0, 1], 19_u8), (vec![0, 2], 18)] {
+        let mut tree = tree();
+        tree["cards"]["SD03-005"]["abilities"][0]["spell"] = json!({
+            "targets":[{"bind":"chosen","from":{"who":"self","zone":"field","kind":"follower"},"n":2}],
+            "do":[{"damage":{"to":{"leader":"self"},"n":{
+                "at":"selection","selection":"chosen","value":{"distinct_orig_costs":{"in":"chosen"}}
+            }}}]
+        });
+        let cards = lowerer()
+            .lower_with_printed_costs(&tree, &BTreeMap::from([("SD03-005".to_owned(), Nat(1))]))
+            .unwrap();
+        let (catalog, mut initial) = fanfare::fragment_setup(
+            1,
+            "SD03-005",
+            10,
+            json!([{ "id": "catalog-a", "card": "BP01-037" }, { "id": "catalog-b", "card": "BP01-118" }]),
+        );
+        initial["players"]["P1"]["zones"]["field"] = json!([
+            {"id":"a","card":"BP01-037","state":{"cost":9}},
+            {"id":"b","card":"BP01-037","state":{"cost":0}},
+            {"id":"c","card":"BP01-118"}
+        ]);
+        let mut board = Game::new(
+            catalog,
+            &initial,
+            &Value::Null,
+            &Value::Null,
+            "selected-costs",
+        )
+        .unwrap();
+        board
+            .load_internal_card("SD03-005", &cards["SD03-005"])
+            .unwrap();
+        for number in ["BP01-037", "BP01-118"] {
+            board.load_internal_card(number, &card(vec![])).unwrap();
+        }
+        let CardPlay::Awaiting(question) =
+            board.play_internal_card("s", PlayerId { seat: 1 }).unwrap()
+        else {
+            panic!("two public objects");
+        };
+        resolved(
+            board
+                .answer_internal_card(question.actor, question.token, Answer::Targets(members))
+                .unwrap(),
+        );
+        assert_eq!(
+            board.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
+            expected
+        );
+    }
+}
+
+#[test]
 fn source_link_history_rejects_other_recipients_sources_windows_and_movement_events() {
     let mut tree = fanfare::expanded::tree().clone();
     let mut observer = tree["cards"]["BP01-041"].clone();

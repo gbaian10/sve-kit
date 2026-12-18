@@ -1,5 +1,6 @@
 use super::exchange::{candidate, initial, lower};
 use super::*;
+use sve_engine::game::internal::{Answer, InputDomain};
 
 fn observer(resource: &str, installed: bool) -> WellFormedCardProgram {
     let static_head = json!({"static":{
@@ -94,4 +95,51 @@ fn exchange_rejects_live_pp_dependent_ward_before_payment_for_printed_and_instal
         );
         transactions::assert_restored(&game, &origin);
     }
+}
+
+#[test]
+fn exchange_allows_pp_max_dependent_ward_and_reads_current_pp_only_when_the_pending_body_resolves()
+{
+    let mut game = position("pp_max", false);
+    let CardPlay::Awaiting(accept) = game.play_internal_card("s", PlayerId { seat: 1 }).unwrap()
+    else {
+        panic!("exchange acceptance")
+    };
+    let CardPlay::Awaiting(materials) = game
+        .answer_internal_card(accept.actor, accept.token, Answer::OptionalCost(true))
+        .unwrap()
+    else {
+        panic!("material choice")
+    };
+    resolved(
+        game.answer_internal_card(
+            materials.actor,
+            materials.token,
+            Answer::CostMaterials(vec![0]),
+        )
+        .unwrap(),
+    );
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
+        10
+    );
+    game.resume_internal_card().unwrap();
+    let pending = game.internal_pending_choice().unwrap().unwrap();
+    let InputDomain::Pending(options) = &pending.domain else {
+        panic!("the committed Ward departure")
+    };
+    assert_eq!(options.len(), 1);
+    resolved(
+        game.answer_internal_card(
+            pending.actor,
+            pending.token,
+            Answer::Pending(options[0].handle),
+        )
+        .unwrap(),
+    );
+    game.resume_internal_card().unwrap();
+    let after = game.projection(View::Referee).unwrap();
+    assert_eq!(after["P1"]["pp"]["current"], 2);
+    assert_eq!(after["P1"]["leader"]["life"], 11);
+    assert!(game.internal_pending_choice().unwrap().is_none());
 }

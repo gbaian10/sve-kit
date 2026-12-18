@@ -3,6 +3,7 @@ mod selection;
 pub(super) use selection::{choose as choose_selection, search as choose_search};
 
 use super::*;
+use sve_battle_contract::{BattleInput, QuestionId, Seat, event::ResultReason};
 use sve_engine::game::player::{
     Command, Input, MainActionAnswer, MainIntentKind, Question, QuestionShape, Submission,
     SubmissionKind, Viewer,
@@ -166,6 +167,81 @@ fn player_pipeline_fault_rolls_back_the_play_without_a_rules_defeat() {
             true
         );
     }
+}
+
+#[test]
+fn player_pipeline_waiting_opponent_can_concede_without_a_token() {
+    let mut game = game(1, 3);
+    game.execute_internal(
+        &checked(vec![draw(1, 1), up_to(2, 1)]),
+        &source("synthetic"),
+        context(1),
+    )
+    .unwrap();
+    assert!(matches!(game.input(Viewer::P2), Input::Waiting(_)));
+    let result = game.submit_player(Viewer::P2, Command::Concede);
+    assert_eq!(result.kind, SubmissionKind::Applied);
+    assert_eq!(
+        result.input,
+        Input::Finished {
+            winner: Some(Viewer::P1)
+        }
+    );
+    assert_eq!(game.input(Viewer::P1), result.input);
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P1"]["hand"],
+        json!(["s", "d0"])
+    );
+    let before = exact_authority(&game);
+    assert_eq!(
+        game.submit_player(Viewer::P1, Command::Concede).kind,
+        SubmissionKind::Rejected
+    );
+    assert_eq!(exact_authority(&game), before);
+}
+
+#[test]
+fn player_pipeline_failed_draw_ends_by_rules_after_the_answer() {
+    let mut game = Game::new(
+        base_catalog().unwrap(),
+        &setup(1, json!([])),
+        &Value::Null,
+        &Value::Null,
+        "terminal",
+    )
+    .unwrap();
+    game.execute_internal(
+        &checked(vec![up_to(1, 1)]),
+        &source("synthetic"),
+        context(1),
+    )
+    .unwrap();
+    let result = answer(
+        &mut game,
+        Viewer::P1,
+        Answer::Stepwise(StepwiseAnswer::Continue),
+    );
+    assert_eq!(result.kind, SubmissionKind::Applied);
+    assert_eq!(
+        result.input,
+        Input::Finished {
+            winner: Some(Viewer::P2)
+        }
+    );
+    let wire = game
+        .battle_input(
+            Viewer::P1,
+            &QuestionId::new("finished".into()),
+            &base_references().unwrap(),
+        )
+        .unwrap();
+    assert_eq!(
+        wire.input(),
+        &BattleInput::Finished {
+            winner: Some(Seat::P2),
+            reason: ResultReason::Defeat,
+        }
+    );
 }
 
 // A host supplies its selected coordinates; this adapter never inspects authority state.

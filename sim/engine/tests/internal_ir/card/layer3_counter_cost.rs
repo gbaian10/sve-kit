@@ -14,6 +14,56 @@ fn input(shared: bool) -> Value {
 }
 
 #[test]
+fn zero_counter_payment_is_legal_and_fixed_cost_failure_precedes_declaration() {
+    let program = lowerer()
+        .lower(&input(false))
+        .unwrap()
+        .remove("unit-follower")
+        .unwrap();
+    for (count, pp) in [(0, 1), (3, 0)] {
+        let mut initial = setup(1, json!([]));
+        initial["players"]["P1"]["zones"]["hand"] = json!([]);
+        initial["players"]["P1"]["pp"] = json!({"current":pp,"max":pp});
+        initial["players"]["P1"]["zones"]["hand"] = json!([]);
+        initial["players"]["P1"]["zones"]["field"] =
+            json!([{"id":"s","card":"unit-follower","state":{"counters":{"test":count}}}]);
+        let mut game = evolution_linked_movement::loaded(&initial, &program);
+        let before = exact_authority(&game);
+        let play = game.activate_internal_card(
+            "s",
+            program.card().abilities[0].node.id,
+            PlayerId { seat: 1 },
+        );
+        if pp == 0 {
+            assert!(matches!(
+                play.unwrap_err(),
+                sve_engine::EngineFailure::IllegalPlay(_)
+            ));
+            assert_eq!(exact_authority(&game), before);
+        } else {
+            let CardPlay::Awaiting(q) = play.unwrap() else {
+                panic!("zero declaration");
+            };
+            assert_eq!(
+                q.domain,
+                InputDomain::Integer(Cardinality {
+                    minimum: Nat(0),
+                    maximum: Some(Nat(0))
+                })
+            );
+            resolved(
+                game.answer_internal_card(q.actor, q.token, Answer::Integer(Nat(0)))
+                    .unwrap(),
+            );
+            let state = game.projection(View::Referee).unwrap();
+            assert_eq!(state["P1"]["pp"]["current"], 0);
+            assert_eq!(state["objects"]["s"]["power"], 2);
+            assert_eq!(state["objects"]["s"]["hp"], 3);
+        }
+    }
+}
+
+#[test]
 fn repeated_counter_costs_and_fixed_parts_share_one_budget_and_refusals_restore_authority() {
     let mut value = input(true);
     value["cards"]["unit-follower"]["abilities"][0]["activate"]["cost"]["steps"] = json!([

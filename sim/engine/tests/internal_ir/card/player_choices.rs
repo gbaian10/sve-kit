@@ -301,6 +301,46 @@ fn a_later_stage_reads_each_players_own_earlier_choice() {
 }
 
 #[test]
+fn an_action_naming_the_effect_controller_keeps_that_player() {
+    // Every player discards the effect controller's hand: P2's hand is untouched.
+    let direct = json!([{"each_player":{"as":"p","stages":[
+        [{"discard":{"all":true,"who":"self"}}]
+    ]}}]);
+    let wrapped = json!([{"each_player":{"as":"p","stages":[
+        [{"if":{"cond":{"cmp":{"left":{"resource":{"who":"self","kind":"pp_max"}},"op":"ge","right":0}},
+            "then":[{"discard":{"all":true,"who":"self"}}]}}]
+    ]}}]);
+    for steps in [direct, wrapped] {
+        let (game, question) = play(
+            &steps,
+            (0, 0),
+            (cards("k", 2, "unit-spell"), cards("o", 2, "unit-spell")),
+        );
+        assert!(question.is_none());
+        let state = game.projection(View::Referee).unwrap();
+        assert_eq!(ids(&state, "P1", "hand"), Vec::<String>::new(), "{steps}");
+        assert_eq!(ids(&state, "P1", "cemetery"), ["k0", "k1"], "{steps}");
+        assert_eq!(ids(&state, "P2", "hand"), ["o0", "o1"], "{steps}");
+    }
+}
+
+#[test]
+fn independent_procedures_may_reuse_a_choice_name() {
+    let once = json!({"each_player":{"as":"p","stages":[[
+        {"choose":{"bind":"kept","from":{"who":"p","zone":"field","kind":"follower"},"n":1,"by":"p"}},
+        {"move":{"ref":{"who":"p","zone":"field","kind":"follower","except":{"in":"kept"}},"to":"cemetery"}}
+    ]]}});
+    let (mut game, question) = play(&json!([once, once]), (1, 1), (json!([]), json!([])));
+    let mut question = question;
+    while let Some(current) = question {
+        question = answer(&mut game, &current, vec![handles(&current)[0]]);
+    }
+    let state = game.projection(View::Referee).unwrap();
+    assert_eq!(ids(&state, "P1", "field").len(), 1);
+    assert_eq!(ids(&state, "P2", "field").len(), 1);
+}
+
+#[test]
 fn the_turn_player_chooses_first_even_when_it_is_not_the_effect_controller() {
     let programs = lowerer()
         .lower(&tree(
@@ -495,6 +535,39 @@ fn the_effect_controller_draws_each_players_own_hand_count() {
 }
 
 #[test]
+fn effect_controller_actions_and_dice_inside_a_procedure_keep_their_own_actor() {
+    for (steps, case) in [
+        (json!([{"extra_turn":{"who":"self"}}]), "extra turn"),
+        (json!([{"dice":{"bind":"die"}}]), "dice"),
+        (json!([{"win":{"who":"self"}}]), "win"),
+    ] {
+        let procedure = json!([{"each_player":{"as":"p","stages":[steps]}}]);
+        let programs = lowerer()
+            .lower(&tree("unit-follower", &json!({"fanfare":{"do":procedure}})))
+            .unwrap_or_else(|error| panic!("{case}: {error:?}"));
+        let body = programs["unit-follower"].card().abilities[0]
+            .node
+            .body
+            .clone()
+            .unwrap();
+        let Node::Control {
+            control: Control::EachPlayer { stages, .. },
+        } = &body.steps[0].node
+        else {
+            panic!("{case}: a player procedure");
+        };
+        let Node::Instruction { instruction } = &stages[0].body.steps[0].node else {
+            panic!("{case}: one stage instruction");
+        };
+        assert_eq!(
+            instruction.actor,
+            PlayerRef::Controller {},
+            "{case}: the effect controller still acts"
+        );
+    }
+}
+
+#[test]
 fn a_nested_procedure_shuffles_the_deck_its_action_names() {
     // Inside q's stage, `who: p` is the outer player, `who: q` the inner one, `self` the
     // effect controller; each shuffle is performed by exactly that player.
@@ -555,6 +628,108 @@ fn processing_tracks_the_real_participant_and_stage_round() {
         next.is_none(),
         "the actual procedure ends after both stages"
     );
+}
+
+fn parity_program() -> WellFormedCardProgram {
+    let life = json!({"leader_life":"p"});
+    lowerer()
+        .lower(&tree(
+            "unit-amulet",
+            &json!({"activate":{"cost":{"pp":0},"do":[
+                {"each_player":{"as":"p","stages":[[
+                    {"if":{
+                        "cond":{"cmp":{
+                            "left":{"minus":[life,{"times":[{"per":{"of":life,"unit":2}},2]}]},
+                            "op":"eq","right":1
+                        }},
+                        "then":[
+                            {"if":{
+                                "cond":{"cmp":{
+                                    "left":{"count":{"who":"p","zone":"field","kind":"follower"}},
+                                    "op":"ge","right":1
+                                }},
+                                "then":[
+                                    {"choose":{"bind":"buried","by":"p","from":{"who":"p","zone":"field","kind":"follower"},"n":1}},
+                                    {"move":{"ref":"buried","to":"cemetery"}}
+                                ]
+                            }},
+                            {"life":{"who":"p","delta":-1}}
+                        ],
+                        "else":[{"life":{"who":"p","delta":1}},{"draw":{"who":"p","n":1}}]
+                    }}
+                ]]}}
+            ]}}),
+        ))
+        .unwrap()
+        .remove("unit-amulet")
+        .unwrap()
+}
+
+#[test]
+fn each_player_reads_their_own_leader_life_for_the_parity_procedure() {
+    let program = parity_program();
+    let aura = event_paid_damage::aura_follower(vec![]);
+    for (odd, even, odd_seat, follower) in [("P1", "P2", 1, true), ("P2", "P1", 2, false)] {
+        let mut initial = setup(1, json!([]));
+        initial["players"]["P1"]["zones"]["field"] = json!([{"id":"source","card":"unit-amulet"}]);
+        initial["players"]["P2"]["zones"]["field"] = json!([]);
+        for player in ["P1", "P2"] {
+            initial["players"][player]["zones"]["hand"] = json!([]);
+            initial["players"][player]["zones"]["deck"] =
+                json!([{"id":format!("draw-{player}"),"card":"unit-spell"}]);
+        }
+        initial["players"][odd]["leader"]["life"] = json!(19);
+        initial["players"][even]["leader"]["life"] = json!(20);
+        if follower {
+            initial["players"][odd]["zones"]["field"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!({"id":"aura","card":"unit-follower"}));
+        }
+        let mut game = Game::new(
+            catalog(),
+            &initial,
+            &Value::Null,
+            &Value::Null,
+            "leader-parity",
+        )
+        .unwrap();
+        game.load_internal_card("unit-amulet", &program).unwrap();
+        game.load_internal_card("unit-follower", &aura).unwrap();
+        game.load_internal_card("unit-spell", &card(vec![]))
+            .unwrap();
+        let activated = game
+            .activate_internal_card(
+                "source",
+                program.card().abilities[0].node.id,
+                PlayerId { seat: 1 },
+            )
+            .unwrap();
+        let resolved = if follower {
+            let question = awaiting(activated);
+            assert_eq!(question.actor, PlayerId { seat: odd_seat });
+            let offered = handles(&question);
+            assert_eq!(offered.len(), 1);
+            resolved(
+                game.answer_internal_card(question.actor, question.token, Answer::Targets(offered))
+                    .unwrap(),
+            )
+        } else {
+            resolved(activated)
+        };
+        let state = game.projection(View::Referee).unwrap();
+        assert_eq!(state[odd]["leader"]["life"], 18);
+        assert_eq!(state[even]["leader"]["life"], 21);
+        assert_eq!(state[odd]["hand"], json!([]));
+        assert_eq!(state[even]["hand"], json!([format!("draw-{even}")]));
+        if follower {
+            assert_eq!(state[odd]["cemetery"], json!(["aura"]));
+            assert!(resolved.progress.facts.iter().any(
+                |fact| matches!(fact, Fact::Movement(movement) if movement.method == MoveMethod::Put
+                    && movement.from.kind == ZoneKind::Field)
+            ));
+        }
+    }
 }
 
 #[test]

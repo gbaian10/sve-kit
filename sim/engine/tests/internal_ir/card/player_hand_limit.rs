@@ -129,6 +129,18 @@ fn player_hand_limit_is_removed_for_the_rest_of_the_game_even_after_the_source_l
     assert_eq!(later["P1"]["cemetery"], after_ability["P1"]["cemetery"]);
 }
 
+#[test]
+fn player_hand_limit_rejects_changed_actor_lifetime_recipient_and_source_in_typed_ir() {
+    let input = evolution_linked_movement::tree(&[(
+        "activate",
+        json!({"cost":{"pp":0},"do":[
+            {"player_effect":{"who":"self","effect":{"hand_limit":"unlimited"},"until":"game"}}
+        ]}),
+    )]);
+    let programs = lowerer().lower(&input).unwrap();
+    assert_player_rule_rejects_mutations(&programs["unit-follower"]);
+}
+
 pub(super) fn assert_player_rule_rejects_mutations(program: &WellFormedCardProgram) {
     #[derive(Debug)]
     enum Mutation {

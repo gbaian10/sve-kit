@@ -235,3 +235,64 @@ fn a_found_spell_cannot_acquire_an_optional_field_destination() {
         assert_eq!(exact_authority(&game), before);
     }
 }
+
+#[test]
+fn optional_replacement_can_follow_and_precede_distribution() {
+    for seat in [1, 2] {
+        for first in [false, true] {
+            let distribution = super::super::allocation::distribution(
+                20,
+                super::super::allocation::leaders(),
+                Expr::Literal(Nat(4)),
+                1,
+            );
+            let mut steps = vec![replacement(cost_condition())];
+            if first {
+                steps.insert(0, distribution);
+            } else {
+                steps.push(distribution);
+            }
+            let mut game = game(seat, 3);
+            game.execute_internal(&checked(steps), &source("synthetic"), context(seat))
+                .unwrap();
+            loop {
+                let question = game.internal_decision(View::Referee).unwrap();
+                let answer = match question.domain {
+                    InputDomain::DeclareName(_) => panic!("unexpected card name declaration"),
+                    InputDomain::Distribution(_) => {
+                        super::super::allocation::answer(&[(0, 3), (1, 1)])
+                    }
+                    InputDomain::Search(_) => Answer::Search(SearchAnswer::Ungrouped(vec![0])),
+                    InputDomain::SearchReplacement => {
+                        Answer::SearchReplacement(SearchReplacementAnswer::Original)
+                    }
+                    InputDomain::TokenCapacity { .. }
+                    | InputDomain::Abilities(_)
+                    | InputDomain::ResourceEntryPayment { .. }
+                    | InputDomain::DriveTrigger { .. }
+                    | InputDomain::WardEntry { .. }
+                    | InputDomain::BeforeDraw
+                    | InputDomain::DiceReroll { .. }
+                    | InputDomain::Integer(_)
+                    | InputDomain::Order(_)
+                    | InputDomain::DamageReplacements(_)
+                    | InputDomain::SearchPartition(_)
+                    | InputDomain::Targets(_)
+                    | InputDomain::Pending(_)
+                    | InputDomain::TriggerQuota(_)
+                    | InputDomain::Modes { .. }
+                    | InputDomain::Quick { .. }
+                    | InputDomain::OptionalCost
+                    | InputDomain::CostMaterials(_) => panic!("unexpected question"),
+                };
+                let progress = game
+                    .answer_internal(question.actor, question.token, answer)
+                    .unwrap();
+                if progress.complete {
+                    assert_eq!(shuffles(&progress), 1);
+                    break;
+                }
+            }
+        }
+    }
+}

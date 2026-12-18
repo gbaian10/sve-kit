@@ -127,6 +127,15 @@ fn batch_game(program: &WellFormedCardProgram, later: i64) -> Game {
 }
 
 #[test]
+fn batch_counter_amounts_read_the_start_state_before_any_holder_changes() {
+    let mut game = batch_game(&batch(source_counter()), 3);
+    activate(&mut game, 1);
+    let view = game.projection(View::Referee).unwrap();
+    assert_eq!(view["objects"]["s"]["counters"]["test"], 2);
+    assert_eq!(view["objects"]["later"]["counters"]["test"], 4);
+}
+
+#[test]
 fn batch_counter_amounts_can_read_their_bound_holders() {
     let amount = Expr::Live(Box::new(NatRead::Counter {
         holder: Holder::Object {

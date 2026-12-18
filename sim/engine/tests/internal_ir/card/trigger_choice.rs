@@ -21,6 +21,28 @@ fn tree(head: &str, body: Value) -> Value {
     tree
 }
 
+fn position(typed: &WellFormedCardProgram, maximum: u8, available: bool) -> Game {
+    let mut initial = setup(1, json!([]));
+    initial["players"]["P1"]["pp"] = json!({"current":maximum,"max":maximum});
+    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"s","card":"unit-follower"}]);
+    initial["players"]["P1"]["zones"]["field"] = json!([]);
+    initial["players"]["P2"]["zones"]["field"] = if available {
+        json!([{"id":"enemy","card":"unit-follower"}])
+    } else {
+        json!([])
+    };
+    let mut game = Game::new(
+        catalog(),
+        &initial,
+        &Value::Null,
+        &Value::Null,
+        "conditional-modes",
+    )
+    .unwrap();
+    game.load_internal_card("unit-follower", typed).unwrap();
+    game
+}
+
 #[test]
 fn trigger_choice_rejects_extra_steps() {
     lowerer().lower(&tree("evolve_time", body())).unwrap();
@@ -54,6 +76,96 @@ fn raw_modes_cannot_bypass_the_play_time_condition_contract() {
     };
     *condition = Expr::Literal(Bool(true));
     WellFormedCardProgram::check(candidate).err().unwrap();
+}
+
+#[test]
+fn inactive_fanfare_skips_modes_and_active_second_mode_skips_first_targets() {
+    let guarded = lowerer()
+        .lower(&tree("fanfare", body()))
+        .unwrap()
+        .remove("unit-follower")
+        .unwrap();
+    let mut direct = body();
+    direct["do"] = direct["do"][0]["if"]["then"].clone();
+    let unguarded = lowerer()
+        .lower(&tree("fanfare", direct))
+        .unwrap()
+        .remove("unit-follower")
+        .unwrap();
+    for (maximum, available, conditional) in [
+        (6_u8, true, true),
+        (7, true, true),
+        (7, false, true),
+        (6, true, false),
+    ] {
+        let mut game = position(
+            if conditional { &guarded } else { &unguarded },
+            maximum,
+            available,
+        );
+        assert!(matches!(
+            game.play_internal_card("s", PlayerId { seat: 1 }).unwrap(),
+            CardPlay::Entered(_)
+        ));
+        let pending = game.internal_pending_choice().unwrap().unwrap();
+        let play = game
+            .answer_internal_card(pending.actor, pending.token, Answer::Pending(1))
+            .unwrap();
+        let active = maximum == 7 || !conditional;
+        let result = if active {
+            let CardPlay::Awaiting(question) = play else {
+                panic!("mode declaration")
+            };
+            let InputDomain::Modes { modes, .. } = &question.domain else {
+                panic!("modes")
+            };
+            assert_eq!(
+                modes,
+                &if available {
+                    vec![ModeId(1), ModeId(2)]
+                } else {
+                    vec![ModeId(2)]
+                }
+            );
+            if !available {
+                let authority = format!("{game:?}");
+                game.answer_internal_card(
+                    question.actor,
+                    question.token,
+                    Answer::Modes(vec![ModeId(1)]),
+                )
+                .unwrap_err();
+                assert_eq!(format!("{game:?}"), authority);
+            }
+            resolved(
+                game.answer_internal_card(
+                    question.actor,
+                    question.token,
+                    Answer::Modes(vec![ModeId(2)]),
+                )
+                .unwrap(),
+            )
+        } else {
+            resolved(play)
+        };
+        let state = game.projection(View::Referee).unwrap();
+        assert_eq!(state["P1"]["leader"]["life"], 20);
+        if available {
+            assert_eq!(
+                state["objects"]["enemy"]["damage"],
+                if active { 2_u8 } else { 0 }
+            );
+        }
+        assert_eq!(
+            result
+                .progress
+                .facts
+                .iter()
+                .filter(|fact| matches!(fact, Fact::AbilityPlayed { .. }))
+                .count(),
+            1
+        );
+    }
 }
 
 #[test]
@@ -106,6 +218,44 @@ fn phase_choice_checks_the_public_guard_when_the_occurrence_is_played() {
 
 fn dynamic_choice(cap: &Value) -> Value {
     json!({"do":[{"choice":{"upto":cap,"options":[[{"life":{"who":"self","delta":1}}],[{"draw":{"n":1}}]]}}]})
+}
+#[test]
+fn dynamic_mode_cap_zero_skips_the_formal_group_without_executing_a_mode() {
+    let programs = lowerer()
+        .lower(&tree(
+            "fanfare",
+            dynamic_choice(&json!({"count":{"who":"self","zone":"field","trait":"absent"}})),
+        ))
+        .unwrap();
+    let mut game = position(&programs["unit-follower"], 2, false);
+    assert!(
+        matches!(
+            game.play_internal_card("s", PlayerId { seat: 1 }).unwrap(),
+            CardPlay::Entered(_)
+        ),
+        "the printed base entry precedes its mode declaration"
+    );
+    if game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
+        game.resume_internal_card().unwrap();
+    }
+    let question = game.internal_pending_choice().unwrap().unwrap();
+    let InputDomain::Pending(options) = &question.domain else {
+        panic!("printed fanfare");
+    };
+    resolved(
+        game.answer_internal_card(
+            question.actor,
+            question.token,
+            Answer::Pending(options[0].handle),
+        )
+        .unwrap(),
+    );
+    let state = game.projection(View::Referee).unwrap();
+    assert_eq!(
+        state["P1"]["leader"]["life"], 20_u8,
+        "a zero cap does not execute even the first mode"
+    );
+    assert_eq!(state["P1"]["hand"], json!([]));
 }
 #[test]
 fn dynamic_mode_caps_reject_other_zones_players_filters_and_arithmetic() {
@@ -180,6 +330,103 @@ fn mode_allocation_position() -> Value {
         {"id":"two","card":"unit-follower","state":{"hp":10_u8,"max_hp":10_u8}}
     ]);
     initial
+}
+
+#[test]
+fn paid_mode_declares_damage_allocation_before_its_counter_material() {
+    let program=lowerer().lower(&equipment_played::tree(&json!({"activate":{"cost":{"pp":0},
+        "targets":[{"bind":"chosen","option":2,"from":{"who":"opp","zone":"field","kind":"follower"},"upto":2}],
+        "do":[{"choice":{"n":1,"options":[[{"life":{"who":"self","delta":1}}],[{"pay":{"cost":{"counter":{"on":{"who":"self","zone":"field","name":"unit-amulet"},"holders":1,"name":"test","n":1}},"do":[{"damage":{"to":"chosen","n":4,"distribute":true}}]}}]]}}]
+    }}),"unit-follower")).unwrap().remove("unit-follower").unwrap();
+    let initial = mode_allocation_position();
+    let mut game = Game::new(
+        catalog(),
+        &initial,
+        &Value::Null,
+        &Value::Null,
+        "mode-distribution",
+    )
+    .unwrap();
+    game.load_internal_card("unit-follower", &program).unwrap();
+    game.load_internal_card("unit-amulet", &card(vec![]))
+        .unwrap();
+    game.load_internal_card("unit-spell", &card(vec![]))
+        .unwrap();
+    let CardPlay::Awaiting(q) = game
+        .activate_internal_card(
+            "s",
+            program.card().abilities[0].node.id,
+            PlayerId { seat: 1 },
+        )
+        .unwrap()
+    else {
+        panic!("mode declaration");
+    };
+    assert!(matches!(q.domain, InputDomain::Modes { .. }));
+    let CardPlay::Awaiting(q) = game
+        .answer_internal_card(q.actor, q.token, Answer::Modes(vec![ModeId(2)]))
+        .unwrap()
+    else {
+        panic!("formal targets");
+    };
+    assert!(
+        matches!(q.domain, InputDomain::OptionalCost),
+        "optional declaration: {:?}",
+        q.domain
+    );
+    let CardPlay::Awaiting(q) = game
+        .answer_internal_card(q.actor, q.token, Answer::OptionalCost(true))
+        .unwrap()
+    else {
+        panic!("formal targets after optional declaration");
+    };
+    let InputDomain::Targets(domain) = &q.domain else {
+        panic!("targets before payment: {:?}", q.domain);
+    };
+    let targets = domain.members.iter().map(|m| m.handle).collect();
+    let CardPlay::Awaiting(q) = game
+        .answer_internal_card(q.actor, q.token, Answer::Targets(targets))
+        .unwrap()
+    else {
+        panic!("distribution declaration");
+    };
+    let InputDomain::Distribution(domain) = &q.domain else {
+        panic!("allocation before materials");
+    };
+    let shares = domain
+        .members
+        .iter()
+        .map(|m| DamageShare {
+            handle: m.handle,
+            amount: Nat(2),
+        })
+        .collect();
+    let CardPlay::Awaiting(q) = game
+        .answer_internal_card(q.actor, q.token, Answer::Distribution(shares))
+        .unwrap()
+    else {
+        panic!("counter materials after allocation");
+    };
+    let InputDomain::CostMaterials(domain) = &q.domain else {
+        panic!("earth rite material");
+    };
+    resolved(
+        game.answer_internal_card(
+            q.actor,
+            q.token,
+            Answer::CostMaterials(vec![domain.members[0].handle]),
+        )
+        .unwrap(),
+    );
+    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
+        game.resume_internal_card().unwrap();
+    }
+    let state = game.projection(View::Referee).unwrap();
+    for id in ["one", "two"] {
+        assert_eq!(state["objects"][id]["damage"], 2_u8);
+    }
+    assert_eq!(state["objects"]["soil"]["counters"]["test"], 1_u8);
+    assert_eq!(state["P1"]["pp"]["current"], 2_u8);
 }
 
 #[test]

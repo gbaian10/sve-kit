@@ -79,6 +79,54 @@ fn own_numeric_dsl_reads_original_and_effective_values_and_seals_departing_sourc
 }
 
 #[test]
+fn field_counts_read_current_posture_for_the_requested_player_and_kind() {
+    let count =
+        |acted| json!({"count":{"who":"opp","zone":"field","kind":"follower","acted":acted}});
+    let program = lowered(&json!({"cost":{"pp":0},"do":[
+        {"draw":{"n":count(true)}},
+        {"if":{
+            "cond":{"cmp":{"left":count(false),"op":"eq","right":1_u8}},
+            "then":[{"life":{"who":"self","delta":1_u8}}]
+        }},
+        {"act":{"ref":{"who":"opp","zone":"field","kind":"follower"}}},
+        {"draw":{"n":count(false)}}
+    ]}));
+    let mut initial = setup(1, json!([]));
+    initial["players"]["P1"]["zones"]["hand"] = json!([]);
+    initial["players"]["P1"]["zones"]["field"] = json!([
+        {"id":"s","card":"unit-follower"},
+        {"id":"ally","card":"unit-follower","state":{"acted":true}}
+    ]);
+    initial["players"]["P1"]["zones"]["deck"] = json!([
+        {"id":"first","card":"unit-spell"},{"id":"second","card":"unit-spell"},
+        {"id":"third","card":"unit-spell"}
+    ]);
+    initial["players"]["P2"]["zones"]["field"] = json!([
+        {"id":"acted","card":"unit-follower","state":{"acted":true}},
+        {"id":"standing","card":"unit-follower"},
+        {"id":"amulet","card":"unit-amulet","state":{"acted":true}}
+    ]);
+    let mut game = Game::new(
+        catalog(),
+        &initial,
+        &Value::Null,
+        &Value::Null,
+        "count-follower-posture",
+    )
+    .unwrap();
+    game.load_internal_card("unit-follower", &program).unwrap();
+    game.load_internal_card("unit-amulet", &card(vec![]))
+        .unwrap();
+    game.load_internal_card("unit-spell", &card(vec![]))
+        .unwrap();
+    activate(&mut game, 1);
+    let state = game.projection(View::Referee).unwrap();
+    assert_eq!(state["P1"]["hand"], json!(["first"]));
+    assert_eq!(state["P1"]["leader"]["life"], 21_u8);
+    assert_eq!(state["objects"]["standing"]["acted"], true);
+}
+
+#[test]
 fn count_posture_rejects_non_field_zones() {
     for zone in ["hand", "deck", "ex", "cemetery", "banish", "evolve_deck"] {
         let count = json!({"who":"self","zone":zone,"acted":false});
@@ -194,6 +242,171 @@ fn excluding_source_from_a_count_never_authorizes_hidden_keyword_reads() {
             .unwrap_err();
         assert!(error.to_string().contains("private observation"));
         assert_eq!(exact_authority(&game), before);
+    }
+}
+
+fn arithmetic_game(program: &WellFormedCardProgram, banished: usize) -> Game {
+    let mut initial = setup(1, json!([]));
+    initial["players"]["P1"]["zones"]["hand"] = json!([]);
+    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"s","card":"unit-follower"}]);
+    initial["players"]["P1"]["zones"]["banish"] = json!(
+        (0..banished)
+            .map(|n| json!({"id":format!("b{n}"),"card":"unit-spell"}))
+            .collect::<Vec<_>>()
+    );
+    let mut game = Game::new(catalog(), &initial, &Value::Null, &Value::Null, "arith").unwrap();
+    game.load_internal_card("unit-follower", program).unwrap();
+    game.load_internal_card("unit-spell", &card(vec![]))
+        .unwrap();
+    game
+}
+
+fn life_after(payload: &Value, banished: usize) -> i64 {
+    let mut game = arithmetic_game(&lowered(payload), banished);
+    activate(&mut game, 1);
+    game.projection(View::Referee).unwrap()["P1"]["leader"]["life"]
+        .as_i64()
+        .unwrap()
+}
+
+#[test]
+fn per_rounds_down_on_both_sides_of_each_unit() {
+    let count = json!({"count":{"who":"self","zone":"banish"}});
+    let per = json!({"per":{"of":count,"unit":5}});
+    let payload = json!({"cost":{"pp":0},"do":[{"life":{"who":"self","delta":{"plus":[1,per]}}}]});
+    for (banished, gained) in [(0_usize, 1_i64), (4, 1), (5, 2), (9, 2), (10, 3)] {
+        assert_eq!(
+            life_after(&payload, banished),
+            20 + gained,
+            "{banished} cards hold {} whole fives",
+            gained - 1
+        );
+    }
+    // A negative dividend floors toward negative infinity instead of truncating toward zero.
+    let negative = json!({"per":{"of":{"minus":[0,count]},"unit":5}});
+    let check = json!({"cost":{"pp":0},"do":[{"if":{
+        "cond":{"cmp":{"left":negative,"op":"eq","right":-2}},
+        "then":[{"life":{"who":"self","delta":1}}]
+    }}]});
+    assert_eq!(life_after(&check, 7), 21, "floor(-7 / 5) is -2");
+    assert_eq!(life_after(&check, 5), 20, "floor(-5 / 5) is -1");
+}
+
+#[test]
+fn half_up_rounds_signed_halves_towards_positive_infinity() {
+    const MAX_SAFE: i64 = 0x001F_FFFF_FFFF_FFFF;
+    for (amount, rounded) in [
+        (0_i64, 0_i64),
+        (1, 1),
+        (2, 1),
+        (3, 2),
+        (-1, 0),
+        (-2, -1),
+        (-3, -1),
+        (-4, -2),
+    ] {
+        let payload =
+            json!({"cost":{"pp":0},"do":[{"life":{"who":"self","delta":{"half_up":amount}}}]});
+        assert_eq!(life_after(&payload, 0), 20 + rounded);
+    }
+    let composed = json!({"cost":{"pp":0},"do":[{"life":{"who":"self","delta":{"half_up":{"plus":[{"power_of":"this"},1]}}}}]});
+    assert_eq!(life_after(&composed, 0), 22);
+
+    for (amount, rounded) in [
+        (
+            json!({"plus":[{"times":[MAX_SAFE,1024]},1023]}),
+            json!({"times":[1024,{"times":[1_i64 << 31,1_i64 << 21]}]}),
+        ),
+        (
+            json!({"minus":[{"times":[-MAX_SAFE,1024]},1024]}),
+            json!({"times":[-1024,{"times":[1_i64 << 31,1_i64 << 21]}]}),
+        ),
+    ] {
+        let payload = json!({"cost":{"pp":0},"do":[{"if":{
+            "cond":{"cmp":{"left":{"half_up":amount},"op":"eq","right":rounded}},
+            "then":[{"life":{"who":"self","delta":1}}]
+        }}]});
+        assert_eq!(life_after(&payload, 0), 21);
+    }
+}
+
+#[test]
+fn a_named_trait_count_limits_modes_to_its_actual_field_population() {
+    for name_filter in [
+        json!({"name":"unit-follower"}),
+        json!({"names":["unit-follower","absent"]}),
+    ] {
+        let mut count = json!({"who":"self","zone":"field","trait":"eligible"});
+        count
+            .as_object_mut()
+            .unwrap()
+            .extend(name_filter.as_object().unwrap().clone());
+        let program = lowerer().lower(&equipment_played::tree(&json!({"activate":{"cost":{"pp":0},"do":[
+            {"choice":{"upto":{"count":count},"options":[[{"life":{"who":"self","delta":1}}],[{"life":{"who":"self","delta":2}}]]}}
+        ]}}),"unit-follower")).unwrap().remove("unit-follower").unwrap();
+        let (snapshot, keywords, effects) = catalog_documents(&json!("1"));
+        let snapshot = snapshot
+            .lines()
+            .map(|line| {
+                let mut row: Value = serde_json::from_str(line).unwrap();
+                row["faces"][0]["traits"] = json!(["eligible"]);
+                row.to_string()
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        let catalog = Arc::new(
+            Catalog::from_fixture_documents(
+                &snapshot,
+                &keywords,
+                &[("synthetic.yaml".into(), effects)],
+            )
+            .unwrap(),
+        );
+        let mut initial = setup(1, json!([]));
+        initial["players"]["P1"]["zones"]["hand"] = json!([]);
+        initial["players"]["P1"]["zones"]["field"] =
+            json!([{"id":"s","card":"unit-follower"},{"id":"other","card":"unit-amulet"}]);
+        let mut game = Game::new(
+            catalog,
+            &initial,
+            &Value::Null,
+            &Value::Null,
+            "named-mode-count",
+        )
+        .unwrap();
+        game.load_internal_card("unit-follower", &program).unwrap();
+        game.load_internal_card("unit-amulet", &card(vec![]))
+            .unwrap();
+        let CardPlay::Awaiting(question) = game
+            .activate_internal_card(
+                "s",
+                program.card().abilities[0].node.id,
+                PlayerId { seat: 1 },
+            )
+            .unwrap()
+        else {
+            panic!("mode declaration")
+        };
+        let before = game.projection(View::Referee).unwrap();
+        game.answer_internal_card(
+            question.actor,
+            question.token,
+            Answer::Modes(vec![ModeId(1), ModeId(2)]),
+        )
+        .unwrap_err();
+        assert_eq!(game.projection(View::Referee).unwrap(), before);
+        resolved(
+            game.answer_internal_card(
+                question.actor,
+                question.token,
+                Answer::Modes(vec![ModeId(2)]),
+            )
+            .unwrap(),
+        );
+        assert_eq!(
+            game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
+            22_u8
+        );
     }
 }
 

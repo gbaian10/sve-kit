@@ -77,6 +77,84 @@ fn activated(initial: &Value, program: &WellFormedCardProgram, seat: u32) -> Gam
 }
 
 #[test]
+fn bp01_p25_lowered_lastword_survives_non_destroy_source_cost() {
+    let cards = lowerer().lower(fanfare::expanded::tree()).unwrap();
+    let mut program = cards["BP01-P25"].card().clone();
+    let mut sacrifice = payment::paid_ability(vec![], vec![]);
+    sacrifice.node.id = AbilityId(2);
+    sacrifice.node.scope = ScopeId(2);
+    sacrifice.node.body.as_mut().unwrap().scope = ScopeId(2);
+    sacrifice.source = program.abilities[0].source.clone();
+    sacrifice.source.line = 2;
+    sacrifice.node.source = AbilitySource {
+        holder: ObjectOperand::SourceHolder {},
+        controller: PlayerRef::Controller {},
+        origin: AbilityOrigin::Printed {
+            face: FaceId("base".into()),
+            line: Nat(2),
+        },
+    };
+    let Node::Instruction { instruction } = movement::put(
+        100,
+        Selector::Objects {
+            objects: vec![ObjectOperand::SourceHolder {}],
+        },
+        OwnerZone::Cemetery,
+    )
+    .node
+    else {
+        panic!("move")
+    };
+    let mut cost = *instruction;
+    cost.source = sacrifice.node.source.clone();
+    cost.context = InstructionContext::Cost;
+    sacrifice.node.play.as_mut().unwrap().costs = CostSpec::Ordered {
+        steps: vec![CostStep {
+            keyword: None,
+            instruction: Box::new(cost),
+            materials: None,
+        }],
+    };
+    program.abilities.push(sacrifice);
+    let program = WellFormedCardProgram::check(program).unwrap();
+    for seat in [1, 2] {
+        let mut game = fanfare::position_for_card(seat, &program, "BP01-P25", 20);
+        game.play_internal_card("s", PlayerId { seat }).unwrap();
+        game.resume_internal_card().unwrap();
+        let activation = resolved(
+            game.activate_internal_card("s", AbilityId(2), PlayerId { seat })
+                .unwrap(),
+        );
+        assert!(activation.progress.facts.iter().any(
+            |fact| matches!(fact, Fact::Movement(movement) if movement.method == MoveMethod::Put)
+        ));
+        assert_eq!(game.internal_card_stage(), Some(ResumeStage::CheckTiming));
+        game.resume_internal_card().unwrap();
+        let question = question(&mut game);
+        let result = resolved(choose(&mut game, &question, 1));
+        assert_eq!(result.source.holder, activation.source.holder);
+        assert_ne!(result.source.instance, activation.source.instance);
+        assert!(
+            result
+                .progress
+                .facts
+                .iter()
+                .filter_map(|fact| if let Fact::Damage(hit) = fact {
+                    Some(hit)
+                } else {
+                    None
+                })
+                .all(|hit| hit.source.object == result.source.holder && hit.amount.0.get() == 2)
+        );
+        let view = game.projection(View::Referee).unwrap();
+        assert_eq!(view["P1"]["leader"]["life"], 18);
+        assert_eq!(view["P2"]["leader"]["life"], 18);
+        game.resume_internal_card().unwrap();
+        assert!(game.internal_pending_choice().unwrap().is_none());
+    }
+}
+
+#[test]
 fn pending_order_keeps_departed_source_lki_and_checks_defeat_before_the_other_player() {
     let damage = source_information::source_hit(
         3,

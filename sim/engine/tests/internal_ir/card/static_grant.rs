@@ -219,6 +219,19 @@ fn static_granted_costs_compose_after_the_provider_leaves_and_across_the_actual_
 }
 
 #[test]
+fn static_granted_costs_do_not_follow_ordinary_moves_through_cemetery_to_hand() {
+    let mut game = position(&program(-2, DurationEnd::NoTemporalExpiry {}));
+    activate(&mut game, 1);
+    activate(&mut game, 3);
+    activate(&mut game, 4);
+    assert_eq!(
+        pay(&mut game),
+        5,
+        "a new Hand generation does not inherit an EX grant when subsequently played"
+    );
+}
+
+#[test]
 fn static_granted_cost_declaration_rejects_unsupported_cost_rules_before_execution() {
     let GrantedAbility::Definition { ability: valid } = fixed_cost(-2) else {
         panic!("the cost helper constructs a static definition")

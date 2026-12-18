@@ -77,3 +77,40 @@ fn leader_class_reads_the_current_controllers_leader() {
         );
     }
 }
+
+#[test]
+fn leader_class_discount_applies_while_paying_the_play_cost() {
+    let mut tree = fanfare::expanded::tree().clone();
+    let mut entry = tree["cards"]["BP08-038"]["abilities"][0].clone();
+    entry.as_object_mut().unwrap().remove("fanfare");
+    entry["play"] = json!({"cost_delta":{"if":{"leader_class":"ドラゴン"},"delta":-2_i8}});
+    let mut seed = tree["cards"]["BP08-038"].clone();
+    seed["abilities"] = json!([entry]);
+    tree["cards"] = json!({"unit-follower":seed});
+    let program = lowerer()
+        .lower(&tree)
+        .unwrap()
+        .remove("unit-follower")
+        .unwrap();
+    for (class, remaining) in [("ドラゴン", 9_u8), ("エルフ", 7)] {
+        let mut initial = setup(1, json!([]));
+        initial["players"]["P1"]["pp"] = json!({"current":10_u8,"max":10_u8});
+        initial["players"]["P1"]["leader"]["class"] = json!(class);
+        initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"s","card":"unit-follower"}]);
+        let mut game = Game::new(
+            catalog_with_cost(&json!("3")),
+            &initial,
+            &Value::Null,
+            &Value::Null,
+            "leader-class-cost",
+        )
+        .unwrap();
+        game.load_internal_card("unit-follower", &program).unwrap();
+        game.play_internal_card("s", PlayerId { seat: 1 }).unwrap();
+        assert_eq!(
+            game.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
+            remaining,
+            "{class} leader"
+        );
+    }
+}

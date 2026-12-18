@@ -1,6 +1,7 @@
 use super::*;
 use alloc::collections::BTreeSet;
 use core::slice::from_ref;
+use sve_engine::game::internal::InputDomain;
 
 fn effects() -> [Value; 3] {
     [
@@ -136,6 +137,98 @@ fn assert_providers(game: &Game, expected: &BTreeSet<String>, price: u64, damage
         life.checked_sub(damage).unwrap(),
         "the source's prevention independently cancels two ability damage"
     );
+}
+
+#[expect(
+    clippy::panic,
+    reason = "Any question other than the declared public target invalidates the fixture."
+)]
+fn activate_emitter(game: &mut Game, program: &WellFormedCardProgram, line: u32) {
+    let ability = program
+        .card()
+        .abilities
+        .iter()
+        .find(|ability| ability.source.line == line)
+        .unwrap();
+    let mut result = game
+        .activate_internal_card("emitter", ability.node.id, PlayerId { seat: 1 })
+        .unwrap();
+    while let CardPlay::Awaiting(question) = result {
+        let InputDomain::Targets(targets) = question.domain else {
+            panic!("one public target")
+        };
+        assert_eq!(
+            targets.members.len(),
+            1,
+            "the emitter has exactly one public follower recipient"
+        );
+        result = game
+            .answer_internal_card(
+                question.actor,
+                question.token,
+                Answer::Targets(vec![targets.members[0].handle]),
+            )
+            .unwrap();
+    }
+    resolved(result);
+    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
+        game.resume_internal_card().unwrap();
+    }
+}
+
+#[test]
+fn suppression_stops_all_three_providers_but_preserves_a_later_grant_and_restores_once() {
+    let provider = program(&effects(), false);
+    let target =
+        json!({"bind":"recipient","from":{"who":"self","zone":"field","kind":"follower"},"n":1});
+    let mut tree = equipment_played::tree(
+        &json!({"activate":{"cost":{"pp":0},"targets":[target],"do":[
+            {"apply":{"on":"recipient","effect":{"lose_abilities":{}},"until":"turn"}}
+        ]}}),
+        "unit-amulet",
+    );
+    tree["cards"]["unit-amulet"]["abilities"][0]["line"] = json!(1);
+    let mut grant = tree["cards"]["unit-amulet"]["abilities"][0].clone();
+    grant["line"] = json!(2);
+    grant["activate"]["do"] =
+        json!([{"grant":{"on":"recipient","keywords":["bane"],"until":"game"}}]);
+    tree["cards"]["unit-amulet"]["abilities"]
+        .as_array_mut()
+        .unwrap()
+        .push(grant);
+    let emitter = lowerer()
+        .lower(&tree)
+        .unwrap()
+        .remove("unit-amulet")
+        .unwrap();
+    let mut position = initial(7);
+    position["players"]["P1"]["zones"]["field"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id":"emitter","card":"unit-amulet"}));
+    let mut game = unloaded(&position);
+    game.load_internal_card("unit-follower", &provider).unwrap();
+    game.load_internal_card("unit-amulet", &emitter).unwrap();
+    game.load_internal_card("unit-spell", &spell()).unwrap();
+    assert_effects(&game, true, false);
+    activate_emitter(&mut game, &emitter, 1);
+    assert_effects(&game, false, false);
+    activate_emitter(&mut game, &emitter, 2);
+    assert_effects(&game, false, true);
+    for _ in 0..2 {
+        game.internal_rule_action(&json!({"do":"end-phase"}))
+            .unwrap();
+        quick::pass(&mut game);
+    }
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["turn"]["active"],
+        "P1"
+    );
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["objects"]["provider"]["generation"],
+        0
+    );
+    assert_effects(&game, true, true);
 }
 
 fn private_condition(scope: ScopeId) -> Expr<Bool> {
@@ -378,3 +471,6 @@ fn repeated_public_selectors_keep_distinct_bindings_in_one_mixed_ability() {
     assert_eq!(program.card().abilities[0].node.declarations.len(), 4);
     assert_effects(&board(&program, 7), true, true);
 }
+
+#[path = "provider_reads.rs"]
+mod provider_reads;

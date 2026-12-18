@@ -228,3 +228,17 @@ fn naming_the_effect_controller_as_the_mover_keeps_the_same_placement() {
         assert_eq!(deck(&game, them), ["d0", "d1", "t0"], "{extra}");
     }
 }
+
+#[test]
+fn an_ordinary_multi_card_deck_move_still_needs_an_order_choice() {
+    // Only a deck-edge pile was ordered by its answer; a plain query of two cards was not.
+    let body = ability(
+        1,
+        &json!([{"move":{"ref":{"who":"opp","zone":"field","kind":"follower"},"to":"deck","position":"top"}}]),
+    );
+    let (_, play, _) = start(1, &body, 2, vec![0]);
+    assert!(
+        matches!(&play, Err(EngineFailure::Unsupported(reason)) if reason.contains("order choice")),
+        "{play:?}"
+    );
+}

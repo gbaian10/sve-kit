@@ -239,6 +239,54 @@ fn outgoing_combat_observer_rejects_actual_ability_damage_from_the_same_source()
 }
 
 #[test]
+fn life_up_uses_the_actual_set_delta_without_a_twenty_life_cap() {
+    for amount in [23_i64, 20, 17] {
+        let program = card(vec![
+            ability(
+                1,
+                vec![instruction(
+                    1,
+                    Action::Life {
+                        player: PlayerRef::Controller {},
+                        change: NumericChange::Set {
+                            amount: Expr::Literal(Int(amount)),
+                        },
+                    },
+                )],
+            ),
+            life_header(true, true),
+        ]);
+        let mut game = position_with_card(1, &program);
+        let activation = activate(&mut game, 1);
+        assert_eq!(
+            game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
+            amount,
+            "the actual instruction sets the life total without clamping"
+        );
+        let delta = amount.checked_sub(20).unwrap();
+        assert_eq!(
+            activation
+                .progress
+                .facts
+                .iter()
+                .filter(|fact| matches!(fact, Fact::LifeChange(_)))
+                .count(),
+            usize::from(delta != 0),
+            "zero actual delta creates no life fact"
+        );
+        finish(&mut game);
+        if delta > 0 {
+            resolve(&mut game);
+        } else {
+            assert!(
+                game.internal_pending_choice().unwrap().is_none(),
+                "same or lower life does not satisfy up"
+            );
+        }
+    }
+}
+
+#[test]
 fn opposing_life_loss_from_real_combat_is_observed_once() {
     let program = card(vec![ability(1, vec![]), life_header(false, false)]);
     let mut game = position_with_state(1, &program, &json!({"entered_this_turn":false}));

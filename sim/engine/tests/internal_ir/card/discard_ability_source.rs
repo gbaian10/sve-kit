@@ -600,6 +600,27 @@ fn a_granted_discard_ability_uses_its_recipient_holder_instead_of_the_provider()
 }
 
 #[test]
+fn a_discarded_card_follows_its_owners_cemetery_to_its_owners_ex() {
+    let mut state = initial();
+    state["players"]["P1"]["zones"]["hand"][0]["owner"] = json!("P2");
+    let mut game = fixture(
+        &observer(true, json!([{"move":{"ref":"this","to":"ex"}}])),
+        &discard_all(),
+        Some("ウマ娘"),
+        &state,
+    );
+    resolved(activate(&mut game, 1));
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P2"]["cemetery"],
+        json!(["h"])
+    );
+    assert_eq!(drain(&mut game), 1);
+    let view = game.projection(View::Referee).unwrap();
+    assert_eq!(view["P2"]["ex"], json!(["h"]));
+    assert_eq!(view["P1"]["ex"], json!([]));
+}
+
+#[test]
 #[expect(
     clippy::wildcard_enum_match_arm,
     reason = "Only the repeat wrapper is peeled; the inline payment passes through unchanged."

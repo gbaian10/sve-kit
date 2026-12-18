@@ -400,6 +400,139 @@ fn skipped_turns_have_no_occurrence_and_extra_turns_bind_only_when_they_begin() 
 }
 
 #[test]
+fn schedule_changes_after_installation_move_next_turn_expiry() {
+    for seat in [1, 2] {
+        let opponent = || PlayerRef::RequireOne {
+            players: Box::new(players(PlayerRelation::Opponents)),
+        };
+        for (schedule, actor, waiting, actives) in [
+            (
+                scheduled_turn::insertion(),
+                seat,
+                PlayerRef::Controller {},
+                vec![seat],
+            ),
+            (
+                scheduled_turn::insertion(),
+                seat,
+                opponent(),
+                vec![seat, 3 - seat],
+            ),
+            (
+                Action::ScheduleTurn {
+                    player: PlayerRef::Controller {},
+                    operation: TurnOperation::SkipNext {},
+                    occurrence: Binding::new(99, ScopeId(1)),
+                },
+                3 - seat,
+                opponent(),
+                vec![seat, 3 - seat],
+            ),
+        ] {
+            let mut board = turn_game(seat);
+            run(&mut board, vec![next(waiting)], seat);
+            let mut schedule_context = context(actor);
+            if actor != seat {
+                schedule_context.source = "f".into();
+            }
+            board
+                .execute_internal(
+                    &checked(vec![instruction(1, schedule)]),
+                    &source("synthetic"),
+                    schedule_context,
+                )
+                .unwrap();
+            stats(&board, 3, 5, 5);
+            for active in actives {
+                end(&mut board);
+                assert_eq!(
+                    board.projection(View::Referee).unwrap()["turn"]["active"],
+                    seat_name(active),
+                    "the schedule changed after installation decides the next actual turn"
+                );
+                stats(&board, 3, 5, 5);
+            }
+            end(&mut board);
+            stats(&board, 2, 3, 3);
+        }
+    }
+}
+
+#[test]
+fn expiry_lethal_is_destroyed_before_main_start_triggers_wait_for_a_choice() {
+    let (mut snapshot, keywords, document) = catalog_documents(&json!("1"));
+    let mut survivor = snapshot
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .find(|card| card["number"] == "unit-follower")
+        .unwrap();
+    survivor["number"] = json!("survivor");
+    snapshot.push('\n');
+    snapshot.push_str(&survivor.to_string());
+    let mut document: Value = serde_json::from_str(&document).unwrap();
+    document["cards"]["survivor"] = json!({"status":"complete"});
+    let catalog = Arc::new(
+        Catalog::from_fixture_documents(
+            &snapshot,
+            &keywords,
+            &[("main-start".into(), document.to_string())],
+        )
+        .unwrap(),
+    );
+    for seat in [1, 2] {
+        let opponent = seat_name(3 - seat);
+        let mut position = position(seat);
+        position["players"][opponent]["zones"]["field"] = json!([
+            {"id":"f","card":"unit-follower"},
+            {"id":"g","card":"survivor","state":{"hp":9,"max_hp":9}}
+        ]);
+        let mut board = Game::new(
+            Arc::clone(&catalog),
+            &position,
+            &Value::Null,
+            &Value::Null,
+            "main-start",
+        )
+        .unwrap();
+        run(&mut board, vec![current(pair(0, 2)), hit(2, 4)], seat);
+        let head = json!({"auto":{"on":{"phase":{"whose":"self","which":"main"}},"do":[{"draw":{"who":"self","n":1}}]}});
+        load_follower(&mut board, &head);
+        load_card(&mut board, "survivor", &head);
+        stats(&board, 2, 1, 5);
+        let hand = |board: &Game| {
+            board.projection(View::Referee).unwrap()[opponent]["hand"]
+                .as_array()
+                .unwrap()
+                .len()
+        };
+        let before = hand(&board);
+        end(&mut board);
+        let projection = board.projection(View::Referee).unwrap();
+        assert_eq!(projection["turn"]["active"], opponent);
+        assert_eq!(projection["turn"]["phase"], "main");
+        assert_eq!(
+            projection["objects"]["f"]["generation"], 1,
+            "the expired follower is destroyed at 7.2.5"
+        );
+        assert_eq!(
+            projection["objects"]["g"]["hp"], 5,
+            "the survivor expires too"
+        );
+        assert_eq!(
+            hand(&board),
+            before + 1,
+            "only the 7.2.4 draw has happened before the choice"
+        );
+        resolve_only_pending(&mut board, "survivor");
+        assert_eq!(
+            hand(&board),
+            before + 2,
+            "the trigger resolves after it is chosen"
+        );
+    }
+}
+
+#[test]
 fn expiry_lethal_waits_for_start_stand_and_draw_before_rule_destruction() {
     for seat in [1, 2] {
         let mut position = position(seat);
@@ -687,5 +820,44 @@ fn closed_turn_and_unadmitted_intervals_are_rejected_without_consuming_authority
             }
             unchanged(&mut turn_game(seat), &checked(vec![draw(2, 1), step]), seat);
         }
+    }
+}
+
+#[test]
+fn simultaneous_expiry_has_no_intermediate_lethal_check_or_stat_trigger() {
+    for seat in [1, 2] {
+        let mut board = turn_game(seat);
+        let progress = run(
+            &mut board,
+            vec![
+                current(pair(-4, -4)),
+                modify(
+                    2,
+                    zone(ZoneKind::Field, 550),
+                    pair(4, 4),
+                    DurationEnd::CurrentTurnEnd {},
+                ),
+            ],
+            seat,
+        );
+        assert_eq!(
+            changes(&progress).len(),
+            2,
+            "each explicit instruction has its own fact"
+        );
+        let events = end(&mut board);
+        assert!(
+            !events
+                .iter()
+                .any(|event| event["object"] == "f" && event["kind"] == "移動"),
+            "batch expiry cannot expose the intermediate negative life"
+        );
+        stats(&board, 2, 3, 3);
+        assert!(
+            board.projection(View::Referee).unwrap()["semantic_state"]
+                .get("typed_numeric_layers")
+                .is_none(),
+            "the last layer releases the stored base"
+        );
     }
 }

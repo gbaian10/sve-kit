@@ -111,6 +111,40 @@ fn unrestricted_departures_cannot_return_the_holder_to_field_or_ex() {
 }
 
 #[test]
+fn acted_lastword_entry_initializes_the_arrival_without_an_act_event() {
+    let programs = lowerer()
+        .lower(&tree(&[
+            (
+                "activate",
+                json!({"cost":{"pp":0},"do":[{"destroy":"this"}]}),
+            ),
+            (
+                "lastword",
+                json!({"do":[{"move":{
+                    "ref":"this", "to":"field", "acted":true, "result":"returned"
+                }}]}),
+            ),
+        ]))
+        .unwrap();
+    let program = &programs["unit-follower"];
+    let mut game = loaded(&board(3), program);
+    depart(&mut game, program.card().abilities[0].node.id);
+    let returned = resolved(fire(&mut game, 2));
+    game.resume_internal_card().unwrap();
+    let state = game.projection(View::Referee).unwrap();
+    assert_eq!(state["P1"]["field"], json!(["s"]));
+    assert_eq!(state["objects"]["s"]["acted"], true);
+    assert_eq!(state["objects"]["s"]["generation"], 2_u8);
+    assert!(
+        returned
+            .progress
+            .facts
+            .iter()
+            .all(|fact| !matches!(fact, Fact::Posture(_)))
+    );
+}
+
+#[test]
 fn entry_posture_cannot_be_silently_ignored_on_other_moves_or_set_to_false() {
     let mut input = tree(&[(
         "lastword",

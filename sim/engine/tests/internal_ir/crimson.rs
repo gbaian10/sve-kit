@@ -57,3 +57,50 @@ fn crimson_remembers_a_decrease_after_healing_but_requires_own_turn() {
         }
     }
 }
+
+#[test]
+fn crimson_does_not_carry_a_decrease_into_the_next_own_turn() {
+    let mut initial = setup(
+        1,
+        json!([
+            {"id":"d0","card":"unit-follower"},{"id":"d1","card":"unit-follower"},{"id":"d2","card":"unit-follower"}
+        ]),
+    );
+    initial["players"]["P2"]["zones"]["deck"] = json!([{"id":"other","card":"unit-follower"}]);
+    let mut game = Game::new(
+        catalog(),
+        &initial,
+        &Value::Null,
+        &Value::Null,
+        "crimson-reset",
+    )
+    .unwrap();
+    game.execute_internal(
+        &checked(vec![change(1, -1)]),
+        &source("synthetic"),
+        context(1),
+    )
+    .unwrap();
+    for _ in 0..2 {
+        game.internal_rule_action(&json!({"do":"end-phase"}))
+            .unwrap();
+        pass_quick(&mut game);
+    }
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["turn"]["active"],
+        "P1"
+    );
+    let result = game
+        .execute_internal(
+            &checked(vec![conditional_draw()]),
+            &source("synthetic"),
+            context(1),
+        )
+        .unwrap();
+    assert!(
+        !result
+            .facts
+            .iter()
+            .any(|fact| matches!(fact, Fact::Draw(_)))
+    );
+}

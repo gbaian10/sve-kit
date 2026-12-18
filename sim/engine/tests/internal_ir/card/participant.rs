@@ -295,6 +295,29 @@ fn play_time_declarations_keep_the_controller_as_payer_at_load() {
 }
 
 #[test]
+fn each_named_payment_result_reads_its_own_receipt() {
+    // (first accepted, second accepted) with one opponent PP -> exactly one payment succeeds.
+    let programs = lowerer()
+        .lower(&on_attack(&json!([
+            opponent_pp("paid0", 1),
+            opponent_pp("paid1", 1),
+            unpaid("paid0", 1),
+            unpaid("paid1", 2)
+        ])))
+        .unwrap();
+    for (first, damage) in [(true, 2), (false, 1)] {
+        let mut game = attacked(&programs, 1, 2);
+        let question = awaiting(pending(&mut game));
+        let second = awaiting(pay(&mut game, &question, first));
+        resolved(pay(&mut game, &second, true));
+        let state = game.projection(View::Referee).unwrap();
+        assert_eq!(state["P2"]["pp"]["current"], 0, "first={first}");
+        assert_eq!(state["P1"]["leader"]["life"], 21);
+        assert_eq!(state["objects"]["f"]["damage"], damage, "first={first}");
+    }
+}
+
+#[test]
 fn exclusive_branches_keep_their_payment_results_inside_the_branch() {
     let branches = |after: Option<Value>| {
         let mut steps = vec![json!({"if":{

@@ -1,6 +1,7 @@
 use super::*;
 use std::fs::read_to_string;
 use std::path::PathBuf;
+use sve_engine::game::internal::InputDomain;
 use sve_engine::game::player::Viewer;
 use sve_engine::game::player::observation::ObservedZone;
 
@@ -221,6 +222,69 @@ fn trait_grants_keep_remove_and_unimplemented_durations_closed() {
     let before = exact_authority(&game);
     assert!(game.load_internal_card("unit-follower", &program).is_err());
     assert_eq!(exact_authority(&game), before);
+}
+
+#[test]
+fn trait_lowering_rejects_an_inner_subject_instead_of_ignoring_it() {
+    let mut tree = fanfare::expanded::tree().clone();
+    let mut seed = tree["cards"]["BP01-041"].clone();
+    seed["abilities"][0]["activate"] = json!({"cost":{"pp":0},"do":[
+        {"apply":{"on":"this","effect":{"add_trait":{"trait":"武装","on":"affected"}}}}
+    ]});
+    tree["cards"] = json!({"unit-follower":seed});
+    lowerer().lower(&tree).unwrap_err();
+}
+
+#[test]
+fn departure_triggers_read_the_added_trait_from_the_same_lki_as_history() {
+    let mut tree = fanfare::expanded::tree().clone();
+    let mut source = tree["cards"]["BP01-041"].clone();
+    source["abilities"][0]["activate"] = json!({"cost":{"pp":0},"do":[
+        {"apply":{"on":"this","effect":{"add_trait":{"trait":"武装"}}}},
+        {"move":{"ref":"this","to":"cemetery"}}
+    ]});
+    let mut observer = tree["cards"]["BP01-041"].clone();
+    observer["abilities"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("activate");
+    observer["abilities"][0]["auto"] = json!({
+        "on":{"moved":{"from":{"who":"self","zone":"field"},"to":"cemetery","sel":{"kind":"follower","trait":"武装"}}},
+        "do":[{"life":{"who":"self","delta":1}}]
+    });
+    tree["cards"] = json!({"unit-follower":source,"unit-amulet":observer});
+    let programs = lowerer().lower(&tree).unwrap();
+    let mut initial = setup(1, json!([]));
+    initial["players"]["P1"]["zones"]["hand"] = json!([]);
+    initial["players"]["P1"]["zones"]["field"] = json!([
+        {"id":"s","card":"unit-follower"},{"id":"observer","card":"unit-amulet"}
+    ]);
+    let mut game = Game::new(catalog(), &initial, &Value::Null, &Value::Null, "trait-lki").unwrap();
+    for number in ["unit-follower", "unit-amulet"] {
+        game.load_internal_card(number, &programs[number]).unwrap();
+    }
+    game.load_internal_card("unit-spell", &card(vec![]))
+        .unwrap();
+    activate(&mut game, 1);
+    game.resume_internal_card().unwrap();
+    let question = game.internal_pending_choice().unwrap().unwrap();
+    let InputDomain::Pending(options) = &question.domain else {
+        panic!("departure trigger");
+    };
+    assert_eq!(options.len(), 1);
+    assert_eq!(options[0].card, "unit-amulet");
+    resolved(
+        game.answer_internal_card(
+            question.actor,
+            question.token,
+            Answer::Pending(options[0].handle),
+        )
+        .unwrap(),
+    );
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
+        21
+    );
 }
 
 #[test]

@@ -158,6 +158,32 @@ fn next_own_turn_fanfare_doubling_does_not_stack_and_expires() {
 }
 
 #[test]
+fn an_immediate_extra_turn_is_the_next_own_turn_for_fanfare_multiplicity() {
+    let mut game = board(
+        &[("fanfare", json!({"do":[{"life":{"who":"self","delta":1}}]}))],
+        true,
+    );
+    play(&mut game, Viewer::P1, "unit-amulet");
+    end_turn(&mut game, Viewer::P1, Viewer::P2);
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["turn"]["active"],
+        "P1"
+    );
+    play(&mut game, Viewer::P1, "unit-follower");
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
+        22
+    );
+    end_turn(&mut game, Viewer::P1, Viewer::P2);
+    end_turn(&mut game, Viewer::P2, Viewer::P1);
+    play(&mut game, Viewer::P1, "unit-follower");
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
+        23
+    );
+}
+
+#[test]
 fn a_doubled_source_transfer_leaves_the_follower_with_the_first_recipient() {
     let mut game = board(
         &[(

@@ -1,6 +1,6 @@
 use super::dynamic_declarations::lower_body;
 use super::*;
-use sve_engine::game::internal::{DecisionView, InputDomain};
+use sve_engine::game::internal::{DamageShare, DecisionView, InputDomain};
 
 fn body(draw_first: bool) -> Value {
     let damage = json!({"damage":{"to":"enemies","n":{"plus":[
@@ -74,6 +74,21 @@ fn entered(draw_first: bool, total: usize) -> (Game, DecisionView) {
 }
 
 #[test]
+fn zero_targets_skip_distribution_but_still_execute_the_body_at_zero_and_positive_totals() {
+    for total in [0, 3] {
+        let (mut game, targets) = entered(true, total);
+        let result = resolved(choose(&mut game, &targets, 0));
+        assert!(result.progress.complete);
+        assert!(game.internal_decision(View::Referee).is_none());
+        let state = game.projection(View::Referee).unwrap();
+        assert_eq!(state["P1"]["hand"].as_array().unwrap().len(), total.max(1));
+        for i in 0..4 {
+            assert_eq!(state["objects"][format!("enemy-{i}")]["damage"], 0);
+        }
+    }
+}
+
+#[test]
 fn too_many_recipients_retry_targets_without_executing_the_body() {
     for total in [0, 3] {
         let (mut game, targets) = entered(true, total);
@@ -121,4 +136,41 @@ fn choose(game: &mut Game, targets: &DecisionView, count: usize) -> CardPlay {
         ),
     )
     .unwrap()
+}
+
+#[test]
+fn fanfare_hand_and_ex_distribution_uses_the_total_before_the_body_draws() {
+    let (mut game, targets) = entered(true, 3);
+    let CardPlay::Awaiting(question) = choose(&mut game, &targets, 2) else {
+        panic!("distribution")
+    };
+    let InputDomain::Distribution(domain) = &question.domain else {
+        panic!("distribution")
+    };
+    assert_eq!(domain.total, Nat(3));
+    assert_eq!(domain.minimum, Nat(1));
+    assert_eq!(domain.members.len(), 2);
+    resolved(
+        game.answer_internal_card(
+            question.actor,
+            question.token,
+            Answer::Distribution(
+                domain
+                    .members
+                    .iter()
+                    .zip([2, 1])
+                    .map(|(member, n)| DamageShare {
+                        handle: member.handle,
+                        amount: Nat(n),
+                    })
+                    .collect(),
+            ),
+        )
+        .unwrap(),
+    );
+    let state = game.projection(View::Referee).unwrap();
+    assert_eq!(state["P1"]["hand"].as_array().unwrap().len(), 3);
+    assert_eq!(state["P1"]["ex"].as_array().unwrap().len(), 1);
+    assert_eq!(state["objects"]["enemy-0"]["damage"], 2);
+    assert_eq!(state["objects"]["enemy-1"]["damage"], 1);
 }

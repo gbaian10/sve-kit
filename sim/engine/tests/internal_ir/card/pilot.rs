@@ -102,3 +102,35 @@ fn grant_keyword(ability: u64, keyword: KeywordId) -> Located<Node> {
         },
     )
 }
+
+#[test]
+fn pilot_preserves_entry_sickness_until_storm_is_granted() {
+    let mut game = loaded(vec![
+        vec![pilot(1)],
+        vec![grant_keyword(2, KeywordId::Storm)],
+    ]);
+    activate(&mut game, 1);
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["objects"]["s"]["entered_this_turn"],
+        true
+    );
+    let before = game.projection(View::Referee).unwrap();
+    assert_eq!(
+        game.internal_rule_action(&json!({"do":"attack","attacker":"s","target":"P2.leader"}))
+            .unwrap()
+            .outcome,
+        "cannot-attack"
+    );
+    assert_eq!(
+        game.projection(View::Referee).unwrap(),
+        before,
+        "pilot does not clear entry sickness"
+    );
+    activate(&mut game, 2);
+    assert_eq!(
+        game.internal_rule_action(&json!({"do":"attack","attacker":"s","target":"P2.leader"}))
+            .unwrap()
+            .outcome,
+        "resolved"
+    );
+}

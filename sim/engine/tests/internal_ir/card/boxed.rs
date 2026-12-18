@@ -304,6 +304,36 @@ fn boxed_follower_has_no_lastword_and_move_does_not_carry_box_to_the_new_generat
 }
 
 #[test]
+fn a_posture_trigger_waiting_before_box_keeps_its_saved_ability() {
+    let mut input = tree();
+    input["cards"]["unit-follower"]["abilities"][6]
+        .as_object_mut()
+        .unwrap()
+        .remove("lastword");
+    input["cards"]["unit-follower"]["abilities"][6]["auto"] =
+        json!({"on":{"acted":{"ref":"this"}},"do":[{"life":{"who":"self","delta":1}}]});
+    let (mut game, card) = board_with(&input, false);
+    activate(&mut game, &card, 2);
+    let question = game.internal_pending_choice().unwrap().unwrap();
+    let InputDomain::Pending(options) = &question.domain else {
+        panic!("saved posture trigger")
+    };
+    assert_eq!(options.len(), 1);
+    resolved(
+        game.answer_internal_card(
+            question.actor,
+            question.token,
+            Answer::Pending(options[0].handle),
+        )
+        .unwrap(),
+    );
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P2"]["leader"]["life"],
+        21
+    );
+}
+
+#[test]
 fn boxed_lowering_rejects_unregistered_durations_and_nonformal_references() {
     program(&tree());
     for reference in [json!("this"), json!("unknown")] {

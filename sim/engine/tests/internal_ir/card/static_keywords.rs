@@ -153,6 +153,101 @@ fn cross_zone_position(zone: &str) -> Value {
 }
 
 #[test]
+fn cross_zone_keyword_sources_work_in_field_and_ex_and_stop_when_the_source_leaves() {
+    let provider = lowerer()
+        .lower_with_printed_costs(
+            &cross_zone_tree(&json!(["ex", "field"])),
+            &BTreeMap::from([("unit-amulet".to_owned(), Nat(1))]),
+        )
+        .unwrap()
+        .remove("unit-amulet")
+        .unwrap();
+    let removal = equipment_played::tree(
+        &json!({"spell":{
+            "targets":[{"bind":"provider","from":{"who":"self","zone":"field","kind":"amulet","name":"unit-amulet"},"n":1}],
+            "do":[{"destroy":{"ref":"provider"}}]
+        }}),
+        "unit-spell",
+    );
+    let remover = lowerer()
+        .lower_with_printed_costs(
+            &removal,
+            &BTreeMap::from([("unit-spell".to_owned(), Nat(1))]),
+        )
+        .unwrap()
+        .remove("unit-spell")
+        .unwrap();
+    for zone in ["field", "ex", "cemetery", "hand", "deck"] {
+        let initial = cross_zone_position(zone);
+        let mut game = Game::new(
+            keyword_catalog(),
+            &initial,
+            &Value::Null,
+            &Value::Null,
+            "cross-zone-keywords",
+        )
+        .unwrap();
+        game.load_internal_card("unit-amulet", &provider).unwrap();
+        game.load_internal_card("unit-follower", &card(vec![]))
+            .unwrap();
+        game.load_internal_card("unit-spell", &remover).unwrap();
+        let view = game.projection(View::Referee).unwrap();
+        assert_eq!(
+            view["objects"]["recipient"]["keywords"],
+            if ["field", "ex"].contains(&zone) {
+                json!(["突進"])
+            } else {
+                json!([])
+            }
+        );
+        assert_eq!(view["objects"]["f"]["keywords"], json!([]));
+        assert_eq!(view["objects"]["ex-recipient"]["keywords"], json!([]));
+        if !["field", "ex"].contains(&zone) {
+            continue;
+        }
+        if zone == "ex" {
+            assert!(matches!(
+                game.play_internal_card("provider", PlayerId { seat: 1 })
+                    .unwrap(),
+                CardPlay::Entered(_)
+            ));
+            while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
+                game.resume_internal_card().unwrap();
+            }
+            assert_eq!(
+                game.projection(View::Referee).unwrap()["objects"]["recipient"]["keywords"],
+                json!(["突進"])
+            );
+        }
+        let CardPlay::Awaiting(q) = game
+            .play_internal_card("remove", PlayerId { seat: 1 })
+            .unwrap()
+        else {
+            panic!("provider target")
+        };
+        let InputDomain::Targets(domain) = q.domain else {
+            panic!("provider target domain")
+        };
+        assert_eq!(domain.members.len(), 1);
+        resolved(
+            game.answer_internal_card(
+                q.actor,
+                q.token,
+                Answer::Targets(vec![domain.members[0].handle]),
+            )
+            .unwrap(),
+        );
+        while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
+            game.resume_internal_card().unwrap();
+        }
+        assert_eq!(
+            game.projection(View::Referee).unwrap()["objects"]["recipient"]["keywords"],
+            json!([])
+        );
+    }
+}
+
+#[test]
 fn cross_zone_keyword_sources_reject_unneeded_zones_and_conditional_raw_ir() {
     for zones in [
         json!("ex"),

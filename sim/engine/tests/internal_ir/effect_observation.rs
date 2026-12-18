@@ -1,6 +1,9 @@
 use super::*;
 use sve_engine::game::player::Viewer;
-use sve_engine::game::player::observation::{CardObservation, Observation, ObservedZone};
+use sve_engine::game::player::observation::{
+    CardObservation, EffectExpiry, InstalledChange, InstalledEffect, NumberChange, Observation,
+    ObservedZone,
+};
 
 fn observed_card(
     observation: &Observation,
@@ -43,6 +46,58 @@ fn apply(game: &mut Game, steps: Vec<Located<Node>>) {
             .complete,
         "fixture must finish without a question"
     );
+}
+
+#[test]
+fn numeric_effects_explain_effective_values_and_expire_with_the_authority() {
+    let mut game = board(true, "unit-follower");
+    apply(
+        &mut game,
+        vec![numeric::modify(
+            1,
+            zone(ZoneKind::Field, 91),
+            numeric::pair(2, 1),
+            DurationEnd::CurrentTurnEnd {},
+        )],
+    );
+    let before = format!("{game:?}");
+    let observation = game.observe(Viewer::P2).unwrap();
+    assert_eq!(before, format!("{game:?}"));
+    let card = observed_card(&observation, Viewer::P2, ObservedZone::Field);
+    let state = card.properties.state.as_ref().unwrap();
+    assert_eq!(state.stats.as_ref().unwrap().attack, 4);
+    assert_eq!(state.stats.as_ref().unwrap().life, 4);
+    assert_eq!(state.effects.len(), 1);
+    let effect = &state.effects[0];
+    assert_eq!(effect.expires, EffectExpiry::TurnEnd);
+    assert!(effect.active);
+    assert_eq!(
+        effect.change,
+        InstalledChange::Numeric {
+            attack: Some(NumberChange::Add(2)),
+            life: Some(NumberChange::Add(1))
+        }
+    );
+    let origin = effect.source.as_ref().unwrap();
+    assert_eq!(origin.card, "unit-follower");
+    assert_eq!(origin.face, Some(0));
+    assert_eq!(origin.line, Some(1));
+    assert_eq!(
+        origin.holder.as_ref(),
+        Some(&observed_card(&observation, Viewer::P1, ObservedZone::Field).handle)
+    );
+    game.internal_rule_action(&json!({"do":"end-phase"}))
+        .unwrap();
+    pass_quick(&mut game);
+    let after = game.observe(Viewer::P2).unwrap();
+    let state = observed_card(&after, Viewer::P2, ObservedZone::Field)
+        .properties
+        .state
+        .as_ref()
+        .unwrap();
+    assert_eq!(state.effects, Vec::<InstalledEffect>::new());
+    assert_eq!(state.stats.as_ref().unwrap().attack, 2);
+    assert_eq!(state.stats.as_ref().unwrap().life, 3);
 }
 
 #[test]

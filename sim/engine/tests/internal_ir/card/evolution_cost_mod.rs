@@ -68,3 +68,56 @@ fn public_field_evolution_modifier_changes_each_selected_followers_payment() {
         );
     }
 }
+
+#[test]
+fn turn_scoped_evolution_modifiers_expire_while_unlimited_modifiers_survive() {
+    for permanent in [false, true] {
+        let program = program_with(true, false, permanent);
+        let definition = program
+            .card()
+            .abilities
+            .iter()
+            .find(|ability| matches!(ability.node.source.origin, AbilityOrigin::Printed { .. }))
+            .unwrap()
+            .node
+            .id;
+        let mut game = evolution::position_with_decks(1, &program, &card(vec![]), true);
+        resolved(
+            game.activate_internal_card("s", definition, PlayerId { seat: 1 })
+                .unwrap(),
+        );
+        game.resume_internal_card().unwrap();
+        for _ in 0..2 {
+            game.internal_rule_action(&json!({"do":"end-phase"}))
+                .unwrap();
+            while let Some(question) = game.internal_quick_choice().unwrap() {
+                game.answer_internal_card(question.actor, question.token, Answer::Quick(None))
+                    .unwrap();
+            }
+            if game.projection(View::Referee).unwrap()["flow"]["kind"] == "end" {
+                game.internal_rule_action(&json!({"do":"end-discard","select":[]}))
+                    .unwrap();
+            }
+            while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
+                game.resume_internal_card().unwrap();
+            }
+            while let Some(question) = game.internal_quick_choice().unwrap() {
+                game.answer_internal_card(question.actor, question.token, Answer::Quick(None))
+                    .unwrap();
+            }
+        }
+        assert_eq!(
+            game.projection(View::Referee).unwrap()["turn"]["active"],
+            "P1"
+        );
+        let payment = u8::from(!permanent);
+        assert_eq!(
+            game.internal_rule_action(
+                &json!({"do":"evolve","source":"s","evolve_card":"e","pay":{"pp":payment}})
+            )
+            .unwrap()
+            .outcome,
+            "resolved"
+        );
+    }
+}

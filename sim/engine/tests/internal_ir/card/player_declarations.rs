@@ -58,6 +58,65 @@ pub(super) fn has_play(question: &Question) -> bool {
 }
 
 #[test]
+fn player_declarations_source_posture_and_pp_are_prechecked_without_paying() {
+    let program = card(vec![payment::paid_ability(
+        vec![payment::pp(1), payment::act()],
+        vec![draw(1, 0)],
+    )]);
+    for (acted, pp) in [(false, 1), (true, 1), (false, 0)] {
+        let mut initial = setup(1, json!([]));
+        initial["players"]["P1"]["zones"]["field"] =
+            json!([{"id":"source","card":"unit-follower","state":{"acted":acted}}]);
+        initial["players"]["P1"]["pp"] = json!({"current":pp,"max":1});
+        let mut game = board(&initial, &card(vec![]), &program, "main-activation");
+        let first = question(&game, Viewer::P1);
+        let QuestionShape::ActionWindow(actions) = &first.shape else {
+            panic!("main actions");
+        };
+        assert_eq!(
+            actions
+                .intents
+                .iter()
+                .filter(|intent| matches!(intent.kind, MainIntentKind::Activate { .. }))
+                .count(),
+            usize::from(!acted && pp == 1)
+        );
+        let before = exact_authority(&game);
+        assert_eq!(question(&game, Viewer::P1), first);
+        assert_eq!(exact_authority(&game), before);
+        if !acted && pp == 1 {
+            let command = activation_command(&game, "unit-follower", 0);
+            assert_eq!(
+                game.submit_player(Viewer::P1, command).kind,
+                SubmissionKind::Applied
+            );
+            let state = game.projection(View::Referee).unwrap();
+            assert_eq!(state["P1"]["pp"]["current"], 0);
+            assert_eq!(state["objects"]["source"]["acted"], true);
+        }
+    }
+}
+
+#[test]
+fn player_declarations_full_field_blocks_plain_follower_but_not_spell() {
+    let spell = card(vec![play::spell(vec![draw(1, 0)])]);
+    for number in ["unit-spell", "unit-follower"] {
+        let mut initial = setup(1, json!([]));
+        initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"s","card":number}]);
+        initial["players"]["P1"]["zones"]["field"] = json!(
+            (0..5)
+                .map(|index| json!({"id":format!("own-{index}"),"card":"unit-follower"}))
+                .collect::<Vec<_>>()
+        );
+        let game = board(&initial, &spell, &card(vec![]), "main-capacity");
+        assert_eq!(
+            has_play(&question(&game, Viewer::P1)),
+            number == "unit-spell"
+        );
+    }
+}
+
+#[test]
 fn player_declarations_opponent_hidden_cards_do_not_change_play_or_activation_options() {
     let spell = card(vec![play::spell(vec![draw(1, 1)])]);
     let follower = card(vec![ability(1, vec![draw(1, 0)])]);

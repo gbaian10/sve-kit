@@ -1,4 +1,5 @@
 use super::*;
+use sve_engine::game::internal::InputDomain;
 
 fn input() -> Value {
     let mut input = boxed::tree();

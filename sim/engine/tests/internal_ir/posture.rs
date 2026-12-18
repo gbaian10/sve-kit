@@ -309,3 +309,33 @@ fn no_stand_rejects_other_permission_lifetimes_without_mutation() {
         }
     }
 }
+
+#[test]
+fn no_stand_waits_for_the_next_actual_start_despite_extra_and_skipped_turns() {
+    let mut game = scheduled_board(
+        1,
+        json!({"extra":[{"player":"P1","count":1}],"skipped":[{"player":"P2","count":1}]}),
+    );
+    run(&mut game, vec![lock()], 1).unwrap();
+    for _ in 0..2 {
+        end(&mut game);
+        let view = game.projection(View::Referee).unwrap();
+        assert_eq!(view["turn"]["active"], "P1");
+        assert_eq!(view["objects"]["f"]["acted"], true);
+    }
+    end(&mut game);
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["turn"]["active"],
+        "P2"
+    );
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["objects"]["f"]["acted"],
+        true
+    );
+    end(&mut game);
+    end(&mut game);
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["objects"]["f"]["acted"],
+        false
+    );
+}

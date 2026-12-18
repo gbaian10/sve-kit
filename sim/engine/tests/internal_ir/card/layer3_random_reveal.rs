@@ -149,6 +149,51 @@ fn random_reveal_uses_available_cards_and_an_empty_sample_never_requests_randomn
 }
 
 #[test]
+fn random_reveal_and_random_discard_share_the_stream_without_replaying_after_a_bad_answer() {
+    let steps = json!([
+        {"reveal":{"ref":{"who":"self","zone":"hand"},"random":{"n":2},"bind":"shown"}},
+        {"choose":{"bind":"pause","from":{"who":"self","zone":"hand"},"upto":1}},
+        {"discard":{"who":"self","n":1,"random":true}}
+    ]);
+    let initial = position(
+        1,
+        &json!([
+            {"id":"h0","card":"unit-spell"}, {"id":"h1","card":"unit-follower"}, {"id":"h2","card":"unit-spell"}
+        ]),
+    );
+    let script = json!({"random_selections":[
+        {"n":1_u8,"from":"P1.hand","result":["h0","h1"]},
+        {"n":2_u8,"from":"P1.hand","result":["h2"]}
+    ]});
+    let mut game = loaded(&steps, &initial, &script, "shared-stream");
+    let CardPlay::Awaiting(q) = game
+        .activate_internal_card("source", AbilityId(1), PlayerId { seat: 1 })
+        .unwrap()
+    else {
+        panic!("private pause");
+    };
+    let before = exact_authority(&game);
+    game.answer_internal_card(PlayerId { seat: 2 }, q.token, Answer::Targets(vec![]))
+        .unwrap_err();
+    assert_eq!(
+        exact_authority(&game),
+        before,
+        "a rejected answer preserves the sampled prefix"
+    );
+    resolved(
+        game.answer_internal_card(q.actor, q.token, Answer::Targets(vec![]))
+            .unwrap(),
+    );
+    let after = game.projection(View::Referee).unwrap();
+    assert_eq!(after["P1"]["hand"], json!(["h0", "h1"]));
+    assert_eq!(
+        after["P1"]["cemetery"],
+        json!(["h2"]),
+        "the next common RNG occurrence performs the discard"
+    );
+}
+
+#[test]
 fn a_random_revelation_of_one_opposing_hand_keeps_unselected_cards_private() {
     let steps = json!([
         {"reveal":{"ref":{"who":"opp","zone":"hand"},"random":{"n":1},"bind":"shown"}},

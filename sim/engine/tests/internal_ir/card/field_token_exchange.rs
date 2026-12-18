@@ -245,3 +245,56 @@ fn foreign_owned_tokens_advance_and_other_token_types_keep_the_entire_play_uncha
         transactions::assert_reverted_from(&game, &origin, &published);
     }
 }
+
+#[test]
+fn a_spell_exchange_does_not_gain_field_token_movement_authority() {
+    let mut tree = exchange::candidate(
+        "unit-spell",
+        json!({
+            "optional_cost":{"to_cemetery":{"sel":{"who":"self","zone":"field","trait":"自然"},"n":4}},
+            "optional_cost_delta":-4
+        }),
+        true,
+    );
+    tree["cards"]["unit-spell"]["abilities"][1]["spell"]["do"] = json!([{"draw":{"n":0}}]);
+    let program = exchange::lower(&tree, 4);
+    let mut initial = initial(1, 4);
+    initial["players"]["P1"]["zones"]["hand"][0]["card"] = json!("unit-spell");
+    let mut game = Game::new(
+        catalogue(),
+        &initial,
+        &Value::Null,
+        &Value::Null,
+        "spell-exchange-authority",
+    )
+    .unwrap();
+    game.load_internal_card("unit-spell", &program).unwrap();
+    for number in [
+        "unit-follower",
+        "unit-amulet",
+        "follower-token",
+        "amulet-token",
+        "bad-token",
+        "advance",
+        "other",
+    ] {
+        game.load_internal_card(number, &card(vec![])).unwrap();
+    }
+    let origin = game.clone();
+    let accept = awaiting(game.play_internal_card("s", PlayerId { seat: 1 }).unwrap());
+    let published = game.clone();
+    assert!(matches!(
+        game.answer_internal_card(accept.actor, accept.token, Answer::OptionalCost(true)),
+        Err(sve_engine::EngineFailure::IllegalPlay(_))
+    ));
+    transactions::assert_reverted_from(&game, &origin, &published);
+
+    let decline = awaiting(game.play_internal_card("s", PlayerId { seat: 1 }).unwrap());
+    resolved(
+        game.answer_internal_card(decline.actor, decline.token, Answer::OptionalCost(false))
+            .unwrap(),
+    );
+    let state = game.projection(View::Referee).unwrap();
+    assert_eq!(state["P1"]["pp"]["current"], 0);
+    assert_eq!(state["P1"]["field"], json!(["m0", "m1", "m2", "m3"]));
+}

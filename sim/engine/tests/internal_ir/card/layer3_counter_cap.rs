@@ -17,6 +17,40 @@ fn input() -> Value {
 }
 
 #[test]
+fn caps_do_not_remove_existing_counters_and_stop_applying_when_the_ability_is_lost() {
+    let mut value = input();
+    value["cards"]["unit-follower"]["abilities"][1]["activate"]["do"] = json!([
+        {"counter":{"on":"this","name":"test","delta":10}},
+        {"counter":{"on":"this","name":"test","delta":-2}},
+        {"apply":{"on":"this","effect":{"lose_abilities":{}},"until":"turn"}},
+        {"counter":{"on":"this","name":"test","delta":10}}
+    ]);
+    let program = lowerer()
+        .lower(&value)
+        .unwrap()
+        .remove("unit-follower")
+        .unwrap();
+    let mut initial = setup(1, json!([]));
+    initial["players"]["P1"]["zones"]["hand"] = json!([]);
+    initial["players"]["P1"]["zones"]["field"] =
+        json!([{"id":"s","card":"unit-follower","state":{"counters":{"test":5}}}]);
+    let mut game = evolution_linked_movement::loaded(&initial, &program);
+    let result = resolved(
+        game.activate_internal_card(
+            "s",
+            program.card().abilities[1].node.id,
+            PlayerId { seat: 1 },
+        )
+        .unwrap(),
+    );
+    assert!(result.progress.receipts.values().any(|receipt|matches!(receipt,InstructionOutcome::Counter(change) if change.before==Nat(5)&&change.after==Nat(5))));
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["objects"]["s"]["counters"]["test"],
+        13
+    );
+}
+
+#[test]
 fn moving_counters_respects_the_receivers_effective_caps_and_preserves_both_endpoints() {
     let mut value = input();
     value["cards"]["unit-follower"]["abilities"][1]["activate"]["targets"] = json!([

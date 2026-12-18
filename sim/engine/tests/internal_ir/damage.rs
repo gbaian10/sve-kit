@@ -30,6 +30,72 @@ fn outcome(progress: &Progress, id: u64, requested: i64, actual: u64) {
 }
 
 #[test]
+fn stale_captured_members_keep_requested_but_not_actual_damage() {
+    for seat in [1, 2] {
+        let actor = if seat == 1 { "P1" } else { "P2" };
+        let mut position = setup(
+            seat,
+            json!(
+                (0..10)
+                    .map(|index| json!({"id":format!("d{index}"),"card":"unit-follower"}))
+                    .collect::<Vec<_>>()
+            ),
+        );
+        position["players"][actor]["zones"]["field"] = json!([{"id":"a","card":"unit-follower"}]);
+        let mut game =
+            Game::new(catalog(), &position, &Value::Null, &Value::Null, "stale").unwrap();
+        let binding = Binding::new(1, ScopeId(1));
+        let own_field = Selector::Zone {
+            players: players(PlayerRelation::SelfPlayer),
+            zone: ZoneKind::Field,
+            view: SelectionView::Current {},
+            binding: Binding::new(9, ScopeId(98)),
+            predicate: Box::new(Expr::Literal(Bool(true))),
+        };
+        let result = game
+            .execute_internal(
+                &checked(vec![
+                    node(Node::Capture {
+                        capture: Capture::Objects {
+                            at: CaptureTime::AtResolution { scope: ScopeId(1) },
+                            value: zone(ZoneKind::Field, 99),
+                            into: CaptureRef { binding },
+                        },
+                    }),
+                    movement::put(1, own_field, OwnerZone::Banish),
+                    damage(
+                        2,
+                        RecipientSet::Objects {
+                            objects: Selector::Captured {
+                                reference: CaptureRef { binding },
+                            },
+                        },
+                        2,
+                    ),
+                    draw_value(3, requested(2)),
+                    draw_value(4, actual(2)),
+                    damage(
+                        5,
+                        RecipientSet::Objects {
+                            objects: zone(ZoneKind::Field, 97),
+                        },
+                        1,
+                    ),
+                ]),
+                &source("synthetic"),
+                context(seat),
+            )
+            .unwrap();
+        outcome(&result, 2, 4, 2);
+        outcome(&result, 5, 1, 1);
+        cards(&result, 3, 4, 4);
+        cards(&result, 4, 2, 2);
+        let projection = game.projection(View::Referee).unwrap();
+        assert_eq!(projection[actor]["banish_count"], 1);
+    }
+}
+
+#[test]
 fn negative_zero_and_empty_damage_project_zero_and_continue() {
     for seat in [1, 2] {
         for (targets, amount) in [

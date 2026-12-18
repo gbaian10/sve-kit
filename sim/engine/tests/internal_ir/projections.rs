@@ -2,7 +2,7 @@
 
 use super::ordering::{look, looked, order};
 use super::*;
-use sve_engine::game::internal::InputDomain;
+use sve_engine::game::internal::{DecisionToken, InputDomain};
 
 const fn view(seat: u32) -> View {
     if seat == 1 { View::P1 } else { View::P2 }
@@ -95,6 +95,166 @@ fn drawn(progress: &Progress, id: u64) -> u64 {
         panic!("draw receipt");
     };
     outcome.actual.0
+}
+
+#[test]
+fn success_projections_preserve_old_and_new_generations_without_chasing_later_moves() {
+    for seat in [1, 2] {
+        let mut game = make_game(seat, false);
+        let progress = execute(
+            &mut game,
+            seat,
+            vec![
+                movement::put(1, zone(ZoneKind::Field, 10), OwnerZone::Cemetery),
+                // Before remains the old generation and cannot move its new cemetery incarnation.
+                movement::put(2, before(moved(1)), OwnerZone::Banish),
+                movement::put(3, after(moved(1)), OwnerZone::Banish),
+                // Same explicit follow again does not chase the intervening banish generation.
+                movement::put(4, after(moved(1)), OwnerZone::Cemetery),
+                draw_value(5, count(before(moved(2)))),
+                draw_value(6, count(after(moved(4)))),
+                draw_value(7, count(before(moved(1)))),
+            ],
+        );
+        assert_eq!(
+            (
+                drawn(&progress, 5),
+                drawn(&progress, 6),
+                drawn(&progress, 7)
+            ),
+            (0, 0, 1)
+        );
+        let facts = progress
+            .facts
+            .iter()
+            .filter_map(|fact| match fact {
+                Fact::Movement(fact) => Some(fact),
+                Fact::Dice(_)
+                | Fact::Fused(_)
+                | Fact::DriveGained(_)
+                | Fact::Raced(_)
+                | Fact::Evolved(_)
+                | Fact::Equipped(_)
+                | Fact::CardPlayed { .. }
+                | Fact::CardResolved { .. }
+                | Fact::AbilityPlayed { .. }
+                | Fact::Payment { .. }
+                | Fact::AbilityResolved { .. }
+                | Fact::DeckSearched { .. }
+                | Fact::Shuffled { .. }
+                | Fact::Draw(_)
+                | Fact::Discard(_)
+                | Fact::LifeChange(_)
+                | Fact::Damage(_)
+                | Fact::Posture(_)
+                | Fact::DriveTrigger(_)
+                | Fact::DriveChecked(_)
+                | Fact::Declared { .. }
+                | Fact::NameDeclared { .. }
+                | Fact::StatChange(_) => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(facts.len(), 2);
+        assert_eq!(facts[0].movement.after.unwrap(), facts[1].movement.before);
+        assert_eq!(facts[1].movement.actual_to.unwrap().kind, ZoneKind::Banish);
+        assert_eq!(
+            game.projection(View::Referee).unwrap()[seat_name(3 - seat)]["banish"],
+            json!(["f"])
+        );
+    }
+}
+
+#[test]
+fn observed_remainder_subtracts_only_successful_before_and_keeps_same_name_copies() {
+    for seat in [1, 2] {
+        for full in [false, true] {
+            for top in [false, true] {
+                let mut game = make_game(seat, full);
+                let remainder = Selector::Difference {
+                    input: Box::new(looked(1)),
+                    except: Box::new(before(moved(3))),
+                };
+                let progress = execute(
+                    &mut game,
+                    seat,
+                    vec![
+                        look(1, 3),
+                        look(2, 1),
+                        put_ex(3, looked(2)),
+                        order(
+                            4,
+                            remainder,
+                            if top {
+                                Position::Top {}
+                            } else {
+                                Position::Bottom {}
+                            },
+                        ),
+                    ],
+                );
+                assert!(!progress.complete);
+                let question = game.internal_decision(view(seat)).unwrap();
+                let InputDomain::Order(cards) = &question.domain else {
+                    panic!("order");
+                };
+                assert_eq!(cards.len(), if full { 3 } else { 2 });
+                assert!(cards.iter().all(|card| card.name == "unit-follower"));
+                let private = game.projection(view(3 - seat)).unwrap().to_string();
+                for id in if full {
+                    vec!["d0", "d1", "d2", "d3"]
+                } else {
+                    vec!["d1", "d2", "d3"]
+                } {
+                    assert!(!private.contains(id));
+                }
+                let domain = if full { vec![2, 0, 1] } else { vec![1, 0] };
+                let before_bad = exact_authority(&game);
+                for (actor, token, handles) in [
+                    (PlayerId { seat: 3 - seat }, question.token, domain.clone()),
+                    (
+                        PlayerId { seat },
+                        DecisionToken {
+                            epoch: question.token.epoch + 1,
+                            ..question.token
+                        },
+                        domain.clone(),
+                    ),
+                    (PlayerId { seat }, question.token, vec![0, 0]),
+                    (PlayerId { seat }, question.token, vec![99]),
+                ] {
+                    game.answer_internal(actor, token, Answer::Order(handles))
+                        .unwrap_err();
+                    assert_eq!(exact_authority(&game), before_bad);
+                }
+                let result = game
+                    .answer_internal(PlayerId { seat }, question.token, Answer::Order(domain))
+                    .unwrap();
+                assert!(result.complete);
+                let expected = match (full, top) {
+                    (true, false) => json!(["d3", "d2", "d0", "d1"]),
+                    (true, true) => json!(["d2", "d0", "d1", "d3"]),
+                    (false, false) => json!(["d3", "d2", "d1"]),
+                    (false, true) => json!(["d2", "d1", "d3"]),
+                };
+                let projection = game.projection(View::Referee).unwrap();
+                assert_eq!(projection[seat_name(seat)]["deck"], expected);
+                assert_eq!(projection["objects"]["d0"]["generation"], u64::from(!full));
+                assert_eq!(projection["objects"]["d1"]["generation"], 0);
+                assert_eq!(
+                    result
+                        .facts
+                        .iter()
+                        .filter(|fact| matches!(fact, Fact::Movement(_)))
+                        .count(),
+                    usize::from(!full)
+                );
+                let after_commit = exact_authority(&game);
+                game.answer_internal(PlayerId { seat }, question.token, Answer::Order(vec![]))
+                    .unwrap_err();
+                assert_eq!(exact_authority(&game), after_commit);
+            }
+        }
+    }
 }
 
 #[test]

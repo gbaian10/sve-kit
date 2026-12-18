@@ -60,6 +60,147 @@ fn unchanged(before: &Value, game: &Game) {
     }
 }
 
+#[test]
+fn ordinary_quick_costs_skip_unpayable_candidates_and_commit_the_same_payment() {
+    let counter = |amount| Action::Counter {
+        holder: Holder::Object {
+            object: ObjectOperand::SourceHolder {},
+        },
+        kind: CounterKind("test".into()),
+        operation: CounterOperation::Remove {},
+        amount: Expr::Literal(Nat(amount)),
+    };
+    let life = |amount| Action::Life {
+        player: PlayerRef::Controller {},
+        change: NumericChange::Add {
+            amount: Expr::Literal(Int(amount)),
+        },
+    };
+    for (actions, state, payment) in [
+        (
+            vec![payment::pp(1), payment::pp(1)],
+            json!({}),
+            Some((0, 20, false, 0)),
+        ),
+        (vec![payment::pp(1), payment::pp(2)], json!({}), None),
+        (
+            vec![payment::pp(1), payment::act()],
+            json!({"acted":false}),
+            Some((1, 20, true, 0)),
+        ),
+        (
+            vec![payment::pp(1), payment::act()],
+            json!({"acted":true}),
+            None,
+        ),
+        (
+            vec![payment::pp(1), payment::act(), payment::act()],
+            json!({}),
+            None,
+        ),
+        (
+            vec![payment::pp(1), life(-19)],
+            json!({}),
+            Some((1, 1, false, 0)),
+        ),
+        (vec![payment::pp(1), life(-21)], json!({}), None),
+        (
+            vec![payment::pp(1), counter(2)],
+            json!({"counters":{"test":2}}),
+            Some((1, 20, false, 0)),
+        ),
+        (
+            vec![payment::pp(1), counter(3)],
+            json!({"counters":{"test":2}}),
+            None,
+        ),
+        (
+            vec![payment::pp(1), counter(1), counter(2)],
+            json!({"counters":{"test":2}}),
+            None,
+        ),
+    ] {
+        let payable = payment.is_some();
+        let first = quick::quick_activated(payment::paid_ability(actions, vec![]));
+        let second = quick::quick_activated(ability(2, vec![]));
+        let program = card(vec![first, second]);
+        let mut game = board(&position("field", &state, 0), "unit-follower", &program);
+        let before = game.projection(View::Referee).unwrap();
+        let (q, handles) = question(&mut game);
+        assert_eq!(
+            handles.len(),
+            1 + usize::from(payable),
+            "an illegal candidate does not hide the other ability"
+        );
+        unchanged(&before, &game);
+        let quoted = exact_authority(&game);
+        question(&mut game);
+        assert_eq!(
+            exact_authority(&game),
+            quoted,
+            "a cached quote preserves all authority"
+        );
+        if let Some((pp, life, acted, counter)) = payment {
+            resolved(
+                game.answer_internal_card(q.actor, q.token, Answer::Quick(Some(handles[0])))
+                    .unwrap(),
+            );
+            let after = game.projection(View::Referee).unwrap();
+            assert_eq!(after["P2"]["pp"]["current"], pp);
+            assert_eq!(after["P2"]["leader"]["life"], life);
+            assert_eq!(after["objects"]["source"]["acted"], acted);
+            assert_eq!(
+                after["objects"]["source"]["counters"]["test"]
+                    .as_i64()
+                    .unwrap_or(0),
+                counter
+            );
+        }
+    }
+}
+
+#[test]
+fn source_move_quote_requires_space_for_the_complete_payment() {
+    let mut tree = fanfare::expanded::tree().clone();
+    let mut seed = tree["cards"]["BP01-041"].clone();
+    seed["abilities"][0]["activate"] = json!({"zone":"hand",
+        "cost":{"steps":[{"pp":1},{"self_to_ex":true}]},"do":[]});
+    tree["cards"] = json!({"unit-follower":seed});
+    let lowered = lowerer()
+        .lower(&tree)
+        .unwrap()
+        .remove("unit-follower")
+        .unwrap();
+    let program = card(vec![quick::quick_activated(
+        lowered.card().abilities[0].clone(),
+    )]);
+    for ex in [4, 5] {
+        let mut game = board(&position("hand", &json!({}), ex), "unit-follower", &program);
+        let before = game.projection(View::Referee).unwrap();
+        let (q, handles) = question(&mut game);
+        unchanged(&before, &game);
+        assert_eq!(
+            handles.len(),
+            usize::from(ex == 4),
+            "the source must actually reach EX"
+        );
+        if ex == 4 {
+            resolved(
+                game.answer_internal_card(q.actor, q.token, Answer::Quick(Some(handles[0])))
+                    .unwrap(),
+            );
+            let after = game.projection(View::Referee).unwrap();
+            assert_eq!(after["P2"]["pp"]["current"], 1);
+            assert!(
+                after["P2"]["ex"]
+                    .as_array()
+                    .unwrap()
+                    .contains(&json!("source"))
+            );
+        }
+    }
+}
+
 fn spell(modifier: Expr<Int>) -> WellFormedCardProgram {
     let abilities = vec![play::spell(vec![]), quick::permit()];
     let origin = source("unit-spell");
@@ -82,6 +223,28 @@ fn spell(modifier: Expr<Int>) -> WellFormedCardProgram {
         }],
     })
     .unwrap()
+}
+
+#[test]
+fn spell_quote_uses_resolution_payment_without_committing_the_source_or_modifier() {
+    let program = spell(Expr::Literal(Int(1)));
+    let mut initial = position("field", &json!({}), 0);
+    initial["players"]["P2"]["zones"] = json!({"hand":[{"id":"source","card":"unit-spell"}]});
+    let mut game = board(&initial, "unit-spell", &program);
+    let before = game.projection(View::Referee).unwrap();
+    let (q, handles) = question(&mut game);
+    unchanged(&before, &game);
+    assert_eq!(handles.len(), 1);
+    resolved(
+        game.answer_internal_card(q.actor, q.token, Answer::Quick(Some(handles[0])))
+            .unwrap(),
+    );
+    let after = game.projection(View::Referee).unwrap();
+    assert_eq!(
+        after["P2"]["pp"]["current"], 0,
+        "the printed 1 plus the live modifier 1 are paid"
+    );
+    assert_eq!(after["P2"]["cemetery"], json!(["source"]));
 }
 
 #[test]

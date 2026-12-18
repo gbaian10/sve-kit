@@ -248,6 +248,41 @@ fn opponent_chosen_discard_keeps_the_choice_private_to_the_discarder() {
 }
 
 #[test]
+fn discard_during_uses_the_active_player_independently_of_discarder_and_cause() {
+    for actor in [1_u32, 2] {
+        for discarder in [1_u32, 2] {
+            for who in [None, Some("self"), Some("opp")] {
+                let mut query = json!({"during":{"turn":"self"}});
+                if let Some(who) = who {
+                    query["who"] = json!(who);
+                }
+                let mut source = tree(&query, false, false);
+                source["cards"]["unit-amulet"]["abilities"][0]["activate"]["do"] = json!([
+                    {"discard":{"who":if actor == discarder {"self"} else {"opp"},"all":true}}
+                ]);
+                let mut game = fixture_for_discarder(&source, false, actor, discarder, 1);
+                resolved(
+                    game.activate_internal_card("p", AbilityId(1), PlayerId { seat: actor })
+                        .unwrap(),
+                );
+                let eligible =
+                    actor == 1 && who.is_none_or(|who| (who == "self") == (discarder == 1));
+                if eligible {
+                    resolve_one(&mut game, 2);
+                    resolve_one(&mut game, 1);
+                }
+                finish_check(&mut game);
+                assert!(game.internal_pending_choice().unwrap().is_none());
+                assert_eq!(
+                    game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
+                    if eligible { 22_u8 } else { 20_u8 }
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn separate_discard_instructions_in_one_execution_remain_separate_batches() {
     let mut source = tree(
         &json!({"who":"self","during":{"turn":"self"}}),
@@ -367,5 +402,37 @@ fn batch_envelopes_do_not_expose_one_cards_payload_or_event_context() {
                 key: BatchPolicy::Instruction {},
             };
         WellFormedCardProgram::check(card).unwrap_err();
+    }
+}
+
+#[test]
+fn batch_deduplication_precedes_each_sources_once_per_turn_quota() {
+    for observers in [1_u32, 2] {
+        let mut source = tree(
+            &json!({"who":"self","during":{"turn":"self"}}),
+            false,
+            false,
+        );
+        source["cards"]["unit-follower"]["abilities"][0]["auto"]["aggregation"] = json!("batch");
+        source["cards"]["unit-follower"]["abilities"][0]["auto"]["per_turn"] = json!(1_u8);
+        let mut board = fixture_for_discarder(&source, false, 1, 1, observers);
+        resolved(
+            board
+                .activate_internal_card("p", AbilityId(1), PlayerId { seat: 1 })
+                .unwrap(),
+        );
+        for remaining in (1..=usize::try_from(observers).unwrap()).rev() {
+            resolve_one(&mut board, remaining);
+        }
+        finish_check(&mut board);
+        assert!(
+            board.internal_pending_choice().unwrap().is_none(),
+            "two facts per source must not create a quota choice before batch deduplication"
+        );
+        assert_eq!(
+            board.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
+            20_u32 + observers,
+            "each source owns its own one-occurrence allowance"
+        );
     }
 }

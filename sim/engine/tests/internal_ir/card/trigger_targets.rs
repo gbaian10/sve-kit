@@ -189,6 +189,70 @@ fn phase_targets_precede_head_payment_and_failed_declarations_cancel() {
 }
 
 #[test]
+fn damaged_targets_are_declared_by_the_controller_on_the_opponents_turn() {
+    let program = program(
+        "auto",
+        json!({
+            "on":{"damaged":{"recipient":"this"}},
+            "targets":[{"bind":"enemy","from":{"who":"opp","zone":"field","kind":"follower"},"n":1}],
+            "do":[{"buff":{"on":"enemy","power":-1}}]
+        }),
+    );
+    let mut initial = setup(1, json!([]));
+    initial["turn"]["active"] = json!("P2");
+    initial["players"]["P1"]["zones"]["hand"] = json!([]);
+    initial["players"]["P1"]["zones"]["field"] =
+        json!([{"id":"s","card":"unit-follower","state":{"acted":true}}]);
+    initial["players"]["P2"]["zones"]["field"] =
+        json!([{"id":"f","card":"unit-follower","state":{"entered_this_turn":false}}]);
+    let mut game = Game::new(
+        catalog(),
+        &initial,
+        &Value::Null,
+        &Value::Null,
+        "opponent-damage",
+    )
+    .unwrap();
+    game.load_internal_card("unit-follower", &program).unwrap();
+    game.internal_rule_action(&json!({"do":"attack","attacker":"f","target":"s"}))
+        .unwrap();
+    quick::pass(&mut game);
+    let pending = game.internal_pending_choice().unwrap().unwrap();
+    assert_eq!(pending.actor, PlayerId { seat: 2 });
+    let CardPlay::Awaiting(active_targets) = game
+        .answer_internal_card(pending.actor, pending.token, Answer::Pending(1))
+        .unwrap()
+    else {
+        panic!("active player targets")
+    };
+    resolved(
+        game.answer_internal_card(
+            active_targets.actor,
+            active_targets.token,
+            Answer::Targets(vec![0]),
+        )
+        .unwrap(),
+    );
+    game.resume_internal_card().unwrap();
+    let pending = game.internal_pending_choice().unwrap().unwrap();
+    let CardPlay::Awaiting(targets) = game
+        .answer_internal_card(pending.actor, pending.token, Answer::Pending(1))
+        .unwrap()
+    else {
+        panic!("opponent turn targets")
+    };
+    assert_eq!(targets.actor, PlayerId { seat: 1 });
+    resolved(
+        game.answer_internal_card(targets.actor, targets.token, Answer::Targets(vec![0]))
+            .unwrap(),
+    );
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["objects"]["f"]["power"],
+        1
+    );
+}
+
+#[test]
 fn fanfare_distributes_damage_after_declaring_its_targets() {
     let program = program(
         "fanfare",

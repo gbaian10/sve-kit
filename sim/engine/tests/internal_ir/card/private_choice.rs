@@ -467,6 +467,39 @@ fn cards_of(question: &DecisionView) -> Vec<String> {
 const SHOWN: &str = r#"{"reveal":{"bind":"shown","ref":{"who":"opp","zone":"hand"}}}"#;
 
 #[test]
+fn a_revealed_choice_excludes_the_sources_name_even_after_it_left() {
+    for departed in [false, true] {
+        let mut steps = vec![];
+        if departed {
+            steps.push(json!({"destroy":"this"}));
+        }
+        steps.push(serde_json::from_str::<Value>(SHOWN).unwrap());
+        steps.push(json!({"choose":{"bind":"picked","from":{"in":"shown","not_same_name_as_this":true},"n":1}}));
+        steps.push(json!({"discard":{"ref":"picked","who":"opp"}}));
+        let (mut game, choice) = reveal_position(
+            &Value::Array(steps),
+            &json!([{"id":"h1","card":"unit-follower"},{"id":"h2","card":"unit-spell"}]),
+            &json!([]),
+        );
+        assert_eq!(cards_of(&choice), ["unit-spell"], "departed={departed}");
+        resolved(
+            game.answer_internal_card(
+                choice.actor,
+                choice.token,
+                Answer::Targets(vec![handle_of(&choice, "unit-spell")]),
+            )
+            .unwrap(),
+        );
+        let state = game.projection(View::Referee).unwrap();
+        assert_eq!(
+            state["P2"]["cemetery"],
+            json!(["h2"]),
+            "departed={departed}"
+        );
+    }
+}
+
+#[test]
 fn only_cards_still_where_they_were_revealed_are_read_or_discarded() {
     // A card drawn after the reveal is never a member.
     let programs = lowerer()

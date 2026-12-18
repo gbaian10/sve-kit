@@ -223,6 +223,19 @@ fn replacement_order_preserves_unused_prevention_or_reduction() {
 }
 
 #[test]
+fn zero_damage_neither_asks_for_order_nor_consumes_either_installation() {
+    let mut game = game(1, 0);
+    install_pair(&mut game, 1, false);
+    assert!(perform(&mut game, 1, 0, false).complete);
+    perform(&mut game, 1, 7, true);
+    perform(&mut game, 1, 7, false);
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
+        18
+    );
+}
+
+#[test]
 fn failed_later_instruction_restores_consumed_budget_and_damage() {
     let mut game = game(1, 0);
     game.execute_internal(

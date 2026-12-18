@@ -374,6 +374,155 @@ fn bp20_r14_evolve_draw_fragment_uses_new_print_instance_and_real_super_facet() 
     }
 }
 
+fn limited_activation(id: u64, maximum: u64, cost: i64) -> Located<Ability> {
+    let mut a = ability(id, vec![draw(id, 0)]);
+    let mut paid = payment::paid_ability(vec![payment::pp(cost)], vec![]);
+    let play = paid.node.play.as_mut().unwrap();
+    if let CostSpec::Ordered { steps } = &mut play.costs {
+        for step in steps {
+            step.instruction.source = a.node.source.clone();
+            let slot = 1_000_u64.checked_add(id).unwrap();
+            step.instruction.id = InstructionId(slot);
+            step.instruction.receipt = ReceiptId(slot);
+        }
+    }
+    play.limit = Some(LimitSpec {
+        maximum: Nat(maximum),
+        window: LimitWindow::Turn,
+        scope: LimitScope::AbilityInstance,
+        consume_at: ConsumptionPoint::PlayCommitted,
+    });
+    a.node.play = paid.node.play;
+    a
+}
+
+fn quota_programs() -> (WellFormedCardProgram, WellFormedCardProgram) {
+    let (original, _) = programs();
+    let base = card(vec![
+        original.card().abilities[0].clone(),
+        limited_activation(7, 1, 1),
+        limited_activation(8, 1, 2),
+        ability(
+            9,
+            vec![movement::put(
+                9,
+                Selector::Objects {
+                    objects: vec![ObjectOperand::SourceHolder {}],
+                },
+                OwnerZone::Cemetery,
+            )],
+        ),
+        ability(
+            10,
+            vec![instruction(
+                10,
+                Action::Move {
+                    objects: zone(ZoneKind::Cemetery, 70),
+                    movement: MoveSpec {
+                        to: MoveDestination::Shared {
+                            zone: ZoneRef {
+                                player: PlayerRef::Controller {},
+                                kind: ZoneKind::Field,
+                            },
+                        },
+                        initial_posture: None,
+                        entry_effects: vec![],
+                        position: None,
+                        order: None,
+                    },
+                    reason: MoveReason::Put,
+                },
+            )],
+        ),
+        limited_activation(11, 2, 0),
+    ]);
+    let form = card(vec![relabel(limited_activation(7, 1, 0), "unit-form", 7)]);
+    (base, form)
+}
+
+#[test]
+fn printed_activation_quota_tracks_turn_reentry_and_evolved_definition() {
+    let (base, form) = quota_programs();
+    let mut game = position_with_decks(1, &base, &form, true);
+    let actor = PlayerId { seat: 1 };
+    resolved(
+        game.activate_internal_card("u", AbilityId(8), actor)
+            .unwrap(),
+    );
+    game.resume_internal_card().unwrap();
+    let before = game.clone();
+    assert!(matches!(
+        game.activate_internal_card("s", AbilityId(7), actor),
+        Err(sve_engine::EngineFailure::IllegalPlay(_))
+    ));
+    transactions::assert_restored(&game, &before);
+    play::next_turn(&mut game);
+    play::next_turn(&mut game);
+    let first = resolved(
+        game.activate_internal_card("s", AbilityId(7), actor)
+            .unwrap(),
+    );
+    game.resume_internal_card().unwrap();
+    assert!(matches!(
+        game.activate_internal_card("s", AbilityId(7), actor),
+        Err(sve_engine::EngineFailure::IllegalPlay(_))
+    ));
+    resolved(
+        game.activate_internal_card("s", AbilityId(9), actor)
+            .unwrap(),
+    );
+    game.resume_internal_card().unwrap();
+    resolved(
+        game.activate_internal_card("u", AbilityId(10), actor)
+            .unwrap(),
+    );
+    game.resume_internal_card().unwrap();
+    let returned = resolved(
+        game.activate_internal_card("s", AbilityId(7), actor)
+            .unwrap(),
+    );
+    assert_ne!(first.source.instance, returned.source.instance);
+    assert_eq!(returned.source.holder.generation, Generation(2));
+    game.resume_internal_card().unwrap();
+    game.internal_rule_action(
+        &json!({"do":"evolve","source":"s","evolve_card":"e","pay":{"pp":1,"ep":0,"sep":0}}),
+    )
+    .unwrap();
+    let evolved = resolved(
+        game.activate_internal_card("s", AbilityId(7), actor)
+            .unwrap(),
+    );
+    assert_eq!(evolved.source.holder, returned.source.holder);
+    assert_ne!(evolved.source.instance, returned.source.instance);
+    game.resume_internal_card().unwrap();
+    assert!(matches!(
+        game.activate_internal_card("s", AbilityId(7), actor),
+        Err(sve_engine::EngineFailure::IllegalPlay(_))
+    ));
+    play::next_turn(&mut game);
+    play::next_turn(&mut game);
+    let next = resolved(
+        game.activate_internal_card("s", AbilityId(7), actor)
+            .unwrap(),
+    );
+    assert_eq!(next.source.instance, evolved.source.instance);
+    game.resume_internal_card().unwrap();
+    resolved(
+        game.activate_internal_card("u", AbilityId(11), actor)
+            .unwrap(),
+    );
+    game.resume_internal_card().unwrap();
+    resolved(
+        game.activate_internal_card("u", AbilityId(11), actor)
+            .unwrap(),
+    );
+    game.resume_internal_card().unwrap();
+    assert!(matches!(
+        game.activate_internal_card("u", AbilityId(11), actor),
+        Err(sve_engine::EngineFailure::IllegalPlay(_))
+    ));
+}
+
 #[test]
 fn super_evolve_pending_is_kind_checked_and_controller_orders_both_facets() {
     let (base, _) = programs();
@@ -453,6 +602,84 @@ fn cemetery_program(condition: &Value) -> WellFormedCardProgram {
             .map(|(ability, line)| relabel(ability.clone(), "unit-follower", line))
             .collect(),
     )
+}
+
+#[test]
+fn cemetery_evolution_counts_all_card_types_by_original_cost_and_controller() {
+    let base = cemetery_program(&cemetery_condition());
+    for seat in [1, 2] {
+        let actor = if seat == 1 { "P1" } else { "P2" };
+        let opponent = if seat == 1 { "P2" } else { "P1" };
+        for (owner, zone, count, expected) in [
+            (actor, "cemetery", 9, false),
+            (actor, "cemetery", 10, true),
+            (actor, "cemetery", 11, true),
+            (opponent, "cemetery", 10, false),
+            (actor, "hand", 10, false),
+            (actor, "ex", 10, false),
+        ] {
+            let mut zones = json!({});
+            zones[owner][zone] = json!((0..count).map(|i| json!({"id":format!("c{i}"),"card":(["unit-follower","unit-spell","unit-amulet"][i%3]),"state":{"cost":8}})).collect::<Vec<_>>());
+            // A modified effective cost does not turn this original cost 2 card into cost 1.
+            if let Some(cards) = zones
+                .get_mut(actor)
+                .and_then(|zones| zones.get_mut("cemetery"))
+                .and_then(Value::as_array_mut)
+            {
+                cards.push(json!({"id":"wrong-cost","card":"unit-other","state":{"cost":1}}));
+            }
+            let mut game = position_with_zones(seat, &base, &card(vec![]), false, &zones);
+            let before = game.projection(View::Referee).unwrap();
+            let result = game
+                .internal_rule_action(
+                    &json!({"do":"evolve","source":"s","evolve_card":"e","definition":base.card().abilities[0].node.id.0,"pay":{"pp":1}}),
+                )
+                .unwrap();
+            if expected {
+                assert_eq!(
+                    result.outcome, "resolved",
+                    "the live original-cost threshold is met"
+                );
+                let state = game.projection(View::Referee).unwrap();
+                assert_eq!(
+                    state[actor]["pp"]["current"],
+                    before[actor]["pp"]["current"].as_i64().unwrap() - 1,
+                    "only the printed evolution cost is paid"
+                );
+                assert_eq!(
+                    state["objects"]["s"]["power"], 4,
+                    "the real form is installed"
+                );
+                assert_eq!(
+                    state[actor]["cemetery"], before[actor]["cemetery"],
+                    "the qualification does not pay or move cemetery materials"
+                );
+            } else {
+                assert_eq!(
+                    result.outcome, "cannot-evolve",
+                    "wrong ownership, zone or count does not qualify"
+                );
+                assert!(
+                    result.events.is_empty(),
+                    "a failed prerequisite reveals nothing"
+                );
+                assert_eq!(
+                    game.projection(View::Referee).unwrap(),
+                    before,
+                    "failure spends no PP, form or evolution allowance"
+                );
+                game.internal_rule_action(
+                    &json!({"do":"evolve","source":"s","evolve_card":"e","definition":base.card().abilities[1].node.id.0,"pay":{"pp":1}}),
+                )
+                .unwrap();
+                assert_eq!(
+                    game.projection(View::Referee).unwrap()["objects"]["s"]["power"],
+                    4,
+                    "a rejected conditional attempt leaves ordinary evolution available"
+                );
+            }
+        }
+    }
 }
 
 #[test]
@@ -569,6 +796,51 @@ fn conditional_evolution(query: &Value) -> WellFormedCardProgram {
         "unit-follower",
         1,
     )])
+}
+
+#[test]
+fn commander_evolution_guard_checks_the_current_field_before_any_cost_or_reveal() {
+    for seat in [1, 2] {
+        for matched in [false, true] {
+            let query = if matched {
+                json!({"who":"self","zone":"field","kind":"follower"})
+            } else {
+                json!({"who":"self","zone":"field","trait":"指揮官"})
+            };
+            let mut game = position(seat, &conditional_evolution(&query), &card(vec![]));
+            let before = game.projection(View::Referee).unwrap();
+            let result = game.internal_rule_action(
+                &json!({"do":"evolve","source":"s","evolve_card":"e","pay":{"pp":0}}),
+            );
+            if matched {
+                assert_eq!(
+                    result.unwrap().outcome,
+                    "resolved",
+                    "the admitted public condition allows evolution"
+                );
+                assert_eq!(
+                    game.projection(View::Referee).unwrap()["objects"]["s"]["power"],
+                    4,
+                    "the actual form is installed"
+                );
+            } else {
+                let refused = result.unwrap();
+                assert_eq!(
+                    refused.outcome, "cannot-evolve",
+                    "an unmet printed qualification refuses the action"
+                );
+                assert!(
+                    refused.events.is_empty(),
+                    "the failed qualification reveals nothing"
+                );
+                assert_eq!(
+                    game.projection(View::Referee).unwrap(),
+                    before,
+                    "a failed qualification cannot reveal, pay or evolve"
+                );
+            }
+        }
+    }
 }
 
 #[test]

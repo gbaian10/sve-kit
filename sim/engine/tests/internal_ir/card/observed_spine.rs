@@ -529,6 +529,68 @@ fn selected_deck_reveal_rechecks_location_knowledge_after_an_order() {
 }
 
 #[test]
+fn raw_order_keeps_bound_members_in_union_and_difference() {
+    for difference in [false, true] {
+        let mut value = document(3);
+        value["cards"]["unit-follower"]["abilities"][0]["activate"]["do"]
+            .as_array_mut()
+            .unwrap()
+            .remove(2);
+        let mut raw = program(&value).card().clone();
+        let steps = &mut raw.abilities[0].node.body.as_mut().unwrap().steps;
+        let Node::Instruction { instruction: look } = &steps[0].node else {
+            panic!("Look")
+        };
+        let looked = Selector::ReceiptMembers {
+            receipt: ObjectReceipt::Look {
+                receipt: ReceiptReference::new(look.receipt),
+            },
+            projection: MemberProjection::Before,
+        };
+        let Node::Instruction { instruction } = &mut steps[2].node else {
+            panic!("Order")
+        };
+        let Action::Order {
+            cards,
+            destinations,
+            ..
+        } = &mut instruction.action
+        else {
+            panic!("Order action")
+        };
+        *cards = if difference {
+            Selector::Difference {
+                input: Box::new(looked),
+                except: Box::new(cards.clone()),
+            }
+        } else {
+            Selector::Union {
+                sets: vec![cards.clone(), looked],
+            }
+        };
+        destinations[0].cards = cards.clone();
+        let checked = WellFormedCardProgram::check(raw).unwrap();
+        let mut game = board(&checked, &["follower-a", "spell-a", "follower-b"]);
+        let q = start(&mut game, &checked);
+        let order = question(pick(&mut game, &q, vec![0]));
+        let InputDomain::Order(domain) = &order.domain else {
+            panic!("Order domain")
+        };
+        let names = domain
+            .iter()
+            .map(|member| member.card.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(names.len(), if difference { 2 } else { 3 });
+        assert_eq!(
+            names.iter().filter(|name| **name == "follower-a").count(),
+            usize::from(!difference)
+        );
+        let play = ordered(&mut game, &order);
+        finish_orders(&mut game, play);
+    }
+}
+
+#[test]
 fn stale_private_hand_targets_still_skip_reveal_before_deck_hand_classification() {
     let mut value = document(3);
     value["cards"]["unit-follower"]["abilities"][0]["activate"]["do"] = json!([
@@ -647,6 +709,47 @@ fn except_union_keeps_empty_nested_union_unknown_and_shuffle_shapes_closed() {
     lowerer().lower(&value).unwrap();
     final_move(&mut value)["ref"]["except"] = union;
     lowerer().lower(&value).unwrap_err();
+}
+
+#[test]
+fn a_difference_that_adds_back_a_moved_member_still_fails_retained_freshness() {
+    let mut value = document(0);
+    final_move(&mut value)["ref"]["except"] = json!({
+        "in":{"objects_of":"taken1","view":"before"},"except":{"in":{"objects_of":"taken1","view":"before"}}
+    });
+    let program = program(&value);
+    let mut game = board(&program, &["spell-a", "spell-b"]);
+    let one = start(&mut game, &program);
+    let two = question(pick(&mut game, &one, vec![0]));
+    let error = game
+        .answer_internal_card(two.actor, two.token, Answer::Targets(vec![]))
+        .unwrap_err();
+    assert!(
+        matches!(&error,EngineFailure::Unsupported(message) if message=="internal D1 does not support order requires current generations in the chooser's deck"),
+        "{error:?}"
+    );
+}
+
+#[test]
+fn a_remainder_never_brings_unobserved_deck_members_into_its_order() {
+    let program = program(&document(0));
+    let mut game = board(
+        &program,
+        &["spell-a", "spell-b", "follower-b", "follower-a", "spell-a"],
+    );
+    let first = start(&mut game, &program);
+    let second = question(pick(&mut game, &first, vec![0]));
+    let bottom = question(pick(&mut game, &second, vec![0]));
+    let InputDomain::Order(domain) = &bottom.domain else {
+        panic!("observed remainder")
+    };
+    assert_eq!(domain.len(), 1);
+    assert_eq!(domain[0].card, "follower-b");
+    resolved(ordered(&mut game, &bottom));
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P1"]["deck"],
+        json!(["d3", "d4", "d2"])
+    );
 }
 
 #[test]

@@ -92,6 +92,57 @@ fn object(id: &str, number: &str) -> Value {
     json!({"id":id,"card":number})
 }
 
+#[test]
+fn a_card_matching_several_branches_is_offered_once() {
+    let program = lower(&spell(
+        &json!([{"bind":"chosen","n":1,"from":{"any_of":[
+            {"who":"self","zone":"field","kind":"follower","trait":"A"},
+            {"who":"self","zone":"field","kind":"follower","trait":"B"}
+        ]}}]),
+        &json!([{"buff":{"on":"chosen","power":1,"hp":0}}]),
+    ))
+    .unwrap();
+    let mut game = loaded(
+        &program,
+        &json!({"P1":{"field":[object("a","alpha"),object("b","beta"),object("ab","both"),object("p","plain")]}}),
+    );
+    let (cards, _) = offered(&mut game);
+    assert_eq!(cards, ["alpha", "beta", "both"]);
+}
+
+fn power_damage(zone: &Value, steps: &Value, enemy: &Value) -> u64 {
+    let program = lower(&spell(&json!([{"bind":"chosen","n":1,"from":zone}]), steps)).unwrap();
+    let mut game = loaded(&program, enemy);
+    let (_, question) = offered(&mut game);
+    resolved(
+        game.answer_internal_card(question.actor, question.token, Answer::Targets(vec![0]))
+            .unwrap(),
+    );
+    let life = game.projection(View::Referee).unwrap()["P2"]["leader"]["life"]
+        .as_u64()
+        .unwrap();
+    20_u64.checked_sub(life).unwrap()
+}
+
+#[test]
+fn power_of_reads_an_enemy_target_after_earlier_buffs_and_zero_once_it_leaves() {
+    let enemy = json!({"who":"opp","zone":"field","kind":"follower"});
+    let field = json!({"P2":{"field":[object("e","alpha")]}});
+    let read = json!({"damage":{"to":{"leader":"opp"},"n":{"power_of":"chosen"}}});
+    assert_eq!(
+        power_damage(
+            &enemy,
+            &json!([{"buff":{"on":"chosen","power":3,"hp":0}}, read]),
+            &field
+        ),
+        5
+    );
+    assert_eq!(
+        power_damage(&enemy, &json!([{"destroy":"chosen"}, read]), &field),
+        0
+    );
+}
+
 fn grouped(branches: &Value, groups: &Value) -> WellFormedCardProgram {
     lower(&spell(
         &json!([{"bind":"chosen","upto":2,"from":{"any_of":branches},"groups":groups}]),

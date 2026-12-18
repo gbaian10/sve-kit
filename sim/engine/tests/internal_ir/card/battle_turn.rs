@@ -2,7 +2,9 @@ use super::battle_pending::fixture;
 use super::*;
 use sve_battle_contract::{MAX_SAFE_INTEGER, observation as wire};
 use sve_engine::battle::ProjectionError;
-use sve_engine::game::player::{Command, Input, OpeningAnswer, SubmissionKind, Viewer};
+use sve_engine::game::player::{
+    Command, DecisionShape, Input, OpeningAnswer, QuestionShape, SubmissionKind, Viewer,
+};
 
 fn game(initial: &Value) -> Game {
     Game::new(
@@ -195,5 +197,95 @@ fn malformed_turn_fields_are_refused_when_loading_authority() {
             serde_json::from_value::<Game>(malformed).is_err(),
             "malformed saved turn field {field}"
         );
+    }
+}
+
+#[test]
+fn wire_turn_view_tracks_real_closing_quick_and_next_turns_without_guessing_alternation() {
+    for (actor, schedule, expected) in [
+        (
+            Viewer::P1,
+            "normal",
+            [(Viewer::P1, "p2", [3, 3]), (Viewer::P2, "p1", [4, 3])],
+        ),
+        (
+            Viewer::P2,
+            "normal",
+            [(Viewer::P2, "p1", [4, 2]), (Viewer::P1, "p2", [4, 3])],
+        ),
+        (
+            Viewer::P1,
+            "extra",
+            [(Viewer::P1, "p1", [4, 2]), (Viewer::P1, "p2", [4, 3])],
+        ),
+        (
+            Viewer::P2,
+            "extra",
+            [(Viewer::P2, "p2", [3, 3]), (Viewer::P2, "p1", [4, 3])],
+        ),
+        (
+            Viewer::P1,
+            "skip",
+            [(Viewer::P1, "p1", [4, 2]), (Viewer::P1, "p2", [4, 3])],
+        ),
+        (
+            Viewer::P2,
+            "skip",
+            [(Viewer::P2, "p2", [3, 3]), (Viewer::P2, "p1", [4, 3])],
+        ),
+    ] {
+        let mut initial = setup(actor.player().seat, json!([]));
+        let active = if actor == Viewer::P1 { "P1" } else { "P2" };
+        initial["turn"]["active"] = json!(active);
+        if schedule == "extra" {
+            initial["semantic_state"]["turn_schedule"] =
+                json!({"extra":[{"player":active,"count":1}],"skipped":[]});
+        } else if schedule == "skip" {
+            let skipped = if actor == Viewer::P1 { "P2" } else { "P1" };
+            initial["semantic_state"]["turn_schedule"] =
+                json!({"extra":[],"skipped":[{"player":skipped,"count":1}]});
+        } else {
+            assert_eq!(schedule, "normal");
+        }
+        for seat in ["P1", "P2"] {
+            initial["players"][seat]["zones"]["deck"] = json!([
+                {"id":format!("{seat}-d1"),"card":"unit-spell"},
+                {"id":format!("{seat}-d2"),"card":"unit-spell"}
+            ]);
+        }
+        let mut game = game(&initial);
+        game.advance_player_input();
+        for (current, next, counts) in expected {
+            let question = player_pipeline::question(&game, current);
+            assert_eq!(
+                game.submit_player(current, player_pipeline::end_command(&question))
+                    .kind,
+                SubmissionKind::Applied
+            );
+            assert_eq!(view(&game).phase, Some(wire::Phase::End));
+            let quick_actor = answering(&game);
+            let question = player_pipeline::question(&game, quick_actor);
+            assert!(matches!(
+                question.shape,
+                QuestionShape::Decision(DecisionShape::Quick { .. })
+            ));
+            assert_eq!(
+                game.submit_player(
+                    quick_actor,
+                    Command::Answer {
+                        token: question.token,
+                        answer: Answer::Quick(None)
+                    }
+                )
+                .kind,
+                SubmissionKind::Applied
+            );
+            assert_eq!(
+                serde_json::to_value(view(&game)).unwrap(),
+                json!({
+                    "active":next,"first_player":"p1","phase":"main","elapsed_turns":counts
+                })
+            );
+        }
     }
 }

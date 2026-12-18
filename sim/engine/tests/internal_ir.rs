@@ -244,6 +244,17 @@ fn cards(outcome: &Progress, id: u64, requested: i64, actual: u64) {
 fn exact_authority(game: &Game) -> String {
     board_fixtures::exact_authority(game)
 }
+fn capture_int(slot: u64, value: Expr<Int>) -> Located<Node> {
+    node(Node::Capture {
+        capture: Capture::Integer {
+            at: CaptureTime::AtResolution { scope: ScopeId(1) },
+            value,
+            into: CaptureRef {
+                binding: Binding::new(slot, ScopeId(1)),
+            },
+        },
+    })
+}
 
 #[test]
 fn new_private_hand_slots_have_no_opponent_identity() {
@@ -471,6 +482,37 @@ fn dead_arms_costs_hidden_reads_and_unsupported_requirements_reject_whole_body()
     }
 }
 
+#[test]
+fn capture_freezes_public_live_values_while_later_reads_observe_damage() {
+    let live = Expr::Live(Box::new(IntRead::PlayerResource {
+        player: PlayerRef::Controller {},
+        property: PlayerResource::Life,
+    }));
+    let mut game = game(1, 5);
+    let program = checked(vec![
+        capture_int(1, live.clone()),
+        damage(
+            1,
+            RecipientSet::Leaders {
+                players: players(PlayerRelation::SelfPlayer),
+            },
+            18,
+        ),
+        draw_value(
+            2,
+            Expr::Captured(CaptureRef {
+                binding: Binding::new(1, ScopeId(1)),
+            }),
+        ),
+        draw_value(3, live),
+    ]);
+    let result = game
+        .execute_internal(&program, &source("synthetic"), context(1))
+        .unwrap();
+    cards(&result, 2, 20, 5);
+    cards(&result, 3, 2, 0);
+}
+
 fn integer_choice(id: u64, scope: u64) -> Located<Node> {
     integer_choice_within(
         id,
@@ -499,6 +541,43 @@ fn integer_choice_within(id: u64, scope: u64, bounds: Cardinality) -> Located<No
             visibility: Visibility::Public {},
         },
     })
+}
+fn signed_binding(scope: u64) -> Expr<Int> {
+    Expr::Compute(Box::new(IntOperation::FromNat {
+        value: Expr::Bound(Binding::new(1, ScopeId(scope))),
+    }))
+}
+
+#[test]
+fn equal_numeric_binding_slots_in_distinct_scopes_do_not_alias() {
+    let mut game = game(1, 5);
+    let program = checked(vec![
+        integer_choice(1, 1),
+        node(Node::Control {
+            control: Control::Sequence {
+                body: body(
+                    2,
+                    vec![integer_choice(2, 2), draw_value(1, signed_binding(2))],
+                ),
+            },
+        }),
+        draw_value(2, signed_binding(1)),
+    ]);
+    game.execute_internal(&program, &source("synthetic"), context(1))
+        .unwrap();
+    let first = game.internal_decision(View::P1).unwrap();
+    let before = exact_authority(&game);
+    game.answer_internal(PlayerId { seat: 1 }, first.token, Answer::Integer(Nat(3)))
+        .unwrap_err();
+    assert_eq!(exact_authority(&game), before);
+    game.answer_internal(PlayerId { seat: 1 }, first.token, Answer::Integer(Nat(1)))
+        .unwrap();
+    let second = game.internal_decision(View::P1).unwrap();
+    let result = game
+        .answer_internal(PlayerId { seat: 1 }, second.token, Answer::Integer(Nat(2)))
+        .unwrap();
+    cards(&result, 1, 2, 2);
+    cards(&result, 2, 1, 1);
 }
 
 #[test]
@@ -740,6 +819,73 @@ fn natural_boolean_and_object_captures_preserve_typed_values_both_seats() {
                 actual: Nat(2)
             }))
         );
+    }
+}
+
+#[test]
+fn owner_active_singleton_and_all_leaders_resolve_their_actual_players() {
+    for seat in [1, 2] {
+        for player in [
+            PlayerRef::Owner {},
+            PlayerRef::Active {},
+            PlayerRef::RequireOne {
+                players: Box::new(PlayerSet {
+                    cardinality: Cardinality {
+                        minimum: Nat(1),
+                        maximum: Some(Nat(1)),
+                    },
+                    ..players(PlayerRelation::Opponents)
+                }),
+            },
+        ] {
+            let actor = if seat == 1 { "P1" } else { "P2" };
+            let other = if seat == 1 { "P2" } else { "P1" };
+            let opponent = if seat == 1 { 2 } else { 1 };
+            let mut position = setup(seat, json!([{"id":"d","card":"unit-follower"}]));
+            position["players"][other]["zones"]["deck"] =
+                json!([{"id":"other","card":"unit-follower"}]);
+            position["players"][actor]["zones"]["hand"][0]["owner"] = json!(other);
+            let expected = if matches!(player, PlayerRef::Active {}) {
+                1
+            } else {
+                opponent
+            };
+            let mut step = instruction(
+                1,
+                Action::Draw {
+                    player: player.clone(),
+                    count: Expr::Literal(Int(1)),
+                    mode: StepwiseMode::Exact,
+                },
+            );
+            if let Node::Instruction { instruction } = &mut step.node {
+                instruction.actor = player;
+            }
+            let mut game =
+                Game::new(catalog(), &position, &Value::Null, &Value::Null, "roles").unwrap();
+            let result = game
+                .execute_internal(&checked(vec![step]), &source("synthetic"), context(seat))
+                .unwrap();
+            let [Fact::Draw(event)] = result.facts.as_slice() else {
+                panic!("one successful draw");
+            };
+            assert_eq!(event.player, PlayerId { seat: expected });
+        }
+        let mut game = game(seat, 1);
+        let result = game
+            .execute_internal(
+                &checked(vec![damage(
+                    1,
+                    RecipientSet::Leaders {
+                        players: players(PlayerRelation::All),
+                    },
+                    1,
+                )]),
+                &source("synthetic"),
+                context(seat),
+            )
+            .unwrap();
+        assert_eq!(result.facts.len(), 2);
     }
 }
 

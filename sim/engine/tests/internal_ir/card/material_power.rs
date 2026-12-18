@@ -1,5 +1,6 @@
 use super::*;
 use alloc::collections::BTreeMap;
+use sve_engine::game::internal::InputDomain;
 
 fn read() -> Value {
     json!({"power_of":{"objects_of":"fee","view":"before"}})
@@ -75,6 +76,64 @@ fn tree(cost: &Value, amount: &Value) -> Value {
         json!({"cost":cost,"do":[{"damage":{"to":{"leaders":"opponents"},"n":amount}}]});
     tree["cards"] = json!({"unit-follower":seed});
     tree
+}
+
+#[test]
+fn material_attack_reads_the_modified_field_value_after_moving_for_both_seats() {
+    let program = lowerer().lower(&tree(&fee(), &read())).unwrap()["unit-follower"].clone();
+    for seat in [1, 2] {
+        let actor = if seat == 1 { "P1" } else { "P2" };
+        let opponent = if seat == 1 { "P2" } else { "P1" };
+        let mut initial = setup(seat, json!([]));
+        initial["turn"]["active"] = json!(actor);
+        initial["players"][actor]["zones"]["hand"] = json!([]);
+        initial["players"][actor]["zones"]["field"] = json!([
+            {"id":"s","card":"unit-follower"},
+            {"id":"material","card":"unit-follower","state":{"power":9}}
+        ]);
+        let mut board = Game::new(
+            catalog(),
+            &initial,
+            &Value::Null,
+            &Value::Null,
+            "material-power",
+        )
+        .unwrap();
+        board.load_internal_card("unit-follower", &program).unwrap();
+        let CardPlay::Awaiting(question) = board
+            .activate_internal_card("s", AbilityId(1), PlayerId { seat })
+            .unwrap()
+        else {
+            panic!("materials")
+        };
+        let InputDomain::CostMaterials(domain) = &question.domain else {
+            panic!("materials")
+        };
+        assert_eq!(
+            domain.members.len(),
+            1,
+            "the source cannot pay the other-follower cost"
+        );
+        resolved(
+            board
+                .answer_internal_card(
+                    question.actor,
+                    question.token,
+                    Answer::CostMaterials(vec![domain.members[0].handle]),
+                )
+                .unwrap(),
+        );
+        let state = board.projection(View::Referee).unwrap();
+        assert_eq!(
+            state[actor]["cemetery"],
+            json!(["material"]),
+            "payment really moves the material"
+        );
+        assert_eq!(
+            state[opponent]["leader"]["life"], 11,
+            "damage keeps the actual field attack rather than rereading the cemetery printing"
+        );
+    }
 }
 
 #[test]

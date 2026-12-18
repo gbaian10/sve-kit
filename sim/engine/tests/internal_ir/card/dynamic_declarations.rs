@@ -1,4 +1,5 @@
 use super::*;
+use sve_engine::game::internal::InputDomain;
 use sve_engine::ir::lowering::LoweringError;
 
 pub(super) fn lower_body(body: &Value) -> Result<WellFormedCardProgram, LoweringError> {
@@ -41,6 +42,100 @@ fn dynamic_numeric_declarations_reject_hidden_foreign_and_unbound_reads() {
             lower_body(&json!({"targets":[target],"do":[{"destroy":{"ref":"target"}}]}))
                 .unwrap_err();
         }
+    }
+}
+#[test]
+fn exact_and_upper_public_target_counts_are_frozen_in_the_formal_question() {
+    for field in ["n", "upto"] {
+        let mut target =
+            json!({"bind":"target","from":{"who":"opp","zone":"field","kind":"follower"}});
+        target["from"][if field == "n" {
+            "orig_cost_le"
+        } else {
+            "cost_le"
+        }] = json!({"count":{"who":"self","zone":"ex"}});
+        target[field] =
+            json!({"count":{"who":"self","zone":"field","kind":"follower","other":true}});
+        let program =
+            lower_body(&json!({"targets":[target],"do":[{"destroy":{"ref":"target"}}]})).unwrap();
+        let mut initial = setup(1, json!([]));
+        initial["players"]["P1"]["zones"]["ex"] = json!([{"id":"extra","card":"unit-follower"}]);
+        initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"source","card":"unit-follower"}]);
+        initial["players"]["P1"]["zones"]["field"] = json!([{"id":"ally","card":"unit-follower"}]);
+        initial["players"]["P2"]["zones"]["field"] =
+            json!([{"id":"enemy1","card":"unit-follower"},{"id":"enemy2","card":"unit-follower"}]);
+        let mut game = Game::new(
+            catalog(),
+            &initial,
+            &Value::Null,
+            &Value::Null,
+            "numeric-targets",
+        )
+        .unwrap();
+        game.load_internal_card("unit-follower", &program).unwrap();
+        game.play_internal_card("source", PlayerId { seat: 1 })
+            .unwrap();
+        if game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
+            game.resume_internal_card().unwrap();
+        }
+        let pending = game.internal_pending_choice().unwrap().unwrap();
+        let InputDomain::Pending(options) = &pending.domain else {
+            panic!("printed fanfare");
+        };
+        let CardPlay::Awaiting(question) = game
+            .answer_internal_card(
+                pending.actor,
+                pending.token,
+                Answer::Pending(options[0].handle),
+            )
+            .unwrap()
+        else {
+            panic!("formal target count");
+        };
+        let InputDomain::Targets(domain) = &question.domain else {
+            panic!("public object targets");
+        };
+        assert_eq!(
+            domain.cardinality,
+            Cardinality {
+                minimum: Nat(u64::from(field == "n")),
+                maximum: Some(Nat(1))
+            },
+            "only the other own follower determines the quantity"
+        );
+        let before = game.projection(View::Referee).unwrap();
+        assert!(
+            game.answer_internal_card(question.actor, question.token, Answer::Targets(vec![0, 1]))
+                .is_err(),
+            "two targets exceed the evaluated count"
+        );
+        if field == "n" {
+            assert!(
+                game.answer_internal_card(question.actor, question.token, Answer::Targets(vec![]))
+                    .is_err(),
+                "an exact count also fixes its minimum"
+            );
+        }
+        assert_eq!(
+            game.projection(View::Referee).unwrap(),
+            before,
+            "invalid cardinalities preserve the authority state"
+        );
+        resolved(
+            game.answer_internal_card(
+                question.actor,
+                question.token,
+                Answer::Targets(vec![domain.members[0].handle]),
+            )
+            .unwrap(),
+        );
+        assert_eq!(
+            game.projection(View::Referee).unwrap()["P2"]["cemetery"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
     }
 }
 #[test]

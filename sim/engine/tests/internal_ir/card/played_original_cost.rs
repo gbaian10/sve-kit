@@ -133,6 +133,30 @@ fn drain_observers(board: &mut Game) -> usize {
 }
 
 #[test]
+fn original_cost_at_least_five_uses_printed_information_and_each_instances_own_limit() {
+    for (n, expected) in [(4_u8, 0_usize), (5, 2), (6, 2)] {
+        let mut board = probe(
+            &json!({"orig_cost_ge":5}),
+            false,
+            Some(&json!(n.to_string())),
+            &[],
+            2,
+        );
+        assert_eq!(play_and_count(&mut board, "first"), expected);
+        assert_eq!(
+            board.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
+            20_u8 + u8::try_from(expected).unwrap()
+        );
+        if n <= 5 {
+            assert_eq!(
+                play_and_count(&mut board, "second"),
+                0_usize,
+                "a second fully paid spell produces no additional matching occurrence this turn"
+            );
+        }
+    }
+}
+#[test]
 fn single_trait_original_cost_boundary_is_checked_at_committed_play() {
     for (n, expected) in [(3_u8, 1_usize), (4, 0)] {
         let mut board = probe(

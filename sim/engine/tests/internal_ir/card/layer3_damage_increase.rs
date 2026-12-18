@@ -87,6 +87,40 @@ fn hit(amount: i64) -> WellFormedProgram {
 }
 
 #[test]
+fn positive_received_damage_modifier_stacks_but_never_creates_a_zero_damage_hit() {
+    for seat in [1, 2] {
+        let mut game = board(seat, false);
+        install(&mut game, seat);
+        install(&mut game, seat);
+        let zero = game
+            .execute_internal(&hit(0), &source("synthetic"), context(seat))
+            .unwrap();
+        assert!(
+            !zero
+                .facts
+                .iter()
+                .any(|fact| matches!(fact, Fact::Damage(_)))
+        );
+        assert_eq!(
+            game.projection(View::Referee).unwrap()["objects"]["f"]["hp"],
+            40
+        );
+        game.execute_internal(&hit(1), &source("synthetic"), context(seat))
+            .unwrap();
+        assert_eq!(
+            game.projection(View::Referee).unwrap()["objects"]["f"]["hp"],
+            35
+        );
+        game.execute_internal(&hit(2), &source("synthetic"), context(seat))
+            .unwrap();
+        assert_eq!(
+            game.projection(View::Referee).unwrap()["objects"]["f"]["hp"],
+            29
+        );
+    }
+}
+
+#[test]
 fn increase_survives_the_source_leaving_but_does_not_follow_a_reentered_target() {
     let mut game = board(1, false);
     install(&mut game, 1);
@@ -178,4 +212,35 @@ fn object_increase_keeps_other_damage_modifier_shapes_closed() {
             .as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
         lowerer().lower(&invalid).unwrap_err();
     }
+}
+
+#[test]
+fn losing_target_abilities_does_not_remove_the_received_damage_increase() {
+    let mut tree = tree(2);
+    let activate = &mut tree["cards"]["unit-follower"]["abilities"][0]["activate"];
+    activate["targets"] =
+        json!([{"bind":"enemy","from":{"who":"opp","zone":"field","kind":"follower"},"n":1}]);
+    activate["do"][0]["apply"]["on"] = json!("enemy");
+    activate["do"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"apply":{"on":"enemy","effect":{"lose_abilities":{}},"until":"turn"}}));
+    let mut game = prepared_board(1, &tree);
+    let CardPlay::Awaiting(target) = game
+        .activate_internal_card("s", AbilityId(1), PlayerId { seat: 1 })
+        .unwrap()
+    else {
+        panic!("formal target");
+    };
+    resolved(
+        game.answer_internal_card(target.actor, target.token, Answer::Targets(vec![0]))
+            .unwrap(),
+    );
+    checks(&mut game);
+    game.execute_internal(&hit(1), &source("synthetic"), context(1))
+        .unwrap();
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["objects"]["f"]["hp"],
+        37
+    );
 }

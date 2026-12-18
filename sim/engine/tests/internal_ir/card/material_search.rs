@@ -269,3 +269,80 @@ fn dual_trait_search_checks_names_and_total_cost_before_allocating_one_field_spa
         assert_eq!(state["objects"]["a0"]["generation"], 0);
     }
 }
+
+#[test]
+fn same_name_search_entry_queues_a_fresh_fanfare_and_pays_its_cost_again() {
+    let program = lowerer()
+        .lower(&same_name::tree(
+            &json!({"fanfare":{"cost":{"pp":2},"do":[{"search":{
+                "sel":{"who":"self","zone":"deck","kind":"follower","name":"mat-a"},
+                "n":1,"to":"field"
+            }}]}}),
+            "mat-a",
+        ))
+        .unwrap()
+        .remove("mat-a")
+        .unwrap();
+    let mut initial = setup(1, json!([{"id":"d","card":"mat-a"}]));
+    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"source","card":"mat-a"}]);
+    initial["players"]["P1"]["zones"]["field"] = json!([]);
+    initial["players"]["P1"]["pp"] = json!({"current":10,"max":10});
+    let mut game = loaded(&program, "mat-a", &initial);
+    game.play_internal_card("source", PlayerId { seat: 1 })
+        .unwrap();
+    for found in [1, 0] {
+        if game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
+            game.resume_internal_card().unwrap();
+        }
+        let pending = game.internal_pending_choice().unwrap().unwrap();
+        let InputDomain::Pending(options) = &pending.domain else {
+            panic!("fanfare ordering")
+        };
+        assert_eq!(options.len(), 1);
+        let declaration = question(
+            game.answer_internal_card(
+                pending.actor,
+                pending.token,
+                Answer::Pending(options[0].handle),
+            )
+            .unwrap(),
+        );
+        assert_eq!(declaration.domain, InputDomain::OptionalCost);
+        let search = question(
+            game.answer_internal_card(
+                declaration.actor,
+                declaration.token,
+                Answer::OptionalCost(true),
+            )
+            .unwrap(),
+        );
+        let InputDomain::Search(domain) = &search.domain else {
+            panic!("named Search")
+        };
+        assert_eq!(domain.cards.len(), found);
+        let result = resolved(
+            game.answer_internal_card(
+                search.actor,
+                search.token,
+                Answer::Search(SearchAnswer::Ungrouped(
+                    domain.cards.iter().map(|card| card.handle).collect(),
+                )),
+            )
+            .unwrap(),
+        );
+        assert!(result.progress.receipts.values().any(|receipt| matches!(
+            receipt, InstructionOutcome::Search(outcome) if outcome.found.len() == found
+        )));
+    }
+    if game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
+        game.resume_internal_card().unwrap();
+    }
+    assert!(game.internal_pending_choice().unwrap().is_none());
+    let state = game.projection(View::Referee).unwrap();
+    assert_eq!(
+        state["P1"]["pp"]["current"], 3,
+        "play cost 3 and two separate fanfare payments of 2"
+    );
+    assert_eq!(state["P1"]["field"], json!(["source", "d"]));
+    assert_eq!(state["P1"]["deck"], json!([]));
+}

@@ -2,9 +2,9 @@ use super::battle_pending::fixture;
 use super::*;
 use crate::battle_costs::object;
 use sve_battle_contract::observation as wire;
-use sve_engine::EngineFailure;
-use sve_engine::game::internal::InputDomain;
+use sve_engine::game::internal::{DecisionView, InputDomain};
 use sve_engine::game::player::{Viewer, observation as native};
+use sve_engine::{EngineFailure, Result as EngineResult};
 
 const fn limit(consume_at: ConsumptionPoint) -> LimitSpec {
     LimitSpec {
@@ -122,6 +122,110 @@ fn assert_same_quotas(games: &[Game; 2], actor: Viewer) {
             quotas(&games[1], viewer, actor),
             "both seats see the same budget across opponent secrets"
         );
+    }
+}
+
+fn answer_first_target(game: &mut Game, question: DecisionView) -> EngineResult<()> {
+    let InputDomain::Targets(domain) = question.domain else {
+        return Err(EngineFailure::Invalid(
+            "expected a formal target question".into(),
+        ));
+    };
+    resolved(game.answer_internal_card(
+        question.actor,
+        question.token,
+        Answer::Targets(vec![domain.members[0].handle]),
+    )?);
+    game.resume_internal_card()?;
+    Ok(())
+}
+
+#[test]
+fn wire_quota_lifecycle_consumes_activation_only_after_valid_declaration_and_resets_next_turn() {
+    let mut activation = ability(1, vec![draw(1, 0)]);
+    let play = activation.node.play.as_mut().unwrap();
+    play.limit = Some(limit(ConsumptionPoint::PlayCommitted));
+    play.parameters.push(play::target(10, 1, 1, 1));
+    let program = card(vec![activation]);
+    for actor in [Viewer::P1, Viewer::P2] {
+        let mut games = [
+            board(actor, "unit-spell", &program),
+            board(actor, "unit-amulet", &program),
+        ];
+        for game in &mut games {
+            let CardPlay::Awaiting(question) = game
+                .activate_internal_card("s", AbilityId(1), actor.player())
+                .unwrap()
+            else {
+                panic!("formal target declaration")
+            };
+            assert_remaining(
+                game,
+                actor,
+                1,
+                wire::AbilityKind::Activated,
+                wire::ConsumptionPoint::PlayCommitted,
+            );
+            let before = exact_authority(game);
+            let empty_target = game
+                .answer_internal_card(question.actor, question.token, Answer::Targets(vec![]))
+                .unwrap_err();
+            assert!(
+                matches!(empty_target, EngineFailure::Invalid(reason) if reason == "target cardinality"),
+                "the empty answer must fail the declared target count"
+            );
+            assert_eq!(exact_authority(game), before);
+            assert_remaining(
+                game,
+                actor,
+                1,
+                wire::AbilityKind::Activated,
+                wire::ConsumptionPoint::PlayCommitted,
+            );
+            answer_first_target(game, question).unwrap();
+            assert_remaining(
+                game,
+                actor,
+                0,
+                wire::AbilityKind::Activated,
+                wire::ConsumptionPoint::PlayCommitted,
+            );
+            let exhausted = exact_authority(game);
+            let exhausted_quota = game
+                .activate_internal_card("s", AbilityId(1), actor.player())
+                .unwrap_err();
+            assert!(
+                matches!(exhausted_quota, EngineFailure::IllegalPlay(reason) if reason == "activated ability quota exhausted"),
+                "the exhausted budget must be the reason activation is rejected"
+            );
+            assert_eq!(exact_authority(game), exhausted);
+        }
+        assert_same_quotas(&games, actor);
+        for game in &mut games {
+            play::next_turn(game);
+            assert_remaining(
+                game,
+                actor,
+                1,
+                wire::AbilityKind::Activated,
+                wire::ConsumptionPoint::PlayCommitted,
+            );
+            play::next_turn(game);
+            let CardPlay::Awaiting(question) = game
+                .activate_internal_card("s", AbilityId(1), actor.player())
+                .unwrap()
+            else {
+                panic!("next-turn declaration")
+            };
+            answer_first_target(game, question).unwrap();
+            assert_remaining(
+                game,
+                actor,
+                0,
+                wire::AbilityKind::Activated,
+                wire::ConsumptionPoint::PlayCommitted,
+            );
+        }
     }
 }
 

@@ -132,6 +132,35 @@ fn activation_prohibition_keeps_other_subjects_and_lifetimes_closed() {
 }
 
 #[test]
+fn an_ordinary_departure_and_return_starts_a_new_unrestricted_generation() {
+    let (base, form) = programs(true);
+    let actor = PlayerId { seat: 1 };
+    let mut game = evolution::position(1, &base, &form);
+    resolved(
+        game.activate_internal_card("s", base.card().abilities[1].node.id, actor)
+            .unwrap(),
+    );
+    game.resume_internal_card().unwrap();
+    for index in [3, 4] {
+        let CardPlay::Awaiting(q) = game
+            .activate_internal_card("u", base.card().abilities[index].node.id, actor)
+            .unwrap()
+        else {
+            panic!("movement target")
+        };
+        resolved(
+            game.answer_internal_card(q.actor, q.token, Answer::Targets(vec![0]))
+                .unwrap(),
+        );
+        game.resume_internal_card().unwrap();
+    }
+    resolved(
+        game.activate_internal_card("s", base.card().abilities[2].node.id, actor)
+            .unwrap(),
+    );
+}
+
+#[test]
 fn quick_preflight_omits_the_forbidden_copy_and_commits_the_other_copy() {
     let (base, form) = programs(true);
     let actor = PlayerId { seat: 1 };

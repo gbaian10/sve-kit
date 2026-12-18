@@ -1,7 +1,11 @@
 use super::*;
 use crate::{board_fixtures, player_pipeline};
 use sve_battle_contract::{Nat, RoleChoice};
-use sve_engine::game::player::DecisionShape;
+use sve_engine::game::player::events::{EventKind, MovementMethod};
+use sve_engine::game::player::{ClosingAnswer, ClosingQuestion, DecisionShape};
+
+#[path = "hand_limit/order.rs"]
+mod order;
 
 fn make_closing(actor: Viewer, hand_size: u32, secret: &str) -> Game {
     make_closing_with_hand(
@@ -86,6 +90,118 @@ const fn select(selected: Vec<OptionId>) -> WireAnswer {
         groups: None,
         roles: vec![],
     }
+}
+
+fn assert_candidates(
+    projection: &QuestionProjection,
+    cards: &[CardObservation],
+    actor: Viewer,
+    count: u64,
+) -> Option<()> {
+    let wire::QuestionShape::Select { selection } = &projection.question().shape else {
+        return None;
+    };
+    assert_eq!(
+        selection.candidates.len(),
+        cards.len(),
+        "the complete native hand is projected"
+    );
+    assert_eq!(
+        selection.bounds,
+        wire::Bounds {
+            min: Nat::try_from(count).ok()?,
+            max: Some(Nat::try_from(count).ok()?)
+        },
+        "the native excess is the exact selection cardinality"
+    );
+    let hand = &projection
+        .observation()
+        .players
+        .iter()
+        .find(|player| player.seat == seat(actor))?
+        .zones
+        .hand;
+    assert_eq!(
+        hand.count.get(),
+        u64::try_from(cards.len()).ok()?,
+        "the native and board hand counts agree"
+    );
+    assert_eq!(
+        hand.cards.len(),
+        cards.len(),
+        "every own-hand member is available"
+    );
+    for (candidate, native) in selection.candidates.iter().zip(cards) {
+        let Some(Subject::Card {
+            card,
+            object: Some(handle),
+        }) = &candidate.subject
+        else {
+            return None;
+        };
+        let object = projection.observation().objects.get(handle)?;
+        let member = hand.cards.iter().find(|member| &member.object == handle)?;
+        assert_eq!(
+            handle.as_str(),
+            native.handle.as_str(),
+            "the native object capability is preserved"
+        );
+        assert_eq!(
+            card, &object.effective_face,
+            "the candidate shares the board face"
+        );
+        assert_eq!(
+            candidate.controller,
+            Some(object.controller),
+            "the candidate shares the board controller"
+        );
+        assert_eq!(
+            candidate.origin,
+            Some(wire::Origin {
+                player: seat(actor),
+                zone: Zone::Hand,
+                position: member.position
+            }),
+            "the candidate shares the authorized hand position"
+        );
+    }
+    Some(())
+}
+
+fn assert_discarded_hand(game: &Game, actor: Viewer, cards: &[CardObservation], count: u64) {
+    let after = game
+        .battle_observation(actor, &board_fixture::fixture().unwrap().references)
+        .unwrap();
+    let player = after
+        .players
+        .iter()
+        .find(|player| player.seat == seat(actor))
+        .unwrap();
+    assert_eq!(
+        player.zones.hand.count.get(),
+        7,
+        "the real discard reaches the hand limit"
+    );
+    assert_eq!(
+        player.zones.cemetery.count.get(),
+        count,
+        "all selected excess cards reach the cemetery"
+    );
+    assert_eq!(
+        player
+            .zones
+            .hand
+            .cards
+            .iter()
+            .map(|member| member.object.as_str())
+            .collect::<Vec<_>>(),
+        cards
+            .iter()
+            .take(7)
+            .map(|card| card.handle.as_str())
+            .collect::<Vec<_>>(),
+        "discarding the chosen last members preserves every unselected hand capability"
+    );
 }
 
 #[test]

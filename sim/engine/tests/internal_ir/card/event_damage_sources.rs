@@ -1,3 +1,4 @@
+use super::triggers::lastword;
 use super::*;
 use sve_engine::game::internal::InputDomain;
 use sve_engine::game::player::Viewer;
@@ -286,6 +287,25 @@ fn observe_all(game: &mut Game) -> usize {
 }
 
 #[test]
+fn trait_damage_batches_merge_hits_but_keep_separate_instructions_and_lethal_hits() {
+    for (steps, expected) in [
+        (vec![field_hit(1, 1, false)], 1),
+        (vec![field_hit(1, 1, false), field_hit(2, 1, false)], 2),
+        (vec![field_hit(1, 3, false)], 1),
+        (vec![field_hit(1, 0, false)], 0),
+        (vec![field_hit(1, 1, true)], 0),
+    ] {
+        let mut game = source_board(true, true, steps, "field", "unit-follower", &json!({}));
+        activate(&mut game, 1);
+        assert_eq!(observe_all(&mut game), expected);
+        assert_eq!(
+            game.projection(View::Referee).unwrap()["P2"]["leader"]["life"],
+            20 - expected
+        );
+    }
+}
+
+#[test]
 fn departed_sources_keep_their_field_zone_and_trait_without_reading_the_hand_generation() {
     for has_trait in [true, false] {
         let departure = movement::put(
@@ -388,4 +408,161 @@ fn player_events_departed_source_cannot_reconnect_to_a_newly_revealed_hand_ident
             "The source keeps its field snapshot rather than reading the new hand generation"
         );
     }
+}
+
+fn play_pending_source(game: &mut Game, number: &str, line: u64) -> CardPlay {
+    finish_source_checks(game);
+    let question = game.internal_pending_choice().unwrap().unwrap();
+    let options = if let InputDomain::Pending(options) = &question.domain {
+        Some(options)
+    } else {
+        None
+    }
+    .unwrap();
+    let option = options
+        .iter()
+        .find(|option| option.card == number && option.line == line)
+        .unwrap();
+    game.answer_internal_card(
+        question.actor,
+        question.token,
+        Answer::Pending(option.handle),
+    )
+    .unwrap()
+}
+
+#[test]
+fn a_fanfare_pending_before_its_source_is_bounced_keeps_the_field_trait_snapshot() {
+    let mut watch = source_tree(&json!({"auto":observer(true)}), "unit-amulet");
+    let mut bounce = watch["cards"]["unit-amulet"]["abilities"][0].clone();
+    bounce["line"] = json!(2);
+    bounce["auto"] = json!({
+        "on":{"enter_field":{"who":"self","sel":{"kind":"follower"}}},
+        "targets":[{"bind":"arriving","from":{"who":"self","zone":"field","kind":"follower"},"n":1}],
+        "do":[{"move":{"ref":"arriving","to":"hand"}}]
+    });
+    watch["cards"]["unit-amulet"]["abilities"]
+        .as_array_mut()
+        .unwrap()
+        .push(bounce);
+    let watch_program = lowerer()
+        .lower(&watch)
+        .unwrap()
+        .remove("unit-amulet")
+        .unwrap();
+    let follower = source_tree(
+        &json!({"fanfare":{"do":[{"damage":{"to":{"who":"opp","zone":"field","kind":"follower"},"n":1}}]}}),
+        "unit-follower",
+    );
+    let follower_program = lowerer()
+        .lower(&follower)
+        .unwrap()
+        .remove("unit-follower")
+        .unwrap();
+    let mut game = source_game(
+        &source_position("hand", "unit-follower", &json!({})),
+        true,
+        "unit-follower",
+        &follower_program,
+        &watch_program,
+    );
+    assert!(matches!(
+        game.play_internal_card("s", PlayerId { seat: 1 }).unwrap(),
+        CardPlay::Entered(_)
+    ));
+    let play = play_pending_source(&mut game, "unit-amulet", 2);
+    let question = if let CardPlay::Awaiting(question) = play {
+        Some(question)
+    } else {
+        None
+    }
+    .unwrap();
+    let targets = if let InputDomain::Targets(targets) = &question.domain {
+        Some(targets)
+    } else {
+        None
+    }
+    .unwrap();
+    assert_eq!(targets.members.len(), 1);
+    resolved(
+        game.answer_internal_card(
+            question.actor,
+            question.token,
+            Answer::Targets(vec![targets.members[0].handle]),
+        )
+        .unwrap(),
+    );
+    finish_source_checks(&mut game);
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P1"]["hand"],
+        json!(["s"])
+    );
+    resolved(play_pending_source(&mut game, "unit-follower", 1));
+    assert_eq!(observe_all(&mut game), 1);
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P2"]["leader"]["life"],
+        19
+    );
+}
+
+#[test]
+fn a_granted_trait_is_sealed_before_departure_clears_the_current_generation() {
+    let granted = numeric::modify(
+        1,
+        Selector::Objects {
+            objects: vec![ObjectOperand::SourceHolder {}],
+        },
+        CharacteristicPatch::AddTrait {
+            trait_id: TraitId("妖精".into()),
+        },
+        DurationEnd::NoTemporalExpiry {},
+    );
+    let departure = movement::put(
+        2,
+        Selector::Objects {
+            objects: vec![ObjectOperand::SourceHolder {}],
+        },
+        OwnerZone::Hand,
+    );
+    let mut game = source_board(
+        true,
+        false,
+        vec![granted, departure, field_hit(3, 1, false)],
+        "field",
+        "unit-follower",
+        &json!({}),
+    );
+    activate(&mut game, 1);
+    assert_eq!(observe_all(&mut game), 1);
+}
+
+#[test]
+fn an_opponents_departed_trait_damage_source_during_our_turn_neither_errors_nor_matches() {
+    let program = card(vec![
+        ability(1, vec![field_hit(1, 3, false)]),
+        lastword(ability(2, vec![field_hit(3, 1, true)])),
+    ]);
+    let mut initial = source_position("field", "unit-follower", &json!({}));
+    initial["players"]["P2"]["zones"]["field"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id":"survivor","card":"unit-follower","state":{"hp":10,"max_hp":10}}));
+    let mut game = source_game(
+        &initial,
+        true,
+        "unit-follower",
+        &program,
+        &printed_observer(true),
+    );
+    activate(&mut game, 1);
+    resolved(play_pending_source(&mut game, "unit-amulet", 1));
+    for _ in 0..2 {
+        resolved(play_pending_source(&mut game, "unit-follower", 2));
+        finish_source_checks(&mut game);
+    }
+    assert_eq!(observe_all(&mut game), 0);
+    let after = game.projection(View::Referee).unwrap();
+    assert_eq!(after["P2"]["leader"]["life"], 19);
+    assert_eq!(after["objects"]["s"]["damage"], 0);
+    assert_eq!(after["objects"]["survivor"]["damage"], 5);
 }

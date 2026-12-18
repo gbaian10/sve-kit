@@ -157,3 +157,96 @@ fn cemetery_self_cost_does_not_open_other_headers_or_payment_shapes() {
     game.load_internal_card("unit-spell", &programs["unit-spell"])
         .unwrap_err();
 }
+
+fn incoming_with(input: &mut Value, head: &Value) {
+    let mut incoming = input["cards"]["unit-spell"].clone();
+    let entry = &mut incoming["abilities"][0];
+    entry.as_object_mut().unwrap().remove("auto");
+    entry["fanfare"] = head.clone();
+    input["cards"]["unit-follower"] = incoming;
+}
+
+fn fire_card(game: &mut Game, card: &str) -> CardPlay {
+    let question = game.internal_pending_choice().unwrap().unwrap();
+    let InputDomain::Pending(options) = &question.domain else {
+        panic!("printed entry occurrence")
+    };
+    let handle = options
+        .iter()
+        .find(|option| option.card == card)
+        .unwrap()
+        .handle;
+    game.answer_internal_card(question.actor, question.token, Answer::Pending(handle))
+        .unwrap()
+}
+
+fn accept_choices(game: &mut Game, mut play: CardPlay) -> CardPlay {
+    while let CardPlay::Awaiting(question) = play {
+        let answer = match &question.domain {
+            InputDomain::OptionalCost => Answer::OptionalCost(true),
+            InputDomain::Targets(domain) => Answer::Targets(
+                domain
+                    .members
+                    .first()
+                    .map(|member| member.handle)
+                    .into_iter()
+                    .collect(),
+            ),
+            other => panic!("unexpected cemetery fixture choice {other:?}"),
+        };
+        play = game
+            .answer_internal_card(question.actor, question.token, answer)
+            .unwrap();
+    }
+    play
+}
+
+#[test]
+fn a_fanfare_discard_does_not_retroactively_create_a_cemetery_entry_occurrence() {
+    let mut input = tree();
+    incoming_with(
+        &mut input,
+        &json!({"do":[{"discard":{"all":true,"who":"self"}}]}),
+    );
+    let mut setup = initial(1, "hand");
+    setup["players"]["P1"]["zones"]["hand"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id":"incoming","card":"unit-follower"}));
+    let mut game = position(&input, &setup);
+    enter(&mut game);
+    let fanfare = fire_card(&mut game, "unit-follower");
+    resolved(fanfare);
+    game.resume_internal_card().unwrap();
+    assert!(game.internal_pending_choice().unwrap().is_none());
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P1"]["cemetery"],
+        json!(["source0"])
+    );
+}
+
+#[test]
+fn another_occurrence_moving_the_source_cannot_make_its_new_generation_pay() {
+    let mut input = tree();
+    let mut observer = input["cards"]["unit-spell"].clone();
+    observer["abilities"][0]["auto"] = json!({"zone":"field","on":{"enter_field":{"who":"self","sel":{"name":"unit-follower"}}},
+        "targets":[{"bind":"old","from":{"who":"self","zone":"cemetery","kind":"spell"},"n":1}],
+        "do":[{"move":{"ref":"old","to":"ex"}}]});
+    input["cards"]["unit-amulet"] = observer;
+    let mut setup = initial(1, "cemetery");
+    setup["players"]["P1"]["zones"]["field"] = json!([{"id":"helper","card":"unit-amulet"}]);
+    let mut game = position(&input, &setup);
+    enter(&mut game);
+    let moving = fire_card(&mut game, "unit-amulet");
+    resolved(accept_choices(&mut game, moving));
+    game.resume_internal_card().unwrap();
+    let pending = fire_card(&mut game, "unit-spell");
+    assert!(matches!(
+        accept_choices(&mut game, pending),
+        CardPlay::Cancelled
+    ));
+    let state = game.projection(View::Referee).unwrap();
+    assert_eq!(state["P1"]["ex"], json!(["source0"]));
+    assert_eq!(state["objects"]["source0"]["generation"], 1);
+    assert_eq!(state["objects"]["incoming"]["hp"], 3);
+}

@@ -1,6 +1,7 @@
 use super::*;
 use sve_engine::game::Step;
 use sve_engine::game::internal::{Answer, DecisionView, InputDomain};
+use sve_engine::game::player::DecisionShape;
 
 pub(super) fn permit() -> Located<Ability> {
     let mut tree = fanfare::expanded::tree().clone();
@@ -147,6 +148,141 @@ fn attack_quick_repeats_after_pending_even_without_the_attacker() {
 }
 
 #[test]
+#[expect(
+    clippy::cognitive_complexity,
+    reason = "One trace covers pending, repeated Quick windows and Pass without resetting authority."
+)]
+fn player_pipeline_resumes_pending_and_quick_until_an_explicit_empty_pass() {
+    use crate::player_pipeline::{answer, question as player_question};
+    use sve_engine::game::player::{Input, QuestionShape, SubmissionKind, Viewer};
+
+    let spell = card(vec![
+        play::spell(vec![instruction(
+            1,
+            Action::Destroy {
+                objects: zone(ZoneKind::Field, 9),
+            },
+        )]),
+        permit(),
+    ]);
+    let follower = card(vec![
+        timing::on_attack(ability(1, vec![draw(1, 0)])),
+        triggers::lastword(ability(
+            2,
+            vec![entry::enter(2, entry::own_zone(ZoneKind::Cemetery, 22))],
+        )),
+    ]);
+    let mut game = board(&spell, &follower, false);
+    game.internal_rule_action(&json!({"do":"attack","attacker":"a","target":"P2.leader"}))
+        .unwrap();
+    game.advance_player_input();
+    assert!(matches!(
+        player_question(&game, Viewer::P1).shape,
+        QuestionShape::Decision(DecisionShape::Pending(_))
+    ));
+    assert_eq!(
+        answer(&mut game, Viewer::P1, Answer::Pending(1)).kind,
+        SubmissionKind::Applied
+    );
+    for remaining in [2, 1] {
+        let quick = player_question(&game, Viewer::P2);
+        assert!(matches!(quick.shape,
+            QuestionShape::Decision(DecisionShape::Quick { options, .. }) if options.len() == remaining));
+        assert_eq!(
+            answer(&mut game, Viewer::P2, Answer::Quick(Some(0))).kind,
+            SubmissionKind::Applied
+        );
+        assert!(matches!(
+            player_question(&game, Viewer::P1).shape,
+            QuestionShape::Decision(DecisionShape::Pending(_))
+        ));
+        assert_eq!(
+            answer(&mut game, Viewer::P1, Answer::Pending(1)).kind,
+            SubmissionKind::Applied
+        );
+    }
+    let empty = player_question(&game, Viewer::P2);
+    assert!(matches!(&empty.shape,
+        QuestionShape::Decision(DecisionShape::Quick { options, .. }) if options.is_empty()));
+    let before = exact_authority(&game);
+    for _ in 0..4 {
+        assert_eq!(player_question(&game, Viewer::P2), empty);
+        assert!(matches!(game.input(Viewer::P1), Input::Waiting(_)));
+    }
+    assert_eq!(exact_authority(&game), before);
+    assert_eq!(
+        answer(&mut game, Viewer::P2, Answer::Quick(None)).kind,
+        SubmissionKind::Applied
+    );
+    assert!(matches!(
+        player_question(&game, Viewer::P1).shape,
+        QuestionShape::ActionWindow(_)
+    ));
+    let view = game.projection(View::Referee).unwrap();
+    assert_eq!(view["P2"]["pp"]["current"], 0);
+    assert_eq!(view["P2"]["cemetery"], json!(["q1", "q2"]));
+    assert_eq!(view["P1"]["field"], json!(["a"]));
+    assert_eq!(view["P2"]["leader"]["life"], 20);
+}
+
+#[test]
+fn quick_activation_pays_act_without_granting_card_play_and_main_spell_stays_ordinary() {
+    let follower = card(vec![quick_activated(payment::paid_ability(
+        vec![payment::act()],
+        vec![draw(1, 0)],
+    ))]);
+    let spell = card(vec![play::spell(vec![draw(1, 0)]), permit()]);
+    let mut main = play::position(&spell, "hand", 0);
+    resolved(main.play_internal_card("s", PlayerId { seat: 1 }).unwrap());
+    main.resume_internal_card().unwrap();
+    assert_eq!(
+        main.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
+        3
+    );
+    let mut game = board(&card(vec![]), &follower, true);
+    game.internal_rule_action(&json!({"do":"end-phase"}))
+        .unwrap();
+    let q = question(&mut game);
+    assert!(
+        matches!(&q.domain, InputDomain::Quick { options, .. } if options.len() == 1 && options[0].line == Some(1))
+    );
+    let before = exact_authority(&game);
+    game.activate_internal_card("a", AbilityId(1), PlayerId { seat: 1 })
+        .unwrap_err();
+    assert_eq!(before, exact_authority(&game));
+    let result = resolved(choose(&mut game, &q, Some(0)));
+    assert!(matches!(
+        result.progress.facts.first(),
+        Some(Fact::Posture(_))
+    ));
+    game.resume_internal_card().unwrap();
+    assert!(
+        matches!(question(&mut game).domain, InputDomain::Quick { options, .. } if options.is_empty())
+    );
+    pass(&mut game);
+    // A Quick Activated header has no card-play permission in Hand.
+    let mut initial = setup(1, json!([]));
+    initial["players"]["P2"]["zones"]["field"] = json!([]);
+    initial["players"]["P2"]["zones"]["hand"] = json!([{"id":"h","card":"unit-follower"}]);
+    let mut hand = Game::new(
+        catalog(),
+        &initial,
+        &Value::Null,
+        &Value::Null,
+        "hand-quick",
+    )
+    .unwrap();
+    hand.load_internal_card("unit-follower", &follower).unwrap();
+    hand.load_internal_card("unit-spell", &card(vec![]))
+        .unwrap();
+    hand.internal_rule_action(&json!({"do":"end-phase"}))
+        .unwrap();
+    assert!(
+        matches!(question(&mut hand).domain, InputDomain::Quick { options, .. } if options.is_empty())
+    );
+}
+
+#[test]
 fn quick_protocol_rejects_and_failed_play_restores_only_this_origin_with_fresh_epoch() {
     let failure = Expr::Compute(Box::new(IntOperation::Conditional {
         condition: Expr::Compute(Box::new(Predicate::CompareInt {
@@ -257,6 +393,61 @@ fn quick_admission_keeps_exact_permission_and_rejects_a_quick_spell_body_origin(
     game.load_internal_card("unit-spell", &card(vec![bad]))
         .unwrap_err();
     assert_eq!(before, exact_authority(&game));
+}
+
+#[test]
+fn quick_options_exclude_false_use_prerequisites_before_offering_payment() {
+    for allowed in [false, true] {
+        let mut activated =
+            payment::paid_ability(vec![payment::pp(1), payment::act()], vec![draw(1, 0)]);
+        let CostSpec::Ordered { steps } = &mut activated.node.play.as_mut().unwrap().costs else {
+            panic!("ordered quick costs")
+        };
+        steps[0].instruction.precondition = Some(Precondition {
+            kind: PreconditionKind::CardTextPrerequisite,
+            protects: steps[0].instruction.id,
+            reason: PreconditionReason::CardText {},
+            predicate: Expr::Compute(Box::new(Predicate::CompareInt {
+                left: Expr::Live(Box::new(IntRead::PlayerResource {
+                    player: PlayerRef::Controller {},
+                    property: PlayerResource::Life,
+                })),
+                comparison: Comparison::GreaterEqual,
+                right: Expr::Literal(Int(if allowed { 19 } else { 21 })),
+            })),
+        });
+        let follower = card(vec![quick_activated(activated)]);
+        let mut game = board(&card(vec![]), &follower, true);
+        game.internal_rule_action(&json!({"do":"end-phase"}))
+            .unwrap();
+        let q = question(&mut game);
+        let InputDomain::Quick { options, .. } = &q.domain else {
+            panic!("quick window")
+        };
+        assert_eq!(
+            options.len(),
+            usize::from(allowed),
+            "only a usable ability is offered"
+        );
+        let before = game.projection(View::Referee).unwrap();
+        assert_eq!(before["P2"]["pp"]["current"], 2_u8, "preflight pays no PP");
+        assert_eq!(
+            before["objects"]["b"]["acted"], false,
+            "preflight does not act the source"
+        );
+        if allowed {
+            resolved(choose(&mut game, &q, Some(options[0].handle)));
+            let after = game.projection(View::Referee).unwrap();
+            assert_eq!(
+                after["P2"]["pp"]["current"], 1_u8,
+                "the chosen legal ability pays once"
+            );
+            assert_eq!(
+                after["objects"]["b"]["acted"], true,
+                "the chosen source acts"
+            );
+        }
+    }
 }
 
 #[test]

@@ -282,6 +282,50 @@ fn every_stage_rejects_wrong_actor_variant_bounds_and_previous_handles_atomicall
 }
 
 #[test]
+fn earlier_segments_do_not_reserve_for_later_minima_and_zero_bounds_still_ask() {
+    for seat in [1, 2] {
+        let mut game = game(seat, 3);
+        execute(
+            &mut game,
+            seat,
+            partition(cardinality(0, 0), cardinality(3, 3)),
+        );
+        answer(&mut game, seat, SearchAnswer::Ungrouped(vec![0, 1]));
+        let (_, handles, bounds) = question(&game, seat);
+        assert_eq!(handles.len(), 2);
+        assert_eq!(bounds, cardinality(0, 0));
+        allocate(&mut game, seat, vec![]);
+        let (_, handles, bounds) = question(&game, seat);
+        assert_eq!(bounds, cardinality(2, 2));
+        let progress = allocate(&mut game, seat, handles);
+        assert!(
+            outcome(&progress)
+                .moved
+                .iter()
+                .all(|m| m.actual_to.unwrap().kind == ZoneKind::Cemetery)
+        );
+
+        let mut game = super::game(seat, 3);
+        execute(
+            &mut game,
+            seat,
+            partition(cardinality(3, 3), cardinality(1, 1)),
+        );
+        answer(&mut game, seat, SearchAnswer::Ungrouped(vec![0, 1]));
+        let (_, handles, bounds) = question(&game, seat);
+        assert_eq!(bounds, cardinality(2, 2));
+        let progress = allocate(&mut game, seat, handles);
+        assert!(progress.complete);
+        assert!(
+            outcome(&progress)
+                .moved
+                .iter()
+                .all(|m| m.actual_to.unwrap().kind == ZoneKind::Hand)
+        );
+    }
+}
+
+#[test]
 fn count_only_partition_keeps_search_minimum_and_does_not_reveal_hidden_faces() {
     for seat in [1, 2] {
         for count in 0..=2 {

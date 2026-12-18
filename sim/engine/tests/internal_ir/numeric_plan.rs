@@ -52,6 +52,23 @@ fn constant_set_compositions_keep_value_and_same_timestamp_conflicts() {
 }
 
 #[test]
+fn unproved_negative_and_overflowing_set_compositions_preserve_authority() {
+    for value in [
+        arithmetic(Arithmetic::Subtract, 0, 1),
+        arithmetic(Arithmetic::Add, i64::MAX, 1),
+        source_attack(CharacteristicView::Effective),
+        Expr::Compute(Box::new(IntOperation::Conditional {
+            condition: Expr::Literal(Bool(true)),
+            then_value: Expr::Literal(Int(1)),
+            else_value: Expr::Literal(Int(-1)),
+        })),
+    ] {
+        let mut board = follower_source(1);
+        unchanged(&mut board, &checked(vec![set_amount(1, value)]), 1);
+    }
+}
+
+#[test]
 fn add_constant_errors_stay_at_execution_and_unselected_branches_stay_lazy() {
     for selected in [false, true] {
         let mut board = game(1, 3);

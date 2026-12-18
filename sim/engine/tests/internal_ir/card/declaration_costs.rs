@@ -193,6 +193,96 @@ fn a_mode_cannot_hide_a_second_required_fee_beside_its_optional_declaration() {
 }
 
 #[test]
+fn two_selected_fees_ask_both_choices_then_both_targets_before_one_public_material() {
+    let mut tree = fanfare::expanded::tree().clone();
+    let mut entry = tree["cards"]["BP08-038"].clone();
+    entry["abilities"][0]["fanfare"] = json!({
+        "targets":[
+            {"bind":"first","from":{"who":"opp","zone":"field","kind":"follower"},"n":1,"option":1},
+            {"bind":"second","from":{"who":"opp","zone":"field","kind":"follower"},"n":1,"option":2}
+        ],
+        "do":[{"choice":{"n":2,"options":[
+            [{"pay":{"cost":{"banish":{"sel":{"who":"self","zone":"ex"},"n":1}},
+                "do":[{"damage":{"to":"first","n":1}}]}}],
+            [{"pay":{"cost":{"pp":1},"do":[{"damage":{"to":"second","n":1}}]}}]
+        ]}}]
+    });
+    tree["cards"] = json!({"unit-follower":entry});
+    let program = lowerer().lower(&tree).unwrap();
+    let mut initial = setup(1, json!([]));
+    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"s","card":"unit-follower"}]);
+    initial["players"]["P1"]["zones"]["ex"] = json!([{"id":"repair","card":"unit-amulet"}]);
+    initial["players"]["P2"]["zones"]["field"] = json!([{"id":"x","card":"unit-follower"}]);
+    let mut game = Game::new(
+        catalog(),
+        &initial,
+        &Value::Null,
+        &Value::Null,
+        "two-mode-fees",
+    )
+    .unwrap();
+    game.load_internal_card("unit-follower", &program["unit-follower"])
+        .unwrap();
+    for id in ["unit-spell", "unit-amulet"] {
+        game.load_internal_card(id, &card(vec![])).unwrap();
+    }
+    game.play_internal_card("s", PlayerId { seat: 1 }).unwrap();
+    let pending = game.internal_pending_choice().unwrap().unwrap();
+    let CardPlay::Awaiting(modes) = game
+        .answer_internal_card(pending.actor, pending.token, Answer::Pending(1))
+        .unwrap()
+    else {
+        panic!("mode choice")
+    };
+    let before = game.projection(View::Referee).unwrap();
+    let mut play = game
+        .answer_internal_card(
+            modes.actor,
+            modes.token,
+            Answer::Modes(vec![ModeId(1), ModeId(2)]),
+        )
+        .unwrap();
+    let mut asked = vec![];
+    while let CardPlay::Awaiting(question) = play {
+        let answer = match &question.domain {
+            InputDomain::OptionalCost => {
+                asked.push("fee");
+                Answer::OptionalCost(true)
+            }
+            InputDomain::Targets(domain) => {
+                asked.push("target");
+                Answer::Targets(vec![domain.members[0].handle])
+            }
+            InputDomain::CostMaterials(domain) => {
+                asked.push("material");
+                Answer::CostMaterials(vec![domain.members[0].handle])
+            }
+            _ => panic!("unexpected two-fee question"),
+        };
+        play = game
+            .answer_internal_card(question.actor, question.token, answer)
+            .unwrap();
+    }
+    resolved(play);
+    assert_eq!(
+        asked,
+        ["fee", "fee", "target", "target", "material"],
+        "fee choices precede every formal target, and cost materials come last"
+    );
+    let state = game.projection(View::Referee).unwrap();
+    assert_eq!(state["P1"]["ex"], json!([]), "the accepted EX fee is paid");
+    assert_eq!(
+        state["P1"]["pp"]["current"].as_i64().unwrap(),
+        before["P1"]["pp"]["current"].as_i64().unwrap() - 1_i64,
+        "the accepted PP fee is paid"
+    );
+    assert_eq!(
+        state["objects"]["x"]["damage"], 2_i64,
+        "both paid bodies resolve"
+    );
+}
+
+#[test]
 fn player_question_resolution_payment_keeps_acceptance_separate_from_declared_cost() {
     use crate::player_pipeline::{answer, question};
     use sve_engine::game::player::{

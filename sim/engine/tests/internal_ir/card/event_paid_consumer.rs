@@ -167,6 +167,88 @@ fn a_departed_source_cannot_pay_for_an_event_subject_continuation() {
 }
 
 #[test]
+fn nested_payments_keep_each_continuation_behind_its_own_payment() {
+    let program = lower(&json!([{"pay":{"cost":{"act_self":true},"do":[
+        {"pay":{"cost":{"self_to_cemetery":true},"do":[{"move":{"ref":"it","to":"cemetery"}}]}}
+    ]}}]));
+    for accept_inner in [false, true] {
+        let mut game = board(&program, false);
+        let outer = payment(&mut game);
+        let inner = question(
+            game.answer_internal_card(outer.actor, outer.token, Answer::OptionalCost(true))
+                .unwrap(),
+        );
+        assert_eq!(
+            game.projection(View::Referee).unwrap()["objects"]["observer"]["acted"],
+            true
+        );
+        resolved(
+            game.answer_internal_card(inner.actor, inner.token, Answer::OptionalCost(accept_inner))
+                .unwrap(),
+        );
+        let view = game.projection(View::Referee).unwrap();
+        assert_eq!(
+            view["P2"]["field"],
+            if accept_inner {
+                json!([])
+            } else {
+                json!(["incoming"])
+            }
+        );
+        assert_eq!(
+            view["P1"]["cemetery"],
+            if accept_inner {
+                json!(["observer"])
+            } else {
+                json!([])
+            }
+        );
+    }
+}
+
+#[test]
+fn the_event_subject_cannot_replace_the_source_in_a_payment_cost() {
+    let mut raw = paid_subject().card().clone();
+    let Node::Control {
+        control:
+            Control::Pay {
+                costs: CostSpec::Ordered { steps },
+                on_paid,
+                ..
+            },
+    } = &mut raw.abilities[0].node.body.as_mut().unwrap().steps[0].node
+    else {
+        panic!("ordered source cost")
+    };
+    let Node::Instruction {
+        instruction: movement,
+    } = &on_paid.steps[0].node
+    else {
+        panic!("event movement")
+    };
+    let Action::Move { objects, .. } = &movement.action else {
+        panic!("event subject")
+    };
+    let Action::Posture {
+        objects: source, ..
+    } = &mut steps[0].instruction.action
+    else {
+        panic!("source act cost")
+    };
+    source.clone_from(objects);
+    let invalid = WellFormedCardProgram::check(raw).unwrap();
+    let mut game = board(&paid_subject(), false);
+    let error = game
+        .load_internal_card("unit-amulet", &invalid)
+        .unwrap_err();
+    assert!(
+        matches!(&error, sve_engine::EngineFailure::Unsupported(message)
+            if message.contains("resolution source payment needs a field auto ability")),
+        "the subject cannot replace the source in a resolution cost: {error:?}"
+    );
+}
+
+#[test]
 fn a_foreign_event_is_rejected_inside_the_paid_continuation() {
     let mut raw = paid_subject().card().clone();
     let Node::Control {

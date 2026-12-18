@@ -109,6 +109,19 @@ fn initial() -> Value {
     initial
 }
 
+fn activate_observer(game: &mut Game) {
+    let sources = game.internal_activated_sources("observer").unwrap();
+    assert_eq!(
+        sources.len(),
+        1,
+        "the helper has one actual activated definition"
+    );
+    resolved(
+        game.activate_internal_card("observer", sources[0].definition, PlayerId { seat: 1 })
+            .unwrap(),
+    );
+}
+
 fn drain(game: &mut Game) -> u8 {
     let mut count = 0_u8;
     loop {
@@ -127,6 +140,39 @@ fn drain(game: &mut Game) -> u8 {
         );
         count = count.checked_add(1).unwrap();
     }
+}
+
+#[test]
+fn static_ward_is_frozen_before_the_whole_batch_and_its_provider_leave() {
+    let mut game = fixture(
+        &[
+            (
+                "unit-amulet",
+                vec![
+                    ward_observer(),
+                    json!({"static":{"effects":[{"grant":{"on":{"who":"self","zone":"field","kind":"follower"},"keywords":["ward"]}}]}}),
+                    json!({"activate":{"cost":{"pp":0},"do":[{"move":{"ref":{"who":"self","zone":"field"},"to":"cemetery"}}]}}),
+                ],
+            ),
+            ("unit-follower", vec![]),
+            ("unit-spell", vec![]),
+        ],
+        &initial(),
+        2,
+    );
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["objects"]["first"]["keywords"],
+        json!(["守護"])
+    );
+    activate_observer(&mut game);
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P1"]["field"],
+        json!([])
+    );
+    assert_eq!(drain(&mut game), 2);
+    let state = game.projection(View::Referee).unwrap();
+    assert_eq!(state["P2"]["leader"]["life"], 18);
+    assert_eq!(state["objects"]["first"]["keywords"], json!([]));
 }
 
 #[test]
@@ -537,6 +583,46 @@ fn not_dragon_entry_mismatches_and_unknown_class_do_not_consume_the_turn_quota()
         ));
         assert_eq!(drain(&mut game), 0);
     }
+}
+
+#[test]
+fn raw_not_class_cannot_turn_missing_information_into_a_match() {
+    let mut raw = not_class_program(false).card().clone();
+    let TriggerCondition::Event {
+        pattern:
+            EventPattern::EnterField {
+                predicate: Expr::Compute(root),
+                ..
+            },
+    } = &mut raw.abilities[0].node.trigger.as_mut().unwrap().on
+    else {
+        panic!("entry")
+    };
+    let Predicate::And { predicates } = root.as_mut() else {
+        panic!("conjunction")
+    };
+    let before = predicates.len();
+    predicates.retain(|part| {
+        let Expr::Compute(operation) = part else {
+            return true;
+        };
+        let Predicate::Not {
+            predicate: Expr::Compute(inner),
+        } = operation.as_ref()
+        else {
+            return true;
+        };
+        !matches!(
+            inner.as_ref(),
+            Predicate::ClassEquals {
+                right: Expr::Literal(Info::AbsentByRules),
+                ..
+            }
+        )
+    });
+    assert_eq!(predicates.len().checked_add(1).unwrap(), before);
+    let error = WellFormedCardProgram::check(raw).unwrap_err();
+    assert!(error.ir_path.contains("/trigger"));
 }
 
 #[test]

@@ -41,6 +41,8 @@ mod event_combat_life;
 mod event_damage_consumer;
 #[path = "card/event_paid_consumer.rs"]
 mod event_paid_consumer;
+#[path = "card/event_paid_damage.rs"]
+mod event_paid_damage;
 #[path = "card/event_references.rs"]
 mod event_references;
 #[path = "card/event_subject_condition.rs"]
@@ -155,6 +157,12 @@ mod dynamic_grant;
 #[path = "card/static_grant.rs"]
 mod static_grant;
 
+#[path = "card/event_evolved.rs"]
+mod event_evolved;
+
+#[path = "card/frozen_zone.rs"]
+mod frozen_zone;
+
 #[path = "card/event_cemetery.rs"]
 mod event_cemetery;
 #[path = "card/event_changes.rs"]
@@ -229,6 +237,9 @@ mod resolution_choice;
 
 #[path = "card/spell_advance.rs"]
 mod spell_advance;
+
+#[path = "card/spell_token.rs"]
+mod spell_token;
 
 #[path = "card/source.rs"]
 mod source_information;
@@ -570,6 +581,19 @@ fn end_quick_window_rejection_does_not_advance_to_discard() {
     }
 }
 
+#[test]
+fn empty_loaded_card_cannot_be_silently_omitted_from_digest() {
+    for seat in [1, 2] {
+        let mut game = game(seat, 1);
+        game.digest().unwrap();
+        game.load_internal_card("unit-spell", &card(vec![]))
+            .unwrap();
+        let before = exact_authority(&game);
+        game.digest().unwrap_err();
+        assert_eq!(before, exact_authority(&game));
+    }
+}
+
 #[path = "card/deck_top.rs"]
 mod deck_top;
 #[path = "card/life_holder.rs"]
@@ -590,6 +614,9 @@ mod hand_cost;
 
 #[path = "card/keyword_grant.rs"]
 mod keyword_grant;
+
+#[path = "card/material.rs"]
+mod material;
 
 #[path = "card/optional.rs"]
 mod optional;
@@ -698,6 +725,9 @@ mod nested_play;
 #[path = "card/draw_event.rs"]
 mod draw_event;
 
+#[path = "card/reveal_modes.rs"]
+mod reveal_modes;
+
 #[path = "card/count_traits.rs"]
 mod count_traits;
 
@@ -780,6 +810,8 @@ mod reveal_until;
 #[path = "card/target_self.rs"]
 mod target_self;
 
+#[path = "card/numeric_consumers.rs"]
+mod numeric_consumers;
 #[path = "card/x_pp.rs"]
 mod x_pp;
 
@@ -875,12 +907,17 @@ mod processing_stage;
 
 #[path = "card/field_banish_replacement.rs"]
 mod field_banish_replacement;
+#[path = "card/source_posture.rs"]
+mod source_posture;
 
 #[path = "card/optional_selected_scalar.rs"]
 mod optional_selected_scalar;
 
 #[path = "card/public_destroy_filter.rs"]
 mod public_destroy_filter;
+
+#[path = "card/hand_source_ex.rs"]
+mod hand_source_ex;
 
 #[path = "card/trigger_multiplicity.rs"]
 mod trigger_multiplicity;
@@ -891,8 +928,17 @@ mod earth_exchange;
 #[path = "card/next_turn_cost.rs"]
 mod next_turn_cost;
 
+#[path = "card/granted_attack_target.rs"]
+mod granted_attack_target;
+
+#[path = "card/live_cost_history.rs"]
+mod live_cost_history;
+
 #[path = "card/ex_evolution_observer.rs"]
 mod ex_evolution_observer;
+
+#[path = "card/skip_turn_evolution.rs"]
+mod skip_turn_evolution;
 
 #[path = "card/mixed_subscription.rs"]
 mod mixed_subscription;

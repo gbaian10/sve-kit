@@ -37,6 +37,10 @@ fn programs() -> &'static BTreeMap<String, WellFormedCardProgram> {
     })
 }
 
+fn board() -> Game {
+    board_with_spell(&card(vec![play::spell(vec![]), quick::permit()]))
+}
+
 fn board_with_spell(spell: &WellFormedCardProgram) -> Game {
     let (snapshot, registry, document) = catalog_documents(&json!("1"));
     let mut rows = snapshot
@@ -141,6 +145,54 @@ fn play_card(game: &mut Game, id: &str) {
         "the fixture commits a proper card Play"
     );
     event_ability::finish(game);
+}
+
+#[test]
+fn separate_granted_played_installations_each_enqueue_and_expire_at_turn_end() {
+    let mut game = board();
+    let definition = programs()["unit-follower"].card().abilities[1].node.id;
+    for _ in 0..2 {
+        resolved(
+            game.activate_internal_card("source", definition, PlayerId { seat: 1 })
+                .unwrap(),
+        );
+        event_ability::finish(&mut game);
+    }
+    play_card(&mut game, "spell0");
+    let results = resolve_pending(&mut game, 2);
+    assert_ne!(results[0].source.instance, results[1].source.instance);
+    assert_eq!(results[0].source.holder, results[1].source.holder);
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P2"]["leader"]["life"],
+        18
+    );
+    game.internal_rule_action(&json!({"do":"end-phase"}))
+        .unwrap();
+    quick::pass(&mut game);
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["turn"]["active"],
+        "P2"
+    );
+    game.internal_rule_action(&json!({"do":"end-phase"}))
+        .unwrap();
+    let q = game.internal_quick_choice().unwrap().unwrap();
+    let InputDomain::Quick { options, .. } = &q.domain else {
+        panic!("opponent-turn Quick")
+    };
+    assert_eq!(q.actor, PlayerId { seat: 1 });
+    resolved(
+        game.answer_internal_card(q.actor, q.token, Answer::Quick(Some(options[0].handle)))
+            .unwrap(),
+    );
+    event_ability::finish(&mut game);
+    assert!(
+        game.internal_pending_choice().unwrap().is_none(),
+        "expired grants cannot observe a later proper Play"
+    );
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P2"]["leader"]["life"],
+        18
+    );
 }
 
 #[test]

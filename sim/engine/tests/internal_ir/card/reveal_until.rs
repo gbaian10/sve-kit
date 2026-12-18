@@ -399,6 +399,91 @@ fn reveal_receipts_do_not_grant_arbitrary_public_selection_or_move_variants() {
     }
 }
 
+fn boundary_catalog() -> Arc<Catalog> {
+    let snapshot = [
+        ("unit-amulet", "アミュレット", "1"),
+        ("cost-three", "フォロワー", "3"),
+        ("cost-four", "フォロワー", "4"),
+    ]
+    .iter()
+    .map(|(number, kind, cost)| {
+        json!({"number":number,"faces":[{
+            "name":number,"card_class":"ニュートラル","card_type":kind,"cost":cost,
+            "power":if *kind=="アミュレット" {"-"}else{"2"},
+            "hp":if *kind=="アミュレット" {"-"}else{"3"},"traits":[],"text":null,"sections":[]
+        }]})
+        .to_string()
+    })
+    .collect::<Vec<_>>()
+    .join("\n");
+    let document = json!({"format":1,"kind":"fixture_cards","cards":{
+        "unit-amulet":{"status":"complete"},
+        "cost-three":{"status":"complete"},
+        "cost-four":{"status":"complete"}
+    }})
+    .to_string();
+    let registry = json!({"format":1,"kind":"keyword_registry","rule_names":{}}).to_string();
+    Arc::new(
+        Catalog::from_fixture_documents(
+            &snapshot,
+            &registry,
+            &[("boundary.yaml".into(), document)],
+        )
+        .unwrap(),
+    )
+}
+
+#[test]
+fn original_cost_boundary_ignores_effective_cost_changes() {
+    let catalog = boundary_catalog();
+    let program = lowerer()
+        .lower(&tree())
+        .unwrap()
+        .remove("unit-amulet")
+        .unwrap();
+    let ability = program.card().abilities[0].node.id;
+    let mut initial = setup(
+        1,
+        json!([
+            {"id":"four","card":"cost-four","state":{"cost":1_u8}},
+            {"id":"first","card":"cost-three","state":{"cost":9_u8}},
+            {"id":"second","card":"cost-three","state":{"cost":9_u8}},
+            {"id":"tail","card":"cost-four"}
+        ]),
+    );
+    initial["players"]["P2"]["zones"]["field"] = json!([]);
+    initial["players"]["P1"]["zones"]["hand"] = json!([]);
+    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"source","card":"unit-amulet"}]);
+    let random = json!({"shuffles":[{"player":"P1","result":["four"]}]});
+    let mut game = Game::new(
+        catalog,
+        &initial,
+        &Value::Null,
+        &random,
+        "original-cost-boundary",
+    )
+    .unwrap();
+    game.load_internal_card("unit-amulet", &program).unwrap();
+    for number in ["cost-three", "cost-four"] {
+        game.load_internal_card(number, &card(vec![])).unwrap();
+    }
+    resolved(
+        game.activate_internal_card("source", ability, PlayerId { seat: 1 })
+            .unwrap(),
+    );
+    let after = game.projection(View::Referee).unwrap();
+    assert_eq!(
+        after["P1"]["field"],
+        json!(["source", "first", "second"]),
+        "original three matches even at effective nine"
+    );
+    assert_eq!(
+        after["P1"]["deck"],
+        json!(["tail", "four"]),
+        "original four never matches even at effective one"
+    );
+}
+
 #[test]
 fn a_raw_prefix_does_not_gain_a_dynamic_cost_condition() {
     let mut raw = lowerer()

@@ -469,6 +469,36 @@ fn heal(game: &mut Game) -> Activation {
 }
 
 #[test]
+fn installed_drain_survives_its_provider_leaving_before_or_after_installation() {
+    for before in [false, true] {
+        let leave = movement::put(
+            2,
+            Selector::Objects {
+                objects: vec![ObjectOperand::SourceHolder {}],
+            },
+            OwnerZone::Hand,
+        );
+        let steps = if before {
+            vec![leave, grant(DurationEnd::NoTemporalExpiry {})]
+        } else {
+            vec![grant(DurationEnd::NoTemporalExpiry {}), leave]
+        };
+        let mut game = position(&grant_program(vec![ability(1, steps)]));
+        activate_grant(&mut game);
+        assert_eq!(
+            game.projection(View::Referee).unwrap()["P1"]["hand"],
+            json!(["s"])
+        );
+        strike(&mut game, "ally");
+        heal(&mut game);
+        assert_eq!(
+            game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
+            22_u8
+        );
+    }
+}
+
+#[test]
 fn drain_does_not_follow_a_returning_recipient_generation() {
     let move_out = movement::put(2, followers(101), OwnerZone::Hand);
     let mut game = position(&grant_program(vec![ability(
@@ -744,6 +774,20 @@ const fn once_each_turn() -> LimitSpec {
         scope: LimitScope::AbilityInstance,
         consume_at: ConsumptionPoint::PlayCommitted,
     }
+}
+
+#[test]
+fn a_fresh_board_shows_a_limited_ability_without_numbering_objects() {
+    let mut limited = ability(1, vec![draw(1, 0)]);
+    limited.node.play.as_mut().unwrap().limit = Some(once_each_turn());
+    let game = position(&grant_program(vec![limited]));
+    let before = exact_authority(&game);
+    let quotas = rule_observation::field(&game, Viewer::P1, 0)
+        .quotas
+        .unwrap();
+    assert_eq!(quotas.len(), 1);
+    assert_eq!((quotas[0].maximum, quotas[0].remaining), (1, 1));
+    assert_eq!(exact_authority(&game), before);
 }
 
 #[test]

@@ -115,6 +115,48 @@ fn typed_discarded_cost_cannot_bypass_exact_cardinality_or_dominance() {
 }
 
 #[test]
+fn half_up_uses_ceiling_across_the_signed_range_without_overflow() {
+    for (amount, expected) in [
+        (0, 0),
+        (1, 1),
+        (2, 1),
+        (9, 5),
+        (-1, 0),
+        (-3, -1),
+        (i64::MIN, -0x4000_0000_0000_0000),
+        (i64::MAX, 0x4000_0000_0000_0000),
+    ] {
+        let mut value = tree(&json!({"pp":0}), &json!(0));
+        value["cards"]["unit-follower"]["abilities"][0]["activate"]["do"] = json!([{"if":{"cond":{"cmp":{"left":{"half_up":0},"op":"eq","right":0}},"then":[{"life":{"who":"self","delta":1}}]}}]);
+        let mut program = lowerer().lower(&value).unwrap()["unit-follower"]
+            .card()
+            .clone();
+        let Node::Control {
+            control: Control::If { condition, .. },
+        } = &mut program.abilities[0].node.body.as_mut().unwrap().steps[0].node
+        else {
+            panic!("comparison")
+        };
+        *condition = Expr::Compute(Box::new(Predicate::CompareInt {
+            left: Expr::Compute(Box::new(IntOperation::Arithmetic {
+                operation: Arithmetic::HalfUp,
+                arguments: vec![Expr::Literal(Int(amount))],
+            })),
+            comparison: Comparison::Equal,
+            right: Expr::Literal(Int(expected)),
+        }));
+        let program = WellFormedCardProgram::check(program).unwrap();
+        let mut board = position_with_card(1, &program);
+        activate(&mut board, 1);
+        assert_eq!(
+            board.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
+            21,
+            "the rounded value satisfies the comparison"
+        );
+    }
+}
+
+#[test]
 fn class_filtered_play_discount_stays_scoped_to_own_cemetery_counts() {
     for (who, zone, admitted) in [
         ("self", "cemetery", true),

@@ -381,6 +381,31 @@ fn player_main_actions_reject_wrong_seat_target_payload_and_retired_intent() {
 }
 
 #[test]
+fn player_main_actions_guard_domain_rejects_other_followers_and_leader() {
+    let mut initial = initial();
+    initial["players"]["P2"]["zones"]["field"][1]["state"] = json!({"acted":true,"silenced":true});
+    let mut game = board(&initial, vec![keyword(KeywordId::Ward)]);
+    let first = question(&game, Viewer::P1);
+    let selected = attack(&first);
+    let MainIntentKind::Attack { targets, .. } = &selected.kind else {
+        panic!("attack");
+    };
+    assert_eq!(targets, &[AttackTarget::Card(handle(&game, Viewer::P2, 0))]);
+    let before = exact_authority(&game);
+    for target in [
+        AttackTarget::Leader(Viewer::P2),
+        AttackTarget::Card(handle(&game, Viewer::P2, 1)),
+    ] {
+        assert_eq!(
+            game.submit_player(Viewer::P1, command(&first, selected, target))
+                .kind,
+            SubmissionKind::Rejected
+        );
+        assert_eq!(exact_authority(&game), before);
+    }
+}
+
+#[test]
 fn player_main_actions_entry_rush_and_storm_keep_distinct_attack_permissions() {
     for keyword_id in [None, Some(KeywordId::Rush), Some(KeywordId::Storm)] {
         let mut initial = initial();
@@ -433,6 +458,42 @@ fn player_main_actions_opponent_private_prints_order_and_ids_do_not_change_the_d
     assert_eq!(
         inputs[0], inputs[1],
         "Every public intent field and opaque option is unchanged"
+    );
+}
+
+#[test]
+fn player_main_actions_attack_pending_finishes_before_the_empty_quick_window_and_main() {
+    let trigger = timing::on_attack(ability(1, vec![draw(1, 0)]));
+    let mut game = board(&initial(), vec![trigger]);
+    let first = question(&game, Viewer::P1);
+    assert_eq!(
+        game.submit_player(
+            Viewer::P1,
+            command(&first, attack(&first), AttackTarget::Leader(Viewer::P2))
+        )
+        .kind,
+        SubmissionKind::Applied
+    );
+    let pending = question(&game, Viewer::P1);
+    let QuestionShape::Decision(DecisionShape::Pending(options)) = pending.shape else {
+        panic!("attack pending");
+    };
+    assert_eq!(options.len(), 1);
+    assert_eq!(
+        answer(&mut game, Viewer::P1, Answer::Pending(options[0].handle)).kind,
+        SubmissionKind::Applied
+    );
+    assert!(
+        matches!(&question(&game, Viewer::P2).shape, QuestionShape::Decision(DecisionShape::Quick { options, .. }) if options.is_empty())
+    );
+    assert_eq!(
+        answer(&mut game, Viewer::P2, Answer::Quick(None)).kind,
+        SubmissionKind::Applied
+    );
+    assert_eq!(actions(&question(&game, Viewer::P1)).intents.len(), 2);
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P2"]["leader"]["life"],
+        18
     );
 }
 

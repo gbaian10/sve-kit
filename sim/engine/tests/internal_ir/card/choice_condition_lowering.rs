@@ -58,6 +58,47 @@ fn public_class_counts_reject_hidden_hand_and_deck_filters() {
 }
 
 #[test]
+fn turn_number_reads_the_chosen_players_started_turns() {
+    let mut document = tree(
+        json!({"pp":1}),
+        json!([{"if":{
+            "cond":{"cmp":{"left":{"turn_number":{"who":"self"}},"op":"ge","right":8}},
+            "then":[{"life":{"who":"self","delta":2}}]
+        }}]),
+    );
+    let card = document["cards"]["BP08-038"].take();
+    document["cards"] = json!({"unit-follower":card});
+    let programs = lowerer().lower(&document).unwrap();
+    for (own, other, life) in [(7_u8, 20_u8, 10_u8), (8, 1, 12)] {
+        let mut initial = setup(1, json!([]));
+        initial["players"]["P1"]["leader"]["life"] = json!(10_u8);
+        initial["players"]["P1"]["zones"]["hand"] = json!([]);
+        initial["players"]["P1"]["zones"]["field"] =
+            json!([{"id":"source","card":"unit-follower"}]);
+        initial["turn"]["elapsed_turns"] = json!({"P1":own,"P2":other});
+        let mut game = Game::new(
+            catalog(),
+            &initial,
+            &Value::Null,
+            &Value::Null,
+            "turn-condition",
+        )
+        .unwrap();
+        game.load_internal_card("unit-follower", &programs["unit-follower"])
+            .unwrap();
+        assert!(matches!(
+            game.activate_internal_card("source", AbilityId(1), PlayerId { seat: 1 })
+                .unwrap(),
+            CardPlay::Resolved(_)
+        ));
+        assert_eq!(
+            game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
+            life
+        );
+    }
+}
+
+#[test]
 fn receipt_member_conditions_reject_otherwise_supported_but_unadmitted_predicates() {
     let mut document = tree(payment(json!(1)), json!([filtered("ge", 1)]));
     let entry = document["cards"]["BP08-038"].take();

@@ -104,6 +104,75 @@ fn shuffles(progress: &Progress) -> usize {
 }
 
 #[test]
+fn search_successful_projections_do_not_substitute_found_or_revealed() {
+    for seat in [1, 2] {
+        for full in [false, true] {
+            let mut position = setup(
+                seat,
+                json!([
+                    {"id":"d0","card":"unit-follower"}, {"id":"d1","card":"unit-spell"},
+                    {"id":"d2","card":"unit-spell"}, {"id":"d3","card":"unit-spell"}
+                ]),
+            );
+            if full {
+                position["players"][seat_name(seat)]["zones"]["ex"] = json!([
+                    {"id":"e0","card":"unit-follower"}, {"id":"e1","card":"unit-follower"},
+                    {"id":"e2","card":"unit-follower"}, {"id":"e3","card":"unit-follower"},
+                    {"id":"e4","card":"unit-follower"}
+                ]);
+            }
+            let mut game = Game::new(
+                catalog(),
+                &position,
+                &Value::Null,
+                &Value::Null,
+                "search-projections",
+            )
+            .unwrap();
+            let receipt = MovementReceipt::Search {
+                receipt: ReceiptReference::new(ReceiptId(1)),
+            };
+            let before = Selector::ReceiptMembers {
+                receipt: ObjectReceipt::Movement {
+                    receipt: receipt.clone(),
+                },
+                projection: MemberProjection::Before,
+            };
+            let after = Selector::MoveAfter {
+                receipt,
+                permission: FollowPermission::SameEffectExplicitReference {},
+            };
+            let count = |objects| {
+                Expr::Compute(Box::new(IntOperation::FromNat {
+                    value: Expr::Compute(Box::new(NatOperation::Count { objects })),
+                }))
+            };
+            game.execute_internal(
+                &checked(vec![
+                    search(conditional(), cardinality(1, 1), shared(ZoneKind::Ex)),
+                    super::draw_value(2, count(before)),
+                    super::draw_value(3, count(after)),
+                ]),
+                &source("synthetic"),
+                context(seat),
+            )
+            .unwrap();
+            let result = answer(&mut game, seat, SearchAnswer::Ungrouped(vec![0]));
+            assert_eq!(outcome(&result).found.len(), 1);
+            assert_eq!(outcome(&result).revealed.len(), 1);
+            assert_eq!(shuffles(&result), 1);
+            for id in [2, 3] {
+                let Some(InstructionOutcome::Cards(outcome)) = result.receipts.get(&ReceiptId(id))
+                else {
+                    panic!("draw");
+                };
+                assert_eq!(outcome.actual.0, u64::from(!full));
+            }
+        }
+    }
+}
+
+#[test]
 fn candidate_existence_does_not_change_opponents_start_observation() {
     for seat in [1, 2] {
         let mut opponents = Vec::new();
@@ -142,6 +211,53 @@ fn candidate_existence_does_not_change_opponents_start_observation() {
             assert_eq!(shuffles(&result), 1);
         }
         assert_eq!(opponents[0], opponents[1]);
+    }
+}
+
+#[test]
+fn conditional_found_proof_and_movement_keep_distinct_generations() {
+    for seat in [1, 2] {
+        let mut game = game(seat, 3);
+        execute(
+            &mut game,
+            seat,
+            search(conditional(), cardinality(1, 1), hand()),
+        );
+        let token = game.internal_decision(view(seat)).unwrap().token;
+        let result = answer(&mut game, seat, SearchAnswer::Ungrouped(vec![1]));
+        let outcome = outcome(&result);
+        assert_eq!(outcome.found, outcome.revealed);
+        assert_eq!(outcome.found.len(), 1);
+        let moved = &outcome.moved[0];
+        assert_eq!(moved.before, outcome.found[0].object);
+        assert_eq!(moved.before.generation, Generation(0));
+        assert_eq!(moved.after.unwrap().generation, Generation(1));
+        assert_eq!(moved.actual_to.unwrap().kind, ZoneKind::Hand);
+        assert_eq!(shuffles(&result), 1);
+        assert!(matches!(
+            result.facts.as_slice(),
+            [Fact::DeckSearched { player }, Fact::Movement(_), Fact::Shuffled { .. }]
+                if player.seat == seat
+        ));
+        let packet = game.projection(view(3 - seat)).unwrap();
+        assert!(packet["objects"].get("d1").is_none());
+        assert!(
+            !packet[seat_name(seat)]["hand"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("d1"))
+        );
+        for id in ["d0", "d2"] {
+            assert!(!packet.to_string().contains(id));
+        }
+        let before = exact_authority(&game);
+        game.answer_internal(
+            PlayerId { seat },
+            token,
+            Answer::Search(SearchAnswer::Ungrouped(vec![1])),
+        )
+        .unwrap_err();
+        assert_eq!(exact_authority(&game), before);
     }
 }
 

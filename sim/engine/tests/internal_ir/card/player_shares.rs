@@ -141,3 +141,22 @@ fn independent_procedures_may_reuse_a_result_name() {
     assert_eq!(sizes(&game, "P2"), (1, 6));
     assert_eq!(draws.len(), 8, "each procedure draws back 3 + 1");
 }
+
+#[test]
+fn a_short_deck_stops_only_its_own_players_draws() {
+    // P1 returns three into an empty deck and P2 one into two; reading the count twice
+    // empties P1's deck while P2 still draws its own card.
+    let (game, draws) = run(
+        &json!([procedure(&json!([
+            return_hand(),
+            [draw_back()],
+            [draw_back()]
+        ]))]),
+        1,
+        (3, 0),
+        (1, 2),
+    );
+    assert_eq!(sizes(&game, "P1"), (3, 0));
+    assert_eq!(sizes(&game, "P2"), (2, 1));
+    assert_eq!(draws.last(), Some(&(2, 1)));
+}

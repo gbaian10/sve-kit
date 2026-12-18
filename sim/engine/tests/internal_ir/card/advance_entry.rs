@@ -446,6 +446,53 @@ fn advance_and_ordinary_evolution_exclude_each_other_in_both_directions() {
 }
 
 #[test]
+fn ordinary_activation_entry_preserves_the_evolution_equivalent_quota() {
+    let mut input = tree(false, true);
+    input["cards"]["unit-follower"]["abilities"]
+        .as_array_mut()
+        .unwrap()
+        .push(second_printed_ability(
+            tree(true, false)["cards"]["unit-follower"]["abilities"][0].clone(),
+        ));
+    let program = checked_tree(&input);
+    let advance = program
+        .card()
+        .abilities
+        .iter()
+        .find(|ability| {
+            matches!(
+                ability.node.source.origin,
+                AbilityOrigin::Keyword {
+                    keyword: KeywordId::AdvanceActivate,
+                    ..
+                }
+            )
+        })
+        .unwrap()
+        .node
+        .id;
+    let mut game = board(&program, 7, 0, false, false);
+    let play = game
+        .activate_internal_card("source", AbilityId(1), PlayerId { seat: 1 })
+        .unwrap();
+    resolved(choose(&mut game, play, true));
+    check_timing(&mut game);
+    let play = game
+        .activate_internal_card("second", advance, PlayerId { seat: 1 })
+        .unwrap();
+    resolved(payment(&mut game, play, false));
+    let view = game.projection(View::Referee).unwrap();
+    assert_eq!(
+        view["P1"]["pp"]["current"], 0,
+        "both independent printed costs were paid"
+    );
+    assert_eq!(
+        view["objects"]["second"]["power"], 3,
+        "Advance can resolve after ordinary entry"
+    );
+}
+
+#[test]
 fn face_up_advance_resources_are_not_inside_the_evolve_deck() {
     let program = program(false, true);
     let mut game = board(&program, 3, 0, false, true);

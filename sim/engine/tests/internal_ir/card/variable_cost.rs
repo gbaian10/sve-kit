@@ -90,6 +90,26 @@ fn named_count_discounts_use_own_public_cards_and_floor_only_the_total() {
 }
 
 #[test]
+fn positive_variable_cost_counts_both_fields_and_excludes_the_pending_follower() {
+    let program =
+        program(&json!({"cost_delta":{"count":{"who":"all","zone":"field","kind":"follower"}}}));
+    for count in [0_u8, 2] {
+        let mut initial = position("hand");
+        initial["players"]["P1"]["zones"]["field"] = json!(
+            (0..count)
+                .map(|i| json!({"id":format!("own-{i}"),"card":"unit-follower"}))
+                .collect::<Vec<_>>()
+        );
+        let mut game = from_position(&initial, &program);
+        play(&mut game);
+        assert_eq!(
+            game.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
+            6_u8 - count
+        );
+    }
+}
+
+#[test]
 fn variable_cost_does_not_authorize_filtered_hidden_information() {
     let mut tree = fanfare::expanded::tree().clone();
     let entry = &mut tree["cards"]["BP08-038"]["abilities"][0];

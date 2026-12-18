@@ -163,3 +163,48 @@ fn cemetery_body_admits_independent_effects_and_self_moves_but_rejects_other_hol
             .unwrap_err();
     }
 }
+
+#[test]
+fn cemetery_play_observes_a_proper_follower_play_before_its_new_copy_enters() {
+    let mut tree = tree();
+    tree["cards"]["unit-follower"]["abilities"][0]["auto"]["on"]["played"]["sel"]["kind"] =
+        json!("follower");
+    let mut initial = initial(10);
+    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"f","card":"unit-follower"}]);
+    let mut game = game(&initial, &tree, vec![]);
+    let result = game.play_internal_card("f", PlayerId { seat: 1 }).unwrap();
+    assert!(
+        matches!(result, CardPlay::Entered(_)),
+        "the real follower commit must finish before its observer resolves"
+    );
+    if game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
+        game.resume_internal_card().unwrap();
+    }
+    let pending = game.internal_pending_choice().unwrap().unwrap();
+    let InputDomain::Pending(options) = &pending.domain else {
+        panic!("cemetery observer");
+    };
+    assert_eq!(
+        options.len(),
+        1,
+        "only the preexisting cemetery source observes this play"
+    );
+    let result = fire(&mut game);
+    resolved(pay(&mut game, result, true));
+    game.resume_internal_card().unwrap();
+    let state = game.projection(View::Referee).unwrap();
+    assert!(
+        state["P1"]["field"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("f")),
+        "the played follower remains on the field"
+    );
+    assert!(
+        state["P1"]["field"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("phoenix")),
+        "the cemetery observer returns after paying its own cost"
+    );
+}
