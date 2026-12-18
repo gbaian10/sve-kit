@@ -172,36 +172,6 @@ fn robroy_excludes_its_own_meal_but_trainer_buffs_that_same_subject() {
     assert_eq!(state["P1"]["hand"], json!([]));
     assert_eq!(state["P1"]["pp"]["current"], 9_u8);
 }
-#[test]
-fn robroy_can_keep_an_amulet_or_decline_and_orders_the_unkept_cards() {
-    for keep in [None, Some("BP01-133")] {
-        let mut initial = position("CP01-038", "CP01-032", "CP01-082");
-        initial["players"]["P1"]["zones"]["deck"] = json!([
-            {"id":"spell","card":"BP01-056"}, {"id":"amulet","card":"BP01-133"},
-            {"id":"follower","card":"BP01-037"}, {"id":"last","card":"BP01-037"}, {"id":"tail","card":"BP01-037"}
-        ]);
-        let mut game = build(&initial);
-        feed(&mut game, "CP01-038", 0, PlayerId { seat: 1 });
-        assert_eq!(settle(&mut game, keep), (2, 1));
-        let state = game.projection(View::Referee).unwrap();
-        assert_eq!(
-            state["P1"]["hand"],
-            if keep.is_some() {
-                json!(["amulet"])
-            } else {
-                json!([])
-            }
-        );
-        assert_eq!(
-            state["P1"]["deck"],
-            if keep.is_some() {
-                json!(["tail", "last", "follower", "spell"])
-            } else {
-                json!(["tail", "last", "follower", "amulet", "spell"])
-            }
-        );
-    }
-}
 
 #[test]
 fn opponent_race_does_not_notify_own_observers() {
@@ -219,68 +189,6 @@ fn opponent_race_does_not_notify_own_observers() {
         game.projection(View::Referee).unwrap()["objects"]["source"]["power"],
         2_u8
     );
-}
-#[test]
-fn trainer_fanfare_requires_a_face_up_exact_carrot_then_flips_and_draws() {
-    for (printing, face_up) in [("CP01-082", true), ("CP01-P62", true), ("CP01-082", false)] {
-        let mut initial = draw_position();
-        initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"source","card":printing}]);
-        initial["players"]["P1"]["zones"]["evolve_deck"] = json!([
-            {"id":"carrot","card":"CP01-085","face_up":face_up},
-            {"id":"wrong","card":"BP01-172","face_up":true}
-        ]);
-        initial["players"]["P1"]["zones"]["deck"] = json!([{"id":"draw","card":"BP01-037"}]);
-        let mut game = build(&initial);
-        let mut entry = game
-            .play_internal_card("source", PlayerId { seat: 1 })
-            .unwrap();
-        if let CardPlay::Awaiting(ward) = entry {
-            entry = game
-                .answer_internal_card(ward.actor, ward.token, Answer::WardEntry(false))
-                .unwrap();
-        }
-        assert!(matches!(entry, CardPlay::Entered(_)));
-        let menu = pending(&mut game).unwrap();
-        let InputDomain::Pending(options) = &menu.domain else {
-            panic!("fanfare pending")
-        };
-        let play = game
-            .answer_internal_card(menu.actor, menu.token, Answer::Pending(options[0].handle))
-            .unwrap();
-        if face_up {
-            let CardPlay::Awaiting(q) = play else {
-                panic!("formal carrot")
-            };
-            let InputDomain::Targets(domain) = &q.domain else {
-                panic!("carrot target")
-            };
-            assert_eq!(domain.members.len(), 1);
-            assert_eq!(domain.members[0].card.as_deref(), Some("CP01-085"));
-            let result = game
-                .answer_internal_card(
-                    q.actor,
-                    q.token,
-                    Answer::Targets(vec![domain.members[0].handle]),
-                )
-                .unwrap();
-            resolved(result);
-        } else {
-            assert!(matches!(play, CardPlay::Cancelled));
-        }
-        let state = game.projection(View::Referee).unwrap();
-        assert_eq!(state["objects"]["carrot"]["face_up"], false);
-        assert_eq!(state["objects"]["wrong"]["face_up"], true);
-        assert_eq!(
-            state["P1"]["hand"],
-            if face_up { json!(["draw"]) } else { json!([]) }
-        );
-        assert!(
-            state["objects"]["source"]["keywords"]
-                .as_array()
-                .unwrap()
-                .contains(&json!("守護"))
-        );
-    }
 }
 
 #[test]

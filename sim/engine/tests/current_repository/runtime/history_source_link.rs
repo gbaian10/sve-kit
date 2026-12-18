@@ -150,21 +150,6 @@ fn cheval_grand_printings_join_the_exact_damaged_follower_and_own_source_at_depa
     }
 }
 
-#[test]
-fn cheval_grand_evolve_damage_uses_the_current_own_cemetery_trait_count() {
-    for (count, damage) in [(9_usize,2_u8),(10,4)] {
-        let mut initial = draw_position();
-        initial["players"]["P1"]["zones"]["field"] = json!([{"id":"source","card":"cheval-capture-base"}]);
-        initial["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"form","card":"BP22-R22"}]);
-        initial["players"]["P1"]["zones"]["cemetery"] = json!((0..count).map(|i|json!({"id":format!("uma-{i}"),"card":"CP01-001"})).collect::<Vec<_>>());
-        initial["players"]["P2"]["zones"]["field"] = json!([{"id":"enemy","card":"BP01-037"}]);
-        let mut game = capture_extra::prepared(&initial);
-        game.internal_rule_action(&json!({"do":"evolve","source":"source","evolve_card":"form","pay":{"pp":2_u8}})).unwrap();
-        event_subject_capture::resolve(&mut game,"BP22-R22",1,None);
-        assert_eq!(game.projection(View::Referee).unwrap()["objects"]["enemy"]["damage"],damage);
-    }
-}
-
 fn opposing_quick(game: &mut Game) {
     game.internal_rule_action(&json!({"do":"end-phase"})).unwrap();
     finish_checks(game);

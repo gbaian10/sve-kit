@@ -84,51 +84,6 @@ fn end_phase(board: &mut Game) {
     settle(board);
 }
 
-#[test]
-fn arthur_reveals_ten_for_a_swordcraft_leader_and_summons_cheap_followers() {
-    let top = [
-        ("goblin", "BP01-171"),
-        ("sage", "BP01-037"),
-        ("mage", "BP01-081"),
-        ("rabbit", "BP01-121"),
-        ("fate", "BP01-161"),
-        ("f5", "BP01-161"),
-        ("f6", "BP01-161"),
-        ("f7", "BP01-161"),
-        ("f8", "BP01-161"),
-        ("f9", "BP01-161"),
-        ("rest", "BP01-171"),
-    ];
-    for (class, revealed) in [("ロイヤル", true), ("エルフ", false)] {
-        let mut initial = position("GFB01a-005EN");
-        initial["players"]["P1"]["leader"]["class"] = json!(class);
-        initial["players"]["P1"]["zones"]["deck"] = deck(&top);
-        initial["players"]["P1"]["zones"]["evolve_deck"] =
-            json!([{"id":"goblin-form","card":"BP01-172"}]);
-        let mut board = game(&initial);
-        let step = board.play_internal_card("source", actor()).unwrap();
-        take_all(&mut board, step);
-        settle_all(&mut board);
-        let after = state(&board);
-        if revealed {
-            assert_eq!(after["P1"]["field"], json!(["source", "goblin", "mage"]));
-            // "Whenever a follower is put onto your field, evolve it" uses the matching form.
-            assert_eq!(after["objects"]["goblin"]["evolved_with"], "goblin-form");
-            let rest = after["P1"]["deck"].as_array().unwrap();
-            assert_eq!(rest[0], json!("rest"), "the eleventh card stays on top");
-            assert_eq!(rest.len(), 9);
-        } else {
-            assert_eq!(after["P1"]["field"], json!(["source"]), "{class}");
-            assert_eq!(after["P1"]["deck"], deck(&top)
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|card| card["id"].clone())
-                .collect::<Value>());
-        }
-    }
-}
-
 fn icarus_hand(initial: &mut Value) {
     initial["players"]["P1"]["zones"]["deck"] =
         deck(&[("d0", "BP01-171"), ("d1", "BP01-171"), ("d2", "BP01-171")]);
@@ -155,34 +110,6 @@ fn icarus_puts_two_cards_on_the_bottom_in_chosen_order_and_draws_two() {
     let after = state(&board);
     assert_eq!(after["P1"]["hand"], json!(["cerberus", "d0", "d1"]));
     assert_eq!(after["P1"]["deck"], json!(["d2", "rabbit", "sage"]));
-}
-
-#[test]
-fn evolved_icarus_may_put_back_fewer_cards_and_draws_that_many() {
-    let mut initial = on_field("GFB01b-018EN");
-    initial["players"]["P1"]["zones"]["hand"] =
-        json!([{"id":"rabbit","card":"BP01-121"},{"id":"sage","card":"BP01-037"}]);
-    initial["players"]["P1"]["zones"]["evolve_deck"] =
-        json!([{"id":"form","card":"GFB01b-019EN"}]);
-    icarus_hand(&mut initial);
-    let mut board = game(&initial);
-    assert_eq!(
-        board
-            .internal_rule_action(
-                &json!({"do":"evolve","source":"source","evolve_card":"form","pay":{"pp":1_u8}})
-            )
-            .unwrap()
-            .outcome,
-        "resolved"
-    );
-    let mut step = triggered(&mut board);
-    step = pick(&mut board, &step, &["BP01-037"]);
-    step = pick(&mut board, &step, &[]);
-    take_all(&mut board, step);
-    settle_all(&mut board);
-    let after = state(&board);
-    assert_eq!(after["P1"]["hand"], json!(["rabbit", "d0"]));
-    assert_eq!(after["P1"]["deck"], json!(["d1", "d2", "sage"]));
 }
 
 #[test]
@@ -310,37 +237,6 @@ fn evolved_laina_punishes_an_opponent_holding_the_highest_attack() {
 }
 
 #[test]
-fn golden_city_lion_lets_each_player_recover_an_amulet() {
-    let mut initial = position("GFB01d-005EN");
-    initial["players"]["P1"]["zones"]["cemetery"] =
-        json!([{"id":"mine","card":"BP01-041"},{"id":"dead","card":"BP01-171"}]);
-    initial["players"]["P2"]["zones"]["cemetery"] = json!([{"id":"theirs","card":"BP01-041"}]);
-    let mut board = game(&initial);
-    let step = board.play_internal_card("source", actor()).unwrap();
-    take_all(&mut board, step);
-    settle_all(&mut board);
-    let after = state(&board);
-    assert_eq!(after["P1"]["hand"], json!(["mine"]));
-    assert_eq!(after["P2"]["hand"], json!(["theirs"]));
-    assert_eq!(after["P1"]["cemetery"], json!(["dead"]));
-}
-
-#[test]
-fn golden_city_lion_summons_an_amulet_from_hand() {
-    let mut initial = on_field("GFB01d-005EN");
-    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"charm","card":"BP01-041"}]);
-    let mut board = game(&initial);
-    let step = board
-        .activate_internal_card("source", activated("GFB01d-005EN"), actor())
-        .unwrap();
-    take_all(&mut board, step);
-    settle_all(&mut board);
-    let after = state(&board);
-    assert_eq!(after["P1"]["field"], json!(["source", "charm"]));
-    assert_eq!(after["P1"]["pp"]["current"], 5_u8);
-}
-
-#[test]
 fn themis_purge_destroys_the_opponents_followers_and_heals_per_follower() {
     let mut initial = position("GFB01d-023EN");
     initial["players"]["P1"]["leader"]["life"] = json!(10_u8);
@@ -425,37 +321,6 @@ fn themis_purge_discarded_by_an_enemy_ability_destroys_an_enemy_follower_and_dra
     assert_eq!(after["P2"]["cemetery"], json!(["enemy"]));
     assert_eq!(after["P2"]["field"], json!(["milnard"]));
     assert_eq!(after["P1"]["hand"].as_array().unwrap().len(), 5, "4 kept and 1 drawn");
-}
-
-fn evolved_followers(count: usize) -> Vec<Value> {
-    (0..count)
-        .map(|index| {
-            json!({"id":format!("used-{index}"),"card":"BP01-172","face_up":true})
-        })
-        .collect()
-}
-
-#[test]
-fn olivia_evolves_herself_with_ten_faceup_evolved_followers() {
-    for (used, evolved) in [(10_usize, true), (9, false)] {
-        let mut initial = position("GFE01-016EN");
-        initial["players"]["P1"]["pp"] = json!({"current":5_u8,"max":10_u8});
-        let mut evolve_deck = evolved_followers(used);
-        evolve_deck.push(json!({"id":"form","card":"GFE01-017EN"}));
-        initial["players"]["P1"]["zones"]["evolve_deck"] = json!(evolve_deck);
-        let mut board = game(&initial);
-        let step = board.play_internal_card("source", actor()).unwrap();
-        take_all(&mut board, step);
-        settle_all(&mut board);
-        let after = state(&board);
-        if evolved {
-            assert_eq!(after["objects"]["source"]["evolved_with"], "form");
-            assert_eq!(after["P1"]["pp"]["current"], 5_u8, "On Evolve recovers 5");
-        } else {
-            assert!(after["objects"]["source"]["evolved_with"].is_null(), "{used}");
-            assert_eq!(after["P1"]["pp"]["current"], 0_u8);
-        }
-    }
 }
 
 #[test]

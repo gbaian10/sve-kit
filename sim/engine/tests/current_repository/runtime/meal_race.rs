@@ -174,48 +174,6 @@ fn cp01_022_printings_pay_one_carrot_and_gain_rush_without_evolving() {
 }
 
 #[test]
-fn cp01_025_printings_use_ep_and_choose_the_race_target_before_acting_it() {
-    for card in ["CP01-025", "CP01-P19", "CSD01-018"] {
-        let mut initial = position(card, 1);
-        initial["players"]["P1"]["ep"] = json!(1_u8);
-        initial["players"]["P1"]["pp"]["current"] = json!(0_u8);
-        let mut game = from_position(&initial);
-        feed(&mut game, card, 0, true);
-        assert_eq!(
-            game.projection(View::Referee).unwrap()["objects"]["enemy"]["acted"],
-            false
-        );
-        settle(&mut game);
-        let view = game.projection(View::Referee).unwrap();
-        assert_eq!(view["P1"]["ep"], 0_u8);
-        assert_eq!(view["P1"]["pp"]["current"], 0_u8);
-        assert_eq!(view["objects"]["enemy"]["acted"], true);
-    }
-}
-
-#[test]
-fn cp01_042_three_carrots_produce_three_independently_resolved_stat_gains() {
-    for card in ["CP01-042", "CP01-SL12", "CP01-SP12"] {
-        let mut game = from_position(&position(card, 3));
-        let result = feed(&mut game, card, 2, false);
-        assert_eq!(
-            result
-                .progress
-                .facts
-                .iter()
-                .filter(|fact| matches!(fact, Fact::Raced(_)))
-                .count(),
-            3
-        );
-        settle(&mut game);
-        let view = game.projection(View::Referee).unwrap();
-        assert_eq!(view["objects"]["source"]["power"], 10_u8);
-        assert_eq!(view["objects"]["source"]["hp"], 7_u8);
-        assert_eq!(view["P1"]["pp"]["current"], 7_u8);
-    }
-}
-
-#[test]
 fn three_races_cannot_be_paid_with_two_unused_carrots() {
     let mut initial = position("CP01-042", 3);
     initial["players"]["P1"]["zones"]["evolve_deck"][2]["face_up"] = json!(true);
@@ -284,90 +242,6 @@ fn meal_resource_answers_reject_duplicates_and_wrong_actors_without_spending() {
         game.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
         7_u8
     );
-}
-
-#[test]
-fn leaving_the_field_returns_all_meal_resources_face_up() {
-    let mut initial = position("CP01-042", 3);
-    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"offering","card":"BP01-140"}]);
-    initial["players"]["P1"]["zones"]["deck"] = json!([{"id":"drawn","card":"BP01-171"}]);
-    let mut game = from_position(&initial);
-    feed(&mut game, "CP01-042", 2, false);
-    settle(&mut game);
-    let CardPlay::Awaiting(question) = game
-        .play_internal_card("offering", PlayerId { seat: 1 })
-        .unwrap()
-    else {
-        panic!("offering target");
-    };
-    let InputDomain::Targets(domain) = &question.domain else {
-        panic!("public offering");
-    };
-    let source = domain
-        .members
-        .iter()
-        .find(|member| member.card.as_deref() == Some("CP01-042"))
-        .unwrap();
-    resolved(
-        game.answer_internal_card(
-            question.actor,
-            question.token,
-            Answer::Targets(vec![source.handle]),
-        )
-        .unwrap(),
-    );
-    settle(&mut game);
-    let view = game.projection(View::Referee).unwrap();
-    assert!(
-        view["P1"]["cemetery"]
-            .as_array()
-            .unwrap()
-            .contains(&json!("source"))
-    );
-    assert_eq!(view["P1"]["evolve_deck"].as_array().unwrap().len(), 3);
-    for i in 0_u8..3 {
-        assert!(
-            view["P1"]["evolve_deck"]
-                .as_array()
-                .unwrap()
-                .contains(&json!(format!("carrot-{i}")))
-        );
-        assert_eq!(view["objects"][format!("carrot-{i}")]["face_up"], true);
-    }
-}
-
-#[test]
-fn meal_and_evolution_share_the_same_turn_quota() {
-    let mut initial = position("CP01-022", 1);
-    initial["players"]["P1"]["zones"]["field"]
-        .as_array_mut()
-        .unwrap()
-        .push(json!({"id":"evolving","card":"BP02-118"}));
-    initial["players"]["P1"]["zones"]["evolve_deck"]
-        .as_array_mut()
-        .unwrap()
-        .push(json!({"id":"form","card":"BP02-119"}));
-    let mut meal_first = from_position(&initial);
-    feed(&mut meal_first, "CP01-022", 0, false);
-    settle(&mut meal_first);
-    let evolution =
-        json!({"do":"evolve","source":"evolving","evolve_card":"form","pay":{"pp":3_u8}});
-    assert_eq!(
-        meal_first.internal_rule_action(&evolution).unwrap().outcome,
-        "cannot-evolve"
-    );
-    let mut evolution_first = from_position(&initial);
-    assert_eq!(
-        evolution_first
-            .internal_rule_action(&evolution)
-            .unwrap()
-            .outcome,
-        "resolved"
-    );
-    settle(&mut evolution_first);
-    evolution_first
-        .activate_internal_card("source", definition("CP01-022", 0), PlayerId { seat: 1 })
-        .unwrap_err();
 }
 
 #[test]

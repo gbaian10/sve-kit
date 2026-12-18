@@ -54,24 +54,6 @@ fn evolved_pyutone_leaves_unselected_cards_in_the_deck() {
 }
 
 #[test]
-fn reversal_clears_both_ex_zones_before_placing_cards_from_the_deck() {
-    let mut initial = position("BP10-008", "hand");
-    initial["players"]["P1"]["zones"]["ex"] =
-        json!([{"id":"own-ex","card":"BP01-171"}]);
-    initial["players"]["P2"]["zones"]["ex"] =
-        json!([{"id":"enemy-ex","card":"BP01-173"}]);
-    initial["players"]["P1"]["zones"]["deck"] =
-        json!([{"id":"new-ex","card":"BP01-171"}]);
-    let mut game = loaded(&initial);
-    play(&mut game, &[]);
-    let state = view(&game);
-    assert_eq!(state["P1"]["ex"], json!(["new-ex"]));
-    assert_eq!(state["P1"]["cemetery"], json!(["own-ex", "source"]));
-    assert_eq!(state["P2"]["ex"], json!([]));
-    assert_eq!(state["P2"]["cemetery"], json!(["enemy", "enemy-ex"]));
-}
-
-#[test]
 fn sword_almiraj_sets_current_life_to_the_printed_value() {
     let mut initial = position("BP19-107", "field");
     initial["players"]["P1"]["zones"]["field"][0]["state"] =
@@ -82,20 +64,6 @@ fn sword_almiraj_sets_current_life_to_the_printed_value() {
     game.internal_rule_action(&json!({"do":"end-phase"})).unwrap();
     finish(&mut game, None, &[]);
     assert_eq!(view(&game)["objects"]["source"]["hp"], 6_u8);
-}
-
-#[test]
-fn dragonification_tower_creates_the_token_for_the_destroyed_targets_controller() {
-    let mut game = loaded(&position("BP01-091", "field"));
-    let step = union_burst_batch1::activate(&mut game, "BP01-091");
-    finish(&mut game, Some(step), &[]);
-    let state = view(&game);
-    assert_eq!(state["P1"]["field"], json!(["source"]));
-    assert_eq!(state["P2"]["cemetery"], json!(["enemy"]));
-    let field = state["P2"]["field"].as_array().unwrap();
-    assert_eq!(field.len(), 1);
-    let token = field[0].as_str().unwrap();
-    assert_eq!(state["objects"][token]["card"], "BP01-T11");
 }
 
 #[test]

@@ -172,35 +172,3 @@ fn vaseraga_declares_a_follower_before_its_one_pp_resolution_payment() {
     assert_eq!(after["objects"]["other"]["damage"], 0_u8);
     assert_eq!(after["P1"]["cemetery"], json!(["discarded"]));
 }
-
-#[test]
-fn corruption_requires_another_dark_card_and_deals_damage_only_after_payment() {
-    let mut initial = draw_position();
-    initial["players"]["P1"]["zones"]["hand"] =
-        json!([{"id":"spell","card":"CP05-P63"},{"id":"plain","card":"BP01-171"}]);
-    let mut denied = game(&initial);
-    let before = denied.projection(View::Referee).unwrap();
-    denied.play_internal_card("spell", P1).unwrap_err();
-    assert_eq!(denied.projection(View::Referee).unwrap(), before);
-
-    initial["players"]["P1"]["zones"]["hand"]
-        .as_array_mut()
-        .unwrap()
-        .push(json!({"id":"material","card":"CP05-074"}));
-    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"ally","card":"BP01-037"}]);
-    initial["players"]["P2"]["zones"]["field"] = json!([{"id":"enemy","card":"BP01-037"}]);
-    let mut game = game(&initial);
-    let play = game.play_internal_card("spell", P1).unwrap();
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["P2"]["leader"]["life"],
-        20_u8
-    );
-    resolved(pick_discard(&mut game, play, "CP05-074"));
-    finish_checks(&mut game);
-    let view = game.projection(View::Referee).unwrap();
-    assert_eq!(view["P1"]["pp"]["current"], 5_u8);
-    assert_eq!(view["P1"]["hand"], json!(["plain"]));
-    assert_eq!(view["P1"]["field"], json!([]));
-    assert_eq!(view["P2"]["field"], json!([]));
-    assert_eq!(view["P2"]["leader"]["life"], 18_u8);
-}

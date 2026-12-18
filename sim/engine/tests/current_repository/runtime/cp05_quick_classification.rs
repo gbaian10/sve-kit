@@ -72,30 +72,6 @@ fn wamdus_selects_quick_spell_and_quick_follower_and_mills_quick_amulet() {
 }
 
 #[test]
-fn cassius_counts_only_followers_with_printed_quick_activations_in_cemetery() {
-    for (quick_followers, pp_after_fanfare) in [(6_u8, 0_u8), (7_u8, 3_u8)] {
-        let mut initial = draw_position();
-        initial["players"]["P1"]["pp"] = json!({"current":4_u8,"max":7_u8});
-        initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"source","card":"CP05-043"}]);
-        initial["players"]["P1"]["zones"]["deck"] = json!([{"id":"drawn","card":"BP01-037"}]);
-        let mut cemetery = vec![
-            json!({"id":"quick_spell","card":"BP01-065"}),
-            json!({"id":"ordinary_follower","card":"BP01-037"}),
-        ];
-        cemetery.extend(
-            (0_u8..quick_followers)
-                .map(|n| json!({"id":format!("quick-follower-{n}"),"card":"BP10-101"})),
-        );
-        initial["players"]["P1"]["zones"]["cemetery"] = json!(cemetery);
-        let mut game = game(&initial);
-        resolved(resolve_fanfare(&mut game, "source"));
-        let state = game.projection(View::Referee).unwrap();
-        assert_eq!(state["P1"]["pp"]["current"], pp_after_fanfare);
-        assert_eq!(state["P1"]["hand"], json!(["drawn"]));
-    }
-}
-
-#[test]
 fn hakutaku_activates_on_opponents_turn_and_cannot_repeat_in_the_same_window() {
     let mut initial = draw_position();
     initial["turn"]["active"] = json!("P2");

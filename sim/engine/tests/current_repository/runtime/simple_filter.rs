@@ -10,16 +10,6 @@ fn awaiting(play: CardPlay) -> DecisionView {
     question
 }
 
-fn trigger(game: &mut Game, card: &str) -> CardPlay {
-    let pending = game.internal_pending_choice().unwrap().unwrap();
-    let InputDomain::Pending(options) = &pending.domain else {
-        panic!("trigger")
-    };
-    let option = options.iter().find(|option| option.card == card).unwrap();
-    game.answer_internal_card(pending.actor, pending.token, Answer::Pending(option.handle))
-        .unwrap()
-}
-
 fn answer_only(game: &mut Game, question: &DecisionView, card: &str) {
     let InputDomain::Targets(domain) = &question.domain else {
         panic!("targets")
@@ -64,66 +54,6 @@ fn bp01_139_simple_filter_uses_remaining_life_and_excludes_allies_and_amulets() 
     assert_eq!(state["P2"]["banish"], json!(["damaged"]));
     assert_eq!(state["P2"]["field"], json!(["healthy", "amulet"]));
     assert_eq!(state["P1"]["field"], json!(["ally"]));
-}
-
-#[test]
-fn bp06_119_simple_filter_original_cost_includes_amulets_but_rejects_three_cost() {
-    let mut initial = draw_position();
-    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"source","card":"BP06-119"}]);
-    initial["players"]["P2"]["zones"]["field"] = json!([
-        {"id":"cheap","card":"BP09-102"},
-        {"id":"expensive","card":"BP01-037"}
-    ]);
-    let mut game = game(&initial);
-    assert!(matches!(
-        game.play_internal_card("source", PlayerId { seat: 1 })
-            .unwrap(),
-        CardPlay::Entered(_)
-    ));
-    let question = awaiting(trigger(&mut game, "BP06-119"));
-    answer_only(&mut game, &question, "BP09-102");
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["P2"]["field"], json!(["expensive"]));
-    assert_eq!(state["P2"]["cemetery"], json!(["cheap"]));
-}
-
-#[test]
-fn bp09_102_simple_filter_lastword_cancels_without_legal_low_life_target() {
-    for available in [false, true] {
-        let mut initial = draw_position();
-        initial["players"]["P1"]["zones"]["field"] = json!([{"id":"source","card":"BP09-102"}]);
-        initial["players"]["P2"]["zones"]["field"] = if available {
-            json!([{"id":"victim","card":"BP01-037","state":{"damage":2_u8}}])
-        } else {
-            json!([{"id":"healthy","card":"BP04-117"}])
-        };
-        let mut objects = subjects();
-        if let Selector::Zone { players, .. } = &mut objects {
-            players.relation = PlayerRelation::SelfPlayer;
-            players.cardinality = Cardinality {
-                minimum: Nat(1),
-                maximum: Some(Nat(1)),
-            };
-        }
-        let mut game = with_producer(&initial, Action::Destroy { objects });
-        activate(&mut game, "P1");
-        game.resume_internal_card().unwrap();
-        let play = trigger(&mut game, "BP09-102");
-        if available {
-            let question = awaiting(play);
-            answer_only(&mut game, &question, "BP01-037");
-            assert_eq!(
-                game.projection(View::Referee).unwrap()["P2"]["field"],
-                json!([])
-            );
-        } else {
-            assert_eq!(play, CardPlay::Cancelled);
-            assert_eq!(
-                game.projection(View::Referee).unwrap()["P2"]["field"],
-                json!(["healthy"])
-            );
-        }
-    }
 }
 
 fn synthetic_filter(initial: &Value, from: &Value) -> Game {

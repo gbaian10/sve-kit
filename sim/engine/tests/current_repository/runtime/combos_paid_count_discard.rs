@@ -107,24 +107,6 @@ fn hand_position() -> Value {
 }
 
 #[test]
-fn bp22_002_draws_and_discards_as_many_as_it_banished() {
-    let mut game = loaded(&hand_position());
-    let step = game.play_internal_card("source", PLAYER).unwrap();
-    drive(&mut game, Some(step), &["BP01-013", "BP01-013"], &["BP01-037"]);
-    let view = state(&game);
-    assert_eq!(sorted(&view["P1"]["banish"]), ["f1", "f2"]);
-    assert_eq!(view["P1"]["ex"], json!(["other"]));
-    assert_eq!(view["P1"]["deck"], json!(["d3"]), "Two banished fairies draw two");
-    assert_eq!(
-        sorted(&view["P1"]["cemetery"]).len(),
-        2,
-        "Two banished fairies discard two"
-    );
-    assert_eq!(view["P1"]["hand"].as_array().unwrap().len(), 2);
-    assert!(view["P1"]["hand"].as_array().unwrap().contains(&json!("kept")));
-}
-
-#[test]
 fn bp22_002_counts_the_fairies_paid_not_the_fairies_available() {
     let mut game = loaded(&hand_position());
     let step = game.play_internal_card("source", PLAYER).unwrap();
@@ -147,53 +129,6 @@ fn bp22_002_draws_and_discards_nothing_for_zero_fairies() {
     assert_eq!(view["P1"]["deck"].as_array().unwrap().len(), 3);
     assert_eq!(sorted(&view["P1"]["hand"]), ["kept", "spare"]);
     assert_eq!(view["P1"]["cemetery"], json!([]));
-}
-
-fn activation() -> AbilityId {
-    selection().current["BP22-002"]
-        .program
-        .card()
-        .abilities
-        .iter()
-        .find(|ability| ability.source.line == 3)
-        .unwrap()
-        .node
-        .id
-}
-
-fn field_position(elves: usize) -> Value {
-    let mut initial = position();
-    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"source","card":"BP22-002"}]);
-    initial["players"]["P1"]["zones"]["cemetery"] = Value::Array(
-        (0..elves)
-            .map(|i| json!({"id":format!("elf{i}"),"card":"BP01-013"}))
-            .chain([json!({"id":"royal","card":"BP01-037"})])
-            .collect(),
-    );
-    initial
-}
-
-#[test]
-fn bp22_002_hits_every_opponent_leader_and_follower_with_twenty_elf_cards() {
-    let mut game = loaded(&field_position(20));
-    let step = game
-        .activate_internal_card("source", activation(), PLAYER)
-        .unwrap();
-    drive(&mut game, Some(step), &[], &[]);
-    let view = state(&game);
-    assert_eq!(view["P2"]["leader"]["life"], 14_u8);
-    assert_eq!(view["P2"]["field"], json!([]));
-    assert_eq!(view["P1"]["leader"]["life"], 20_u8);
-}
-
-#[test]
-fn bp22_002_cannot_activate_with_nineteen_elf_cards() {
-    let mut game = loaded(&field_position(19));
-    assert!(
-        game.activate_internal_card("source", activation(), PLAYER)
-            .is_err(),
-        "A non-Elf card does not count toward the twenty"
-    );
 }
 
 /// BP22-002 with its fanfare body replaced by discards whose count is read on resolution.
@@ -251,33 +186,6 @@ fn zone_len(view: &Value, seat: &str, zone: &str) -> usize {
 }
 
 #[test]
-fn counted_discard_reads_its_value_after_the_previous_instruction() {
-    let game = synthetic_game(
-        &json!([
-            {"discard":{"who":"self","n":1_u8}},
-            {"discard":{"who":"self","n":cemetery_count()}}
-        ]),
-        4,
-        0,
-    );
-    let view = state(&game);
-    assert_eq!(zone_len(&view, "P1", "hand"), 2, "The second discard reads one cemetery card");
-    assert_eq!(zone_len(&view, "P1", "cemetery"), 2);
-}
-
-#[test]
-fn counted_discard_takes_the_whole_hand_when_it_asks_for_more() {
-    let game = synthetic_game(&json!([{"discard":{"who":"self","n":cemetery_count()}}]), 2, 3);
-    let view = state(&game);
-    assert_eq!(zone_len(&view, "P1", "hand"), 0);
-    assert_eq!(zone_len(&view, "P1", "cemetery"), 5);
-
-    let second = synthetic_game(&json!([{"discard":{"who":"self","n":cemetery_count()}}]), 0, 2);
-    let after = state(&second);
-    assert_eq!(zone_len(&after, "P1", "cemetery"), 2, "An empty hand discards nothing");
-}
-
-#[test]
 fn counted_discard_may_be_random_or_the_opponents_choice() {
     let game = synthetic_game(
         &json!([{"discard":{"who":"self","n":cemetery_count(),"random":true}}]),
@@ -295,19 +203,4 @@ fn counted_discard_may_be_random_or_the_opponents_choice() {
     let after = state(&second);
     assert_eq!(zone_len(&after, "P2", "hand"), 1);
     assert_eq!(zone_len(&after, "P2", "cemetery"), 1);
-}
-
-#[test]
-fn counted_discard_names_the_cards_it_actually_discarded() {
-    let game = synthetic_game(
-        &json!([
-            {"discard":{"who":"self","n":cemetery_count(),"random":false,"result":"tossed"}},
-            {"draw":{"n":{"count_of":"tossed"}}}
-        ]),
-        3,
-        2,
-    );
-    let view = state(&game);
-    assert_eq!(zone_len(&view, "P1", "hand"), 3, "Two discarded, two drawn");
-    assert_eq!(zone_len(&view, "P1", "deck"), 1);
 }

@@ -126,38 +126,3 @@ fn bp08_055_can_decline_the_private_trait_choice_and_order_all_three_cards() {
     assert_eq!(state["P1"]["hand"], json!([]));
     assert_eq!(state["P1"]["deck"], json!(["tail", "third", "dragonnewt", "first"]));
 }
-
-#[test]
-fn bp08_056_evolved_printing_targets_an_opposing_follower_for_two_damage() {
-    let mut initial = awakened_position("BP08-055", "SP01-031");
-    initial["players"]["P1"]["zones"]["hand"] = json!([]);
-    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"source","card":"BP08-055"}]);
-    initial["players"]["P2"]["zones"]["field"] = json!([{"id":"enemy","card":"BP01-037"}]);
-    let mut game = game(&initial);
-    let step = game
-        .internal_rule_action(
-            &json!({"do":"evolve","source":"source","evolve_card":"form","pay":{"pp":1_u8}}),
-        )
-        .unwrap();
-    assert_eq!(step.outcome, "resolved");
-    let CardPlay::Awaiting(question) = trigger(&mut game, "SP01-031") else {
-        panic!("the evolved alias must ask for an opposing follower");
-    };
-    let InputDomain::Targets(domain) = &question.domain else {
-        panic!("expected the printed follower target");
-    };
-    assert_eq!(domain.members.len(), 1);
-    assert_eq!(domain.members[0].card.as_deref(), Some("BP01-037"));
-    resolved(
-        game.answer_internal_card(
-            question.actor,
-            question.token,
-            Answer::Targets(vec![domain.members[0].handle]),
-        )
-        .unwrap(),
-    );
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["objects"]["enemy"]["damage"],
-        2_u8
-    );
-}

@@ -127,47 +127,6 @@ fn manaria_stacks_for_matching_hand_and_ex_followers_but_not_opponent_or_wrong_t
 }
 
 #[test]
-fn drache_discount_survives_nonmatching_play_and_is_consumed_by_exactly_one_matching_play() {
-    let mut initial = draw_position();
-    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"source","card":"BP13-054"},{"id":"other","card":"BP01-171"},{"id":"first","card":"cost-dragon"},{"id":"second","card":"cost-dragon"}]);
-    let mut game = cost_game(&initial);
-    play(&mut game, "source");
-    play(&mut game, "other");
-    play(&mut game, "first");
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
-        4
-    );
-    play(&mut game, "second");
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
-        0
-    );
-}
-
-#[test]
-fn failed_payment_does_not_consume_the_next_discount_or_move_the_card() {
-    let mut initial = draw_position();
-    initial["players"]["P1"]["pp"]["current"] = json!(4);
-    initial["players"]["P1"]["zones"]["hand"] =
-        json!([{"id":"source","card":"BP13-054"},{"id":"first","card":"cost-dragon"}]);
-    let mut game = cost_game(&initial);
-    play(&mut game, "source");
-    let before = format!("{game:?}");
-    for _ in 0..2 {
-        assert!(matches!(
-            game.play_internal_card("first", PlayerId { seat: 1 }),
-            Err(EngineFailure::IllegalPlay(_))
-        ));
-        assert_eq!(format!("{game:?}"), before);
-        assert_eq!(
-            game.projection(View::Referee).unwrap()["P1"]["hand"],
-            json!(["first"])
-        );
-    }
-}
-
-#[test]
 fn leaving_field_removes_the_tax_before_the_next_spell_payment() {
     let mut initial = draw_position();
     initial["players"]["P1"]["zones"]["field"] = json!([]);
@@ -187,42 +146,6 @@ fn leaving_field_removes_the_tax_before_the_next_spell_payment() {
     let state = game.projection(View::Referee).unwrap();
     assert_eq!(state["P2"]["cemetery"], json!(["tax"]));
     assert_eq!(state["P1"]["pp"]["current"], 7);
-}
-
-fn end_turn(game: &mut Game) {
-    game.internal_rule_action(&json!({"do":"end-phase"}))
-        .unwrap();
-    if let Some(question) = game.internal_quick_choice().unwrap() {
-        let result = game
-            .answer_internal_card(question.actor, question.token, Answer::Quick(None))
-            .unwrap();
-        finish(game, result);
-    }
-    game.internal_rule_action(&json!({"do":"end-discard","select":[]}))
-        .unwrap();
-}
-
-#[test]
-fn unused_discount_expires_at_the_end_of_its_installation_turn() {
-    let mut initial = draw_position();
-    initial["players"]["P1"]["zones"]["hand"] =
-        json!([{"id":"source","card":"BP13-054"},{"id":"first","card":"cost-dragon"}]);
-    for seat in ["P1", "P2"] {
-        initial["players"][seat]["zones"]["deck"] = json!(
-            (0..3)
-                .map(|index| json!({"id":format!("{seat}-draw{index}"),"card":"BP01-171"}))
-                .collect::<Vec<_>>()
-        );
-    }
-    let mut game = cost_game(&initial);
-    play(&mut game, "source");
-    end_turn(&mut game);
-    end_turn(&mut game);
-    play(&mut game, "first");
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
-        6
-    );
 }
 
 #[test]

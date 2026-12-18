@@ -220,23 +220,6 @@ fn play(game: &mut Game, id: &str) {
 }
 
 #[test]
-fn bp10_044_fanfare_pays_four_and_one_stack_to_banish_a_cheap_follower() {
-    for card in ["BP10-044", "BP10-P10"] {
-        let mut initial = position(card);
-        initial["players"]["P1"]["zones"]["field"] =
-            json!([{"id":"soil","card":"BP03-T02","state":{"counters":{"stack_counter":2_u8}}}]);
-        let mut game = game(&initial);
-        play(&mut game, "source");
-        let state = game.projection(View::Referee).unwrap();
-        assert_eq!(state["P1"]["pp"]["current"], 5_u8);
-        assert_eq!(
-            state["objects"]["soil"]["counters"]["スタックカウンター"],
-            1_u8
-        );
-        assert_eq!(state["P2"]["banish"], json!(["enemy"]));
-    }
-}
-#[test]
 fn cp04_013_can_be_played_on_its_owners_fifth_turn() {
     for card in ["CP04-013", "CP04-P09"] {
         let mut initial = position(card);

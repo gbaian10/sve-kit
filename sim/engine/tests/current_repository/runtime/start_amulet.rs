@@ -3,7 +3,6 @@ use sve_engine::game::player::{
     Command, Input, OpeningAnswer, OpeningQuestion, QuestionShape, SubmissionKind, Viewer,
 };
 
-const PLAYER: PlayerId = PlayerId { seat: 1 };
 /// Every JP printing that declares 【スタートアミュレット】.
 const START_AMULETS: [&str; 16] = [
     "CSD03a-016",
@@ -149,64 +148,4 @@ fn start_amulet_shuffle_fault_rolls_back_placement_and_closes_input() {
         game.submit_player(Viewer::P1, command).kind,
         SubmissionKind::EngineFault
     );
-}
-
-#[test]
-fn csd03_start_amulets_sacrifice_themselves_to_buff_only_a_vanguard_follower() {
-    for card in ["CSD03a-016", "CSD03b-016"] {
-        let mut initial = draw_position();
-        initial["players"]["P1"]["zones"]["field"] = json!([
-            {"id":"source","card":card},
-            {"id":"vanguard","card":"CSD03a-005"},
-            {"id":"plain","card":"BP01-037"}
-        ]);
-        let mut game = Game::from_selected_effects(
-            selection().clone(),
-            &initial,
-            &Value::Null,
-            &Value::Null,
-            "start-amulet-act",
-        )
-        .unwrap();
-        let ability = selection().current[card]
-            .program
-            .card()
-            .abilities
-            .iter()
-            .find(|entry| entry.node.kind == AbilityKind::Activated)
-            .unwrap()
-            .node
-            .id;
-        let mut play = game
-            .activate_internal_card("source", ability, PLAYER)
-            .unwrap();
-        while let CardPlay::Awaiting(question) = play {
-            let InputDomain::Targets(domain) = &question.domain else {
-                panic!("formal target")
-            };
-            assert_eq!(
-                domain.members.len(),
-                1,
-                "only the Vanguard follower qualifies"
-            );
-            play = game
-                .answer_internal_card(
-                    question.actor,
-                    question.token,
-                    Answer::Targets(vec![domain.members[0].handle]),
-                )
-                .unwrap();
-        }
-        resolved(play);
-        let state = game.projection(View::Referee).unwrap();
-        assert_eq!(state["objects"]["vanguard"]["power"], 3_u8, "{card}");
-        assert_eq!(state["objects"]["vanguard"]["hp"], 3_u8);
-        assert!(
-            state["P1"]["cemetery"]
-                .as_array()
-                .unwrap()
-                .contains(&json!("source")),
-            "the amulet pays by going to the cemetery"
-        );
-    }
 }

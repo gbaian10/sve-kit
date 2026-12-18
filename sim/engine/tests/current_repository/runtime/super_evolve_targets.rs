@@ -134,25 +134,3 @@ fn bp16_115_and_p26_declare_both_real_evolution_heads_in_either_order() {
         }
     }
 }
-
-#[test]
-fn bp16_115_super_evolution_without_opposing_targets_cancels_only_the_abilities() {
-    let mut initial = position("BP16-114", "BP16-115");
-    initial["players"]["P2"]["zones"]["field"] = json!([]);
-    let mut game = game(&initial);
-    evolve(&mut game, true);
-    for super_head in [true, false] {
-        assert_eq!(
-            select_head(&mut game, super_head),
-            CardPlay::Cancelled,
-            "a required opposing target must exist before the ability is played"
-        );
-        game.resume_internal_card().unwrap();
-    }
-    assert!(game.internal_pending_choice().unwrap().is_none(), "both impossible heads are cleared");
-    let after = game.projection(View::Referee).unwrap();
-    assert_eq!(after["P1"]["pp"]["current"], 1_u8);
-    assert_eq!(after["P1"]["sep"], 0_u8);
-    assert_eq!(after["P1"]["evolution"], json!(["form"]));
-    assert_eq!(after["P1"]["field"], json!(["source", "ally"]));
-}

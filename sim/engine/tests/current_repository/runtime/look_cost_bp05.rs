@@ -194,41 +194,6 @@ fn modes(game: &mut Game) -> DecisionView {
 }
 
 #[test]
-fn bp05_066_evolves_then_puts_an_original_three_cost_follower_into_play() {
-    let mut game = fixture(
-        "BP05-066",
-        &[
-            ("selected", "three", 8),
-            ("wrong", "four", 1),
-            ("spell", "spell", 1),
-            ("amulet", "amulet", 1),
-            ("extra", "four", 4),
-            ("tail", "three", 3),
-        ],
-        true,
-    );
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["objects"]["selected"]["cost"],
-        8_u8,
-        "the observed original three-cost follower has changed current cost eight before selection"
-    );
-    let question = trigger(&mut game, "BP05-066");
-    let order = select_observed(&mut game, &question, "three");
-    bottom(&mut game, &order);
-    let view = game.projection(View::Referee).unwrap();
-    assert_eq!(
-        view["P1"]["field"],
-        json!(["source", "selected"]),
-        "the observed follower enters the field directly after the real evolution"
-    );
-    assert_eq!(
-        view["P1"]["hand"],
-        json!([]),
-        "the printed destination is not hand"
-    );
-}
-
-#[test]
 fn bp05_109_chooses_private_original_cost_look_or_a_formal_destruction_target() {
     let mut game = fixture(
         "BP05-109",

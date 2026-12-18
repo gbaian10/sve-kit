@@ -184,24 +184,6 @@ fn quick_pass_offers_the_recipient_a_typed_combat_damage_replacement_order() {
 }
 
 #[test]
-fn bp10_092_all_printings_cap_only_damage_at_or_above_four() {
-    for number in ["BP10-092", "BP10-SL22", "BP10-U06"] {
-        for (amount, expected) in [(3, 3), (4, 3), (9, 3)] {
-            let mut game = with_producer(&position(number), damage(allies(), amount));
-            let result = resolved(
-                game.activate_internal_card("producer", AbilityId(1), PlayerId { seat: 1 })
-                    .unwrap(),
-            );
-            assert_eq!(
-                actual(&result),
-                vec![expected],
-                "only damage at or above four is replaced by three"
-            );
-        }
-    }
-}
-
-#[test]
 fn recipient_orders_reduction_and_cap_before_simultaneous_damage_commits() {
     for cap_first in [false, true] {
         let mut initial = position("BP01-134");

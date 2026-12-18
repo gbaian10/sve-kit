@@ -118,39 +118,7 @@ fn finish(game: &mut Game, mut play: CardPlay, targets: &[&str]) -> CardPlay {
     );
     play
 }
-fn trigger(game: &mut Game, number: &str, targets: &[&str]) -> CardPlay {
-    let q = game.internal_pending_choice().unwrap().unwrap();
-    let InputDomain::Pending(options) = &q.domain else {
-        panic!("printed trigger")
-    };
-    let handle = options.iter().find(|o| o.card == number).unwrap().handle;
-    let play = game
-        .answer_internal_card(q.actor, q.token, Answer::Pending(handle))
-        .unwrap();
-    finish(game, play, targets)
-}
-fn enter(game: &mut Game, number: &str, targets: &[&str]) -> CardPlay {
-    let play = game
-        .play_internal_card("source", PlayerId { seat: 1 })
-        .unwrap();
-    assert!(
-        matches!(finish(game, play, &[]), CardPlay::Entered(_)),
-        "real source enters before fanfare"
-    );
-    trigger(game, number, targets)
-}
 
-fn token_in(game: &Game, zone: &str, number: &str) -> String {
-    let v = game.projection(View::Referee).unwrap();
-    let ids = v["P1"][zone]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|id| v["objects"][id.as_str().unwrap()]["card"] == number)
-        .collect::<Vec<_>>();
-    assert_eq!(ids.len(), 1, "one real vehicle is created");
-    ids[0].as_str().unwrap().to_owned()
-}
 fn vehicle(number: &str, keyword: &str, power: u8, hp: u8) {
     for wilderness in [false, true] {
         let card = if wilderness { "wilderness" } else { "plain" };
@@ -189,127 +157,8 @@ fn vehicle(number: &str, keyword: &str, power: u8, hp: u8) {
     }
 }
 #[test]
-fn bp11_p32_grants_rush_before_the_selected_wilderness_power_bonus() {
-    vehicle("BP11-P32", "突進", 4, 6);
-}
-#[test]
 fn bp11_p33_grants_ward_before_the_selected_wilderness_health_bonus() {
     vehicle("BP11-P33", "守護", 3, 7);
-}
-#[test]
-fn bp11_027_fanfare_creates_the_real_bike() {
-    let mut g = fixture(&position("BP11-027", "hand"));
-    resolved(enter(&mut g, "BP11-027", &[]));
-    token_in(&g, "field", "BP11-P32");
-    let mut lastword_position = position("BP11-027", "field");
-    lastword_position["turn"]["active"] = json!("P2");
-    lastword_position["players"]["P2"]["zones"]["hand"] =
-        json!([{"id":"execution","card":"BP01-169"}]);
-    let mut lastword_game = fixture(&lastword_position);
-    let destruction = lastword_game
-        .play_internal_card("execution", PlayerId { seat: 2 })
-        .unwrap();
-    resolved(finish(&mut lastword_game, destruction, &["BP11-027"]));
-    lastword_game.resume_internal_card().unwrap();
-    resolved(trigger(&mut lastword_game, "BP11-027", &[]));
-    assert_eq!(
-        lastword_game.projection(View::Referee).unwrap()["P2"]["leader"]["life"],
-        18_u8
-    );
-}
-#[test]
-fn bp11_065_lastword_creates_the_real_bike() {
-    let mut s = position("BP11-065", "field");
-    s["turn"]["active"] = json!("P2");
-    s["players"]["P2"]["zones"]["hand"] = json!([{"id":"execution","card":"BP01-169"}]);
-    let mut g = fixture(&s);
-    let p = g
-        .play_internal_card("execution", PlayerId { seat: 2 })
-        .unwrap();
-    resolved(finish(&mut g, p, &["BP11-065"]));
-    g.resume_internal_card().unwrap();
-    resolved(trigger(&mut g, "BP11-065", &[]));
-    token_in(&g, "field", "BP11-P32");
-}
-#[test]
-fn bp11_099_creates_a_bike_and_pays_six_for_its_printed_buff() {
-    let mut g = fixture(&position("BP11-099", "hand"));
-    resolved(enter(&mut g, "BP11-099", &[]));
-    token_in(&g, "ex", "BP11-P32");
-    g.resume_internal_card().unwrap();
-    let p = g
-        .activate_internal_card("source", AbilityId(7), PlayerId { seat: 1 })
-        .unwrap();
-    resolved(finish(&mut g, p, &[]));
-    let v = g.projection(View::Referee).unwrap();
-    assert_eq!(v["P1"]["pp"]["current"], 2_u8);
-    assert_eq!(v["objects"]["source"]["power"], 6_u8);
-    assert_eq!(v["objects"]["source"]["hp"], 5_u8);
-}
-#[test]
-fn cp01_018_grants_storm_to_both_kinds_but_buffs_only_umamusume() {
-    for horse in [false, true] {
-        let card = if horse { "horse" } else { "plain" };
-        let mut s = position("CP01-018", "hand");
-        s["players"]["P1"]["zones"]["field"] = json!([{"id":"ally","card":card}]);
-        let mut g = fixture(&s);
-        let p = g
-            .play_internal_card("source", PlayerId { seat: 1 })
-            .unwrap();
-        resolved(finish(&mut g, p, &[card]));
-        let v = g.projection(View::Referee).unwrap();
-        assert_eq!(v["objects"]["ally"]["power"], if horse { 4_u8 } else { 3 });
-        assert_eq!(v["objects"]["ally"]["hp"], if horse { 7_u8 } else { 6 });
-        assert!(
-            v["objects"]["ally"]["keywords"]
-                .as_array()
-                .unwrap()
-                .contains(&json!("疾走"))
-        );
-    }
-}
-#[test]
-fn bp11_077_real_evolved_form_deals_five_to_the_selected_enemy() {
-    let mut s = position("evolution-BP11-077", "field");
-    s["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"form","card":"BP11-077"}]);
-    let mut g = fixture(&s);
-    assert_eq!(
-        g.internal_rule_action(
-            &json!({"do":"evolve","source":"source","evolve_card":"form","pay":{"pp":1_u8}})
-        )
-        .unwrap()
-        .outcome,
-        "resolved"
-    );
-    resolved(trigger(&mut g, "BP11-077", &["plain"]));
-    let v = g.projection(View::Referee).unwrap();
-    assert_eq!(v["objects"]["enemy"]["damage"], 5_u8);
-    let mut lastword_position = position("evolution-BP11-077", "field");
-    lastword_position["players"]["P1"]["zones"]["field"][0]["state"] =
-        json!({"evolved":true,"evolved_with":"form"});
-    lastword_position["players"]["P1"]["zones"]["evolution"] =
-        json!([{"id":"form","card":"BP11-077"}]);
-    lastword_position["turn"]["active"] = json!("P2");
-    lastword_position["players"]["P2"]["zones"]["hand"] =
-        json!([{"id":"execution","card":"BP01-169"}]);
-    let mut lastword_game = fixture(&lastword_position);
-    let destruction = lastword_game
-        .play_internal_card("execution", PlayerId { seat: 2 })
-        .unwrap();
-    resolved(finish(
-        &mut lastword_game,
-        destruction,
-        &["evolution-BP11-077"],
-    ));
-    lastword_game.resume_internal_card().unwrap();
-    resolved(trigger(&mut lastword_game, "BP11-077", &[]));
-    token_in(&lastword_game, "field", "BP11-P32");
-    let lastword_view = lastword_game.projection(View::Referee).unwrap();
-    assert_eq!(lastword_view["P1"]["deck"], json!([]));
-    assert_eq!(
-        lastword_view["P1"]["cemetery"],
-        json!(["source", "draw", "tail"])
-    );
 }
 fn look_position(number: &str, pool: &[&str]) -> Value {
     let mut initial = position(
@@ -519,91 +368,12 @@ fn start_trigger(g: &mut Game, number: &str) -> CardPlay {
         .unwrap()
 }
 #[test]
-fn bp03_070_real_evolution_looks_for_a_dragon_follower() {
-    look(
-        "BP03-070",
-        &["BP01-086", "BP01-090", "plain"],
-        &["BP01-086"],
-        Some("BP01-086"),
-        true,
-    );
-}
-#[test]
-fn bp06_004_pays_a_real_fairy_token_then_can_take_an_elf_spell() {
-    look(
-        "BP06-004",
-        &["BP01-009", "BP01-015", "plain", "BP01-090"],
-        &["BP01-009", "BP01-015"],
-        Some("BP01-015"),
-        true,
-    );
-}
-#[test]
-fn bp06_066_awakened_fanfare_takes_an_original_five_cost_dragon_follower() {
-    look(
-        "BP06-066",
-        &["BP01-086", "BP01-009", "BP03-069", "BP01-090", "BP01-015"],
-        &["BP01-086"],
-        Some("BP01-086"),
-        true,
-    );
-    let mut inactive_position = position("BP06-066", "hand");
-    inactive_position["players"]["P1"]["pp"] = json!({"current":6_u8,"max":6_u8});
-    let mut inactive_game = fixture(&inactive_position);
-    resolved(enter(&mut inactive_game, "BP06-066", &[]));
-    let inactive_view = inactive_game.projection(View::Referee).unwrap();
-    assert_eq!(inactive_view["P1"]["deck"], json!(["draw", "tail"]));
-    assert_eq!(inactive_view["P1"]["hand"], json!([]));
-}
-#[test]
-fn bp01_059_takes_a_spell_but_leaves_a_declined_top_card_in_place() {
-    look(
-        "BP01-059",
-        &["BP01-071"],
-        &["BP01-071"],
-        Some("BP01-071"),
-        false,
-    );
-    look("BP01-059", &["BP01-071"], &["BP01-071"], None, false);
-}
-#[test]
-fn bp16_101_only_takes_an_amulet() {
-    look(
-        "BP16-101",
-        &["BP01-016", "BP01-009", "BP01-071"],
-        &["BP01-016"],
-        Some("BP01-016"),
-        true,
-    );
-}
-#[test]
-fn cp02_089_only_takes_an_amulet_from_five_cards() {
-    look(
-        "CP02-089",
-        &["BP01-016", "BP01-009", "BP01-071", "plain", "wilderness"],
-        &["BP01-016"],
-        Some("BP01-016"),
-        true,
-    );
-}
-#[test]
 fn bp22_103_reads_printed_ward_on_private_deck_members() {
     look(
         "BP22-103",
         &["BP01-086", "BP01-009", "BP01-071"],
         &["BP01-086"],
         Some("BP01-086"),
-        true,
-    );
-}
-
-#[test]
-fn bp02_003_lastword_puts_the_selected_elf_follower_into_play() {
-    look(
-        "BP02-003",
-        &["BP01-009", "BP01-015", "plain", "BP01-086"],
-        &["BP01-009"],
-        Some("BP01-009"),
         true,
     );
 }

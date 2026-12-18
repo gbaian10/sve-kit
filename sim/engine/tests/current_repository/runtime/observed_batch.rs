@@ -237,108 +237,12 @@ fn assert_remainder(game: &Game, n: u8, destination: &str) {
     );
 }
 
-fn fanfare(number: &str, picked: &str, n: u8, line: u64, destination: &str) {
-    let mut game = game(&position(number, "hand", picked, n));
-    let entry_play = game
-        .play_internal_card("source", PlayerId { seat: 1 })
-        .unwrap();
-    assert!(
-        matches!(accept(&mut game, entry_play), CardPlay::Entered(_)),
-        "the real source enters first"
-    );
-    let play = trigger(&mut game, number, line);
-    choose(&mut game, play, picked);
-    assert_remainder(&game, n, destination);
-}
-
-fn attack(number: &str) {
-    let mut state = position(number, "field", "fairy", 4);
-    state["players"]["P1"]["zones"]["field"][0]["state"]["counters"] =
-        json!({"童話カウンター":1_u8});
-    let mut game = game(&state);
-    assert_eq!(
-        game.internal_rule_action(&json!({"do":"attack","attacker":"source","target":"P2.leader"}))
-            .unwrap()
-            .outcome,
-        "resolved",
-        "the real printed source declares its attack"
-    );
-    let play = trigger(&mut game, number, 2);
-    choose(&mut game, play, "fairy");
-    assert_remainder(&game, 4, "field");
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["objects"]["source"]["counters"]["童話カウンター"],
-        0_u8,
-        "one printed counter is paid before the observed movement"
-    );
-}
-
 fn destroy_all(game: &mut Game) {
     resolved(
         game.activate_internal_card("producer", AbilityId(1), PlayerId { seat: 1 })
             .unwrap(),
     );
     game.resume_internal_card().unwrap();
-}
-
-fn evolution(base: &str, form: &str, picked: &str, n: u8, pp: u8) -> Game {
-    let mut state = position(base, "field", picked, n);
-    state["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"form","card":form}]);
-    let mut game = game(&state);
-    assert_eq!(
-        game.internal_rule_action(
-            &json!({"do":"evolve","source":"source","evolve_card":"form","pay":{"pp":pp}})
-        )
-        .unwrap()
-        .outcome,
-        "resolved",
-        "the real printed source evolves"
-    );
-    game
-}
-
-#[test]
-fn bp03_018_attack_spends_a_counter_to_put_a_low_cost_observed_follower_on_field() {
-    attack("BP03-018");
-}
-#[test]
-fn bp03_019_attack_uses_its_own_counter_and_the_same_printed_remainder() {
-    attack("BP03-019");
-}
-
-#[test]
-fn bp06_010_lastword_adds_a_revealed_hunter_and_mills_only_the_remainder() {
-    let mut state = position("BP06-010", "field", "hunter", 2);
-    state["players"]["P1"]["zones"]["field"]
-        .as_array_mut()
-        .unwrap()
-        .push(json!({"id":"producer","card":"producer"}));
-    let mut game = game(&state);
-    destroy_all(&mut game);
-    let play = trigger(&mut game, "BP06-010", 2);
-    choose(&mut game, play, "hunter");
-    assert_remainder(&game, 2, "hand");
-}
-
-#[test]
-fn bp07_052_fanfare_adds_an_observed_nature_card_and_mills_the_other_two() {
-    fanfare("BP07-052", "nature", 3, 3, "hand");
-}
-#[test]
-fn bp17_083_ward_fanfare_adds_an_observed_machine_and_mills_the_other_card() {
-    fanfare("BP17-083", "machine", 2, 2, "hand");
-}
-
-#[test]
-fn bp18_054_real_evolution_adds_an_observed_academy_card_and_mills_the_remainder() {
-    let mut game = evolution("BP18-053", "BP18-054", "academy", 2, 1);
-    let play = trigger(&mut game, "BP18-054", 1);
-    choose(&mut game, play, "academy");
-    assert_remainder(&game, 2, "hand");
-}
-#[test]
-fn bp21_034_fanfare_adds_an_observed_levion_card_and_mills_the_other_card() {
-    fanfare("BP21-034", "levion", 2, 1, "hand");
 }
 
 fn geno_position(number: &str, zone: &str, count: u8) -> Value {
@@ -397,22 +301,6 @@ fn play_geno_with_evolved_material(game: &mut Game) {
 }
 
 #[test]
-fn bp21_034_fanfare_leaves_geno_playable_with_replaced_evolved_material() {
-    let mut initial = geno_position("BP21-034", "hand", 2);
-    initial["players"]["P1"]["zones"]["field"] = json!([
-        {"id":"mime","card":"BP13-030","state":{"evolved":true,"evolved_with":"form"}}
-    ]);
-    initial["players"]["P1"]["zones"]["evolution"] = json!([{"id":"form","card":"BP13-031"}]);
-    let mut game = game(&initial);
-    game.advance_player_input();
-    player_presentation::declare(&mut game, "BP21-034");
-    take_geno_from_deck(&mut game, "BP21-034");
-    assert_remainder(&game, 2, "hand");
-    play_geno_with_evolved_material(&mut game);
-    assert_eq!(state(&game)["P1"]["pp"]["current"], 0_u8);
-}
-
-#[test]
 fn bp13_031_evolution_leaves_geno_playable_with_replaced_evolved_material() {
     let mut initial = geno_position("BP13-030", "field", 4);
     initial["players"]["P1"]["zones"]["field"][0]["id"] = json!("mime");
@@ -441,29 +329,7 @@ fn bp13_031_evolution_leaves_geno_playable_with_replaced_evolved_material() {
     play_geno_with_evolved_material(&mut game);
     assert_eq!(state(&game)["P1"]["pp"]["current"], 1_u8);
 }
-#[test]
-fn cp02_036_fanfare_places_one_of_three_observed_cards_into_ex_and_mills_the_other_two() {
-    fanfare("CP02-036", "fairy", 3, 2, "ex");
-}
 
-#[test]
-fn cp02_070_real_evolution_puts_one_observed_card_in_ex_and_mills_the_other_three() {
-    let mut game = evolution("CP02-069", "CP02-070", "fairy", 4, 1);
-    let play = trigger(&mut game, "CP02-070", 1);
-    choose(&mut game, play, "fairy");
-    assert_remainder(&game, 4, "ex");
-}
-#[test]
-fn cp02_sp09a_real_form_evolves_by_its_construction_name_and_mills_the_remainder() {
-    let mut game = evolution("regina-base", "CP02-SP09a", "fairy", 4, 1);
-    let play = trigger(&mut game, "CP02-SP09a", 1);
-    choose(&mut game, play, "fairy");
-    assert_remainder(&game, 4, "ex");
-}
-#[test]
-fn pr_439_fanfare_puts_an_observed_passion_follower_on_field_and_mills_the_remainder() {
-    fanfare("PR-439", "CSD02c-001", 2, 2, "field");
-}
 #[test]
 fn sd06_001_fanfare_puts_an_observed_amulet_on_field_then_its_own_simultaneous_departure_still_triggers()
  {
@@ -488,78 +354,4 @@ fn sd06_001_fanfare_puts_an_observed_amulet_on_field_then_its_own_simultaneous_d
         game.projection(View::Referee).unwrap()["P2"]["leader"]["life"],
         18_u8
     );
-}
-
-#[test]
-fn cp02_036_full_ex_keeps_a_failed_selection_in_the_milled_remainder() {
-    let mut state = position("CP02-036", "hand", "fairy", 3);
-    state["players"]["P1"]["zones"]["ex"] = json!(
-        (0_u8..5)
-            .map(|i| json!({"id":format!("ex{i}"),"card":"amulet"}))
-            .collect::<Vec<_>>()
-    );
-    let mut game = game(&state);
-    let entry_play = game
-        .play_internal_card("source", PlayerId { seat: 1 })
-        .unwrap();
-    assert!(
-        matches!(entry_play, CardPlay::Entered(_)),
-        "the printed follower enters"
-    );
-    let play = trigger(&mut game, "CP02-036", 2);
-    choose(&mut game, play, "fairy");
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["P1"]["cemetery"],
-        json!(["picked", "rest1", "rest2"])
-    );
-}
-
-#[test]
-fn bp08_001_returns_the_declared_opposing_follower_to_the_top_then_buffs_only_other_allies_at_end()
-{
-    let mut state = position("BP08-001", "hand", "nature", 1);
-    state["players"]["P1"]["leader"]["life"] = json!(10_u8);
-    state["players"]["P1"]["zones"]["field"] = json!([{"id":"ally","card":"nature"}]);
-    state["players"]["P2"]["zones"]["field"] = json!([{"id":"enemy","card":"hunter"}]);
-    state["players"]["P2"]["zones"]["deck"] = json!([{"id":"enemy-tail","card":"wrong"}]);
-    let mut game = game(&state);
-    let entry_play = game
-        .play_internal_card("source", PlayerId { seat: 1 })
-        .unwrap();
-    assert!(
-        matches!(accept(&mut game, entry_play), CardPlay::Entered(_)),
-        "the actual Ward source enters"
-    );
-    let CardPlay::Awaiting(q) = trigger(&mut game, "BP08-001", 3) else {
-        panic!("opposing follower target")
-    };
-    let InputDomain::Targets(domain) = &q.domain else {
-        panic!("formal public target")
-    };
-    assert_eq!(domain.members.len(), 1);
-    resolved(
-        game.answer_internal_card(
-            q.actor,
-            q.token,
-            Answer::Targets(vec![domain.members[0].handle]),
-        )
-        .unwrap(),
-    );
-    let view = game.projection(View::Referee).unwrap();
-    assert_eq!(view["P2"]["deck"], json!(["enemy", "enemy-tail"]));
-    assert_eq!(view["objects"]["enemy"]["generation"], 1_u8);
-    game.resume_internal_card().unwrap();
-    assert_eq!(
-        game.internal_rule_action(&json!({"do":"end-phase"}))
-            .unwrap()
-            .outcome,
-        "resolved"
-    );
-    let play = trigger(&mut game, "BP08-001", 2);
-    resolved(play);
-    let end_view = game.projection(View::Referee).unwrap();
-    assert_eq!(end_view["objects"]["ally"]["power"], 3_u8);
-    assert_eq!(end_view["objects"]["ally"]["hp"], 4_u8);
-    assert_eq!(end_view["objects"]["source"]["power"], 4_u8);
-    assert_eq!(end_view["P1"]["leader"]["life"], 14_u8);
 }

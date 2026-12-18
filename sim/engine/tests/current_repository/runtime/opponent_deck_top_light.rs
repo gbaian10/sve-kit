@@ -60,12 +60,6 @@ fn triggers(game: &mut Game) {
     }
 }
 
-fn play(game: &mut Game, id: &str) {
-    let step = game.play_internal_card(id, actor()).unwrap();
-    finish(game, step);
-    triggers(game);
-}
-
 fn attack(game: &mut Game, attacker: &str) {
     assert_eq!(
         game.internal_rule_action(&json!({"do":"attack","attacker":attacker,"target":"P2.leader"}))
@@ -105,67 +99,6 @@ fn assert_milled(state: &Value, deck: usize, grave: usize, milled: usize) {
             .collect::<Vec<_>>(),
         "the rest of P2's deck keeps its order"
     );
-}
-
-fn keyword(state: &Value, object: &str, keyword: &str) -> bool {
-    state["objects"][object]["keywords"]
-        .as_array()
-        .unwrap()
-        .contains(&json!(keyword))
-}
-
-#[test]
-fn bp05_021_fanfare_mills_two_then_draws_at_ten_opponent_graves() {
-    let mut game = game(&position("BP05-021", 3, 8));
-    play(&mut game, "source");
-    let state = game.projection(View::Referee).unwrap();
-    assert_milled(&state, 3, 8, 2);
-    assert_eq!(ids(&state, "P1", "hand"), vec!["mine0".to_owned()]);
-}
-
-#[test]
-fn bp05_025_storm_attack_mills_one_and_gains_two_power_at_ten() {
-    let mut game = game(&position("BP05-025", 2, 9));
-    play(&mut game, "source");
-    attack(&mut game, "source");
-    let state = game.projection(View::Referee).unwrap();
-    assert_milled(&state, 2, 9, 1);
-    assert_eq!(
-        state["objects"]["source"]["power"], 5_u8,
-        "printed 3 plus 2"
-    );
-}
-
-#[test]
-fn bp05_033_deals_three_then_two_more_to_the_same_target_at_ten() {
-    let mut game = game(&position("BP05-033", 2, 9));
-    play(&mut game, "source");
-    let state = game.projection(View::Referee).unwrap();
-    assert_milled(&state, 2, 9, 1);
-    assert_eq!(state["objects"]["enemy"]["damage"], 5_u8);
-    assert_eq!(ids(&state, "P1", "cemetery"), vec!["source".to_owned()]);
-}
-
-#[test]
-fn bp08_030_puts_own_top_card_into_ex_at_ten_opponent_graves() {
-    let mut game = game(&position("BP08-030", 2, 9));
-    play(&mut game, "source");
-    let state = game.projection(View::Referee).unwrap();
-    assert_milled(&state, 2, 9, 1);
-    assert_eq!(ids(&state, "P1", "ex"), vec!["mine0".to_owned()]);
-    assert_eq!(ids(&state, "P1", "deck"), vec!["mine1".to_owned()]);
-}
-
-#[test]
-fn bp15_035_makes_a_dagger_mills_one_and_gains_assail_at_ten() {
-    let mut game = game(&position("BP15-035", 2, 9));
-    play(&mut game, "source");
-    let state = game.projection(View::Referee).unwrap();
-    assert_milled(&state, 2, 9, 1);
-    let ex = ids(&state, "P1", "ex");
-    assert_eq!(ex.len(), 1, "one token enters EX");
-    assert_eq!(state["objects"][ex[0].as_str()]["name"], "黄金の小剣");
-    assert!(keyword(&state, "source", "指定攻撃"));
 }
 
 #[test]

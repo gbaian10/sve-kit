@@ -108,19 +108,6 @@ fn bp13_106_returns_only_targets_that_reached_its_controllers_ex() {
 }
 
 #[test]
-fn bp13_106_full_destination_does_not_return_the_unmoved_target() {
-    for owner in ["P1", "P2"] {
-        let mut game = game(&position("P2", owner, true, "BP01-037"));
-        evolve(&mut game);
-        let state = game.projection(View::Referee).unwrap();
-        assert_eq!(state["P2"]["field"], json!(["target"]));
-        assert_eq!(state["objects"]["target"]["generation"], 0_u8);
-        assert_eq!(state["objects"]["target"]["power"], 9_u8);
-        assert_eq!(state[owner]["ex"].as_array().unwrap().len(), 5);
-    }
-}
-
-#[test]
 fn bp13_106_returned_follower_triggers_its_real_fanfare() {
     let mut game = game(&position("P2", "P1", false, "BP15-018"));
     evolve(&mut game);

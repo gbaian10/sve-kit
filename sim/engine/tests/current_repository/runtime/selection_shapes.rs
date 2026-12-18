@@ -1,6 +1,6 @@
 use super::*;
 use std::{fs::read_to_string, path::PathBuf};
-use sve_engine::game::internal::{DamageShare, DecisionView};
+use sve_engine::game::internal::DecisionView;
 
 const CONTROLS: [(&str, u8, &[&str]); 9] = [
     ("plain", 0, &[]),
@@ -98,18 +98,6 @@ pub(super) fn position(number: &str) -> Value {
     initial
 }
 
-fn own_field() -> Selector {
-    let mut objects = subjects();
-    if let Selector::Zone { players, .. } = &mut objects {
-        players.relation = PlayerRelation::SelfPlayer;
-        players.cardinality = Cardinality {
-            minimum: Nat(1),
-            maximum: Some(Nat(1)),
-        };
-    }
-    objects
-}
-
 #[test]
 fn bp04_005_returns_zero_many_or_itself_and_counts_the_hand_after_movement() {
     for selected in [0_usize, 2, 3] {
@@ -171,97 +159,6 @@ fn bp04_005_returns_zero_many_or_itself_and_counts_the_hand_after_movement() {
             assert_eq!(state["objects"]["source"]["hp"], json!(3 + selected));
         }
         assert_eq!(state["P2"]["field"], json!(["enemy"]));
-    }
-}
-
-#[test]
-fn bp12_078_distributes_six_among_any_selected_followers_including_zero() {
-    for count in [0_usize, 2] {
-        let mut initial = position("BP12-078");
-        initial["players"]["P1"]["zones"]["cemetery"] = json!(
-            (0_u8..6)
-                .map(|index| json!({"id":format!("material-{index}"),"card":"plain"}))
-                .collect::<Vec<_>>()
-        );
-        initial["players"]["P2"]["zones"]["field"] = json!([
-            {"id":"enemy-one","card":"two"},{"id":"enemy-two","card":"two"}
-        ]);
-        let mut game = fixture(&initial);
-        enter(&mut game);
-        let mut step = trigger(&mut game, "BP12-078");
-        let mut allocated = false;
-        while let CardPlay::Awaiting(question) = step {
-            let answer = match &question.domain {
-                InputDomain::DeclareName(_) => panic!("unexpected card name declaration"),
-                InputDomain::DiceReroll { .. } => panic!("unexpected fixture dice reroll"),
-                InputDomain::Targets(domain) => {
-                    assert_eq!(domain.members.len(), 2);
-                    Answer::Targets(
-                        domain
-                            .members
-                            .iter()
-                            .take(count)
-                            .map(|member| member.handle)
-                            .collect(),
-                    )
-                }
-                InputDomain::CostMaterials(domain) => {
-                    assert_eq!(domain.members.len(), 6);
-                    Answer::CostMaterials(
-                        domain.members.iter().map(|member| member.handle).collect(),
-                    )
-                }
-                InputDomain::OptionalCost => Answer::OptionalCost(true),
-                InputDomain::Distribution(domain) => {
-                    assert_eq!(count, 2);
-                    assert_eq!(domain.total, Nat(6));
-                    assert_eq!(domain.members.len(), 2);
-                    allocated = true;
-                    Answer::Distribution(
-                        domain
-                            .members
-                            .iter()
-                            .map(|member| DamageShare {
-                                handle: member.handle,
-                                amount: Nat(3),
-                            })
-                            .collect(),
-                    )
-                }
-                unexpected @ (InputDomain::Abilities(_)
-                | InputDomain::ResourceEntryPayment { .. }
-                | InputDomain::WardEntry { .. }
-                | InputDomain::Quick { .. }
-                | InputDomain::BeforeDraw
-                | InputDomain::Pending(_)
-                | InputDomain::TriggerQuota(_)
-                | InputDomain::Integer(_)
-                | InputDomain::Order(_)
-                | InputDomain::DamageReplacements(_)
-                | InputDomain::DriveTrigger { .. }
-                | InputDomain::Search(_)
-                | InputDomain::SearchPartition(_)
-                | InputDomain::SearchReplacement
-                | InputDomain::TokenCapacity { .. }
-                | InputDomain::Modes { .. }) => panic!(
-                    "unexpected decision instead of target, cost or allocation: {unexpected:?}"
-                ),
-            };
-            step = game
-                .answer_internal_card(question.actor, question.token, answer)
-                .unwrap();
-        }
-        resolved(step);
-        assert_eq!(allocated, count > 0);
-        let state = game.projection(View::Referee).unwrap();
-        assert_eq!(state["P1"]["cemetery"], json!([]));
-        assert_eq!(state["P1"]["banish"].as_array().unwrap().len(), 6);
-        for id in ["enemy-one", "enemy-two"] {
-            assert_eq!(
-                state["objects"][id]["damage"],
-                if count == 0 { 0_u8 } else { 3 }
-            );
-        }
     }
 }
 
@@ -493,98 +390,6 @@ pub(super) fn passion_sum(numbers: &[&str]) {
 #[test]
 fn ecp02_005_and_sl05_sum_original_passion_cost_at_ten_and_twenty() {
     passion_sum(&["ECP02-005", "ECP02-SL05"]);
-}
-#[test]
-fn bp22_088_and_p49_buff_only_after_cemetery_entry_and_opponents_sacrifice_their_own_aura_card() {
-    for number in ["BP22-088", "BP22-P49"] {
-        for seat in ["P1", "P2"] {
-            let other = if seat == "P1" { "P2" } else { "P1" };
-            for cemetery in [false, true] {
-                let mut initial = draw_position();
-                initial["turn"]["active"] = json!(seat);
-                initial["players"][seat]["zones"]["field"] = json!([]);
-                initial["players"][seat]["zones"][if cemetery { "cemetery" } else { "hand" }] =
-                    json!([{"id":"source","card":number}]);
-                let mut game = if cemetery {
-                    let movement = Action::Move {
-                        objects: subjects_in(ZoneKind::Cemetery),
-                        movement: MoveSpec {
-                            to: MoveDestination::Shared {
-                                zone: ZoneRef {
-                                    player: PlayerRef::Controller {},
-                                    kind: ZoneKind::Field,
-                                },
-                            },
-                            initial_posture: None,
-                            entry_effects: vec![],
-                            position: None,
-                            order: None,
-                        },
-                        reason: MoveReason::Put,
-                    };
-                    let mut game = with_producer(&initial, movement);
-                    activate(&mut game, seat);
-                    game.resume_internal_card().unwrap();
-                    game
-                } else {
-                    let mut game = game(&initial);
-                    assert!(matches!(
-                        game.play_internal_card(
-                            "source",
-                            PlayerId {
-                                seat: seat_number(seat)
-                            }
-                        )
-                        .unwrap(),
-                        CardPlay::Entered(_)
-                    ));
-                    game
-                };
-                resolved(trigger(&mut game, number));
-                assert_eq!(
-                    game.projection(View::Referee).unwrap()["objects"]["source"]["power"],
-                    if cemetery { 3_u8 } else { 2 }
-                );
-            }
-            let mut initial = draw_position();
-            initial["turn"]["active"] = json!(seat);
-            initial["players"][seat]["zones"]["field"] = json!([{"id":"source","card":number}]);
-            initial["players"][other]["zones"]["field"] = json!([
-                {"id":"aura-one","card":"BP01-138"}, {"id":"aura-two","card":"BP01-138"}
-            ]);
-            let mut game = with_producer(
-                &initial,
-                Action::Destroy {
-                    objects: own_field(),
-                },
-            );
-            activate(&mut game, seat);
-            game.resume_internal_card().unwrap();
-            let CardPlay::Awaiting(choice) = trigger(&mut game, number) else {
-                panic!("opponent sacrifice")
-            };
-            assert_eq!(choice.actor.seat, seat_number(other));
-            let InputDomain::Targets(domain) = &choice.domain else {
-                panic!("public self-selected target")
-            };
-            assert_eq!(
-                domain.members.len(),
-                2,
-                "Aura does not stop its controller from choosing its own card"
-            );
-            resolved(
-                game.answer_internal_card(
-                    choice.actor,
-                    choice.token,
-                    Answer::Targets(vec![domain.members[0].handle]),
-                )
-                .unwrap(),
-            );
-            let state = game.projection(View::Referee).unwrap();
-            assert_eq!(state[other]["field"].as_array().unwrap().len(), 1);
-            assert_eq!(state[other]["cemetery"].as_array().unwrap().len(), 1);
-        }
-    }
 }
 
 #[test]

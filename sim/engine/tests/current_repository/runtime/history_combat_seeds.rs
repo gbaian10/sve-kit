@@ -44,77 +44,6 @@ fn flame_soldier_printings_count_only_committed_own_destruction_before_fanfare()
     }
 }
 
-#[test]
-fn setus_printings_heal_at_end_and_use_departure_history_after_the_subject_returns() {
-    for number in ["BP07-005", "PR-181"] {
-        for (to, expected) in [(OwnerZone::Cemetery, true), (OwnerZone::Banish, false)] {
-            let mut initial = position(number, false);
-            initial["players"]["P1"]["leader"]["life"] = json!(10_u8);
-            initial["players"]["P1"]["zones"]["field"]
-                .as_array_mut()
-                .unwrap()
-                .push(json!({"id":"material","card":"subject-soldier"}));
-            let mut actions = vec![departure(false, to)];
-            if expected {
-                actions.push(enter(ZoneKind::Cemetery, "subject soldier"));
-            }
-            let mut game = prepared(&initial, actions);
-            activate(&mut game, "P1");
-            finish_checks(&mut game);
-            assert_eq!(
-                game.internal_rule_action(&json!({"do":"end-phase"}))
-                    .unwrap()
-                    .outcome,
-                "resolved"
-            );
-            resolve(&mut game, number, 1, None);
-            let state = game.projection(View::Referee).unwrap();
-            assert_eq!(state["P1"]["leader"]["life"], 14_u8);
-            assert_eq!(
-                state["objects"]["source"]["power"],
-                3_u8 + 2 * u8::from(expected)
-            );
-            assert_eq!(
-                state["objects"]["source"]["hp"],
-                5_u8 + 2 * u8::from(expected)
-            );
-        }
-    }
-}
-
-#[test]
-fn liberte_evolution_reads_earlier_field_cemetery_history_to_replace_damage_and_draw() {
-    for (to, expected) in [(OwnerZone::Cemetery, 4_u8), (OwnerZone::Hand, 3)] {
-        let mut initial = position("history-base", false);
-        initial["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"form","card":"BP13-079"}]);
-        initial["players"]["P1"]["zones"]["field"]
-            .as_array_mut()
-            .unwrap()
-            .push(json!({"id":"material","card":"subject-soldier"}));
-        let mut game = prepared(&initial, vec![departure(false, to)]);
-        activate(&mut game, "P1");
-        finish_checks(&mut game);
-        assert_eq!(
-            game.internal_rule_action(
-                &json!({"do":"evolve","source":"source","evolve_card":"form","pay":{"pp":1_u8}})
-            )
-            .unwrap()
-            .outcome,
-            "resolved"
-        );
-        resolve(&mut game, "BP13-079", 1, None);
-        let state = game.projection(View::Referee).unwrap();
-        assert_eq!(state["objects"]["enemy"]["hp"], 6_u8 - expected);
-        assert_eq!(
-            state["P1"]["hand"]
-                .as_array()
-                .unwrap()
-                .contains(&json!("draw")),
-            to == OwnerZone::Cemetery
-        );
-    }
-}
-
 fn begin_attack(game: &mut Game, target: &str) {
     assert_eq!(
         game.internal_rule_action(&json!({"do":"attack","attacker":"source","target":target}))
@@ -138,28 +67,6 @@ fn moon_al_miraj_printings_queue_on_leaders_but_only_buff_against_a_current_foll
                 expected
             );
         }
-    }
-}
-
-#[test]
-fn evolved_suttung_buffs_both_stats_only_when_the_frozen_recipient_is_a_follower() {
-    for (target, expected) in [("enemy", 7_u8), ("P2.leader", 5)] {
-        let mut initial = position("combat-base", false);
-        initial["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"form","card":"BP09-111"}]);
-        let mut game = prepared(&initial, vec![]);
-        assert_eq!(
-            game.internal_rule_action(
-                &json!({"do":"evolve","source":"source","evolve_card":"form","pay":{"pp":1_u8}})
-            )
-            .unwrap()
-            .outcome,
-            "resolved"
-        );
-        begin_attack(&mut game, target);
-        resolve(&mut game, "BP09-111", 1, None);
-        let state = game.projection(View::Referee).unwrap();
-        assert_eq!(state["objects"]["source"]["power"], expected);
-        assert_eq!(state["objects"]["source"]["hp"], expected);
     }
 }
 

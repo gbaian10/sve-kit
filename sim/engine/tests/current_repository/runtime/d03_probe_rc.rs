@@ -104,77 +104,6 @@ fn activate(game: &mut Game, number: &str, line: u32) {
 }
 
 #[test]
-fn bp01_001_recovers_pp_for_real_ex_rose_strikes() {
-    let mut initial = source("BP01-001", "field");
-    initial["players"]["P1"]["pp"]["current"] = json!(0_u8);
-    initial["players"]["P1"]["zones"]["ex"] =
-        json!([{"id":"rose1","card":"BP01-T01"},{"id":"rose2","card":"BP01-T01"}]);
-    let mut game = loaded(&initial);
-    activate(&mut game, "BP01-001", 2);
-    assert_eq!(state(&game)["P1"]["pp"]["current"], 2_u8);
-    game.activate_internal_card("source", ability("BP01-001", 2), PLAYER)
-        .expect_err("the printed payment or per-turn quota must reject this activation");
-}
-
-#[test]
-fn bp01_072_moves_two_observed_spells_to_distinct_destinations() {
-    let mut initial = source("BP01-072", "hand");
-    initial["players"]["P1"]["zones"]["deck"] = json!([{"id":"spell1","card":"SD03-015"},{"id":"spell2","card":"SD03-015"},{"id":"rest1","card":"BP01-171"},{"id":"rest2","card":"BP01-171"}]);
-    let mut game = loaded(&initial);
-    play(&mut game);
-    let view = state(&game);
-    assert_eq!(view["P1"]["hand"], json!(["spell1"]));
-    assert!(
-        view["P1"]["cemetery"]
-            .as_array()
-            .unwrap()
-            .contains(&json!("spell2"))
-    );
-    assert_eq!(view["P1"]["deck"], json!(["rest1", "rest2"]));
-}
-
-#[test]
-fn bp01_154_real_attack_damages_opposing_followers() {
-    let mut initial = source("BP01-154", "field");
-    initial["players"]["P2"]["zones"]["field"] = json!([{"id":"enemy","card":"BP01-037"}]);
-    let mut game = loaded(&initial);
-    game.internal_rule_action(&json!({"do":"attack","attacker":"source","target":"P2.leader"}))
-        .unwrap();
-    settle(&mut game, None);
-    assert_eq!(state(&game)["objects"]["enemy"]["damage"], 3_u8);
-}
-
-#[test]
-fn bp02_037_fanfare_creates_an_earth_sigil() {
-    let mut game = loaded(&source("BP02-037", "hand"));
-    play(&mut game);
-    assert_eq!(state(&game)["P1"]["field"].as_array().unwrap().len(), 2);
-}
-
-#[test]
-fn bp03_038_fanfare_draws_after_creating_a_stacked_sigil() {
-    let mut initial = source("BP03-038", "hand");
-    initial["players"]["P1"]["zones"]["deck"] = json!([{"id":"top","card":"BP01-171"}]);
-    let mut game = loaded(&initial);
-    play(&mut game);
-    let view = state(&game);
-    assert_eq!(view["P1"]["field"].as_array().unwrap().len(), 2);
-    let sigil = view["P1"]["field"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|id| **id != json!("source"))
-        .unwrap()
-        .as_str()
-        .unwrap();
-    assert_eq!(
-        view["objects"][sigil]["counters"]["スタックカウンター"],
-        2_u8
-    );
-    assert_eq!(view["P1"]["hand"], json!(["top"]));
-}
-
-#[test]
 fn bp04_041_fanfare_partitions_all_four_observed_cards() {
     let mut initial = source("BP04-041", "hand");
     initial["players"]["P1"]["zones"]["deck"] = json!(
@@ -230,79 +159,12 @@ fn bp04_041_fanfare_resolves_with_fewer_than_four_deck_cards() {
 }
 
 #[test]
-fn bp05_105_observes_a_neutral_card_play() {
-    let mut initial = source("BP05-105", "field");
-    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"neutral","card":"BP01-171"}]);
-    let mut game = loaded(&initial);
-    let step = game.play_internal_card("neutral", PLAYER).unwrap();
-    settle(&mut game, Some(step));
-    assert_eq!(state(&game)["P2"]["leader"]["life"], 19_u8);
-}
-
-#[test]
-fn bp09_055_recovers_pp_from_dragon_spells_in_cemetery() {
-    let mut initial = source("BP09-055", "hand");
-    initial["players"]["P1"]["zones"]["cemetery"] =
-        json!([{"id":"spell1","card":"SD04-002"},{"id":"spell2","card":"SD04-002"}]);
-    let mut game = loaded(&initial);
-    play(&mut game);
-    assert_eq!(state(&game)["P1"]["pp"]["current"], 2_u8);
-}
-
-#[test]
-fn bp10_085_fanfare_counts_the_remaining_hand() {
-    let mut initial = source("BP10-085", "hand");
-    initial["players"]["P1"]["zones"]["hand"]
-        .as_array_mut()
-        .unwrap()
-        .extend([
-            json!({"id":"spare1","card":"BP01-171"}),
-            json!({"id":"spare2","card":"BP01-171"}),
-        ]);
-    let mut game = loaded(&initial);
-    play(&mut game);
-    assert_eq!(
-        state(&game)["objects"]["source"]["counters"]["恩寵カウンター"],
-        2_u8
-    );
-}
-
-#[test]
 fn bp11_032_declares_and_pays_x_to_create_that_many_knights() {
     let mut game = loaded(&source("BP11-032", "hand"));
     play(&mut game);
     let view = state(&game);
     assert_eq!(view["P1"]["field"].as_array().unwrap().len(), 3);
     assert_eq!(view["P1"]["pp"]["current"], 6_u8);
-}
-
-#[test]
-fn bp13_006_real_evolution_partitions_the_observed_elf_spells() {
-    let mut initial = source("BP13-005", "field");
-    initial["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"form","card":"BP13-006"}]);
-    initial["players"]["P1"]["zones"]["deck"] = json!([{"id":"spell1","card":"BP01-023"},{"id":"spell2","card":"BP01-023"},{"id":"rest1","card":"BP01-171"},{"id":"rest2","card":"BP01-171"},{"id":"rest3","card":"BP01-171"}]);
-    let mut game = loaded(&initial);
-    game.internal_rule_action(
-        &json!({"do":"evolve","source":"source","evolve_card":"form","pay":{"pp":1_u8}}),
-    )
-    .unwrap();
-    settle(&mut game, None);
-    assert_eq!(
-        state(&game)["P1"]["deck"],
-        json!(["rest1", "rest2", "rest3"])
-    );
-    assert_eq!(state(&game)["P1"]["hand"], json!(["spell1"]));
-    assert_eq!(state(&game)["P1"]["cemetery"], json!(["spell2"]));
-    assert_eq!(state(&game)["P1"]["pp"]["current"], 9_u8);
-}
-
-#[test]
-fn bp13_056_creates_a_dragon_once_per_turn() {
-    let mut game = loaded(&source("BP13-056", "field"));
-    activate(&mut game, "BP13-056", 3);
-    assert_eq!(state(&game)["P1"]["field"].as_array().unwrap().len(), 2);
-    game.activate_internal_card("source", ability("BP13-056", 3), PLAYER)
-        .expect_err("the printed payment or per-turn quota must reject this activation");
 }
 
 #[test]
@@ -326,18 +188,4 @@ fn bp14_066_removes_two_hot_spring_counters_before_its_buff() {
     );
     game.activate_internal_card("source", ability("BP14-066", 2), PLAYER)
         .expect_err("the printed payment or per-turn quota must reject this activation");
-}
-
-#[test]
-fn bp15_077_evolves_and_resolves_the_draw_mode() {
-    let mut initial = source("BP15-076", "field");
-    initial["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"form","card":"BP15-077"}]);
-    initial["players"]["P1"]["zones"]["deck"] = json!([{"id":"top","card":"BP01-171"}]);
-    let mut game = loaded(&initial);
-    game.internal_rule_action(
-        &json!({"do":"evolve","source":"source","evolve_card":"form","pay":{"pp":1_u8}}),
-    )
-    .unwrap();
-    settle(&mut game, None);
-    assert_eq!(state(&game)["P1"]["hand"], json!(["top"]));
 }

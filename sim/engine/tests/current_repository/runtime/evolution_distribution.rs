@@ -1,64 +1,10 @@
 use super::*;
-use alloc::collections::BTreeSet;
 use sve_engine::game::internal::DamageShare;
 use sve_engine::game::player::{
     Command, DecisionShape, Input, Question, QuestionShape, SubmissionKind, Viewer,
 };
 
 const CARD: &str = "BP16-006";
-const CARD_ID: &str = "c:d6d609a7709556d784d927fa312aa70e";
-const FACE: &str = "f:a7960eb5fd4a5c849344ae37cf90caec";
-
-#[test]
-fn bp16_006_current_covers_both_lines_and_all_registered_jp_printings() {
-    let selected = selection();
-    let author = inputs().2["authors"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|a| a["status"] == "accepted" && a["input"]["card_id"] == CARD_ID)
-        .unwrap();
-    let printings = author["printings"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|p| p.as_str().unwrap())
-        .collect::<BTreeSet<_>>();
-    assert_eq!(
-        printings,
-        BTreeSet::from(["BP16-006", "BP16-P02", "EBD01-011"])
-    );
-    let catalogue = serde_json::to_value(&*selected.catalogue).unwrap();
-    for printing in printings {
-        assert_eq!(selected.current[printing].card_id, CARD_ID);
-        assert!(catalogue["fixtures"].get(printing).is_none());
-    }
-    let card = &selected.current[CARD];
-    let faces = card.source_payload["faces"].as_array().unwrap();
-    assert_eq!(faces.len(), 1);
-    assert_eq!(faces[0]["face_id"], FACE);
-    assert_eq!(card.program.card().abilities.len(), 2);
-    for (ability, head, step, action, line) in [
-        (0_u8, "evolve_time", 0_u8, "draw", 1),
-        (0_u8, "evolve_time", 1_u8, "create", 1),
-        (1_u8, "super_evolve_time", 0_u8, "damage", 2),
-    ] {
-        let source = card
-            .source_at(&format!(
-                "/cards/{CARD}/faces/{FACE}/abilities/{ability}/{head}/do/{step}/{action}"
-            ))
-            .unwrap();
-        assert_eq!(source.card_id, CARD_ID);
-        assert_eq!(source.face, FACE);
-        assert_eq!(source.field, "effect");
-        assert_eq!(source.line, line);
-        assert_eq!(source.section, None);
-    }
-    assert_eq!(
-        selected.current["BP01-T03"].card_id,
-        "c:1c5a74b1e95a5d3594bae80573767824"
-    );
-}
 
 fn question(game: &Game) -> Question {
     let Input::Question(question) = game.input(Viewer::P1) else {

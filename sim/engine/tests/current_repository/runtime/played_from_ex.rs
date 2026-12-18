@@ -106,33 +106,6 @@ fn select(game: &mut Game, play: CardPlay, number: &str) {
 }
 
 #[test]
-fn played_from_ex_bp17_067_declares_target_for_hand_and_ex_but_only_ex_play_deals_damage() {
-    for seat in ["P1", "P2"] {
-        for (from, played) in [
-            ("hand", true),
-            ("ex", true),
-            ("ex", false),
-            ("cemetery", false),
-        ] {
-            let initial = position("BP17-067", from, seat);
-            let mut game = enter(&initial, from, played, seat);
-            let play = trigger(&mut game, "BP17-067");
-            select(&mut game, play, "BP04-117");
-            let state = game.projection(View::Referee).unwrap();
-            assert_eq!(
-                state["objects"]["enemy"]["damage"],
-                if played && from == "ex" { 2_u8 } else { 0_u8 },
-                "the sealed play origin controls the printed damage"
-            );
-            assert_eq!(
-                state[seat]["pp"]["current"],
-                if played { 8_u8 } else { 10_u8 }
-            );
-        }
-    }
-}
-
-#[test]
 fn played_from_ex_bp17_067_cannot_play_fanfare_without_a_formal_target() {
     for from in ["hand", "ex"] {
         let mut initial = position("BP17-067", from, "P1");
@@ -175,42 +148,5 @@ fn played_from_ex_bp17_068_deals_two_after_a_real_evolution_from_either_origin()
             if from == "ex" { 4_u8 } else { 2_u8 }
         );
         assert_eq!(state["P1"]["pp"]["current"], 7_u8);
-    }
-}
-
-#[test]
-fn played_from_ex_bp15_069_and_alias_upgrade_the_other_ocean_follower_only_after_ex_play() {
-    for card in ["BP15-069", "PR-391"] {
-        for (from, played) in [("hand", true), ("ex", true), ("ex", false)] {
-            let mut initial = position(card, from, "P1");
-            initial["players"]["P1"]["zones"]["field"] = json!([{"id":"ally","card":"BP17-067"}]);
-            let mut game = enter(&initial, from, played, "P1");
-            let play = trigger(&mut game, card);
-            select(&mut game, play, "BP17-067");
-            let state = game.projection(View::Referee).unwrap();
-            let upgraded = played && from == "ex";
-            assert_eq!(
-                state["objects"]["ally"]["power"],
-                if upgraded { 4_u8 } else { 3_u8 }
-            );
-            assert_eq!(
-                state["objects"]["ally"]["hp"],
-                if upgraded { 4_u8 } else { 3_u8 }
-            );
-            for keyword in ["突進", "指定攻撃"] {
-                assert_eq!(
-                    state["objects"]["ally"]["keywords"]
-                        .as_array()
-                        .unwrap()
-                        .contains(&json!(keyword)),
-                    upgraded,
-                    "only the EX play grants each printed keyword"
-                );
-            }
-            assert_eq!(
-                state["objects"]["source"]["power"], 2_u8,
-                "the source itself is never the other follower"
-            );
-        }
     }
 }

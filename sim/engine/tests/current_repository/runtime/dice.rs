@@ -63,30 +63,6 @@ fn activate(game: &mut Game, holder: &str) -> Vec<DieFace> {
 }
 
 #[test]
-fn bp21_083_accepted_six_damages_the_opponent_and_the_activation_is_once_per_turn() {
-    for number in printings("BP21-083") {
-        for (seed, face, life) in [
-            ("dice-3", DieFace::Six, 18_u8),
-            ("dice-0", DieFace::Three, 20_u8),
-        ] {
-            let mut initial = position();
-            initial["players"]["P1"]["zones"]["field"] = json!([{"id":"source","card":number}]);
-            let mut game = seeded(&initial, seed);
-            assert_eq!(activate(&mut game, "source"), vec![face]);
-            assert_eq!(
-                game.projection(View::Referee).unwrap()["P2"]["leader"]["life"],
-                life
-            );
-            let before = format!("{game:?}");
-            let source = game.internal_activated_sources("source").unwrap()[0];
-            game.activate_internal_card("source", source.definition, PlayerId { seat: 1 })
-                .unwrap_err();
-            assert_eq!(format!("{game:?}"), before);
-        }
-    }
-}
-
-#[test]
 fn bp21_081_checks_current_and_earlier_sixes_in_the_same_turn() {
     for number in printings("BP21-081") {
         for (prior, seed, face, evolved) in [

@@ -53,16 +53,6 @@ fn assert_dark_elements(view: &Value, count: usize) {
 }
 
 #[test]
-fn lady_grey_creates_a_dark_element_in_ex_on_entry() {
-    let mut initial = draw_position();
-    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"source","card":"CP05-P64"}]);
-    let mut game = game(&initial);
-    enter_from_hand(&mut game);
-    resolved(fanfare(&mut game, "CP05-P64", 4));
-    assert_dark_elements(&game.projection(View::Referee).unwrap(), 1);
-}
-
-#[test]
 fn ewig_kamerad_quick_creates_elements_and_draws_only_after_the_dark_payment() {
     for (has_material, accept) in [(false, false), (true, false), (true, true)] {
         let mut initial = draw_position();

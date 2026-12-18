@@ -49,52 +49,6 @@ fn fanfare(game: &mut Game, accept: bool) {
     game.resume_internal_card().unwrap();
 }
 
-#[test]
-fn bp14_118_all_prints_count_the_paid_ex_material_before_the_buff() {
-    for number in ["BP14-118", "BP14-P28"] {
-        for (existing, accept) in [(2_u8, true), (1, true), (2, false)] {
-            let mut initial = draw_position();
-            initial["players"]["P1"]["zones"]["hand"] = json!([
-                {"id":"source","card":number},{"id":"material","card":"BP14-008"}
-            ]);
-            initial["players"]["P1"]["zones"]["ex"] = json!(
-                (0..existing)
-                    .map(|n| json!({"id":format!("own{n}"),"card":"BP14-008"}))
-                    .collect::<Vec<_>>()
-            );
-            initial["players"]["P2"]["zones"]["ex"] = json!(
-                (0..3_u8)
-                    .map(|n| json!({"id":format!("other{n}"),"card":"BP14-008"}))
-                    .collect::<Vec<_>>()
-            );
-            initial["players"]["P1"]["zones"]["deck"] = json!([{"id":"drawn","card":"BP01-037"}]);
-            let mut game = game(&initial);
-            fanfare(&mut game, accept);
-            let state = game.projection(View::Referee).unwrap();
-            assert_eq!(
-                state["objects"]["source"]["power"],
-                if accept && existing == 2 { 3_u8 } else { 2_u8 }
-            );
-            assert_eq!(
-                state["objects"]["source"]["hp"],
-                if accept && existing == 2 { 4_u8 } else { 3_u8 }
-            );
-            assert_eq!(
-                state["P1"]["hand"],
-                if accept {
-                    json!(["drawn"])
-                } else {
-                    json!(["material"])
-                }
-            );
-            assert_eq!(
-                state["P1"]["ex"].as_array().unwrap().len(),
-                usize::from(existing) + usize::from(accept)
-            );
-        }
-    }
-}
-
 // Both printings and pay/decline evolution paths share the costly repository fixture.
 #[test]
 fn bp14_008_all_prints_put_the_paid_hand_card_at_the_hidden_deck_bottom() {

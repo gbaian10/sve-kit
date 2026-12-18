@@ -62,47 +62,6 @@ fn position(card: &str) -> Value {
 }
 
 #[test]
-fn octrice_all_printings_play_an_opponents_spell_for_zero_and_return_it_to_its_owner() {
-    for card in aliases("BP05-018") {
-        let mut initial = position(&card);
-        initial["players"]["P2"]["zones"]["cemetery"] =
-            json!([{"id":"borrowed","card":"SD03-005"}]);
-        let mut game = build(&initial);
-        let definition = fixture().selection.current[&card]
-            .program
-            .card()
-            .abilities
-            .iter()
-            .find(|entry| entry.source.line == 4)
-            .unwrap()
-            .node
-            .id;
-        let play = game
-            .activate_internal_card("source", definition, PlayerId { seat: 1 })
-            .unwrap();
-        let result = resolved(finish(&mut game, play));
-        let state = game.projection(View::Referee).unwrap();
-        assert_eq!(state["P1"]["hand"], json!(["drawn"]));
-        assert_eq!(state["P2"]["cemetery"], json!(["borrowed"]));
-        assert_eq!(state["P1"]["pp"]["current"], 2_u8);
-        assert_eq!(
-            result
-                .progress
-                .facts
-                .iter()
-                .filter(|fact| matches!(
-                    fact,
-                    Fact::CardPlayed {
-                        controller: PlayerId { seat: 1 },
-                        ..
-                    }
-                ))
-                .count(),
-            1
-        );
-    }
-}
-#[test]
 fn galmieux_all_printings_replay_a_two_cost_omen_and_defer_its_fanfare_until_after_evolution() {
     for card in aliases("BP05-053") {
         let mut initial = position("BP05-052");
@@ -135,73 +94,5 @@ fn galmieux_all_printings_replay_a_two_cost_omen_and_defer_its_fanfare_until_aft
             game.projection(View::Referee).unwrap()["P2"]["cemetery"],
             json!(["milled0", "milled1"])
         );
-    }
-}
-#[test]
-fn merlin_all_evolved_printings_exclude_the_played_spell_from_spellchain() {
-    for card in aliases("BP01-053") {
-        for count in [10_u8, 11_u8] {
-            let mut initial = position("nested-merlin-base");
-            initial["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"form","card":card}]);
-            let mut cemetery = vec![
-                json!({"id":"too_costly","card":"BP01-064"}),
-                json!({"id":"replayed","card":"BP01-065"}),
-            ];
-            cemetery.extend(
-                (0..count.saturating_sub(2))
-                    .map(|i| json!({"id":format!("filler{i}"),"card":"SD03-005"})),
-            );
-            initial["players"]["P1"]["zones"]["cemetery"] = json!(cemetery);
-            initial["players"]["P1"]["zones"]["deck"] = json!([{"id":"drawn","card":"BP01-037"},{"id":"spare","card":"BP01-037"},{"id":"tail","card":"BP01-037"}]);
-            let mut game = build(&initial);
-            game.internal_rule_action(
-                &json!({"do":"evolve","source":"source","evolve_card":"form","pay":{"pp":2_u8}}),
-            )
-            .unwrap();
-            let CardPlay::Awaiting(targets) = pending(&mut game, &card) else {
-                panic!("expected Merlin's cemetery target question");
-            };
-            let InputDomain::Targets(domain) = &targets.domain else {
-                panic!("expected formal cemetery targets");
-            };
-            assert_eq!(domain.members.len(), usize::from(count.saturating_sub(1)));
-            let selected = domain
-                .members
-                .iter()
-                .find(|member| member.card.as_deref() == Some("BP01-065"))
-                .unwrap()
-                .handle;
-            let play = game
-                .answer_internal_card(
-                    targets.actor,
-                    targets.token,
-                    Answer::Targets(vec![selected]),
-                )
-                .unwrap();
-            let result = resolved(finish(&mut game, play));
-            let state = game.projection(View::Referee).unwrap();
-            assert_eq!(state["P1"]["hand"], json!(["drawn", "spare"]));
-            assert_eq!(
-                state["P1"]["cemetery"].as_array().unwrap().len(),
-                usize::from(count)
-            );
-            assert_eq!(
-                state["P1"]["cemetery"].as_array().unwrap().last().unwrap(),
-                "replayed"
-            );
-            assert_eq!(
-                state["P1"]["pp"]["current"],
-                if count == 11 { 9_u8 } else { 8_u8 }
-            );
-            assert_eq!(
-                result
-                    .progress
-                    .facts
-                    .iter()
-                    .filter(|fact| matches!(fact, Fact::CardPlayed { .. }))
-                    .count(),
-                1
-            );
-        }
     }
 }

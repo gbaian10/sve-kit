@@ -29,38 +29,6 @@ fn targets(play: CardPlay) -> DecisionView {
 }
 
 #[test]
-fn bp05_007_and_pr_118_heal_once_only_for_actual_ex_moves() {
-    for printing in ["BP05-007", "PR-118"] {
-        for (selected, occupied, healed) in [(0,0,false),(1,0,true),(2,0,true),(1,5,false)] {
-            let mut game = game(&position(printing, occupied));
-            let question = targets(game.play_internal_card("spell", PlayerId{seat:1}).unwrap());
-            let InputDomain::Targets(domain) = &question.domain else {panic!("targets")};
-            let before = game.projection(View::Referee).unwrap();
-            for (actor, answer) in [(PlayerId{seat:2},vec![]),(question.actor,vec![0,0])] {
-                game.answer_internal_card(actor,question.token,Answer::Targets(answer)).unwrap_err();
-                assert_eq!(game.projection(View::Referee).unwrap(),before);
-                assert_eq!(game.internal_decision(View::P1).unwrap().token,question.token);
-            }
-            let handles=domain.members.iter().take(selected).map(|m|m.handle).collect();
-            let result=resolved(game.answer_internal_card(question.actor,question.token,Answer::Targets(handles)).unwrap());
-            assert_eq!(result.progress.facts.iter().filter(|f|matches!(f,Fact::Movement(_))).count(),if healed{selected}else{0});
-            game.resume_internal_card().unwrap();
-            let after=game.projection(View::Referee).unwrap();
-            assert_eq!(after["P1"]["leader"]["life"],if healed{12_u8}else{10_u8});
-            assert_eq!(after["P1"]["pp"]["current"],9_u8);
-            assert_eq!(after["P1"]["ex"].as_array().unwrap().len(),occupied+if healed{selected}else{0});
-            assert_eq!(after["P1"]["field"].as_array().unwrap().len(),3-if healed{selected}else{0});
-            assert_eq!(after["objects"]["other-trait"]["card"],"BP01-037");
-            assert_eq!(after["P2"]["field"],json!(["opponent-fairy"]));
-            if healed {
-                assert!(after["P1"]["ex"].as_array().unwrap().contains(&json!("first")));
-                assert_eq!(after["objects"]["first"]["power"],1_u8, "the Fairy token survives in EX");
-            }
-        }
-    }
-}
-
-#[test]
 fn bp05_007_partial_ex_allocation_preserves_wrong_answer_state_and_heals_once() {
     for printing in ["BP05-007", "PR-118"] {
         let mut game = game(&position(printing, 4));

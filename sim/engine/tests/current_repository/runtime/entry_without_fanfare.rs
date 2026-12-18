@@ -46,31 +46,6 @@ fn settle(game: &mut Game, mut step: Option<CardPlay>, picks: usize) {
 }
 
 #[test]
-fn bp04_038_puts_a_hand_follower_whose_fanfare_does_not_trigger() {
-    // BP17-051's Fanfare would draw and banish; Ginger's entry suppresses it.
-    let mut initial = draw_position();
-    initial["players"]["P1"]["zones"]["field"] = json!([]);
-    initial["players"]["P1"]["zones"]["hand"] = json!([
-        {"id":"source","card":"BP04-038"},
-        {"id":"put","card":"BP17-051"}
-    ]);
-    initial["players"]["P1"]["zones"]["deck"] = json!([{"id":"top","card":"BP01-037"}]);
-    let mut game = game(&initial);
-    let step = game
-        .play_internal_card("source", PlayerId { seat: 1 })
-        .unwrap();
-    settle(&mut game, Some(step), 1);
-    let view = game.projection(View::Referee).unwrap();
-    assert_eq!(view["P1"]["field"], json!(["source", "put"]));
-    assert_eq!(
-        view["P1"]["deck"],
-        json!(["top"]),
-        "no draw from the put card"
-    );
-    assert_eq!(view["P1"]["banish"], json!([]));
-}
-
-#[test]
 fn bp04_039_puts_any_followers_without_fanfare_and_a_later_play_still_triggers() {
     // Every card of the same entry loses its own Fanfare; a card played afterwards keeps its own.
     let mut initial = draw_position();

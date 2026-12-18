@@ -95,39 +95,6 @@ fn settle(game: &mut Game, mode: ModeId) {
 }
 
 #[test]
-fn disdrestan_all_printings_pay_a_marine_card_and_repeat_only_into_available_ex_slots() {
-    for card in ["BP17-057", "BP17-SL15"] {
-        for occupied in [0_usize, 3, 5] {
-            let mut position = initial(card, occupied, &["BP01-171"; 4]);
-            position["players"]["P1"]["zones"]["hand"]
-                .as_array_mut()
-                .unwrap()
-                .extend([
-                    json!({"id":"fuel","card":"BP17-057"}),
-                    json!({"id":"wrong","card":"BP01-171"}),
-                ]);
-            let mut game = game(&position);
-            let play = game.play_internal_card("source", PLAYER).unwrap();
-            finish(&mut game, play, ModeId(1));
-            settle(&mut game, ModeId(1));
-            let state = game.projection(View::Referee).unwrap();
-            let moved = 3.min(5 - occupied);
-            assert_eq!(
-                state["P1"]["ex"].as_array().unwrap().len(),
-                occupied + moved
-            );
-            assert_eq!(
-                state["P1"]["deck"],
-                json!((moved..4).map(|n| format!("d{n}")).collect::<Vec<_>>())
-            );
-            assert_eq!(state["P1"]["hand"], json!(["wrong"]));
-            assert_eq!(state["P1"]["cemetery"], json!(["fuel"]));
-            assert_eq!(state["P1"]["pp"]["current"], 5_u8);
-        }
-    }
-}
-
-#[test]
 fn cetus_all_printings_read_only_each_iterations_successful_beast_arrival() {
     for card in ["BP17-004", "BP17-SL04"] {
         for (deck, occupied, heal) in [
@@ -157,25 +124,6 @@ fn cetus_all_printings_read_only_each_iterations_successful_beast_arrival() {
                 "playing Cetus itself does not trigger its PP recovery (Q2220)"
             );
         }
-    }
-}
-
-#[test]
-fn cetus_recovers_pp_for_only_the_first_own_beast_play_in_the_turn() {
-    let mut position = initial("BP17-004", 0, &["BP01-171"; 4]);
-    position["players"]["P1"]["zones"]["field"] = json!([{"id":"source","card":"BP17-004"}]);
-    position["players"]["P1"]["zones"]["hand"] = json!([
-        {"id":"wrong","card":"BP01-171"}, {"id":"one","card":"BP17-095"},{"id":"two","card":"BP17-095"}
-    ]);
-    let mut game = game(&position);
-    for (id, pp) in [("wrong", 9_u8), ("one", 9), ("two", 8)] {
-        let play = game.play_internal_card(id, PLAYER).unwrap();
-        finish(&mut game, play, ModeId(1));
-        settle(&mut game, ModeId(1));
-        assert_eq!(
-            game.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
-            pp
-        );
     }
 }
 

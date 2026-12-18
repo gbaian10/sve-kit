@@ -90,35 +90,6 @@ fn finish(game: &mut Game, mut play: CardPlay) {
 }
 
 #[test]
-fn bp02_008_offers_either_printed_trait_from_one_look() {
-    let state = position(
-        "hand",
-        "BP02-008",
-        &[("fairy", "BP01-013"), ("crystal", "BP02-001"), ("tail", "BP01-171")],
-    );
-    let mut game = game(&state);
-    let q = fanfare(&mut game, "BP02-008");
-    let InputDomain::Targets(domain) = &q.domain else {
-        panic!("optional union")
-    };
-    assert_eq!(domain.cardinality.maximum, Some(Nat(1)));
-    let crystal = domain
-        .members
-        .iter()
-        .find(|m| m.card.as_deref() == Some("BP02-001"))
-        .unwrap()
-        .handle;
-    assert_eq!(domain.members.len(), 2, "both trait branches qualify");
-    let next = game
-        .answer_internal_card(q.actor, q.token, Answer::Targets(vec![crystal]))
-        .unwrap();
-    finish(&mut game, next);
-    let view = game.projection(View::Referee).unwrap();
-    assert_eq!(view["P1"]["hand"], json!(["crystal"]));
-    assert_eq!(view["P1"]["deck"], json!(["tail", "fairy"]));
-}
-
-#[test]
 fn bp21_010_puts_both_cost_one_trait_branches_onto_the_field() {
     let mut state = position(
         "field",

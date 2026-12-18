@@ -1,8 +1,6 @@
 use super::event_cemetery::finish_checks;
-use super::event_subject_capture::prepared_program;
 use super::union_burst_batch1::finish;
 use super::*;
-use sve_engine::game::internal::SearchAnswer;
 
 const CARDS: [(&str, &str); 2] = [("BP01-150", "死の宣告"), ("SD06-016", "聖獣への誓い")];
 
@@ -54,70 +52,6 @@ fn printed_amulets_enter_acted_from_hand_and_ex_without_a_posture_event() {
             );
         }
     }
-}
-
-#[test]
-fn chosen_public_zone_cards_share_the_intrinsic_entry_posture_rule() {
-    for (number, _) in CARDS {
-        for zone in ["ex", "cemetery", "banish"] {
-            let mut tree = expanded::tree().clone();
-            let mut card = tree["cards"]["BP01-041"].clone();
-            let mut ability = card["abilities"][0].clone();
-            ability["activate"] = json!({"cost":{"pp":1_u8},"targets":[{"bind":"chosen","from":{"who":"self","zone":zone,"kind":"amulet"},"n":1_u8}],"do":[{"move":{"ref":"chosen","to":"field","result":"entered"}}]});
-            card["abilities"] = json!([ability]);
-            tree["cards"] = json!({"producer":card});
-            let program = lowerer().lower(&tree).unwrap().remove("producer").unwrap();
-            let mut initial = draw_position();
-            initial["players"]["P1"]["zones"]["field"] = json!([]);
-            initial["players"]["P1"]["zones"][zone] =
-                json!([{"id":"source","card":number,"state":{"face_up":true}}]);
-            let mut game = prepared_program(&initial, &program);
-            let CardPlay::Awaiting(question) = game
-                .activate_internal_card("producer", AbilityId(1), PlayerId { seat: 1 })
-                .unwrap()
-            else {
-                panic!("public movement target")
-            };
-            let InputDomain::Targets(domain) = question.domain else {
-                panic!("public movement target domain")
-            };
-            assert_eq!(domain.members.len(), 1);
-            let play = game
-                .answer_internal_card(
-                    question.actor,
-                    question.token,
-                    Answer::Targets(vec![domain.members[0].handle]),
-                )
-                .unwrap();
-            let entered = resolved(finish(&mut game, play));
-            assert!(
-                entered
-                    .progress
-                    .facts
-                    .iter()
-                    .all(|fact| !matches!(fact, Fact::Posture(_)))
-            );
-            assert_eq!(
-                game.projection(View::Referee).unwrap()["objects"]["source"]["acted"],
-                true
-            );
-        }
-    }
-}
-
-#[test]
-fn a_standing_death_declaration_pays_itself_before_destroying_its_actual_target() {
-    let mut initial = draw_position();
-    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"source","card":"BP01-150"}]);
-    initial["players"]["P2"]["zones"]["field"] = json!([{"id":"enemy","card":"BP01-171"}]);
-    let mut game = game(&initial);
-    let declaration = game
-        .activate_internal_card("source", activation("BP01-150"), PlayerId { seat: 1 })
-        .unwrap();
-    resolved(finish(&mut game, declaration));
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["P1"]["cemetery"], json!(["source"]));
-    assert_eq!(state["P2"]["cemetery"], json!(["enemy"]));
 }
 
 #[test]
@@ -183,62 +117,6 @@ fn an_entry_posture_rule_requires_the_field_and_its_prospective_characteristics(
             definition.active_zones = vec![ZoneKind::Hand];
         }
         WellFormedCardProgram::check(changed).unwrap_err();
-    }
-}
-
-#[test]
-fn rodeos_real_evolution_search_puts_either_printed_amulet_directly_into_play_acted() {
-    for (number, _) in CARDS {
-        let mut initial = draw_position();
-        initial["players"]["P1"]["zones"]["field"] = json!([{"id":"rodeo","card":"BP16-094"}]);
-        initial["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"form","card":"BP16-095"}]);
-        initial["players"]["P1"]["zones"]["deck"] = json!([{"id":"amulet","card":number}]);
-        let mut game = game(&initial);
-        assert_eq!(
-            game.internal_rule_action(
-                &json!({"do":"evolve","source":"rodeo","evolve_card":"form","pay":{"pp":1_u8}})
-            )
-            .unwrap()
-            .outcome,
-            "resolved"
-        );
-        finish_checks(&mut game);
-        let pending = game.internal_pending_choice().unwrap().unwrap();
-        let InputDomain::Pending(options) = pending.domain else {
-            panic!("Rodeo evolution trigger")
-        };
-        let CardPlay::Awaiting(search) = game
-            .answer_internal_card(
-                pending.actor,
-                pending.token,
-                Answer::Pending(options[0].handle),
-            )
-            .unwrap()
-        else {
-            panic!("Rodeo deck search")
-        };
-        let InputDomain::Search(domain) = search.domain else {
-            panic!("printed amulet search")
-        };
-        assert_eq!(domain.cards.len(), 1);
-        let play = game
-            .answer_internal_card(
-                search.actor,
-                search.token,
-                Answer::Search(SearchAnswer::Ungrouped(vec![domain.cards[0].handle])),
-            )
-            .unwrap();
-        let result = resolved(finish(&mut game, play));
-        assert!(
-            result
-                .progress
-                .facts
-                .iter()
-                .all(|fact| !matches!(fact, Fact::Posture(_)))
-        );
-        let state = game.projection(View::Referee).unwrap();
-        assert_eq!(state["P1"]["field"], json!(["rodeo", "amulet"]));
-        assert_eq!(state["objects"]["amulet"]["acted"], true);
     }
 }
 

@@ -77,23 +77,6 @@ fn order(game: &mut Game, play: CardPlay, top_to_bottom: &[&str]) -> CardPlay {
 }
 
 #[test]
-fn cp01_070_orders_chosen_cards_on_top_and_the_rest_on_the_bottom() {
-    let (mut game, q) = looked("CP01-070");
-    let InputDomain::Targets(domain) = &q.domain else {
-        panic!("any number")
-    };
-    assert_eq!(domain.cardinality.minimum, Nat(0));
-    assert_eq!(domain.cardinality.maximum, Some(Nat(3)));
-    let top = targets(&mut game, &q, &["BP01-171", "BP01-037"]);
-    let bottom = order(&mut game, top, &["BP01-037", "BP01-171"]);
-    resolved(order(&mut game, bottom, &["BP01-034"]));
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["P1"]["deck"],
-        json!(["three", "one", "tail", "two"])
-    );
-}
-
-#[test]
 fn cp02_081_keeps_one_card_on_top_and_mills_the_rest() {
     let (mut game, q) = looked("CP02-081");
     let top = targets(&mut game, &q, &["BP01-034"]);

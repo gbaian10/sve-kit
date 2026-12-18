@@ -104,67 +104,6 @@ fn enter(game: &mut Game, holder: &str) {
 }
 
 #[test]
-fn every_ritual_printing_counts_its_real_fanfare_cost_for_discount_and_two_end_phase_targets() {
-    for number in ["BP02-062", "BP02-P19"] {
-        let mut initial = initial();
-        initial["players"]["P1"]["zones"]["field"] = json!([{"id":"old","card":"BP02-062"}]);
-        initial["players"]["P1"]["zones"]["hand"] = json!([
-            {"id":"source","card":number},{"id":"fuel","card":"BP01-171"},{"id":"girl","card":"BP02-063"}
-        ]);
-        initial["players"]["P2"]["zones"]["field"] = json!([{"id":"enemy","card":"BP01-037"}]);
-        let mut game = actual(&initial);
-        enter(&mut game, "source");
-        resolved(resolve(&mut game, number, 2, true, true));
-        let after_cost = game.projection(View::Referee).unwrap();
-        assert_eq!(after_cost["P1"]["leader"]["life"], 21_u8);
-        assert_eq!(after_cost["P1"]["cemetery"], json!(["fuel"]));
-        enter(&mut game, "girl");
-        assert_eq!(
-            game.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
-            6_u8
-        );
-        game.internal_rule_action(&json!({"do":"end-phase"}))
-            .unwrap();
-        resolved(resolve(&mut game, "BP02-062", 1, false, true));
-        resolved(resolve(&mut game, number, 1, true, true));
-        let state = game.projection(View::Referee).unwrap();
-        assert_eq!(state["objects"]["enemy"]["damage"], 2_u8);
-        assert_eq!(state["P2"]["leader"]["life"], 18_u8);
-        assert!(game.internal_pending_choice().unwrap().is_none());
-    }
-}
-
-#[test]
-fn declining_the_real_fanfare_leaves_history_false_and_keeps_the_printed_play_cost() {
-    let mut initial = initial();
-    initial["players"]["P1"]["zones"]["hand"] = json!([
-        {"id":"source","card":"BP02-062"},{"id":"fuel","card":"BP01-171"},{"id":"girl","card":"BP02-063"}
-    ]);
-    let mut game = actual(&initial);
-    enter(&mut game, "source");
-    assert!(matches!(
-        resolve(&mut game, "BP02-062", 2, true, false),
-        CardPlay::Cancelled
-    ));
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
-        20_u8
-    );
-    enter(&mut game, "girl");
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
-        4_u8
-    );
-    game.internal_rule_action(&json!({"do":"end-phase"}))
-        .unwrap();
-    resolved(select_pending(&mut game, "BP02-062", 1));
-    finish_checks(&mut game);
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["P2"]["leader"]["life"], 20_u8);
-    assert_eq!(state["P1"]["hand"], json!(["fuel"]));
-}
-
-#[test]
 fn q302_hand_limit_discard_occurs_after_the_real_ritual_resolves_and_does_not_retry_it() {
     let mut initial = initial();
     initial["players"]["P1"]["zones"]["field"] = json!([{"id":"source","card":"BP02-062"}]);

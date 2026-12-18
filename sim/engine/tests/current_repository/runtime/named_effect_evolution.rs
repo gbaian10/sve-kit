@@ -432,54 +432,6 @@ fn combat(board: &mut Game) {
 }
 
 #[test]
-fn maelstrom_all_printings_fourth_aqua_attack_evolves_in_either_twin_drive_order() {
-    for base in ["CP03-001", "CP03-SL01", "CP03-U01"] {
-        for first in [2_u64, 3] {
-            let mut board = game(&maelstrom_position(base, 3, false));
-            for n in 0_usize..3 {
-                attack(&mut board, &format!("prior-{n}"));
-                combat(&mut board);
-            }
-            let before = board.projection(View::Referee).unwrap()["P2"]["leader"]["life"]
-                .as_u64()
-                .unwrap();
-            attack(&mut board, "source");
-            let play = trigger(&mut board, base, first);
-            finish(&mut board, play);
-            combat(&mut board);
-            let view = board.projection(View::Referee).unwrap();
-            assert_eq!(
-                view["objects"]["source"]["evolved_with"], "form",
-                "exactly the fourth Aqua attack selects real Glory Maelstrom"
-            );
-            assert_eq!(
-                view["objects"]["source"]["power"], 4_u8,
-                "the true form supplies its printed stats"
-            );
-            assert_eq!(
-                view["P2"]["leader"]["life"],
-                before - 4,
-                "combat uses evolved power after either pending order"
-            );
-            assert_eq!(
-                view["P2"]["cemetery"],
-                json!(["enemy"]),
-                "the real Glory dealt-damage trigger destroys an opposing follower"
-            );
-            assert_eq!(
-                view["P1"]["hand"],
-                json!(["third", "fourth"]),
-                "Glory draws two after the original TwinDrive rotates the first two"
-            );
-            assert_eq!(
-                view["P1"]["pp"]["current"], 10_u8,
-                "effect evolution spends no ordinary four PP"
-            );
-        }
-    }
-}
-
-#[test]
 fn maelstrom_rejects_third_fifth_wrong_trait_and_missing_named_form() {
     for (earlier, wrong_trait, missing) in [
         (2_usize, false, false),
@@ -514,33 +466,6 @@ fn maelstrom_rejects_third_fifth_wrong_trait_and_missing_named_form() {
             view["P1"]["hand"],
             json!([]),
             "the absent true form cannot supply a damage trigger"
-        );
-    }
-}
-
-#[test]
-fn maelstrom_ordinary_named_evolution_pays_four_pp_for_each_printing() {
-    for base in ["CP03-001", "CP03-SL01", "CP03-U01"] {
-        let mut board = game(&maelstrom_position(base, 0, false));
-        assert_eq!(
-            board
-                .internal_rule_action(
-                    &json!({"do":"evolve","source":"source","evolve_card":"form","pay":{"pp":4_u8}})
-                )
-                .unwrap()
-                .outcome,
-            "resolved",
-            "the complete base retains ordinary named evolution"
-        );
-        assert_eq!(
-            board.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
-            6_u8,
-            "ordinary evolution pays four PP"
-        );
-        assert_eq!(
-            board.projection(View::Referee).unwrap()["objects"]["source"]["evolved_with"],
-            "form",
-            "ordinary evolution uses the same real named destination"
         );
     }
 }

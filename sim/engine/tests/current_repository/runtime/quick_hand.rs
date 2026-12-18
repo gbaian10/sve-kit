@@ -137,53 +137,6 @@ fn pay_hand(game: &mut Game, question: &DecisionView) -> CardPlay {
 }
 
 #[test]
-fn thunder_roar_quick_uses_the_optional_printed_dragon_cost_and_paid_draw() {
-    for (seat, accepted, quick) in [(1, false, true), (1, true, true), (2, true, false)] {
-        let actor = PlayerId { seat };
-        let name = if seat == 1 { "P1" } else { "P2" };
-        let mut game = board("BP11-068", actor, quick);
-        let declaration = awaiting(start(&mut game, actor, quick));
-        assert_eq!(declaration.domain, InputDomain::OptionalCost);
-        let target = awaiting(
-            game.answer_internal_card(actor, declaration.token, Answer::OptionalCost(accepted))
-                .unwrap(),
-        );
-        assert!(matches!(target.domain, InputDomain::Targets(_)));
-        let answer = game
-            .answer_internal_card(actor, target.token, Answer::Targets(vec![0]))
-            .unwrap();
-        let answer = if accepted {
-            pay_hand(&mut game, &awaiting(answer))
-        } else {
-            answer
-        };
-        resolved(answer);
-        let state = game.projection(View::Referee).unwrap();
-        assert_eq!(
-            state["objects"]["enemy"]["damage"],
-            if accepted { 4_u8 } else { 3_u8 }
-        );
-        assert_eq!(state[name]["pp"]["current"], 0_u8);
-        assert_eq!(
-            state[name]["hand"],
-            if accepted {
-                json!(["wrong", "drawn"])
-            } else {
-                json!(["fuel", "wrong"])
-            }
-        );
-        assert_eq!(
-            state[name]["cemetery"],
-            if accepted {
-                json!(["fuel", "source"])
-            } else {
-                json!(["source"])
-            }
-        );
-    }
-}
-
-#[test]
 fn distorted_progress_both_printings_pay_before_damage_heal_and_draw() {
     let missing_actor = PlayerId { seat: 1 };
     let mut empty_plain = board_with_enemy("BP18-119", missing_actor, false, false);

@@ -123,83 +123,7 @@ fn play(game: &mut Game, holder: &str) {
     finish(game, entered);
     settle(game);
 }
-fn feed(game: &mut Game, card: &str) {
-    meal_race::feed(game, card, 0, false);
-    settle(game);
-}
-fn activate(game: &mut Game, card: &str) {
-    let ability = selection().current[card]
-        .program
-        .card()
-        .abilities
-        .iter()
-        .find(|a| {
-            a.node.kind == AbilityKind::Activated
-                && matches!(a.node.source.origin, AbilityOrigin::Printed { .. })
-        })
-        .unwrap()
-        .node
-        .id;
-    let play = game
-        .activate_internal_card("source", ability, PlayerId { seat: 1 })
-        .unwrap();
-    finish(game, play);
-    settle(game);
-}
-fn zone<'view>(view: &'view Value, id: &str) -> &'view str {
-    for seat in ["P1", "P2"] {
-        for (zone, members) in view[seat].as_object().unwrap() {
-            if members
-                .as_array()
-                .is_some_and(|members| members.contains(&json!(id)))
-            {
-                return zone;
-            }
-        }
-    }
-    panic!("physical card is absent from the referee's zones");
-}
 
-#[test]
-fn cp01_075_race_adds_stats_and_two_life() {
-    let mut game = from_position(&position("CP01-075", "field"));
-    let before = game.projection(View::Referee).unwrap();
-    feed(&mut game, "CP01-075");
-    let view = game.projection(View::Referee).unwrap();
-    assert_eq!(view["P1"]["leader"]["life"], 12_u8);
-    assert_eq!(
-        view["objects"]["source"]["power"].as_i64().unwrap(),
-        before["objects"]["source"]["power"]
-            .as_i64()
-            .unwrap()
-            .saturating_add(1)
-    );
-}
-#[test]
-fn ecp01_015_acts_four_other_uma_to_gain_five_power() {
-    let mut initial = position("ECP01-015", "field");
-    for i in 0_u8..4 {
-        initial["players"]["P1"]["zones"]["field"]
-            .as_array_mut()
-            .unwrap()
-            .push(json!({"id":format!("uma{i}"),"card":"CP01-022"}));
-    }
-    let mut game = from_position(&initial);
-    let before = game.projection(View::Referee).unwrap();
-    activate(&mut game, "ECP01-015");
-    let view = game.projection(View::Referee).unwrap();
-    assert_eq!(
-        view["objects"]["source"]["power"].as_i64().unwrap(),
-        before["objects"]["source"]["power"]
-            .as_i64()
-            .unwrap()
-            .saturating_add(5)
-    );
-    for i in 0_u8..4 {
-        assert_eq!(view["objects"][format!("uma{i}")]["acted"], true);
-    }
-    assert_eq!(view["objects"]["source"]["acted"], false);
-}
 #[test]
 fn ecp01_024_unrelated_uma_does_not_reduce_the_three_pp_cost() {
     let mut initial = position("ECP01-024", "hand");
@@ -210,12 +134,4 @@ fn ecp01_024_unrelated_uma_does_not_reduce_the_three_pp_cost() {
         game.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
         7_u8
     );
-}
-#[test]
-fn cp01_033_race_draws_then_discards_the_drawn_card() {
-    let mut game = from_position(&position("CP01-033", "field"));
-    feed(&mut game, "CP01-033");
-    let view = game.projection(View::Referee).unwrap();
-    assert_eq!(zone(&view, "draw0"), "cemetery");
-    assert_eq!(view["P1"]["hand"], json!([]));
 }

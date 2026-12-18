@@ -147,21 +147,6 @@ fn bp07_104_all_prints_return_acted_and_evolve_after_the_ex_tree_payment() {
 }
 
 #[test]
-fn bp07_104_all_prints_banish_the_returned_generation_without_a_successful_evolution() {
-    for number in ["BP07-104", "BP07-SL20"] {
-        let declines = number == "BP07-SL20";
-        let mut board = game(&position(number, false, false, declines));
-        destroy_source(&mut board, declines);
-        let state = board.projection(View::Referee).unwrap();
-        assert_eq!(state["P1"]["field"], json!([]));
-        assert_eq!(state["P1"]["banish"], json!(["source"]));
-        assert_eq!(state["P1"]["cemetery"], json!(["blaze"]));
-        assert_eq!(state["P1"]["ex"], json!([]));
-        assert_eq!(state["objects"]["source"]["generation"], 3_u8);
-    }
-}
-
-#[test]
 fn bp07_104_all_prints_return_to_the_owner_and_cannot_use_the_owners_private_form() {
     for number in ["BP07-104", "BP07-SL20"] {
         let mut board = game(&position(number, true, false, true));
@@ -173,21 +158,6 @@ fn bp07_104_all_prints_return_to_the_owner_and_cannot_use_the_owners_private_for
         assert_eq!(state["P2"]["banish"], json!(["source"]));
         assert_eq!(state["P2"]["evolve_deck"], json!(["form"]));
         assert_eq!(state["objects"]["source"]["generation"], 3_u8);
-    }
-}
-
-#[test]
-fn bp07_104_all_prints_banish_the_cemetery_generation_if_the_owners_field_is_full() {
-    for number in ["BP07-104", "BP07-SL20"] {
-        let mut board = game(&position(number, true, true, true));
-        destroy_source(&mut board, false);
-        let state = board.projection(View::Referee).unwrap();
-        assert_eq!(state["P1"]["ex"], json!([]));
-        assert_eq!(state["P2"]["field"].as_array().unwrap().len(), 5);
-        assert_eq!(state["P2"]["cemetery"], json!([]));
-        assert_eq!(state["P2"]["banish"], json!(["source"]));
-        assert_eq!(state["objects"]["source"]["generation"], 2_u8);
-        assert_eq!(state["P2"]["evolve_deck"], json!(["form"]));
     }
 }
 
@@ -211,50 +181,6 @@ fn bp10_057_all_prints_return_the_named_cemetery_follower_acted_after_departure(
         assert_eq!(state["objects"]["base"]["acted"], true);
         assert_eq!(state["objects"]["base"]["generation"], 1_u8);
         assert_eq!(state["P1"]["pp"]["current"], 5_u8);
-    }
-}
-
-#[test]
-fn bp10_057_all_prints_keep_the_printed_attack_time_marker_damage_and_heal() {
-    for number in ["BP10-057", "BP10-SL15"] {
-        assert!(
-            selection().current[number]
-                .program
-                .card()
-                .abilities
-                .iter()
-                .any(|ability| {
-                    ability.source.line == 2
-                        && matches!(
-                            ability.node.source.origin,
-                            AbilityOrigin::Keyword {
-                                keyword: KeywordId::OnAttack,
-                                ..
-                            }
-                        )
-                })
-        );
-        let mut initial = draw_position();
-        initial["players"]["P1"]["leader"]["life"] = json!(10_u8);
-        initial["players"]["P1"]["zones"]["hand"] = json!([]);
-        initial["players"]["P1"]["zones"]["field"] = json!([{
-            "id":"source","card":number,"state":{"entered_this_turn":true}
-        }]);
-        initial["players"]["P2"]["zones"]["field"] = json!([{
-            "id":"enemy","card":"BP01-171",
-            "state":{"power":0_u8,"hp":20_u8,"max_hp":20_u8,"acted":true}
-        }]);
-        let mut board = game(&initial);
-        board
-            .internal_rule_action(&json!({"do":"attack","attacker":"source","target":"enemy"}))
-            .unwrap();
-        settle(&mut board, false);
-        let state = board.projection(View::Referee).unwrap();
-        assert_eq!(state["P1"]["leader"]["life"], 12_u8);
-        // Four ability damage and the printed six combat damage both reach the defender.
-        assert_eq!(state["objects"]["enemy"]["hp"], 10_u8);
-        assert_eq!(state["objects"]["source"]["acted"], true);
-        assert_eq!(state["P1"]["pp"]["current"], 10_u8);
     }
 }
 

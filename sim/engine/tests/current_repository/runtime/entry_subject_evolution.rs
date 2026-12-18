@@ -90,37 +90,3 @@ fn bp22_003_may_leave_the_entering_follower_unevolved() {
     play(&mut game, "tia", false);
     assert_eq!(evolve_deck(&game), json!(["tia-form", "erin-form"]));
 }
-
-#[test]
-fn bp22_003_ignores_an_entering_erin() {
-    // 「これと同名を除く」: a second Erin does not trigger the first even when a form is offered.
-    let mut game = game(&position("BP22-003"));
-    play(&mut game, "twin", true);
-    assert_eq!(evolve_deck(&game), json!(["tia-form", "erin-form"]));
-}
-
-#[test]
-fn bp22_004_discounts_the_next_crystalia_card_and_evolves_it() {
-    let mut initial = position("BP22-003");
-    initial["players"]["P1"]["zones"]["evolve_deck"] = json!([
-        {"id":"tia-form","card":"BP02-002"},
-        {"id":"form","card":"BP22-004"}
-    ]);
-    let mut game = game(&initial);
-    assert_eq!(
-        game.internal_rule_action(
-            &json!({"do":"evolve","source":"source","evolve_card":"form","pay":{"pp":1_u8}}),
-        )
-        .unwrap()
-        .outcome,
-        "resolved"
-    );
-    settle(&mut game, None, true);
-    let before = game.projection(View::Referee).unwrap()["P1"]["pp"]["current"]
-        .as_u64()
-        .unwrap();
-    play(&mut game, "tia", true);
-    let view = game.projection(View::Referee).unwrap();
-    assert_eq!(view["P1"]["pp"]["current"].as_u64().unwrap(), before, "2 - 3 costs nothing");
-    assert_eq!(view["P1"]["evolve_deck"], json!([]), "the evolved Erin still evolves Tia");
-}

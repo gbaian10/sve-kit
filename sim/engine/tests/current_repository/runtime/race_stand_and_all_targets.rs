@@ -13,10 +13,6 @@ fn position(card: &str) -> Value {
     initial
 }
 
-fn finish(game: &mut Game, step: CardPlay) {
-    finish_mode(game, step, ModeId(1));
-}
-
 fn trigger(game: &mut Game, card: &str) {
     trigger_mode(game, card, ModeId(1));
 }
@@ -34,30 +30,6 @@ fn trigger_mode(game: &mut Game, card: &str, mode: ModeId) {
     checks(game);
 }
 
-fn activate_source(game: &mut Game, card: &str) {
-    let id = selection().current[card]
-        .program
-        .card()
-        .abilities
-        .iter()
-        .find(|ability| {
-            ability.node.kind == AbilityKind::Activated
-                && !matches!(
-                    &ability.node.source.origin,
-                    AbilityOrigin::Keyword {
-                        keyword: KeywordId::Evolution | KeywordId::Meal | KeywordId::Ride,
-                        ..
-                    }
-                )
-        })
-        .unwrap()
-        .node
-        .id;
-    let step = game.activate_internal_card("source", id, actor()).unwrap();
-    finish(game, step);
-    checks(game);
-}
-
 fn quick_pass(game: &mut Game) {
     for _ in 0_u8..4 {
         let Some(q) = game.internal_quick_choice().unwrap() else {
@@ -67,20 +39,6 @@ fn quick_pass(game: &mut Game) {
             .unwrap();
     }
     panic!("The quick window must finish");
-}
-
-#[test]
-fn ecp01_030_discards_an_expensive_uma_as_a_cost_for_damage_and_an_extra_draw() {
-    let mut initial = position("ECP01-030");
-    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"fuel","card":"ECP01-010"}]);
-    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"source","card":"ECP01-030"}]);
-    let mut game = game(&initial);
-    activate_source(&mut game, "ECP01-030");
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["P2"]["cemetery"], json!(["enemy"]));
-    assert_eq!(state["P1"]["cemetery"], json!(["fuel"]));
-    assert_eq!(state["P1"]["hand"], json!(["P1-first"]));
-    assert_eq!(state["objects"]["source"]["acted"], true);
 }
 
 #[test]

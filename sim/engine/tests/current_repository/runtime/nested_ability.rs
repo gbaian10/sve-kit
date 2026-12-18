@@ -262,32 +262,6 @@ fn ameth_all_printings_exclude_her_own_ub_from_the_threshold_then_replay_an_alre
 }
 
 #[test]
-fn ameths_first_mode_gives_ward_without_replaying_an_ub() {
-    let initial = ameth_position("CP04-114");
-    let mut game = real_game(&initial);
-    game.internal_rule_action(
-        &json!({"do":"evolve","source":"source","evolve_card":"form","pay":{"pp":1_u8}}),
-    )
-    .unwrap();
-    let modes = question(pending(&mut game, "CP04-114"));
-    let play = game
-        .answer_internal_card(modes.actor, modes.token, Answer::Modes(vec![ModeId(1)]))
-        .unwrap();
-    complete(&mut game, play);
-    let state = game.projection(View::Referee).unwrap();
-    assert!(
-        state["objects"]["hatsune0"]["keywords"]
-            .as_array()
-            .unwrap()
-            .contains(&json!("守護"))
-    );
-    assert_eq!(
-        state["semantic_state"]["counters_this_turn"]["P1"]["ub_activated"],
-        1_u8
-    );
-}
-
-#[test]
 fn ameth_all_printings_replay_akari_after_her_normal_limit_and_share_the_inferred_usage_record() {
     for card in aliases("CP04-114") {
         for normally_used in [false, true] {

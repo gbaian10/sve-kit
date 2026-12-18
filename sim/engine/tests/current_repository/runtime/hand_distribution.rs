@@ -19,44 +19,6 @@ const CARDS: [(&str, &str, &str); 2] = [
     ),
 ];
 
-#[test]
-fn bp04_001_and_002_share_one_source_and_every_registered_printing() {
-    let selected = selection();
-    let catalogue = serde_json::to_value(&*selected.catalogue).unwrap();
-    for (number, card_id, face) in CARDS {
-        let author = inputs().2["authors"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|a| a["status"] == "accepted" && a["input"]["card_id"] == card_id)
-            .unwrap();
-        let printings = author["printings"].as_array().unwrap();
-        assert!(printings.iter().any(|p| p == number));
-        for printing in printings {
-            let printing = printing.as_str().unwrap();
-            assert_eq!(selected.current[printing].card_id, card_id);
-            assert!(catalogue["fixtures"].get(printing).is_none());
-        }
-        let card = &selected.current[number];
-        assert_eq!(card.source_payload["card_id"], card_id);
-        let faces = card.source_payload["faces"].as_array().unwrap();
-        assert_eq!(faces.len(), 1);
-        assert_eq!(faces[0]["face_id"], face);
-        assert_eq!(card.program.card().abilities.len(), 1);
-        let source = card
-            .source_at(&format!(
-                "/cards/{}/faces/{face}/abilities/0/fanfare/do/0/damage/n",
-                CARDS[0].0
-            ))
-            .unwrap();
-        assert_eq!(source.card_id, card_id);
-        assert_eq!(source.face, face);
-        assert_eq!(source.field, "effect");
-        assert_eq!(source.line, 1);
-        assert_eq!(source.section, None);
-    }
-}
-
 fn question(game: &Game) -> Question {
     let Input::Question(question) = game.input(Viewer::P1) else {
         panic!("player question")

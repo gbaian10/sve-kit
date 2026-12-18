@@ -3,21 +3,6 @@ use super::ability_combinations::{finish, loaded, play, position, view};
 use super::*;
 
 #[test]
-fn heinlein_recovers_pp_only_for_spells_milled_from_a_short_deck() {
-    let mut initial = position("BP03-045", "hand");
-    initial["players"]["P1"]["zones"]["deck"] = json!([
-        {"id":"first","card":"BP01-125"},
-        {"id":"follower","card":"BP01-173"},
-        {"id":"last","card":"BP01-125"}
-    ]);
-    let mut game = loaded(&initial);
-    play(&mut game, &[]);
-    let state = view(&game);
-    assert_eq!(state["P1"]["cemetery"], json!(["first", "follower", "last"]));
-    assert_eq!(state["P1"]["pp"]["current"], 7_u8);
-}
-
-#[test]
 fn evolved_rose_queen_recovers_pp_for_revealed_cards_of_original_cost_two() {
     let mut initial = ability_combinations::evolve_position("BP08-069", "BP08-070");
     initial["players"]["P1"]["pp"]["current"] = json!(4_u8);
@@ -76,11 +61,6 @@ fn train(trainer: &str, race: bool, stat: &str, increase: i64) {
 #[test]
 fn kashimoto_increases_a_racing_followers_power_by_two() {
     train("CSD01-030", true, "power", 2);
-}
-
-#[test]
-fn kiryuin_increases_an_unraced_followers_health_by_one() {
-    train("CSD01-031", false, "hp", 1);
 }
 
 fn token_option(

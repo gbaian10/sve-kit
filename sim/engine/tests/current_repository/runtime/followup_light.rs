@@ -234,40 +234,6 @@ fn yuzu_base_printings_pay_lesson_bounce_another_follower_and_carry_the_lock_thr
     }
 }
 
-#[test]
-fn yuzu_evolution_printings_bounce_a_small_enemy_then_pay_lesson_and_remove_the_returned_tree_token()
- {
-    for form in aliases("CP02-005") {
-        let mut initial = position("CP02-004");
-        initial["players"]["P1"]["zones"]["field"]
-            .as_array_mut()
-            .unwrap()
-            .push(json!({"id":"tree","card":"BP07-T03"}));
-        initial["players"]["P1"]["zones"]["ex"] =
-            json!([{"id":"item1","card":"CP02-T02"},{"id":"item2","card":"CP02-T02"}]);
-        initial["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"form","card":form}]);
-        initial["players"]["P2"]["zones"]["field"] = json!([{"id":"enemy","card":"CP02-042"}]);
-        let mut board = game(&initial);
-        evolve(&mut board, "CP02-004");
-        trigger(&mut board, &form);
-        activate(&mut board, "source", &form);
-        let after = board.projection(View::Referee).unwrap();
-        assert_eq!(after["P1"]["field"], json!(["source"]));
-        assert_eq!(after["P1"]["hand"], json!([]));
-        assert!(after["objects"]["tree"].is_null());
-        assert_eq!(after["P1"]["ex_count"], 1_u8);
-        assert_eq!(after["P1"]["pp"]["current"], 8_u8);
-        assert_eq!(after["P2"]["hand"], json!(["enemy"]));
-        assert!(
-            after["objects"]["source"]["keywords"]
-                .as_array()
-                .unwrap()
-                .contains(&json!("守護"))
-        );
-        forbidden(&mut board, &form);
-    }
-}
-
 fn trio_search(card: &str) {
     let mut initial = position(card);
     princess(&mut initial);

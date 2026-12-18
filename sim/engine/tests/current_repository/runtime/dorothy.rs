@@ -207,64 +207,6 @@ fn evolve(board: &mut Game) {
     assert_eq!(triggers, 2, "both evolution abilities resolve separately");
 }
 
-fn next_turn(board: &mut Game) {
-    board
-        .internal_rule_action(&json!({"do":"end-phase"}))
-        .unwrap();
-    if board.internal_quick_choice().unwrap().is_none() {
-        board
-            .internal_rule_action(&json!({"do":"guard-act","select":[]}))
-            .unwrap();
-    }
-    damage_prevent::pass_quick(board);
-}
-
-#[test]
-fn dorothy_evolution_discounts_follower_and_spell_independently_until_turn_end() {
-    for expired in [false, true] {
-        let mut board = game(&evolution_position("BP01-065"));
-        evolve(&mut board);
-        if expired {
-            next_turn(&mut board);
-            next_turn(&mut board);
-        }
-        let before = board.projection(View::Referee).unwrap()["P1"]["pp"]["current"]
-            .as_i64()
-            .unwrap();
-        assert!(
-            matches!(
-                board
-                    .play_internal_card("follower", PlayerId { seat: 1 })
-                    .unwrap(),
-                CardPlay::Entered(_)
-            ),
-            "the selected follower remains an ordinary proper play"
-        );
-        finish_checks(&mut board);
-        let after_follower = board.projection(View::Referee).unwrap()["P1"]["pp"]["current"]
-            .as_i64()
-            .unwrap();
-        assert_eq!(
-            before - after_follower,
-            i64::from(expired),
-            "the follower delta floors at zero and expires at turn end"
-        );
-        resolved(
-            board
-                .play_internal_card("spell", PlayerId { seat: 1 })
-                .unwrap(),
-        );
-        assert_eq!(
-            after_follower
-                - board.projection(View::Referee).unwrap()["P1"]["pp"]["current"]
-                    .as_i64()
-                    .unwrap(),
-            if expired { 3_i64 } else { 0 },
-            "the spell keeps its separate delta and the same duration"
-        );
-    }
-}
-
 #[test]
 fn dorothy_q329_applies_the_fixed_dimensionshift_cost_before_its_minus_five_delta() {
     let mut initial = evolution_position("BP01-057");

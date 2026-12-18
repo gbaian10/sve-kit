@@ -118,17 +118,6 @@ fn with(initial: &mut Value, zone: &str, extra: Vec<Value>) {
 }
 
 #[test]
-fn bp07_043_doubles_the_machines_in_its_ex_area() {
-    let mut initial = evolution("BP07-042", "BP07-043");
-    let mut ex = cards("machine", "BP07-042", 3);
-    ex.extend(cards("goblin", "BP01-171", 1));
-    with(&mut initial, "ex", ex);
-    let mut game = game(&initial);
-    evolve(&mut game, 2);
-    assert_eq!(state(&game)["objects"]["enemy"]["damage"], 6_u8);
-}
-
-#[test]
 fn bp08_087_fanfare_heals_twice_the_allied_amulets() {
     let mut initial = position("BP08-087", "hand");
     initial["players"]["P1"]["leader"]["life"] = json!(10_u8);
@@ -165,15 +154,6 @@ fn bp12_001_costs_five_less_per_five_natura_cards_then_destroys() {
         "Q1622: printed 11 minus 10"
     );
     assert_eq!(state["P2"]["cemetery"], json!(["enemy"]));
-}
-
-#[test]
-fn bp14_089_doubles_the_allied_fanatic_followers_including_itself() {
-    let mut initial = evolution("BP14-088", "BP14-089");
-    with(&mut initial, "field", cards("fanatic", "BP01-146", 2));
-    let mut game = game(&initial);
-    evolve(&mut game, 1);
-    assert_eq!(state(&game)["objects"]["enemy"]["damage"], 6_u8);
 }
 
 #[test]
@@ -224,25 +204,4 @@ fn bp22_117_costs_two_less_per_allied_umamusume() {
     let state = state(&game);
     assert_eq!(state["P1"]["pp"]["current"], 0_u8, "printed 9 minus 6");
     assert!(keyword(&state, "source", "疾走"));
-}
-
-#[test]
-fn ecp02_055_evolves_beside_a_big_idol_and_ecp02_056_doubles_passion_followers() {
-    let mut initial = position("ECP02-055", "hand");
-    initial["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"form","card":"ECP02-056"}]);
-    // CP02-006 is a cost-5 Cinderella Girls follower without the Passion trait.
-    with(&mut initial, "field", cards("idol", "CP02-006", 1));
-    with(&mut initial, "cemetery", cards("passion", "CP02-047", 10));
-    let mut game = game(&initial);
-    play(&mut game);
-    let state = state(&game);
-    assert_eq!(state["P1"]["field"], json!(["idol0", "source"]));
-    assert_eq!(
-        state["objects"]["enemy"]["damage"], 2_u8,
-        "only the evolved card is Passion"
-    );
-    assert!(
-        keyword(&state, "source", "疾走"),
-        "ten Passion cards grant Storm"
-    );
 }

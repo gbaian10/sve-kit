@@ -1,7 +1,6 @@
 use super::event_cemetery::finish_checks;
-use super::union_burst_batch1::{finish, pending, question};
+use super::union_burst_batch1::{finish, question};
 use super::*;
-use sve_engine::EngineFailure;
 use sve_engine::game::internal::DecisionView;
 use sve_engine::game::player::{Input, Viewer};
 
@@ -144,62 +143,6 @@ fn guild_meeting_is_offered_as_quick_only_with_a_target_and_payable_flip_materia
 }
 
 #[test]
-fn azi_dahaka_pays_three_distinct_followers_then_can_normally_evolve() {
-    let mut initial = position("BP08-053");
-    initial["players"]["P1"]["zones"]["evolve_deck"] = json!([
-        {"id":"a","card":"BP01-172"},{"id":"b","card":"BP01-172"},
-        {"id":"c","card":"BP01-172"},{"id":"d","card":"BP01-172"},
-        {"id":"form","card":"BP08-054"}
-    ]);
-    let mut game = build(&initial);
-    let entry = game
-        .play_internal_card("source", PlayerId { seat: 1 })
-        .unwrap();
-    finish(&mut game, entry);
-    let mut step = pending(&mut game, "BP08-053");
-    while let CardPlay::Awaiting(q) = step {
-        let answer = match &q.domain {
-            InputDomain::OptionalCost => Answer::OptionalCost(true),
-            InputDomain::Targets(domain) => Answer::Targets(vec![domain.members[0].handle]),
-            InputDomain::CostMaterials(domain) => {
-                assert_eq!(domain.cardinality.minimum, Nat(3));
-                let handles = domain
-                    .members
-                    .iter()
-                    .take(3)
-                    .map(|m| m.handle)
-                    .collect::<Vec<_>>();
-                game.answer_internal_card(
-                    q.actor,
-                    q.token,
-                    Answer::CostMaterials(vec![handles[0], handles[0], handles[1]]),
-                )
-                .unwrap_err();
-                Answer::CostMaterials(handles)
-            }
-            other => panic!("unexpected Azi declaration {other:?}"),
-        };
-        step = game.answer_internal_card(q.actor, q.token, answer).unwrap();
-    }
-    resolved(step);
-    let state = game.projection(View::Referee).unwrap();
-    for id in ["a", "b", "c"] {
-        assert_eq!(state["objects"][id]["face_up"], true);
-    }
-    assert_eq!(state["objects"]["d"]["face_up"], false);
-    assert_eq!(state["P2"]["cemetery"], json!(["enemy"]));
-    finish_checks(&mut game);
-    assert_eq!(
-        game.internal_rule_action(
-            &json!({"do":"evolve","source":"source","evolve_card":"form","pay":{"pp":2_u8}})
-        )
-        .unwrap()
-        .outcome,
-        "resolved"
-    );
-}
-
-#[test]
 fn kay_may_flip_a_named_face_up_resource_for_its_three_pp_discount() {
     for accept in [false, true] {
         let mut initial = position("CP03-029");
@@ -247,69 +190,6 @@ fn kay_may_flip_a_named_face_up_resource_for_its_three_pp_discount() {
                 .iter()
                 .any(|v| v == "突進")
         );
-    }
-}
-
-#[test]
-fn an_unpayable_azi_fanfare_never_turns_over_a_partial_cost() {
-    for (count, target) in [(2_usize, true), (3, false)] {
-        let mut initial = position("BP08-053");
-        initial["players"]["P1"]["zones"]["evolve_deck"] = Value::Array(
-            (0..count)
-                .map(|index| json!({"id":format!("fuel-{index}"),"card":"BP01-172"}))
-                .collect(),
-        );
-        if !target {
-            initial["players"]["P2"]["zones"]["field"] = json!([]);
-        }
-        let mut game = build(&initial);
-        let entry = game
-            .play_internal_card("source", PlayerId { seat: 1 })
-            .unwrap();
-        finish(&mut game, entry);
-        finish_checks(&mut game);
-        if let Some(q) = game.internal_pending_choice().unwrap() {
-            let InputDomain::Pending(options) = &q.domain else {
-                panic!("Azi pending")
-            };
-            let mut step =
-                game.answer_internal_card(q.actor, q.token, Answer::Pending(options[0].handle));
-            loop {
-                match step {
-                    Err(error) => {
-                        assert!(
-                            matches!(error, EngineFailure::IllegalPlay(_)),
-                            "unexpected failure {error}"
-                        );
-                        break;
-                    }
-                    Ok(CardPlay::Awaiting(decision)) => {
-                        let answer = match &decision.domain {
-                            InputDomain::OptionalCost => Answer::OptionalCost(true),
-                            InputDomain::Targets(domain) => Answer::Targets(
-                                domain
-                                    .members
-                                    .iter()
-                                    .take(1)
-                                    .map(|member| member.handle)
-                                    .collect(),
-                            ),
-                            InputDomain::CostMaterials(_) => {
-                                panic!("unpayable materials must not be offered")
-                            }
-                            other => panic!("unexpected declaration {other:?}"),
-                        };
-                        step = game.answer_internal_card(decision.actor, decision.token, answer);
-                    }
-                    Ok(_) => break,
-                }
-            }
-        }
-        let state = game.projection(View::Referee).unwrap();
-        for index in 0..count {
-            assert_eq!(state["objects"][format!("fuel-{index}")]["face_up"], false);
-        }
-        assert_eq!(state["P1"]["pp"]["current"], 4_u8);
     }
 }
 

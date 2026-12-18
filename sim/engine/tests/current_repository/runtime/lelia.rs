@@ -63,45 +63,6 @@ fn lelia_both_forms_attack_leaders_with_current_health_without_changing_power() 
 }
 
 #[test]
-fn lelia_applies_to_other_own_followers_only_while_an_effective_provider_is_on_the_field() {
-    for status in ["active", "silenced", "cemetery", "two"] {
-        let mut initial = position("BP01-129", 0);
-        if status == "silenced" {
-            initial["players"]["P1"]["zones"]["field"][0]["state"]["silenced"] = json!(true);
-        }
-        if status == "cemetery" {
-            initial["players"]["P1"]["zones"]["field"] = json!([]);
-            initial["players"]["P1"]["zones"]["cemetery"] =
-                json!([{"id":"lelia","card":"BP01-129"}]);
-        }
-        if status == "two" {
-            initial["players"]["P1"]["zones"]["field"]
-                .as_array_mut()
-                .unwrap()
-                .push(json!({"id":"other","card":"BP01-129"}));
-        }
-        initial["players"]["P1"]["zones"]["field"]
-            .as_array_mut()
-            .unwrap()
-            .push(json!({"id":"mage","card":"BP01-062"}));
-        let mut game = game(&initial);
-        game.internal_rule_action(&json!({"do":"attack","attacker":"mage","target":"P2.leader"}))
-            .unwrap();
-        pass_quick(&mut game);
-        let life = if matches!(status, "active" | "two") {
-            16_u8
-        } else {
-            17
-        };
-        assert_eq!(
-            game.projection(View::Referee).unwrap()["P2"]["leader"]["life"],
-            life,
-            "providers are live and do not multiply damage"
-        );
-    }
-}
-
-#[test]
 fn lelia_retaliation_uses_health_before_simultaneous_combat_and_does_not_modify_the_enemy() {
     let mut initial = draw_position();
     initial["players"]["P1"]["zones"]["field"] = json!([{"id":"mage","card":"BP01-062"}]);

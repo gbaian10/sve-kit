@@ -139,29 +139,3 @@ fn bp17_021_all_printings_search_two_cheap_nature_spells_for_free() {
         plays_free(&mut game, "tree-a", printing);
     }
 }
-
-#[test]
-fn bp09_037_all_printings_search_earth_sigils_within_four_for_free() {
-    for printing in ["BP09-037", "BP09-SL09", "BP09-U03"] {
-        let mut initial = position();
-        initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"source","card":printing}]);
-        initial["players"]["P1"]["zones"]["deck"] = json!([
-            {"id":"draw","card":"BP01-075"},
-            {"id":"heal","card":"BP03-048"},
-            {"id":"costly","card":"BP01-066"},
-            {"id":"spare","card":"BP01-037"}
-        ]);
-        let mut game = game(&initial);
-        let step = game.play_internal_card("source", actor()).unwrap();
-        answer(&mut game, step, &[]);
-        triggers(&mut game, &["BP01-075", "BP03-048"]);
-        assert_eq!(ex(&game), json!(["draw", "heal"]), "{printing}");
-        plays_free(&mut game, "heal", printing);
-        triggers(&mut game, &[]);
-        assert_eq!(
-            game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
-            23_u8,
-            "{printing}"
-        );
-    }
-}

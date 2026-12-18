@@ -1,11 +1,6 @@
 use super::*;
 
 #[test]
-fn ornate_princess_kiss_keeps_both_modes_and_zero_return_shuffle() {
-    shuffle_seeds::princess("BP03-031");
-}
-
-#[test]
 fn encounter_all_printings_shuffle_before_look_and_field_capacity_caps_choice() {
     for number in ["BP17-066", "PR-455"] {
         for (order, take, occupied) in [

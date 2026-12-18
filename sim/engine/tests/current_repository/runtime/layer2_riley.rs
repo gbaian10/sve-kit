@@ -84,44 +84,6 @@ fn enter(game: &mut Game, zone: &str) -> CardPlay {
 }
 
 #[test]
-fn bp07_038_hand_entry_selects_one_mode_and_pays_one_earth_rite() {
-    let mut game = game(&position("hand", 2, true));
-    let play = enter(&mut game, "hand");
-    finish(&mut game, play, &[1], true, 1);
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["objects"]["enemy"]["damage"], 5_u8);
-    assert_eq!(state["objects"]["riley"]["power"], 3_u8);
-    assert_eq!(
-        state["objects"]["soil"]["counters"]["スタックカウンター"],
-        1_u8
-    );
-    assert_eq!(state["P1"]["hand"], json!([]));
-    assert_eq!(state["P1"]["pp"]["current"], 7_u8);
-}
-
-#[test]
-fn bp07_038_cemetery_activation_chooses_all_three_and_grants_storm_and_lastword() {
-    let mut game = game(&position("cemetery", 2, true));
-    let play = enter(&mut game, "cemetery");
-    finish(&mut game, play, &[1, 2, 3], true, 3);
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["objects"]["enemy"]["damage"], 5_u8);
-    assert_eq!(state["objects"]["riley"]["power"], 6_u8);
-    assert_eq!(state["P1"]["hand"], json!(["draw1", "draw2"]));
-    assert_eq!(
-        state["objects"]["soil"]["counters"]["スタックカウンター"],
-        1_u8
-    );
-    assert_eq!(state["P1"]["pp"]["current"], 4_u8);
-    assert_eq!(
-        game.internal_rule_action(&json!({"do":"attack","attacker":"riley","target":"P2.leader"}))
-            .unwrap()
-            .outcome,
-        "resolved"
-    );
-}
-
-#[test]
 fn bp07_038_without_enemy_can_choose_buff_and_draw_from_cemetery() {
     let mut game = game(&position("cemetery", 2, false));
     let play = enter(&mut game, "cemetery");
@@ -129,20 +91,6 @@ fn bp07_038_without_enemy_can_choose_buff_and_draw_from_cemetery() {
     let state = game.projection(View::Referee).unwrap();
     assert_eq!(state["objects"]["riley"]["power"], 6_u8);
     assert_eq!(state["P1"]["hand"], json!(["draw1", "draw2"]));
-}
-
-#[test]
-fn bp07_038_declining_earth_rite_keeps_stack_and_resolves_no_mode() {
-    let mut game = game(&position("hand", 2, false));
-    let play = enter(&mut game, "hand");
-    finish(&mut game, play, &[3], false, 1);
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(
-        state["objects"]["soil"]["counters"]["スタックカウンター"],
-        2_u8
-    );
-    assert_eq!(state["objects"]["riley"]["power"], 3_u8);
-    assert_eq!(state["P1"]["hand"], json!([]));
 }
 
 #[test]

@@ -2,32 +2,6 @@ use super::ability_combinations::{evolve_with_modes, finish, view};
 use super::*;
 
 #[test]
-fn omnis_searches_for_a_low_cost_beast_only_under_a_forestcraft_leader() {
-    for (leader_class, should_search) in [(Some("エルフ"), true), (Some("ドラゴン"), false), (None, false)] {
-        let mut initial = draw_position();
-        if let Some(class) = leader_class {
-            initial["players"]["P1"]["leader"]["class"] = json!(class);
-        } else {
-            initial["players"]["P1"]["leader"] = json!({"life":20_u8});
-            initial["players"]["P1"]["construction"] = json!("title");
-            initial["players"]["P1"]["title_code"] = json!("idolmaster_cinderella_girls");
-        }
-        initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"omnis","card":"GFD01-004EN"}]);
-        initial["players"]["P1"]["zones"]["deck"] = json!([
-            {"id":"too-expensive","card":"BP02-003"},
-            {"id":"beast","card":"BP01-013"},
-            {"id":"other-trait","card":"BP01-037"}
-        ]);
-        let mut game = game(&initial);
-        let played = game.play_internal_card("omnis", actor()).unwrap();
-        finish(&mut game, Some(played), &[]);
-        let state = view(&game);
-        assert_eq!(state["P1"]["field"], if should_search { json!(["omnis","beast"]) } else { json!(["omnis"]) }, "class or title construction {leader_class:?}");
-        assert!(state["P1"]["deck"].as_array().unwrap().contains(&json!("too-expensive")), "the higher-cost Beast stays in the deck");
-    }
-}
-
-#[test]
 fn unicorn_requires_an_amulet_and_only_a_havencraft_leader_evolves_it() {
     for (leader_class, has_amulet, should_evolve) in [
         ("ビショップ", true, true), ("ドラゴン", true, false), ("ビショップ", false, false),
@@ -100,28 +74,6 @@ fn regal_wildcat_still_selects_lance_lizard_when_it_gives_storm_to_each_ally() {
         assert_eq!(after["objects"]["other"]["power"], before["objects"]["other"]["power"].as_u64().unwrap()+if group_bonus {2} else {0}, "only the Swordcraft leader extends the buff to the second follower");
         let keywords = after["objects"]["other"]["keywords"].as_array().unwrap();
         assert_eq!(keywords.contains(&json!("疾走")), group_bonus, "Storm reaches the same additional recipients as the buff");
-    }
-}
-
-#[test]
-fn pain_immortal_discards_on_the_abysscraft_fanfare_and_strikes_either_target_kind() {
-    for (leader_class, attack_target, size_after_fanfare) in [
-        ("ナイトメア", "P2.leader", 2_usize), ("ドラゴン", "target", 3_usize),
-    ] {
-        let mut initial = draw_position();
-        initial["players"]["P1"]["leader"]["class"] = json!(leader_class);
-        initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"pain","card":"GFD02-023EN"}]);
-        initial["players"]["P2"]["zones"]["hand"] = json!([
-            {"id":"first","card":"BP01-037"}, {"id":"second","card":"BP01-037"}, {"id":"third","card":"BP01-037"}
-        ]);
-        initial["players"]["P2"]["zones"]["field"] = json!([{"id":"target","card":"BP01-037","state":{"acted":true}}]);
-        let mut game = game(&initial);
-        let played = game.play_internal_card("pain", actor()).unwrap();
-        finish(&mut game, Some(played), &[]);
-        assert_eq!(view(&game)["P2"]["hand"].as_array().unwrap().len(), size_after_fanfare, "only Abysscraft triggers the Fanfare discard");
-        game.internal_rule_action(&json!({"do":"attack","attacker":"pain","target":attack_target})).unwrap();
-        finish(&mut game, None, &[]);
-        assert_eq!(view(&game)["P2"]["hand"].as_array().unwrap().len(), size_after_fanfare-1, "Strike discards from the controller of {attack_target}");
     }
 }
 

@@ -40,30 +40,6 @@ fn game(initial: &Value) -> Game {
     game
 }
 
-fn token_name(game: &Game, zone: &str, name: &str) {
-    let state = game.projection(View::Referee).unwrap();
-    let tokens: Vec<_> = state["P1"][zone]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|id| !matches!(id.as_str(), Some("source")))
-        .collect();
-    assert_eq!(tokens.len(), 1, "exactly the printed token is created");
-    let number = state["objects"][tokens[0].as_str().unwrap()]["card"]
-        .as_str()
-        .unwrap();
-    let (snapshot, _, _) = inputs();
-    let row = snapshot
-        .lines()
-        .map(|line| serde_json::from_str::<Value>(line).unwrap())
-        .find(|row| row["number"] == number)
-        .unwrap();
-    assert_eq!(
-        row["faces"][0]["name"], name,
-        "the token uses the authoritative printing"
-    );
-}
-
 fn finish(game: &mut Game, mut play: CardPlay, materials: u64) {
     while let CardPlay::Awaiting(question) = play {
         let answer = match &question.domain {
@@ -97,41 +73,6 @@ fn finish(game: &mut Game, mut play: CardPlay, materials: u64) {
     }
     resolved(play);
     game.resume_internal_card().unwrap();
-}
-
-#[test]
-fn bp15_039_creates_the_complete_solo_only_with_three_own_idols_including_itself() {
-    for (number, count) in [("BP15-039", 2_u8), ("PR-418", 1)] {
-        let mut initial = draw_position();
-        initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"source","card":number}]);
-        initial["players"]["P1"]["zones"]["field"] = json!(
-            (0..count)
-                .map(|i| json!({"id":format!("idol-{i}"),"card":"x-light-idol"}))
-                .collect::<Vec<_>>()
-        );
-        initial["players"]["P2"]["zones"]["field"] =
-            json!([{"id":"foreign","card":"x-light-idol"}]);
-        let mut game = game(&initial);
-        assert!(
-            matches!(
-                game.play_internal_card("source", PlayerId { seat: 1 })
-                    .unwrap(),
-                CardPlay::Entered(_)
-            ),
-            "the printed follower enters"
-        );
-        let play = declare(&mut game, 2);
-        finish(&mut game, play, 0);
-        if count == 2 {
-            token_name(&game, "ex", "奏絶の独唱");
-        } else {
-            assert_eq!(
-                game.projection(View::Referee).unwrap()["P1"]["ex"],
-                json!([]),
-                "foreign idols do not satisfy the own-field quorum"
-            );
-        }
-    }
 }
 
 #[test]

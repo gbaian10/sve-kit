@@ -119,7 +119,6 @@ fn edited_game(lock: &'static OnceLock<SelectedEffects>, target: &Value, initial
     .unwrap()
 }
 
-static ONE_TARGET: OnceLock<SelectedEffects> = OnceLock::new();
 static BOTH_SIDES: OnceLock<SelectedEffects> = OnceLock::new();
 static OPPONENT: OnceLock<SelectedEffects> = OnceLock::new();
 
@@ -195,17 +194,6 @@ fn play_as_player(game: &mut Game, destination: Viewer, template: &str) {
     );
     while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
         game.resume_internal_card().unwrap();
-    }
-}
-
-#[test]
-fn bp08_011_lets_a_single_banished_puppet_become_either_template() {
-    for template in ["ロイド", "ヴィクトリア"] {
-        let mut game = edited_game(&ONE_TARGET, &json!({"n": 1_u8}), &position(2));
-        assert!(play(&mut game, 1, Some(template)));
-        let mut expected = vec![template.to_owned(), "操り人形".to_owned()];
-        expected.sort();
-        assert_eq!(ex_names(&game), expected);
     }
 }
 

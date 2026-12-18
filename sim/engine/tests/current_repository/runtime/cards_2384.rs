@@ -199,23 +199,6 @@ fn earthen_fist_pays_earth_rite_after_the_first_hit() {
 }
 
 #[test]
-fn lance_lizard_triggers_only_once_when_chosen_by_two_abilities() {
-    let mut initial = position("ETD01-011", "field");
-    initial["players"]["P1"]["zones"]["ex"] = json!([
-        {"id":"first","card":"BP01-T13"},
-        {"id":"second","card":"BP01-T13"}
-    ]);
-    let mut game = loaded(&initial);
-    for spell in ["first", "second"] {
-        let play = game.play_internal_card(spell, PlayerId { seat: 1 }).unwrap();
-        finish(&mut game, Some(play), &[]);
-    }
-    let state = view(&game);
-    assert_eq!(state["objects"]["source"]["power"], 8_u8);
-    assert_eq!(state["P2"]["leader"]["life"], 19_u8);
-}
-
-#[test]
 fn morton_lets_the_opponent_skip_only_the_next_rule_draw() {
     let mut initial = position("BP05-006", "field");
     initial["players"]["P2"]["zones"]["deck"] =

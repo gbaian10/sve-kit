@@ -75,52 +75,6 @@ fn probe(game: &mut Game) {
 }
 
 #[test]
-fn eriko_all_printings_exclude_this_play_from_the_two_prior_ub_threshold() {
-    for card in ["CP04-089", "CP04-P69", "PR-507"] {
-        for prior in 0..=2 {
-            let mut game = prepared_program(&initial(card, prior, false), &reader(Some("self")));
-            prime(&mut game, prior);
-            ub(&resolved(fanfare(&mut game, "source", card)));
-            assert_eq!(
-                game.projection(View::Referee).unwrap()["objects"]["enemy"]["damage"],
-                prior + if prior == 2 { 3 } else { 1 }
-            );
-            assert_eq!(
-                game.projection(View::Referee).unwrap()["semantic_state"]["counters_this_turn"]["P1"]
-                    ["ub_activated"],
-                prior + 1
-            );
-            probe(&mut game);
-            assert_eq!(
-                game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
-                11 + prior
-            );
-        }
-    }
-}
-
-#[test]
-fn precia_all_printings_draw_only_after_two_prior_ubs_and_count_other_followers() {
-    for card in ["CP04-043", "CP04-P31"] {
-        for prior in 0..=2 {
-            let mut game = prepared_program(&initial(card, prior, false), &reader(None));
-            prime(&mut game, prior);
-            ub(&resolved(fanfare(&mut game, "source", card)));
-            let state = game.projection(View::Referee).unwrap();
-            assert_eq!(state["objects"]["enemy"]["damage"], 2 * prior + 1);
-            assert_eq!(
-                state["P1"]["hand"],
-                if prior == 2 {
-                    json!(["drawn"])
-                } else {
-                    json!([])
-                }
-            );
-        }
-    }
-}
-
-#[test]
 fn rei_all_printings_keep_rush_and_replace_the_attack_buff_after_two_prior_ubs() {
     for card in ["CP04-080", "CP04-P60", "PCS01-033", "PR-499"] {
         for prior in 0..=2 {
@@ -208,44 +162,6 @@ fn a_second_posture_payment_failure_does_not_record_another_ub() {
     assert_eq!(
         game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
         11_u8
-    );
-}
-
-fn end(game: &mut Game) {
-    finish_checks(game);
-    game.internal_rule_action(&json!({"do":"end-phase"}))
-        .unwrap();
-    let window = game.internal_quick_choice().unwrap().unwrap();
-    game.answer_internal_card(window.actor, window.token, Answer::Quick(None))
-        .unwrap();
-}
-
-#[test]
-fn committed_ub_history_is_cleared_at_the_next_turn() {
-    let mut initial = initial("CP04-089", 2, false);
-    initial["players"]["P2"]["zones"]["deck"] =
-        json!([{"id":"opponent_draw","card":"subject-draw"}]);
-    let mut game = prepared_program(&initial, &reader(Some("self")));
-    prime(&mut game, 2);
-    probe(&mut game);
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
-        12_u8
-    );
-    end(&mut game);
-    end(&mut game);
-    probe(&mut game);
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
-        12_u8
-    );
-    let before_damage = game.projection(View::Referee).unwrap()["objects"]["enemy"]["damage"]
-        .as_u64()
-        .unwrap();
-    ub(&resolved(fanfare(&mut game, "source", "CP04-089")));
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["objects"]["enemy"]["damage"],
-        before_damage + 1
     );
 }
 

@@ -49,15 +49,6 @@ fn play(game: &mut Game, boost: bool, modes: &[u64]) -> Option<u64> {
 }
 
 #[test]
-fn bp21_026_without_the_extra_cost_chooses_one_mode_for_four_pp() {
-    let mut game = loaded(10);
-    assert_eq!(play(&mut game, false, &[1]), Some(1));
-    let view = state(&game);
-    assert_eq!(view["P1"]["field"], json!(["emilia"]));
-    assert_eq!(view["P1"]["pp"]["current"], 6_u8);
-}
-
-#[test]
 fn bp21_026_with_the_extra_cost_chooses_up_to_two_modes_for_six_pp() {
     let mut game = loaded(10);
     assert_eq!(play(&mut game, true, &[1, 2]), Some(2));

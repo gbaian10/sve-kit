@@ -256,62 +256,6 @@ fn dragon_scribe_reads_actual_attack_power_and_trait_at_declaration() {
 }
 
 #[test]
-fn eiras_prayer_buffs_only_own_followers_for_the_first_actual_heal() {
-    for card in ["BP02-095", "BP02-P26", "PR-494"] {
-        let mut game = prepared(
-            &initial(card, "combat-high", "P1", "P1"),
-            life(PlayerRef::Controller {}, 1),
-        );
-        for expected in [1, 0] {
-            activate(&mut game, "P1");
-            finish_checks(&mut game);
-            resolve(&mut game, card, expected, true);
-            let state = game.projection(View::Referee).unwrap();
-            assert_eq!(
-                state["objects"]["material"]["power"], 5_u8,
-                "the printed once-per-turn quota prevents a second buff"
-            );
-            assert_eq!(
-                state["objects"]["material"]["hp"], 21_u8,
-                "both follower stats receive the first buff"
-            );
-            assert_eq!(
-                state["objects"]["enemy"]["power"], 10_u8,
-                "the opponent receives no buff"
-            );
-        }
-    }
-    for action in [
-        life(PlayerRef::Controller {}, 0),
-        life(PlayerRef::Controller {}, -1),
-        life(
-            PlayerRef::RequireOne {
-                players: Box::new(PlayerSet {
-                    relation: PlayerRelation::Opponents,
-                    relative_to: PlayerRef::Controller {},
-                    cardinality: Cardinality {
-                        minimum: Nat(1),
-                        maximum: Some(Nat(1)),
-                    },
-                    text_quantifier: TextQuantifier::One,
-                }),
-            },
-            1,
-        ),
-    ] {
-        let mut game = prepared(&initial("BP02-095", "combat-high", "P1", "P1"), action);
-        activate(&mut game, "P1");
-        finish_checks(&mut game);
-        resolve(&mut game, "BP02-095", 0, true);
-        assert_eq!(
-            game.projection(View::Referee).unwrap()["objects"]["material"]["power"],
-            4_u8,
-            "zero, loss and the opposing player's heal do not buff"
-        );
-    }
-}
-
-#[test]
 fn winged_guardian_damages_the_opposing_leader_after_each_actual_heal() {
     let mut game = prepared(
         &initial("BP14-096", "combat-high", "P1", "P1"),

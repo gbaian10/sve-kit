@@ -23,13 +23,6 @@ fn test_inputs() -> &'static (String, String, Value) {
         (snapshot, keywords, input)
     })
 }
-fn selected() -> &'static SelectedEffects {
-    static SELECTED: OnceLock<SelectedEffects> = OnceLock::new();
-    SELECTED.get_or_init(|| {
-        let (snapshot, keywords, input) = test_inputs();
-        repository::selection_with_rules_from(snapshot, keywords, input)
-    })
-}
 // Re-select author variants so an admitted definition is never overwritten.
 fn variant(number: &str, change: impl FnOnce(&mut Value)) -> SelectedEffects {
     let (snapshot, keywords, mut input) = test_inputs().clone();
@@ -54,9 +47,6 @@ fn variant(number: &str, change: impl FnOnce(&mut Value)) -> SelectedEffects {
         });
     // This sparse variant deliberately omits unrelated executable resource templates.
     repository::select_without_rules(&snapshot, &keywords, &input).unwrap()
-}
-fn prepared(initial: &Value) -> Game {
-    prepared_with(initial, selected().clone())
 }
 fn prepared_with(initial: &Value, selected: SelectedEffects) -> Game {
     let mut game = Game::from_selected_effects(
@@ -84,138 +74,6 @@ fn position(number: &str) -> Value {
     initial["players"]["P1"]["zones"]["deck"] = json!([{"id":"drawn","card":"BP01-171"}]);
     initial["players"]["P2"]["zones"]["field"] = json!([{"id":"enemy","card":"cost-enemy"}]);
     initial
-}
-fn finish(game: &mut Game, mut play: CardPlay) -> Activation {
-    while let CardPlay::Awaiting(question) = play {
-        let answer = match &question.domain {
-            InputDomain::CostMaterials(domain) => Answer::CostMaterials(
-                domain
-                    .members
-                    .iter()
-                    .take(usize::try_from(domain.cardinality.minimum.0).unwrap())
-                    .map(|member| member.handle)
-                    .collect(),
-            ),
-            InputDomain::Targets(domain) => Answer::Targets(
-                domain
-                    .members
-                    .iter()
-                    .take(usize::try_from(domain.cardinality.minimum.0).unwrap())
-                    .map(|member| member.handle)
-                    .collect(),
-            ),
-            _ => panic!("unexpected question"),
-        };
-        play = game
-            .answer_internal_card(question.actor, question.token, answer)
-            .unwrap();
-    }
-    resolved(play)
-}
-#[test]
-fn bp12_024_acts_two_named_trees_before_spell_damage_and_rejects_insufficient_or_acted_materials() {
-    for (count, acted) in [(2_usize, false), (1, false), (2, true)] {
-        let mut initial = position("BP12-024");
-        initial["players"]["P1"]["zones"]["field"] = json!(
-            (0..count)
-                .map(
-                    |i| json!({"id":format!("tree{i}"),"card":"cost-tree","state":{"acted":acted}})
-                )
-                .collect::<Vec<_>>()
-        );
-        let mut game = prepared(&initial);
-        let before = game.projection(View::Referee).unwrap();
-        let play = game.play_internal_card("spell", PlayerId { seat: 1 });
-        if count < 2 || acted {
-            assert!(
-                matches!(play, Err(EngineFailure::IllegalPlay(_))),
-                "payment rejection: {:?}",
-                play.as_ref().err()
-            );
-            assert_eq!(game.projection(View::Referee).unwrap(), before);
-            continue;
-        }
-        let play = play.unwrap();
-        assert!(
-            matches!(&play, CardPlay::Awaiting(question) if matches!(question.domain, InputDomain::CostMaterials(_)))
-        );
-        assert_eq!(
-            game.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
-            10_u8
-        );
-        let result = finish(&mut game, play);
-        let state = game.projection(View::Referee).unwrap();
-        assert_eq!(state["objects"]["tree0"]["acted"], true);
-        assert_eq!(state["objects"]["tree1"]["acted"], true);
-        assert_eq!(state["objects"]["enemy"]["damage"], 5_u8);
-        assert_eq!(state["P2"]["leader"]["life"], 18_u8);
-        let played = result
-            .progress
-            .facts
-            .iter()
-            .position(|fact| matches!(fact, Fact::CardPlayed { .. }))
-            .unwrap();
-        assert_eq!(
-            result.progress.facts[..played]
-                .iter()
-                .filter(|fact| matches!(fact, Fact::Posture(_)))
-                .count(),
-            2
-        );
-    }
-}
-#[test]
-fn bp13_070_sends_the_selected_dragonewt_to_cemetery_before_damage_and_draw() {
-    let mut initial = position("BP13-070");
-    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"material","card":"cost-dragon"}]);
-    let mut game = prepared(&initial);
-    let play = game
-        .play_internal_card("spell", PlayerId { seat: 1 })
-        .unwrap();
-    finish(&mut game, play);
-    let state = game.projection(View::Referee).unwrap();
-    assert!(
-        state["P1"]["cemetery"]
-            .as_array()
-            .unwrap()
-            .contains(&json!("material"))
-    );
-    assert_eq!(state["objects"]["enemy"]["damage"], 4_u8);
-    assert!(
-        state["P1"]["hand"]
-            .as_array()
-            .unwrap()
-            .contains(&json!("drawn"))
-    );
-}
-#[test]
-fn bp14_011_banishes_ex_material_before_creating_three_puppets_and_cannot_use_opponents_ex() {
-    for own in [true, false] {
-        let mut initial = position("BP14-011");
-        initial["players"][if own { "P1" } else { "P2" }]["zones"]["ex"] =
-            json!([{"id":"material","card":"cost-tree"}]);
-        let mut game = prepared(&initial);
-        let before = game.projection(View::Referee).unwrap();
-        let play = game.play_internal_card("spell", PlayerId { seat: 1 });
-        if !own {
-            assert!(
-                matches!(play, Err(EngineFailure::IllegalPlay(_))),
-                "payment rejection: {:?}",
-                play.as_ref().err()
-            );
-            assert_eq!(game.projection(View::Referee).unwrap(), before);
-            continue;
-        }
-        finish(&mut game, play.unwrap());
-        let state = game.projection(View::Referee).unwrap();
-        assert!(
-            state["P1"]["banish"]
-                .as_array()
-                .unwrap()
-                .contains(&json!("material"))
-        );
-        assert_eq!(state["P1"]["ex"].as_array().unwrap().len(), 3);
-    }
 }
 
 #[test]

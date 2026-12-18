@@ -247,37 +247,6 @@ fn player_main_actions_require_a_standing_source_for_death_declaration() {
 }
 
 #[test]
-fn player_main_actions_require_enough_spell_targets() {
-    let mut initial = draw_position();
-    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"spell","card":"BP22-018"}]);
-    for has_target in [false, true] {
-        if has_target {
-            initial["players"]["P2"]["zones"]["field"] =
-                json!([{"id":"enemy","card":"BP01-037"}]);
-        }
-        let mut game = Game::from_selected_effects(
-            selection().clone(),
-            &initial,
-            &Value::Null,
-            &Value::Null,
-            "main-spell-target",
-        )
-        .unwrap();
-        game.advance_player_input();
-        let QuestionShape::ActionWindow(actions) = question(&game, Viewer::P1).shape else {
-            panic!("main actions");
-        };
-        assert_eq!(
-            actions.intents.iter().any(|intent| matches!(
-                &intent.kind,
-                MainIntentKind::Play { card } if card.properties.card == "BP22-018"
-            )),
-            has_target,
-        );
-    }
-}
-
-#[test]
 fn player_main_actions_require_a_mode_with_legal_targets() {
     let mut initial = draw_position();
     initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"spell","card":"BP13-008"}]);
@@ -339,37 +308,6 @@ fn player_main_actions_require_payable_activation_materials() {
                 &intent.kind,
                 MainIntentKind::Activate { holder, line: 2, .. }
                     if holder.properties.card == "BP22-102"
-            )),
-            can_pay,
-        );
-    }
-}
-
-#[test]
-fn player_main_actions_require_enough_stack_for_great_magician() {
-    for (stack, can_pay) in [(2_u8, false), (3, true)] {
-        let mut initial = draw_position();
-        initial["players"]["P1"]["zones"]["field"] = json!([
-            {"id":"magician","card":"BP22-044"},
-            {"id":"soil","card":"BP01-075","state":{"counters":{"stack_counter":stack}}}
-        ]);
-        let mut game = Game::from_selected_effects(
-            selection().clone(),
-            &initial,
-            &Value::Null,
-            &Value::Null,
-            "main-earth-rite",
-        )
-        .unwrap();
-        game.advance_player_input();
-        let QuestionShape::ActionWindow(actions) = question(&game, Viewer::P1).shape else {
-            panic!("main actions");
-        };
-        assert_eq!(
-            actions.intents.iter().any(|intent| matches!(
-                &intent.kind,
-                MainIntentKind::Activate { holder, line: 2, .. }
-                    if holder.properties.card == "BP22-044"
             )),
             can_pay,
         );

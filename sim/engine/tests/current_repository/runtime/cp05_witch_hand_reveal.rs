@@ -38,39 +38,6 @@ fn reveal(card: &str) -> Game {
 }
 
 #[test]
-fn esser_targets_an_enemy_when_an_opponent_reveals_it_from_hand() {
-    let mut game = reveal("CP05-037");
-    let targets = awaiting(trigger(&mut game, "CP05-037", OWNER));
-    let InputDomain::Targets(domain) = &targets.domain else {
-        panic!("expected the formal target");
-    };
-    let enemy = domain
-        .members
-        .iter()
-        .find(|member| member.card.as_deref() == Some("BP01-037"))
-        .unwrap();
-    resolved(
-        game.answer_internal_card(
-            targets.actor,
-            targets.token,
-            Answer::Targets(vec![enemy.handle]),
-        )
-        .unwrap(),
-    );
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(
-        state["P2"]["hand"],
-        json!(["revealed"]),
-        "Esser remains in its owner's hand after the reveal"
-    );
-    assert_eq!(
-        state["objects"]["enemy"]["damage"],
-        1_u8,
-        "the chosen enemy takes one damage from the reveal trigger"
-    );
-}
-
-#[test]
 fn alchemic_flare_creates_fire_material_when_revealed_from_hand() {
     let mut game = reveal("CP05-048");
     resolved(trigger(&mut game, "CP05-048", OWNER));

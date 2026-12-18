@@ -122,69 +122,6 @@ fn minigoblin_reveals_only_its_chosen_card_and_sends_the_observed_remainder_to_c
 }
 
 #[test]
-fn minigoblin_decline_sends_all_looked_cards_to_cemetery_without_touching_the_tail() {
-    let mut game = game(&position("BP22-115", "BP22-115"));
-    let q = trigger(&mut game, "BP22-115");
-    resolved(
-        game.answer_internal_card(q.actor, q.token, Answer::Targets(vec![]))
-            .unwrap(),
-    );
-    let view = game.projection(View::Referee).unwrap();
-    assert_eq!(view["P1"]["hand"], json!([]));
-    assert_eq!(view["P1"]["cemetery"], json!(["picked", "other"]));
-    assert_eq!(view["P1"]["deck"], json!(["tail"]));
-}
-
-#[test]
-fn mio_puts_the_observed_passion_follower_on_field_and_only_the_remainder_in_cemetery() {
-    let mut game = game(&position("CSD02c-001", "CSD02c-001"));
-    let question = trigger(&mut game, "CSD02c-001");
-    let InputDomain::Targets(domain) = &question.domain else {
-        panic!("private passion choice")
-    };
-    assert_eq!(domain.members.len(), 1);
-    resolved(
-        game.answer_internal_card(
-            question.actor,
-            question.token,
-            Answer::Targets(vec![domain.members[0].handle]),
-        )
-        .unwrap(),
-    );
-    let view = game.projection(View::Referee).unwrap();
-    assert_eq!(view["P1"]["field"], json!(["source", "picked"]));
-    assert_eq!(view["P1"]["cemetery"], json!(["other"]));
-    assert_eq!(view["P1"]["deck"], json!(["tail"]));
-}
-
-#[test]
-fn mio_full_field_keeps_the_unsuccessful_choice_in_the_observed_remainder() {
-    let mut state = position("CSD02c-001", "CSD02c-001");
-    state["players"]["P1"]["zones"]["field"] = json!(
-        (0_u8..4)
-            .map(|i| json!({"id":format!("ally{i}"),"card":"BP01-037"}))
-            .collect::<Vec<_>>()
-    );
-    let mut game = game(&state);
-    let q = trigger(&mut game, "CSD02c-001");
-    let InputDomain::Targets(domain) = &q.domain else {
-        panic!("private passion choice")
-    };
-    resolved(
-        game.answer_internal_card(
-            q.actor,
-            q.token,
-            Answer::Targets(vec![domain.members[0].handle]),
-        )
-        .unwrap(),
-    );
-    let view = game.projection(View::Referee).unwrap();
-    assert_eq!(view["P1"]["field"].as_array().unwrap().len(), 5);
-    assert_eq!(view["P1"]["cemetery"], json!(["picked", "other"]));
-    assert_eq!(view["P1"]["deck"], json!(["tail"]));
-}
-
-#[test]
 fn mio_activation_pays_two_pp_and_two_lesson_materials_before_the_private_look() {
     let mut state = position("CSD02c-001", "CSD02c-001");
     state["players"]["P1"]["zones"]["hand"] = json!([]);

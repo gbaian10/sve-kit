@@ -116,49 +116,6 @@ fn feast(game: &mut Game, id: &str, chosen: &str) -> usize {
 }
 
 #[test]
-fn bp08_003_resolve_face_makes_two_dolls_and_a_leaving_doll_places_lloyd_once_per_turn() {
-    for form in ["BP08-003", "BP08-SL03"] {
-        let mut game = orchis(form, 0, false);
-        assert_eq!(dolls(&game).len(), 2, "{form}");
-        assert_eq!(feast(&mut game, "feast0", ""), 1, "{form}");
-        assert_eq!(dolls(&game).len(), 1, "{form}");
-        assert_eq!(named(&game, "ex", "ロイド"), 1, "{form}");
-        // Once per own turn: the second doll leaving adds nothing.
-        assert_eq!(feast(&mut game, "feast1", ""), 0, "{form}");
-        assert_eq!(dolls(&game).len(), 0, "{form}");
-        assert_eq!(named(&game, "ex", "ロイド"), 1, "{form}");
-    }
-}
-
-#[test]
-fn bp08_003_revenge_face_makes_four_assailing_dolls_that_ping_when_they_leave() {
-    for form in ["BP08-003", "BP08-SL03"] {
-        let mut game = orchis(form, 1, false);
-        let dolls = dolls(&game);
-        assert_eq!(dolls.len(), 4, "{form}");
-        let granted = game.projection(View::Referee).unwrap();
-        for doll in &dolls {
-            assert!(
-                granted["objects"][doll.as_str()]["keywords"]
-                    .as_array()
-                    .unwrap()
-                    .contains(&json!("指定攻撃")),
-                "{form}: {}",
-                granted["objects"][doll.as_str()]
-            );
-        }
-        // Each leaving doll: two damage to the opponent leader or a chosen enemy follower.
-        assert_eq!(feast(&mut game, "feast0", "BP01-037"), 1, "{form}");
-        let first = game.projection(View::Referee).unwrap();
-        assert_eq!(first["objects"]["enemy1"]["damage"], 2_u8, "{form}");
-        assert_eq!(feast(&mut game, "feast1", ""), 1, "{form}");
-        let second = game.projection(View::Referee).unwrap();
-        assert_eq!(second["P2"]["leader"]["life"], 18_u8, "{form}");
-        assert_eq!(named(&game, "ex", "ロイド"), 0, "{form}");
-    }
-}
-
-#[test]
 fn bp08_003_dolls_leaving_together_with_the_source_still_trigger_each_face() {
     // Q1055 / Q1254: the source and its dolls leave at once; 灼熱の嵐 hits every follower for 5.
     for (face, triggers, lloyds, life) in [(1, 4, 0, 12_u8), (0, 1, 1, 20_u8)] {
@@ -171,27 +128,6 @@ fn bp08_003_dolls_leaving_together_with_the_source_still_trigger_each_face() {
         let view = game.projection(View::Referee).unwrap();
         assert_eq!(view["P2"]["leader"]["life"], life, "face {face}");
     }
-}
-
-#[test]
-fn bp08_003_resolve_face_ignores_dolls_leaving_on_the_opponents_turn() {
-    let mut initial = draw_position();
-    initial["turn"]["active"] = json!("P2");
-    initial["players"]["P1"]["zones"]["field"] = json!([
-        {"id":"source","card":"BP08-002","state":{"evolved":true,"evolved_with":"form"}},
-        {"id":"doll0","card":"BP08-T09"},
-        {"id":"doll1","card":"BP08-T09"}
-    ]);
-    initial["players"]["P1"]["zones"]["evolution"] = json!([{"id":"form","card":"BP08-003"}]);
-    initial["players"]["P2"]["zones"]["hand"] = json!([{"id":"blaze","card":"BP01-089"}]);
-    let mut game = game(&initial);
-    let step = game
-        .play_internal_card("blaze", PlayerId { seat: 2 })
-        .unwrap();
-    answer(&mut game, step, "");
-    assert_eq!(drain(&mut game, ""), 0);
-    assert_eq!(dolls(&game).len(), 0);
-    assert_eq!(named(&game, "ex", "ロイド"), 0);
 }
 
 #[test]

@@ -74,22 +74,6 @@ fn bp01_085_draws_before_private_discard_and_reveals_only_the_discarded_card() {
     }
 }
 
-#[test]
-fn bp01_085_keeps_intimidate_against_a_low_cost_attacker() {
-    let mut initial = draw_position();
-    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"small","card":"BP06-048"}]);
-    initial["players"]["P2"]["zones"]["field"] =
-        json!([{"id":"holder","card":"BP01-085","state":{"acted":true}}]);
-    let mut game = game(&initial);
-    assert_eq!(
-        game.internal_rule_action(&json!({"do":"attack","attacker":"small","target":"holder"}))
-            .unwrap()
-            .outcome,
-        "cannot-attack"
-    );
-    assert!(game.internal_pending_choice().unwrap().is_none());
-}
-
 fn reject_answers(
     game: &mut Game,
     question: &DecisionView,

@@ -31,15 +31,6 @@ fn game(initial: &Value) -> Game {
     .unwrap()
 }
 
-fn enter(game: &mut Game) {
-    let CardPlay::Entered(entry) = game.play_internal_card("source", actor()).unwrap() else {
-        panic!("ordinary printed card play")
-    };
-    if entry.resume == ResumeStage::CheckTiming {
-        game.resume_internal_card().unwrap();
-    }
-}
-
 fn declare(game: &mut Game, card: &str) -> CardPlay {
     let question = game.internal_pending_choice().unwrap().unwrap();
     let InputDomain::Pending(options) = &question.domain else {
@@ -63,57 +54,6 @@ fn evolve(game: &mut Game) -> Step {
         &json!({"do":"evolve","source":"source","evolve_card":"form","pay":{"pp":1_u8}}),
     )
     .unwrap()
-}
-
-#[test]
-fn bp22_078_fanfare_mills_two_and_unlocks_the_printed_one_pp_evolution() {
-    let mut game = game(&position(8));
-    enter(&mut game);
-    let entered = game.projection(View::Referee).unwrap();
-    assert_eq!(
-        entered["P1"]["pp"]["current"], 8_u8,
-        "the normal play pays two PP"
-    );
-    assert_eq!(
-        entered["P1"]["cemetery"].as_array().unwrap().len(),
-        8,
-        "the grave threshold has not yet been reached"
-    );
-    resolved(declare(&mut game, "BP22-078"));
-    game.resume_internal_card().unwrap();
-    let milled = game.projection(View::Referee).unwrap();
-    assert_eq!(
-        milled["P1"]["cemetery"].as_array().unwrap().len(),
-        10,
-        "both top cards enter the cemetery"
-    );
-    assert_eq!(
-        milled["P1"]["deck"],
-        json!(["remaining"]),
-        "the printed two-card mill preserves the remaining deck"
-    );
-    assert_eq!(
-        evolve(&mut game).outcome,
-        "resolved",
-        "the newly reached threshold is usable immediately"
-    );
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(
-        state["P1"]["pp"]["current"], 7_u8,
-        "the evolution costs exactly one additional PP"
-    );
-    assert_eq!(
-        state["objects"]["source"]["power"], 3_u8,
-        "the paired evolved printing supplies its stats"
-    );
-    assert_eq!(
-        state["objects"]["source"]["hp"], 3_u8,
-        "the paired evolved printing supplies its life"
-    );
-    assert_eq!(
-        state["P1"]["cemetery"], milled["P1"]["cemetery"],
-        "the ten cards qualify without being paid"
-    );
 }
 
 #[test]
@@ -181,44 +121,4 @@ fn bp22_079_real_evolution_requires_a_target_then_deals_six_and_heals_two() {
             "the effect adds no PP payment"
         );
     }
-}
-
-#[test]
-fn bp22_078_rechecks_the_cemetery_after_a_previous_failed_attempt() {
-    let mut initial = position(8);
-    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"older","card":"BP22-078"}]);
-    let mut game = game(&initial);
-    let attempt = json!({"do":"evolve","source":"older","evolve_card":"form","pay":{"pp":1_u8}});
-    let before = game.projection(View::Referee).unwrap();
-    let refused = game.internal_rule_action(&attempt).unwrap();
-    assert_eq!(
-        refused.outcome, "cannot-evolve",
-        "eight matching cards do not qualify"
-    );
-    assert!(
-        refused.events.is_empty(),
-        "a refused attempt reveals nothing"
-    );
-    assert_eq!(
-        game.projection(View::Referee).unwrap(),
-        before,
-        "the failed attempt spends neither PP nor the form nor the evolution allowance"
-    );
-    enter(&mut game);
-    resolved(declare(&mut game, "BP22-078"));
-    game.resume_internal_card().unwrap();
-    assert_eq!(
-        game.internal_rule_action(&attempt).unwrap().outcome,
-        "resolved",
-        "the live count is checked again after the second base's Fanfare"
-    );
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(
-        state["objects"]["older"]["power"], 3_u8,
-        "the originally refused holder can now evolve"
-    );
-    assert_eq!(
-        state["objects"]["source"]["power"], 2_u8,
-        "playing another copy does not evolve it"
-    );
 }

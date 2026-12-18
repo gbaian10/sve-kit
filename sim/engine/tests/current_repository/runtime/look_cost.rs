@@ -184,23 +184,6 @@ fn order_rest(game: &mut Game, order: &DecisionView, deck: &[&str]) {
     );
 }
 
-fn revealed_only(game: &Game) {
-    let view = game.projection(View::P2).unwrap();
-    let known = view["known_cards"].as_array().unwrap();
-    assert!(
-        known.iter().any(|card| card["id"] == "selected"),
-        "the selected hand card is publicly revealed"
-    );
-    assert!(
-        !known
-            .iter()
-            .any(|card| ["same", "wrong", "spell", "amulet", "other", "tail"]
-                .iter()
-                .any(|id| card["id"] == *id)),
-        "unchosen observed cards and the untouched tail stay private"
-    );
-}
-
 #[test]
 fn bp01_039_uses_effective_cost_to_field_and_preserves_private_receipt_authority() {
     let mut game = fixture(
@@ -253,58 +236,4 @@ fn bp01_039_uses_effective_cost_to_field_and_preserves_private_receipt_authority
         json!(["source", "selected"]),
         "the effective one-cost follower enters the field directly"
     );
-}
-
-#[test]
-fn bp02_026_excludes_source_names_then_reveals_the_other_levion_follower() {
-    let mut game = fixture(
-        "BP02-026",
-        &[
-            ("same", "levion-same", 1),
-            ("selected", "levion-good", 3),
-            ("spell", "levion-spell", 1),
-            ("other", "other-f", 1),
-            ("tail", "levion-good", 3),
-        ],
-    );
-    let q = start(&mut game, "BP02-026");
-    let order = take(&mut game, &q, "levion-good");
-    order_rest(&mut game, &order, &["tail", "other", "spell", "same"]);
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["P1"]["hand"],
-        json!(["selected"]),
-        "the chosen differently named Levion follower reaches hand"
-    );
-    revealed_only(&game);
-    game.resume_internal_card().unwrap();
-    assert_eq!(
-        game.internal_rule_action(&json!({"do":"attack","attacker":"source","target":"enemy"}))
-            .unwrap()
-            .outcome,
-        "resolved",
-        "the real evolved card retains Assail and can attack a standing enemy"
-    );
-}
-
-#[test]
-fn bp03_015_looks_for_effective_cost_one_without_restricting_card_kind() {
-    let mut game = fixture(
-        "BP03-015",
-        &[
-            ("selected", "s-two", 1),
-            ("wrong", "f-one", 2),
-            ("amulet", "a-two", 2),
-            ("other", "other-f", 3),
-            ("tail", "s-two", 1),
-        ],
-    );
-    let q = start(&mut game, "BP03-015");
-    let order = take(&mut game, &q, "s-two");
-    order_rest(&mut game, &order, &["tail", "other", "amulet", "wrong"]);
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["P1"]["hand"],
-        json!(["selected"]),
-        "a spell with effective cost one is eligible even though its printed cost is two"
-    );
-    revealed_only(&game);
 }

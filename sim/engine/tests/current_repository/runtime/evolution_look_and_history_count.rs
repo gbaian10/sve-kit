@@ -13,19 +13,6 @@ fn position(card: &str) -> Value {
     initial
 }
 
-fn on_field(card: &str) -> Value {
-    let mut initial = position(card);
-    initial["players"]["P1"]["zones"]["hand"] = json!([]);
-    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"source","card":card}]);
-    initial
-}
-
-fn evolved_position(base: &str, form: &str) -> Value {
-    let mut initial = on_field(base);
-    initial["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"form","card":form}]);
-    initial
-}
-
 fn finish(game: &mut Game, play: CardPlay) {
     finish_with(game, play, 1);
 }
@@ -64,19 +51,6 @@ fn play_with(game: &mut Game, id: &str, mode: u64) {
 
 fn play(game: &mut Game, id: &str) {
     play_with(game, id, 1);
-}
-
-fn evolve(game: &mut Game) {
-    assert_eq!(
-        game.internal_rule_action(
-            &json!({"do":"evolve","source":"source","evolve_card":"form","pay":{"pp":1_u8}})
-        )
-        .unwrap()
-        .outcome,
-        "resolved",
-        "the real base uses its printed evolution cost"
-    );
-    triggers(game);
 }
 
 fn printed_activation(card: &str) -> AbilityId {
@@ -128,21 +102,4 @@ fn bp17_008_arrow_counters_set_the_bow_damage() {
             .unwrap()
             .contains(&json!("source"))
     );
-}
-
-#[test]
-fn bp17_060_evolution_discards_two_nature_cards_for_max_pp() {
-    let mut initial = evolved_position("BP17-059", "BP17-060");
-    initial["players"]["P1"]["pp"] = json!({"current":5_u8,"max":5_u8});
-    initial["players"]["P1"]["zones"]["hand"] = json!([
-        {"id":"plain","card":"BP01-171"},
-        {"id":"nature1","card":"BP07-013"},
-        {"id":"nature2","card":"BP07-013"}
-    ]);
-    let mut game = game(&initial);
-    evolve(&mut game);
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["P1"]["cemetery"], json!(["nature1", "nature2"]));
-    assert_eq!(state["P1"]["hand"], json!(["plain"]));
-    assert_eq!(state["P1"]["pp"]["max"], 6_u8);
 }

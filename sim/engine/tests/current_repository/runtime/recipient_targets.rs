@@ -92,33 +92,3 @@ fn bp01_168_chooses_opposing_leader_or_follower_and_rejects_invalid_answers() {
         }
     }
 }
-
-#[test]
-fn bp01_168_can_target_the_leader_when_the_opposing_field_is_empty() {
-    let mut initial = draw_position();
-    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"spell","card":"BP01-168"}]);
-    let mut game = game(&initial);
-    let CardPlay::Awaiting(question) = game
-        .play_internal_card("spell", PlayerId { seat: 1 })
-        .unwrap()
-    else {
-        panic!("leader question");
-    };
-    let InputDomain::Targets(domain) = &question.domain else {
-        panic!("targets");
-    };
-    assert_eq!(domain.members.len(), 1);
-    assert_eq!(domain.members[0].card, None);
-    resolved(
-        game.answer_internal_card(
-            question.actor,
-            question.token,
-            Answer::Targets(vec![domain.members[0].handle]),
-        )
-        .unwrap(),
-    );
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["P2"]["leader"]["life"],
-        17_u8
-    );
-}

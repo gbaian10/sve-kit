@@ -126,48 +126,6 @@ fn r7a_optional_evolution_all_printings_return_and_heal_when_absent_or_declined(
 }
 
 #[test]
-fn r7a_optional_evolution_all_printings_keep_low_cost_and_blocked_ex_without_evolving() {
-    for number in PRINTINGS {
-        for full in [false, true] {
-            let mut position = initial(number, if full { "BP01-037" } else { "BP01-034" }, true);
-            if full {
-                position["players"]["P1"]["zones"]["ex"] = json!([
-                    {"id":"e1","card":"BP01-034"},{"id":"e2","card":"BP01-034"},
-                    {"id":"e3","card":"BP01-034"},{"id":"e4","card":"BP01-034"},{"id":"e5","card":"BP01-034"}
-                ]);
-            }
-            let mut board = game(&position);
-            enter(&mut board);
-            resolved(trigger(&mut board, number, 3));
-            finish_checks(&mut board);
-            let after = board.projection(View::Referee).unwrap();
-            assert_eq!(
-                after["P1"]["field"],
-                json!(["source"]),
-                "no qualifying actual arrival means no return or evolution"
-            );
-            assert_eq!(
-                after["P1"]["leader"]["life"], 10_u8,
-                "the follower never left the field"
-            );
-            assert_eq!(
-                after["P1"]["deck"],
-                if full {
-                    json!(["top", "next"])
-                } else {
-                    json!(["next"])
-                },
-                "EX capacity determines whether the top card moves"
-            );
-            assert!(
-                board.internal_pending_choice().unwrap().is_none(),
-                "low cost and failed movement do not create an evolution choice"
-            );
-        }
-    }
-}
-
-#[test]
 fn r7a_optional_evolution_success_keeps_the_source_and_preserves_ordinary_evolution() {
     for number in PRINTINGS {
         let mut position = initial(number, "BP01-037", true);

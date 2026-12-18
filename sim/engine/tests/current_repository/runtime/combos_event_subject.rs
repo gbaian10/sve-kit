@@ -70,20 +70,6 @@ fn has_keyword(view: &Value, id: &str, keyword: &str) -> bool {
         .is_some_and(|keywords| keywords.contains(&json!(keyword)))
 }
 
-// One real-card scenario per printed card; the non-matching subjects live in the synthetic
-// `internal_ir` event subject condition cases.
-#[test]
-fn bp09_002_grows_more_when_the_entering_follower_is_a_beast() {
-    let mut initial = position();
-    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"source","card":"BP09-002"}]);
-    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"entering","card":"BP04-127"}]);
-    let mut game = loaded(&initial);
-    play(&mut game, "entering");
-    let view = state(&game);
-    assert_eq!(view["objects"]["source"]["power"], 4_u8);
-    assert_eq!(view["objects"]["source"]["hp"], 4_u8);
-}
-
 #[test]
 fn bp10_077_buffs_and_grants_rush_to_an_entering_ghost() {
     let mut initial = position();

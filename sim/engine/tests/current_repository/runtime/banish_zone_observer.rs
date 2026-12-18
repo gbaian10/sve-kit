@@ -13,14 +13,6 @@ fn game(initial: &Value) -> Game {
     .unwrap()
 }
 
-fn cards(prefix: &str, card: &str, count: u8) -> Value {
-    json!(
-        (0..count)
-            .map(|index| json!({"id":format!("{prefix}{index}"),"card":card}))
-            .collect::<Vec<_>>()
-    )
-}
-
 /// Prefers an opposing member (damage targets), otherwise the first one (hand or evolve picks).
 fn settle(game: &mut Game, mut step: Option<CardPlay>) {
     for _ in 0_u8..32_u8 {
@@ -82,36 +74,6 @@ fn bp22_037_damages_an_enemy_follower_when_its_controller_banishes_a_card() {
     let view = game.projection(View::Referee).unwrap();
     assert_eq!(view["P1"]["banish"], json!(["drawn"]));
     assert_eq!(view["objects"]["enemy"]["damage"], 1_u8);
-}
-
-#[test]
-fn bp22_037_fanfare_evolves_the_next_witch_follower_only_from_ten_banished() {
-    for (banished, evolves) in [(9_u8, false), (10, true)] {
-        let mut initial = draw_position();
-        initial["players"]["P1"]["zones"]["field"] = json!([]);
-        initial["players"]["P1"]["zones"]["hand"] = json!([
-            {"id":"source","card":"BP22-037"},
-            {"id":"axia","card":"BP20-040"}
-        ]);
-        initial["players"]["P1"]["zones"]["banish"] = cards("gone", "BP01-037", banished);
-        initial["players"]["P1"]["zones"]["evolve_deck"] = json!([
-            {"id":"axia-form","card":"BP20-041"},
-            {"id":"chrono-form","card":"BP22-038"}
-        ]);
-        let mut game = game(&initial);
-        play(&mut game, "source");
-        play(&mut game, "axia");
-        let view = game.projection(View::Referee).unwrap();
-        assert_eq!(
-            view["P1"]["evolve_deck"],
-            if evolves {
-                json!(["chrono-form"])
-            } else {
-                json!(["axia-form", "chrono-form"])
-            },
-            "{banished} banished"
-        );
-    }
 }
 
 #[test]

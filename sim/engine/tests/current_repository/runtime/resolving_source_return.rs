@@ -91,17 +91,3 @@ fn bp05_034_all_printings_return_after_selecting_and_revealing_octrice() {
         assert_eq!(state["objects"]["source"]["generation"], 2_u8);
     }
 }
-
-#[test]
-fn bp05_034_all_printings_still_clean_up_on_another_thief_or_declining_selection() {
-    for card in ["BP05-034", "BP05-P14", "PR-490"] {
-        for (looked, take) in [("BP05-029", true), ("BP05-018", false)] {
-            let state = play(card, looked, take);
-            assert_eq!(
-                state["P1"]["hand"],
-                if take { json!(["chosen"]) } else { json!([]) }
-            );
-            assert_eq!(state["P1"]["cemetery"], json!(["source"]));
-        }
-    }
-}

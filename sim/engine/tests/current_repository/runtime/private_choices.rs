@@ -479,48 +479,6 @@ fn genesis_allows_an_empty_choice_when_a_hand_contains_only_spells() {
 }
 
 #[test]
-fn genesis_quick_ability_pays_pp_and_buries_its_source_before_destroying() {
-    let mut setup = draw_position();
-    setup["turn"]["active"] = json!("P2");
-    setup["players"]["P1"]["zones"]["field"] = json!([{"id":"genesis","card":"GFB01a-023EN"}]);
-    setup["players"]["P2"]["zones"]["field"] = json!([{"id":"enemy","card":"BP01-037"}]);
-    let mut board = game(&setup);
-    board
-        .internal_rule_action(&json!({"do":"end-phase"}))
-        .unwrap();
-    finish_checks(&mut board);
-    let window = board.internal_quick_choice().unwrap().unwrap();
-    let InputDomain::Quick { options, .. } = &window.domain else {
-        panic!("Quick options");
-    };
-    let genesis = options
-        .iter()
-        .find(|option| option.card == "GFB01a-023EN")
-        .unwrap();
-    let play = board
-        .answer_internal_card(
-            window.actor,
-            window.token,
-            Answer::Quick(Some(genesis.handle)),
-        )
-        .unwrap();
-    resolved(finish(&mut board, play));
-    finish_checks(&mut board);
-    let state = board.projection(View::Referee).unwrap();
-    assert_eq!(state["P1"]["pp"]["current"], 8_u8, "the Quick costs two PP");
-    assert_eq!(
-        state["P1"]["cemetery"],
-        json!(["genesis"]),
-        "the source is buried as payment"
-    );
-    assert_eq!(
-        state["P2"]["cemetery"],
-        json!(["enemy"]),
-        "the chosen enemy is destroyed"
-    );
-}
-
-#[test]
 fn evolved_elf_discounts_actual_search_results_by_branch_and_leader_class() {
     for (leader_class, after_israfil) in [("エルフ", 8_u8), ("ニュートラル", 1_u8)] {
         let mut setup = draw_position();

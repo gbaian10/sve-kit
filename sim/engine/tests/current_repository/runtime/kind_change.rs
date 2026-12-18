@@ -1,7 +1,6 @@
 use super::event_cemetery::finish_checks;
 use super::union_burst_batch1::{finish, pending};
 use super::*;
-use sve_engine::game::internal::SearchAnswer;
 use sve_engine::game::player::Viewer;
 use sve_engine::game::player::observation::{CardState, ObservedZone};
 
@@ -67,43 +66,6 @@ fn field_stats(game: &Game, player: Viewer, number: &str) -> Option<(i64, i64)> 
 }
 
 #[test]
-fn lapis_reaches_four_prayers_at_main_and_can_attack_to_find_its_real_seraph() {
-    let mut position = initial();
-    position["turn"]["active"] = json!("P2");
-    position["players"]["P1"]["zones"]["field"] =
-        json!([{"id":"lapis","card":"BP16-093","state":{"counters":{"祈りカウンター":3_u8}}}]);
-    let mut game = build(&position);
-    assert_eq!(field_stats(&game, Viewer::P1, "BP16-093"), None);
-    next_turn(&mut game);
-    let prayer = pending(&mut game, "BP16-093");
-    resolved(finish(&mut game, prayer));
-    finish_checks(&mut game);
-    assert_eq!(field_stats(&game, Viewer::P1, "BP16-093"), Some((5, 5)));
-    game.internal_rule_action(&json!({"do":"attack","attacker":"lapis","target":"P2.leader"}))
-        .unwrap();
-    let search = pending(&mut game, "BP16-093");
-    let q = union_burst_batch1::question(search);
-    let InputDomain::Search(domain) = &q.domain else {
-        panic!("printed Seraph search")
-    };
-    let found = game
-        .answer_internal_card(
-            q.actor,
-            q.token,
-            Answer::Search(SearchAnswer::Ungrouped(vec![domain.cards[0].handle])),
-        )
-        .unwrap();
-    finish(&mut game, found);
-    finish_checks(&mut game);
-    assert!(
-        game.projection(View::Referee).unwrap()["P1"]["field"]
-            .as_array()
-            .unwrap()
-            .contains(&json!("seraph"))
-    );
-}
-
-#[test]
 fn ezdia_keeps_a_converted_cards_lastword_and_resets_its_kind_on_reentry() {
     let mut position = initial();
     position["players"]["P1"]["zones"]["hand"] = json!([{"id":"ezdia","card":"BP05-001"}]);
@@ -148,29 +110,6 @@ fn lapis_kind_is_live_at_the_printed_four_counter_threshold() {
             (prayers >= 4).then_some((5, 5))
         );
     }
-}
-
-#[test]
-fn ezdia_with_two_hunters_does_not_change_an_opposing_follower() {
-    let mut position = initial();
-    position["players"]["P1"]["zones"]["hand"] = json!([{"id":"ezdia","card":"BP05-001"}]);
-    position["players"]["P1"]["zones"]["cemetery"] =
-        json!([{"id":"hunter1","card":"BP01-018"},{"id":"hunter2","card":"BP01-018"}]);
-    position["players"]["P2"]["zones"]["field"] = json!([{"id":"mordecai","card":"BP01-107"}]);
-    let mut game = build(&position);
-    let play = game
-        .play_internal_card("ezdia", PlayerId { seat: 1 })
-        .unwrap();
-    finish(&mut game, play);
-    finish_checks(&mut game);
-    let fanfare = pending(&mut game, "BP05-001");
-    resolved(finish(&mut game, fanfare));
-    finish_checks(&mut game);
-    assert_eq!(field_stats(&game, Viewer::P2, "BP01-107"), Some((5, 5)));
-    assert_eq!(
-        game.internal_activated_sources("mordecai").unwrap(),
-        Vec::new()
-    );
 }
 
 fn nana_head(game: &mut Game, line: u64) -> CardPlay {

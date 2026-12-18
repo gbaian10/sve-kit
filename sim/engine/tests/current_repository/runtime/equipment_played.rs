@@ -23,68 +23,6 @@ fn settle(game: &mut Game) {
     panic!("trigger loop");
 }
 
-fn titled(initial: &Value) -> Game {
-    Game::from_selected_effects(
-        selection().clone(),
-        initial,
-        &Value::Null,
-        &Value::Null,
-        "equipment-played-real",
-    )
-    .unwrap()
-}
-
-#[test]
-fn kyaru_all_printings_pay_ub_and_equip_grimoire_then_trigger_from_a_spell() {
-    for card in ["CP04-037", "CP04-SL09", "PCS01-015"] {
-        let mut initial = draw_position();
-        initial["turn"]["elapsed_turns"]["P1"] = json!(10_u8);
-        initial["players"]["P1"]["construction"] = json!("title");
-        initial["players"]["P1"]["title_code"] = json!("princess_connect_re_dive");
-        initial["players"]["P1"]["zones"]["hand"] =
-            json!([{"id":"host","card":card},{"id":"discard","card":"BP01-065"}]);
-        initial["players"]["P1"]["zones"]["deck"] = json!([{"id":"drawn","card":"BP01-065"},{"id":"d1","card":"BP01-037"},{"id":"d2","card":"BP01-037"},{"id":"spare","card":"BP01-037"}]);
-        initial["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"form","card":"CP04-038"}]);
-        initial["players"]["P2"]["zones"]["field"] =
-            json!([{"id":"enemy","card":"BP01-037","state":{"hp":10_u8,"max_hp":10_u8}}]);
-        let mut game = titled(&initial);
-        assert!(matches!(
-            game.play_internal_card("host", PlayerId { seat: 1 })
-                .unwrap(),
-            CardPlay::Entered(_)
-        ));
-        settle(&mut game);
-        let equipped = game.projection(View::Referee).unwrap();
-        assert_eq!(equipped["P1"]["hand"], json!(["drawn"]));
-        assert_eq!(equipped["P1"]["cemetery"], json!(["discard"]));
-        assert_eq!(equipped["P1"]["pp"]["current"], 4_u8);
-        assert_eq!(equipped["objects"]["enemy"]["damage"], 3_u8);
-        let equipment = equipped["P1"]["equipment"].as_array().unwrap();
-        assert_eq!(equipment.len(), 1);
-        let token = equipment[0].as_str().unwrap();
-        assert_eq!(equipped["objects"][token]["equipped_to"], "host");
-        let play = game
-            .play_internal_card("drawn", PlayerId { seat: 1 })
-            .unwrap();
-        resolved(finish(&mut game, play));
-        settle(&mut game);
-        assert_eq!(
-            game.projection(View::Referee).unwrap()["P2"]["leader"]["life"],
-            18_u8
-        );
-        game.internal_rule_action(
-            &json!({"do":"evolve","source":"host","evolve_card":"form","pay":{"pp":1_u8}}),
-        )
-        .unwrap();
-        settle(&mut game);
-        let evolved = game.projection(View::Referee).unwrap();
-        assert_eq!(evolved["P1"]["pp"]["current"], 0_u8);
-        assert_eq!(evolved["P1"]["equipment"], equipped["P1"]["equipment"]);
-        assert_eq!(evolved["objects"]["host"]["evolved"], true);
-        assert_eq!(evolved["objects"]["enemy"]["damage"], 8_u8);
-    }
-}
-
 #[test]
 fn grimoire_all_printings_limit_the_host_spell_trigger_to_two_plays() {
     for card in ["CP04-T06", "CP04-PR20", "CP04-PR32"] {

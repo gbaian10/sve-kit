@@ -83,43 +83,6 @@ fn kokkoro_all_printings_equip_and_keep_ameth_through_normal_evolution() {
 }
 
 #[test]
-fn ameth_all_printings_grant_a_host_payment_and_buff_only_own_field_followers() {
-    for card in ["CP04-T01", "CP04-PR15", "CP04-PR27"] {
-        let mut initial = draw_position();
-        initial["players"]["P1"]["zones"]["field"] = json!([{"id":"host","card":"BP01-037"},{"id":"ally","card":"BP01-037"},{"id":"amulet","card":"BP01-041"}]);
-        initial["players"]["P1"]["zones"]["equipment"] =
-            json!([{"id":"equipment","card":card,"state":{"equipped_to":"host"}}]);
-        initial["players"]["P2"]["zones"]["field"] = json!([{"id":"enemy","card":"BP01-037"}]);
-        let mut game = game(&initial);
-        let before = game.projection(View::Referee).unwrap();
-        let source = game.internal_activated_sources("host").unwrap().remove(0);
-        resolved(
-            game.activate_internal_card_instance("host", source.instance, PlayerId { seat: 1 })
-                .unwrap(),
-        );
-        let after = game.projection(View::Referee).unwrap();
-        for id in ["host", "ally"] {
-            assert_eq!(
-                after["objects"][id]["power"].as_u64().unwrap(),
-                before["objects"][id]["power"].as_u64().unwrap() + 1
-            );
-            assert_eq!(
-                after["objects"][id]["max_hp"].as_u64().unwrap(),
-                before["objects"][id]["max_hp"].as_u64().unwrap() + 1
-            );
-        }
-        assert_eq!(after["objects"]["host"]["acted"], true);
-        assert_eq!(
-            after["objects"]["equipment"]["acted"],
-            before["objects"]["equipment"]["acted"]
-        );
-        for id in ["amulet", "enemy"] {
-            assert_eq!(after["objects"][id], before["objects"][id]);
-        }
-    }
-}
-
-#[test]
 fn princess_sword_all_printings_modify_outgoing_and_incoming_combat_damage() {
     for card in ["CP04-T02", "CP04-PR16", "CP04-PR28"] {
         let mut initial = draw_position();

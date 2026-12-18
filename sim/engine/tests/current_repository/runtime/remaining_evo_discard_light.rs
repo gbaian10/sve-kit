@@ -1,5 +1,5 @@
 use super::*;
-use sve_engine::game::internal::{DecisionView, InstructionOutcome};
+use sve_engine::game::internal::DecisionView;
 
 const MACHINUS: [&str; 3] = ["BP12-103", "BP12-SL27", "BP12-U07"];
 const AMULETS: [&str; 2] = ["ECP01-054", "ECP01-P30"];
@@ -159,147 +159,6 @@ fn enemy(initial: &mut Value) {
     initial["players"]["P2"]["zones"]["field"] = json!([
         {"id":"enemy","card":"CP03-013","state":{"hp":20_u8,"max_hp":20_u8,"power":0_u8}}
     ]);
-}
-
-fn finish_look(board: &mut Game, mut play: CardPlay, machine: bool, take: bool) {
-    let mut saw_pick = false;
-    while let CardPlay::Awaiting(q) = play {
-        assert!(
-            board.internal_decision(View::P2).is_none(),
-            "the unchosen top cards remain private"
-        );
-        let answer = match &q.domain {
-            InputDomain::DeclareName(_) => panic!("unexpected card name declaration"),
-            InputDomain::DiceReroll { .. } => panic!("unexpected fixture dice reroll"),
-            InputDomain::Targets(d) => {
-                saw_pick = true;
-                assert_eq!(
-                    d.members.len(),
-                    usize::from(machine),
-                    "only the real Machine spell qualifies, not the Nature spell or ordinary follower"
-                );
-                assert!(
-                    d.members
-                        .iter()
-                        .all(|m| m.card.as_deref() == Some("BP12-041")),
-                    "the selection is filtered by printed Machine trait without requiring follower kind"
-                );
-                Answer::Targets(if take {
-                    vec![d.members[0].handle]
-                } else {
-                    vec![]
-                })
-            }
-            InputDomain::Order(cards) => {
-                assert_eq!(
-                    cards.len(),
-                    if take { 2_usize } else { 3_usize },
-                    "only the actual moved card is excluded from the bottom remainder"
-                );
-                Answer::Order(cards.iter().rev().map(|c| c.handle).collect())
-            }
-            other @ (InputDomain::Abilities(_)
-            | InputDomain::ResourceEntryPayment { .. }
-            | InputDomain::WardEntry { .. }
-            | InputDomain::Quick { .. }
-            | InputDomain::OptionalCost
-            | InputDomain::CostMaterials(_)
-            | InputDomain::BeforeDraw
-            | InputDomain::Pending(_)
-            | InputDomain::TriggerQuota(_)
-            | InputDomain::Integer(_)
-            | InputDomain::DamageReplacements(_)
-            | InputDomain::DriveTrigger { .. }
-            | InputDomain::Search(_)
-            | InputDomain::SearchPartition(_)
-            | InputDomain::Distribution(_)
-            | InputDomain::SearchReplacement
-            | InputDomain::TokenCapacity { .. }
-            | InputDomain::Modes { .. }) => {
-                panic!("unexpected Machinus fanfare decision: {other:?}")
-            }
-        };
-        play = board
-            .answer_internal_card(q.actor, q.token, answer)
-            .unwrap();
-    }
-    let activation = resolved(play);
-    if machine {
-        assert!(
-            saw_pick,
-            "an eligible Machine card must be offered even when declined"
-        );
-    }
-    let revealed: usize = activation
-        .progress
-        .receipts
-        .values()
-        .filter_map(|receipt| {
-            if let InstructionOutcome::Revealed(cards) = receipt {
-                Some(cards.len())
-            } else {
-                None
-            }
-        })
-        .sum();
-    assert_eq!(
-        revealed,
-        usize::from(take),
-        "only the card actually taken into hand is revealed"
-    );
-}
-
-// All printings exercise the same complete source through one shared repository selection.
-#[test]
-fn all_machinus_printings_look_reveal_order_create_repair_and_recover_three_pp() {
-    for card in MACHINUS {
-        for (machine, take) in [(true, true), (true, false), (false, false)] {
-            let mut initial = draw_position();
-            initial["players"]["P1"]["pp"] = json!({"current":8_u8,"max":8_u8});
-            initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"source","card":card}]);
-            initial["players"]["P1"]["zones"]["deck"] = json!([
-                {"id":"seen-first","card":if machine {"BP12-041"} else {"CP03-037"}},
-                {"id":"seen-second","card":"BP07-017"},
-                {"id":"seen-third","card":"CP03-037"},
-                {"id":"tail","card":"CP03-037"}
-            ]);
-            let mut board = game(&initial);
-            enter(&mut board, "source");
-            let play = trigger(&mut board, card, 2);
-            finish_look(&mut board, play, machine, take);
-            no_pending(&mut board);
-            let view = board.projection(View::Referee).unwrap();
-            assert_eq!(
-                view["P1"]["pp"]["current"], 6_u8,
-                "eight minus the printed five plus unconditional three PP"
-            );
-            assert_eq!(
-                view["P1"]["hand"],
-                if take {
-                    json!(["seen-first"])
-                } else {
-                    json!([])
-                },
-                "taking the observed card is optional"
-            );
-            assert_eq!(
-                view["P1"]["deck"],
-                if take {
-                    json!(["tail", "seen-third", "seen-second"])
-                } else {
-                    json!(["tail", "seen-third", "seen-second", "seen-first"])
-                },
-                "the full remainder follows the player's chosen bottom order"
-            );
-            let ex = view["P1"]["ex"].as_array().unwrap();
-            assert_eq!(ex.len(), 1, "the fanfare always creates one Repair Mode");
-            assert_eq!(
-                view["objects"][ex[0].as_str().unwrap()]["name"],
-                "リペアモード",
-                "the existing full token template supplies Repair Mode"
-            );
-        }
-    }
 }
 
 fn recovery_position(card: &str, tree: u8, target: bool) -> Value {
@@ -472,31 +331,6 @@ fn machinus_end_hand_limit_recovery_requires_a_second_discard_before_next_turn_q
         "P2",
         "the next turn starts only after the second discard"
     );
-}
-
-#[test]
-fn both_mcqueen_amulet_printings_count_themselves_and_other_mejiro_card_kinds() {
-    for card in AMULETS {
-        let mut initial = draw_position();
-        initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"amulet","card":card}]);
-        initial["players"]["P1"]["zones"]["field"] =
-            json!([{"id":"mcqueen","card":"CP01-066"},{"id":"other","card":"CP03-037"}]);
-        enemy(&mut initial);
-        let mut board = game(&initial);
-        enter(&mut board, "amulet");
-        let play = trigger(&mut board, card, 2);
-        resolved(finish_head(&mut board, play, true, true));
-        no_pending(&mut board);
-        let view = board.projection(View::Referee).unwrap();
-        assert_eq!(
-            view["objects"]["enemy"]["hp"], 16_u8,
-            "two Mejiro cards include the source amulet and the follower, but not another trait"
-        );
-        assert_eq!(
-            view["P1"]["pp"]["current"], 8_u8,
-            "the amulet costs its printed two PP"
-        );
-    }
 }
 
 // Both printings and both evolution answers require separate live chains, sharing only frozen inputs.

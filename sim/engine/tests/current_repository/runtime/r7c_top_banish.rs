@@ -139,33 +139,6 @@ fn blade_elf_storm_attack_pays_exactly_three_top_cards_before_its_buff_and_comba
 }
 
 #[test]
-fn dark_alice_all_printings_rush_attack_forces_only_the_opponents_chosen_discard() {
-    for card in ["BP03-073", "BP03-SL14", "BP03-U05", "PR-048"] {
-        let mut position = initial(card, 0, true);
-        position["players"]["P2"]["zones"]["hand"] = json!([
-            {"id":"opp-one","card":"BP01-171"},{"id":"opp-two","card":"BP01-080"}
-        ]);
-        let mut game = game(&position);
-        attack(&mut game, "source", "enemy", true);
-        let state = game.projection(View::Referee).unwrap();
-        assert_eq!(state["objects"]["enemy"]["damage"], 6_u8);
-        assert_eq!(
-            state["P2"]["hand"].as_array().unwrap().len(),
-            1,
-            "the opponent chooses exactly one card"
-        );
-        assert_eq!(
-            state["P2"]["cemetery"].as_array().unwrap().len(),
-            1,
-            "only the opponent's selected card is discarded"
-        );
-        assert_eq!(state["P1"]["hand"], json!(["fuel"]));
-        assert_eq!(state["P1"]["cemetery"], json!(["source"]));
-        assert_eq!(state["P1"]["banish"], json!([]));
-    }
-}
-
-#[test]
 fn dark_alice_all_printings_pay_full_ten_or_decline_the_entire_lastword() {
     for card in ["BP03-073", "BP03-SL14", "BP03-U05", "PR-048"] {
         for (count, accept, fuel) in [

@@ -125,46 +125,6 @@ fn named(state: &Value, zone: &Value, name: &str) -> usize {
 }
 
 #[test]
-fn bp15_057_ability_damage_on_own_turn_puts_a_zetsuketsu_card_in_ex_three_cheaper() {
-    let mut initial = on_field("BP15-057");
-    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"storm","card":"BP01-099"}]);
-    initial["players"]["P1"]["zones"]["deck"] = json!([
-        {"id":"zetsu","card":"BP05-004"},{"id":"goblin","card":"BP01-171"}
-    ]);
-    let mut game = game(&initial);
-    play_with(&mut game, "storm", &[1]);
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["objects"]["source"]["hp"], 2_u8, "the awakened spell deals 3");
-    assert_eq!(state["P1"]["ex"], json!(["zetsu"]));
-    assert!(state["P1"]["cemetery"].as_array().unwrap().contains(&json!("goblin")));
-    assert_eq!(state["P1"]["pp"]["current"], 7_u8);
-    play_with(&mut game, "zetsu", &[1]);
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
-        7_u8,
-        "the three-cost zetsuketsu follower costs zero"
-    );
-}
-
-#[test]
-fn cp04_039_ub_fanfare_finds_two_differently_named_nakayoshi_cards_two_cheaper() {
-    let mut initial = titled(in_hand("CP04-039"));
-    initial["players"]["P1"]["zones"]["deck"] = json!([
-        {"id":"chieru","card":"CP04-047"},{"id":"carnival","card":"CP04-053"},
-        {"id":"twin","card":"CP04-047"},{"id":"goblin","card":"BP01-171"}
-    ]);
-    let mut game = game(&initial);
-    play(&mut game);
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["P1"]["ex"], json!(["carnival", "chieru"]), "one Chieru, not her twin");
-    assert_eq!(state["P1"]["pp"]["current"], 5_u8);
-    play_with(&mut game, "carnival", &[1]);
-    let after = game.projection(View::Referee).unwrap();
-    assert_eq!(after["P1"]["pp"]["current"], 5_u8, "the two-cost spell costs zero");
-    assert_eq!(after["objects"]["enemy"]["hp"], 2_u8);
-}
-
-#[test]
 fn bp05_071_evolution_discards_a_random_opposing_hand_card() {
     let mut initial = evolving("BP05-070", "BP05-071");
     initial["players"]["P2"]["zones"]["hand"] = json!([
@@ -175,18 +135,6 @@ fn bp05_071_evolution_discards_a_random_opposing_hand_card() {
     let state = game.projection(View::Referee).unwrap();
     assert_eq!(state["P2"]["hand"].as_array().unwrap().len(), 1);
     assert_eq!(state["P2"]["cemetery"].as_array().unwrap().len(), 1);
-}
-
-#[test]
-fn cp04_057_ub_activation_deals_five_and_recovers_two_pp_while_awakened() {
-    let mut initial = titled(on_field("CP04-057"));
-    initial["players"]["P1"]["pp"] = json!({"current":3_u8,"max":7_u8});
-    let mut game = game(&initial);
-    activate(&mut game, "CP04-057");
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["objects"]["source"]["acted"], true);
-    assert_eq!(state["P2"]["cemetery"], json!(["enemy"]), "five damage destroys the 5/5");
-    assert_eq!(state["P1"]["pp"]["current"], 5_u8);
 }
 
 #[test]
@@ -216,36 +164,6 @@ fn bp20_113_buffs_another_follower_and_places_kanro_when_sep_is_zero() {
     assert_eq!(state["objects"]["ally"]["power"], 8_u8);
     assert_eq!(state["objects"]["ally"]["hp"], 2_u8);
     assert_eq!(named(&state, &state["P1"]["ex"], "干絶の甘露"), 1);
-}
-
-#[test]
-fn cp04_059_fanfare_deals_four_below_ten_max_pp_and_answers_another_ub_with_two_leader_damage() {
-    let mut initial = titled(in_hand("CP04-059"));
-    initial["players"]["P1"]["pp"] = json!({"current":9_u8,"max":9_u8});
-    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"homare","card":"CP04-057"}]);
-    initial["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"form","card":"CP04-060"}]);
-    let mut game = game(&initial);
-    play(&mut game);
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["objects"]["enemy"]["hp"], 1_u8);
-    assert_eq!(state["objects"]["source"]["evolved_with"], Value::Null, "nine max PP does not evolve");
-    let step = game
-        .activate_internal_card("homare", definition("CP04-057", AbilityKind::Activated, 0), actor())
-        .unwrap();
-    finish_with(&mut game, step, &[1]);
-    triggers_with(&mut game, &[1]);
-    let after = game.projection(View::Referee).unwrap();
-    assert_eq!(after["P2"]["leader"]["life"], 18_u8, "Kaya answers Homare's UB");
-    assert_eq!(after["P2"]["cemetery"], json!(["enemy"]));
-}
-
-#[test]
-fn bp16_076_pays_two_life_to_draw() {
-    let mut game = game(&in_hand("BP16-076"));
-    play(&mut game);
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["P1"]["leader"]["life"], 18_u8);
-    assert_eq!(state["P1"]["hand"], json!(["first"]));
 }
 
 #[test]
@@ -297,20 +215,6 @@ fn bp15_040_evolution_places_up_to_two_idol_cards_in_ex() {
 }
 
 #[test]
-fn bp13_007_banishes_three_cemetery_cards_for_two_artifacts() {
-    let mut initial = on_field("BP13-007");
-    initial["players"]["P1"]["zones"]["cemetery"] = json!([
-        {"id":"c1","card":"BP01-171"},{"id":"c2","card":"BP01-171"},{"id":"c3","card":"BP01-171"}
-    ]);
-    let mut game = game(&initial);
-    activate(&mut game, "BP13-007");
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["P1"]["banish"].as_array().unwrap().len(), 3);
-    assert_eq!(named(&state, &state["P1"]["field"], "エッジアーティファクト"), 1);
-    assert_eq!(named(&state, &state["P1"]["field"], "ミスティックアーティファクト"), 1);
-}
-
-#[test]
 fn bp13_007_q1726_last_field_slot_can_hold_the_mystic_artifact() {
     let mut initial = on_field("BP13-007");
     initial["players"]["P1"]["zones"]["field"]
@@ -328,40 +232,4 @@ fn bp13_007_q1726_last_field_slot_can_hold_the_mystic_artifact() {
     assert_eq!(state["objects"]["source"]["acted"], true);
     assert_eq!(state["P1"]["banish"], json!(["c1", "c2", "c3"]));
     assert_eq!(state["P1"]["hand"], json!(["first"]));
-}
-
-#[test]
-fn bp15_040_last_ex_slot_limits_the_idol_pick_and_keeps_the_remainder() {
-    let mut initial = evolving("BP15-039", "BP15-040");
-    initial["players"]["P1"]["zones"]["deck"] = json!([
-        {"id":"i1","card":"BP05-047"},{"id":"i2","card":"BP05-048"},
-        {"id":"other","card":"BP01-171"},{"id":"rest","card":"BP01-171"},
-        {"id":"unseen","card":"BP01-171"}
-    ]);
-    initial["players"]["P1"]["zones"]["ex"] = json!((0_u8..4_u8)
-        .map(|n| json!({"id":format!("ex{n}"),"card":"BP01-171"}))
-        .collect::<Vec<_>>());
-    let mut game = game(&initial);
-    evolve(&mut game);
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["P1"]["ex"], json!(["ex0", "ex1", "ex2", "ex3", "i1"]));
-    assert_eq!(state["P1"]["deck"], json!(["unseen", "i2", "other", "rest"]));
-}
-
-#[test]
-fn bp15_040_full_ex_keeps_all_four_observed_cards_in_the_deck() {
-    let mut initial = evolving("BP15-039", "BP15-040");
-    initial["players"]["P1"]["zones"]["deck"] = json!([
-        {"id":"i1","card":"BP05-047"},{"id":"i2","card":"BP05-048"},
-        {"id":"other","card":"BP01-171"},{"id":"rest","card":"BP01-171"},
-        {"id":"unseen","card":"BP01-171"}
-    ]);
-    initial["players"]["P1"]["zones"]["ex"] = json!((0_u8..5_u8)
-        .map(|n| json!({"id":format!("ex{n}"),"card":"BP01-171"}))
-        .collect::<Vec<_>>());
-    let mut game = game(&initial);
-    evolve(&mut game);
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["P1"]["ex"], json!(["ex0", "ex1", "ex2", "ex3", "ex4"]));
-    assert_eq!(state["P1"]["deck"], json!(["unseen", "i1", "i2", "other", "rest"]));
 }

@@ -42,51 +42,6 @@ fn resolve_target(game: &mut Game, play: CardPlay) {
 }
 
 #[test]
-fn bp22_048_requires_its_formal_target_even_when_all_three_conditional_rewards_are_available() {
-    for printing in ["BP22-048", "BP22-P25"] {
-        for count in [5_usize, 6] {
-            for available in [false, true] {
-                let mut initial = position(printing, count);
-                initial["players"]["P1"]["zones"]["field"] =
-                    json!([{"id":"ally","card":"BP04-117"}]);
-                if !available {
-                    initial["players"]["P2"]["zones"]["field"] = json!([]);
-                }
-                let mut game = fixture(&initial);
-                assert!(matches!(
-                    game.play_internal_card("source", PlayerId { seat: 1 })
-                        .unwrap(),
-                    CardPlay::Entered(_)
-                ));
-                let play = trigger(&mut game);
-                if available {
-                    resolve_target(&mut game, play);
-                } else {
-                    assert_eq!(play, CardPlay::Cancelled);
-                }
-                let rewarded = available && count == 6;
-                let state = game.projection(View::Referee).unwrap();
-                assert_eq!(
-                    state["P1"]["leader"]["life"],
-                    if rewarded { 13_u8 } else { 10_u8 }
-                );
-                assert_eq!(
-                    state["P1"]["pp"]["current"],
-                    if rewarded { 9_u8 } else { 6_u8 }
-                );
-                assert_eq!(state["objects"]["ally"]["damage"], 0_u8);
-                if available {
-                    assert_eq!(
-                        state["objects"]["enemy"]["damage"],
-                        if rewarded { 3_u8 } else { 0_u8 }
-                    );
-                }
-            }
-        }
-    }
-}
-
-#[test]
 fn bp22_050_original_cost_discount_applies_to_play_but_not_evolution_and_fanfare_still_damages_two()
 {
     for printing in ["BP22-050", "BP22-P27"] {

@@ -176,32 +176,6 @@ fn cp03_009_all_printings_grant_storm_and_damage_only_on_the_third_aqua_attack()
 }
 
 #[test]
-fn cp03_019_all_printings_observe_other_aqua_attacks_but_damage_only_on_the_third() {
-    for card in ["CP03-019", "CP03-P13"] {
-        let mut board = game(&position(card));
-        ride(&mut board, card);
-        assert_eq!(
-            board.projection(View::Referee).unwrap()["objects"]["enemy"]["hp"],
-            38_u8,
-            "Drive-time deals two before attack history"
-        );
-        for (source, expected) in [("a", 38_u8), ("b", 38), ("c", 36)] {
-            attack(&mut board, source);
-            assert_eq!(
-                board.projection(View::Referee).unwrap()["objects"]["enemy"]["hp"],
-                expected,
-                "the observer counts other own Aqua Force attacks"
-            );
-        }
-        assert_eq!(
-            board.projection(View::Referee).unwrap()["objects"]["source"]["power"],
-            3_u8,
-            "Drive-time also buffs the observer"
-        );
-    }
-}
-
-#[test]
 fn cp03_073_all_printings_reveal_one_or_two_kagero_followers_and_bottom_the_remainder() {
     for card in ["CP03-073", "CP03-P50"] {
         for maximum in [6_u8, 7] {

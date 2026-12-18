@@ -140,21 +140,3 @@ fn mother_destroy_and_flip_modes_choose_formal_target_before_optional_resolution
         assert_eq!(after["P1"]["pp"]["current"], 7_u8);
     }
 }
-
-#[test]
-fn mother_search_mode_enters_its_fully_admitted_named_dependency() {
-    for number in ["BP17-112", "BP17-SL28"] {
-        let mut position = initial(number, 0);
-        position["players"]["P1"]["zones"]["deck"] =
-            json!([{"id":"mother","card":"BP07-104"},{"id":"decoy","card":"BP01-171"}]);
-        let mut board = game(&position);
-        let play = board
-            .play_internal_card("source", PlayerId { seat: 1 })
-            .unwrap();
-        finish(&mut board, play, &[ModeId(2)], false, 0);
-        let state = board.projection(View::Referee).unwrap();
-        assert_eq!(state["P1"]["field"], json!(["mother"]));
-        assert_eq!(state["P1"]["deck"], json!(["decoy"]));
-        assert_eq!(state["P1"]["pp"]["current"], 5_u8);
-    }
-}

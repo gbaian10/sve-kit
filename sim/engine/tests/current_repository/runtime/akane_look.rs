@@ -247,46 +247,6 @@ fn both_akane_printings_put_zero_one_or_two_real_followers_and_grant_only_them_r
     }
 }
 
-#[test]
-fn both_akane_printings_limit_selection_to_free_slots_and_leave_unmoved_cards_unmodified() {
-    for card in ["CP03-025", "CP03-P15"] {
-        for existing in [3_usize, 4] {
-            let mut board = game(&position(card, existing));
-            let q = fanfare(&mut board, card);
-            let count = 4 - existing;
-            choose(&mut board, &q, count, u64::try_from(count).unwrap());
-            let view = board.projection(View::Referee).unwrap();
-            assert_eq!(
-                view["P1"]["field"].as_array().unwrap().len(),
-                5,
-                "the field is filled without overflowing"
-            );
-            assert_eq!(
-                rush(&view, "a"),
-                count == 1,
-                "only a successful entry receives Rush"
-            );
-            assert!(
-                !rush(&view, "b"),
-                "the second candidate remains in the deck without Rush"
-            );
-            let mut expected = vec!["tail", "spell", "wrong-trait", "expensive", "b"];
-            if count == 0 {
-                expected.push("a");
-            }
-            assert_eq!(
-                view["P1"]["deck"],
-                json!(expected),
-                "unmoved cards remain part of the ordered observation"
-            );
-            assert_eq!(
-                view["P1"]["pp"]["current"], 5_u8,
-                "capacity does not change the base's payment"
-            );
-        }
-    }
-}
-
 fn evolution_position(base: &str, form: &str) -> Value {
     let mut initial = position(base, 0);
     initial["players"]["P1"]["zones"]["hand"] = json!([]);

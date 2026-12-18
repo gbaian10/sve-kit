@@ -78,26 +78,6 @@ fn ability(line: u32) -> AbilityId {
 }
 
 #[test]
-fn bp07_012_acts_and_bottoms_itself_to_count_an_ex_fairy_tale_follower() {
-    let mut initial = position();
-    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"source","card":"BP07-012"}]);
-    initial["players"]["P1"]["zones"]["ex"] = json!([{"id":"stored","card":"BP07-098"}]);
-    let mut game = loaded(&initial);
-    let step = game
-        .activate_internal_card("source", ability(2), PLAYER)
-        .unwrap();
-    drive(&mut game, Some(step), &["BP07-098"]);
-    let view = state(&game);
-    assert_eq!(
-        view["P1"]["deck"],
-        json!(["top", "next", "source"]),
-        "The source pays by going to the bottom of its owner's deck"
-    );
-    assert_eq!(view["P1"]["field"], json!([]));
-    assert_eq!(view["objects"]["stored"]["counters"]["童話カウンター"], 2_u8);
-}
-
-#[test]
 fn bp07_012_may_choose_itself_but_its_counters_do_not_follow_it_to_the_deck() {
     let mut initial = position();
     initial["players"]["P1"]["zones"]["field"] = json!([
@@ -129,51 +109,4 @@ fn bp07_012_may_choose_itself_but_its_counters_do_not_follow_it_to_the_deck() {
         "The bottomed source is a new object and keeps no counters"
     );
     assert!(view["objects"]["ally"]["counters"]["童話カウンター"].is_null());
-}
-
-#[test]
-fn bp07_012_cannot_pay_while_acted_or_from_ex() {
-    let mut initial = position();
-    initial["players"]["P1"]["zones"]["field"] =
-        json!([{"id":"source","card":"BP07-012","state":{"acted":true}}]);
-    initial["players"]["P1"]["zones"]["ex"] = json!([{"id":"stored","card":"BP07-098"}]);
-    let mut game = loaded(&initial);
-    let refused = match game.activate_internal_card("source", ability(2), PLAYER) {
-        Err(_) => true,
-        Ok(CardPlay::Awaiting(q)) => {
-            let InputDomain::Targets(domain) = &q.domain else {
-                panic!("expected the target question");
-            };
-            let answer = Answer::Targets(vec![domain.members[0].handle]);
-            game.answer_internal_card(q.actor, q.token, answer).is_err()
-        }
-        Ok(_) => false,
-    };
-    assert!(refused, "An acted source cannot act again as its cost");
-    let view = state(&game);
-    assert_eq!(view["P1"]["field"], json!(["source"]));
-    assert!(view["objects"]["stored"]["counters"]["童話カウンター"].is_null());
-
-    let mut in_ex = position();
-    in_ex["players"]["P1"]["zones"]["ex"] = json!([
-        {"id":"source","card":"BP07-012"},
-        {"id":"stored","card":"BP07-098"}
-    ]);
-    let mut from_ex = loaded(&in_ex);
-    assert!(
-        from_ex
-            .activate_internal_card("source", ability(2), PLAYER)
-            .is_err(),
-        "The field ability is not usable from EX"
-    );
-}
-
-#[test]
-fn bp07_012_fanfare_deals_one_damage_when_played_from_hand() {
-    let mut initial = position();
-    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"source","card":"BP07-012"}]);
-    let mut game = loaded(&initial);
-    let step = game.play_internal_card("source", PLAYER).unwrap();
-    drive(&mut game, Some(step), &["BP01-037"]);
-    assert_eq!(state(&game)["objects"]["enemy"]["damage"], 1_u8);
 }

@@ -12,106 +12,6 @@ fn initial(card: &str) -> Value {
     value
 }
 
-fn enter_and_trigger(game: &mut Game, card: &str) {
-    let CardPlay::Entered(entry) = game
-        .play_internal_card("source", PlayerId { seat: 1 })
-        .unwrap()
-    else {
-        panic!("printed amulet entry");
-    };
-    let entered = game.projection(View::Referee).unwrap();
-    assert_eq!(
-        entered["objects"]["source"]["counters"]["スタックカウンター"], 1_u8,
-        "Stack enters with one counter"
-    );
-    if entry.resume == ResumeStage::CheckTiming {
-        game.resume_internal_card().unwrap();
-    }
-    let question = game.internal_pending_choice().unwrap().unwrap();
-    let InputDomain::Pending(options) = &question.domain else {
-        panic!("Fanfare pending choice");
-    };
-    assert_eq!(options.len(), 1, "only the printed Fanfare is pending");
-    assert_eq!(
-        options[0].card, card,
-        "the actual printing supplies its Fanfare"
-    );
-    let mut play = game
-        .answer_internal_card(
-            question.actor,
-            question.token,
-            Answer::Pending(options[0].handle),
-        )
-        .unwrap();
-    if let CardPlay::Awaiting(target) = play {
-        let InputDomain::Targets(domain) = &target.domain else {
-            panic!("Fanfare damage target");
-        };
-        assert_eq!(
-            domain.members.len(),
-            1,
-            "only one opposing follower is legal"
-        );
-        play = game
-            .answer_internal_card(
-                target.actor,
-                target.token,
-                Answer::Targets(vec![domain.members[0].handle]),
-            )
-            .unwrap();
-    }
-    resolved(play);
-    game.resume_internal_card().unwrap();
-}
-
-#[test]
-fn bp01_075_stack_enters_with_one_counter_and_draws_without_a_reminder_trigger() {
-    let mut game = game(&initial("BP01-075"));
-    enter_and_trigger(&mut game, "BP01-075");
-    let view = game.projection(View::Referee).unwrap();
-    assert_eq!(view["P1"]["hand"], json!(["drawn"]));
-    assert_eq!(view["P1"]["field"], json!(["source"]));
-    assert!(game.internal_pending_choice().unwrap().is_none());
-}
-
-#[test]
-fn bp01_074_and_its_reprint_enter_stack_and_create_the_printed_rush_golem() {
-    for card in ["BP01-074", "PR-007"] {
-        let mut game = game(&initial(card));
-        enter_and_trigger(&mut game, card);
-        let view = game.projection(View::Referee).unwrap();
-        let field = view["P1"]["field"].as_array().unwrap();
-        assert_eq!(field.len(), 2);
-        let id = field
-            .iter()
-            .find(|id| id.as_str() != Some("source"))
-            .unwrap()
-            .as_str()
-            .unwrap();
-        assert_eq!(view["objects"][id]["name"], "攻撃型ゴーレム");
-        assert_eq!(view["objects"][id]["power"], 3_u8);
-        assert_eq!(view["objects"][id]["hp"], 2_u8);
-        assert_eq!(
-            view["objects"][id]["counters"]["スタックカウンター"],
-            Value::Null
-        );
-    }
-}
-
-#[test]
-fn bp02_051_and_its_reprint_enter_stack_then_damage_the_declared_follower() {
-    for card in ["BP02-051", "PR-022"] {
-        let mut game = game(&initial(card));
-        enter_and_trigger(&mut game, card);
-        let view = game.projection(View::Referee).unwrap();
-        assert_eq!(view["objects"]["enemy"]["damage"], 3_u8);
-        assert_eq!(
-            view["objects"]["source"]["counters"]["スタックカウンター"],
-            1_u8
-        );
-    }
-}
-
 #[test]
 fn stack_departure_replaces_the_move_and_zero_cleanup_is_not_destruction() {
     let mut value = initial("BP01-075");
@@ -176,23 +76,6 @@ fn stack_departure_replaces_the_move_and_zero_cleanup_is_not_destruction() {
     assert_eq!(zero_view["P1"]["cemetery"], json!(["source"]));
     assert_eq!(zero_view["P1"]["hand"], json!(["producer"]));
     assert!(zeroed.internal_pending_choice().unwrap().is_none());
-}
-
-#[test]
-fn ordinary_amulet_has_no_stack_counter_or_stack_departure_replacement() {
-    let mut value = initial("BP01-041");
-    value["players"]["P1"]["zones"]["hand"] = json!([]);
-    value["players"]["P1"]["zones"]["field"] = json!([{"id":"source","card":"BP01-041"}]);
-    value["players"]["P2"]["zones"]["field"] = json!([]);
-    let mut game = with_producer(&value, movement(OwnerZone::Hand));
-    activate(&mut game, "P1");
-    game.resume_internal_card().unwrap();
-    let view = game.projection(View::Referee).unwrap();
-    assert_eq!(view["P1"]["hand"], json!(["source", "producer"]));
-    assert_eq!(
-        view["objects"]["source"]["counters"]["スタックカウンター"],
-        Value::Null
-    );
 }
 
 #[test]

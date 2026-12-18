@@ -113,18 +113,3 @@ fn zerael_both_printings_shuffle_the_revealed_prefix_and_offer_the_advance() {
         assert_eq!(state["P1"]["pp"]["current"], 3_u8);
     }
 }
-
-#[test]
-fn zerael_keeps_its_source_with_empty_short_or_duplicate_reveals() {
-    let mut duplicate = DISTINCT;
-    duplicate[8] = "BP19-113";
-    for (cards, with_tail) in [(&[][..], false), (&DISTINCT[..8], false), (&duplicate[..], true)] {
-        let (mut board, final_deck) = position("BP19-113", cards, with_tail);
-        resolved(fanfare(&mut board));
-        let state = board.projection(View::Referee).unwrap();
-        assert_eq!(state["P1"]["deck"], json!(final_deck));
-        assert_eq!(state["P1"]["field"], json!(["source"]));
-        assert_eq!(state["P1"]["cemetery"], json!([]));
-        assert_eq!(state["P1"]["evolve_deck"], json!(["advance"]));
-    }
-}

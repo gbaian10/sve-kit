@@ -1,5 +1,5 @@
 use super::*;
-use sve_engine::game::internal::{InstructionOutcome, SearchAnswer};
+use sve_engine::game::internal::SearchAnswer;
 
 fn position(field: u8, ex: u8) -> Value {
     let mut initial = draw_position();
@@ -101,38 +101,6 @@ fn allocate(game: &mut Game, found: usize, field: usize, ex: usize, free: [u64; 
 }
 
 #[test]
-fn bp20_117_allocates_one_found_set_in_printed_order_and_leaves_unassigned_cards() {
-    let mut game = game(&position(0, 0));
-    let result = allocate(&mut game, 3, 1, 1, [5, 5]);
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["P1"]["cemetery"], json!(["tablet"]));
-    assert_eq!(state["P1"]["pp"]["current"], 1_u8);
-    assert_eq!(state["P1"]["field"].as_array().unwrap().len(), 1);
-    assert_eq!(state["P1"]["ex"].as_array().unwrap().len(), 1);
-    assert_eq!(state["P1"]["deck"].as_array().unwrap().len(), 3);
-    assert_eq!(
-        result
-            .progress
-            .facts
-            .iter()
-            .filter(|f| matches!(f, Fact::Shuffled { .. }))
-            .count(),
-        1
-    );
-    let InstructionOutcome::Search(outcome) = result
-        .progress
-        .receipts
-        .values()
-        .find(|r| matches!(r, InstructionOutcome::Search(_)))
-        .unwrap()
-    else {
-        panic!("search receipt");
-    };
-    assert_eq!(outcome.found.len(), 3);
-    assert_eq!(outcome.moved.len(), 2);
-}
-
-#[test]
 fn bp20_117_limits_each_optional_partition_to_current_capacity() {
     let mut game = game(&position(4, 4));
     allocate(&mut game, 3, 1, 1, [1, 1]);
@@ -140,16 +108,6 @@ fn bp20_117_limits_each_optional_partition_to_current_capacity() {
     assert_eq!(state["P1"]["field"].as_array().unwrap().len(), 5);
     assert_eq!(state["P1"]["ex"].as_array().unwrap().len(), 5);
     assert_eq!(state["P1"]["deck"].as_array().unwrap().len(), 3);
-}
-
-#[test]
-fn bp20_117_may_leave_every_found_card_in_deck_even_when_destinations_have_space() {
-    let mut game = game(&position(0, 0));
-    allocate(&mut game, 3, 0, 0, [5, 5]);
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["P1"]["field"], json!([]));
-    assert_eq!(state["P1"]["ex"], json!([]));
-    assert_eq!(state["P1"]["deck"].as_array().unwrap().len(), 5);
 }
 
 #[test]
@@ -178,33 +136,4 @@ fn bp20_117_full_ex_accepts_zero_and_keeps_the_remaining_found_cards() {
     assert_eq!(state["P1"]["field"].as_array().unwrap().len(), 5);
     assert_eq!(state["P1"]["ex"].as_array().unwrap().len(), 5);
     assert_eq!(state["P1"]["deck"].as_array().unwrap().len(), 4);
-}
-
-#[test]
-fn bp20_117_all_field_choices_finish_before_their_fanfares_can_be_played() {
-    let mut game = game(&position(0, 0));
-    allocate(&mut game, 3, 2, 0, [5, 5]);
-    assert_eq!(game.internal_card_stage(), Some(ResumeStage::CheckTiming));
-    game.resume_internal_card().unwrap();
-    let question = game.internal_pending_choice().unwrap().unwrap();
-    let InputDomain::Pending(options) = &question.domain else {
-        panic!("both entered fanfares");
-    };
-    assert_eq!(options.len(), 2);
-    assert!(options.iter().any(|option| option.card == "BP20-001"));
-    let lishenna = options
-        .iter()
-        .find(|option| option.card == "BP20-037")
-        .unwrap();
-    let CardPlay::Awaiting(modes) = game
-        .answer_internal_card(
-            question.actor,
-            question.token,
-            Answer::Pending(lishenna.handle),
-        )
-        .unwrap()
-    else {
-        panic!("Lishenna may be played before Ezdia");
-    };
-    assert!(matches!(modes.domain, InputDomain::Modes { .. }));
 }

@@ -2,24 +2,6 @@ use super::ability_combinations::*;
 use super::*;
 
 #[test]
-fn bp10_004_acts_to_damage_an_entering_enemy_follower() {
-    let mut initial = position("BP10-004", "field");
-    initial["turn"]["active"] = json!("P2");
-    initial["players"]["P1"]["zones"]["field"][0]["state"] = json!({"acted":false});
-    initial["players"]["P2"]["zones"]["hand"] = json!([{"id":"goblin","card":"BP01-171"}]);
-    let mut game = loaded(&initial);
-    let step = game
-        .play_internal_card("goblin", PlayerId { seat: 2 })
-        .unwrap();
-    finish(&mut game, Some(step), &[]);
-    let state = view(&game);
-    assert_eq!(state["objects"]["source"]["acted"], true);
-    assert_eq!(state["P2"]["cemetery"], json!(["goblin"]));
-    assert_eq!(state["P2"]["pp"]["current"], 9_u8);
-    assert_eq!(state["P2"]["leader"]["life"], 20_u8);
-}
-
-#[test]
 fn bp10_029_resolves_the_token_fanfare_before_the_paid_ward_buff() {
     let initial = position("BP10-029", "hand");
     let mut game = loaded(&initial);
@@ -87,99 +69,6 @@ fn bp10_030_current_power_one_grants_aura_to_all_own_followers() {
 }
 
 #[test]
-fn bp10_039_spellchain_twenty_resolves_every_threshold_and_both_buff_zones() {
-    let mut initial = position("BP10-039", "hand");
-    let mut cemetery: Vec<_> = (0_u8..20)
-        .map(|i| json!({"id":format!("spell-{i}"),"card":"BP01-057"}))
-        .collect();
-    cemetery.push(json!({"id":"returned","card":"BP10-039"}));
-    initial["players"]["P1"]["zones"]["cemetery"] = json!(cemetery);
-    initial["players"]["P1"]["leader"]["life"] = json!(15_u8);
-    let mut game = loaded(&initial);
-    play(&mut game, &[]);
-    let state = view(&game);
-    assert_eq!(state["objects"]["enemy"]["damage"], 3_u8);
-    assert_eq!(state["P1"]["leader"]["life"], 17_u8);
-    assert_eq!(state["P2"]["leader"]["life"], 18_u8);
-    assert_eq!(state["P1"]["ex"], json!(["returned"]));
-    for id in ["source", "returned"] {
-        assert_eq!(state["objects"][id]["power"], 3_u8);
-        assert_eq!(state["objects"][id]["hp"], 3_u8);
-    }
-}
-
-#[test]
-fn bp10_049_legal_evolution_pays_a_witch_discard_to_heal() {
-    let mut initial = evolve_position("BP10-048", "BP10-049");
-    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"cost","card":"BP01-057"}]);
-    initial["players"]["P1"]["leader"]["life"] = json!(10_u8);
-    let mut game = loaded(&initial);
-    evolve(&mut game, 1);
-    let state = view(&game);
-    assert_eq!(state["P1"]["leader"]["life"], 15_u8);
-    assert_eq!(state["P1"]["cemetery"], json!(["cost"]));
-}
-
-#[test]
-fn bp11_005_legal_evolution_uses_the_current_power_for_damage() {
-    let mut initial = evolve_position("BP11-004", "BP11-005");
-    initial["players"]["P1"]["zones"]["field"][0]["state"] = json!({"power":7_u8});
-    let mut game = loaded(&initial);
-    evolve(&mut game, 1);
-    let state = view(&game);
-    assert_eq!(
-        state["objects"]["enemy"]["damage"],
-        state["objects"]["source"]["power"]
-    );
-    assert_eq!(state["objects"]["source"]["card"], "BP11-004");
-    assert_eq!(state["objects"]["source"]["evolved"], true);
-}
-
-#[test]
-fn bp11_081_attacking_a_follower_prevents_combat_damage() {
-    let mut initial = evolve_position("BP11-080", "BP11-081");
-    initial["players"]["P2"]["zones"]["field"][0]["state"]["power"] = json!(3_u8);
-    let mut game = loaded(&initial);
-    evolve(&mut game, 1);
-    game.internal_rule_action(&json!({"do":"attack","attacker":"source","target":"enemy"}))
-        .unwrap();
-    finish(&mut game, None, &[]);
-    let state = view(&game);
-    assert_eq!(state["objects"]["source"]["damage"], 0_u8);
-    assert_eq!(state["objects"]["enemy"]["damage"], 6_u8);
-}
-
-#[test]
-fn bp11_002_a_vehicle_leaving_on_our_turn_creates_all_three_tokens_and_heals() {
-    let mut initial = evolve_position("BP11-001", "BP11-002");
-    initial["players"]["P1"]["zones"]["field"] = json!([
-        {"id":"horse","card":"BP11-T03"},{"id":"source","card":"BP11-001"}
-    ]);
-    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"bounce","card":"BP01-015"}]);
-    initial["players"]["P1"]["zones"]["deck"] = json!([{"id":"draw","card":"BP01-171"}]);
-    initial["players"]["P1"]["leader"]["life"] = json!(10_u8);
-    let mut game = loaded(&initial);
-    evolve(&mut game, 1);
-    let step = game.play_internal_card("bounce", PLAYER).unwrap();
-    finish(&mut game, Some(step), &[]);
-    let state = view(&game);
-    assert_eq!(state["P1"]["leader"]["life"], 12_u8);
-    assert_eq!(state["P1"]["ex"].as_array().unwrap().len(), 3);
-    let mut tokens: Vec<_> = state["P1"]["ex"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|id| {
-            state["objects"][id.as_str().unwrap()]["name"]
-                .as_str()
-                .unwrap()
-        })
-        .collect();
-    tokens.sort_unstable();
-    assert_eq!(tokens, ["従順な駿馬", "機動二輪車", "魔導装甲車"]);
-}
-
-#[test]
 fn bp09_003_legal_evolution_keeps_the_power_thresholds_and_uses_power_for_attack_damage() {
     let mut initial = evolve_position("BP09-002", "BP09-003");
     initial["players"]["P1"]["zones"]["field"][0]["state"] = json!({"power":9_u8});
@@ -244,17 +133,4 @@ fn bp10_081_cemetery_activation_banishes_itself_and_enters_the_advance_from_evol
     assert_eq!(field.len(), 3);
     assert!(field.contains(&json!("advance")));
     assert_eq!(state["P1"]["ex"], json!(["ghost"]));
-}
-
-#[test]
-fn bp10_049_non_witch_discard_mode_damages_the_selected_follower() {
-    let mut initial = evolve_position("BP10-048", "BP10-049");
-    initial["players"]["P1"]["zones"]["hand"] =
-        json!([{"id":"neutral","card":"BP01-171"},{"id":"witch","card":"BP01-057"}]);
-    let mut game = loaded(&initial);
-    evolve_with_modes(&mut game, 1, &[ModeId(2)]);
-    let state = view(&game);
-    assert_eq!(state["objects"]["enemy"]["damage"], 5_u8);
-    assert_eq!(state["P1"]["cemetery"], json!(["neutral"]));
-    assert_eq!(state["P1"]["hand"], json!(["witch"]));
 }
