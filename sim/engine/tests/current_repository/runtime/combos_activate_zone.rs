@@ -84,6 +84,26 @@ fn activate(game: &mut Game, card: &str, line: u32, picks: &[&str]) {
 }
 
 #[test]
+fn bp11_004_moves_itself_from_hand_then_grows_in_ex() {
+    let mut initial = position();
+    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"source","card":"BP11-004"}]);
+    initial["players"]["P1"]["zones"]["ex"] = json!([{"id":"stored","card":"BP01-048"}]);
+    let mut game = loaded(&initial);
+    activate(&mut game, "BP11-004", 2, &[]);
+    let moved = state(&game);
+    assert_eq!(moved["P1"]["pp"]["current"], 8_u8);
+    let ex = moved["P1"]["ex"].as_array().unwrap();
+    assert!(ex.contains(&json!("source")) && ex.contains(&json!("top")));
+    activate(&mut game, "BP11-004", 3, &["BP01-048", "BP01-037"]);
+    let grown = state(&game);
+    assert_eq!(grown["P1"]["ex"], json!(["source"]));
+    assert_eq!(grown["objects"]["source"]["power"], 2_u8);
+    assert_eq!(grown["P1"]["hand"], json!(["next"]));
+    let banished = grown["P1"]["banish"].as_array().unwrap();
+    assert!(banished.contains(&json!("stored")) && banished.contains(&json!("top")));
+}
+
+#[test]
 fn bp12_054_sends_itself_from_ex_to_deal_six() {
     let mut initial = position();
     initial["players"]["P1"]["zones"]["ex"] = json!([{"id":"source","card":"BP12-054"}]);

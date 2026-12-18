@@ -55,6 +55,39 @@ fn declare(game: &mut Game, mut step: CardPlay, modes: &[u64], targets: &[&str])
     step
 }
 
+fn enemy_damage(game: &Game) -> u64 {
+    game.projection(View::Referee).unwrap()["objects"]["enemy"]["damage"]
+        .as_u64()
+        .unwrap()
+}
+
+#[test]
+fn bp13_008_both_modes_stack_before_the_damage_reads_the_attack() {
+    let mut initial = position("BP13-008", json!([{"id":"secca","card":"BP13-002"}]));
+    initial["players"]["P1"]["zones"]["banish"] = json!(
+        (0_u8..9)
+            .map(|i| json!({"id":format!("banished{i}"),"card":"BP01-037"}))
+            .collect::<Vec<_>>()
+    );
+    let mut game = rules_game(&initial);
+    let step = game.play_internal_card("source", PLAYER).unwrap();
+    resolved(declare(
+        &mut game,
+        step,
+        &[1, 2],
+        &["BP13-002", "BP13-002", "CP03-013"],
+    ));
+    let state = game.projection(View::Referee).unwrap();
+    assert_eq!(state["objects"]["secca"]["power"], 7_u8);
+    assert!(
+        state["objects"]["secca"]["keywords"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("疾走"))
+    );
+    assert_eq!(enemy_damage(&game), 7);
+}
+
 #[test]
 fn bp13_001_cemetery_activation_advances_bp13_002_which_finds_the_resolve() {
     let pairs = [

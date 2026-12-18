@@ -158,3 +158,85 @@ fn bp17_050_moved_to_ex_releases_the_form_without_firing_lastword() {
             .all(|object| object["card"] != "BP07-T02")
     );
 }
+
+fn witch_position(deck_size: u8) -> Value {
+    let mut initial = draw_position();
+    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"source","card":"BP08-038"}]);
+    initial["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"form","card":"BP08-039"}]);
+    initial["players"]["P1"]["zones"]["deck"] = json!(
+        (0..deck_size)
+            .map(|n| json!({"id":format!("draw-{n}"),"card":"BP01-037"}))
+            .collect::<Vec<_>>()
+    );
+    initial["players"]["P1"]["zones"]["field"] = json!([
+        {"id":"ally","card":"BP01-037"}, {"id":"amulet","card":"BP18-115"}
+    ]);
+    initial["players"]["P1"]["zones"]["ex"] = json!([{"id":"keep-ex","card":"BP01-037"}]);
+    initial["players"]["P2"]["zones"]["field"] = json!([
+        {"id":"opposing-base","card":"BP17-049","state":{"evolved":true,"evolved_with":"opposing-form"}},
+        {"id":"enemy","card":"BP01-037"}
+    ]);
+    initial["players"]["P2"]["zones"]["evolution"] =
+        json!([{"id":"opposing-form","card":"BP17-050"}]);
+    initial
+}
+
+#[test]
+fn bp08_038_draws_deck_minus_five_then_039_puts_all_other_field_cards_in_cemetery() {
+    for size in [3_u8, 5, 8] {
+        let mut game = Game::from_selected_effects(
+            selection().clone(),
+            &witch_position(size),
+            &Value::Null,
+            &Value::Null,
+            "unlock-witch",
+        )
+        .unwrap();
+        enter(&mut game, "P1");
+        resolved(trigger(&mut game, "BP08-038"));
+        game.resume_internal_card().unwrap();
+        let drawn = size.saturating_sub(5);
+        let after_draw = game.projection(View::Referee).unwrap();
+        assert_eq!(
+            after_draw["P1"]["hand"].as_array().unwrap().len(),
+            usize::from(drawn)
+        );
+        assert_eq!(
+            after_draw["P1"]["deck"].as_array().unwrap().len(),
+            usize::from(size - drawn)
+        );
+        evolve(&mut game);
+        resolved(trigger(&mut game, "BP08-039"));
+        game.resume_internal_card().unwrap();
+        let state = game.projection(View::Referee).unwrap();
+        assert_eq!(state["P1"]["field"], json!(["source"]));
+        assert_eq!(state["P2"]["field"], json!([]));
+        assert_eq!(state["P1"]["cemetery"], json!(["ally", "amulet"]));
+        assert_eq!(state["P2"]["cemetery"], json!(["opposing-base", "enemy"]));
+        assert_eq!(state["P1"]["evolution"], json!(["form"]));
+        assert_eq!(state["P2"]["evolution"], json!([]));
+        assert_eq!(state["P2"]["evolve_deck"], json!(["opposing-form"]));
+        assert_eq!(state["objects"]["opposing-form"]["face_up"], true);
+        assert_eq!(
+            state["objects"]["source"]["evolved_with"], "form",
+            "the source remains linked to its real evolved card"
+        );
+        assert_eq!(state["P1"]["ex"], json!(["keep-ex"]));
+        resolved(trigger(&mut game, "BP18-115"));
+        game.resume_internal_card().unwrap();
+        resolved(trigger(&mut game, "BP17-050"));
+        game.resume_internal_card().unwrap();
+        let after = game.projection(View::Referee).unwrap();
+        assert_eq!(after["P1"]["leader"]["life"], 21_u8);
+        assert_eq!(after["P1"]["ex"], json!(["keep-ex"]));
+        assert_eq!(
+            after["P2"]["ex"].as_array().unwrap().len(),
+            1,
+            "the opposing evolved 050 Lastword creates one Repair Mode"
+        );
+        assert!(
+            game.internal_pending_choice().unwrap().is_none(),
+            "the single departure trigger finishes without duplication"
+        );
+    }
+}

@@ -44,6 +44,44 @@ fn flame_soldier_printings_count_only_committed_own_destruction_before_fanfare()
     }
 }
 
+#[test]
+fn setus_printings_heal_at_end_and_use_departure_history_after_the_subject_returns() {
+    for number in ["BP07-005", "PR-181"] {
+        for (to, expected) in [(OwnerZone::Cemetery, true), (OwnerZone::Banish, false)] {
+            let mut initial = position(number, false);
+            initial["players"]["P1"]["leader"]["life"] = json!(10_u8);
+            initial["players"]["P1"]["zones"]["field"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!({"id":"material","card":"subject-soldier"}));
+            let mut actions = vec![departure(false, to)];
+            if expected {
+                actions.push(enter(ZoneKind::Cemetery, "subject soldier"));
+            }
+            let mut game = prepared(&initial, actions);
+            activate(&mut game, "P1");
+            finish_checks(&mut game);
+            assert_eq!(
+                game.internal_rule_action(&json!({"do":"end-phase"}))
+                    .unwrap()
+                    .outcome,
+                "resolved"
+            );
+            resolve(&mut game, number, 1, None);
+            let state = game.projection(View::Referee).unwrap();
+            assert_eq!(state["P1"]["leader"]["life"], 14_u8);
+            assert_eq!(
+                state["objects"]["source"]["power"],
+                3_u8 + 2 * u8::from(expected)
+            );
+            assert_eq!(
+                state["objects"]["source"]["hp"],
+                5_u8 + 2 * u8::from(expected)
+            );
+        }
+    }
+}
+
 fn begin_attack(game: &mut Game, target: &str) {
     assert_eq!(
         game.internal_rule_action(&json!({"do":"attack","attacker":"source","target":target}))

@@ -62,6 +62,29 @@ fn end_phase(game: &mut Game) {
     triggers(game);
 }
 
+#[test]
+fn bp01_t14_every_printing_storms_and_vanishes_at_its_own_end_phase() {
+    let mut initial = draw_position();
+    initial["players"]["P1"]["zones"]["field"] = json!([
+        {"id":"ghost","card":"BP01-T14"},{"id":"corrected","card":"PR-114"}
+    ]);
+    let mut game = game(&initial);
+    let before = game.projection(View::Referee).unwrap();
+    for id in ["ghost", "corrected"] {
+        assert!(
+            before["objects"][id]["keywords"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("疾走")),
+            "{id} has storm"
+        );
+    }
+    end_phase(&mut game);
+    let state = game.projection(View::Referee).unwrap();
+    assert_eq!(state["P1"]["field"], json!([]));
+    assert_eq!(state["P1"]["cemetery"], json!([]));
+}
+
 fn crest_position(card: &str, crests: usize) -> Value {
     let mut initial = draw_position();
     initial["players"]["P2"]["zones"]["field"] =

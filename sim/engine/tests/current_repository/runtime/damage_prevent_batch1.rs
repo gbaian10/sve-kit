@@ -89,6 +89,59 @@ fn pass_quick(game: &mut Game) {
 }
 
 #[test]
+fn bp02_019_all_printings_really_evolve_and_prevent_retaliation() {
+    for number in [
+        "BP02-019",
+        "BP02-SL05",
+        "SD07-007",
+        "SP01-015",
+        "SP01-SL15",
+        "SP01-SP10",
+        "SP01-U09",
+    ] {
+        let mut initial = draw_position();
+        initial["players"]["P1"]["zones"]["field"] = json!([{"id":"albert","card":"BP02-018"}]);
+        initial["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"form","card":number}]);
+        initial["players"]["P2"]["zones"]["field"] =
+            json!([{"id":"enemy","card":"BP01-037","state":{"acted":true}}]);
+        let mut game = rules_game(&initial);
+        let evolution = game
+            .internal_rule_action(
+                &json!({"do":"evolve","source":"albert","evolve_card":"form","pay":{"pp":3_u8}}),
+            )
+            .unwrap();
+        assert_eq!(evolution.outcome, "resolved");
+        pending(&mut game, number);
+        game.internal_rule_action(&json!({"do":"attack","attacker":"albert","target":"enemy"}))
+            .unwrap();
+        pending(&mut game, number);
+        pass_quick(&mut game);
+        let first = game.projection(View::Referee).unwrap();
+        assert_eq!(
+            first["objects"]["albert"]["damage"], 0_u8,
+            "the five-power defender cannot retaliate"
+        );
+        assert_eq!(
+            first["objects"]["albert"]["acted"], false,
+            "the printed once-per-turn attack ability stands Albert"
+        );
+        assert_eq!(first["objects"]["enemy"]["damage"], 3_u8);
+        game.internal_rule_action(&json!({"do":"attack","attacker":"albert","target":"P2.leader"}))
+            .unwrap();
+        assert!(
+            game.internal_pending_choice().unwrap().is_none(),
+            "the stand trigger is once per turn"
+        );
+        pass_quick(&mut game);
+        let second = game.projection(View::Referee).unwrap();
+        assert_eq!(second["P2"]["leader"]["life"], 17_u8);
+        assert_eq!(second["objects"]["albert"]["acted"], true);
+        assert_eq!(second["P1"]["pp"]["current"], 7_u8);
+        assert_eq!(second["P1"]["evolve_deck"], json!([]));
+    }
+}
+
+#[test]
 fn bp10_056_all_printings_keep_both_choices_and_the_official_awakened_boundary() {
     for number in ["BP10-056", "BP10-SL14", "PR-344"] {
         for (maximum, mode, expected_maximum, expected_current, expected_life, expected_field) in [

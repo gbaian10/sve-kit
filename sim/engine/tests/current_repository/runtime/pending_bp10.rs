@@ -132,6 +132,19 @@ fn bp10_011_puts_a_seen_card_in_ex_then_deals_damage_per_distinct_ex_cost() {
 }
 
 #[test]
+fn bp10_031_mills_two_and_evolves_when_the_opponent_reaches_ten() {
+    let mut initial = in_hand("BP10-031");
+    initial["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"form","card":"BP10-032"}]);
+    initial["players"]["P2"]["zones"]["deck"] = json!(cards("theirs", "BP01-171", 2));
+    initial["players"]["P2"]["zones"]["cemetery"] = json!(cards("grave", "BP01-171", 8));
+    let mut game = game(&initial);
+    play(&mut game);
+    let state = game.projection(View::Referee).unwrap();
+    assert_eq!(state["P2"]["cemetery"].as_array().unwrap().len(), 10);
+    assert_eq!(state["P1"]["evolve_deck"], json!([]));
+}
+
+#[test]
 fn bp10_080_crimson_fanfare_then_attack_damage_equals_power() {
     let mut initial = in_hand("BP10-080");
     push(

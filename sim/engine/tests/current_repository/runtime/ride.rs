@@ -116,6 +116,41 @@ fn settle(game: &mut Game) {
     }
 }
 #[test]
+fn csd03a_006_printings_substitute_ep_gain_drive_and_resolve_the_printed_buff() {
+    for card in ["CSD03a-006", "CSD03a-P02"] {
+        let mut initial = position(card);
+        initial["players"]["P1"]["ep"] = json!(1_u8);
+        initial["players"]["P1"]["pp"]["current"] = json!(0_u8);
+        let mut game = from_position(&initial);
+        let result = ride(&mut game, card, true);
+        assert_eq!(
+            result
+                .progress
+                .facts
+                .iter()
+                .filter(|f| matches!(f, Fact::DriveGained(_)))
+                .count(),
+            1
+        );
+        settle(&mut game);
+        let view = game.projection(View::Referee).unwrap();
+        assert_eq!(view["P1"]["ep"], 0_u8);
+        assert_eq!(view["P1"]["drive"], json!(["point"]));
+        assert_eq!(view["objects"]["source"]["power"], 5_u8);
+        assert_eq!(view["objects"]["source"]["hp"], 5_u8);
+        for keyword in ["指定攻撃", "突進", "シングルドライブ", "ドライブ"] {
+            assert!(
+                view["objects"]["source"]["keywords"]
+                    .as_array()
+                    .unwrap()
+                    .contains(&json!(keyword))
+            );
+        }
+        game.activate_internal_card("source", definition(card), PlayerId { seat: 1 })
+            .unwrap_err();
+    }
+}
+#[test]
 fn ride_rejects_foreign_resource_handles_actors_and_unpayable_ep_atomically() {
     let mut game = from_position(&position("CSD03a-006"));
     let q = question(&mut game, "CSD03a-006");

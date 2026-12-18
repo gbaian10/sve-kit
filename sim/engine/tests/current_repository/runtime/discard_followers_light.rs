@@ -2,6 +2,7 @@ use super::event_cemetery::finish_checks;
 use super::*;
 
 const MANA: [&str; 2] = ["BP09-038", "BP09-P11"];
+const VEDD: [&str; 2] = ["BP18-079", "BP18-SL19"];
 
 fn game(initial: &Value) -> Game {
     Game::from_selected_effects(
@@ -188,6 +189,108 @@ fn mana_both_real_evolution_faces_require_five_cemetery_academy_cards() {
                     after["P2"]["leader"]["life"],
                     if face == 1 { 17_u8 } else { 20_u8 },
                     "the black face's complete evolution damage resolves"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn vedd_filters_original_cost_and_uses_the_tenth_real_cemetery_card_before_its_once_per_turn_damage()
+ {
+    for number in VEDD {
+        for count in [8_u8, 9_u8] {
+            for leader in [false, true] {
+                let mut initial = position(number);
+                initial["players"]["P1"]["zones"]["hand"]
+                    .as_array_mut()
+                    .unwrap()
+                    .extend([
+                        json!({"id":"material","card":"BP01-018","state":{"cost":99_u8}}),
+                        json!({"id":"wrong","card":"BP01-171","state":{"cost":2_u8}}),
+                    ]);
+                initial["players"]["P1"]["zones"]["cemetery"] = json!(
+                    (0..count)
+                        .map(|n| json!({"id":format!("old{n}"),"card":"BP01-018"}))
+                        .collect::<Vec<_>>()
+                );
+                initial["players"]["P2"]["zones"]["field"] = json!([
+                    {"id":"enemy","card":"BP01-171","state":{"hp":10_u8,"max_hp":10_u8}}
+                ]);
+                let mut board = game(&initial);
+                let entry_play = board
+                    .play_internal_card("source", PlayerId { seat: 1 })
+                    .unwrap();
+                finish(&mut board, entry_play, None, true);
+                let pending_play = pending(&mut board, number, 1);
+                finish(&mut board, pending_play, Some("BP01-018"), true);
+                let paid = board.projection(View::Referee).unwrap();
+                assert!(
+                    paid["P1"]["hand"]
+                        .as_array()
+                        .unwrap()
+                        .contains(&json!("draw0")),
+                    "the actual original-two discard enables the Fanfare draw"
+                );
+                assert!(
+                    paid["P1"]["hand"]
+                        .as_array()
+                        .unwrap()
+                        .contains(&json!("wrong")),
+                    "effective cost two does not satisfy original cost two"
+                );
+                let ability = board
+                    .internal_activated_sources("source")
+                    .unwrap()
+                    .remove(0);
+                let before = format!("{board:?}");
+                let activation = board.activate_internal_card_instance(
+                    "source",
+                    ability.instance,
+                    PlayerId { seat: 1 },
+                );
+                if count == 8 {
+                    activation.unwrap_err();
+                    assert_eq!(
+                        format!("{board:?}"),
+                        before,
+                        "nine matching cemetery cards cannot activate and spend nothing"
+                    );
+                    continue;
+                }
+                finish(
+                    &mut board,
+                    activation.unwrap(),
+                    Some(if leader { "leader" } else { "BP01-171" }),
+                    true,
+                );
+                let after = board.projection(View::Referee).unwrap();
+                assert_eq!(
+                    after["P1"]["pp"]["current"], 8_u8,
+                    "the activated ability's printed PP cost is zero"
+                );
+                assert_eq!(
+                    after["P2"]["leader"]["life"],
+                    if leader { 17_u8 } else { 20_u8 },
+                    "the selected opposing leader receives exactly three"
+                );
+                assert_eq!(
+                    after["objects"]["enemy"]["hp"],
+                    if leader { 10_u8 } else { 7_u8 },
+                    "the selected opposing follower receives exactly three"
+                );
+                let before_reuse = format!("{board:?}");
+                board
+                    .activate_internal_card_instance(
+                        "source",
+                        ability.instance,
+                        PlayerId { seat: 1 },
+                    )
+                    .unwrap_err();
+                assert_eq!(
+                    format!("{board:?}"),
+                    before_reuse,
+                    "the complete real activation cannot be reused in the same turn"
                 );
             }
         }

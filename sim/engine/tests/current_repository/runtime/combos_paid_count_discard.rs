@@ -186,6 +186,33 @@ fn zone_len(view: &Value, seat: &str, zone: &str) -> usize {
 }
 
 #[test]
+fn counted_discard_reads_its_value_after_the_previous_instruction() {
+    let game = synthetic_game(
+        &json!([
+            {"discard":{"who":"self","n":1_u8}},
+            {"discard":{"who":"self","n":cemetery_count()}}
+        ]),
+        4,
+        0,
+    );
+    let view = state(&game);
+    assert_eq!(zone_len(&view, "P1", "hand"), 2, "The second discard reads one cemetery card");
+    assert_eq!(zone_len(&view, "P1", "cemetery"), 2);
+}
+
+#[test]
+fn counted_discard_takes_the_whole_hand_when_it_asks_for_more() {
+    let game = synthetic_game(&json!([{"discard":{"who":"self","n":cemetery_count()}}]), 2, 3);
+    let view = state(&game);
+    assert_eq!(zone_len(&view, "P1", "hand"), 0);
+    assert_eq!(zone_len(&view, "P1", "cemetery"), 5);
+
+    let second = synthetic_game(&json!([{"discard":{"who":"self","n":cemetery_count()}}]), 0, 2);
+    let after = state(&second);
+    assert_eq!(zone_len(&after, "P1", "cemetery"), 2, "An empty hand discards nothing");
+}
+
+#[test]
 fn counted_discard_may_be_random_or_the_opponents_choice() {
     let game = synthetic_game(
         &json!([{"discard":{"who":"self","n":cemetery_count(),"random":true}}]),

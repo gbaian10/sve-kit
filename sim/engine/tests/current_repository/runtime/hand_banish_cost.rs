@@ -190,6 +190,77 @@ fn saito_all_printings_pay_or_decline_mode_three_and_empty_hands_do_not_hide_it(
 }
 
 #[test]
+fn saito_empty_hand_acceptance_cancels_only_the_pending_play_and_allows_decline_on_retry() {
+    for form in ["BP18-118", "BP18-SL28", "BP18-U07"] {
+        let mut game = board(&saito_position(form));
+        game.internal_rule_action(
+            &json!({"do":"evolve","source":"source","evolve_card":"form","pay":{"pp":1_u8}}),
+        )
+        .unwrap();
+        checks(&mut game);
+        let pending = game.internal_pending_choice().unwrap().unwrap();
+        let InputDomain::Pending(options) = pending.domain else {
+            panic!("evolution creates a pending printed ability");
+        };
+        let origin = game.projection(View::Referee).unwrap();
+        let CardPlay::Awaiting(modes) = game
+            .answer_internal_card(
+                pending.actor,
+                pending.token,
+                Answer::Pending(options[0].handle),
+            )
+            .unwrap()
+        else {
+            panic!("printed modes");
+        };
+        let CardPlay::Awaiting(fee) = game
+            .answer_internal_card(modes.actor, modes.token, Answer::Modes(vec![ModeId(3)]))
+            .unwrap()
+        else {
+            panic!("optional mode cost");
+        };
+        assert!(
+            matches!(fee.domain, InputDomain::OptionalCost),
+            "mode cost is chosen at play time"
+        );
+        game.answer_internal_card(fee.actor, fee.token, Answer::OptionalCost(true))
+            .unwrap_err();
+        assert_eq!(
+            game.projection(View::Referee).unwrap(),
+            origin,
+            "an unaffordable fee cancels the pending play without undoing the evolution"
+        );
+        assert!(
+            game.internal_pending_choice().unwrap().is_some(),
+            "the trigger can be selected again"
+        );
+        let mut seen = Seen::default();
+        settle(&mut game, ModeId(3), false, &mut seen);
+        assert_eq!(
+            seen.played, 1,
+            "retrying and declining still plays the trigger once"
+        );
+        assert_eq!(
+            seen.materials, 0,
+            "declining an empty-hand fee never asks for material"
+        );
+        assert_eq!(
+            seen.banished, 0,
+            "the cancelled attempt cannot move material"
+        );
+        let state = game.projection(View::Referee).unwrap();
+        assert_eq!(
+            state["P1"]["pp"]["current"], 9_u8,
+            "the intrinsic evolution cost remains paid"
+        );
+        assert_eq!(
+            state["P1"]["deck_count"], 3_u8,
+            "neither cancelled nor declined payment draws"
+        );
+    }
+}
+
+#[test]
 fn beast_tamer_both_printings_filter_pale_moon_and_keep_ward_and_named_evolution() {
     for (base, form) in [("CP03-046", "CP03-047"), ("CP03-P29", "CP03-P30")] {
         for (has_fuel, accept_fee) in [(true, true), (true, false), (false, false)] {

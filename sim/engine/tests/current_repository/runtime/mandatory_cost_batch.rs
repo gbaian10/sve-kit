@@ -186,6 +186,47 @@ fn bp15_045_banishes_a_cemetery_lishena_then_searches_another_when_two_idols_exi
             .contains(&json!("found"))
     );
 }
+#[test]
+fn bp15_083_pays_two_foxes_for_section_spell_then_uses_cemetery_ability_to_grant_storm() {
+    let mut initial = position("BP15-083");
+    initial["players"]["P1"]["zones"]["field"] = json!(
+        (0..3_u8)
+            .map(|i| json!({"id":format!("fox{i}"),"card":"batch-fox"}))
+            .collect::<Vec<_>>()
+    );
+    let mut game = prepared(&initial);
+    play(&mut game);
+    let state = game.projection(View::Referee).unwrap();
+    assert_eq!(state["P1"]["field"], json!(["fox2"]));
+    assert_eq!(state["P2"]["field"], json!([]));
+    assert_eq!(state["P1"]["hand"], json!(["draw1"]));
+    let ability = selected().current["BP15-083"]
+        .program
+        .card()
+        .abilities
+        .iter()
+        .find(|entry| entry.source.section.is_none())
+        .unwrap()
+        .node
+        .id;
+    let result = game
+        .activate_internal_card("source", ability, PlayerId { seat: 1 })
+        .unwrap();
+    finish(&mut game, result);
+    let after = game.projection(View::Referee).unwrap();
+    assert!(
+        after["P1"]["banish"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("source"))
+    );
+    assert!(
+        after["objects"]["fox2"]["keywords"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("疾走"))
+    );
+}
 
 #[test]
 fn bp12_020_nano_evolution_can_create_twilight_sword_or_heal() {

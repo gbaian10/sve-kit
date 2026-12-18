@@ -216,3 +216,35 @@ fn valdain_all_printings_choose_the_real_search_or_zero_cost_replay_and_keep_sha
         }
     }
 }
+
+#[test]
+fn maisha_evolution_printings_pay_five_mill_five_gain_storm_and_replay_a_newly_milled_neutral_spell()
+ {
+    for form in aliases("BP07-109") {
+        let mut initial = position("BP07-108");
+        initial["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"form","card":form}]);
+        initial["players"]["P1"]["zones"]["deck"] = json!([
+            {"id":"path","card":"BP01-170"},
+            {"id":"m1","card":"BP01-040"},{"id":"m2","card":"BP01-040"},
+            {"id":"m3","card":"BP01-040"},{"id":"m4","card":"BP01-040"},
+            {"id":"drawn","card":"BP01-040"},{"id":"spare","card":"BP01-040"}
+        ]);
+        let mut game = game(&initial);
+        evolve(&mut game, 2);
+        trigger(&mut game, &form, 1);
+        let before = game.projection(View::Referee).unwrap();
+        assert_eq!(before["P1"]["pp"]["current"], 3_u8);
+        assert_eq!(before["P1"]["cemetery"].as_array().unwrap().len(), 5);
+        assert!(
+            before["objects"]["source"]["keywords"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("疾走"))
+        );
+        attack(&mut game);
+        trigger(&mut game, &form, 1);
+        let after = game.projection(View::Referee).unwrap();
+        assert_eq!(after["P1"]["pp"]["current"], 3_u8);
+        assert_eq!(after["P1"]["hand"], json!(["drawn"]));
+    }
+}

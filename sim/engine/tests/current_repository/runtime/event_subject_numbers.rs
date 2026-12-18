@@ -303,6 +303,31 @@ fn kaguya_may_leave_a_matching_amulet_in_its_private_hand() {
 }
 
 #[test]
+fn dragon_canyon_reads_the_current_attack_after_the_entering_followers_fanfare() {
+    let mut initial = draw_position();
+    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"source","card":"BP22-073"}]);
+    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"warrior","card":"BP09-063"}]);
+    initial["players"]["P2"]["zones"]["field"] =
+        json!([{"id":"enemy","card":"BP01-171","state":{"hp":10_u8,"max_hp":10_u8}}]);
+    let mut game = game(&initial);
+    assert!(matches!(
+        game.play_internal_card("warrior", PlayerId { seat: 1 })
+            .unwrap(),
+        CardPlay::Entered(_)
+    ));
+    resolve_number(&mut game, "BP09-063", 2);
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["objects"]["warrior"]["power"],
+        3_u8
+    );
+    resolve_number(&mut game, "BP22-073", 1);
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["objects"]["enemy"]["hp"],
+        7_u8
+    );
+}
+
+#[test]
 fn an_executing_entry_ability_keeps_its_subjects_last_field_value_after_moving_it() {
     let mut tree = expanded::tree().clone();
     let mut card = tree["cards"]["BP01-041"].clone();

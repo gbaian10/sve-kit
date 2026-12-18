@@ -109,6 +109,11 @@ pub(super) fn position(card: &str, zone: &str) -> Value {
     initial
 }
 
+pub(super) fn princess(initial: &mut Value) {
+    initial["players"]["P1"]["construction"] = json!("title");
+    initial["players"]["P1"]["title_code"] = json!("princess_connect_re_dive");
+}
+
 pub(super) fn build(initial: &Value) -> Game {
     let prepared = fixture();
     let mut game = Game::from_selected_effects(
@@ -220,6 +225,18 @@ pub(super) fn pending(game: &mut Game, card: &str) -> CardPlay {
         Answer::Pending(option.handle),
     )
     .unwrap()
+}
+
+pub(super) fn evolve(game: &mut Game) {
+    assert_eq!(
+        game.internal_rule_action(
+            &json!({"do":"evolve","source":"source","evolve_card":"form","pay":{"pp":1_u8}})
+        )
+        .unwrap()
+        .outcome,
+        "resolved",
+        "the base evolves into the printed form"
+    );
 }
 
 #[test]
@@ -379,5 +396,29 @@ fn bp18_070_activates_only_with_a_four_power_martial_dragon() {
             assert_eq!(after["P1"]["leader"]["life"], 21_u8);
             assert_eq!(after["P1"]["cemetery"], json!(["source"]));
         }
+    }
+}
+
+#[test]
+fn cp04_092_spares_the_chosen_target_from_the_sweep() {
+    for card in ["CP04-092", "CP04-SL22", "CP04-SP11", "CP04-U11"] {
+        let mut initial = position("flt-base-CP04-092", "field");
+        princess(&mut initial);
+        initial["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"form","card":card}]);
+        initial["players"]["P2"]["zones"]["field"] = json!([
+            {"id":"chosen","card":"flt-enemy"},
+            {"id":"bystander","card":"flt-other"}
+        ]);
+        let mut game = build(&initial);
+        evolve(&mut game);
+        let play = pending(&mut game, card);
+        finish(&mut game, play, &["flt-enemy"]);
+        checks(&mut game);
+        let after = state(&game);
+        assert_eq!(
+            after["objects"]["chosen"]["damage"], 4_u8,
+            "the chosen target takes 4 and no extra sweep damage"
+        );
+        assert_eq!(after["objects"]["bystander"]["damage"], 1_u8);
     }
 }

@@ -188,3 +188,42 @@ fn bp15_013_moves_only_a_token_to_ex_and_full_ex_cancels_without_payment() {
         );
     }
 }
+
+#[test]
+fn bp01_002_can_pay_by_returning_a_token_which_is_then_erased_by_rules() {
+    let mut initial = draw_position();
+    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"payer","card":"BP01-002"}]);
+    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"token","card":"BP01-T02"}]);
+    let mut game = game(&initial);
+    let declaration = awaiting(fanfare(&mut game));
+    let before = game.projection(View::Referee).unwrap();
+    let materials = awaiting(
+        game.answer_internal_card(
+            declaration.actor,
+            declaration.token,
+            Answer::OptionalCost(true),
+        )
+        .unwrap(),
+    );
+    let InputDomain::CostMaterials(domain) = &materials.domain else {
+        panic!("material question")
+    };
+    assert_eq!(domain.members.len(), 1);
+    resolved(
+        game.answer_internal_card(
+            materials.actor,
+            materials.token,
+            Answer::CostMaterials(vec![0]),
+        )
+        .unwrap(),
+    );
+    let state = game.projection(View::Referee).unwrap();
+    assert_eq!(state["P1"]["hand"], json!([]));
+    assert_eq!(state["P1"]["field"], json!(["payer"]));
+    assert_eq!(state["P1"]["cemetery"], json!([]));
+    assert_eq!(state["P1"]["banish"], json!([]));
+    assert_eq!(
+        state["objects"]["payer"]["power"].as_i64().unwrap(),
+        before["objects"]["payer"]["power"].as_i64().unwrap() + 1
+    );
+}

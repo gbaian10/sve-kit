@@ -162,6 +162,21 @@ fn bp07_104_all_prints_return_to_the_owner_and_cannot_use_the_owners_private_for
 }
 
 #[test]
+fn bp07_104_all_prints_banish_the_cemetery_generation_if_the_owners_field_is_full() {
+    for number in ["BP07-104", "BP07-SL20"] {
+        let mut board = game(&position(number, true, true, true));
+        destroy_source(&mut board, false);
+        let state = board.projection(View::Referee).unwrap();
+        assert_eq!(state["P1"]["ex"], json!([]));
+        assert_eq!(state["P2"]["field"].as_array().unwrap().len(), 5);
+        assert_eq!(state["P2"]["cemetery"], json!([]));
+        assert_eq!(state["P2"]["banish"], json!(["source"]));
+        assert_eq!(state["objects"]["source"]["generation"], 2_u8);
+        assert_eq!(state["P2"]["evolve_deck"], json!(["form"]));
+    }
+}
+
+#[test]
 fn bp10_057_all_prints_return_the_named_cemetery_follower_acted_after_departure() {
     for number in ["BP10-057", "BP10-SL15"] {
         let mut initial = draw_position();

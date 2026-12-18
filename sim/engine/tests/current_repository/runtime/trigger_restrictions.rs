@@ -28,6 +28,59 @@ fn position(initial: &Value) -> Game {
 }
 
 #[test]
+fn gentildonna_all_printings_suppress_enemy_fanfare_without_suppressing_generic_entry_observers() {
+    // Every printing must exercise the live aura through one shared repository selection.
+    for number in BASE.into_iter().chain(FORM) {
+        let mut initial = draw_position();
+        initial["players"]["P1"]["zones"]["hand"] =
+            json!([{"id":"banner","card":"BP01-033"},{"id":"incoming","card":"BP01-040"}]);
+        initial["players"]["P1"]["zones"]["field"] = json!([{"id":"companion","card":"BP01-040"}]);
+        initial["players"]["P2"]["zones"]["field"] = json!([{"id":"aura","card":number}]);
+        let mut game = position(&initial);
+        let original = game.projection(View::Referee).unwrap();
+        let incoming_power = original["objects"]["incoming"]["power"].as_u64().unwrap();
+        let companion_power = original["objects"]["companion"]["power"].as_u64().unwrap();
+        assert!(matches!(
+            game.play_internal_card("banner", PlayerId { seat: 1 })
+                .unwrap(),
+            CardPlay::Entered(_)
+        ));
+        meal_race::settle(&mut game);
+        assert_eq!(
+            game.projection(View::Referee).unwrap()["objects"]["companion"]["power"],
+            companion_power
+        );
+        assert!(matches!(
+            game.play_internal_card("incoming", PlayerId { seat: 1 })
+                .unwrap(),
+            CardPlay::Entered(_)
+        ));
+        if game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
+            game.resume_internal_card().unwrap();
+        }
+        let question = game.internal_pending_choice().unwrap().unwrap();
+        let InputDomain::Pending(options) = &question.domain else {
+            panic!("the banner's ordinary entry observation must be pending");
+        };
+        assert_eq!(options.len(), 1);
+        assert_eq!(options[0].card, "BP01-033");
+        resolved(
+            game.answer_internal_card(
+                question.actor,
+                question.token,
+                Answer::Pending(options[0].handle),
+            )
+            .unwrap(),
+        );
+        game.resume_internal_card().unwrap();
+        assert!(game.internal_pending_choice().unwrap().is_none());
+        let after = game.projection(View::Referee).unwrap();
+        assert_eq!(after["objects"]["incoming"]["power"], incoming_power + 1);
+        assert_eq!(after["objects"]["companion"]["power"], companion_power);
+    }
+}
+
+#[test]
 fn gentildonna_all_evolution_printings_damage_other_followers_unless_an_opponent_prohibits_the_occurrence()
  {
     for (base, form) in BASE.into_iter().zip(FORM) {

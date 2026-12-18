@@ -2,6 +2,18 @@ use super::*;
 
 const PLAYER: PlayerId = PlayerId { seat: 1 };
 
+fn definition(number: &str, line: u32) -> AbilityId {
+    selection().current[number]
+        .program
+        .card()
+        .abilities
+        .iter()
+        .find(|entry| entry.source.line == line)
+        .unwrap()
+        .node
+        .id
+}
+
 fn finish(game: &mut Game, mut play: CardPlay, accept: bool) {
     while let CardPlay::Awaiting(question) = play {
         let answer = match &question.domain {
@@ -26,6 +38,79 @@ fn finish(game: &mut Game, mut play: CardPlay, accept: bool) {
         !matches!(play, CardPlay::Cancelled),
         "the printed effect completes"
     );
+}
+
+pub(super) fn trigger(game: &mut Game, number: &str, line: u64, accept: bool) {
+    let question = game.internal_pending_choice().unwrap().unwrap();
+    let InputDomain::Pending(options) = &question.domain else {
+        panic!("pending trigger")
+    };
+    let chosen = options
+        .iter()
+        .find(|entry| entry.card == number && entry.line == line)
+        .unwrap();
+    let play = game
+        .answer_internal_card(
+            question.actor,
+            question.token,
+            Answer::Pending(chosen.handle),
+        )
+        .unwrap();
+    finish(game, play, accept);
+    finish_checks(game);
+}
+
+pub(super) fn departed(number: &str, counter: &str, count: u8) -> Game {
+    let mut initial = draw_position();
+    initial["players"]["P1"]["zones"]["hand"] = json!([]);
+    initial["players"]["P1"]["zones"]["field"] = json!([
+        {"id":"killer","card":"BP03-004","state":{"counters":{"童話カウンター":1_u8}}}
+    ]);
+    initial["players"]["P2"]["zones"]["hand"] = json!([]);
+    initial["players"]["P2"]["zones"]["field"] = json!([
+        {"id":"victim","card":number,"state":{"counters":{counter:count}}}
+    ]);
+    initial["players"]["P2"]["zones"]["deck"] = json!([
+        {"id":"first","card":"BP01-037"}, {"id":"second","card":"BP01-037"},
+        {"id":"third","card":"BP01-037"}
+    ]);
+    let mut game = game(&initial);
+    let play = game
+        .activate_internal_card("killer", definition("BP03-004", 2), PLAYER)
+        .unwrap();
+    finish(&mut game, play, true);
+    finish_checks(&mut game);
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P2"]["cemetery"],
+        json!(["victim"]),
+        "the real opposing Lila destroys the printed source before its trigger"
+    );
+    game
+}
+
+#[test]
+fn snow_white_and_printing_use_the_departed_counter_and_return_without_that_counter() {
+    for number in ["BP03-090", "BP03-SL17"] {
+        for count in [0_u8, 1] {
+            let mut game = departed(number, "童話カウンター", count);
+            trigger(&mut game, number, 4, true);
+            let view = game.projection(View::Referee).unwrap();
+            if count == 0 {
+                assert_eq!(view["P2"]["cemetery"], json!(["victim"]));
+                assert_eq!(view["P2"]["ex"], json!([]));
+            } else {
+                assert_eq!(view["P2"]["cemetery"], json!([]));
+                assert_eq!(view["P2"]["ex"], json!(["victim"]));
+                assert_eq!(view["objects"]["victim"]["generation"], 2_u8);
+            }
+            assert_eq!(
+                view["objects"]["victim"]["counters"]["童話カウンター"]
+                    .as_u64()
+                    .unwrap_or(0),
+                0
+            );
+        }
+    }
 }
 
 fn dormancy_position(number: &str, count: u8) -> Value {

@@ -6,6 +6,42 @@ fn end(game: &mut Game) {
 }
 
 #[test]
+fn bp14_p30_all_printings_pay_with_the_amulet_then_the_commander_keeps_its_granted_attack() {
+    for printing in ["BP14-P30", "BP14-T03"] {
+        let mut initial = grant_position("BP01-037");
+        initial["players"]["P1"]["zones"]["hand"] = json!([]);
+        initial["players"]["P1"]["zones"]["field"] =
+            json!([{"id":"source","card":printing},{"id":"commander","card":"BP01-036"}]);
+        let mut game = game(&initial);
+        let activation = game
+            .activate_internal_card("source", activated(printing), actor())
+            .unwrap();
+        finish_grant_play(&mut game, activation, Some("BP01-036"));
+        finish_checks(&mut game);
+        let view = game.projection(View::Referee).unwrap();
+        for zone in ["field", "cemetery"] {
+            assert!(
+                !view["P1"][zone]
+                    .as_array()
+                    .unwrap()
+                    .contains(&json!("source")),
+                "the token leaves the field as payment and is erased from the cemetery"
+            );
+        }
+        assert_eq!(view["P1"]["pp"]["current"], 9_u8);
+        game.internal_rule_action(
+            &json!({"do":"attack","attacker":"commander","target":"P2.leader"}),
+        )
+        .unwrap();
+        resolve_grant_trigger(&mut game, 2, None);
+        assert_eq!(
+            game.projection(View::Referee).unwrap()["P2"]["leader"]["life"],
+            18_u8
+        );
+    }
+}
+
+#[test]
 fn bp17_p33_all_printings_hurt_the_owner_only_before_awakening_at_its_actual_end() {
     for printing in ["BP17-P33", "BP17-T06"] {
         for awakened in [false, true] {
@@ -22,6 +58,76 @@ fn bp17_p33_all_printings_hurt_the_owner_only_before_awakening_at_its_actual_end
                 if awakened { 20_u8 } else { 19_u8 }
             );
         }
+    }
+}
+
+#[test]
+fn cp04_045_all_printings_return_the_real_priconne_spell_then_its_granted_ex_trigger_cleans_up() {
+    for printing in ["CP04-045", "CP04-P33", "PCS01-018"] {
+        let mut initial = grant_position(printing);
+        initial["players"]["P1"]["zones"]["cemetery"] =
+            json!([{"id":"recovered","card":"CP04-118"}]);
+        let mut game = rules_game(&initial);
+        play_grant_source(&mut game, None);
+        resolve_grant_trigger(&mut game, 2, Some("CP04-118"));
+        assert!(
+            game.projection(View::Referee).unwrap()["P1"]["ex"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("recovered"))
+        );
+        end(&mut game);
+        resolve_grant_trigger(&mut game, 2, None);
+        assert!(
+            game.projection(View::Referee).unwrap()["P1"]["cemetery"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("recovered"))
+        );
+    }
+}
+
+#[test]
+fn bp17_079_all_printings_discard_two_machine_cards_then_replay_the_same_ex_card_for_one_pp() {
+    for printing in ["BP17-079", "BP17-P18"] {
+        let mut initial = grant_position("BP01-037");
+        initial["players"]["P1"]["zones"]["hand"] =
+            json!([{"id":"first","card":"BP07-079"},{"id":"second","card":"BP07-079"}]);
+        initial["players"]["P1"]["zones"]["field"] = json!([{"id":"source","card":printing}]);
+        let mut game = with_producer(
+            &initial,
+            Action::Destroy {
+                objects: own_followers(),
+            },
+        );
+        run_grant_producer(&mut game);
+        resolve_grant_trigger(&mut game, 3, None);
+        let returned = game.projection(View::Referee).unwrap();
+        assert_eq!(returned["P1"]["ex"], json!(["source"]));
+        assert_eq!(returned["P1"]["hand"], json!([]));
+        assert!(
+            returned["P1"]["cemetery"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("first"))
+        );
+        assert!(
+            returned["P1"]["cemetery"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("second"))
+        );
+        play_grant_source(&mut game, None);
+        resolve_grant_trigger(&mut game, 2, None);
+        let replayed = game.projection(View::Referee).unwrap();
+        assert_eq!(
+            replayed["P1"]["pp"]["current"], 9_u8,
+            "the real payment applies the granted -1 once"
+        );
+        assert!(
+            has_granted_keyword(&replayed, "source", "指定攻撃"),
+            "the complete Fanfare distinguishes EX entry from hand entry"
+        );
     }
 }
 

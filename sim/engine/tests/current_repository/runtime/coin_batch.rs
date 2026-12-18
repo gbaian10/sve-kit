@@ -46,3 +46,43 @@ fn shining_gold_coin_can_be_played_as_a_zero_pp_spell_without_activating_it() {
     assert_eq!(state["P1"]["hand"], json!([]));
     assert_eq!(state["P1"]["deck"], json!(["top", "next"]));
 }
+
+#[test]
+fn shining_gold_coin_banishes_itself_and_two_other_own_coins_before_healing_and_drawing() {
+    let mut initial = position();
+    initial["players"]["P1"]["zones"]["ex"] = json!([
+        {"id":"source","card":"BP14-T02"},{"id":"a","card":"BP14-T02"},
+        {"id":"b","card":"BP14-T02"},{"id":"unrelated","card":"BP01-037"}
+    ]);
+    initial["players"]["P2"]["zones"]["ex"] = json!([{"id":"foreign","card":"BP14-T02"}]);
+    let mut board = game(&initial);
+    let CardPlay::Awaiting(question) = board
+        .activate_internal_card("source", AbilityId(1), actor())
+        .unwrap()
+    else {
+        panic!("materials");
+    };
+    let InputDomain::CostMaterials(domain) = &question.domain else {
+        panic!("materials");
+    };
+    assert_eq!(domain.members.len(), 2);
+    assert_eq!(domain.cardinality.minimum, Nat(2));
+    let before = board.projection(View::Referee).unwrap();
+    assert_eq!(before["P1"]["pp"]["current"], 10_u8);
+    assert_eq!(before["P1"]["ex"].as_array().unwrap().len(), 4);
+    resolved(
+        board
+            .answer_internal_card(
+                actor(),
+                question.token,
+                Answer::CostMaterials(domain.members.iter().map(|m| m.handle).collect()),
+            )
+            .unwrap(),
+    );
+    let state = board.projection(View::Referee).unwrap();
+    assert_eq!(state["P1"]["pp"]["current"], 9_u8);
+    assert_eq!(state["P1"]["leader"]["life"], 11_u8);
+    assert_eq!(state["P1"]["hand"], json!(["top"]));
+    assert_eq!(state["P1"]["ex"], json!(["unrelated"]));
+    assert_eq!(state["P2"]["ex"], json!(["foreign"]));
+}

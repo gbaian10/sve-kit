@@ -23,6 +23,82 @@ pub(super) fn pass_quick(game: &mut Game) {
     panic!("combat did not leave its Quick window");
 }
 
+#[test]
+fn bp01_024_quick_curse_preserves_the_attack_but_prevents_its_damage() {
+    for cast in [false, true] {
+        let mut initial = draw_position();
+        initial["players"]["P1"]["zones"]["field"] = json!([{"id":"attacker","card":"BP01-037"}]);
+        initial["players"]["P2"]["zones"]["hand"] = json!([{"id":"curse","card":"BP01-024"}]);
+        let mut game = rules_game(&initial);
+        game.internal_rule_action(
+            &json!({"do":"attack","attacker":"attacker","target":"P2.leader"}),
+        )
+        .unwrap();
+        let question = game.internal_quick_choice().unwrap().unwrap();
+        assert_eq!(
+            question.actor,
+            PlayerId { seat: 2 },
+            "the defender owns this Quick window"
+        );
+        let InputDomain::Quick { options, .. } = &question.domain else {
+            panic!("Quick window");
+        };
+        assert_eq!(options.len(), 1);
+        assert_eq!(options[0].card, "BP01-024");
+        if cast {
+            let CardPlay::Awaiting(targets) = game
+                .answer_internal_card(
+                    question.actor,
+                    question.token,
+                    Answer::Quick(Some(options[0].handle)),
+                )
+                .unwrap()
+            else {
+                panic!("curse target");
+            };
+            let InputDomain::Targets(domain) = &targets.domain else {
+                panic!("targets");
+            };
+            assert_eq!(
+                domain.members.len(),
+                1,
+                "only the opposing attacker qualifies"
+            );
+            resolved(
+                game.answer_internal_card(
+                    targets.actor,
+                    targets.token,
+                    Answer::Targets(vec![domain.members[0].handle]),
+                )
+                .unwrap(),
+            );
+            game.resume_internal_card().unwrap();
+            pass_quick(&mut game);
+        } else {
+            game.answer_internal_card(question.actor, question.token, Answer::Quick(None))
+                .unwrap();
+        }
+        let state = game.projection(View::Referee).unwrap();
+        assert_eq!(
+            state["objects"]["attacker"]["acted"], true,
+            "the attack was still declared"
+        );
+        assert_eq!(
+            state["P2"]["leader"]["life"],
+            if cast { 20_u8 } else { 15_u8 },
+            "the printed five-power attacker deals no damage while cursed"
+        );
+        assert_eq!(
+            state["P2"]["pp"]["current"],
+            if cast { 8_u8 } else { 10_u8 }
+        );
+        assert_eq!(
+            state["P2"]["cemetery"],
+            if cast { json!(["curse"]) } else { json!([]) }
+        );
+    }
+}
+
 pub(super) const fn all_leaders_damage() -> Action {
     Action::Damage {
         recipients: RecipientSet::Leaders {
@@ -51,6 +127,67 @@ fn invoke_producer(game: &mut Game) -> Progress {
             .unwrap(),
     )
     .progress
+}
+
+#[test]
+fn bp05_108_silence_and_actual_departure_remove_the_leader_shield() {
+    let mut initial = draw_position();
+    initial["players"]["P1"]["zones"]["field"] =
+        json!([{"id":"angel","card":"BP05-108","state":{"silenced":true}}]);
+    let mut silenced_game = with_producer(&initial, all_leaders_damage());
+    invoke_producer(&mut silenced_game);
+    assert_eq!(
+        silenced_game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
+        18_u8
+    );
+
+    initial["players"]["P1"]["zones"]["field"][0]["state"] = json!({});
+    initial["players"]["P1"]["zones"]["field"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id":"producer","card":"producer"}));
+    for destroy in [false, true] {
+        let first = if destroy {
+            Action::Destroy {
+                objects: field_name("神弓の座天使・リリエル"),
+            }
+        } else {
+            Action::Damage {
+                recipients: RecipientSet::Objects {
+                    objects: field_name("神弓の座天使・リリエル"),
+                },
+                amount: DamageAmount::Uniform {
+                    amount: Expr::Literal(Int(5)),
+                },
+                flags: DamageFlags::Ability,
+                source: ObjectView::SourceInformation {},
+                batch: BatchPolicy::Instruction {},
+            }
+        };
+        let mut game = Game::from_selected_effects(
+            producer_selection().clone(),
+            &initial,
+            &Value::Null,
+            &Value::Null,
+            "angel-departure-timing",
+        )
+        .unwrap();
+        game.load_internal_card(
+            "producer",
+            &producer_steps(vec![first, all_leaders_damage()]),
+        )
+        .unwrap();
+        invoke_producer(&mut game);
+        game.resume_internal_card().unwrap();
+        let state = game.projection(View::Referee).unwrap();
+        assert_eq!(state["P1"]["cemetery"], json!(["angel"]));
+        // Lethal damage waits for the checkpoint; explicit destruction changes the field immediately.
+        assert_eq!(
+            state["P1"]["leader"]["life"],
+            if destroy { 18_u8 } else { 20_u8 }
+        );
+        assert_eq!(state["P2"]["leader"]["life"], 18_u8);
+    }
 }
 
 #[test]

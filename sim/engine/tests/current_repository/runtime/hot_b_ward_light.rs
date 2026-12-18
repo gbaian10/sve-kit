@@ -27,3 +27,15 @@ fn ice_warrior_printings_attack_the_leader_past_a_rested_ward() {
         assert_eq!(view["P2"]["field"], json!(["guard", "enemy"]));
     }
 }
+
+#[test]
+fn wandering_elf_assail_attacks_a_standing_nonward_past_a_rested_ward() {
+    let mut board = game(&position("SD01-013"));
+    assert_eq!(attack(&mut board, "enemy"), "resolved");
+    assert!(
+        board.projection(View::Referee).unwrap()["objects"]["source"]["keywords"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("指定攻撃"))
+    );
+}

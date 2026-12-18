@@ -175,3 +175,73 @@ fn bp18_050_paid_mode_revives_from_banish_and_pays_an_extra_pp() {
         assert_eq!(state["P1"]["banish"], json!(["expensive"]));
     }
 }
+
+#[test]
+fn bp18_050_distinct_targets_reject_duplicates_and_share_field_capacity() {
+    for (occupied, pay) in [(0_usize, true), (4, true), (0, false)] {
+        let mut initial = draw_position();
+        initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"source","card":"BP18-050"}]);
+        initial["players"]["P1"]["zones"]["field"] = json!(
+            (0..occupied)
+                .map(|i| json!({"id":format!("existing-{i}"),"card":"BP01-037"}))
+                .collect::<Vec<_>>()
+        );
+        initial["players"]["P1"]["zones"]["banish"] = json!([
+            {"id":"first","card":"CP03-052"},
+            {"id":"duplicate","card":"CP03-052"},
+            {"id":"different","card":"CP03-058"}
+        ]);
+        let mut game = rules_game(&initial);
+        let mut step = game.play_internal_card("source", PLAYER).unwrap();
+        let mut capacity_offered = false;
+        while let CardPlay::Awaiting(q) = step {
+            let answer = match &q.domain {
+                InputDomain::Modes { .. } => Answer::Modes(vec![ModeId(2)]),
+                InputDomain::Targets(d) => {
+                    let duplicates: Vec<_> = d
+                        .members
+                        .iter()
+                        .filter(|m| m.card.as_deref() == Some("CP03-052"))
+                        .map(|m| m.handle)
+                        .collect();
+                    assert_eq!(duplicates.len(), 2);
+                    let before = game.projection(View::Referee).unwrap();
+                    game.answer_internal_card(
+                        q.actor,
+                        q.token,
+                        Answer::Targets(duplicates.clone()),
+                    )
+                    .unwrap_err();
+                    assert_eq!(game.projection(View::Referee).unwrap(), before);
+                    let other = d
+                        .members
+                        .iter()
+                        .find(|m| m.card.as_deref() == Some("CP03-058"))
+                        .unwrap()
+                        .handle;
+                    Answer::Targets(vec![duplicates[0], other])
+                }
+                InputDomain::OptionalCost => Answer::OptionalCost(pay),
+                InputDomain::SearchPartition(d) => {
+                    capacity_offered = true;
+                    assert_eq!(d.cardinality.minimum, Nat(1));
+                    assert_eq!(d.cards.len(), 2);
+                    assert!(d.cards.iter().all(|c| c.object.is_some()));
+                    Answer::SearchPartition(vec![d.cards[0].handle])
+                }
+                _ => panic!("unexpected paid-entry choice"),
+            };
+            step = game.answer_internal_card(q.actor, q.token, answer).unwrap();
+        }
+        settle_mode(&mut game, None, 1);
+        let state = game.projection(View::Referee).unwrap();
+        assert_eq!(capacity_offered, occupied == 4 && pay);
+        let entered = if pay { (5 - occupied).min(2) } else { 0 };
+        assert_eq!(
+            state["P1"]["field"].as_array().unwrap().len(),
+            occupied + entered
+        );
+        assert_eq!(state["P1"]["banish"].as_array().unwrap().len(), 3 - entered);
+        assert_eq!(state["P1"]["pp"]["current"], if pay { 6_u8 } else { 7_u8 });
+    }
+}

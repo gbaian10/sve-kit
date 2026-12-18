@@ -1,4 +1,4 @@
-use super::admission_fixture::{finish, position, settle};
+use super::admission_fixture::{enter, finish, position, settle};
 use super::*;
 
 #[test]
@@ -64,4 +64,32 @@ fn cp03_012_look_can_be_declined_and_an_unqualified_pick_does_not_heal() {
             }
         );
     }
+}
+
+#[test]
+fn cp02_082_real_evolution_reduces_cost_and_real_life_loss_enables_crimson() {
+    let mut initial = position("CP02-082");
+    initial["players"]["P1"]["zones"]["hand"] =
+        json!([{"id":"burn","card":"BP01-125"},{"id":"source","card":"CP02-082"}]);
+    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"ally","card":"BP02-118"}]);
+    initial["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"form","card":"BP02-119"}]);
+    let mut game = game(&initial);
+    game.internal_rule_action(
+        &json!({"do":"evolve","source":"ally","evolve_card":"form","pay":{"pp":3_i32}}),
+    )
+    .unwrap();
+    settle(&mut game);
+    let play = game
+        .play_internal_card("burn", PlayerId { seat: 1 })
+        .unwrap();
+    finish(&mut game, play);
+    settle(&mut game);
+    let before = game.projection(View::Referee).unwrap();
+    enter(&mut game);
+    let after = game.projection(View::Referee).unwrap();
+    assert_eq!(after["P1"]["pp"]["current"], 4_i32);
+    assert_eq!(
+        after["objects"]["enemy"]["damage"].as_i64().unwrap(),
+        before["objects"]["enemy"]["damage"].as_i64().unwrap() + 3
+    );
 }

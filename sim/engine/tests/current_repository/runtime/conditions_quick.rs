@@ -88,6 +88,47 @@ fn bp08_028_uses_opponent_cemetery_for_distribution_and_the_later_condition() {
 }
 
 #[test]
+fn bp08_028_accepts_zero_targets_without_requiring_a_damage_allocation() {
+    let mut initial = draw_position();
+    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"spell","card":"BP08-028"}]);
+    let mut game = game(&initial);
+    let question = awaiting(
+        game.play_internal_card("spell", PlayerId { seat: 1 })
+            .unwrap(),
+    );
+    let next = game
+        .answer_internal_card(question.actor, question.token, Answer::Targets(vec![]))
+        .unwrap();
+    match next {
+        CardPlay::Resolved(_) => {}
+        CardPlay::Awaiting(distribution) => {
+            assert!(
+                matches!(&distribution.domain, InputDomain::Distribution(domain) if domain.members.is_empty())
+            );
+            resolved(
+                game.answer_internal_card(
+                    distribution.actor,
+                    distribution.token,
+                    Answer::Distribution(vec![]),
+                )
+                .unwrap(),
+            );
+        }
+        CardPlay::Entered(_)
+        | CardPlay::ResolvedCard(_)
+        | CardPlay::Cancelled
+        | CardPlay::Continued(_)
+        | CardPlay::GameEnded(_) => {
+            panic!("unexpected spell continuation")
+        }
+    }
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P2"]["leader"]["life"],
+        20_u8
+    );
+}
+
+#[test]
 fn sd07_016_quick_activation_pays_act_and_cannot_repeat_while_acted() {
     let mut initial = draw_position();
     initial["players"]["P2"]["zones"]["field"] = json!([{"id":"source","card":"SD07-016"}]);

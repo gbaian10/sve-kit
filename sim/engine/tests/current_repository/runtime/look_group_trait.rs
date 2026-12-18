@@ -233,3 +233,105 @@ fn bp12_037_reveals_wizard_groups_then_moves_a_hand_spell_to_ex_with_a_turn_disc
     );
     assert_eq!(after["P1"]["hand"], json!(["wizard", "tail", "wrong"]));
 }
+
+fn resolve_pris(board: &mut Game) {
+    settle(board);
+    let pending = board.internal_pending_choice().unwrap().unwrap();
+    let InputDomain::Pending(options) = &pending.domain else {
+        panic!("played-card trigger")
+    };
+    assert_eq!(options.len(), 1, "only Pris observes the later Wizard play");
+    let CardPlay::Awaiting(targets) = board
+        .answer_internal_card(
+            pending.actor,
+            pending.token,
+            Answer::Pending(options[0].handle),
+        )
+        .unwrap()
+    else {
+        panic!("formal damage target")
+    };
+    let InputDomain::Targets(domain) = &targets.domain else {
+        panic!("enemy follower")
+    };
+    assert_eq!(
+        domain.members.len(),
+        1,
+        "the single opposing follower is the only legal target"
+    );
+    resolved(
+        board
+            .answer_internal_card(
+                targets.actor,
+                targets.token,
+                Answer::Targets(vec![domain.members[0].handle]),
+            )
+            .unwrap(),
+    );
+    settle(board);
+}
+
+#[test]
+fn ebd02_003_discounts_both_cost_limited_groups_and_observes_later_wizard_plays() {
+    for alias in [
+        "EBD02-003",
+        "SP01-019",
+        "SP01-SL19",
+        "SP01-SP11",
+        "SP01-SP12",
+        "SP01-U10",
+    ] {
+        assert!(selection().current.contains_key(alias));
+    }
+    let mut initial = draw_position();
+    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"source","card":"EBD02-003"}]);
+    initial["players"]["P2"]["zones"]["field"] = json!([{"id":"enemy","card":"BP01-037"}]);
+    initial["players"]["P1"]["zones"]["deck"] = json!([
+        {"id":"wizard","card":"BP01-062"},
+        {"id":"spell","card":"BP01-065"},
+        {"id":"expensive","card":"EBD02-003"},
+        {"id":"wrong_follower","card":"BP01-034"},
+        {"id":"wrong_spell","card":"BP01-006"},
+        {"id":"tail_a","card":"BP01-006"},
+        {"id":"tail_b","card":"BP01-034"}
+    ]);
+    let (mut board, choice) = question_from(&initial, "EBD02-003");
+    for card in ["EBD02-003", "BP01-034", "BP01-006"] {
+        assert_eq!(handles(&choice, card), Vec::<u64>::new());
+    }
+    finish(
+        &mut board,
+        &choice,
+        vec![
+            handles(&choice, "BP01-062")[0],
+            handles(&choice, "BP01-065")[0],
+        ],
+    );
+    assert!(
+        board.internal_pending_choice().unwrap().is_none(),
+        "Pris never observes its own entry play"
+    );
+    resolved(
+        board
+            .play_internal_card("spell", PlayerId { seat: 1 })
+            .unwrap(),
+    );
+    resolve_pris(&mut board);
+    assert!(matches!(
+        board
+            .play_internal_card("wizard", PlayerId { seat: 1 })
+            .unwrap(),
+        CardPlay::Entered(_)
+    ));
+    resolve_pris(&mut board);
+    let state = board.projection(View::Referee).unwrap();
+    assert_eq!(
+        state["P1"]["pp"]["current"], 4_u8,
+        "each successful EX move receives its own cost reduction"
+    );
+    assert_eq!(state["objects"]["enemy"]["hp"], 1_u8);
+    assert_eq!(
+        state["P1"]["deck"],
+        json!(["wrong_spell", "wrong_follower", "expensive"])
+    );
+}

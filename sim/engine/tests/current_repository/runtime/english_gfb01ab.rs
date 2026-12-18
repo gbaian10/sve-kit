@@ -55,6 +55,39 @@ fn lathams_evolution_turns_face_up_evolved_followers_face_down() {
 }
 
 #[test]
+fn noble_knight_draws_two_and_summons_cheap_followers_from_hand() {
+    let mut initial = position("GFB01a-020EN");
+    initial["players"]["P1"]["zones"]["hand"] = json!([
+        {"id":"source","card":"GFB01a-020EN"},
+        {"id":"cheap","card":"BP01-042"},
+        {"id":"big","card":"BP01-037"}
+    ]);
+    initial["players"]["P1"]["zones"]["deck"] =
+        json!([{"id":"one","card":"BP01-171"},{"id":"two","card":"BP01-037"}]);
+    let mut board = game(&initial);
+    play(&mut board, "source");
+    let after = state(&board);
+    let field = after["P1"]["field"].as_array().unwrap();
+    assert!(field.contains(&json!("cheap")));
+    assert!(
+        field.contains(&json!("one")),
+        "a drawn cheap follower may also enter"
+    );
+    assert!(
+        after["P1"]["hand"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("big"))
+    );
+    assert!(
+        after["P1"]["hand"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("two"))
+    );
+}
+
+#[test]
 fn altaia_damages_only_neutral_enemy_followers() {
     let mut initial = position("GFB01a-022EN");
     initial["players"]["P2"]["zones"]["field"] = json!([

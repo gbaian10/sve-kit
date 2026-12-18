@@ -1,5 +1,68 @@
 use super::*;
 
+fn neptune_position(number: &str) -> Value {
+    let mut initial = draw_position();
+    initial["players"]["P1"]["zones"]["field"] = json!([
+        {"id":"provider","card":number},
+        {"id":"orca","card":"BP02-T05"},
+        {"id":"other","card":"BP01-037"}
+    ]);
+    initial["players"]["P2"]["zones"]["field"] = json!([
+        {"id":"enemy","card":"BP02-T05"}
+    ]);
+    initial
+}
+
+#[test]
+fn neptune_applies_to_orcas_created_after_it_and_enables_an_attack() {
+    let mut initial = neptune_position("BP02-056");
+    initial["players"]["P1"]["zones"]["field"]
+        .as_array_mut()
+        .unwrap()
+        .remove(1);
+    let mut game = with_producer(
+        &initial,
+        Action::Token {
+            tokens: vec![TokenSpec {
+                template: TokenTemplate::Fixed {
+                    template: TokenTemplateId("オルカ".into()),
+                },
+                count: Expr::Literal(Nat(1)),
+            }],
+            destination: TokenDestination::Single {
+                zone: Expr::Literal(ZoneRef {
+                    player: PlayerRef::Controller {},
+                    kind: ZoneKind::Field,
+                }),
+            },
+            output: Binding::new(51, ScopeId(1)),
+            initial_state: None,
+            initial_posture: Posture::Standing,
+            entry_effects: vec![],
+        },
+    );
+    resolved(
+        game.activate_internal_card("producer", AbilityId(1), PlayerId { seat: 1 })
+            .unwrap(),
+    );
+    game.resume_internal_card().unwrap();
+    let view = game.projection(View::Referee).unwrap();
+    let token = view["P1"]["field"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(Value::as_str)
+        .find(|id| view["objects"][*id]["name"] == "オルカ")
+        .unwrap();
+    assert_eq!(view["objects"][token]["keywords"], json!(["疾走"]));
+    assert_eq!(
+        game.internal_rule_action(&json!({"do":"attack","attacker":token,"target":"P2.leader"}))
+            .unwrap()
+            .outcome,
+        "resolved"
+    );
+}
+
 #[test]
 fn static_grants_reject_keywords_without_a_runtime_consumer() {
     let input = &inputs().2;

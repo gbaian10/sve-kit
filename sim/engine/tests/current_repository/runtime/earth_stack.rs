@@ -12,6 +12,68 @@ fn initial(card: &str) -> Value {
     value
 }
 
+fn enter_and_trigger(game: &mut Game, card: &str) {
+    let CardPlay::Entered(entry) = game
+        .play_internal_card("source", PlayerId { seat: 1 })
+        .unwrap()
+    else {
+        panic!("printed amulet entry");
+    };
+    let entered = game.projection(View::Referee).unwrap();
+    assert_eq!(
+        entered["objects"]["source"]["counters"]["スタックカウンター"], 1_u8,
+        "Stack enters with one counter"
+    );
+    if entry.resume == ResumeStage::CheckTiming {
+        game.resume_internal_card().unwrap();
+    }
+    let question = game.internal_pending_choice().unwrap().unwrap();
+    let InputDomain::Pending(options) = &question.domain else {
+        panic!("Fanfare pending choice");
+    };
+    assert_eq!(options.len(), 1, "only the printed Fanfare is pending");
+    assert_eq!(
+        options[0].card, card,
+        "the actual printing supplies its Fanfare"
+    );
+    let mut play = game
+        .answer_internal_card(
+            question.actor,
+            question.token,
+            Answer::Pending(options[0].handle),
+        )
+        .unwrap();
+    if let CardPlay::Awaiting(target) = play {
+        let InputDomain::Targets(domain) = &target.domain else {
+            panic!("Fanfare damage target");
+        };
+        assert_eq!(
+            domain.members.len(),
+            1,
+            "only one opposing follower is legal"
+        );
+        play = game
+            .answer_internal_card(
+                target.actor,
+                target.token,
+                Answer::Targets(vec![domain.members[0].handle]),
+            )
+            .unwrap();
+    }
+    resolved(play);
+    game.resume_internal_card().unwrap();
+}
+
+#[test]
+fn bp01_075_stack_enters_with_one_counter_and_draws_without_a_reminder_trigger() {
+    let mut game = game(&initial("BP01-075"));
+    enter_and_trigger(&mut game, "BP01-075");
+    let view = game.projection(View::Referee).unwrap();
+    assert_eq!(view["P1"]["hand"], json!(["drawn"]));
+    assert_eq!(view["P1"]["field"], json!(["source"]));
+    assert!(game.internal_pending_choice().unwrap().is_none());
+}
+
 #[test]
 fn stack_departure_replaces_the_move_and_zero_cleanup_is_not_destruction() {
     let mut value = initial("BP01-075");

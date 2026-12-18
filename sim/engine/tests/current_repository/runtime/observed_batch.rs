@@ -355,3 +355,27 @@ fn sd06_001_fanfare_puts_an_observed_amulet_on_field_then_its_own_simultaneous_d
         18_u8
     );
 }
+
+#[test]
+fn cp02_036_full_ex_keeps_a_failed_selection_in_the_milled_remainder() {
+    let mut state = position("CP02-036", "hand", "fairy", 3);
+    state["players"]["P1"]["zones"]["ex"] = json!(
+        (0_u8..5)
+            .map(|i| json!({"id":format!("ex{i}"),"card":"amulet"}))
+            .collect::<Vec<_>>()
+    );
+    let mut game = game(&state);
+    let entry_play = game
+        .play_internal_card("source", PlayerId { seat: 1 })
+        .unwrap();
+    assert!(
+        matches!(entry_play, CardPlay::Entered(_)),
+        "the printed follower enters"
+    );
+    let play = trigger(&mut game, "CP02-036", 2);
+    choose(&mut game, play, "fairy");
+    assert_eq!(
+        game.projection(View::Referee).unwrap()["P1"]["cemetery"],
+        json!(["picked", "rest1", "rest2"])
+    );
+}

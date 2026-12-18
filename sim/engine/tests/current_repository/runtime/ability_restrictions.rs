@@ -175,3 +175,68 @@ fn curse_enchanter_all_printings_create_shikigami_and_cannot_reactivate_after_ev
         assert_eq!(game.projection(View::Referee).unwrap(), evolved_state);
     }
 }
+
+#[test]
+fn evolved_curse_enchanter_counts_the_union_once_and_locks_its_remaining_material() {
+    for unique in [6_u8, 7_u8] {
+        let mut initial = draw_position();
+        initial["players"]["P1"]["zones"]["field"] = json!([
+            {"id":"source","card":"BP06-039"},
+            {"id":"material-one","card":"BP06-T02"},
+            {"id":"material-two","card":"BP06-T02"}
+        ]);
+        initial["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"form","card":"BP06-040"}]);
+        initial["players"]["P1"]["zones"]["cemetery"] = json!([
+            {"id":"overlap1","card":"BP06-042"},{"id":"overlap2","card":"BP06-042"},{"id":"overlap3","card":"BP06-042"},
+            {"id":"spell1","card":"BP01-168"},{"id":"spell2","card":"BP01-168"},
+            {"id":"follower1","card":"BP06-048"}
+        ]);
+        if unique == 7_u8 {
+            initial["players"]["P1"]["zones"]["cemetery"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!({"id":"follower2","card":"BP06-048"}));
+        }
+        initial["players"]["P1"]["zones"]["deck"] = json!([{"id":"drawn","card":"BP01-168"}]);
+        initial["players"]["P2"]["zones"]["field"] =
+            json!([{"id":"enemy","card":"BP01-037","state":{"hp":10_u8}}]);
+        let mut game = position(&initial);
+        assert_eq!(
+            game.internal_rule_action(
+                &json!({"do":"evolve","source":"source","evolve_card":"form","pay":{"pp":1_u8}})
+            )
+            .unwrap()
+            .outcome,
+            "resolved"
+        );
+        let evolution_target = question(pending(&mut game, "BP06-040"));
+        resolved(target(&mut game, &evolution_target));
+        game.resume_internal_card().unwrap();
+        let expected = if unique == 7_u8 { 6_u8 } else { 8_u8 };
+        assert_eq!(
+            game.projection(View::Referee).unwrap()["objects"]["enemy"]["hp"],
+            expected
+        );
+        let declaration = question(
+            game.activate_internal_card("source", ability("BP06-040", 2), PlayerId { seat: 1 })
+                .unwrap(),
+        );
+        let materials = question(target(&mut game, &declaration));
+        pay(&mut game, &materials, 1);
+        assert_eq!(
+            game.projection(View::Referee).unwrap()["objects"]["enemy"]["hp"],
+            expected - 4
+        );
+        lastword(&mut game, 1);
+        let before = game.projection(View::Referee).unwrap();
+        assert!(
+            before["P1"]["field"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("material-two"))
+        );
+        game.activate_internal_card("source", ability("BP06-040", 2), PlayerId { seat: 1 })
+            .unwrap_err();
+        assert_eq!(game.projection(View::Referee).unwrap(), before);
+    }
+}

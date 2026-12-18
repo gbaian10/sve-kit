@@ -128,6 +128,44 @@ fn muimi_all_printings_draw_discard_equip_and_buff_from_maximum_pp() {
         assert_eq!(after["P2"]["leader"]["life"], 15_u8);
     }
 }
+#[test]
+fn christina_all_printings_equip_and_repeat_attack_but_avalon_triggers_once() {
+    for card in ["CP04-021", "CP04-SL07", "CP04-SP04", "CP04-U04"] {
+        let mut initial = position();
+        initial["players"]["P1"]["zones"]["hand"] =
+            json!([{"id":"host","card":card},{"id":"fee","card":"BP01-037"}]);
+        initial["players"]["P2"]["zones"]["field"] =
+            json!([{"id":"enemy","card":"BP01-037","state":{"hp":20_u8,"max_hp":20_u8}}]);
+        let mut board = actual(&initial);
+        assert!(matches!(
+            board
+                .play_internal_card("host", PlayerId { seat: 1 })
+                .unwrap(),
+            CardPlay::Entered(_)
+        ));
+        settle(&mut board);
+        assert_eq!(
+            board.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
+            3_u8
+        );
+        for (damage, acted) in [(5_u8, false), (10_u8, true)] {
+            board
+                .internal_rule_action(
+                    &json!({"do":"attack","attacker":"host","target":"P2.leader"}),
+                )
+                .unwrap();
+            combat(&mut board);
+            let after = board.projection(View::Referee).unwrap();
+            equip_card(&after);
+            assert_eq!(after["objects"]["enemy"]["damage"], damage);
+            assert_eq!(after["objects"]["host"]["acted"], acted);
+        }
+        let after = board.projection(View::Referee).unwrap();
+        assert_eq!(after["P2"]["leader"]["life"], 12_u8);
+        assert_eq!(after["P1"]["deck"].as_array().unwrap().len(), 4);
+        assert_eq!(after["P1"]["cemetery"].as_array().unwrap().len(), 2);
+    }
+}
 
 fn fire(board: &mut Game, holder: &str) {
     let sources = board.internal_activated_sources(holder).unwrap();

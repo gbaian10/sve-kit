@@ -67,3 +67,87 @@ fn gerbera_bear_printings_heal_only_for_allied_field_returns() {
         }
     }
 }
+
+#[test]
+fn evolved_gerbera_bear_returns_its_base_and_heals_once() {
+    use sve_engine::game::internal::SearchAnswer;
+    for (base, form) in [
+        ("BP03-009", "BP03-010"),
+        ("BP03-P02", "BP03-P03"),
+        ("ETD03-003", "ETD03-004"),
+    ] {
+        let mut initial = position(base, "P1", "movement-unit", "P1", "field");
+        initial["players"]["P1"]["leader"]["life"] = json!(10_u8);
+        initial["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"form","card":form}]);
+        initial["players"]["P1"]["zones"]["deck"] =
+            json!([{"id":"flower","card":"BP03-016"}, {"id":"other","card":"BP01-037"}]);
+        let mut game = prepared(
+            &initial,
+            move_named(ZoneKind::Field, OwnerZone::Hand, "ガーベラベアー"),
+        );
+        let step = game
+            .internal_rule_action(
+                &json!({"do":"evolve","source":"source","evolve_card":"form","pay":{"pp":1_u8}}),
+            )
+            .unwrap();
+        assert_eq!(step.outcome, "resolved");
+        let question = game.internal_pending_choice().unwrap().unwrap();
+        let InputDomain::Pending(options) = &question.domain else {
+            panic!("evolved search trigger")
+        };
+        assert_eq!(options.len(), 1);
+        assert_eq!(options[0].card, form);
+        let CardPlay::Awaiting(search) = game
+            .answer_internal_card(
+                question.actor,
+                question.token,
+                Answer::Pending(options[0].handle),
+            )
+            .unwrap()
+        else {
+            panic!("printed search")
+        };
+        let InputDomain::Search(domain) = &search.domain else {
+            panic!("deck search")
+        };
+        assert_eq!(domain.cards.len(), 1);
+        assert_eq!(domain.cards[0].card, "BP03-016");
+        resolved(
+            game.answer_internal_card(
+                search.actor,
+                search.token,
+                Answer::Search(SearchAnswer::Ungrouped(vec![domain.cards[0].handle])),
+            )
+            .unwrap(),
+        );
+        finish_checks(&mut game);
+        activate(&mut game, "P1");
+        finish_checks(&mut game);
+        resolve_event(&mut game, form, 1);
+        assert!(
+            game.internal_pending_choice().unwrap().is_none(),
+            "one return is one occurrence"
+        );
+        let state = game.projection(View::Referee).unwrap();
+        assert_eq!(state["P1"]["leader"]["life"], 11_u8);
+        assert_eq!(state["P1"]["evolve_deck"], json!(["form"]));
+        assert!(
+            state["P1"]["hand"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("source"))
+        );
+        assert!(
+            state["P1"]["hand"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("flower"))
+        );
+        assert!(
+            !state["P1"]["hand"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("form"))
+        );
+    }
+}

@@ -803,6 +803,17 @@ fn cemetery_filter_position(card: &str, material: &str, count: usize, payment: b
     initial
 }
 
+fn ex_filter_position(card: &str, material: &str, count: usize) -> Value {
+    let mut initial = cemetery_filter_position(card, material, 0, false);
+    initial["players"]["P1"]["zones"]["ex"] = json!(
+        (0..count)
+            .map(|i| json!({"id":format!("own-ex-{i}"),"card":material}))
+            .collect::<Vec<_>>()
+    );
+    initial["players"]["P2"]["zones"]["ex"] = json!([{"id":"opponent-ex","card":material}]);
+    initial
+}
+
 #[expect(
     clippy::panic,
     reason = "An unexpected decision invalidates the scenario."
@@ -1561,6 +1572,18 @@ fn question(play: CardPlay) -> DecisionView {
     q
 }
 
+/// Rejected answers must leave the same question open.
+fn rejects(game: &mut Game, question: &DecisionView, handles: Vec<u64>) {
+    let before = format!("{game:?}");
+    game.answer_internal_card(question.actor, question.token, Answer::Targets(handles))
+        .unwrap_err();
+    assert_eq!(
+        format!("{game:?}"),
+        before,
+        "a rejected answer leaves the choice open"
+    );
+}
+
 fn rules_game(initial: &Value) -> Game {
     Game::from_selected_effects(
         selection().clone(),
@@ -1638,6 +1661,12 @@ fn take(cardinality: &Cardinality, available: usize) -> usize {
         .maximum
         .map_or(available, |most| usize::try_from(most.0).unwrap())
         .min(available)
+}
+
+fn titled(mut initial: Value) -> Value {
+    initial["players"]["P1"]["construction"] = json!("title");
+    initial["players"]["P1"]["title_code"] = json!("princess_connect_re_dive");
+    initial
 }
 
 #[expect(

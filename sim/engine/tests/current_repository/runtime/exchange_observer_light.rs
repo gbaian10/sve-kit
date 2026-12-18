@@ -139,6 +139,27 @@ fn zirnitra_all_printings_pay_exactly_one_namesake_then_create_draw_and_grant_st
 }
 
 #[test]
+fn crimson_all_printings_combine_two_original_cost_two_materials_with_yuzuki_discount() {
+    for printing in ["BP15-087", "PR-413"] {
+        let mut initial = position(printing, 0);
+        initial["players"]["P1"]["zones"]["field"] = json!([
+            {"id":"yuzuki","card":"BP15-080"},{"id":"fee","card":"BP05-046"}
+        ]);
+        let mut game = game(&initial);
+        let play = game
+            .play_internal_card("source", PlayerId { seat: 1 })
+            .unwrap();
+        finish(&mut game, play, true);
+        settle(&mut game);
+        let state = game.projection(View::Referee).unwrap();
+        assert_eq!(state["P1"]["pp"]["current"], 0_u8);
+        assert_eq!(state["objects"]["yuzuki"]["acted"], true);
+        assert_eq!(state["objects"]["fee"]["acted"], true);
+        assert_eq!(state["objects"]["enemy"]["hp"], 6_u8);
+    }
+}
+
+#[test]
 fn advance_all_printings_act_a_soldier_damage_and_create_a_knight_but_require_an_enemy() {
     for printing in ["BP21-035", "BP21-P20"] {
         let mut initial = position(printing, 1);

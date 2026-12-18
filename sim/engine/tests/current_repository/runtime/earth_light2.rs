@@ -114,6 +114,31 @@ fn bp02_043_all_printings_buff_only_the_created_attack_golem_after_real_evolutio
     }
 }
 
+#[test]
+fn bp02_048_lastword_adds_two_to_an_existing_stack() {
+    let mut initial = position("BP02-048", true, 3);
+    initial["players"]["P2"]["zones"]["field"] = json!([]);
+    let mut game = with_producer(
+        &initial,
+        Action::Destroy {
+            objects: subjects(),
+        },
+    );
+    activate(&mut game, "P1");
+    finish(&mut game, CardPlay::Cancelled, true, false);
+    let view = game.projection(View::Referee).unwrap();
+    assert_eq!(
+        view["objects"]["soil"]["counters"]["スタックカウンター"], 4_u8,
+        "destruction first replaces one Stack, then Lastword adds two"
+    );
+    assert!(
+        view["P1"]["cemetery"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("source"))
+    );
+}
+
 fn resurrection(base: &str, form: Option<&str>) {
     for accepted in [false, true] {
         let mut initial = position(base, true, 2);

@@ -245,6 +245,40 @@ fn meal_resource_answers_reject_duplicates_and_wrong_actors_without_spending() {
 }
 
 #[test]
+fn meal_and_evolution_share_the_same_turn_quota() {
+    let mut initial = position("CP01-022", 1);
+    initial["players"]["P1"]["zones"]["field"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id":"evolving","card":"BP02-118"}));
+    initial["players"]["P1"]["zones"]["evolve_deck"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id":"form","card":"BP02-119"}));
+    let mut meal_first = from_position(&initial);
+    feed(&mut meal_first, "CP01-022", 0, false);
+    settle(&mut meal_first);
+    let evolution =
+        json!({"do":"evolve","source":"evolving","evolve_card":"form","pay":{"pp":3_u8}});
+    assert_eq!(
+        meal_first.internal_rule_action(&evolution).unwrap().outcome,
+        "cannot-evolve"
+    );
+    let mut evolution_first = from_position(&initial);
+    assert_eq!(
+        evolution_first
+            .internal_rule_action(&evolution)
+            .unwrap()
+            .outcome,
+        "resolved"
+    );
+    settle(&mut evolution_first);
+    evolution_first
+        .activate_internal_card("source", definition("CP01-022", 0), PlayerId { seat: 1 })
+        .unwrap_err();
+}
+
+#[test]
 fn zero_races_do_not_require_a_meal_link_or_grant_rush() {
     let mut initial = draw_position();
     initial["players"]["P1"]["zones"]["field"] = json!([]);

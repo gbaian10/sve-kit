@@ -155,6 +155,19 @@ pub(super) fn enter(game: &mut Game) {
         "the real follower enters before its pending fanfare"
     );
 }
+pub(super) fn activate(game: &mut Game, card: &str) -> CardPlay {
+    let definition = fixture().selection.current[card]
+        .program
+        .card()
+        .abilities
+        .iter()
+        .find(|a| a.node.kind == AbilityKind::Activated)
+        .unwrap()
+        .node
+        .id;
+    game.activate_internal_card("source", definition, PlayerId { seat: 1 })
+        .unwrap()
+}
 pub(super) fn ub(result: &Activation) {
     assert_eq!(
         result
@@ -172,4 +185,39 @@ pub(super) fn ub(result: &Activation) {
         1,
         "one proper ability play records exactly one UB qualification"
     );
+}
+
+fn keyword(game: &Game, expected: &str) {
+    assert!(
+        game.projection(View::Referee).unwrap()["objects"]["source"]["keywords"]
+            .as_array()
+            .unwrap()
+            .contains(&json!(expected)),
+        "the source retains its printed keyword"
+    );
+}
+
+#[test]
+fn akino_heals_and_draws_then_uses_hand_size_for_two_targets() {
+    for card in ["CP04-094", "CP04-SL24"] {
+        let mut initial = position(card, "hand");
+        initial["players"]["P2"]["zones"]["field"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"id":"enemy2","card":"ub-enemy"}));
+        let mut game = build(&initial);
+        enter(&mut game);
+        let play = pending(&mut game, card);
+        resolved(finish(&mut game, play));
+        game.resume_internal_card().unwrap();
+        let activation = activate(&mut game, card);
+        ub(&resolved(finish(&mut game, activation)));
+        keyword(&game, "守護");
+        let state = game.projection(View::Referee).unwrap();
+        assert_eq!(state["P1"]["leader"]["life"], 13_u8);
+        assert_eq!(state["P1"]["hand"].as_array().unwrap().len(), 3);
+        for enemy in ["enemy", "enemy2"] {
+            assert_eq!(state["objects"][enemy]["damage"], 3_u8);
+        }
+    }
 }

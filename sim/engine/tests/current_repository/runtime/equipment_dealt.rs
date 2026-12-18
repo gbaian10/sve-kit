@@ -253,6 +253,24 @@ fn field_hit(own: bool, amount: i64) -> Action {
 }
 
 #[test]
+fn two_copies_of_the_same_axe_each_observe_one_actual_damage_batch() {
+    let mut board = step_board(
+        step_position(&["CP04-T11", "CP04-T11"], "producer"),
+        vec![field_hit(false, 1)],
+    );
+    let damage = activate(&mut board, "P1");
+    assert_eq!(damage_facts(&damage).len(), 5);
+    finish_checks(&mut board);
+    let first = resolve_count(&mut board, "CP04-T11", 2);
+    let second = resolve_count(&mut board, "CP04-T11", 1);
+    assert_ne!(first.source.instance, second.source.instance);
+    assert_eq!(
+        board.projection(View::Referee).unwrap()["P2"]["leader"]["life"],
+        14_u8
+    );
+}
+
+#[test]
 fn a_later_instruction_failure_restores_damage_and_the_queued_axe_trigger() {
     let overflow = Action::Life {
         player: PlayerRef::Controller {},

@@ -110,8 +110,45 @@ fn dark_elf_keeps_both_its_attack_token_and_repeated_combat_stand() {
     }
 }
 
+#[test]
+fn cheetah_heals_into_real_storm_and_can_then_attack_on_its_entry_turn() {
+    for card in CHEETAH {
+        let mut value = initial(card, "combat-high", "P1", "P1");
+        value["players"]["P1"]["zones"]["field"][0]["state"]["entered_this_turn"] = json!(true);
+        let mut game = prepared(&value, life(PlayerRef::Controller {}, 1));
+        assert_eq!(
+            game.internal_rule_action(
+                &json!({"do":"attack","attacker":"source","target":"P2.leader"})
+            )
+            .unwrap()
+            .outcome,
+            "cannot-attack",
+            "the newly entered source cannot attack before its printed grant"
+        );
+        activate(&mut game, "P1");
+        finish_checks(&mut game);
+        resolve(&mut game, card, 1, true);
+        assert_eq!(
+            game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
+            11_u8,
+            "the grant follows an actual one-point heal"
+        );
+        attack(&mut game, "source", "P2.leader");
+        combat(&mut game);
+        assert!(
+            game.projection(View::Referee).unwrap()["P2"]["leader"]["life"]
+                .as_u64()
+                .unwrap()
+                < 20,
+            "Storm allows the actual attack to complete on the entry turn"
+        );
+    }
+}
+
 const RUBY_EVOLVED: &[&str] = &["BP03-099", "BP03-P28"];
 
 const NEEDLE: &[&str] = &["BP07-063"];
 
 const DARKELF: &[&str] = &["BP08-014"];
+
+const CHEETAH: &[&str] = &["BP21-107"];

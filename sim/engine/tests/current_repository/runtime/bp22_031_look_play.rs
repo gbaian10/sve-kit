@@ -129,6 +129,18 @@ fn grouped_question_with_field(deck: Value, field: Value) -> (Game, DecisionView
     (game, question)
 }
 
+fn handles_of(question: &DecisionView, card: &str) -> Vec<u64> {
+    let InputDomain::Targets(domain) = &question.domain else {
+        panic!("expected the private grouped Look choice");
+    };
+    domain
+        .members
+        .iter()
+        .filter(|member| member.card.as_deref() == Some(card))
+        .map(|member| member.handle)
+        .collect()
+}
+
 fn two_threes_deck() -> Value {
     json!([
         {"id":"three_a","card":"BP01-009"},
@@ -137,6 +149,16 @@ fn two_threes_deck() -> Value {
         {"id":"one","card":"BP01-034"},
         {"id":"tail","card":"BP01-037"}
     ])
+}
+
+#[test]
+fn bp22_031_rejects_two_followers_that_only_fit_the_cost_three_group() {
+    let (mut game, question) = grouped_question(two_threes_deck());
+    let threes = handles_of(&question, "BP01-009");
+    assert_eq!(threes.len(), 2);
+    assert_eq!(handles_of(&question, "BP01-037"), Vec::<u64>::new());
+    game.answer_internal_card(question.actor, question.token, Answer::Targets(threes))
+        .unwrap_err();
 }
 
 #[test]

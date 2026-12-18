@@ -3,6 +3,33 @@ use super::union_burst_batch1::{finish, pending};
 use super::*;
 use sve_engine::ir::TokenTemplateId;
 
+#[test]
+fn initial_equipment_associations_do_not_create_an_equipped_event_for_any_printing() {
+    for printing in ["CP04-T08", "CP04-PR22", "CP04-PR34"] {
+        let mut initial = draw_position();
+        initial["players"]["P1"]["leader"]["class"] = json!("ドラゴン");
+        initial["players"]["P1"]["zones"]["field"] = json!([{"id":"shefi","card":"CP04-055"}]);
+        initial["players"]["P1"]["zones"]["equipment"] =
+            json!([{"id":"sword","card":printing,"state":{"equipped_to":"shefi"}}]);
+        initial["players"]["P2"]["zones"]["field"] = json!([{"id":"enemy","card":"BP01-037"}]);
+        let mut board = Game::from_selected_effects(
+            selection().clone(),
+            &initial,
+            &Value::Null,
+            &Value::Null,
+            "initial-equipment-event",
+        )
+        .unwrap();
+        finish_checks(&mut board);
+        let after = board.projection(View::Referee).unwrap();
+        assert_eq!(after["objects"]["sword"]["equipped_to"], "shefi");
+        assert_eq!(after["objects"]["shefi"]["power"], 2_u8);
+        assert_eq!(after["objects"]["shefi"]["max_hp"], 2_u8);
+        assert_eq!(after["objects"]["enemy"]["acted"], false);
+        assert!(board.internal_pending_choice().unwrap().is_none());
+    }
+}
+
 fn equip_step() -> Action {
     Action::Equip {
         holder: ObjectOperand::SourceHolder {},

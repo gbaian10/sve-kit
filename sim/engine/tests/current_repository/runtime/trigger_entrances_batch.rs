@@ -100,6 +100,41 @@ fn definition(number: &str) -> AbilityId {
 }
 
 #[test]
+fn cp02_092_quick_declares_its_cemetery_target_before_sacrificing_the_source() {
+    let mut initial = draw_position();
+    initial["players"]["P2"]["zones"]["field"] = json!([{"id":"lily","card":"CP02-092"}]);
+    initial["players"]["P2"]["zones"]["cemetery"] = json!([{"id":"friend","card":"CP02-014"}]);
+    let mut board = board(&initial);
+    board
+        .internal_rule_action(&json!({"do":"end-phase"}))
+        .unwrap();
+    let question = board.internal_quick_choice().unwrap().unwrap();
+    let InputDomain::Quick { options, .. } = &question.domain else {
+        panic!("Quick");
+    };
+    assert_eq!(options.len(), 1);
+    let CardPlay::Awaiting(target) = board
+        .answer_internal_card(
+            question.actor,
+            question.token,
+            Answer::Quick(Some(options[0].handle)),
+        )
+        .unwrap()
+    else {
+        panic!("formal target before costs");
+    };
+    assert!(matches!(target.domain, InputDomain::Targets(_)));
+    let before = board.projection(View::Referee).unwrap();
+    assert_eq!(before["P2"]["pp"]["current"], 10_u8);
+    assert_eq!(before["P2"]["field"], json!(["lily"]));
+    finish(&mut board, CardPlay::Awaiting(target), None);
+    let state = board.projection(View::Referee).unwrap();
+    assert_eq!(state["P2"]["hand"], json!(["friend"]));
+    assert_eq!(state["P2"]["cemetery"], json!(["lily"]));
+    assert_eq!(state["P2"]["pp"]["current"], 8_u8);
+}
+
+#[test]
 fn ecp02_022_cute_requirement_and_once_limit_preserve_payment_and_discount_the_next_spell() {
     let mut initial = draw_position();
     initial["players"]["P1"]["zones"]["field"] = json!([{"id":"source","card":"ECP02-021","state":{"evolved":true,"evolved_with":"form","power":3_u8,"hp":3_u8,"max_hp":3_u8}}]);

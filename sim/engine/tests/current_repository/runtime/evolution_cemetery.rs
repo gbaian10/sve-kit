@@ -31,6 +31,15 @@ fn game(initial: &Value) -> Game {
     .unwrap()
 }
 
+fn enter(game: &mut Game) {
+    let CardPlay::Entered(entry) = game.play_internal_card("source", actor()).unwrap() else {
+        panic!("ordinary printed card play")
+    };
+    if entry.resume == ResumeStage::CheckTiming {
+        game.resume_internal_card().unwrap();
+    }
+}
+
 fn declare(game: &mut Game, card: &str) -> CardPlay {
     let question = game.internal_pending_choice().unwrap().unwrap();
     let InputDomain::Pending(options) = &question.domain else {
@@ -121,4 +130,44 @@ fn bp22_079_real_evolution_requires_a_target_then_deals_six_and_heals_two() {
             "the effect adds no PP payment"
         );
     }
+}
+
+#[test]
+fn bp22_078_rechecks_the_cemetery_after_a_previous_failed_attempt() {
+    let mut initial = position(8);
+    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"older","card":"BP22-078"}]);
+    let mut game = game(&initial);
+    let attempt = json!({"do":"evolve","source":"older","evolve_card":"form","pay":{"pp":1_u8}});
+    let before = game.projection(View::Referee).unwrap();
+    let refused = game.internal_rule_action(&attempt).unwrap();
+    assert_eq!(
+        refused.outcome, "cannot-evolve",
+        "eight matching cards do not qualify"
+    );
+    assert!(
+        refused.events.is_empty(),
+        "a refused attempt reveals nothing"
+    );
+    assert_eq!(
+        game.projection(View::Referee).unwrap(),
+        before,
+        "the failed attempt spends neither PP nor the form nor the evolution allowance"
+    );
+    enter(&mut game);
+    resolved(declare(&mut game, "BP22-078"));
+    game.resume_internal_card().unwrap();
+    assert_eq!(
+        game.internal_rule_action(&attempt).unwrap().outcome,
+        "resolved",
+        "the live count is checked again after the second base's Fanfare"
+    );
+    let state = game.projection(View::Referee).unwrap();
+    assert_eq!(
+        state["objects"]["older"]["power"], 3_u8,
+        "the originally refused holder can now evolve"
+    );
+    assert_eq!(
+        state["objects"]["source"]["power"], 2_u8,
+        "playing another copy does not evolve it"
+    );
 }

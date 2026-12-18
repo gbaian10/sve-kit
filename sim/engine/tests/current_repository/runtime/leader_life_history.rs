@@ -106,6 +106,34 @@ fn bp05_069_attack_counts_decreases_instead_of_lost_life_and_checks_seven_afterw
 }
 
 #[test]
+fn bp05_081_evolution_can_decline_life_cost_and_counts_its_own_payment() {
+    for accept in [false, true] {
+        let mut initial = draw_position();
+        initial["players"]["P1"]["zones"]["field"] = json!([{"id":"source","card":"BP05-080"}]);
+        initial["players"]["P1"]["zones"]["evolve_deck"] = json!([{"id":"form","card":"BP05-081"}]);
+        initial["players"]["P2"]["zones"]["field"] = json!([{"id":"enemy","card":"BP01-171"}]);
+        let mut game = with_changes(&initial, &[-3]);
+        game.internal_rule_action(
+            &json!({"do":"evolve","source":"source","evolve_card":"form","pay":{"pp":1_i64}}),
+        )
+        .unwrap();
+        resolve_trigger(&mut game, accept);
+        let state = game.projection(View::Referee).unwrap();
+        assert_eq!(
+            state["P1"]["leader"]["life"],
+            if accept { 16_i64 } else { 17_i64 }
+        );
+        assert_eq!(
+            state["P2"]["field"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("enemy")),
+            !accept
+        );
+    }
+}
+
+#[test]
 fn sp01_039_requires_four_total_healing_even_when_damage_undoes_it() {
     for healing in [3, 4] {
         let mut initial = draw_position();

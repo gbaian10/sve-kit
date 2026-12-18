@@ -76,6 +76,46 @@ fn cp03_016_fanfare_draws_once_for_its_controller_and_keeps_the_card_private() {
 }
 
 #[test]
+fn bp01_131_destroys_both_fields_then_resolves_each_lastword_once() {
+    let mut initial = draw_position();
+    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"spell","card":"BP01-131"}]);
+    initial["players"]["P1"]["zones"]["field"] = json!([
+        {"id":"own-lastword","card":"BP01-P25"},
+        {"id":"own-follower","card":"CP03-016"}
+    ]);
+    initial["players"]["P2"]["zones"]["field"] = json!([{"id":"enemy-lastword","card":"BP01-P25"}]);
+    let mut game = trial_game(&initial);
+    resolved(game.play_internal_card("spell", actor("P1")).unwrap());
+    let before_lastwords = game.projection(View::Referee).unwrap();
+    assert_eq!(before_lastwords["P1"]["pp"]["current"], 5_u64);
+    assert_eq!(before_lastwords["P1"]["field"], json!([]));
+    assert_eq!(before_lastwords["P2"]["field"], json!([]));
+    assert_eq!(before_lastwords["P1"]["leader"]["life"], 20_u64);
+    assert_eq!(before_lastwords["P2"]["leader"]["life"], 20_u64);
+    assert!(
+        before_lastwords["P1"]["cemetery"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("own-lastword"))
+    );
+    assert_eq!(
+        before_lastwords["P2"]["cemetery"],
+        json!(["enemy-lastword"])
+    );
+    game.resume_internal_card().unwrap();
+    pending_card(&mut game, "BP01-P25");
+    game.resume_internal_card().unwrap();
+    pending_card(&mut game, "BP01-P25");
+    game.resume_internal_card().unwrap();
+    assert!(game.internal_pending_choice().unwrap().is_none());
+    let state = game.projection(View::Referee).unwrap();
+    assert_eq!(state["P1"]["leader"]["life"], 16_u64);
+    assert_eq!(state["P2"]["leader"]["life"], 16_u64);
+    assert_eq!(state["P1"]["hand"], json!([]));
+    assert_eq!(state["P1"]["deck"], json!([]));
+}
+
+#[test]
 fn sd03_005_quick_draw_can_play_the_next_quick_in_the_same_end_phase() {
     let mut initial = draw_position();
     initial["players"]["P2"]["pp"] = json!({"current":2_u64,"max":2_u64});

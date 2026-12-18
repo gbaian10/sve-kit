@@ -467,6 +467,11 @@ fn ecp02_011_executes_its_printed_hand_entry_and_followup() {
 }
 
 #[test]
+fn cp03_004_executes_its_printed_hand_entry_and_followup() {
+    run("CP03-004");
+}
+
+#[test]
 fn cp03_006_executes_its_printed_hand_entry_and_followup() {
     run("CP03-006");
 }

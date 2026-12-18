@@ -298,6 +298,65 @@ fn both_nilr_printings_filter_the_recipient_and_resolve_the_real_chefs_evolution
     }
 }
 
+fn fencer_position(form: &str) -> Value {
+    let mut initial = position("BP03-020", form, 1, 1);
+    initial["players"]["P1"]["zones"]["field"] = json!([
+        {"id":"source","card":"BP03-020"},
+        {"id":"ally","card":"BP03-020"},
+        {"id":"mach","card":"BP03-028"},
+        {"id":"wrong-trait","card":"BP11-109"},
+        {"id":"no-evolution","card":"BP03-036"}
+    ]);
+    initial["players"]["P1"]["zones"]["evolve_deck"] = json!([
+        {"id":"source-form","card":form},
+        {"id":"ally-form","card":form},
+        {"id":"mach-form","card":"BP03-029"}
+    ]);
+    initial["players"]["P1"]["zones"]["cemetery"] = json!([
+        {"id":"hero-a","card":"BP03-036"},{"id":"hero-b","card":"BP03-036"}
+    ]);
+    initial["players"]["P2"]["zones"]["field"] = json!([
+        {"id":"enemy","card":"CP03-013","state":{"power":0_u8,"hp":10_u8,"max_hp":10_u8}}
+    ]);
+    initial
+}
+
+fn fencer_chain(board: &mut Game, form: &str) {
+    let target = awaiting(trigger(board, form));
+    assert_eq!(target_cards(&target), vec!["BP03-028"], "already evolved fencers and a Hero without evolution are excluded");
+    let resource = awaiting(choose(board, &target, Some("BP03-028")));
+    assert_eq!(target_cards(&resource), vec!["BP03-029"], "the second recipient has its own evolution resource");
+    resolved(choose(board, &resource, Some("BP03-029")));
+    let enemy = awaiting(trigger(board, "BP03-029"));
+    assert_eq!(target_cards(&enemy), vec!["CP03-013"], "the actual Mach Knight evolution trigger chooses the enemy");
+    resolved(choose(board, &enemy, Some("CP03-013")));
+}
+
+#[test]
+fn both_fencer_printings_allow_refusal_and_chain_through_another_fencer_to_mach_knight() {
+    for form in ["BP03-021", "BP03-SL06"] {
+        for accept in [false, true] {
+            let mut board = game(&fencer_position(form));
+            evolve_source(&mut board);
+            let target = awaiting(trigger(&mut board, form));
+            assert_eq!(target_cards(&target), vec!["BP03-020","BP03-028"], "only Hero followers with evolution are eligible");
+            let resource = awaiting(choose(&mut board, &target, Some("BP03-020")));
+            assert_eq!(target_cards(&resource), vec![form], "the unused same-name fencer form is offered");
+            resolved(choose(&mut board, &resource, accept.then_some(form)));
+            if accept {
+                fencer_chain(&mut board, form);
+            }
+            checks(&mut board);
+            let after = board.projection(View::Referee).unwrap();
+            assert_eq!(after["objects"]["source"]["power"], 5_u8, "ordinary evolution reached the real source form");
+            assert_eq!(after["objects"]["ally"]["power"], if accept {5_u8} else {2_u8}, "the first recipient can decline even with a form available");
+            assert_eq!(after["objects"]["mach"]["power"], if accept {4_u8} else {3_u8}, "the next real evolution trigger can evolve another recipient");
+            assert_eq!(after["objects"]["enemy"]["hp"], if accept {6_u8} else {10_u8}, "Mach Knight deals four with two actual Heroes in the cemetery");
+            assert_eq!(after["P1"]["pp"]["current"], 0_u8, "the chain pays neither recipient's intrinsic PP cost");
+        }
+    }
+}
+
 fn yui_look_position(form: &str) -> Value {
     let mut initial = position("ECP02-042", form, 1, 1);
     initial["players"]["P1"]["zones"]["deck"] = json!([

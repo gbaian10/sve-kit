@@ -163,6 +163,26 @@ fn settle(game: &mut Game, mut play: CardPlay, mode: u64, accept: bool) {
             .unwrap();
     }
 }
+fn play(game: &mut Game, mode: u64, accept: bool) {
+    let result = game
+        .play_internal_card("source", PlayerId { seat: 1 })
+        .unwrap();
+    settle(game, result, mode, accept);
+}
+#[test]
+fn bp12_106_paid_mode_targets_a_card_beyond_the_free_cost_limit() {
+    for number in printings("BP12-106") {
+        let mut initial = position(&number);
+        initial["players"]["P2"]["zones"]["field"] = json!([{"id":"enemy","card":"pay-amulet"}]);
+        let mut game = game(&initial);
+        play(&mut game, 2, true);
+        assert_eq!(
+            game.projection(View::Referee).unwrap()["P2"]["field"],
+            json!([]),
+            "the paid six-cost limit includes an opposing amulet"
+        );
+    }
+}
 #[test]
 fn bp12_007_pays_its_own_nature_card_into_ex_before_damage() {
     for number in printings("BP12-007") {

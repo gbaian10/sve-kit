@@ -61,6 +61,56 @@ fn hit(game: &mut Game) {
     finish_checks(game);
 }
 
+fn activate_line(
+    game: &mut Game,
+    source: &str,
+    printing: &str,
+    line: u64,
+) -> Result<CardPlay, EngineFailure> {
+    let definition=selection().current[printing].program.card().abilities.iter().find(|ability| {
+        ability.node.kind == AbilityKind::Activated && matches!(&ability.node.source.origin, AbilityOrigin::Printed { line: printed, .. } if printed.0 == line)
+    }).unwrap().node.id;
+    game.activate_internal_card(source, definition, actor())
+}
+
+#[test]
+fn both_spear_printings_leave_as_cost_and_protect_only_the_selected_rowen_once() {
+    for printing in ["BP17-062", "BP17-P16"] {
+        let mut initial = draw_position();
+        initial["players"]["P1"]["zones"]["field"] = json!([
+            {"id":"spear","card":printing},{"id":"rowen","card":"BP17-055"}]);
+        let action = Action::Damage {
+            recipients: RecipientSet::Objects {
+                objects: damage_prevent::field_name("竜槍の戦士・ローウェン"),
+            },
+            amount: DamageAmount::Uniform {
+                amount: Expr::Literal(Int(1)),
+            },
+            flags: DamageFlags::Ability,
+            source: ObjectView::SourceInformation {},
+            batch: BatchPolicy::Instruction {},
+        };
+        let mut game = with_producer(&initial, action);
+        let play = activate_line(&mut game, "spear", printing, 2).unwrap();
+        resolved(finish(&mut game, play, 0));
+        finish_checks(&mut game);
+        assert_eq!(
+            game.projection(View::Referee).unwrap()["P1"]["cemetery"],
+            json!(["spear"])
+        );
+        hit(&mut game);
+        assert_eq!(
+            game.projection(View::Referee).unwrap()["objects"]["rowen"]["damage"],
+            0_u8
+        );
+        hit(&mut game);
+        assert_eq!(
+            game.projection(View::Referee).unwrap()["objects"]["rowen"]["damage"],
+            1_u8
+        );
+    }
+}
+
 #[test]
 fn both_sheep_printings_install_on_opponents_main_and_expire_at_that_turn_end() {
     for printing in ["BP20-099", "PR-550"] {

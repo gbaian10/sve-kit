@@ -108,6 +108,22 @@ fn settle(game: &mut Game, mode: u64) {
         finish(game, play, mode);
     }
 }
+fn activate(game: &mut Game, number: &str, line: u32) {
+    let definition = selection().current[number]
+        .program
+        .card()
+        .abilities
+        .iter()
+        .find(|a| a.node.kind == AbilityKind::Activated && a.source.line == line)
+        .unwrap()
+        .node
+        .id;
+    let step = game
+        .activate_internal_card("source", definition, PlayerId { seat: 1 })
+        .unwrap();
+    finish(game, step, 1);
+    settle(game, 1);
+}
 fn evolve(game: &mut Game) {
     game.internal_rule_action(
         &json!({"do":"evolve","source":"source","evolve_card":"form","pay":{"pp":1_u8}}),
@@ -127,5 +143,28 @@ fn bp09_087_evolution_puts_a_matching_bishop_from_hand_into_the_field() {
         let state = game.projection(View::Referee).unwrap();
         assert_eq!(state["P1"]["field"], json!(["source", "matching"]));
         assert_eq!(state["P1"]["hand"], json!(["wrong_class"]));
+    }
+}
+#[test]
+fn bp14_006_can_select_the_card_just_returned_from_ex_as_its_payment() {
+    for number in aliases("BP14-006") {
+        let mut input = initial(&number, "field");
+        input["players"]["P1"]["zones"]["ex"] = json!([{"id":"returned","card":"BP01-037"}]);
+        let mut game = game(&input);
+        activate(&mut game, &number, 2);
+        let state = game.projection(View::Referee).unwrap();
+        assert_eq!(state["P1"]["ex"], json!(["returned"]));
+        assert_eq!(state["P1"]["hand"], json!([]));
+        let definition = selection().current[&number]
+            .program
+            .card()
+            .abilities
+            .iter()
+            .find(|a| a.node.kind == AbilityKind::Activated)
+            .unwrap()
+            .node
+            .id;
+        game.activate_internal_card("source", definition, PlayerId { seat: 1 })
+            .unwrap_err();
     }
 }

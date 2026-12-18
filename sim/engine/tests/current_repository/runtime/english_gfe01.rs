@@ -64,3 +64,21 @@ fn evolved_shining_bellringer_heals_by_hand_size() {
     evolve(&mut board, "form", 1);
     assert_eq!(state(&board)["P1"]["leader"]["life"], 22_u8);
 }
+
+#[test]
+fn heavens_gate_lets_each_player_summon_a_follower() {
+    let mut initial = position("GFE01-020EN");
+    initial["players"]["P1"]["zones"]["deck"] = goblins("deck", 3);
+    initial["players"]["P2"]["zones"]["hand"] = json!([{"id":"their","card":"BP01-171"}]);
+    let mut board = game(&initial);
+    play_all(&mut board, "source");
+    let after = state(&board);
+    assert_eq!(after["P1"]["field"].as_array().unwrap().len(), 2, "{after}");
+    assert_eq!(after["P2"]["field"], json!(["their"]));
+    assert_eq!(after["P1"]["deck"], json!([]), "all three cards were drawn");
+    assert_eq!(
+        after["P1"]["hand"].as_array().unwrap().len(),
+        2,
+        "three drawn, one summoned"
+    );
+}

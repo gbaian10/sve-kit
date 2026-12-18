@@ -126,3 +126,45 @@ fn all_takumi_printings_ignore_a_real_demas_spell_in_resolution() {
         assert_eq!(after["P2"]["leader"]["life"], 20_u8);
     }
 }
+
+#[test]
+fn all_blockade_printings_keep_the_opposing_quick_spell_trigger_after_the_spell_kills_them() {
+    for printing in ["CP03-064", "CP03-SL13"] {
+        let mut initial = draw_position();
+        initial["players"]["P1"]["zones"]["field"] =
+            json!([{"id":"blockade","card":printing,"state":{"entered_this_turn":false}}]);
+        initial["players"]["P2"]["zones"]["hand"] = json!([{"id":"snipe","card":"BP01-179"}]);
+        let mut game = actual(&initial);
+        game.internal_rule_action(
+            &json!({"do":"attack","attacker":"blockade","target":"P2.leader"}),
+        )
+        .unwrap();
+        let question = game.internal_quick_choice().unwrap().unwrap();
+        let options = if let InputDomain::Quick { options, .. } = &question.domain {
+            Some(options)
+        } else {
+            None
+        }
+        .unwrap();
+        let option = options.iter().find(|q| q.card == "BP01-179").unwrap();
+        let play = game
+            .answer_internal_card(
+                question.actor,
+                question.token,
+                Answer::Quick(Some(option.handle)),
+            )
+            .unwrap();
+        resolved(finish(&mut game, play));
+        finish_checks(&mut game);
+        assert_eq!(
+            game.projection(View::Referee).unwrap()["P1"]["cemetery"],
+            json!(["blockade"])
+        );
+        resolve_printed(&mut game, printing, 1);
+        no_pending(&mut game);
+        assert_eq!(
+            game.projection(View::Referee).unwrap()["P2"]["leader"]["life"],
+            18_u8
+        );
+    }
+}
