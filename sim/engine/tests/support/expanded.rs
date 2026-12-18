@@ -24,8 +24,11 @@ fn batch() -> Value {
     let mut trees = load(&[
         "carddb/tests/fixtures/author_entries/golden.yaml",
         "sim/engine/tests/fixtures/lowering/bp01-118.yaml",
+        "sim/engine/tests/fixtures/lowering/numeric.yaml",
         "sim/engine/tests/fixtures/lowering/search.yaml",
         "sim/engine/tests/fixtures/lowering/activated.yaml",
+        "sim/engine/tests/fixtures/lowering/discard-all.yaml",
+        "sim/engine/tests/fixtures/lowering/look-order.yaml",
     ])
     .into_iter();
     let mut first = trees.next().unwrap();

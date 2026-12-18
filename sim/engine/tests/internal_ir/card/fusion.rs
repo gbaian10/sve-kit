@@ -172,6 +172,29 @@ fn zero_material_fusion_moves_the_source_but_skips_the_entire_body() {
 }
 
 #[test]
+fn hand_only_fusion_into_a_full_ex_rolls_back_the_entire_payment() {
+    let (mut game, ability) = position(false, true);
+    let before = game.projection(View::Referee).unwrap();
+    let CardPlay::Awaiting(question) = game
+        .activate_internal_card("source", ability, PlayerId { seat: 1 })
+        .unwrap()
+    else {
+        panic!("Fusion materials")
+    };
+    game.answer_internal_card(
+        question.actor,
+        question.token,
+        Answer::CostMaterials(vec![0]),
+    )
+    .unwrap_err();
+    assert_eq!(
+        game.projection(View::Referee).unwrap(),
+        before,
+        "no hand discard or source movement on failed payment"
+    );
+}
+
+#[test]
 fn fusion_rejects_zero_unsupported_ranges_and_non_hand_activation() {
     for modifier in [
         json!({"n":0_u8}),

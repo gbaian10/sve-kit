@@ -143,3 +143,55 @@ fn fixed_positive_fusion_quantities_pay_exactly_and_follow_source_both_seats() {
         }
     }
 }
+
+#[test]
+fn an_unaffordable_exact_three_restores_all_authority_before_asking() {
+    let program = program(3);
+    let mut game = position(&program, 1, 1, 1, false);
+    let before = exact_authority(&game);
+    assert!(matches!(
+        game.activate_internal_card(
+            "source",
+            program.card().abilities[0].node.id,
+            PlayerId { seat: 1 }
+        ),
+        Err(sve_engine::EngineFailure::IllegalPlay(_))
+    ));
+    assert_eq!(exact_authority(&game), before);
+}
+
+#[test]
+fn full_ex_failure_rolls_back_the_entire_fixed_fusion_payment() {
+    for count in [1_u64, 3] {
+        let program = program(count);
+        let mut game = position(&program, 1, usize::try_from(count).unwrap(), 0, true);
+        let origin = game.clone();
+        let old = question(&mut game, &program, 1);
+        let answer = Answer::CostMaterials((0..count).collect());
+        assert!(matches!(
+            game.answer_internal_card(old.actor, old.token, answer.clone()),
+            Err(sve_engine::EngineFailure::IllegalPlay(_))
+        ));
+        transactions::assert_restored(&game, &origin);
+        let restored = exact_authority(&game);
+        assert!(matches!(
+            game.answer_internal_card(old.actor, old.token, answer.clone()),
+            Err(sve_engine::EngineFailure::Invalid(_))
+        ));
+        assert_eq!(exact_authority(&game), restored);
+
+        let fresh = question(&mut game, &program, 1);
+        assert_ne!(fresh.token, old.token);
+        let pending = exact_authority(&game);
+        assert!(matches!(
+            game.answer_internal_card(old.actor, old.token, answer.clone()),
+            Err(sve_engine::EngineFailure::Invalid(_))
+        ));
+        assert_eq!(exact_authority(&game), pending);
+        assert!(matches!(
+            game.answer_internal_card(fresh.actor, fresh.token, answer),
+            Err(sve_engine::EngineFailure::IllegalPlay(_))
+        ));
+        transactions::assert_restored(&game, &origin);
+    }
+}
