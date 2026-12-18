@@ -255,6 +255,9 @@ function ScanPageContent({ store }: { readonly store: ScanModelStore }) {
   const ready = readiness.ready
   useEffect(() => {
     if (!startOnReturn.current || !ready || !cameraWasOn) return
+    // The models are checked again after an edition switch: a camera already on, or starting, on
+    // this visit is the one to keep.
+    if (phase === "starting" || phase === "running") return
     // The camera is an outside system: turn it back on from a task, not during this render pass.
     const timer = setTimeout(() => {
       startOnReturn.current = false
