@@ -73,7 +73,7 @@ describe("condition chips for grouped values", () => {
 
   it("shows one chip for a complete set of sub-values and clears the whole group from it", async () => {
     await renderInRouter(
-      <Harness initial="type=leader:gold,leader:white&rarity=pr:br,pr:gr,pr:unknown" />,
+      <Harness initial="loc=leader:gold,leader:white&rarity=pr:br,pr:gr,pr:unknown" />,
     )
     expect(chips()).toEqual(["PR", "主戰者"])
     await userEvent.click(screen.getByRole("button", { name: "移除條件：主戰者" }))
@@ -85,7 +85,9 @@ describe("condition chips for grouped values", () => {
   })
 
   it("shows one chip when the parent and sub-values coexist, and its × clears both", async () => {
-    await renderInRouter(<Harness initial="rarity=pr,pr:gr,br&type=token,token:spell,follower" />)
+    await renderInRouter(
+      <Harness initial="rarity=pr,pr:gr,br&type=follower&loc=token,token:spell" />,
+    )
     expect(chips()).toEqual(["BR", "PR", "從者", "Token"])
     await userEvent.click(screen.getByRole("button", { name: "移除條件：Token" }))
     expect(chips()).toEqual(["BR", "PR", "從者"])
@@ -95,11 +97,10 @@ describe("condition chips for grouped values", () => {
   })
 
   it("keeps one chip per sub-value while the selection is partial, each removable alone", async () => {
-    await renderInRouter(<Harness initial="type=leader:gold,token:spell&rarity=pr:gr" />)
+    await renderInRouter(<Harness initial="loc=leader:gold,token:spell&rarity=pr:gr" />)
     expect(chips()).toEqual(["PR（GR）", "Token・法術", "主戰者・金框"])
     await userEvent.click(screen.getByRole("button", { name: "移除條件：Token・法術" }))
     expect(chips()).toEqual(["PR（GR）", "主戰者・金框"])
-    // Location tokens read from an older `type=` URL are written back as `loc=`.
     expect(url()).toBe("loc=leader:gold&rarity=pr:gr")
     await userEvent.click(screen.getByRole("button", { name: "移除條件：PR（GR）" }))
     expect(url()).toBe("loc=leader:gold")

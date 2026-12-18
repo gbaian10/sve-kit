@@ -106,11 +106,7 @@ export function AccountMenuPanel({ onNavigate }: { readonly onNavigate?: () => v
     setTransition(null)
     if (!location.pathname.startsWith("/cards/") || isScanPath(location.pathname)) {
       prefsStore.set({ cardEdition })
-      if (
-        location.pathname === "/cards" ||
-        location.pathname === "/sets" ||
-        location.pathname.startsWith("/sets/")
-      ) {
+      if (location.pathname === "/cards" || location.pathname === "/sets") {
         const params = new URLSearchParams(location.search)
         if (cardEdition === "en") params.set("ed", "en")
         else params.delete("ed")

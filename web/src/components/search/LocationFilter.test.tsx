@@ -45,10 +45,10 @@ function Harness({ initial, counts }: { initial: string; counts: Record<string, 
 
 const url = () => decodeURIComponent(screen.getByLabelText("url").textContent)
 
-it("orders the row, keeps Token kinds and leader frames behind popovers and reads old URLs", async () => {
+it("orders the row, keeps Token kinds and leader frames behind popovers", async () => {
   await renderInRouter(
     <Harness
-      initial="type=token:spell,leader:white"
+      initial="loc=token:spell,leader:white"
       counts={{
         main: 9,
         evolve: 4,
@@ -88,7 +88,6 @@ it("orders the row, keeps Token kinds and leader frames behind popovers and read
     expect(chip.querySelector("img")).toHaveAttribute("alt", "")
     expect(chip).toHaveAttribute("title", expect.stringContaining(label))
   }
-  // The older `type=` tokens arrive as locations and keep their sub-value selections.
   expect(url()).toBe("loc=leader:white,token:spell")
   const token = within(row).getByRole("button", { name: "Token" })
   const leader = within(row).getByRole("button", { name: "主戰者" })

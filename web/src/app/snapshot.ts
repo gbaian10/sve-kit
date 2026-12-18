@@ -197,12 +197,7 @@ export function useRouteEdition(): Region {
   const { cardEdition } = usePrefs()
   const pathname = location.pathname
   const search = location.search
-  if (
-    pathname === "/cards" ||
-    pathname === "/sets" ||
-    pathname.startsWith("/sets/") ||
-    pathname.startsWith("/decks/")
-  )
+  if (pathname === "/cards" || pathname === "/sets" || pathname.startsWith("/decks/"))
     return new URLSearchParams(search).get("ed") === "en" ? "en" : "jp"
   // The deck list loads the edition a new deck is being made in; otherwise the preference.
   if (pathname === "/decks") {

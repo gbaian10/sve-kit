@@ -44,12 +44,10 @@ const routeGroups = new Set([
   "/decks",
   "/decks/:deckId",
   "/decks/import",
-  "/errata",
   "/play",
   "/rules",
   "/rules/errata",
   "/sets",
-  "/sets/:code",
   "/settings",
 ])
 

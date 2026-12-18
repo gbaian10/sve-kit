@@ -152,7 +152,6 @@ export interface SearchPage {
 type UnsupportedFacet =
   | "types"
   | "rarities"
-  | "altArtOnly"
   | "mechanics"
   | "abilityTypes"
   | "classMechanisms"
@@ -213,7 +212,6 @@ const PRINTING_COLUMNS = [
   "gloryfinder",
   "art",
   "faceArts",
-  "alt",
   "artists",
   "sveOnly",
 ] as const
@@ -225,7 +223,7 @@ const seal = <T extends string>(columns: Record<T, number[]>): Record<T, Uint32A
   ) as Record<T, Uint32Array>
 
 /** Version of the packed index layout. Decoder identity covers changes in derived data. */
-export const INDEX_IMAGE_FORMAT = 49
+export const INDEX_IMAGE_FORMAT = 50
 
 // Card-level special kinds, packed into the `kinds` column; Token stays per printing.
 const KIND_EVOLVE = 1
@@ -698,7 +696,6 @@ function build(
       const fullPrinting = index.printing(printing.id)
       const art = artOf(fullPrinting)
       const faceArts = faceArtsOf(fullPrinting)
-      const defaultArt = artOf(index.printing(entry.defaultPrinting[edition] ?? ""))
       const printingType = printingTypeCode(fullPrinting, revision) ?? ""
       printings.type.push(intern(printingType))
       printings.token.push(Number(token))
@@ -732,7 +729,6 @@ function build(
       ].sort()
       printings.artists.push(pool.encode(credited))
       tally(artistCounts, credited.length ? [...credited, CREDITED_ARTIST] : [UNCREDITED_ARTIST])
-      printings.alt.push(Number(!!art && !!defaultArt && art !== defaultArt))
       printings.id.push(intern(printing.id))
       printings.lookup.push(intern(printing.lookupKey))
       printings.flat.push(intern(printing.flat))
@@ -1009,7 +1005,6 @@ export class SearchIndex {
     )
     const entries: { row: JsonObject; old: number; card: number }[] = []
     const defaults = new Uint32Array(this.cards.default.length)
-    const preferredIds: (JsonValue | undefined)[] = []
     for (let card = 0; card < this.cards.id.length; card++) {
       const id = this.pool.get(this.cards.id[card] ?? 0)
       const rows = index.printingsOf(id).filter((row) => row["region"] === this.edition)
@@ -1022,7 +1017,6 @@ export class SearchIndex {
         ((index.card(id)?.["regions"] ?? []) as JsonObject[]).find(
           (row) => row["region"] === this.edition,
         )?.["default_printing_id"] ?? rows[0]?.["id"]
-      preferredIds[card] = preferred
       defaults[card] = entries.length
       for (const row of rows) {
         const old = slots.get(stringValue(row["id"]))
@@ -1054,9 +1048,7 @@ export class SearchIndex {
         const id = stringValue(row["id"])
         const cardId = this.pool.get(this.cards.id[card] ?? 0)
         const cardRow = index.card(cardId)
-        const preferred = preferredIds[card]
-        const art = artOf(row),
-          defaultArt = artOf(index.printing(typeof preferred === "string" ? preferred : ""))
+        const art = artOf(row)
         const faceArts = faceArtsOf(row)
         const frame =
           typeof row["leader_name_frame"] === "string" ? row["leader_name_frame"] : "unknown"
@@ -1089,7 +1081,6 @@ export class SearchIndex {
         printings.badge[ordinal] = intern(prBadgeFilterStyle(row))
         printings.art[ordinal] = intern(art || id)
         printings.faceArts[ordinal] = this.pool.encode(faceArts)
-        printings.alt[ordinal] = Number(!!art && !!defaultArt && art !== defaultArt)
         const credited = [...new Set(faceArts.flatMap((value) => artistsByArt.get(value) ?? []))]
         printings.artists[ordinal] = this.pool.encode(credited.sort())
         tally(artistCounts, credited.length ? [...credited, CREDITED_ARTIST] : [UNCREDITED_ARTIST])
@@ -1399,7 +1390,6 @@ export class SearchIndex {
         },
         state.rarities,
       ) &&
-      (!state.altArtOnly || this.printings.alt[printing] === 1) &&
       (!state.stampOnly || this.printings.stamp[printing] === 1) &&
       (!state.serialOnly || this.printings.serial[printing] === 1) &&
       (!state.unlistedOnly || this.printings.unlisted[printing] === 1) &&

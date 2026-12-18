@@ -212,8 +212,6 @@ export function CardBrowser({
   const chipQuery = unitChoice ? query : { ...query, unit: "printing" as const }
   const filterCount = activeFilterCount(chipQuery)
   const hasConditions = query.text !== "" || filterCount > 0
-  // Alt-art is a legacy URL flag without a condition chip.
-  const hasVisibleConditions = query.text !== "" || filterCount > (query.altArtOnly ? 1 : 0)
 
   // Keep the count through a new query, but never carry it into another dataset or result unit.
   const [lastCount, setLastCount] = useState({ scope: countScope, total: page?.total ?? null })
@@ -604,7 +602,7 @@ export function CardBrowser({
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
               {toolbarStart}
               <div className="flex min-w-0 flex-1 basis-80 items-center justify-end gap-3">
-                {hasVisibleConditions && (
+                {hasConditions && (
                   // Keep tap padding while preventing a horizontal scrollbar from growing the row.
                   <div
                     data-condition-scroll=""

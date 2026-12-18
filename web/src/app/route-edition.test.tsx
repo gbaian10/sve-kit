@@ -16,7 +16,8 @@ afterEach(() => prefsStore.set(DEFAULT_PREFS))
 
 it.each<[InitialEntry, string]>([
   ["/cards", "jp"],
-  ["/sets/BP01?ed=en", "en"],
+  ["/sets", "jp"],
+  ["/sets?ed=en", "en"],
   ["/cards/BP01EN-002/Queen", "en"],
   ["/cards/BP01-002/Queen", "jp"],
   ["/cards/_provisional/99999", "jp"],

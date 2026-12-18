@@ -129,7 +129,7 @@ vocabulary 的 code 自身就是 `[a-z][a-z0-9_-]*`；官方 GR 等另留 raw。
 
 art 屬 card/face；同圖換框或加簽名仍同 art。frame/signed/premium 未知為 null，不能從稀有度、卡號區段或圖像相似度自動判異畫。`face_art_baseline` 與 classification 一致；alternate 必須有已採納基準與相異證據。採 sampled 的組別可供正式功能並標抽查。
 
-每卡一格以 card，每版一格以 printing，每圖一格以 art；`art_id=null` 時各 `printing_face` 自成一個未分組格，鍵為 printing＋face，這只是顯示群組，不能配假 art。只看異畫排除 unknown 並顯示 coverage，不能把 unknown 當沒有異畫。單面視圖可展平成 art/frame/signed 欄位。
+每卡一格以 card，每版一格以 printing，每圖一格以 art；`art_id=null` 時各 `printing_face` 自成一個未分組格，鍵為 printing＋face，這只是顯示群組，不能配假 art。單面視圖可展平成 art/frame/signed 欄位。
 
 `credit_raw` 留每版次每面原始繪師字串，`art_artist` 只存採納的關係；來源誤植不建立假 artist。`series_code` 是 `vocabulary(kind=stamp_series)` 的穩定英文 code（如 gcs/grandprix/championship），具固定 kind 複合 FK。kind=stamp 的 alias 指具體 stamp.code（含年份），`kind=stamp_series` 指系列；查系列按字段，不剝 code 前綴。標誌年不取版權年。`stamp/printing_stamp` 供依大賽系列標誌列卡；缺場次證據只稱「含此標誌」，不能宣稱某場獎卡全集。`event/printing_event`、`signature/printing_signature`、`artist_link/art_post` 延後，不為未知資料建空的公開表。所有衍生面級表以 `FK(printing_id,face_id)→printing_face` 約束；不必再重複 `card_id`。
 

@@ -487,7 +487,7 @@ The files are canonical JSON and are excluded from formatting.
 ## Search and the card list
 
 `/cards` is described by its URL alone (`docs/web/architecture.md` §2.1): `src/domain/query/`
-holds the state, the codec (`q class cost atk def type mech set rarity alt unit sort order view`; defaults are
+holds the state, the codec (`q class cost atk def type loc mech set rarity unit sort view`; defaults are
 never written) and nothing else. Matching lives in `src/domain/search.ts` as pure functions over
 `SearchEntry` rows that `src/data/catalog.ts` flattens from the bootstrap: card-number exact/loose
 hit (`bp01-51`, `BP01 051`, `BP01-051EN`) > number prefix (`bp01-5` lists BP01-050…) > name prefix
@@ -551,7 +551,7 @@ retains complete answers while a replacement snapshot downloads. It discards lat
 older generations and query IDs. Inputs stay editable during download; results, suggestions and
 counts wait for the complete selected region.
 
-Rarity and alternate-art queries wait for the regional printing closure. `q=effect:…` requests an
+Rarity queries wait for the regional printing closure. `q=effect:…` requests an
 effect search over every regional detail/history file and its dictionary dependencies; progress is
 reported while the closure loads, and the Worker returns only the complete answer. The effect
 search includes supplied original and translated effects and readable wording candidates.
@@ -559,8 +559,8 @@ Unsupported mechanics and release-date sorting produce explicit `unsupported-que
 `StatusStrip` renders download, update and retry states. Image readiness never gates search.
 
 List and set URLs default to JP; `?ed=en` selects EN before the first request. UI language stays
-out of the URL. `/sets/:publicCode` resolves the public family code and applies its archive code as
-the default set filter. Normal card links preserve raw card numbers; provisional links use the
+out of the URL. Set links use `/cards?set=<code>` with the product family code.
+Normal card links preserve raw card numbers. Provisional links use the
 permanent integer. The route reader checks permanent aliases and variant overrides and replaces
 missing or incorrect slugs with the original name. Cold links reuse catalog locator triples;
 provisional lookup reads authoritative printing integers. No additional card-number wire is

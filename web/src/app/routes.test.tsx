@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from "@testing-library/react"
+import { act, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { DEFAULT_PREFS, prefsStore } from "../settings"
@@ -29,7 +29,8 @@ describe("route table", () => {
     ["/cards/_provisional/12", "12"],
     ["/cards/scan/models", "拍卡辨識模型"],
     ["/sets", "卡包"],
-    ["/sets/BP01", "查卡"],
+    ["/sets/BP01", "找不到這一頁"],
+    ["/errata", "找不到這一頁"],
     ["/settings", "帳號與設定"],
     ["/account", "帳號"],
     ["/decks", "牌組"],
@@ -42,34 +43,6 @@ describe("route table", () => {
     expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent(heading)
     expect(screen.getByRole("main")).toBeInTheDocument()
     expect(screen.getAllByRole("navigation").length).toBeGreaterThan(0)
-  })
-
-  it.each([
-    ["/sets/BP01", "?set=bp01"],
-    ["/sets/SD01?ed=en&class=elf", "?ed=en&class=elf&set=sd01"],
-    ["/sets/BP01?set=sd01&view=list", "?set=bp01&view=list"],
-    ["/sets/UNKNOWN", "?set=unknown"],
-  ])("redirects the shared set URL %s to its cards filter", async (path, search) => {
-    const { router } = await renderRoutes(routes, { initialEntries: [path] })
-    await waitFor(() => {
-      expect(router.state.location.pathname).toBe("/cards")
-      expect(router.state.location.search).toBe(search)
-    })
-    expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("查卡")
-  })
-
-  it.each([
-    ["/errata", "", ""],
-    ["/errata?ed=en#BP01-021", "?ed=en", "#BP01-021"],
-  ])("redirects the old errata URL %s to the rules errata tab", async (path, search, hash) => {
-    const { router } = await renderRoutes(routes, { initialEntries: [path] })
-    await waitFor(() => {
-      expect(router.state.location.pathname).toBe("/rules/errata")
-    })
-    expect(router.state.location.search).toBe(search)
-    expect(router.state.location.hash).toBe(hash)
-    expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("官方勘誤卡一覽")
-    expect(screen.getByRole("link", { name: "勘誤" })).toHaveAttribute("aria-current", "page")
   })
 
   it("lights the rules tab in the primary navigation on both rules sections", async () => {

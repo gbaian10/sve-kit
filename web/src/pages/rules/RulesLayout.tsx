@@ -12,8 +12,7 @@ const OFFICIAL_RULES_URL: Record<RulesRegion, string> = {
   en: "https://en.shadowverse-evolve.com/rules/",
 }
 
-// The two sections are separate URLs so each can be shared and the old /errata link can land on
-// its own tab; plain links with aria-current keep that history behaviour honest (not ARIA tabs).
+// Separate links let each section be shared and revisited through browser history.
 const SECTIONS = [
   { to: "/rules", end: true, titleKey: "rules.comprehensive" },
   { to: "/rules/errata", end: true, titleKey: "errata.heading" },
