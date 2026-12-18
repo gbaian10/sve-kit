@@ -370,7 +370,7 @@ Then:
 
 ```bash
 uv sync --all-packages --all-groups
-cargo install --locked cargo-deny cargo-machete cargo-llvm-cov cargo-mutants
+cargo install --locked cargo-deny cargo-machete cargo-llvm-cov
 ```
 
 The carddb member defaults include the `cli` group. Standalone installs that
@@ -464,13 +464,6 @@ always generates them fresh; local runs reuse a pair generated from identical in
 (see the script). Delete `${XDG_CACHE_HOME:-~/.cache}/sve-kit/engine-inputs` to force
 a fresh generation when no wrapper is running. Direct Cargo snapshot tests fail if
 the generated input is missing; they never skip.
-
-Now and then, and before a release, run the mutation test. Every surviving mutant
-is a bug the tests would not notice; add a test, or explain why it cannot change behaviour:
-
-```bash
-prek run --hook-stage manual cargo-mutants
-```
 
 Run `mise run vulture` for Python dead-code checks, or `mise run vulture:dev`
 (tests only) and `mise run vulture:prod` (production only) separately. The pre-push

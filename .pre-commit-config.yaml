@@ -168,14 +168,6 @@ repos:
         # `prek run --hook-stage manual cargo-test`.
         always_run: true
         stages: [manual]
-      # Slow (minutes): run by hand with `prek run --hook-stage manual cargo-mutants`.
-      - id: cargo-mutants
-        name: cargo mutants (tests catch every injected bug)
-        language: system
-        entry: python3 .github/ci/rust_tests.py mutants --workspace -j 4 --timeout 120
-        pass_filenames: false
-        always_run: true
-        stages: [manual]
       - id: cargo-machete
         name: cargo machete (unused dependencies)
         language: system

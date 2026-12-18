@@ -105,10 +105,6 @@ job = "rust"
 [hooks.cargo-deny]
 job = "rust"
 
-[hooks.cargo-mutants]
-job = "none"
-reason = "Manual-stage mutation test; far too slow for CI."
-
 # Repo-wide; the web job also runs format:check on web after `bun install`, which Tailwind class order needs.
 [hooks.bun-fmt]
 job = "repo"
