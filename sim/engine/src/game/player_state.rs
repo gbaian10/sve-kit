@@ -4,8 +4,9 @@ use core::fmt;
 use serde::{Deserialize, Deserializer, Serialize, Serializer, ser::SerializeMap as _};
 use serde_json::{Value, json};
 
+use super::Player;
 use super::object_table::{ObjectSlot, ObjectTable};
-use super::{Player, int};
+use super::turn_state::SavedField;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub(super) enum Seat {
@@ -116,20 +117,24 @@ zones! {
     Void => "void",
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(untagged)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
 pub(super) enum Member {
     Object(ZoneObject),
-    Filler { filler: u64 },
-    // Retain old fixture/save values with missing, nonstandard or annotated counts.
-    Legacy(Value),
+    Filler {
+        // An explicit null leaves the count unknown until a probe needs a position.
+        #[serde(deserialize_with = "Option::deserialize")]
+        filler: Option<u64>,
+    },
 }
 
 /// A zone's physical object. It shares its identifier with the table entry it was placed
 /// from, so finding that entry again is a pointer comparison instead of a hash lookup.
-#[derive(Clone)]
+#[derive(Clone, Deserialize)]
+#[serde(transparent)]
 pub(super) struct ZoneObject {
     id: Arc<str>,
+    #[serde(skip)]
     slot: Option<ObjectSlot>,
 }
 
@@ -178,26 +183,10 @@ impl Member {
         Self::Object(ZoneObject { id, slot })
     }
 
-    pub(super) fn from_legacy(value: Value) -> Self {
-        if let Value::String(id) = value {
-            return Self::Object(ZoneObject {
-                id: Arc::from(id),
-                slot: None,
-            });
-        }
-        if let Some(fields) = value.as_object()
-            && fields.len() == 1
-            && let Some(filler) = fields.get("filler").and_then(Value::as_u64)
-        {
-            return Self::Filler { filler };
-        }
-        Self::Legacy(value)
-    }
-
     pub(super) fn id(&self) -> Option<&str> {
         match self {
             Self::Object(object) => Some(&object.id),
-            Self::Filler { .. } | Self::Legacy(_) => None,
+            Self::Filler { .. } => None,
         }
     }
 
@@ -214,36 +203,31 @@ impl Member {
         )
     }
 
-    pub(super) fn observed_width(&self) -> Option<u64> {
+    pub(super) const fn width(&self) -> Option<u64> {
         match self {
             Self::Object(_) => Some(1),
-            Self::Filler { filler } => Some(*filler),
-            Self::Legacy(value) => value.get("filler").and_then(Value::as_u64),
+            Self::Filler { filler } => *filler,
         }
     }
 
-    pub(super) fn placement_width(&self) -> u64 {
-        match self {
-            Self::Legacy(value) if value.get("filler").is_none() => 1,
-            Self::Object(_) | Self::Filler { .. } | Self::Legacy(_) => {
-                self.observed_width().unwrap_or_default()
-            }
-        }
+    pub(super) fn observed_width(&self) -> crate::Result<u64> {
+        self.width()
+            .ok_or_else(|| crate::invalid("invalid anonymous zone member"))
     }
 
     pub(super) fn anonymous_count(&self) -> i64 {
         match self {
             Self::Object(_) => 0,
-            Self::Filler { filler } => i64::try_from(*filler).unwrap_or_default(),
-            Self::Legacy(value) => value.get("filler").map_or(0, int),
+            Self::Filler { filler } => {
+                i64::try_from(filler.unwrap_or_default()).unwrap_or_default()
+            }
         }
     }
 
     pub(super) fn count(&self) -> i64 {
         match self {
             Self::Object(_) => 1,
-            Self::Legacy(value) if value.get("filler").is_none() => 1,
-            Self::Filler { .. } | Self::Legacy(_) => self.anonymous_count(),
+            Self::Filler { .. } => self.anonymous_count(),
         }
     }
 }
@@ -304,74 +288,62 @@ impl<'de> Deserialize<'de> for Zones {
         D: Deserializer<'de>,
     {
         let mut zones = Self::default();
-        for (zone, values) in BTreeMap::<Zone, Vec<Value>>::deserialize(deserializer)? {
-            zones.insert(zone, values.into_iter().map(Member::from_legacy).collect());
+        for (zone, values) in BTreeMap::<Zone, Vec<Member>>::deserialize(deserializer)? {
+            zones.insert(zone, values);
         }
         Ok(zones)
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct PpPoints {
-    current: i64,
-    max: i64,
+    #[serde(default, skip_serializing_if = "SavedField::is_omitted")]
+    current: SavedField<i64>,
+    #[serde(default, skip_serializing_if = "SavedField::is_omitted")]
+    max: SavedField<i64>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(untagged)]
-enum PpValue {
-    Points(PpPoints),
-    Legacy(Value),
-}
-
+// Partial starting positions may omit PP until the opening assigns it.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(transparent)]
-pub(super) struct Pp(PpValue);
+pub(super) struct Pp(Option<PpPoints>);
 
 impl Pp {
-    pub(super) const fn new(current: i64, max: i64) -> Self {
-        Self(PpValue::Points(PpPoints { current, max }))
+    // Payment can use a known amount even when observation lacks the other resource.
+    pub(super) fn from_setup(value: &Value) -> Self {
+        fn amount(value: Option<&Value>) -> SavedField<i64> {
+            value.map_or(SavedField::Omitted, |field| {
+                SavedField::from_option(field.as_i64())
+            })
+        }
+        Self(value.as_object().map(|fields| PpPoints {
+            current: amount(fields.get("current")),
+            max: amount(fields.get("max")),
+        }))
     }
 
-    pub(super) fn from_legacy(value: Value) -> Self {
-        if let Some(fields) = value.as_object()
-            && fields.len() == 2
-            && let Some(current) = fields.get("current").and_then(Value::as_i64)
-            && let Some(max) = fields.get("max").and_then(Value::as_i64)
-        {
-            Self::new(current, max)
-        } else {
-            Self(PpValue::Legacy(value))
-        }
+    pub(super) const fn new(current: i64, max: i64) -> Self {
+        Self(Some(PpPoints {
+            current: SavedField::Value(current),
+            max: SavedField::Value(max),
+        }))
     }
 
     pub(super) fn current(&self) -> Option<i64> {
-        match &self.0 {
-            PpValue::Points(points) => Some(points.current),
-            PpValue::Legacy(value) => value.get("current").and_then(Value::as_i64),
-        }
+        self.0.as_ref()?.current.value().copied()
     }
 
     pub(super) fn maximum(&self) -> Option<i64> {
-        match &self.0 {
-            PpValue::Points(points) => Some(points.max),
-            PpValue::Legacy(value) => value.get("max").and_then(Value::as_i64),
-        }
+        self.0.as_ref()?.max.value().copied()
     }
 
     pub(super) fn set_current(&mut self, amount: i64) {
-        match &mut self.0 {
-            PpValue::Points(points) => points.current = amount,
-            PpValue::Legacy(value) => value["current"] = json!(amount),
-        }
+        self.0.get_or_insert_default().current = SavedField::Value(amount);
     }
 
     pub(super) fn set_maximum(&mut self, amount: i64) {
-        match &mut self.0 {
-            PpValue::Points(points) => points.max = amount,
-            PpValue::Legacy(value) => value["max"] = json!(amount),
-        }
+        self.0.get_or_insert_default().max = SavedField::Value(amount);
     }
 }
 

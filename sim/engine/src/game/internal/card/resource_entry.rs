@@ -296,8 +296,7 @@ impl Game {
     pub(in crate::game) fn internal_resource_links_valid(&self, holder: &str) -> Result<bool> {
         let source = self.object(holder)?;
         for (kind, zone) in RESOURCE_LINKS {
-            for linked in source.state.resource_members(kind) {
-                let resource = linked.ok_or_else(|| invalid("invalid resource entry link"))?;
+            for resource in source.state.resource_members(kind) {
                 if !self.internal_resource_link_current(holder, resource, zone)? {
                     return Ok(false);
                 }
@@ -691,7 +690,6 @@ impl Game {
             .state
             .resource_members("出走")
             .next()
-            .flatten()
             .ok_or_else(|| unsupported("race without meal association"))?
             .to_owned();
         let resource = self.internal_current_reference(&resource)?;

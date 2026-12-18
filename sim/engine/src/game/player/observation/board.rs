@@ -65,7 +65,7 @@ impl Game {
                     } else {
                         (RelationshipKind::LimitBreak, ObjectText::LimitBreakOf)
                     };
-                    if let Some(link) = object.state.checked_text(link_field)? {
+                    if let Some(link) = object.state.text(link_field) {
                         relationships.extend(self.observed_relationship(
                             perspective,
                             kind,
@@ -86,7 +86,7 @@ impl Game {
         object: &Object,
         relationships: &mut BTreeSet<Relationship>,
     ) -> Result<()> {
-        if let Some(link) = object.state.checked_evolution_link()? {
+        if let Some(link) = object.state.evolved_with() {
             relationships.extend(self.observed_relationship(
                 perspective,
                 RelationshipKind::Evolution,
@@ -94,17 +94,9 @@ impl Game {
                 &object.id,
             )?);
         }
-        if object.state.has_links() {
-            for (kind, links) in object
-                .state
-                .links()
-                .ok_or_else(|| invalid("invalid resource links"))?
-            {
-                for member in links
-                    .members()
-                    .ok_or_else(|| invalid("invalid resource links"))?
-                {
-                    let id = member.ok_or_else(|| invalid("invalid resource link"))?;
+        if let Some(links) = object.state.links() {
+            for (kind, members) in links {
+                for id in members {
                     // Hidden endpoints must not disclose even their relationship category.
                     if !self.player_knows_object(perspective, id) {
                         continue;

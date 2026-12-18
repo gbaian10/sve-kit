@@ -497,11 +497,7 @@ impl Game {
                 resources.insert(evolve.to_owned());
             }
             if let Some(links) = object.state.links() {
-                for linked_ids in links.values() {
-                    if let Some(members) = linked_ids.members() {
-                        resources.extend(members.flatten().map(str::to_owned));
-                    }
-                }
+                resources.extend(links.values().flatten().cloned());
             }
             for kind in [Attachment::Equipment, Attachment::LimitBreak] {
                 attachments.extend(

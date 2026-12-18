@@ -273,7 +273,7 @@ impl Game {
                 unknown = unknown.saturating_add(take);
                 if count > take {
                     deck.push(Member::Filler {
-                        filler: u64::try_from(count.saturating_sub(take)).map_err(invalid)?,
+                        filler: Some(u64::try_from(count.saturating_sub(take)).map_err(invalid)?),
                     });
                 }
             }
@@ -285,7 +285,7 @@ impl Game {
         *self.zone_mut(seat, Zone::Deck)? = deck;
         if unknown > 0 {
             self.zone_mut(seat, Zone::Hand)?.push(Member::Filler {
-                filler: u64::try_from(unknown).map_err(invalid)?,
+                filler: Some(u64::try_from(unknown).map_err(invalid)?),
             });
         }
         Ok(())
@@ -338,10 +338,8 @@ impl Game {
                 if script["player"] != seat || script["zone"] != "deck" {
                     return Err(invalid("opening shuffle belongs to another zone"));
                 }
-                let result = list(&script["result"])
-                    .into_iter()
-                    .map(Member::from_legacy)
-                    .collect::<Vec<_>>();
+                let result: Vec<Member> =
+                    serde_json::from_value(script["result"].clone()).map_err(invalid)?;
                 if multiset(deck) != multiset(&result) {
                     return Err(invalid("opening shuffle changed the card multiset"));
                 }
@@ -355,11 +353,10 @@ impl Game {
                     }
                 }
             } else {
-                if deck.iter().any(|member| match member {
-                    Member::Object(_) => false,
-                    Member::Filler { .. } => true,
-                    Member::Legacy(value) => value.is_object(),
-                }) {
+                if deck
+                    .iter()
+                    .any(|member| matches!(member, Member::Filler { .. }))
+                {
                     return Err(EngineFailure::Unsupported(
                         "anonymous pregame cards require a scripted shuffle".into(),
                     ));

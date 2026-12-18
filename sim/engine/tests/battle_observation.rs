@@ -181,26 +181,30 @@ fn restored_reverse_face_uses_its_own_facts_only_for_the_authorized_viewer() {
 }
 
 #[test]
-fn damaged_required_face_or_facing_stops_observation() {
-    let mut broken_face = position("secret-a");
-    broken_face["players"]["P1"]["zones"]["evolution"][0]["state"]["face"] = json!("unknown");
-    Game::new(
-        catalog(),
-        &broken_face,
-        &Value::Null,
-        &Value::Null,
-        "unknown-face",
-    )
-    .and_then(|game| game.observe(Viewer::P1))
-    .unwrap_err();
-    let mut broken_facing = position("secret-a");
-    broken_facing["players"]["P1"]["zones"]["field"][0]["face_up"] = json!("unknown");
-    let broken = game(&broken_facing);
-    broken.observe(Viewer::P1).unwrap_err();
+fn setup_uses_only_recognized_object_state_fields() {
+    let mut initial = position("secret-a");
+    let expected = game(&initial).digest().unwrap();
+    for patch in [Value::Null, json!({}), json!({"fixture_extension": true})] {
+        initial["players"]["P1"]["zones"]["hand"][0]["state"] = patch;
+        assert_eq!(game(&initial).digest().unwrap(), expected);
+    }
 }
 
 #[test]
-fn legacy_save_round_trip_preserves_missing_face_and_null_evolution_link() {
+fn malformed_object_state_or_facing_stops_setup() {
+    for (field, value) in [
+        ("state", json!({"face": "unknown"})),
+        ("state", json!("unknown")),
+        ("face_up", json!("unknown")),
+    ] {
+        let mut broken = position("secret-a");
+        broken["players"]["P1"]["zones"]["field"][0][field] = value;
+        Game::new(catalog(), &broken, &Value::Null, &Value::Null, "malformed").unwrap_err();
+    }
+}
+
+#[test]
+fn save_round_trip_preserves_missing_face_and_null_evolution_link() {
     let original = game(&position("secret-a"));
     let mut saved = serde_json::to_value(&original).unwrap();
     let state = &mut saved["state"]["objects"]["own-hand"]["state"];
@@ -215,12 +219,12 @@ fn legacy_save_round_trip_preserves_missing_face_and_null_evolution_link() {
 }
 
 #[test]
-fn legacy_object_state_preserves_fixture_patches_and_saved_field_presence() {
+fn object_state_preserves_nullable_fields_and_rejects_malformed_patches() {
     let mut patched = position("secret-a");
     patched["players"]["P1"]["zones"]["field"][0]["state"] = json!({
         "acted": true, "damage": 2_i64, "hp": null, "face_up": true,
         "evolved_with": "physical-evolved",
-        "counters": {"sample_counter": 3_u64}, "fixture_extension": {"note": "kept"}
+        "counters": {"sample_counter": 3_u64}
     });
     let patched = game(&patched);
     let mut save = serde_json::to_value(patched).unwrap();
@@ -229,19 +233,31 @@ fn legacy_object_state_preserves_fixture_patches_and_saved_field_presence() {
     assert_eq!(state["damage"], 2_i64);
     assert_eq!(state["hp"], Value::Null);
     assert_eq!(state["counters"], json!({"sample_counter": 3_u64}));
-    assert_eq!(state["fixture_extension"], json!({"note": "kept"}));
 
     let state = state.as_object_mut().unwrap();
     state.remove("acted");
     state.insert("attacks_this_turn".into(), Value::Null);
-    state.insert("max_hp".into(), json!(u64::MAX));
-    state.insert("links".into(), json!({"出走": ["material", null]}));
     let restored = serde_json::from_value::<Game>(save.clone()).unwrap();
     assert_eq!(serde_json::to_value(restored).unwrap(), save);
+
+    let mut null_state = save.clone();
+    null_state["state"]["objects"]["physical-base"]["state"] = Value::Null;
+    serde_json::from_value::<Game>(null_state).unwrap_err();
+
+    for (key, value) in [
+        ("fixture_extension", json!({"note": "unknown"})),
+        ("max_hp", json!(u64::MAX)),
+        ("links", json!({"出走": ["material", null]})),
+        ("counters", json!({"sample_counter":"three"})),
+    ] {
+        let mut malformed = save.clone();
+        malformed["state"]["objects"]["physical-base"]["state"][key] = value;
+        serde_json::from_value::<Game>(malformed).unwrap_err();
+    }
 }
 
 #[test]
-fn legacy_turn_and_room_keep_explicit_null_and_omitted_fields() {
+fn turn_and_room_keep_explicit_null_and_omitted_fields() {
     let mut initial = position("secret-a");
     initial["turn"] = json!({
         "active":"P1", "elapsed_turns":{"P1":3_u64}, "phase":null, "extra_turns":[]
@@ -279,14 +295,30 @@ fn null_turn_is_kept_and_observation_reports_it() {
 }
 
 #[test]
-fn legacy_save_keeps_anonymous_order_and_resource_fields() {
+fn partial_pp_keeps_the_known_amount_but_cannot_be_observed() {
+    let mut initial = position("secret-a");
+    initial["players"]["P1"]["pp"] = json!({"current": 5_i64});
+    let original = game(&initial);
+    let saved = serde_json::to_value(&original).unwrap();
+    assert_eq!(
+        saved["state"]["players"]["P1"]["pp"],
+        json!({"current": 5_i64})
+    );
+    let restored: Game = serde_json::from_value(saved).unwrap();
+    assert_eq!(restored.digest().unwrap(), original.digest().unwrap());
+    for viewer in [Viewer::P1, Viewer::P2] {
+        restored.observe(viewer).unwrap_err();
+    }
+}
+
+#[test]
+fn save_keeps_anonymous_order_and_resource_fields() {
     let mut initial = position("secret-a");
     initial["players"]["P2"]["zones"]["hand"] = json!([
         {"filler":2_u64},
         {"id":"opponent-secret","card":"secret-a"},
         {"filler":1_u64}
     ]);
-    initial["players"]["P2"]["pp"]["annotation"] = Value::Null;
     let original = game(&initial);
     let digest = original.digest().unwrap();
     let saved = serde_json::to_value(original).unwrap();
@@ -296,7 +328,12 @@ fn legacy_save_keeps_anonymous_order_and_resource_fields() {
         json!([{"filler":2_u64}, "opponent-secret", {"filler":1_u64}])
     );
     assert_eq!(stored["pp"], initial["players"]["P2"]["pp"]);
-    // Unknown seats and zones are rejected instead of being dropped from the save.
+    let mut extra_pp = saved.clone();
+    extra_pp["state"]["players"]["P2"]["pp"]["annotation"] = Value::Null;
+    serde_json::from_value::<Game>(extra_pp).unwrap_err();
+    let mut extra_filler = saved.clone();
+    extra_filler["state"]["players"]["P2"]["zones"]["hand"][0]["annotation"] = Value::Null;
+    serde_json::from_value::<Game>(extra_filler).unwrap_err();
     let mut extra_seat = saved.clone();
     extra_seat["state"]["players"]["P3"] = stored.clone();
     serde_json::from_value::<Game>(extra_seat).unwrap_err();
@@ -454,14 +491,15 @@ fn attacking_game(target: &str) -> Value {
 }
 
 #[test]
-fn legacy_battle_causes_keep_saved_packet_bytes() {
+fn battle_causes_preserve_packet_bytes_and_reject_unknown_shapes() {
     let missing = attacking_game("P2.leader");
     let mut saved = missing.clone();
     let causes = [
         Value::Null,
         json!({"event":"original:e17"}),
-        json!({"event":"original:e17","fixture_note":"keep"}),
-        json!("old-fixture-cause"),
+        json!({"effect":{"execution":1_u64}}),
+        json!({"decision":"n1"}),
+        json!({"rule":"11.6.1"}),
     ];
     for cause in causes {
         saved["state"]["flow"]["cause"] = cause;
@@ -471,6 +509,13 @@ fn legacy_battle_causes_keep_saved_packet_bytes() {
             serde_json::to_vec(&serde_json::to_value(restored).unwrap()).unwrap(),
             old_bytes
         );
+    }
+    for cause in [
+        json!({"event":"original:e17","fixture_note":"extra"}),
+        json!("unknown"),
+    ] {
+        saved["state"]["flow"]["cause"] = cause;
+        serde_json::from_value::<Game>(saved.clone()).unwrap_err();
     }
     let restored: Game = serde_json::from_value(missing.clone()).unwrap();
     assert_eq!(serde_json::to_value(restored).unwrap(), missing);

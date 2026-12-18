@@ -3,10 +3,10 @@ use crate::game::Numbering;
 use crate::ir::{ExecutionId, Position};
 use alloc::borrow::Cow;
 use alloc::sync::Arc;
-use core::cmp::Ordering;
 use core::fmt;
 #[cfg(feature = "runner")]
 use core::mem::take;
+use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Value, json};
 
@@ -18,33 +18,6 @@ pub(super) enum EventCause {
     Decision(Arc<str>),
     Event(Arc<str>),
     Execution(ExecutionId),
-    Legacy(Arc<LegacyCause>),
-}
-
-#[derive(Debug)]
-pub(super) struct LegacyCause {
-    json: Value,
-    key: String,
-}
-
-impl PartialEq for LegacyCause {
-    fn eq(&self, other: &Self) -> bool {
-        self.key == other.key
-    }
-}
-
-impl Eq for LegacyCause {}
-
-impl PartialOrd for LegacyCause {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
-impl Ord for LegacyCause {
-    fn cmp(&self, other: &Self) -> Ordering {
-        self.key.cmp(&other.key)
-    }
 }
 
 impl EventCause {
@@ -55,19 +28,13 @@ impl EventCause {
     pub(super) fn rule_number(&self) -> Option<&str> {
         match self {
             Self::Rule(rule) => Some(rule),
-            Self::Legacy(cause) => cause.json.get("rule").and_then(Value::as_str),
             Self::None | Self::Decision(_) | Self::Event(_) | Self::Execution(_) => None,
         }
     }
 
-    pub(super) fn execution(&self) -> Option<ExecutionId> {
+    pub(super) const fn execution(&self) -> Option<ExecutionId> {
         match self {
             Self::Execution(id) => Some(*id),
-            Self::Legacy(cause) => cause
-                .json
-                .pointer("/effect/execution")
-                .and_then(Value::as_u64)
-                .map(ExecutionId),
             Self::None | Self::Decision(_) | Self::Event(_) | Self::Rule(_) => None,
         }
     }
@@ -75,27 +42,21 @@ impl EventCause {
     pub(super) fn parent(&self) -> Option<&str> {
         match self {
             Self::Event(id) => Some(id),
-            Self::Legacy(cause) => cause.json.get("event").and_then(Value::as_str),
             Self::None | Self::Decision(_) | Self::Execution(_) | Self::Rule(_) => None,
         }
     }
 
-    pub(super) fn is_decision(&self) -> bool {
-        match self {
-            Self::Decision(_) => true,
-            Self::Legacy(cause) => cause.json.get("decision").is_some_and(Value::is_string),
-            Self::None | Self::Event(_) | Self::Execution(_) | Self::Rule(_) => false,
-        }
+    pub(super) const fn is_decision(&self) -> bool {
+        matches!(self, Self::Decision(_))
     }
 
-    pub(super) fn legacy_packet(&self) -> Value {
+    pub(super) fn packet(&self) -> Value {
         match self {
             Self::None => Value::Null,
             Self::Rule(rule) => json!({"rule":rule}),
             Self::Decision(node) => json!({"decision":node}),
             Self::Event(id) => json!({"event":id}),
             Self::Execution(id) => json!({"effect":{"execution":id.0}}),
-            Self::Legacy(cause) => cause.json.clone(),
         }
     }
 }
@@ -105,7 +66,7 @@ impl Serialize for EventCause {
     where
         S: Serializer,
     {
-        self.legacy_packet().serialize(serializer)
+        self.packet().serialize(serializer)
     }
 }
 
@@ -137,11 +98,7 @@ impl<'de> Deserialize<'de> for EventCause {
                 return Ok(Self::Execution(ExecutionId(id)));
             }
         }
-        // Older positions can supply an arbitrary cause, including extra annotations.
-        Ok(Self::Legacy(Arc::new(LegacyCause {
-            key: json.to_string(),
-            json,
-        })))
+        Err(D::Error::custom("invalid event cause"))
     }
 }
 
@@ -519,7 +476,7 @@ impl Game {
                 packet["by"] = json!(format!("rule-{rule}"));
             }
             packet["id"] = json!(id);
-            packet["cause"] = cause.legacy_packet();
+            packet["cause"] = cause.packet();
             packet["group"] = json!(group);
             #[cfg(feature = "runner")]
             if trace {
