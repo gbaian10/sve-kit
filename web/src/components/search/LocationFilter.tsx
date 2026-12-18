@@ -30,8 +30,6 @@ const LOCATION_ROWS = [
   ["ep", "sep"],
 ] as const
 
-// Where a printing goes in a deck; a chip's sub-values (Token kinds, leader frames) sit behind its
-// popover like the former type filter's did, so their tokens and URLs are unchanged.
 export function LocationFilter({
   options,
   textLang,

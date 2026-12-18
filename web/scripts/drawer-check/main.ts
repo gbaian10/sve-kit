@@ -262,7 +262,9 @@ try {
     const { context: ctx, page } = await context(1440, {})
     await openFirst(page, "/cards?view=grid")
     await page.getByRole("combobox", { name: "排序" }).selectOption("cost")
-    await page.waitForFunction(`new URL(location.href).searchParams.get("sort") === "cost"`)
+    await page.waitForFunction(
+      `new URL(location.href).searchParams.get("sort") === "cost:desc,no:asc"`,
+    )
     await cardLoaded(page)
     const sorted = await focus(page)
     expect("sort change keeps the card open", sorted.card !== null, JSON.stringify(sorted))
@@ -272,7 +274,7 @@ try {
     const backOnce = await page.evaluate<string>(`location.search`)
     expect(
       "back closes the card and keeps the sort",
-      backOnce === "?view=grid&sort=cost" || backOnce === "?sort=cost&view=grid",
+      backOnce === "?sort=cost%3Adesc%2Cno%3Aasc&view=grid",
       backOnce,
     )
     await page.goBack()

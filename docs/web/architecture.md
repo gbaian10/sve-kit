@@ -46,13 +46,11 @@ web/
 | `/cards/:cardNo/:slug?`      | 單卡 | 疊層或整頁，由 `location.state` 能否重建決定（§2.2）                             |
 | `/cards/_provisional/:intId` | 單卡 | 暫定號碼版次（快照格式 §8）                                                      |
 | `/sets`                      | 卡包 | 卡包清單；點擊後前往 `/cards?set=…`                                              |
-| `/sets/:code`                | 轉址 | 舊連結轉到對應的 `/cards?set=…`，保留 `ed` 與其他查詢條件                        |
 | `/settings`                  | 設定 | 顯示設定；R1 沒有登入                                                            |
 | `/decks`                     | 牌組 | 存在瀏覽器的牌組列表：新增、複製、改名、刪除                                     |
 | `/decks/import`              | 匯入 | 貼上牌組文字、分享碼或 DeckLog 代碼／網址，或由分享連結 `?d=` 進入；先預覽再建立 |
 | `/decks/:deckId`             | 組牌 | 牌組欄、卡池（與查卡頁共用）、篩選；`ed` 是牌組的版本                            |
 | `/rules`                     | 規則 | 綜合規則分頁；`/rules/errata` 是勘誤分頁（官方勘誤卡一覽）                       |
-| `/errata`                    | 轉址 | 舊連結轉到 `/rules/errata`，保留查詢條件與 hash                                  |
 | `/play`                      | 對戰 | 只在 dev 建置；全螢幕、不在 AppShell 內（README）                                |
 | `*`                          | 404  | 含搜尋框                                                                         |
 
@@ -113,7 +111,6 @@ interface QueryState {
   mechanics: MechanicKey[]; // 關係＋關鍵字；空陣列＝不限；多個條件依 mechanicsMatch
   sets: SetCode[];
   rarities: RarityCode[];
-  altArtOnly: boolean;
   unit: "printing" | "art" | "card"; // 每格單位，預設 printing；art＝同一張卡且正面 art_id 相同的版次合成一格，card＝同卡合成一格
   representative: "low" | "high"; // 合併格的代表版次取非 PR 版次中的最低／最高稀有度，預設 low；unit=printing 時不生效但保留
   prFirst: boolean; // 合併格有 PR 版次時優先顯示 PR；預設 false
@@ -125,16 +122,16 @@ interface QueryState {
 }
 ```
 
-`domain/query/codec.ts` 在 `QueryState` 與 URL 參數（`q class cost atk def type loc trait mech mechmatch ability abilitymatch set rarity alt reprint unit rep prfirst sort view`）之間互轉：
-牌組位置原本放在 `type`，`type` 裡出現的位置 token（`token`、`token:spell`、`leader:gold`、`ep`、`sep`）仍會讀成 `loc`，寫回時只寫 `loc`；
+`domain/query/codec.ts` 在 `QueryState` 與 URL 參數（`q class cost atk def type loc trait mech mechmatch ability abilitymatch set rarity reprint unit rep prfirst sort view`）之間互轉：
+`type` 選卡面類型，`loc` 選牌組位置（含 `token:spell`、`leader:gold` 等子項）。
 `set` 值用歸檔類別的 `product_family.code`（`SetCode`）；vocabulary 篩選值用其英文 code；`cost`、`atk`、`def` 是逗號分隔的數值清單，
 同一統計值內取聯集、不同統計值之間取交集。順序固定，篩選、排序、單位的預設值不寫進 URL，所以同一狀態只有一種網址。
-排序格式為 `sort=set:desc,no:asc`，依序記錄主、次排序與方向；只帶主排序時次排序預設為卡號小→大；若主排序是卡號，次排序改為卡包小→大。使用者選擇「無」時，以 `sort=set:desc,none` 明確記錄。這改變舊版單項連結原先「無次排序」的解讀，既有雙項連結維持原意。預設為「卡包 新→舊，再依卡號 小→大」，預設組合不寫入 URL。舊的單項 `sort=cost&order=desc` 仍可讀取；已移除的 `sort=name`／`sort=date` 與無效值退回預設。
+排序格式為 `sort=set:desc,no:asc`，依序記錄主、次排序與方向；只帶主排序時次排序預設為卡號小→大；若主排序是卡號，次排序改為卡包小→大。使用者選擇「無」時，以 `sort=set:desc,none` 明確記錄。預設為「卡包 新→舊，再依卡號 小→大」，預設組合不寫入 URL。缺少排序方向或含無效值時退回預設。
 卡包排序依代表版次的 `home_set_id`，採該地區連結商品最早的日精度發售日，同日再依卡包代號自然排序。PR 視為整包，與其他無日期商品一起排在所有有日期卡包之後（新→舊）；反向時整體順序反轉，包內仍依次排序。最後固定依卡號、printing id 穩定排序；數值欄位的缺值在兩個方向都置後。合併格的代表版次選法不變。
 `view` 是例外：URL 有帶就照 URL；沒帶就用偏好 `viewMode`；使用者切換檢視時同時寫 URL 與偏好。
 `reprint=hide`（不含再錄）與 `reprint=only`（只看再錄）篩選 `printing.reprint=true` 的版次，沒帶參數是全部；只在 `unit` 為 `printing` 或 `art` 時作用，`unit=card` 時整組切換停用、說明不適用，網址仍保留。卡頁列出全部版次，不受影響。
 
-首頁、卡包清單與單卡頁的卡包入口直接前往 `/cards?set=<product_family.code>`，英文版附帶 `ed=en`。舊連結 `/sets/:code` 將公開代號轉成小寫的 `set=` 後轉址到查卡頁；保留其餘查詢條件，路徑代號優先於既有的 `set=`。卡包條件與其他條件一樣顯示可移除的 chip，沒有獨立卡包標頭。卡包瀏覽與搜尋依已登錄的 `printing.home_set_id` 篩選，且只納入 `printing.region` 符合目前 `cardEdition`（`jp`／`en`，§3）的版次，兩區結果不混；合併卡片顯示也只使用命中的版次。商品名稱、發售日與收錄供單卡頁補充資訊及連結，不驅動 `set=` 篩選；獨立的初收錄 facet 依 build-db §15 的協調者決定，資料缺少或未知時標示 coverage，不因此隱藏卡片。
+首頁、卡包清單與單卡頁的卡包入口直接前往 `/cards?set=<product_family.code>`，英文版附帶 `ed=en`。卡包條件與其他條件一樣顯示可移除的 chip，沒有獨立卡包標頭。卡包瀏覽與搜尋依已登錄的 `printing.home_set_id` 篩選，且只納入 `printing.region` 符合目前 `cardEdition`（`jp`／`en`，§3）的版次，兩區結果不混；合併卡片顯示也只使用命中的版次。商品名稱、發售日與收錄供單卡頁補充資訊及連結，不驅動 `set=` 篩選；獨立的初收錄 facet 依 build-db §15 的協調者決定，資料缺少或未知時標示 coverage，不因此隱藏卡片。
 
 進階查詢語法由快照格式的 `config.search.grammar_version` 定義；本文的 URL 參數是結構化篩選，語法到位時只是 codec 的另一種輸入。
 

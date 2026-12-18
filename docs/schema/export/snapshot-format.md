@@ -44,7 +44,7 @@ reader 編譯具型別 accessor，詳情分片保留 tuples＋ID→row 索引；
 | `product` | `id, family_ids:[ID], region, product_code?, name_unit_id, product_type?, released_on?, date_precision, date_raw?, translations:[FieldTranslation]` | 單卡頁補充的商品名稱與日期 |
 | `printing_product` | `printing_id, product_id, available_on?, date_precision?, date_raw?, inclusion_kind, note_unit_id?, first_inclusion_state` | 複合 `PK(printing_id,product_id)`；單卡頁列出 PR／再錄收錄；初收錄（首次／再錄）篩選 |
 | `identity_change` | `id, kind, old_card_id, new_card_id, printing_id?, data_version, reason` | 舊牌組身分修復提示、split 不猜 |
-| `art` | `id, card_id, face_id, classification, review_level, regions:[region], artists:[{artist_id,role}]` | 每圖一格、只看異畫、繪師瀏覽 |
+| `art` | `id, card_id, face_id, classification, review_level, regions:[region], artists:[{artist_id,role}]` | 每圖一格、繪師瀏覽 |
 | `artist` | `id, display_name` | 畫師名稱/篩選 |
 | `stamp` | `id, code, series_code?, text_raw, kind, displayed_year?, review_level` | 大賽標誌搜尋，不捏造場次 |
 | `annotation_set` | `id, text_unit_id, occurrences:[Annotation]` | 非空概念位置集合；同文字不同概念分集合，ID 依 annotation-v1 |
@@ -180,16 +180,11 @@ PR 卡包以外的外觀為 null 時歸入 `pr:unknown`。早期印 BR 的 PR �
 
 `printing.leader_name_frame` 是 required nullable 欄，值為 `gold`／`white`／null，
 非主戰者與未確認版次為 null；位於 printing/bootstrap tuple 尾端。
-查卡的 `types` facet 依目前卡面類型匹配版次：`leader` 選全部主戰者，
-`leader:gold`／`leader:white` 選各卡名框，`leader:unknown` 保留未確認主戰者；
-同 facet 取聯集，與職業、稀有度、卡包等 facet 取交集。
-選項只列目前地區存在的類型與卡名框，主戰者父項全選子項、部分選取顯示半選；
-類型清單在 printing 背景閉包完成後開放，與稀有度相同。`type` URL 參數保存這些穩定代碼，語言切換不改選取。
-類型清單採兩欄：第一組為從者／法術、護符／Token；其後依序為主戰者（含卡名框子項）、EP／SEP。
-Token 為父項，子項依序為有資料的從者／法術／護符／紋章／裝備；紋章及裝備僅列於 Token 下。
-父項全選全部 Token，子項部分選取時父項半選；`type=token:spell` 等子項同時要求 Token 標記及指定類型。
-`type=token` 表示同一面的 `special_kinds` 含 `token`，標籤取 `vocabulary(kind=special_kind,code=token)`；
-不新增 type_code。與其他類型取聯集，例如從者加 Token 包含全部從者及全部 Token，重疊版次只計一次。
+查卡的牌組位置篩選用 `loc`。選 `leader` 包含全部主戰者，`leader:gold`／`leader:white`
+選各卡名框，`leader:unknown` 保留未確認主戰者。卡名框子項只列出目前地區有資料的選項。
+`loc=token` 表示同一面的 `special_kinds` 含 `token`，標籤取 `vocabulary(kind=special_kind,code=token)`。
+`loc=token:spell` 等子項同時要求 Token 標記及指定類型，不新增 type_code。
+同一列的選項取聯集，與 `type`（卡面類型）、職業、稀有度、卡包等不同列的條件取交集。
 候選 4.0.0 依 §4 與 snapshot-contract 同步修訂 Schema、golden 與 reader，不另升版。
 
 ### 再錄版次

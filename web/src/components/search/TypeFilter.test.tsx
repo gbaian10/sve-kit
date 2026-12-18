@@ -9,7 +9,7 @@ import { renderInRouter } from "../../test-utils"
 import { TypeFilter } from "./TypeFilter"
 
 function Harness() {
-  const [selected, onChange] = useState(parseQuery(new URLSearchParams("type=spell,token")).types)
+  const [selected, onChange] = useState(parseQuery(new URLSearchParams("type=spell")).types)
   const labels = [
     ["equipment", "裝備"],
     ["sep", "SEP"],
@@ -55,7 +55,6 @@ it("offers only the printed types in order and leaves deck locations to their ow
     expect(chip.querySelector("img")).toHaveAttribute("alt", "")
     expect(chip).toHaveAttribute("title", expect.stringContaining(label))
   }
-  // `token` in an older URL is a deck location, so it never reaches this row's selection.
   expect(within(row).getByRole("button", { name: "法術" })).toHaveAttribute("aria-pressed", "true")
   expect(screen.getByLabelText("url")).toHaveTextContent(/^type=spell$/u)
   await userEvent.click(within(row).getByRole("button", { name: "從者" }))

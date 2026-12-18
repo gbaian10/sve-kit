@@ -238,7 +238,6 @@ export class SearchEngine {
               request.query.state.sort === "set" ||
               request.query.state.secondarySort === "set" ||
               request.query.state.locations.some((token) => token.startsWith("leader:")) ||
-              request.query.state.altArtOnly ||
               request.query.state.artists.length ||
               request.query.state.reprints !== "all" ||
               request.query.state.stampOnly ||

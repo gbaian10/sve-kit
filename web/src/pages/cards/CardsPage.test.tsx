@@ -90,7 +90,7 @@ describe("CardsPage", () => {
   // The first test pays the page's cold start (about 2.7 s alone), which can exceed the 5 s default
   // when the whole suite runs on four workers.
   it("commits a multi-match query with Enter without picking a suggestion", async () => {
-    const { router } = await open("/cards?sort=cost")
+    const { router } = await open("/cards?sort=cost:asc")
     const user = userEvent.setup()
     await user.type(screen.getByRole("combobox", { name: "搜尋卡片" }), "bp01")
     const list = await screen.findByRole("listbox", {}, { timeout: 4000 })
@@ -518,7 +518,7 @@ describe("CardsPage", () => {
 
     it("lists every panel condition as a removable chip in panel order", async () => {
       const { router } = await open(
-        "/cards?class=bishop&cost=1,7,10&atk=10&rarity=bronze,pr,pr:gr&type=follower,token,leader:gold,token:spell&unit=card",
+        "/cards?class=bishop&cost=1,7,10&atk=10&rarity=bronze,pr,pr:gr&type=follower&loc=token,leader:gold,token:spell&unit=card",
       )
       const conditions = screen.getByRole("group", { name: "目前條件" })
       await waitFor(() => {
@@ -551,7 +551,6 @@ describe("CardsPage", () => {
       await userEvent.click(within(conditions).getByRole("button", { name: "移除條件：PR" }))
       expect(search().get("rarity")).toBe("bronze")
       await userEvent.click(within(conditions).getByRole("button", { name: "移除條件：Token" }))
-      // Deck locations read from the older `type=` URL are written back as `loc=`.
       expect(search().get("type")).toBe("follower")
       expect(search().get("loc")).toBe("leader:gold")
       expect(chips(conditions)).not.toContain("Token")

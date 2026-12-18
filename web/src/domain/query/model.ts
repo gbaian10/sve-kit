@@ -61,7 +61,6 @@ export interface QueryState {
   readonly mechanics: readonly string[]
   readonly sets: readonly string[]
   readonly rarities: readonly string[]
-  readonly altArtOnly: boolean
   readonly stampOnly: boolean
   readonly serialOnly: boolean
   /** Only printings the official card database does not list. */
@@ -107,7 +106,6 @@ export const DEFAULT_QUERY: QueryState = {
   collabMechanismsMatch: "any",
   sets: [],
   rarities: [],
-  altArtOnly: false,
   stampOnly: false,
   serialOnly: false,
   unlistedOnly: false,
@@ -142,7 +140,6 @@ export function activeFilterCount(state: QueryState): number {
     (state.collabMechanisms.length > 0 ? 1 : 0) +
     (state.sets.length > 0 ? 1 : 0) +
     (state.rarities.length > 0 ? 1 : 0) +
-    (state.altArtOnly ? 1 : 0) +
     (state.stampOnly ? 1 : 0) +
     (state.serialOnly ? 1 : 0) +
     (state.unlistedOnly ? 1 : 0) +

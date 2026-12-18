@@ -7,7 +7,7 @@ describe("query codec", () => {
   it("reads every parameter and ignores unknown values", () => {
     const state = parseQuery(
       new URLSearchParams(
-        "q=%20試作%20&class=witch,elf,elf,Bad!&cost=3,1,3&atk=10,0&def=4&type=spell&loc=token:spell,main&trait=pixie,Bad!&artist=y:bb,y:aa,y:aa,Bad!&mech=-kw:a,kw:b&set=set:bp01&rarity=gold&alt=1&reprint=only&unit=art&rep=high&prfirst=1&sort=cost&view=table",
+        "q=%20試作%20&class=witch,elf,elf,Bad!&cost=3,1,3&atk=10,0&def=4&type=spell&loc=token:spell,main&trait=pixie,Bad!&artist=y:bb,y:aa,y:aa,Bad!&mech=-kw:a,kw:b&set=set:bp01&rarity=gold&reprint=only&unit=art&rep=high&prfirst=1&sort=cost:asc&view=table",
       ),
     )
     expect(state).toEqual({
@@ -30,7 +30,6 @@ describe("query codec", () => {
       collabMechanismsMatch: "any",
       sets: ["set:bp01"],
       rarities: ["gold"],
-      altArtOnly: true,
       stampOnly: false,
       serialOnly: false,
       unlistedOnly: false,
@@ -48,7 +47,7 @@ describe("query codec", () => {
       view: "table",
     })
     expect(
-      parseQuery(new URLSearchParams("unit=nope&rep=nope&prfirst=0&sort=nope&view=nope&alt=0")),
+      parseQuery(new URLSearchParams("unit=nope&rep=nope&prfirst=0&sort=nope&view=nope")),
     ).toEqual(DEFAULT_QUERY)
   })
 
@@ -61,7 +60,7 @@ describe("query codec", () => {
     })
   })
 
-  it("keeps the merged-cell settings in the URL and still reads the older card-unit links", () => {
+  it("keeps the merged-cell settings in the URL and reads explicit card-unit links", () => {
     expect(parseQuery(new URLSearchParams("unit=card"))).toMatchObject({
       unit: "card",
       representative: "low",
@@ -83,19 +82,11 @@ describe("query codec", () => {
     expect(parseQuery(new URLSearchParams("reprint=all&noreprint=1"))).toEqual(DEFAULT_QUERY)
   })
 
-  it("reads deck locations out of older type URLs and writes them back as loc", () => {
+  it("ignores location tokens in type and keeps the other filters", () => {
     const state = parseQuery(
-      new URLSearchParams("type=token,leader:gold,ep,spell,follower&loc=main,leader:gold"),
+      new URLSearchParams("type=token,leader:gold,spell&loc=main&trait=pixie,machina&alt=1"),
     )
-    expect(state.types).toEqual(["follower", "spell"])
-    expect(state.locations).toEqual(["ep", "leader:gold", "main", "token"])
-    expect(formatQuery(state).toString()).toBe(
-      "type=follower%2Cspell&loc=ep%2Cleader%3Agold%2Cmain%2Ctoken",
-    )
-    expect(parseQuery(formatQuery(state))).toEqual(state)
-    expect(querySearch({ ...DEFAULT_QUERY, traits: ["machina", "pixie"] })).toBe(
-      "?trait=machina%2Cpixie",
-    )
+    expect(querySearch(state)).toBe("?type=spell&loc=main&trait=machina%2Cpixie")
   })
 
   it("defaults to printing rows by newest set then ascending card number and preserves explicit card URLs", () => {
@@ -174,11 +165,10 @@ describe("query codec", () => {
         classes: ["elf", "bishop"],
         cost: [1],
         attack: [2],
-        altArtOnly: true,
         reprints: "only",
         unit: "art",
       }),
-    ).toBe(6)
+    ).toBe(5)
     expect(
       activeFilterCount({
         ...DEFAULT_QUERY,
@@ -270,22 +260,22 @@ it("round-trips independent printed mechanism groups and drops unknown or mispla
   expect(query.collabMechanismsMatch).toBe("all")
 })
 
-it.each(["name", "date", "bogus", "set:wrong", "cost:asc,name:desc", "set:desc,no:asc,cost:asc"])(
-  "safely defaults obsolete or malformed sort %s",
-  (sort) => {
-    expect(parseQuery(new URLSearchParams({ sort, order: "desc" }))).toEqual(DEFAULT_QUERY)
-  },
-)
+it.each([
+  "cost",
+  "name",
+  "date",
+  "bogus",
+  "set:wrong",
+  "cost:asc,name:desc",
+  "set:desc,no:asc,cost:asc",
+])("safely defaults obsolete or malformed sort %s", (sort) => {
+  expect(parseQuery(new URLSearchParams({ sort, order: "desc" }))).toEqual(DEFAULT_QUERY)
+})
 it("defaults a missing secondary sort and preserves an explicitly disabled one", () => {
   expect(querySearch(parseQuery(new URLSearchParams("sort=set:desc,no:asc")))).toBe("")
   const noSecondary = { ...DEFAULT_QUERY, secondarySort: null }
   expect(querySearch(noSecondary)).toBe("?sort=set%3Adesc%2Cnone")
   expect(parseQuery(new URLSearchParams(querySearch(noSecondary)))).toEqual(noSecondary)
-  expect(parseQuery(new URLSearchParams("sort=cost&order=desc"))).toMatchObject({
-    sort: "cost",
-    order: "desc",
-    secondarySort: "no",
-  })
   expect(parseQuery(new URLSearchParams("sort=cost:desc"))).toMatchObject({
     sort: "cost",
     order: "desc",
@@ -295,7 +285,7 @@ it("defaults a missing secondary sort and preserves an explicitly disabled one",
     sort: "atk",
     secondarySort: "no",
   })
-  for (const sort of ["no", "no:asc", "no:desc"]) {
+  for (const sort of ["no:asc", "no:desc"]) {
     expect(parseQuery(new URLSearchParams({ sort }))).toMatchObject({
       sort: "no",
       secondarySort: "set",

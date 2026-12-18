@@ -18,12 +18,11 @@ import {
 
 // `mech` entries are `<keyword id>[.grants]`: the suffix marks a keyword the card gives to others, and
 // a keyword the card itself has carries none.
-// URL parameters: q class cost atk def type loc trait artist mech set rarity alt reprint unit rep prfirst
+// URL parameters: q class cost atk def type loc trait artist mech set rarity reprint unit rep prfirst
 // stamp serial errata restricted sort view. Sort clauses carry their own direction. Lists
 // are comma separated, de-duplicated and sorted so equal states always give equal URLs; unknown
 // values are dropped rather than failing, because URLs arrive from anywhere. `cost`, `atk` and `def`
 // list the selected values; the cap (7 for cost, 10 for attack and defense) means that value or more.
-// Deck locations used to live in `type`, so location tokens found there still read as `loc`.
 const LIST_PARAMS = {
   classes: "class",
   types: "type",
@@ -95,14 +94,6 @@ function parseSort(
     secondarySort: DEFAULT_QUERY.secondarySort,
   }
   if (!raw) return fallback
-  // Older shared links have one bare sort key and a separate direction.
-  const legacy = oneOf(raw, QUERY_SORTS)
-  if (legacy)
-    return {
-      sort: legacy,
-      secondarySort: defaultSecondarySort(legacy),
-      ...(params.get("order") === "desc" ? { order: "desc" } : {}),
-    }
   const clauses = raw.split(",")
   if (clauses.length > 2) return fallback
   const read = (clause: string | undefined) => {
@@ -133,17 +124,14 @@ function parseSort(
 
 export function parseQuery(params: URLSearchParams): QueryState {
   const view = oneOf(params.get("view"), VIEW_MODES)
-  const typed = list(params, LIST_PARAMS.types)
   return {
     text: params.get("q")?.trim() ?? "",
     classes: list(params, LIST_PARAMS.classes),
     cost: values(params, VALUE_PARAMS.cost[0], VALUE_PARAMS.cost[1]),
     attack: values(params, VALUE_PARAMS.attack[0], VALUE_PARAMS.attack[1]),
     defense: values(params, VALUE_PARAMS.defense[0], VALUE_PARAMS.defense[1]),
-    types: typed.filter((token) => !isLocationToken(token)),
-    locations: [
-      ...new Set([...list(params, LIST_PARAMS.locations), ...typed.filter(isLocationToken)]),
-    ].sort(compareCodePoints),
+    types: list(params, LIST_PARAMS.types).filter((token) => !isLocationToken(token)),
+    locations: list(params, LIST_PARAMS.locations),
     traits: list(params, LIST_PARAMS.traits),
     artists: list(params, LIST_PARAMS.artists),
     mechanics: parseMechanics(params.get("mech")),
@@ -156,7 +144,6 @@ export function parseQuery(params: URLSearchParams): QueryState {
     collabMechanismsMatch: params.get("collabmechmatch") === "all" ? "all" : "any",
     sets: list(params, LIST_PARAMS.sets),
     rarities: list(params, LIST_PARAMS.rarities),
-    altArtOnly: params.get("alt") === "1",
     unit: oneOf(params.get("unit"), QUERY_UNITS) ?? DEFAULT_QUERY.unit,
     representative:
       oneOf(params.get("rep"), REPRESENTATIVE_RARITIES) ?? DEFAULT_QUERY.representative,
@@ -199,7 +186,6 @@ export function formatQuery(state: QueryState): URLSearchParams {
   if (state.abilityTypesMatch === "all") params.set("abilitymatch", "all")
   if (state.classMechanismsMatch === "all") params.set("classmechmatch", "all")
   if (state.collabMechanismsMatch === "all") params.set("collabmechmatch", "all")
-  if (state.altArtOnly) params.set("alt", "1")
   if (state.unit !== DEFAULT_QUERY.unit) params.set("unit", state.unit)
   if (state.representative !== DEFAULT_QUERY.representative) params.set("rep", state.representative)
   if (state.prFirst) params.set("prfirst", "1")

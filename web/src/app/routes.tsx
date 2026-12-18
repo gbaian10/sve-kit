@@ -1,4 +1,4 @@
-import { redirect, type RouteObject } from "react-router"
+import type { RouteObject } from "react-router"
 
 import { ADMIN_REPORTS_PAGE } from "../domain/card-report"
 import { CardPage } from "../pages/card/CardPage"
@@ -59,14 +59,6 @@ export const routes: RouteObject[] = [
         path: "sets",
         lazy: async () => ({ Component: (await import("../pages/sets/SetsPage")).SetsPage }),
       },
-      {
-        path: "sets/:code",
-        loader: ({ params, request }) => {
-          const url = new URL(request.url)
-          url.searchParams.set("set", (params["code"] ?? "").toLowerCase())
-          return redirect(`/cards${url.search}${url.hash}`)
-        },
-      },
       { path: "account", lazy: loadAccount },
       { path: "settings", lazy: loadSettings },
       { path: "decks", lazy: loadDecks },
@@ -94,12 +86,6 @@ export const routes: RouteObject[] = [
             }),
           },
         ],
-      },
-      {
-        path: "errata",
-        lazy: async () => ({
-          Component: (await import("../pages/rules/ErrataRedirect")).ErrataRedirect,
-        }),
       },
       { path: "*", lazy: loadNotFound },
     ],

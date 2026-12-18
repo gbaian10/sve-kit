@@ -66,7 +66,6 @@ export function compareSearchIndexes(actual: SearchApi, expected: SearchApi, edi
   }
   const changes: Partial<QueryState>[] = [
     {},
-    { altArtOnly: true },
     { stampOnly: true },
     { serialOnly: true },
     { stampOnly: true, serialOnly: true },
@@ -94,7 +93,7 @@ export function compareSearchIndexes(actual: SearchApi, expected: SearchApi, edi
     })
   for (const set of expected.options.sets.slice(0, 3))
     for (const rarity of Object.keys(expected.options.rarityCounts))
-      changes.push({ sets: [set.code], rarities: [rarity], altArtOnly: true })
+      changes.push({ sets: [set.code], rarities: [rarity] })
   for (const unit of ["card", "printing", "art"] as const) {
     for (const change of changes) {
       const state = { ...DEFAULT_QUERY, unit, ...change }

@@ -102,7 +102,7 @@ describe("Sentry privacy", () => {
 
   it.each([
     ["https://example.test/cards/BP01-001?q=private-query#private-fragment", "/cards/BP01-001"],
-    ["/sets/BP01", "/sets/BP01"],
+    ["/sets?ed=en", "/sets"],
     [`/api/account/${account}`, "/api/account"],
     [`/api/account/decks/${account}`, "/api/account/decks"],
     [`/decks/${account}`, "/decks"],

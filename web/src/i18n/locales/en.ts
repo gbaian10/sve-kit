@@ -586,7 +586,6 @@ export default {
       sets: "set",
       types: "card type",
       rarities: "rarity",
-      altArtOnly: "alternate art only",
       mechanics: "Keywords",
       unit: "unit",
       sort: "sort",
