@@ -43,8 +43,6 @@ cargo clippy --locked --workspace --all-targets -- -D warnings
 python3 .github/ci/rust_tests.py
 ```
 
-Mutation tests use the same wrapper through the manual `cargo-mutants` hook.
-
 Pending choices include each legal parameter combination, and resolution events
 follow effect completion and removal from the resolution zone. Remaining engine
 errors and open questions are tracked in

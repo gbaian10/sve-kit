@@ -163,7 +163,7 @@ class RustTests(unittest.TestCase):
         """An inherited snapshot path cannot skip generation or cleanup."""
         for arguments in (
             [],
-            ["mutants", "--workspace", "-j", "4", "--timeout", "120"],
+            ["test", "--locked", "--workspace"],
         ):
             tools = FakeTools(test_status=7)
             assert run(arguments, tools) == 7
