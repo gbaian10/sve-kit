@@ -82,8 +82,8 @@ explicit. `SVE_PREVIEW_DIR` configures only the Web `/cdn-preview` root.
 
 All output roots must be disjoint from the protected repo, archive and recipe.
 `--preview-dir` receives only public snapshot JSON files. `--private-dir`
-is a separate, persistent directory for `inputs/<hash>.json`,
-`reports/<manifest-hash>.json`; image state belongs to the independent image producer.
+is a separate, persistent directory for export reports under
+`reports/<manifest-hash>.json`. Image state belongs to the independent image producer.
 The build directory is new and private. It contains `build.sqlite`, `inputs.json`
 and `report.json`. The database is backed up from the completed transaction, with
 no second population or build seal. Files are written in a temporary directory,

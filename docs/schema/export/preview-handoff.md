@@ -21,7 +21,7 @@ uv --directory carddb run sve-carddb snapshot export-offline --inputs /private/i
   --bundle-dir /private/bundle --image-index "/private/image-index/<sha256>.json"
 ```
 
-`--private-dir` 或 `SVE_CARDDB_PRIVATE_DIR` 必填（CLI 優先），放文字輸入記錄與報告，須與 preview 根互不包含；
+`--private-dir` 或 `SVE_CARDDB_PRIVATE_DIR` 必填（CLI 優先），放文字匯出報告，須與 preview 根互不包含；
 圖片 producer 的私有根另外跨次沿用並備份。
 
 先以 `sve-carddb images build-index` 產出圖片與私有索引，操作見[圖片索引契約](../images/image-index.md)。
@@ -100,7 +100,7 @@ lgwin 22；報告的私人壓縮 recipe 記錄套件版本，不放本機執行�
 已有同名不可變檔案的 bytes 不符即停止，保留既有 preview 指標。
 
 私有目錄的 `reports/<manifest-hash>.json` 保存輸入 hash、地區範圍、逐表數量、真正排除清單、
-未定卡文數、容量及未完成的正式閘門；輸入記錄在 `inputs/<input-hash>.json`，
+未定卡文數、容量及未完成的正式閘門。建置輸入記錄保存在 `--bundle-dir` 下的 `inputs.json`。
 圖片版本狀態另由圖片 producer 的私有根保存。這些都不在 preview 根內，不會被 dev server 提供或上傳。
 含圖文字建置記錄 `image_index` 的 SHA-256。
 圖片 CLI stdout 另記 `image_execution` 的快取命中、新轉檔數與 `written_images`，不混入快照清單。
