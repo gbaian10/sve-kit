@@ -20,7 +20,7 @@ def main() -> None:
     assert "site-packages" in str(resource)
     assert schema()["$id"] == "urn:sve-kit:snapshot:4.0.0"
     assert generate() == resource.read_bytes()
-    for name in ("typer", "pillow", "loguru", "selectolax", "httpx", "pyyaml"):
+    for name in ("typer", "pillow", "selectolax", "httpx", "pyyaml"):
         try:
             version(name)
         except PackageNotFoundError:
