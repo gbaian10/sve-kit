@@ -70,7 +70,7 @@ impl Game {
             && let Some(log) = &mut self.referee_events
         {
             log.push(json!({"id":format!("{node}:p{pending}"),"kind":"待機",
-                "ability":{"source":source,"line":line}, "cause":cause.legacy_packet()}));
+                "ability":{"source":source,"line":line}, "cause":cause.packet()}));
         }
     }
 

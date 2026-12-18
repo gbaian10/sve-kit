@@ -506,7 +506,7 @@ impl Game {
                 let mut ids = Vec::new();
                 for item in entry["zones"][zone].as_array().into_iter().flatten() {
                     if item.get("filler").is_some() {
-                        ids.push(Member::from_legacy(item.clone()));
+                        ids.push(serde_json::from_value(item.clone()).map_err(invalid)?);
                         continue;
                     }
                     let id = string(&item["id"]).to_owned();
@@ -530,7 +530,10 @@ impl Game {
                         return Err(invalid("treasure outside EX or limit-break area"));
                     }
                     let mut attrs = json!({"power":scalar(&face["power"]),"hp":scalar(&face["hp"]),"max_hp":scalar(&face["hp"]),"acted":false,"evolved":false,"entered_this_turn":false,"face":face_index,"damage":0_i64,"counters":{},"keywords":[],"silenced":false,"stats_increased_this_turn":false});
-                    if let Some(patch) = item["state"].as_object() {
+                    if let Some(patch) = item.get("state") {
+                        let patch = patch
+                            .as_object()
+                            .ok_or_else(|| invalid("invalid object state"))?;
                         for (key, value) in patch {
                             attrs[key] = value.clone();
                         }
@@ -557,7 +560,7 @@ impl Game {
                         controller: seat.into(),
                         zone: zone.into(),
                         generation: 0,
-                        state: ObjectState::from_legacy(attrs),
+                        state: serde_json::from_value(attrs).map_err(invalid)?,
                         copied_characteristics: None,
                     }) {
                         return Err(invalid(format!("duplicate physical id: {id}")));
@@ -594,7 +597,7 @@ impl Game {
                 unlimited_hand: false,
                 double_fanfare: BTreeSet::new(),
                 defense_protected: false,
-                pp: Pp::from_legacy(entry["pp"].clone()),
+                pp: serde_json::from_value(entry["pp"].clone()).map_err(invalid)?,
                 ep,
                 ep_capacity,
                 sep,

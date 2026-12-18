@@ -137,15 +137,22 @@ fn nested_restore_retires_handles_without_publishing_a_concealed_declaration() {
 }
 
 #[test]
-fn saved_knowledge_keeps_legacy_memories_and_rejects_malformed_seats() {
+fn saved_knowledge_checks_memories_and_seats() {
     let mut game = game_in("deck");
     game.learn("P1", "s", true).unwrap();
     let mut saved = serde_json::to_value(&game).unwrap();
     let known = &mut saved["state"]["knowledge"]["P2"];
-    known["seen"]["s"] = json!({"id":"s","card":"unit","owner":"P1","from":7_u8,"note":1_u8});
-    known["carried"] = json!([{"object":"s","from":"n0"},{"object":"old","from":null,"x":0_u8}]);
+    known["seen"]["s"] = json!({"id":"s","card":"unit","owner":"P1","from":"n0"});
+    known["carried"] = json!([{"object":"s","from":"n0"}]);
     let restored: Game = serde_json::from_value(saved.clone()).unwrap();
     assert_eq!(serde_json::to_value(&restored).unwrap(), saved);
+
+    let mut bad_origin = saved.clone();
+    bad_origin["state"]["knowledge"]["P2"]["seen"]["s"]["from"] = json!(7_u8);
+    drop(serde_json::from_value::<Game>(bad_origin).unwrap_err());
+    let mut bad_memory = saved.clone();
+    bad_memory["state"]["knowledge"]["P2"]["carried"][0]["note"] = json!(1_u8);
+    drop(serde_json::from_value::<Game>(bad_memory).unwrap_err());
 
     // Knowledge is filed by the object table's slots, so it cannot name an object outside it.
     let mut unknown = saved.clone();

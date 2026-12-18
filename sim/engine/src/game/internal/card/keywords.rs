@@ -74,7 +74,6 @@ impl Game {
             && object
                 .state
                 .resource_members("出走")
-                .flatten()
                 .any(|id| self.object(id).is_ok_and(|linked| linked.zone == "race")))
     }
 

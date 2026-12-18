@@ -1,6 +1,6 @@
 use super::*;
 use crate::catalog::Catalog;
-use crate::game::{Object, ObjectState};
+use crate::game::Object;
 use alloc::sync::Arc;
 use core::ptr;
 use serde_json::{Value, json};
@@ -51,14 +51,14 @@ fn reset_board(states: &[Value]) -> Game {
     .unwrap();
     for (index, state) in states.iter().enumerate() {
         assert!(game.state.objects.insert(Object {
-            id: format!("legacy-{index:02}"),
+            id: format!("mark-{index:02}"),
             card: "unit".into(),
             printing_slot: None,
             owner: "P1".into(),
             controller: "P1".into(),
             zone: "field".into(),
             generation: 0,
-            state: ObjectState::from_legacy(state.clone()),
+            state: serde_json::from_value(state.clone()).unwrap(),
             copied_characteristics: None,
         }));
     }
@@ -66,7 +66,7 @@ fn reset_board(states: &[Value]) -> Game {
 }
 
 #[test]
-fn turn_mark_reset_normalizes_legacy_marks_and_leaves_reset_objects_shared() {
+fn turn_mark_reset_normalizes_nullable_marks_and_leaves_reset_objects_shared() {
     let cases = [
         (
             json!({"stats_increased_this_turn":false}),
@@ -105,7 +105,6 @@ fn turn_mark_reset_normalizes_legacy_marks_and_leaves_reset_objects_shared() {
             json!({"stats_increased_this_turn":false,"entered_this_turn":true,"acted":true}),
             json!({"stats_increased_this_turn":false,"entered_this_turn":true,"acted":true}),
         ),
-        (Value::Null, json!({"stats_increased_this_turn":false})),
     ];
     let inputs = cases
         .iter()
@@ -114,11 +113,7 @@ fn turn_mark_reset_normalizes_legacy_marks_and_leaves_reset_objects_shared() {
     let mut game = reset_board(&inputs);
     game.internal_reset_object_turn_marks();
     for (index, (_, expected)) in cases.iter().enumerate() {
-        let object = game
-            .state
-            .objects
-            .get(&format!("legacy-{index:02}"))
-            .unwrap();
+        let object = game.state.objects.get(&format!("mark-{index:02}")).unwrap();
         assert_eq!(
             &serde_json::to_value(&object.state).unwrap(),
             expected,

@@ -474,9 +474,7 @@ impl Game {
                 match kind.name() {
                     "hand" => {
                         for item in items {
-                            let width = item
-                                .observed_width()
-                                .ok_or_else(|| invalid("invalid anonymous zone member"))?;
+                            let width = item.width();
                             side.hand = side
                                 .hand
                                 .checked_add(width)
@@ -813,9 +811,7 @@ impl Game {
                         card: self.card_observation(perspective, slot, handle)?,
                     });
                 }
-                let width = item
-                    .observed_width()
-                    .ok_or_else(|| invalid("invalid anonymous zone member"))?;
+                let width = item.width();
                 offset = offset
                     .checked_add(width)
                     .ok_or_else(|| invalid("zone count overflow"))?;

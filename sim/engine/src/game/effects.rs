@@ -13,7 +13,7 @@ use serde_json::json;
 
 use super::movement::MovementDestinations;
 use super::placement::Placement;
-use super::{Frame, Game, Member, Object, Seat, Zone, list, string};
+use super::{Frame, Game, Member, Object, Seat, Zone, string};
 use crate::{EngineFailure, Result, invalid};
 
 #[derive(Clone, Copy)]
@@ -561,10 +561,8 @@ impl Game {
             if script["player"] != seat {
                 return Err(invalid("scripted shuffle belongs to another player"));
             }
-            let result = list(&script["result"])
-                .into_iter()
-                .map(Member::from_legacy)
-                .collect::<Vec<_>>();
+            let result: Vec<Member> =
+                serde_json::from_value(script["result"].clone()).map_err(invalid)?;
             self.state.random_index = self.state.random_index.saturating_add(1);
             let mut before = selected.iter().filter_map(Member::id).collect::<Vec<_>>();
             before.sort_unstable();

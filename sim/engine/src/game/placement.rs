@@ -25,7 +25,7 @@ fn position_of(items: &[Member], id: &str) -> Option<u64> {
         if item.id() == Some(id) {
             return Some(offset);
         }
-        offset = offset.saturating_add(item.placement_width());
+        offset = offset.saturating_add(item.width());
     }
     None
 }
@@ -33,7 +33,7 @@ fn position_of(items: &[Member], id: &str) -> Option<u64> {
 fn insert_at(items: &mut Vec<Member>, member: Member, offset: u64) {
     let mut skipped = 0_u64;
     for index in 0..items.len() {
-        let count = items[index].placement_width();
+        let count = items[index].width();
         if offset == skipped {
             items.insert(index, member);
             return;

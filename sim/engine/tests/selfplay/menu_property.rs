@@ -486,7 +486,7 @@ fn board(game: &Game) -> Value {
         .values()
         .filter(|object| !matches!(object.zone.as_str(), "deck" | "void"))
         .map(|object| {
-            let state = object.state.to_legacy();
+            let state = object.state.packet();
             json!({
             "id":object.id, "card":object.card, "zone":object.zone, "seat":object.controller,
             "acted":state["acted"] == true, "entered":state["entered_this_turn"] == true,

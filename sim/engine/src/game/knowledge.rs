@@ -315,16 +315,8 @@ impl<'de> Deserialize<'de> for Knowledge {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(untagged)]
-enum SeenCard {
-    Card(CardMemory),
-    // Old saves stored arbitrary JSON at this boundary.
-    Legacy(Arc<Value>),
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct CardMemory {
+struct SeenCard {
     card: Arc<str>,
     from: Arc<str>,
     id: Arc<str>,
@@ -332,58 +324,16 @@ struct CardMemory {
 }
 
 impl SeenCard {
-    fn origin(&self) -> MemoryOrigin {
-        match self {
-            Self::Card(memory) => MemoryOrigin::Node(Arc::clone(&memory.from)),
-            Self::Legacy(memory) => MemoryOrigin::Legacy(Arc::new(memory["from"].clone())),
-        }
-    }
-
-    fn set_origin(&mut self, origin: &Arc<str>) {
-        match self {
-            Self::Card(memory) => memory.from = Arc::clone(origin),
-            Self::Legacy(memory) => Arc::make_mut(memory)["from"] = json!(origin),
-        }
-    }
-
     fn projection(&self) -> Value {
-        match self {
-            Self::Card(memory) => json!({"id":memory.id,"card":memory.card,"owner":memory.owner}),
-            Self::Legacy(memory) => {
-                json!({"id":memory["id"],"card":memory["card"],"owner":memory["owner"]})
-            }
-        }
+        json!({"id":self.id,"card":self.card,"owner":self.owner})
     }
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(untagged)]
-enum MemoryOrigin {
-    Node(Arc<str>),
-    Legacy(Arc<Value>),
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(untagged)]
-enum CarriedCard {
-    Card(CarriedMemory),
-    Legacy(Arc<Value>),
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct CarriedMemory {
-    from: MemoryOrigin,
+struct CarriedCard {
+    from: Arc<str>,
     object: Arc<str>,
-}
-
-impl CarriedCard {
-    fn object(&self) -> Option<&str> {
-        match self {
-            Self::Card(memory) => Some(&memory.object),
-            Self::Legacy(memory) => memory["object"].as_str(),
-        }
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -595,9 +545,7 @@ impl Knowledge {
         origin: &Arc<str>,
     ) {
         let (card, owner) = match self.seen.get(slot.index()).and_then(Option::as_deref) {
-            Some((_, SeenCard::Card(memory)))
-                if *memory.card == *card && *memory.owner == *owner =>
-            {
+            Some((_, memory)) if *memory.card == *card && *memory.owner == *owner => {
                 (Arc::clone(&memory.card), Arc::clone(&memory.owner))
             }
             Some(_) => (Arc::from(card), Arc::from(owner)),
@@ -606,12 +554,12 @@ impl Knowledge {
                 if let Some(entry) = seen_at(&mut self.seen, slot) {
                     *entry = Some(Arc::new((
                         Arc::clone(id),
-                        SeenCard::Card(CardMemory {
+                        SeenCard {
                             card: Arc::clone(&card),
                             from: Arc::clone(origin),
                             id: Arc::clone(id),
                             owner: Arc::clone(&owner),
-                        }),
+                        },
                     )));
                 }
                 (card, owner)
@@ -861,7 +809,7 @@ impl Game {
         if self.replay.node.is_none() {
             for knowledge in self.state.knowledge.values_mut() {
                 for entry in Arc::make_mut(&mut knowledge.seen).iter_mut().flatten() {
-                    Arc::make_mut(entry).1.set_origin(&label);
+                    Arc::make_mut(entry).1.from = Arc::clone(&label);
                 }
             }
         }
@@ -891,17 +839,13 @@ impl Game {
                 let Some(slot) = state.objects.slot(id) else {
                     continue;
                 };
-                if target
-                    .carried
-                    .iter()
-                    .any(|entry| entry.object() == Some(id))
-                {
+                if target.carried.iter().any(|entry| entry.object == *id) {
                     continue;
                 }
                 let from = if let Some((_, remembered)) =
                     target.seen.get(slot.index()).and_then(Option::as_deref)
                 {
-                    remembered.origin()
+                    Arc::clone(&remembered.from)
                 } else {
                     let key = state
                         .objects
@@ -910,12 +854,12 @@ impl Game {
                     if let Some(entry) = seen_at(&mut target.seen, slot) {
                         *entry = Some(Arc::new((key, memory.clone())));
                     }
-                    memory.origin()
+                    Arc::clone(&memory.from)
                 };
-                Arc::make_mut(&mut target.carried).push(CarriedCard::Card(CarriedMemory {
+                Arc::make_mut(&mut target.carried).push(CarriedCard {
                     object: Arc::clone(id),
                     from,
-                }));
+                });
             }
         }
     }
@@ -934,9 +878,7 @@ impl Game {
                     position = Some(offset);
                     break;
                 }
-                let width = item
-                    .observed_width()
-                    .ok_or_else(|| invalid("invalid anonymous zone member"))?;
+                let width = item.width();
                 offset = offset
                     .checked_add(width)
                     .ok_or_else(|| invalid("zone position overflow"))?;
@@ -1001,13 +943,13 @@ impl Game {
         struct VisibleCard<'object> {
             card: &'object str,
             controller: &'object str,
-            face: Value,
+            face: Option<u64>,
             owner: &'object str,
         }
         let visible = VisibleCard {
             card: &object.card,
             controller: &object.controller,
-            face: self.information_source_for(object).state.legacy_face(),
+            face: self.information_source_for(object).state.face_ordinal(),
             owner: &object.owner,
         };
         serde_json::to_string(&visible).map_err(invalid)
@@ -1064,9 +1006,7 @@ impl Game {
             for (seat, branch) in self.state.knowledge.iter() {
                 let knowledge = target_state.knowledge.ensure(seat);
                 for entry in branch.carried.iter() {
-                    let Some(id) = entry.object() else {
-                        continue;
-                    };
+                    let id = &entry.object;
                     let memory = self
                         .state
                         .objects
@@ -1074,10 +1014,7 @@ impl Game {
                         .and_then(|slot| branch.seen.get(slot.index())?.as_deref());
                     if let Some((_, memory)) = memory
                         && let Some(slot) = target_state.objects.slot(id)
-                        && !knowledge
-                            .carried
-                            .iter()
-                            .any(|saved| saved.object() == Some(id))
+                        && !knowledge.carried.iter().any(|saved| saved.object == *id)
                     {
                         if knowledge.seen.get(slot.index()).is_none_or(Option::is_none) {
                             let key = target_state

@@ -415,7 +415,7 @@ pub(super) fn observed_banish(action: &Action) -> bool {
 
 impl Game {
     fn departing_evolution(&self, object: &Object) -> Result<Option<(String, u64)>> {
-        let Some(link) = object.state.checked_evolution_link()? else {
+        let Some(link) = object.state.evolved_with() else {
             return Ok(None);
         };
         let form = self.object(link)?;

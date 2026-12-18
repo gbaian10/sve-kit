@@ -4,6 +4,7 @@ use super::{EffectEnd, Execution, Game, InstructionOutcome, NumericState, Result
 use crate::game::object_state::{ObjectNumber, ObjectText};
 use crate::game::player::Viewer;
 use crate::game::player::observation::InstalledEffect;
+use crate::game::turn_state::SavedField;
 use crate::ir::{Action, BoxPilotMode, DurationEnd, Instruction, ObjectOperand, TimeAnchor};
 use alloc::sync::Arc;
 use serde::{Deserialize, Serialize};
@@ -13,11 +14,12 @@ use serde_json::Value;
 pub(super) struct State {
     origin_record: super::super::observation::EffectOrigin,
     end: EffectEnd,
-    kind: Option<Value>,
-    attack: Value,
-    life: Value,
-    maximum: Value,
-    damage: Value,
+    #[serde(default)]
+    kind: SavedField<String>,
+    attack: Option<i64>,
+    life: Option<i64>,
+    maximum: Option<i64>,
+    damage: Option<i64>,
 }
 
 pub(in crate::game::internal) fn check_action(action: &Action) -> Result<()> {
@@ -76,11 +78,11 @@ impl Game {
                         &instruction.source,
                     )?,
                     end,
-                    kind: object.state.legacy_text(ObjectText::CardType),
-                    attack: object.state.legacy_number(ObjectNumber::Power),
-                    life: object.state.legacy_number(ObjectNumber::Hp),
-                    maximum: object.state.legacy_number(ObjectNumber::MaxHp),
-                    damage: object.state.legacy_number(ObjectNumber::Damage),
+                    kind: object.state.saved_text(ObjectText::CardType),
+                    attack: object.state.number(ObjectNumber::Power),
+                    life: object.state.number(ObjectNumber::Hp),
+                    maximum: object.state.number(ObjectNumber::MaxHp),
+                    damage: object.state.number(ObjectNumber::Damage),
                 };
                 let state = NumericState {
                     generation: object.generation,
@@ -126,19 +128,14 @@ impl Game {
         for (id, generation, pilot) in expired {
             if self.object(&id)?.generation == generation {
                 let object = self.object_mut(&id)?;
-                if pilot.kind.is_none() && !object.state.is_object() {
-                    return Err(super::invalid("object state is not a map"));
-                }
-                object
-                    .state
-                    .set_legacy_text(ObjectText::CardType, pilot.kind);
+                object.state.restore_text(ObjectText::CardType, pilot.kind);
                 for (key, value) in [
                     (ObjectNumber::Power, pilot.attack),
                     (ObjectNumber::Hp, pilot.life),
                     (ObjectNumber::MaxHp, pilot.maximum),
                     (ObjectNumber::Damage, pilot.damage),
                 ] {
-                    object.state.set_legacy_number(key, value);
+                    object.state.restore_number(key, value);
                 }
             }
             // CR 5.32 / Q1583: the next pilot starts from printed values, including life.
