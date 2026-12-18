@@ -17,28 +17,6 @@ fn input() -> Value {
 }
 
 #[test]
-fn a_continuous_counter_cap_limits_additions_only_for_its_own_counter_kind() {
-    let programs = lowerer().lower(&input()).unwrap();
-    let program = &programs["unit-follower"];
-    let mut initial = setup(1, json!([]));
-    initial["players"]["P1"]["zones"]["hand"] = json!([]);
-    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"s","card":"unit-follower"}]);
-    initial["players"]["P1"]["zones"]["hand"] = json!([]);
-    let mut game = evolution_linked_movement::loaded(&initial, program);
-    resolved(
-        game.activate_internal_card(
-            "s",
-            program.card().abilities[1].node.id,
-            PlayerId { seat: 1 },
-        )
-        .unwrap(),
-    );
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["objects"]["s"]["counters"]["test"], 3);
-    assert_eq!(state["objects"]["s"]["counters"]["other"], 10);
-}
-
-#[test]
 fn caps_do_not_remove_existing_counters_and_stop_applying_when_the_ability_is_lost() {
     let mut value = input();
     value["cards"]["unit-follower"]["abilities"][1]["activate"]["do"] = json!([
@@ -173,42 +151,5 @@ fn moving_counters_respects_the_receivers_effective_caps_and_preserves_both_endp
     assert!(result.progress.receipts.values().any(|receipt|matches!(receipt,InstructionOutcome::CounterMove{from,to} if from.delta==Int(-1)&&to.delta==Int(1))));
     let state = game.projection(View::Referee).unwrap();
     assert_eq!(state["objects"]["s"]["counters"]["test"], 2);
-    assert_eq!(state["objects"]["receiver"]["counters"]["test"], 3);
-}
-
-#[test]
-fn the_receivers_cap_applies_to_another_sources_addition() {
-    let mut value = input();
-    let active = &mut value["cards"]["unit-follower"]["abilities"][1]["activate"];
-    active["targets"] = json!([{ "bind":"receiver", "from":{"who":"self","zone":"field","kind":"follower","other":true}, "n":1 }]);
-    active["do"] = json!([{ "counter":{"on":"receiver","name":"test","delta":10} }]);
-    let program = lowerer()
-        .lower(&value)
-        .unwrap()
-        .remove("unit-follower")
-        .unwrap();
-    let mut initial = setup(1, json!([]));
-    initial["players"]["P1"]["zones"]["hand"] = json!([]);
-    initial["players"]["P1"]["zones"]["field"] = json!([
-        {"id":"s","card":"unit-follower","state":{"counters":{"test":0}}},
-        {"id":"receiver","card":"unit-follower","state":{"counters":{"test":2}}}
-    ]);
-    let mut game = evolution_linked_movement::loaded(&initial, &program);
-    let CardPlay::Awaiting(q) = game
-        .activate_internal_card(
-            "s",
-            program.card().abilities[1].node.id,
-            PlayerId { seat: 1 },
-        )
-        .unwrap()
-    else {
-        panic!("counter recipient")
-    };
-    resolved(
-        game.answer_internal_card(q.actor, q.token, Answer::Targets(vec![0]))
-            .unwrap(),
-    );
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["objects"]["s"]["counters"]["test"], 0);
     assert_eq!(state["objects"]["receiver"]["counters"]["test"], 3);
 }

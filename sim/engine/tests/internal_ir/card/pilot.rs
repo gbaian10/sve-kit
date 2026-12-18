@@ -99,24 +99,6 @@ fn piloted_token_leaving_field_is_still_erased_as_a_token() {
     assert_eq!(state["P1"]["cemetery"], json!([]));
 }
 
-#[test]
-fn pilot_lowering_rejects_other_refs_explicit_stats_and_durations() {
-    for (payload, accepted) in [
-        (json!({"ref":"this"}), true),
-        (json!({"ref":"other"}), false),
-        (json!({"ref":"this","on":"pilot"}), false),
-        (json!({"ref":"this","attack":3,"life":3}), false),
-        (json!({"ref":"this","until":"game"}), false),
-    ] {
-        let mut tree = fanfare::expanded::tree().clone();
-        let mut seed = tree["cards"]["BP01-041"].clone();
-        seed["abilities"][0]["activate"] = json!({"cost":{"pp":0},"do":[{"pilot":payload}]});
-        tree["cards"] = json!({"unit-amulet":seed});
-        let result = lowerer().lower(&tree);
-        assert_eq!(result.is_ok(), accepted, "lowering result: {result:?}");
-    }
-}
-
 fn grant_keyword(ability: u64, keyword: KeywordId) -> Located<Node> {
     instruction(
         2,

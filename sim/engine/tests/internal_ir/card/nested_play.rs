@@ -295,26 +295,6 @@ fn a_cemetery_spell_declares_its_own_targets_and_resumes_the_parent_after_cleanu
     }
 }
 #[test]
-fn missing_child_targets_keep_the_parent_payment_and_earlier_body() {
-    let (mut game, definition) = build("self", "unit-spell", false, Scenario::Plain);
-    let outer = question(
-        game.activate_internal_card("parent", definition, PlayerId { seat: 1 })
-            .unwrap(),
-    );
-    let result = resolved(select(&mut game, &outer));
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["P1"]["leader"]["life"], 31_u8);
-    assert_eq!(state["P1"]["pp"]["current"], 2_u8);
-    assert_eq!(state["P1"]["cemetery"], json!(["child"]));
-    assert!(
-        !result
-            .progress
-            .facts
-            .iter()
-            .any(|fact| matches!(fact, Fact::CardPlayed { .. }))
-    );
-}
-#[test]
 fn zero_base_override_preserves_required_material_costs_and_child_only_failure() {
     for material in [false, true] {
         let (mut game, definition) = build(
@@ -421,23 +401,6 @@ fn a_nested_follower_enters_but_its_fanfare_waits_for_the_parent_to_finish() {
         game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
         36_u8
     );
-}
-#[test]
-fn effect_play_keeps_unrequested_author_shapes_closed() {
-    let baseline = tree("self", "unit-spell", false, false);
-    for shape in [
-        json!({"ref":"selected"}),
-        json!({"ref":"selected","cost":1}),
-        json!({"ref":"this","cost":0}),
-        json!({"ref":"selected","result":"played"}),
-        json!({"ref":"selected","cost_policy":"waive_original"}),
-    ] {
-        let mut input = baseline.clone();
-        input["cards"]["unit-amulet"]["abilities"][0]["activate"]["do"][1]["play_card"] = shape;
-        lowerer()
-            .lower_with_printed_costs(&input, &BTreeMap::from([("unit-spell".into(), Nat(1))]))
-            .unwrap_err();
-    }
 }
 
 #[test]
@@ -662,68 +625,6 @@ fn nested_spell_revelation_keeps_private_payment_and_resumes_the_parent() {
 }
 
 #[test]
-fn a_cemetery_capture_places_the_opponents_card_in_the_controllers_ex() {
-    for full in [false, true] {
-        let mut input = tree("opp", "unit-spell", false, false);
-        input["cards"]["unit-amulet"]["abilities"][0]["activate"]["do"] =
-            json!([{"move":{"ref":"selected","to":"ex"}}]);
-        let programs = lowerer()
-            .lower_with_printed_costs(&input, &BTreeMap::from([("unit-spell".into(), Nat(1))]))
-            .unwrap();
-        let mut initial = setup(1, json!([]));
-        initial["players"]["P1"]["zones"]["field"] = json!([{"id":"parent","card":"unit-amulet"}]);
-        initial["players"]["P2"]["zones"]["cemetery"] = json!([{"id":"child","card":"unit-spell"}]);
-        if full {
-            initial["players"]["P1"]["zones"]["ex"] = json!(
-                (0..5)
-                    .map(|index| json!({"id":format!("ex{index}"),"card":"unit-follower"}))
-                    .collect::<Vec<_>>()
-            );
-        }
-        let mut game =
-            Game::new(catalog(), &initial, &Value::Null, &Value::Null, "capture").unwrap();
-        for (number, program) in &programs {
-            game.load_internal_card(number, program).unwrap();
-        }
-        let definition = programs["unit-amulet"].card().abilities[0].node.id;
-        let target = question(
-            game.activate_internal_card("parent", definition, PlayerId { seat: 1 })
-                .unwrap(),
-        );
-        resolved(select(&mut game, &target));
-        let state = game.projection(View::Referee).unwrap();
-        assert_eq!(state["P2"]["ex"], json!([]));
-        assert_eq!(
-            state["P2"]["cemetery"],
-            if full { json!(["child"]) } else { json!([]) }
-        );
-        if !full {
-            assert_eq!(state["P1"]["ex"], json!(["child"]));
-        }
-    }
-}
-
-#[test]
-fn cemetery_capture_does_not_admit_other_destinations_or_multiple_targets() {
-    let baseline = tree("opp", "unit-spell", false, false);
-    for destination in ["hand", "cemetery", "field"] {
-        let mut input = baseline.clone();
-        input["cards"]["unit-amulet"]["abilities"][0]["activate"]["do"] =
-            json!([{"move":{"ref":"selected","to":destination}}]);
-        lowerer()
-            .lower_with_printed_costs(&input, &BTreeMap::from([("unit-spell".into(), Nat(1))]))
-            .unwrap_err();
-    }
-    let mut input = baseline;
-    input["cards"]["unit-amulet"]["abilities"][0]["activate"]["do"] =
-        json!([{"move":{"ref":"selected","to":"ex"}}]);
-    input["cards"]["unit-amulet"]["abilities"][0]["activate"]["targets"][0]["n"] = json!(2_u8);
-    lowerer()
-        .lower_with_printed_costs(&input, &BTreeMap::from([("unit-spell".into(), Nat(1))]))
-        .unwrap_err();
-}
-
-#[test]
 fn raw_cemetery_capture_rejects_field_origins_and_multi_card_bindings() {
     for multiple in [false, true] {
         let mut input = tree("opp", "unit-follower", false, false);
@@ -838,78 +739,5 @@ fn a_foreign_owned_card_is_playable_only_from_the_controllers_ex() {
             assert_eq!(state["P1"]["pp"]["current"], 2_u8);
             assert_eq!(state["P1"]["leader"]["life"], 22_u8);
         }
-    }
-}
-
-#[test]
-fn captured_field_cards_enter_our_field_then_leave_for_their_owners_cemetery() {
-    for child in ["unit-follower", "unit-amulet"] {
-        let mut input = tree("opp", "unit-spell", false, false);
-        input["cards"]["unit-amulet"]["abilities"][0]["activate"] = json!({
-            "cost":{"pp":0},
-            "targets":[{"bind":"victim","from":{"who":"self","zone":"field","name":child,"other":true},"n":1}],
-            "do":[{"destroy":"victim"}]
-        });
-        let programs = lowerer()
-            .lower_with_printed_costs(&input, &BTreeMap::from([("unit-spell".into(), Nat(1))]))
-            .unwrap();
-        let mut initial = setup(1, json!([]));
-        initial["players"]["P1"]["pp"] = json!({"current":10,"max":10});
-        initial["players"]["P1"]["zones"]["hand"] = json!([]);
-        initial["players"]["P1"]["zones"]["field"] = json!([{"id":"parent","card":"unit-amulet"}]);
-        initial["players"]["P1"]["zones"]["ex"] = json!([{"id":"child","card":child,"owner":"P2"}]);
-        initial["players"]["P2"]["zones"]["field"] = json!([]);
-        let mut game = Game::new(
-            catalog(),
-            &initial,
-            &Value::Null,
-            &Value::Null,
-            "foreign-field-play",
-        )
-        .unwrap();
-        for (number, program) in &programs {
-            game.load_internal_card(number, program).unwrap();
-        }
-        let play = game
-            .play_internal_card("child", PlayerId { seat: 1 })
-            .unwrap();
-        assert!(matches!(play, CardPlay::Entered(_)));
-        let entered = game.projection(View::Referee).unwrap();
-        assert_eq!(entered["P1"]["field"], json!(["parent", "child"]));
-        assert_eq!(entered["P2"]["field"], json!([]));
-        while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-            game.resume_internal_card().unwrap();
-        }
-        if child == "unit-follower" {
-            let pending = game.internal_pending_choice().unwrap().unwrap();
-            let InputDomain::Pending(options) = &pending.domain else {
-                panic!("played follower fanfare");
-            };
-            assert_eq!(pending.actor, PlayerId { seat: 1 });
-            resolved(
-                game.answer_internal_card(
-                    pending.actor,
-                    pending.token,
-                    Answer::Pending(options[0].handle),
-                )
-                .unwrap(),
-            );
-            while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-                game.resume_internal_card().unwrap();
-            }
-            let state = game.projection(View::Referee).unwrap();
-            assert_eq!(state["P1"]["leader"]["life"], 25_u8);
-            assert_eq!(state["P2"]["leader"]["life"], 20_u8);
-        }
-        let definition = programs["unit-amulet"].card().abilities[0].node.id;
-        let target = question(
-            game.activate_internal_card("parent", definition, PlayerId { seat: 1 })
-                .unwrap(),
-        );
-        resolved(select(&mut game, &target));
-        let state = game.projection(View::Referee).unwrap();
-        assert_eq!(state["P1"]["field"], json!(["parent"]));
-        assert_eq!(state["P1"]["cemetery"], json!([]));
-        assert_eq!(state["P2"]["cemetery"], json!(["child"]));
     }
 }

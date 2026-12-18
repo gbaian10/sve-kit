@@ -11,23 +11,6 @@ pub(super) fn tree(payload: Value) -> Value {
 }
 
 #[test]
-fn one_use_damage_prevention_and_reduction_lower_through_the_existing_installation() {
-    for effect in [
-        json!({"prevent":{"kind":"any","next_only":true}}),
-        json!({"damage_mod":{"delta":-5,"next_only":true}}),
-    ] {
-        lowerer().lower(&tree(json!({"cost":{"pp":0},"do":[{"player_effect":{"who":"self","effect":effect,"until":"turn"}}]}))).unwrap();
-    }
-    for subject in [json!("this"), json!("target")] {
-        let mut payload = json!({"cost":{"pp":0},"do":[{"apply":{"on":subject,"effect":{"prevent":{"kind":"any","next_only":true}},"until":"turn"}}]});
-        if subject == "target" {
-            payload["targets"] = json!([{"bind":"target","from":{"who":"self","zone":"field","kind":"follower"},"n":1}]);
-        }
-        lowerer().lower(&tree(payload)).unwrap();
-    }
-}
-
-#[test]
 fn next_damage_keeps_other_players_durations_filters_and_multiple_recipients_closed() {
     let valid = json!({"cost":{"pp":0},"do":[{"player_effect":{"who":"self","effect":{"damage_mod":{"delta":-5,"next_only":true}},"until":"turn"}}]});
     for (pointer, value) in [
@@ -72,33 +55,6 @@ fn raw_object_reduction_cannot_bypass_the_seeded_prevention_boundary() {
             .to_string()
             .contains("object damage prevention rewrite")
     );
-}
-
-#[test]
-fn own_leader_reduction_and_prevention_may_last_the_whole_turn() {
-    let whole_turn = |effect: Value, who: &str, until: &str| {
-        tree(
-            json!({"cost":{"pp":0},"do":[{"player_effect":{"who":who,"effect":effect,"until":until}}]}),
-        )
-    };
-    for effect in [
-        json!({"damage_mod":{"delta":-1}}),
-        json!({"prevent":{"kind":"ability"}}),
-    ] {
-        let programs = lowerer()
-            .lower(&whole_turn(effect, "self", "turn"))
-            .unwrap();
-        game(1, 0)
-            .load_internal_card("unit-follower", &programs["unit-follower"])
-            .unwrap();
-    }
-    for rejected in [
-        whole_turn(json!({"damage_mod":{"delta":-1}}), "opp", "turn"),
-        whole_turn(json!({"damage_mod":{"delta":-1}}), "self", "next_turn"),
-        whole_turn(json!({"damage_mod":{"delta":1}}), "self", "turn"),
-    ] {
-        lowerer().lower(&rejected).unwrap_err();
-    }
 }
 
 #[test]

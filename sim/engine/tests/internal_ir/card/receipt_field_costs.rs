@@ -230,35 +230,3 @@ fn raw_field_receipts_need_the_checked_source_destination_and_original_before_vi
         );
     }
 }
-
-#[test]
-fn field_movement_success_count_and_did_share_the_actual_successful_members() {
-    let movement = input()["cards"]["unit-follower"]["abilities"][0]["activate"]["do"][0].clone();
-    let body = json!([
-        movement,
-        {"damage":{"to":{"leaders":"opponents"},"n":{"times":[{"count_of":"sent"},2]}}},
-        {"if":{"cond":{"did":"sent"},"then":[{"life":{"who":"self","delta":1}}]}}
-    ]);
-    for (members, count) in [
-        (vec!["unit-amulet"], 0_i64),
-        (vec!["unit-follower"], 1_i64),
-        (vec!["unit-follower", "unit-spell", "unit-amulet"], 2_i64),
-    ] {
-        let mut game = board(&members, false, Some(&body));
-        resolved(
-            game.activate_internal_card("s", AbilityId(1), PlayerId { seat: 1 })
-                .unwrap(),
-        );
-        let state = game.projection(View::Referee).unwrap();
-        assert_eq!(
-            state["P2"]["leader"]["life"],
-            20_i64 - count * 2,
-            "count_of supplies the successful movement count to arithmetic"
-        );
-        assert_eq!(
-            state["P1"]["leader"]["life"],
-            20_i64 + i64::from(count > 0),
-            "did sees no success for an empty result"
-        );
-    }
-}

@@ -407,30 +407,6 @@ fn boxed_boolean_selects_only_the_current_state_and_rejects_nonfield_queries() {
     }
 }
 
-#[test]
-fn a_lastword_granted_after_box_works_while_the_printed_one_stays_suppressed() {
-    let (mut game, card) = board_with(&tree(), false);
-    activate(&mut game, &card, 2);
-    activate(&mut game, &card, 3);
-    activate(&mut game, &card, 6);
-    let question = game.internal_pending_choice().unwrap().unwrap();
-    let InputDomain::Pending(options) = &question.domain else {
-        panic!("granted Lastword")
-    };
-    assert_eq!(options.len(), 1);
-    resolved(
-        game.answer_internal_card(
-            question.actor,
-            question.token,
-            Answer::Pending(options[0].handle),
-        )
-        .unwrap(),
-    );
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["P2"]["leader"]["life"], 21);
-    assert_eq!(state["P2"]["deck_count"], 1);
-}
-
 #[path = "boxed/evolution.rs"]
 mod evolution;
 

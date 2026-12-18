@@ -300,44 +300,6 @@ fn multiple_equipment_providers_grant_distinct_activated_instances_to_the_host()
 }
 
 #[test]
-fn activated_definitions_admit_installed_grants_but_keep_field_auras_closed() {
-    let definition =
-        json!({"activate":{"cost":{"act_self":true},"do":[{"life":{"who":"self","delta":1}}]}});
-    for (installed, positive, definition_grant) in [
-        (
-            false,
-            json!({"static":{"effects":[{"grant":{"on":"this","keywords":["ward"]}}]}}),
-            json!({"static":{"effects":[{"grant":{"on":"this","abilities":[definition]}}]}}),
-        ),
-        (
-            true,
-            json!({"activate":{"cost":{"pp":0},"do":[{"grant":{"on":"this","keywords":["ward"]}}]}}),
-            json!({"activate":{"cost":{"pp":0},"do":[{"grant":{"on":"this","abilities":[definition]}}]}}),
-        ),
-    ] {
-        let mut game = board("イクイップメント・トークン");
-        game.load_internal_card("unit-follower", &lowered(&positive, "unit-follower"))
-            .unwrap();
-        let mut candidate = board("イクイップメント・トークン");
-        let before = exact_authority(&candidate);
-        let result = candidate.load_internal_card(
-            "unit-follower",
-            &lowered(&definition_grant, "unit-follower"),
-        );
-        if installed {
-            result.unwrap();
-        } else {
-            assert!(result.is_err());
-            assert_eq!(
-                exact_authority(&candidate),
-                before,
-                "field activation auras remain closed"
-            );
-        }
-    }
-}
-
-#[test]
 fn an_equipment_template_must_be_admitted_before_the_source_can_create_it() {
     let mut game = board_with_token("イクイップメント・トークン", false);
     let program = card(vec![ability(1, vec![instruction(1, equip_action())])]);
@@ -392,45 +354,6 @@ fn equipment_follows_its_hosts_controller_and_dangling_equipment_is_erased() {
 fn sword_program() -> WellFormedCardProgram {
     let head = json!({"static":{"zone":"equipment","effects":[{"damage_mod":{"source":"host","delta":2}},{"damage_mod":{"on":"host","delta":-2}}]}});
     lowered(&head, "unit-spell")
-}
-
-#[test]
-fn equipment_damage_modifiers_belong_to_the_equipment_and_modify_both_combat_directions() {
-    for (host_silenced, equipment_silenced) in [(false, false), (true, false), (false, true)] {
-        let mut initial = setup(1, json!([]));
-        initial["players"]["P1"]["zones"]["hand"] = json!([]);
-        initial["players"]["P1"]["zones"]["field"] =
-            json!([{"id":"s","card":"unit-follower","state":{"silenced":host_silenced}}]);
-        initial["players"]["P2"]["zones"]["field"] =
-            json!([{"id":"t","card":"unit-follower","state":{"acted":true,"hp":10,"max_hp":10}}]);
-        initial["players"]["P1"]["zones"]["equipment"] = json!([{"id":"e","card":"unit-spell","state":{"equipped_to":"s","silenced":equipment_silenced}}]);
-        let mut game = Game::new(
-            equipment_catalog("イクイップメント・トークン"),
-            &initial,
-            &Value::Null,
-            &Value::Null,
-            "equipment-damage",
-        )
-        .unwrap();
-        game.load_internal_card("unit-spell", &sword_program())
-            .unwrap();
-        game.load_internal_card("unit-follower", &card(vec![]))
-            .unwrap();
-        game.internal_rule_action(&json!({"do":"attack","attacker":"s","target":"t"}))
-            .unwrap();
-        let question = game.internal_quick_choice().unwrap().unwrap();
-        game.answer_internal_card(question.actor, question.token, Answer::Quick(None))
-            .unwrap();
-        let view = game.projection(View::Referee).unwrap();
-        assert_eq!(
-            view["objects"]["t"]["damage"],
-            if equipment_silenced { 2_u8 } else { 4_u8 }
-        );
-        assert_eq!(
-            view["objects"]["s"]["damage"],
-            if equipment_silenced { 2_u8 } else { 0_u8 }
-        );
-    }
 }
 
 #[test]

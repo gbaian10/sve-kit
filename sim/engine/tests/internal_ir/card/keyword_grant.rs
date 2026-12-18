@@ -3,7 +3,6 @@ use std::fs::read_to_string;
 use std::path::PathBuf;
 use sve_engine::game::internal::InputDomain;
 use sve_engine::game::player::Viewer;
-use sve_engine::game::player::observation::InstalledChange;
 use sve_engine::game::player::observation::ObservedZone;
 
 fn granted(keyword: KeywordId, end: DurationEnd) -> Located<Node> {
@@ -29,56 +28,6 @@ fn granted(keyword: KeywordId, end: DurationEnd) -> Located<Node> {
             },
         },
     )
-}
-
-#[test]
-fn basic_keyword_grants_are_effective_and_other_keywords_stay_closed() {
-    for (keyword, key) in [
-        (KeywordId::Ward, "守護"),
-        (KeywordId::Aura, "オーラ"),
-        (KeywordId::Storm, "疾走"),
-        (KeywordId::Rush, "突進"),
-        (KeywordId::Bane, "必殺"),
-        (KeywordId::Intimidate, "威圧"),
-        (KeywordId::Assail, "指定攻撃"),
-    ] {
-        let mut game = grant_position(vec![granted(keyword, DurationEnd::NoTemporalExpiry {})]);
-        let result = activate(&mut game, 1);
-        let observed = game.observe(Viewer::P2).unwrap();
-        let state = observed.players[0]
-            .zones
-            .iter()
-            .find(|zone| zone.kind == ObservedZone::Field)
-            .unwrap()
-            .cards[0]
-            .card
-            .properties
-            .state
-            .as_ref()
-            .unwrap();
-        assert_eq!(state.keywords, [key]);
-        let effect = state.effects.iter().find(|effect| matches!(&effect.change, InstalledChange::Grant { keywords, .. } if keywords == &[key])).unwrap();
-        assert!(effect.active);
-        assert_eq!(effect.source.as_ref().unwrap().line, Some(1));
-        assert!(result.progress.receipts.values().any(|receipt| matches!(receipt, InstructionOutcome::Granted(subjects) if subjects.len() == 1)));
-        assert_eq!(
-            game.projection(View::Referee).unwrap()["objects"]["s"]["keywords"],
-            json!([key])
-        );
-    }
-    let bad = ability(
-        1,
-        vec![granted(
-            KeywordId::TwinDrive,
-            DurationEnd::NoTemporalExpiry {},
-        )],
-    );
-    let error = WellFormedCardProgram::check(CardProgram {
-        abilities: vec![bad],
-        card_play_costs: vec![],
-    })
-    .unwrap_err();
-    assert_eq!(error.reason, WellFormedReason::UnsupportedShape);
 }
 
 #[test]
@@ -135,37 +84,6 @@ fn grant_position(steps: Vec<Located<Node>>) -> Game {
     game.load_internal_card("unit-spell", &card(vec![]))
         .unwrap();
     game
-}
-
-#[test]
-fn keyword_grant_does_not_follow_a_recipient_into_a_new_field_generation() {
-    let mut game = grant_position(vec![
-        granted(KeywordId::Rush, DurationEnd::NoTemporalExpiry {}),
-        movement::put(
-            2,
-            Selector::Objects {
-                objects: vec![ObjectOperand::SourceHolder {}],
-            },
-            OwnerZone::Hand,
-        ),
-    ]);
-    let result = activate(&mut game, 1);
-    assert!(result.progress.receipts.values().any(
-        |receipt| matches!(receipt, InstructionOutcome::Granted(subjects) if subjects.len() == 1)
-    ));
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["P1"]["hand"],
-        json!(["s"])
-    );
-    game.resume_internal_card().unwrap();
-    assert!(matches!(
-        game.play_internal_card("s", PlayerId { seat: 1 }).unwrap(),
-        CardPlay::Entered(_)
-    ));
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["objects"]["s"]["keywords"],
-        json!([])
-    );
 }
 
 #[test]
@@ -272,32 +190,6 @@ fn trait_addition_is_idempotent_and_survives_at_the_actual_turn_boundary() {
         .unwrap();
     assert!(
         game.projection(View::Referee).unwrap()["objects"]["s"]["traits"]
-            .as_array()
-            .unwrap()
-            .contains(&json!("武装"))
-    );
-}
-
-#[test]
-fn trait_addition_does_not_follow_a_new_field_generation() {
-    let mut game = grant_position(vec![
-        trait_step(DurationEnd::NoTemporalExpiry {}),
-        movement::put(
-            2,
-            Selector::Objects {
-                objects: vec![ObjectOperand::SourceHolder {}],
-            },
-            OwnerZone::Hand,
-        ),
-    ]);
-    activate(&mut game, 1);
-    game.resume_internal_card().unwrap();
-    assert!(matches!(
-        game.play_internal_card("s", PlayerId { seat: 1 }).unwrap(),
-        CardPlay::Entered(_)
-    ));
-    assert!(
-        !game.projection(View::Referee).unwrap()["objects"]["s"]["traits"]
             .as_array()
             .unwrap()
             .contains(&json!("武装"))

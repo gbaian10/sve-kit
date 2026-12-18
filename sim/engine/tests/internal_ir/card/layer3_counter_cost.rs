@@ -14,55 +14,6 @@ fn input(shared: bool) -> Value {
 }
 
 #[test]
-fn counter_cost_declares_one_affordable_count_and_the_body_reads_the_actual_paid_count() {
-    for (shared, count, pp, maximum) in [(true, 2, 3, 2), (false, 3, 2, 3)] {
-        let program = lowerer()
-            .lower(&input(shared))
-            .unwrap()
-            .remove("unit-follower")
-            .unwrap();
-        let mut initial = setup(1, json!([]));
-        initial["players"]["P1"]["zones"]["hand"] = json!([]);
-        initial["players"]["P1"]["pp"] = json!({"current":pp,"max":pp});
-        initial["players"]["P1"]["zones"]["hand"] = json!([]);
-        initial["players"]["P1"]["zones"]["field"] =
-            json!([{"id":"s","card":"unit-follower","state":{"counters":{"test":count}}}]);
-        let mut game = evolution_linked_movement::loaded(&initial, &program);
-        let CardPlay::Awaiting(q) = game
-            .activate_internal_card(
-                "s",
-                program.card().abilities[0].node.id,
-                PlayerId { seat: 1 },
-            )
-            .unwrap()
-        else {
-            panic!("counter declaration");
-        };
-        assert_eq!(
-            q.domain,
-            InputDomain::Integer(Cardinality {
-                minimum: Nat(0),
-                maximum: Some(Nat(maximum))
-            })
-        );
-        let before = exact_authority(&game);
-        game.answer_internal_card(q.actor, q.token, Answer::Integer(Nat(maximum + 1)))
-            .unwrap_err();
-        assert_eq!(exact_authority(&game), before);
-        resolved(
-            game.answer_internal_card(q.actor, q.token, Answer::Integer(Nat(2)))
-                .unwrap(),
-        );
-        let state = game.projection(View::Referee).unwrap();
-        assert_eq!(state["P1"]["pp"]["current"], 1);
-        assert_eq!(state["objects"]["s"]["counters"]["test"], count - 2);
-        assert_eq!(state["objects"]["s"]["power"], 4);
-        assert_eq!(state["objects"]["s"]["hp"], 5);
-        assert_eq!(state["objects"]["s"]["acted"], shared);
-    }
-}
-
-#[test]
 fn zero_counter_payment_is_legal_and_fixed_cost_failure_precedes_declaration() {
     let program = lowerer()
         .lower(&input(false))

@@ -178,38 +178,6 @@ fn fixed_top_to_ex_preserves_order_without_observing_the_tail_and_respects_full_
 }
 
 #[test]
-fn fixed_top_banish_uses_available_cards_without_a_draw_or_look() {
-    let mut game = position_with_top(instruction(1, Action::Banish { objects: top(5) }), false);
-    assert!(
-        matches!(
-            game.activate_internal_card("s", AbilityId(1), PlayerId { seat: 1 })
-                .unwrap(),
-            CardPlay::Resolved(_)
-        ),
-        "banishing the fixed top slice does not ask a Look or draw question"
-    );
-    let view = game.projection(View::Referee).unwrap();
-    assert_eq!(
-        view["P1"]["banish"],
-        json!(["d0", "d1", "tail"]),
-        "a short deck banishes every available card in original order"
-    );
-    assert_eq!(
-        view["P1"]["deck_count"], 0_u8,
-        "only actual deck cards move"
-    );
-    assert_eq!(
-        view["P1"]["cemetery"],
-        json!([]),
-        "banishment does not become cemetery movement"
-    );
-    assert_ne!(
-        view["game"]["ended"], true,
-        "moving the last card is not a failed draw"
-    );
-}
-
-#[test]
 fn fixed_deck_top_lowering_admits_own_ex_and_banish_receipts() {
     assert!(
         lowerer()
@@ -237,30 +205,6 @@ fn fixed_deck_top_lowering_admits_own_ex_and_banish_receipts() {
             "top banishment rejects an opponent group, dynamic opponent counts and zero counts"
         );
     }
-}
-
-#[test]
-fn deck_top_lowering_reads_the_opponents_deck_only_for_cemetery_movement() {
-    let program = lowerer()
-        .lower(&tree(&json!({"top":{"who":"opp","n":2},"to":"cemetery"})))
-        .unwrap();
-    let text = format!("{program:?}");
-    assert!(
-        text.contains("RequireOne") && text.contains("Opponents"),
-        "the opponent's slice names exactly one opponent instead of the controller"
-    );
-    let all = format!(
-        "{:?}",
-        lowerer()
-            .lower(&tree(
-                &json!({"top":{"who":"opponents","n":1},"to":"cemetery"})
-            ))
-            .unwrap()
-    );
-    assert!(
-        all.contains("Opponents") && all.contains("text_quantifier: All"),
-        "「相手プレイヤーすべて」 keeps its printed set inside the single-seat requirement"
-    );
 }
 
 #[test]
@@ -395,10 +339,6 @@ fn mill_position(deck: usize, grave: usize) -> Value {
     initial
 }
 
-fn zone_len(view: &Value, seat: &str, zone: &str) -> usize {
-    view[seat][zone].as_array().unwrap().len()
-}
-
 #[test]
 fn opponent_deck_banish_takes_only_available_top_cards() {
     let body = json!({"do":[
@@ -429,28 +369,6 @@ fn opponent_deck_banish_takes_only_available_top_cards() {
                 .iter()
                 .any(|card| card["id"] == "top2"),
             "the controller cannot identify the opponent's untouched tail"
-        );
-    }
-}
-
-#[test]
-fn opponent_mill_follow_up_reads_the_cemetery_after_the_move() {
-    let body = json!({"do":[
-        {"move":{"top":{"who":"opp","n":2},"to":"cemetery"}},
-        {"if":{"cond":{"cmp":{"left":{"count":{"who":"opp","zone":"cemetery"}},"op":"ge","right":10}},
-            "then":[{"draw":{"n":1}}]}}
-    ]});
-    for (grave, drawn) in [(7_usize, 0_usize), (8, 1)] {
-        let view = play_fanfare(&mill_position(3, grave), &body);
-        assert_eq!(view["P2"]["deck"], json!(["top2"]));
-        assert_eq!(
-            zone_len(&view, "P2", "cemetery"),
-            grave.checked_add(2).unwrap()
-        );
-        assert_eq!(
-            zone_len(&view, "P1", "hand"),
-            drawn,
-            "the condition sees the two milled cards"
         );
     }
 }

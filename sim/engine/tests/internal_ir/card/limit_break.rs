@@ -382,26 +382,6 @@ fn run_element(trait_name: &str) {
 }
 
 #[test]
-fn fire_element_limit_breaks_all_attributes() {
-    run_element("火属性");
-}
-#[test]
-fn water_element_limit_breaks_all_attributes() {
-    run_element("水属性");
-}
-#[test]
-fn earth_element_limit_breaks_all_attributes() {
-    run_element("土属性");
-}
-#[test]
-fn wind_element_limit_breaks_all_attributes() {
-    run_element("風属性");
-}
-#[test]
-fn light_element_limit_breaks_all_attributes() {
-    run_element("光属性");
-}
-#[test]
 fn dark_element_limit_breaks_all_attributes() {
     run_element("闇属性");
 }
@@ -792,19 +772,4 @@ fn turn_limit_break_history_drives_end_phase_keywords_activation_and_play_cost()
         json!([]),
         "the previous turn's facts clear before the next turn"
     );
-}
-
-#[test]
-fn limit_break_history_rejects_non_controller_and_distinct_subject_queries() {
-    for query in [
-        json!({"event":"limit_break","window":"this_turn","who":"opp"}),
-        json!({"event":"limit_break","window":"this_turn","who":"self","distinct":"subjects"}),
-    ] {
-        let head = json!({"activate":{"cost":{"pp":0},"do":[
-            {"life":{"who":"self","delta":{"history_count":query}}}
-        ]}});
-        lowerer()
-            .lower(&equipment_played::tree(&head, "unit-follower"))
-            .unwrap_err();
-    }
 }

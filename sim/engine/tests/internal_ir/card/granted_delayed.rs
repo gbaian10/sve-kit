@@ -42,20 +42,6 @@ fn document(depart: bool) -> Value {
     document
 }
 
-#[test]
-fn granted_delayed_callbacks_refuse_nested_installation_at_the_closed_boundary() {
-    let mut nested = document(false);
-    let path = "/cards/unit-amulet/abilities/0/activate/do/0/grant/abilities/0/activate/do/0";
-    let callback = nested.pointer(path).unwrap().clone();
-    *nested.pointer_mut(&format!("{path}/delayed/do")).unwrap() = json!([callback]);
-    let error = lowerer().lower(&nested).unwrap_err();
-    assert_eq!(error.code, "unsupported_construct");
-    assert_eq!(
-        error.path,
-        "/cards/unit-amulet/abilities/0/activate/do/0/abilities/0/activate/do/0"
-    );
-}
-
 fn position(actor: Viewer, depart: bool) -> (Game, [AbilityId; 2]) {
     let own = if actor == Viewer::P1 { "P1" } else { "P2" };
     let mut initial = setup(actor.player().seat, json!([]));

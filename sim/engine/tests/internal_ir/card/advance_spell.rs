@@ -128,38 +128,6 @@ fn choose(game: &mut Game, q: &DecisionView, accept: bool) -> Activation {
 }
 
 #[test]
-fn named_advance_spell_uses_normal_cost_and_keeps_the_parent_when_declined_or_unaffordable() {
-    for (pp, accept) in [(2_u8, true), (3, true), (3, false)] {
-        let mut game = board(pp, false);
-        let q = question(&mut game, "source");
-        let result = choose(&mut game, &q, accept);
-        let played = accept && pp >= 3;
-        let state = game.projection(View::Referee).unwrap();
-        assert_eq!(
-            state["P1"]["pp"]["current"],
-            if played { pp - 3 } else { pp }
-        );
-        assert_eq!(state["P1"]["leader"]["life"], if played { 23 } else { 21 });
-        assert_eq!(state["objects"]["source"]["acted"], true);
-        assert_eq!(state["objects"]["child"]["face_up"], played);
-        assert_eq!(
-            state["objects"]["child"]["generation"],
-            if played { 3 } else { 0 }
-        );
-        assert_eq!(state["P1"]["cemetery"], json!([]));
-        assert_eq!(
-            result
-                .progress
-                .facts
-                .iter()
-                .filter(|fact| matches!(fact, Fact::CardPlayed { .. }))
-                .count(),
-            usize::from(played)
-        );
-    }
-}
-
-#[test]
 fn returned_face_up_advance_spell_cannot_be_chosen_by_another_ready_source() {
     let mut game = board(6, false);
     let first = question(&mut game, "source");

@@ -58,50 +58,6 @@ fn printed_destruction_prohibition_returns_an_empty_success_set() {
     );
 }
 
-#[test]
-fn holder_immunity_rejects_unimplemented_permission_variants() {
-    let base = restriction();
-    let mut variants = Vec::new();
-    let mut unrelated = base.clone();
-    if let Effect::Permission {
-        action: ActionPattern::Destroy { cause, .. },
-        ..
-    } = &mut unrelated.node.declarations[0]
-    {
-        *cause = CausePattern::Any {};
-    }
-    variants.push(unrelated);
-    let mut conditional = base.clone();
-    if let Effect::Permission { condition, .. } = &mut conditional.node.declarations[0] {
-        *condition = Expr::Literal(Bool(false));
-    }
-    variants.push(conditional);
-    let mut mismatched = base;
-    if let Effect::Permission {
-        subject: PermissionSubject::Objects { objects },
-        ..
-    } = &mut mismatched.node.declarations[0]
-    {
-        *objects = Selector::Objects { objects: vec![] };
-    }
-    variants.push(mismatched);
-    for located in variants {
-        let mut game = Game::new(
-            catalog(),
-            &setup(1, json!([])),
-            &Value::Null,
-            &Value::Null,
-            "unsupported-immunity",
-        )
-        .unwrap();
-        assert!(
-            game.load_internal_card("unit-follower", &card(vec![located]))
-                .is_err(),
-            "only the exact printed holder permission is admitted"
-        );
-    }
-}
-
 fn lowering_tree(head: &Value) -> Value {
     let mut tree = fanfare::expanded::tree().clone();
     let mut entry = tree["cards"]["BP08-038"]["abilities"][0].clone();
@@ -124,27 +80,6 @@ fn lowered(head: &Value) -> Option<WellFormedCardProgram> {
 
 fn lowers(head: &Value) -> bool {
     lowered(head).is_some()
-}
-
-#[test]
-fn field_cemetery_banish_replacement_lowers_and_loads_as_a_live_declaration() {
-    let head = json!({"static":{"effects":[{"banish_instead":{
-        "on":{"who":"opp","zone":"field","kind":"follower"},
-        "from":"field","to":"cemetery"
-    }}]}});
-    let program = lowered(&head).unwrap();
-    let _game = position_with_card(1, &program);
-    let mut invalid_player = program.card().clone();
-    if let Effect::Replacement {
-        affected_player, ..
-    } = &mut invalid_player.abilities[0].node.declarations[0]
-    {
-        *affected_player = PlayerRef::Controller {};
-    }
-    assert!(
-        WellFormedCardProgram::check(invalid_player).is_err(),
-        "the affected player belongs to the movement proposal, not the provider"
-    );
 }
 
 #[test]

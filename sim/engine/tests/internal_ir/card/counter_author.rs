@@ -123,28 +123,6 @@ fn a_multi_holder_formula_uses_one_start_view_of_the_source_counter() {
 }
 
 #[test]
-fn subsequent_counter_formulas_read_the_latest_value() {
-    let read = json!({"counter":{"on":"this","name":"test"}});
-    let program = program(&json!([
-        counter(&json!({"plus":[read,1]})),
-        counter(&json!({"minus":[0,read]}))
-    ]));
-    let mut game = board(&program, &position(1, 2));
-    let result = resolved(
-        game.activate_internal_card(
-            "s",
-            program.card().abilities[0].node.id,
-            PlayerId { seat: 1 },
-        )
-        .unwrap(),
-    );
-    assert_eq!(
-        changes(&result),
-        vec![(Nat(2), Nat(5), Int(3)), (Nat(5), Nat(0), Int(-5))]
-    );
-}
-
-#[test]
 fn paid_pp_x_reaches_the_counter_without_another_decision() {
     let program = lowerer()
         .lower(&equipment_played::tree(

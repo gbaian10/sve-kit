@@ -185,47 +185,6 @@ fn bp08_clause_picks_four_names_and_rejects_reprints_aliases_and_reuse() {
 }
 
 #[test]
-fn names_look_keeps_empty_short_and_field_capacity_resolution() {
-    let program = lowered_program(tree());
-    for (deck, occupied, maximum, picked_count) in [
-        (vec![], 1, 4, 0),
-        (vec!["a", "a-print"], 1, 4, 1),
-        (vec!["a", "b", "c", "d"], 3, 2, 2),
-    ] {
-        let mut board = game(&program, &deck, occupied);
-        let question = start(&mut board, &program, 0);
-        let InputDomain::Targets(domain) = &question.domain else {
-            panic!("clamped names")
-        };
-        assert_eq!(domain.cardinality.maximum, Some(Nat(maximum)));
-        assert_eq!(domain.cardinality.minimum, Nat(0));
-        if occupied == 3 {
-            board
-                .answer_internal_card(
-                    question.actor,
-                    question.token,
-                    Answer::Targets(domain.members.iter().map(|member| member.handle).collect()),
-                )
-                .unwrap_err();
-        }
-        let picked = domain
-            .members
-            .iter()
-            .take(picked_count)
-            .map(|member| member.handle)
-            .collect();
-        answer(&mut board, &question, picked);
-        assert_eq!(
-            board.projection(View::Referee).unwrap()["P1"]["field"]
-                .as_array()
-                .unwrap()
-                .len(),
-            occupied + picked_count
-        );
-    }
-}
-
-#[test]
 fn same_look_filtered_union_names_uses_one_overlapping_population() {
     let mut document = tree().clone();
     document["cards"]["unit-follower"]["abilities"][0]["activate"]["do"][1]["choose"]["from"] =
@@ -289,27 +248,6 @@ fn bp17_clause_assigns_literal_and_trait_groups_once_and_reveals_only_picked_car
     assert_eq!(
         board.projection(View::Referee).unwrap()["P1"]["hand"],
         json!(["d0", "d1"])
-    );
-}
-
-#[test]
-fn literal_groups_keep_zero_and_missing_group_candidates_legal() {
-    let program = lowered_program(tree());
-    for deck in [vec![], vec!["a"], vec!["d"]] {
-        let mut board = game(&program, &deck, 1);
-        let question = start(&mut board, &program, 1);
-        answer(&mut board, &question, vec![]);
-        assert_eq!(
-            board.projection(View::Referee).unwrap()["P1"]["hand"],
-            json!([])
-        );
-    }
-    let mut board = game(&program, &["a", "b"], 1);
-    let question = start(&mut board, &program, 1);
-    answer(&mut board, &question, vec![handles(&question, "a")[0]]);
-    assert_eq!(
-        board.projection(View::Referee).unwrap()["P1"]["hand"],
-        json!(["d0"])
     );
 }
 

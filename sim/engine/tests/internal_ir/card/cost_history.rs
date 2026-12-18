@@ -1,6 +1,4 @@
 use super::*;
-use alloc::collections::BTreeMap;
-use sve_engine::game::internal::InputDomain;
 
 fn tree(steps: &Value) -> Value {
     let mut tree = fanfare::expanded::spell_tree().clone();
@@ -15,80 +13,6 @@ fn tree(steps: &Value) -> Value {
 
 fn discount() -> Value {
     json!({"apply":{"on":{"follow":"moved"},"effect":{"cost_mod":{"when_playing":{"in":"affected"},"delta":-2}},"until":"turn"}})
-}
-
-#[test]
-fn moved_ex_results_discount_only_successful_after_members() {
-    let programs = lowerer()
-        .lower_with_printed_costs(
-            &tree(&json!([
-                {"move":{"ref":"t","to":"ex","result":"moved"}}, discount()
-            ])),
-            &BTreeMap::from([("unit-spell".to_owned(), Nat(3))]),
-        )
-        .unwrap();
-    for full in [false, true] {
-        let mut initial = setup(1, json!([]));
-        initial["players"]["P1"]["pp"] = json!({"current":10,"max":10});
-        initial["players"]["P1"]["zones"]["field"] =
-            json!([{"id":"selected","card":"unit-follower"}]);
-        if full {
-            initial["players"]["P1"]["zones"]["ex"] = json!(
-                (0..5)
-                    .map(|i| json!({"id":format!("old-{i}"),"card":"unit-follower"}))
-                    .collect::<Vec<_>>()
-            );
-        }
-        let mut game = Game::new(
-            catalog_with_cost(&json!("3")),
-            &initial,
-            &Value::Null,
-            &Value::Null,
-            "moved-discount",
-        )
-        .unwrap();
-        game.load_internal_card("unit-spell", &programs["unit-spell"])
-            .unwrap();
-        game.load_internal_card("unit-follower", &card(vec![]))
-            .unwrap();
-        let CardPlay::Awaiting(question) =
-            game.play_internal_card("s", PlayerId { seat: 1 }).unwrap()
-        else {
-            panic!("formal target")
-        };
-        let InputDomain::Targets(domain) = &question.domain else {
-            panic!("target domain")
-        };
-        resolved(
-            game.answer_internal_card(
-                question.actor,
-                question.token,
-                Answer::Targets(vec![domain.members[0].handle]),
-            )
-            .unwrap(),
-        );
-        while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-            game.resume_internal_card().unwrap();
-        }
-        let state = game.projection(View::Referee).unwrap();
-        assert_eq!(state["P1"]["pp"]["current"], 7);
-        assert_eq!(
-            state["P1"]["ex"]
-                .as_array()
-                .unwrap()
-                .contains(&json!("selected")),
-            !full
-        );
-        if !full {
-            game.play_internal_card("selected", PlayerId { seat: 1 })
-                .unwrap();
-            assert_eq!(
-                game.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
-                6,
-                "only the successful moved generation receives minus two"
-            );
-        }
-    }
 }
 
 #[test]

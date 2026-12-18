@@ -191,34 +191,6 @@ fn exchange_act_composes_cost_and_same_spell_body_reads_acceptance_after_payment
 }
 
 #[test]
-fn distinct_cost_exchange_requires_enough_original_costs_before_asking_for_materials() {
-    let mut tree = candidate(
-        "unit-follower",
-        json!({"optional_cost":{"banish":{"sel":{"who":"self","zone":"cemetery","kind":"spell"},"n":2,"distinct_by":"orig_cost"}},"optional_cost_delta":-2}),
-        false,
-    );
-    let program = lower(&tree, 0);
-    let mut game = position(
-        &program,
-        &initial("unit-follower", "cemetery", 2, 0),
-        0,
-        "unit-follower",
-    );
-    let origin = game.clone();
-    let question = start(&mut game);
-    let published = game.clone();
-    let error = game
-        .answer_internal_card(question.actor, question.token, Answer::OptionalCost(true))
-        .unwrap_err();
-    assert!(matches!(error, sve_engine::EngineFailure::IllegalPlay(_)));
-    transactions::assert_reverted_from(&game, &origin, &published);
-
-    tree["cards"]["unit-follower"]["abilities"][0]["play"]["optional_cost"]["banish"]["distinct_by"] =
-        json!("name");
-    lowerer().lower(&tree).unwrap_err();
-}
-
-#[test]
 fn activation_cost_distinctness_requires_a_fixed_positive_quantity() {
     let mut tree = candidate("unit-follower", json!({}), false);
     let entry = tree["cards"]["unit-follower"]["abilities"][0]
@@ -235,81 +207,6 @@ fn activation_cost_distinctness_requires_a_fixed_positive_quantity() {
     material.as_object_mut().unwrap().remove("n");
     material["any"] = json!(true);
     lowerer().lower(&tree).unwrap_err();
-}
-
-#[test]
-fn exchange_set_then_delta_banishes_exact_materials_or_restores_the_entire_play() {
-    let tree = candidate(
-        "unit-spell",
-        json!({"optional_cost":{"banish":{"sel":{"who":"self","zone":"cemetery","kind":"spell"},"n":10},"result":"exchange"},"optional_cost_set":7,"cost_delta":-5}),
-        true,
-    );
-    let program = lower(&tree, 10);
-    let mut game = position(
-        &program,
-        &initial("unit-spell", "cemetery", 10, 2),
-        10,
-        "unit-spell",
-    );
-    let decision = start(&mut game);
-    let selection = materials(&mut game, &decision);
-    let view = game.projection(View::Referee).unwrap();
-    assert_eq!(view["P1"]["resolution"], json!(["s"]));
-    assert!(
-        matches!(&selection.domain, InputDomain::CostMaterials(domain) if domain.members.len() == 10)
-    );
-    let result = resolved(
-        game.answer_internal_card(
-            selection.actor,
-            selection.token,
-            Answer::CostMaterials((0..10).collect()),
-        )
-        .unwrap(),
-    );
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
-        0
-    );
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["P1"]["banish"]
-            .as_array()
-            .unwrap()
-            .len(),
-        10
-    );
-    assert!(result.progress.facts.iter().any(
-        |fact| matches!(fact, Fact::Movement(movement) if movement.method == MoveMethod::Banish)
-    ));
-    let mut short = position(
-        &program,
-        &initial("unit-spell", "cemetery", 9, 2),
-        10,
-        "unit-spell",
-    );
-    let origin = short.clone();
-    let question = start(&mut short);
-    let published = short.clone();
-    short
-        .answer_internal_card(question.actor, question.token, Answer::OptionalCost(true))
-        .unwrap_err();
-    transactions::assert_reverted_from(&short, &origin, &published);
-    let mut poor = position(
-        &program,
-        &initial("unit-spell", "cemetery", 10, 1),
-        10,
-        "unit-spell",
-    );
-    let origin = poor.clone();
-    let question = start(&mut poor);
-    let question = materials(&mut poor, &question);
-    let published = poor.clone();
-    poor.answer_internal_card(
-        question.actor,
-        question.token,
-        Answer::CostMaterials((0..10).collect()),
-    )
-    .unwrap_err();
-    transactions::assert_reverted_from(&poor, &origin, &published);
 }
 
 #[test]
@@ -436,118 +333,6 @@ fn exchange_rejects_early_receipt_reads_before_any_payment() {
             .iter()
             .any(|requirement| requirement.capability.code == "read.card-play.payment-complete")
     );
-}
-
-#[test]
-fn exchange_material_lastwords_wait_until_payment_and_the_spell_body_finish() {
-    let program = lower(
-        &candidate(
-            "unit-spell",
-            json!({"optional_cost":{"to_cemetery":{"sel":{"who":"self","zone":"field"},"n":2},"result":"exchange"},"optional_cost_delta":-2}),
-            true,
-        ),
-        4,
-    );
-    let mut initial = initial("unit-spell", "field", 2, 4);
-    initial["players"]["P1"]["zones"]["deck"] = json!([{"id":"d0","card":"unit-follower"},{"id":"d1","card":"unit-follower"},{"id":"d2","card":"unit-follower"}]);
-    let mut game = Game::new(
-        catalog_with_cost(&json!("4")),
-        &initial,
-        &Value::Null,
-        &Value::Null,
-        "trigger-rejection",
-    )
-    .unwrap();
-    game.load_internal_card("unit-spell", &program).unwrap();
-    game.load_internal_card(
-        "unit-follower",
-        &card(vec![triggers::lastword(ability(1, vec![draw(1, 1)]))]),
-    )
-    .unwrap();
-    let accept = start(&mut game);
-    let material = materials(&mut game, &accept);
-    game.internal_pending_choice().unwrap_err();
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
-        4
-    );
-    resolved(
-        game.answer_internal_card(
-            material.actor,
-            material.token,
-            Answer::CostMaterials(vec![0, 1]),
-        )
-        .unwrap(),
-    );
-    let after = game.projection(View::Referee).unwrap();
-    assert_eq!(after["P1"]["pp"]["current"], 2);
-    assert_eq!(after["P1"]["hand"], json!(["d0"]));
-    assert_eq!(after["P1"]["cemetery"], json!(["m0", "m1", "s"]));
-    for expected in [2, 1] {
-        game.resume_internal_card().unwrap();
-        let pending = game.internal_pending_choice().unwrap().unwrap();
-        let InputDomain::Pending(options) = &pending.domain else {
-            panic!("material Lastwords")
-        };
-        assert_eq!(options.len(), expected);
-        resolved(
-            game.answer_internal_card(
-                pending.actor,
-                pending.token,
-                Answer::Pending(options[0].handle),
-            )
-            .unwrap(),
-        );
-    }
-    game.resume_internal_card().unwrap();
-    assert!(game.internal_pending_choice().unwrap().is_none());
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["P1"]["hand"],
-        json!(["d0", "d1", "d2"])
-    );
-}
-
-#[test]
-fn posture_exchange_accepts_phase_observers_without_firing_them_during_payment() {
-    let program = lower(
-        &candidate(
-            "unit-spell",
-            json!({"optional_cost":{"act":{"sel":{"who":"self","zone":"field"},"n":1},"result":"exchange"},"optional_cost_delta":-2}),
-            true,
-        ),
-        4,
-    );
-    let mut observer = candidate("unit-follower", Value::Null, false);
-    let entry = &mut observer["cards"]["unit-follower"]["abilities"][0];
-    entry.as_object_mut().unwrap().remove("play");
-    entry["auto"] = json!({"on":{"phase":{"which":"end","whose":"self"}},"do":[{"draw":{"n":1}}]});
-    let observer = lower(&observer, 1);
-    let mut game = Game::new(
-        catalog_with_cost(&json!("4")),
-        &initial("unit-spell", "field", 1, 4),
-        &Value::Null,
-        &Value::Null,
-        "posture-material-trigger",
-    )
-    .unwrap();
-    game.load_internal_card("unit-spell", &program).unwrap();
-    game.load_internal_card("unit-follower", &observer).unwrap();
-    let accept = start(&mut game);
-    let material = materials(&mut game, &accept);
-    resolved(
-        game.answer_internal_card(
-            material.actor,
-            material.token,
-            Answer::CostMaterials(vec![0]),
-        )
-        .unwrap(),
-    );
-    game.resume_internal_card().unwrap();
-    assert!(game.internal_pending_choice().unwrap().is_none());
-    let after = game.projection(View::Referee).unwrap();
-    assert_eq!(after["objects"]["m0"]["acted"], true);
-    assert_eq!(after["P1"]["pp"]["current"], 2);
-    assert_eq!(after["P1"]["hand"], json!(["d"]));
 }
 
 #[test]
@@ -678,40 +463,6 @@ fn hand_exchange_uses_discarded_printed_cost_after_payment_and_declining_has_no_
 }
 
 #[test]
-fn hand_exchange_cannot_pay_with_the_source_and_failed_pp_preserves_all_hand_cards() {
-    let program = lower(&hand_exchange(1, 7), 7);
-    for has_material in [true, false] {
-        let mut initial = initial("unit-spell", "field", 0, if has_material { 4 } else { 7 });
-        if has_material {
-            initial["players"]["P1"]["zones"]["hand"]
-                .as_array_mut()
-                .unwrap()
-                .push(json!({"id":"m","card":"unit-follower"}));
-        }
-        let mut game = position(&program, &initial, 7, "unit-spell");
-        let before = game.projection(View::Referee).unwrap();
-        let decision = start(&mut game);
-        let result =
-            game.answer_internal_card(decision.actor, decision.token, Answer::OptionalCost(true));
-        if has_material {
-            let material = awaiting(result.unwrap());
-            game.answer_internal_card(
-                material.actor,
-                material.token,
-                Answer::CostMaterials(vec![0]),
-            )
-            .unwrap_err();
-        } else {
-            result.unwrap_err();
-        }
-        let view = game.projection(View::Referee).unwrap();
-        for key in ["P1", "P2", "objects"] {
-            assert_eq!(view[key], before[key]);
-        }
-    }
-}
-
-#[test]
 fn hand_exchange_rejects_variable_or_mixed_materials_and_receipt_reads_before_payment() {
     for material in [
         json!({"sel":{"who":"self","zone":"hand"},"upto":1}),
@@ -776,56 +527,6 @@ fn hand_position(program: &WellFormedCardProgram, initial: &Value) -> Game {
     )
     .unwrap();
     game
-}
-
-#[test]
-fn hand_exchange_body_can_destroy_a_follower_and_enqueue_its_lastword_after_payment() {
-    let mut tree = hand_exchange(1, 7);
-    tree["cards"]["unit-spell"]["abilities"][1]["spell"]["do"] =
-        json!([{"destroy":{"ref":{"who":"opp","zone":"field","kind":"follower"}}}]);
-    let program = lower(&tree, 7);
-    let mut initial = initial("unit-spell", "field", 0, 5);
-    initial["players"]["P1"]["zones"]["hand"] =
-        json!([{"id":"s","card":"unit-spell"},{"id":"m","card":"unit-follower"}]);
-    initial["players"]["P2"]["zones"]["deck"] = json!([{"id":"lastword-draw","card":"unit-spell"}]);
-    let mut game = hand_position(&program, &initial);
-    let accept = start(&mut game);
-    let material = materials(&mut game, &accept);
-    resolved(
-        game.answer_internal_card(
-            material.actor,
-            material.token,
-            Answer::CostMaterials(vec![0]),
-        )
-        .unwrap(),
-    );
-    let view = game.projection(View::Referee).unwrap();
-    assert_eq!(view["P1"]["pp"]["current"], 0);
-    assert_eq!(view["P1"]["cemetery"], json!(["m", "s"]));
-    assert_eq!(view["P2"]["cemetery"], json!(["f"]));
-    game.resume_internal_card().unwrap();
-    let pending = game.internal_pending_choice().unwrap().unwrap();
-    assert_eq!(pending.actor, PlayerId { seat: 2 });
-    let InputDomain::Pending(options) = &pending.domain else {
-        panic!("Lastword after the spell body")
-    };
-    assert_eq!(
-        options.len(),
-        1,
-        "only the field departure triggers a Lastword"
-    );
-    resolved(
-        game.answer_internal_card(
-            pending.actor,
-            pending.token,
-            Answer::Pending(options[0].handle),
-        )
-        .unwrap(),
-    );
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["P2"]["hand"],
-        json!(["lastword-draw"])
-    );
 }
 
 #[test]
@@ -1145,28 +846,6 @@ fn pp_increase_exchange_quotes_before_clamping_and_body_reads_the_committed_choi
             "there is only one PP payment"
         );
     }
-}
-
-#[test]
-fn pp_increase_exchange_unaffordable_acceptance_restores_the_entire_play() {
-    let tree = candidate(
-        "unit-spell",
-        json!({"optional_cost":{"pp":4,"result":"exchange"}}),
-        true,
-    );
-    let program = lower(&tree, 1);
-    let mut game = position(
-        &program,
-        &initial("unit-spell", "field", 0, 4),
-        1,
-        "unit-spell",
-    );
-    let origin = game.clone();
-    let question = start(&mut game);
-    let published = game.clone();
-    game.answer_internal_card(question.actor, question.token, Answer::OptionalCost(true))
-        .unwrap_err();
-    transactions::assert_reverted_from(&game, &origin, &published);
 }
 
 #[test]

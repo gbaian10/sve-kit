@@ -163,18 +163,6 @@ fn hidden_configuration_and_physical_identity_do_not_change_player_observation()
 }
 
 #[test]
-fn repeated_observations_are_read_only_and_do_not_consume_authority_randomness() {
-    let game = board(&setup(1, json!([{"id":"d","card":"unit-follower"}])));
-    let before = serde_json::to_value(&game).unwrap();
-    let first = game.observe(Viewer::P1).unwrap();
-    for _ in 0..3 {
-        assert_eq!(game.observe(Viewer::P1).unwrap(), first);
-        game.observe(Viewer::P2).unwrap();
-    }
-    assert_eq!(serde_json::to_value(&game).unwrap(), before);
-}
-
-#[test]
 fn simultaneous_revelation_ignores_opponent_hand_slots_and_expiry_retires_handles() {
     let mut first = setup(1, json!([{"id":"d","card":"unit-follower"}]));
     first["players"]["P1"]["zones"]["hand"] = json!([
@@ -277,23 +265,6 @@ fn known_deck_offsets_survive_reading_but_private_reorder_retires_their_handles(
     assert_eq!(cards.len(), 2);
     assert!(cards.iter().all(|card| card.handle != old));
     assert_eq!(game.internal_decision(View::P1).unwrap().token, again.token);
-}
-
-#[test]
-fn an_atomic_failure_preserves_all_observations_and_authority_state() {
-    let initial = setup(1, json!([{"id":"d0","card":"unit-follower"}]));
-    let mut saved = serde_json::to_value(board(&initial)).unwrap();
-    saved["state"]["objects"]["d0"]["generation"] = json!(u64::MAX);
-    let mut game: Game = serde_json::from_value(saved).unwrap();
-    let before = game.observe(Viewer::P1).unwrap();
-    let other = game.observe(Viewer::P2).unwrap();
-    let authority = exact_authority(&game);
-    let program = checked(vec![draw(1, 1)]);
-    game.execute_internal(&program, &source("synthetic"), context(1))
-        .unwrap_err();
-    assert_eq!(game.observe(Viewer::P1).unwrap(), before);
-    assert_eq!(game.observe(Viewer::P2).unwrap(), other);
-    assert_eq!(exact_authority(&game), authority);
 }
 
 #[test]

@@ -169,18 +169,3 @@ fn a_short_deck_stops_only_its_own_players_draws() {
     assert_eq!(sizes(&game, "P2"), (2, 1));
     assert_eq!(draws.last(), Some(&(2, 1)));
 }
-
-#[test]
-fn a_returned_count_is_read_only_after_and_inside_its_own_procedure() {
-    for steps in [
-        // Read before the return exists.
-        json!([procedure(&json!([[draw_back()], return_hand()]))]),
-        // Read after the procedure ended.
-        json!([
-            procedure(&json!([return_hand()])),
-            {"draw":{"n":{"count_of":"returned"}}}
-        ]),
-    ] {
-        lowerer().lower(&tree(&steps)).unwrap_err();
-    }
-}

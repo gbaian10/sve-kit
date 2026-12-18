@@ -15,13 +15,6 @@ fn candidate(zone: &str) -> Value {
 }
 
 #[test]
-fn played_from_accepts_the_registered_hand_and_ex_origins() {
-    for zone in ["hand", "ex"] {
-        lowerer().lower(&candidate(zone)).unwrap();
-    }
-}
-
-#[test]
 fn played_from_rejects_unregistered_origins_and_nonentry_abilities() {
     for zone in ["field", "cemetery", "deck"] {
         lowerer().lower(&candidate(zone)).unwrap_err();

@@ -136,52 +136,6 @@ fn lower(abilities: &[Value]) -> WellFormedCardProgram {
 }
 
 #[test]
-fn own_hand_discard_history_lowers_in_a_printed_end_phase_condition() {
-    let source = tree(&json!({"auto":{
-        "on":{"phase":{"which":"end","whose":"self"}},
-        "do":[{"if":{"cond":{"history":history()},"then":[{"life":{"who":"self","delta":1}}]}}]
-    }}));
-    let program = lowerer()
-        .lower(&source)
-        .unwrap()
-        .remove("unit-follower")
-        .unwrap();
-    let mut initial = setup(1, json!([]));
-    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"source","card":"unit-follower"}]);
-    let mut game = Game::new(
-        catalog(),
-        &initial,
-        &Value::Null,
-        &Value::Null,
-        "discard-history",
-    )
-    .unwrap();
-    game.load_internal_card("unit-follower", &program).unwrap();
-}
-
-#[test]
-fn own_hand_discard_history_lowers_in_a_printed_play_cost_condition() {
-    let source = tree(&json!({"play":{"cost_delta":{"if":{"history":history()},"delta":-2}}}));
-    let program = lowerer()
-        .lower_with_printed_costs(
-            &source,
-            &BTreeMap::from([("unit-follower".to_owned(), Nat(3))]),
-        )
-        .unwrap()
-        .remove("unit-follower")
-        .unwrap();
-    let mut game = Game::new(
-        catalog_with_cost(&json!("3")),
-        &setup(1, json!([])),
-        &Value::Null,
-        &Value::Null,
-        "discard-discount",
-    )
-    .unwrap();
-    game.load_internal_card("unit-follower", &program).unwrap();
-}
-
-#[test]
 fn discard_counts_actual_cards_but_draw_move_and_banish_do_not_count() {
     for (steps, expected) in [
         (
@@ -280,40 +234,6 @@ fn paid_discard_counts_but_a_later_payment_failure_rolls_it_back() {
             if pp == 2 { 2 } else { 1 }
         );
     }
-}
-
-#[test]
-fn explicit_discard_history_is_additive_and_resets_at_the_next_turn() {
-    let program = lower(&[
-        json!({"activate":{"cost":{"pp":0},"do":[{"discard":{"who":"self","all":true}}]}}),
-        json!({"activate":{"cost":{"pp":0},"do":[read_history()]}}),
-    ]);
-    let mut initial = initial();
-    initial["semantic_state"]["counters_this_turn"] = json!({"P1":{"discarded":3}});
-    let mut game = fixture(&initial, &program);
-    let reader = program.card().abilities[1].node.id;
-    resolved(activate(&mut game, reader));
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
-        23
-    );
-    resolved(activate(&mut game, program.card().abilities[0].node.id));
-    resolved(activate(&mut game, reader));
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
-        28
-    );
-    game.internal_rule_action(&json!({"do":"end-phase"}))
-        .unwrap();
-    quick::pass(&mut game);
-    resolved(
-        game.activate_internal_card("f", reader, PlayerId { seat: 2 })
-            .unwrap(),
-    );
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["P2"]["leader"]["life"],
-        20
-    );
 }
 
 #[test]

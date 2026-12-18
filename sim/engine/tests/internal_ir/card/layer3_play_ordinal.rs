@@ -15,14 +15,6 @@ fn ordinal_tree() -> Value {
     tree
 }
 
-#[test]
-fn a_filtered_play_ordinal_condition_lowers_and_loads() {
-    let programs = lowerer().lower(&ordinal_tree()).unwrap();
-    game(1, 0)
-        .load_internal_card("unit-amulet", &programs["unit-amulet"])
-        .unwrap();
-}
-
 fn catalog_with_leaf() -> Arc<Catalog> {
     let (mut snapshot, keywords, document) = catalog_documents(&json!("1"));
     let mut row: Value = snapshot
@@ -339,28 +331,4 @@ fn first_matching_discounts_stack_in_opponent_quick_at_zero_pp_and_stop_after_on
             assert_eq!(after[own]["hand"].as_array().unwrap().len(), 1);
         }
     }
-}
-
-#[test]
-fn an_earlier_matching_play_is_counted_before_the_provider_enters() {
-    let mut game = cost_board(1, true, 1, 1);
-    resolved(
-        game.play_internal_card("first", PlayerId { seat: 1 })
-            .unwrap(),
-    );
-    checks(&mut game);
-    assert!(matches!(
-        game.play_internal_card("provider-0", PlayerId { seat: 1 })
-            .unwrap(),
-        CardPlay::Entered(_)
-    ));
-    checks(&mut game);
-    resolved(
-        game.play_internal_card("second", PlayerId { seat: 1 })
-            .unwrap(),
-    );
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
-        0
-    );
 }

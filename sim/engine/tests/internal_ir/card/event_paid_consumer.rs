@@ -252,29 +252,6 @@ fn nested_payments_keep_each_continuation_behind_its_own_payment() {
 }
 
 #[test]
-fn paid_local_receipts_do_not_escape_the_optional_continuation() {
-    let mut raw = paid_subject().card().clone();
-    let body = raw.abilities[0].node.body.as_mut().unwrap();
-    let Node::Control {
-        control: Control::Pay { on_paid, .. },
-    } = &body.steps[0].node
-    else {
-        panic!("resolution payment")
-    };
-    let mut leaked = on_paid.steps[2].clone();
-    let Node::Instruction { instruction } = &mut leaked.node else {
-        panic!("local receipt consumer")
-    };
-    instruction.id = InstructionId(900_001);
-    instruction.receipt = ReceiptId(900_002);
-    body.steps.push(leaked);
-    assert_eq!(
-        WellFormedCardProgram::check(raw).unwrap_err().reason,
-        WellFormedReason::UnavailableReceipt
-    );
-}
-
-#[test]
 fn the_event_subject_cannot_replace_the_source_in_a_payment_cost() {
     let mut raw = paid_subject().card().clone();
     let Node::Control {

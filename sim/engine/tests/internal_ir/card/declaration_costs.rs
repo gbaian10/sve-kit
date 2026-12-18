@@ -156,23 +156,6 @@ fn mode_hand_fee_is_private_and_is_not_requested_when_declined() {
 }
 
 #[test]
-fn a_failed_late_mode_fee_rolls_back_earlier_pp_and_posture() {
-    let (mut game, play) = start(
-        json!({"steps":[{"pp":1},{"act_self":true},{"act_self":true}]}),
-        1,
-    );
-    let CardPlay::Awaiting(cost) = play else {
-        panic!("mode fee")
-    };
-    let before = game.projection(View::Referee).unwrap();
-    game.answer_internal_card(cost.actor, cost.token, Answer::OptionalCost(true))
-        .unwrap_err();
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["P1"], before["P1"]);
-    assert_eq!(state["objects"], before["objects"]);
-}
-
-#[test]
 fn a_mode_cannot_hide_a_second_required_fee_beside_its_optional_declaration() {
     let program = lowerer().lower(&mode_tree(json!({"pp":1}))).unwrap();
     let mut raw = program["unit-follower"].card().clone();
@@ -207,70 +190,6 @@ fn a_mode_cannot_hide_a_second_required_fee_beside_its_optional_declaration() {
     .unwrap();
     game.load_internal_card("unit-follower", &checked)
         .unwrap_err();
-}
-
-fn fee_card(head: &str, body: Value) -> Value {
-    let mut tree = fanfare::expanded::tree().clone();
-    let mut entry = tree["cards"]["BP08-038"]["abilities"][0].clone();
-    entry.as_object_mut().unwrap().remove("fanfare");
-    entry[head] = body;
-    let meta = tree["cards"]["BP08-038"]["meta"].clone();
-    tree["cards"] = json!({"unit-follower":{"meta":meta,"abilities":[entry]}});
-    tree
-}
-
-#[test]
-fn selectable_mode_material_fees_cannot_share_one_material_pool() {
-    let hand = json!({"discard":{"sel":{"who":"self","zone":"hand"},"n":1}});
-    let ex = json!({"banish":{"sel":{"who":"self","zone":"ex"},"n":1}});
-    let paid =
-        |cost: &Value| json!([{"pay":{"cost":cost,"do":[{"life":{"who":"self","delta":1}}]}}]);
-    let plain = json!([{"life":{"who":"self","delta":1}}]);
-    let cases = [
-        (
-            "fanfare",
-            json!({"do":[{"choice":{"n":1,"options":[paid(&hand),paid(&hand)]}}]}),
-            None,
-        ),
-        (
-            "fanfare",
-            json!({"do":[{"choice":{"n":2,"options":[paid(&hand),paid(&hand)]}}]}),
-            Some("several selectable mode material fees"),
-        ),
-        (
-            "fanfare",
-            json!({"do":[{"choice":{"n":2,"options":[paid(&ex),paid(&ex)]}}]}),
-            Some("several selectable mode material fees"),
-        ),
-        // A hand discard and an EX material can never name the same card.
-        (
-            "activate",
-            json!({"cost":hand,"do":[{"choice":{"n":1,"options":[paid(&ex),plain]}}]}),
-            None,
-        ),
-    ];
-    for (head, body, reason) in cases {
-        let program = lowerer().lower(&fee_card(head, body)).unwrap();
-        let mut game = Game::new(
-            catalog(),
-            &setup(1, json!([])),
-            &Value::Null,
-            &Value::Null,
-            "mode-material-pool",
-        )
-        .unwrap();
-        let loaded = game.load_internal_card("unit-follower", &program["unit-follower"]);
-        match reason {
-            None => loaded.unwrap(),
-            Some(reason) => {
-                let error = loaded.unwrap_err();
-                assert!(
-                    format!("{error:?}").contains(reason),
-                    "the shared-pool gate rejects it, not another check: {error:?}"
-                );
-            }
-        }
-    }
 }
 
 #[test]

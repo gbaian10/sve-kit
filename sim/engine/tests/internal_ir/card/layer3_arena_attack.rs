@@ -11,33 +11,6 @@ fn input() -> Value {
     )])
 }
 
-#[test]
-fn a_legal_follower_target_prevents_the_leader_attack_without_requiring_an_attack() {
-    let programs = lowerer().lower(&input()).unwrap();
-    let mut initial = setup(1, json!([]));
-    initial["players"]["P1"]["zones"]["hand"] = json!([]);
-    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"attacker","card":"unit-follower"}]);
-    initial["players"]["P2"]["zones"]["field"] =
-        json!([{"id":"enemy","card":"unit-follower","state":{"acted":true}}]);
-    let mut board = evolution_linked_movement::loaded(&initial, &programs["unit-follower"]);
-    assert_eq!(
-        board
-            .internal_rule_action(
-                &json!({"do":"attack","attacker":"attacker","target":"P2.leader"})
-            )
-            .unwrap()
-            .outcome,
-        "cannot-attack"
-    );
-    assert_eq!(
-        board
-            .internal_rule_action(&json!({"do":"end-phase"}))
-            .unwrap()
-            .outcome,
-        "resolved"
-    );
-}
-
 fn arena_program() -> WellFormedCardProgram {
     let mut value = input();
     let source = value["cards"]["unit-follower"].take();

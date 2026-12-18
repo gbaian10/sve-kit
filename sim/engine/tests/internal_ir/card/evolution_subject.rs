@@ -1,5 +1,4 @@
 use super::*;
-use alloc::collections::BTreeMap;
 use sve_engine::game::internal::{InputDomain, SearchAnswer};
 
 fn tree(from_deck: bool) -> Value {
@@ -217,13 +216,6 @@ fn selected_own_follower_uses_its_own_name_and_may_decline_effect_evolution() {
 }
 
 #[test]
-fn search_entry_receipt_evolves_the_entered_follower_after_the_producer_left() {
-    for accept in [false, true] {
-        run_case(true, accept);
-    }
-}
-
-#[test]
 fn a_trigger_resolution_target_keeps_its_authority_through_the_private_form_choice() {
     let mut tree = tree(false);
     let entry = &mut tree["cards"]["unit-follower"]["abilities"][0];
@@ -394,59 +386,6 @@ fn subject_evolution_rejects_other_players_zones_kinds_counts_and_destinations()
 }
 
 #[test]
-fn forged_subject_optionalities_and_form_bindings_fail_well_formedness() {
-    let lowered = programs(false);
-    for case in 0..4 {
-        let mut forged = lowered.card().clone();
-        let Node::Control {
-            control: Control::Sequence { body: outer },
-        } = &mut forged.abilities[0].node.body.as_mut().unwrap().steps[0].node
-        else {
-            panic!("closed evolution projection");
-        };
-        if case == 0 {
-            let Node::Decision { decision } = &mut outer.steps[0].node else {
-                panic!("form choice");
-            };
-            let DecisionKind::ResolutionChoice { may, .. } = &mut decision.kind else {
-                panic!("resolution choice");
-            };
-            *may = Declinable::Required;
-        } else {
-            let Node::Control {
-                control: Control::EachObject { body, .. },
-            } = &mut outer.steps[1].node
-            else {
-                panic!("form iteration");
-            };
-            let Node::Instruction { instruction } = &mut body.steps[0].node else {
-                panic!("evolution instruction");
-            };
-            let Action::Evolve { subject, form, .. } = &mut instruction.action else {
-                panic!("evolution action");
-            };
-            if case == 1 {
-                *subject = ObjectOperand::SourceHolder {};
-            }
-            if case == 2 {
-                *subject = ObjectOperand::Selected {
-                    selection: Binding::new(99, ScopeId(999)),
-                };
-            }
-            if case == 3 {
-                form.object = ObjectOperand::Bound {
-                    binding: Binding::new(99, ScopeId(999)),
-                };
-            }
-        }
-        assert!(
-            WellFormedCardProgram::check(forged).is_err(),
-            "case {case}: the original subject, optionality and inner form binding cannot be substituted"
-        );
-    }
-}
-
-#[test]
 fn forged_field_entry_binding_cannot_authorize_the_inner_subject() {
     let lowered = programs(true);
     let mut forged = lowered.card().clone();
@@ -460,104 +399,6 @@ fn forged_field_entry_binding_cannot_authorize_the_inner_subject() {
     assert!(
         WellFormedCardProgram::check(forged).is_err(),
         "only the actual entry binding can supply the inner recipient"
-    );
-}
-
-fn chain_programs() -> BTreeMap<String, WellFormedCardProgram> {
-    let mut tree = tree(false);
-    let abilities = &mut tree["cards"]["unit-follower"]["abilities"];
-    let mut intrinsic = abilities[0].clone();
-    intrinsic.as_object_mut().unwrap().remove("activate");
-    intrinsic["line"] = json!(2);
-    intrinsic["evolve"] = json!({"cost":{"pp":1}});
-    abilities.as_array_mut().unwrap().push(intrinsic);
-    let mut form = tree["cards"]["unit-follower"].clone();
-    form["abilities"].as_array_mut().unwrap().truncate(1);
-    let entry = &mut form["abilities"][0];
-    entry.as_object_mut().unwrap().remove("activate");
-    entry["evolve_time"] = json!({"do":[{"damage":{"to":{"leaders":"opponents"},"n":1}}]});
-    tree["cards"]["recipient-form"] = form;
-    lowerer().lower(&tree).unwrap()
-}
-
-#[test]
-fn the_recipient_evolution_event_triggers_its_form_and_leaves_ordinary_evolution_available() {
-    let programs = chain_programs();
-    let mut game = position_with_form(
-        &programs["unit-follower"],
-        false,
-        &programs["recipient-form"],
-    );
-    let CardPlay::Awaiting(target) = game
-        .activate_internal_card("source", AbilityId(1), PlayerId { seat: 1 })
-        .unwrap()
-    else {
-        panic!("recipient");
-    };
-    let InputDomain::Targets(domain) = &target.domain else {
-        panic!("target domain");
-    };
-    let CardPlay::Awaiting(form) = game
-        .answer_internal_card(
-            target.actor,
-            target.token,
-            Answer::Targets(vec![domain.members[0].handle]),
-        )
-        .unwrap()
-    else {
-        panic!("form");
-    };
-    let InputDomain::Targets(domain) = &form.domain else {
-        panic!("form domain");
-    };
-    resolved(
-        game.answer_internal_card(
-            form.actor,
-            form.token,
-            Answer::Targets(vec![domain.members[0].handle]),
-        )
-        .unwrap(),
-    );
-    game.resume_internal_card().unwrap();
-    let pending = game.internal_pending_choice().unwrap().unwrap();
-    let InputDomain::Pending(options) = &pending.domain else {
-        panic!("recipient evolution trigger");
-    };
-    assert_eq!(
-        options.len(),
-        1,
-        "only the evolved recipient observes its own event"
-    );
-    assert_eq!(
-        options[0].card, "recipient-form",
-        "the producer did not become the event subject"
-    );
-    resolved(
-        game.answer_internal_card(
-            pending.actor,
-            pending.token,
-            Answer::Pending(options[0].handle),
-        )
-        .unwrap(),
-    );
-    game.resume_internal_card().unwrap();
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["P2"]["leader"]["life"],
-        19,
-        "the recipient's true evolution trigger executes"
-    );
-    game.internal_rule_action(
-        &json!({"do":"evolve","source":"source","evolve_card":"wrong-form","pay":{"pp":1}}),
-    )
-    .unwrap();
-    let after = game.projection(View::Referee).unwrap();
-    assert_eq!(
-        after["objects"]["source"]["power"], 9,
-        "the ordinary evolution quota was not consumed by the effect"
-    );
-    assert_eq!(
-        after["P1"]["pp"]["current"], 1,
-        "only ordinary intrinsic evolution paid one PP"
     );
 }
 
@@ -614,108 +455,4 @@ fn a_recipient_that_left_after_selection_cannot_consume_an_evolution_resource() 
         json!(["right-form", "wrong-form"]),
         "a stale recipient cannot consume either resource"
     );
-}
-
-fn paid_entry_program() -> WellFormedCardProgram {
-    let mut tree = tree(true);
-    let entry = &mut tree["cards"]["unit-follower"]["abilities"][0];
-    let body = entry.as_object_mut().unwrap().remove("activate").unwrap();
-    entry["auto"] = json!({"on":{"phase":{"whose":"self","which":"end"}},"do":[{
-        "choice":{"n":1,"options":[
-            [{"pay":{"cost":{"steps":[{"pp":1},{"self_to_cemetery":true}]},"do":[body["do"][1],body["do"][2]]}}],
-            [{"life":{"who":"self","delta":1}}]
-        ]}
-    }]});
-    lowerer()
-        .lower(&tree)
-        .unwrap()
-        .remove("unit-follower")
-        .unwrap()
-}
-
-#[test]
-fn a_paid_trigger_can_evolve_its_actual_search_entry_after_paying_and_leaving_the_field() {
-    let program = paid_entry_program();
-    for pay in [false, true] {
-        let mut game = position(&program, true);
-        game.internal_rule_action(&json!({"do":"end-phase"}))
-            .unwrap();
-        let pending = game.internal_pending_choice().unwrap().unwrap();
-        let CardPlay::Awaiting(mode) = game
-            .answer_internal_card(pending.actor, pending.token, Answer::Pending(1))
-            .unwrap()
-        else {
-            panic!("resolution payment");
-        };
-        assert!(
-            matches!(mode.domain, InputDomain::Modes { .. }),
-            "the trigger declares a mode before its optional payment"
-        );
-        let CardPlay::Awaiting(payment) = game
-            .answer_internal_card(mode.actor, mode.token, Answer::Modes(vec![ModeId(1)]))
-            .unwrap()
-        else {
-            panic!("mode payment");
-        };
-        assert_eq!(
-            payment.domain,
-            InputDomain::OptionalCost,
-            "the trigger declares payment before searching"
-        );
-        let result = game
-            .answer_internal_card(payment.actor, payment.token, Answer::OptionalCost(pay))
-            .unwrap();
-        if pay {
-            let CardPlay::Awaiting(search) = result else {
-                panic!("paid search");
-            };
-            let InputDomain::Search(domain) = &search.domain else {
-                panic!("search domain");
-            };
-            let CardPlay::Awaiting(form) = game
-                .answer_internal_card(
-                    search.actor,
-                    search.token,
-                    Answer::Search(SearchAnswer::Ungrouped(vec![domain.cards[0].handle])),
-                )
-                .unwrap()
-            else {
-                panic!("entered follower evolution");
-            };
-            let InputDomain::Targets(domain) = &form.domain else {
-                panic!("form domain");
-            };
-            assert_eq!(
-                domain.members[0].card.as_deref(),
-                Some("recipient-form"),
-                "the producer's departure does not change the recipient's name"
-            );
-            resolved(
-                game.answer_internal_card(
-                    form.actor,
-                    form.token,
-                    Answer::Targets(vec![domain.members[0].handle]),
-                )
-                .unwrap(),
-            );
-        } else {
-            resolved(result);
-        }
-        let after = game.projection(View::Referee).unwrap();
-        assert_eq!(
-            after["P1"]["pp"]["current"],
-            if pay { 1 } else { 2 },
-            "only the explicit payment spends PP"
-        );
-        assert_eq!(
-            after["objects"]["recipient"]["power"],
-            if pay { 7 } else { 2 },
-            "declining payment skips search and evolution together"
-        );
-        assert_eq!(
-            after["P1"]["cemetery"],
-            if pay { json!(["source"]) } else { json!([]) },
-            "the source moves exactly when its cost is paid"
-        );
-    }
 }

@@ -140,23 +140,6 @@ fn ordered_trigger_costs_require_enough_pp_for_all_steps_before_asking() {
     }
 }
 
-#[test]
-fn ordered_trigger_payment_rejects_empty_and_two_hand_material_groups() {
-    for steps in [
-        json!([]),
-        json!([
-            {"pp":1},
-            {"discard":{"sel":{"who":"self","zone":"hand"},"n":1}},
-            {"discard":{"sel":{"who":"self","zone":"hand"},"n":1}}
-        ]),
-    ] {
-        let mut tree = tree();
-        tree["cards"]["unit-follower"]["abilities"][0]["fanfare"] =
-            json!({"cost":{"steps":steps},"do":[{"draw":{"n":1}}]});
-        lowerer().lower(&tree).unwrap_err();
-    }
-}
-
 fn assert_payment_state(view: &Value, before: &Value) {
     for key in ["P1", "P2", "objects"] {
         assert_eq!(

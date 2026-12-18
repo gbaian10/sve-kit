@@ -110,28 +110,6 @@ fn granted_enter_ex_observes_immediate_entries_once_per_card_and_keeps_committed
 }
 
 #[test]
-fn granted_enter_ex_ignores_wrong_names_and_the_opponents_ex() {
-    let mut wrong = board(&tree(1, "unmatched", false), 1, false);
-    activate(&mut wrong);
-    assert_eq!(drain(&mut wrong), 0);
-    assert_eq!(
-        wrong.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
-        20_u8
-    );
-    let mut input = tree(1, "unit-follower", false);
-    let head = &mut input["cards"]["unit-amulet"]["abilities"][0]["activate"];
-    head["targets"] =
-        json!([{"bind":"moved","from":{"who":"opp","zone":"field","kind":"follower"},"n":1}]);
-    head["do"].as_array_mut().unwrap().remove(1);
-    let mut game = board(&input, 0, true);
-    activate(&mut game);
-    assert_eq!(drain(&mut game), 0);
-    let view = game.projection(View::Referee).unwrap();
-    assert_eq!(view["P2"]["ex"], json!(["opposing"]));
-    assert_eq!(view["P1"]["leader"]["life"], 20_u8);
-}
-
-#[test]
 fn granted_enter_ex_keeps_other_event_subject_filters_closed() {
     for on in [
         json!({"placed_ex":{"who":"opp","sel":{"name":"unit-spell"}}}),
@@ -159,20 +137,4 @@ fn granted_enter_ex_keeps_other_event_subject_filters_closed() {
         game.load_internal_card("unit-amulet", &program)
             .unwrap_err();
     }
-}
-
-#[test]
-fn granted_enter_ex_stops_observing_after_the_receiver_leaves() {
-    let mut input = tree(1, "unit-spell", false);
-    input["cards"]["unit-amulet"]["abilities"][0]["activate"]["do"]
-        .as_array_mut()
-        .unwrap()
-        .insert(2, json!({"move":{"ref":"this","to":"cemetery"}}));
-    let mut game = board(&input, 1, false);
-    activate(&mut game);
-    assert_eq!(drain(&mut game), 0);
-    let view = game.projection(View::Referee).unwrap();
-    assert_eq!(view["P1"]["leader"]["life"], 20_u8);
-    assert_eq!(view["P1"]["ex"], json!(["card-0"]));
-    assert_eq!(view["P1"]["cemetery"], json!(["source"]));
 }

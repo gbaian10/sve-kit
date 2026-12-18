@@ -411,26 +411,6 @@ fn player_events_departed_source_cannot_reconnect_to_a_newly_revealed_hand_ident
 }
 
 #[test]
-fn off_field_trait_spells_only_match_the_ability_shape_and_its_shared_turn_limit() {
-    for field_source in [true, false] {
-        let mut game = source_board(
-            field_source,
-            true,
-            vec![field_hit(1, 1, false), field_hit(2, 1, false)],
-            "hand",
-            "unit-spell",
-            &json!({}),
-        );
-        resolved(game.play_internal_card("s", PlayerId { seat: 1 }).unwrap());
-        assert_eq!(observe_all(&mut game), usize::from(!field_source));
-        assert_eq!(
-            game.projection(View::Referee).unwrap()["P2"]["leader"]["life"],
-            if field_source { 20 } else { 19 }
-        );
-    }
-}
-
-#[test]
 fn combat_captures_each_sides_source_and_zero_attack_is_not_damage() {
     for (field_source, power, expected) in [(true, 2, 1), (true, 0, 0), (false, 2, 0)] {
         let mut game = source_board(

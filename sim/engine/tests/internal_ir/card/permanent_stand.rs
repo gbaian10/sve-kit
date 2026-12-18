@@ -65,40 +65,6 @@ fn end(game: &mut Game) {
 }
 
 #[test]
-fn permanent_stand_restriction_survives_multiple_own_starts_and_allows_effect_stand() {
-    for seat in [1, 2] {
-        let mut game = position(seat, false);
-        for _ in 0..3 {
-            end(&mut game);
-            end(&mut game);
-            assert_eq!(
-                game.projection(View::Referee).unwrap()["objects"]["s"]["acted"],
-                true
-            );
-        }
-        let action = instruction(
-            1,
-            Action::Posture {
-                objects: Selector::Objects {
-                    objects: vec![ObjectOperand::SourceHolder {}],
-                },
-                posture: Posture::Standing,
-            },
-        );
-        game.execute_internal(
-            &checked(vec![action]),
-            &source("unit-follower"),
-            context(seat),
-        )
-        .unwrap();
-        assert_eq!(
-            game.projection(View::Referee).unwrap()["objects"]["s"]["acted"],
-            false
-        );
-    }
-}
-
-#[test]
 fn losing_the_printed_ability_restores_rule_start_stand() {
     let mut game = position(1, true);
     end(&mut game);

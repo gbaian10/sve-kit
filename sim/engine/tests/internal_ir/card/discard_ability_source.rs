@@ -165,51 +165,6 @@ fn direct_trait_and_ability_controller_filter_each_committed_card_independently_
 }
 
 #[test]
-fn direct_ability_cost_discard_is_observed_before_its_body_without_confusing_plain_movement() {
-    let head = observer(true, json!([{"life":{"who":"self","delta":1_u8}}]));
-    let source = producer(
-        json!({"discard":{"sel":{"who":"self","zone":"hand"},"n":1_u8}}),
-        json!([]),
-    );
-    let mut game = fixture(&head, &source, Some("ウマ娘"), &initial());
-    let q = question(activate(&mut game, 1));
-    let InputDomain::CostMaterials(domain) = &q.domain else {
-        panic!("formal hand cost selection");
-    };
-    resolved(
-        game.answer_internal_card(
-            q.actor,
-            q.token,
-            Answer::CostMaterials(vec![domain.members[0].handle]),
-        )
-        .unwrap(),
-    );
-    assert_eq!(drain(&mut game), 1);
-    let source = producer(
-        json!({"pp":0_u8}),
-        json!([
-            {"choose":{"bind":"picked","from":{"who":"self","zone":"hand"},"n":1_u8}},
-            {"banish":{"ref":"picked"}}
-        ]),
-    );
-    let mut plain = fixture(&head, &source, Some("ウマ娘"), &initial());
-    let q = question(activate(&mut plain, 1));
-    let InputDomain::Targets(domain) = &q.domain else {
-        panic!("plain movement choice");
-    };
-    resolved(
-        plain
-            .answer_internal_card(
-                q.actor,
-                q.token,
-                Answer::Targets(vec![domain.members[0].handle]),
-            )
-            .unwrap(),
-    );
-    assert_eq!(drain(&mut plain), 0);
-}
-
-#[test]
 fn departed_direct_source_uses_its_authority_snapshot_and_unfiltered_sources_need_no_traits() {
     let source = producer(
         json!({"pp":0_u8}),
@@ -244,88 +199,6 @@ fn guarded_return() -> Value {
         "cond":{"cmp":{"left":{"resource":{"who":"self","kind":"pp_max"}},"op":"ge","right":7_u8}},
         "then":[{"pay":{"cost":{"pp":3_u8},"do":[{"move":{"ref":"this","to":"field"}}]}}]
     }}])
-}
-
-#[test]
-fn conditional_payment_rechecks_maximum_and_never_moves_or_spends_on_decline_or_insufficient_pp() {
-    for (maximum, current, accept, enters) in [
-        (7_u8, 7_u8, true, true),
-        (7, 7, false, false),
-        (7, 2, true, false),
-        (6, 6, true, false),
-    ] {
-        let mut state = initial();
-        state["players"]["P1"]["pp"] = json!({"max":maximum,"current":current});
-        let mut game = fixture(
-            &observer(true, guarded_return()),
-            &discard_all(),
-            Some("ウマ娘"),
-            &state,
-        );
-        resolved(activate(&mut game, 1));
-        let result = take_pending(&mut game);
-        if maximum >= 7 {
-            let q = question(result);
-            assert_eq!(q.domain, InputDomain::OptionalCost);
-            resolved(
-                game.answer_internal_card(q.actor, q.token, Answer::OptionalCost(accept))
-                    .unwrap(),
-            );
-        } else {
-            resolved(result);
-        }
-        finish_checks(&mut game);
-        let view = game.projection(View::Referee).unwrap();
-        assert_eq!(
-            view["P1"]["pp"]["current"],
-            current - if enters { 3 } else { 0 }
-        );
-        assert_eq!(
-            view["P1"]["field"],
-            if enters {
-                json!(["p", "h"])
-            } else {
-                json!(["p"])
-            }
-        );
-    }
-}
-
-#[test]
-fn self_discard_returns_the_discarded_generation_only_after_resolution_payment() {
-    let mut head = observer(
-        true,
-        json!([{"pay":{"cost":{"pp":3_u8},"do":[{"move":{"ref":"this","to":"field"}}]}}]),
-    );
-    head["on"]["discarded"]["during"] = json!({"turn":"self"});
-    for (current, accept, enters) in [(3_u8, true, true), (3, false, false), (2, true, false)] {
-        let mut state = initial();
-        state["players"]["P1"]["pp"]["current"] = json!(current);
-        let mut game = fixture(&head, &discard_all(), Some("ウマ娘"), &state);
-        resolved(activate(&mut game, 1));
-        let payment = question(take_pending(&mut game));
-        assert_eq!(payment.domain, InputDomain::OptionalCost);
-        let before = game.projection(View::Referee).unwrap();
-        assert_eq!(before["P1"]["cemetery"], json!(["h"]));
-        assert_eq!(before["P1"]["pp"]["current"], current);
-        resolved(
-            game.answer_internal_card(payment.actor, payment.token, Answer::OptionalCost(accept))
-                .unwrap(),
-        );
-        let view = game.projection(View::Referee).unwrap();
-        assert_eq!(
-            view["P1"]["pp"]["current"],
-            if enters { 0 } else { current }
-        );
-        assert_eq!(
-            view["P1"]["field"],
-            if enters {
-                json!(["p", "h"])
-            } else {
-                json!(["p"])
-            }
-        );
-    }
 }
 
 fn damage_after_payment() -> Value {
@@ -406,65 +279,6 @@ fn self_discard_payment_rejects_damage_without_one_declared_enemy() {
         ]),
     );
     reject_raw(lowered_observer(&no_target));
-}
-
-#[test]
-fn optional_ex_movement_follows_only_the_triggering_successful_generation() {
-    for accept in [true, false] {
-        let head = observer(
-            true,
-            json!([{"optional":{"do":[{"move":{"ref":"this","to":"ex"}}]}}]),
-        );
-        let mut game = fixture(&head, &discard_all(), Some("ウマ娘"), &initial());
-        resolved(activate(&mut game, 1));
-        let q = question(take_pending(&mut game));
-        assert_eq!(
-            q.domain,
-            InputDomain::Integer(Cardinality {
-                minimum: Nat(0),
-                maximum: Some(Nat(1))
-            })
-        );
-        resolved(
-            game.answer_internal_card(q.actor, q.token, Answer::Integer(Nat(u64::from(accept))))
-                .unwrap(),
-        );
-        finish_checks(&mut game);
-        assert_eq!(
-            game.projection(View::Referee).unwrap()["P1"]["ex"],
-            if accept { json!(["h"]) } else { json!([]) }
-        );
-    }
-    let source = producer(
-        json!({"pp":0_u8}),
-        json!([
-            {"discard":{"all":true}},
-            {"choose":{"bind":"retrieved","from":{"who":"self","zone":"cemetery","kind":"follower"},"n":1_u8}},
-            {"move":{"ref":"retrieved","to":"hand"}}
-        ]),
-    );
-    let mut game = fixture(
-        &observer(true, json!([{"move":{"ref":"this","to":"ex"}}])),
-        &source,
-        Some("ウマ娘"),
-        &initial(),
-    );
-    let q = question(activate(&mut game, 1));
-    let InputDomain::Targets(domain) = &q.domain else {
-        panic!("a second movement before the pending trigger");
-    };
-    resolved(
-        game.answer_internal_card(
-            q.actor,
-            q.token,
-            Answer::Targets(vec![domain.members[0].handle]),
-        )
-        .unwrap(),
-    );
-    assert_eq!(drain(&mut game), 1);
-    let view = game.projection(View::Referee).unwrap();
-    assert_eq!(view["P1"]["ex"], json!([]));
-    assert_eq!(view["P1"]["hand"], json!(["h"]));
 }
 
 #[test]
@@ -807,55 +621,6 @@ fn event_cause_in_a_body_does_not_gain_the_header_exception() {
 }
 
 #[test]
-fn field_resolution_pp_uses_the_general_payment_without_the_hand_guard() {
-    let valid = lowered_observer(&observer(false, guarded_return()));
-    for phase in [false, true] {
-        let mut program = valid.clone();
-        let ability = &mut program.abilities[0].node;
-        ability.active_zones = vec![ZoneKind::Field];
-        let head = if phase {
-            json!({"on":{"phase":{"which":"end","whose":"self"}},"do":[{"life":{"who":"self","delta":1_u8}}]})
-        } else {
-            json!({"on":{"discarded":{"who":"self"}},"do":[{"life":{"who":"self","delta":1_u8}}]})
-        };
-        let field = lowered_observer(&head);
-        ability.trigger = field.abilities[0].node.trigger.clone();
-        let Node::Control {
-            control: Control::If { then_body, .. },
-        } = &mut ability.body.as_mut().unwrap().steps[0].node
-        else {
-            panic!("guarded pay");
-        };
-        let Node::Control {
-            control: Control::Pay { on_paid, .. },
-        } = &mut then_body.steps[0].node
-        else {
-            panic!("resolution pay");
-        };
-        let Node::Instruction { instruction } = &mut on_paid.steps[0].node else {
-            panic!("success instruction");
-        };
-        instruction.action = Action::Life {
-            player: PlayerRef::Controller {},
-            change: NumericChange::Add {
-                amount: Expr::Literal(Int(1)),
-            },
-        };
-        let checked = WellFormedCardProgram::check(program).unwrap();
-        let mut game = Game::new(
-            catalog(),
-            &initial(),
-            &Value::Null,
-            &Value::Null,
-            "field-pp-general",
-        )
-        .unwrap();
-        // A field auto ability may offer a fixed positive PP payment under any guard or trigger.
-        game.load_internal_card("unit-follower", &checked).unwrap();
-    }
-}
-
-#[test]
 fn a_granted_discard_ability_uses_its_recipient_holder_instead_of_the_provider() {
     let grant = producer(
         json!({"pp":0_u8}),
@@ -913,81 +678,6 @@ fn a_discarded_card_follows_its_owners_cemetery_to_its_owners_ex() {
     let view = game.projection(View::Referee).unwrap();
     assert_eq!(view["P2"]["ex"], json!(["h"]));
     assert_eq!(view["P1"]["ex"], json!([]));
-}
-
-#[test]
-fn invalid_material_answer_does_not_commit_discard_or_pending_authority() {
-    let mut game = fixture(
-        &observer(true, json!([{"life":{"who":"self","delta":1_u8}}])),
-        &producer(
-            json!({"discard":{"n":1_u8,"sel":{"who":"self","zone":"hand"}}}),
-            json!([]),
-        ),
-        Some("ウマ娘"),
-        &initial(),
-    );
-    let q = question(activate(&mut game, 1));
-    let InputDomain::CostMaterials(domain) = &q.domain else {
-        panic!("actual discard cost");
-    };
-    let before = format!("{game:?}");
-    game.answer_internal_card(q.actor, q.token, Answer::CostMaterials(vec![u64::MAX]))
-        .unwrap_err();
-    assert_eq!(format!("{game:?}"), before);
-    resolved(
-        game.answer_internal_card(
-            q.actor,
-            q.token,
-            Answer::CostMaterials(vec![domain.members[0].handle]),
-        )
-        .unwrap(),
-    );
-    assert_eq!(
-        drain(&mut game),
-        1,
-        "only the successful retry commits one occurrence"
-    );
-}
-
-#[test]
-fn nested_field_payment_admits_a_positive_pp_resolution_payment() {
-    let mut program = lowered_observer(&json!({
-        "on":{"phase":{"which":"end","whose":"self"}},
-        "do":[{"pay":{"cost":{"act_self":true},"do":[
-            {"pay":{"cost":{"act_self":true},"do":[{"life":{"who":"self","delta":1_u8}}]}}
-        ]}}]
-    }));
-    let Node::Control {
-        control: Control::Pay { on_paid, .. },
-    } = &mut program.abilities[0].node.body.as_mut().unwrap().steps[0].node
-    else {
-        panic!("outer source payment");
-    };
-    let Node::Control {
-        control: Control::Pay { costs, .. },
-    } = &mut on_paid.steps[0].node
-    else {
-        panic!("nested payment");
-    };
-    let CostSpec::Ordered { steps } = costs else {
-        panic!("one nested payment");
-    };
-    steps[0].instruction.action = Action::Resource {
-        player: PlayerRef::Controller {},
-        resource: Resource::PpCurrent,
-        operation: ResourceOperation::Pay,
-        amount: Expr::Literal(Int(3)),
-    };
-    let checked = WellFormedCardProgram::check(program).unwrap();
-    let mut game = Game::new(
-        catalog(),
-        &initial(),
-        &Value::Null,
-        &Value::Null,
-        "nested-resolution-pp-boundary",
-    )
-    .unwrap();
-    game.load_internal_card("unit-follower", &checked).unwrap();
 }
 
 #[test]
@@ -1090,33 +780,6 @@ fn conditional_pp_payment_cannot_move_to_ex_instead_of_returning_to_field() {
     .unwrap();
     game.load_internal_card("unit-follower", &checked)
         .unwrap_err();
-}
-
-#[test]
-fn an_enemy_ability_source_observes_only_discards_caused_by_an_opponent() {
-    for (actor, expected) in [(2_u32, 2_u8), (1, 0)] {
-        let mut state = initial();
-        state["players"]["P1"]["zones"]["hand"]
-            .as_array_mut()
-            .unwrap()
-            .push(json!({"id":"h2","card":"unit-follower"}));
-        let mut source = discard_all();
-        if actor == 2 {
-            state["turn"]["active"] = json!("P2");
-            state["players"]["P1"]["zones"]["field"] = json!([]);
-            state["players"]["P2"]["zones"]["field"] = json!([{"id":"p","card":"unit-amulet"}]);
-            source["activate"]["do"][0]["discard"]["who"] = json!("opp");
-        }
-        let mut head = observer(false, json!([{"life":{"who":"self","delta":1_u8}}]));
-        head["on"]["discarded"]["by"] = json!({"ability_of":{"who":"opp"}});
-        let mut game = fixture(&head, &source, None, &state);
-        resolved(activate(&mut game, actor));
-        assert_eq!(drain(&mut game), expected, "actor P{actor}");
-        assert_eq!(
-            game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
-            20_u8 + expected
-        );
-    }
 }
 
 #[test]

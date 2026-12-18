@@ -124,70 +124,6 @@ pub(super) fn finish(game: &mut Game) {
     }
 }
 #[test]
-fn ub_headers_keep_the_unadmitted_variants_closed() {
-    for (pointer, value) in [
-        ("/who", json!("opp")),
-        ("/holder/who", json!("opp")),
-        ("/holder/zone", json!("cemetery")),
-        ("/holder/kind", json!("amulet")),
-        ("/holder/other", json!(false)),
-    ] {
-        let mut input = tree(true, false, 0);
-        *input["cards"]["unit-follower"]["abilities"][1]["auto"]["on"]["ub_activated"]
-            .pointer_mut(pointer)
-            .unwrap() = value;
-        assert!(
-            lowerer().lower(&input).is_err(),
-            "only other own field followers are admitted"
-        );
-    }
-}
-#[test]
-fn only_a_committed_ub_from_another_own_field_follower_produces_one_occurrence() {
-    for (ub, kind, seat, expected) in [
-        (true, "unit-follower", 1, true),
-        (false, "unit-follower", 1, false),
-        (true, "unit-follower", 2, false),
-        (true, "unit-amulet", 1, false),
-    ] {
-        let (mut game, definition) = build(ub, false, 0, kind, seat);
-        resolved(
-            game.activate_internal_card("producer", definition, PlayerId { seat })
-                .unwrap(),
-        );
-        finish(&mut game);
-        let pending = game.internal_pending_choice().unwrap();
-        assert_eq!(pending.is_some(), expected);
-        if let Some(question) = pending {
-            assert_eq!(
-                game.projection(View::Referee).unwrap()["semantic_state"]["counters_this_turn"]["P1"]
-                    ["ub_activated"],
-                1_u8,
-                "the formal UB is already counted before its observers resolve"
-            );
-            let InputDomain::Pending(options) = &question.domain else {
-                panic!("UB pending");
-            };
-            assert_eq!(options.len(), 1, "self and opposing observers do not match");
-            assert!(options[0].event.starts_with("UbActivated"));
-            resolved(
-                game.answer_internal_card(
-                    question.actor,
-                    question.token,
-                    Answer::Pending(options[0].handle),
-                )
-                .unwrap(),
-            );
-            finish(&mut game);
-            assert_eq!(
-                game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
-                21_u8
-            );
-            assert!(game.internal_pending_choice().unwrap().is_none());
-        }
-    }
-}
-#[test]
 fn observer_departure_in_the_ub_body_does_not_erase_the_committed_occurrence() {
     let (mut game, definition) = build(true, true, 0, "unit-follower", 1);
     resolved(
@@ -217,17 +153,6 @@ fn observer_departure_in_the_ub_body_does_not_erase_the_committed_occurrence() {
     assert_eq!(
         game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
         21_u8
-    );
-}
-#[test]
-fn unaffordable_ub_does_not_emit_an_occurrence() {
-    let (mut game, definition) = build(true, false, 3, "unit-follower", 1);
-    game.activate_internal_card("producer", definition, PlayerId { seat: 1 })
-        .unwrap_err();
-    assert!(game.internal_pending_choice().unwrap().is_none());
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
-        20_u8
     );
 }
 

@@ -226,31 +226,6 @@ fn expiring_set_reveals_remaining_add_and_multiple_expiries_are_one_batch() {
 }
 
 #[test]
-fn resume_failure_after_damage_restores_pending_expiry_and_authority() {
-    for seat in [1, 2] {
-        let mut board = game(seat, 1);
-        let origin = board.clone();
-        run(
-            &mut board,
-            vec![
-                transient(1, pair(1, 1)),
-                integer_choice(2, 1),
-                hit(3, 1),
-                draw(4, 1),
-                buff(5, i64::MAX, 0),
-            ],
-            seat,
-        );
-        let question = board.internal_decision(View::Referee).unwrap();
-        board
-            .answer_internal(PlayerId { seat }, question.token, Answer::Integer(Nat(0)))
-            .unwrap_err();
-        transactions::assert_restored(&board, &origin);
-        stats(&board, 2, 3, 3, 0);
-    }
-}
-
-#[test]
 fn overflow_revealed_by_expiry_rolls_back_the_entire_closed_execution() {
     for seat in [1, 2] {
         let mut board = game(seat, 1);

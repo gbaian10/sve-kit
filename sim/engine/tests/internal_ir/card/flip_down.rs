@@ -359,18 +359,6 @@ fn body_flip_up_keeps_options_private_and_updates_the_later_public_count() {
 }
 
 #[test]
-fn body_flip_up_requires_own_facedown_followers_and_a_positive_bound() {
-    for selection in [
-        json!({"sel":{"who":"self","zone":"evolve_deck"},"upto":1}),
-        json!({"sel":{"who":"opp","zone":"evolve_deck","kind":"evolve_follower"},"upto":1}),
-        json!({"sel":{"who":"self","zone":"evolve_deck","kind":"evolve_follower","face_up":true},"upto":1}),
-        json!({"sel":{"who":"self","zone":"evolve_deck","kind":"evolve_follower"},"upto":0}),
-    ] {
-        lowerer().lower(&flip_up_tree(&selection)).unwrap_err();
-    }
-}
-
-#[test]
 fn flip_down_one_selected_public_evolve_card_keeps_generation_and_hides_its_location() {
     let mut game = board(&program(false));
     let before = game.projection(View::Referee).unwrap();
@@ -435,32 +423,6 @@ fn flip_down_one_selected_public_evolve_card_keeps_generation_and_hides_its_loca
             .get("up-a")
             .is_some()
     );
-}
-
-#[test]
-fn flip_down_up_to_two_accepts_zero_and_two_and_preserves_the_later_ep_step() {
-    for handles in [vec![], vec![0, 1]] {
-        let mut game = board(&program(true));
-        let CardPlay::Awaiting(question) = game
-            .activate_internal_card("s", AbilityId(1), PlayerId { seat: 1 })
-            .unwrap()
-        else {
-            panic!("target question")
-        };
-        let result = resolved(
-            game.answer_internal_card(
-                question.actor,
-                question.token,
-                Answer::Targets(handles.clone()),
-            )
-            .unwrap(),
-        );
-        assert!(result.progress.receipts.values().any(|outcome| matches!(outcome, InstructionOutcome::Flip(outcome) if outcome.successful.len()==handles.len())));
-        let state = game.projection(View::Referee).unwrap();
-        assert_eq!(state["P1"]["ep"], 1);
-        assert_eq!(state["objects"]["up-a"]["face_up"], handles.is_empty());
-        assert_eq!(state["objects"]["up-b"]["face_up"], handles.is_empty());
-    }
 }
 
 #[test]

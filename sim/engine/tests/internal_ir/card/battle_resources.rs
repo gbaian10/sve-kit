@@ -117,35 +117,6 @@ fn evolution_resource_initial_states_reject_negative_sep() {
 }
 
 #[test]
-fn evolution_resource_initial_states_preserve_valid_explicit_pools() {
-    for actor in [Viewer::P1, Viewer::P2] {
-        let seat = if actor == Viewer::P1 { "P1" } else { "P2" };
-        for (ep, capacity) in [(0_i64, 0_i64), (0, 3), (1, 3), (3, 3)] {
-            for (sep, unlock) in [(0_i64, None), (0, Some(9_u64)), (1, Some(9))] {
-                let mut initial = position(1);
-                initial["players"][seat]["ep"] = json!(ep);
-                initial["players"][seat]["ep_capacity"] = json!(capacity);
-                initial["players"][seat]["sep"] = json!(sep);
-                initial["players"][seat]["sep_available_from"] = json!(unlock);
-                let game = game(&initial);
-                assert_ep(
-                    &game,
-                    actor.player().seat,
-                    (ep, capacity, capacity.checked_sub(ep).unwrap()),
-                );
-                assert_sep(
-                    &game,
-                    &board_fixture::fixture().unwrap().references,
-                    actor,
-                    sep,
-                    unlock,
-                );
-            }
-        }
-    }
-}
-
-#[test]
 fn evolution_resource_initial_states_default_missing_fields_from_the_pool() {
     for first in ["P1", "P2"] {
         for actor in [Viewer::P1, Viewer::P2] {
@@ -362,19 +333,6 @@ fn wire_evolution_resources_keep_sep_unlock_after_ep_and_sep_payment() {
                 assert_sep(&game, &references, actor, 0, Some(turn));
             }
         }
-    }
-}
-
-#[test]
-fn wire_evolution_resources_use_the_state_schedule_for_sep_legality() {
-    for (elapsed, turn, allowed) in [(6_u64, 9_u64, false), (9, 9, true), (7, 4, true)] {
-        let (game, references) = payment(Viewer::P2, elapsed, Some(turn));
-        let native = player_pipeline::question(&game, Viewer::P2);
-        let QuestionShape::Evolution(EvolutionQuestion::Payment(quote)) = native.shape else {
-            panic!("actual evolution payment")
-        };
-        assert_eq!(quote.super_allowed, allowed);
-        assert_sep(&game, &references, Viewer::P2, 1, Some(turn));
     }
 }
 

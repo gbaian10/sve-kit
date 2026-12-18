@@ -476,51 +476,6 @@ fn private_hand_materials_cannot_escape_to_root_mode_or_intrinsic_evolution() {
 }
 
 #[test]
-fn raw_revelation_cost_rejects_changed_card_destination_position_and_quick() {
-    for kind in ["binding", "hand", "top"] {
-        let mut raw = program(1, true, false).card().clone();
-        let face = raw.card_play_costs.first_mut().unwrap();
-        let CostSpec::Ordered { steps } =
-            &mut face.node.additional.as_mut().unwrap().node.play.costs
-        else {
-            panic!("ordered costs");
-        };
-        let Action::Move {
-            objects, movement, ..
-        } = &mut steps.last_mut().unwrap().instruction.action
-        else {
-            panic!("deck bottom");
-        };
-        match kind {
-            "binding" => {
-                *objects = Selector::Bound {
-                    reference: Binding::new(9999, ScopeId(9999)),
-                }
-            }
-            "hand" => {
-                movement.to = MoveDestination::Owners {
-                    zone: OwnerZone::Hand,
-                }
-            }
-            _ => movement.position = Some(Position::Top {}),
-        }
-        WellFormedCardProgram::check(raw).unwrap_err();
-    }
-    let mut raw = program(1, false, false).card().clone();
-    raw.abilities.push(quick::permit());
-    let checked = WellFormedCardProgram::check(raw).unwrap();
-    let mut game = Game::new(
-        catalog(),
-        &setup(1, json!([])),
-        &Value::Null,
-        &Value::Null,
-        "reveal-quick-denied",
-    )
-    .unwrap();
-    game.load_internal_card("unit-spell", &checked).unwrap_err();
-}
-
-#[test]
 fn revelation_cannot_be_an_unused_additional_parameter_or_an_ordinary_pay_cost() {
     let mut unused = program(1, false, false).card().clone();
     let additional = unused

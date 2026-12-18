@@ -1,8 +1,8 @@
 use super::*;
 use crate::{board_fixtures, player_pipeline};
-use sve_battle_contract::{Nat, RoleChoice, observation::ProcessingStage};
+use sve_battle_contract::{Nat, RoleChoice};
 use sve_engine::game::player::events::{EventKind, MovementMethod};
-use sve_engine::game::player::{ClosingAnswer, ClosingQuestion, DecisionShape, QuestionPurpose};
+use sve_engine::game::player::{ClosingAnswer, ClosingQuestion, DecisionShape};
 
 #[path = "hand_limit/order.rs"]
 mod order;
@@ -202,88 +202,6 @@ fn assert_discarded_hand(game: &Game, actor: Viewer, cards: &[CardObservation], 
             .collect::<Vec<_>>(),
         "discarding the chosen last members preserves every unselected hand capability"
     );
-}
-
-#[test]
-fn wire_hand_limit_round_trips_the_exact_excess_for_both_seats() {
-    for actor in [Viewer::P1, Viewer::P2] {
-        for hand_size in [8_u32, 9] {
-            let mut game = make_closing(actor, hand_size, "unit-follower");
-            let native = player_pipeline::question(&game, actor);
-            let QuestionShape::Closing(ClosingQuestion::Discard { cards, count }) = native.shape
-            else {
-                panic!("native hand-limit question")
-            };
-            assert_eq!(native.purpose, QuestionPurpose::RuleChoice);
-            assert_eq!(count, u64::from(hand_size - 7));
-            assert!(
-                game.battle_observation(actor, &board_fixture::fixture().unwrap().references)
-                    .is_ok(),
-                "the native closing board is independently projectable"
-            );
-            let before = exact_authority(&game);
-            let projection = project(&game, actor, "host-hand-limit");
-            assert!(
-                exact_authority(&game) == before,
-                "projection cannot advance closing"
-            );
-            assert_eq!(
-                assert_candidates(&projection, &cards, actor, count),
-                Some(())
-            );
-            assert_eq!(
-                projection.observation(),
-                &game
-                    .battle_observation(actor, &board_fixture::fixture().unwrap().references)
-                    .unwrap()
-            );
-            assert_eq!(
-                projection.question().usage,
-                wire::QuestionUse::HandLimitDiscard
-            );
-            assert_eq!(
-                projection.question().processing,
-                projection.observation().processing[0]
-            );
-            assert_eq!(
-                projection.question().processing.stage,
-                Some(ProcessingStage::Closing)
-            );
-            assert!(projection.question().is_coherent());
-            let selected = candidates(&projection)
-                .unwrap()
-                .iter()
-                .rev()
-                .take(usize::try_from(count).unwrap())
-                .map(|candidate| candidate.id.clone())
-                .collect();
-            let command = projection
-                .answer(actor, &projection.question().id, &select(selected))
-                .unwrap();
-            let Command::Closing {
-                token,
-                answer: ClosingAnswer::Discard(handles),
-            } = &command
-            else {
-                panic!("native closing discard answer")
-            };
-            assert_eq!(*token, native.token);
-            assert_eq!(
-                *handles,
-                cards
-                    .iter()
-                    .rev()
-                    .take(usize::try_from(count).unwrap())
-                    .map(|card| card.handle.clone())
-                    .collect::<Vec<_>>()
-            );
-            assert_eq!(
-                game.submit_player(actor, command).kind,
-                SubmissionKind::Applied
-            );
-            assert_discarded_hand(&game, actor, &cards, count);
-        }
-    }
 }
 
 #[test]

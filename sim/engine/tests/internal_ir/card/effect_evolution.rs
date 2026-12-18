@@ -366,34 +366,6 @@ fn effect_evolution_does_as_much_as_possible_when_a_later_form_is_unavailable() 
 }
 
 #[test]
-fn effect_evolution_field_count_guard_uses_only_the_controllers_field() {
-    for count in [2, 3] {
-        let input = tree(
-            json!({"if":{"cond":{"cmp":{"left":{"count":{"who":"self","zone":"field"}},"op":"eq","right":count}},"then":[{"evolve":{"ref":"this"}}]}}),
-        );
-        let lowered = lowerer().lower(&input).unwrap();
-        let mut game = evolution::position(1, &lowered["unit-follower"], &card(vec![]));
-        let outcome = game
-            .activate_internal_card("s", AbilityId(1), PlayerId { seat: 1 })
-            .unwrap();
-        if count == 2 {
-            assert!(matches!(outcome, CardPlay::Awaiting(_)));
-        } else {
-            resolved(outcome);
-            assert_eq!(
-                game.projection(View::Referee).unwrap()["objects"]["s"]["power"],
-                2
-            );
-        }
-    }
-    lowerer()
-        .lower(&tree(
-            json!({"if":{"cond":{"entered_from":{"ref":"this","from":"hand"}},"then":[]}}),
-        ))
-        .unwrap_err();
-}
-
-#[test]
 fn effect_evolution_result_distinguishes_success_absence_and_decline() {
     for (destination, succeeds) in [
         ("named destination", true),

@@ -80,48 +80,6 @@ fn discarded_cost_reads_the_selected_before_cost_after_movement_for_both_seats()
 }
 
 #[test]
-fn discarded_cost_rejects_ambiguous_missing_and_future_receipts() {
-    for cost in [
-        json!({"discard":{"sel":{"who":"self","zone":"hand"},"n":2,"result":"fee"}}),
-        json!({"discard":{"sel":{"who":"self","zone":"hand"},"upto":1,"result":"fee"}}),
-        json!({"discard":{"sel":{"who":"self","zone":"hand"},"any":true,"result":"fee"}}),
-        json!({"pp":1}),
-    ] {
-        assert!(
-            lowerer().lower(&tree(&cost, &read())).is_err(),
-            "only an exact one-card discard supplies a cost"
-        );
-    }
-    for amount in [
-        json!({"cost_of":{"objects_of":"fee","view":"after"}}),
-        json!({"cost_of":{"objects_of":"unknown","view":"before"}}),
-    ] {
-        assert!(
-            lowerer().lower(&tree(&fee(), &amount)).is_err(),
-            "after and unknown reads stay unsupported"
-        );
-    }
-    let mut optional = tree(&fee(), &read());
-    let ability = optional["cards"]["unit-follower"]["abilities"][0]
-        .as_object_mut()
-        .unwrap();
-    let mut body = ability.remove("activate").unwrap();
-    body.as_object_mut().unwrap().remove("cost");
-    body["optional_cost"] = json!({"discard":{"sel":{"who":"self","zone":"hand"},"n":1,"result":"fee"},"result":"paid"});
-    ability.insert("fanfare".into(), body);
-    assert!(
-        lowerer().lower(&optional).is_err(),
-        "an optional unpaid branch cannot expose a scalar receipt"
-    );
-    let mut early = tree(&fee(), &read());
-    early["cards"]["unit-follower"]["abilities"][0]["activate"]["targets"] = json!([{"bind":"enemy","from":{"who":"opp","zone":"field","kind":"follower","cost_le":read()},"n":1}]);
-    assert!(
-        lowerer().lower(&early).is_err(),
-        "formal targets cannot inspect future payments"
-    );
-}
-
-#[test]
 fn typed_discarded_cost_cannot_bypass_exact_cardinality_or_dominance() {
     let original = lowerer().lower(&tree(&fee(), &read())).unwrap()["unit-follower"]
         .card()

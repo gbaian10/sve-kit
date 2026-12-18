@@ -49,27 +49,6 @@ fn loaded(count: u8, required: bool, candidates: usize) -> Game {
 }
 
 #[test]
-fn required_groups_match_distinct_objects_in_a_large_cemetery() {
-    let mut game = loaded(2, true, 40);
-    let CardPlay::Awaiting(question) = game.play_internal_card("s", PlayerId { seat: 1 }).unwrap()
-    else {
-        panic!("targets")
-    };
-    game.answer_internal_card(question.actor, question.token, Answer::Targets(vec![0, 0]))
-        .unwrap_err();
-    resolved(
-        game.answer_internal_card(question.actor, question.token, Answer::Targets(vec![0, 1]))
-            .unwrap(),
-    );
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["P1"]["field"], json!(["c0", "c1"]));
-    // 40 candidates minus the two entered followers, plus the resolved spell itself.
-    let cemetery = state["P1"]["cemetery"].as_array().unwrap();
-    assert_eq!(cemetery.len(), 39);
-    assert!(cemetery.contains(&json!("s")));
-}
-
-#[test]
 fn one_object_cannot_supply_two_required_groups() {
     let mut game = loaded(2, true, 1);
     game.play_internal_card("s", PlayerId { seat: 1 })

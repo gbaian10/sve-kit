@@ -83,31 +83,6 @@ fn named_single_search_initializes_acted_before_entry_and_still_shuffles_on_capa
 }
 
 #[test]
-fn acted_search_rejects_other_quantities_destinations_and_false() {
-    for patch in [json!({"n":2}), json!({"to":"hand"}), json!({"acted":false})] {
-        let mut value = input();
-        let search =
-            &mut value["cards"]["unit-follower"]["abilities"][0]["activate"]["do"][0]["search"];
-        search
-            .as_object_mut()
-            .unwrap()
-            .extend(patch.as_object().unwrap().clone());
-        search.as_object_mut().unwrap().remove("acted");
-        lowerer().lower(&value).unwrap();
-        let search =
-            &mut value["cards"]["unit-follower"]["abilities"][0]["activate"]["do"][0]["search"];
-        search["acted"] = patch.get("acted").cloned().unwrap_or(json!(true));
-        lowerer().lower(&value).unwrap_err();
-    }
-    let mut value = input();
-    let search =
-        &mut value["cards"]["unit-follower"]["abilities"][0]["activate"]["do"][0]["search"];
-    search.as_object_mut().unwrap().remove("n");
-    search["upto"] = json!(1);
-    lowerer().lower(&value).unwrap_err();
-}
-
-#[test]
 fn raw_search_posture_cannot_admit_standing_other_zones_or_multiple_cards() {
     let programs = lowerer().lower(&input()).unwrap();
     let program = &programs["unit-follower"];

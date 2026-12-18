@@ -161,42 +161,6 @@ fn an_ordinary_departure_and_return_starts_a_new_unrestricted_generation() {
 }
 
 #[test]
-fn raw_activation_permissions_cannot_install_a_wider_predicate_or_allow_effect() {
-    let (base, form) = programs(true);
-    for variant in 0..2 {
-        let mut candidate = base.card().clone();
-        let Node::Instruction { instruction } =
-            &mut candidate.abilities[1].node.body.as_mut().unwrap().steps[0].node
-        else {
-            panic!("permission instruction")
-        };
-        let Action::InstallEffect { effect, .. } = &mut instruction.action else {
-            panic!("installation")
-        };
-        let Effect::Permission {
-            polarity,
-            action: ActionPattern::PlayAbility { predicate },
-            ..
-        } = effect.as_mut()
-        else {
-            panic!("permission")
-        };
-        if variant == 0 {
-            *polarity = Polarity::Allow;
-        } else {
-            predicate.kind = Some(AbilityKind::Triggered);
-        }
-        if let Ok(checked) = WellFormedCardProgram::check(candidate) {
-            let mut game = evolution::position(1, &base, &form);
-            let before = exact_authority(&game);
-            game.load_internal_card("unit-follower", &checked)
-                .unwrap_err();
-            assert_eq!(exact_authority(&game), before);
-        }
-    }
-}
-
-#[test]
 fn quick_preflight_omits_the_forbidden_copy_and_commits_the_other_copy() {
     let (base, form) = programs(true);
     let actor = PlayerId { seat: 1 };

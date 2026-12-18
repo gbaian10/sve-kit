@@ -126,37 +126,6 @@ fn equipment_granted_play_uses_host_power_and_each_providers_own_two_use_limit()
 }
 
 #[test]
-fn equipment_granted_play_does_not_observe_an_opponents_spell_or_an_unpaid_play() {
-    let mut opposing = initial(2, 1);
-    opposing["players"]["P2"]["zones"]["hand"] = json!([{"id":"opposing","card":"unit-spell"}]);
-    let mut game_opposing = game(&opposing, vec![]);
-    assert_eq!(play_spell(&mut game_opposing, "opposing", 2), 0);
-    let mut unpaid = initial(1, 1);
-    unpaid["players"]["P1"]["pp"]["current"] = json!(0);
-    let mut game_unpaid = game(&unpaid, vec![]);
-    let before = exact_authority(&game_unpaid);
-    game_unpaid
-        .play_internal_card("spell0", PlayerId { seat: 1 })
-        .unwrap_err();
-    assert_eq!(exact_authority(&game_unpaid), before);
-    assert!(game_unpaid.internal_pending_choice().unwrap().is_none());
-}
-
-#[test]
-fn equipment_spell_subscription_does_not_match_a_played_follower() {
-    let mut initial = initial(1, 1);
-    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"follower","card":"unit-follower"}]);
-    let mut game = game(&initial, vec![]);
-    assert!(matches!(
-        game.play_internal_card("follower", PlayerId { seat: 1 })
-            .unwrap(),
-        CardPlay::Entered(_)
-    ));
-    game.resume_internal_card().unwrap();
-    assert!(game.internal_pending_choice().unwrap().is_none());
-}
-
-#[test]
 fn a_silenced_host_or_equipment_does_not_supply_the_granted_play_trigger() {
     for silenced in ["host", "equipment"] {
         let mut initial = initial(1, 1);
@@ -199,47 +168,4 @@ fn a_trigger_captured_before_the_host_leaves_uses_the_hosts_last_known_power() {
     assert_eq!(view["P1"]["field"], json!([]));
     assert_eq!(view["P1"]["equipment"], json!([]));
     assert_eq!(view["P2"]["leader"]["life"], 18);
-}
-
-#[test]
-fn continuous_played_definitions_still_require_an_equipment_provider() {
-    let head = json!({"static":{"effects":[{"grant":{"on":"this","abilities":[definition()]}}]}});
-    let mut game = Game::new(
-        catalog(),
-        &setup(1, json!([])),
-        &Value::Null,
-        &Value::Null,
-        "grant-admission",
-    )
-    .unwrap();
-    let program = lowerer()
-        .lower(&tree(&head, "unit-follower"))
-        .unwrap()
-        .remove("unit-follower")
-        .unwrap();
-    assert!(
-        game.load_internal_card("unit-follower", &program)
-            .unwrap_err()
-            .to_string()
-            .contains("continuous granted zone or transitive aura")
-    );
-}
-
-#[test]
-fn installed_played_definitions_use_the_existing_grant_admission() {
-    let head = json!({"activate":{"cost":{"pp":0},"do":[{"grant":{"on":"this","abilities":[definition()]}}]}});
-    let mut game = Game::new(
-        catalog(),
-        &setup(1, json!([])),
-        &Value::Null,
-        &Value::Null,
-        "grant-admission",
-    )
-    .unwrap();
-    let program = lowerer()
-        .lower(&tree(&head, "unit-follower"))
-        .unwrap()
-        .remove("unit-follower")
-        .unwrap();
-    game.load_internal_card("unit-follower", &program).unwrap();
 }

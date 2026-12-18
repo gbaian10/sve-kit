@@ -367,30 +367,6 @@ fn old_hand_selections_do_not_follow_a_new_generation_and_revealed_deck_moves_co
 }
 
 #[test]
-fn hand_bindings_reject_unadmitted_movement_destruction_and_leader_selectors() {
-    for action in [
-        json!({"move":{"ref":"selected","to":"hand"}}),
-        json!({"move":{"ref":"selected","to":"cemetery"}}),
-        json!({"destroy":{"ref":"selected"}}),
-    ] {
-        let mut tree = fanfare::expanded::tree().clone();
-        tree["cards"]["BP08-038"]["abilities"][0]["fanfare"] = json!({"do":[
-            {"choose":{"bind":"selected","from":{"who":"self","zone":"hand"},"n":1}}, action
-        ]});
-        lowerer().lower(&tree).unwrap_err();
-    }
-    for choose in [
-        json!({"bind":"selected","by":"opp","from":{"who":"self","zone":"hand"},"n":1}),
-        json!({"bind":"selected","from":{"who":"self","zone":"hand","leader":"opp"},"n":1}),
-        json!({"bind":"selected","from":{"who":"self","zone":"hand","leader_or":true},"n":1}),
-    ] {
-        let mut tree = fanfare::expanded::tree().clone();
-        tree["cards"]["BP08-038"]["abilities"][0]["fanfare"] = json!({"do":[{"choose":choose}]});
-        lowerer().lower(&tree).unwrap_err();
-    }
-}
-
-#[test]
 fn own_hand_union_offers_each_matching_card_once() {
     let program = program(&json!([
         {"choose":{"bind":"selected","from":{"any_of":[

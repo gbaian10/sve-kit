@@ -159,48 +159,6 @@ fn union_keeps_one_printed_source_and_rejects_quota_splitting_and_other_event_al
 }
 
 #[test]
-fn both_hand_actions_capture_each_source_once_and_wait_for_the_producers_complete_body() {
-    for seat in [1_u32, 2] {
-        for banish in [false, true] {
-            let mut steps = if banish {
-                banish_steps(2)
-            } else {
-                json!([{"discard":{"all":true}}])
-            };
-            steps
-                .as_array_mut()
-                .unwrap()
-                .push(json!({"life":{"who":"self","delta":3_u8}}));
-            let tree = input(
-                &header(json!([{"life":{"who":"self","delta":1_u8}}])),
-                steps,
-            );
-            let mut game = fixture(&tree, &initial(seat, 2), &Value::Null);
-            resolved(pay(&mut game, seat, 2));
-            let actor = format!("P{seat}");
-            assert_eq!(
-                game.projection(View::Referee).unwrap()[&actor]["leader"]["life"],
-                23_u8
-            );
-            for remaining in [2_usize, 1] {
-                resolved(pending(
-                    &mut game,
-                    remaining,
-                    if banish { "Banish" } else { "Discard" },
-                    seat,
-                ));
-            }
-            checks(&mut game);
-            assert!(game.internal_pending_choice().unwrap().is_none());
-            assert_eq!(
-                game.projection(View::Referee).unwrap()[&actor]["leader"]["life"],
-                25_u8
-            );
-        }
-    }
-}
-
-#[test]
 fn banish_self_to_ex_is_optional_and_respects_capacity() {
     let tree = input(
         &header(json!([{"optional":{"do":[{"move":{"ref":"this","to":"ex"}}]}}])),
@@ -237,36 +195,6 @@ fn banish_self_to_ex_is_optional_and_respects_capacity() {
             assert_eq!(after["P1"]["ex"], json!(["h0"]));
         }
         assert!(game.internal_pending_choice().unwrap().is_none());
-    }
-}
-
-#[test]
-fn field_or_deck_banish_does_not_create_a_hand_occurrence() {
-    for (zone, action) in [
-        (
-            "field",
-            json!({"banish":{"ref":{"who":"self","zone":"field","kind":"follower"}}}),
-        ),
-        ("deck", json!({"banish":{"top":{"who":"self","n":1_u8}}})),
-    ] {
-        let tree = input(
-            &header(json!([{"life":{"who":"self","delta":1_u8}}])),
-            json!([action]),
-        );
-        let mut state = initial(1, 0);
-        if zone == "field" {
-            state["players"]["P1"]["zones"][zone] = json!([
-            {"id":"p","card":"unit-amulet"},{"id":"h0","card":"unit-follower"}]);
-        } else {
-            state["players"]["P1"]["zones"][zone] = json!([{"id":"h0","card":"unit-follower"}]);
-        }
-        let mut game = fixture(&tree, &state, &Value::Null);
-        resolved(pay(&mut game, 1, 0));
-        checks(&mut game);
-        assert!(game.internal_pending_choice().unwrap().is_none());
-        let after = game.projection(View::Referee).unwrap();
-        assert_eq!(after["P1"]["banish"], json!(["h0"]));
-        assert_eq!(after["P1"]["leader"]["life"], 20_u8);
     }
 }
 

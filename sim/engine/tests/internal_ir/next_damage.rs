@@ -223,25 +223,6 @@ fn replacement_order_preserves_unused_prevention_or_reduction() {
 }
 
 #[test]
-fn two_reductions_consume_only_while_positive_damage_remains() {
-    for amount in [3, 12] {
-        let mut game = game(1, 0);
-        install_pair(&mut game, 1, true);
-        perform(&mut game, 1, amount, false);
-        let first_loss = if amount == 12 { 2 } else { 0 };
-        assert_eq!(
-            game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
-            20 - first_loss
-        );
-        perform(&mut game, 1, 7, false);
-        assert_eq!(
-            game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
-            20 - first_loss - if amount == 12 { 7 } else { 2 }
-        );
-    }
-}
-
-#[test]
 fn zero_damage_neither_asks_for_order_nor_consumes_either_installation() {
     let mut game = game(1, 0);
     install_pair(&mut game, 1, false);

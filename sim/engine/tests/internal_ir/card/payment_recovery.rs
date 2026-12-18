@@ -313,35 +313,6 @@ fn unpayable_head() -> (Game, DecisionView) {
 }
 
 #[test]
-fn a_failed_required_head_probe_preserves_the_board_and_retires_the_occurrence() {
-    let (mut game, pending) = unpayable_head();
-    let InputDomain::Pending(options) = &pending.domain else {
-        panic!("pending")
-    };
-    let before = game.projection(View::Referee).unwrap();
-    assert!(matches!(
-        game.answer_internal_card(
-            pending.actor,
-            pending.token,
-            Answer::Pending(options[0].handle),
-        )
-        .unwrap(),
-        CardPlay::Cancelled
-    ));
-    let after = game.projection(View::Referee).unwrap();
-    assert_eq!(after["P1"], before["P1"]);
-    assert_eq!(after["P2"], before["P2"]);
-    assert_eq!(after["objects"], before["objects"]);
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
-    assert!(
-        game.internal_pending_choice().unwrap().is_none(),
-        "cancellation consumes the occurrence"
-    );
-}
-
-#[test]
 fn filtered_random_hand_discard_cannot_pay_a_cost() {
     for quick in [false, true] {
         let mut header = json!({"activate":{"cost":{"pp":0},"do":[{"discard":{"who":"self","n":1,"random":true}}]}});

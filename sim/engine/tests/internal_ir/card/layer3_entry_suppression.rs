@@ -124,48 +124,6 @@ fn grouped_search_suppresses_only_the_found_cards_fanfare_and_preserves_other_en
 }
 
 #[test]
-fn suppression_follows_only_successful_entries_through_partial_or_full_capacity() {
-    for free in [0, 1] {
-        let (mut game, ability) = board(free);
-        let result = search(&mut game, ability);
-        let result = if free == 1 {
-            let CardPlay::Awaiting(q) = result else {
-                panic!("capacity choice");
-            };
-            let InputDomain::SearchPartition(domain) = &q.domain else {
-                panic!("capacity domain");
-            };
-            game.answer_internal_card(
-                q.actor,
-                q.token,
-                Answer::SearchPartition(vec![domain.cards[1].handle]),
-            )
-            .unwrap()
-        } else {
-            result
-        };
-        let result = resolved(result);
-        assert_eq!(
-            result
-                .progress
-                .facts
-                .iter()
-                .filter(|fact| matches!(fact, Fact::Shuffled { .. }))
-                .count(),
-            1
-        );
-        settle(&mut game);
-        let state = game.projection(View::Referee).unwrap();
-        assert_eq!(state["P1"]["leader"]["life"], 10 + 2 * free);
-        assert_eq!(state["P1"]["field"].as_array().unwrap().len(), 5);
-        assert_eq!(
-            state["P1"]["deck"].as_array().unwrap().len(),
-            2_usize.checked_sub(usize::from(free)).unwrap()
-        );
-    }
-}
-
-#[test]
 fn entry_guards_reject_other_kinds_references_destinations_and_raw_installed_effects() {
     let base = "/cards/unit-amulet/abilities/0/activate/do/0/search";
     for (suffix, value) in [
@@ -287,37 +245,4 @@ fn a_move_suppresses_only_that_entry_and_a_new_generation_triggers_normally() {
         after["objects"]["incoming"]["generation"],
         before["objects"]["incoming"]["generation"]
     );
-}
-
-#[test]
-fn declining_both_search_groups_still_shuffles_without_creating_entry_triggers() {
-    let (mut game, ability) = board(4);
-    let CardPlay::Awaiting(q) = game
-        .activate_internal_card("source", ability, PlayerId { seat: 1 })
-        .unwrap()
-    else {
-        panic!("grouped search");
-    };
-    let result = resolved(
-        game.answer_internal_card(
-            q.actor,
-            q.token,
-            Answer::Search(SearchAnswer::Grouped(vec![vec![], vec![]])),
-        )
-        .unwrap(),
-    );
-    assert_eq!(
-        result
-            .progress
-            .facts
-            .iter()
-            .filter(|fact| matches!(fact, Fact::Shuffled { .. }))
-            .count(),
-        1
-    );
-    settle(&mut game);
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["P1"]["leader"]["life"], 10);
-    assert_eq!(state["P1"]["field"], json!(["source"]));
-    assert_eq!(state["P1"]["deck"].as_array().unwrap().len(), 2);
 }

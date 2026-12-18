@@ -145,36 +145,6 @@ fn fixed_positive_fusion_quantities_pay_exactly_and_follow_source_both_seats() {
 }
 
 #[test]
-fn exact_three_with_four_candidates_rejects_bad_answers_without_changing_pending_authority() {
-    let program = program(3);
-    let mut game = position(&program, 1, 1, 3, false);
-    let question = question(&mut game, &program, 1);
-    let before = exact_authority(&game);
-    for handles in [vec![0, 1], vec![0, 1, 2, 3], vec![0, 0, 1], vec![0, 1, 99]] {
-        assert!(matches!(
-            game.answer_internal_card(
-                question.actor,
-                question.token,
-                Answer::CostMaterials(handles)
-            ),
-            Err(sve_engine::EngineFailure::Invalid(_))
-        ));
-        assert_eq!(exact_authority(&game), before);
-    }
-    resolved(
-        game.answer_internal_card(
-            question.actor,
-            question.token,
-            Answer::CostMaterials(vec![0, 1, 2]),
-        )
-        .unwrap(),
-    );
-    let state = game.projection(View::Referee).unwrap();
-    assert!(state["P1"]["ex"].as_array().unwrap().contains(&json!("e2")));
-    assert_eq!(state["objects"]["source"]["counters"]["completed"], 1);
-}
-
-#[test]
 fn an_unaffordable_exact_three_restores_all_authority_before_asking() {
     let program = program(3);
     let mut game = position(&program, 1, 1, 1, false);

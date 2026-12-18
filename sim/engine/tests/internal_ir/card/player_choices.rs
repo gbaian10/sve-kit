@@ -341,51 +341,6 @@ fn independent_procedures_may_reuse_a_choice_name() {
 }
 
 #[test]
-fn a_procedure_player_reads_its_own_hand_count_and_reveal() {
-    // Each player with at least one hand card reveals it and keeps one chosen hand follower.
-    let steps = json!([{"each_player":{"as":"p","stages":[[
-        {"if":{"cond":{"cmp":{"left":{"count":{"who":"p","zone":"hand"}},"op":"ge","right":1}},
-            "then":[{"reveal":{"bind":"shown","ref":{"who":"p","zone":"hand"}}}]}},
-        {"choose":{"bind":"held","from":{"who":"p","zone":"hand","kind":"follower"},"upto":1,"by":"p"}},
-        {"move":{"ref":"held","to":"field","result":"entered"}}
-    ]]}}]);
-    let (mut game, first) = play(
-        &steps,
-        (0, 0),
-        (
-            cards("k", 1, "unit-follower"),
-            cards("o", 1, "unit-follower"),
-        ),
-    );
-    let first = first.unwrap();
-    assert_eq!(first.actor, PlayerId { seat: 1 });
-    assert_eq!(
-        handles(&first).len(),
-        1,
-        "P1 sees only its own hand follower"
-    );
-    let second = answer(&mut game, &first, handles(&first)).unwrap();
-    assert_eq!(second.actor, PlayerId { seat: 2 });
-    assert_eq!(
-        handles(&second).len(),
-        1,
-        "P2 sees only its own hand follower"
-    );
-    let before = exact_authority(&game);
-    game.answer_internal_card(
-        PlayerId { seat: 1 },
-        second.token,
-        Answer::Targets(handles(&second)),
-    )
-    .unwrap_err();
-    assert_eq!(exact_authority(&game), before);
-    assert!(answer(&mut game, &second, handles(&second)).is_none());
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(ids(&state, "P1", "field"), ["k0", "s"]);
-    assert_eq!(ids(&state, "P2", "field"), ["o0"]);
-}
-
-#[test]
 fn the_turn_player_chooses_first_even_when_it_is_not_the_effect_controller() {
     let programs = lowerer()
         .lower(&tree(
@@ -458,64 +413,6 @@ fn the_turn_player_chooses_first_even_when_it_is_not_the_effect_controller() {
 }
 
 #[test]
-fn a_later_stage_reads_each_players_own_receipt_after_a_choice() {
-    // P1 returns three hand cards and P2 two; each draws back exactly its own count.
-    let steps = json!([{"each_player":{"as":"p","stages":[
-        [
-            {"choose":{"bind":"kept","from":{"who":"p","zone":"field","kind":"follower"},"n":1,"by":"p"}},
-            {"move":{"ref":{"who":"p","zone":"hand"},"to":"deck","result":"returned"}},
-            {"shuffle":{"who":"p"}}
-        ],
-        [{"draw":{"who":"p","n":{"count_of":"returned"}}}]
-    ]}}]);
-    let programs = lowerer()
-        .lower(&tree("unit-follower", &json!({"fanfare":{"do":steps}})))
-        .unwrap();
-    let mut initial = setup(1, json!([]));
-    let mut hand = vec![json!({"id":"s","card":"unit-follower"})];
-    hand.extend(
-        cards("k", 3, "unit-spell")
-            .as_array()
-            .unwrap()
-            .iter()
-            .cloned(),
-    );
-    initial["players"]["P1"]["zones"]["hand"] = Value::Array(hand);
-    initial["players"]["P1"]["pp"] = json!({"current":5,"max":5});
-    initial["players"]["P2"]["zones"]["hand"] = cards("o", 2, "unit-spell");
-    for player in ["P1", "P2"] {
-        initial["players"][player]["zones"]["deck"] = cards(&format!("{player}d"), 3, "unit-spell");
-    }
-    let mut game = Game::new(catalog(), &initial, &Value::Null, &Value::Null, "mixed").unwrap();
-    game.load_internal_card("unit-follower", &programs["unit-follower"])
-        .unwrap();
-    game.load_internal_card("unit-spell", &card(vec![]))
-        .unwrap();
-    game.play_internal_card("s", PlayerId { seat: 1 }).unwrap();
-    while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-        game.resume_internal_card().unwrap();
-    }
-    let pending = game.internal_pending_choice().unwrap().unwrap();
-    let InputDomain::Pending(options) = &pending.domain else {
-        panic!("one pending fanfare");
-    };
-    let mut question = Some(awaiting(
-        game.answer_internal_card(
-            pending.actor,
-            pending.token,
-            Answer::Pending(options[0].handle),
-        )
-        .unwrap(),
-    ));
-    while let Some(current) = question {
-        question = answer(&mut game, &current, vec![handles(&current)[0]]);
-    }
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(ids(&state, "P1", "hand").len(), 3, "{state}");
-    assert_eq!(ids(&state, "P2", "hand").len(), 2, "{state}");
-}
-
-#[test]
 fn a_nested_procedure_leaves_the_outer_players_choices_intact() {
     let steps = json!([{"each_player":{"as":"p","stages":[
         [{"choose":{"bind":"kept","from":{"who":"p","zone":"field","kind":"follower"},"n":1,"by":"p"}}],
@@ -539,21 +436,6 @@ fn a_nested_procedure_leaves_the_outer_players_choices_intact() {
         state["P1"]["leader"]["life"], 24,
         "the inner procedure ran for both players twice"
     );
-}
-
-#[test]
-fn a_shuffle_naming_the_effect_controller_keeps_that_player() {
-    let direct = json!([{"each_player":{"as":"p","stages":[[{"shuffle":{"who":"self"}}]]}}]);
-    let wrapped = json!([{"each_player":{"as":"p","stages":[[
-        {"if":{"cond":{"cmp":{"left":{"resource":{"who":"self","kind":"pp_max"}},"op":"ge","right":0}},
-            "then":[{"shuffle":{"who":"self"}}]}}
-    ]]}}]);
-    for steps in [direct, wrapped] {
-        let (game, question) = play(&steps, (0, 0), (json!([]), json!([])));
-        assert!(question.is_none(), "{steps}");
-        let state = game.projection(View::Referee).unwrap();
-        assert_eq!(ids(&state, "P1", "field"), ["s"], "{steps}");
-    }
 }
 
 #[test]

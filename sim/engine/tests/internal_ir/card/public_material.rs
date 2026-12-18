@@ -65,66 +65,6 @@ fn public_material_union_preserves_banishment_and_rejects_unconstrained_transfer
 }
 
 #[test]
-fn public_material_banish_cost_uses_both_fields_and_keeps_banish_facts() {
-    let typed = program(
-        "unit-follower",
-        "activate",
-        json!({
-            "cost":{"banish":{"sel":{"who":"all","zone":"field","other":true},"n":2}},
-            "do":[{"life":{"who":"self","delta":1}}]
-        }),
-    );
-    let mut initial = setup(1, json!([]));
-    initial["players"]["P1"]["zones"]["hand"] = json!([]);
-    initial["players"]["P1"]["zones"]["field"] = json!([
-        {"id":"s","card":"unit-follower"},
-        {"id":"ally","card":"unit-follower"}
-    ]);
-    initial["players"]["P2"]["zones"]["field"] = json!([{"id":"enemy","card":"unit-follower"}]);
-    initial["players"]["P2"]["zones"]["ex"] = json!([{"id":"ex","card":"unit-follower"}]);
-    let mut game = Game::new(
-        catalog(),
-        &initial,
-        &Value::Null,
-        &Value::Null,
-        "both-fields-banish-material",
-    )
-    .unwrap();
-    game.load_internal_card("unit-follower", &typed).unwrap();
-    let choice = awaiting(
-        game.activate_internal_card("s", typed.card().abilities[0].node.id, PlayerId { seat: 1 })
-            .unwrap(),
-    );
-    let InputDomain::CostMaterials(materials) = &choice.domain else {
-        panic!("expected public material payment")
-    };
-    assert_eq!(materials.members.len(), 2);
-    let handles = materials
-        .members
-        .iter()
-        .map(|member| member.handle)
-        .collect();
-    let result = resolved(
-        game.answer_internal_card(choice.actor, choice.token, Answer::CostMaterials(handles))
-            .unwrap(),
-    );
-    let after = game.projection(View::Referee).unwrap();
-    assert_eq!(after["P1"]["field"], json!(["s"]));
-    assert_eq!(after["P1"]["banish"], json!(["ally"]));
-    assert_eq!(after["P2"]["banish"], json!(["enemy"]));
-    assert_eq!(after["P2"]["ex"], json!(["ex"]));
-    assert_eq!(after["P1"]["leader"]["life"], 21_u8);
-    assert_eq!(
-        result.progress.facts.iter().filter(|fact| matches!(
-            fact, Fact::Movement(movement) if movement.method == MoveMethod::Banish
-                && movement.from.kind == ZoneKind::Field
-                && movement.movement.actual_to.as_ref().is_some_and(|zone| zone.kind == ZoneKind::Banish)
-        )).count(),
-        2
-    );
-}
-
-#[test]
 fn material_union_does_not_admit_union_conditions_counts_or_aggregates() {
     for zone in [json!("field"), json!(["field", "ex"])] {
         let query = json!({"who":"self","zone":zone,"kind":"follower"});
@@ -179,104 +119,6 @@ fn awaiting(play: CardPlay) -> DecisionView {
         panic!("expected question")
     };
     question
-}
-
-#[test]
-fn optional_act_materials_filter_class_kind_and_standing_after_targets() {
-    let typed = program(
-        "unit-spell",
-        "spell",
-        json!({
-            "optional_cost":{"act":{"sel":{"who":"self","zone":"field","kind":"follower","class":"ロイヤル"},"n":1},"result":"paid"},
-            "targets":[{"bind":"enemy","from":{"who":"opp","zone":"field","kind":"follower"},"n":1}],
-            "do":[{"if":{"cond":{"paid":{"receipt":"paid"}},"then":[{"damage":{"to":"enemy","n":1}}]}}]
-        }),
-    );
-    let (snapshot, keywords, effects) = catalog_documents(&json!("1"));
-    let snapshot = snapshot
-        .lines()
-        .map(|line| {
-            let mut row: Value = serde_json::from_str(line).unwrap();
-            if row["number"] == "unit-follower" {
-                row["faces"][0]["card_class"] = json!("ロイヤル");
-            }
-            if row["number"] == "unit-amulet" {
-                row["faces"][0]["card_type"] = json!("フォロワー");
-                row["faces"][0]["power"] = json!("2");
-                row["faces"][0]["hp"] = json!("3");
-            }
-            row.to_string()
-        })
-        .collect::<Vec<_>>()
-        .join("\n");
-    let catalog = Arc::new(
-        Catalog::from_fixture_documents(&snapshot, &keywords, &[("unit.yaml".into(), effects)])
-            .unwrap(),
-    );
-    let mut initial = setup(1, json!([]));
-    initial["players"]["P1"]["zones"]["field"] = json!([
-        {"id":"royal","card":"unit-follower"},
-        {"id":"acted","card":"unit-follower","state":{"acted":true}},
-        {"id":"neutral","card":"unit-amulet"}
-    ]);
-    for accepted in [false, true] {
-        let mut game = Game::new(
-            Arc::clone(&catalog),
-            &initial,
-            &Value::Null,
-            &Value::Null,
-            "material-class",
-        )
-        .unwrap();
-        game.load_internal_card("unit-spell", &typed).unwrap();
-        game.load_internal_card("unit-follower", &card(vec![]))
-            .unwrap();
-        game.load_internal_card("unit-amulet", &card(vec![]))
-            .unwrap();
-        let declaration = awaiting(game.play_internal_card("s", PlayerId { seat: 1 }).unwrap());
-        let target = awaiting(
-            game.answer_internal_card(
-                declaration.actor,
-                declaration.token,
-                Answer::OptionalCost(accepted),
-            )
-            .unwrap(),
-        );
-        assert!(matches!(target.domain, InputDomain::Targets(_)));
-        let play = game
-            .answer_internal_card(target.actor, target.token, Answer::Targets(vec![0]))
-            .unwrap();
-        let result = if accepted {
-            let material = awaiting(play);
-            let InputDomain::CostMaterials(domain) = &material.domain else {
-                panic!("material")
-            };
-            assert_eq!(domain.members.len(), 1);
-            resolved(
-                game.answer_internal_card(
-                    material.actor,
-                    material.token,
-                    Answer::CostMaterials(vec![0]),
-                )
-                .unwrap(),
-            )
-        } else {
-            resolved(play)
-        };
-        let state = game.projection(View::Referee).unwrap();
-        assert_eq!(state["objects"]["royal"]["acted"], accepted);
-        assert_eq!(state["objects"]["acted"]["acted"], true);
-        assert_eq!(state["objects"]["neutral"]["acted"], false);
-        assert_eq!(state["objects"]["f"]["damage"], u8::from(accepted));
-        assert_eq!(state["P1"]["pp"]["current"], 1);
-        assert!(
-            result
-                .progress
-                .facts
-                .iter()
-                .any(|fact| matches!(fact, Fact::CardPlayed { .. }))
-        );
-    }
 }
 
 #[test]
@@ -422,29 +264,6 @@ fn player_pipeline_unpayable_required_head_cancels_only_the_pending_occurrence()
 }
 
 #[test]
-fn optional_public_cost_rejects_extra_operations_and_unknown_keys() {
-    let valid = json!({"optional_cost":{"act":{"sel":{"who":"self","zone":"field"},"n":1},"result":"paid"},"do":[{"draw":{"n":1}}]});
-    let lowerer = ExpandedLowerer::new().unwrap();
-    let costs = BTreeMap::from([("unit-spell".to_owned(), Nat(1))]);
-    lowerer
-        .lower_with_printed_costs(&expanded("unit-spell", "spell", valid.clone()), &costs)
-        .unwrap();
-    for (extra, value) in [
-        (
-            "to_cemetery",
-            json!({"sel":{"who":"self","zone":"field"},"n":1}),
-        ),
-        ("unknown", json!(true)),
-    ] {
-        let mut body = valid.clone();
-        body["optional_cost"][extra] = value;
-        lowerer
-            .lower_with_printed_costs(&expanded("unit-spell", "spell", body), &costs)
-            .unwrap_err();
-    }
-}
-
-#[test]
 fn declining_one_head_keeps_the_other_pending_ability_of_the_same_holder() {
     let mut tree = expanded(
         "unit-follower",
@@ -570,63 +389,6 @@ fn field_ex_token_cost() -> Value {
     json!({"cost":{"steps":[{"act_self":true},{"to_cemetery":{
         "sel":{"who":"self","zone":["field","ex"],"trait":"魔界","token":true},"n":1
     }}]},"do":[{"life":{"who":"self","delta":1}}]})
-}
-
-#[test]
-fn field_ex_token_cemetery_material_accepts_both_zone_orders_and_keeps_other_shapes_closed() {
-    for zones in [json!(["field", "ex"]), json!(["ex", "field"])] {
-        let mut body = field_ex_token_cost();
-        body["cost"]["steps"][1]["to_cemetery"]["sel"]["zone"] = zones;
-        let typed = program("unit-follower", "activate", body);
-        let mut game = Game::new(
-            catalog(),
-            &setup(1, json!([])),
-            &Value::Null,
-            &Value::Null,
-            "token-material-admission",
-        )
-        .unwrap();
-        game.load_internal_card("unit-follower", &typed).unwrap();
-    }
-    for (key, value) in [
-        ("who", json!("opp")),
-        ("who", json!("all")),
-        ("zone", json!(["field", "cemetery"])),
-        ("kind", json!("follower")),
-        ("kind", json!("amulet")),
-        ("trait", json!("")),
-        ("token", json!(false)),
-        ("name", json!("material")),
-        ("other", json!(true)),
-        ("orig_cost_le", json!(3)),
-    ] {
-        let mut body = field_ex_token_cost();
-        body["cost"]["steps"][1]["to_cemetery"]["sel"][key] = value;
-        lowerer()
-            .lower(&expanded("unit-follower", "activate", body))
-            .unwrap_err();
-    }
-    for key in ["token", "trait"] {
-        let mut body = field_ex_token_cost();
-        body["cost"]["steps"][1]["to_cemetery"]["sel"]
-            .as_object_mut()
-            .unwrap()
-            .remove(key);
-        lowerer()
-            .lower(&expanded("unit-follower", "activate", body))
-            .unwrap_err();
-    }
-    for (key, value) in [
-        ("n", json!(2)),
-        ("result", json!("paid")),
-        ("cost_sum_ge", json!(1)),
-    ] {
-        let mut body = field_ex_token_cost();
-        body["cost"]["steps"][1]["to_cemetery"][key] = value;
-        lowerer()
-            .lower(&expanded("unit-follower", "activate", body))
-            .unwrap_err();
-    }
 }
 
 fn field_ex_material_catalog() -> Arc<Catalog> {

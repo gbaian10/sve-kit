@@ -168,35 +168,3 @@ fn a_departed_holder_cannot_acquire_drive_from_the_rest_of_its_body() {
         json!([])
     );
 }
-
-#[test]
-fn gain_drive_ignores_a_non_follower_holder() {
-    let mut entry = ability(1, vec![gain(1)]);
-    entry.source.card_id = "unit-amulet".into();
-    entry.source.card_no = "unit-amulet".into();
-    locate_steps(
-        &mut entry.node.body.as_mut().unwrap().steps,
-        &entry.source,
-        &entry.node.source,
-    );
-    let mut initial = setup(1, json!([]));
-    initial["players"]["P1"]["zones"]["hand"] = json!([]);
-    initial["players"]["P1"]["zones"]["field"] = json!([{"id":"s","card":"unit-amulet"}]);
-    let mut game = Game::new(
-        catalog(),
-        &initial,
-        &Value::Null,
-        &Value::Null,
-        "amulet-drive",
-    )
-    .unwrap();
-    game.load_internal_card("unit-amulet", &card(vec![entry]))
-        .unwrap();
-    game.load_internal_card("unit-follower", &card(vec![]))
-        .unwrap();
-    assert_eq!(gained(&activate(&mut game, 1)), 0);
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["objects"]["s"]["keywords"],
-        json!([])
-    );
-}

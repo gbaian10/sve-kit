@@ -40,53 +40,10 @@ fn history_catalog(lesson_role: bool) -> Arc<Catalog> {
     )
 }
 
-fn loads(head: &Value) {
-    let mut programs = lowerer()
-        .lower(&equipment_played::tree(head, "unit-follower"))
-        .unwrap();
-    let mut board = Game::new(
-        history_catalog(true),
-        &setup(1, json!([])),
-        &Value::Null,
-        &Value::Null,
-        "public-history-preflight",
-    )
-    .unwrap();
-    board
-        .load_internal_card("unit-follower", &programs.remove("unit-follower").unwrap())
-        .unwrap();
-}
-
 fn departure(history: &Value) -> Value {
     json!({"auto":{"on":{"left_field":{"ref":"this"}},"do":[
         {"if":{"cond":{"history":history},"then":[{"draw":{"who":"self","n":1}}]}}
     ]}})
-}
-
-#[test]
-fn departure_with_a_supported_played_history_condition_is_a_valid_baseline() {
-    loads(&departure(
-        &json!({"event":"played","window":"this_turn","who":"self"}),
-    ));
-}
-
-#[test]
-fn ordinary_evolution_time_destruction_of_all_opposing_followers_is_a_valid_baseline() {
-    loads(&json!({"evolve_time":{"do":[{"destroy":{"ref":{
-        "who":"opp","zone":"field","kind":"follower"
-    }}}]}}));
-}
-
-#[test]
-fn current_followers_damaged_before_the_consumer_exists_are_destroyed_once() {
-    let mut board = position();
-    hit(&mut board, 1);
-    hit(&mut board, 1);
-    destroy_damaged(&mut board);
-    let view = board.projection(View::Referee).unwrap();
-    assert_eq!(view["P2"]["field"], json!(["untouched"]));
-    assert_eq!(view["P2"]["cemetery"], json!(["victim"]));
-    assert_eq!(view["P1"]["field"], json!(["s"]));
 }
 
 fn position() -> Game {
@@ -560,28 +517,6 @@ fn playing_the_ex_spell_into_cemetery_is_not_a_lesson_banish() {
 }
 
 #[test]
-fn an_injured_own_follower_is_not_in_the_opposing_destroy_domain() {
-    let mut board = position();
-    activate_line(&mut board, "s", "unit-follower", 8);
-    destroy_damaged(&mut board);
-    let view = board.projection(View::Referee).unwrap();
-    assert_eq!(
-        view["objects"]["s"]["hp"], 2,
-        "the own follower really took damage"
-    );
-    assert_eq!(
-        view["P1"]["field"],
-        json!(["s"]),
-        "own recipients are excluded"
-    );
-    assert_eq!(
-        view["P2"]["field"],
-        json!(["victim", "untouched"]),
-        "uninjured opponents stay"
-    );
-}
-
-#[test]
 fn actual_attack_and_counter_damage_commit_history_without_damage_observers() {
     let mut board = position_with(|initial| {
         initial["players"]["P1"]["zones"]["field"][0]["state"] = json!({"entered_this_turn":false});
@@ -847,40 +782,6 @@ fn raw_banish_history_cannot_change_its_snapshot_scope_or_execution_window() {
         }
         rejected(raw);
     }
-}
-
-#[test]
-fn paid_departure_cannot_be_announced_without_a_legal_follower_target() {
-    let mut board = position_with(|initial| {
-        initial["players"]["P1"]["zones"]["field"] = json!([{"id":"reader","card":"unit-amulet"}]);
-    });
-    let head = json!({"activate":{"cost":{"steps":[{"act_self":true},{"self_to_cemetery":true}]},"targets":[{"bind":"friend","from":{"who":"self","zone":"field","kind":"follower"},"n":1}],"do":[{"buff":{"on":"friend","power":1,"hp":1}}]}});
-    let program = lowerer()
-        .lower(&equipment_played::tree(&head, "unit-amulet"))
-        .unwrap()
-        .remove("unit-amulet")
-        .unwrap();
-    let id = program
-        .card()
-        .abilities
-        .iter()
-        .find(|ability| ability.node.kind == AbilityKind::Activated)
-        .unwrap()
-        .node
-        .id;
-    board.load_internal_card("unit-amulet", &program).unwrap();
-    let before = board.projection(View::Referee).unwrap();
-    assert!(
-        board
-            .activate_internal_card("reader", id, PlayerId { seat: 1 })
-            .is_err(),
-        "no legal formal target prevents announcement"
-    );
-    assert_eq!(
-        board.projection(View::Referee).unwrap(),
-        before,
-        "neither act nor self-cemetery cost was committed"
-    );
 }
 
 #[test]

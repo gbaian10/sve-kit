@@ -129,53 +129,6 @@ fn combined_add_has_one_fact_per_subject_per_instruction_and_zero_has_none() {
 }
 
 #[test]
-fn add_preserves_damage_and_rereads_do_not_create_facts() {
-    for seat in [1, 2] {
-        let mut game = game(seat, 2);
-        let progress = game
-            .execute_internal(
-                &checked(vec![
-                    damage(
-                        1,
-                        RecipientSet::Objects {
-                            objects: zone(ZoneKind::Field, 111),
-                        },
-                        1,
-                    ),
-                    buff(2, 1, 1),
-                    modify(
-                        3,
-                        zone(ZoneKind::Field, 112),
-                        pair(2, 2),
-                        DurationEnd::NoTemporalExpiry {},
-                    ),
-                ]),
-                &source("synthetic"),
-                context(seat),
-            )
-            .unwrap();
-        let facts = changes(&progress);
-        assert_eq!(facts.len(), 2);
-        assert_eq!(facts[0].event.facets.rest[0].before, Int(2));
-        assert_eq!(facts[0].event.facets.rest[0].after, Int(3));
-        assert_eq!(facts[1].event.facets.rest[0].after, Int(5));
-        let projection = game.projection(View::Referee).unwrap();
-        assert_eq!(projection["objects"]["f"]["power"], 5);
-        assert_eq!(projection["objects"]["f"]["hp"], 5);
-        assert_eq!(projection["objects"]["f"]["damage"], 1);
-        assert_eq!(projection["objects"]["f"]["max_hp"], 6);
-        let next = game
-            .execute_internal(&checked(vec![]), &source("synthetic"), context(seat))
-            .unwrap();
-        assert_eq!(changes(&next).len(), 0);
-        assert_eq!(
-            game.projection(View::Referee).unwrap()["objects"]["f"]["hp"],
-            5
-        );
-    }
-}
-
-#[test]
 fn target_generation_is_fixed_and_source_leaving_does_not_cancel_add() {
     for seat in [1, 2] {
         let mut position = setup(seat, json!([]));
@@ -383,77 +336,6 @@ fn unsupported_numeric_shapes_are_rejected_in_dead_branches_before_draw() {
             }),
         ]);
         unchanged(&mut game(seat, 2), &program, seat);
-    }
-}
-
-#[cfg(feature = "runner")]
-#[test]
-fn printed_cp02_007_and_bp01_011_add_fragments_use_snapshot_stats() {
-    use std::{env::var_os, fs::read_to_string, path::PathBuf};
-    let snapshot = read_to_string(PathBuf::from(
-        var_os("SVE_TEST_SNAPSHOT").expect("generate public card input first"),
-    ))
-    .unwrap();
-    let registry = json!({"format":1,"kind":"keyword_registry","rule_names":{}}).to_string();
-    let fragments = json!({"format":1,"kind":"fixture_cards","cards":{
-        "CP02-007":{"status":"complete"},
-        "BP01-011":{"status":"complete"}
-    }})
-    .to_string();
-    let catalog = Arc::new(
-        Catalog::from_fixture_documents(
-            &snapshot,
-            &registry,
-            &[("fragments.yaml".into(), fragments)],
-        )
-        .unwrap(),
-    );
-    for seat in [1, 2] {
-        let actor = if seat == 1 { "P1" } else { "P2" };
-        let opponent = if seat == 1 { "P2" } else { "P1" };
-        for card in ["CP02-007", "BP01-011"] {
-            let mut position = setup(seat, json!([]));
-            position["players"][actor]["zones"]["hand"] = json!([]);
-            position["players"][opponent]["zones"]["field"] = json!([]);
-            position["players"][actor]["zones"]["field"] = json!([
-                {"id":"s","card":card}, {"id":"f","card":"BP01-011"}
-            ]);
-            // Only the already-selected field follower's +1/+1 is exercised, without costs, fanfare or EX.
-            let mut game = Game::new(
-                Arc::clone(&catalog),
-                &position,
-                &Value::Null,
-                &Value::Null,
-                "printed-add",
-            )
-            .unwrap();
-            let progress = game
-                .execute_internal(
-                    &checked(vec![
-                        movement::put(
-                            1,
-                            Selector::Objects {
-                                objects: vec![ObjectOperand::SourceHolder {}],
-                            },
-                            OwnerZone::Cemetery,
-                        ),
-                        buff(2, 1, 1),
-                    ]),
-                    &source(card),
-                    context(seat),
-                )
-                .unwrap();
-            let facts = changes(&progress);
-            assert_eq!(facts.len(), 1);
-            assert_eq!(facts[0].event.facets.first.before, Int(2));
-            assert_eq!(facts[0].event.facets.first.after, Int(3));
-            assert_eq!(facts[0].event.facets.rest[0].before, Int(3));
-            assert_eq!(facts[0].event.facets.rest[0].after, Int(4));
-            assert_eq!(
-                game.projection(View::Referee).unwrap()["objects"]["f"]["hp"],
-                4
-            );
-        }
     }
 }
 

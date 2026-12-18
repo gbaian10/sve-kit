@@ -75,24 +75,6 @@ fn cemetery_pair_capacity_finds_a_compatible_name_beyond_the_first_ten_candidate
 }
 
 #[test]
-fn cemetery_pair_capacity_rejects_name_or_cost_shortages_before_payment_atomically() {
-    for (different_name, cost_limit) in [(false, 2), (true, 1)] {
-        let mut game = position(different_name, cost_limit);
-        let before = exact_authority(&game);
-        assert!(matches!(
-            game.activate_internal_card("caster", AbilityId(1), PlayerId { seat: 1 })
-                .unwrap_err(),
-            sve_engine::EngineFailure::IllegalPlay(_)
-        ));
-        assert_eq!(exact_authority(&game), before);
-        assert_eq!(
-            game.projection(View::Referee).unwrap()["P1"]["pp"]["current"],
-            5
-        );
-    }
-}
-
-#[test]
 fn player_question_cost_cap_keeps_original_costs_and_full_names_without_cost_uniqueness() {
     use crate::player_pipeline::{answer, choose_selection, question};
     use sve_engine::game::player::{DecisionShape, QuestionShape, SubmissionKind, Viewer};

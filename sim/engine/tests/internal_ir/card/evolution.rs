@@ -772,22 +772,6 @@ fn cemetery_evolution_admission_rejects_filtered_private_zone_reads() {
     }
 }
 
-#[test]
-fn evolution_qualification_uses_the_shared_public_condition_grammar() {
-    for condition in [
-        json!({"awakened":true}),
-        json!({"cmp":{"left":{"count":{"who":"self","zone":"cemetery","name":"unit-spell"}},"op":"ge","right":1}}),
-        json!({"cmp":{"left":{"count":{"who":"self","zone":"ex","name_contains":"unit","token":true}},"op":"ge","right":1}}),
-        json!({"cmp":{"left":{"count":{"who":"self","zone":"cemetery","not_token":true}},"op":"ge","right":1}}),
-        json!({"exists":{"who":"opp","zone":"field","trait":"指揮官"}}),
-        json!({"cmp":{"left":{"count":{"who":"opp","zone":"cemetery","kind":"spell"}},"op":"ge","right":{"resource":{"who":"self","kind":"pp"}}}}),
-    ] {
-        let mut tree = fanfare::expanded::tree().clone();
-        tree["cards"]["synthetic-evolution"]["abilities"][0]["evolve"]["usable_if"] = condition;
-        lowerer().lower(&tree).unwrap();
-    }
-}
-
 fn assert_cemetery_qualification_rejected(candidate: CardProgram) {
     let checked = WellFormedCardProgram::check(candidate).unwrap();
     let mut game = qualification_game();

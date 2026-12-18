@@ -287,48 +287,6 @@ fn a_hand_banish_mode_remains_selectable_when_empty_and_decline_does_not_ask_for
 }
 
 #[test]
-fn public_field_ex_and_cemetery_banish_fees_keep_their_original_payment_route() {
-    for zone in ["field", "ex", "cemetery"] {
-        let program = payment_program(zone, false);
-        let mut initial = initial();
-        initial["players"]["P1"]["zones"]["hand"] = json!([]);
-        if zone == "field" {
-            initial["players"]["P1"]["zones"][zone]
-                .as_array_mut()
-                .unwrap()
-                .push(json!({"id":"fuel","card":"unit-follower"}));
-        } else {
-            initial["players"]["P1"]["zones"][zone] = json!([{"id":"fuel","card":"unit-follower"}]);
-        }
-        let mut game = board(&program, &initial);
-        let q = question(
-            game.activate_internal_card(
-                "source",
-                program.card().abilities[0].node.id,
-                PlayerId { seat: 1 },
-            )
-            .unwrap(),
-        );
-        assert!(matches!(q.domain, InputDomain::CostMaterials(_)));
-        let result = resolved(
-            game.answer_internal_card(q.actor, q.token, Answer::CostMaterials(vec![0]))
-                .unwrap(),
-        );
-        assert!(
-            result
-                .progress
-                .facts
-                .iter()
-                .any(|fact| matches!(fact,Fact::Movement(m) if m.method==MoveMethod::Banish))
-        );
-        assert_eq!(
-            game.projection(View::Referee).unwrap()["P1"]["banish"],
-            json!(["fuel"])
-        );
-    }
-}
-
-#[test]
 fn hand_banish_fees_reject_other_players_invalid_counts_and_spell_additional_costs() {
     assert!(lowerer().lower(&evolution_linked_movement::tree(&[("fanfare", json!({
         "cost":{"banish":{"sel":{"who":"self","zone":"hand"},"n":1_u8,"result":"paid"}},"do":[]

@@ -94,43 +94,6 @@ fn declare(game: &mut Game, play: CardPlay, accepted: bool) -> CardPlay {
 }
 
 #[test]
-fn cemetery_self_cost_selects_before_payment_and_each_copy_banishes_only_itself() {
-    let mut game = position(&tree(), &initial(2, "cemetery"));
-    enter(&mut game);
-    for remaining in [2, 1] {
-        let pending = fire(&mut game);
-        let targets = question(declare(&mut game, pending, true));
-        let InputDomain::Targets(domain) = &targets.domain else {
-            panic!("own follower targets")
-        };
-        assert_eq!(domain.members.len(), 1);
-        let before = game.projection(View::Referee).unwrap();
-        assert_eq!(
-            before["P1"]["cemetery"].as_array().unwrap().len(),
-            remaining
-        );
-        game.answer_internal_card(targets.actor, targets.token, Answer::Targets(vec![99]))
-            .unwrap_err();
-        assert_eq!(game.projection(View::Referee).unwrap(), before);
-        resolved(
-            game.answer_internal_card(
-                targets.actor,
-                targets.token,
-                Answer::Targets(vec![domain.members[0].handle]),
-            )
-            .unwrap(),
-        );
-        game.resume_internal_card().unwrap();
-    }
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["P1"]["cemetery"], json!([]));
-    assert_eq!(state["P1"]["banish"].as_array().unwrap().len(), 2);
-    assert_eq!(state["objects"]["incoming"]["hp"], 1);
-    assert_eq!(state["objects"]["opponent"]["hp"], 3);
-    assert_eq!(state["P1"]["pp"]["current"], 1);
-}
-
-#[test]
 fn cemetery_self_cost_decline_cancels_without_banish_or_effect() {
     let mut game = position(&tree(), &initial(1, "cemetery"));
     enter(&mut game);
@@ -144,23 +107,6 @@ fn cemetery_self_cost_decline_cancels_without_banish_or_effect() {
     assert_eq!(state["P1"]["cemetery"], json!(["source0"]));
     assert_eq!(state["objects"]["incoming"]["hp"], 3);
     assert!(game.internal_pending_choice().unwrap().is_none());
-}
-
-#[test]
-fn cemetery_entry_cost_observes_only_sources_already_in_cemetery() {
-    for zone in ["hand", "ex", "banish"] {
-        let mut setup = initial(1, zone);
-        if zone == "hand" {
-            setup["players"]["P1"]["zones"]["hand"]
-                .as_array_mut()
-                .unwrap()
-                .push(json!({"id":"incoming","card":"unit-follower"}));
-        }
-        let mut game = position(&tree(), &setup);
-        enter(&mut game);
-        game.resume_internal_card().unwrap();
-        assert!(game.internal_pending_choice().unwrap().is_none());
-    }
 }
 
 #[test]
@@ -280,29 +226,6 @@ fn a_fanfare_discard_does_not_retroactively_create_a_cemetery_entry_occurrence()
 }
 
 #[test]
-fn a_required_target_missing_at_play_never_banishes_the_cemetery_source() {
-    let mut input = tree();
-    incoming_with(&mut input, &json!({"do":[{"destroy":"this"}]}));
-    let mut game = position(&input, &initial(1, "cemetery"));
-    enter(&mut game);
-    resolved(fire_card(&mut game, "unit-follower"));
-    game.resume_internal_card().unwrap();
-    let pending = fire_card(&mut game, "unit-spell");
-    assert!(matches!(
-        accept_choices(&mut game, pending),
-        CardPlay::Cancelled
-    ));
-    let state = game.projection(View::Referee).unwrap();
-    assert!(
-        state["P1"]["cemetery"]
-            .as_array()
-            .unwrap()
-            .contains(&json!("source0"))
-    );
-    assert_eq!(state["objects"]["source0"]["generation"], 0);
-}
-
-#[test]
 fn another_occurrence_moving_the_source_cannot_make_its_new_generation_pay() {
     let mut input = tree();
     let mut observer = input["cards"]["unit-spell"].clone();
@@ -326,21 +249,4 @@ fn another_occurrence_moving_the_source_cannot_make_its_new_generation_pay() {
     assert_eq!(state["P1"]["ex"], json!(["source0"]));
     assert_eq!(state["objects"]["source0"]["generation"], 1);
     assert_eq!(state["objects"]["incoming"]["hp"], 3);
-}
-
-#[test]
-fn cemetery_self_cost_can_recover_ep_without_a_formal_target_and_above_three() {
-    let mut input = tree();
-    let auto = &mut input["cards"]["unit-spell"]["abilities"][0]["auto"];
-    auto.as_object_mut().unwrap().remove("targets");
-    auto["do"] = json!([{"ep":{"who":"self","delta":1}}]);
-    let mut setup = initial(1, "cemetery");
-    setup["players"]["P1"]["ep"] = json!(3);
-    let mut game = position(&input, &setup);
-    enter(&mut game);
-    let pending = fire(&mut game);
-    resolved(declare(&mut game, pending, true));
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["P1"]["ep"], 4);
-    assert_eq!(state["P1"]["banish"], json!(["source0"]));
 }

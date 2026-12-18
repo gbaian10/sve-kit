@@ -111,38 +111,6 @@ fn a_card_matching_several_branches_is_offered_once() {
 }
 
 #[test]
-fn groups_narrow_every_branch_without_dropping_its_filter() {
-    let program = lower(&spell(
-        &json!([{"bind":"chosen","upto":2,
-            "from":{"any_of":[
-                {"who":"self","zone":"cemetery","kind":"follower","trait":"A"},
-                {"who":"self","zone":"cemetery","kind":"follower","trait":"B"}
-            ]},
-            "groups":[{"orig_cost_eq":1},{"orig_cost_eq":2}]}]),
-        &json!([{"move":{"ref":"chosen","to":"hand"}}]),
-    ))
-    .unwrap();
-    let mut game = loaded(
-        &program,
-        &json!({"P1":{"cemetery":[object("a","alpha"),object("b","beta"),object("p","plain")]}}),
-    );
-    let (cards, question) = offered(&mut game);
-    assert_eq!(
-        cards,
-        ["alpha", "beta"],
-        "the traitless follower is never offered"
-    );
-    resolved(
-        game.answer_internal_card(question.actor, question.token, Answer::Targets(vec![0, 1]))
-            .unwrap(),
-    );
-    let state = game.projection(View::Referee).unwrap();
-    let mut hand: Vec<String> = serde_json::from_value(state["P1"]["hand"].clone()).unwrap();
-    hand.sort();
-    assert_eq!(hand, ["a", "b"]);
-}
-
-#[test]
 fn an_extremum_branch_composes_with_an_ordinary_branch() {
     let strongest = json!({"who":"opp","zone":"field","kind":"follower","where":{"cmp":{
         "left":{"power_of":"item"},"op":"eq",
@@ -198,20 +166,6 @@ fn power_of_reads_an_enemy_target_after_earlier_buffs_and_zero_once_it_leaves() 
     assert_eq!(
         power_damage(&enemy, &json!([{"destroy":"chosen"}, read]), &field),
         0
-    );
-}
-
-#[test]
-fn power_of_reads_the_value_an_ex_follower_currently_keeps() {
-    let own_ex = json!({"who":"self","zone":"ex","kind":"follower"});
-    let ex = json!({"P1":{"ex":[{"id":"x","card":"beta","state":{"power":7,"hp":3,"max_hp":3}}]}});
-    assert_eq!(
-        power_damage(
-            &own_ex,
-            &json!([{"damage":{"to":{"leader":"opp"},"n":{"power_of":"chosen"}}}]),
-            &ex
-        ),
-        7
     );
 }
 

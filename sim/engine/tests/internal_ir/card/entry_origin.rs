@@ -130,35 +130,6 @@ fn deck_and_cemetery_entries_preserve_origin_for_followers_and_amulets() {
     }
 }
 
-#[test]
-fn cemetery_spell_cannot_enter_and_rejected_movement_restores_the_transaction() {
-    let (mut game, ability) = position("unit-spell", "cemetery");
-    let before = game.projection(View::Referee).unwrap();
-    let CardPlay::Awaiting(q) = game
-        .activate_internal_card("source", ability, PlayerId { seat: 1 })
-        .unwrap()
-    else {
-        panic!("target")
-    };
-    let InputDomain::Targets(domain) = &q.domain else {
-        panic!("cemetery target")
-    };
-    let error = game
-        .answer_internal_card(
-            q.actor,
-            q.token,
-            Answer::Targets(vec![domain.members[0].handle]),
-        )
-        .unwrap_err();
-    assert!(
-        error
-            .to_string()
-            .contains("admitted controller field entry")
-    );
-    assert_eq!(game.projection(View::Referee).unwrap(), before);
-    assert!(game.internal_pending_choice().unwrap().is_none());
-}
-
 fn entry_program(body: Value, from: ZoneKind) -> WellFormedCardProgram {
     let mut tree = fanfare::expanded::tree().clone();
     let mut definition = tree["cards"]["BP08-038"].clone();

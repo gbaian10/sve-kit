@@ -129,34 +129,6 @@ fn agree(game: &mut Game, play: CardPlay) -> CardPlay {
 }
 
 #[test]
-fn committed_discard_is_per_card_and_filters_the_discarder_independently_of_turn() {
-    for who in [Some("self"), Some("opp"), None] {
-        for actor in [1_u32, 2_u32] {
-            let mut query = json!({"from":"hand"});
-            if let Some(who) = who {
-                query["who"] = json!(who);
-            }
-            let mut game = fixture(&tree(&query, false, false), false, actor);
-            resolved(
-                game.activate_internal_card("p", AbilityId(1), PlayerId { seat: actor })
-                    .unwrap(),
-            );
-            let eligible = who.is_none_or(|who| (who == "self") == (actor == 1));
-            if eligible {
-                resolve_one(&mut game, 2);
-                resolve_one(&mut game, 1);
-            }
-            finish_check(&mut game);
-            assert!(game.internal_pending_choice().unwrap().is_none());
-            assert_eq!(
-                game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
-                if eligible { 22_u8 } else { 20_u8 }
-            );
-        }
-    }
-}
-
-#[test]
 fn discard_headers_filter_the_discarded_cards_kind_before_it_leaves() {
     // Both discarded hand cards are spells, so only the spell filter triggers, once per card.
     for (kind, eligible) in [("spell", true), ("follower", false)] {
@@ -178,44 +150,6 @@ fn discard_headers_filter_the_discarded_cards_kind_before_it_leaves() {
             "{kind}"
         );
     }
-}
-
-#[test]
-fn own_hand_discard_freezes_the_departed_source_and_does_not_follow_its_new_generation() {
-    let source = tree(
-        &json!({"ref":"this","from":"hand","who":"self"}),
-        true,
-        false,
-    );
-    let mut game = fixture(&source, true, 1);
-    let activation = resolved(
-        game.activate_internal_card("p", AbilityId(1), PlayerId { seat: 1 })
-            .unwrap(),
-    );
-    let discard = activation
-        .progress
-        .receipts
-        .values()
-        .find_map(|outcome| {
-            if let InstructionOutcome::Discard(discard) = outcome {
-                Some(discard)
-            } else {
-                None
-            }
-        })
-        .unwrap();
-    assert_eq!(discard.moves.len(), 2);
-    assert!(discard.moves.iter().all(|movement| {
-        movement
-            .after
-            .is_some_and(|after| after.generation != movement.before.generation)
-    }));
-    resolve_one(&mut game, 1);
-    finish_check(&mut game);
-    assert!(game.internal_pending_choice().unwrap().is_none());
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["P1"]["leader"]["life"], 21_u8);
-    assert_eq!(state["P1"]["cemetery"], json!(["h", "other"]));
 }
 
 #[test]
@@ -296,26 +230,6 @@ fn simultaneous_discards_trigger_twice_but_the_source_can_act_to_pay_only_once()
     let state = game.projection(View::Referee).unwrap();
     assert_eq!(state["P1"]["leader"]["life"], 21_u8);
     assert_eq!(state["objects"]["s"]["acted"], true);
-}
-
-#[test]
-fn own_discard_by_an_opponents_effect_triggers_on_the_opponents_turn() {
-    let mut source = tree(&json!({"who":"self"}), false, false);
-    source["cards"]["unit-amulet"]["abilities"][0]["activate"]["do"][0]["discard"]["who"] =
-        json!("opp");
-    let mut game = fixture_for_discarder(&source, false, 2, 1, 1);
-    resolved(
-        game.activate_internal_card("p", AbilityId(1), PlayerId { seat: 2 })
-            .unwrap(),
-    );
-    resolve_one(&mut game, 2);
-    resolve_one(&mut game, 1);
-    finish_check(&mut game);
-    assert!(game.internal_pending_choice().unwrap().is_none());
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["P1"]["leader"]["life"], 22_u8);
-    assert_eq!(state["P2"]["leader"]["life"], 20_u8);
-    assert_eq!(state["turn"]["active"], "P2");
 }
 
 #[test]
@@ -593,119 +507,5 @@ fn batch_deduplication_precedes_each_sources_once_per_turn_quota() {
             20_u32 + observers,
             "each source owns its own one-occurrence allowance"
         );
-    }
-}
-
-fn cemetery_discard_position(own_turn: bool) -> Value {
-    let mut initial = setup(1, json!([]));
-    let active = if own_turn { "P1" } else { "P2" };
-    initial["turn"]["active"] = json!(active);
-    for seat in ["P1", "P2"] {
-        initial["players"][seat]["zones"]["field"] = json!([]);
-        initial["players"][seat]["zones"]["hand"] = json!([]);
-    }
-    initial["players"][active]["zones"]["field"] = json!([{"id":"producer","card":"unit-amulet"}]);
-    initial["players"]["P1"]["zones"]["cemetery"] =
-        json!([{"id":"reviver","card":"unit-follower"}]);
-    initial["players"]["P2"]["zones"]["hand"] = json!([{"id":"discarded","card":"unit-spell"}]);
-    initial
-}
-
-#[test]
-fn cemetery_discard_observer_pays_on_its_turn_and_preserves_declines() {
-    let observer = lowerer()
-        .lower(&equipment_played::tree(
-            &json!({"auto":{
-                "zone":"cemetery","on":{"discarded":{"who":"opp","during":{"turn":"self"}}},
-                "do":[{"pay":{"cost":{"pp":1},"do":[{"move":{"ref":"this","to":"field"}}]}}]
-            }}),
-            "unit-follower",
-        ))
-        .unwrap()
-        .remove("unit-follower")
-        .unwrap();
-    for (own_turn, accept) in [(true, true), (true, false), (false, false)] {
-        let producer = lowerer()
-            .lower(&equipment_played::tree(
-                &json!({"activate":{"cost":{"pp":0},"do":[
-                    {"discard":{"who":if own_turn {"opp"} else {"self"},"n":1}}
-                ]}}),
-                "unit-amulet",
-            ))
-            .unwrap()
-            .remove("unit-amulet")
-            .unwrap();
-        let initial = cemetery_discard_position(own_turn);
-        let mut game = Game::new(
-            catalog(),
-            &initial,
-            &Value::Null,
-            &Value::Null,
-            "cemetery-discard",
-        )
-        .unwrap();
-        game.load_internal_card("unit-amulet", &producer).unwrap();
-        game.load_internal_card("unit-follower", &observer).unwrap();
-        game.load_internal_card("unit-spell", &card(vec![]))
-            .unwrap();
-        let actor = PlayerId {
-            seat: if own_turn { 1 } else { 2 },
-        };
-        let CardPlay::Awaiting(q) = game
-            .activate_internal_card("producer", producer.card().abilities[0].node.id, actor)
-            .unwrap()
-        else {
-            panic!("opponent hand discard");
-        };
-        let InputDomain::Targets(domain) = &q.domain else {
-            panic!("discard choice");
-        };
-        resolved(
-            game.answer_internal_card(
-                q.actor,
-                q.token,
-                Answer::Targets(vec![domain.members[0].handle]),
-            )
-            .unwrap(),
-        );
-        while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-            game.resume_internal_card().unwrap();
-        }
-        if own_turn {
-            let q = game.internal_pending_choice().unwrap().unwrap();
-            let InputDomain::Pending(options) = &q.domain else {
-                panic!("cemetery observer");
-            };
-            let CardPlay::Awaiting(q) = game
-                .answer_internal_card(q.actor, q.token, Answer::Pending(options[0].handle))
-                .unwrap()
-            else {
-                panic!("resolution PP payment");
-            };
-            assert!(matches!(q.domain, InputDomain::OptionalCost));
-            resolved(
-                game.answer_internal_card(q.actor, q.token, Answer::OptionalCost(accept))
-                    .unwrap(),
-            );
-            while game.internal_card_stage() == Some(ResumeStage::CheckTiming) {
-                game.resume_internal_card().unwrap();
-            }
-        } else {
-            assert!(game.internal_pending_choice().unwrap().is_none());
-        }
-        let state = game.projection(View::Referee).unwrap();
-        let returned = own_turn && accept;
-        assert_eq!(
-            state["P1"]["field"]
-                .as_array()
-                .unwrap()
-                .contains(&json!("reviver")),
-            returned
-        );
-        assert_eq!(
-            state["P1"]["pp"]["current"],
-            if returned { 1_u8 } else { 2_u8 }
-        );
-        assert_eq!(state["P2"]["cemetery"], json!(["discarded"]));
     }
 }

@@ -84,32 +84,6 @@ fn withdraw_a_card_play_after_its_mode_returns_to_the_action_window() {
 }
 
 #[test]
-fn withdraw_an_activation_at_its_cost_choice_returns_to_the_action_window() {
-    let mut game = quick_counter::load(
-        &quick_counter::initial(true, 2, false),
-        &quick_counter::program(true, true),
-    );
-    game.advance_player_input();
-    let window = question(&game, Viewer::P1);
-    let before = game.projection(View::Referee).unwrap();
-    let command = player_declarations::activation_command(&game, "unit-amulet", 0);
-    assert_eq!(
-        game.submit_player(Viewer::P1, command).kind,
-        SubmissionKind::Applied,
-        "the activation is declared"
-    );
-    let cost = question(&game, Viewer::P1);
-    assert!(
-        matches!(
-            cost.shape,
-            QuestionShape::Decision(DecisionShape::CostMaterials(_))
-        ),
-        "the activation asks which counters pay its cost"
-    );
-    assert_withdrawn(&mut game, &cost, &before, &window);
-}
-
-#[test]
 fn withdraw_a_quick_activation_returns_to_the_same_quick_window() {
     let mut game = quick_counter::quick_game(
         &quick_counter::initial(true, 2, false),

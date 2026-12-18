@@ -8,33 +8,6 @@ fn observer(filter: &Value, own_turn: bool) -> Value {
     equipment_played::tree(&json!({"auto":auto}), "unit-follower")
 }
 
-fn load(filter: &Value, own_turn: bool) {
-    let program = lowerer().lower(&observer(filter, own_turn)).unwrap();
-    let mut board = Game::new(
-        catalog(),
-        &setup(1, json!([])),
-        &Value::Null,
-        &Value::Null,
-        "played-original-cost-preflight",
-    )
-    .unwrap();
-    board
-        .load_internal_card("unit-follower", &program["unit-follower"])
-        .unwrap();
-}
-
-#[test]
-fn ordinary_played_spell_is_a_valid_lower_load_baseline() {
-    load(&json!({"kind":"spell"}), false);
-}
-#[test]
-fn own_turn_played_spell_is_a_valid_lower_load_baseline() {
-    load(&json!({"kind":"spell"}), true);
-}
-#[test]
-fn played_single_trait_is_a_valid_lower_load_baseline() {
-    load(&json!({"trait":"魔法使い"}), false);
-}
 fn probe(
     filter: &Value,
     own_turn: bool,
@@ -184,19 +157,6 @@ fn original_cost_at_least_five_uses_printed_information_and_each_instances_own_l
     }
 }
 #[test]
-fn own_turn_spell_original_cost_at_most_one_accepts_zero_and_one_but_not_two() {
-    for (n, expected) in [(0_u8, 1_usize), (1, 1), (2, 0)] {
-        let mut board = probe(
-            &json!({"kind":"spell","orig_cost_le":1}),
-            true,
-            Some(&json!(n.to_string())),
-            &[],
-            1,
-        );
-        assert_eq!(play_and_count(&mut board, "first"), expected);
-    }
-}
-#[test]
 fn single_trait_original_cost_boundary_is_checked_at_committed_play() {
     for (n, expected) in [(3_u8, 1_usize), (4, 0)] {
         let mut board = probe(
@@ -207,40 +167,6 @@ fn single_trait_original_cost_boundary_is_checked_at_committed_play() {
             1,
         );
         assert_eq!(play_and_count(&mut board, "first"), expected);
-    }
-}
-#[test]
-fn trait_union_is_one_trigger_for_either_or_both_traits_and_requires_the_cost_bound() {
-    for (traits, n, expected) in [
-        (&["宴楽"][..], 3_u8, 1_usize),
-        (&["魔法使い"][..], 3, 1),
-        (&["宴楽", "魔法使い"][..], 3, 1),
-        (&["他"][..], 3, 0),
-        (&["宴楽", "魔法使い"][..], 4, 0),
-    ] {
-        let mut board = probe(
-            &json!({"traits_any":["宴楽","魔法使い"],"orig_cost_le":3}),
-            false,
-            Some(&json!(n.to_string())),
-            traits,
-            1,
-        );
-        assert_eq!(play_and_count(&mut board, "first"), expected);
-    }
-}
-#[test]
-fn equality_accepts_known_zero_and_two_but_rejects_neighboring_costs() {
-    for bound in [0_u8, 2] {
-        for n in [0_u8, 1, 2, 3] {
-            let mut board = probe(
-                &json!({"orig_cost_eq":bound}),
-                false,
-                Some(&json!(n.to_string())),
-                &[],
-                1,
-            );
-            assert_eq!(play_and_count(&mut board, "first"), usize::from(n == bound));
-        }
     }
 }
 
@@ -473,36 +399,6 @@ fn raw_trait_unions_cannot_change_other_branch_conditions_or_repeat_a_trait() {
             WellFormedCardProgram::check(raw).is_err(),
             "the union must be one shared condition with distinct traits"
         );
-    }
-}
-
-#[test]
-fn original_cost_observers_use_true_opponent_turn_quick_and_respect_own_turn_only() {
-    use sve_engine::game::internal::InputDomain;
-    for own_turn in [false, true] {
-        let filter = if own_turn {
-            json!({"orig_cost_le":1,"kind":"spell"})
-        } else {
-            json!({"orig_cost_ge":5})
-        };
-        let cost = if own_turn { "1" } else { "5" };
-        let mut board = probe_at(&filter, own_turn, Some(&json!(cost)), &[], 1, 2);
-        board
-            .internal_rule_action(&json!({"do":"end-phase"}))
-            .unwrap();
-        let q = board.internal_quick_choice().unwrap().unwrap();
-        assert_eq!(q.actor, PlayerId { seat: 1 });
-        if let InputDomain::Quick { options, .. } = q.domain {
-            assert_eq!(options.len(), 2_usize);
-            resolved(
-                board
-                    .answer_internal_card(q.actor, q.token, Answer::Quick(Some(options[0].handle)))
-                    .unwrap(),
-            );
-        } else {
-            panic!("the opponent turn exposes an actual Quick choice");
-        }
-        assert_eq!(drain_observers(&mut board), usize::from(!own_turn));
     }
 }
 

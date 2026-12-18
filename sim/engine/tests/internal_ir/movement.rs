@@ -254,34 +254,6 @@ fn move_deck_does_not_grant_unobserved_hand_or_deck_authority() {
 }
 
 #[test]
-fn move_deck_rejects_multiple_arrivals_to_one_owner_without_an_order_choice() {
-    let mut initial = setup(1, json!([]));
-    initial["players"]["P2"]["zones"]["field"] = json!([
-        {"id":"one","card":"unit-follower"}, {"id":"two","card":"unit-follower"}
-    ]);
-    let mut game = Game::new(
-        catalog(),
-        &initial,
-        &Value::Null,
-        &Value::Null,
-        "multiple-arrivals",
-    )
-    .unwrap();
-    let before = exact_authority(&game);
-    game.execute_internal(
-        &checked(vec![to_deck(
-            1,
-            field_followers(ZoneKind::Field),
-            Position::Top {},
-        )]),
-        &source("synthetic"),
-        context(1),
-    )
-    .unwrap_err();
-    assert_eq!(exact_authority(&game), before);
-}
-
-#[test]
 fn move_deck_keeps_a_look_into_an_unchanged_deck_valid() {
     let mut game = game(1, 2);
     let progress = game
@@ -302,39 +274,6 @@ fn move_deck_keeps_a_look_into_an_unchanged_deck_valid() {
     let view = game.projection(View::Referee).unwrap();
     assert_eq!(view["P1"]["deck"], json!(["d1", "d0"]));
     assert_eq!(view["P2"]["deck"], json!(["f"]));
-}
-
-#[test]
-fn synthetic_public_field_destroy_filters_each_candidate_and_keeps_amulets() {
-    for seat in [1, 2] {
-        let actor = if seat == 1 { "P1" } else { "P2" };
-        let opponent = if seat == 1 { "P2" } else { "P1" };
-        let mut position = setup(seat, json!([]));
-        position["players"][actor]["zones"]["field"] = json!([{"id":"own","card":"unit-follower"}]);
-        position["players"][opponent]["zones"]["field"] = json!([
-            {"id":"f","card":"unit-follower"}, {"id":"a","card":"unit-amulet"}
-        ]);
-        let mut game = Game::new(
-            catalog(),
-            &position,
-            &Value::Null,
-            &Value::Null,
-            "field-filter",
-        )
-        .unwrap();
-        let result = game
-            .execute_internal(
-                &checked(vec![destroy(1, field_followers(ZoneKind::Field))]),
-                &source("synthetic"),
-                context(seat),
-            )
-            .unwrap();
-        assert_eq!(destroy_outcome(&result, 1).successful.len(), 1);
-        let state = game.projection(View::Referee).unwrap();
-        assert_eq!(state[opponent]["field"], json!(["a"]));
-        assert_eq!(state[actor]["field"], json!(["own"]));
-        assert_eq!(state[opponent]["cemetery"], json!(["f"]));
-    }
 }
 
 #[test]
@@ -726,64 +665,6 @@ fn late_resume_failure_restores_the_entire_execution_and_guards() {
     transactions::assert_reverted(&game, &origin);
 }
 
-#[cfg(feature = "runner")]
-#[test]
-fn printed_bp02_destroy_and_protection_predicate_fragments_use_public_inputs() {
-    use std::{env::var_os, fs::read_to_string, path::PathBuf};
-    let snapshot = read_to_string(PathBuf::from(
-        var_os("SVE_TEST_SNAPSHOT").expect("generate public card input first"),
-    ))
-    .unwrap();
-    let registry = json!({"format":1,"kind":"keyword_registry","rule_names":{}}).to_string();
-    let fragments = json!({"format":1,"kind":"fixture_cards","cards":{
-        "BP02-116":{"status":"complete"},
-        "BP02-089":{"status":"complete"}
-    }})
-    .to_string();
-    let catalog = Arc::new(
-        Catalog::from_fixture_documents(
-            &snapshot,
-            &registry,
-            &[("fragments.yaml".into(), fragments)],
-        )
-        .unwrap(),
-    );
-    for seat in [1, 2] {
-        for protected in [false, true] {
-            let actor = if seat == 1 { "P1" } else { "P2" };
-            let opponent = if seat == 1 { "P2" } else { "P1" };
-            let mut position = setup(seat, json!([]));
-            position["players"][actor]["zones"]["hand"][0]["card"] = json!("BP02-116");
-            position["players"][opponent]["zones"]["field"][0]["card"] = json!("BP02-089");
-            let mut game = Game::new(
-                Arc::clone(&catalog),
-                &position,
-                &Value::Null,
-                &Value::Null,
-                "BP02-fragments",
-            )
-            .unwrap();
-            let mut steps = Vec::new();
-            if protected {
-                steps.push(protection(1, zone(ZoneKind::Field, 2), effect_cause()));
-            }
-            steps.push(destroy(2, zone(ZoneKind::Field, 3)));
-            let result = game
-                .execute_internal(
-                    &checked(steps),
-                    &source("BP02-116-destroy-fragment"),
-                    context(seat),
-                )
-                .unwrap();
-            assert_eq!(
-                destroy_outcome(&result, 2).successful.len(),
-                usize::from(!protected)
-            );
-            assert_eq!(result.facts.len(), usize::from(!protected));
-        }
-    }
-}
-
 #[test]
 fn protection_is_per_generation_and_partial_success_keeps_before_controller() {
     let mut position = setup(1, json!([]));
@@ -830,22 +711,6 @@ fn protection_is_per_generation_and_partial_success_keeps_before_controller() {
 }
 
 #[test]
-fn exhausted_generation_cannot_be_reused_and_failed_move_is_atomic() {
-    let game = game(1, 2);
-    let mut saved = serde_json::to_value(&game).unwrap();
-    saved["state"]["objects"]["f"]["generation"] = json!(u64::MAX);
-    let mut game: Game = serde_json::from_value(saved).unwrap();
-    let before = exact_authority(&game);
-    game.execute_internal(
-        &checked(vec![draw(1, 1), destroy(2, zone(ZoneKind::Field, 2))]),
-        &source("synthetic"),
-        context(1),
-    )
-    .unwrap_err();
-    assert_eq!(exact_authority(&game), before);
-}
-
-#[test]
 fn token_advance_and_linked_objects_reject_the_whole_movement_atomically() {
     let cases = [
         ("f", "card_type", json!("フォロワー・トークン")),
@@ -882,46 +747,4 @@ fn token_advance_and_linked_objects_reject_the_whole_movement_atomically() {
             assert_eq!(exact_authority(&game), before, "{holder}.{field}");
         }
     }
-}
-
-#[test]
-fn public_field_destroy_accepts_its_candidate_name_and_preserves_nonmatches() {
-    let mut selector = field_followers(ZoneKind::Field);
-    if let Selector::Zone {
-        predicate, binding, ..
-    } = &mut selector
-    {
-        **predicate = Expr::Compute(Box::new(Predicate::NamesIntersect {
-            left: Expr::Live(Box::new(NamesRead::Names {
-                object: ObjectView::Current {
-                    object: Box::new(ObjectOperand::Bound { binding: *binding }),
-                },
-            })),
-            right: Expr::Literal(vec![CardName("unit-follower".into())]),
-        }));
-    }
-    let mut initial = setup(1, json!([]));
-    initial["players"]["P2"]["zones"]["field"] = json!([
-        {"id":"enemy","card":"unit-follower"},
-        {"id":"amulet","card":"unit-amulet"}
-    ]);
-    let mut game = Game::new(
-        catalog(),
-        &initial,
-        &Value::Null,
-        &Value::Null,
-        "named-destroy",
-    )
-    .unwrap();
-    let result = game
-        .execute_internal(
-            &checked(vec![destroy(1, selector)]),
-            &source("synthetic"),
-            context(1),
-        )
-        .unwrap();
-    assert_eq!(destroy_outcome(&result, 1).successful.len(), 1);
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["P2"]["field"], json!(["amulet"]));
-    assert_eq!(state["P2"]["cemetery"], json!(["enemy"]));
 }

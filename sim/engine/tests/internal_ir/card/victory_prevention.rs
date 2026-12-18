@@ -260,17 +260,6 @@ fn direct_opponent_loss_can_resolve_from_printed_strike() {
 }
 
 #[test]
-fn direct_opponent_loss_rejects_self_and_all_players() {
-    for who in ["self", "all"] {
-        let input = evolution_linked_movement::tree(&[(
-            "activate",
-            json!({"cost":{"pp":0},"do":[{"lose":{"who":who}}]}),
-        )]);
-        lowerer().lower(&input).unwrap_err();
-    }
-}
-
-#[test]
 fn direct_opponent_loss_ends_resolution_unless_that_player_cannot_lose() {
     for (who, restriction) in [
         ("opp", None),

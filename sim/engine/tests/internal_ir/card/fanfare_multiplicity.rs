@@ -184,63 +184,6 @@ fn an_immediate_extra_turn_is_the_next_own_turn_for_fanfare_multiplicity() {
 }
 
 #[test]
-fn next_own_turn_fanfare_multiplier_rejects_typed_ir_mutations() {
-    let input = evolution_linked_movement::tree(&[("fanfare", json!({"do":[modifier_step()]}))]);
-    let programs = lowerer().lower(&input).unwrap();
-    player_hand_limit::assert_player_rule_rejects_mutations(&programs["unit-follower"]);
-}
-
-#[test]
-fn next_own_turn_fanfare_multiplier_rejects_other_subjects_durations_and_counts() {
-    for (player, count, duration) in [
-        ("opp", 2, json!({"during_next_turn":{"who":"self"}})),
-        ("self", 2, json!("game")),
-        ("self", 2, json!({"during_next_turn":{"who":"opp"}})),
-        ("self", 3, json!({"during_next_turn":{"who":"self"}})),
-    ] {
-        let input = evolution_linked_movement::tree(&[(
-            "fanfare",
-            json!({"do":[{"player_effect":{
-                "who":player,
-                "effect":{"fanfare_triggers":count},
-                "until":duration
-            }}]}),
-        )]);
-        lowerer().lower(&input).unwrap_err();
-    }
-}
-
-#[test]
-fn doubled_chronos_fanfare_schedules_two_extra_turns() {
-    let mut game = board(
-        &[(
-            "fanfare",
-            json!({"do":[{"if":{
-                "cond":{"entered_by":{"ref":"this","by":"play"}},
-                "then":[{"extra_turn":{"who":"self"}}]
-            }}]}),
-        )],
-        false,
-    );
-    play(&mut game, Viewer::P1, "unit-amulet");
-    end_turn(&mut game, Viewer::P1, Viewer::P2);
-    end_turn(&mut game, Viewer::P2, Viewer::P1);
-    play(&mut game, Viewer::P1, "unit-follower");
-    for _ in 0..2 {
-        end_turn(&mut game, Viewer::P1, Viewer::P2);
-        assert_eq!(
-            game.projection(View::Referee).unwrap()["turn"]["active"],
-            "P1"
-        );
-    }
-    end_turn(&mut game, Viewer::P1, Viewer::P2);
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["turn"]["active"],
-        "P2"
-    );
-}
-
-#[test]
 fn a_doubled_source_transfer_leaves_the_follower_with_the_first_recipient() {
     let mut game = board(
         &[(

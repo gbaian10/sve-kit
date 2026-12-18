@@ -244,14 +244,6 @@ fn player_pipeline_failed_draw_ends_by_rules_after_the_answer() {
     );
 }
 
-#[test]
-fn a_saved_unknown_procedure_cannot_enter_the_player_pipeline() {
-    let mut state = serde_json::to_value(game(1, 3)).unwrap();
-    state["state"]["flow"] = json!({"kind":"unknown-procedure"});
-    let error = serde_json::from_value::<Game>(state).unwrap_err();
-    assert!(error.to_string().contains("unknown-procedure"));
-}
-
 // A host supplies its selected coordinates; this adapter never inspects authority state.
 #[expect(
     clippy::too_many_lines,

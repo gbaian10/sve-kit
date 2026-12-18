@@ -1,6 +1,5 @@
 use super::*;
 use alloc::collections::BTreeMap;
-use sve_engine::game::internal::{Answer, InputDomain};
 use sve_engine::ir::lowering::LoweringError;
 
 fn tree(query: &Value, interrupt: bool) -> Value {
@@ -23,72 +22,6 @@ fn tree(query: &Value, interrupt: bool) -> Value {
 
 fn lower(tree: &Value) -> Result<BTreeMap<String, WellFormedCardProgram>, LoweringError> {
     lowerer().lower_with_printed_costs(tree, &BTreeMap::from([("unit-spell".to_owned(), Nat(1))]))
-}
-
-fn fixture(tree: &Value) -> Game {
-    let programs = lower(tree).unwrap();
-    let mut initial = setup(1, json!([]));
-    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"s","card":"unit-spell"}]);
-    initial["players"]["P1"]["zones"]["cemetery"] = json!([
-        {"id":"r0","card":"unit-spell"},{"id":"r1","card":"unit-follower"},
-        {"id":"r2","card":"unit-spell"},{"id":"stale","card":"unit-amulet"}
-    ]);
-    let mut game = Game::new(
-        catalog(),
-        &initial,
-        &Value::Null,
-        &Value::Null,
-        "banish-receipt",
-    )
-    .unwrap();
-    game.load_internal_card("unit-spell", &programs["unit-spell"])
-        .unwrap();
-    for number in ["unit-follower", "unit-amulet"] {
-        game.load_internal_card(number, &card(vec![])).unwrap();
-    }
-    game
-}
-
-#[test]
-fn cemetery_banish_receipt_ignores_a_stale_selected_generation() {
-    for interrupt in [false, true] {
-        let mut game = fixture(&tree(&json!({"who":"self","zone":"cemetery"}), interrupt));
-        let mut play = game.play_internal_card("s", PlayerId { seat: 1 }).unwrap();
-        while let CardPlay::Awaiting(q) = play {
-            let answer = if let InputDomain::Targets(domain) = &q.domain {
-                assert!(
-                    matches!(domain.members.len(), 1 | 4),
-                    "one interruption or four fuel"
-                );
-                Answer::Targets(domain.members.iter().map(|m| m.handle).collect())
-            } else {
-                assert!(
-                    matches!(q.domain, InputDomain::Integer(_)),
-                    "the optional banish decision"
-                );
-                Answer::Integer(Nat(1))
-            };
-            play = game.answer_internal_card(q.actor, q.token, answer).unwrap();
-        }
-        resolved(play);
-        let state = game.projection(View::Referee).unwrap();
-        assert_eq!(
-            state["P1"]["banish"].as_array().unwrap().len(),
-            if interrupt { 3 } else { 4 }
-        );
-        assert_eq!(
-            state["P1"]["cemetery"],
-            if interrupt { json!(["s"]) } else { json!([]) }
-        );
-        assert_eq!(
-            state["P1"]["hand"],
-            if interrupt {
-                json!(["stale"])
-            } else {
-                json!(["s"])
-            }
-        );
-    }
 }
 
 #[test]

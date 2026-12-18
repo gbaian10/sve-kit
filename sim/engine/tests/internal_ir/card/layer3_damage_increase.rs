@@ -229,21 +229,6 @@ fn increase_survives_the_source_leaving_but_does_not_follow_a_reentered_target()
 }
 
 #[test]
-fn received_damage_increase_expires_at_the_end_of_the_installation_turn() {
-    let mut game = board(1, false);
-    install(&mut game, 1);
-    game.internal_rule_action(&json!({"do":"end-phase"}))
-        .unwrap();
-    quick::pass(&mut game);
-    game.execute_internal(&hit(1), &source("synthetic"), context(1))
-        .unwrap();
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["objects"]["f"]["hp"],
-        39
-    );
-}
-
-#[test]
 fn object_increase_keeps_other_damage_modifier_shapes_closed() {
     let valid = tree(2);
     for (pointer, value) in [

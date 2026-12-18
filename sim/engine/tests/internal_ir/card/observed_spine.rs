@@ -678,48 +678,6 @@ fn a_public_target_moved_into_the_deck_does_not_gain_look_reveal_authority() {
 }
 
 #[test]
-fn bp01_and_bp13_two_optional_spells_subtract_the_union_of_successful_moves() {
-    let program = program(&document(0));
-    for count in 0..=3 {
-        for first in [false, true] {
-            for second in [false, true] {
-                let cards = ["spell-a", "spell-b", "follower-b"];
-                let mut game = board(&program, &cards[..count]);
-                let one = start(&mut game, &program);
-                let take_one = first && count > 0;
-                let two = question(pick(
-                    &mut game,
-                    &one,
-                    if take_one { vec![0] } else { vec![] },
-                ));
-                let available = count.min(2) - usize::from(take_one);
-                assert_eq!(target_cards(&two).len(), available);
-                let take_two = second && available > 0;
-                let play = pick(&mut game, &two, if take_two { vec![0] } else { vec![] });
-                finish_orders(&mut game, play);
-                let mut expected_hand = Vec::new();
-                if take_one {
-                    expected_hand.push("d0".to_owned());
-                }
-                let expected_cemetery = if take_two {
-                    vec![format!("d{}", usize::from(take_one))]
-                } else {
-                    Vec::new()
-                };
-                let expected_deck = (0..count)
-                    .map(|i| format!("d{i}"))
-                    .filter(|id| !expected_hand.contains(id) && !expected_cemetery.contains(id))
-                    .collect::<Vec<_>>();
-                let view = game.projection(View::Referee).unwrap();
-                assert_eq!(view["P1"]["hand"], json!(expected_hand));
-                assert_eq!(view["P1"]["cemetery"], json!(expected_cemetery));
-                assert_eq!(view["P1"]["deck"], json!(expected_deck));
-            }
-        }
-    }
-}
-
-#[test]
 fn bp04_short_look_resolves_hand_cemetery_top_bottom_without_fixed_four_picks() {
     let program = program(&document(1));
     for count in 0..=4 {

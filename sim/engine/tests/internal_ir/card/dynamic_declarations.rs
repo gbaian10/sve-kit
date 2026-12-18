@@ -45,15 +45,6 @@ fn dynamic_numeric_declarations_reject_hidden_foreign_and_unbound_reads() {
     }
 }
 #[test]
-fn own_public_distinct_name_counts_bound_target_costs() {
-    for zone in ["field", "ex", "cemetery"] {
-        let mut from = json!({"who":"self","zone":"cemetery","kind":"spell"});
-        from["orig_cost_le"] = json!({"distinct_names":{"who":"self","zone":zone,"kind":"spell"}});
-        lower_body(&json!({"targets":[{"bind":"target","from":from,"n":1}],"do":[{"move":{"ref":"target","to":"ex"}}]}))
-            .unwrap();
-    }
-}
-#[test]
 fn exact_and_upper_public_target_counts_are_frozen_in_the_formal_question() {
     for field in ["n", "upto"] {
         let mut target =

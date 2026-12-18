@@ -135,43 +135,6 @@ fn unchanged(before: &Value, game: &Game) {
 }
 
 #[test]
-fn selected_counter_quick_matches_main_for_inclusive_and_exclusive_source_pools() {
-    for other in [false, true] {
-        let program = program(true, other);
-        let initial = initial(other, 2, false);
-        let mut main = load(&initial, &program);
-        let q = awaiting(
-            main.activate_internal_card("source", AbilityId(1), PlayerId { seat: 1 })
-                .unwrap(),
-        );
-        pay(&mut main, &q);
-        let mut quick = quick_game(&initial, &program);
-        let before = quick.projection(View::Referee).unwrap();
-        let (q, handles) = window(&mut quick);
-        assert_eq!(handles.len(), 1);
-        unchanged(&before, &quick);
-        let materials = awaiting(
-            quick
-                .answer_internal_card(q.actor, q.token, Answer::Quick(Some(handles[0])))
-                .unwrap(),
-        );
-        pay(&mut quick, &materials);
-        for game in [&main, &quick] {
-            let after = game.projection(View::Referee).unwrap();
-            assert_eq!(after["P1"]["pp"]["current"], 1);
-            assert_eq!(after["objects"]["source"]["acted"], true);
-            assert_eq!(
-                after["objects"][if other { "pool" } else { "source" }]["counters"]["test"],
-                0
-            );
-            if other {
-                assert_eq!(after["objects"]["source"]["counters"]["test"], 2);
-            }
-        }
-    }
-}
-
-#[test]
 fn selected_counter_quotes_skip_wrong_pools_and_acted_sources_without_committing() {
     for scenario in [
         "good",

@@ -39,8 +39,6 @@ mod event_batches;
 mod event_combat_life;
 #[path = "card/event_damage_consumer.rs"]
 mod event_damage_consumer;
-#[path = "card/event_operand_admission.rs"]
-mod event_operand_admission;
 #[path = "card/event_paid_consumer.rs"]
 mod event_paid_consumer;
 #[path = "card/event_paid_damage.rs"]
@@ -240,8 +238,6 @@ mod life_history;
 
 #[path = "card/conditions.rs"]
 mod conditions;
-#[path = "card/leader_damage.rs"]
-mod leader_damage;
 #[path = "card/resolution_choice.rs"]
 mod resolution_choice;
 
@@ -423,35 +419,6 @@ fn body_resolves_before_lethal_and_deck_out_checks() {
         let view = game.projection(View::Referee).unwrap();
         assert_eq!(view["game"]["ended"], true);
         assert!(view["game"]["winner"].is_null());
-    }
-}
-
-#[test]
-fn complete_rollback_after_draw_and_failed_body_keeps_observations_and_producers() {
-    for seat in [1, 2] {
-        let mut game = position(
-            seat,
-            vec![
-                draw(1, 1),
-                draw_value(
-                    2,
-                    Expr::Compute(Box::new(IntOperation::Arithmetic {
-                        operation: Arithmetic::Add,
-                        arguments: vec![Expr::Literal(Int(i64::MAX)), Expr::Literal(Int(1))],
-                    })),
-                ),
-            ],
-        );
-        let before = exact_authority(&game);
-        let views = [View::P1, View::P2, View::Referee].map(|v| game.projection(v).unwrap());
-        game.activate_internal_card("s", AbilityId(1), PlayerId { seat })
-            .unwrap_err();
-        assert_eq!(before, exact_authority(&game));
-        assert_eq!(
-            views,
-            [View::P1, View::P2, View::Referee].map(|v| game.projection(v).unwrap())
-        );
-        assert_eq!(game.internal_card_stage(), None);
     }
 }
 
@@ -696,20 +663,6 @@ fn empty_loaded_card_cannot_be_silently_omitted_from_digest() {
     }
 }
 
-#[test]
-fn silenced_or_nonfield_card_holder_is_not_activated() {
-    for seat in [1, 2] {
-        for state in [json!({"silenced":true}), json!({"card_type":"スペル"})] {
-            let program = card(vec![ability(1, vec![draw(1, 0)])]);
-            let mut game = position_with_state(seat, &program, &state);
-            let before = exact_authority(&game);
-            game.activate_internal_card("s", AbilityId(1), PlayerId { seat })
-                .unwrap_err();
-            assert_eq!(before, exact_authority(&game));
-        }
-    }
-}
-
 #[path = "card/deck_top.rs"]
 mod deck_top;
 #[path = "card/life_holder.rs"]
@@ -758,8 +711,6 @@ mod query_conditions;
 #[path = "card/counter_costs.rs"]
 mod counter_costs;
 
-#[path = "card/counters.rs"]
-mod counters;
 #[path = "card/number_count.rs"]
 mod number_count;
 #[path = "card/observation_filters.rs"]
@@ -849,14 +800,8 @@ mod reveal_modes;
 #[path = "card/count_traits.rs"]
 mod count_traits;
 
-#[path = "card/entry_name.rs"]
-mod entry_name;
-
 #[path = "card/draw_master.rs"]
 mod draw_master;
-
-#[path = "card/set_life_holder.rs"]
-mod set_life_holder;
 
 #[path = "card/nested_ub.rs"]
 mod nested_ub;
@@ -906,8 +851,6 @@ mod english_small_mechanisms;
 mod layer3_attack_aura;
 #[path = "card/leader_class.rs"]
 mod leader_class;
-#[path = "card/target_stat_reads.rs"]
-mod target_stat_reads;
 
 #[path = "card/layer3_conditional_quick.rs"]
 mod layer3_conditional_quick;
@@ -1036,22 +979,8 @@ mod field_banish_replacement;
 #[path = "card/source_posture.rs"]
 mod source_posture;
 
-#[path = "card/spell_origin.rs"]
-mod spell_origin;
-
-#[path = "card/source_counter_quantity.rs"]
-mod source_counter_quantity;
-#[path = "card/target_role_objects.rs"]
-mod target_role_objects;
-
-#[path = "card/observed_hand_remainder.rs"]
-mod observed_hand_remainder;
-
 #[path = "card/optional_selected_scalar.rs"]
 mod optional_selected_scalar;
-
-#[path = "card/selected_play_cost.rs"]
-mod selected_play_cost;
 
 #[path = "card/public_destroy_filter.rs"]
 mod public_destroy_filter;

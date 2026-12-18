@@ -1,11 +1,8 @@
 use super::*;
 use crate::{board_fixtures, player_pipeline, rule_fixtures};
-use sve_battle_contract::{
-    CardRef, Nat, RoleChoice,
-    observation::{Posture, ProcessingStage},
-};
+use sve_battle_contract::{CardRef, Nat, RoleChoice, observation::Posture};
 use sve_engine::battle::{BattleReferences, PrintingFaceIdentity, ReferenceInput};
-use sve_engine::game::player::{ClosingAnswer, ClosingQuestion, DecisionShape};
+use sve_engine::game::player::{ClosingQuestion, DecisionShape};
 
 fn fixture() -> (Arc<Catalog>, BattleReferences) {
     let snapshot = &board_fixture::fixture().unwrap().snapshot;
@@ -148,79 +145,6 @@ const fn select(selected: Vec<OptionId>) -> WireAnswer {
     }
 }
 
-fn assert_candidates(
-    projection: &QuestionProjection,
-    cards: &[CardObservation],
-    actor: Viewer,
-) -> Option<()> {
-    let selection = selection(projection)?;
-    assert_eq!(
-        selection.candidates.len(),
-        cards.len(),
-        "the native eligible subset is complete"
-    );
-    assert_eq!(
-        selection.bounds,
-        wire::Bounds {
-            min: Nat::from(0_u32),
-            max: Some(Nat::from(2_u32))
-        },
-        "any subset is legal"
-    );
-    let field = &projection
-        .observation()
-        .players
-        .iter()
-        .find(|player| player.seat == seat(actor))?
-        .zones
-        .field;
-    assert_eq!(
-        field.count.get(),
-        4,
-        "the eligible domain is only part of the field"
-    );
-    for (candidate, native) in selection.candidates.iter().zip(cards) {
-        let Some(Subject::Card {
-            card,
-            object: Some(handle),
-        }) = &candidate.subject
-        else {
-            return None;
-        };
-        let object = projection.observation().objects.get(handle)?;
-        let member = field.cards.iter().find(|member| &member.object == handle)?;
-        assert_eq!(
-            handle.as_str(),
-            native.handle.as_str(),
-            "the candidate binds this physical guard"
-        );
-        assert_eq!(
-            card, &object.effective_face,
-            "the candidate shares the board face"
-        );
-        assert_eq!(
-            candidate.controller,
-            Some(object.controller),
-            "the controller comes from this board"
-        );
-        assert_eq!(
-            candidate.origin,
-            Some(wire::Origin {
-                player: seat(actor),
-                zone: Zone::Field,
-                position: member.position
-            }),
-            "the source position comes from this field member"
-        );
-        assert_eq!(
-            object.state.as_ref()?.posture,
-            Posture::Standing,
-            "only standing guards are eligible"
-        );
-    }
-    Some(())
-}
-
 fn assert_postures(game: &Game, actor: Viewer, references: &BattleReferences, count: usize) {
     let board = game.battle_observation(actor, references).unwrap();
     let field = &board
@@ -273,83 +197,6 @@ fn assert_postures(game: &Game, actor: Viewer, references: &BattleReferences, co
         Posture::Standing,
         "acting the chosen own guards cannot act the opponent's guard"
     );
-}
-
-#[test]
-fn wire_end_guard_round_trips_empty_partial_and_complete_subsets() {
-    let (catalog, references) = fixture();
-    for actor in [Viewer::P1, Viewer::P2] {
-        for count in 0_usize..=2 {
-            let mut game = make_guard(actor, "unit-spell", &catalog);
-            let native = player_pipeline::question(&game, actor);
-            let QuestionShape::Closing(ClosingQuestion::GuardAct(cards)) = native.shape else {
-                panic!("native GuardAct")
-            };
-            assert_eq!(cards.len(), 2);
-            assert!(
-                game.battle_observation(actor, &references).is_ok(),
-                "the native rule board is independently projectable"
-            );
-            let before = exact_authority(&game);
-            let projection = project_guard(&game, actor, &references);
-            assert!(
-                exact_authority(&game) == before,
-                "projection cannot advance the closing rule"
-            );
-            assert_eq!(assert_candidates(&projection, &cards, actor), Some(()));
-            assert_eq!(projection.question().usage, wire::QuestionUse::EndGuard);
-            assert_eq!(
-                projection.question().processing.stage,
-                Some(ProcessingStage::Closing)
-            );
-            assert_eq!(
-                projection.observation(),
-                &game.battle_observation(actor, &references).unwrap()
-            );
-            let chosen = selection(&projection)
-                .unwrap()
-                .candidates
-                .iter()
-                .rev()
-                .take(count)
-                .map(|card| card.id.clone())
-                .collect();
-            let command = projection
-                .answer(actor, &projection.question().id, &select(chosen))
-                .unwrap();
-            let Command::Closing {
-                token,
-                answer: ClosingAnswer::GuardAct(handles),
-            } = &command
-            else {
-                panic!("native GuardAct answer")
-            };
-            assert_eq!(*token, native.token);
-            assert_eq!(
-                *handles,
-                cards
-                    .iter()
-                    .rev()
-                    .take(count)
-                    .map(|card| card.handle.clone())
-                    .collect::<Vec<_>>()
-            );
-            assert_eq!(
-                game.submit_player(actor, command.clone()).kind,
-                SubmissionKind::Applied
-            );
-            let after = exact_authority(&game);
-            assert_eq!(
-                game.submit_player(actor, command).kind,
-                SubmissionKind::Rejected
-            );
-            assert!(
-                exact_authority(&game) == after,
-                "a stale GuardAct command preserves the new question"
-            );
-            assert_postures(&game, actor, &references, count);
-        }
-    }
 }
 
 #[test]

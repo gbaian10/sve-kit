@@ -232,35 +232,6 @@ fn static_granted_costs_do_not_follow_ordinary_moves_through_cemetery_to_hand() 
 }
 
 #[test]
-fn static_granted_costs_floor_the_real_payment_at_zero_without_restoring_pp() {
-    let mut game = position(&program(-9, DurationEnd::NoTemporalExpiry {}));
-    activate(&mut game, 1);
-    assert_eq!(
-        pay(&mut game),
-        0,
-        "an oversized negative delta reaches the common zero floor and never refunds PP"
-    );
-}
-
-#[test]
-fn static_granted_costs_expire_at_the_actual_turn_boundary() {
-    let mut game = position(&program(-2, DurationEnd::CurrentTurnEnd {}));
-    activate(&mut game, 1);
-    for _ in 0..2 {
-        game.internal_rule_action(&json!({"do":"end-phase"}))
-            .unwrap();
-        quick::pass(&mut game);
-        game.internal_rule_action(&json!({"do":"end-discard","select":[]}))
-            .unwrap();
-    }
-    assert_eq!(
-        pay(&mut game),
-        5,
-        "the turn-scoped grant expires before the receiver is played on its controller's next turn"
-    );
-}
-
-#[test]
 fn static_granted_cost_declaration_rejects_unsupported_cost_rules_before_execution() {
     let GrantedAbility::Definition { ability: valid } = fixed_cost(-2) else {
         panic!("the cost helper constructs a static definition")

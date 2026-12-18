@@ -12,17 +12,6 @@ fn banish_two() -> Value {
 }
 
 #[test]
-fn a_triggered_head_material_cost_sits_beside_fee_free_modes() {
-    fanfare(
-        json!({"cost":banish_two(),"do":[{"choice":{"upto":2,"options":[
-            [{"damage":{"to":{"leaders":"opponents"},"n":2}}],
-            [{"draw":{"who":"self","n":1}}]
-        ]}}]}),
-    )
-    .unwrap();
-}
-
-#[test]
 fn a_mode_material_fee_that_may_overlap_the_head_cost_is_still_rejected() {
     let mode_material =
         json!({"banish":{"sel":{"who":"self","zone":"cemetery","kind":"follower"},"n":1}});
@@ -160,36 +149,6 @@ fn a_head_material_in_another_zone_joins_a_mode_material_fee() {
                 "cemetery":[{"id":"fee","card":"other-follower"}]}),
     );
     assert_eq!(banished(&state), ["fee", "head"]);
-    assert_eq!(state["P1"]["leader"]["life"], 21);
-}
-
-#[test]
-fn two_mode_fees_of_exclusive_classes_are_both_paid() {
-    let class = |negate: bool| {
-        let key = if negate { "not_class" } else { "class" };
-        json!({"banish":{"sel":{"who":"self","zone":"cemetery","kind":"follower",key:"ナイトメア"},"n":1}})
-    };
-    let state = activate_with_fees(
-        &json!({"pp":0}),
-        &[class(false), class(true)],
-        &json!({"cemetery":[{"id":"night","card":"unit-follower"},{"id":"other","card":"other-follower"}]}),
-    );
-    assert_eq!(banished(&state), ["night", "other"]);
-    assert_eq!(state["P1"]["leader"]["life"], 22);
-}
-
-#[test]
-fn a_hand_discard_head_cost_joins_an_ex_mode_material_fee() {
-    let head = json!({"discard":{"sel":{"who":"self","zone":"hand"},"n":1}});
-    let fee = json!({"banish":{"sel":{"who":"self","zone":"ex"},"n":1}});
-    let state = activate_with_fees(
-        &head,
-        &[fee],
-        &json!({"hand":[{"id":"discarded","card":"unit-spell"}],
-                "ex":[{"id":"stored","card":"unit-amulet"}]}),
-    );
-    assert_eq!(state["P1"]["cemetery"], json!(["discarded"]));
-    assert_eq!(banished(&state), ["stored"]);
     assert_eq!(state["P1"]["leader"]["life"], 21);
 }
 

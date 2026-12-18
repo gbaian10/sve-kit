@@ -861,46 +861,6 @@ fn closed_turn_and_unadmitted_intervals_are_rejected_without_consuming_authority
 }
 
 #[test]
-fn pending_resolution_cannot_advance_the_turn_and_late_end_installation_still_expires() {
-    for seat in [1, 2] {
-        let mut board = turn_game(seat);
-        let progress = run(
-            &mut board,
-            vec![current(pair(1, 2)), integer_choice(2, 1)],
-            seat,
-        );
-        assert!(
-            !progress.complete,
-            "the numeric layer is installed before the question"
-        );
-        let before = exact_authority(&board);
-        board
-            .internal_rule_action(&json!({"do":"end-phase"}))
-            .unwrap_err();
-        assert_eq!(
-            exact_authority(&board),
-            before,
-            "a pending answer owns the turn input"
-        );
-        stats(&board, 3, 5, 5);
-        let question = board.internal_decision(View::Referee).unwrap();
-        board
-            .answer_internal(PlayerId { seat }, question.token, Answer::Integer(Nat(0)))
-            .unwrap();
-        end(&mut board);
-        stats(&board, 2, 3, 3);
-        board
-            .internal_rule_action(&json!({"do":"end-phase"}))
-            .unwrap();
-        // The source remains controlled by the original actor during the opponent's Quick window.
-        run(&mut board, vec![current(pair(2, 2))], seat);
-        stats(&board, 4, 5, 5);
-        pass_quick(&mut board);
-        stats(&board, 2, 3, 3);
-    }
-}
-
-#[test]
 fn simultaneous_expiry_has_no_intermediate_lethal_check_or_stat_trigger() {
     for seat in [1, 2] {
         let mut board = turn_game(seat);

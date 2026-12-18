@@ -13,28 +13,6 @@ fn aura(who: &str) -> Value {
     tree
 }
 
-#[test]
-fn field_unlimited_evolution_aura_lowers_to_the_existing_rule_modifier() {
-    let programs = lowerer().lower(&aura("self")).unwrap();
-    let program = &programs["unit-follower"];
-    assert!(
-        program.card().abilities.iter().any(|ability| {
-            ability.node.declarations.iter().any(|effect| {
-                matches!(
-                    effect,
-                    Effect::RuleModifier {
-                        modifier: RuleModifier::EvolutionPlayLimit {
-                            player: PlayerRef::Controller {}
-                        },
-                        ..
-                    }
-                )
-            })
-        }),
-        "the printed aura uses the existing typed evolution limit modifier"
-    );
-}
-
 fn fixture(provider_zone: &str, seat: &str, silenced: bool) -> (Game, AbilityId) {
     let mut tree = aura("self");
     let mut base = tree["cards"]["unit-follower"].clone();

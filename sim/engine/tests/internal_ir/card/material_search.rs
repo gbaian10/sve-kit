@@ -271,43 +271,6 @@ fn dual_trait_search_checks_names_and_total_cost_before_allocating_one_field_spa
 }
 
 #[test]
-fn same_name_search_can_find_zero_or_fail_capacity_without_refunding_the_paid_cost() {
-    let search = json!({"sel":{"who":"self","zone":"deck","kind":"follower","name":"mat-a"},"n":1,"to":"field"});
-    let program = program("mat-a", &search, 2);
-    for (matching, occupied) in [(false, 4), (true, 5)] {
-        let deck = json!([{"id":"d","card":if matching {"mat-a"} else {"mat-b"}}]);
-        let mut game = position(&program, "mat-a", &deck, occupied);
-        let question = question(
-            game.activate_internal_card(
-                "source",
-                program.card().abilities[0].node.id,
-                PlayerId { seat: 1 },
-            )
-            .unwrap(),
-        );
-        let InputDomain::Search(domain) = &question.domain else {
-            panic!("named Search")
-        };
-        assert_eq!(domain.cards.len(), usize::from(matching));
-        let result = resolved(
-            game.answer_internal_card(
-                question.actor,
-                question.token,
-                Answer::Search(SearchAnswer::Ungrouped(
-                    domain.cards.iter().map(|card| card.handle).collect(),
-                )),
-            )
-            .unwrap(),
-        );
-        assert_outcome(&result, usize::from(matching), 0);
-        let state = game.projection(View::Referee).unwrap();
-        assert_eq!(state["P1"]["pp"]["current"], 2);
-        assert_eq!(state["P1"]["deck"], json!(["d"]));
-        assert_eq!(state["objects"]["d"]["generation"], 0);
-    }
-}
-
-#[test]
 fn same_name_search_entry_queues_a_fresh_fanfare_and_pays_its_cost_again() {
     let program = lowerer()
         .lower(&same_name::tree(

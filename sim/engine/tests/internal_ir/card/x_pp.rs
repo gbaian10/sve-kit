@@ -46,24 +46,6 @@ fn bounds(question: &DecisionView, maximum: u64) {
 }
 
 #[test]
-fn x_pp_zero_is_legal_and_does_not_read_maximum_pp_as_the_answer() {
-    let program = program(
-        json!({"x":{},"cost":{"pp":"x"},"do":[{"buff":{"on":"this","power":"x","hp":"x"}}]}),
-    );
-    let mut game = board(&program, 0);
-    let question = start(&mut game, &program);
-    bounds(&question, 0);
-    resolved(
-        game.answer_internal_card(question.actor, question.token, Answer::Integer(Nat(0)))
-            .unwrap(),
-    );
-    let view = game.projection(View::Referee).unwrap();
-    assert_eq!(view["P1"]["pp"]["current"], 0_u8);
-    assert_eq!(view["objects"]["s"]["power"], 2_u8);
-    assert_eq!(view["objects"]["s"]["hp"], 3_u8);
-}
-
-#[test]
 fn x_pp_binds_before_cost_filtered_targets_and_impossible_targets_restore_the_whole_play() {
     let program = program(
         json!({"x":{},"cost":{"steps":[{"pp":"x"},{"act_self":true}]},

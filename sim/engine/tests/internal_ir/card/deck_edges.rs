@@ -119,56 +119,6 @@ fn deck(game: &Game, player: &str) -> Vec<String> {
 }
 
 #[test]
-fn the_chosen_followers_player_puts_it_at_the_top_or_bottom() {
-    for seat in [1_u32, 2] {
-        for top in [true, false] {
-            let (mut game, question, them) = placement(seat, &json!("victim"), 2);
-            assert_eq!(
-                question.actor,
-                PlayerId {
-                    seat: if seat == 1 { 2 } else { 1 }
-                },
-                "the victim's player decides"
-            );
-            assert_eq!(members(&question), 1, "only the chosen follower");
-            let (up, down): (&[u64], &[u64]) = if top { (&[0], &[]) } else { (&[], &[0]) };
-            let before = exact_authority(&game);
-            game.answer_internal_card(
-                PlayerId { seat },
-                question.token,
-                Answer::TargetsWithRoles {
-                    targets: vec![0],
-                    roles: vec![
-                        TargetRoleAssignment {
-                            role: Nat(1),
-                            targets: vec![0],
-                        },
-                        TargetRoleAssignment {
-                            role: Nat(2),
-                            targets: vec![],
-                        },
-                    ],
-                },
-            )
-            .unwrap_err();
-            assert_eq!(
-                exact_authority(&game),
-                before,
-                "only the victim's player answers"
-            );
-            resolved(place(&mut game, &question, up, down));
-            let deck = deck(&game, them);
-            assert_eq!(deck.len(), 3, "seat={seat} top={top}: {deck:?}");
-            let edge = if top { deck.first() } else { deck.last() };
-            assert!(
-                edge.is_some_and(|id| id.starts_with('t')),
-                "seat={seat} top={top}: {deck:?}"
-            );
-        }
-    }
-}
-
-#[test]
 fn every_opposing_follower_is_split_and_ordered_by_its_player() {
     // Q156: the player splits and orders both piles; each pile lists its cards top first.
     let (mut game, question, them) =

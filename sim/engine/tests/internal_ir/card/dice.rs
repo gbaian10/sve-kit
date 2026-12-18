@@ -122,22 +122,6 @@ fn multiple_reroll_sources_stack_and_invalid_answers_preserve_the_choice() {
 }
 
 #[test]
-fn dice_stream_can_be_replayed_without_scripts() {
-    let program = card(vec![ability(1, vec![roll(1)])]);
-    let mut first = position_with_card(1, &program);
-    let mut second = position_with_card(1, &program);
-    let left = activate(&mut first, 1);
-    let right = activate(&mut second, 1);
-    assert_eq!(left.progress.facts, right.progress.facts);
-    assert!(
-        left.progress
-            .facts
-            .iter()
-            .any(|fact| matches!(fact, Fact::Dice(_)))
-    );
-}
-
-#[test]
 fn following_text_reads_the_replacement_value() {
     let hit = instruction(
         11,

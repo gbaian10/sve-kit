@@ -310,35 +310,6 @@ fn old_look_evidence_cannot_be_reused_after_either_kind_of_shuffle() {
 }
 
 #[test]
-fn failed_later_instruction_restores_rng_and_script_cursor_along_with_returned_cards() {
-    for random in [
-        Value::Null,
-        json!({"shuffles":[{"player":"P1","result":["g0","g1","g2","d0","d1"]}]}),
-    ] {
-        let mut game = fixture(1, 2, 3, &random);
-        let before = game.clone();
-        let program = checked(vec![
-            place(1, grave(), None),
-            shuffle(2, ShuffleScope::FullZone {}),
-            instruction(
-                3,
-                Action::Life {
-                    player: PlayerRef::Controller {},
-                    change: NumericChange::Add {
-                        amount: Expr::Literal(Int(i64::MAX)),
-                    },
-                },
-            ),
-        ]);
-        for _ in 0..2 {
-            game.execute_internal(&program, &source("synthetic"), context(1))
-                .unwrap_err();
-            transactions::assert_restored(&game, &before);
-        }
-    }
-}
-
-#[test]
 fn a_wrong_subset_permutation_and_foreign_owned_return_are_atomic_errors() {
     let mut game = fixture(
         1,

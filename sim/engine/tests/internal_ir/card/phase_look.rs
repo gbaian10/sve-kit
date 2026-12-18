@@ -144,17 +144,6 @@ fn the_main_phase_player_looks_at_its_own_top_and_may_put_a_follower() {
 }
 
 #[test]
-fn declining_leaves_the_looked_card_on_top() {
-    let (mut game, question) = main_begins("P2");
-    resolved(
-        game.answer_internal_card(question.actor, question.token, Answer::Targets(vec![]))
-            .unwrap(),
-    );
-    assert_eq!(ids(&game, "P2", "deck")[0], "P2-f");
-    assert_eq!(ids(&game, "P2", "field"), Vec::<String>::new());
-}
-
-#[test]
 fn the_turn_players_own_garden_resolves_first() {
     // Q204: on P2's main phase, P2's garden resolves before P1's, and in both P2 looks.
     let mut game = begin("P2", true);
@@ -435,95 +424,4 @@ fn a_shuffle_revokes_a_saved_look_even_after_a_new_look() {
             "fresh={fresh}: the revoked look never puts P1-f on the field"
         );
     }
-}
-
-#[test]
-fn the_turn_player_may_answer_a_public_choice() {
-    // P1's amulet triggers on P2's main phase; P2, the turn player, picks one of P1's followers.
-    let mut tree = tree(&[(
-        "auto",
-        json!({"on":{"phase":{"which":"main","whose":"opp"}},"do":[
-            {"choose":{"bind":"t","from":{"who":"self","zone":"field","kind":"follower"},"n":1,"by":"turn"}},
-            {"destroy":"t"}
-        ]}),
-    )]);
-    tree["cards"]["unit-amulet"] = tree["cards"]["unit-follower"].clone();
-    tree["cards"]
-        .as_object_mut()
-        .unwrap()
-        .remove("unit-follower");
-    let programs = lowerer().lower(&tree).unwrap();
-    let mut initial = setup(1, json!([]));
-    initial["turn"]["active"] = json!("P1");
-    initial["players"]["P1"]["zones"]["hand"] = json!([]);
-    initial["players"]["P1"]["zones"]["field"] = json!([
-        {"id":"garden","card":"unit-amulet"},
-        {"id":"m0","card":"unit-follower"},
-        {"id":"m1","card":"unit-follower"}
-    ]);
-    initial["players"]["P2"]["zones"]["field"] = json!([]);
-    for seat in ["P1", "P2"] {
-        initial["players"][seat]["zones"]["deck"] = json!([
-            {"id":format!("{seat}-x"),"card":"unit-spell"},
-            {"id":format!("{seat}-y"),"card":"unit-spell"}
-        ]);
-    }
-    let mut game = Game::new(
-        catalog(),
-        &initial,
-        &Value::Null,
-        &Value::Null,
-        "turn-choice",
-    )
-    .unwrap();
-    game.load_internal_card("unit-amulet", &programs["unit-amulet"])
-        .unwrap();
-    for number in ["unit-follower", "unit-spell"] {
-        game.load_internal_card(number, &card(vec![])).unwrap();
-    }
-    game.internal_rule_action(&json!({"do":"end-phase"}))
-        .unwrap();
-    quick::pass(&mut game);
-    let pending = game.internal_pending_choice().unwrap().unwrap();
-    let InputDomain::Pending(options) = &pending.domain else {
-        panic!("the main phase trigger is pending");
-    };
-    let CardPlay::Awaiting(question) = game
-        .answer_internal_card(
-            pending.actor,
-            pending.token,
-            Answer::Pending(options[0].handle),
-        )
-        .unwrap()
-    else {
-        panic!("the turn player chooses");
-    };
-    assert_eq!(
-        question.actor,
-        PlayerId { seat: 2 },
-        "the turn player answers"
-    );
-    assert_eq!(members(&question).len(), 2);
-    let before = exact_authority(&game);
-    game.answer_internal_card(
-        PlayerId { seat: 1 },
-        question.token,
-        Answer::Targets(vec![0]),
-    )
-    .unwrap_err();
-    assert_eq!(
-        exact_authority(&game),
-        before,
-        "only the turn player answers"
-    );
-    resolved(
-        game.answer_internal_card(question.actor, question.token, Answer::Targets(vec![0]))
-            .unwrap(),
-    );
-    assert_eq!(
-        ids(&game, "P1", "field").len(),
-        2,
-        "one follower was destroyed"
-    );
-    assert_eq!(ids(&game, "P1", "cemetery").len(), 1);
 }

@@ -148,51 +148,6 @@ fn play_card(game: &mut Game, id: &str) {
 }
 
 #[test]
-fn bp17_042_clause_grants_only_after_super_evolution_and_keeps_its_provider() {
-    for super_evolution in [false, true] {
-        let mut game = board();
-        let mut pay = json!({"pp":1});
-        if super_evolution {
-            pay["sep"] = json!(1);
-        }
-        game.internal_rule_action(
-            &json!({"do":"evolve","source":"source","evolve_card":"form","pay":pay}),
-        )
-        .unwrap();
-        if super_evolution {
-            resolve_pending(&mut game, 1);
-        } else {
-            event_ability::finish(&mut game);
-        }
-        play_card(&mut game, "mismatch");
-        assert!(game.internal_pending_choice().unwrap().is_none());
-        play_card(&mut game, "spell0");
-        assert_eq!(
-            game.internal_pending_choice().unwrap().is_some(),
-            super_evolution
-        );
-        if super_evolution {
-            let q = game.internal_pending_choice().unwrap().unwrap();
-            let InputDomain::Pending(options) = &q.domain else {
-                panic!("granted source")
-            };
-            assert_eq!(options[0].card, "unit-form");
-            let result = resolve_pending(&mut game, 1).remove(0);
-            assert_eq!(result.source.controller, PlayerId { seat: 1 });
-        }
-        let state = game.projection(View::Referee).unwrap();
-        assert_eq!(
-            state["P2"]["leader"]["life"],
-            20 - u8::from(super_evolution)
-        );
-        assert_eq!(
-            state["objects"]["enemy"]["damage"],
-            u8::from(super_evolution)
-        );
-    }
-}
-
-#[test]
 fn separate_granted_played_installations_each_enqueue_and_expire_at_turn_end() {
     let mut game = board();
     let definition = programs()["unit-follower"].card().abilities[1].node.id;

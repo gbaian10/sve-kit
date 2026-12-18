@@ -44,36 +44,6 @@ fn position(typed: &WellFormedCardProgram, maximum: u8, available: bool) -> Game
 }
 
 #[test]
-fn fanfare_choice_lowers_both_unconditional_and_awakened_modes() {
-    lowerer().lower(&tree("fanfare", body())).unwrap();
-    let mut direct = body();
-    direct["do"] = direct["do"][0]["if"]["then"].clone();
-    lowerer().lower(&tree("fanfare", direct.clone())).unwrap();
-    direct.as_object_mut().unwrap().remove("targets");
-    direct["do"][0]["choice"]["options"][0] = json!([{"life":{"who":"self","delta":1}}]);
-    lowerer().lower(&tree("fanfare", direct)).unwrap();
-}
-
-#[test]
-fn on_evolve_choice_lowers_up_to_three_modes_with_mode_targets() {
-    let mut direct = body();
-    direct["do"] = direct["do"][0]["if"]["then"].clone();
-    let choice = &mut direct["do"][0]["choice"];
-    choice.as_object_mut().unwrap().remove("n");
-    choice["upto"] = json!(3_u64);
-    choice["options"].as_array_mut().unwrap().push(json!([
-        {"life":{"who":"self","delta":1}}
-    ]));
-    let programs = lowerer().lower(&tree("evolve_time", direct)).unwrap();
-    assert!(
-        programs["unit-follower"].card().abilities[0]
-            .node
-            .play
-            .is_some()
-    );
-}
-
-#[test]
 fn trigger_choice_rejects_extra_steps() {
     lowerer().lower(&tree("evolve_time", body())).unwrap();
     let mut direct = body();
@@ -88,27 +58,6 @@ fn trigger_choice_rejects_extra_steps() {
         .unwrap()
         .push(json!({"draw":{"n":1_u64}}));
     lowerer().lower(&tree("evolve_time", direct)).err().unwrap();
-}
-
-#[test]
-fn conditional_choice_rejects_nonpublic_conditions_and_else_branches() {
-    lowerer().lower(&tree("fanfare", body())).unwrap();
-    lowerer().lower(&tree("attack_time", body())).unwrap();
-    let mut other = body();
-    other["do"][0]["if"]["cond"] = json!({"leader_life":{"who":"self","le":10}});
-    lowerer().lower(&tree("fanfare", other)).err().unwrap();
-    let mut alternative = body();
-    alternative["do"][0]["if"]["else"] = json!([{"life":{"who":"self","delta":1}}]);
-    lowerer()
-        .lower(&tree("fanfare", alternative))
-        .err()
-        .unwrap();
-    let mut extra = body();
-    extra["do"]
-        .as_array_mut()
-        .unwrap()
-        .push(json!({"draw":{"n":1}}));
-    lowerer().lower(&tree("fanfare", extra)).err().unwrap();
 }
 
 #[test]

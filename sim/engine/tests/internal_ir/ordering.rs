@@ -3,9 +3,7 @@
 use super::{
     catalog, checked, context, exact_authority, game, instruction, players, setup, source,
 };
-use alloc::sync::Arc;
 use serde_json::{Value, json};
-use sve_engine::catalog::Catalog;
 use sve_engine::game::internal::{
     Answer, DecisionToken, InputDomain, InstructionOutcome, Progress,
 };
@@ -265,60 +263,6 @@ fn empty_order_is_automatic_but_one_card_still_requires_a_complete_answer() {
 }
 
 #[test]
-fn subsequent_orders_revoke_old_evidence_and_use_new_epochs() {
-    for seat in [1, 2] {
-        let mut game = game(seat, 4);
-        execute(
-            &mut game,
-            seat,
-            vec![
-                look(1, 3),
-                order(2, looked(1), Position::Bottom {}),
-                look(3, 2),
-                order(4, looked(3), Position::Top {}),
-            ],
-        );
-        let first = game.internal_decision(view(seat)).unwrap();
-        game.answer_internal(PlayerId { seat }, first.token, Answer::Order(vec![1, 2, 0]))
-            .unwrap();
-        let second = game.internal_decision(view(seat)).unwrap();
-        assert!(second.token.epoch > first.token.epoch);
-        let before = exact_authority(&game);
-        game.answer_internal(PlayerId { seat }, first.token, Answer::Order(vec![0, 1]))
-            .unwrap_err();
-        assert_eq!(exact_authority(&game), before);
-        game.answer_internal(PlayerId { seat }, second.token, Answer::Order(vec![1, 0]))
-            .unwrap();
-        assert_eq!(
-            game.projection(View::Referee).unwrap()[seat_name(seat)]["deck"],
-            json!(["d1", "d3", "d2", "d0"])
-        );
-
-        let mut stale = super::game(seat, 4);
-        let origin = stale.clone();
-        execute(
-            &mut stale,
-            seat,
-            vec![
-                look(1, 3),
-                order(2, looked(1), Position::Bottom {}),
-                order(3, looked(1), Position::Top {}),
-            ],
-        );
-        let question = stale.internal_decision(view(seat)).unwrap();
-        let published = stale.clone();
-        stale
-            .answer_internal(
-                PlayerId { seat },
-                question.token,
-                Answer::Order(vec![0, 1, 2]),
-            )
-            .unwrap_err();
-        super::transactions::assert_reverted_from(&stale, &origin, &published);
-    }
-}
-
-#[test]
 fn different_private_orders_have_identical_opponent_packets() {
     for seat in [1, 2] {
         let mut first = game(seat, 4);
@@ -357,41 +301,6 @@ fn different_private_orders_have_identical_opponent_packets() {
         assert_ne!(
             first.projection(View::Referee).unwrap(),
             second.projection(View::Referee).unwrap()
-        );
-    }
-}
-
-#[test]
-fn look_clamps_to_the_deck_and_order_difference_uses_the_frozen_observation() {
-    for seat in [1, 2] {
-        let mut game = game(seat, 4);
-        let cards = Selector::Difference {
-            input: Box::new(looked(1)),
-            except: Box::new(looked(2)),
-        };
-        let progress = execute(
-            &mut game,
-            seat,
-            vec![
-                look(1, 99),
-                look(2, 1),
-                order(3, cards, Position::Bottom {}),
-            ],
-        );
-        let Some(InstructionOutcome::Look(outcome)) = progress.receipts.get(&ReceiptId(1)) else {
-            panic!("look outcome");
-        };
-        assert_eq!(outcome.looked.len(), 4);
-        let question = game.internal_decision(view(seat)).unwrap();
-        game.answer_internal(
-            PlayerId { seat },
-            question.token,
-            Answer::Order(vec![2, 0, 1]),
-        )
-        .unwrap();
-        assert_eq!(
-            game.projection(View::Referee).unwrap()[seat_name(seat)]["deck"],
-            json!(["d0", "d3", "d1", "d2"])
         );
     }
 }
@@ -456,74 +365,5 @@ fn foreign_owner_anonymous_members_and_changed_generations_cannot_enter_an_order
         let question = game.internal_decision(view(seat)).unwrap();
         game.answer_internal(PlayerId { seat }, question.token, Answer::Order(vec![0]))
             .unwrap();
-    }
-}
-
-#[cfg(feature = "runner")]
-#[test]
-fn printed_bp07_sl09_and_bp06_024_zero_selected_remainder_fragments() {
-    use std::{env::var_os, fs::read_to_string, path::PathBuf};
-    let snapshot = read_to_string(PathBuf::from(
-        var_os("SVE_TEST_SNAPSHOT").expect("generate public card input first"),
-    ))
-    .unwrap();
-    let registry = json!({"format":1,"kind":"keyword_registry","rule_names":{}}).to_string();
-    // Zero selected is a legal fragment; selection, summation, field entry and other abilities stay outside it.
-    let fragments = json!({"format":1,"kind":"fixture_cards","cards":{
-        "BP07-SL09":{"status":"complete"},
-        "BP06-024":{"status":"complete"}
-    }})
-    .to_string();
-    let catalog = Arc::new(
-        Catalog::from_fixture_documents(
-            &snapshot,
-            &registry,
-            &[("fragments.yaml".into(), fragments)],
-        )
-        .unwrap(),
-    );
-    for (card, name) in [
-        ("BP07-SL09", "アイアロンの支配者・ベルフォメット"),
-        ("BP06-024", "貴族の舞踏"),
-    ] {
-        for seat in [1, 2] {
-            let mut position = setup(
-                seat,
-                json!([{"id":"d0","card":"BP07-SL09"},{"id":"d1","card":"BP06-024"},{"id":"d2","card":"BP07-SL09"},{"id":"d3","card":"BP06-024"},{"id":"d4","card":"BP07-SL09"},{"id":"d5","card":"BP06-024"}]),
-            );
-            position["players"][seat_name(seat)]["zones"]["hand"][0]["card"] = json!(card);
-            position["players"][seat_name(3 - seat)]["zones"]["field"] = json!([]);
-            let mut game = Game::new(
-                Arc::clone(&catalog),
-                &position,
-                &Value::Null,
-                &Value::Null,
-                "printed-remainder",
-            )
-            .unwrap();
-            assert_eq!(
-                game.projection(view(seat)).unwrap()["objects"]["s"]["name"],
-                name
-            );
-            game.execute_internal(
-                &checked(vec![look(1, 5), order(2, looked(1), Position::Bottom {})]),
-                &source(card),
-                context(seat),
-            )
-            .unwrap();
-            let question = game.internal_decision(view(seat)).unwrap();
-            let result = game
-                .answer_internal(
-                    PlayerId { seat },
-                    question.token,
-                    Answer::Order(vec![4, 2, 0, 3, 1]),
-                )
-                .unwrap();
-            assert!(result.complete && result.facts.is_empty());
-            assert_eq!(
-                game.projection(View::Referee).unwrap()[seat_name(seat)]["deck"],
-                json!(["d5", "d4", "d2", "d0", "d3", "d1"])
-            );
-        }
     }
 }

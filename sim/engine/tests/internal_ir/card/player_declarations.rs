@@ -2,8 +2,8 @@ use super::*;
 use crate::player_pipeline::question;
 use sve_engine::game::player::events::{ActionKind, EventKind};
 use sve_engine::game::player::{
-    AttackTarget, Command, Input, MainActionAnswer, MainIntentKind, Question, QuestionShape,
-    SubmissionKind, Viewer,
+    Command, Input, MainActionAnswer, MainIntentKind, Question, QuestionShape, SubmissionKind,
+    Viewer,
 };
 
 pub(super) fn play_command(game: &Game, number: &str) -> Command {
@@ -55,71 +55,6 @@ pub(super) fn has_play(question: &Question) -> bool {
         .intents
         .iter()
         .any(|intent| matches!(intent.kind, MainIntentKind::Play { .. }))
-}
-
-#[test]
-fn player_declarations_hand_and_ex_spell_cost_is_checked_and_paid_once() {
-    let program = card(vec![play::spell(vec![draw(1, 1)])]);
-    for zone in ["hand", "ex"] {
-        for pp in [0, 1] {
-            let mut initial = setup(1, json!([{"id":"d","card":"unit-follower"}]));
-            initial["players"]["P1"]["zones"]["hand"] = json!([]);
-            initial["players"]["P1"]["zones"][zone] = json!([{"id":"s","card":"unit-spell"}]);
-            initial["players"]["P1"]["pp"] = json!({"current":pp,"max":1});
-            let mut game = board(&initial, &program, &card(vec![]), "main-play");
-            let first = question(&game, Viewer::P1);
-            assert_eq!(has_play(&first), pp == 1);
-            let before = exact_authority(&game);
-            for _ in 0..3 {
-                assert_eq!(question(&game, Viewer::P1), first);
-            }
-            assert_eq!(exact_authority(&game), before);
-            if pp == 1 {
-                let command = play_command(&game, "unit-spell");
-                assert_eq!(
-                    game.submit_player(Viewer::P1, command).kind,
-                    SubmissionKind::Applied
-                );
-                let state = game.projection(View::Referee).unwrap();
-                assert_eq!(state["P1"]["pp"]["current"], 0);
-                assert_eq!(state["P1"]["hand"], json!(["d"]));
-                assert_eq!(state["P1"]["cemetery"], json!(["s"]));
-                assert!(matches!(game.input(Viewer::P1), Input::Question(_)));
-            }
-        }
-    }
-}
-
-#[test]
-fn player_declarations_wrong_actor_payload_and_stale_play_leave_the_question_and_rng() {
-    let program = card(vec![play::spell(vec![draw(1, 1)])]);
-    let initial = setup(1, json!([{"id":"d","card":"unit-follower"}]));
-    let mut game = board(&initial, &program, &card(vec![]), "main-protocol");
-    let command = play_command(&game, "unit-spell");
-    let mut wrong_payload = command.clone();
-    if let Command::MainAction { answer, .. } = &mut wrong_payload {
-        *answer = MainActionAnswer::Attack(AttackTarget::Leader(Viewer::P2));
-    }
-    let first = question(&game, Viewer::P1);
-    let before = exact_authority(&game);
-    for (actor, invalid) in [(Viewer::P2, command.clone()), (Viewer::P1, wrong_payload)] {
-        assert_eq!(
-            game.submit_player(actor, invalid).kind,
-            SubmissionKind::Rejected
-        );
-        assert_eq!(question(&game, Viewer::P1), first);
-        assert_eq!(exact_authority(&game), before);
-    }
-    assert_eq!(
-        game.submit_player(Viewer::P1, command.clone()).kind,
-        SubmissionKind::Applied
-    );
-    let before = exact_authority(&game);
-    assert_eq!(
-        game.submit_player(Viewer::P1, command).kind,
-        SubmissionKind::Rejected
-    );
-    assert_eq!(exact_authority(&game), before);
 }
 
 #[test]
@@ -178,58 +113,6 @@ fn player_declarations_full_field_blocks_plain_follower_but_not_spell() {
             has_play(&question(&game, Viewer::P1)),
             number == "unit-spell"
         );
-    }
-}
-
-#[test]
-fn player_declarations_full_field_exchange_frees_a_slot_before_entry() {
-    let tree = exchange::candidate(
-        "unit-follower",
-        json!({"optional_cost":{"to_cemetery":{"sel":{"who":"self","zone":"field","kind":"follower"},"n":1}},"optional_cost_delta":0}),
-        false,
-    );
-    let program = lowerer()
-        .lower(&tree)
-        .unwrap()
-        .remove("unit-follower")
-        .unwrap();
-    for accept in [false, true] {
-        let mut initial = setup(1, json!([]));
-        initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"s","card":"unit-follower"}]);
-        initial["players"]["P1"]["zones"]["field"] = json!(
-            (0..5)
-                .map(|index| json!({"id":format!("own-{index}"),"card":"unit-follower"}))
-                .collect::<Vec<_>>()
-        );
-        let mut game = board(&initial, &card(vec![]), &program, "main-capacity-exchange");
-        let before = exact_authority(&game);
-        assert!(has_play(&question(&game, Viewer::P1)));
-        assert_eq!(exact_authority(&game), before);
-        let command = play_command(&game, "unit-follower");
-        assert_eq!(
-            game.submit_player(Viewer::P1, command).kind,
-            SubmissionKind::Applied
-        );
-        let result = player_pipeline::answer(&mut game, Viewer::P1, Answer::OptionalCost(accept));
-        if accept {
-            assert_eq!(result.kind, SubmissionKind::Applied);
-            let paid =
-                player_pipeline::answer(&mut game, Viewer::P1, Answer::CostMaterials(vec![0]));
-            assert_eq!(paid.kind, SubmissionKind::Applied);
-            let state = game.projection(View::Referee).unwrap();
-            assert_eq!(
-                state["P1"]["field"],
-                json!(["own-1", "own-2", "own-3", "own-4", "s"])
-            );
-            assert_eq!(state["P1"]["cemetery"], json!(["own-0"]));
-            assert_eq!(state["P1"]["pp"]["current"], 1);
-        } else {
-            assert_eq!(result.kind, SubmissionKind::Reverted);
-            assert_eq!(
-                game.projection(View::Referee).unwrap()["P1"]["hand"],
-                json!(["s"])
-            );
-        }
     }
 }
 

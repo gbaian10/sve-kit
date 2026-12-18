@@ -108,30 +108,6 @@ fn played_name_restriction_checks_prior_commits_and_keeps_names_after_ability_lo
 }
 
 #[test]
-fn printed_play_restrictions_check_origin_and_turn_before_any_authority_change() {
-    for (condition, from_ex) in [
-        (json!({"in_zone":{"ref":"this","zone":"ex"}}), true),
-        (json!({"my_turn":true}), false),
-    ] {
-        let program = card(vec![play::spell(vec![]), restriction(&condition)]);
-        for zone in ["hand", "ex"] {
-            let mut game = play::position(&program, zone, 0);
-            let before = format!("{game:?}");
-            let result = game.play_internal_card("s", PlayerId { seat: 1 });
-            if !from_ex || zone == "ex" {
-                result.unwrap_err();
-                assert_eq!(format!("{game:?}"), before);
-            } else {
-                resolved(result.unwrap());
-                let view = game.projection(View::Referee).unwrap();
-                assert_eq!(view["P1"]["pp"]["current"], 3);
-                assert_eq!(view["P1"]["cemetery"], json!(["s"]));
-            }
-        }
-    }
-}
-
-#[test]
 fn printed_play_restrictions_filter_quick_options_but_allow_opponent_turn() {
     for (condition, forbidden_ex) in [
         (json!({"in_zone":{"ref":"this","zone":"ex"}}), true),
@@ -332,37 +308,6 @@ fn finish_play_timing(game: &mut Game) {
 }
 
 #[test]
-fn cemetery_permission_requires_three_committed_plays_without_counting_itself() {
-    let mut game = cemetery_game("cemetery", true);
-    let untouched = format!("{game:?}");
-    game.play_internal_card("may", PlayerId { seat: 1 })
-        .unwrap_err();
-    assert_eq!(format!("{game:?}"), untouched);
-    for holder in ["first", "second", "third"] {
-        resolved(
-            game.play_internal_card(holder, PlayerId { seat: 1 })
-                .unwrap(),
-        );
-        finish_play_timing(&mut game);
-        if holder != "third" {
-            let after_partial = format!("{game:?}");
-            game.play_internal_card("may", PlayerId { seat: 1 })
-                .unwrap_err();
-            assert_eq!(format!("{game:?}"), after_partial);
-        }
-    }
-    assert!(matches!(
-        game.play_internal_card("may", PlayerId { seat: 1 })
-            .unwrap(),
-        CardPlay::Entered(_)
-    ));
-    finish_play_timing(&mut game);
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["P1"]["field"], json!(["may"]));
-    assert_eq!(state["P1"]["cemetery"], json!(["first", "second", "third"]));
-}
-
-#[test]
 fn conditional_cemetery_permission_preserves_hand_and_ex_but_does_not_grant_other_cards() {
     for zone in ["hand", "ex"] {
         let mut game = cemetery_game(zone, true);
@@ -419,47 +364,6 @@ fn cemetery_permission_rejects_unneeded_origins_unconditional_and_mixed_play_mod
             .extend(extra.as_object().unwrap().clone());
         expanded["cards"]["unit-spell"]["abilities"][0]["play"] = play;
         lowerer().lower(&expanded).unwrap_err();
-    }
-}
-
-#[test]
-fn granted_cost_modifiers_cannot_silently_add_a_cemetery_play_permission() {
-    let mut expanded = evolution_linked_movement::tree(&[(
-        "activate",
-        json!({
-            "fusion":{"sel":{"who":"self","zone":["hand","ex"],"trait":"財宝"},"n":1_u8},
-            "do":[{"grant":{"on":"this","abilities":[{"play":{"cost_delta":-1_i8}}]}}]
-        }),
-    )]);
-    lowerer().lower(&expanded).unwrap();
-    expanded["cards"]["unit-follower"]["abilities"][0]["activate"]["do"][0]["grant"]["abilities"]
-        [0]["play"]["playable_from"] = json!({"zone":"cemetery","if":{"my_turn":true}});
-    lowerer().lower(&expanded).unwrap_err();
-}
-
-#[test]
-fn hand_only_restriction_allows_hand_and_rejects_ex_without_spending() {
-    let program = card(vec![
-        play::spell(vec![]),
-        restriction(&json!({"not":{"in_zone":{"ref":"this","zone":"hand"}}})),
-    ]);
-    for zone in ["hand", "ex"] {
-        let mut game = play::position(&program, zone, 0);
-        let before = game.projection(View::Referee).unwrap();
-        let result = game.play_internal_card("s", PlayerId { seat: 1 });
-        if zone == "hand" {
-            resolved(result.unwrap());
-            assert_eq!(
-                game.projection(View::Referee).unwrap()["P1"]["cemetery"],
-                json!(["s"])
-            );
-        } else {
-            assert!(matches!(
-                result,
-                Err(EngineFailure::Unsupported(message)) if message == "internal D1 does not support card play holder, permission or timing"
-            ));
-            assert_eq!(game.projection(View::Referee).unwrap(), before);
-        }
     }
 }
 

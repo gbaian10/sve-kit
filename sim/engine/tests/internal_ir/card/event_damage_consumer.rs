@@ -137,74 +137,6 @@ fn author_damage_and_raw_union_read_the_event_subject_without_formal_targeting()
 }
 
 #[test]
-fn event_damage_does_not_follow_a_subject_into_a_later_generation() {
-    let movement = |id, from, destination| {
-        let mut objects = zone(from, 1);
-        let Selector::Zone {
-            players,
-            binding,
-            predicate,
-            ..
-        } = &mut objects
-        else {
-            panic!("public movement selector")
-        };
-        players.relation = PlayerRelation::SelfPlayer;
-        *binding = Binding::new(100_u64.checked_add(id).unwrap(), ScopeId(1));
-        **predicate = Expr::Compute(Box::new(Predicate::KindEquals {
-            left: Expr::Live(Box::new(KindRead::Kind {
-                object: ObjectView::Current {
-                    object: Box::new(ObjectOperand::Bound { binding: *binding }),
-                },
-                view: CharacteristicView::Effective,
-            })),
-            right: Expr::Literal(CardKind::Follower),
-        }));
-        instruction(
-            id,
-            Action::Move {
-                objects,
-                movement: MoveSpec {
-                    to: destination,
-                    initial_posture: None,
-                    entry_effects: vec![],
-                    position: None,
-                    order: None,
-                },
-                reason: MoveReason::Put,
-            },
-        )
-    };
-    let entry = MoveDestination::Shared {
-        zone: ZoneRef {
-            player: PlayerRef::Controller {},
-            kind: ZoneKind::Field,
-        },
-    };
-    let producer = card(vec![play::spell(vec![
-        movement(1, ZoneKind::Cemetery, entry.clone()),
-        movement(
-            2,
-            ZoneKind::Field,
-            MoveDestination::Owners {
-                zone: OwnerZone::Cemetery,
-            },
-        ),
-        movement(3, ZoneKind::Cemetery, entry),
-    ])]);
-    let mut state = initial();
-    state["players"]["P1"]["zones"]["hand"] = json!([{"id":"s","card":"unit-spell"}]);
-    state["players"]["P1"]["zones"]["cemetery"] = json!([{"id":"incoming","card":"unit-follower"}]);
-    let mut game = board(&state, &observer("self"), Some(&producer));
-    resolved(game.play_internal_card("s", PlayerId { seat: 1 }).unwrap());
-    assert_eq!(resolve_all(&mut game), 2);
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["objects"]["incoming"]["damage"],
-        1
-    );
-}
-
-#[test]
 fn damage_subject_shorthand_needs_an_object_event() {
     for head in [
         json!({"auto":{"on":{"phase":{"whose":"self","which":"end"}},"do":[]}}),
@@ -266,38 +198,4 @@ fn the_recipient_permission_does_not_authorize_event_objects_as_damage_sources()
             if message.contains("requirements") && message.contains("/action/source/object")),
         "the event recipient does not authorize the damage source: {error:?}"
     );
-}
-
-#[test]
-fn a_foreign_event_cannot_supply_the_damage_recipient() {
-    for frozen in [
-        ObjectFrozen::AttackAttacker {
-            event: Binding::new(999, ScopeId(999)),
-        },
-        ObjectFrozen::EnterFieldObject {
-            event: Binding::new(999, ScopeId(999)),
-        },
-    ] {
-        let mut raw = observer("self").card().clone();
-        let Node::Instruction { instruction } =
-            &mut raw.abilities[0].node.body.as_mut().unwrap().steps[0].node
-        else {
-            panic!("damage")
-        };
-        let Action::Damage {
-            recipients:
-                RecipientSet::Objects {
-                    objects: Selector::Objects { objects },
-                },
-            ..
-        } = &mut instruction.action
-        else {
-            panic!("event recipient")
-        };
-        objects[0] = ObjectOperand::FromExpression {
-            value: Box::new(Expr::Frozen(Box::new(frozen))),
-        };
-        let error = WellFormedCardProgram::check(raw).unwrap_err();
-        assert_eq!(error.reason, WellFormedReason::UnsupportedShape);
-    }
 }

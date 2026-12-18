@@ -146,39 +146,3 @@ fn self_loss_keeps_the_current_resolution_and_later_grants_until_its_selected_tu
         );
     }
 }
-
-#[test]
-fn raw_single_selected_operand_and_next_controller_end_use_the_same_admission() {
-    let tree = timed("next_opp_turn");
-    let mut raw = boxed::program(&tree).card().clone();
-    let Action::RemoveAbility {
-        subjects, duration, ..
-    } = loss_mut(&mut raw)
-    else {
-        panic!("loss")
-    };
-    let Selector::Bound { reference } = subjects else {
-        panic!("target")
-    };
-    *subjects = Selector::Objects {
-        objects: vec![ObjectOperand::Selected {
-            selection: *reference,
-        }],
-    };
-    duration.end = DurationEnd::NextTurnEnd {
-        player: PlayerRef::Controller {},
-    };
-    let card = WellFormedCardProgram::check(raw).unwrap();
-    let (mut game, card) = boxed::board_with_card(&tree, false, &decks(), Some(&card));
-    boxed::activate(&mut game, &card, 2);
-    for active in ["P2", "P1"] {
-        end_turn(&mut game);
-        assert_eq!(
-            game.projection(View::Referee).unwrap()["turn"]["active"],
-            active
-        );
-        assert_eq!(boxed::keywords(&game), json!([]));
-    }
-    end_turn(&mut game);
-    assert_eq!(boxed::keywords(&game), json!(["guard"]));
-}

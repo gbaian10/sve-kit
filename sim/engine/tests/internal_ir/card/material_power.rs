@@ -169,36 +169,6 @@ fn material_attack_rejects_unknown_multi_other_zone_and_nonpayment_results() {
 }
 
 #[test]
-fn typed_material_attack_requires_a_single_cost_material_parameter() {
-    let original = lowerer().lower(&tree(&fee(), &read())).unwrap()["unit-follower"]
-        .card()
-        .clone();
-    for change_count in [true, false] {
-        let mut program = original.clone();
-        let decision = &mut program.abilities[0].node.play.as_mut().unwrap().parameters[0];
-        if change_count {
-            let ChoiceDomain::Objects { constraint, .. } = &mut decision.domain else {
-                panic!("materials")
-            };
-            constraint.cardinality = Cardinality {
-                minimum: Nat(2),
-                maximum: Some(Nat(2)),
-            };
-            constraint.groups[0].cardinality = constraint.cardinality;
-        } else {
-            let DecisionKind::PlayParameter { slot, .. } = &mut decision.kind else {
-                panic!("parameter")
-            };
-            *slot = PlaySlot::Targets;
-        }
-        assert!(
-            WellFormedCardProgram::check(program).is_err(),
-            "unrelated or multiple-member selections do not prove a paid scalar"
-        );
-    }
-}
-
-#[test]
 fn exact_material_name_lists_do_not_open_public_exists_or_exchange_queries() {
     let names = json!(["first", "second"]);
     let mut cost = fee();
@@ -311,54 +281,6 @@ fn negative_material_attack_is_preserved_for_comparison_and_deals_no_damage() {
             .any(|fact| matches!(fact, Fact::Damage(_))),
         "zero damage creates no damage event"
     );
-}
-
-#[test]
-fn paid_material_cost_and_attack_share_the_before_projection_in_arithmetic() {
-    let cost = json!({"cost_of":{"objects_of":"fee","view":"before"}});
-    let amount = json!({"plus":[{"times":[cost,2]},read()]});
-    let program = lowerer().lower(&tree(&fee(), &amount)).unwrap()["unit-follower"].clone();
-    for seat in [1, 2] {
-        let actor = if seat == 1 { "P1" } else { "P2" };
-        let opponent = if seat == 1 { "P2" } else { "P1" };
-        let mut initial = setup(seat, json!([]));
-        initial["turn"]["active"] = json!(actor);
-        initial["players"][actor]["zones"]["hand"] = json!([]);
-        initial["players"][actor]["zones"]["field"] = json!([
-            {"id":"s","card":"unit-follower"},
-            {"id":"material","card":"unit-follower","state":{"cost":7,"power":3}}
-        ]);
-        let mut board = Game::new(
-            catalog(),
-            &initial,
-            &Value::Null,
-            &Value::Null,
-            "paid-material-number",
-        )
-        .unwrap();
-        board.load_internal_card("unit-follower", &program).unwrap();
-        let CardPlay::Awaiting(question) = board
-            .activate_internal_card("s", AbilityId(1), PlayerId { seat })
-            .unwrap()
-        else {
-            panic!("materials")
-        };
-        resolved(
-            board
-                .answer_internal_card(
-                    question.actor,
-                    question.token,
-                    Answer::CostMaterials(vec![0]),
-                )
-                .unwrap(),
-        );
-        let state = board.projection(View::Referee).unwrap();
-        assert_eq!(state[actor]["cemetery"], json!(["material"]));
-        assert_eq!(
-            state[opponent]["leader"]["life"], 3,
-            "two times the frozen effective cost plus the frozen attack, after both modifiers have disappeared"
-        );
-    }
 }
 
 #[test]

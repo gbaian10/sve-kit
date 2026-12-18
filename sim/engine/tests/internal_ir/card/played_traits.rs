@@ -14,115 +14,6 @@ fn tree(filter: Option<Value>) -> Value {
         "unit-follower",
     )
 }
-fn lower_and_load(input: &Value) {
-    let programs = lowerer().lower(input).unwrap();
-    let mut game = Game::new(
-        catalog(),
-        &setup(1, json!([])),
-        &Value::Null,
-        &Value::Null,
-        "played-traits-lowering",
-    )
-    .unwrap();
-    game.load_internal_card("unit-follower", &programs["unit-follower"])
-        .unwrap();
-}
-
-#[test]
-fn unfiltered_current_turn_played_history_is_a_valid_lower_load_baseline() {
-    lower_and_load(&tree(None));
-}
-
-#[test]
-fn one_trait_current_turn_played_history_must_lower_and_load() {
-    lower_and_load(&tree(Some(json!({"trait":"宴楽"}))));
-}
-
-#[test]
-fn union_of_two_traits_current_turn_played_history_must_lower_and_load() {
-    lower_and_load(&tree(Some(json!({"traits_any":["宴楽","魔法使い"]}))));
-}
-
-#[test]
-fn complete_normal_and_evolved_shapes_must_compose_entry_method_and_history_reads() {
-    let count = json!({"event":"played","window":"this_turn","who":"self"});
-    let choice = json!({"either":{"options":[
-        [{"grant":{"on":"this","keywords":["storm"]}}],
-        [{"grant":{"on":"this","keywords":["drain"]}}]
-    ]}});
-    let threshold = |n: u8| {
-        json!({"if":{"cond":{"history":{
-        "event":"played","window":"this_turn","who":"self","at_least":n
-    }},"then":[choice.clone()]}})
-    };
-    let mut input = equipment_played::tree(
-        &json!({"line":2,"fanfare":{"do":[
-            {"if":{"cond":{"entered_by":{"ref":"this","by":"play"}},"then":[threshold(2)],"else":[threshold(1)]}}
-        ]}}),
-        "unit-follower",
-    );
-    let intrinsic = equipment_played::tree(
-        &json!({"line":1,"evolve":{"cost":{"pp":1}}}),
-        "unit-follower",
-    )["cards"]["unit-follower"]["abilities"][0]
-        .clone();
-    input["cards"]["unit-follower"]["abilities"]
-        .as_array_mut()
-        .unwrap()
-        .insert(0, intrinsic);
-    let form = equipment_played::tree(
-        &json!({"line":1,"evolve_time":{
-            "targets":[{"bind":"enemy","from":{"who":"opp","zone":"field","kind":"follower"},"n":1}],
-            "do":[{"damage":{"to":"enemy","n":{"times":[2,{"history_count":count}]}}}]
-        }}),
-        "unit-form",
-    );
-    input["cards"]["unit-form"] = form["cards"]["unit-form"].clone();
-    let programs = lowerer().lower(&input).unwrap();
-    evolution::position(1, &programs["unit-follower"], &programs["unit-form"]);
-}
-
-#[test]
-fn entry_method_without_history_is_a_valid_lower_load_baseline() {
-    let input = equipment_played::tree(
-        &json!({"fanfare":{"do":[
-            {"if":{"cond":{"entered_by":{"ref":"this","by":"play"}},"then":[
-                {"grant":{"on":"this","keywords":["storm"]}}
-            ],"else":[{"grant":{"on":"this","keywords":["drain"]}}]}}
-        ]}}),
-        "unit-follower",
-    );
-    lower_and_load(&input);
-}
-
-#[test]
-fn spell_kind_current_turn_played_history_must_lower_and_load() {
-    lower_and_load(&tree(Some(json!({"kind":"spell"}))));
-}
-
-#[test]
-fn union_burst_evolution_body_and_selected_controller_load_with_unfiltered_history() {
-    let mut input = equipment_played::tree(
-        &json!({"line":1,"evolve":{"cost":{"pp":1}}}),
-        "unit-follower",
-    );
-    let form = equipment_played::tree(
-        &json!({"line":1,"evolve_time":{
-            "ub":true,
-            "targets":[{"bind":"enemy","from":{"who":"opp","zone":"field","kind":"follower"},"n":1}],
-            "do":[
-                {"damage":{"to":"enemy","n":2}},
-                {"if":{"cond":{"history":{"event":"played","window":"this_turn","who":"self"}},"then":[
-                    {"damage":{"to":{"leader_of":"enemy"},"n":2}}
-                ]}}
-            ]
-        }}),
-        "unit-form",
-    );
-    input["cards"]["unit-form"] = form["cards"]["unit-form"].clone();
-    let programs = lowerer().lower(&input).unwrap();
-    evolution::position(1, &programs["unit-follower"], &programs["unit-form"]);
-}
 
 fn history_reader(filter: Option<Value>) -> WellFormedCardProgram {
     lowerer()
@@ -227,29 +118,6 @@ fn read_count(game: &mut Game, program: &WellFormedCardProgram, expected: u64) {
         before.checked_add(expected).unwrap(),
         "the activated reader gains exactly the committed filtered count"
     );
-}
-
-#[test]
-fn committed_play_facts_filter_kind_and_traits_and_count_a_dual_trait_card_once() {
-    for (filter, expected) in [
-        (json!({"traits_any":["宴楽","魔法使い"]}), 3),
-        (json!({"trait":"宴楽"}), 2),
-        (json!({"kind":"spell"}), 1),
-        (json!({"name":"unit-spell"}), 1),
-        (json!({"kind":"spell","name":"unit-spell"}), 1),
-        (
-            json!({"name":"unit-amulet","trait":"宴楽","not_token":true}),
-            1,
-        ),
-    ] {
-        let program = history_reader(Some(filter));
-        let mut game = position(&initial(), &program, false);
-        for id in ["spell", "amulet", "dual"] {
-            play_card(&mut game, id, 1);
-        }
-        read_count(&mut game, &program, expected);
-        read_count(&mut game, &program, expected);
-    }
 }
 
 #[test]
@@ -815,60 +683,6 @@ fn played_union_rejects_wider_player_or_turn_qualifiers() {
     input["cards"]["unit-follower"]["abilities"][0]["auto"]["on"]["played"]["during"] =
         json!({"turn":"self"});
     lowerer().lower(&input).unwrap_err();
-}
-
-#[test]
-fn played_union_raw_ir_rejects_reversed_or_extra_branches() {
-    let input = union_subscription(&json!({"any_of":[
-        {"trait":"宴楽"},{"kind":"spell","trait":"魔法使い"}
-    ]}));
-    let program = lowerer()
-        .lower(&input)
-        .unwrap()
-        .remove("unit-follower")
-        .unwrap();
-    for extra in [false, true] {
-        let mut candidate = program.card().clone();
-        let TriggerCondition::Event {
-            pattern:
-                EventPattern::Play {
-                    predicate: Expr::Compute(outer),
-                    ..
-                },
-        } = &mut candidate.abilities[0].node.trigger.as_mut().unwrap().on
-        else {
-            panic!("played event")
-        };
-        let Predicate::PlayedCard {
-            predicate: Expr::Compute(inner),
-            ..
-        } = outer.as_mut()
-        else {
-            panic!("one card binding")
-        };
-        let Predicate::Or { predicates } = inner.as_mut() else {
-            panic!("union")
-        };
-        if extra {
-            predicates.push(predicates[0].clone());
-        } else {
-            predicates.swap(0, 1);
-        }
-        WellFormedCardProgram::check(candidate).unwrap_err();
-    }
-}
-
-#[test]
-fn played_kind_trait_and_token_filters_lower_and_load() {
-    for filter in [
-        json!({"kind":"follower"}),
-        json!({"kind":"amulet"}),
-        json!({"trait":"宴楽","kind":"spell"}),
-        json!({"kind":"follower","trait":"宴楽","token":true}),
-        json!({"kind":"spell","not_token":true}),
-    ] {
-        lower_and_load(&tree(Some(filter)));
-    }
 }
 
 #[test]

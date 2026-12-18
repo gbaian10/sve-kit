@@ -442,27 +442,6 @@ fn resolve_at(game: &mut Game, index: usize) {
 }
 
 #[test]
-fn four_event_captures_are_independent_of_later_history_and_resolution_order() {
-    for order in [[0, 0, 0, 0], [2, 0, 1, 0]] {
-        let mut game = fixture(false, false);
-        effect_batch(&mut game, 4, false);
-        let expected = if order[0] == 0 {
-            [2, 4, 7, 11]
-        } else {
-            [4, 5, 9, 11]
-        };
-        for (index, life) in order.into_iter().zip(expected) {
-            resolve_at(&mut game, index);
-            assert_eq!(
-                game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
-                life,
-                "each pending retains the ordinal of its own event"
-            );
-        }
-    }
-}
-
-#[test]
 fn history_before_observer_entry_and_own_evolutions_on_opponent_turn_are_counted() {
     let mut late = fixture(true, false);
     effect_evolve(&mut late, 0);

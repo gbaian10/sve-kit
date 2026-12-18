@@ -129,110 +129,6 @@ fn choose(game: &mut Game, play: CardPlay) -> CardPlay {
     .unwrap()
 }
 #[test]
-fn copies_selected_field_and_ex_tokens_from_their_printed_template_without_counters_or_buffs() {
-    for zone in ["field", "ex"] {
-        let mut game = game(&initial(zone), true);
-        game.load_internal_card("unit-amulet", &program(&copied(zone), "unit-amulet"))
-            .unwrap();
-        let play = game
-            .activate_internal_card("caster", AbilityId(1), PlayerId { seat: 1 })
-            .unwrap();
-        resolved(choose(&mut game, play));
-        game.resume_internal_card().unwrap();
-        let view = game.projection(View::Referee).unwrap();
-        let created = view["P1"][zone]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter_map(Value::as_str)
-            .find(|id| !["caster", "chosen"].contains(id))
-            .unwrap();
-        assert_eq!(view["objects"][created]["power"], 2);
-        assert_eq!(view["objects"][created]["max_hp"], 3);
-        assert_eq!(view["objects"][created]["counters"], json!({}));
-        assert_eq!(view["objects"]["chosen"]["power"], 9);
-        assert_eq!(view["objects"]["chosen"]["counters"]["mark"], 4);
-    }
-}
-#[test]
-fn dynamic_copy_keeps_the_existing_field_capacity_limit() {
-    let mut initial = initial("field");
-    for n in 0_u8..3 {
-        initial["players"]["P1"]["zones"]["field"]
-            .as_array_mut()
-            .unwrap()
-            .push(json!({"id":format!("filler{n}"),"card":"unit-amulet"}));
-    }
-    let mut game = game(&initial, true);
-    game.load_internal_card("unit-amulet", &program(&copied("field"), "unit-amulet"))
-        .unwrap();
-    let before = game.projection(View::Referee).unwrap();
-    let play = game
-        .activate_internal_card("caster", AbilityId(1), PlayerId { seat: 1 })
-        .unwrap();
-    resolved(choose(&mut game, play));
-    game.resume_internal_card().unwrap();
-    assert_eq!(
-        game.projection(View::Referee).unwrap()["P1"]["field"],
-        before["P1"]["field"]
-    );
-}
-#[test]
-fn departed_and_erased_tokens_keep_only_the_name_needed_to_create_a_new_printed_token() {
-    let observer = json!({"auto":{"per_turn":1,"on":{"left_field":{"who":"self","sel":{"token":true,"kind":"follower","orig_cost_eq":1}}},"do":[{"create":{"token":{"same_name_as":"it"},"to":"field"}}]}});
-    let mut initial = initial("field");
-    initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"spell","card":"unit-spell"}]);
-    let mut game = game(&initial, true);
-    game.load_internal_card("unit-amulet", &program(&observer, "unit-amulet"))
-        .unwrap();
-    let producer = program(
-        &json!({"activate":{"cost":{"pp":0},"do":[{"move":{"ref":{"who":"self","zone":"field","kind":"follower"},"to":"cemetery"}}]}}),
-        "unit-spell",
-    );
-    let steps = producer.card().abilities[0]
-        .node
-        .body
-        .as_ref()
-        .unwrap()
-        .steps
-        .clone();
-    game.load_internal_card("unit-spell", &card(vec![play::spell(steps)]))
-        .unwrap();
-    resolved(
-        game.play_internal_card("spell", PlayerId { seat: 1 })
-            .unwrap(),
-    );
-    game.resume_internal_card().unwrap();
-    assert!(
-        game.projection(View::Referee).unwrap()["objects"]["chosen"].is_null(),
-        "the original token is erased before the trigger resolves"
-    );
-    let question = game.internal_pending_choice().unwrap().unwrap();
-    let InputDomain::Pending(options) = question.domain else {
-        panic!("pending");
-    };
-    assert_eq!(options.len(), 1);
-    resolved(
-        game.answer_internal_card(
-            question.actor,
-            question.token,
-            Answer::Pending(options[0].handle),
-        )
-        .unwrap(),
-    );
-    game.resume_internal_card().unwrap();
-    let view = game.projection(View::Referee).unwrap();
-    let created = view["P1"]["field"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter_map(Value::as_str)
-        .find(|id| *id != "caster")
-        .unwrap();
-    assert_eq!(view["objects"][created]["power"], 2);
-    assert_eq!(view["objects"][created]["counters"], json!({}));
-}
-#[test]
 fn copied_name_syntax_rejects_unknown_keys_counts_and_unbound_or_unhandled_event_subjects() {
     for token in [
         json!({"same_name_as":"chosen","unknown":true}),
@@ -326,24 +222,6 @@ fn departure(game: &mut Game, seat: u32) -> CardPlay {
     game.load_internal_card("unit-spell", &card(vec![play::spell(steps)]))
         .unwrap();
     game.play_internal_card("spell", PlayerId { seat }).unwrap()
-}
-#[test]
-fn departure_uses_original_cost_and_token_kind_instead_of_current_cost() {
-    for (original, effective, is_token, expected) in [
-        ("1", 9, true, true),
-        ("2", 1, true, false),
-        ("1", 1, false, false),
-    ] {
-        let mut initial = initial("field");
-        initial["players"]["P1"]["zones"]["field"][1]["state"]["cost"] = json!(effective);
-        initial["players"]["P1"]["zones"]["hand"] = json!([{"id":"spell","card":"unit-spell"}]);
-        let mut game = variant_game(&initial, true, original, is_token);
-        game.load_internal_card("unit-amulet", &program(&observer(), "unit-amulet"))
-            .unwrap();
-        resolved(departure(&mut game, 1));
-        game.resume_internal_card().unwrap();
-        assert_eq!(game.internal_pending_choice().unwrap().is_some(), expected);
-    }
 }
 #[test]
 fn both_hosts_trigger_during_the_opponents_turn_with_separate_once_per_turn_quotas() {

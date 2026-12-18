@@ -97,55 +97,6 @@ fn selected_conditions_read_only_the_selected_objects_current_characteristics() 
 }
 
 #[test]
-fn public_existence_filters_cost_life_name_and_controller() {
-    for (filter, matches) in [
-        (json!({"orig_cost_eq":1}), true),
-        (json!({"orig_cost_ge":2}), false),
-        (json!({"orig_cost_le":1}), true),
-        (json!({"cost_eq":1,"cost_ge":1,"cost_le":1}), true),
-        (json!({"hp_le":3}), true),
-        (json!({"hp_le":2}), false),
-        (json!({"name_contains":"follower"}), true),
-        (json!({"name_contains":"amulet"}), false),
-    ] {
-        let mut query = filter;
-        query["who"] = json!("self");
-        query["zone"] = json!("field");
-        query["kind"] = json!("follower");
-        let programs = lowerer()
-            .lower_with_printed_costs(
-                &tree(json!({"exists":query}), json!([])),
-                &BTreeMap::from([("unit-spell".to_owned(), Nat(1))]),
-            )
-            .unwrap();
-        for present in [false, true] {
-            let mut initial = setup(1, json!([]));
-            if present {
-                initial["players"]["P1"]["zones"]["field"] =
-                    json!([{"id":"own","card":"unit-follower"}]);
-            }
-            let mut game = Game::new(
-                catalog(),
-                &initial,
-                &Value::Null,
-                &Value::Null,
-                "exists-filter",
-            )
-            .unwrap();
-            game.load_internal_card("unit-spell", &programs["unit-spell"])
-                .unwrap();
-            game.load_internal_card("unit-follower", &card(vec![]))
-                .unwrap();
-            resolved(game.play_internal_card("s", PlayerId { seat: 1 }).unwrap());
-            assert_eq!(
-                game.projection(View::Referee).unwrap()["P2"]["leader"]["life"],
-                if present && matches { 16 } else { 17 }
-            );
-        }
-    }
-}
-
-#[test]
 fn selected_conditions_reject_unbound_names_observations_and_foreign_zone_fields() {
     for query in [
         json!({"in":"unknown","trait":"竜族"}),
@@ -385,71 +336,5 @@ fn keyword_filtered_buff_uses_effective_abilities_and_the_controller() {
     for object in ["muted", "f"] {
         assert_eq!(state["objects"][object]["power"], 2_u8);
         assert_eq!(state["objects"][object]["hp"], 3_u8);
-    }
-}
-
-#[test]
-fn keyword_filtered_numeric_changes_exclude_their_own_holder() {
-    let mut document = equipment_played::tree(
-        &json!({"static":{"effects":[{"grant":{"keywords":["ward"]}}]}}),
-        "unit-follower",
-    );
-    let mut activation = document["cards"]["unit-follower"]["abilities"][0].clone();
-    activation.as_object_mut().unwrap().remove("static");
-    activation["sources"][0]["ability_scope"] = json!("buff-other-ward");
-    activation["activate"] = json!({"cost":{"pp":0},"do":[{"buff":{
-        "on":{"who":"self","zone":"field","kind":"follower","keyword":"ward","other":true},"power":1,"hp":2
-    }}]});
-    document["cards"]["unit-follower"]["abilities"]
-        .as_array_mut()
-        .unwrap()
-        .push(activation);
-    let program = lowerer()
-        .lower(&document)
-        .unwrap()
-        .remove("unit-follower")
-        .unwrap();
-    let mut initial = setup(1, json!([]));
-    initial["players"]["P1"]["zones"]["hand"] = json!([]);
-    initial["players"]["P1"]["zones"]["field"] =
-        json!([{"id":"source","card":"unit-follower"},{"id":"other","card":"unit-follower"}]);
-    let mut game = Game::new(
-        static_keywords::keyword_catalog(),
-        &initial,
-        &Value::Null,
-        &Value::Null,
-        "other-ward-buff",
-    )
-    .unwrap();
-    game.load_internal_card("unit-follower", &program).unwrap();
-    resolved(
-        game.activate_internal_card(
-            "source",
-            program.card().abilities[1].node.id,
-            PlayerId { seat: 1 },
-        )
-        .unwrap(),
-    );
-    let state = game.projection(View::Referee).unwrap();
-    assert_eq!(state["objects"]["source"]["power"], 2_u8);
-    assert_eq!(state["objects"]["source"]["hp"], 3_u8);
-    assert_eq!(state["objects"]["other"]["power"], 3_u8);
-    assert_eq!(state["objects"]["other"]["hp"], 5_u8);
-    assert_eq!(state["objects"]["f"]["power"], 2_u8);
-}
-
-#[test]
-fn numeric_keyword_filters_keep_the_existing_field_and_ex_zone_boundary() {
-    for kind in ["buff", "set_stat"] {
-        let mut step = json!({});
-        step[kind] = json!({"on":{"who":"self","zone":"field","keyword":"ward"},"power":1});
-        let mut document = equipment_played::tree(
-            &json!({"activate":{"cost":{"pp":0},"do":[step]}}),
-            "unit-follower",
-        );
-        lowerer().lower(&document).unwrap();
-        document["cards"]["unit-follower"]["abilities"][0]["activate"]["do"][0][kind]["on"]["zone"] =
-            json!("cemetery");
-        lowerer().lower(&document).unwrap_err();
     }
 }

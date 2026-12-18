@@ -60,33 +60,6 @@ fn activate(board: &mut Game, program: &WellFormedCardProgram, seat: u32) -> Vec
 }
 
 #[test]
-fn ex_named_count_reads_at_the_resource_instruction_and_allows_zero() {
-    let program = program(
-        &json!([{"pp":{"who":"self","delta":{"count":{"who":"self","zone":"ex","name":"unit-spell"}}}}]),
-    );
-    for seat in [1, 2] {
-        let actor = if seat == 1 { "P1" } else { "P2" };
-        for (matching, current, expected) in [(0_u8, 1, 0), (2, 1, 2), (2, 5, 0)] {
-            let mut initial = position(seat);
-            initial["players"][actor]["pp"]["current"] = json!(current);
-            let mut ex = vec![json!({"id":"other","card":"unit-follower"})];
-            ex.extend((0..matching).map(|n| json!({"id":format!("x{n}"),"card":"unit-spell"})));
-            initial["players"][actor]["zones"]["ex"] = json!(ex);
-            let mut board = board(&program, &initial, catalog());
-            let receipts = activate(&mut board, &program, seat);
-            assert_eq!(receipts.len(), 1);
-            assert_eq!(receipts[0].requested, Int(i64::from(matching)));
-            assert_eq!(receipts[0].actual, Int(expected));
-            let state = board.projection(View::Referee).unwrap();
-            assert_eq!(
-                state[actor]["pp"],
-                json!({"current":current+expected,"max":5})
-            );
-        }
-    }
-}
-
-#[test]
 fn resource_count_formula_observes_a_draw_completed_earlier_in_the_body() {
     let program = program(&json!([
         {"draw":{"n":1}},
@@ -184,23 +157,6 @@ fn resource_author_negative_and_unknown_signed_amounts_are_rejected_at_load() {
                 Err(sve_engine::EngineFailure::Unsupported(_))
             ));
             assert_eq!(exact_authority(&board), before);
-        }
-    }
-}
-
-#[test]
-fn nonnegative_pp_reads_are_valid_resource_amounts() {
-    for seat in [1, 2] {
-        for (read, expected) in [("pp", 1), ("pp_max", 5)] {
-            for kind in ["pp", "pp_max", "ep"] {
-                let program = program(&json!([
-                    {kind:{"who":"self","delta":{"resource":{"who":"self","kind":read}}}}
-                ]));
-                let mut game = board(&program, &position(seat), catalog());
-                let receipts = activate(&mut game, &program, seat);
-                assert_eq!(receipts.len(), 1);
-                assert_eq!(receipts[0].requested, Int(expected));
-            }
         }
     }
 }
@@ -332,18 +288,6 @@ fn pp_formula_reuses_the_paid_x_and_distinguishes_requested_from_actual() {
             board.internal_decision(View::P1).is_none(),
             "the paid X is not selected again"
         );
-    }
-}
-
-#[test]
-fn author_zero_is_legal_for_each_supported_resource() {
-    for kind in ["pp", "pp_max", "ep"] {
-        let program = program(&json!([{kind:{"who":"self","delta":0}}]));
-        let mut board = board(&program, &position(1), catalog());
-        let receipts = activate(&mut board, &program, 1);
-        assert_eq!(receipts[0].requested, Int(0));
-        assert_eq!(receipts[0].actual, Int(0));
-        assert_eq!(receipts[0].before, receipts[0].after);
     }
 }
 

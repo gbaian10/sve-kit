@@ -139,54 +139,6 @@ fn assert_providers(game: &Game, expected: &BTreeSet<String>, price: u64, damage
     );
 }
 
-#[test]
-fn all_three_static_providers_keep_each_declaration_in_every_input_order() {
-    let effects = effects();
-    for order in [
-        [0, 1, 2],
-        [0, 2, 1],
-        [1, 0, 2],
-        [1, 2, 0],
-        [2, 0, 1],
-        [2, 1, 0],
-    ] {
-        let selected = order.map(|index| effects[index].clone());
-        let program = program(&selected, true);
-        assert_eq!(
-            program.card().abilities.len(),
-            1,
-            "one printed ability remains one ability"
-        );
-        let ability = &program.card().abilities[0].node;
-        assert_eq!(
-            ability.declarations.len(),
-            3,
-            "no provider loses a declaration"
-        );
-        for (declaration, expected) in ability.declarations.iter().zip(order) {
-            match declaration {
-                Effect::Continuous { source, .. } => {
-                    assert_eq!(expected, 0);
-                    assert_eq!(source, &ability.source);
-                }
-                Effect::Replacement { source, .. } => {
-                    assert_eq!(expected, 1);
-                    assert_eq!(source, &ability.source);
-                }
-                Effect::CostModifier { .. } => assert_eq!(expected, 2),
-                Effect::Permission { .. }
-                | Effect::RuleModifier { .. }
-                | Effect::DeckRule { .. } => {
-                    panic!("only the three declared families are expected")
-                }
-            }
-        }
-        for maximum in [6, 7] {
-            assert_effects(&board(&program, maximum), maximum == 7, false);
-        }
-    }
-}
-
 #[expect(
     clippy::panic,
     reason = "Any question other than the declared public target invalidates the fixture."

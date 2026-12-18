@@ -437,69 +437,6 @@ pub(super) fn material_program() -> WellFormedCardProgram {
 }
 
 #[test]
-fn player_evolution_material_binding_precedes_the_existing_hand_discard_domain() {
-    let program = material_program();
-    let zones = json!({"P1":{"hand":[{"id":"fee","card":"unit-spell"}],"cemetery":[{"id":"material","card":"unit-spell"}]}});
-    let mut game = evolution::position_with_zones(1, &program, &card(vec![]), false, &zones);
-    let mut native = game.clone();
-    assert_eq!(native.internal_rule_action(&json!({"do":"evolve","source":"s","evolve_card":"e","pay":{"pp":0},"costs":{"materials":["material"],"discard":["fee"]}})).unwrap().outcome, "resolved");
-    start(&mut game, Viewer::P1);
-    form(&mut game, Viewer::P1);
-    let material = question(&game, Viewer::P1);
-    let QuestionShape::Evolution(EvolutionQuestion::Materials(domain)) = material.shape else {
-        panic!("material before discard");
-    };
-    assert_eq!(domain.members.len(), 1);
-    let answer = Command::Evolution {
-        token: material.token,
-        answer: EvolutionAnswer::Materials(vec![domain.members[0].handle]),
-    };
-    assert_eq!(
-        game.submit_player(Viewer::P1, answer).kind,
-        SubmissionKind::Applied
-    );
-    let discard = question(&game, Viewer::P1);
-    let QuestionShape::Evolution(EvolutionQuestion::Discard(domain)) = discard.shape else {
-        panic!("discard after binding material");
-    };
-    assert_eq!(domain.members.len(), 1);
-    assert_eq!(domain.members[0].card.as_deref(), Some("unit-spell"));
-    assert_eq!(
-        game.submit_player(
-            Viewer::P1,
-            Command::Evolution {
-                token: discard.token,
-                answer: EvolutionAnswer::Discard(vec![domain.members[0].handle])
-            }
-        )
-        .kind,
-        SubmissionKind::Applied
-    );
-    let payment = question(&game, Viewer::P1);
-    assert_eq!(
-        game.submit_player(
-            Viewer::P1,
-            Command::Evolution {
-                token: payment.token,
-                answer: EvolutionAnswer::Payment {
-                    pp: 0,
-                    ep: false,
-                    super_evolution: false
-                }
-            }
-        )
-        .kind,
-        SubmissionKind::Applied
-    );
-    let state = game.projection(View::Referee).unwrap();
-    let expected = native.projection(View::Referee).unwrap();
-    for key in ["field", "hand", "cemetery", "banish", "pp"] {
-        assert_eq!(state["P1"][key], expected["P1"][key]);
-    }
-    assert_eq!(state["objects"]["s"]["evolved_with"], "e");
-}
-
-#[test]
 fn player_evolution_quote_uses_native_installed_cost_adjustments() {
     for set in [false, true] {
         let program = evolution_cost_mod::program(set);

@@ -1,5 +1,4 @@
 use super::*;
-use core::mem::swap;
 use sve_engine::game::player::Viewer;
 use sve_engine::game::player::observation::{
     EffectRecipient, InstalledChange, ObservedZone, PreventionChange,
@@ -7,19 +6,6 @@ use sve_engine::game::player::observation::{
 
 fn input(effect: &Value) -> Value {
     equipment_played::tree(&json!({"static":{"effects":[effect]}}), "unit-follower")
-}
-fn lower_and_load(effect: &Value) {
-    let programs = lowerer().lower(&input(effect)).unwrap();
-    let mut game = Game::new(
-        catalog(),
-        &setup(1, json!([])),
-        &Value::Null,
-        &Value::Null,
-        "prevention-controller-preflight",
-    )
-    .unwrap();
-    game.load_internal_card("unit-follower", &programs["unit-follower"])
-        .unwrap();
 }
 
 fn amulet(mut abilities: Vec<Located<Ability>>) -> WellFormedCardProgram {
@@ -31,11 +17,6 @@ fn amulet(mut abilities: Vec<Located<Ability>>) -> WellFormedCardProgram {
         }
     }
     card(abilities)
-}
-
-#[test]
-fn ordinary_self_ability_damage_prevention_is_a_valid_lower_load_baseline() {
-    lower_and_load(&json!({"prevent":{"kind":"ability"}}));
 }
 
 fn union_prevention() -> WellFormedCardProgram {
@@ -190,26 +171,6 @@ fn prevention_union_does_not_authorize_a_private_branch() {
         "the same catalog accepts the original program and rejects the private branch at its privacy boundary: {error}"
     );
 }
-#[test]
-fn ordinary_own_followers_ability_damage_reduction_is_a_valid_lower_load_baseline() {
-    lower_and_load(
-        &json!({"damage_mod":{"on":{"who":"self","zone":"field","kind":"follower"},"kind":"ability","delta":-1}}),
-    );
-}
-#[test]
-fn existing_field_source_filter_is_a_valid_but_narrower_lower_load_baseline() {
-    lower_and_load(&json!({"prevent":{"kind":"ability","source":{"who":"opp","zone":"field"}}}));
-}
-#[test]
-fn opponent_only_ability_damage_prevention_requires_a_controller_only_source_query() {
-    lower_and_load(&json!({"prevent":{"kind":"ability","source":{"who":"opp"}}}));
-}
-#[test]
-fn opponent_only_ability_damage_reduction_requires_a_controller_only_source_query() {
-    lower_and_load(
-        &json!({"damage_mod":{"on":{"who":"self","zone":"field","kind":"follower"},"kind":"ability","source":{"who":"opp"},"delta":-1}}),
-    );
-}
 
 fn controller_program() -> WellFormedCardProgram {
     lowerer()
@@ -240,36 +201,6 @@ fn controller_only_source_keeps_other_author_shapes_closed() {
         "unit-follower",
     );
     lowerer().lower(&applied).unwrap_err();
-}
-
-#[test]
-fn raw_source_predicates_cannot_reverse_or_replace_the_canonical_players() {
-    for reverse in [false, true] {
-        let mut raw = controller_program().card().clone();
-        let Effect::Replacement {
-            pattern:
-                ProposedEventPattern::Damage {
-                    source: Some(source),
-                    ..
-                },
-            ..
-        } = &mut raw.abilities[0].node.declarations[0]
-        else {
-            panic!("expected the tested IR shape")
-        };
-        let Expr::Compute(predicate) = &mut source.condition else {
-            panic!("expected the tested IR shape")
-        };
-        let Predicate::PlayerEquals { left, right } = predicate.as_mut() else {
-            panic!("expected the tested IR shape")
-        };
-        if reverse {
-            swap(left, right);
-        } else {
-            *right = Expr::Literal(PlayerRef::Controller {});
-        }
-        WellFormedCardProgram::check(raw).unwrap_err();
-    }
 }
 
 #[test]

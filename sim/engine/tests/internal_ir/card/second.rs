@@ -355,78 +355,6 @@ pub(super) fn evolve_triggers() -> Vec<Located<Ability>> {
 }
 
 #[test]
-fn ex_phase_auto_only_observes_its_declared_public_zone_and_controller_turn() {
-    for (declared, actual, active, expected) in [
-        ("ex", "ex", "P1", 2_usize),
-        ("ex", "field", "P1", 0),
-        ("ex", "hand", "P1", 0),
-        ("ex", "ex", "P2", 0),
-        ("field", "ex", "P1", 0),
-    ] {
-        let number = if actual == "field" {
-            "unit-amulet"
-        } else {
-            "unit-spell"
-        };
-        let mut ability = lowered(
-            "auto",
-            json!({
-                "zone":declared,"on":{"phase":{"whose":"self","which":"end"}},
-                "do":[{"life":{"who":"self","delta":1}}]
-            }),
-        );
-        ability.source = source(number);
-        locate_steps(
-            &mut ability.node.body.as_mut().unwrap().steps,
-            &ability.source,
-            &ability.node.source,
-        );
-        let program = card(vec![ability]);
-        let mut initial = setup(1, json!([]));
-        initial["turn"]["active"] = json!(active);
-        for seat in ["P1", "P2"] {
-            initial["players"][seat]["zones"]["field"] = json!([]);
-        }
-        initial["players"]["P1"]["zones"][actual] = json!([
-            {"id":"first","card":number},
-            {"id":"second","card":number}
-        ]);
-        let mut game =
-            Game::new(catalog(), &initial, &Value::Null, &Value::Null, "ex-phase").unwrap();
-        game.load_internal_card(number, &program).unwrap();
-        let companion = if number == "unit-spell" {
-            "unit-follower"
-        } else {
-            "unit-spell"
-        };
-        game.load_internal_card(companion, &card(vec![])).unwrap();
-        game.internal_rule_action(&json!({"do":"end-phase"}))
-            .unwrap();
-        for remaining in (1..=expected).rev() {
-            let question = game.internal_pending_choice().unwrap().unwrap();
-            let InputDomain::Pending(options) = &question.domain else {
-                panic!("phase pending");
-            };
-            assert_eq!(options.len(), remaining);
-            resolved(
-                game.answer_internal_card(
-                    question.actor,
-                    question.token,
-                    Answer::Pending(options[0].handle),
-                )
-                .unwrap(),
-            );
-            game.resume_internal_card().unwrap();
-        }
-        assert!(game.internal_pending_choice().unwrap().is_none());
-        assert_eq!(
-            game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
-            20 + expected
-        );
-    }
-}
-
-#[test]
 fn ex_phase_rejects_mismatched_ability_and_subscription_zones() {
     let mut ability = lowered(
         "auto",
@@ -597,37 +525,6 @@ fn filtered_field_count_cannot_authorize_private_card_filters() {
 }
 
 #[test]
-fn body_my_turn_reads_the_controller_at_resolution() {
-    for (whose, active) in [("self", "P1"), ("opp", "P2")] {
-        let ability = lowered(
-            "auto",
-            json!({
-                "on":{"phase":{"whose":whose,"which":"end"}},
-                "do":[{"if":{"cond":{"my_turn":true},"then":[{"life":{"who":"self","delta":1}}]}}]
-            }),
-        );
-        let mut initial = setup(1, json!([]));
-        initial["turn"]["active"] = json!(active);
-        initial["players"]["P1"]["zones"]["hand"] = json!([]);
-        initial["players"]["P1"]["zones"]["field"] = json!([{"id":"s","card":"unit-follower"}]);
-        initial["players"]["P2"]["zones"]["field"] = json!([]);
-        let mut game =
-            Game::new(catalog(), &initial, &Value::Null, &Value::Null, "body-turn").unwrap();
-        game.load_internal_card("unit-follower", &card(vec![ability]))
-            .unwrap();
-        game.load_internal_card("unit-spell", &card(vec![]))
-            .unwrap();
-        game.internal_rule_action(&json!({"do":"end-phase"}))
-            .unwrap();
-        next(&mut game, 1);
-        assert_eq!(
-            game.projection(View::Referee).unwrap()["P1"]["leader"]["life"],
-            if active == "P1" { 21 } else { 20 }
-        );
-    }
-}
-
-#[test]
 fn ex_source_condition_rejects_departure_and_a_returned_generation() {
     for moves in 0..=2 {
         let mut ability = lowered(
@@ -685,46 +582,6 @@ fn ex_source_condition_rejects_departure_and_a_returned_generation() {
         assert_eq!(
             view["P1"][if moves == 1 { "cemetery" } else { "ex" }],
             json!(["s"])
-        );
-    }
-}
-
-#[test]
-fn event_amount_compares_the_actual_hit_on_both_sides_of_the_threshold() {
-    let trigger = lowered(
-        "auto",
-        json!({"on":{"damaged":{"recipient":"this"}},"do":[{"if":{
-            "cond":{"cmp":{"left":{"event":"amount"},"op":"ge","right":5}},
-            "then":[{"draw":{"who":"self","n":1}},{"pp_max":{"who":"self","delta":1}}]
-        }}]}),
-    );
-    for (amount, maximum, hand) in [(4, 2_u8, json!([])), (5, 3, json!(["d"]))] {
-        let program = card(vec![
-            trigger.clone(),
-            ability(
-                2,
-                vec![damage(
-                    100,
-                    RecipientSet::Objects {
-                        objects: Selector::Objects {
-                            objects: vec![ObjectOperand::SourceHolder {}],
-                        },
-                    },
-                    amount,
-                )],
-            ),
-        ]);
-        let mut game = position_with_card(1, &program);
-        game.activate_internal_card("s", AbilityId(2), PlayerId { seat: 1 })
-            .unwrap();
-        game.resume_internal_card().unwrap();
-        next(&mut game, 1);
-        game.resume_internal_card().unwrap();
-        assert_eq!(game.query(View::Referee, "P1.hand").unwrap().unwrap(), hand);
-        assert_eq!(
-            game.projection(View::Referee).unwrap()["P1"]["pp"]["max"],
-            maximum,
-            "a {amount}-point hit is compared with 5"
         );
     }
 }

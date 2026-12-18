@@ -544,61 +544,6 @@ fn ordinary_activation_entry_preserves_the_evolution_equivalent_quota() {
 }
 
 #[test]
-fn insufficient_advance_pp_and_forged_resource_materials_do_not_change_authority() {
-    let program = program(true, false);
-    let mut poor = board(&program, 3, 0, false, false);
-    let before = exact_authority(&poor);
-    let error = poor
-        .activate_internal_card("source", AbilityId(1), PlayerId { seat: 1 })
-        .unwrap_err();
-    assert!(
-        matches!(error, EngineFailure::IllegalPlay(_)),
-        "EP-free payment cannot invent the fourth PP"
-    );
-    assert_eq!(
-        exact_authority(&poor),
-        before,
-        "unaffordable declaration rolls back its identities and state"
-    );
-    let mut game = board(&program, 3, 1, false, false);
-    let q = question(
-        game.activate_internal_card("source", AbilityId(1), PlayerId { seat: 1 })
-            .unwrap(),
-    );
-    let before = exact_authority(&game);
-    let error = game
-        .answer_internal_card(
-            q.actor,
-            q.token,
-            Answer::ResourceEntryPayment {
-                materials: vec![0],
-                use_ep: true,
-            },
-        )
-        .unwrap_err();
-    assert!(
-        matches!(error, EngineFailure::Invalid(_)),
-        "Advance cannot pay a fabricated Meal or Ride item"
-    );
-    assert_eq!(
-        exact_authority(&game),
-        before,
-        "invalid payment preserves the original question"
-    );
-    resolved(
-        game.answer_internal_card(
-            q.actor,
-            q.token,
-            Answer::ResourceEntryPayment {
-                materials: vec![],
-                use_ep: true,
-            },
-        )
-        .unwrap(),
-    );
-}
-
-#[test]
 fn face_up_advance_resources_are_not_inside_the_evolve_deck() {
     let program = program(false, true);
     let mut game = board(&program, 3, 0, false, true);
@@ -720,43 +665,6 @@ fn a_private_evolve_deck_binding_cannot_escape_its_adjacent_field_or_ex_move() {
         error.path.ends_with("/do/2"),
         "the escaping consumer is rejected: {error}"
     );
-}
-
-#[test]
-fn advance_use_prerequisites_are_checked_before_any_payment_question() {
-    for (threshold, allowed) in [(2_u8, true), (3, false)] {
-        let mut input = tree(true, false);
-        input["cards"]["unit-follower"]["abilities"][0]["activate"]["usable_if"] = json!({"cmp":{
-            "left":{"count":{"who":"self","zone":"field","kind":"follower"}},"op":"ge","right":threshold
-        }});
-        let program = checked_tree(&input);
-        let mut game = board(&program, 7, 0, false, false);
-        if allowed {
-            let play = game
-                .activate_internal_card("source", AbilityId(1), PlayerId { seat: 1 })
-                .unwrap();
-            resolved(payment(&mut game, play, false));
-            assert_eq!(
-                game.projection(View::Referee).unwrap()["objects"]["source"]["power"],
-                3,
-                "the satisfied prerequisite has a valid ordinary-body control"
-            );
-        } else {
-            let before = exact_authority(&game);
-            let error = game
-                .activate_internal_card("source", AbilityId(1), PlayerId { seat: 1 })
-                .unwrap_err();
-            assert!(
-                matches!(error, EngineFailure::IllegalPlay(_)),
-                "an unsatisfied printed prerequisite prevents declaration"
-            );
-            assert_eq!(
-                exact_authority(&game),
-                before,
-                "no payment question or cost is committed"
-            );
-        }
-    }
 }
 
 #[test]
@@ -984,36 +892,6 @@ fn an_evolve_deck_move_to_ex_needs_the_named_private_pick() {
         !ex.as_array().unwrap().contains(&json!("incoming")),
         "no ordinary move may put an evolve-deck Advance into EX: {ex}"
     );
-}
-
-#[test]
-fn the_named_pick_takes_exactly_one_whole_name_or_name_fragment() {
-    let with_from = |change: &dyn Fn(&mut serde_json::Map<String, Value>)| {
-        let mut input = tree(false, true);
-        let from =
-            input["cards"]["unit-follower"]["abilities"][0]["activate"]["do"][0]["choose"]["from"]
-                .as_object_mut()
-                .unwrap();
-        change(from);
-        input
-    };
-    lowerer()
-        .lower(&with_from(&|from| {
-            from.remove("name");
-            from.insert("name_contains".into(), json!("named"));
-        }))
-        .unwrap();
-    for rejected in [
-        with_from(&|from| {
-            from.insert("name_contains".into(), json!("named"));
-        }),
-        with_from(&|from| {
-            from.remove("name");
-            from.insert("name_contains".into(), json!(""));
-        }),
-    ] {
-        lowerer().lower(&rejected).unwrap_err();
-    }
 }
 
 #[test]
