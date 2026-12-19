@@ -101,7 +101,7 @@ def populate_vocabulary(
         existing[key] = values
 
 
-def populate_revision(  # ruff: ignore[too-many-arguments] -- the original and corrected variants share one writer with explicit supersession
+def populate_revision(  # ruff: ignore[too-many-parameters] -- the original and corrected variants share one writer with explicit supersession
     db: Database,
     item: FaceObservation,
     ordinal: int,

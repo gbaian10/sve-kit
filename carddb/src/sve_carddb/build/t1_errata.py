@@ -80,7 +80,7 @@ TABLES = (
         query_checks=tuple(
             QueryCheck(
                 f"errata_{side}_scope",
-                f"SELECT 1 FROM errata_change AS c JOIN face_revision AS r ON r.id = c.{side}_revision_id "  # ruff: ignore[hardcoded-sql-expression] -- side is a closed declaration constant
+                f"SELECT 1 FROM errata_change AS c JOIN face_revision AS r ON r.id = c.{side}_revision_id "  # ruff: ignore[suspicious-sql-string-construction] -- side is a closed declaration constant
                 "JOIN errata_version AS v ON v.id = c.errata_version_id JOIN errata AS e ON e.id = v.errata_id "
                 "WHERE r.face_id != c.face_id OR r.region != e.region LIMIT 1",
                 ("errata_change", "face_revision", "errata_version", "errata"),

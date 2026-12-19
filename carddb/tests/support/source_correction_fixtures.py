@@ -39,7 +39,7 @@ class CorrectionCase:
     image_store: Path
 
 
-def make_correction_case(  # ruff: ignore[too-many-arguments] -- explicit before/after fields keep missing-type evidence independent of its corrected value
+def make_correction_case(  # ruff: ignore[too-many-parameters] -- explicit before/after fields keep missing-type evidence independent of its corrected value
     root: Path,
     inputs: Inputs,
     *,

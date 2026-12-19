@@ -94,7 +94,7 @@ class ImageBuild:
         )
 
 
-def build_regional_assets(  # ruff: ignore[too-many-arguments] -- callers explicitly own roots, concurrency and optional source selection
+def build_regional_assets(  # ruff: ignore[too-many-parameters] -- callers explicitly own roots, concurrency and optional source selection
     images: FrozenSources,
     roots: PreviewRoots,
     *,

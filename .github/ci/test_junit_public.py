@@ -1,4 +1,4 @@
-# ruff: file-ignore[pytest-unittest-raises-assertion, no-self-use, magic-value-comparison] -- repo CI installs dev dependencies only, not pytest; unittest requires methods; synthetic counts are literal
+# ruff: file-ignore[pytest-unittest-raises-assertion, unused-self, magic-value-comparison] -- repo CI installs dev dependencies only, not pytest; unittest requires methods; synthetic counts are literal
 """The public JUnit copy keeps identity and outcome and nothing a report could leak."""
 
 import contextlib

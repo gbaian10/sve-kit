@@ -454,7 +454,7 @@ def _verify_b11_target(
     target.verify(formal, lang, forms)
 
 
-def verify_expression_selection(  # ruff: ignore[too-many-arguments] -- binding-dependent closure and its sentence-owned wording share the render boundary
+def verify_expression_selection(  # ruff: ignore[too-many-parameters] -- binding-dependent closure and its sentence-owned wording share the render boundary
     frame: Frame,
     binding: SourceBinding,
     target: Target,

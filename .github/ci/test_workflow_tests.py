@@ -1,4 +1,4 @@
-# ruff: file-ignore[no-self-use] -- unittest requires methods
+# ruff: file-ignore[unused-self] -- unittest requires methods
 """Check essential workflow behavior, cleanup and privacy contracts."""
 
 import contextlib

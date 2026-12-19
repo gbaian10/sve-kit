@@ -217,7 +217,7 @@ class TestDocumentedInventory:
     ) -> None:
         with pytest.raises(TypeError):
             operator.setitem(
-                cast(MutableMapping[str, str], documented_rows),  # ruff: ignore[runtime-cast-value] -- expose the actual type reference to dead-code checks
+                cast(MutableMapping[str, str], documented_rows),  # ruff: ignore[cast-with-unquoted-type] -- expose the actual type reference to dead-code checks
                 "card",
                 "changed",
             )

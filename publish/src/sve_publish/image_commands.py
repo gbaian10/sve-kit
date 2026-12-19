@@ -49,7 +49,7 @@ def selected_keys(
         raise ExportError(str(error)) from None
 
 
-def image_upload_command(  # ruff: ignore[too-many-arguments] -- Typer exposes explicit producer, scope and remote options
+def image_upload_command(  # ruff: ignore[too-many-parameters] -- Typer exposes explicit producer, scope and remote options
     *,
     image_upload: Annotated[Path, typer.Option()],
     image_dir: Annotated[Path, typer.Option()],

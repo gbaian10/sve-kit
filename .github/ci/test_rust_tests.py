@@ -1,4 +1,4 @@
-# ruff: file-ignore[no-self-use, magic-value-comparison, pytest-unittest-raises-assertion] -- standalone unittest (no pytest) with synthetic exit statuses
+# ruff: file-ignore[unused-self, magic-value-comparison, pytest-unittest-raises-assertion] -- standalone unittest (no pytest) with synthetic exit statuses
 """Exercise the public-input wrapper without compiling or reading official data."""
 
 import contextlib

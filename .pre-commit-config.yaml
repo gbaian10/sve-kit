@@ -52,7 +52,7 @@ repos:
         args: [-o, array_auto_collapse=false, -o, "indent_string=    "] # 4 spaces
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.6
+    rev: v0.17.8
     hooks:
       # Limit these hooks to Python source and stubs. Markdown has its own lint hook.
       # Ruff uses the nearest project config and defaults for Python outside configured directories.

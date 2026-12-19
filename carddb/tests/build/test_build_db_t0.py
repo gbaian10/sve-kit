@@ -27,7 +27,7 @@ if TYPE_CHECKING:
 
     from ..support.database_template import DatabaseTemplate
 
-# ruff: file-ignore[hardcoded-sql-expression] -- transactions and fixture-authored SQL test native constraint enforcement
+# ruff: file-ignore[suspicious-sql-string-construction] -- transactions and fixture-authored SQL test native constraint enforcement
 
 # Manual printings arrive validated, so only these rows reach the SQL date checks.
 UNLISTED: dict[str, Value] = {"catalog_state": "unlisted", "decklog_available": False}

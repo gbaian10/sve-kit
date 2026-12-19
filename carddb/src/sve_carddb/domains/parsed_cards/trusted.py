@@ -108,7 +108,7 @@ def _value(annotation: object, value: object) -> object:  # ruff: ignore[too-man
 
 def construct[T](model: type[T], data: object) -> T:
     """Restore nested Python types; schema and semantic checks belong to admission."""
-    _supported(cast(Hashable, model))  # ruff: ignore[runtime-cast-value] -- expose the cache key type to dead-code checks
+    _supported(cast(Hashable, model))  # ruff: ignore[cast-with-unquoted-type] -- expose the cache key type to dead-code checks
     return cast("T", _value(model, data))
 
 

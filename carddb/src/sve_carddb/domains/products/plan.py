@@ -255,7 +255,7 @@ def plan_official_products(
     )
 
 
-def _inclusions(  # ruff: ignore[too-many-arguments] -- shared diagnostic and inclusion accumulators preserve exact source context
+def _inclusions(  # ruff: ignore[too-many-parameters] -- shared diagnostic and inclusion accumulators preserve exact source context
     preview: PreviewPlan,
     page: ProductPage,
     block: ProductBlock,
