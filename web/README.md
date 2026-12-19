@@ -34,7 +34,7 @@ matching binary. `build:all` (so also `deploy:dev`) and `check:all` run it first
 web job. Type checking (including the pre-push hook) and Vitest import the generated glue, so run
 `bun run build:engine` once after a fresh checkout and again after engine changes.
 
-With `SVE_BATTLE_EXPORT` set to a verified 4.2.0 JP export, `build:engine` runs
+With `SVE_BATTLE_EXPORT` set to a verified 4.2.0 or 4.3.0 JP export, `build:engine` runs
 `sve-carddb snapshot battle-inputs --published` and writes the native catalogue projection, reference
 identities, resolved engine rules and content identities beside the engine. The Worker reads the
 DSL program package at its immutable CDN path, sharing the site's raw snapshot cache. The

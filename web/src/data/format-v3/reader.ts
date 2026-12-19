@@ -13,6 +13,7 @@ import {
 } from "./json"
 import {
   definition,
+  LEADER_PORTRAITS,
   primaryKey,
   profileCapabilities,
   profileTextVersion,
@@ -37,7 +38,11 @@ function manifestShapeError(manifest: JsonObject, detail: string): never {
 }
 
 export function requireManifestShape(manifest: JsonObject): void {
-  const extra = Object.keys(manifest).find((field) => !Object.hasOwn(MANIFEST_FIELDS, field))
+  const extra = Object.keys(manifest).find(
+    (field) =>
+      !Object.hasOwn(MANIFEST_FIELDS, field) &&
+      !(field === "leader_portraits" && manifest["format_version"] === LEADER_PORTRAITS),
+  )
   if (extra !== undefined)
     manifestShapeError(manifest, `unexpected field ${fieldNameForError(extra)}`)
 }
@@ -140,6 +145,7 @@ export function readManifest(value: JsonValue): { manifest: JsonObject; files: F
   const reason = incompatibility(manifest)
   if (reason) fail("unsupported-version", `manifest admission rejected ${reason}`)
   requireManifestShape(manifest)
+  if (version === LEADER_PORTRAITS) objectValue(manifest["leader_portraits"], ["leader_portraits"])
   if (!Object.hasOwn(manifest, "files")) manifestShapeError(manifest, "missing field files")
   const files = new Map(
     arrayValue(manifest["files"]).map((item) => {

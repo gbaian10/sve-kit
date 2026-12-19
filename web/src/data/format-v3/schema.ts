@@ -2,7 +2,7 @@ import contract from "../../../../carddb/src/sve_carddb/contracts/schema/v3/cont
 import { fail } from "./errors"
 import { arrayValue, type JsonObject, type JsonValue, objectValue, stringValue } from "./json"
 
-// Profiles 4.0 through 4.2 share tuple descriptors; programs are a separate attachment.
+// Profiles 4.0 through 4.3 share tuple descriptors; programs are a separate attachment.
 const schemaRoot: JsonObject = objectValue(contract)
 const definitions = objectValue(schemaRoot["$defs"])
 
@@ -26,6 +26,9 @@ const CAPABILITIES: readonly string[] = [
   "public-annotation-v1",
 ]
 
+const PROGRAM_DEPENDENCIES = [...CAPABILITIES, "dsl-programs-v1", "dsl-program-dependencies-v1"]
+export const LEADER_PORTRAITS = "4.3.0"
+
 const FORMAT_PROFILES = new Map<
   string,
   {
@@ -35,10 +38,11 @@ const FORMAT_PROFILES = new Map<
 >([
   ["4.0.0", { capabilities: CAPABILITIES }],
   ["4.1.0", { capabilities: [...CAPABILITIES, "dsl-programs-v1"] }],
+  ["4.2.0", { capabilities: PROGRAM_DEPENDENCIES, textVersion: "4.1.0" }],
   [
-    "4.2.0",
+    LEADER_PORTRAITS,
     {
-      capabilities: [...CAPABILITIES, "dsl-programs-v1", "dsl-program-dependencies-v1"],
+      capabilities: [...PROGRAM_DEPENDENCIES, "leader-portraits-v1"],
       textVersion: "4.1.0",
     },
   ],

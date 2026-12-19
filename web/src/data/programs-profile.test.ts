@@ -26,7 +26,7 @@ describe("DSL program snapshot profile", () => {
       isCompatible({ ...current, required_capabilities: previous["required_capabilities"] ?? [] }),
     ).toBe(false)
     expect(() => readManifest({ ...current, format_version: "4.1.1" })).toThrow(
-      "manifest admission rejected format_version=4.1.1 (supported profiles: 4.0.0, 4.1.0, 4.2.0): unregistered format profile",
+      "manifest admission rejected format_version=4.1.1 (supported profiles: 4.0.0, 4.1.0, 4.2.0, 4.3.0): unregistered format profile",
     )
   })
   it("requires the 4.2 dependency capability", () => {
@@ -71,7 +71,7 @@ describe("DSL program snapshot profile", () => {
 })
 
 describe("DSL profile tuple decoding", () => {
-  it.each(["4.1.0", "4.2.0"])("decodes reused engine rows in profile %s", (version) => {
+  it.each(["4.1.0", "4.2.0", "4.3.0"])("decodes reused engine rows in profile %s", (version) => {
     const native = objectValue(v3Fixture("mentioned-by-native.json"))
     const manifest = objectValue(native["manifest"])
     const file = arrayValue(manifest["files"])
@@ -91,6 +91,7 @@ describe("card location payload profiles", () => {
     ["4.0.0", "v3"],
     ["4.1.0", "v4"],
     ["4.2.0", "v5"],
+    ["4.3.0", "v6"],
   ])("reads the published text envelope for %s", (version, resource) => {
     const schema = objectValue(
       parseJson(
