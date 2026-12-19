@@ -40,7 +40,7 @@ art-matching = [
 cli = ["sve-carddb[cli]"]
 
 dev = [
-    "ruff>=0.17.6",
+    "ruff>=0.17.7",
     "commitizen>=4.20.1",
     "cz-conventional-gitmoji>=0.7.0",
     "taplo>=0.9.3",
@@ -190,7 +190,7 @@ directory = "htmlcov"
 ## ruff
 # <https://docs.astral.sh/ruff/settings/>
 [tool.ruff]
-required-version = ">=0.17.0"
+required-version = ">=0.17.7"
 target-version = "py314"
 output-format = "concise"
 show-fixes = true
@@ -203,25 +203,25 @@ select = ["ALL"]
 
 ignore = [
     ### Intentionally disabled
-    "line-too-long",             # handled by ruff format
-    "prohibited-trailing-comma", # result depends on run order with ruff format
-    "missing-trailing-comma",    # conflicts with ruff format
+    "line-too-long",              # handled by ruff format
+    "unnecessary-trailing-comma", # result depends on run order with ruff format
+    "missing-trailing-comma",     # conflicts with ruff format
 
     "assert",
-    "ambiguous-unicode-character-string",    # CJK full-width punctuation is intended
+    "ambiguous-unicode-character-string",             # CJK full-width punctuation is intended
     "ambiguous-unicode-character-docstring",
     "ambiguous-unicode-character-comment",
-    "missing-terminal-punctuation",
+    "docstring-summary-without-terminal-punctuation",
     "invalid-todo-tag",
     "line-contains-fixme",
     "line-contains-todo",
 
-    "function-call-in-default-argument",
-    "FBT",                               # flake8-boolean-trap
+    "function-call-in-parameter-default",
+    "FBT",                                # flake8-boolean-trap
     "multiple-with-statements",
-    "EM",                                # flake8-errmsg
-    "raise-vanilla-args",
-    "error-instead-of-exception",
+    "EM",                                 # flake8-errmsg
+    "raise-exception-with-message",
+    "logging-error-instead-of-exception",
     # "G", # flake8-logging-format
 
     ### TODO: Enable gradually
@@ -230,10 +230,10 @@ ignore = [
     "undocumented-public-init",
 
     ### preview
-    "DOC",                                    # pydoclint
+    "DOC",                                  # pydoclint
     "missing-copyright-notice",
     "non-empty-init-module",
-    "blocking-path-method-in-async-function",
+    "blocking-path-call-in-async-function",
 ]
 
 [tool.ruff.lint.per-file-ignores]
@@ -242,7 +242,7 @@ ignore = [
     "relative-imports",
     "private-member-access",  # tests may touch private members for mocking
     "magic-value-comparison",
-    "no-self-use",
+    "unused-self",
     "import-private-name",
     # "yoda-conditions",
 ]

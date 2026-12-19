@@ -20,7 +20,7 @@ app = typer.Typer(
 
 
 @app.command("report")
-def report_command(  # ruff: ignore[too-many-arguments,too-many-positional-arguments] -- CLI inputs must explicitly declare all immutable stores and comparison roots
+def report_command(  # ruff: ignore[too-many-parameters,too-many-positional-parameters] -- CLI inputs must explicitly declare all immutable stores and comparison roots
     authored: Annotated[Path, typer.Option(exists=True, file_okay=False)],
     authored_revision: Annotated[str, typer.Option()],
     context: Annotated[Path, typer.Option(exists=True, dir_okay=False)],

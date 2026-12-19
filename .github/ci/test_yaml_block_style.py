@@ -1,4 +1,4 @@
-# ruff: file-ignore[no-self-use] -- unittest requires methods
+# ruff: file-ignore[unused-self] -- unittest requires methods
 """The YAML block-style check rejects wrapped collections, not braces in strings or comments."""
 
 import unittest

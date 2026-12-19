@@ -302,7 +302,7 @@ def test_sql_checks_cannot_be_bypassed_by_skipping_typed_writes(
         with pytest.raises(sqlite3.IntegrityError):
             with db.transaction():
                 # Only fixture-authored SQL can reach this private test connection.
-                db._connection.execute("UPDATE numbers SET " + assignment)  # ruff: ignore[hardcoded-sql-expression] -- assignment is a fixture-authored SQL fragment
+                db._connection.execute("UPDATE numbers SET " + assignment)  # ruff: ignore[suspicious-sql-string-construction] -- assignment is a fixture-authored SQL fragment
 
 
 def test_json_null_is_distinct_from_sql_null_and_data_is_bound() -> None:

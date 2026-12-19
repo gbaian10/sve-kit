@@ -21,7 +21,7 @@ sve-carddb = { workspace = true }
 
 [dependency-groups]
 dev = [
-    "ruff>=0.17.6",
+    "ruff>=0.17.7",
     "types-boto3[s3]>=1.44.13",
     "types-jsonschema>=4.26.0.20261006",
     "brotli-stubs>=1.2.1",
@@ -56,7 +56,7 @@ extend = "../carddb/pyproject.toml"
     "relative-imports",
     "private-member-access",
     "magic-value-comparison",
-    "no-self-use",
+    "unused-self",
     "import-private-name",
 ]
 

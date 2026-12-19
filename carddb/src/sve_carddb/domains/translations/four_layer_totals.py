@@ -91,7 +91,7 @@ _SUM_SHAPES = (
 )
 
 
-def _descriptor(  # ruff: ignore[too-many-arguments] -- each closed descriptor declares type, dimension and source bridge
+def _descriptor(  # ruff: ignore[too-many-parameters] -- each closed descriptor declares type, dimension and source bridge
     id_: str,
     domain: str,
     role: str,

@@ -136,7 +136,7 @@ def write_candidates(output: Path, scope: str, rows: list[JsonValue]) -> None:
     )
 
 
-def detect_stamps(  # ruff: ignore[complex-structure, too-many-arguments, too-many-positional-arguments] -- the command owns explicit source/output paths, optional examples and reviewed-scope selection
+def detect_stamps(  # ruff: ignore[complex-structure, too-many-parameters, too-many-positional-parameters] -- the command owns explicit source/output paths, optional examples and reviewed-scope selection
     authored: Annotated[Path, typer.Option(help="Registered authored root.")],
     parsed_cards: Annotated[
         Path, typer.Option(help="Admitted parsed-card input root.")

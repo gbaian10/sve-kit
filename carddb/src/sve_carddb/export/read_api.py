@@ -350,7 +350,7 @@ def _download_member(staging: Path, fetch: Callable[[str], bytes], key: str) -> 
 def _fetch_member(fetch: Callable[[str], bytes], key: str) -> bytes:
     try:
         return fetch(key)
-    except Exception:  # ruff: ignore[blind-except, try-except-pass] -- transport exceptions can include credentials
+    except Exception:  # ruff: ignore[catch-exception-or-base-exception, try-except-pass] -- transport exceptions can include credentials
         pass
     raise SnapshotFileError("Cannot fetch snapshot member: " + key)
 

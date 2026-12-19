@@ -140,7 +140,7 @@ def product_root(registry_root: Path, product_files: FrozenFiles) -> Path:
     return registry_root
 
 
-def import_product_preview(  # ruff: ignore[too-many-arguments] -- mirrors populate_product_preview
+def import_product_preview(  # ruff: ignore[too-many-parameters] -- mirrors populate_product_preview
     db: Database,
     catalog: ProductSnapshot,
     plan: PreviewPlan,

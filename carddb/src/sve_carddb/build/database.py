@@ -2,7 +2,7 @@
 
 import sqlite3
 
-# ruff: file-ignore[hardcoded-sql-expression] -- identifiers are whitelisted; all values are bound
+# ruff: file-ignore[suspicious-sql-string-construction] -- identifiers are whitelisted; all values are bound
 from contextlib import contextmanager
 from dataclasses import dataclass
 from types import MappingProxyType
