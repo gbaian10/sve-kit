@@ -703,7 +703,8 @@ def _source_key(resource: Resource) -> str:
     )
 
 
-def _version_id(source_key: str, raw_hash: str) -> str:
+def source_version_id(source_key: str, raw_hash: str) -> str:
+    """Derive the same identity from an archive entry or an authored source pin."""
     return "src:v1:" + _hex(
         digest(canonical({"source_key": source_key, "raw_sha256": raw_hash}))
     )
@@ -780,7 +781,7 @@ def _prepare_metadata(  # ruff: ignore[too-many-locals] -- install immutable sou
         resource = pin.resource
         raw_hash = _raw_hash(resource)
         key = _source_key(resource)
-        source_id = _version_id(key, raw_hash)
+        source_id = source_version_id(key, raw_hash)
         blob_path = store.root / _blob_path(raw_hash)
         _install_link(
             pin.candidate,
@@ -1010,7 +1011,7 @@ def verify_batch(
     expected_current = [
         Current(
             url=item.url,
-            source_version_id=_version_id(_source_key(item), _raw_hash(item)),
+            source_version_id=source_version_id(_source_key(item), _raw_hash(item)),
         )
         for item in resources
     ]
@@ -1100,7 +1101,8 @@ def _verify_entry(
         descriptor.id != entry.source_version_id
         or descriptor.raw_sha256 != entry.blob.sha256
         or descriptor.raw_bytes != entry.blob.bytes
-        or descriptor.id != _version_id(descriptor.source_key, descriptor.raw_sha256)
+        or descriptor.id
+        != source_version_id(descriptor.source_key, descriptor.raw_sha256)
         or descriptor.source_key
         != digest(
             canonical(

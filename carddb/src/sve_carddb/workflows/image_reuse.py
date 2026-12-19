@@ -19,7 +19,7 @@ from sve_carddb.export.read_api import (
     load_image_upload,
     read_member,
 )
-from sve_carddb.images.assets import EncodedImage, conversion_image_id
+from sve_carddb.images.assets import EncodedImage, conversion_image_id, image_binding_id
 from sve_carddb.images.crops import CropRecord, ImageCrops
 from sve_carddb.images.variants import (
     DEFAULT_RECIPE,
@@ -258,10 +258,7 @@ class ImageReuse:
             self.fail(label, "source sha256 changed")
         if crops.box(descriptor) != self.crops.box(old_descriptor):
             self.fail(label, "crop override changed")
-        expected_id = (
-            "img:binding:"
-            + digest(canonical({"source_id": source.id, "src": request.src}))[7:]
-        )
+        expected_id = image_binding_id(source.id, request.src)
         if asset["id"] != expected_id:
             self.fail(label, "source identity changed")
         width, height = integer(asset["width"]), integer(asset["height"])

@@ -233,7 +233,7 @@ def test_required_capability_cannot_be_omitted(packed: Snapshot) -> None:
         )
 
 
-@pytest.mark.parametrize("version", ["4.1.0", "4.2.0"])
+@pytest.mark.parametrize("version", ["4.1.0", "4.2.0", "4.3.0"])
 def test_program_profile_schema_is_reproducible(version: str) -> None:
     assert parse(generate(version)) == contract_schema(version)
 

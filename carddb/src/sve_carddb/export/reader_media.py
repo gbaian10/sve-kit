@@ -10,6 +10,44 @@ if TYPE_CHECKING:
 SIZES = {"art_s", "card_l", "card_s"}
 
 
+def leader_printing_faces(view: View) -> dict[tuple[str, str], tuple[str, str]]:
+    """Include new leaders even when their name frames have not been reviewed."""
+    leaders = {
+        (row["face_id"], row["region"])
+        for row in view["face_revision"]
+        if row["type_code"] == "leader"
+    }
+    return {
+        (string(printing["id"]), string(face["face_id"])): (
+            string(printing["region"]),
+            string(printing["card_no"] or printing["id"]),
+        )
+        for printing in view["printing"]
+        for face in map(object_value, array(printing["faces"]))
+        if (face["face_id"], printing["region"]) in leaders
+        or printing["manual_type_code"] == "leader"
+        or printing["leader_name_frame"] is not None
+    }
+
+
+def validate_leader_portraits(view: View, portraits: Row) -> None:
+    """Check the exact set of adopted leader faces and their usable card images."""
+    pairs = {
+        (printing, face)
+        for printing, faces in portraits.items()
+        for face in object_value(faces)
+    }
+    if pairs != leader_printing_faces(view).keys():
+        raise ValueError("Leader portraits differ from leader printing faces")
+    available = {
+        (row["printing_id"], row["face_id"])
+        for row in view["printing_image"]
+        if row["availability"] == "available" and row["publication_state"] == "approved"
+    }
+    if pairs - available:
+        raise ValueError("Leader portrait requires an available card image")
+
+
 def validate_media(
     view: View, fragments: list[Fragment], files: dict[str, Row], config_ref: Row
 ) -> None:

@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 from pydantic import JsonValue
 
 from sve_carddb.contracts.profiles import (
+    LEADER_PORTRAITS,
     MEDIA,
     PROFILES,
     PROGRAM_DEPENDENCIES,
@@ -38,7 +39,11 @@ from sve_carddb.core.json import (
     string,
 )
 from sve_carddb.export.card_locations import card_locations
-from sve_carddb.export.reader_media import validate_digital, validate_media
+from sve_carddb.export.reader_media import (
+    validate_digital,
+    validate_leader_portraits,
+    validate_media,
+)
 from sve_carddb.export.reader_sources import (
     validate_local_dictionaries,
     validate_source_references,
@@ -774,6 +779,8 @@ def join_payloads(manifest_value: JsonValue, payloads: Mapping[str, bytes]) -> V
     config = object_value(
         parse(payloads[string(object_value(manifest["config_ref"])["key"])])
     )
+    if selected.version == LEADER_PORTRAITS:
+        validate_leader_portraits(view, object_value(manifest["leader_portraits"]))
     validate_digital(view, config)
     expected_locations = card_locations(
         selected,

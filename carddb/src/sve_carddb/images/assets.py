@@ -28,6 +28,11 @@ if TYPE_CHECKING:
 MAX_WORKERS = 4
 
 
+def image_binding_id(source_id: str, src: str) -> str:
+    """Bind the archived source version to the exact HTML image reference."""
+    return "img:binding:" + digest(canonical({"source_id": source_id, "src": src}))[7:]
+
+
 def conversion_image_id(source_version_id: str) -> str:
     """Keep conversion IDs distinct from the later HTML binding IDs."""
     return "img:v1:" + digest(canonical({"source_id": source_version_id}))[7:]

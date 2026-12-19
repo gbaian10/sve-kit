@@ -140,7 +140,7 @@ def test_unsupported_release_is_rejected_before_fetching_its_manifest(
         download_snapshot(destination, {INDEX: canonical(index)}.__getitem__)
     assert str(caught.value) == (
         f"Index admission rejected current (index_format=2): format_version={format_version} "
-        f"(supported profiles: 4.0.0, 4.1.0, 4.2.0): {reason}"
+        f"(supported profiles: 4.0.0, 4.1.0, 4.2.0, 4.3.0): {reason}"
     )
     assert not list(tmp_path.iterdir())
 
@@ -170,7 +170,7 @@ def test_preview_reports_manifest_admission_failures(
         load_snapshot(tmp_path)
     assert str(caught.value) == (
         f"Manifest admission rejected format_version={version} "
-        f"(supported profiles: 4.0.0, 4.1.0, 4.2.0): {reason}"
+        f"(supported profiles: 4.0.0, 4.1.0, 4.2.0, 4.3.0): {reason}"
     )
 
 
@@ -179,7 +179,7 @@ def test_unknown_index_format_is_reported_before_entry_validation() -> None:
         read_index(canonical({"index_format": 3, "entries": []}))
     assert str(caught.value) == (
         "Unsupported public version index: index_format=3 "
-        "(supported index_format=2; profiles: 4.0.0, 4.1.0, 4.2.0)"
+        "(supported index_format=2; profiles: 4.0.0, 4.1.0, 4.2.0, 4.3.0)"
     )
 
 

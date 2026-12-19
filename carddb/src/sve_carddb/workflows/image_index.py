@@ -16,6 +16,7 @@ from sve_carddb.domains.text_observations import (
     RegionalTexts,
     TextObservations,
 )
+from sve_carddb.domains.text_observations.type_binding import type_spelling
 from sve_carddb.export import preview
 from sve_carddb.export.image_index import (
     MEDIA_TABLES,
@@ -38,10 +39,12 @@ from sve_carddb.images.assets import (
     ImageBuild,
     PreviewRoots,
     build_regional_assets,
+    image_binding_id,
 )
 from sve_carddb.images.checks import ImageChecks
 from sve_carddb.images.crop_report import CropBinding, crop_report
 from sve_carddb.images.crops import load_image_crops
+from sve_carddb.images.leader_faces import leader_portraits
 from sve_carddb.images.manual import (
     ManualImages,
     build_manual_assets,
@@ -142,18 +145,8 @@ def media_projection(  # ruff: ignore[too-many-locals] -- source bindings and pu
             src = observation.card.image_src[mapping.source_index]
             url = image_url(src, observation.card.source.url)
             item = by_url.get((data.region, url))
-            image_id = (
-                "img:binding:"
-                + digest(
-                    canonical(
-                        {
-                            "source_id": observation.card.source.id
-                            if item is None
-                            else item.source.id,
-                            "src": src,
-                        }
-                    )
-                )[7:]
+            image_id = image_binding_id(
+                observation.card.source.id if item is None else item.source.id, src
             )
             assets[image_id] = {
                 "id": image_id,
@@ -508,6 +501,15 @@ def build_index_command(  # ruff: ignore[too-many-arguments, too-many-positional
     )
     projection, bindings, crop_bindings = media_projection(texts, images, manual_images)
     diagnostics = crop_report(crops, images, crop_bindings)
+    # This pass precedes vocabulary adoption. Export checks the adopted type codes again.
+    included = {(binding.printing_id, binding.face_id) for binding in bindings}
+    leaders = {
+        (item.printing_id, item.face_id): (item.region, item.card_no)
+        for item in texts.observations
+        if (item.printing_id, item.face_id) in included
+        and type_spelling(texts, item) in {"リーダー", "Leader"}
+    }
+    _, heads = leader_portraits(authored_root(recipe.repo), projection.tables, leaders)
     revision, previous = reserve(roots)
     if reuse is not None:
         reuse.validate_state(previous)
@@ -553,7 +555,7 @@ def build_index_command(  # ruff: ignore[too-many-arguments, too-many-positional
     preview.write_artifact(
         roots,
         "image-report.json",
-        canonical({"image_index": path, "crops": diagnostics}),
+        canonical({"image_index": path, "crops": diagnostics, "leader_faces": heads}),
         immutable=False,
         private=True,
     )
@@ -583,6 +585,11 @@ def build_index_command(  # ruff: ignore[too-many-arguments, too-many-positional
                 "written_images": written,
                 "manual_images": len(manual_images.images),
                 "image_upload": str(roots.destination(upload_path)),
+                "leader_faces": {
+                    "applied_source_images": heads["applied_source_images"],
+                    "unused": len(array(heads["unused"])),
+                    "annotation_mismatches": len(array(heads["annotation_mismatches"])),
+                },
                 "crops": {
                     "applied_source_images": diagnostics["applied_source_images"],
                     **{

@@ -6,7 +6,13 @@ from typing import TYPE_CHECKING
 
 from pydantic import JsonValue
 
-from sve_carddb.contracts.profiles import MEDIA, PROGRAM_DEPENDENCIES, PROGRAMS
+from sve_carddb.contracts.profiles import (
+    DEPENDENCY_PROFILES,
+    LEADER_PORTRAITS,
+    MEDIA,
+    PROGRAM_DEPENDENCIES,
+    PROGRAMS,
+)
 from sve_carddb.contracts.profiles import profile as profile_for
 from sve_carddb.contracts.snapshot import definition, tables
 from sve_carddb.core.json import (
@@ -59,6 +65,10 @@ class Snapshot:
         )
         if joined != projection.tables:
             raise ValueError("Export join differs from public logical projection")
+        if self.manifest.get("leader_portraits", {}) != projection.metadata.get(
+            "leader_portraits", {}
+        ):
+            raise ValueError("Export differs from public leader portraits")
         programs = object_value(parse(self.payloads["programs"].raw))
         if (
             programs["entries"] != list(projection.programs)
@@ -161,6 +171,24 @@ class Files:
         )
 
 
+def _format_version(projection: Projection, requested: str | None) -> str:
+    if "leader_portraits" in projection.metadata:
+        if requested is not None and requested != LEADER_PORTRAITS:
+            raise ValueError("Leader portraits require snapshot format 4.3.0")
+        return LEADER_PORTRAITS
+    if projection.program_printings is not None or projection.trigger_icons:
+        if requested is not None and requested not in DEPENDENCY_PROFILES:
+            raise ValueError(
+                "Program printing references and Trigger icons require snapshot format 4.2.0 or newer"
+            )
+        return requested or PROGRAM_DEPENDENCIES
+    if projection.programs and requested == MEDIA:
+        raise ValueError("Nonempty programs require snapshot format 4.1.0 or newer")
+    if requested is not None:
+        return requested
+    return PROGRAMS if projection.programs else MEDIA
+
+
 def export_snapshot(
     projection: Projection,
     ownership: Ownership,
@@ -174,26 +202,14 @@ def export_snapshot(
         raise ValueError("Candidate exporter requires a preview data version")
     if set(projection.tables) != set(tables()):
         raise ValueError("Exact public collection whitelist required")
-    if format_version is None:
-        if projection.program_printings is not None:
-            format_version = PROGRAM_DEPENDENCIES
-        else:
-            format_version = PROGRAMS if projection.programs else MEDIA
-    if projection.programs and format_version == MEDIA:
-        raise ValueError("Nonempty programs require snapshot format 4.1.0 or newer")
-    if format_version != PROGRAM_DEPENDENCIES and (
-        projection.program_printings is not None or projection.trigger_icons
-    ):
-        raise ValueError(
-            "Program printing references and Trigger icons require snapshot format 4.2.0"
-        )
+    format_version = _format_version(projection, format_version)
     selected = profile_for(format_version)
     payload_version = selected.payload_version("text")
     programs: Record = {
-        "format_version": format_version,
+        "format_version": selected.payload_version("programs"),
         "entries": list(projection.programs),
     }
-    if format_version == PROGRAM_DEPENDENCIES:
+    if format_version in DEPENDENCY_PROFILES:
         if projection.program_printings is None:
             raise ValueError("Missing program printing references")
         programs["printings"] = projection.program_printings
@@ -240,4 +256,6 @@ def export_snapshot(
             "partitioning": partitioning,
             "changes_ref": None,
         }
+        if format_version == LEADER_PORTRAITS:
+            manifest.setdefault("leader_portraits", {})
         return files.snapshot(manifest, projection)

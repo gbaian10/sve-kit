@@ -122,8 +122,10 @@ from sve_carddb.domains.translations.qa import load as load_qa
 from sve_carddb.domains.translations.recognition.rules import load as load_rules
 from sve_carddb.domains.translations.sources import Sources as TranslationSources
 from sve_carddb.export.project import Decisions, Projection, Settings, project
+from sve_carddb.export.reader_media import leader_printing_faces
 from sve_carddb.export.transport import Batch, Ownership
 from sve_carddb.export.trigger_icons import vanguard_printing_faces
+from sve_carddb.images.leader_faces import leader_portraits
 from sve_carddb.ingest.archive.frozen_sources import FrozenBatches
 from sve_carddb.workflows.offline_names import composer
 
@@ -998,8 +1000,23 @@ def build(  # ruff: ignore[too-many-locals, complex-structure, too-many-statemen
         require_offline_coverage(
             projection, errata=bool(errata), construction=construction_result
         )
+        face_report: dict[str, JsonValue] = {}
+        leaders = leader_printing_faces(projection.tables)
+        if leaders and image_index is None:
+            raise ValueError(
+                "Leader portraits require --image-index to verify source versions"
+            )
         if image_index is not None:
             projection = image_index.attach(projection, texts, manual)
+            portraits, face_report = leader_portraits(
+                authored_root(inputs.repo), projection.tables, leaders
+            )
+            if portraits:
+                projection = replace(
+                    projection,
+                    metadata=projection.metadata | {"leader_portraits": portraits},
+                    program_printings=projection.program_printings or {},
+                )
         mark("project public tables")
         ownership = Ownership.from_database(db, projection)
         source_gaps = _source_gaps(db, extras)
@@ -1134,6 +1151,7 @@ def build(  # ruff: ignore[too-many-locals, complex-structure, too-many-statemen
             report["name_application"] = name_result.report
         if image_index is not None:
             report["image_index"] = digest(image_index.content())
+            report["leader_faces"] = face_report
         if bundle_dir is not None:
             mark("build report")
             save_build(db, bundle_dir, content, report)

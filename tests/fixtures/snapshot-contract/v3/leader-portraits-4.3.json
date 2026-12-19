@@ -1,0 +1,27 @@
+{
+  "format_version": "4.3.0",
+  "required_capabilities": [
+    "column-partition-v1",
+    "digital-same-name-links-v1",
+    "dsl-program-dependencies-v1",
+    "dsl-programs-v1",
+    "fragment-container-v1",
+    "image-entity-buckets-v1",
+    "image-id-url-v1",
+    "jp-source-translation-v1",
+    "leader-portraits-v1",
+    "public-annotation-v1",
+    "rules-name-on-demand-v1"
+  ],
+  "leader_portraits": {
+    "printing": {
+      "face": {
+        "x_ppm": 750000,
+        "y_ppm": 250000,
+        "radius_x_ppm": 250000,
+        "radius_y_ppm": 178571,
+        "head_percent": 84
+      }
+    }
+  }
+}
