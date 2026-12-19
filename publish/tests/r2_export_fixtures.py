@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING
 
 import pytest
 from PIL import Image
-from sve_carddb.contracts.profiles import MEDIA
 from sve_carddb.export.construction_index import write_construction_indexes
 from sve_carddb.export.image_upload import upload_description
 from sve_carddb.export.media import prepare_media
@@ -58,9 +57,7 @@ def export(
         revision=revision,
         previous=previous,
     )
-    snapshot = export_snapshot(
-        plan.projection, images.ownership, batch, format_version=MEDIA, brotli=brotli
-    )
+    snapshot = export_snapshot(plan.projection, images.ownership, batch, brotli=brotli)
     write_images(plan, roots, library or images.library, previous)
     commit(roots, plan.state)
     description = upload_description(plan, "sha256:" + "a" * 64)
