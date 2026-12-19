@@ -304,9 +304,9 @@ struct Index {
     formats: BTreeMap<String, FormatRules>,
 }
 
-/// The snapshot format read, registered exactly as the transport contract requires: the
-/// version of the manifest and the version its card-number locator and text containers carry.
+/// The manifest versions read, registered exactly as the transport contract requires.
 const MANIFEST_FORMATS: [&str; 2] = ["4.2.0", "4.3.0"];
+/// The version the card-number locator and text containers of those manifests carry.
 const TEXT_FORMAT: &str = "4.1.0";
 
 /// A region as the export's paths and files spell it.
