@@ -1,5 +1,6 @@
 """Missing EN type classification retains exact raw and verified correction provenance."""
 
+import re
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
@@ -112,11 +113,12 @@ def test_missing_type_never_borrows_a_nonunique_unapplied_or_unrelated_correctio
         data = applied.data.model_copy(update={"field": "effect"})
         applications = (replace(applied, record=replace(applied.record, data=data)),)
     plan = replace(case.plan, corrections=applications)
+    item = applied.observation
     with pytest.raises(
         ValueError,
-        match=r"^Missing raw type requires exactly one applicable source correction$",
+        match=rf"^Missing raw type requires exactly one applicable source correction: {item.region} {re.escape(item.card_no)}$",
     ):
-        type_binding(plan, applied.observation, case.vocabulary)
+        type_binding(plan, item, case.vocabulary)
 
 
 def test_missing_type_rechecks_selected_correction_instead_of_trusting_status(

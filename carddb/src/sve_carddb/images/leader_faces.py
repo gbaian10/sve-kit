@@ -136,7 +136,8 @@ def leader_portraits(
             None,
         )
         if match is None:
-            missing.append(f"{region} {number} source_key={key}")
+            unfetched = " (image not fetched)" if asset["width"] is None else ""
+            missing.append(f"{region} {number} source_key={key}{unfetched}")
             continue
         applied.add(match)
         if (match.region, match.card_no) != (region, number):

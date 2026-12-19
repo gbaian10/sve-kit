@@ -99,6 +99,18 @@ def test_missing_or_stale_source_is_actionable(tmp_path: Path, field: str) -> No
         leader_portraits(tmp_path, media(), LABELS)
 
 
+def test_unfetched_image_is_not_reported_as_a_missing_annotation(
+    tmp_path: Path,
+) -> None:
+    install(tmp_path, MARK)
+    tables = media()
+    asset = tables["image_asset"][0]
+    asset |= {"id": "img:binding:" + "c" * 64, "width": None, "height": None}
+    tables["printing_image"][0]["image_id"] = asset["id"]
+    with pytest.raises(ValueError, match=r"TEST-001 .*\(image not fetched\)$"):
+        leader_portraits(tmp_path, tables, LABELS)
+
+
 @pytest.mark.parametrize(
     ("key", "value"),
     [

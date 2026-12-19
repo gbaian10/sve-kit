@@ -25,7 +25,6 @@ def leader_printing_faces(view: View) -> dict[tuple[str, str], tuple[str, str]]:
         for printing in view["printing"]
         for face in map(object_value, array(printing["faces"]))
         if (face["face_id"], printing["region"]) in leaders
-        or printing["manual_type_code"] == "leader"
         or printing["leader_name_frame"] is not None
     }
 

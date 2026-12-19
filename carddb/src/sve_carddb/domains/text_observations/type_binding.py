@@ -30,7 +30,8 @@ def type_spelling(plan: TextPlan, item: FaceObservation) -> str:
     ]
     if len(applications) != 1:
         raise ValueError(
-            "Missing raw type requires exactly one applicable source correction"
+            "Missing raw type requires exactly one applicable source correction: "
+            f"{item.region} {item.card_no}"
         )
     application = applications[0]
     verify_application(plan.identity.snapshot, application)
