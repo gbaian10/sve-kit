@@ -1,4 +1,4 @@
-# 卡表快照格式（4.0.0／4.1.0／4.2.0 候選）
+# 卡表快照格式（4.0.0／4.1.0／4.2.0／4.3.0 候選）
 
 本文的格式與一致性「驗證／拒絕」由 carddb 匯出、Python 完整 reader 與上傳前離線檢查執行。
 瀏覽器 runtime 信任這些已驗的自有公開 JSON，只在下載／快取邊界以 WebCrypto 驗未壓縮 bytes 的 SHA-256（同一份 bytes 不在 decoder 重算），並核對檔案長度；仍保留已登錄格式與必要能力的准入，以及版本索引的常數成本一致性核對（§4.1）。
@@ -15,7 +15,7 @@
 四層翻譯的來源政策已改依[翻譯契約 §1／§7.2](../domains/translation-contract.md#1-來源與顯示原則)：
 有效且已確認同卡同面的 JP 可供繁中，divergence 不構成此顯示門檻。
 本文的 basis、annotation 與改動欄序依 [4.0.0 公開 annotation 契約](public-annotation.md)。
-文字欄序使用 4.0.0 profile；4.1.0 使用 `dsl-programs-v1`。作者建置使用 4.2.0 供應程式及其永久版次關聯。4.2.0 沿用 4.1.0 的非程式資料封套，程式封套見傳輸 §3.4。已接線四層建置、annotation、每包每區基本目錄及固定背景帶。詳情字典按檔局部化，JP 來源正文譯文固定共用，來源呈現按一跳載入；容量與記憶體效能依 [size-budget](size-budget.md) 分別驗收。
+文字欄序使用 4.0.0 profile；4.1.0 使用 `dsl-programs-v1`。4.2.0 供應程式及其永久版次關聯。4.2.0 沿用 4.1.0 的非程式資料封套，程式封套見傳輸 §3.4。4.3.0 在 manifest 加入[主戰者頭像取景](snapshot-transport.md#22-主戰者頭像取景)，新增必要能力 `leader-portraits-v1`，沿用 4.2.0 的所有 payload。已接線四層建置、annotation、每包每區基本目錄及固定背景帶。詳情字典按檔局部化，JP 來源正文譯文固定共用，來源呈現按一跳載入；容量與記憶體效能依 [size-budget](size-budget.md) 分別驗收。
 
 ## 1. 快照清單（manifest）、版本與容器
 
@@ -517,14 +517,14 @@ digital_face／digital_text 留建置端，沒有資產採納就不出 digital a
 純名字政策仍只用既有 translation／FieldTranslation；連結是否出貨依獨立能力。
 首批不採納 coverage，digital_link_coverage=[] 是未知，不表示查無或真人查完。
 
-| 驗收反例 | 結果 |
-| --- | --- |
-| 未支援的格式，或缺該格式必要 capability | 拒絕整份快照，不能丟掉列後降版；4.0 依完整八個能力檢查 |
-| 因零配對／空 annotation 省必要 capability，或 config／fragment／programs 版本與 manifest 不一致 | 拒絕，不因空列放寬准入，依 4.0.0 固定配置驗證 |
-| same_name 帶面／phase、effect_similarity、sampled／confirmed review | producer 與 Python reader 各自拒絕 |
-| same_name 因不同面或 phase 重複出列，或同組真人與規則並存 | 拒絕重複規則列；建置端保留全部匹配來源，真人精確面的合法多筆沿自己的 subject |
-| digital_card／link／endpoint 引用缺目標，或把凍結目錄全部當必要閉包 | 拒絕缺引用；只投影實際有效關係所需內容 |
-| 同名連結被拿來授官方譯名、概念、圖或語音，或空 coverage 被說成無對應 | 不授權；各入口仍驗自己的採納／來源條件，未知如實呈現 |
+| 驗收反例                                                                                      | 結果                                                                         |
+| --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| 未支援的格式，或缺該格式必要 capability                                                       | 拒絕整份快照，不能丟掉列後降版；4.0 依完整八個能力檢查                       |
+| 因零配對／空 annotation 省必要 capability，或 config／fragment／programs 版本不符所選 profile | 拒絕，不因空列放寬准入，依各版固定配置驗證                                   |
+| same_name 帶面／phase、effect_similarity、sampled／confirmed review                           | producer 與 Python reader 各自拒絕                                           |
+| same_name 因不同面或 phase 重複出列，或同組真人與規則並存                                     | 拒絕重複規則列；建置端保留全部匹配來源，真人精確面的合法多筆沿自己的 subject |
+| digital_card／link／endpoint 引用缺目標，或把凍結目錄全部當必要閉包                           | 拒絕缺引用；只投影實際有效關係所需內容                                       |
+| 同名連結被拿來授官方譯名、概念、圖或語音，或空 coverage 被說成無對應                          | 不授權；各入口仍驗自己的採納／來源條件，未知如實呈現                         |
 
 正式容量與變動報告依所宣告版本及 [size-budget](size-budget.md) 量測。完整文字或資料檔超上限不能宣稱發布效能驗收通過；基本目錄略超 Brotli 2 MiB 報精確差額，明顯超出才交維護者。不自動改 N 或發布後格式；保留窗口依 §4.1，不永久保存歷史快照。
 

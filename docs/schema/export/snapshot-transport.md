@@ -1,4 +1,4 @@
-# 卡表快照傳輸契約（4.0.0／4.1.0／4.2.0）
+# 卡表快照傳輸契約（4.0.0／4.1.0／4.2.0／4.3.0）
 
 本文的格式與一致性「驗證／拒絕」由 carddb 匯出、Python 完整 reader 與上傳前離線檢查執行。
 瀏覽器 runtime 信任這些已驗的自有公開 JSON，只在下載／快取邊界以 WebCrypto 驗未壓縮 bytes 的 SHA-256（同一份 bytes 不在 decoder 重算），並核對檔案長度；仍保留已登錄格式與必要能力的准入，以及版本索引的常數成本一致性核對（[格式 §4.1](snapshot-format.md#41-發布窗口圖片新鮮度與回收)）。
@@ -7,7 +7,7 @@
 
 本文件補足 [snapshot-format.md](snapshot-format.md) 的 JSON 容器、欄序與版本契約；公開邏輯欄位仍以該文件 §2 為唯一白名單。這些記錄不是新增的玩家集合或建置表。所有物件拒絕未列出的欄位；所有列出的欄位必須存在，`T?` 表示 `T` 或 JSON null，不能省略。空陣列表示已知無成員，來源是否完整另看 coverage。
 
-目前 producer／reader 支援 4.0.0、4.1.0 與 4.2.0（DSL 程式附件及對戰版次關聯，見 §3.4）；§4.4 的基本目錄裝檔及 role／partition 解耦為尚未凍結的 4.0.0 設計要求，機器 Schema／producer／reader 尚未依該裝檔替換。圖片契約與配置見 §5.4。機器資源依 [snapshot-contract](snapshot-contract.md) 維護。
+目前 producer／reader 支援 4.0.0、4.1.0、4.2.0 與 4.3.0（主戰者頭像取景見 §2.2，DSL 程式附件及對戰版次關聯見 §3.4）；§4.4 的基本目錄裝檔及 role／partition 解耦為尚未凍結的 4.0.0 設計要求，機器 Schema／producer／reader 尚未依該裝檔替換。圖片契約與配置見 §5.4。機器資源依 [snapshot-contract](snapshot-contract.md) 維護。
 4.0.0 的標註與來源閉包依[公開 annotation 契約](public-annotation.md)及本文 §8；所有欄序以現行 profile 為準。
 
 ## 1. 基本型別與 canonical bytes
@@ -20,10 +20,10 @@
 
 ### 1.1 版本與相容判斷
 
-- `format_version` 為不含 prerelease/build 的 SemVer。reader 逐一登錄支援的確切版號，目前為 `4.0.0`、`4.1.0`、`4.2.0`。未登錄的 major、minor 或 patch 均拒收。
-- 「發布凍結」是維護者將該 `format_version` 的 wire 解釋與配置定案，並在[格式鎖定檔](../../../.github/ci/snapshot-format.lock)將 `frozen` 設為 `true`。凍結時機由維護者決定，必須在正式站上線前完成；開發桶曾部署不代表已凍結。目前 `4.0.0`、`4.1.0` 與 `4.2.0` 尚未凍結。凍結後不得改寫指紋、解除凍結或刪除該紀錄；格式變更依下列 major／minor 規則建立新版紀錄。檢查程式本身與鎖定檔路徑的變更須由維護者審核。
+- `format_version` 為不含 prerelease/build 的 SemVer。reader 逐一登錄支援的確切版號，目前為 `4.0.0`、`4.1.0`、`4.2.0`、`4.3.0`。未登錄的 major、minor 或 patch 均拒收。
+- 「發布凍結」是維護者將該 `format_version` 的 wire 解釋與配置定案，並在[格式鎖定檔](../../../.github/ci/snapshot-format.lock)將 `frozen` 設為 `true`。凍結時機由維護者決定，必須在正式站上線前完成；開發桶曾部署不代表已凍結。目前 `4.0.0`、`4.1.0`、`4.2.0` 與 `4.3.0` 尚未凍結。凍結後不得改寫指紋、解除凍結或刪除該紀錄；格式變更依下列 major／minor 規則建立新版紀錄。檢查程式本身與鎖定檔路徑的變更須由維護者審核。
 - 正式 `data_version` 為 `YYYYMMDDTHHMMSSZ-NNNN`，NNNN 是同 UTC 秒內從 0001 起的四位流水號。預覽為 `preview-YYYYMMDDTHHMMSSZ-NNNN`；只在隔離根中分配，只能進開發桶的版本索引，不能進正式版本索引。`published_at` 是該批次 UTC Instant；預覽填產出時間，不代表公開發布。
-- `required_capabilities` 是排序、唯一的非空 Code 陣列，4.0 的固定集合依 §5.4，4.1 與 4.2 的 DSL 增量依 §3.4。版本索引 entry 和 manifest 都須宣告該 profile 的完整固定集合。
+- `required_capabilities` 是排序、唯一的非空 Code 陣列，4.0 的固定集合依 §5.4，4.1 與 4.2 的 DSL 增量依 §3.4，4.3 的取景增量依 §2.2。版本索引 entry 和 manifest 都須宣告該 profile 的完整固定集合。
 - 改 tuple 欄序／型別／nullable、移除欄、改 enum 語義、變動 canonical 規則或 join 語義，升 format major。已發布格式新增可協商功能／新分片配置以 minor 升版並更新 Schema、共用 golden、reader 支援的 profile；尚未凍結的預覽格式可同步原地替換，不留雙格式 parser，也不另增 capability。patch 只修正不改 wire bytes 解釋的規格問題。資料修字、來源新增與新卡只升 data_version。
 - #2728 在發布凍結前移除了 manifest 與版本索引 entry 的 `min_reader_version`，沿用 `index_format=2` 與現有的三個格式版號，並更新格式鎖。切換時以新 `data_version` 重建舊預覽，並一併換成使用新封套的版本索引。
 - 分片 bucket 的算法與數目由每個 format 版本的配置釘死；已發布配置調整至少升 minor；尚未凍結的預覽格式依前項同步替換，不能只更換 data_version。`search.grammar_version/normalizer_version` 是搜尋契約的獨立 Code，不宣稱特定搜尋實作已完成；reader 必須明示支援這一對值，未知值停用搜尋並告知，不能用舊 normalizer 建錯索引。
@@ -40,24 +40,25 @@
 
 manifest 是一般 JSON object，不使用 tuple。完整欄位如下；引用皆限定在同一份 manifest，不查最新版本補值。
 
-| 欄位 | 型別與約束 |
-| --- | --- |
-| format_version, data_version, published_at | §1 的版本、批次、Instant |
-| data_as_of | 必填 Date；recipe 宣告的資料基準日，不代表來源完整收錄或最後查核時點；只在 manifest |
-| regions, languages | `[Region]`、`[Lang]`，各自非空、排序去重；表示本次收錄範圍，不替缺資料區偽造列 |
-| required_capabilities | §1.1 |
-| engine_support_target | `{engine_version:Text?,engine_build_hash:Hash?,validation_policy_id:Code?}`，全 null 或全非 null |
-| files | `[File]`，按 key 排序且 key 唯一 |
-| config_ref | `FileRef`，恰指向唯一 role=config 的 File |
-| partitioning | `{algorithm:"sha256-mod-v1",bucket_count:UInt}`，數目正值且符合此 format 固定配置，見 §5 |
-| coverage | §6 的 `Coverage` |
-| mechanic_universe_id | Hash；取 keyword 的 id/kind/definition_unit_id/actions，按 id 排序後的 canonical 陣列 |
-| restriction_coverage | `[RestrictionCoverage]`，按 profile_id/from_date 排序 |
-| source_windows | `[SourceWindow]`，按 kind/region/scope_key/from_date/as_of 排序 |
-| qa_card_ids | `[ID]`，本次公開 QA card ID 的排序唯一集合，見 §6 |
-| qa_card_index | 可選 `{region: {card_id: [version_id]}}`；keys 恰為 `regions`，只收每題現行版本的卡片關聯，見 §6 |
-| errata_card_ids | `{ region: [ID] }`，每個出貨地區的公告 card ID 排序唯一集合，keys 恰為 `regions`，見 §6 |
-| changes_ref | `Blob?`，首版或預覽可 null；正式續版必填且指向 §7 的變動摘要 |
+| 欄位                                       | 型別與約束                                                                                       |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------ |
+| format_version, data_version, published_at | §1 的版本、批次、Instant                                                                         |
+| data_as_of                                 | 必填 Date；recipe 宣告的資料基準日，不代表來源完整收錄或最後查核時點；只在 manifest              |
+| regions, languages                         | `[Region]`、`[Lang]`，各自非空、排序去重；表示本次收錄範圍，不替缺資料區偽造列                   |
+| required_capabilities                      | §1.1                                                                                             |
+| engine_support_target                      | `{engine_version:Text?,engine_build_hash:Hash?,validation_policy_id:Code?}`，全 null 或全非 null |
+| files                                      | `[File]`，按 key 排序且 key 唯一                                                                 |
+| config_ref                                 | `FileRef`，恰指向唯一 role=config 的 File                                                        |
+| partitioning                               | `{algorithm:"sha256-mod-v1",bucket_count:UInt}`，數目正值且符合此 format 固定配置，見 §5         |
+| coverage                                   | §6 的 `Coverage`                                                                                 |
+| mechanic_universe_id                       | Hash；取 keyword 的 id/kind/definition_unit_id/actions，按 id 排序後的 canonical 陣列            |
+| restriction_coverage                       | `[RestrictionCoverage]`，按 profile_id/from_date 排序                                            |
+| source_windows                             | `[SourceWindow]`，按 kind/region/scope_key/from_date/as_of 排序                                  |
+| qa_card_ids                                | `[ID]`，本次公開 QA card ID 的排序唯一集合，見 §6                                                |
+| qa_card_index                              | 可選 `{region: {card_id: [version_id]}}`；keys 恰為 `regions`，只收每題現行版本的卡片關聯，見 §6 |
+| errata_card_ids                            | `{ region: [ID] }`，每個出貨地區的公告 card ID 排序唯一集合，keys 恰為 `regions`，見 §6          |
+| leader_portraits                           | 4.3 必填，依版次及卡面查詢主戰者頭像取景，見 §2.2。舊格式不得出現                                |
+| changes_ref                                | `Blob?`，首版或預覽可 null；正式續版必填且指向 §7 的變動摘要                                     |
 
 `FileRef = {key:Text,sha256:Hash}`；必須同時吻合 files 中該 key 的 hash。`Blob = {path:Path,sha256:Hash,bytes:UInt,compressed_bytes:{br:UInt?}}`，bytes > 0；壓縮值非 null 時亦 > 0。
 
@@ -83,6 +84,21 @@ JSON blob 使用 `snapshots/blobs/<64hex>.json`；Brotli 表示在同 path 加 `
 - `printings` 每列為 `[card_no,int_id,card_no_state,key_index]`，依永久 int ID 排序。卡號保留基本列原樣，狀態為 `0=official`、`1=provisional`、`2=none`。檔鍵指向實際承載該版次 bootstrap 列的 catalog 或 print File。跨家族再錄的卡片和版次可有不同檔鍵。
 
 完整 reader 以同一 manifest 的區域基本列核對完整覆蓋、卡片歸屬、版次欄位、排序及檔鍵座標。官方連結與比較以永久 card ID 查目前卡片的對應區域；已選中的基本列檔再依既有 File 強依賴讀取。直接開啟卡號網址仍由現有的 exact、alias、唯一 folded、override 與暫定識別修復規則裁決。
+
+### 2.2 主戰者頭像取景
+
+4.3.0 在 4.2.0 的固定能力集合增加 `leader-portraits-v1`，只擴充 manifest。取景資料隨清單一起驗證與計量。
+修正取景只需更換清單及資料版號，所有 payload、tuple、分片及圖片版本均可沿用。
+
+`leader_portraits[printing_id][face_id]` 是一筆物件，五個欄位均為必填整數，不接受其他欄位。
+鍵為永久版次及卡面 ID，集合須恰好等於所有主戰者版次的卡面，且各自有可用、核准的整卡圖。
+沒有主戰者時出貨空物件，不得留下空的卡面集合。
+
+- `x_ppm`、`y_ppm` 是整顆頭的中心，從卡圖左上角起算，各軸範圍 0 至 999999。
+- `radius_x_ppm`、`radius_y_ppm` 是同一個頭部半徑，各軸範圍 1 至 1000000。
+- 上述四值分別除以該軸的整卡尺寸，乘以一百萬，四捨五入。兩軸各自換算以容許 WebP 尺寸取整。
+- `head_percent` 為 1 至 100 的頭部占比，含預設值 76。依[頭像取景規則](../images/leader-face-centers.md#頭像取景與檢查)
+  計算兩軸取景長度，超過卡邊先平移，只有尺寸放不下時才等比例縮小取景框。
 
 ## 3. config 與巢狀 tuple 型別
 
@@ -220,13 +236,13 @@ URL 模板展開後限 HTTPS；shop 參數只允許已列出的具名欄位，v1
 
 ### 3.4 DSL 程式包與版本准入
 
-DSL 程式包的 format_version 與所屬 manifest 相同，entries 是陣列且不可 null。4.0 與 4.1 的封套恰含 format_version 與 entries。4.2 多一個 required 的 printings。程式項目的封套為 `{id:ID,dsl_version:Text,ast:JSON}`，三鍵皆 required 且不得有額外鍵；id 在包內唯一並排序，dsl_version 採 `主版.次版`（非負十進位整數，除 0 外無前導零）。ast 保留 JSON，不轉 tuple，其合法形狀只由該 DSL 版本在 `dsl/` 的正式 Schema 定義。
+4.0 至 4.2 的 DSL 程式包 format_version 與所屬 manifest 相同，4.3 仍使用 4.2.0 程式包，entries 是陣列且不可 null。4.0 與 4.1 的封套恰含 format_version 與 entries。4.2 和 4.3 另須提供 printings 和 trigger_icons。程式項目的封套為 `{id:ID,dsl_version:Text,ast:JSON}`，三鍵皆 required 且不得有額外鍵；id 在包內唯一並排序，dsl_version 採 `主版.次版`（非負十進位整數，除 0 外無前導零）。ast 保留 JSON，不轉 tuple，其合法形狀只由該 DSL 版本在 `dsl/` 的正式 Schema 定義。
 
 format_version=`4.0.0` 的支援 DSL 版本集合固定為空：唯一可接受的 entries 為 `[]`。任何非空 entries 都拒絕整包，即使封套完整也不放行；不忽略項目、不轉用 astra/1、不使用任意 JSON 的 ast 驗證替代正式 Schema。此規則是版本契約，不因執行環境裝有某個引擎或 Schema 而改變。沒有程式項目可供引用時，非 null ProgramRef 亦無法通過引用閉包驗證。
 
 此格式每份 manifest 必須恰有一個 role=programs 的 File，固定提供 format_version 與 manifest 相同且 entries=[] 的程式包（`{"format_version":"4.0.0","entries":[]}`）；row_counts 與 dependencies 都是 []，仍驗 canonical bytes、長度及 hash。不得以省略檔案表示沒有程式；reader 缺檔即拒收。下載文字分片不依賴此附件；驗完整快照時另外取得。
 
-format_version=`4.1.0` 啟用 DSL `1.0`，必要能力在 4.0 的集合上新增 `dsl-programs-v1`。`4.0.0` 的空集合規則不變。無版次關聯的程式輸入選用 4.1，有完整版次關聯的作者建置選用 4.2。要求以 4.0 匯出非空程式，或以 4.0／4.1 匯出已有版次關聯的程式，一律拒絕。未知 DSL 版本仍拒絕整包。
+format_version=`4.1.0` 啟用 DSL `1.0`，必要能力在 4.0 的集合上新增 `dsl-programs-v1`。`4.0.0` 的空集合規則不變。無版次關聯的程式輸入選用 4.1，有完整版次關聯的作者建置選用 4.2，含主戰者頭像取景時選用 4.3。要求以 4.0 匯出非空程式，或以 4.0／4.1 匯出已有版次關聯的程式，一律拒絕。未知 DSL 版本仍拒絕整包。
 
 DSL 1.0 的公開 AST 由 `dsl/program.schema.json` 定義，重用 `dsl/author-nodes.schema.json` 的執行節點；snapshot Schema 產生器將必要閉包編入 wheel 的本地 `$defs`，reader 不依賴 repo checkout 或遠端 Schema。公開 AST 恰保留 `card_id,scope` 及存在的 `abilities,faces,deck_rule,token`；scope 目前只允許 shared，faces 以永久 face ID 為鍵。能力保留執行節點、ports、imports 及 line／section，移除 sources；作者、審核、來源證據、ignored、note 與具名本體的 use／registration 都不出貨。所有具名本體必須先展開，參數與 generated 節點一律拒絕。
 
@@ -404,7 +420,7 @@ format_version 為 `4.0.0`，完整八個 required_capabilities 依
 translation 在 bootstrap／detail 均為完整八欄；FieldTranslation 的七格欄序與 basis 依 §8。
 canonical、owner、分片鍵及裝檔規則沿前述配置，producer、Python reader、共用 golden 與 Web 解碼欄序須同步。
 
-4.0 與 4.1 的所有容器、config、programs、changes 的 format_version 都與 manifest 一致。4.2 的 manifest 與 programs 固定使用 4.2.0，其餘容器、config 與 changes 固定使用 4.1.0。空圖片／same_name 也不省能力。
+4.0 與 4.1 的所有容器、config、programs、changes 的 format_version 都與 manifest 一致。4.2 和 4.3 的 programs 固定使用 4.2.0，其餘容器、config 與 changes 固定使用 4.1.0。空圖片／same_name 也不省能力。
 索引以獨立 `index_format:2` 協商，形狀依 [snapshot-format §4.1](snapshot-format.md#41-發布窗口圖片新鮮度與回收)，不混同於 reader 契約版號。
 producer 與 reader 須各自驗 same_name 的卡層 null、effect_similarity=null、review_level=unreviewed
 及完整公開引用閉包，不只驗 enum 合法。config.digital_endpoints 依 game 排序，

@@ -13,14 +13,14 @@ uv --directory carddb run sve-carddb images build-index --inputs /private/inputs
   --image-output-dir /private/display-images --private-dir /private/image-state
 ```
 
-配方與 [文字匯出](../export/preview-handoff.md) 相同，圖片建置只使用 identity、卡頁、圖片批次與裁切資料，
+配方與 [文字匯出](../export/preview-handoff.md) 相同，圖片建置使用 identity、卡頁、圖片批次、裁切資料與[主戰者頭部標註](leader-face-centers.md)，
 不跑翻譯、QA 或完整文字 DB。`--workers` 預設 2、範圍 1～4。
 四個輸出／快取根必須為絕對且互不包含的路徑，也不得與 repo、封存庫或配方重疊；使用的圖片檔不得經 symlink 逸出根。
 
 - `image-assets-dir`：內容定址 WebP，維持 `images/sha256/<prefix>/<hash>.webp`。
 - `image-cache-dir`：原圖 SHA-256＋裁切覆寫設定＋完整 recipe 的轉檔快取，查找先於 PNG 解碼。
 - `image-output-dir`：可供預覽及上傳的固定 ID key（含 `images/`）。只寫變動版本或缺少的檔案。
-- `private-dir`：持久 `media-state.json`、`image-index/<sha256>.json` 與本次裁切診斷 `image-report.json`。命令 stdout 的單行 JSON 回報完整索引路徑、執行計量及四項裁切診斷的摘要。報告格式與診斷規則見[裁切覆寫契約 §3](image-crop-overrides.md#3-解析建置驗證與報告)。
+- `private-dir`：持久 `media-state.json`、`image-index/<sha256>.json` 與本次裁切及頭部標註診斷 `image-report.json`。命令 stdout 的單行 JSON 回報完整索引路徑、執行計量及裁切與主戰者頭像診斷的摘要。報告格式與診斷規則見[裁切覆寫契約 §3](image-crop-overrides.md#3-解析建置驗證與報告)。
 
 日常圖片建置核對封存 raw 的存在及大小，命中快取時亦只核對 WebP 的存在／大小。
 新來源或快取未命中時讀取、驗 hash 及解碼；新寫出的固定 key 驗回 hash。
