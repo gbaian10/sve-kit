@@ -1,4 +1,3 @@
-/* eslint-disable i18next/no-literal-string -- The maintainer-only review page uses Traditional Chinese for static copy. */
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import {

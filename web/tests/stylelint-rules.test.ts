@@ -10,7 +10,7 @@ async function rulesFor(code: string, file = "src/styles/app.css"): Promise<stri
   const { results } = await stylelint.lint({
     code,
     codeFilename: path.join(root, file),
-    configFile: path.join(root, "stylelint.config.js"),
+    configFile: path.join(root, "stylelint.config.ts"),
   })
   return (results[0]?.warnings ?? []).map((warning) => warning.rule).sort()
 }

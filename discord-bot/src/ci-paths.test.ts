@@ -2,7 +2,6 @@ import { execFileSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
-import ts from "typescript"
 import { describe, expect, it } from "vitest"
 
 import { EMOJI_FILES } from "./discord/emoji-sync"
@@ -53,17 +52,14 @@ function hookPaths(id: string): string {
 
 function reached(): string[] {
   const bot = path.join(REPO, "discord-bot")
-  const config = ts.getParsedCommandLineOfConfigFile(path.join(bot, "tsconfig.json"), undefined, {
-    ...ts.sys,
-    onUnRecoverableConfigFileDiagnostic: (diagnostic) => {
-      throw new Error(ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n"))
-    },
+  // Include type-only and JSON dependencies, which a bundle can omit.
+  const imported = execFileSync("bun", ["check", "--no-script", "--threads=4", "--listFilesOnly"], {
+    cwd: bot,
+    encoding: "utf8",
   })
-  if (!config) throw new Error("the bot's tsconfig could not be read")
-  const program = ts.createProgram({ rootNames: config.fileNames, options: config.options })
-  const imported = program
-    .getSourceFiles()
-    .map((file) => path.relative(REPO, file.fileName))
+    .split("\n")
+    .filter((file) => path.isAbsolute(file))
+    .map((file) => path.relative(REPO, file))
     .filter((file) => !file.startsWith("..") && !file.split(path.sep).includes("node_modules"))
   return [
     ...imported,

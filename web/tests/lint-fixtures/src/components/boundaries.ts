@@ -1,4 +1,4 @@
-// case: public index is fine, data internals are not -> no-restricted-imports
+// case: public index is fine, data internals are not -> @typescript-eslint/no-restricted-imports
 import { loadSnapshot } from "../data"
 import { readCache } from "../data/cache"
 

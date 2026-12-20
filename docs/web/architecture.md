@@ -31,7 +31,7 @@ web/
 └── tests/                     # lint 規則 fixture、靜態檢查
 ```
 
-邊界由 ESLint 強制（`web/eslint.config.ts`）：`fetch` 只在 `src/data/`、`localStorage`／`sessionStorage` 只在 `src/settings/`，
+邊界由 `bun lint` 強制（`web/bunfig.toml`）：`fetch` 只在 `src/data/`、`localStorage`／`sessionStorage` 只在 `src/settings/`，
 其他程式碼只能經這兩層的 `index.ts` 匯入。依賴方向：`components`／`pages` → `data`、`settings`、`domain`；`data` → `domain`；
 `domain` 不依賴任何一層。所有能用單元測試釘死的邏輯放 `domain/`。
 
@@ -327,12 +327,12 @@ interface QueryState {
   由 `<html data-accent>` 選；沒有 `data-accent` 時依主題用預設色。兩組都有靜態檢查（postcss AST，含 `@media` 內的宣告）。
 - `src/styles/index.css` 的 `@theme inline` 清掉 Tailwind 預設色盤、只登錄語意色（`bg`、`surface-*`、`text-*`、`border*`、`scrim`、
   語意色與 `-soft`、職業色 `class-*`、`cost`、`accent*`）、圓角、字級與斷點。元件只用這些 class；`dark:`、任意值色碼、`w-screen`／`h-screen`、
-  任意值固定寬都被 ESLint 擋。
+  任意值固定寬都會觸發 `bun lint`。
 - 職業色只小面積用：元素帶 `data-class="<職業>"`，CSS 把 `--class-color` 設成該職業 token，`@theme` 登錄 `--color-class-current`，
   元件寫 `border-class-current`。
 - 決定實際主題與強調色的純函數 `domain/theme.ts`：`resolveTheme(prefs, systemDark) → { theme, accent }`。
 - 主題預繪 `public/theme-boot.js`：`<head>` 內同步載入（非 module、在 CSS 之前），只讀 `sve-kit:prefs` 的 `theme`／`accent` 兩欄、白名單驗值、
-  整段 try／catch，設 `data-theme`／`data-accent`。它在 `src/` 外、不受 storage 的 ESLint 規則管，是唯一例外；有 Vitest 測壞資料與 storage 拋錯，
+  整段 try／catch，設 `data-theme`／`data-accent`。它在 `src/` 外、不受 `bun lint` 的 storage 規則管，是唯一例外；有 Vitest 測壞資料與 storage 拋錯，
   且與 `resolveTheme` 結果一致。
 - 字型：IBM Plex Sans（latin 子集）配系統中日文字型堆疊。
 
@@ -346,16 +346,16 @@ interface QueryState {
 
 ## 9. 自動把關與測試
 
-| 層        | 內容                                                                                                                                                                                                                                                                                  |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ESLint    | 顏色只能 token、禁 `dark:`、禁 `w-screen`／`h-screen`、禁任意值固定寬、禁寫死介面文字、資料／設定層邊界、a11y strict（規則 fixture 有測試）                                                                                                                                           |
-| Stylelint | 非 token 檔禁色碼、禁 `vh`、禁 `!important`                                                                                                                                                                                                                                           |
-| 型別      | TS strict＋額外選項；快照型別與常數表                                                                                                                                                                                                                                                 |
-| Vitest    | `domain/`、`data/`、`settings/` 的單元測試；元件測試只測行為（篩選面板開合與條件按鈕；第一版即時生效，草稿制是 V3 待決方向、尚未實作。鍵盤、卡文渲染、卡圖佔位、路由呈現規則、對話框焦點）；靜態檢查（i18n、token、theme-boot）；假資料可被 reader 載入；契約反例（每個拒絕條件一例） |
-| 腳本      | `knip:dev`、`knip:prod`；`knip` 依序執行兩者，由 pre-push 與 CI 呼叫；首屏體積基準                                                                                                                                                                                                    |
-| 真瀏覽器  | 不在 `bun run check:all` 內；版面以真瀏覽器在固定裝置尺寸與深淺色下的 DOM 幾何量測驗收（無水平捲動、主要觸控目標尺寸）                                                                                                                                                                |
+| 層         | 內容                                                                                                                                                                                                                                                                                  |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bun lint` | 顏色只能 token、禁 `dark:`、禁 `w-screen`／`h-screen`、禁任意值固定寬、禁寫死介面文字、資料／設定層邊界、a11y strict（規則 fixture 有測試）                                                                                                                                           |
+| Stylelint  | 非 token 檔禁色碼、禁 `vh`、禁 `!important`                                                                                                                                                                                                                                           |
+| 型別       | TS strict＋額外選項；快照型別與常數表                                                                                                                                                                                                                                                 |
+| Vitest     | `domain/`、`data/`、`settings/` 的單元測試；元件測試只測行為（篩選面板開合與條件按鈕；第一版即時生效，草稿制是 V3 待決方向、尚未實作。鍵盤、卡文渲染、卡圖佔位、路由呈現規則、對話框焦點）；靜態檢查（i18n、token、theme-boot）；假資料可被 reader 載入；契約反例（每個拒絕條件一例） |
+| 腳本       | `knip:dev`、`knip:prod`；`knip` 依序執行兩者，由 pre-push 與 CI 呼叫；首屏體積基準                                                                                                                                                                                                    |
+| 真瀏覽器   | 不在 `bun run check:all` 內；版面以真瀏覽器在固定裝置尺寸與深淺色下的 DOM 幾何量測驗收（無水平捲動、主要觸控目標尺寸）                                                                                                                                                                |
 
-`bun run check:all`（bun fmt、ESLint、Stylelint、`bun check`、Vitest、knip、build）是合併的最低門檻。
+`bun run check:all`（`bun fmt`、`bun lint`、Stylelint、`bun check`、Vitest、knip、build）是合併的最低門檻。
 
 ## 10. 依賴
 

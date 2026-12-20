@@ -10,17 +10,47 @@ export const Translated = () => {
   )
 }
 
-// case: literal JSX text -> i18next/no-literal-string
+// case: literal JSX text -> no-restricted-syntax
 export const LiteralText = () => <p>Hello world</p>
 
-// case: literal string in a JSX expression -> i18next/no-literal-string
+// case: full-width punctuation is copy, ASCII and symbols are not -> no-restricted-syntax
+export const Separators = ({ on }: { on: boolean }) => <p>1 / 2 × {on ? "・" : "-"}</p>
+
+// case: literal string in a JSX expression -> no-restricted-syntax
 export const LiteralExpression = ({ on }: { on: boolean }) => <p>{on ? "Enabled" : ""}</p>
 
-// case: literal aria-label -> i18next/no-literal-string
+// case: literal aria-label -> no-restricted-syntax
 export const LiteralAriaLabel = () => <button type="button" aria-label="Close" />
 
-// case: literal placeholder and aria-label -> i18next/no-literal-string, i18next/no-literal-string
+// case: literal placeholder and aria-label -> no-restricted-syntax, no-restricted-syntax
 export const LiteralPlaceholder = () => <input aria-label="Search" placeholder="Search cards" />
 
-// case: literal alt -> i18next/no-literal-string
+// case: literal alt -> no-restricted-syntax
 export const LiteralAlt = () => <img src="/a.png" alt="Card art" />
+
+// case: translated keys and non-copy props -> none
+export const Dynamic = ({ on }: { on: boolean }) => {
+  const { t } = useTranslation()
+  return (
+    <span title={t(on ? "on" : "off")} data-state="ready">
+      {t("open")}
+    </span>
+  )
+}
+
+// case: an attribute expression can contain copy -> no-restricted-syntax
+export const ExpressionTitle = ({ on }: { on: boolean }) => <span title={on ? "Enabled" : ""} />
+
+// case: only CardImage has a typed alt mode -> no-restricted-syntax
+export const NativeAlt = () => <img src="/a.png" alt="decorative" />
+
+declare function CardImage(props: { alt: "decorative" | "identify" }): React.JSX.Element
+declare function copyIcon(format: "text" | "code"): React.JSX.Element
+
+// case: an image mode and icon format are not copy -> none
+export const Modes = () => (
+  <>
+    <CardImage alt="decorative" />
+    {copyIcon("text")}
+  </>
+)

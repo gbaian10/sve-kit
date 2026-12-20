@@ -305,6 +305,10 @@ Install these tools with their own installers (each is one command; see the link
 
 `web` needs both mise and rustup: its scripts generate the battle contract's TypeScript types and
 validator from the Rust types in `sim/battle-contract` with cargo, and nothing generated is committed.
+After `bun install` in `web`, run `bun run generate:contract` and
+[`bun run build:engine`](web/README.md#battle-engine-webassembly) before the first commit. The commit hook runs
+type-aware `bun lint --staged` with those inputs. Push regenerates the contract, lints all of
+`web` and runs incremental `bun check`. CI runs both checks in full.
 
 mise manages Bun, Node.js and prek versions and shared project environment variables.
 Rust and Python toolchains remain managed by rustup and uv; do not add them to

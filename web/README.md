@@ -7,7 +7,7 @@ Architecture: [`docs/web/architecture.md`](../docs/web/architecture.md).
 
 Bun and Node.js are pinned in the repo-root `mise.toml` (`mise install`); the git hooks call them
 through `mise exec`, so they do not depend on shell activation. Bun is the package manager; `bun run`
-executes the Node-shebang CLIs (Vite, Vitest, ESLint, …) with Node, and Vitest's jsdom tests do not
+executes the Node-shebang CLIs (Vite, Vitest, …) with Node, and Vitest's jsdom tests do not
 run on the Bun runtime (see Known issues).
 
 The battle contract's TypeScript types and validator are generated from the Rust types in
@@ -164,7 +164,7 @@ How the screen is put together:
   the rectangles of a mat in board units. A phone held upright gets the stacked arrangement: the
   piles sit in a strip under the rows so the cards in play can be wider.
 - `battle.css` is the look. Its parts are `bp-*` classes and their states `is-*`. Under
-  `src/pages/play/` ESLint knows exactly the classes this file defines: `battle.lint.css`, the
+  `src/pages/play/` `bun lint` knows exactly the classes this file defines: `battle.lint.css`, the
   Tailwind entry point it uses there and nothing else loads, reads the file as component classes,
   so a misspelt or undefined class name is an error. The check reads `className` and `cn()`:
   write class lists with those and spell every name out, because a name put together at run time
@@ -218,9 +218,9 @@ How the screen is put together:
 | `bun run check:all`         | Everything below, in order; run it before pushing                                                    |
 | `bun run format:check`      | `bun fmt --check` (`bun run format` rewrites)                                                        |
 | `bun run check:contract`    | Generates the battle contract twice with identical results; fixtures survive Rust → validator → Rust |
-| `bun run lint:all`          | ESLint (`lint:js`) and Stylelint (`lint:css`)                                                        |
+| `bun run lint:all`          | `bun lint` (`lint:js`) and Stylelint (`lint:css`)                                                    |
 | `bun run typecheck`         | `bun check --threads=4`, Bun's built-in type checker                                                 |
-| `bun run test:all`          | Vitest, including the ESLint and Stylelint rule fixtures                                             |
+| `bun run test:all`          | Vitest, including the `bun lint` and Stylelint rule fixtures                                         |
 | `bun run build:engine`      | Engine WebAssembly and glue (see Battle engine)                                                      |
 | `bun run build:all`         | `build:engine`, then the production build into `dist/`                                               |
 | `bun run shots`             | Manual: real-browser screenshots and geometry (see below)                                            |
@@ -229,20 +229,21 @@ How the screen is put together:
 Scripts never take the name of a Bun built-in command (`test`, `build`, `check`, `lint`, `fmt`):
 `bun test` runs Bun's own test runner, which ignores the Vitest config, and a `check` script would
 replace the type checker behind `bun check`. A script that runs a whole group is `<name>:all`.
-Scripts ending in `:prepared` use generated files from `check:contract` and, for types, tests
-and the bundle, `build:engine`. CI and `check:all` prepare those files once for the group.
+Scripts ending in `:prepared` reuse the generated contract and engine. CI and `check:all`
+prepare those files once for the group.
 
-ESLint keeps a content-based cache in `node_modules/.cache/eslint/`, so a repeated run only lints
-changed files. Type-aware results of an unchanged file can go stale when another file's types change;
-delete the cache if an error looks unrelated to your change. CI starts without it.
+The pre-commit hooks run `bun fmt`, Stylelint and type-aware `bun lint --staged` on changed files.
+The formatter reads the root `bunfig.toml`. Keep the editor's `.prettierrc.mjs` in sync with it.
+JavaScript and TypeScript rules live in [bunfig.toml](bunfig.toml). The Stylelint hook and
+`bun run lint:css` share [stylelint.config.ts](stylelint.config.ts).
 
-The pre-commit hooks run bun fmt and Stylelint on changed files. bun fmt reads the root
-`bunfig.toml`; `.prettierrc.mjs` only serves the editor's Prettier extension, so change both
-together. The pre-push hook runs ESLint over all of web, as CI does: type-aware rules load the
-whole TypeScript project however few files they check. The hook runs `typecheck` and CI uses its
-prepared variant. Both use `--threads=4` to limit the thread count for `bun check`. Vitest is a
-manual hook (`prek run --hook-stage manual web-test`); CI runs the steps of `check:all` on
-every web change.
+`bun lint --staged` reads the Git index and reuses generated files. Run `bun run generate:contract`
+and `bun run build:engine` after checkout and refresh them when the contract or engine changes.
+
+Before push, the hooks regenerate the contract, lint the entire project and run incremental
+`bun check` with build information under `node_modules/.cache/`. CI uses `lint:prepared` and
+`typecheck:prepared` for full checks. Both use four threads. Vitest remains a manual hook
+(`prek run --hook-stage manual web-test`). CI runs the steps of `check:all` on every web change.
 
 ## Theme tokens
 
@@ -333,7 +334,7 @@ Two dev-only tools catch what the tests cannot:
 
 `tests/lint-fixtures/` is a small fake project full of code that must, or must not, trip the lint
 rules. Each case starts with `// case: <what> -> <rule ids | none>`; `// bypass:` marks holes the
-rules knowingly cannot close. `tests/eslint-rules.test.ts` lints every file under the fixture
+rules knowingly cannot close. `tests/bun-lint.test.ts` lints every file under the fixture
 `src/` and checks that each case reports exactly the rules it declares, as many times as it
 declares them (list a rule twice when it fires twice). Update the fixtures together with the rules.
 
@@ -597,9 +598,6 @@ either as a string literal or under a template-literal prefix such as ``t(`nav.$
   passes, so do not add `--bun`.
 - `bun install`, `vite build` (with and without `--bun`), DOM and async Vitest tests on Node: no
   problems found.
-- `eslint-plugin-jsx-a11y` 6.10.2 declares ESLint `^9` as its peer, but works with ESLint 10 in
-  the fixture tests. Its community `@types` package pulls in a second ESLint, so a local
-  declaration lives in `types/`.
 
 ## Screenshots and first-screen geometry
 

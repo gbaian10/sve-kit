@@ -508,7 +508,6 @@ function DeckScanPageContent({ store }: { readonly store: ScanModelStore }) {
         </figure>
       ) : (
         // Dropping a file is a pointer shortcut; the three buttons inside do the same by keyboard.
-        // eslint-disable-next-line jsx-a11y/no-static-element-interactions
         <div
           onDragOver={(event) => {
             event.preventDefault()
