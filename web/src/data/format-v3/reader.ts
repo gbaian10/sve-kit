@@ -130,6 +130,22 @@ export function isCompatible(value: JsonObject): boolean {
   return incompatibility(value) === undefined
 }
 
+const FILE_PURPOSES = new Set([
+  "catalog",
+  CARD_LOCATION_PURPOSE,
+  "print",
+  "detail",
+  "print-detail",
+  "product",
+  "history",
+  "engine",
+  "region-state",
+  "translation",
+  "images",
+  "config",
+  "programs",
+])
+
 /** Decode an already hash-verified published manifest. */
 export function readManifest(value: JsonValue): { manifest: JsonObject; files: Files } {
   const manifest = objectValue(value)
@@ -153,25 +169,10 @@ export function readManifest(value: JsonValue): { manifest: JsonObject; files: F
       return [stringValue(file["key"]), file] as const
     }),
   )
-  const purposes = [
-    "catalog",
-    CARD_LOCATION_PURPOSE,
-    "print",
-    "detail",
-    "print-detail",
-    "product",
-    "history",
-    "engine",
-    "region-state",
-    "translation",
-    "images",
-    "config",
-    "programs",
-  ]
   if (files.size !== arrayValue(manifest["files"]).length) fail("shape", "duplicate file key")
   for (const file of files.values()) {
     if (
-      !purposes.includes(stringValue(file["purpose"])) ||
+      !FILE_PURPOSES.has(stringValue(file["purpose"])) ||
       ![null, "jp", "en"].includes(file["region"] as string | null)
     )
       fail("shape", "unknown File scope")

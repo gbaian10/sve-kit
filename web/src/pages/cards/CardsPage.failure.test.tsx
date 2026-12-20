@@ -87,7 +87,7 @@ it.each(["hash mismatch", "invalid JSON", "missing card ID"])(
 )
 
 it("shows how many startup files have arrived during a first download", async () => {
-  const rulesTables = ["rules_profile", "restriction", "rules_name", "face_rules_name"]
+  const rulesTables = new Set(["rules_profile", "restriction", "rules_name", "face_rules_name"])
   // Restriction rules ride the startup download so the filter never answers from partial data.
   const startup = (built.manifest["files"] as JsonObject[]).filter(
     (file) =>
@@ -96,7 +96,7 @@ it("shows how many startup files have arrived during a first download", async ()
         file["purpose"] === "catalog" ||
         (file["purpose"] === "engine" &&
           (file["row_counts"] as JsonValue[][]).some((count) =>
-            rulesTables.includes(stringValue(count[0])),
+            rulesTables.has(stringValue(count[0])),
           ))),
   )
   const held = stringValue(startup[0]?.["path"])

@@ -279,7 +279,9 @@ export function scrubSentryError(event: ErrorEvent, hint: EventHint): ErrorEvent
   }
 }
 
-const spanAttributes = [
+const traceKeys = new Set(["trace_id", "public_key", "sampled", "sample_rate", "sample_rand"])
+
+const spanAttributes = new Set([
   "sentry.op",
   "sentry.origin",
   "sentry.kind",
@@ -292,7 +294,7 @@ const spanAttributes = [
   "sentry.trace.lifecycle",
   "sentry.sample_rate",
   "http.response.status_code",
-]
+])
 
 function spanName(span: StreamedSpanJSON, browserOrigin?: string): string {
   const attributes = span.attributes
@@ -333,7 +335,7 @@ export function scrubSentrySpan(span: StreamedSpanJSON, browserOrigin?: string):
     const attributes = Object.fromEntries(
       Object.entries(span.attributes).filter(
         ([key, value]) =>
-          spanAttributes.includes(key) ||
+          spanAttributes.has(key) ||
           (typeof value === "number" &&
             /^browser\.web_vital\.(ttfb|fp|fcp|lcp|cls|inp|fid)\.value$/.test(key)),
       ),
@@ -353,9 +355,8 @@ export const sentryPrivacyIntegration: Integration = {
       // Incoming baggage and SDK-computed transaction names are separate from the event/span body.
       const trace = headers.trace
       if (trace && typeof trace === "object") {
-        const keys = ["trace_id", "public_key", "sampled", "sample_rate", "sample_rand"]
         headers.trace = Object.fromEntries(
-          Object.entries(trace).filter(([key]) => keys.includes(key)),
+          Object.entries(trace).filter(([key]) => traceKeys.has(key)),
         )
       }
     })

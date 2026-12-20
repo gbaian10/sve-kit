@@ -7,8 +7,8 @@
 export const UNCREDITED_ARTIST = "uncredited"
 export const CREDITED_ARTIST = "credited"
 
-const RESERVED = [CREDITED_ARTIST, UNCREDITED_ARTIST]
-const idsOf = (selected: readonly string[]) => selected.filter((token) => !RESERVED.includes(token))
+const RESERVED = new Set([CREDITED_ARTIST, UNCREDITED_ARTIST])
+const idsOf = (selected: readonly string[]) => selected.filter((token) => !RESERVED.has(token))
 
 /** Selected artist tokens in the filter's display order: "credited" first, "uncredited" last. */
 export function orderArtistTokens(tokens: readonly string[]): string[] {

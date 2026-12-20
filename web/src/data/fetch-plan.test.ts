@@ -136,9 +136,9 @@ it.each(["", "1"])("includes programs only in a play build (%s)", async (flag) =
       edition: "jp",
       files,
     })
-    const keys = plan.blobs.map((blob) => blob.key)
-    expect(keys.includes("programs")).toBe(flag === "1")
-    expect(keys.includes("en")).toBe(flag === "1")
+    const keys = new Set(plan.blobs.map((blob) => blob.key))
+    expect(keys.has("programs")).toBe(flag === "1")
+    expect(keys.has("en")).toBe(flag === "1")
   } finally {
     vi.unstubAllEnvs()
   }
