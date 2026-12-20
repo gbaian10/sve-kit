@@ -889,7 +889,7 @@ def _refresh_after_own_link(store: ArchiveStore, pin: _Pinned) -> None:
     pin.identity = identity
 
 
-def _publish(  # ruff: ignore[too-many-arguments, too-many-positional-arguments] -- sealed inventory needs prepared evidence
+def _publish(  # ruff: ignore[too-many-parameters, too-many-positional-parameters] -- sealed inventory needs prepared evidence
     store: ArchiveStore,
     stage: Path,
     prepared: list[_Pinned],

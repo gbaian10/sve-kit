@@ -14,7 +14,7 @@ if TYPE_CHECKING:
 _OWNER_COLUMNS = frozenset(name for group in OWNERS for name in group)
 
 
-def write(  # ruff: ignore[too-many-arguments] -- owner, field, source and quality are independent inputs of one row set
+def write(  # ruff: ignore[too-many-parameters] -- owner, field, source and quality are independent inputs of one row set
     db: Database,
     owner: dict[str, str],
     *,

@@ -32,7 +32,7 @@ def _json(column: str, schema: str) -> Column:
 def _keyword_references(table: str, column: str) -> QueryCheck:
     return QueryCheck(
         table + "_" + column + "_references",
-        f"SELECT 1 FROM {table} AS r, json_each(r.{column}) AS v "  # ruff: ignore[hardcoded-sql-expression] -- both identifiers are fixed code-authored declarations
+        f"SELECT 1 FROM {table} AS r, json_each(r.{column}) AS v "  # ruff: ignore[suspicious-sql-string-construction] -- both identifiers are fixed code-authored declarations
         "LEFT JOIN keyword AS k ON k.id=v.value WHERE k.id IS NULL LIMIT 1",
         (table, "keyword"),
     )

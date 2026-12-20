@@ -55,7 +55,7 @@ def base_case(tmp_path_factory: pytest.TempPathFactory) -> ApplicationCase:
     return application_case(tmp_path_factory.mktemp("current-names"))
 
 
-def current_case(  # ruff: ignore[too-many-locals,too-many-arguments] -- one synthetic fixture composes policy, glossary, publication and schema inputs
+def current_case(  # ruff: ignore[too-many-locals,too-many-parameters] -- one synthetic fixture composes policy, glossary, publication and schema inputs
     case: ApplicationCase,
     root: Path,
     *,

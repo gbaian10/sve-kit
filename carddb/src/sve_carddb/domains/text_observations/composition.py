@@ -37,7 +37,7 @@ if TYPE_CHECKING:
     from sve_carddb.ingest.archive.frozen_sources import FrozenBatches
 
 
-def populate_text_preview(  # ruff: ignore[too-many-arguments] -- one transaction binds the catalog, frozen plan and explicit build configuration
+def populate_text_preview(  # ruff: ignore[too-many-parameters] -- one transaction binds the catalog, frozen plan and explicit build configuration
     db: Database,
     catalog: ProductSnapshot,
     observations: TextObservations,

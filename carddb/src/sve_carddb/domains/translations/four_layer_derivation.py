@@ -128,7 +128,7 @@ class DerivedField:
             self.registry,
         )
 
-    def verify(  # ruff: ignore[too-many-arguments] -- optional authored targets need their own language and forms
+    def verify(  # ruff: ignore[too-many-parameters] -- optional authored targets need their own language and forms
         self,
         raw: str,
         classifier: Classifier,
@@ -157,7 +157,7 @@ class DerivedField:
             raw, classifier, frame, binding, target=target, lang=lang, forms=forms
         )
 
-    def verify_binding(  # ruff: ignore[too-many-arguments] -- selected targets need their language and forms at the source boundary
+    def verify_binding(  # ruff: ignore[too-many-parameters] -- selected targets need their language and forms at the source boundary
         self,
         raw: str,
         classifier: Classifier,

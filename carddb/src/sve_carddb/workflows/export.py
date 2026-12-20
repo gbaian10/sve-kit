@@ -48,7 +48,7 @@ def verify_inputs(roots: Roots, inputs: Inputs) -> None:
 
 
 @app.command("export-offline")
-def export_offline_command(  # ruff: ignore[too-many-arguments, too-many-positional-arguments] -- CLI binds explicit recipe, isolated outputs, pinned image metadata and optional compressor
+def export_offline_command(  # ruff: ignore[too-many-parameters, too-many-positional-parameters] -- CLI binds explicit recipe, isolated outputs, pinned image metadata and optional compressor
     inputs: Annotated[Path, typer.Option(exists=True, dir_okay=False)],
     bundle_dir: Annotated[Path, typer.Option()],
     preview_dir: Annotated[Path | None, typer.Option(envvar="SVE_EXPORT_DIR")] = None,

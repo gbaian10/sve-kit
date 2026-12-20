@@ -559,7 +559,7 @@ def _read_cache(
     )
 
 
-def _cached_variants(  # ruff: ignore[too-many-arguments] -- each cache row is bound to source geometry and the command inspection cache
+def _cached_variants(  # ruff: ignore[too-many-parameters] -- each cache row is bound to source geometry and the command inspection cache
     entries: Iterable[tuple[_CachedVariant, SizeSpec]],
     source_dimensions: tuple[int, int],
     crop: CropBox,

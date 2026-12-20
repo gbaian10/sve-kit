@@ -1,4 +1,4 @@
-# ruff: file-ignore[no-self-use, pytest-unittest-raises-assertion] -- repo CI uses standalone unittest with dev dependencies only
+# ruff: file-ignore[unused-self, pytest-unittest-raises-assertion] -- repo CI uses standalone unittest with dev dependencies only
 """Exercise schema, profile and golden locking with isolated synthetic checkouts."""
 
 import copy

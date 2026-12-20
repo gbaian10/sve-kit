@@ -38,7 +38,7 @@ def _private(path: Path, *protected: Path) -> Path:
 
 
 @app.command("compare")
-def compare_command(  # ruff: ignore[too-many-arguments] -- Typer exposes the frozen inputs and selectors as separate options
+def compare_command(  # ruff: ignore[too-many-parameters] -- Typer exposes the frozen inputs and selectors as separate options
     *,
     inputs: Annotated[Path, typer.Option(help="Offline build recipe.")],
     bundle: Annotated[

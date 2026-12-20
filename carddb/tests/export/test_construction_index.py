@@ -85,7 +85,7 @@ class Pool:
             )
         return rules_name_id
 
-    def card(  # ruff: ignore[too-many-arguments] -- each card fact is one keyword
+    def card(  # ruff: ignore[too-many-parameters] -- each card fact is one keyword
         self,
         card_id: str,
         name: str,

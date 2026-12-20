@@ -335,7 +335,7 @@ def write_images(
 
 
 @app.command("build-index")
-def build_index_command(  # ruff: ignore[too-many-arguments, too-many-positional-arguments, too-many-locals, complex-structure, too-many-statements] -- the CLI owns explicit isolated roots, source readers and the complete image commit boundary
+def build_index_command(  # ruff: ignore[too-many-parameters, too-many-positional-parameters, too-many-locals, complex-structure, too-many-statements] -- the CLI owns explicit isolated roots, source readers and the complete image commit boundary
     inputs: Annotated[Path, typer.Option(exists=True, dir_okay=False)],
     image_assets_dir: Annotated[Path, typer.Option()],
     image_cache_dir: Annotated[Path, typer.Option()],

@@ -50,7 +50,7 @@ def _require_family_catalog(catalog: ProductSnapshot) -> None:
         )
 
 
-def populate_families(  # ruff: ignore[too-many-arguments] -- explicit archive readers share the command lifetime
+def populate_families(  # ruff: ignore[too-many-parameters] -- explicit archive readers share the command lifetime
     db: Database,
     catalog: ProductSnapshot,
     *,
@@ -126,7 +126,7 @@ def _product_use(reference: Evidence, checked: CheckedSource) -> SourceUse:
     )
 
 
-def populate_product_preview(  # ruff: ignore[too-many-arguments] -- compose explicit build, authored, language and archive inputs
+def populate_product_preview(  # ruff: ignore[too-many-parameters] -- compose explicit build, authored, language and archive inputs
     db: Database,
     catalog: ProductSnapshot,
     plan: PreviewPlan,
