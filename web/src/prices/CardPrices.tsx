@@ -130,7 +130,7 @@ function VisiblePrices(props: CardPricesProps) {
           its heading would move the card while the next printing's prices load. */}
       {seen && !pending && (
         <PricePanel
-          key={props.family + "/" + String(props.intId)}
+          key={`${props.family}/${String(props.intId)}`}
           {...props}
           view={view}
           setView={setView}

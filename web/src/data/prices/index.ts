@@ -24,7 +24,7 @@ export async function readPriceFile<T>(
 ): Promise<T> {
   const startedAt = readClock()
   const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(PRICE_REQUEST_MS)])
-  const response = await fetch(PRICE_PREFIX + "/" + key, {
+  const response = await fetch(`${PRICE_PREFIX}/${key}`, {
     cache: key === INDEX_KEY || revalidate ? "no-cache" : "default",
     redirect: "error",
     signal: requestSignal,

@@ -982,9 +982,9 @@ describe("development Worker", () => {
 describe("private prices", () => {
   it.each([
     ["v1/index.json", "private, max-age=300, must-revalidate"],
-    ["v1/latest/bp01." + HASH + ".json", "private, max-age=86400, immutable"],
-    ["v1/history/bp01/2026-02." + HASH + ".json", "private, max-age=86400, immutable"],
-    ["v1/shops." + HASH + ".json", "private, max-age=86400, immutable"],
+    [`v1/latest/bp01.${HASH}.json`, "private, max-age=86400, immutable"],
+    [`v1/history/bp01/2026-02.${HASH}.json`, "private, max-age=86400, immutable"],
+    [`v1/shops.${HASH}.json`, "private, max-age=86400, immutable"],
   ])(
     "reads %s with its own cache headers and skips the shared cache",
     async (key, cacheControl) => {
@@ -994,20 +994,20 @@ describe("private prices", () => {
         head: f.head,
       }
       const env = { ...f.env, PRICE_PRIVATE_BUCKET: priceBucket }
-      const response = await worker.fetch(request("/prices-private/" + key), env, f.ctx)
+      const response = await worker.fetch(request(`/prices-private/${key}`), env, f.ctx)
       expect(response.status).toBe(200)
       expect(response.headers.get("Cache-Control")).toBe(cacheControl)
       expect(response.headers.get("Content-Type")).toBe("application/json")
       expect(await response.json()).toEqual({ synthetic: true })
       const head = await worker.fetch(
-        request("/prices-private/" + key, { method: "HEAD" }),
+        request(`/prices-private/${key}`, { method: "HEAD" }),
         env,
         f.ctx,
       )
       expect(head.status).toBe(200)
       expect(head.body).toBeNull()
       const notModified = await worker.fetch(
-        request("/prices-private/" + key, {
+        request(`/prices-private/${key}`, {
           method: "HEAD",
           headers: { "If-None-Match": f.object.httpEtag },
         }),
@@ -1090,12 +1090,12 @@ describe("private prices", () => {
     "/prices-private/v1/%69ndex.json",
     "/prices-private/v1//index.json",
     "/prices-private/v1/../v1/index.json",
-    "/prices-private/v1/latest/BP01." + HASH + ".json",
-    "/prices-private/v1/latest/bp01." + HASH.toUpperCase() + ".json",
-    "/prices-private/v1/history/bp01/2026-13." + HASH + ".json",
-    "/prices-private/v1/history/bp01/1999-01." + HASH + ".json",
-    "/prices-private/v1/buy/latest/bp01." + HASH + ".json",
-    "/prices-private/v1/summary." + HASH + ".json",
+    `/prices-private/v1/latest/BP01.${HASH}.json`,
+    `/prices-private/v1/latest/bp01.${HASH.toUpperCase()}.json`,
+    `/prices-private/v1/history/bp01/2026-13.${HASH}.json`,
+    `/prices-private/v1/history/bp01/1999-01.${HASH}.json`,
+    `/prices-private/v1/buy/latest/bp01.${HASH}.json`,
+    `/prices-private/v1/summary.${HASH}.json`,
     "/prices-private/v2/index.json",
   ])("closes malformed or unknown keys before the bucket and assets (%s)", async (path) => {
     const f = fixture()
@@ -1123,7 +1123,7 @@ describe("private prices", () => {
     expect(missingBinding.status).toBe(404)
     const prod = await worker.fetch(request(key), { ...env, SVE_SITE_DEPLOY: "prod" }, f.ctx)
     expect(prod.status).toBe(404)
-    const alias = await worker.fetch(new Request("https://alias.example" + key), env, f.ctx)
+    const alias = await worker.fetch(new Request(`https://alias.example${key}`), env, f.ctx)
     expect(alias.status).toBe(404)
     expect(f.get).not.toHaveBeenCalled()
     f.get.mockResolvedValueOnce(null)

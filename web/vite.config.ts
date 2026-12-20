@@ -292,7 +292,7 @@ function excludePriceUtilities(): Plugin {
     enforce: "pre",
     transform(code, id) {
       if (id !== path.join(import.meta.dirname, "src/styles/index.css")) return
-      return code + '\n@source not "../prices";\n'
+      return `${code}\n@source not "../prices";\n`
     },
   }
 }
@@ -311,7 +311,7 @@ function omitDevSourceFromProdMaps(): Plugin {
           map.sourcesContent = map.sourcesContent.map((source) =>
             /SVE_PRICES_ENABLED/.test(source) ? "" : source,
           )
-          const asset = bundle[chunk.fileName + ".map"]
+          const asset = bundle[`${chunk.fileName}.map`]
           if (asset?.type === "asset") asset.source = map.toString()
         }
       },

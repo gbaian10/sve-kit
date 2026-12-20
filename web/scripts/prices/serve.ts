@@ -16,7 +16,7 @@ export function serveLocalPriceFiles(directory: string | undefined): Plugin {
       if (root !== undefined) {
         const repository = realpathSync(path.dirname(server.config.root))
         const relative = path.relative(repository, root)
-        if (relative === "" || (!relative.startsWith(".." + path.sep) && relative !== "..")) {
+        if (relative === "" || (!relative.startsWith(`..${path.sep}`) && relative !== "..")) {
           throw new Error("SVE_PRICES_LOCAL_DIR must be outside the repository")
         }
         if (!statSync(root).isDirectory())

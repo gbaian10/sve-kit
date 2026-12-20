@@ -23,12 +23,12 @@ import type { RarityBadgeAsset } from "../../domain/rarityBadges"
 
 const ASSETS: Readonly<Record<RarityBadgeAsset, string>> = {
   "br-en": br_en,
-  br: br,
-  gbf: gbf,
+  br,
+  gbf,
   "gr-en": gr_en,
-  gr: gr,
+  gr,
   "lg-en": lg_en,
-  lg: lg,
+  lg,
   "pr-bronze": pr_bronze,
   "pr-gbf": pr_gbf,
   "pr-gold": pr_gold,
@@ -36,13 +36,13 @@ const ASSETS: Readonly<Record<RarityBadgeAsset, string>> = {
   "pr-rainbow": pr_rainbow,
   "pr-red": pr_red,
   "pr-silver": pr_silver,
-  sl: sl,
-  sp: sp,
+  sl,
+  sp,
   "sr-en": sr_en,
-  sr: sr,
-  ssp: ssp,
+  sr,
+  ssp,
   "ur-en": ur_en,
-  ur: ur,
+  ur,
 }
 
 /** The drawn badge for an asset name from `selectRarityBadges`. */

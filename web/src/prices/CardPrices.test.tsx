@@ -11,12 +11,12 @@ import { usePriceIndex } from "./usePriceIndex"
 
 const INDEX = "v1/index.json"
 const NOW = Date.parse("2026-02-28T15:00:00Z")
-const LATEST = "v1/latest/demo." + "a".repeat(64) + ".json"
-const NEXT_LATEST = "v1/latest/demo." + "e".repeat(64) + ".json"
-const SHOPS = "v1/shops." + "b".repeat(64) + ".json"
+const LATEST = `v1/latest/demo.${"a".repeat(64)}.json`
+const NEXT_LATEST = `v1/latest/demo.${"e".repeat(64)}.json`
+const SHOPS = `v1/shops.${"b".repeat(64)}.json`
 const MONTHS = historyMonths(japanDays(NOW, 180))
 const MONTH_KEYS = Object.fromEntries(
-  MONTHS.map((month) => [month, "v1/history/demo/" + month + "." + "c".repeat(64) + ".json"]),
+  MONTHS.map((month) => [month, `v1/history/demo/${month}.${"c".repeat(64)}.json`]),
 )
 
 const baseOffer = {
@@ -40,7 +40,7 @@ const shops = {
       name,
       {
         name,
-        home_url: "https://" + name + ".example/",
+        home_url: `https://${name}.example/`,
         currency: "JPY",
         stock_note: name === "shop-b" ? "lower_bound" : "exact",
         product_url_template: null,
@@ -231,7 +231,7 @@ describe("card prices", () => {
     expect(read).not.toHaveBeenCalled()
     await intersect()
     expect(read).toHaveBeenCalledWith(
-      "/prices-private/" + INDEX,
+      `/prices-private/${INDEX}`,
       expect.objectContaining({ cache: "no-cache", redirect: "error" }),
     )
     expect(read).toHaveBeenCalledTimes(1)
@@ -411,13 +411,13 @@ describe("card prices", () => {
       fireEvent.click(screen.getByRole("button", { name: "Retry" }))
     })
     expect(read.mock.calls.slice(beforeRetry)).toEqual([
-      ["/prices-private/" + INDEX, expect.objectContaining({ cache: "no-cache" })],
+      [`/prices-private/${INDEX}`, expect.objectContaining({ cache: "no-cache" })],
     ])
     await update(() => {
       refreshed.finish(index())
     })
     expect(read).toHaveBeenLastCalledWith(
-      "/prices-private/" + key,
+      `/prices-private/${key}`,
       expect.objectContaining({ cache: "no-cache" }),
     )
     expect(screen.queryByRole("button", { name: "Retry" })).toBeNull()
@@ -437,8 +437,8 @@ describe("card prices", () => {
       fireEvent.click(screen.getByRole("button", { name: "Retry" }))
     })
     expect(read.mock.calls.slice(beforeRetry).map(([url]) => url)).toEqual([
-      "/prices-private/" + INDEX,
-      "/prices-private/" + NEXT_LATEST,
+      `/prices-private/${INDEX}`,
+      `/prices-private/${NEXT_LATEST}`,
     ])
     expect(screen.getByRole("button", { name: "Show details" })).toHaveTextContent("1,800")
   })
@@ -856,8 +856,8 @@ it("settings fetch no prices while disabled and reset defaults and shop selectio
   expect(screen.getByRole("switch", { name: "shop-b" })).toBeChecked()
   expect(screen.getByRole("radio", { name: "Below external links" })).toBeChecked()
   expect(read.mock.calls.map(([url]) => url)).toEqual([
-    "/prices-private/" + INDEX,
-    "/prices-private/" + SHOPS,
+    `/prices-private/${INDEX}`,
+    `/prices-private/${SHOPS}`,
   ])
   await update(() => {
     fireEvent.click(screen.getByRole("switch", { name: "shop-b" }))

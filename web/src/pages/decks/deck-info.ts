@@ -215,7 +215,7 @@ export function createDeckFacts(catalog: Catalog, edition: Region): DeckFacts {
       }
       return byIntId.get(intId)
     },
-    cardIds: function* () {
+    *cardIds() {
       for (const card of index.cards) yield stringValue(card["id"])
     },
     chartCostOf: (cardId) => {

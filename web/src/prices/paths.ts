@@ -36,14 +36,14 @@ export function pricePath(pathname: string): boolean {
     .toLowerCase()
   return (
     pathname === PRICE_PREFIX ||
-    pathname.startsWith(PRICE_PREFIX + "/") ||
-    pathname.startsWith(PRICE_PREFIX + "%") ||
-    pathname.startsWith(PRICE_PREFIX + "\\")
+    pathname.startsWith(`${PRICE_PREFIX}/`) ||
+    pathname.startsWith(`${PRICE_PREFIX}%`) ||
+    pathname.startsWith(`${PRICE_PREFIX}\\`)
   )
 }
 
 export function priceKey(pathname: string): string | undefined {
-  if (!pathname.startsWith(PRICE_PREFIX + "/")) return undefined
+  if (!pathname.startsWith(`${PRICE_PREFIX}/`)) return undefined
   const key = pathname.slice(PRICE_PREFIX.length + 1)
   if (/[^a-z0-9_./-]/.test(key)) return undefined
   return key === INDEX_KEY || LATEST_KEY.test(key) || HISTORY_KEY.test(key) || SHOPS_KEY.test(key)

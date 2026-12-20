@@ -67,11 +67,10 @@ export async function invalidLanguageSnapshot(
         cells[fixture.translation_columns.indexOf(row.field)] = row.value
         changed += 1
         const bytes = new TextEncoder().encode(canonicalText(payload))
-        const hash =
-          "sha256:" +
-          Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), (byte) =>
-            byte.toString(16).padStart(2, "0"),
-          ).join("")
+        const hash = `sha256:${Array.from(
+          new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)),
+          (byte) => byte.toString(16).padStart(2, "0"),
+        ).join("")}`
         const file = arrayValue(manifest["files"])
           .map((value) => objectValue(value))
           .find((file) => file["key"] === key)

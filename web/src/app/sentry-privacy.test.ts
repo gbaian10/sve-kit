@@ -205,9 +205,9 @@ describe("Sentry privacy", () => {
   })
 
   it("limits the message after removing a secret across the length boundary", () => {
-    const text = "x ".repeat(120) + "1234567890abcdef1234 trailing detail"
+    const text = `${"x ".repeat(120)}1234567890abcdef1234 trailing detail`
     const event = scrubSentryError({ type: undefined, message: text }, {})
-    expect(event.message).toBe("x ".repeat(120) + "[redacted]")
+    expect(event.message).toBe(`${"x ".repeat(120)}[redacted]`)
   })
 
   it("keeps a message-only report useful without adding a placeholder exception", () => {

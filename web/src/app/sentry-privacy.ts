@@ -145,7 +145,7 @@ function scrubDiagnostic(text: string): string {
   const payload = text.search(/["'](?:contact|description|body)["']\s*:|\bcontact\s*[:=]/i)
   if (payload !== -1) {
     const objectStart = text.lastIndexOf("{", payload)
-    text = text.slice(0, objectStart === -1 ? payload : objectStart) + "[redacted]"
+    text = `${text.slice(0, objectStart === -1 ? payload : objectStart)}[redacted]`
   }
   return scrubPersonalText(
     text

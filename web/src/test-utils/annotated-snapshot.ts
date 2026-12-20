@@ -18,11 +18,10 @@ export async function annotatedOrigin(input: JsonObject = fixtureJson, region: "
     ]),
   )
   const raw = canonical(manifest)
-  const hash =
-    "sha256:" +
-    Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", raw)), (byte) =>
-      byte.toString(16).padStart(2, "0"),
-    ).join("")
+  const hash = `sha256:${Array.from(
+    new Uint8Array(await crypto.subtle.digest("SHA-256", raw)),
+    (byte) => byte.toString(16).padStart(2, "0"),
+  ).join("")}`
   const path = `snapshots/manifests/${hash.slice(7)}.json`
   files.set(path, raw)
   files.set(
