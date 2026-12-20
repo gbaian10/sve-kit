@@ -20,6 +20,19 @@ ignorePatterns = [
 ]
 
 [lint.rules]
+# Deferred checks:
+# unicorn/no-array-sort: some callers rely on in-place sorting. Review those sites separately.
+# react/no-array-index-key: changing keys can reset state, and some lists have fixed positions.
+# react-hooks/exhaustive-effect-dependencies: rerunning effects can restart the battle engine.
+# react-hooks/memo-dependencies: verify the intended lifetime of memoized battle state first.
+# require-atomic-updates: async work can deliberately use snapshots or last-write-wins updates.
+# oxc/no-map-spread: measure copying costs before changing immutable updates.
+# @typescript-eslint/strict-boolean-expressions: agree on the allowed domain values first.
+# @typescript-eslint/no-unsafe-type-assertion: boundary checks and test doubles need separate review.
+# vitest/no-conditional-expect: revisit assertion paths when migrating to bun test.
+# vitest/require-mock-type-parameters: revisit mock types when migrating to bun test.
+# react-perf/jsx-no-new-function-as-prop: measure rendering costs before stabilizing callbacks.
+
 # React hooks apply to src only. The test suite runs on Vitest.
 "bun:test/*" = "off"
 "react/jsx-uses-react" = "off"
@@ -786,6 +799,7 @@ files = ["**/src/**/*.{ts,tsx}", "public/**/*.js"]
 excludeFiles = ["**/src/**/*.test.{ts,tsx}"]
 rules = { no-script-url = "error", no-new-func = "error" }
 
+# Keep bun/no-restricted-text out of plain TS until the artwork palette has a token policy.
 # Provider logos reproduce fixed brand colours. UI colours belong in theme tokens.
 # The lookbehind skips arbitrary Tailwind values (checked above), url(#id) and path anchors.
 [[lint.overrides]]
