@@ -15,10 +15,10 @@ it("keeps the contract's four documented synthetic files readable and content-ad
     /^### \x60(v1\/[^\x60]+)\x60\n\n\x60{3}json\n([\s\S]+?)^\x60{3}$/gm,
   )) {
     if (key === undefined || content === undefined) throw new Error("Missing example file")
-    expect(priceKey("/prices-private/" + key)).toBe(key)
+    expect(priceKey(`/prices-private/${key}`)).toBe(key)
     if (key !== "v1/index.json") {
       const hash = createHash("sha256").update(content).digest("hex")
-      expect(key).toContain("." + hash + ".json")
+      expect(key).toContain(`.${hash}.json`)
     }
     blocks.set(key, JSON.parse(content))
   }
@@ -97,7 +97,7 @@ it("uses opaque shop IDs and requires an own status entry", () => {
     format: "sve-price/index@1",
     generation: 1,
     catalog_data_version: "fixture",
-    shops: "v1/shops." + "a".repeat(64) + ".json",
+    shops: `v1/shops.${"a".repeat(64)}.json`,
     families: {},
     shop_status: { "Shop.A": ok, ["__proto__"]: ok },
   })

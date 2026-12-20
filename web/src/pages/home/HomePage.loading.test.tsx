@@ -18,10 +18,10 @@ afterAll(() => {
 })
 
 it("keeps the typed text and stored recent ids while preparing card data, then searches once", async () => {
-  const startup = (built.manifest["files"] as JsonObject[]).filter(
+  const startup = (built.manifest["files"] as JsonObject[]).find(
     (file) => file["purpose"] === "catalog" && (file["region"] === "jp" || file["region"] === null),
   )
-  const held = stringValue(startup[0]?.["path"])
+  const held = stringValue(startup?.["path"])
   let release = () => {}
   const gate = new Promise<void>((resolve) => {
     release = resolve

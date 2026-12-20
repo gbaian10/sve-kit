@@ -1,7 +1,6 @@
 import { adoptPrPackRarity } from "../../domain/prPack"
 import type { Row } from "../format-v3/decode"
-import { integerValue, objectValue, stringValue } from "../format-v3/json"
-import { canonicalText } from "../format-v3/json"
+import { canonicalText, integerValue, objectValue, stringValue } from "../format-v3/json"
 import { type Fragment, mergedRows, validateCatalog } from "../format-v3/reader"
 import type { CardIndex } from "../store"
 import { Columns, StringPool } from "./columns"

@@ -94,7 +94,7 @@ function decodeConstructionIndex(
   if (stringValue(snapshot["data_version"], ["snapshot", "data_version"]) !== expected.dataVersion)
     fail("shape", "index of another data version", ["snapshot", "data_version"])
   const zoneNames = arrayValue(root["zones"]).map((item) => stringValue(item, ["zones"]))
-  if (zoneNames.join() !== ZONES.join()) fail("shape", "unexpected zones", ["zones"])
+  if (zoneNames.join(",") !== ZONES.join(",")) fail("shape", "unexpected zones", ["zones"])
   const classes = arrayValue(root["classes"]).map((item) => stringValue(item, ["classes"]))
   const titles = arrayValue(root["titles"]).map((item) => stringValue(item, ["titles"]))
   const names = integerValue(root["names"], ["names"])

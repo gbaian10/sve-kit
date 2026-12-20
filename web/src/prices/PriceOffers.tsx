@@ -22,7 +22,7 @@ export function ShopLink({
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      aria-label={t.visit + " · " + shop.name}
+      aria-label={`${t.visit} · ${shop.name}`}
       className="inline-flex min-h-8 items-center gap-1.5 text-13 text-accent-text hover:underline"
     >
       {t.visit}

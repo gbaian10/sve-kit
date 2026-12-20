@@ -124,8 +124,7 @@ describe("fixture scenes", () => {
     if (turn === undefined) throw new Error("no played turn")
     const courses: Answer[][] = [[]]
     let ended = 0
-    for (let at = 0; at < courses.length; at += 1) {
-      const choices = courses[at] ?? []
+    for (const choices of courses) {
       const step = turn.after(choices)
       if (step === null) throw new Error("an offered answer led nowhere")
       const [own, other] = SEATS.map((seat) => update(step.table, seat, choices.length, "q"))

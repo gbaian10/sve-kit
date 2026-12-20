@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import { checkConstruction } from "../domain/deck/construction"
+import { compareAsStrings } from "../test-utils/compare"
 import type { Fetcher } from "./cdn"
 import { loadConstructionIndex } from "./construction-index"
 import type { JsonObject } from "./format-v3/json"
@@ -160,8 +161,8 @@ describe("loadConstructionIndex", () => {
       over
         .filter((v) => v.code === "sameNameOver")
         .map((v) => v.values["limit"])
-        .sort(),
-    ).toEqual([6, 10].sort())
+        .sort(compareAsStrings),
+    ).toEqual([6, 10].sort(compareAsStrings))
     expect(over.some((v) => v.code === "evolveTooMany")).toBe(true)
   })
 

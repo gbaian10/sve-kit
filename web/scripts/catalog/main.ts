@@ -298,7 +298,7 @@ try {
           report.summaries[scenario] = summarize(
             report.runs.filter((entry) => entry.scenario === scenario),
           )
-          await writeFile(out, JSON.stringify(report, null, 2) + "\n")
+          await writeFile(out, `${JSON.stringify(report, null, 2)}\n`)
         } finally {
           await monitor.stop()
         }
@@ -308,8 +308,8 @@ try {
     }
   }
   const output = table(report)
-  process.stdout.write(output + "\n")
-  await writeFile(out.replace(/\.json$/, "") + ".txt", output + "\n")
+  process.stdout.write(`${output}\n`)
+  await writeFile(`${out.replace(/\.json$/, "")}.txt`, `${output}\n`)
 } finally {
   await browser?.close()
   await server?.close()

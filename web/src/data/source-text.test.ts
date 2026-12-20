@@ -153,11 +153,10 @@ describe.each([false, true])("one-hop source presentation (scoped %s)", (scoped)
         base["file"] = { key: jp["key"] ?? null, sha256: jp["sha256"] ?? null }
       }
       const bytes = new TextEncoder().encode(canonicalText(payload))
-      const hash =
-        "sha256:" +
-        Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), (byte) =>
-          byte.toString(16).padStart(2, "0"),
-        ).join("")
+      const hash = `sha256:${Array.from(
+        new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)),
+        (byte) => byte.toString(16).padStart(2, "0"),
+      ).join("")}`
       const file = files.find((file) => file["key"] === target)
       if (!file) throw new Error("missing detail descriptor")
       file["sha256"] = hash

@@ -265,7 +265,7 @@ export function decodeLatest(value: unknown, family: string): LatestPrices {
 export function decodeHistory(value: unknown, family: string, month: string): HistoryPrices {
   if (!MONTH.test(month) || !record(value) || value["month"] !== month) invalid()
   const rows = printings(value, "sve-price/history@1", family)
-  const nextMonth = new Date(month + "-01")
+  const nextMonth = new Date(`${month}-01`)
   nextMonth.setUTCMonth(nextMonth.getUTCMonth() + 1)
   for (const [key, row] of Object.entries(rows)) {
     if (

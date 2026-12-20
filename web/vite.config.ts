@@ -18,6 +18,7 @@ import { defineConfig } from "vitest/config"
 import { decoderIdentityPlugins, readerSchemaPlugin } from "./scripts/decoder-identity.ts"
 import { serveLocalPriceFiles } from "./scripts/prices/serve.ts"
 import { sentrySampleRate } from "./src/app/sentry-config.ts"
+import { nonEmpty } from "./src/domain/non-empty.ts"
 
 // The reader loads the published contract schema from carddb (one source of truth, no copy).
 const contractSchemaDir = path.resolve(
@@ -107,7 +108,19 @@ export function serveSnapshotRoot(prefix: string, dir: string | undefined): Plug
     if (json) res.setHeader("Vary", "Accept-Encoding")
     const encoding = json ? snapshotEncoding(req.headers["accept-encoding"]) : undefined
     if (encoding === undefined) {
-      createReadStream(file).pipe(res)
+      const stream = createReadStream(file)
+      stream.on("error", () => {
+        // A partial file must never look like a successful, cacheable response.
+        if (res.headersSent) {
+          res.destroy()
+          return
+        }
+        res.statusCode = 500
+        res.setHeader("Cache-Control", "no-store")
+        res.end()
+      })
+      res.on("close", () => stream.destroy())
+      stream.pipe(res)
       return
     }
     const key = `${file}\0${String(statSync(file).mtimeMs)}`
@@ -209,7 +222,7 @@ function isReleaseDate(version: string): boolean {
 }
 
 export function siteBuild(environment: NodeJS.ProcessEnv): SiteBuild {
-  const deploy = environment["SVE_SITE_DEPLOY"] || "local"
+  const deploy = nonEmpty(environment["SVE_SITE_DEPLOY"]) ?? "local"
   if (deploy !== "local" && deploy !== "dev" && deploy !== "prod")
     throw new Error(`SVE_SITE_DEPLOY must be local, dev or prod, got ${deploy}`)
   const version = environment["SVE_SITE_VERSION"] ?? ""
@@ -218,7 +231,7 @@ export function siteBuild(environment: NodeJS.ProcessEnv): SiteBuild {
   if (deploy !== "prod" && version !== "")
     throw new Error("SVE_SITE_VERSION is only for prod builds; other builds show their commit")
   const commit = (
-    environment["SVE_SITE_COMMIT"] ||
+    nonEmpty(environment["SVE_SITE_COMMIT"]) ??
     execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" })
   ).trim()
   if (!COMMIT.test(commit)) throw new Error(`site commit must be a full SHA-1, got ${commit}`)
@@ -276,7 +289,7 @@ function ortBinariesNotBundled(): Plugin {
     enforce: "pre",
     transform(code, id) {
       if (!id.includes("onnxruntime-web")) return null
-      const out = code.replace(
+      const out = code.replaceAll(
         /new URL\(("ort-wasm-[^"]+\.wasm"),\s*import\.meta\.url\)/g,
         'new URL($1, "https://invalid.invalid/")',
       )
@@ -292,7 +305,7 @@ function excludePriceUtilities(): Plugin {
     enforce: "pre",
     transform(code, id) {
       if (id !== path.join(import.meta.dirname, "src/styles/index.css")) return
-      return code + '\n@source not "../prices";\n'
+      return `${code}\n@source not "../prices";\n`
     },
   }
 }
@@ -308,10 +321,11 @@ function omitDevSourceFromProdMaps(): Plugin {
           const map = chunk.map
           // The shared pages contain compile-time feature guards even when the output drops them.
           // Keep their mappings and all other source content for Sentry.
-          map.sourcesContent = map.sourcesContent.map((source) =>
-            /SVE_PRICES_ENABLED/.test(source) ? "" : source,
-          )
-          const asset = bundle[chunk.fileName + ".map"]
+          // Rolldown types these as strings but gives null for a module without original content.
+          const contents: (string | null)[] = map.sourcesContent
+          for (const [index, source] of contents.entries())
+            if (source?.includes("SVE_PRICES_ENABLED")) contents[index] = ""
+          const asset = bundle[`${chunk.fileName}.map`]
           if (asset?.type === "asset") asset.source = map.toString()
         }
       },

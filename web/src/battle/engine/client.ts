@@ -140,8 +140,9 @@ export class SeatChannel {
     this.#listeners.clear()
   }
 
-  #receive(message: SeatMessage): void {
+  #receive(incoming: SeatMessage): void {
     if (this.#closed) return
+    let message = incoming
     if (message.kind === "receipt") {
       const pending = this.#pending
       if (pending?.id !== message.request_id) return

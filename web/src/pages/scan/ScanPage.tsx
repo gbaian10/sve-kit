@@ -262,7 +262,7 @@ function ScanPageContent({ store }: { readonly store: ScanModelStore }) {
     const timer = setTimeout(() => {
       startOnReturn.current = false
       void start()
-    })
+    }, 0)
     return () => {
       clearTimeout(timer)
     }

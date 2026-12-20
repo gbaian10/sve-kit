@@ -239,7 +239,7 @@ function snapshotClient(
     })
 
   const chooseEntry = async (
-    bytes?: Promise<Uint8Array>,
+    prefetched?: Promise<Uint8Array>,
   ): Promise<{ chosen: JsonObject; source: "current" | "previous" }> => {
     if (pinned !== undefined) {
       return {
@@ -250,7 +250,7 @@ function snapshotClient(
         source: "current",
       }
     }
-    bytes ??= requestEntry()
+    const bytes = prefetched ?? requestEntry()
     if (entry === "preview") {
       const pointer = objectValue(parseJson(await bytes))
       return {
@@ -498,11 +498,12 @@ function snapshotClient(
   }
 
   const prepareAdoption = async (
-    candidate: LoadedSnapshot,
+    initial: LoadedSnapshot,
     check: () => void,
     validate = true,
   ): Promise<LoadedSnapshot> => {
-    if (candidate.cardOnly) return candidate
+    if (initial.cardOnly) return initial
+    let candidate = initial
     for (;;) {
       check()
       candidate = currentSnapshot(candidate)

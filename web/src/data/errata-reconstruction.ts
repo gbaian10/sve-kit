@@ -20,8 +20,8 @@ export interface PrintedWording {
 // Notices also spell these JP icons as bare 《…》; card pages encode them as {…}.
 export function errataFragment(text: string): string {
   return text
-    .replace(/\{《([^{}]+)》\}/gu, "{$1}")
-    .replace(/《(ファンファーレ|ラストワード|アクト|起動|攻撃力|体力)》/gu, "{$1}")
+    .replaceAll(/\{《([^{}]+)》\}/gu, "{$1}")
+    .replaceAll(/《(ファンファーレ|ラストワード|アクト|起動|攻撃力|体力)》/gu, "{$1}")
 }
 
 function occurrences(text: string, part: string): number[] {

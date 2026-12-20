@@ -21,6 +21,7 @@ import {
   stringValue,
 } from "../../data"
 import { externalHttpsUrl } from "../../domain/external-url"
+import { nonEmpty } from "../../domain/non-empty"
 import type { Region } from "../../domain/search"
 import { type FieldDisplay, usePrefs } from "../../settings"
 import { type CardQa as CardQaResult, cardQaDate, loadCardQa, type QaEntry } from "./qa-data"
@@ -355,7 +356,7 @@ function QaGroup({
                   }}
                   className={`-mb-px h-10 shrink-0 border-b-2 px-3 text-13 font-semibold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 ${selected ? "border-text-1 text-text-1" : "border-transparent text-text-2 hover:text-text-1"}`}
                 >
-                  {entry.number || t("qa.tabFallback", { count: index + 1 })}
+                  {nonEmpty(entry.number) ?? t("qa.tabFallback", { count: index + 1 })}
                 </button>
               )
             })}

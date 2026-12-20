@@ -3,8 +3,10 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
+import { nonEmpty } from "../src/domain/non-empty"
+
 const release =
-  process.env["SVE_SITE_COMMIT"]?.trim() ||
+  nonEmpty(process.env["SVE_SITE_COMMIT"]?.trim()) ??
   execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim()
 
 execFileSync("bun", ["run", "build:all"], {

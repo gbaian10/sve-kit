@@ -16,6 +16,7 @@ import {
   type Provider,
   PROVIDERS,
 } from "../../domain/accounts"
+import { nonEmpty } from "../../domain/non-empty"
 import { accountSession, forgetAccount, useDecks } from "../../settings"
 import { DeckSyncStatus } from "../decks/DeckSyncStatus"
 import { PageTitle } from "../PageTitle"
@@ -253,7 +254,9 @@ export function AccountPage() {
                       <p className="text-15 font-semibold">{PROVIDER_NAME[provider]}</p>
                       <p className="text-13 break-all text-text-2">
                         {identity
-                          ? identity.name || identity.email || t("account.login.linked")
+                          ? (nonEmpty(identity.name) ??
+                            nonEmpty(identity.email) ??
+                            t("account.login.linked"))
                           : t("account.login.notLinked")}
                       </p>
                     </div>

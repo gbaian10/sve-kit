@@ -1,3 +1,5 @@
+import "./results.css"
+
 import {
   type CSSProperties,
   memo,
@@ -12,7 +14,7 @@ import {
 import { useNavigate } from "react-router"
 
 import { useAbilityPreview } from "../../app/snapshot"
-import { type ImageSource } from "../../data"
+import type { ImageSource } from "../../data"
 import { classStyle } from "../../domain/classes"
 import type { QueryState } from "../../domain/query/model"
 import type { Region } from "../../domain/search"
@@ -38,7 +40,7 @@ import { UnlistedBadge } from "../card/UnlistedBadge"
 import { Badge } from "../ui/Badge"
 import { cn } from "../ui/cn"
 import { ArtThumb } from "./ArtThumb"
-import { type CardGridProps, type GridCell } from "./CardGrid"
+import type { CardGridProps, GridCell } from "./CardGrid"
 import { sameCardImage, sameImageSource } from "./image-props"
 import { type ResultLabels, useResultLabels } from "./labels"
 import { activateCell } from "./plain-click"
@@ -124,7 +126,7 @@ function OriginalPreview({
       className={singleLine ? undefined : "block truncate text-13 leading-snug text-text-2"}
     >
       {result.phase === "complete" ? (
-        <InlineText text={result.preview?.text.replace(/\s*\n\s*/gu, " ") ?? ""} />
+        <InlineText text={result.preview?.text.replaceAll(/\s*\n\s*/gu, " ") ?? ""} />
       ) : (
         <PreviewStatus phase={result.phase} labels={labels} />
       )}
@@ -176,7 +178,7 @@ const EffectPreview = memo(function EffectPreview({
                   : "line-clamp-2 text-13 leading-snug text-text-2"
             }
           >
-            {unit?.text ? <InlineText text={unit.text.replace(/\s*\n\s*/gu, " ")} /> : null}
+            {unit?.text ? <InlineText text={unit.text.replaceAll(/\s*\n\s*/gu, " ")} /> : null}
           </span>
           {both && (
             <>
@@ -903,7 +905,7 @@ function ColumnResize({
       aria-orientation="vertical"
       aria-controls={tableId}
       aria-valuemin={minimum}
-      aria-valuenow={measured?.width || width || minimum}
+      aria-valuenow={[measured?.width, width].find(Boolean) ?? minimum}
       data-column-resize={column}
       onKeyDown={(event) => {
         if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return

@@ -714,15 +714,14 @@ function createAnnotatedTextResolver(
             }),
           )
         : []
-    const selected = arrayValue(receiver.row["translations"])
+    const selection = arrayValue(receiver.row["translations"])
       .map((value) => objectValue(value))
-      .filter(
+      .find(
         (value) =>
           value["field"] === pointer["field"] &&
           value["ordinal"] === pointer["ordinal"] &&
           value["target_lang"] === targetLang,
       )
-    const selection = selected[0]
     const translation = selection
       ? { ...(await page.row("translation", selection["translation_id"] ?? null)) }
       : undefined

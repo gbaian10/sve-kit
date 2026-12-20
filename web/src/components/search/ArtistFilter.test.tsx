@@ -24,7 +24,7 @@ const EDITIONS = {
   },
 }
 
-function Harness({ initial = "" }: { initial?: string }) {
+function Harness({ initial = "" }: { readonly initial?: string }) {
   const [edition, setEdition] = useState<"jp" | "en">("jp")
   const [selected, onChange] = useState(() => parseQuery(new URLSearchParams(initial)).artists)
   return (

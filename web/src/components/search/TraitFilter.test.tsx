@@ -15,7 +15,7 @@ const TRAITS = [
   ["new_year", "", "New Year"],
 ] as const
 
-function Harness({ textLang }: { textLang: "zh-Hant" | "en" }) {
+function Harness({ textLang }: { readonly textLang: "zh-Hant" | "en" }) {
   const [selected, onChange] = useState(parseQuery(new URLSearchParams("trait=machina")).traits)
   return (
     <>

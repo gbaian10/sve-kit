@@ -19,7 +19,13 @@ const TYPES = [
   ["sep", "SEP"],
 ] as const
 
-function Harness({ initial, counts }: { initial: string; counts: Record<string, number> }) {
+function Harness({
+  initial,
+  counts,
+}: {
+  readonly initial: string
+  readonly counts: Record<string, number>
+}) {
   const [selected, onChange] = useState(parseQuery(new URLSearchParams(initial)).locations)
   return (
     <>

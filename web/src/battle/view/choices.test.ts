@@ -64,7 +64,7 @@ describe("mulligan", () => {
     const ids = asked.hand.map((card) => card.id)
     const keep = mulliganAnswer(asked, null)
     expect(keep).toMatchObject({ answer: { kind: "mulligan", redraw: false, bottom_order: [] } })
-    const order = [...ids].reverse()
+    const order = ids.toReversed()
     const redraw = mulliganAnswer(asked, order)
     expect(redraw).toMatchObject({ answer: { redraw: true, bottom_order: order } })
     expect([keep, redraw].every(valid)).toBe(true)

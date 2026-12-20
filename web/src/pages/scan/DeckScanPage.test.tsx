@@ -503,7 +503,7 @@ describe("DeckScanPage", () => {
       await new Promise((resolve) => setTimeout(resolve, 0))
     })
     await user.click(await screen.findByRole("button", { name: "取消" }))
-    expect([...cameras.stopped].sort()).toEqual([0, 1])
+    expect([...cameras.stopped].sort((a, b) => a - b)).toEqual([0, 1])
   })
 
   it("says a picked file is not an image", async () => {

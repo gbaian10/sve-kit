@@ -213,7 +213,7 @@ describe("shared deck construction cases", () => {
         const wanted = expectedViolations.find(
           (candidate) =>
             candidate.code === violation.code &&
-            [...(candidate.cards ?? [])].sort().join() === [...violation.cards].sort().join(),
+            [...(candidate.cards ?? [])].sort().join(",") === [...violation.cards].sort().join(","),
         )?.values
         return {
           ...violation,

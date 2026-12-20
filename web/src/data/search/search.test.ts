@@ -2134,14 +2134,14 @@ it("groups numberless unlisted printings by home set before comparing int_id", a
           .items.map((item) => item.printingId)
       expect(search({ unlistedOnly: true, sort: "no" })).toEqual(expected)
       expect(search({ unlistedOnly: true, sort: "no", order: "desc" })).toEqual(
-        [...expected].reverse(),
+        expected.toReversed(),
       )
       expect(search({ unlistedOnly: true, sort: "cost" })).toEqual(expected)
       expect(search({ unlistedOnly: true, sort: "set" })).toEqual(expected)
       expect(search({ unlistedOnly: true, sort: "set", order: "desc" })).toEqual(expected)
       expect(
         search({ unlistedOnly: true, sort: "set", order: "desc", secondaryOrder: "desc" }),
-      ).toEqual([...expected].reverse())
+      ).toEqual(expected.toReversed())
       expect(
         search({ unlistedOnly: true, sort: "set", order: "desc", secondarySort: null }),
       ).toEqual(expected)
@@ -2271,7 +2271,7 @@ it("sorts home sets by regional release, groups undated products and PR, and app
           ...(order === "desc" ? DEFAULT_QUERY : ascending),
           secondarySort: null,
         })
-        expect(bySet.slice(-2).sort()).toEqual([3, 4])
+        expect(bySet.slice(-2).sort((a, b) => a - b)).toEqual([3, 4])
       }
     }
   }

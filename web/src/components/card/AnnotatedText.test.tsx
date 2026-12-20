@@ -63,7 +63,7 @@ describe("annotation presentation", () => {
       <AnnotatedText
         value={value}
         context={{ original: value, concepts: [], explanations: [], cards: [] }}
-        emphasis={true}
+        emphasis
         client={await client()}
         edition="jp"
       />,
@@ -141,7 +141,7 @@ describe("annotation presentation", () => {
       <AnnotatedText
         value={value}
         context={context}
-        emphasis={true}
+        emphasis
         client={await client()}
         edition="jp"
       />,
@@ -191,7 +191,7 @@ describe("annotation presentation", () => {
           cards: [front],
           cardNameTargets: new Map([["back", [back]]]),
         }}
-        emphasis={true}
+        emphasis
         client={await client()}
         edition="en"
       />,
@@ -239,7 +239,7 @@ describe("annotation presentation", () => {
       <AnnotatedText
         value={value}
         context={context}
-        emphasis={true}
+        emphasis
         client={await client()}
         edition="jp"
       />,
@@ -307,7 +307,7 @@ describe("annotation presentation", () => {
           <AnnotatedText
             value={value}
             context={context}
-            emphasis={true}
+            emphasis
             client={snapshotClient}
             edition={edition}
           />
@@ -355,7 +355,7 @@ describe("annotation presentation", () => {
           <AnnotatedText
             value={value}
             context={{ original: value, concepts: [concept], explanations: [], cards }}
-            emphasis={true}
+            emphasis
             client={snapshotClient}
             edition="jp"
           />
@@ -416,7 +416,7 @@ describe("annotation presentation", () => {
       <AnnotatedText
         value={value}
         context={context}
-        emphasis={true}
+        emphasis
         client={await client()}
         edition="en"
       />,

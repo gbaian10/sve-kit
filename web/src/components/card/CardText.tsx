@@ -1,4 +1,4 @@
-import { type ReactNode } from "react"
+import type { ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 
 import { type AnnotatedTextState, useAnnotatedText, useAnnotatedTexts } from "../../app/snapshot"
@@ -451,7 +451,8 @@ export function CardText({
     return index < 0 ? undefined : printedSectionStates[index]
   }
   const shown = value.translated ?? (blankEffect ? undefined : value.original)
-  const effectBox = showOriginal && (value.translated || printed) && printedEffect !== null
+  const effectBox =
+    showOriginal && (value.translated !== undefined || printed) && printedEffect !== null
   const jpSource = value.selection?.["basis"] === "jp_source"
   const content = (
     <>

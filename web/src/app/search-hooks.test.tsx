@@ -24,7 +24,7 @@ import {
   useSetOptions,
 } from "./snapshot"
 
-function Router({ children }: { children: ReactNode }) {
+function Router({ children }: { readonly children: ReactNode }) {
   return <MemoryRouter>{children}</MemoryRouter>
 }
 const renderHook: typeof testingRenderHook = (hook, options) =>

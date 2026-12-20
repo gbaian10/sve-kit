@@ -12,6 +12,7 @@ import { loadCardErrata, stringValue } from "../../data"
 import { printingPath } from "../../domain/cardRoute"
 import { externalHttpsUrl } from "../../domain/external-url"
 import { displayName } from "../../domain/nameDisplay"
+import { nonEmpty } from "../../domain/non-empty"
 import { DEFAULT_QUERY } from "../../domain/query/model"
 import { currentUiLanguage } from "../../i18n"
 import { usePrefs } from "../../settings"
@@ -128,7 +129,9 @@ export function ErrataPage() {
                         </span>
                       </Link>
                       <p className="mt-2 line-clamp-2 min-h-5 text-13 text-text-2">
-                        {notice?.date || notice?.title || t("errata.noticeDetailsUnavailable")}
+                        {nonEmpty(notice?.date) ??
+                          nonEmpty(notice?.title) ??
+                          t("errata.noticeDetailsUnavailable")}
                       </p>
                       {href && (
                         <a

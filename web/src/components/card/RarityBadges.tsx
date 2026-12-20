@@ -2,6 +2,7 @@ import type { CSSProperties } from "react"
 import { useTranslation } from "react-i18next"
 
 import type { NameSource } from "../../domain/nameDisplay"
+import { nonEmpty } from "../../domain/non-empty"
 import { type RarityBadgeInput, selectRarityBadges } from "../../domain/rarityBadges"
 import { rarityBadgeSrc } from "./rarityBadgeAssets"
 import { RARITY_BADGE_HEIGHT } from "./rarityBadgeSize"
@@ -15,11 +16,12 @@ export function RarityBadges(props: RarityBadgeInput & { readonly rarity?: NameS
     props.rarityCode?.toLowerCase() === "pr" &&
     props.rarityBadge?.style !== "none" &&
     badges.length === 0
-  const vocabulary =
-    Object.entries(props.rarity?.translations ?? {}).find(([lang]) => lang === language)?.[1] ||
-    props.rarity?.original.text
+  const translated = Object.entries(props.rarity?.translations ?? {}).find(
+    ([lang]) => lang === language,
+  )?.[1]
   const rarity =
-    vocabulary ||
+    nonEmpty(translated) ??
+    nonEmpty(props.rarity?.original.text) ??
     (props.rarityCode && props.rarityCode !== "-"
       ? props.rarityCode.toUpperCase()
       : t("rarityBadge.noRarity"))

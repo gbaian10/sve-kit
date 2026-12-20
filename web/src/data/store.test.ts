@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest"
 
 import { buildSnapshot } from "../../scripts/fixture/build"
 import { sharedAnnotatedTextResolver } from "./annotated-text"
-import { type Fetcher } from "./cdn"
+import type { Fetcher } from "./cdn"
 import { createSnapshotClient } from "./client"
 import { type JsonObject, type JsonValue, stringValue } from "./format-v3/json"
 import { loadImagePage } from "./images"

@@ -425,8 +425,8 @@ export function RelatedCards({
   if (tabs.length === 0) return failure || null
   const active = tabs.find((tab) => tab.id === selected) ?? tabs[0]
   if (!active) return null
-  const ids = tabs.map((tab) => tab.id)
-  const ordered = TAB_ORDER.filter((id) => ids.includes(id))
+  const ids = new Set(tabs.map((tab) => tab.id))
+  const ordered = TAB_ORDER.filter((id) => ids.has(id))
   return (
     <section className="mt-6" aria-label={t("cardPage.related.title")}>
       <h3 className="text-13 font-semibold text-text-3">{t("cardPage.related.title")}</h3>

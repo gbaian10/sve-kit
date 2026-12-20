@@ -127,7 +127,9 @@ export function useFrameScroll({
       }
       const hold = heldAnchor.current
       if (hold) {
-        const drift = hold.node.isConnected ? hold.node.getBoundingClientRect().top - hold.top : NaN
+        const drift = hold.node.isConnected
+          ? hold.node.getBoundingClientRect().top - hold.top
+          : Number.NaN
         // The browser's own scroll anchoring can move the view first and keep the link in place;
         // a block changing size can clamp the view at the content's end before any resize is seen.
         if (Number.isNaN(drift)) heldAnchor.current = null

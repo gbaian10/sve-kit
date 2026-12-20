@@ -153,7 +153,7 @@ describe("AboutSettings", () => {
     )
     await user.click(screen.getByRole("button", { name: "複製版本資訊" }))
     expect(await navigator.clipboard.readText()).toContain(
-      "site: 26.11.29\n" + `commit: ${COMMIT}\ndata_version: (card data failed to load)`,
+      `site: 26.11.29\ncommit: ${COMMIT}\ndata_version: (card data failed to load)`,
     )
     vi.spyOn(navigator.clipboard, "writeText").mockImplementationOnce(() => {
       throw new TypeError("clipboard unavailable")

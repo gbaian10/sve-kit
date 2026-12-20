@@ -1,5 +1,5 @@
 import { Camera } from "lucide-react"
-import { type ChangeEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react"
+import type { ChangeEvent, KeyboardEvent, ReactNode, RefObject } from "react"
 import { useTranslation } from "react-i18next"
 import { Link } from "react-router"
 

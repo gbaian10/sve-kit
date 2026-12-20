@@ -193,10 +193,8 @@ it("cancels replaced identities and ignores late writes from each previous root,
       expect(downloads.getStatus().selection).toMatchObject(change)
       downloads.dispose()
       // The disposed guard alone would hide a leaked browser listener.
-      const lifecycle = ["visibilitychange", "online", "offline"]
-      const listeners = added.map((spy) =>
-        spy.mock.calls.filter(([type]) => lifecycle.includes(type)),
-      )
+      const lifecycle = new Set(["visibilitychange", "online", "offline"])
+      const listeners = added.map((spy) => spy.mock.calls.filter(([type]) => lifecycle.has(type)))
       expect(listeners.flat()).toHaveLength(3)
       for (const [index, calls] of listeners.entries())
         for (const [type, listener] of calls)

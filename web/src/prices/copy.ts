@@ -182,7 +182,7 @@ export function conditionLabel(condition: string, t: Copy): string {
   if (condition === "unknown") return t.unknown
   const [, company, grade] = condition.split(":")
   return company && grade
-    ? t.graded.replace("{grade}", company.toUpperCase() + " " + grade)
+    ? t.graded.replace("{grade}", `${company.toUpperCase()} ${grade}`)
     : condition.toUpperCase()
 }
 

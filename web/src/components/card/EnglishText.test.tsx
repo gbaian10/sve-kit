@@ -15,7 +15,7 @@ afterEach(() => prefsStore.set(DEFAULT_PREFS))
 async function englishOrigin() {
   const origin = await annotatedOrigin(fixture)
   origin.client.setRegion?.("en")
-  return { ...origin, owner: objectValue(fixture["owner"]) }
+  return { ...origin, owner: objectValue(fixture.owner) }
 }
 
 describe("English whole-field display exceptions", () => {
@@ -23,10 +23,7 @@ describe("English whole-field display exceptions", () => {
     const { client, owner } = await englishOrigin()
     await client.load()
     const resolver = sharedAnnotatedTextResolver(client)
-    const translated = await resolver.resolve(
-      { owner: owner, field: "effect", ordinal: null },
-      "zh-Hant",
-    )
+    const translated = await resolver.resolve({ owner, field: "effect", ordinal: null }, "zh-Hant")
     expect(translated?.original.unit["text"]).toBe("Rule.")
     expect(translated?.original.unit["lang"]).toBe("en")
     expect(translated?.original.annotation).toBeNull()
@@ -35,10 +32,7 @@ describe("English whole-field display exceptions", () => {
     expect(translated?.selection?.["basis"]).toBe("own_source")
     expect(translated?.translation?.["low_confidence"]).toBe(true)
     expect(translated?.translation?.["authority"]).toBe("unofficial")
-    const missing = await resolver.resolve(
-      { owner: owner, field: "name", ordinal: null },
-      "zh-Hant",
-    )
+    const missing = await resolver.resolve({ owner, field: "name", ordinal: null }, "zh-Hant")
     expect(missing?.original.unit["text"]).toBe("Reskin")
     expect(missing?.original.unit["lang"]).toBe("en")
     expect(missing?.original.annotation).toBeNull()

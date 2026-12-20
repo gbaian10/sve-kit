@@ -70,9 +70,7 @@ export function summarize(runs: readonly Run[]) {
         Math.max(...run.memory.filter((entry) => entry.complete).map((entry) => entry.bytes)) /
         2 ** 20,
     ),
-    finalMiB: mid(
-      (run) => (run.memory.filter((entry) => entry.complete).at(-1)?.bytes ?? 0) / 2 ** 20,
-    ),
+    finalMiB: mid((run) => (run.memory.findLast((entry) => entry.complete)?.bytes ?? 0) / 2 ** 20),
     stages: Object.fromEntries(
       stages.map((stage) => [
         stage,

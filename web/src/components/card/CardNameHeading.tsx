@@ -26,7 +26,7 @@ export function PlainNameHeading({ name }: { readonly name: DisplayedName }) {
         </p>
       )}
       {name.missingTranslation && <p className="text-12 text-text-3">{t("card.noTranslation")}</p>}
-      {(name.lowConfidence || name.jpSource) && (
+      {(name.lowConfidence === true || name.jpSource) && (
         <p className="flex flex-wrap gap-x-2 text-12 text-text-3">
           {name.lowConfidence && <span>{t("card.translationProofreading")}</span>}
           {name.jpSource && <span>{t("card.jpSource")}</span>}

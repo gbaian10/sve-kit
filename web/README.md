@@ -234,8 +234,12 @@ prepare those files once for the group.
 
 The pre-commit hooks run `bun fmt`, Stylelint and type-aware `bun lint --staged` on changed files.
 The formatter reads the root `bunfig.toml`. Keep the editor's `.prettierrc.mjs` in sync with it.
-JavaScript and TypeScript rules live in [bunfig.toml](bunfig.toml). The Stylelint hook and
-`bun run lint:css` share [stylelint.config.ts](stylelint.config.ts).
+JavaScript and TypeScript rules live in [bunfig.toml](bunfig.toml). We select rules explicitly so a
+Bun upgrade cannot silently enable a whole category of new style preferences. Check the effective
+rules for a file with `bun lint --print-config src/pages/cards/SortControls.tsx`. Native buttons
+need an explicit type and an accessible name. The shared `Button` defaults to `type="button"`.
+
+The Stylelint hook and `bun run lint:css` share [stylelint.config.ts](stylelint.config.ts).
 
 `bun lint --staged` reads the Git index and reuses generated files. Run `bun run generate:contract`
 and `bun run build:engine` after checkout and refresh them when the contract or engine changes.
@@ -247,7 +251,12 @@ Before push, the hooks regenerate the contract, lint the entire project and run 
 
 ## Theme tokens
 
-`src/styles/tokens.css` is the only file allowed colour literals. Every base colour token is
+Define theme colours in `src/styles/tokens.css`. In application TSX, lint catches hex colours and
+CSS colour functions anywhere in a string or template, including gradients, shadows and SVG.
+Use a semantic token or `currentColor` for SVG. The fixed artwork in the sign-in provider marks
+keeps its brand colours. Review named colours in indirect styles and colours built from fragments.
+
+`src/styles/tokens.css` is the only stylesheet allowed colour literals. Every base colour token is
 defined in three contexts: bare `:root` (light), `:root:not([data-theme="light"])` inside
 `@media (prefers-color-scheme: dark)`, and `:root[data-theme="dark"]`. Accent tokens
 (`--accent`, `--accent-ink`, `--accent-text`, `--accent-soft`) are defined per context for
@@ -297,10 +306,13 @@ Storage tests import `fake-indexeddb/auto`.
 
 ## i18n
 
-UI text comes from `t()`. A `label` fails lint when its own fixed text (a string, or the literal
-parts of a template) contains letters, or when a `+` chain up to four levels below the label has
-such a string as an operand. Pure interpolation such as `` `${a}/${b}` `` passes. Deeper chains,
-and text that arrives through a function or variable, are left to review.
+UI text comes from `t()`. Lint checks JSX text and templates used directly or picked by a
+condition, including CJK and full-width punctuation. Translate accessible copy too, including
+`aria-placeholder`, `aria-roledescription` and `aria-valuetext`. A `label` fails lint when its own
+fixed text (a string, or the literal parts of a template) contains letters, or when a `+` chain up
+to four levels below the label has such a string as an operand. Pure interpolation such as
+`` `${a}/${b}` `` passes. Deeper chains, and text that arrives through a function or variable, are
+left to review.
 
 Use one key per sentence and pass values through interpolation: `t("cost", { n })`, never
 `` `${t("a")} ${n}` ``. Lint cannot catch that kind of sentence assembly, so review has to.

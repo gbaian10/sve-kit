@@ -20,9 +20,21 @@ ignorePatterns = [
 ]
 
 [lint.rules]
+# Deferred checks:
+# unicorn/no-array-sort: some callers rely on in-place sorting. Review those sites separately.
+# react/no-array-index-key: changing keys can reset state, and some lists have fixed positions.
+# react-hooks/exhaustive-effect-dependencies: rerunning effects can restart the battle engine.
+# react-hooks/memo-dependencies: verify the intended lifetime of memoized battle state first.
+# require-atomic-updates: async work can deliberately use snapshots or last-write-wins updates.
+# oxc/no-map-spread: measure copying costs before changing immutable updates.
+# @typescript-eslint/strict-boolean-expressions: agree on the allowed domain values first.
+# @typescript-eslint/no-unsafe-type-assertion: boundary checks and test doubles need separate review.
+# vitest/no-conditional-expect: revisit assertion paths when migrating to bun test.
+# vitest/require-mock-type-parameters: revisit mock types when migrating to bun test.
+# react-perf/jsx-no-new-function-as-prop: measure rendering costs before stabilizing callbacks.
+
 # React hooks apply to src only. The test suite runs on Vitest.
 "bun:test/*" = "off"
-"react/jsx-key" = "off"
 "react/jsx-uses-react" = "off"
 "react-hooks/rules-of-hooks" = "off"
 "react-hooks/exhaustive-deps" = "off"
@@ -120,10 +132,254 @@ no-unused-vars = [
     { argsIgnorePattern = "^_", varsIgnorePattern = "^_", caughtErrors = "none", ignoreRestSiblings = false, enableAutofixRemoval = { imports = true } },
 ]
 
+# Keep the selection explicit. New Bun releases may add rules to any category.
+block-scoped-var = "error"
+consistent-this = "error"
+default-case-last = "error"
+# A null check also narrows undefined at JSON and DOM boundaries.
+eqeqeq = ["error", "always", { null = "ignore" }]
+grouped-accessor-pairs = "error"
+guard-for-in = "error"
+logical-assignment-operators = "error"
+max-nested-callbacks = "error"
+no-alert = "error"
+no-caller = "error"
+no-constructor-return = "error"
+no-else-return = "error"
+no-eval = "error"
+no-extend-native = "error"
+no-extra-bind = "error"
+no-extra-label = "error"
+no-implicit-globals = "error"
+no-inner-declarations = "error"
+no-iterator = "error"
+no-label-var = "error"
+no-labels = "error"
+no-lone-blocks = "error"
+no-lonely-if = "error"
+no-multi-str = "error"
+no-new = "error"
+no-new-wrappers = "error"
+no-object-constructor = "error"
+no-param-reassign = "error"
+no-proto = "error"
+no-return-assign = "error"
+no-self-compare = "error"
+no-sequences = "error"
+no-template-curly-in-string = "error"
+no-unmodified-loop-condition = "error"
+no-unneeded-ternary = "error"
+no-useless-call = "error"
+no-useless-computed-key = "error"
+no-useless-concat = "error"
+no-useless-rename = "error"
+no-useless-return = "error"
+no-warning-comments = "error"
+object-shorthand = "error"
+operator-assignment = "error"
+prefer-exponentiation-operator = "error"
+prefer-numeric-literals = "error"
+prefer-object-has-own = "error"
+prefer-object-spread = "error"
+prefer-regex-literals = "error"
+prefer-template = "error"
+radix = "error"
+symbol-description = "error"
+unicode-bom = "error"
+yoda = "error"
+
+"bun/consistent-directive-prefix" = "error"
+"bun/jsx-no-forbidden-nesting" = "error"
+"bun/no-array-just-to-count" = "error"
+"bun/no-cast-to-brand" = "error"
+"bun/no-eager-native-addon" = "error"
+"bun/no-literal-temp-dir" = "error"
+"bun/no-redundant-catch-type" = "error"
+"bun/no-unhandled-emitter-errors" = "error"
+"bun/no-unportable-commands" = "error"
+"bun/prefer-timeout-signal" = "error"
+"bun/react-no-local-render-helpers" = "error"
+"bun/react-no-namespace-hooks" = "error"
+"oxc/approx-constant" = "error"
+"oxc/bad-array-method-on-arguments" = "error"
+"oxc/bad-bitwise-operator" = "error"
+"oxc/bad-char-at-comparison" = "error"
+"oxc/bad-comparison-sequence" = "error"
+"oxc/bad-match-all-arg" = "error"
+"oxc/bad-min-max-func" = "error"
+"oxc/bad-object-literal-comparison" = "error"
+"oxc/bad-replace-all-arg" = "error"
+"oxc/branches-sharing-code" = "error"
+"oxc/const-comparisons" = "error"
+"oxc/double-comparisons" = "error"
+"oxc/erasing-op" = "error"
+"oxc/misrefactored-assign-op" = "error"
+"oxc/missing-throw" = "error"
+"oxc/no-accumulating-spread" = "error"
+"oxc/no-async-endpoint-handlers" = "error"
+"oxc/no-const-enum" = "error"
+"oxc/no-this-in-exported-function" = "error"
+"oxc/number-arg-out-of-range" = "error"
+"oxc/only-used-in-recursion" = "error"
+"oxc/uninvoked-array-callback" = "error"
+
+"import/namespace" = "error"
+"import/no-absolute-path" = "error"
+"import/no-amd" = "error"
+"import/no-commonjs" = "error"
+"import/no-cycle" = "error"
+"import/no-deprecated" = "error"
+"import/no-duplicates" = "error"
+"import/no-dynamic-require" = "error"
+"import/no-empty-named-blocks" = "error"
+"import/no-extraneous-dependencies" = "error"
+"import/no-import-module-exports" = "error"
+"import/no-mutable-exports" = "error"
+"import/no-named-default" = "error"
+"import/no-relative-packages" = "error"
+"import/no-self-import" = "error"
+"import/no-useless-path-segments" = "error"
+"import/no-webpack-loader-syntax" = "error"
+"n/exports-style" = "error"
+"n/global-require" = "error"
+"n/handle-callback-err" = "error"
+"n/no-exports-assign" = "error"
+"n/no-mixed-requires" = "error"
+"n/no-new-require" = "error"
+"n/no-path-concat" = "error"
+"promise/no-multiple-resolved" = "error"
+"promise/no-nesting" = "error"
+"promise/no-new-statics" = "error"
+"promise/no-return-wrap" = "error"
+"promise/spec-only" = "error"
+"promise/valid-params" = "error"
+
+"unicorn/consistent-date-clone" = "error"
+"unicorn/consistent-empty-array-spread" = "error"
+"unicorn/consistent-template-literal-escape" = "error"
+"unicorn/empty-brace-spaces" = "error"
+"unicorn/error-message" = "error"
+"unicorn/explicit-timer-delay" = "error"
+"unicorn/new-for-builtins" = "error"
+"unicorn/no-abusive-eslint-disable" = "error"
+"unicorn/no-accessor-recursion" = "error"
+"unicorn/no-array-reverse" = "error"
+"unicorn/no-array-method-this-argument" = "error"
+"unicorn/no-await-in-promise-methods" = "error"
+"unicorn/no-confusing-array-with" = "error"
+"unicorn/no-console-spaces" = "error"
+"unicorn/no-document-cookie" = "error"
+"unicorn/no-empty-file" = "error"
+"unicorn/no-instanceof-array" = "error"
+"unicorn/no-instanceof-builtins" = "error"
+"unicorn/no-invalid-fetch-options" = "error"
+"unicorn/no-invalid-remove-event-listener" = "error"
+"unicorn/no-length-as-slice-end" = "error"
+"unicorn/no-magic-array-flat-depth" = "error"
+"unicorn/no-negation-in-equality-check" = "error"
+"unicorn/no-new-array" = "error"
+"unicorn/no-new-buffer" = "error"
+"unicorn/no-single-promise-in-promise-methods" = "error"
+"unicorn/no-static-only-class" = "error"
+"unicorn/no-thenable" = "error"
+"unicorn/no-this-assignment" = "error"
+"unicorn/no-typeof-undefined" = "error"
+"unicorn/no-unnecessary-array-flat-depth" = "error"
+"unicorn/no-unnecessary-array-splice-count" = "error"
+"unicorn/no-unnecessary-await" = "error"
+"unicorn/no-unnecessary-slice-end" = "error"
+"unicorn/no-unreadable-iife" = "error"
+"unicorn/no-useless-collection-argument" = "error"
+"unicorn/no-useless-error-capture-stack-trace" = "error"
+"unicorn/no-useless-fallback-in-spread" = "error"
+"unicorn/no-useless-length-check" = "error"
+"unicorn/no-useless-promise-resolve-reject" = "error"
+"unicorn/no-useless-switch-case" = "error"
+"unicorn/prefer-array-find" = "error"
+"unicorn/prefer-array-flat" = "error"
+"unicorn/prefer-array-flat-map" = "error"
+"unicorn/prefer-array-index-of" = "error"
+"unicorn/prefer-array-some" = "error"
+"unicorn/prefer-at" = "error"
+"unicorn/prefer-bigint-literals" = "error"
+"unicorn/prefer-blob-reading-methods" = "error"
+"unicorn/prefer-class-fields" = "error"
+"unicorn/prefer-classlist-toggle" = "error"
+"unicorn/prefer-date-now" = "error"
+"unicorn/prefer-default-parameters" = "error"
+"unicorn/prefer-dom-node-remove" = "error"
+"unicorn/prefer-dom-node-text-content" = "error"
+"unicorn/prefer-event-target" = "error"
+"unicorn/prefer-import-meta-properties" = "error"
+"unicorn/prefer-keyboard-event-key" = "error"
+"unicorn/prefer-math-min-max" = "error"
+"unicorn/prefer-math-trunc" = "error"
+"unicorn/prefer-modern-dom-apis" = "error"
+"unicorn/prefer-modern-math-apis" = "error"
+"unicorn/prefer-module" = "error"
+"unicorn/prefer-native-coercion-functions" = "error"
+"unicorn/prefer-negative-index" = "error"
+"unicorn/prefer-node-protocol" = "error"
+"unicorn/prefer-number-properties" = "error"
+"unicorn/prefer-object-from-entries" = "error"
+"unicorn/prefer-optional-catch-binding" = "error"
+"unicorn/prefer-prototype-methods" = "error"
+"unicorn/prefer-reflect-apply" = "error"
+"unicorn/prefer-regexp-test" = "error"
+"unicorn/prefer-set-has" = "error"
+"unicorn/prefer-set-size" = "error"
+"unicorn/prefer-string-replace-all" = "error"
+"unicorn/prefer-string-slice" = "error"
+"unicorn/prefer-string-trim-start-end" = "error"
+"unicorn/prefer-type-error" = "error"
+"unicorn/require-array-join-separator" = "error"
+"unicorn/require-module-attributes" = "error"
+"unicorn/require-module-specifiers" = "error"
+"unicorn/require-number-to-fixed-digits-argument" = "error"
+"unicorn/switch-case-break-position" = "error"
+"unicorn/text-encoding-identifier-case" = "error"
+"unicorn/throw-new-error" = "error"
+
 # Only TypeScript files belong to a checked project.
 [[lint.overrides]]
 files = ["**/*.{ts,tsx,cts,mts}"]
 [lint.overrides.rules]
+"@typescript-eslint/adjacent-overload-signatures" = "error"
+"@typescript-eslint/ban-tslint-comment" = "error"
+"@typescript-eslint/class-literal-property-style" = "error"
+"@typescript-eslint/consistent-generic-constructors" = "error"
+"@typescript-eslint/consistent-indexed-object-style" = "error"
+"@typescript-eslint/consistent-type-assertions" = "error"
+"@typescript-eslint/consistent-type-exports" = "error"
+# Vitest mocks need typeof import() to type the original module.
+"@typescript-eslint/consistent-type-imports" = [
+    "error",
+    { disallowTypeAnnotations = false },
+]
+"@typescript-eslint/default-param-last" = "error"
+"@typescript-eslint/dot-notation" = [
+    "error",
+    { allowIndexSignaturePropertyAccess = true },
+]
+"@typescript-eslint/no-confusing-non-null-assertion" = "error"
+"@typescript-eslint/no-dupe-class-members" = "error"
+"@typescript-eslint/no-empty-interface" = "error"
+"@typescript-eslint/no-import-type-side-effects" = "error"
+"@typescript-eslint/no-inferrable-types" = "error"
+"@typescript-eslint/no-invalid-this" = "error"
+"@typescript-eslint/no-redeclare" = "error"
+"@typescript-eslint/no-unnecessary-parameter-property-assignment" = "error"
+"@typescript-eslint/no-unnecessary-qualifier" = "error"
+"@typescript-eslint/no-useless-empty-export" = "error"
+"@typescript-eslint/parameter-properties" = "error"
+"@typescript-eslint/prefer-enum-initializers" = "error"
+"@typescript-eslint/prefer-find" = "error"
+"@typescript-eslint/prefer-for-of" = "error"
+"@typescript-eslint/prefer-function-type" = "error"
+"@typescript-eslint/prefer-includes" = "error"
+"@typescript-eslint/prefer-readonly" = "error"
+"@typescript-eslint/prefer-regexp-exec" = "error"
+"@typescript-eslint/prefer-string-starts-ends-with" = "error"
 "@typescript-eslint/await-thenable" = "error"
 "@typescript-eslint/no-array-delete" = "error"
 "@typescript-eslint/no-base-to-string" = "error"
@@ -159,10 +415,15 @@ files = ["**/*.{ts,tsx,cts,mts}"]
 "@typescript-eslint/no-unsafe-unary-minus" = "error"
 "@typescript-eslint/no-useless-default-assignment" = "error"
 "@typescript-eslint/only-throw-error" = "error"
+"@typescript-eslint/prefer-nullish-coalescing" = "error"
 "@typescript-eslint/prefer-promise-reject-errors" = "error"
 "@typescript-eslint/prefer-reduce-type-parameter" = "error"
 "@typescript-eslint/prefer-return-this-type" = "error"
 "@typescript-eslint/related-getter-setter-pairs" = "error"
+"@typescript-eslint/require-array-sort-compare" = [
+    "error",
+    { ignoreStringArrays = true },
+]
 "@typescript-eslint/require-await" = "error"
 "@typescript-eslint/restrict-plus-operands" = [
     "error",
@@ -173,6 +434,10 @@ files = ["**/*.{ts,tsx,cts,mts}"]
     { allowAny = false, allowBoolean = false, allowNever = false, allowNullish = false, allowNumber = false, allowRegExp = false },
 ]
 "@typescript-eslint/return-await" = ["error", "error-handling-correctness-only"]
+"@typescript-eslint/switch-exhaustiveness-check" = [
+    "error",
+    { considerDefaultExhaustiveForUnions = true },
+]
 "@typescript-eslint/unbound-method" = "error"
 "@typescript-eslint/use-unknown-in-catch-callback-variable" = "error"
 no-var = "error"
@@ -183,6 +448,14 @@ prefer-spread = "error"
 [[lint.overrides]]
 files = ["**/*.{js,mjs,cjs}"]
 [lint.overrides.rules]
+default-param-last = "error"
+dot-notation = "error"
+no-implied-eval = "error"
+no-throw-literal = "error"
+prefer-promise-reject-errors = "error"
+require-await = "error"
+"unicorn/prefer-includes" = "error"
+"unicorn/prefer-string-starts-ends-with" = "error"
 constructor-super = "error"
 getter-return = "error"
 no-class-assign = "error"
@@ -234,6 +507,80 @@ selectors = [
 ]
 
 [lint.overrides.rules]
+"jsx-a11y/anchor-ambiguous-text" = "error"
+# Virtual lists use empty cells in aria-hidden spacer rows.
+"jsx-a11y/control-has-associated-label" = [
+    "error",
+    { ignoreElements = [
+        "audio",
+        "canvas",
+        "embed",
+        "input",
+        "textarea",
+        "td",
+        "tr",
+        "video",
+    ] },
+]
+"jsx-a11y/lang" = "error"
+"jsx-a11y/no-aria-hidden-on-focusable" = "error"
+"react-hooks/capitalized-calls" = "error"
+"react-hooks/component-hook-factories" = "error"
+"react-hooks/memoized-effect-dependencies" = "error"
+"react-hooks/no-deriving-state-in-effects" = "error"
+"react-hooks/rule-suppression" = "error"
+"react-hooks/syntax" = "error"
+"react-hooks/void-use-memo" = "error"
+"react/boolean-prop-naming" = "error"
+"react/checked-requires-onchange-or-readonly" = "error"
+"react/display-name" = "error"
+"react/forward-ref-uses-ref" = "error"
+"react/iframe-missing-sandbox" = "error"
+"react/jsx-boolean-value" = "error"
+"react/jsx-fragments" = "error"
+"react/jsx-key" = "error"
+"react/jsx-no-comment-textnodes" = "error"
+"react/jsx-no-constructed-context-values" = "error"
+"react/jsx-no-duplicate-props" = "error"
+"react/jsx-no-script-url" = "error"
+"react/jsx-no-target-blank" = "error"
+"react/jsx-no-undef" = "error"
+"react/jsx-pascal-case" = "error"
+"react/jsx-props-no-spread-multi" = "error"
+"react/no-access-state-in-setstate" = "error"
+"react/no-adjacent-inline-elements" = "error"
+"react/no-arrow-function-lifecycle" = "error"
+"react/no-children-prop" = "error"
+"react/no-danger-with-children" = "error"
+"react/no-deprecated" = "error"
+"react/no-did-mount-set-state" = "error"
+"react/no-did-update-set-state" = "error"
+"react/no-direct-mutation-state" = "error"
+"react/no-find-dom-node" = "error"
+"react/no-invalid-html-attribute" = "error"
+"react/no-is-mounted" = "error"
+"react/no-namespace" = "error"
+"react/no-redundant-should-component-update" = "error"
+"react/no-render-return-value" = "error"
+"react/no-string-refs" = "error"
+"react/no-this-in-sfc" = "error"
+"react/no-typos" = "error"
+"react/no-unescaped-entities" = "error"
+"react/no-unknown-property" = "error"
+"react/no-unsafe" = "error"
+# Scan pages pass render functions as props, not component types.
+"react/no-unstable-nested-components" = ["error", { allowAsProps = true }]
+"react/no-unused-class-component-methods" = "error"
+"react/no-unused-state" = "error"
+"react/no-will-update-set-state" = "error"
+"react/prefer-es6-class" = "error"
+"react/prefer-function-component" = "error"
+"react/prefer-read-only-props" = "error"
+"react/prefer-stateless-function" = "error"
+"react/self-closing-comp" = "error"
+"react/static-property-placement" = "error"
+"react/style-prop-object" = "error"
+"react/void-dom-elements-no-children" = "error"
 "react-hooks/rules-of-hooks" = "error"
 "react-hooks/exhaustive-deps" = "warn"
 "react-hooks/static-components" = "error"
@@ -377,7 +724,10 @@ no-restricted-syntax = [
     # helper arguments use literal unions as modes, which a syntax selector cannot infer.
     # CJK and full-width punctuation differs per language, so it counts as copy too.
     { selector = 'JSXText[value=/[\p{L}\u3001-\u303f\u30fb\uff01-\uff65]/u]:not([value=/^\s*[A-Z_-]+\s*$/], JSXElement[openingElement.name.name="Trans"] JSXText)', message = "Translate JSX copy with t()." },
-    { selector = ':matches(JSXElement, JSXFragment) Literal[value=/[\p{L}\u3001-\u303f\u30fb\uff01-\uff65]/u]:not([value=/^\s*[A-Z_-]+\s*$/], JSXAttribute[name.name!=/^(aria-label|aria-description|placeholder|title|alt|label)$/] Literal, JSXOpeningElement[name.name="CardImage"] > JSXAttribute[name.name="alt"] Literal[value=/^(decorative|identify|redundant)$/], JSXElement[openingElement.name.name="Trans"] Literal, CallExpression:matches([callee.name=/^(t|i18n|i18next|require|addEventListener|removeEventListener|postMessage|dispatch|commit|getElementById|includes|indexOf|endsWith|startsWith)$/], [callee.property.name=/^(t|i18n|i18next|require|addEventListener|removeEventListener|postMessage|dispatch|commit|getElementById|includes|indexOf|endsWith|startsWith)$/]) Literal, CallExpression[callee.name="sectionTexts"] > Literal[value=/^(original|translated)$/], CallExpression[callee.name="stat"] > Literal[value=/^(cost|attack|defense)$/], CallExpression[callee.name="priceSlot"] > Literal[value=/^(above|afterLinks)$/], CallExpression[callee.name="label"] > Literal[value=/^(class|type|trait|rarity)$/], CallExpression[callee.name="section"] > Literal[value=/^(main|evolve|side)$/], CallExpression[callee.name="copyIcon"] > Literal[value=/^(text|link|code)$/], BinaryExpression[operator!="+"] Literal, SwitchCase > Literal.test, MemberExpression > Literal, Property > Literal.key, Property:matches([key.name=/^[A-Z_-]+$/], [key.value=/^[A-Z_-]+$/]) Literal, TSLiteralType > Literal, AssignmentPattern Literal)', message = "Translate JSX copy with t()." },
+    { selector = ':matches(JSXElement, JSXFragment) Literal[value=/[\p{L}\u3001-\u303f\u30fb\uff01-\uff65]/u]:not([value=/^\s*[A-Z_-]+\s*$/], JSXAttribute[name.name!=/^(aria-label|aria-description|aria-placeholder|aria-roledescription|aria-valuetext|placeholder|title|alt|label)$/] Literal, JSXOpeningElement[name.name="CardImage"] > JSXAttribute[name.name="alt"] Literal[value=/^(decorative|identify|redundant)$/], JSXElement[openingElement.name.name="Trans"] Literal, CallExpression:matches([callee.name=/^(t|i18n|i18next|require|addEventListener|removeEventListener|postMessage|dispatch|commit|getElementById|includes|indexOf|endsWith|startsWith)$/], [callee.property.name=/^(t|i18n|i18next|require|addEventListener|removeEventListener|postMessage|dispatch|commit|getElementById|includes|indexOf|endsWith|startsWith)$/]) Literal, CallExpression[callee.name="sectionTexts"] > Literal[value=/^(original|translated)$/], CallExpression[callee.name="stat"] > Literal[value=/^(cost|attack|defense)$/], CallExpression[callee.name="priceSlot"] > Literal[value=/^(above|afterLinks)$/], CallExpression[callee.name="label"] > Literal[value=/^(class|type|trait|rarity)$/], CallExpression[callee.name="section"] > Literal[value=/^(main|evolve|side)$/], CallExpression[callee.name="copyIcon"] > Literal[value=/^(text|link|code)$/], BinaryExpression[operator!="+"] Literal, SwitchCase > Literal.test, MemberExpression > Literal, Property > Literal.key, Property:matches([key.name=/^[A-Z_-]+$/], [key.value=/^[A-Z_-]+$/]) Literal, TSLiteralType > Literal, AssignmentPattern Literal)', message = "Translate JSX copy with t()." },
+    # A direct template, or one picked by a condition, can contain copy. Nested templates in t()
+    # are often translation keys.
+    { selector = ':matches(JSXExpressionContainer, JSXExpressionContainer > ConditionalExpression, JSXExpressionContainer > LogicalExpression) > TemplateLiteral:not(JSXAttribute[name.name!=/^(aria-label|aria-description|aria-placeholder|aria-roledescription|aria-valuetext|placeholder|title|alt|label)$/] TemplateLiteral):has(> TemplateElement[value.cooked=/[\p{L}\u3001-\u303f\u30fb\uff01-\uff65]/u]:not([value.cooked=/^\s*[A-Z_-]+\s*$/])):not(JSXElement[openingElement.name.name="Trans"] TemplateLiteral)', message = "Translate JSX copy with t()." },
 ]
 
 # The battle stylesheet contributes component classes here only. Typos still fail.
@@ -434,4 +784,34 @@ no-restricted-syntax = [
     { selector = 'Property:matches([key.name="dangerouslySetInnerHTML"], [key.value="dangerouslySetInnerHTML"])', message = "Render card text through the markup parser instead of injecting HTML." },
     { selector = 'Property:matches([key.name="label"], [key.value="label"]) > :matches(Literal[value=/\p{L}/u], TemplateLiteral:has(> TemplateElement[value.cooked=/\p{L}/u])).value', message = "User-visible labels must come from t(); use t() interpolation for values." },
     { selector = 'Property:matches([key.name="label"], [key.value="label"]) > BinaryExpression[operator="+"].value:matches(:has(> :matches(Literal[value=/\p{L}/u], TemplateLiteral:has(> TemplateElement[value.cooked=/\p{L}/u]))), :has(> BinaryExpression[operator="+"]:has(> :matches(Literal[value=/\p{L}/u], TemplateLiteral:has(> TemplateElement[value.cooked=/\p{L}/u])))), :has(> BinaryExpression[operator="+"]:has(> BinaryExpression[operator="+"]:has(> :matches(Literal[value=/\p{L}/u], TemplateLiteral:has(> TemplateElement[value.cooked=/\p{L}/u]))))), :has(> BinaryExpression[operator="+"]:has(> BinaryExpression[operator="+"]:has(> BinaryExpression[operator="+"]:has(> :matches(Literal[value=/\p{L}/u], TemplateLiteral:has(> TemplateElement[value.cooked=/\p{L}/u])))))))', message = "Do not build labels by concatenation; use one t() key with interpolation." },
+]
+
+# A native button inside a form submits by default.
+# The shared Button forwards its typed prop and defaults it to "button".
+[[lint.overrides]]
+files = ["**/src/**/*.tsx"]
+excludeFiles = ["**/src/**/*.test.tsx", "src/components/ui/Button.tsx"]
+rules = { "react/button-has-type" = "error" }
+
+# Test fixtures include malicious URLs and execute the pre-render theme script.
+[[lint.overrides]]
+files = ["**/src/**/*.{ts,tsx}", "public/**/*.js"]
+excludeFiles = ["**/src/**/*.test.{ts,tsx}"]
+rules = { no-script-url = "error", no-new-func = "error" }
+
+# Keep bun/no-restricted-text out of plain TS until the artwork palette has a token policy.
+# Provider logos reproduce fixed brand colours. UI colours belong in theme tokens.
+# The lookbehind skips arbitrary Tailwind values (checked above), url(#id) and path anchors.
+[[lint.overrides]]
+files = ["**/src/**/*.tsx"]
+excludeFiles = ["**/src/**/*.test.tsx", "src/assets/sign-in/provider-marks.tsx"]
+[lint.overrides.rules]
+"bun/no-restricted-text" = [
+    "error",
+    { patterns = [
+        { pattern = '(?<![\w&/[-]|url\()(?:#(?:[a-f0-9]{3,4}|[a-f0-9]{6}|[a-f0-9]{8})(?![\w-])|(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix|light-dark)\()', flags = "i", in = [
+            "strings",
+            "templates",
+        ], message = "Use a semantic colour token instead of a literal colour." },
+    ] },
 ]

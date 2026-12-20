@@ -111,12 +111,12 @@ const privateRoutes = new Set([
 
 function scrubPersonalText(text: string): string {
   return text
-    .replace(
+    .replaceAll(
       /[\p{L}\p{N}\p{M}_.!#$%&'*+/=?^`{|}~-]+(?:@|%40)[\p{L}\p{N}\p{M}_-]+(?:\.[\p{L}\p{N}\p{M}_-]+)*/gu,
       "[redacted]",
     )
-    .replace(/\beyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, "[redacted]")
-    .replace(/[A-Za-z0-9_-]{20,}/g, "[redacted]")
+    .replaceAll(/\beyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, "[redacted]")
+    .replaceAll(/[A-Za-z0-9_-]{20,}/g, "[redacted]")
 }
 
 function scrubUrl(value: string, { pathOnly = false } = {}): string | undefined {
@@ -137,7 +137,8 @@ function scrubUrl(value: string, { pathOnly = false } = {}): string | undefined 
   return scrubPersonalText(origin) + pathname.split("/").map(scrubPersonalText).join("/")
 }
 
-function scrubDiagnostic(text: string): string {
+function scrubDiagnostic(input: string): string {
+  let text = input
   if (text.length > 4096) {
     // Keep enough lookahead to redact tokens across the output boundary.
     text = text.slice(0, 4096).replace(/[\s"<>][^\s"<>]*$|^[^\s"<>]+$/, "")
@@ -145,21 +146,21 @@ function scrubDiagnostic(text: string): string {
   const payload = text.search(/["'](?:contact|description|body)["']\s*:|\bcontact\s*[:=]/i)
   if (payload !== -1) {
     const objectStart = text.lastIndexOf("{", payload)
-    text = text.slice(0, objectStart === -1 ? payload : objectStart) + "[redacted]"
+    text = `${text.slice(0, objectStart === -1 ? payload : objectStart)}[redacted]`
   }
   return scrubPersonalText(
     text
-      .replace(
+      .replaceAll(
         /\b(?:cookie|authorization|cf-access-[\w-]+|(?:request|response|report) (?:body|payload))["']?\s*[:=][^\r\n]*/gi,
         "[redacted]",
       )
-      .replace(
+      .replaceAll(
         /(?:\b(?:https?|wss?):\/\/|(?:\.\.?\/|\/))[^\s"<>]*|(?<![\w.%-])[\w.%-]+[?#][^\s"<>]*/gi,
         (url) => scrubUrl(url) ?? "[redacted]",
       )
-      .replace(/\B\?[^\s"<>]*=[^\s"<>]*/g, "[redacted]")
-      .replace(/\bBearer\s+[A-Za-z0-9_.~+/=-]+/gi, "[redacted]")
-      .replace(
+      .replaceAll(/\B\?[^\s"<>]*=[^\s"<>]*/g, "[redacted]")
+      .replaceAll(/\bBearer\s+[A-Za-z0-9_.~+/=-]+/gi, "[redacted]")
+      .replaceAll(
         /(?:\b(?:code|state)\s*=|["'](?:code|state)["']\s*:|\b(?:oauth (?:code|state)|user[_. -]?id|account[_. -]?id)["']?\s*[:=])\s*(?:"[^"]*"|'[^']*'|[^\s,;}&]+)/gi,
         "[redacted]",
       ),
@@ -278,7 +279,9 @@ export function scrubSentryError(event: ErrorEvent, hint: EventHint): ErrorEvent
   }
 }
 
-const spanAttributes = [
+const traceKeys = new Set(["trace_id", "public_key", "sampled", "sample_rate", "sample_rand"])
+
+const spanAttributes = new Set([
   "sentry.op",
   "sentry.origin",
   "sentry.kind",
@@ -291,7 +294,7 @@ const spanAttributes = [
   "sentry.trace.lifecycle",
   "sentry.sample_rate",
   "http.response.status_code",
-]
+])
 
 function spanName(span: StreamedSpanJSON, browserOrigin?: string): string {
   const attributes = span.attributes
@@ -332,7 +335,7 @@ export function scrubSentrySpan(span: StreamedSpanJSON, browserOrigin?: string):
     const attributes = Object.fromEntries(
       Object.entries(span.attributes).filter(
         ([key, value]) =>
-          spanAttributes.includes(key) ||
+          spanAttributes.has(key) ||
           (typeof value === "number" &&
             /^browser\.web_vital\.(ttfb|fp|fcp|lcp|cls|inp|fid)\.value$/.test(key)),
       ),
@@ -352,9 +355,8 @@ export const sentryPrivacyIntegration: Integration = {
       // Incoming baggage and SDK-computed transaction names are separate from the event/span body.
       const trace = headers.trace
       if (trace && typeof trace === "object") {
-        const keys = ["trace_id", "public_key", "sampled", "sample_rate", "sample_rand"]
         headers.trace = Object.fromEntries(
-          Object.entries(trace).filter(([key]) => keys.includes(key)),
+          Object.entries(trace).filter(([key]) => traceKeys.has(key)),
         )
       }
     })

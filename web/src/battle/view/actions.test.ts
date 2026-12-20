@@ -122,8 +122,7 @@ describe("actions", () => {
   it("reads the fixtures' own question the same way", () => {
     const [first, second] = SCENES[0].script.p1
       .filter((message) => message.kind === "update")
-      .map((message) => boardOf(message).players)
-      .flat()
+      .flatMap((message) => boardOf(message).players)
     if (first === undefined || second === undefined) throw new Error("two seats expected")
     const { input } = update(
       {

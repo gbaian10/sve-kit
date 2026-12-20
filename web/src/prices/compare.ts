@@ -106,7 +106,12 @@ export function chartPrices(
     const id = JSON.stringify([line.shop, native])
     let trace = bySeries.get(id)
     if (trace === undefined) {
-      trace = { id, shop: line.shop, native, values: Array<number | null>(days.length).fill(null) }
+      trace = {
+        id,
+        shop: line.shop,
+        native,
+        values: Array.from({ length: days.length }, () => null),
+      }
       bySeries.set(id, trace)
     }
     const start = Date.parse(line.first_day) / DAY_MS

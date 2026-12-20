@@ -34,7 +34,7 @@ function segments(
     }
     const px = x(index)
     const py = y(value)
-    path += (gap ? "M" : "L") + String(px) + "," + String(py)
+    path += `${gap ? "M" : "L"}${String(px)},${String(py)}`
     gap = false
     return values[index - 1] == null && values[index + 1] == null ? [{ index, px, py }] : []
   })
@@ -66,7 +66,7 @@ export function PriceChart({
     ),
   )
   const colors = new Map(
-    candidates.map((shop, i) => [shop, "var(" + (COLORS[i % COLORS.length] ?? "--text-2") + ")"]),
+    candidates.map((shop, i) => [shop, `var(${COLORS[i % COLORS.length] ?? "--text-2"})`]),
   )
   const visible = new Set(candidates.filter((shop) => !hidden.has(shop)))
   const chart = chartPrices(series, days, condition, visible)
@@ -87,7 +87,7 @@ export function PriceChart({
       const name = shopEntry(shops, shop)?.name ?? shop
       return {
         id,
-        label: native ? name + " · " + native : name,
+        label: native ? `${name} · ${native}` : name,
         values,
         color: colors.get(shop),
         dash: DASHES[count % DASHES.length],
@@ -152,9 +152,9 @@ export function PriceChart({
             </div>
             <svg
               role="img"
-              aria-label={t.history + " · " + t.timezone}
+              aria-label={`${t.history} · ${t.timezone}`}
               className="h-40 w-full"
-              viewBox={"0 0 " + String(WIDTH) + " " + String(HEIGHT)}
+              viewBox={`0 0 ${String(WIDTH)} ${String(HEIGHT)}`}
               preserveAspectRatio="none"
               onPointerMove={(event) => {
                 const box = event.currentTarget.getBoundingClientRect()
@@ -227,7 +227,7 @@ export function PriceChart({
               <div className="mb-1 text-text-3">
                 {days[focus]} · {t.timezone}
               </div>
-              {[...lines].reverse().map(({ id, label, values, color, dash }) => (
+              {lines.toReversed().map(({ id, label, values, color, dash }) => (
                 <div key={id} className="flex justify-between gap-3">
                   <span className="inline-flex min-w-0 items-center gap-1.5">
                     <svg aria-hidden="true" className="h-2 w-4 shrink-0" viewBox="0 0 16 8">

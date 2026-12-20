@@ -11,7 +11,7 @@ import { renderInRouter } from "../../test-utils"
 import { memoryCache } from "../../test-utils/cache"
 import { CardQa } from "./CardQa"
 
-async function loadedClient(disconnectAfterList = false, mixedSources = false) {
+async function loadedClient(simulateDisconnect = false, mixedSources = false) {
   const built = await buildSnapshot({ encodeImage: () => Promise.resolve(new Uint8Array([1])) })
   const client = createSnapshotClient("https://cdn.test", {
     region: "jp",
@@ -24,6 +24,7 @@ async function loadedClient(disconnectAfterList = false, mixedSources = false) {
     },
   })
   await client.load()
+  let disconnectAfterList = simulateDisconnect
   let offline = false
   return {
     client: {

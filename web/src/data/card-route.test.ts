@@ -298,8 +298,10 @@ describe("catalog-based cold card routes", () => {
     await expect(
       locateCard(h.client, { namespace: "official", key: "OLD-001" }),
     ).rejects.toMatchObject({ kind: "reference", message: "cyclic card route alias" })
-    const en = h.manifestFiles.filter((file) => file["region"] === "en").map((file) => file["path"])
-    expect(h.requests.filter((path) => en.includes(path))).toEqual([])
+    const en = new Set(
+      h.manifestFiles.filter((file) => file["region"] === "en").map((file) => file["path"]),
+    )
+    expect(h.requests.filter((path) => en.has(path))).toEqual([])
   })
 
   it("opens a non-default lowercase printing through a permanent alias", async () => {
@@ -377,10 +379,12 @@ describe("catalog-based cold card routes", () => {
     const result = await locateCard(h.client, { namespace: "official", key: "BP01EN-002" })
     expect(result.printing.region).toBe("en")
     const snapshot = h.client.snapshot()
-    const jpOnly = [...(snapshot?.files.values() ?? [])]
-      .filter((file) => file["purpose"] === "catalog" && file["region"] === "jp")
-      .map((file) => file["path"])
-    expect(h.requests.some((path) => jpOnly.includes(path))).toBe(false)
+    const jpOnly = new Set(
+      [...(snapshot?.files.values() ?? [])]
+        .filter((file) => file["purpose"] === "catalog" && file["region"] === "jp")
+        .map((file) => file["path"]),
+    )
+    expect(h.requests.some((path) => jpOnly.has(path))).toBe(false)
   })
   it("follows the URL key when navigation state predates a renumbering", async () => {
     const h = client()
@@ -400,10 +404,12 @@ describe("catalog-based cold card routes", () => {
       key: String(printing.intId),
     })
     expect(result.printing.id).toBe(printing.id)
-    const en = [...(h.client.snapshot()?.files.values() ?? [])]
-      .filter((file) => file["region"] === "en")
-      .map((file) => file["path"])
-    expect(h.requests.some((path) => en.includes(path))).toBe(false)
+    const en = new Set(
+      [...(h.client.snapshot()?.files.values() ?? [])]
+        .filter((file) => file["region"] === "en")
+        .map((file) => file["path"]),
+    )
+    expect(h.requests.some((path) => en.has(path))).toBe(false)
   })
   it("rejects an incorrect navigation owner and corrupt bytes as data errors", async () => {
     const h = client()

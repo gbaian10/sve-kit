@@ -3,6 +3,7 @@ import { expect, it } from "vitest"
 
 import { DEFAULT_QUERY } from "../../domain/query/model"
 import type { Region } from "../../domain/search"
+import { compareAsStrings } from "../../test-utils/compare"
 import type { JsonObject } from "../format-v3/json"
 import type { Fragment } from "../format-v3/reader"
 import { BootstrapColumns } from "./bootstrap"
@@ -163,7 +164,7 @@ it.each(["jp", "en"] as const)(
           state: { ...DEFAULT_QUERY, unit, sveOnly: true },
         }
         const result = index.search(query)
-        expect(result.items.map((item) => item.summary?.cardId).sort()).toEqual(
+        expect(result.items.map((item) => item.summary?.cardId).sort(compareAsStrings)).toEqual(
           (unit === "card"
             ? eligible
             : unit === "art"
@@ -173,9 +174,9 @@ it.each(["jp", "en"] as const)(
         )
         for (const item of result.items) expect(printings).toContain(item.summary?.printingId)
         if (unit === "printing") {
-          expect(result.items.map((item) => item.summary?.printingId).sort()).toEqual(
-            printings.toSorted(),
-          )
+          expect(
+            result.items.map((item) => item.summary?.printingId).sort(compareAsStrings),
+          ).toEqual(printings.toSorted())
           expect(index.count(query).cards).toBe(eligible.length)
         }
       }

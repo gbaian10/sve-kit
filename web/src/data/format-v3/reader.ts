@@ -21,9 +21,9 @@ import {
   SUPPORTED_PROFILES,
 } from "./schema"
 
-const MANIFEST_FIELDS = objectValue(definition("Manifest")["properties"])
+const MANIFEST_FIELDS = objectValue(definition("Manifest").properties)
 const FORMAT_VERSION = /^[0-9]{1,16}(?:\.[0-9]{1,16}){2}$(?![\s\S])/u
-const DATA_VERSION = new RegExp(stringValue(definition("DataVersion")["pattern"]), "u")
+const DATA_VERSION = new RegExp(stringValue(definition("DataVersion").pattern), "u")
 
 function manifestShapeError(manifest: JsonObject, detail: string): never {
   const format = manifest["format_version"]
@@ -130,6 +130,22 @@ export function isCompatible(value: JsonObject): boolean {
   return incompatibility(value) === undefined
 }
 
+const FILE_PURPOSES = new Set([
+  "catalog",
+  CARD_LOCATION_PURPOSE,
+  "print",
+  "detail",
+  "print-detail",
+  "product",
+  "history",
+  "engine",
+  "region-state",
+  "translation",
+  "images",
+  "config",
+  "programs",
+])
+
 /** Decode an already hash-verified published manifest. */
 export function readManifest(value: JsonValue): { manifest: JsonObject; files: Files } {
   const manifest = objectValue(value)
@@ -153,25 +169,10 @@ export function readManifest(value: JsonValue): { manifest: JsonObject; files: F
       return [stringValue(file["key"]), file] as const
     }),
   )
-  const purposes = [
-    "catalog",
-    CARD_LOCATION_PURPOSE,
-    "print",
-    "detail",
-    "print-detail",
-    "product",
-    "history",
-    "engine",
-    "region-state",
-    "translation",
-    "images",
-    "config",
-    "programs",
-  ]
   if (files.size !== arrayValue(manifest["files"]).length) fail("shape", "duplicate file key")
   for (const file of files.values()) {
     if (
-      !purposes.includes(stringValue(file["purpose"])) ||
+      !FILE_PURPOSES.has(stringValue(file["purpose"])) ||
       ![null, "jp", "en"].includes(file["region"] as string | null)
     )
       fail("shape", "unknown File scope")
@@ -560,7 +561,7 @@ export function* validateCatalogCursor(fragments: readonly Fragment[]): Generato
     for (const row of fragment.rows) {
       push(row)
       while (stack.length) {
-        const frame = stack[stack.length - 1]
+        const frame = stack.at(-1)
         if (!frame) break
         if (frame.offset === frame.items.length) {
           stack.pop()

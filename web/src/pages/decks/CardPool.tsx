@@ -197,7 +197,7 @@ export function CardPool({
 
   const commit = (next: QueryState) => {
     // Choosing classes in the panel asks for more than this deck's classes: the switch turns off.
-    if (legalOnly && basis.kind === "class" && next.classes.join() !== query.classes.join())
+    if (legalOnly && basis.kind === "class" && next.classes.join(",") !== query.classes.join(","))
       setLegalOnly(false)
     if (next.text !== shown.text) setInput(next.text)
     setQuery(next)

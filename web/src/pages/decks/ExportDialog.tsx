@@ -217,7 +217,7 @@ export function ExportDialog({
     }
   }
   const fileName = picture
-    ? `${deck.name.replace(/[^\p{L}\p{N} _-]+/gu, "").trim() || "deck"}${picture.size === "hd" ? "-hd" : ""}.${EXTENSIONS[picture.blob.type] ?? "png"}`
+    ? `${deck.name.replaceAll(/[^\p{L}\p{N} _-]+/gu, "").trim() || "deck"}${picture.size === "hd" ? "-hd" : ""}.${EXTENSIONS[picture.blob.type] ?? "png"}`
     : ""
   const pictureFile = picture
     ? new File([picture.blob], fileName, { type: picture.blob.type })

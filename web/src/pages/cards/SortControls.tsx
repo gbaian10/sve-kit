@@ -57,7 +57,7 @@ export function SortControls({
             {sort !== null ? (
               <button
                 type="button"
-                aria-label={`${label}：${direction}`}
+                aria-label={t("results.sortDirection", { label, direction })}
                 title={direction}
                 aria-pressed={descending}
                 className="h-8 shrink-0 rounded-control border border-border bg-surface-1 px-2 text-13 whitespace-nowrap"

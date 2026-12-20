@@ -567,6 +567,7 @@ export default {
     },
     thenBy: "Then by",
     noSecondary: "None",
+    sortDirection: "{{label}}：{{direction}}",
     newestFirst: "New→old",
     oldestFirst: "Old→new",
     largestFirst: "High→low",

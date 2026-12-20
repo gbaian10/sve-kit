@@ -95,7 +95,8 @@ function scrollRange(frame: ReturnType<typeof setup>, initialHeight: number) {
   const viewHeight = 900
   let contentHeight = initialHeight
   let top = 0
-  const height = () => Math.max(contentHeight, parseFloat(frame.article.style.minHeight) || 0)
+  const height = () =>
+    Math.max(contentHeight, Number.parseFloat(frame.article.style.minHeight) || 0)
   const clamp = (value: number) => Math.max(0, Math.min(value, height() - viewHeight))
   Object.defineProperties(frame.scroller, {
     clientHeight: { value: viewHeight },

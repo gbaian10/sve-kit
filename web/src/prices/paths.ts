@@ -26,22 +26,24 @@ export function priceShardScope(key: string) {
   throw new Error("Invalid price shard key")
 }
 
-export function pricePath(pathname: string): boolean {
+export function pricePath(input: string): boolean {
   // Cloudflare may hand over an undecoded spelling; every variant must stay closed, not reach the SPA.
-  pathname = pathname
-    .replace(/%([2-7][0-9a-f])/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)))
-    .replace(/\/{2,}/g, "/")
+  const pathname = input
+    .replaceAll(/%([2-7][0-9a-f])/gi, (_, hex: string) =>
+      String.fromCharCode(Number.parseInt(hex, 16)),
+    )
+    .replaceAll(/\/{2,}/g, "/")
     .toLowerCase()
   return (
     pathname === PRICE_PREFIX ||
-    pathname.startsWith(PRICE_PREFIX + "/") ||
-    pathname.startsWith(PRICE_PREFIX + "%") ||
-    pathname.startsWith(PRICE_PREFIX + "\\")
+    pathname.startsWith(`${PRICE_PREFIX}/`) ||
+    pathname.startsWith(`${PRICE_PREFIX}%`) ||
+    pathname.startsWith(`${PRICE_PREFIX}\\`)
   )
 }
 
 export function priceKey(pathname: string): string | undefined {
-  if (!pathname.startsWith(PRICE_PREFIX + "/")) return undefined
+  if (!pathname.startsWith(`${PRICE_PREFIX}/`)) return undefined
   const key = pathname.slice(PRICE_PREFIX.length + 1)
   if (/[^a-z0-9_./-]/.test(key)) return undefined
   return key === INDEX_KEY || LATEST_KEY.test(key) || HISTORY_KEY.test(key) || SHOPS_KEY.test(key)

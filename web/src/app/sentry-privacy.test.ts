@@ -205,9 +205,9 @@ describe("Sentry privacy", () => {
   })
 
   it("limits the message after removing a secret across the length boundary", () => {
-    const text = "x ".repeat(120) + "1234567890abcdef1234 trailing detail"
+    const text = `${"x ".repeat(120)}1234567890abcdef1234 trailing detail`
     const event = scrubSentryError({ type: undefined, message: text }, {})
-    expect(event.message).toBe("x ".repeat(120) + "[redacted]")
+    expect(event.message).toBe(`${"x ".repeat(120)}[redacted]`)
   })
 
   it("keeps a message-only report useful without adding a placeholder exception", () => {
@@ -416,7 +416,7 @@ describe("Sentry privacy", () => {
     )
 
     expectPrivate(envelopes)
-    expect(envelopes[0]?.[0]["trace"]).toEqual({
+    expect(envelopes[0]?.[0].trace).toEqual({
       trace_id: spanContext.trace_id,
       public_key: "public",
       sampled: "true",
@@ -429,6 +429,8 @@ describe("Sentry sampling", () => {
     expect(sentrySampleRate("local")).toBe(0)
     expect(sentrySampleRate("dev", "0")).toBe(1)
     expect(sentrySampleRate("prod")).toBe(0.2)
+    expect(sentrySampleRate("prod", "")).toBe(0.2)
+    expect(sentrySampleRate("prod", " ")).toBe(0)
     expect(sentrySampleRate("prod", "0.35")).toBe(0.35)
     expect(sentrySampleRate("prod", "0")).toBe(0)
     expect(() => sentrySampleRate("prod", "1.1")).toThrow("SVE_SENTRY_PROD_SAMPLE_RATE")
